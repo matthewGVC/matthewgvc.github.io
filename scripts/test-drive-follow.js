@@ -24,6 +24,7 @@ function check(name, got, want) {
 }
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-drive-'));
+const homes = [];   // each case's own helper home, removed at the end
 const mk = rel => fs.mkdirSync(path.join(root, ...rel.split('/')), { recursive: true });
 const has = rel => fs.existsSync(path.join(root, ...rel.split('/')));
 
@@ -202,7 +203,7 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   // the job's files: each case has its own home and its own folder
   const jf = x => path.join(x, 'drive-follow.json');
   const state = x => JSON.parse(fs.readFileSync(jf(x), 'utf8'));
-  const newHome = at => { const x = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-case-')); if (at) fs.writeFileSync(jf(x), JSON.stringify({ at })); return x; };
+  const newHome = at => { const x = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-case-')); homes.push(x); if (at) fs.writeFileSync(jf(x), JSON.stringify({ at })); return x; };
   const runIt = (x, d) => F.run({ cfg: { home: x, driveFollowsNames: true }, db: d, driveRoot: root, now: NOW });
 
   // a plain failed update (everything put back): not ok, kept, but not stopped
@@ -258,6 +259,7 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   const db6 = fakeDb([f6], [said(f6)], [], [], () => (++calls === 1 ? 'after' : true));
   hm = newHome(SINCE);
   fr = await runIt(hm, db6);
+  const newHomeOf6 = hm;
   check('failing write that landed and cannot be put back: named, folder left, stopped', [has(NYC + '/435 E59/3H'), has(NYC + '/435 E59/4H'), (state(hm).stopped.rows || []).join(' ').indexOf(f6.id) !== -1], [true, false, true]);
 
   // a stop mid-loop keeps `at`, so the deals after it are read again
@@ -278,6 +280,37 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   hm = newHome();
   fr = await runIt(hm, fakeDb([f7], [said(f7)]));
   check('no state file: a first run, the time is kept', [!!fr.aborted, typeof state(hm).at, has(NYC + '/436 E59/4H'), fs.existsSync(jf(hm) + '.tmp')], [false, 'string', true, false]);
+
+  // B6: the failing row's stale entry says it may be moved (its write may not have landed)
+  check("B6: the failing row's stale entry says (may be ...)", (state(newHomeOf6).stopped.rows || []).some(x => x.indexOf('properties ' + f6.id + ' (may be ' + NYC + '/435 E59/3H)') !== -1), true);
+  // B6: pending is written before the rename and cleared once the paths are written
+  mk(NYC + '/437 E59/4H');
+  const f8 = deal('437 E59 - 3H', NYC + '/437 E59/4H');
+  hm = newHome(SINCE);
+  let seen = null;
+  const db8 = fakeDb([f8], [said(f8)]);
+  const up8 = db8.update;
+  db8.update = async (t, m, p) => { if (!seen) seen = { pending: state(hm).pending, renamed: has(NYC + '/437 E59/3H') }; return up8(t, m, p); };
+  fr = await runIt(hm, db8);
+  check('B6: pending is on file while the paths are written, then cleared', [seen && seen.pending && [seen.pending.have, seen.pending.newHave, seen.pending.rows.length], seen && seen.renamed, state(hm).pending, !!fr.aborted, has(NYC + '/437 E59/3H')],
+    [[NYC + '/437 E59/4H', NYC + '/437 E59/3H', 1], true, undefined, false, true]);
+  // B6: a run that finds pending (a rename cut off) stops and does nothing
+  mk(NYC + '/438 E59/4H');
+  const f9 = deal('438 E59 - 3H', NYC + '/438 E59/4H');
+  hm = newHome();
+  fs.writeFileSync(jf(hm), JSON.stringify({ at: SINCE, pending: { have: NYC + '/439 E59/4H', newHave: NYC + '/439 E59/3H', rows: ['properties px: a -> b'] } }));
+  fr = await runIt(hm, fakeDb([f9], [said(f9)]));
+  check('B6: a cut-off rename stops the job, nothing runs', [!!fr.aborted && /A rename was cut off/.test(fr.aborted), has(NYC + '/438 E59/4H'), /^A rename was cut off/.test(state(hm).stopped.why), state(hm).stopped.rows],
+    [true, true, true, ['properties px: a -> b']]);
+  // B6: a state file whose failed is not a list, or that is a list itself
+  hm = newHome();
+  fs.writeFileSync(jf(hm), JSON.stringify({ at: SINCE, failed: 'oops' }));
+  fr = await runIt(hm, fakeDb([], []));
+  check('B6: failed not a list is read as none', [!!fr.aborted, state(hm).failed], [false, []]);
+  hm = newHome();
+  fs.writeFileSync(jf(hm), '[]');
+  fr = await runIt(hm, fakeDb([f9], [said(f9)]));
+  check('B6: a state file that is a list: nothing runs', [!!fr.aborted, has(NYC + '/438 E59/4H')], [true, true]);
 
   // the default drive root is the shared drives' own, escaped
   check('default drive root', [F.DEFAULT_ROOT, /^[A-Za-z]:\\/.test(F.DEFAULT_ROOT)], ['G:\\Shared drives', true]);
@@ -325,6 +358,7 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
 
   fs.rmSync(root, { recursive: true, force: true });
   fs.rmSync(process.env.GVC_HELPER_HOME, { recursive: true, force: true });
+  homes.forEach(x => fs.rmSync(x, { recursive: true, force: true }));
   if (failures.length) { console.log(failures.map(f => '  FAIL ' + f).join('\n')); console.log(pass + ' passed, ' + failures.length + ' failed'); process.exit(1); }
   console.log(pass + ' passed, 0 failed');
 })().catch(e => { console.error(e); process.exit(1); });

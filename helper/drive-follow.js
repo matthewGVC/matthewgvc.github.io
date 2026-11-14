@@ -18,7 +18,8 @@
        and the ones with something to say are listed in `flagged` (the Errors page's
        "Folder name" line shows them too).
      run({ cfg, db, driveRoot, now }) -> the job the runner calls each minute (off unless
-       cfg.driveFollowsNames === true); it keeps the last run's time in <helper home>\drive-follow.json.
+       cfg.driveFollowsNames === true); it keeps the last run's time in <helper home>\drive-follow.json,
+       and a `pending` rename there while one is under way (followFolders' o.pending { set, clear }).
    ============================================================ */
 'use strict';
 
@@ -102,6 +103,8 @@ async function followFolders(o) {
       Object.keys(tables).forEach(t => tables[t].forEach(q => {
         if (q && q.drive_folder && under(norm(q.drive_folder), have)) hits.push({ t, q, was: q.drive_folder, moved: newHave + norm(q.drive_folder).slice(have.length) });
       }));
+      // a rename cut off between the folder and its paths must never be guessed at later: say it first
+      if (o.pending) await o.pending.set({ have, newHave, rows: hits.map(h => h.t + ' ' + h.q.id + ': ' + h.was + ' -> ' + h.moved) });
       fs.renameSync(from, to);
       const done = [];
       try {
@@ -112,12 +115,14 @@ async function followFolders(o) {
         const stale = [];
         for (const h of hits.slice(0, done.length + 1).reverse()) {
           try { await db.update(h.t, { id: h.q.id }, { drive_folder: h.was }); h.q.drive_folder = h.was; }
-          catch (e2) { stale.push(h.t + ' ' + h.q.id + ' (now ' + h.moved + ')'); }
+          catch (e2) { stale.push(h.t + ' ' + h.q.id + (done.indexOf(h) === -1 ? ' (may be ' : ' (now ') + h.moved + ')'); }   // the failing row's write may not have landed
         }
         if (stale.length) throw stop('Could not put paths back after a failed update (' + e.message + '); the folder was left as ' + newHave, stale);
         try { fs.renameSync(to, from); } catch (e2) { throw stop('The folder could not be renamed back to ' + have + ' (' + e2.message + ') after a failed update (' + e.message + ')', []); }
+        if (o.pending) await o.pending.clear();
         throw new Error('The database update failed, so the folder was put back: ' + e.message);
       }
+      if (o.pending) await o.pending.clear();
       for (const h of hits) {
         try {
           await db.insert('changes', [Object.assign({ field: 'drive_folder', old_value: h.was, new_value: h.moved,
@@ -135,8 +140,10 @@ async function followFolders(o) {
 }
 
 /* the runner's job. drive-follow.json keeps: at (the last run), flagged (what it left alone), failed
-   (every failed deal, kept across runs) and `stopped` { at, why, rows }: set when the job cannot clean up by
-   itself. While it is set every run does nothing and says why; it is cleared only by hand (helper/README.md). */
+   (every failed deal, kept across runs), `pending` { have, newHave, rows }: written (atomic, merged) just
+   before a folder is renamed and cleared once its paths are written, so a run that finds it knows a rename
+   was cut off and stops; and `stopped` { at, why, rows }: set when the job cannot clean up by itself. While
+   it is set every run does nothing and says why; it is cleared only by hand (helper/README.md). */
 async function run(o) {
   const cfg = o.cfg || {};
   if (cfg.driveFollowsNames !== true) return { renamed: [], flagged: [] };
@@ -145,21 +152,38 @@ async function run(o) {
   const now = o.now ? new Date(o.now) : new Date();
   // only a missing file means "no state yet"; any other read or parse error could hide a `stopped` marker, so nothing runs
   let state = {};
-  try { state = JSON.parse(fs.readFileSync(file, 'utf8')); if (!state || typeof state !== 'object') throw new Error('not an object'); }
+  try { state = JSON.parse(fs.readFileSync(file, 'utf8')); if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('not an object'); }
   catch (e) {
     if (!(e && e.code === 'ENOENT')) return { renamed: [], flagged: [], aborted: "Folder following can't read its state file (" + e.message + '); fix or delete drive-follow.json by hand' };
     state = {};
   }
-  if (state.stopped) return { renamed: [], flagged: [], aborted: 'Folder following is stopped: ' + state.stopped.why + (state.stopped.rows && state.stopped.rows.length ? ' (stale: ' + state.stopped.rows.join('; ') + ')' : '') };
-  const r = await followFolders({ db: o.db, driveRoot: o.driveRoot || DEFAULT_ROOT, now, since: state.at || null });
+  const save = next => {
+    fs.mkdirSync(home, { recursive: true });
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(next));
+    fs.renameSync(tmp, file);
+    state = next;
+  };
+  const stoppedSay = s => 'Folder following is stopped: ' + s.why + (Array.isArray(s.rows) && s.rows.length ? ' (stale: ' + s.rows.join('; ') + ')' : '');
+  if (state.stopped) return { renamed: [], flagged: [], aborted: stoppedSay(state.stopped) };
+  // a rename that was cut off (the PC stopped between the folder and its paths): stop, and let Matt look
+  if (state.pending) {
+    const p = state.pending;
+    const s = { at: now.toISOString(), why: 'A rename was cut off: ' + p.have + ' -> ' + p.newHave, rows: Array.isArray(p.rows) ? p.rows : [] };
+    save(Object.assign({}, state, { stopped: s }));
+    return { renamed: [], flagged: [], aborted: stoppedSay(s) };
+  }
+  // pending is merged into the file before each rename and cleared once its paths are written
+  const pending = {
+    set: async p => { save(Object.assign({}, state, { pending: p })); },
+    clear: async () => { const n = Object.assign({}, state); delete n.pending; save(n); }
+  };
+  const r = await followFolders({ db: o.db, driveRoot: o.driveRoot || DEFAULT_ROOT, now, since: state.at || null, pending });
   const failures = r.flagged.filter(x => x.failed);
   const next = Object.assign({}, state, { at: r.stopped ? state.at : now.toISOString(), flagged: r.flagged,
-    failed: (state.failed || []).concat(failures).slice(-50) });
-  if (r.stopped) next.stopped = r.stopped;
-  fs.mkdirSync(home, { recursive: true });
-  const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(next));
-  fs.renameSync(tmp, file);
+    failed: (Array.isArray(state.failed) ? state.failed : []).concat(failures).slice(-50) });
+  if (r.stopped) { next.stopped = r.stopped; delete next.pending; }   // the stop marker says what was left: one thing to clear by hand
+  save(next);
   const bad = r.stopped ? 'Folder following stopped: ' + r.stopped.why : failures.length ? failures.length + ' folder rename(s) failed: ' + failures[0].why : null;
   return bad ? Object.assign({}, r, { aborted: bad }) : r;
 }

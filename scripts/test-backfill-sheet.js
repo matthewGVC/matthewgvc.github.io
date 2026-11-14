@@ -68,6 +68,8 @@ check('several keys', S.decisions(sheet(false, 'Name: 12 Elm Rd\nTown folder: Wa
 check('a bare name', S.decisions(sheet(false, '  12 Elm Road  ')).overrides, { 'P:1': { name: '12 Elm Road' } });
 check('a bare name with a colon', S.decisions(sheet(false, 'Unit: 3B at Elm')).overrides, { 'P:1': { name: 'Unit: 3B at Elm' } });
 check('no correction, no override', S.decisions(sheet(true, '')).overrides, {});
+const both = S.decisions(sheet(true, 'town folder: Wall Township'));
+check('a ticked row with a correction: ticked and corrected', [both.ok, both.overrides], [{ 'P:1': 'abc123' }, { 'P:1': { townFolder: 'Wall Township' } }]);
 const qs = { Places: [], Buildings: [], Developments: [], Questions: [['Row', 'Question', "Matt's answer"], ['T:9', 'q', 'town folder: Wall Township'], ['T:8', 'q', 'just words']] };
 check('a keyed answer is an override', S.decisions(qs).overrides, { 'T:9': { townFolder: 'Wall Township' } });
 

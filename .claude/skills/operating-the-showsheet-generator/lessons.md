@@ -30,7 +30,7 @@ Add a dated line after each job. Newest last.
   anyway, even off market. Default: remake, and show Matt what changed.
 - **File names lie.** 400 Fifth's sheet was saved as "37C"; the sheet itself said 32C. Read the
   sheet, not the name.
-- **The helper saves into the folder that's already there** (`Show Sheet\`, `Showsheet\` at the job's
+- **The helper saves into the folder that's already there** (`Show Sheet\` (old name), `Showsheet\` at the job's
   top), beside the old files, which it leaves alone.
 - **Reload the job page between saves.** After a `GVC_JP.save` from the console, the page still holds
   the old version, and its next card save (Agents) fails as a conflict without saying so. Reload,

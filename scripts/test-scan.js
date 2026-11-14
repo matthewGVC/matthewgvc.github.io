@@ -398,6 +398,39 @@ function file(root, rel, date) {
   await r2.tick(at('2026-10-20T08:00:00'));
   check('an aborted sync shows as not ok', [r2.lastRuns().de.ok, r2.lastRuns().de.error], [false, 'DE used an unknown status']);
 
+  /* ---------- scan.folderRule: the folder the standard wants and the old names inside it (stage 3, Task 8) ---------- */
+  const fr = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-rule-'));
+  const NYX = 'GVC - New York/Building Information';
+  file(fr, NYX + '/100 Example St/4A/Photos/Edited/a.jpg', '2026-10-01');
+  file(fr, NYX + '/100 Example St/4A/Floorplans/p.pdf', '2026-10-01');
+  file(fr, NYX + '/100 Example St/4A/Docs/c.pdf', '2026-10-01');
+  file(fr, NYX + '/100 Example St - 5B/Photos/5 Finals/a.jpg', '2026-10-01');
+  file(fr, NYX + '/200 Sample Ave/6C/2026 Sale/Photos/Edits/a.jpg', '2026-10-01');
+  file(fr, 'GVC - Florida/New Development/3 - Sample Tower/Floorplan/p.pdf', '2026-10-01');
+  const TR = {
+    properties: [
+      { id: 'r1', version: 1, stage: 'Live', asana_gid: '1', market: 'NYC', label: '100 Example St - 4A', drive_folder: NYX + '/100 Example St/4A', folder_state: 'linked' },
+      { id: 'r2', version: 1, stage: 'Live', asana_gid: '2', market: 'NYC', label: '100 Example St - 5B', drive_folder: NYX + '/100 Example St - 5B', folder_state: 'linked' },
+      { id: 'r3', version: 1, stage: 'Live', asana_gid: '3', market: 'NYC', label: '200 Sample Ave - 6C', drive_folder: NYX + '/200 Sample Ave/6C/2026 Sale', folder_state: 'linked' },
+      { id: 'r4', version: 1, stage: 'Live', asana_gid: '4', market: 'FL', label: '1 Sample Way - 801', dev_project_id: 'dev1', drive_folder: 'GVC - Florida/New Development/3 - Sample Tower', folder_state: 'linked' },
+      { id: 'r5', version: 1, stage: 'Live', asana_gid: null, market: 'NYC', label: '100 Example St - 4A', drive_folder: NYX + '/100 Example St/4A', folder_state: 'linked' }
+    ],
+    pitches: [], changes: [], sync_runs: [], dev_projects: [{ id: 'dev1', version: 1, drive_folder: 'GVC - Florida/New Development/3 - Sample Tower', folder_state: 'linked', house_listing_id: null }]
+  };
+  const dbr = {
+    ready: () => true,
+    select: async t => JSON.parse(JSON.stringify(TR[t] || [])),
+    insert: async (t, rows) => [].concat(rows).map((r, i) => { const x = Object.assign({ id: t + i }, r); (TR[t] = TR[t] || []).push(x); return x; }),
+    update: async (t, m, patch) => { const r = TR[t].find(x => x.id === m.id); Object.assign(r, patch); return [r]; }
+  };
+  await scanAll({ client: dbr, driveRoot: fr, now: new Date('2026-10-20T02:00:00Z') });
+  const rule = id => (TR.properties.find(x => x.id === id).scan || {}).folderRule;
+  check('folderRule: the right place, two old names inside', rule('r1'), { want: NYX + '/100 Example St/4A', renames: [{ from: 'Floorplans', to: 'Floorplan' }, { from: 'Photos/Edited', to: 'Photos/2 Edits' }] });
+  check('folderRule: a unit stored as its building - unit folder wants the unit folder', rule('r2'), { want: NYX + '/100 Example St/5B', renames: [] });
+  check('folderRule: the place under a year folder is wanted as it is; the old name is read inside the year folder', rule('r3').want, NYX + '/200 Sample Ave/6C');
+  check('folderRule: a development unit has no folder: want null, no renames', rule('r4'), { want: null, renames: [] });
+  check('folderRule: a deal with no Asana task gets none', rule('r5'), undefined);
+
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');
     failures.forEach(f => console.log('  FAIL ' + f));

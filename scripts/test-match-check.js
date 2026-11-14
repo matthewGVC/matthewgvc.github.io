@@ -1,5 +1,5 @@
 /* ============================================================
-   Tests for assets/js/match-check.js — the Match check, M1 to M30
+   Tests for assets/js/match-check.js — the Match check, M1 to M32
    (spec §5, plan §8b), the dismiss rule and roster drift (D71).
    Made-up jobs only.
 
@@ -37,7 +37,7 @@ function job(o) {
       pointPerson: 'AE', assignee: 'Ops Person', completed: false,
       fields: {
         'Listing Status': 'Active', '💵 Current Price': 2250000, 'ℹ️ Property Stats': ['🛏️ 2 Bedrooms', '🚿 2 Full Baths'],
-        'ℹ️ INT SF': 1200, '🗓️ Listing Date': '2026-09-01', '🛜 Elliman Link': 'https://www.elliman.com/listing/x/900001',
+        'ℹ️ Property Type': ['Condo'], 'ℹ️ INT SF': 1200, '🗓️ Listing Date': '2026-09-01', '🛜 Elliman Link': 'https://www.elliman.com/listing/x/900001',
         '🛜 Google Drive Link': 'https://drive.google.com/drive/folders/abc123', '🧑‍💼 Point Person': 'AE'
       },
       checklist: [{ block: 'prep', steps: [
@@ -360,7 +360,7 @@ check('M18: Off market: the folder found is offered too (D88)', has(M.check(job(
 /* ---------- D88: an Off market job raises no noise the stage explains ---------- */
 const offJob = extra => job(Object.assign({ stage: 'Off market', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'Graveyard', section: '🪦 Graveyard', stageFromStatus: 'Off market', stageFromSection: 'Off market', statusSince: '2026-10-12', completed: true,
-    fields: { 'Listing Status': 'Graveyard', '🧑‍💼 Point Person': 'AE', '🛜 Google Drive Link': 'https://drive.google.com/drive/folders/abc123' },
+    fields: { 'Listing Status': 'Graveyard', 'ℹ️ Property Type': ['Condo'], '🧑‍💼 Point Person': 'AE', '🛜 Google Drive Link': 'https://drive.google.com/drive/folders/abc123' },
     checklist: [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: false, doneOn: null, who: null }, { name: 'Order Photos', done: false, doneOn: null, who: null }] }] },
   milestones: { estListingOn: { on: '2026-09-01', planned: false }, offMarketOn: { on: '2026-10-12', planned: false } }, scan: null }, extra || {}));
 const offList = M.check(offJob(), ctx());
@@ -550,10 +550,43 @@ check('M30: a job with no stage gets none', m30(named('444 Spruce - C609', { sta
 check('M30: an Elliman-only unit gets none', m30(named('444 Spruce - C609', { dev_project_id: 'd1', asana: { gid: null, name: '444 Spruce - C609' } })).length, 0);
 check('M30: the line goes to Matt', m30(named('444 Spruce - C609')).map(m => m.fixAt), ['Matt']);
 
+/* ---------- M31: Property Type is exactly one of the seven (stage 3, decision 17) ---------- */
+const withType = v => job({ asana: { fields: Object.assign({}, job().asana.fields, { 'ℹ️ Property Type': v }) } });
+const m31 = v => has(M.check(withType(v), ctx()), 'M31');
+check('M31: Co-op beside Residential: exactly one of the seven, no line', m31(['Co-op', 'Residential']).length, 0);
+check('M31: one value as a plain string: no line', m31('Condo').length, 0);
+check('M31: Residential and Resale: none of the seven, a line', m31(['Residential', 'Resale']).map(m => [m.key, m.values, m.fixAt]),
+  [['M31:9000000000001', { have: ['Residential', 'Resale'] }, 'Matt']]);
+check('M31: Co-op and Condo: two of the seven, a line', m31(['Co-op', 'Condo']).map(m => [m.key, m.values]), [['M31:9000000000001', { have: ['Co-op', 'Condo'] }]]);
+check('M31: empty: a line', m31([]).map(m => m.values), [{ have: [] }]);
+check('M31: no field at all: a line', m31(undefined).length, 1);
+check('M31: no stage: nothing', has(M.check(Object.assign(withType([]), { stage: null }), ctx()), 'M31').length, 0);
+check('M31: a Pitch deal: nothing', has(M.check(Object.assign(withType([]), { stage: 'Pitch' }), ctx()), 'M31').length, 0);
+
+/* ---------- M32: the folder isn't what the standard says (stage 3) ---------- */
+const NYC_PLACE = 'GVC - New York/Building Information/100 Example St/4A';
+const withRule = (rule, folder) => job({ drive_folder: folder === undefined ? NYC_PLACE : folder, scan: Object.assign({}, job().scan, { folderRule: rule }) });
+const m32 = (rule, folder) => has(M.check(withRule(rule, folder), ctx()), 'M32');
+check('M32: the folder is the one wanted: nothing', m32({ want: NYC_PLACE, renames: [] }).length, 0);
+check('M32: a year folder inside the right place: nothing', m32({ want: NYC_PLACE, renames: [] }, NYC_PLACE + '/2026 Sale').length, 0);
+check('M32: a stored unit folder 10E/2026 Sale: nothing', m32({ want: 'GVC - New York/Building Information/565 WEA/10E', renames: [] },
+  'GVC - New York/Building Information/565 WEA/10E/2026 Sale').length, 0);
+check('M32: the wrong place folder', m32({ want: 'GVC - New York/Building Information/100 Example St/4A', renames: [] }, 'GVC - New York/Building Information/100 Example St - 4A').map(m => [m.key, m.text, m.fixAt, m.values]),
+  [['M32:p1', 'The folder should be GVC - New York/Building Information/100 Example St/4A.', 'Matt',
+    { want: 'GVC - New York/Building Information/100 Example St/4A', have: 'GVC - New York/Building Information/100 Example St - 4A', renames: [] }]]);
+check('M32: a wrong place under a year folder is judged on the place', m32({ want: NYC_PLACE, renames: [] }, 'GVC - New York/Building Information/100 Example St/4B/2026 Sale').length, 1);
+check('M32: an old inside name', m32({ want: NYC_PLACE, renames: [{ from: 'Photos/Edited', to: 'Photos/2 Edits' }] }).map(m => m.text),
+  ['Rename Photos/Edited to Photos/2 Edits inside the folder.']);
+check('M32: the wrong place and an old name: one line, both', m32({ want: 'x/y', renames: [{ from: 'Floorplans', to: 'Floorplan' }] }).map(m => m.text),
+  ['The folder should be x/y. Rename Floorplans to Floorplan inside the folder.']);
+check('M32: a development unit with no folder (want null) and no renames: nothing', m32({ want: null, renames: [] }).length, 0);
+check('M32: no folder rule stored yet: nothing', has(M.check(job(), ctx()), 'M32').length, 0);
+check('M32: no folder linked: nothing', m32({ want: NYC_PLACE, renames: [] }, null).length, 0);
+
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
-const want = []; for (let n = 1; n <= 30; n++) want.push('M' + n);
-check('key: one plain line for every code M1 to M30', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length], [true, 30]);
+const want = []; for (let n = 1; n <= 32; n++) want.push('M' + n);
+check('key: one plain line for every code M1 to M30', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length], [true, 32]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 if (failures.length) {

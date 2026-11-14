@@ -14,7 +14,10 @@
          (like run, only while the helper is stopped and G:\Shared drives is there)
          reverses that log's done lines, writes <out>/backfill-undo-<date>-<time>.jsonl, then takes
          the tick off every row it touched with "Undone: tick again" in its Questions cell.
-     node helper/backfill.js check     Task 8.
+     node helper/backfill.js check [--out <dir>]
+         reads the database only: prints every deal whose Asana name, folder or folder names still
+         differ from the standard (kept ones apart: the run left them for a clash or paperwork) and
+         the count. 0 after a full run.
 
    Every --out defaults to the main checkout's exports\ (absolute), from a worktree too. Before each
    time the Sheet is rewritten or unticked, what it held is saved to <out>/backfill-sheet-before-
@@ -33,6 +36,7 @@ const SH = require('./backfill/sheet.js');
 const R = require('./backfill/run.js');
 const { planBackfill } = require('./backfill/plan.js');
 const AB = require('./asana-backfill.js');
+const CK = require('./backfill/check.js');
 
 const MAIN_EXPORTS = 'C:\\Users\\Matthew Bloomdield\\Desktop\\Claude\\GVC Workspace\\exports';
 const DRIVE_ROOT = 'G:\\Shared drives';
@@ -197,12 +201,27 @@ async function undoCommand(o) {
   return Object.assign({ undoFile: ufile }, res);
 }
 
+async function checkCommand(o) {
+  const out = o.out || MAIN_EXPORTS, say = o.say || console.log, db = o.deps.db;
+  const props = await db.select('properties', null, '*');
+  const devs = await db.select('dev_projects', null, '*');
+  const tasks = await db.select('asana_tasks', { kind: 'listing' }, 'gid,name,fields');
+  const rows = CK.agreement({ props, tasks, devs, priorLogs: L.readLogs(out) });
+  const open = rows.filter(r => !r.kept), kept = rows.filter(r => r.kept);
+  const show = r => '  ' + r.propertyId + ' ' + r.what + ': ' + r.have + ' -> ' + r.want;
+  open.forEach(r => say(show(r)));
+  if (kept.length) { say('Kept by the run (a clash or paperwork):'); kept.forEach(r => say(show(r))); }
+  say(open.length + ' to fix' + (kept.length ? ', ' + kept.length + ' kept' : '') + '.');
+  return { rows, open, kept };
+}
+
 /* ---------------- the command line ---------------- */
 
 const USAGE = [
   'node helper/backfill.js plan [--sheet <id>] [--out <dir>]',
   'node helper/backfill.js run --sheet <id> [--rows P:x,B:y] [--out <dir>]',
-  'node helper/backfill.js undo <log> --sheet <id> [--out <dir>]'
+  'node helper/backfill.js undo <log> --sheet <id> [--out <dir>]',
+  'node helper/backfill.js check [--out <dir>]'
 ].join('\n');
 
 function realDeps() {
@@ -225,10 +244,10 @@ async function main(argv) {
     return runCommand({ deps: r.deps, door: r.door, sheetId, out, only: rows ? rows.split(',').map(x => x.trim()).filter(Boolean) : null });
   }
   if (cmd === 'undo') { const r = realDeps(); return undoCommand({ deps: r.deps, door: r.door, sheetId, out, logFile: a[0] && !/^--/.test(a[0]) ? a[0] : null }); }
-  if (cmd === 'check') throw new Error('check comes in a later step.');
+  if (cmd === 'check') { const r = realDeps(); return checkCommand({ deps: r.deps, out }); }
   throw new Error(USAGE);
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.log(e.message); process.exit(1); });
 
-module.exports = { planCommand, runCommand, undoCommand, gather, marketOfProjects, foundByAddress, helperAnswering, saveSheetBefore, stampOf, MAIN_EXPORTS, UNDONE };
+module.exports = { planCommand, runCommand, undoCommand, checkCommand, gather, marketOfProjects, foundByAddress, helperAnswering, saveSheetBefore, stampOf, MAIN_EXPORTS, UNDONE };

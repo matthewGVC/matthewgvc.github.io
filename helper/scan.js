@@ -14,6 +14,11 @@
        top folders as devScan(abs) sees them (never its stage, D30). It never moves the
        stage: that is Asana's (D50, S8); the pieces found feed Match's M8.
 
+   Each listing's scan also stores scan.folderRule = { want, renames } (stage 3, Task 8): want is the place
+   folder the standard wants (helper/backfill/where.js placeFolder; null for a development's unit, a name the
+   rule can't read or an NJ town with no town folder), renames the folders inside it whose name is old
+   (drive-rules.js missingFolders). Errors M32 reads it; helper/backfill/check.js compares the same.
+
    Sidecar and system files (.xmp, .xmpses, desktop.ini, Thumbs.db, ~$ and
    ._ files: drive-rules.js isJunk) are skipped everywhere, never counted.
    Reads names and dates only, never opens a file. It keeps weekly counts and
@@ -51,6 +56,8 @@ const LINK = require('../assets/js/folder-link.js');
 const ADDR = require('../assets/js/address-aliases.js');
 const HEALTH = require('../assets/js/folder-health.js');
 const GP = require('../assets/js/places.js');
+const CK = require('./backfill/check.js');
+const WHERE = require('./backfill/where.js');
 const { driveLink } = require('./drive-link.js');
 const PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'];   // match-check.js's, M18 (D88)
 // a deal that has no folder of its own to find: a Pitch deal, our own purchase, an Elliman-only unit
@@ -75,6 +82,31 @@ function driveLister(root) {
     const v = memo.get(p);
     return v ? Promise.resolve(v) : Promise.reject(new Error('Not on Drive: ' + p));
   } };
+}
+
+/* the folders inside a job folder, two levels down, as relative paths: where an old name can sit
+   (Photos/Edited, Marketing/Showsheet). Names only; paperwork and dot folders are never listed or opened. */
+function insideFolders(abs) {
+  const out = [];
+  const dirs = dir => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.') && !RULES.isPaperwork(e.name)); } catch (e) { return []; } };
+  dirs(abs).forEach(a => { out.push(a.name); dirs(path.join(abs, a.name)).forEach(b => out.push(a.name + '/' + b.name)); });
+  return out;
+}
+
+/* { want, renames } for a listing with a linked folder (null when it can't be told) */
+function folderRuleOf(r, devs, driveRoot) {
+  const o = CK.wantOf(r, null, devs);
+  const abs = path.join(driveRoot, ...String(r.drive_folder).split('/'));
+  if (!o) return { want: null, renames: [] };
+  if (o.market === 'NJ' && o.type === 'resale') {
+    let towns = [];
+    try { towns = fs.readdirSync(path.join(driveRoot, ...WHERE.NJ_RESALE.split('/')), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name); } catch (e) { towns = []; }
+    const hit = towns.find(t => t.toLowerCase() === String(o.town || '').toLowerCase());
+    o.town = hit || '';
+  }
+  const w = WHERE.placeFolder(o);
+  const mf = RULES.missingFolders(o.type === 'build' ? 'sfh' : o.type, insideFolders(abs));
+  return { want: w.path || null, renames: mf ? mf.renames : [] };
 }
 
 /* the likely folder of a job with none linked, or null */
@@ -290,6 +322,8 @@ async function scanAll(o) {
   const log = (owner, id, field, oldV, newV) => Object.assign({ [owner]: id, at: now.toISOString(), field,
     old_value: oldV, new_value: newV, source: 'folder', run_id: run.id });
 
+  let devRows = [];
+  try { devRows = await client.select('dev_projects'); } catch (e) { devRows = []; }
   for (const [table, owner] of [['properties', 'property_id'], ['pitches', 'pitch_id']]) {
     let rows = [];
     try { rows = await client.select(table); } catch (e) { if (e.status !== 404) throw e; }
@@ -304,6 +338,9 @@ async function scanAll(o) {
         const keep = {};
         CAND_KEYS.forEach(k => { if (r.scan && r.scan[k] !== undefined) keep[k] = r.scan[k]; });
         patch.scan = Object.assign({ weeks: s.weeks, found: s.found, scannedAt: now.toISOString() }, richScan(abs, treeOf(abs, 4), r), keep);
+        if (table === 'properties' && r.stage && r.asana_gid) {
+          try { patch.scan.folderRule = folderRuleOf(r, devRows, o.driveRoot); } catch (e) { /* no rule this night */ }
+        }
         if (r.folder_state === 'broken') { patch.folder_state = 'linked'; changes.push(log(owner, r.id, 'folder_state', 'broken', 'linked')); }
       }
       try {
@@ -365,7 +402,7 @@ async function scanAll(o) {
   return out;
 }
 
-module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister };
+module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister, folderRuleOf, insideFolders };
 
 if (require.main === module) {
   const { loadConfig } = require('./config.js');

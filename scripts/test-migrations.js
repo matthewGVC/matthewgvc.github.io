@@ -749,10 +749,33 @@ const USERS = {
     check("0026: a stranger can't write sync_state", await fails('stranger', `insert into public.sync_state (kind, checked_at, ok) values ('s', now(), true)`), true);
   }
 
+  /* ---------- 0027: the backfill's stored paths, through the helper's own function ---------- */
+  if (UPTO >= '0027') {
+    const bp = (await db.query(`insert into public.properties (slug, label) values ('27-path-st', '27 Path St') returning id`)).rows[0].id;
+    await db.query(`insert into public.documents (property_id, tool, state, output, outputs, built_from) values ($1, 'showsheet', '{"photos":[{"path":"Photos/Edited/a.jpg"}]}',
+      '{"path":"Marketing/Showsheet/s.pdf"}', '[{"path":"Marketing/Showsheet/s.pdf"}]', '{"photos":["Photos/Edited/a.jpg"]}')`, [bp]);
+    const bsd = (who, pid, tool, out, outs, bf, st) => as(who, 'select public.backfill_set_document($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6::jsonb) r',
+      [pid, tool, out == null ? null : JSON.stringify(out), outs == null ? null : JSON.stringify(outs), bf == null ? null : JSON.stringify(bf), st == null ? null : JSON.stringify(st)]);
+    const bsdErr = async (...a) => { try { await bsd(...a); return null; } catch (e) { return e.message; } };
+    const v0 = (await db.query(`select version from public.documents where property_id = $1 and tool = 'showsheet'`, [bp])).rows[0].version;
+    const r = (await bsd('helper', bp, 'showsheet', { path: 'Showsheet/s.pdf' }, [{ path: 'Showsheet/s.pdf' }], { photos: ['Photos/2 Edits/a.jpg'] }, null)).rows[0].r;
+    check('0027: the helper changes the stored paths', [r.output.path, r.outputs[0].path, r.built_from.photos[0], r.state.photos[0].path],
+      ['Showsheet/s.pdf', 'Showsheet/s.pdf', 'Photos/2 Edits/a.jpg', 'Photos/Edited/a.jpg']);
+    check('0027: a null leaves its column, and no state change keeps the version', r.version, v0);
+    const r2 = (await bsd('helper', bp, 'showsheet', null, null, null, { photos: [{ path: 'Photos/2 Edits/a.jpg' }] })).rows[0].r;
+    check('0027: a state change bumps the version', [r2.state.photos[0].path, r2.version, r2.output.path], ['Photos/2 Edits/a.jpg', v0 + 1, 'Showsheet/s.pdf']);
+    check('0027: a team member is not allowed', await bsdErr('teamrole', bp, 'showsheet', { path: 'x' }, null, null, null), 'not allowed');
+    check('0027: nor Matt, nor a stranger', [await bsdErr('matt', bp, 'showsheet', { path: 'x' }, null, null, null), await bsdErr('stranger', bp, 'showsheet', { path: 'x' }, null, null, null)], ['not allowed', 'not allowed']);
+    check('0027: no row is no such piece', await bsdErr('helper', bp, 'brochure', { path: 'x' }, null, null, null), 'no such piece');
+    check('0027: a plain update of output by the helper is still refused', await fails('helper', `update public.documents set output = '{"path":"y"}' where property_id = $1 and tool = 'showsheet'`, [bp]), true);
+    check('0027: the flag is off again after the call', (await db.query(`select coalesce(current_setting('gvc.piece_build', true), '') v`)).rows[0].v !== 'on', true);
+    check('0027: anon may not call it', await fails('anon', `select public.backfill_set_document(null, 'showsheet', null, null, null, null)`), true);
+  }
+
   /* ---------- the switch: the shared account stops ---------- */
   await db.query(`update public.members set active = false where role = 'shared'`);
   check('shared account switched off', (await as('team', 'select count(*)::int n from public.properties')).rows[0].n, 0);
-  check('matt unaffected', (await as('matt', 'select count(*)::int n from public.properties')).rows[0].n, UPTO >= '0021' ? 10 : UPTO >= '0020' ? 9 : UPTO >= '0017' ? 8 : UPTO >= '0012' ? 7 : UPTO >= '0009' ? 6 : UPTO >= '0007' ? 5 : 3);
+  check('matt unaffected', (await as('matt', 'select count(*)::int n from public.properties')).rows[0].n, UPTO >= '0027' ? 11 : UPTO >= '0021' ? 10 : UPTO >= '0020' ? 9 : UPTO >= '0017' ? 8 : UPTO >= '0012' ? 7 : UPTO >= '0009' ? 6 : UPTO >= '0007' ? 5 : 3);
 
   /* ---------- run before the accounts exist: refuse rather than lock everyone out ---------- */
   if (fresh.length) {

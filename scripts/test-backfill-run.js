@@ -427,6 +427,95 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
       [['db-folder: Changed since the run', 'rename: 11 Sample Rd old is already there again: nothing overwritten'], NJRENT + '/Someone Else', true]);
   }
 
+  /* ---------- the CLI (helper/backfill.js), with a fake database, Asana, Sheet and drive ---------- */
+  const CLI = require('../helper/backfill.js');
+  const SH = require('../helper/backfill/sheet.js');
+  const NOW = () => new Date(2026, 10, 14, 9, 30, 0);
+  function fakeDoor() {
+    const d = { tabs: null, writes: 0, unticks: [], created: 0 };
+    d.create = async () => { d.created++; return 'sheet-1'; };
+    d.write = async (id, tabs) => { d.tabs = clone(tabs); d.writes++; };
+    d.read = async () => clone(d.tabs);
+    d.untick = async (id, rows, note) => { d.unticks.push([rows.slice().sort(), note]); };
+    d.tick = ids => SH.TABS.slice(0, 3).forEach(t => (d.tabs[t] || []).forEach(r => { if (ids.indexOf(r[0]) !== -1) r[11] = true; }));
+    return d;
+  }
+  /* the CLI's reads: tables from the fake db, Asana answering GETs only */
+  function cliDeps(g, db, tasks) {
+    const asked = [];
+    const call = async (m, p) => {
+      asked.push(m);
+      if (m !== 'GET') throw new Error('the plan only reads');
+      if (/^\/tasks\//.test(p)) return { custom_fields: [{ name: 'ℹ️  Property Type', enum_options: SEVEN.map((x, i) => ({ gid: 'o' + i, name: x, enabled: true })).concat([{ gid: 'ox', name: 'Retired', enabled: false }]) }] };
+      if (/^\/projects\//.test(p)) return { html_notes: '<body>About it</body>' };
+      throw new Error('unexpected');
+    };
+    ['places', 'asana_tasks', 'de_listings'].forEach(k => { db.t[k] = db.t[k] || []; });
+    (tasks || []).forEach(t => db.t.asana_tasks.push(t));
+    return { deps: { db, call, listings: { NYC: 'projNY', NJ: 'projNJ', FL: 'projFL' }, snapshot: () => S.snapshot({ driveRoot: g.root }) }, asked };
+  }
+  {
+    // an undone row is planned again
+    const OLD = NY + '/400 East 59';
+    const g = drive([OLD + '/3H/Floorplans/x.png']);
+    const x3h = deal({ name: '400 E59 - 3H', market: 'NYC', folder: OLD + '/3H' });
+    const db = dbOfDeals([x3h]);
+    const c = cliDeps(g, db, [Object.assign({ project_gid: 'projNY' }, x3h.task)]);
+    const door = fakeDoor();
+    const p = await CLI.planCommand({ deps: c.deps, door, out: g.exports, now: NOW, say: () => {} });
+    const pid = 'P:' + x3h.prop.place_id;
+    check('plan makes the Sheet once and writes the plan files', [door.created, door.writes, fs.existsSync(p.md), fs.existsSync(p.json), p.rows.map(r => r.id)],
+      [1, 1, true, true, ['B:400 East 59', pid]]);
+    check('plan only reads Asana', c.asked.every(m => m === 'GET'), true);
+    door.tick(['B:400 East 59', pid]);
+    const ran = await CLI.runCommand({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, driveRoot: g.root, now: NOW, helperUp: async () => false, say: () => {} });
+    check('run applies the ticked rows, B: first', [ran.applied, g.has(NY + '/400 E59/3H/Floorplan/x.png'), db.t.properties[0].drive_folder], [['B:400 East 59', pid], true, NY + '/400 E59/3H']);
+    const before = fs.readdirSync(g.exports).filter(f => /^backfill-sheet-before-/.test(f)).length;
+    const u = await CLI.undoCommand({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, logFile: path.basename(ran.logFile), driveRoot: g.root, now: NOW, say: () => {} });
+    check('undo with --sheet: the touched rows lose their tick and say so', [door.unticks, u.failed], [[[['B:400 East 59', pid].sort(), 'Undone: tick again']], []]);
+    check('the Sheet is saved before it is unticked', fs.readdirSync(g.exports).filter(f => /^backfill-sheet-before-/.test(f)).length, before + 1);
+    check('undo puts the drive and the folder back', [g.has(OLD + '/3H/Floorplans/x.png'), db.t.properties[0].drive_folder], [true, OLD + '/3H']);
+    x3h.prop.drive_folder = db.t.properties[0].drive_folder;
+    const again = planOf(g, [x3h]);
+    check('an undone row is planned again: the B: row is back and its P: row waits on it', [again.rows.map(r => r.id), (again.rows.find(r => r.id === pid) || {}).after],
+      [['B:400 East 59', pid], 'B:400 East 59']);
+    let e = null; try { await CLI.undoCommand({ deps: c.deps, door, out: g.exports, logFile: ran.logFile, driveRoot: g.root, say: () => {} }); } catch (er) { e = er.message; }
+    check('undo needs --sheet', e, 'Say which Sheet: undo <log> --sheet <id>, so the undone rows lose their tick.');
+  }
+  {
+    // run's guards and --rows; plan --sheet reads Matt's corrections and saves the Sheet first
+    const g = drive([FLR + '/21 Sample Rd/Floorplans/', FLR + '/22 Sample Rd/Floorplans/']);
+    const ds = [deal({ name: '21 Sample Rd', market: 'FL', folder: FLR + '/21 Sample Rd' }), deal({ name: '22 Sample Rd', market: 'FL', folder: FLR + '/22 Sample Rd' })];
+    const db = dbOfDeals(ds);
+    const c = cliDeps(g, db, ds.map(d => Object.assign({ project_gid: 'projFL' }, d.task)));
+    const door = fakeDoor();
+    await CLI.planCommand({ deps: c.deps, door, out: g.exports, now: NOW, say: () => {} });
+    const ids = ds.map(d => 'P:' + d.prop.place_id);
+    door.tick(ids);
+    const err = async o => { try { await CLI.runCommand(Object.assign({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, driveRoot: g.root, now: NOW, say: () => {} }, o)); return null; } catch (e) { return e.message; } };
+    check('run refuses while the helper is running', await err({ helperUp: async () => true }), 'The helper is running. Stop it first, so nothing scans or makes a piece mid-run.');
+    check("run refuses when the drive isn't there", await err({ helperUp: async () => false, driveRoot: path.join(g.root, 'nope') }), path.join(g.root, 'nope') + " isn't there: is Google Drive for Desktop running?");
+    check('nothing ran', [g.has(FLR + '/21 Sample Rd/Floorplan'), fs.readdirSync(g.exports).filter(f => /^backfill-log-/.test(f)).length], [false, 0]);
+    const r = await CLI.runCommand({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, driveRoot: g.root, now: NOW, helperUp: async () => false, only: [ids[1]], say: () => {} });
+    check('--rows runs only those rows', [r.applied, g.has(FLR + '/21 Sample Rd/Floorplan'), g.has(FLR + '/22 Sample Rd/Floorplan')], [[ids[1]], false, true]);
+    door.tabs.Places.forEach(row => { if (row[0] === ids[0]) row[12] = 'folder: ' + FLR + '/21 Sample Road'; });
+    const kept = clone(door.tabs);
+    const p2 = await CLI.planCommand({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, now: NOW, say: () => {} });
+    const saved = fs.readdirSync(g.exports).filter(f => /^backfill-sheet-before-/.test(f));
+    check("plan --sheet saves the Sheet first, then uses Matt's correction", [saved.length, JSON.parse(fs.readFileSync(path.join(g.exports, saved[0]), 'utf8')).Places, (p2.rows.find(x => x.id === ids[0]) || {}).folderWant],
+      [1, kept.Places, FLR + '/21 Sample Road']);
+  }
+  {
+    const srv = require('net').createServer(s => s.end()).listen(0, '127.0.0.1');
+    await new Promise(res => srv.once('listening', res));
+    const port = srv.address().port;
+    const up = await CLI.helperAnswering(port);
+    await new Promise(res => srv.close(res));
+    check('the helper check sees a port answering, and one that is not', [up, await CLI.helperAnswering(port)], [true, false]);
+    check('every --out defaults to the main checkout exports', CLI.MAIN_EXPORTS, 'C:\\Users\\Matthew Bloomdield\\Desktop\\Claude\\GVC Workspace\\exports');
+    check('a task market comes from its listing project', CLI.marketOfProjects({ NYC: 'a', FL: 'b' }, [{ market: 'NJ', asana: { projectGid: 'c' } }]).get('c'), 'NJ');
+  }
+
   fs.rmSync(scratch, { recursive: true, force: true });
   console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);

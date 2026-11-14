@@ -616,6 +616,48 @@ const placeId = x => 'P:' + x.prop.place_id;
   r = rowOf(res, placeId(x));
   check('B2: only its own pieces, Docs and a year folder: renamed', r.ops.slice(0, 1), [{ op: 'rename', from: NY + '/12 E80', to: NY + '/14 E80' }]);
 }
+{
+  // B4a: a pitch's pieces stored under a folder the inside ops rename: question only
+  const x = deal({ name: '12 Elm Rd', market: 'NJ', folder: NJR + '/Colts Neck/12 Elm Rd', fields: full({ '📍 City/Hood': 'Colts Neck' }) });
+  const s = snap({ [NJR]: [d('Colts Neck', d('12 Elm Rd', d('Photos', 'Edited'), 'Pitches'))] });
+  const pitch = { id: 'pi1', drive_folder: NJR + '/Colts Neck/12 Elm Rd' };
+  let r = rowOf(plan(input({ deals: [x], pitches: [pitch], docs: [{ pitch_id: 'pi1', property_id: null, tool: 'cma', output: { path: 'Photos/Edited/a.jpg' } }], snapshot: s })), placeId(x));
+  check('B4a: a pitch document under a renamed folder', [r.ops, r.questions], [[], ['Pitch pieces would lose their paths']]);
+  r = rowOf(plan(input({ deals: [x], pitches: [pitch], requests: [{ id: 'rq1', pitch_id: 'pi1', property_id: null, result: { path: 'Pitches/map.pdf' } }], snapshot: s })), placeId(x));
+  check('B4a: a pitch piece request under a renamed folder', [r.ops, r.questions], [[], ['Pitch pieces would lose their paths']]);
+  r = rowOf(plan(input({ deals: [x], pitches: [{ id: 'pi2', drive_folder: NJR + '/Colts Neck/12 Elm Rd/Pitches' }], snapshot: s })), placeId(x));
+  check("B4a: a pitch's own folder renamed inside", [r.ops, r.questions], [[], ["A pitch's stored folder would lose its path"]]);
+  r = rowOf(plan(input({ deals: [x], pitches: [pitch], docs: [{ pitch_id: 'pi1', property_id: null, tool: 'cma', output: { path: 'Floorplan/x.pdf' } }], snapshot: s })), placeId(x));
+  check('B4a: a pitch path nothing moves: the row runs', kinds(r), ['rename', 'rename', 'db-paths']);
+
+  // B4b: a place merge whose source holds paperwork anywhere: question only
+  const a = deal({ name: '12 Elm Rd', market: 'NJ', folder: NJR + '/Colts Neck/12 Elm Rd Old', fields: full({ '📍 City/Hood': 'Colts Neck' }) });
+  const ms = deep => snap({ [NJR]: [d('Colts Neck', d('12 Elm Rd Old', deep ? d('Marketing', d('Offers', loose('x'))) : 'Video'), d('12 Elm Rd', 'Photos'))] });
+  r = rowOf(plan(input({ deals: [a], snapshot: snap({ [NJR]: [d('Colts Neck', d('12 Elm Rd Old', d('Marketing', paper('Docs'))), d('12 Elm Rd', 'Photos'))] }) })), placeId(a));
+  check('B4b: paperwork in the source of a merge', [r.ops, r.questions], [[], ['Paperwork would stay behind in ' + NJR + '/Colts Neck/12 Elm Rd Old: merge by hand']]);
+  r = rowOf(plan(input({ deals: [a], snapshot: ms(true) })), placeId(a));
+  check('B4b: a loose paperwork file deep in the source', r.ops, []);
+  r = rowOf(plan(input({ deals: [a], snapshot: ms(false) })), placeId(a));
+  check('B4b: no paperwork: the merge stays', kinds(r).slice(0, 1), ['merge']);
+
+  // B4c: a multi-unit development whose top folder holds stored paths: question only
+  const dev = { id: 'dvC', label: 'Test Crest', drive_folder: NJD + '/Test Crest', market: 'NJ' };
+  const ds = snap({ [NJD]: [d('Test Crest', 'Branding - Logos', 'Marketing Plans')] });
+  const u = deal({ name: '1 Crest Way - 2A', market: 'NJ', dev: 'dvC', folder: NJD + '/Test Crest', hero: 'Marketing Plans/a.jpg' });
+  r = rowOf(plan(input({ deals: [u], devs: [dev], snapshot: ds })), 'D:dvC');
+  check('B4c: a deal path under a moved top folder', [r.ops, r.questions], [[], ['Stored pieces would lose their paths']]);
+  r = rowOf(plan(input({ devs: [dev], pitches: [{ id: 'piC', drive_folder: NJD + '/Test Crest/Branding - Logos' }], snapshot: ds })), 'D:dvC');
+  check('B4c: a pitch folder under a moved top folder', [r.ops, r.questions], [[], ['Stored pieces would lose their paths']]);
+  r = rowOf(plan(input({ devs: [dev], snapshot: ds })), 'D:dvC');
+  check('B4c: nothing stored there: the moves', kinds(r), ['mkdir', 'move', 'mkdir', 'move']);
+
+  // B4d: a multi-house build with a house deal whose House can't be read: question only
+  const mdev = { id: 'dvH', label: 'Test Acres', drive_folder: NJD + '/Test Acres', market: 'NJ' };
+  const h1 = deal({ name: '315 Acre Ave (House 1)', market: 'NJ', dev: 'dvH', folder: NJD + '/Test Acres/House 1' });
+  const hx = deal({ name: '319 Acre Ave', market: 'NJ', dev: 'dvH', folder: NJD + '/Test Acres', hero: 'House 1/Pictures/a.jpg' });
+  r = rowOf(plan(input({ deals: [h1, hx], devs: [mdev], snapshot: snap({ [NJD]: [d('Test Acres', d('House 1', 'Pictures'))] }) })), 'D:dvH');
+  check('B4d: which house?', [r.ops, r.questions], [[], ['Which house? (319 Acre Ave)']]);
+}
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

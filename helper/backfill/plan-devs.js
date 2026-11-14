@@ -14,7 +14,9 @@
        mkdir first when absent, deep: true; paperwork, loose files and unknown names stay;
      a build: BUILD_RULES plus the listing rules (plan-tree walkInside), and one db-paths per house
        deal (multi-house: per House N folder, relative to it). Every build inside op is here, never
-       on the house's P: row.
+       on the house's P: row. A multi-house deal whose House can't be read: question only ("Which house?").
+     multi-unit off the template, a stored path (a deal's or pitch's folder or piece path) under a top
+       folder it would move: question only ("Stored pieces would lose their paths").
    Decision 7: asana-project-address when the project's description's first line isn't an
    address and the development's places share one street address; else a question.
 
@@ -60,8 +62,24 @@ function devRow(id, extra) {
     folderWant: null, inside: [], fields: [], questions: [], ops: [], parts: {} }, extra);
 }
 
+/* a stored path (a deal's or pitch's folder, or one of their pieces' paths) under a top folder the moves
+   would move: db-paths rewrites only a place's inside, so the row asks instead */
+function storedUnder(ctx, folder, tops) {
+  const hit = rel => tops.some(t => P.under(rel, t));
+  const owners = [];
+  (ctx.input.props || []).forEach(d => { if (d && d.drive_folder) owners.push({ folder: d.drive_folder, strings: () => T.storedStrings(d, ctx.input) }); });
+  (ctx.input.pitches || []).forEach(p => { if (p && p.drive_folder) owners.push({ folder: p.drive_folder, strings: () => T.pitchStrings(p, ctx.input) }); });
+  (ctx.input.devs || []).forEach(v => { if (v && v.drive_folder) owners.push({ folder: v.drive_folder, strings: () => [] }); });
+  return owners.some(o => {
+    if (!P.under(o.folder, folder)) return false;
+    const pre = P.norm(o.folder).slice(P.norm(folder).length).replace(/^\//, '');
+    if (pre && hit(pre)) return true;
+    return o.strings().some(s => hit(P.join(pre, s)));
+  });
+}
+
 /* multi-unit: off the template, each top folder into its template folder; on it, duplicate numbers */
-function newdevOps(row, node, folder) {
+function newdevOps(row, node, folder, ctx) {
   const tops = (node.dirs || []).slice().sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
   const onTemplate = tops.filter(d => !d.file && NUMBERED.test(d.name)).length >= 4;
   const ops = [];
@@ -92,6 +110,10 @@ function newdevOps(row, node, folder) {
     if (!have.has(target.toLowerCase())) { ops.push({ op: 'mkdir', path: P.join(folder, target) }); have.add(target.toLowerCase()); }
     ops.push({ op: 'move', from: P.join(folder, d.name), to: P.join(folder, target, d.name), deep: true });
   });
+  const moved = ops.filter(o => o.op === 'move').map(o => P.last(o.from));
+  if (ctx && moved.length && storedUnder(ctx, folder, moved)) {
+    row.questions.push('Stored pieces would lose their paths'); row.block = true; return [];
+  }
   return ops;
 }
 
@@ -148,10 +170,14 @@ function fillBuild(row, ctx, dev, folder, node, kind) {
   if (kind === 'single') { buildOps(row, ctx, node, folder, deals, d => relIn(d, folder)); return; }
   const houses = (node.dirs || []).filter(d => !d.file && !d.paperwork && /^house\s*[A-Z0-9]+$/i.test(d.name.trim()))
     .slice().sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  let unread = false;
   deals.forEach(d => {
     const h = A.splitName(ctx.nameOfDeal(d)).house || houseOf((d.core || {}).unit);
-    if (h && !houses.some(x => houseOf(x.name) === h)) row.questions.push('No House ' + h + ' folder');
+    // a house deal whose House can't be read: its stored paths would be left behind by its house's ops
+    if (!h) { row.questions.push('Which house? (' + ctx.nameOfDeal(d) + ')'); unread = true; return; }
+    if (!houses.some(x => houseOf(x.name) === h)) row.questions.push('No House ' + h + ' folder');
   });
+  if (unread) { row.block = true; return; }
   houses.forEach(hn => {
     const h = houseOf(hn.name), base = P.join(folder, hn.name);
     if (hn.more || hn.error) { row.questions.push("Couldn't read " + base); return; }
@@ -187,7 +213,7 @@ function planDevs(ctx) {
     if (o.type !== 'leave' && folder) {
       const node = folderNode(row, ctx, folder);
       if (node) {
-        if (kind === 'newdev') row.parts.inside = newdevOps(row, node, folder);
+        if (kind === 'newdev') row.parts.inside = newdevOps(row, node, folder, ctx);
         else fillBuild(row, ctx, dev, folder, node, kind);
       }
     }
@@ -213,7 +239,7 @@ function planDevs(ctx) {
       if (type === 'newdev' || type === 'build') {
         const node = folderNode(row, ctx, folder);
         if (node) {
-          if (type === 'newdev') row.parts.inside = newdevOps(row, node, folder);
+          if (type === 'newdev') row.parts.inside = newdevOps(row, node, folder, ctx);
           else fillBuild(row, ctx, null, folder, node, 'single');
         }
       }

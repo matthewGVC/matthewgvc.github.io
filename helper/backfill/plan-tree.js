@@ -22,6 +22,8 @@
                   topRule(name) -> { rename: X } | { into: X } | null: a build's own top rules.
      dealMap(o) -> { map, questions }   rule 5's db-paths map for one deal
      storedStrings(deal, input) -> [string]  every job-relative path stored for one deal
+     pitchStrings(pitch, input) -> [string]  every path stored for one pitch's pieces (by pitch_id)
+     deepStrings(v, out) -> out            the path-like strings anywhere in a stored value
    ============================================================ */
 'use strict';
 
@@ -202,6 +204,14 @@ function storedStrings(deal, input) {
   return Array.from(new Set(out)).sort();
 }
 
+/* every path stored for one pitch's pieces (documents and piece_requests keyed by pitch_id), relative to its folder */
+function pitchStrings(pitch, input) {
+  const out = [];
+  (input.docs || []).filter(d => d && d.pitch_id && d.pitch_id === pitch.id).forEach(d => ['output', 'outputs', 'built_from', 'state'].forEach(f => deepStrings(d[f], out)));
+  (input.requests || []).filter(r => r && r.pitch_id && r.pitch_id === pitch.id).forEach(r => deepStrings(r.result, out));
+  return Array.from(new Set(out)).sort();
+}
+
 /* o = { deal, input, dealRel, moves, origRoot (snapshot node of the job's place folder, or a vtree), vroot } */
 function dealMap(o) {
   const dealRel = norm(o.dealRel), questions = [];
@@ -226,4 +236,4 @@ function dealMap(o) {
   return { map, questions };
 }
 
-module.exports = { P, look, vtree, vfind, vmkdir, walkInside, dealMap, storedStrings, couldHide, splitDeal, closed };
+module.exports = { P, look, vtree, vfind, vmkdir, walkInside, dealMap, storedStrings, pitchStrings, deepStrings, couldHide, splitDeal, closed };

@@ -62,7 +62,7 @@ const byNewest = (a, b) => String(b.created_at || '').localeCompare(String(a.cre
 /* every input list in one stable order, so a row's check never depends on how the CLI listed things */
 const sortBy = (list, key) => (list || []).filter(Boolean).slice().sort((a, b) => cmp(key(a), key(b)));
 const KEYS = { props: r => String(r.id), places: r => String(r.id), pitches: r => String(r.id), devs: r => String(r.id),
-  tasks: r => String(r.gid), docs: r => String(r.property_id) + '|' + String(r.tool), requests: r => String(r.id),
+  tasks: r => String(r.gid), docs: r => String(r.property_id) + '|' + String(r.pitch_id) + '|' + String(r.tool), requests: r => String(r.id),
   floorplans: r => String(r.id), de: r => String(r.de_listing_id || (r.raw && r.raw.id) || JSON.stringify(r.raw || {})) };
 function stableInput(input) {
   const out = Object.assign({}, input);
@@ -135,6 +135,27 @@ function dbFolders(ctx, from, to, opts) {
   return ops;
 }
 
+/* a paperwork folder or file anywhere under a snapshot node */
+const holdsPaper = n => (n.dirs || []).some(x => x.paperwork || (!x.file && holdsPaper(x)));
+
+/* the inside moves would leave a pitch's stored paths behind (its pieces' paths by pitch_id, or its own
+   folder): the question, else null. A pitch is the place's when its folder is the place folder or under it;
+   its pieces' paths are relative to that folder. db-paths rewrites only a deal's paths. */
+function pitchStale(ctx, now, base, moves) {
+  if (!moves || !moves.length) return null;
+  const hit = rel => moves.some(m => P.under(rel, m.from));
+  for (const pi of ctx.input.pitches || []) {
+    if (!pi || !pi.drive_folder) continue;
+    const cur = translate(ctx, pi.drive_folder).path;
+    const from = P.under(cur, now) ? now : P.under(cur, base) ? base : null;
+    if (from === null) continue;
+    const pre = P.norm(cur).slice(P.norm(from).length).replace(/^\//, '');
+    if (pre && hit(pre)) return "A pitch's stored folder would lose its path";
+    if (T.pitchStrings(pi, ctx.input).some(s => hit(P.join(pre, s)))) return 'Pitch pieces would lose their paths';
+  }
+  return null;
+}
+
 /* r: the row being built (parts filled here). o = { now, want, deals, override, building } */
 function placeFolderOps(ctx, r, o) {
   const q = s => { r.questions.push(s); r.block = true; return false; };
@@ -182,6 +203,8 @@ function placeFolderOps(ctx, r, o) {
     if (!wantL.opened) return q("Couldn't read " + want);
     const shared = sharedNames(nowL.node, wantL.node);
     if (shared.length) return q('These folders become one: ' + shared.join(', ') + ' in both');
+    // the run's merge leaves paperwork (and the folder holding it) where it is: the place would be split in two
+    if (holdsPaper(nowL.node)) return q('Paperwork would stay behind in ' + now + ': merge by hand');
     r.questions.push('These folders become one: ' + now + ' and ' + want);
     parts.place = [{ op: 'merge', from: now, to: want }];
     parts.dbFolder = dbFolders(ctx, now, want, { repoint: 'exact' });
@@ -207,6 +230,8 @@ function placeFolderOps(ctx, r, o) {
   const walk = T.walkInside({ root: vroot, orig, base, building: o.building });
   walk.stays.forEach(s => r.inside.push('stays: ' + s));
   if (walk.unknown.length) { walk.unknown.forEach(u => r.questions.push("Couldn't read " + P.join(base, u))); return true; }
+  const pitch = pitchStale(ctx, now, base, walk.moves);
+  if (pitch) return q(pitch);
   parts.inside = walk.ops.filter(x => x.op !== 'rmdir-if-empty');
   parts.rmdir = walk.ops.filter(x => x.op === 'rmdir-if-empty');
   const origRoot = roots.length > 1 ? { dirs: orig.dirs } : roots[0];

@@ -90,7 +90,7 @@ async function gather(deps) {
   }
   const pitches = await db.select('pitches', null, '*');
   const docs = await db.select('documents', null, 'property_id,pitch_id,tool,output,outputs,built_from,state');
-  const requests = await db.select('piece_requests', null, 'id,property_id,result');
+  const requests = await db.select('piece_requests', null, 'id,property_id,pitch_id,result');
   const floorplans = await db.select('floorplans', null, 'id,property_id,geometry_path');
   const marketOf = marketOfProjects(deps.listings, props);
   const tasks = (await db.select('asana_tasks', { kind: 'listing' }, 'gid,project_gid,kind,name,fields,property_id,pitch_id,ignored'))

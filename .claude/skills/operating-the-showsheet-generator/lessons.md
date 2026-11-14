@@ -42,7 +42,7 @@ Add a dated line after each job. Newest last.
   climate came up empty though the saved sheet had them). Check every field after load, before Save.
 
 ## 2026-10-30, 565 West End Ave 10E
-- **"Drive hasn't downloaded X" can be wrong.** The helper said it for a plan in a `Floor plans\`
+- **"Drive hasn't downloaded X" can be wrong.** The helper said it for a plan in an old-named floor plan
   folder; the real reason was that the helper only read `Floorplan(s)\`. Fixed in `helper/pdf/lay.js`
   (034bac8, helper restarted). If the message comes back for a file that is on disk (`ls` shows its
   size, `cat` reads it), check `readJobFile`'s folder rule before blaming Drive.
@@ -66,7 +66,7 @@ Add a dated line after each job. Newest last.
   labels at the same scale, so its label blocks were copied onto the regular JPG (offset 4,9 px) and
   saved as new `… v2.jpg` files beside the old ones. The `.ai` master still has the old labels.
 - **Plan only on the sheet** (Matt): the remake still showed the branded plan's band fade at the
-  top. Now a rule in SKILL.md step 2: plan-only copies went to `Floorplans\Unbranded\` (band, note
+  top. Now a rule in SKILL.md step 2: plan-only copies went to `Floorplan\Unbranded\` (band, note
   and CURRENT tag painted white, margins cropped) and the sheet was made again.
 - **The job page's Floorplan row** showed only the newest file, which was the alternate. It now
   lists every plan with its own Open: each floor or unit, then each alternate (Matt 11-02).

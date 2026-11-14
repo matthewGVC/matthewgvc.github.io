@@ -4,7 +4,7 @@
      agreement({ props, tasks, devs, priorLogs }) -> [{ propertyId, what, have, want, kept?: true }]
        PURE: it reads its input and changes nothing. For every deal with a stage and an Asana task:
          'Asana name'   Asana's task name, less "(Rental)", is the deal's label less "(Rental)"
-         'Folder'       the place folder (drive_folder less a last year folder, DEAL_FOLDER) is the folder
+         'Folder'       the place folder (compared ignoring case: a case slip is no rename) (drive_folder less a last year folder, DEAL_FOLDER) is the folder
                         the standard wants (where.placeFolder: an NYC unit's `18 19E`, a house `House 2`, a
                         single-house build the development's folder); a unit of a development has none
          'Folder inside' no folder inside it still has an old name: scan.folderRule.renames, which the
@@ -77,7 +77,7 @@ function agreement(input) {
       if (o) {
         const w = W.placeFolder(o);
         const have = placeOf(p.drive_folder);
-        if (w.path && norm(w.path) !== have) push('Folder', have, norm(w.path));
+        if (w.path && lc(w.path) !== lc(have)) push('Folder', have, norm(w.path));
       }
       const rule = p.scan && p.scan.folderRule;
       ((rule && rule.renames) || []).forEach(r => push('Folder inside', r.from, r.to));

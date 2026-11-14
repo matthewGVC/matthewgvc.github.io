@@ -24,6 +24,8 @@ check('three deals: only the two that differ are listed', agreement({ props, tas
   { propertyId: 'c', what: 'Asana name', have: '9 Oak Street - 1B', want: '9 Oak St - 1B' }
 ]);
 
+check('a case-only difference in the folder agrees', agreement({ props: [deal('i', '400 E59 - 3H', NY + '/400 e59/3h')], tasks: [task('i', '400 E59 - 3H')] }), []);
+
 /* a year folder: the place is compared, not the year folder; a combined unit compares as 18 19E */
 check('a deal under 2026 Sale agrees when its place does', agreement({ props: [deal('d', '565 WEA - 10E', NY + '/565 WEA/10E/2026 Sale')], tasks: [task('d', '565 WEA - 10E')] }), []);
 check('18/19E is 18 19E', agreement({ props: [deal('e', '401 E89 - 18/19E', NY + '/401 E89/18 19E')], tasks: [task('e', '401 E89 - 18/19E')] }), []);

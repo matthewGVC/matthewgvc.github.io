@@ -622,7 +622,7 @@
       var ptRaw = f['ℹ️ Property Type'];
       var ptHave = (Array.isArray(ptRaw) ? ptRaw : empty(ptRaw) ? [] : [ptRaw]).map(function (v) { return String(v).replace(/\s+/g, ' ').trim(); }).filter(Boolean);
       var ptSeven = ptHave.filter(function (v) { return PROPERTY_TYPES.indexOf(v) !== -1; });
-      if (a.gid && ptSeven.length !== 1) {
+      if (a.gid && !a.gone && ptSeven.length !== 1) {
         add('M31', 'M31:' + a.gid, ptSeven.length ? "Asana's Property Type has more than one of the seven (" + ptSeven.join(', ') + '). Matt picks the one.'
           : "Asana's Property Type " + (ptHave.length ? 'is ' + ptHave.join(', ') : 'is empty') + ', not one of ' + PROPERTY_TYPES.join(', ') + '. Matt sets it.',
           { have: ptHave }, 'Matt');
@@ -635,7 +635,7 @@
         var segs = String(job.drive_folder).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/');
         if (segs.length > 1 && DF.test(segs[segs.length - 1])) segs.pop();
         var haveFolder = segs.join('/'), says = [];
-        if (rule.want && rule.want !== haveFolder) says.push('The folder should be ' + rule.want);
+        if (rule.want && String(rule.want).toLowerCase() !== haveFolder.toLowerCase()) says.push('The folder should be ' + rule.want);
         var rens = (rule.renames || []).filter(function (r) { return r && r.from && r.to; });
         if (rens.length) says.push('Rename ' + rens.map(function (r) { return r.from + ' to ' + r.to; }).join(', ') + ' inside the folder');
         if (says.length) add('M32', 'M32:' + job.id, says.join('. ') + '.',

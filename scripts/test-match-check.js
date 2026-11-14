@@ -575,6 +575,8 @@ check('M32: the wrong place folder', m32({ want: 'GVC - New York/Building Inform
   [['M32:p1', 'The folder should be GVC - New York/Building Information/100 Example St/4A.', 'Matt',
     { want: 'GVC - New York/Building Information/100 Example St/4A', have: 'GVC - New York/Building Information/100 Example St - 4A', renames: [] }]]);
 check('M32: a wrong place under a year folder is judged on the place', m32({ want: NYC_PLACE, renames: [] }, 'GVC - New York/Building Information/100 Example St/4B/2026 Sale').length, 1);
+check('M32: a case-only difference agrees', m32({ want: NYC_PLACE, renames: [] }, NYC_PLACE.replace('100 Example St', '100 example st').replace('/4A', '/4a')).length, 0);
+check('M31: a task that is gone: nothing', has(M.check(job({ asana: { gone: true, fields: Object.assign({}, job().asana.fields, { 'ℹ️ Property Type': [] }) } }), ctx()), 'M31').length, 0);
 check('M32: an old inside name', m32({ want: NYC_PLACE, renames: [{ from: 'Photos/Edited', to: 'Photos/2 Edits' }] }).map(m => m.text),
   ['Rename Photos/Edited to Photos/2 Edits inside the folder.']);
 check('M32: the wrong place and an old name: one line, both', m32({ want: 'x/y', renames: [{ from: 'Floorplans', to: 'Floorplan' }] }).map(m => m.text),

@@ -322,8 +322,8 @@ async function scanAll(o) {
   const log = (owner, id, field, oldV, newV) => Object.assign({ [owner]: id, at: now.toISOString(), field,
     old_value: oldV, new_value: newV, source: 'folder', run_id: run.id });
 
-  let devRows = [];
-  try { devRows = await client.select('dev_projects'); } catch (e) { devRows = []; }
+  let devRows = null;
+  try { devRows = await client.select('dev_projects'); } catch (e) { devRows = null; say('Folder rules not stored tonight: development rows unreadable (' + e.message + ').'); }
   for (const [table, owner] of [['properties', 'property_id'], ['pitches', 'pitch_id']]) {
     let rows = [];
     try { rows = await client.select(table); } catch (e) { if (e.status !== 404) throw e; }
@@ -338,7 +338,7 @@ async function scanAll(o) {
         const keep = {};
         CAND_KEYS.forEach(k => { if (r.scan && r.scan[k] !== undefined) keep[k] = r.scan[k]; });
         patch.scan = Object.assign({ weeks: s.weeks, found: s.found, scannedAt: now.toISOString() }, richScan(abs, treeOf(abs, 4), r), keep);
-        if (table === 'properties' && r.stage && r.asana_gid) {
+        if (table === 'properties' && devRows && r.stage && r.asana_gid) {
           try { patch.scan.folderRule = folderRuleOf(r, devRows, o.driveRoot); } catch (e) { /* no rule this night */ }
         }
         if (r.folder_state === 'broken') { patch.folder_state = 'linked'; changes.push(log(owner, r.id, 'folder_state', 'broken', 'linked')); }

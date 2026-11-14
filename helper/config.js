@@ -24,6 +24,8 @@ const DEFAULTS = {
      holds the task gids he said no to */
   asanaNameFix: false,
   nameFixSkip: [],
+  /* a renamed Asana task renames its Drive folder in place (drive-follow.js): off until the backfill is done */
+  driveFollowsNames: false,
   /* Asana: the gids aren't secret. The token (asanaToken) is the only private
      value and lives in the helper's own config.json. devPortfolios is filled
      in if the token can read them. */

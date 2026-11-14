@@ -135,6 +135,7 @@ exit ends it). Run it from the main repo folder.
   `exports/places-backfill-<date>.md` and `.json`, and changes nothing; `--apply <that .json>` applies it and
   skips what is already done. `--out <folder>` points the plan at the main checkout's `exports\`.
   `node scripts/test-places-backfill.js` checks both.
+- Drive follows an Asana rename (`drive-follow.js`, off by default): with `driveFollowsNames: true` in the config, a `driveFollow` job each minute renames a deal's Drive folder in place when its task was renamed (a `changes` row `label` or `asana name` newer than the last run, kept in `%USERPROFILE%\.gvc-helper\drive-follow.json`; a first run starts from now). It renames only: a different building or town, a target that already exists, paperwork in the name, South Street Development Docs, a path off the deal's drive and a single-house build are left alone (the Errors page's Folder name line shows them). `drive_folder` and a `changes` row follow. Turn it on only after the backfill is done. `node scripts/test-drive-follow.js` checks it.
 - Development budgets (read-only, D113): the helper reads each linked pro-forma sheet every hour as
   Matt. Sign in once with `node helper/budget/sign-in.js <client.json>` (the "GVC Helper budget read"
   Desktop app client from Google Cloud); it saves `%USERPROFILE%\.gvc-helper\google-auth.json`. Restart

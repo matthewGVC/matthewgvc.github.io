@@ -8,6 +8,7 @@
    asanaEvents each minute) exist only when the config holds a token; the full
    read also counts as the plain one. asanaWrite also runs the Asana name fix
    (asana-name-fix.js) when the config says asanaNameFix: true.
+   The driveFollow job (each minute) exists only when the config says driveFollowsNames: true (off by default).
    The budget job (hourly) exists only once Google sign-in is saved (budget/sign-in.js).
      r.start()             ticks every minute
 
@@ -33,7 +34,7 @@ function createRunner(o) {
     try {
       const at = now || new Date();
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, weekly: !!o.jobs.weekly })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, weekly: !!o.jobs.weekly })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
@@ -101,6 +102,11 @@ function budgetJobs(cfg, client) {
   return sheets.ready() ? { budget: () => require('./budget-sync.js').syncNow({ cfg, client, sheets }) } : {};
 }
 
+/* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true */
+function driveFollowJobs(cfg, client) {
+  return cfg.driveFollowsNames === true ? { driveFollow: () => require('./drive-follow.js').run({ cfg, db: client, driveRoot: 'G:\\Shared drives' }) } : {};
+}
+
 /* the Sunday email, only once the helper holds its Gmail sign-in (helper/mail/sign-in.js) */
 function weeklyJobs(cfg, client) {
   const { createMail } = require('./mail/gmail.js');
@@ -159,6 +165,7 @@ async function startRunner(cfg) {
       ...asanaJobs(cfg, client),
       ...budgetJobs(cfg, client),
       ...weeklyJobs(cfg, client),
+      ...driveFollowJobs(cfg, client),
       scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: require('./folder-ai.js').makeAsk(cfg) }),
       backup: async () => {
         const date = new Date().toISOString().slice(0, 10);
@@ -172,4 +179,4 @@ async function startRunner(cfg) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, budgetJobs, weeklyJobs, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, budgetJobs, weeklyJobs, driveFollowJobs, lastFromRuns, readLastRuns, lastBackup };

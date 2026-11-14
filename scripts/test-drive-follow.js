@@ -1,0 +1,197 @@
+/* ============================================================
+   Tests for a renamed Asana task renaming its Drive folder in place
+   (helper/drive-follow.js, stage 3 Task 9). A temp drive and an in-memory
+   database only; made-up addresses.
+
+   Plain Node:  node scripts/test-drive-follow.js
+   ============================================================ */
+'use strict';
+
+process.env.GVC_HELPER_HOME = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'gvc-follow-home-'));
+const fs = require('fs'), path = require('path'), os = require('os');
+globalThis.fetch = async () => { throw new Error('a real fetch was made'); };
+const F = require('../helper/drive-follow.js');
+const { due } = require('../helper/schedule.js');
+const { createRunner } = require('../helper/runner.js');
+const { DEFAULTS } = require('../helper/config.js');
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-drive-'));
+const mk = rel => fs.mkdirSync(path.join(root, ...rel.split('/')), { recursive: true });
+const has = rel => fs.existsSync(path.join(root, ...rel.split('/')));
+
+const SINCE = '2026-11-01T00:00:00Z', NOW = '2026-11-02T12:00:00Z', NEW = '2026-11-02T11:59:00Z', OLD = '2026-10-01T00:00:00Z';
+const NYC = 'GVC - New York/Building Information', NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale', FL = 'GVC - Florida/Resale';
+
+let seq = 0;
+function deal(label, folder, o) {
+  o = o || {};
+  const gid = 'g' + (++seq);
+  return Object.assign({ id: 'p' + seq, asana_gid: gid, dev_project_id: null, market: 'NYC', kind: 'sale', side: 'list', stage: 'Active',
+    label, drive_folder: folder, photo_hero: 'Photos/5 Finals/Hero.jpg', asana: { gid, name: label, fields: {} } }, o);
+}
+const said = (p, at, field) => ({ property_id: p.id, field: field || 'label', at: at || NEW, source: 'Helper' });
+
+function fakeDb(props, changes, devs) {
+  const T = { properties: props, changes: changes || [], dev_projects: devs || [] };
+  const matches = (row, m) => Object.keys(m || {}).every(k => String(row[k]) === String(m[k]));
+  const db = {
+    T, writes: [],
+    select: async (t, m) => (T[t] || []).filter(r => matches(r, m)),
+    insert: async (t, rows) => { [].concat(rows).forEach(r => { db.writes.push(['insert', t, r]); T[t].push(r); }); return rows; },
+    update: async (t, m, patch) => { const hit = (T[t] || []).filter(r => matches(r, m)); hit.forEach(r => { db.writes.push(['update', t, patch]); Object.assign(r, patch); }); return hit; }
+  };
+  return db;
+}
+const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since: since === undefined ? SINCE : since });
+
+(async () => {
+  // a renamed unit (4H -> 3H): the unit folder is renamed; drive_folder and a second row sharing it follow
+  mk(NYC + '/400 E59/4H/Photos');
+  const a = deal('400 E59 - 3H', NYC + '/400 E59/4H');
+  const a2 = deal('400 E59 - 3H', NYC + '/400 E59/4H/2026 Sale');
+  let db = fakeDb([a, a2], [said(a)]);
+  let r = await go(db);
+  check('unit renamed: result', r.renamed.map(x => [x.from, x.to]), [[NYC + '/400 E59/4H', NYC + '/400 E59/3H']]);
+  check('unit renamed: on the drive', [has(NYC + '/400 E59/3H/Photos'), has(NYC + '/400 E59/4H')], [true, false]);
+  check('unit renamed: drive_folder and the second row', [a.drive_folder, a2.drive_folder], [NYC + '/400 E59/3H', NYC + '/400 E59/3H/2026 Sale']);
+  check('unit renamed: photo_hero is relative to the job, unchanged', a.photo_hero, 'Photos/5 Finals/Hero.jpg');
+  const logged = db.T.changes.filter(c => c.field === 'drive_folder');
+  check('unit renamed: a changes row per row, from the Helper, no user_id', [logged.length, logged[0].source, 'user_id' in logged[0], logged[0].old_value, logged[0].new_value],
+    [2, 'Helper', false, NYC + '/400 E59/4H', NYC + '/400 E59/3H']);
+
+  // the same mismatch with no new changes row, or an old one: nothing
+  mk(NYC + '/401 E59/4H');
+  const b = deal('401 E59 - 3H', NYC + '/401 E59/4H');
+  db = fakeDb([b], [said(b, OLD), said(deal('x', 'y'), NEW)]);
+  r = await go(db);
+  check('no new changes row: nothing renamed', [r.renamed.length, has(NYC + '/401 E59/4H'), db.writes.length], [0, true, 0]);
+  // a first run (no since) does nothing
+  db = fakeDb([b], [said(b)]);
+  r = await go(db, null);
+  check('first run: nothing renamed', [r.renamed.length, has(NYC + '/401 E59/4H')], [0, true]);
+  // a change to another field (not label / asana name): nothing
+  db = fakeDb([b], [said(b, NEW, 'price')]);
+  check('another field: nothing', [(await go(db)).renamed.length, has(NYC + '/401 E59/4H')], [0, true]);
+
+  // a deal folder inside the place: 10E renamed, 2026 Sale kept
+  mk(NYC + '/402 E59/10E/2026 Sale/Photos');
+  const c = deal('402 E59 - 11E', NYC + '/402 E59/10E/2026 Sale');
+  db = fakeDb([c], [said(c, NEW, 'asana name')]);
+  r = await go(db);
+  check('year folder: the unit is renamed, the year kept', [has(NYC + '/402 E59/11E/2026 Sale/Photos'), c.drive_folder], [true, NYC + '/402 E59/11E/2026 Sale']);
+
+  // case only: no rename
+  mk(NYC + '/403 E59/5h');
+  const d = deal('403 E59 - 5H', NYC + '/403 E59/5h');
+  db = fakeDb([d], [said(d)]);
+  check('case only: nothing renamed', [(await go(db)).renamed.length, d.drive_folder], [0, NYC + '/403 E59/5h']);
+
+  // a house of a multi-house build: the folder is House 2 and the label says House 2: nothing
+  const dev = { id: 'd1', drive_folder: 'GVC - New Jersey/New Development/315 Foreman Ave', house_listing_id: null };
+  mk('GVC - New Jersey/New Development/315 Foreman Ave/House 2');
+  const h = deal('315 Foreman Ave (House 2)', 'GVC - New Jersey/New Development/315 Foreman Ave/House 2', { market: 'NJ', dev_project_id: 'd1' });
+  db = fakeDb([h], [said(h)], [dev]);
+  r = await go(db);
+  check('house: nothing moved', [r.renamed.length, has('GVC - New Jersey/New Development/315 Foreman Ave/House 2')], [0, true]);
+  // a multi-house build house relabelled House 3 is renamed in place
+  const h3 = deal('315 Foreman Ave (House 3)', 'GVC - New Jersey/New Development/315 Foreman Ave/House 2', { market: 'NJ', dev_project_id: 'd1' });
+  db = fakeDb([h3], [said(h3)], [dev]);
+  r = await go(db);
+  check('house renumbered: renamed in place', [r.renamed.length, has('GVC - New Jersey/New Development/315 Foreman Ave/House 3')], [1, true]);
+
+  // a single-house build: the folder is the development's, never renamed
+  mk('GVC - New Jersey/New Development/610 Agnes Ave');
+  const sdev = { id: 'd2', drive_folder: 'GVC - New Jersey/New Development/610 Agnes Ave' };
+  const s = deal('611 Agnes Ave', sdev.drive_folder, { market: 'NJ', dev_project_id: 'd2' });
+  sdev.house_listing_id = s.id;
+  db = fakeDb([s], [said(s)], [sdev]);
+  r = await go(db);
+  check('single-house build: nothing', [r.renamed.length, has(sdev.drive_folder)], [0, true]);
+
+  // South Street Development Docs: never
+  mk('GVC - New Jersey/South Street Development Docs/9 Test Rd');
+  const ss = deal('10 Test Rd', 'GVC - New Jersey/South Street Development Docs/9 Test Rd', { market: 'NJ' });
+  db = fakeDb([ss], [said(ss)]);
+  r = await go(db);
+  check('SSDG: nothing', [r.renamed.length, r.flagged.length, has('GVC - New Jersey/South Street Development Docs/9 Test Rd')], [0, 1, true]);
+
+  // a path off the deal's market drive: nothing
+  mk('GVC - Florida/Resale/20 Test Ln');
+  const off = deal('21 Test Ln', 'GVC - Florida/Resale/20 Test Ln', { market: 'NYC' });
+  db = fakeDb([off], [said(off)]);
+  check('off the market drive: nothing', [(await go(db)).renamed.length, has('GVC - Florida/Resale/20 Test Ln')], [0, true]);
+
+  // an NYC building change (400 -> 404): nothing moved
+  mk(NYC + '/404 E59/2A');
+  const bc = deal('405 E59 - 2A', NYC + '/404 E59/2A');
+  db = fakeDb([bc], [said(bc)]);
+  r = await go(db);
+  check('building change: nothing', [r.renamed.length, has(NYC + '/404 E59/2A'), has(NYC + '/405 E59')], [0, true, false]);
+
+  // a target that exists: nothing, no merge
+  mk(NYC + '/406 E59/4H'); mk(NYC + '/406 E59/3H');
+  const ex = deal('406 E59 - 3H', NYC + '/406 E59/4H');
+  db = fakeDb([ex], [said(ex)]);
+  r = await go(db);
+  check('target exists: nothing', [r.renamed.length, r.flagged.length, has(NYC + '/406 E59/4H'), ex.drive_folder], [0, 1, true, NYC + '/406 E59/4H']);
+
+  // paperwork in the name: nothing
+  mk(NYC + '/407 E59/Closed');
+  const pw = deal('407 E59 - 6A', NYC + '/407 E59/Closed');
+  db = fakeDb([pw], [said(pw)]);
+  check('paperwork in the name: nothing', [(await go(db)).renamed.length, has(NYC + '/407 E59/Closed')], [0, true]);
+
+  // FL resale: the whole name follows
+  mk(FL + '/30 Test Way');
+  const fl = deal('31 Test Way', FL + '/30 Test Way', { market: 'FL' });
+  db = fakeDb([fl], [said(fl)]);
+  r = await go(db);
+  check('FL: renamed in place', [has(FL + '/31 Test Way'), fl.drive_folder], [true, FL + '/31 Test Way']);
+
+  // NJ: another town is never a move
+  mk(NJ + '/Wallton/40 Test Dr');
+  const nj = deal('41 Test Dr', NJ + '/Wallton/40 Test Dr', { market: 'NJ', asana: { gid: 'gx', name: '41 Test Dr', fields: { '📍 City/Hood': 'Wallton' } } });
+  db = fakeDb([nj], [said(nj)]);
+  r = await go(db);
+  check('NJ: renamed in the same town', [has(NJ + '/Wallton/41 Test Dr'), has(NJ + '/Wallton/40 Test Dr')], [true, false]);
+
+  // off by default: the runner's job does nothing without driveFollowsNames, and the default is false
+  check('default is off', DEFAULTS.driveFollowsNames, false);
+  mk(NYC + '/408 E59/4H');
+  const off2 = deal('408 E59 - 3H', NYC + '/408 E59/4H');
+  db = fakeDb([off2], [said(off2)]);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-run-'));
+  await F.run({ cfg: { home }, db, driveRoot: root });
+  check('unset flag: nothing renamed, no state kept', [has(NYC + '/408 E59/4H'), fs.existsSync(path.join(home, 'drive-follow.json'))], [true, false]);
+  // on: the first run keeps the time and renames nothing; the next run renames what changed since
+  await F.run({ cfg: { home, driveFollowsNames: true }, db, driveRoot: root, now: '2026-11-02T00:00:00Z' });
+  check('first run: only the time is kept', [has(NYC + '/408 E59/4H'), JSON.parse(fs.readFileSync(path.join(home, 'drive-follow.json'), 'utf8')).at], [true, '2026-11-02T00:00:00.000Z']);
+  await F.run({ cfg: { home, driveFollowsNames: true }, db, driveRoot: root, now: '2026-11-02T12:05:00Z' });
+  check('second run: renamed', [has(NYC + '/408 E59/3H'), has(NYC + '/408 E59/4H')], [true, false]);
+
+  // the schedule: listed only when asked for, each minute
+  const at = s => new Date(s), ran = { de: at('2026-11-08T07:00:00'), scan: at('2026-11-08T02:00:00'), backup: at('2026-11-08T02:30:00') };
+  check('due: not without the option', due(at('2026-11-08T12:00:00'), ran, {}), []);
+  check('due: with the option, each minute', [due(at('2026-11-08T12:00:00'), ran, { driveFollow: true }),
+    due(at('2026-11-08T12:00:30'), Object.assign({ driveFollow: at('2026-11-08T12:00:00') }, ran), { driveFollow: true }),
+    due(at('2026-11-08T12:01:00'), Object.assign({ driveFollow: at('2026-11-08T12:00:00') }, ran), { driveFollow: true })], [['driveFollow'], [], ['driveFollow']]);
+  let ranIt = 0;
+  const on = createRunner({ jobs: { de() {}, scan() {}, backup() {}, driveFollow() { ranIt++; } }, last: ran });
+  await on.tick(at('2026-11-08T12:00:00'));
+  const offRunner = createRunner({ jobs: { de() {}, scan() {}, backup() {} }, last: ran });
+  await offRunner.tick(at('2026-11-08T12:00:00'));
+  check('runner: the job runs when it is wired, and is not listed when it is not', [ranIt, Object.keys(offRunner.lastRuns())], [1, []]);
+
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(process.env.GVC_HELPER_HOME, { recursive: true, force: true });
+  if (failures.length) { console.log(failures.map(f => '  FAIL ' + f).join('\n')); console.log(pass + ' passed, ' + failures.length + ' failed'); process.exit(1); }
+  console.log(pass + ' passed, 0 failed');
+})().catch(e => { console.error(e); process.exit(1); });

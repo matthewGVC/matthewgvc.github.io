@@ -1,0 +1,118 @@
+/* ============================================================
+   BACKFILL PLAN ASANA: a row's names and fields (rules 1 and 2 of helper/backfill/plan.js).
+
+   Pure. Reads the cached asana_tasks fields only; writes nothing.
+
+     fieldsOf(task)        the task's fields with names spaced and aliased as helper/asana/allow.js
+                           keeps them ("📍 Zip Code" is "📍 Zip"); a key that is absent means the
+                           task's project has no such field
+     isRentalTask(task)    Deal Side Landlord, Sale/Rent exactly "For Rent" / "Rent", or a name
+                           ending "(Rental)" ("For Sale or Rent" is not a rental)
+     names({ tasks, newest, market, devHouse, override }) -> { base, town, ops, questions }
+                           rule 1: the newest list-side task's ruleName (or Matt's name, used as
+                           written when ruleName is sure of it), " (Rental)" per task, one
+                           asana-name per task not already on it; not sure -> a question, no ops
+     fields({ task, town, core, nameOp, de, base, options, override }) -> { ops, lines, inside, questions }
+                           rule 2: City/Hood, County, Zip only when the task has the field and
+                           Asana's is empty; Property Type made exactly one of the seven
+   ============================================================ */
+'use strict';
+
+const N = require('../../assets/js/naming.js');
+const A = require('../../assets/js/address-aliases.js');
+
+const F = { hood: '📍 City/Hood', county: '📍 County', zip: '📍 Zip', type: 'ℹ️ Property Type', side: 'Deal Side',
+  saleRent: 'Sale/Rent', link: '🛜 Google Drive Link', state: '📍 State' };
+const ALIASES = { '📍 Zip Code': '📍 Zip' };
+const SEVEN = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];
+const LABEL = { 'Condo': 'Condo', 'Co-op': 'Co-op', 'Single Family Home': 'Single Family Home', 'Single Family Townhouse': 'Townhouse',
+  'Multi Family': 'Multi-family', 'Commercial': 'Commercial' };
+
+const spaced = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+const blank = v => v === undefined || v === null || (Array.isArray(v) ? !v.length : spaced(v) === '');
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const short = k => k.replace(/^\S+\s+/, '');   // "📍 County" -> "County"
+
+function fieldsOf(task) {
+  const out = {}, f = (task && task.fields) || {};
+  Object.keys(f).forEach(k => { const n = spaced(k); out[ALIASES[n] || n] = f[k]; });
+  return out;
+}
+
+function isRentalTask(task) {
+  const f = fieldsOf(task);
+  return spaced(f[F.side]) === 'Landlord' || ['For Rent', 'Rent'].indexOf(spaced(f[F.saleRent])) !== -1 || N.isRental(task && task.name);
+}
+
+function names(o) {
+  const out = { base: null, town: '', ops: [], questions: [] };
+  const newest = o.newest, ctx = { market: o.market, devHouse: !!o.devHouse };
+  let r;
+  if (o.override) {
+    r = N.ruleName(o.override, Object.assign({}, ctx, { cityHood: spaced(fieldsOf(newest)[F.hood]) || null, rental: N.isRental(o.override) }));
+    if (!r.sure) { out.questions.push("Matt's name can't be read: " + r.why); return out; }
+    out.base = N.baseName(o.override); out.town = r.town;
+  } else {
+    r = N.ruleName(newest.name, Object.assign({}, ctx, { cityHood: spaced(fieldsOf(newest)[F.hood]) || null, rental: isRentalTask(newest) }));
+    if (!r.sure) { out.questions.push("The name can't be read: " + r.why); return out; }
+    out.base = r.base; out.town = r.town;
+  }
+  const strays = o.override ? [] : o.tasks.filter(t => !A.same(N.baseName(t.name), out.base));
+  if (strays.length) {
+    out.questions.push("Its tasks name different places: " + o.tasks.map(t => N.baseName(t.name)).join(', '));
+    out.base = null; return out;
+  }
+  o.tasks.forEach(t => {
+    const to = out.base + (isRentalTask(t) ? ' (Rental)' : '');
+    if (spaced(t.name) === to) return;
+    const f = fieldsOf(t);
+    out.ops.push({ op: 'asana-name', gid: String(t.gid), from: t.name, to, town: out.town && has(f, F.hood) && blank(f[F.hood]) ? out.town : null });
+  });
+  return out;
+}
+
+/* the Elliman listing at the same street and unit: its Property Type, or null */
+function ellimanType(de, base) {
+  const s = A.splitName(base), unit = A.unitKey(s.unit || (s.house ? 'House ' + s.house : ''));
+  for (const row of de || []) {
+    const raw = (row && row.raw) || {};
+    if (!raw.street || !A.sameStreet(raw.street, s.street) || A.unitKey(raw.unit) !== unit) continue;
+    if (LABEL[spaced(raw.propertyLabel)]) return LABEL[spaced(raw.propertyLabel)];
+  }
+  return null;
+}
+
+function fields(o) {
+  const out = { ops: [], lines: [], inside: [], questions: [] };
+  const t = o.task, f = fieldsOf(t), gid = String(t.gid), core = o.core || {};
+  const fill = (key, value) => {
+    if (blank(value)) return;
+    if (!has(f, key)) { out.inside.push('The task has no ' + short(key) + ' field'); return; }
+    if (!blank(f[key])) return;
+    out.ops.push({ op: 'asana-field', gid, field: key, value: spaced(value) });
+    out.lines.push(short(key) + ': ' + spaced(value));
+  };
+  if (!(o.nameOp && o.nameOp.town)) fill(F.hood, o.town);
+  fill(F.county, core.county);
+  fill(F.zip, /^\d{5}$/.test(spaced(core.zip)) ? core.zip : null);
+
+  // Property Type: exactly one of the seven
+  if (!has(f, F.type)) { out.inside.push('The task has no Property Type field'); return out; }
+  const vals = (Array.isArray(f[F.type]) ? f[F.type] : blank(f[F.type]) ? [] : [f[F.type]]).map(spaced);
+  const seven = vals.filter(v => SEVEN.indexOf(v) !== -1);
+  let value = null;
+  if (o.override) value = spaced(o.override);
+  else if (seven.length === 1) { if (vals.length === 1) return out; value = seven[0]; }
+  else value = ellimanType(o.de, o.base);
+  if (!value) { out.questions.push('Property Type?'); return out; }
+  if (vals.length === 1 && vals[0] === value) return out;
+  if (o.options && o.options.indexOf(value) === -1) {
+    out.questions.push("Asana's Property Type has no " + value + ': add it in Asana, then run plan again');
+    return out;
+  }
+  out.ops.push({ op: 'asana-field', gid, field: F.type, value });
+  out.lines.push('Property Type: ' + value);
+  return out;
+}
+
+module.exports = { F, SEVEN, fieldsOf, isRentalTask, names, fields, ellimanType, spaced, blank, has };

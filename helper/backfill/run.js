@@ -14,7 +14,11 @@
        ok[id] === row.check; the first failed op stops that row (row-end failed), the run goes on.
      undo({ logFile, driveRoot, db, call, log }) -> { undone, failed: [{ row, op, why }], notes: [{ row, op, why }], rows: [rowId] }
        every done line of that one log, newest first, each line written with undoes: <log file name>,
-       then a row-end `undone` for each row the log touched.
+       then a row-end `undone` for each row the log touched. A log that an undo file (beside it, or
+       beside log.file) already names in `undoes` is refused: it throws, nothing is done.
+     A merge logs a merge-child `start` line before each child's move; an rmdir-if-empty left standing
+     says why ("Marketing kept: it holds paperwork", else "Marketing kept: <n> things left in it");
+     a database update that matched no row fails ("The stored row is gone").
      fileLog(file) -> line => void (appendFileSync, one JSON line each, so a stop keeps what was done)
 
    Drive (paths relative to G:\Shared drives): rename / move (one shared drive, never SSDG, `to` free,
@@ -211,8 +215,13 @@ async function runRows(o) {
           return { state: 'skipped', why: 'Already gone' };
         }
         let left;
-        try { left = fs.readdirSync(D.abs(op.path)); } catch (e) { return { state: 'failed', why: e.message }; }
-        if (left.length) return { state: 'skipped', why: 'Not empty: ' + left.length + ' left inside' };
+        try { left = fs.readdirSync(D.abs(op.path), { withFileTypes: true }); } catch (e) { return { state: 'failed', why: e.message }; }
+        if (left.length) {
+          const w = rootOf(op.path);
+          const paper = left.some(e => S.isDealPaperwork(e.name, { isFolder: e.isDirectory(), root: w.root, level: w.level + 1 }) ||
+            (e.isDirectory() && deepPaper(path.join(D.abs(op.path), e.name))));
+          return { state: 'skipped', why: P.last(op.path) + ' kept: ' + (paper ? 'it holds paperwork' : left.length + ' thing' + (left.length === 1 ? '' : 's') + ' left in it') };
+        }
         try { fs.rmdirSync(D.abs(op.path)); } catch (e) { return { state: 'failed', why: e.message }; }
         return { state: 'done' };
       }
@@ -244,8 +253,9 @@ async function runRows(o) {
           if (have.has(e.name.toLowerCase())) { said.push(kept(op, kid, dest, 'clash').why); continue; }
           // a name Drive synced into the target meanwhile is never overwritten
           if (fs.existsSync(D.abs(dest))) { have.add(e.name.toLowerCase()); said.push(kept(op, kid, dest, 'clash').why); continue; }
+          write({ row: row.id, op: 'merge-child', state: 'start', from: kid, to: dest });
           try { fs.renameSync(D.abs(kid), D.abs(dest)); }
-          catch (err) { return { state: 'failed', why: 'Moving ' + e.name + ': ' + err.message }; }
+          catch (err) { write({ row: row.id, op: 'merge-child', state: 'failed', from: kid, to: dest, why: err.message }); return { state: 'failed', why: 'Moving ' + e.name + ': ' + err.message }; }
           have.add(e.name.toLowerCase());
           write({ row: row.id, op: 'merge-child', state: 'done', from: kid, to: dest });
         }
@@ -294,7 +304,7 @@ async function runRows(o) {
       if (P.lc(stored) !== P.lc(op.from)) return { state: 'failed', why: 'The stored folder changed' };
       if (op.repoint) { if (!D.exists(op.to)) return { state: 'failed', why: 'No folder ' + op.to }; }
       else if (!D.moved(op.from, op.to)) return { state: 'skipped', why: "The folder didn't move" };
-      await db.update(op.table, { id: op.id }, { drive_folder: op.to });
+      await updated(db, op.table, { id: op.id }, { drive_folder: op.to });
       await change(op.table, op.id, 'drive_folder', stored, op.to);
       return { state: 'done', before: { table: op.table, id: op.id, drive_folder: stored }, after: { drive_folder: op.to } };
     }
@@ -392,18 +402,25 @@ async function runRows(o) {
   return out;
 }
 
+/* an update that matched no row failed: the row it was for is gone */
+async function updated(db, table, match, patch) {
+  const got = await db.update(table, match, patch);
+  if (Array.isArray(got) && !got.length) throw new Error('The stored row is gone');
+  return got;
+}
+
 /* the writes that set db-paths' values (after on the way in, before on the way back) */
 function setters(vals) {
   const out = [];
-  Object.keys(vals.properties || {}).forEach(id => out.push({ key: 'p|' + id, set: db => db.update('properties', { id }, vals.properties[id]) }));
+  Object.keys(vals.properties || {}).forEach(id => out.push({ key: 'p|' + id, set: db => updated(db, 'properties', { id }, vals.properties[id]) }));
   Object.keys(vals.documents || {}).forEach(k => {
     const i = k.lastIndexOf('|'), pid = k.slice(0, i), tool = k.slice(i + 1), v = vals.documents[k];
     const arg = f => v[f] === undefined ? null : v[f];
     out.push({ key: 'd|' + k, set: db => db.rpc('backfill_set_document', { p_property: pid, p_tool: tool, p_output: arg('output'), p_outputs: arg('outputs'),
       p_built_from: arg('built_from'), p_state: arg('state') }) });
   });
-  Object.keys(vals.piece_requests || {}).forEach(id => out.push({ key: 'r|' + id, set: db => db.update('piece_requests', { id }, vals.piece_requests[id]) }));
-  Object.keys(vals.floorplans || {}).forEach(id => out.push({ key: 'f|' + id, set: db => db.update('floorplans', { id }, vals.floorplans[id]) }));
+  Object.keys(vals.piece_requests || {}).forEach(id => out.push({ key: 'r|' + id, set: db => updated(db, 'piece_requests', { id }, vals.piece_requests[id]) }));
+  Object.keys(vals.floorplans || {}).forEach(id => out.push({ key: 'f|' + id, set: db => updated(db, 'floorplans', { id }, vals.floorplans[id]) }));
   return out;
 }
 
@@ -427,6 +444,20 @@ async function liveOf(db, after) {
 
 async function undo(o) {
   const file = o.logFile, name = path.basename(file), log = o.log, db = o.db, call = o.call;
+  // a log undone once is never undone again: any undo file (beside the log, or where this one goes) naming it
+  const dirs = [path.dirname(file)].concat(log && log.file ? [path.dirname(log.file)] : []).filter((d, i, a) => a.indexOf(d) === i);
+  for (const dir of dirs) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter(n => /^backfill-undo-.*\.jsonl$/.test(n)); } catch (e) { /* no folder */ }
+    for (const n of names) {
+      const full = path.join(dir, n);
+      if (log && log.file && path.resolve(full) === path.resolve(log.file)) continue;
+      let text = '';
+      try { text = fs.readFileSync(full, 'utf8'); } catch (e) { continue; }
+      const hit = text.split(/\r?\n/).some(l => { if (!l.trim()) return false; try { return JSON.parse(l).undoes === name; } catch (e) { return false; } });
+      if (hit) throw new Error(name + ' was undone already (' + n + '): nothing done');
+    }
+  }
   const D = driveOf(o.driveRoot);
   const lines = [];
   fs.readFileSync(file, 'utf8').split(/\r?\n/).forEach(l => { if (!l.trim()) return; try { lines.push(JSON.parse(l)); } catch (e) { /* torn */ } });
@@ -476,7 +507,7 @@ async function undo(o) {
       const b = l.before || {}, a = l.after || {};
       const got = (await db.select(b.table, { id: b.id }, 'id,drive_folder'))[0];
       if (!got || P.norm(got.drive_folder) !== P.norm(a.drive_folder)) throw new Error(CHANGED);
-      await db.update(b.table, { id: b.id }, { drive_folder: b.drive_folder });
+      await updated(db, b.table, { id: b.id }, { drive_folder: b.drive_folder });
       return changeBack([{ [OWNER[b.table] || 'property_id']: b.id, field: 'drive_folder', old_value: a.drive_folder, new_value: b.drive_folder,
         note: 'Backfill undone (review Sheet row ' + l.row + ')', source: 'Helper' }], l.row);
     }

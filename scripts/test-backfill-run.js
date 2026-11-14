@@ -105,6 +105,25 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     check('the undo log: every line says what it undoes, newest first, then row-end undone', [u.lines.every(l => l.undoes === path.basename(x.file)), u.lines.map(l => l.op + ':' + l.state)],
       [true, ['db-folder:done', 'rename:done', 'row-end:undone']]);
     check('after undo the row is not applied', L.rowStatus(L.readLogs(g.exports), 'P:a'), 'undone');
+    // B5: a log undone once is refused, nothing done
+    fs.mkdirSync(path.join(g.root, ...(NJRENT + '/12 Sample Rd').split('/')));
+    let e2 = null; try { await undo(g, x.file, { db }); } catch (e) { e2 = e.message; }
+    check('B5: undo refuses a log already undone', [/^backfill-log-.*was undone already \(backfill-undo-.*\): nothing done$/.test(e2 || ''), g.has(NJRENT + '/12 Sample Rd old'), db.t.properties[0].drive_folder],
+      [true, true, NJRENT + '/12 Sample Rd old']);
+  }
+  /* ---------- B5: rmdir-if-empty says what is left; a db update that matched no row fails ---------- */
+  {
+    const P1 = FLR + '/5 Sample Rd';
+    const g = drive([P1 + '/Marketing/Social/y.png', P1 + '/Marketing/notes.txt']);
+    const x = await run(g, [row('P:k', [{ op: 'rmdir-if-empty', path: P1 + '/Marketing' }])]);
+    check('B5: rmdir-if-empty with no paperwork left says how many', (x.lines.find(l => l.op === 'rmdir-if-empty' && l.state !== 'start') || {}).why, 'Marketing kept: 2 things left in it');
+    const g2 = drive([NJRENT + '/9 Sample Rd old/']);
+    const db = fakeDb({ properties: [{ id: 'p9', drive_folder: NJRENT + '/9 Sample Rd old' }] });
+    db.update = async () => [];   // the row went between the select and the update
+    const y = await run(g2, [row('P:z', [{ op: 'rename', from: NJRENT + '/9 Sample Rd old', to: NJRENT + '/9 Sample Rd' },
+      { op: 'db-folder', table: 'properties', id: 'p9', from: NJRENT + '/9 Sample Rd old', to: NJRENT + '/9 Sample Rd' }])], null, { db });
+    check('B5: a db update that matched no row fails', [y.lines.filter(l => l.op === 'db-folder' && l.state !== 'start').map(l => l.state + ':' + l.why), y.res.failed.map(f => f.id), db.t.changes.length],
+      [['failed:The stored row is gone'], ['P:z'], 0]);
   }
 
   /* ---------- refusals ---------- */
@@ -141,9 +160,9 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     const g = drive([P1 + '/Marketing/Showsheet/a.pdf', P1 + '/Marketing/Showsheet/b.pdf', P1 + '/Marketing/Showsheet/Offer.pdf', P1 + '/Showsheet/a.pdf']);
     const x = await run(g, [row('P:c', [{ op: 'merge', from: P1 + '/Marketing/Showsheet', to: P1 + '/Showsheet' }, { op: 'rmdir-if-empty', path: P1 + '/Marketing' }])]);
     check('a merge moves children, keeps paperwork and clashes', [g.ls(P1 + '/Showsheet'), g.ls(P1 + '/Marketing/Showsheet'), keptLines(x.lines), states(x.lines, 'merge-child')],
-      [['a.pdf', 'b.pdf'], ['Offer.pdf', 'a.pdf'], [['Offer.pdf', 'paperwork'], ['a.pdf', 'clash']], ['done']]);
+      [['a.pdf', 'b.pdf'], ['Offer.pdf', 'a.pdf'], [['Offer.pdf', 'paperwork'], ['a.pdf', 'clash']], ['start', 'done']]);
     check('the clash is reported plainly; Marketing stays', [x.res.notes['P:c'], g.has(P1 + '/Marketing'), (x.lines.find(l => l.op === 'rmdir-if-empty' && l.state !== 'start') || {}).why],
-      [['Offer.pdf kept: it holds paperwork', 'a.pdf kept: Showsheet already holds one'], true, 'Not empty: 1 left inside']);
+      [['Offer.pdf kept: it holds paperwork', 'a.pdf kept: Showsheet already holds one'], true, 'Marketing kept: it holds paperwork']);
     await undo(g, x.file);
     check('undo puts b.pdf back', [g.ls(P1 + '/Marketing/Showsheet'), g.ls(P1 + '/Showsheet')], [['Offer.pdf', 'a.pdf', 'b.pdf'], ['a.pdf']]);
   }
@@ -151,7 +170,7 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     const g = drive([NY + '/135 East 83/2A/Photos/', NY + '/135 East 83/3B/', NY + '/135 E83/']);
     const x = await run(g, [row('B:135 East 83', [{ op: 'merge', from: NY + '/135 East 83', to: NY + '/135 E83' }])]);
     check('a merge that empties its source removes it, logged after its children', [g.has(NY + '/135 East 83'), g.ls(NY + '/135 E83'), x.lines.map(l => l.op + ':' + l.state)],
-      [false, ['2A', '3B'], ['merge:start', 'merge-child:done', 'merge-child:done', 'merge-rmdir:done', 'merge:done', 'row-end:done']]);
+      [false, ['2A', '3B'], ['merge:start', 'merge-child:start', 'merge-child:done', 'merge-child:start', 'merge-child:done', 'merge-rmdir:done', 'merge:done', 'row-end:done']]);
     const u = await undo(g, x.file);
     check('a merge that empties its source is undone', [g.ls(NY + '/135 East 83'), g.ls(NY + '/135 E83'), g.has(NY + '/135 East 83/2A/Photos'), u.lines.map(l => l.op)],
       [['2A', '3B'], [], true, ['merge-rmdir', 'merge-child', 'merge-child', 'row-end']]);
@@ -176,7 +195,7 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     const x = await run(g, [row('P:3', ops(P1)), row('P:4', ops(P2))]);
     const rm = x.lines.filter(l => l.op === 'rmdir-if-empty' && l.state !== 'start');
     check("rule 4's Marketing ops: Brochures moves up, the rest stays, Marketing kept with the count", [g.has(P1 + '/Brochure/x.pdf'), g.ls(P1 + '/Marketing'), rm[0].state, rm[0].why],
-      [true, ['Docs', 'Offer.pdf', 'Social'], 'skipped', 'Not empty: 3 left inside']);
+      [true, ['Docs', 'Offer.pdf', 'Social'], 'skipped', 'Marketing kept: it holds paperwork']);
     check("rule 4's Marketing ops: with only Brochures, Marketing is removed", [g.has(P2 + '/Brochure/x.pdf'), g.has(P2 + '/Marketing'), rm[1].state], [true, false, 'done']);
     await undo(g, x.file);
     check("rule 4's Marketing ops: undo restores both", [g.ls(P1 + '/Marketing'), g.ls(P2 + '/Marketing'), g.has(P1 + '/Brochure'), g.has(P2 + '/Brochure')],

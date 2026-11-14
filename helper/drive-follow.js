@@ -25,7 +25,8 @@
 const fs = require('fs'), path = require('path');
 const W = require('./backfill/where.js');
 const { wantOf, placeOf } = require('./backfill/check.js');
-const { dealPaperwork } = require('./backfill/snapshot.js');
+const RULES = require('../assets/js/drive-rules.js');
+const { isDealPaperwork } = require('./backfill/snapshot.js');
 
 const norm = p => String(p == null ? '' : p).replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, '');
 const last = p => norm(p).split('/').pop();
@@ -35,9 +36,13 @@ const under = (p, base) => lc(p) === lc(base) || lc(p).indexOf(lc(base) + '/') =
 
 const SSDG = 'south street development docs';
 const MARKET_DRIVE = { NYC: W.NYC_ROOT.split('/')[0], NJ: W.NJ_RESALE.split('/')[0], FL: W.FL_RESALE.split('/')[0] };
+const OWNER = { properties: 'property_id', pitches: 'pitch_id', dev_projects: 'dev_project_id' };   // as helper/backfill/run.js
+const PLACE = { place: [1], bare: [] };
 const NEWER = 1000;   // the newest label / name changes read per field
 
 const isDir = p => { try { return fs.statSync(p).isDirectory(); } catch (e) { return false; } };
+/* a folder of a building that may be another unit: anything not a standard piece or photo folder */
+const ownFolder = n => RULES.allowedInJob(n) || /^docs?$/i.test(n);
 const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { return false; } };
 
 async function followFolders(o) {
@@ -51,12 +56,16 @@ async function followFolders(o) {
   for (const field of ['label', 'asana name']) {
     const rows = await db.select('changes', { field }, 'property_id,at,field', { order: 'at.desc', limit: NEWER });
     rows.forEach(r => { if (r && r.property_id && new Date(r.at) > since) ids.add(r.property_id); });
+    // the newest 1000 all newer than since: older ones may be unread, so the caller must not move since forward
+    if (rows.length >= NEWER && rows[rows.length - 1] && new Date(rows[rows.length - 1].at) > since) out.incomplete = true;
   }
   if (!ids.size) return out;
 
   const props = await db.select('properties');
   const devs = await db.select('dev_projects');
-  const flag = (p, why) => out.flagged.push({ propertyId: p.id, label: p.label, folder: p.drive_folder, why });
+  const pitches = await db.select('pitches');
+  const tables = { properties: props, pitches, dev_projects: devs };
+  const flag = (p, why, failed) => out.flagged.push({ propertyId: p.id, label: p.label, folder: p.drive_folder, why, failed: !!failed });
 
   for (const p of props.filter(x => x && ids.has(x.id) && x.asana_gid && x.stage && x.drive_folder)) {
     try {
@@ -70,23 +79,41 @@ async function followFolders(o) {
       if (!w.path) { flag(p, w.why); continue; }
       const have = placeOf(folder), want = last(w.path);
       if (last(have).toLowerCase() === want.toLowerCase()) continue;
-      if (dealPaperwork(last(have)) || dealPaperwork(want)) { flag(p, 'Paperwork in the name'); continue; }
+      const paper = n => isDealPaperwork(n, { isFolder: true, root: PLACE, level: 1 });
+      if (paper(last(have)) || paper(want)) { flag(p, 'Paperwork in the name'); continue; }
       if (lc(parent(have)) !== lc(parent(w.path))) { flag(p, 'The standard wants it in another folder: not moved'); continue; }
       const from = path.join(driveRoot, ...have.split('/')), to = path.join(driveRoot, ...parent(have).split('/'), want);
       if (!isDir(from)) { flag(p, 'The folder is not on the drive'); continue; }
       if (exists(to)) { flag(p, 'A folder named ' + want + ' is already there: not merged'); continue; }
-      fs.renameSync(from, to);
+      // a no-unit NYC place is the building's own folder: only while nothing else lives in it
+      if (spec.market === 'NYC' && !W.unitFolder(spec.name)) {
+        const others = Object.keys(tables).some(t => tables[t].some(q => q && q !== p && q.drive_folder && under(norm(q.drive_folder), have)));
+        let odd = false;
+        try { odd = fs.readdirSync(from, { withFileTypes: true }).some(e => e.isDirectory() && !e.name.startsWith('.') && !ownFolder(e.name)); } catch (e) { odd = true; }
+        if (others || odd) { flag(p, 'Other places live in this building: not renamed'); continue; }
+      }
       const newHave = parent(have) + '/' + want;
-      for (const q of props) {
-        if (!q || !q.drive_folder || !under(norm(q.drive_folder), have)) continue;
-        const was = q.drive_folder, moved = newHave + norm(was).slice(have.length);
-        await db.update('properties', { id: q.id }, { drive_folder: moved });
-        q.drive_folder = moved;
-        await db.insert('changes', [{ property_id: q.id, field: 'drive_folder', old_value: was, new_value: moved,
-          note: "The folder followed its Asana task's new name", source: 'Helper', at: now.toISOString() }]).catch(() => {});
+      const hits = [];
+      Object.keys(tables).forEach(t => tables[t].forEach(q => {
+        if (q && q.drive_folder && under(norm(q.drive_folder), have)) hits.push({ t, q, was: q.drive_folder, moved: newHave + norm(q.drive_folder).slice(have.length) });
+      }));
+      fs.renameSync(from, to);
+      const done = [];
+      try {
+        for (const h of hits) { await db.update(h.t, { id: h.q.id }, { drive_folder: h.moved }); h.q.drive_folder = h.moved; done.push(h); }
+      } catch (e) {
+        // put it all back: the paths, then the folder
+        for (const h of done.reverse()) { try { await db.update(h.t, { id: h.q.id }, { drive_folder: h.was }); } catch (e2) { /* reported below */ } h.q.drive_folder = h.was; }
+        try { fs.renameSync(to, from); } catch (e2) { throw new Error(e.message + ' (and the folder could not be put back: ' + e2.message + ')'); }
+        throw new Error('The database update failed, so the folder was put back: ' + e.message);
+      }
+      for (const h of hits) {
+        await db.insert('changes', [Object.assign({ field: 'drive_folder', old_value: h.was, new_value: h.moved,
+          note: "The folder followed its Asana task's new name", source: 'Helper', at: now.toISOString() }, { [OWNER[h.t]]: h.q.id })]).catch(() => {});
       }
       out.renamed.push({ propertyId: p.id, from: have, to: newHave });
-    } catch (e) { flag(p, e.message); }
+      continue;
+    } catch (e) { flag(p, e.message, true); }
   }
   return out;
 }
@@ -100,10 +127,13 @@ async function run(o) {
   const now = o.now ? new Date(o.now) : new Date();
   let since = null;
   try { since = JSON.parse(fs.readFileSync(file, 'utf8')).at || null; } catch (e) { since = null; }
-  const r = await followFolders({ db: o.db, driveRoot: o.driveRoot || 'G:\\Shared drives', now, since });
+  const r = await followFolders({ db: o.db, driveRoot: o.driveRoot || 'G:\Shared drives', now, since });
+  const failures = r.flagged.filter(x => x.failed);
   fs.mkdirSync(home, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ at: now.toISOString() }));
-  return r;
+  // an unread newer change keeps since where it was, so the next run reads on
+  fs.writeFileSync(file, JSON.stringify({ at: (r.incomplete ? since : now.toISOString()), flagged: r.flagged, failures: failures.length }));
+  const bad = r.incomplete ? 'More changes than one read holds: reading on next minute' : failures.length ? failures.length + ' folder rename(s) failed: ' + failures[0].why : null;
+  return bad ? Object.assign({}, r, { aborted: bad }) : r;
 }
 
 module.exports = { followFolders, run };

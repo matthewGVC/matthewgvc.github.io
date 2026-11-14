@@ -39,14 +39,14 @@ function deal(label, folder, o) {
 }
 const said = (p, at, field) => ({ property_id: p.id, field: field || 'label', at: at || NEW, source: 'Helper' });
 
-function fakeDb(props, changes, devs) {
-  const T = { properties: props, changes: changes || [], dev_projects: devs || [] };
+function fakeDb(props, changes, devs, pitches, failOn) {
+  const T = { properties: props, changes: changes || [], dev_projects: devs || [], pitches: pitches || [] };
   const matches = (row, m) => Object.keys(m || {}).every(k => String(row[k]) === String(m[k]));
   const db = {
     T, writes: [],
     select: async (t, m) => (T[t] || []).filter(r => matches(r, m)),
     insert: async (t, rows) => { [].concat(rows).forEach(r => { db.writes.push(['insert', t, r]); T[t].push(r); }); return rows; },
-    update: async (t, m, patch) => { const hit = (T[t] || []).filter(r => matches(r, m)); hit.forEach(r => { db.writes.push(['update', t, patch]); Object.assign(r, patch); }); return hit; }
+    update: async (t, m, patch) => { if (failOn && failOn(t, patch)) throw new Error('database down'); const hit = (T[t] || []).filter(r => matches(r, m)); hit.forEach(r => { db.writes.push(['update', t, patch]); Object.assign(r, patch); }); return hit; }
   };
   return db;
 }
@@ -162,6 +162,60 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   db = fakeDb([nj], [said(nj)]);
   r = await go(db);
   check('NJ: renamed in the same town', [has(NJ + '/Wallton/41 Test Dr'), has(NJ + '/Wallton/40 Test Dr')], [true, false]);
+
+  // a no-unit place: the building folder is renamed only while nothing else lives in it
+  mk(NYC + '/409 E59/Photos'); mk(NYC + '/409 E59/Docs');
+  const bl = deal('410 E59', NYC + '/409 E59');
+  db = fakeDb([bl], [said(bl)]);
+  r = await go(db);
+  check('no-unit building alone: renamed', [r.renamed.length, has(NYC + '/410 E59/Photos'), bl.drive_folder], [1, true, NYC + '/410 E59']);
+  mk(NYC + '/411 E59/Photos'); mk(NYC + '/411 E59/7C');
+  const bs = deal('412 E59', NYC + '/411 E59');
+  db = fakeDb([bs], [said(bs)]);
+  r = await go(db);
+  check('building with a sibling unit folder: nothing', [r.renamed.length, r.flagged[0] && r.flagged[0].why, has(NYC + '/411 E59/7C')], [0, 'Other places live in this building: not renamed', true]);
+  mk(NYC + '/413 E59/Photos');
+  const b1 = deal('414 E59', NYC + '/413 E59'), b2 = deal('413 E59 - 2B', NYC + '/413 E59/2B');
+  db = fakeDb([b1, b2], [said(b1)]);
+  r = await go(db);
+  check('a second deal stored under the building: nothing', [r.renamed.length, has(NYC + '/413 E59/Photos'), b2.drive_folder], [0, true, NYC + '/413 E59/2B']);
+
+  // a pitch and a development stored under the renamed folder follow, with their own changes rows
+  mk(NYC + '/415 E59/4H');
+  const pp = deal('415 E59 - 3H', NYC + '/415 E59/4H');
+  const pitch = { id: 'pt1', drive_folder: NYC + '/415 E59/4H/Pitch' }, dv = { id: 'dv1', drive_folder: NYC + '/415 E59/4H/Dev' };
+  db = fakeDb([pp], [said(pp)], [dv], [pitch]);
+  r = await go(db);
+  check('pitch and development follow', [pitch.drive_folder, dv.drive_folder], [NYC + '/415 E59/3H/Pitch', NYC + '/415 E59/3H/Dev']);
+  check('their changes rows carry pitch_id / dev_project_id', [db.T.changes.filter(c => c.pitch_id === 'pt1').length, db.T.changes.filter(c => c.dev_project_id === 'dv1').length], [1, 1]);
+
+  // a failed update puts the folder and the paths back
+  mk(NYC + '/416 E59/4H');
+  const fa = deal('416 E59 - 3H', NYC + '/416 E59/4H');
+  const pt2 = { id: 'pt2', drive_folder: NYC + '/416 E59/4H/Pitch' };
+  db = fakeDb([fa], [said(fa)], [], [pt2], (t) => t === 'pitches');
+  r = await go(db);
+  check('failed update: folder and paths back, flagged as a failure', [has(NYC + '/416 E59/4H'), has(NYC + '/416 E59/3H'), fa.drive_folder, pt2.drive_folder, r.renamed.length, r.flagged.map(x => x.failed)],
+    [true, false, NYC + '/416 E59/4H', NYC + '/416 E59/4H/Pitch', 0, [true]]);
+  const fh = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-fail-'));
+  fs.writeFileSync(path.join(fh, 'drive-follow.json'), JSON.stringify({ at: SINCE }));
+  db = fakeDb([fa], [said(fa)], [], [pt2], (t) => t === 'pitches');
+  const fr = await F.run({ cfg: { home: fh, driveFollowsNames: true }, db, driveRoot: root, now: NOW });
+  check('run: a not-ok result, kept in drive-follow.json', [!!fr.aborted, JSON.parse(fs.readFileSync(path.join(fh, 'drive-follow.json'), 'utf8')).failures], [true, 1]);
+
+  // 1000 newer changes read: since is not moved forward
+  const many = []; for (let i = 0; i < 1000; i++) many.push({ property_id: 'none' + i, field: 'label', at: NEW });
+  fs.writeFileSync(path.join(fh, 'drive-follow.json'), JSON.stringify({ at: SINCE }));
+  db = fakeDb([], many);
+  const ir = await F.run({ cfg: { home: fh, driveFollowsNames: true }, db, driveRoot: root, now: NOW });
+  check('1000 newer changes: since stays, not ok', [!!ir.aborted, JSON.parse(fs.readFileSync(path.join(fh, 'drive-follow.json'), 'utf8')).at], [true, SINCE]);
+
+  // a place that reads as a place with the word Deal in it can follow
+  mk(NYC + '/12 Deal Rd');
+  const dl = deal('13 Deal Rd', NYC + '/12 Deal Rd');
+  db = fakeDb([dl], [said(dl)]);
+  r = await go(db);
+  check('12 Deal Rd follows', [r.renamed.length, has(NYC + '/13 Deal Rd')], [1, true]);
 
   // off by default: the runner's job does nothing without driveFollowsNames, and the default is false
   check('default is off', DEFAULTS.driveFollowsNames, false);

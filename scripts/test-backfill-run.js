@@ -400,17 +400,23 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
       if (pr && m === 'PUT') { projects[pr[1]].html_notes = b.data.html_notes; return {}; }
       throw new Error('unexpected');
     };
-    const g = drive([]);
-    const ops = [{ op: 'asana-name', gid: 't1', from: '1 sample rd', to: '1 Sample Rd', town: null }, { op: 'asana-field', gid: 't1', field: '📍 Zip', value: '00001' },
+    const g = drive([NJRENT + '/1 sample rd/']);
+    // B3: a name changed in Asana since the plan fails the op, so the row stops before any Drive op
+    const nameOps = [{ op: 'asana-name', gid: 't1', from: '1 sample rd', to: '1 Sample Rd', town: null },
+      { op: 'rename', from: NJRENT + '/1 sample rd', to: NJRENT + '/1 Sample Rd' }];
+    const w = await run(g, [row('P:nm', nameOps)], null, { call });
+    check('asana-name fails when the live name changed; the row stops before its Drive op',
+      [w.lines.filter(l => l.op === 'asana-name' && l.state !== 'start').map(l => l.state + ':' + l.why), w.lines.some(l => l.op === 'rename'), g.has(NJRENT + '/1 sample rd'), tasks.t1.name, w.res.failed],
+      [['failed:The name changed in Asana since the plan; run plan again'], false, true, 'Hand renamed', [{ id: 'P:nm', why: 'The name changed in Asana since the plan; run plan again' }]]);
+    const ops = [{ op: 'asana-field', gid: 't1', field: '📍 Zip', value: '00001' },
       { op: 'asana-field', gid: 't1', field: '📍 County', value: 'Testcounty' }, { op: 'asana-project-address', projectGid: 'pj', address: '1 Sample Rd' }];
     const x = await run(g, [row('P:as', ops)], null, { call });
-    check('asana-name is skipped when the live name changed; the row goes on', [x.lines.filter(l => l.op === 'asana-name' && l.state !== 'start').map(l => l.state + ':' + l.why), tasks.t1.name, x.res.applied],
-      [['skipped:The name changed in Asana since the plan'], 'Hand renamed', ['P:as']]);
+    check('the field ops run', x.res.applied, ['P:as']);
     check('one story per task per run, listing the fields filled', tasks.t1.stories, ['Filled Zip (00001) for the GVC review. Filled County (Testcounty) for the GVC review.']);
     check('the project address is prepended', projects.pj.html_notes, '<body>1 Sample Rd\nAbout it</body>');
     const y = await run(g, [row('P:as', ops)], null, { call });
     check('a second run does not prepend again, nor fill again', [projects.pj.html_notes, y.lines.filter(l => /^asana-/.test(l.op) && l.state !== 'start').map(l => l.state), tasks.t1.stories.length],
-      ['<body>1 Sample Rd\nAbout it</body>', ['skipped', 'skipped', 'skipped', 'skipped'], 1]);
+      ['<body>1 Sample Rd\nAbout it</body>', ['skipped', 'skipped', 'skipped'], 1]);
     await undo(g, x.file, { call });
     check('undoAsana puts each back', [tasks.t1.custom_fields.map(f => f.display_value), projects.pj.html_notes], [[null, null], '<body>About it</body>']);
   }

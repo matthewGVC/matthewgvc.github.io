@@ -14,7 +14,8 @@
                                                            Property Type field (found by its spaced name)
      applyAsana(op, { call, story }) -> { done, why?, before?, after?, filled? }
          story false: no comment (the runner sends each at most once per task per run)
-         asana-name             GET; skipped unless the live name is op.from; PUT the name (and an
+         asana-name             GET; already op.to: skipped; any other name than op.from: failed
+                                ({ failed: true }, so the row stops before its Drive ops); PUT the name (and an
                                 empty City/Hood with op.town); one story 'Renamed to "<to>" to match
                                 the GVC naming rule' (+ "; <town> moved to City/Hood").
                                 before { gid, name, cityHood }, after { name, cityHood }
@@ -83,7 +84,7 @@ async function applyName(op, call, story) {
   const task = await call('GET', taskPath(op.gid) + '?opt_fields=' + encodeURIComponent(FIELD_OPTS));
   const live = spaced(task.name);
   if (live === spaced(op.to)) return { done: false, why: 'Already the name' };
-  if (live !== spaced(op.from)) return { done: false, why: 'The name changed in Asana since the plan' };
+  if (live !== spaced(op.from)) return { done: false, failed: true, why: 'The name changed in Asana since the plan; run plan again' };
   const hood = fieldOf(task, HOOD);
   const data = { name: op.to };
   let town = null;

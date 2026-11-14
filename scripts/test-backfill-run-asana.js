@@ -66,8 +66,8 @@ const taskOf = (name, extra) => ({ name, custom_fields: [text('fh', '📍 City/H
       [true, '1 Sample Rd', 'Testville', ['Renamed to "1 Sample Rd" to match the GVC naming rule; Testville moved to City/Hood.']]);
     check('asana-name keeps what undo needs', [r.before, r.after], [{ gid: 't1', name: '1 sample road', cityHood: null }, { name: '1 Sample Rd', cityHood: 'Testville' }]);
     const s = await AB.applyAsana({ op: 'asana-name', gid: 't2', from: '2 sample road', to: '2 Sample Rd', town: null }, { call: A.call });
-    check('asana-name is skipped when the live name changed', [s.done, s.why, A.tasks.t2.name, A.calls.filter(c => c.method !== 'GET' && /t2/.test(c.path)).length],
-      [false, 'The name changed in Asana since the plan', 'Someone renamed it', 0]);
+    check('asana-name fails when the live name changed', [s.done, s.failed, s.why, A.tasks.t2.name, A.calls.filter(c => c.method !== 'GET' && /t2/.test(c.path)).length],
+      [false, true, 'The name changed in Asana since the plan; run plan again', 'Someone renamed it', 0]);
     await AB.undoAsana({ op: 'asana-name', gid: 't1' }, r.before, { call: A.call, after: r.after });
     check('undoAsana clears a City/Hood the rename filled', [A.tasks.t1.name, A.tasks.t1.custom_fields[0].display_value], ['1 sample road', null]);
     const last = A.calls[A.calls.length - 1];

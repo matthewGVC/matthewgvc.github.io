@@ -352,6 +352,7 @@ async function runRows(o) {
         }
       }
       if (r.why && r.done) note(r.why);
+      if (r.failed) return { state: 'failed', why: r.why };   // the name changed in Asana: the row stops before any Drive op
       return r.done ? { state: 'done', before: r.before, after: r.after } : { state: 'skipped', why: r.why };
     }
 

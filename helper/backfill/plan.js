@@ -152,6 +152,14 @@ function placeFolderOps(ctx, r, o) {
 
   if (nowL.state === 'outside' || nowL.state === 'unknown' || (nowL.state === 'ok' && !nowL.opened)) return q("Couldn't read " + now);
   if (nowL.state === 'ok' && !nowL.after) now = nowL.real;   // the drive's own spelling: a stored case slip is no rename
+  // a no-unit NYC place is its building's own folder: renamed to another building only while nothing else lives in it
+  // (the test drive-follow.js uses: another stored row under it, or a folder that is not a piece, photo, Docs or year folder)
+  if (o.building && nowL.state === 'ok' && P.lc(now) !== P.lc(want) && !P.below(want, now)) {
+    const mine = new Set(o.deals.map(d => d.id));
+    const others = ctx.stored.some(s => !(s.table === 'properties' && mine.has(s.id)) && P.under(translate(ctx, s.folder).path, now));
+    const odd = (nowL.node.dirs || []).some(x => !x.file && !String(x.name).startsWith('.') && !RULES.allowedInJob(x.name) && !/^docs?$/i.test(x.name) && !RULES.DEAL_FOLDER.test(x.name));
+    if (others || odd) return q('Other places live in this building: rename it on its building row');
+  }
   if (nowL.state === 'absent') {
     // a run stopped after its place rename / move: finish its db ops
     if (!(movedByLog(ctx, now) || wantL.state === 'ok')) return q('The stored folder is gone: ' + now);

@@ -599,6 +599,23 @@ const placeId = x => 'P:' + x.prop.place_id;
   const res2 = plan(input({ deals: [x], tasks: [t2], found: { tB1b: NJR + '/Colts Neck/12 Elm Rd Old' }, snapshot: s2 }));
   ok('B1: another folder wanting the same one is still two places', rowOf(res2, 'T:tB1b').questions.some(q => /^Two places/.test(q)) && !rowOf(res2, 'T:tB1b').ops.length, rowOf(res2, 'T:tB1b'));
 }
+{
+  // B2: a no-unit NYC place whose name wants another building: never while other places live in its folder
+  const x = deal({ name: '14 E80', market: 'NYC', folder: NY + '/12 E80' });
+  const y = deal({ name: '12 E80 - 3A', market: 'NYC', folder: NY + '/12 E80/3A' });
+  let res = plan(input({ deals: [x, y], snapshot: snap({ [NY]: [d('12 E80', '3A', '5B', paper('Docs'))] }) }));
+  let r = rowOf(res, placeId(x));
+  check('B2: another deal and a unit folder in the building: question only', [r.ops, r.questions], [[], ['Other places live in this building: rename it on its building row']]);
+  res = plan(input({ deals: [x], snapshot: snap({ [NY]: [d('12 E80', '5B', paper('Docs'))] }) }));
+  r = rowOf(res, placeId(x));
+  check('B2: a unit folder alone: question only', [r.ops, r.questions], [[], ['Other places live in this building: rename it on its building row']]);
+  res = plan(input({ deals: [x, y], snapshot: snap({ [NY]: [d('12 E80', 'Photos', paper('Docs'))] }) }));
+  r = rowOf(res, placeId(x));
+  check('B2: another stored row under it: question only', [r.ops, r.questions], [[], ['Other places live in this building: rename it on its building row']]);
+  res = plan(input({ deals: [x], snapshot: snap({ [NY]: [d('12 E80', 'Photos', paper('Docs'), '2026 Sale')] }) }));
+  r = rowOf(res, placeId(x));
+  check('B2: only its own pieces, Docs and a year folder: renamed', r.ops.slice(0, 1), [{ op: 'rename', from: NY + '/12 E80', to: NY + '/14 E80' }]);
+}
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

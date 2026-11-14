@@ -13,6 +13,7 @@
      readPropertyTypeOptions(call, gid) -> [name]          the enabled option names of the task's
                                                            Property Type field (found by its spaced name)
      applyAsana(op, { call, story }) -> { done, why?, before?, after?, filled? }
+         story false: no comment (the runner sends each at most once per task per run)
          asana-name             GET; skipped unless the live name is op.from; PUT the name (and an
                                 empty City/Hood with op.town); one story 'Renamed to "<to>" to match
                                 the GVC naming rule' (+ "; <town> moved to City/Hood").
@@ -21,7 +22,8 @@
                                 (never the exact name); missing -> { done: false, why: 'The task has
                                 no <field> field' }; written only while empty (Property Type: unless
                                 it is exactly the one value). before { gid, field, value } (Property
-                                Type: its old option names), after { value }. The story "Filled <field>
+                                Type: its old option names), after { value }. Only City/Hood, County, Zip
+                                and Property Type are ever written: any other field is refused. The story "Filled <field>
                                 (<value>) for the GVC review." is sent here unless story is false (the
                                 runner then sends one per task with fieldStory).
          asana-project-address  GET html_notes; when the first line isn't the address, PUT html_notes
@@ -38,6 +40,7 @@ const { asanaCall, valueFor } = require('./asana-write.js');
 const { ALIASES, spaced } = require('./asana/allow.js');
 
 const HOOD = '📍 City/Hood', TYPE = 'ℹ️ Property Type';
+const WRITABLE = [HOOD, '📍 County', '📍 Zip', TYPE];   // compared through allow.js's aliases: "📍 Zip Code" is "📍 Zip"
 const FIELD_OPTS = 'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,'
   + 'custom_fields.enum_options.enabled,custom_fields.display_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name';
 const CHANGED = 'Changed since the run';
@@ -76,7 +79,7 @@ async function fieldStory(call, gid, filled) {
 
 /* ---------------- apply ---------------- */
 
-async function applyName(op, call) {
+async function applyName(op, call, story) {
   const task = await call('GET', taskPath(op.gid) + '?opt_fields=' + encodeURIComponent(FIELD_OPTS));
   const live = spaced(task.name);
   if (live === spaced(op.to)) return { done: false, why: 'Already the name' };
@@ -89,12 +92,20 @@ async function applyName(op, call) {
   const before = { gid: String(op.gid), name: task.name, cityHood: shown(hood) };
   const after = { name: op.to, cityHood: town || shown(hood) };
   let why;
-  try { await call('POST', taskPath(op.gid) + '/stories', { data: { text: 'Renamed to "' + op.to + '" to match the GVC naming rule' + (town ? '; ' + town + ' moved to City/Hood' : '') + '.' } }); }
-  catch (e) { why = 'The comment could not be added: ' + e.message; }
+  if (story !== false) {
+    try { await call('POST', taskPath(op.gid) + '/stories', { data: { text: 'Renamed to "' + op.to + '" to match the GVC naming rule' + (town ? '; ' + town + ' moved to City/Hood' : '') + '.' } }); }
+    catch (e) { why = 'The comment could not be added: ' + e.message; }
+  }
   return { done: true, before, after, why };
 }
 
+/* the backfill writes only these fields, whatever an op asks */
+function mayWrite(field) {
+  if (WRITABLE.indexOf(one(field)) === -1) throw new Error("The backfill doesn't write Asana's " + spaced(field) + '.');
+}
+
 async function applyField(op, call, story) {
+  mayWrite(op.field);
   const task = await call('GET', taskPath(op.gid) + '?opt_fields=' + encodeURIComponent(FIELD_OPTS));
   const f = fieldOf(task, op.field);
   if (!f) return { done: false, why: 'The task has no ' + short(op.field) + ' field' };
@@ -133,7 +144,7 @@ async function applyProject(op, call) {
 
 async function applyAsana(op, o) {
   const call = o.call;
-  if (op.op === 'asana-name') return applyName(op, call);
+  if (op.op === 'asana-name') return applyName(op, call, o.story);
   if (op.op === 'asana-field') return applyField(op, call, o.story);
   if (op.op === 'asana-project-address') return applyProject(op, call);
   throw new Error('Not an Asana operation: ' + op.op);
@@ -159,6 +170,7 @@ async function undoAsana(op, before, o) {
   }
   if (op.op === 'asana-field') {
     const gid = op.gid || before.gid, name = op.field || before.field;
+    mayWrite(name);
     const task = await call('GET', taskPath(gid) + '?opt_fields=' + encodeURIComponent(FIELD_OPTS));
     const f = fieldOf(task, name);
     if (!f) throw new Error('The task has no ' + short(name) + ' field');

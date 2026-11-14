@@ -471,7 +471,7 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     const ran = await CLI.runCommand({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, driveRoot: g.root, now: NOW, helperUp: async () => false, say: () => {} });
     check('run applies the ticked rows, B: first', [ran.applied, g.has(NY + '/400 E59/3H/Floorplan/x.png'), db.t.properties[0].drive_folder], [['B:400 East 59', pid], true, NY + '/400 E59/3H']);
     const before = fs.readdirSync(g.exports).filter(f => /^backfill-sheet-before-/.test(f)).length;
-    const u = await CLI.undoCommand({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, logFile: path.basename(ran.logFile), driveRoot: g.root, now: NOW, say: () => {} });
+    const u = await CLI.undoCommand({ helperUp: async () => false, deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, logFile: path.basename(ran.logFile), driveRoot: g.root, now: NOW, say: () => {} });
     check('undo with --sheet: the touched rows lose their tick and say so', [door.unticks, u.failed], [[[['B:400 East 59', pid].sort(), 'Undone: tick again']], []]);
     check('the Sheet is saved before it is unticked', fs.readdirSync(g.exports).filter(f => /^backfill-sheet-before-/.test(f)).length, before + 1);
     check('undo puts the drive and the folder back', [g.has(OLD + '/3H/Floorplans/x.png'), db.t.properties[0].drive_folder], [true, OLD + '/3H']);
@@ -479,7 +479,7 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     const again = planOf(g, [x3h]);
     check('an undone row is planned again: the B: row is back and its P: row waits on it', [again.rows.map(r => r.id), (again.rows.find(r => r.id === pid) || {}).after],
       [['B:400 East 59', pid], 'B:400 East 59']);
-    let e = null; try { await CLI.undoCommand({ deps: c.deps, door, out: g.exports, logFile: ran.logFile, driveRoot: g.root, say: () => {} }); } catch (er) { e = er.message; }
+    let e = null; try { await CLI.undoCommand({ helperUp: async () => false, deps: c.deps, door, out: g.exports, logFile: ran.logFile, driveRoot: g.root, say: () => {} }); } catch (er) { e = er.message; }
     check('undo needs --sheet', e, 'Say which Sheet: undo <log> --sheet <id>, so the undone rows lose their tick.');
   }
   {
@@ -514,6 +514,72 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     check('the helper check sees a port answering, and one that is not', [up, await CLI.helperAnswering(port)], [true, false]);
     check('every --out defaults to the main checkout exports', CLI.MAIN_EXPORTS, 'C:\\Users\\Matthew Bloomdield\\Desktop\\Claude\\GVC Workspace\\exports');
     check('a task market comes from its listing project', CLI.marketOfProjects({ NYC: 'a', FL: 'b' }, [{ market: 'NJ', asana: { projectGid: 'c' } }]).get('c'), 'NJ');
+  }
+
+  /* ---------- fix round 1: ignored tasks kept, nothing swallowed, undo guarded ---------- */
+  {
+    // gather keeps an ignored, unlinked List Side task: the planner decides about it
+    const g = drive([]);
+    const db = fakeDb();
+    const ign = { gid: 'gi1', project_gid: 'projFL', kind: 'listing', name: '31 Sample Rd', ignored: true, property_id: null, pitch_id: null,
+      fields: { 'Deal Side': 'List Side', 'Sale/Rent': 'For Sale', '📍 City/Hood': 'Testville', '📍 County': 'Testcounty', '📍 Zip': '00001', 'ℹ️ Property Type': ['Condo'] } };
+    const c = cliDeps(g, db, [ign]);
+    const input = await CLI.gather(c.deps);
+    const got = input.tasks.find(t => t.gid === 'gi1');
+    check('gather keeps an ignored, unlinked List Side task (with ignored and its market)', [!!got, got && got.ignored, got && got.market], [true, true, 'FL']);
+    let threw = null; try { PL.planBackfill(Object.assign({ overrides: {}, priorLogs: [] }, input)); } catch (e) { threw = e.message; }
+    check('… and the planner takes it', threw, null);
+  }
+  {
+    // a failed comment goes on the done op's line and in the notes
+    const tasks = { t1: { name: 'old name', custom_fields: [{ gid: 'fz', name: '📍 Zip', resource_subtype: 'text', display_value: null }] } };
+    const stories = [];
+    const call = async (m, p, b) => {
+      const t = /^\/tasks\/(\w+)/.exec(p);
+      if (m === 'GET') return clone(Object.assign({ gid: t[1] }, tasks[t[1]]));
+      if (m === 'POST') { stories.push(b.data.text); throw new Error('Asana answered 500'); }
+      if (m === 'PUT') { if (b.data.name) tasks[t[1]].name = b.data.name; Object.keys(b.data.custom_fields || {}).forEach(k => { tasks[t[1]].custom_fields[0].display_value = b.data.custom_fields[k]; }); return {}; }
+    };
+    const g = drive([]);
+    const x = await run(g, [row('P:cm', [{ op: 'asana-name', gid: 't1', from: 'old name', to: 'mid name' }, { op: 'asana-field', gid: 't1', field: '📍 Zip', value: '00001' }]),
+      row('P:cm2', [{ op: 'asana-name', gid: 't1', from: 'mid name', to: 'new name' }])], null, { call });
+    const done = x.lines.filter(l => /^asana-/.test(l.op) && l.state === 'done');
+    check('a failed comment is on the done line and in the notes', [done.map(l => l.op + ': ' + (l.why || '')), x.res.notes['P:cm'], x.res.applied],
+      [['asana-name: The comment could not be added: Asana answered 500', 'asana-field: The comment could not be added: Asana answered 500', 'asana-name: '],
+        ['The comment could not be added: Asana answered 500'], ['P:cm', 'P:cm2']]);
+    check('the rename comment goes at most once per task per run', [tasks.t1.name, stories.filter(s => /^Renamed/.test(s)).length], ['new name', 1]);
+  }
+  {
+    // a failed changes insert: on the line, in the notes with the row id, printed by run; and on undo's line
+    const g = drive([NJRENT + '/32 Sample Rd old/']);
+    const db = fakeDb({ properties: [{ id: 'p1', drive_folder: NJRENT + '/32 Sample Rd old' }] });
+    db.insert = async () => { throw new Error('changes refused'); };
+    const x = await run(g, [row('P:ch', [{ op: 'rename', from: NJRENT + '/32 Sample Rd old', to: NJRENT + '/32 Sample Rd' },
+      { op: 'db-folder', table: 'properties', id: 'p1', from: NJRENT + '/32 Sample Rd old', to: NJRENT + '/32 Sample Rd' }])], null, { db });
+    const msg = 'Row P:ch: the change log line (drive_folder) could not be added: changes refused';
+    check('a failed changes insert is on the done line and in the notes, with the row id', [x.lines.find(l => l.op === 'db-folder' && l.state === 'done').why, x.res.notes['P:ch'], db.t.properties[0].drive_folder],
+      [msg, [msg], NJRENT + '/32 Sample Rd']);
+    const u = await undo(g, x.file, { db });
+    const ul = u.lines.find(l => l.op === 'db-folder');
+    check('undo says a failed changes insert, never drops it', [ul.state, ul.why, u.res.notes.map(n => n.why), db.t.properties[0].drive_folder],
+      ['done', 'Row P:ch: the change log line could not be added: changes refused', ['Row P:ch: the change log line could not be added: changes refused'], NJRENT + '/32 Sample Rd old']);
+  }
+  {
+    // runCommand prints the notes; undo has run's two refusals
+    const g = drive([FLR + '/33 Sample Rd/Marketing/Showsheet/Offer.pdf', FLR + '/33 Sample Rd/Marketing/Brochures/b.pdf']);
+    const d33 = deal({ name: '33 Sample Rd', market: 'FL', folder: FLR + '/33 Sample Rd' });
+    const db = dbOfDeals([d33]);
+    const c = cliDeps(g, db, [Object.assign({ project_gid: 'projFL' }, d33.task)]);
+    const door = fakeDoor();
+    await CLI.planCommand({ deps: c.deps, door, out: g.exports, now: NOW, say: () => {} });
+    door.tick(['P:' + d33.prop.place_id]);
+    const said = [];
+    const r = await CLI.runCommand({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, driveRoot: g.root, now: NOW, helperUp: async () => false, say: s => said.push(s) });
+    check('run prints each row note', said.some(s => s === '  P:' + d33.prop.place_id + ': Showsheet kept: it holds paperwork'), true);
+    const err = async o => { try { await CLI.undoCommand(Object.assign({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, logFile: r.logFile, driveRoot: g.root, now: NOW, say: () => {} }, o)); return null; } catch (e) { return e.message; } };
+    check('undo refuses while the helper is running', await err({ helperUp: async () => true }), 'The helper is running. Stop it first, so nothing scans or makes a piece mid-undo.');
+    check("undo refuses when the drive isn't there", await err({ helperUp: async () => false, driveRoot: path.join(g.root, 'nope') }), path.join(g.root, 'nope') + " isn't there: is Google Drive for Desktop running?");
+    check('nothing was undone', [g.has(FLR + '/33 Sample Rd/Brochure/b.pdf'), fs.readdirSync(g.exports).filter(f => /^backfill-undo-/.test(f)).length, door.unticks.length], [true, 0, 0]);
   }
 
   fs.rmSync(scratch, { recursive: true, force: true });

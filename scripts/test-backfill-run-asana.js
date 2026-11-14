@@ -134,6 +134,20 @@ const taskOf = (name, extra) => ({ name, custom_fields: [text('fh', '📍 City/H
     check('an empty description: added, then put back empty', [re.after.html_notes, E.projects.pe.html_notes], ['<body>11 Sample Way\n</body>', '<body></body>']);
   }
 
+  /* only the four fields, ever; the rename comment can be held back */
+  {
+    const A = fakeAsana({ t1: taskOf('1 Sample Rd', [{ gid: 'fp', name: '💵 Current Price', resource_subtype: 'number', display_value: null }]) }, {});
+    const refused = async (f, fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
+    check('asana-field refuses a field outside City/Hood, County, Zip and Property Type, before asking Asana', [
+      await refused('p', () => AB.applyAsana({ op: 'asana-field', gid: 't1', field: '💵 Current Price', value: '1' }, { call: A.call })),
+      await refused('u', () => AB.undoAsana({ op: 'asana-field', gid: 't1', field: 'Listing Status' }, { value: null }, { call: A.call, after: { value: 'x' } })), A.calls.length],
+      ["The backfill doesn't write Asana's 💵 Current Price.", "The backfill doesn't write Asana's Listing Status.", 0]);
+    const z = await AB.applyAsana({ op: 'asana-field', gid: 't1', field: '📍 Zip Code', value: '00002' }, { call: A.call, story: false });
+    check('the allow-list goes through the aliases (📍 Zip Code is 📍 Zip)', z.done, true);
+    const r = await AB.applyAsana({ op: 'asana-name', gid: 't1', from: '1 Sample Rd', to: '1 Sample Road' }, { call: A.call, story: false });
+    check('story false: the rename sends no comment', [r.done, A.tasks.t1.stories || []], [true, []]);
+  }
+
   check('asanaCaller needs the token', (() => { try { AB.asanaCaller({}); return null; } catch (e) { return e.message; } })(), 'No Asana token yet: add asanaToken to the helper\'s config.');
 
   console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

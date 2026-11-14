@@ -11,6 +11,7 @@
          is there: plans afresh with the Sheet's corrections, runs the ticked rows whose check still
          matches (--rows: only those), writes <out>/backfill-log-<date>-<time>.jsonl.
      node helper/backfill.js undo <log> --sheet <id> [--out <dir>]
+         (like run, only while the helper is stopped and G:\Shared drives is there)
          reverses that log's done lines, writes <out>/backfill-undo-<date>-<time>.jsonl, then takes
          the tick off every row it touched with "Undone: tick again" in its Questions cell.
      node helper/backfill.js check     Task 8.
@@ -89,7 +90,7 @@ async function gather(deps) {
   const floorplans = await db.select('floorplans', null, 'id,property_id,geometry_path');
   const marketOf = marketOfProjects(deps.listings, props);
   const tasks = (await db.select('asana_tasks', { kind: 'listing' }, 'gid,project_gid,kind,name,fields,property_id,pitch_id,ignored'))
-    .filter(t => !t.ignored).map(t => Object.assign({}, t, { market: marketOf.get(String(t.project_gid)) || null }));
+    .map(t => Object.assign({}, t, { market: marketOf.get(String(t.project_gid)) || null }));
   const de = await db.select('de_listings', null, 'de_listing_id,raw');
   const snapshot = deps.snapshot();
   const found = await foundByAddress(snapshot, tasks, marketOf);
@@ -169,6 +170,7 @@ async function runCommand(o) {
   const res = await R.runRows({ rows: plan.rows, ok, driveRoot, db: o.deps.db, call: o.deps.call, log: R.fileLog(logFile), now: o.now, priorLogs: input.priorLogs });
   say(res.applied.length + ' applied, ' + res.skipped.filter(x => x.why !== 'Not ticked').length + ' skipped, ' + res.failed.length + ' failed. Log: ' + logFile);
   res.failed.forEach(f => say('  failed ' + f.id + ': ' + f.why));
+  Object.keys(res.notes || {}).forEach(id => res.notes[id].forEach(t => say('  ' + id + ': ' + t)));
   return Object.assign({ logFile }, res);
 }
 
@@ -179,15 +181,19 @@ async function undoCommand(o) {
   if (!logFile) throw new Error('Say which log to undo.');
   if (!fs.existsSync(logFile) && fs.existsSync(path.join(out, logFile))) logFile = path.join(out, logFile);
   if (!fs.existsSync(logFile)) throw new Error("That log isn't there: " + logFile);
+  const driveRoot = o.driveRoot || DRIVE_ROOT;
+  if (await (o.helperUp || helperAnswering)()) throw new Error('The helper is running. Stop it first, so nothing scans or makes a piece mid-undo.');
+  if (!fs.existsSync(driveRoot)) throw new Error(driveRoot + " isn't there: is Google Drive for Desktop running?");
   fs.mkdirSync(out, { recursive: true });
   const ufile = path.join(out, 'backfill-undo-' + s.date + '-' + s.time + '.jsonl');
-  const res = await R.undo({ logFile, driveRoot: o.driveRoot || DRIVE_ROOT, db: o.deps.db, call: o.deps.call, log: R.fileLog(ufile), now: o.now });
+  const res = await R.undo({ logFile, driveRoot, db: o.deps.db, call: o.deps.call, log: R.fileLog(ufile), now: o.now });
   if (res.rows.length) {
     saveSheetBefore(out, await o.door.read(o.sheetId), o.now);
     await o.door.untick(o.sheetId, res.rows, UNDONE);
   }
   say(res.undone + ' undone, ' + res.failed.length + ' could not be. Log: ' + ufile);
   res.failed.forEach(f => say('  ' + f.row + ' ' + f.op + ': ' + f.why));
+  (res.notes || []).forEach(f => say('  ' + f.row + ' ' + f.op + ': ' + f.why));
   return Object.assign({ undoFile: ufile }, res);
 }
 

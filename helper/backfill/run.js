@@ -9,9 +9,10 @@
        rows       a fresh planBackfill's rows (with Matt's overrides); ok = decisions(...).ok,
                   { rowId: check } of the ticked rows (the CLI narrows it for --rows)
        log        line => void, called before (start) and after each operation; fileLog(file) appends
-       Rows run D:, then B:, then the rest, each after its `after` row. A row runs only when
+       A done op whose run says more (a comment or change log line that failed, what a merge kept)
+       carries it as its line's why and in notes. Rows run D:, then B:, then the rest, each after its `after` row. A row runs only when
        ok[id] === row.check; the first failed op stops that row (row-end failed), the run goes on.
-     undo({ logFile, driveRoot, db, call, log }) -> { undone, failed: [{ row, op, why }], rows: [rowId] }
+     undo({ logFile, driveRoot, db, call, log }) -> { undone, failed: [{ row, op, why }], notes: [{ row, op, why }], rows: [rowId] }
        every done line of that one log, newest first, each line written with undoes: <log file name>,
        then a row-end `undone` for each row the log touched.
      fileLog(file) -> line => void (appendFileSync, one JSON line each, so a stop keeps what was done)
@@ -143,6 +144,7 @@ async function runRows(o) {
   const runKept = [];                      // this run's kept lines
   const priorKept = prior.filter(l => l && l.op === 'kept');
   const told = new Set();                  // tasks given their fields story this run
+  const named = new Set();                 // tasks given their rename story this run
   const at = () => stamp(o.now);
   const write = line => log(Object.assign({ at: at() }, line));
 
@@ -168,7 +170,8 @@ async function runRows(o) {
         .forEach(x => merges.push({ from: x.from, to: x.to }));
     }
     const notes = [];
-    const note = s => { if (s && notes.indexOf(s) === -1) notes.push(s); };
+    let opNotes = [];   // what the op being run says beyond its result: goes on its own log line too
+    const note = s => { if (!s) return; if (notes.indexOf(s) === -1) notes.push(s); if (opNotes.indexOf(s) === -1) opNotes.push(s); };
 
     const kept = (op, from, to, why) => {
       const line = { row: row.id, op: 'kept', state: 'skipped', from, to, why };
@@ -239,6 +242,8 @@ async function runRows(o) {
           const dir = e.isDirectory();
           if (S.isDealPaperwork(e.name, { isFolder: dir, root: w.root, level: w.level + 1 }) || (dir && deepPaper(D.abs(kid)))) { said.push(kept(op, kid, dest, 'paperwork').why); continue; }
           if (have.has(e.name.toLowerCase())) { said.push(kept(op, kid, dest, 'clash').why); continue; }
+          // a name Drive synced into the target meanwhile is never overwritten
+          if (fs.existsSync(D.abs(dest))) { have.add(e.name.toLowerCase()); said.push(kept(op, kid, dest, 'clash').why); continue; }
           try { fs.renameSync(D.abs(kid), D.abs(dest)); }
           catch (err) { return { state: 'failed', why: 'Moving ' + e.name + ': ' + err.message }; }
           have.add(e.name.toLowerCase());
@@ -264,7 +269,11 @@ async function runRows(o) {
           if (D.exists(tmp)) return { state: 'failed', why: P.last(tmp) + ' is already there' };
           fs.renameSync(D.abs(from), D.abs(tmp));
           try { fs.renameSync(D.abs(tmp), D.abs(to)); }
-          catch (e) { try { fs.renameSync(D.abs(tmp), D.abs(from)); } catch (e2) { /* left at the temp name: said below */ } throw e; }
+          catch (e) {
+            try { fs.renameSync(D.abs(tmp), D.abs(from)); }
+            catch (e2) { throw new Error(e.message + '; the folder is left as ' + P.last(tmp) + ': rename it back to ' + P.last(from) + ' by hand'); }
+            throw e;
+          }
         } else fs.renameSync(D.abs(from), D.abs(to));
       } catch (e) { return { state: 'failed', why: e.message }; }
       return { state: 'done' };
@@ -274,7 +283,7 @@ async function runRows(o) {
       try {
         await db.insert('changes', [{ [OWNER[table] || 'property_id']: id, field, old_value: oldValue, new_value: newValue,
           note: 'Backfill (review Sheet row ' + row.id + ')', source: 'Helper' }]);
-      } catch (e) { note('The change log line could not be added: ' + e.message); }
+      } catch (e) { note('Row ' + row.id + ': the change log line (' + field + ') could not be added: ' + e.message); }
     }
 
     async function dbFolder(op) {
@@ -330,7 +339,9 @@ async function runRows(o) {
     }
 
     async function asana(op, i) {
-      const r = await AB.applyAsana(op, { call, story: op.op === 'asana-field' ? false : undefined });
+      // each comment at most once per task per run: the rename's here, the fields' after the row's last field op
+      const r = await AB.applyAsana(op, { call, story: op.op === 'asana-field' ? false : op.op === 'asana-name' ? !named.has(String(op.gid)) : undefined });
+      if (op.op === 'asana-name' && r.done) named.add(String(op.gid));
       if (op.op === 'asana-field') {
         if (r.done) (row._filled = row._filled || {})[op.gid] = (row._filled[op.gid] || []).concat([r.filled]);
         const lastField = row.ops.map((x, j) => x.op === 'asana-field' && x.gid === op.gid ? j : -1).reduce((a, b) => Math.max(a, b), -1);
@@ -347,6 +358,7 @@ async function runRows(o) {
     let failedWhy = null;
     for (let i = 0; i < row.ops.length; i++) {
       const op = row.ops[i];
+      opNotes = [];
       const where = op.path ? { path: op.path } : DRIVE_OPS.indexOf(op.op) !== -1 ? { from: op.from, to: op.to } : {};
       write(Object.assign({ row: row.id, op: op.op, state: 'start' }, where));
       let r;
@@ -358,7 +370,8 @@ async function runRows(o) {
         else r = { state: 'failed', why: 'Not an operation the run knows: ' + op.op };
       } catch (e) { r = { state: 'failed', why: String((e && e.message) || e).slice(0, 300) }; }
       const line = Object.assign({ row: row.id, op: op.op, state: r.state }, where);
-      if (r.why) line.why = r.why;
+      const whys = [r.why].concat(opNotes.filter(s => !(r.why && String(r.why).indexOf(s) !== -1))).filter(Boolean);
+      if (whys.length) line.why = whys.join('; ');
       if (r.before !== undefined) line.before = r.before;
       if (r.after !== undefined) line.after = r.after;
       write(line);
@@ -420,9 +433,15 @@ async function undo(o) {
   lines.forEach(l => { if (l.state === 'done' && l.row && rowsTouched.indexOf(l.row) === -1) rowsTouched.push(l.row); });
   const todo = lines.map((l, i) => [l, i]).filter(x => x[0].state === 'done' && REVERSIBLE.indexOf(x[0].op) !== -1)
     .sort((a, b) => String(b[0].at) < String(a[0].at) ? -1 : String(b[0].at) > String(a[0].at) ? 1 : b[1] - a[1]).map(x => x[0]);
-  const out = { undone: 0, failed: [], rows: rowsTouched };
+  const out = { undone: 0, failed: [], notes: [], rows: rowsTouched };
   const write = line => log(Object.assign({ at: stamp(o.now) }, line, { undoes: name }));
   const ssdg = (...ps) => ps.some(p => p && P.drive(p) === P.SSDG);
+
+  /* the value is back; a change log line that can't be added is said on the undo line, never dropped */
+  async function changeBack(rows, rowId) {
+    try { await db.insert('changes', rows); return null; }
+    catch (e) { return 'Row ' + rowId + ': the change log line could not be added: ' + e.message; }
+  }
 
   async function back(l) {
     if (l.op === 'merge-rmdir' || l.op === 'rmdir-if-empty') {
@@ -457,9 +476,8 @@ async function undo(o) {
       const got = (await db.select(b.table, { id: b.id }, 'id,drive_folder'))[0];
       if (!got || P.norm(got.drive_folder) !== P.norm(a.drive_folder)) throw new Error(CHANGED);
       await db.update(b.table, { id: b.id }, { drive_folder: b.drive_folder });
-      await db.insert('changes', [{ [OWNER[b.table] || 'property_id']: b.id, field: 'drive_folder', old_value: a.drive_folder, new_value: b.drive_folder,
-        note: 'Backfill undone (review Sheet row ' + l.row + ')', source: 'Helper' }]).catch(() => {});
-      return null;
+      return changeBack([{ [OWNER[b.table] || 'property_id']: b.id, field: 'drive_folder', old_value: a.drive_folder, new_value: b.drive_folder,
+        note: 'Backfill undone (review Sheet row ' + l.row + ')', source: 'Helper' }], l.row);
     }
     if (l.op === 'db-paths') {
       const a = l.after || {}, b = l.before || {};
@@ -469,8 +487,7 @@ async function undo(o) {
       }
       for (const w of setters(b)) await w.set(db);
       const pid = Object.keys(a.properties || {})[0] || (Object.keys(a.documents || {})[0] || '').split('|')[0] || null;
-      if (pid) await db.insert('changes', [{ property_id: pid, field: 'stored paths', note: 'Backfill undone (review Sheet row ' + l.row + ')', source: 'Helper' }]).catch(() => {});
-      return null;
+      return pid ? changeBack([{ property_id: pid, field: 'stored paths', note: 'Backfill undone (review Sheet row ' + l.row + ')', source: 'Helper' }], l.row) : null;
     }
     if (/^asana-/.test(l.op)) {
       const b = l.before || {};
@@ -486,6 +503,7 @@ async function undo(o) {
       const why = await back(l);
       write(Object.assign({ row: l.row, op: l.op, state: 'done' }, where, why ? { why } : {}));
       out.undone++;
+      if (why) out.notes.push({ row: l.row, op: l.op, why });
     } catch (e) {
       const why = String((e && e.message) || e).slice(0, 300);
       write(Object.assign({ row: l.row, op: l.op, state: 'failed', why }, where));

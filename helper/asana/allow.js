@@ -23,6 +23,8 @@
                                      projectGid, tags, format, stage, link }   (💬 Social Media)
      (projectGid: the project being read, used when Asana sent no memberships)
      missingKept(tasks)          → kept field names no task has at all (a renamed field)
+     ALIASES, spaced             a field's one name ("📍 Zip Code" is "📍 Zip"), spaces collapsed
+                                 (helper/asana-backfill.js finds a field the same way)
      KEPT_FIELDS, TASK_FIELDS    the names kept; the opt_fields string asked for
      POST_FIELDS                 the opt_fields string for the social posts project
      SCHEDULE_FIELDS             what a 🚧 task adds for the schedule; with
@@ -219,4 +221,4 @@ function missingKept(tasks) {
 }
 
 module.exports = { keepTask, keepSubtask, keepScheduleTask, keepStory, keepPerson, keepLoose, keepPost, missingKept,
-  KEPT_FIELDS, TASK_FIELDS, STORY_FIELDS, POST_FIELDS, SCHEDULE_FIELDS, SUBTASK_SCHEDULE_FIELDS };
+  KEPT_FIELDS, TASK_FIELDS, STORY_FIELDS, POST_FIELDS, SCHEDULE_FIELDS, SUBTASK_SCHEDULE_FIELDS, ALIASES, spaced };

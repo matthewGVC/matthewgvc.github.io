@@ -22,6 +22,12 @@ const en = { name: '📍 County', resource_subtype: 'enum', enum_options: [{ gid
 check('a choice goes as its option', AW.valueFor(en, ' monmouth '), 'o1');
 check('a choice Asana lacks (or has switched off) is refused', [err(() => AW.valueFor(en, 'Bergen')), err(() => AW.valueFor(en, 'Ocean'))],
   ['Asana\'s 📍 County has no choice "Bergen".', 'Asana\'s 📍 County has no choice "Ocean".']);
+const me = { name: 'ℹ️ Property Type', resource_subtype: 'multi_enum', enum_options: [{ gid: 'm1', name: 'Condo', enabled: true }, { gid: 'm2', name: 'Residential', enabled: true }, { gid: 'm3', name: 'Old', enabled: false }] };
+check('a multi_enum takes one name as a list of one option', AW.valueFor(me, 'Condo'), ['m1']);
+check('a multi_enum takes a list of names', AW.valueFor(me, ['Residential', ' condo ']), ['m2', 'm1']);
+check('a multi_enum name Asana lacks (or switched off) is refused', [err(() => AW.valueFor(me, ['Condo', 'Land'])), err(() => AW.valueFor(me, 'Old'))],
+  ["Asana's ℹ️ Property Type has no choice \"Land\".", "Asana's ℹ️ Property Type has no choice \"Old\"."]);
+check('an empty multi_enum list is no value', err(() => AW.valueFor(me, [])), 'There is no value to write.');
 check('no value: nothing to write', err(() => AW.valueFor(num, null)), 'There is no value to write.');
 
 /* the run: take each waiting row, set the field, mark it */

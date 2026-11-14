@@ -165,7 +165,18 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     const src = fs.readFileSync(path.join(helperDir, f), 'utf8');
     return /app\.asana\.com|asanaCall/.test(src) && writeVerb(src);
   });
-  check('only asana-write.js and asana-name-fix.js write to Asana', writers, ['asana-name-fix.js', 'asana-write.js']);
+  check('only asana-backfill.js, asana-name-fix.js and asana-write.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js']);
+  check('the backfill CLI is not a writer (no write verb in it)', (!fs.existsSync(path.join(helperDir, 'backfill.js')) /* TEMP until the CLI */ || !writeVerb(fs.readFileSync(path.join(helperDir, 'backfill.js'), 'utf8'))), true);
+  // the backfill reaches Asana only through asana-backfill.js asanaCaller: nothing in helper/backfill/ nor the CLI
+  // names asanaCall (a whole word) or Asana's API address; a task link (app.asana.com/0/0/<gid>) is not the API
+  const direct = src => /\basanaCall\b|app\.asana\.com\/api/.test(src);
+  check('the direct-Asana check passes asanaCaller and a task link', [direct('const call = asanaCaller(cfg)'), direct("'https://app.asana.com/0/0/' + gid")], [false, false]);
+  check('the direct-Asana check catches asanaCall and the API', [direct('asanaCall({ token })'), direct('https://app.asana.com/api/1.0/tasks')], [true, true]);
+  const bfDir = path.join(helperDir, 'backfill');
+  const bfFiles = fs.readdirSync(bfDir).filter(f => f.endsWith('.js')).map(f => path.join(bfDir, f)).concat([path.join(helperDir, 'backfill.js')]).filter(f => fs.existsSync(f)) /* TEMP */;
+  check('helper/backfill has files to scan', bfFiles.length >= 9, true);
+  bfFiles.forEach(f => check('no direct Asana in ' + path.basename(f), direct(fs.readFileSync(f, 'utf8')), false));
+  check('helper/asana/allow.js shares its aliases and spacing', [allow.ALIASES && allow.ALIASES['📍 Zip Code'], allow.spaced && allow.spaced('ℹ️  Acreage ')], ['📍 Zip', 'ℹ️ Acreage']);
   check('the name fix is not in helper/asana/', fs.existsSync(path.join(helperDir, 'asana', 'asana-name-fix.js')), false);
 
   const mkRes = (body, status, headers) => ({ ok: !status || status < 400, status: status || 200, headers: { get: k => (headers || {})[k.toLowerCase()] || null }, json: async () => body });

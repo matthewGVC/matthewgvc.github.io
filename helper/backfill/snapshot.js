@@ -16,6 +16,7 @@
                 { name, id: null, paperwork: true, file: true }
        A paperwork node is { name, id, paperwork: true }: never opened, no
        files, no dirs. A folder below the root's depth is { name, id, more: true }.
+       An unreadable folder carries error: '<code>' (EPERM...); a missing root also missing: true.
        A node at level <= depth is opened (level 1 = a child of the root), so
        NYC depth 5 sees building/unit/2026 Sale/Photos/Edited and counts its files.
      byId(snap)         Map(id -> 'root/.../path'), nodes with an id only
@@ -34,10 +35,11 @@
                             reads as a place ("510 Deal Lake Drive, 5J", "12 Deal Rd"), or
                           - level is one of the root's bare levels (a town directly under
                             1. Resale, a development directly under New Development) and it
-                            is only paperwork by its first word "Deal"/"Deals" (a town
-                            named Deal). "Documents", "Closed", "Deal Sheet" there stay
-                            paperwork (live NJ towns hold two "Documents").
-                        root is a ROOTS path or entry; level is 1 for a child of the root.
+                            has no digit, is not paperwork once the word deal/deals is removed,
+                            and is only "Deal" or "Deal" plus a place word ("Deal Lake"):
+                            "Deals 2024", "Deal Files", "Documents", "Closed" stay paperwork
+                            (live NJ towns hold two "Documents").
+                        root is a ROOTS path or entry; the place test is stricter than the plan on purpose; level is 1 for a child of the root.
                         A loose file is always judged by dealPaperwork alone.
 
    CLI: node helper/backfill/snapshot.js [--out <dir>]
@@ -58,15 +60,27 @@ const ROOTS = [
   { path: 'GVC - New York/Building Information', depth: 5, place: [1], bare: [] },
   { path: 'GVC - New Jersey/1. Residential Sales/1. Resale', depth: 5, place: [2], bare: [1] },
   { path: 'GVC - New Jersey/Rentals', depth: 3, place: [1], bare: [] },
-  { path: 'GVC - New Jersey/New Development', depth: 4, place: [2], bare: [1] },
+  { path: 'GVC - New Jersey/New Development', depth: 4, place: [1, 2], bare: [1] },
   { path: 'GVC - Florida/Resale', depth: 3, place: [1], bare: [] },
-  { path: 'GVC - Florida/New Development', depth: 3, place: [], bare: [1] }
+  { path: 'GVC - Florida/New Development', depth: 3, place: [1, 2], bare: [1] }
 ];
 
 const trim = s => String(s == null ? '' : s).trim();
 const dealPaperwork = name => RULES.isPaperwork(name) || /^closed\b/i.test(trim(name)) || /\.max$/i.test(trim(name));
 
-const readsAsPlace = name => /^\d+[A-Z]?(-\d+)?\s+\S/.test(ADDR.splitName(name).street);
+const withoutDeal = n => trim(n.replace(/\bdeals?\b/gi, ' ').replace(/\s+/g, ' '));
+/* a place: starts with a house number AND is not paperwork once the word deal/deals is removed
+   (stricter than the plan on purpose: "02 Contract of Sale - Executed", "2024 Offers" stay paperwork) */
+const readsAsPlace = name => /^\d+[A-Z]?(-\d+)?\s+\S/.test(ADDR.splitName(name).street) && !dealPaperwork(withoutDeal(name));
+/* a town or development named with the word Deal: no digit, nothing paperwork once "deal" is removed,
+   and what is left is nothing or reads as a place word ("Deal", "Deal Lake"; not "Deal Files", "Deals 2024") */
+const PLACE_WORD = /\b(lake|beach|park|point|heights|estates|village|woods|hills?|ridge|road|rd|street|st|avenue|ave|drive|dr|lane|ln|court|ct|place|pl)\b/i;
+function readsAsDealPlace(name) {
+  const n = trim(name);
+  if (/\d/.test(n) || !/\bdeals?\b/i.test(n)) return false;
+  const rest = withoutDeal(n);
+  return !dealPaperwork(rest) && (rest === '' || PLACE_WORD.test(rest));
+}
 
 function cfgOf(root) {
   if (root && typeof root === 'object') return root;
@@ -79,10 +93,7 @@ function isDealPaperwork(name, opts) {
   if (!o.isFolder) return true;
   const cfg = cfgOf(o.root), n = trim(name);
   if ((cfg.place || []).indexOf(o.level) !== -1 && readsAsPlace(n)) return false;
-  if ((cfg.bare || []).indexOf(o.level) !== -1) {
-    const stripped = n.replace(/^deals?\b/i, 'X');
-    if (stripped !== n && !/^deals?\s+(sheets?|docs?|documents?|folders?|items?)\b/i.test(n) && !dealPaperwork(stripped)) return false;
-  }
+  if ((cfg.bare || []).indexOf(o.level) !== -1 && readsAsDealPlace(n)) return false;
   return true;
 }
 
@@ -91,17 +102,17 @@ function idOf(abs) {
   return url ? url.split('/').pop() : null;
 }
 
-function readNode(abs, name, level, cfg, depth) {
+function readNode(abs, name, level, cfg, depth, FS) {
   const node = { name, id: idOf(abs), files: 0, dirs: [] };
   let entries;
-  try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch (e) { return node; }
+  try { entries = FS.readdirSync(abs, { withFileTypes: true }); } catch (e) { node.error = e.code || 'ERROR'; if (level === 0 && e.code === 'ENOENT') node.missing = true; return node; }
   for (const e of entries) {
     if (e.name.startsWith('.')) continue;
     if (e.isDirectory()) {
       const p = path.join(abs, e.name);
       if (isDealPaperwork(e.name, { isFolder: true, root: cfg, level: level + 1 })) node.dirs.push({ name: e.name, id: idOf(p), paperwork: true });
       else if (level + 1 > depth) node.dirs.push({ name: e.name, id: idOf(p), more: true });
-      else node.dirs.push(readNode(p, e.name, level + 1, cfg, depth));
+      else node.dirs.push(readNode(p, e.name, level + 1, cfg, depth, FS));
     } else {
       if (RULES.isJunk(e.name)) continue;
       if (isDealPaperwork(e.name, { isFolder: false, root: cfg, level: level + 1 })) node.dirs.push({ name: e.name, id: null, paperwork: true, file: true });
@@ -118,7 +129,7 @@ function snapshot(o) {
   const out = { at: new Date().toISOString(), roots: {} };
   for (const r of picks) {
     const depth = o.depth != null ? o.depth : r.depth;
-    out.roots[r.path] = readNode(path.join(driveRoot, ...r.path.split('/')), r.path, 0, r, depth);
+    out.roots[r.path] = readNode(path.join(driveRoot, ...r.path.split('/')), r.path, 0, r, depth, o.fs || fs);
   }
   return out;
 }

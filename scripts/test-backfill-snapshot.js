@@ -26,6 +26,17 @@ check('Deal under a unit is paperwork', S.isDealPaperwork('Deal', { isFolder: tr
 check('a development Deal Lake under New Development is not paperwork', S.isDealPaperwork('Deal Lake', { isFolder: true, root: 'GVC - New Jersey/New Development', level: 1 }), false);
 check('Docs at place depth is paperwork', S.isDealPaperwork('Docs', { isFolder: true, root: 'GVC - New York/Building Information', level: 1 }), true);
 check('Closed at a building is paperwork', S.isDealPaperwork('Closed', { isFolder: true, root: 'GVC - New York/Building Information', level: 1 }), true);
+const NJR_ = 'GVC - New Jersey/1. Residential Sales/1. Resale', NJD = 'GVC - New Jersey/New Development', FLD = 'GVC - Florida/New Development', NYR_ = 'GVC - New York/Building Information';
+const fold = (root, level) => n => S.isDealPaperwork(n, { isFolder: true, root, level });
+check('a house directly under NJ New Development is not paperwork', fold(NJD, 1)('510 Deal Lake Drive'), false);
+check('a house directly under FL New Development is not paperwork', fold(FLD, 1)('510 Deal Lake Drive'), false);
+check('a house one deeper in NJ New Development', fold(NJD, 2)('12 Deal Rd'), false);
+check('bare: Deal exempt', fold(NJR_, 1)('Deal'), false);
+check('bare: Deal Lake exempt', fold(NJD, 1)('Deal Lake'), false);
+['Deals 2024', 'Deal Files', 'Deal Memos', 'Docs'].forEach(n => check('bare: ' + n + ' is paperwork', fold(NJR_, 1)(n), true));
+check('place: 510 Deal Lake Drive, 5J exempt', fold(NYR_, 1)('510 Deal Lake Drive, 5J'), false);
+check('place: 12 Deal Rd exempt', fold(NYR_, 1)('12 Deal Rd'), false);
+['02 Contract of Sale - Executed', '2024 Offers', '1 Signed Lease'].forEach(n => check('place: ' + n + ' folder stays paperwork', fold(NYR_, 1)(n), true));
 check('ROOTS names', S.ROOTS.map(r => r.path), ['GVC - New York/Building Information', 'GVC - New Jersey/1. Residential Sales/1. Resale', 'GVC - New Jersey/Rentals',
   'GVC - New Jersey/New Development', 'GVC - Florida/Resale', 'GVC - Florida/New Development']);
 check('ROOTS depths', S.ROOTS.map(r => r.depth), [5, 5, 3, 4, 3, 3]);
@@ -84,7 +95,14 @@ try {
   const cut = S.snapshot({ driveRoot: tmp, roots: [NYR], depth: 2 });
   check('depth override cuts', S.at(cut, NYR + '/100 TST/3H/2026 Sale'), { name: '2026 Sale', id: null, more: true });
   check('a string root picks the ROOTS entry', Object.keys(cut.roots), [NYR]);
-  check('a missing root is an empty node, not an error', S.snapshot({ driveRoot: tmp, roots: ['GVC - Florida/Resale'] }).roots['GVC - Florida/Resale'].dirs, []);
+  const miss = S.snapshot({ driveRoot: tmp, roots: ['GVC - Florida/Resale'] }).roots['GVC - Florida/Resale'];
+  check('a missing root is marked missing, with its error', [miss.missing, miss.error, miss.dirs], [true, 'ENOENT', []]);
+  const realFs = fs, bad = path.join(tmp, 'GVC - New York', 'Building Information', '100 TST', '3H');
+  const injected = { readdirSync(p, o) { if (p === bad) { const e = new Error('denied'); e.code = 'EPERM'; throw e; } return realFs.readdirSync(p, o); } };
+  const unread = S.snapshot({ driveRoot: tmp, roots: [S.ROOTS[0]], fs: injected });
+  check('an unreadable folder carries its error, not a quiet empty', (({ name, files, dirs, error }) => ({ name, files, dirs, error }))(S.at(unread, NYR + '/100 TST/3H')), { name: '3H', files: 0, dirs: [], error: 'EPERM' });
+  check('a readable folder has no error', 'error' in S.at(unread, NYR + '/100 TST'), false);
+  check('the root is not marked missing', 'missing' in unread.roots[NYR], false);
 
   // byId with made-up ids
   const fake = { at: 'x', roots: { R: { name: 'R', id: 'rootid', files: 0, dirs: [{ name: 'A', id: 'idA12345678', files: 0, dirs: [{ name: 'B', id: 'idB12345678', files: 0, dirs: [] }] }, { name: 'C', id: null, files: 0, dirs: [] }] } } };

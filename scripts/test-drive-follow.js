@@ -197,18 +197,58 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   r = await go(db);
   check('failed update: folder and paths back, flagged as a failure', [has(NYC + '/416 E59/4H'), has(NYC + '/416 E59/3H'), fa.drive_folder, pt2.drive_folder, r.renamed.length, r.flagged.map(x => x.failed)],
     [true, false, NYC + '/416 E59/4H', NYC + '/416 E59/4H/Pitch', 0, [true]]);
-  const fh = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-fail-'));
-  fs.writeFileSync(path.join(fh, 'drive-follow.json'), JSON.stringify({ at: SINCE }));
-  db = fakeDb([fa], [said(fa)], [], [pt2], (t) => t === 'pitches');
-  const fr = await F.run({ cfg: { home: fh, driveFollowsNames: true }, db, driveRoot: root, now: NOW });
-  check('run: a not-ok result, kept in drive-follow.json', [!!fr.aborted, JSON.parse(fs.readFileSync(path.join(fh, 'drive-follow.json'), 'utf8')).failures], [true, 1]);
+  // the job's files: each case has its own home and its own folder
+  const jf = x => path.join(x, 'drive-follow.json');
+  const state = x => JSON.parse(fs.readFileSync(jf(x), 'utf8'));
+  const newHome = at => { const x = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-case-')); if (at) fs.writeFileSync(jf(x), JSON.stringify({ at })); return x; };
+  const runIt = (x, d) => F.run({ cfg: { home: x, driveFollowsNames: true }, db: d, driveRoot: root, now: NOW });
 
-  // 1000 newer changes read: since is not moved forward
+  // a plain failed update (everything put back): not ok, kept, but not stopped
+  mk(NYC + '/430 E59/4H');
+  const f1 = deal('430 E59 - 3H', NYC + '/430 E59/4H'), f1p = { id: 'pt-f1', drive_folder: NYC + '/430 E59/4H/Pitch' };
+  let hm = newHome(SINCE);
+  let fr = await runIt(hm, fakeDb([f1], [said(f1)], [], [f1p], t => t === 'pitches'));
+  check('run: failed update is not ok, kept, not stopped', [!!fr.aborted, state(hm).failed.length, state(hm).stopped === undefined, has(NYC + '/430 E59/4H')], [true, 1, true, true]);
+
+  // a failed revert: the stale row is named, the folder is NOT renamed back, the job stops
+  mk(NYC + '/431 E59/4H');
+  const f2 = deal('431 E59 - 3H', NYC + '/431 E59/4H'), f2p = { id: 'pt-f2', drive_folder: NYC + '/431 E59/4H/Pitch' }, f2d = { id: 'dv-f2', drive_folder: NYC + '/431 E59/4H/Dev' };
+  hm = newHome(SINCE);
+  fr = await runIt(hm, fakeDb([f2], [said(f2)], [f2d], [f2p], (t, patch) => t === 'dev_projects' || (t === 'pitches' && /4H\/Pitch$/.test(patch.drive_folder))));
+  check('failed revert: stale row named, folder keeps the new name, stopped', [has(NYC + '/431 E59/3H'), has(NYC + '/431 E59/4H'), f2p.drive_folder,
+    !!fr.aborted, !!state(hm).stopped, (state(hm).stopped.rows || []).join(' ').indexOf('pt-f2') !== -1], [true, false, NYC + '/431 E59/3H/Pitch', true, true, true]);
+  // while stopped, every run does nothing and says why
+  mk(NYC + '/432 E59/4H');
+  const f3 = deal('432 E59 - 3H', NYC + '/432 E59/4H');
+  const wr = await runIt(hm, fakeDb([f3], [said(f3, NOW)]));
+  check('stopped: nothing runs, says why', [!!wr.aborted && /stopped/i.test(wr.aborted), has(NYC + '/432 E59/4H'), !!state(hm).stopped], [true, true, true]);
+
+  // a failed put-back: the folder cannot be renamed back, so the job stops
+  mk(NYC + '/433 E59/4H');
+  const f4 = deal('433 E59 - 3H', NYC + '/433 E59/4H'), f4p = { id: 'pt-f4', drive_folder: NYC + '/433 E59/4H/Pitch' };
+  hm = newHome(SINCE);
+  fr = await runIt(hm, fakeDb([f4], [said(f4)], [], [f4p], t => {
+    if (t !== 'pitches') return false;
+    mk(NYC + '/433 E59/4H'); fs.writeFileSync(path.join(root, ...(NYC + '/433 E59/4H/in the way.txt').split('/')), 'x');   // the old name taken again
+    return true;
+  }));
+  check('failed put-back: stopped, why says the folder', [!!state(hm).stopped, /renamed back/.test(state(hm).stopped.why), !!fr.aborted], [true, true, true]);
+
+  // 1000 newer changes: since stays and the job stops
   const many = []; for (let i = 0; i < 1000; i++) many.push({ property_id: 'none' + i, field: 'label', at: NEW });
-  fs.writeFileSync(path.join(fh, 'drive-follow.json'), JSON.stringify({ at: SINCE }));
-  db = fakeDb([], many);
-  const ir = await F.run({ cfg: { home: fh, driveFollowsNames: true }, db, driveRoot: root, now: NOW });
-  check('1000 newer changes: since stays, not ok', [!!ir.aborted, JSON.parse(fs.readFileSync(path.join(fh, 'drive-follow.json'), 'utf8')).at], [true, SINCE]);
+  hm = newHome(SINCE);
+  fr = await runIt(hm, fakeDb([], many));
+  check('1000 newer changes: since stays, stopped, not ok', [!!fr.aborted, state(hm).at, !!state(hm).stopped], [true, SINCE, true]);
+
+  // the default drive root is the shared drives' own, escaped
+  check('default drive root', [F.DEFAULT_ROOT, /^[A-Za-z]:\\/.test(F.DEFAULT_ROOT)], ['G:\\Shared drives', true]);
+
+  // no-unit place with a year folder inside: still the building's own
+  mk(NYC + '/417 E59/Photos'); mk(NYC + '/417 E59/2026 Sale');
+  const yf = deal('418 E59', NYC + '/417 E59');
+  db = fakeDb([yf], [said(yf)]);
+  r = await go(db);
+  check('no-unit with a year folder: renamed', [r.renamed.length, has(NYC + '/418 E59/2026 Sale')], [1, true]);
 
   // a place that reads as a place with the word Deal in it can follow
   mk(NYC + '/12 Deal Rd');

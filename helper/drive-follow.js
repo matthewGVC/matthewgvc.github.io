@@ -38,12 +38,16 @@ const SSDG = 'south street development docs';
 const MARKET_DRIVE = { NYC: W.NYC_ROOT.split('/')[0], NJ: W.NJ_RESALE.split('/')[0], FL: W.FL_RESALE.split('/')[0] };
 const OWNER = { properties: 'property_id', pitches: 'pitch_id', dev_projects: 'dev_project_id' };   // as helper/backfill/run.js
 const PLACE = { place: [1], bare: [] };
+const DEFAULT_ROOT = 'G:\\Shared drives';
 const NEWER = 1000;   // the newest label / name changes read per field
 
 const isDir = p => { try { return fs.statSync(p).isDirectory(); } catch (e) { return false; } };
 /* a folder of a building that may be another unit: anything not a standard piece or photo folder */
 const ownFolder = n => RULES.allowedInJob(n) || /^docs?$/i.test(n);
 const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { return false; } };
+
+/* an error that stops the job until Matt clears the marker */
+function stop(why, rows) { const e = new Error(why); e.stopMarker = { rows }; return e; }
 
 async function followFolders(o) {
   const out = { renamed: [], flagged: [] };
@@ -59,6 +63,7 @@ async function followFolders(o) {
     // the newest 1000 all newer than since: older ones may be unread, so the caller must not move since forward
     if (rows.length >= NEWER && rows[rows.length - 1] && new Date(rows[rows.length - 1].at) > since) out.incomplete = true;
   }
+  if (out.incomplete) { out.stopped = { at: now.toISOString(), why: 'More than ' + NEWER + ' changes are newer than the last run, so some may not have been read', rows: [] }; return out; }
   if (!ids.size) return out;
 
   const props = await db.select('properties');
@@ -102,38 +107,54 @@ async function followFolders(o) {
       try {
         for (const h of hits) { await db.update(h.t, { id: h.q.id }, { drive_folder: h.moved }); h.q.drive_folder = h.moved; done.push(h); }
       } catch (e) {
-        // put it all back: the paths, then the folder
-        for (const h of done.reverse()) { try { await db.update(h.t, { id: h.q.id }, { drive_folder: h.was }); } catch (e2) { /* reported below */ } h.q.drive_folder = h.was; }
-        try { fs.renameSync(to, from); } catch (e2) { throw new Error(e.message + ' (and the folder could not be put back: ' + e2.message + ')'); }
+        // put the paths back, then the folder; a revert that fails stops the job (the folder keeps the name a stale row points at)
+        const stale = [];
+        for (const h of done.reverse()) {
+          try { await db.update(h.t, { id: h.q.id }, { drive_folder: h.was }); h.q.drive_folder = h.was; }
+          catch (e2) { stale.push(h.t + ' ' + h.q.id + ' (now ' + h.moved + ')'); }
+        }
+        // the row that failed may or may not have changed: name it too when it is not known to be back
+        if (stale.length) throw stop('Could not put paths back after a failed update (' + e.message + '); the folder was left as ' + newHave, stale);
+        try { fs.renameSync(to, from); } catch (e2) { throw stop('The folder could not be renamed back to ' + have + ' (' + e2.message + ') after a failed update (' + e.message + ')', []); }
         throw new Error('The database update failed, so the folder was put back: ' + e.message);
       }
       for (const h of hits) {
-        await db.insert('changes', [Object.assign({ field: 'drive_folder', old_value: h.was, new_value: h.moved,
-          note: "The folder followed its Asana task's new name", source: 'Helper', at: now.toISOString() }, { [OWNER[h.t]]: h.q.id })]).catch(() => {});
+        try {
+          await db.insert('changes', [Object.assign({ field: 'drive_folder', old_value: h.was, new_value: h.moved,
+            note: "The folder followed its Asana task's new name", source: 'Helper', at: now.toISOString() }, { [OWNER[h.t]]: h.q.id })]);
+        } catch (e) { flag(p, 'Renamed, but the changes row for ' + h.t + ' ' + h.q.id + ' was not written: ' + e.message, true); }
       }
       out.renamed.push({ propertyId: p.id, from: have, to: newHave });
       continue;
-    } catch (e) { flag(p, e.message, true); }
+    } catch (e) {
+      flag(p, e.message, true);
+      if (e.stopMarker) { out.stopped = { at: now.toISOString(), why: e.message, rows: e.stopMarker.rows }; break; }
+    }
   }
   return out;
 }
 
-/* the runner's job: the last run's time is kept beside the helper's other state */
+/* the runner's job. drive-follow.json keeps: at (the last run), flagged (what it left alone), failed
+   (every failed deal, kept across runs) and `stopped` { at, why, rows }: set when the job cannot clean up by
+   itself. While it is set every run does nothing and says why; it is cleared only by hand (helper/README.md). */
 async function run(o) {
   const cfg = o.cfg || {};
   if (cfg.driveFollowsNames !== true) return { renamed: [], flagged: [] };
   const home = cfg.home || require('./config.js').home();
   const file = path.join(home, 'drive-follow.json');
   const now = o.now ? new Date(o.now) : new Date();
-  let since = null;
-  try { since = JSON.parse(fs.readFileSync(file, 'utf8')).at || null; } catch (e) { since = null; }
-  const r = await followFolders({ db: o.db, driveRoot: o.driveRoot || 'G:\Shared drives', now, since });
+  let state = {};
+  try { state = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { state = {}; }
+  if (state.stopped) return { renamed: [], flagged: [], aborted: 'Folder following is stopped: ' + state.stopped.why + (state.stopped.rows && state.stopped.rows.length ? ' (stale: ' + state.stopped.rows.join('; ') + ')' : '') };
+  const r = await followFolders({ db: o.db, driveRoot: o.driveRoot || DEFAULT_ROOT, now, since: state.at || null });
   const failures = r.flagged.filter(x => x.failed);
+  const next = Object.assign({}, state, { at: r.stopped && r.incomplete ? state.at : now.toISOString(), flagged: r.flagged,
+    failed: (state.failed || []).concat(failures).slice(-50) });
+  if (r.stopped) next.stopped = r.stopped;
   fs.mkdirSync(home, { recursive: true });
-  // an unread newer change keeps since where it was, so the next run reads on
-  fs.writeFileSync(file, JSON.stringify({ at: (r.incomplete ? since : now.toISOString()), flagged: r.flagged, failures: failures.length }));
-  const bad = r.incomplete ? 'More changes than one read holds: reading on next minute' : failures.length ? failures.length + ' folder rename(s) failed: ' + failures[0].why : null;
+  fs.writeFileSync(file, JSON.stringify(next));
+  const bad = r.stopped ? 'Folder following stopped: ' + r.stopped.why : failures.length ? failures.length + ' folder rename(s) failed: ' + failures[0].why : null;
   return bad ? Object.assign({}, r, { aborted: bad }) : r;
 }
 
-module.exports = { followFolders, run };
+module.exports = { followFolders, run, DEFAULT_ROOT };

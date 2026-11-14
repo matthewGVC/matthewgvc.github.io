@@ -84,6 +84,11 @@ function newdevOps(row, node, folder) {
     if (NUMBERED.test(d.name)) return;
     const target = devTarget(d.name);
     if (!target) { row.inside.push('stays: ' + d.name); return; }
+    const tnode = tops.find(x => !x.file && x.name.toLowerCase() === target.toLowerCase());
+    if (tnode && (tnode.more || tnode.error || tnode.paperwork)) { row.questions.push("Couldn't read " + P.join(folder, tnode.name)); return; }
+    if (tnode && (tnode.dirs || []).some(x => x.name.toLowerCase() === d.name.toLowerCase())) {
+      row.questions.push(target + ' already holds a ' + d.name + ': ' + d.name + ' stays until Matt says'); return;
+    }
     if (!have.has(target.toLowerCase())) { ops.push({ op: 'mkdir', path: P.join(folder, target) }); have.add(target.toLowerCase()); }
     ops.push({ op: 'move', from: P.join(folder, d.name), to: P.join(folder, target, d.name), deep: true });
   });
@@ -111,10 +116,11 @@ function buildOps(row, ctx, node, base, deals, dealRelOf) {
 
 /* the folder of a development, checked: { node } or a question on the row */
 function folderNode(row, ctx, folder) {
-  if (P.drive(folder) === P.SSDG) { row.questions.push('In SSDG: read-only'); return null; }
+  const q = x => { row.questions.push(x); row.block = true; return null; };   // question only: no op at all on the row
+  if (P.drive(folder) === P.SSDG) return q('In SSDG: read-only');
   const l = T.look(ctx.snapshot, folder);
-  if (l.state === 'absent') { row.questions.push("The development's folder is gone: " + folder); return null; }
-  if (l.state !== 'ok' || !l.opened) { row.questions.push("Couldn't read " + folder); return null; }
+  if (l.state === 'absent') return q("The development's folder is gone: " + folder);
+  if (l.state !== 'ok' || !l.opened) return q("Couldn't read " + folder);
   return l.node;
 }
 
@@ -140,7 +146,8 @@ function fillBuild(row, ctx, dev, folder, node, kind) {
     return f && RULES.DEAL_FOLDER.test(f) ? f : '';
   };
   if (kind === 'single') { buildOps(row, ctx, node, folder, deals, d => relIn(d, folder)); return; }
-  const houses = (node.dirs || []).filter(d => !d.file && !d.paperwork && /^house\s*[A-Z0-9]+$/i.test(d.name.trim()));
+  const houses = (node.dirs || []).filter(d => !d.file && !d.paperwork && /^house\s*[A-Z0-9]+$/i.test(d.name.trim()))
+    .slice().sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
   deals.forEach(d => {
     const h = A.splitName(ctx.nameOfDeal(d)).house || houseOf((d.core || {}).unit);
     if (h && !houses.some(x => houseOf(x.name) === h)) row.questions.push('No House ' + h + ' folder');
@@ -190,7 +197,7 @@ function planDevs(ctx) {
   Object.keys((ctx.snapshot && ctx.snapshot.roots) || {}).filter(k => /\/New Development$/.test(k)).forEach(k => {
     const root = ctx.snapshot.roots[k];
     if (T.closed(root)) return;
-    (root.dirs || []).forEach(d => {
+    (root.dirs || []).slice().sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).forEach(d => {
       if (d.file || d.paperwork) return;
       const folder = k + '/' + d.name;
       if (folders.has(P.lc(folder))) return;

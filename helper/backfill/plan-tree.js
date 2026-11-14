@@ -199,7 +199,7 @@ function storedStrings(deal, input) {
   (input.docs || []).filter(d => d && d.property_id === deal.id).forEach(d => ['output', 'outputs', 'built_from', 'state'].forEach(f => deepStrings(d[f], out)));
   (input.requests || []).filter(r => r && r.property_id === deal.id).forEach(r => deepStrings(r.result, out));
   (input.floorplans || []).filter(f => f && f.property_id === deal.id).forEach(f => deepStrings(f.geometry_path, out));
-  return Array.from(new Set(out));
+  return Array.from(new Set(out)).sort();
 }
 
 /* o = { deal, input, dealRel, moves, origRoot (snapshot node of the job's place folder, or a vtree), vroot } */
@@ -207,7 +207,7 @@ function dealMap(o) {
   const dealRel = norm(o.dealRel), questions = [];
   const strip = p => dealRel ? norm(p).slice(dealRel.length + 1) : norm(p);
   const entries = [];
-  const add = (from, to) => { if (from.toLowerCase() !== to.toLowerCase() && !entries.some(e => e[0].toLowerCase() === from.toLowerCase())) entries.push([from, to]); };
+  const add = (from, to) => { if (from !== to && !entries.some(e => e[0].toLowerCase() === from.toLowerCase())) entries.push([from, to]); };
   (o.moves || []).forEach(m => {
     if (dealRel ? !below(m.from, dealRel) : RULES.DEAL_FOLDER.test(norm(m.from).split('/')[0])) return;
     add(strip(m.from) + '/', strip(m.to) + '/');
@@ -222,7 +222,7 @@ function dealMap(o) {
     if (!old && !now) { questions.push('Stored path points nowhere: ' + s); return; }
     add(dir + '/', st + '/');
   });
-  const map = entries.map((e, i) => [e, i]).sort((a, b) => (b[0][0].length - a[0][0].length) || (a[1] - b[1])).map(x => x[0]);
+  const map = entries.slice().sort((a, b) => (b[0].length - a[0].length) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return { map, questions };
 }
 

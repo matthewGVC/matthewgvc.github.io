@@ -22,7 +22,11 @@
    Op order within a row (fixed): Asana ops; a mkdir of a town or target folder; the place folder's
    one rename / move / merge; the inside ops, under the place's new path; rmdir-if-empty; db-folder;
    db-paths. A db-paths map lists [old prefix, new prefix] pairs relative to the job folder, the
-   longest old prefix first (so the first match, or each in turn, gives the same answer).
+   longest old prefix first, then by string (so the first match, or each in turn, gives the same
+   answer); a case-only rename keeps its pair, since stored paths are compared case-sensitively.
+   A doubt that stops the place's folder op (SSDG, another drive, no town folder, an unread folder,
+   a shared child...) makes the row question only: no Asana, Drive or db op at all.
+   Every input list is sorted by a stable key first, so a check never depends on input order.
 
    The rules are Task 5's brief, numbered as there:
      1, 2 names and fields     helper/backfill/plan-asana.js
@@ -52,11 +56,23 @@ const { P } = T;
 
 const hash = ops => crypto.createHash('sha1').update(JSON.stringify(ops)).digest('hex').slice(0, 10);
 const STATE_MARKET = { NY: 'NYC', NYC: 'NYC', NJ: 'NJ', FL: 'FL' };
-const byNewest = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''));
+const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
+const byNewest = (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')) || cmp(String(a.id), String(b.id));
+/* every input list in one stable order, so a row's check never depends on how the CLI listed things */
+const sortBy = (list, key) => (list || []).filter(Boolean).slice().sort((a, b) => cmp(key(a), key(b)));
+const KEYS = { props: r => String(r.id), places: r => String(r.id), pitches: r => String(r.id), devs: r => String(r.id),
+  tasks: r => String(r.gid), docs: r => String(r.property_id) + '|' + String(r.tool), requests: r => String(r.id),
+  floorplans: r => String(r.id), de: r => String(r.de_listing_id || (r.raw && r.raw.id) || JSON.stringify(r.raw || {})) };
+function stableInput(input) {
+  const out = Object.assign({}, input);
+  Object.keys(KEYS).forEach(k => { out[k] = sortBy(input[k], KEYS[k]); });
+  return out;
+}
 const stripDeal = p => { const n = P.norm(p); return RULES.DEAL_FOLDER.test(P.last(n)) ? P.parent(n) : n; };
 const driveId = url => { const m = /\/folders\/([A-Za-z0-9_-]+)|[?&]id=([A-Za-z0-9_-]+)/.exec(String(url || '')); return m ? m[1] || m[2] : null; };
 
 function context(input) {
+  input = stableInput(input);
   const ctx = { input, snapshot: input.snapshot || { roots: {} }, overrides: input.overrides || {}, priorLogs: input.priorLogs || [] };
   ctx.kept = L.keptOps(ctx.priorLogs);
   ctx.placeById = new Map((input.places || []).filter(Boolean).map(p => [p.id, p]));
@@ -79,7 +95,11 @@ function context(input) {
 
 /* the path seen after the B: rows: { path, after } */
 function translate(ctx, p) {
-  for (const m of ctx.bMoves) if (P.under(p, m.from)) return { path: P.rebase(p, m.from, m.to), after: m.id };
+  for (const m of ctx.bMoves) if (P.under(p, m.from)) {
+    const kid = (m.shared || []).find(s => P.under(p, m.from + '/' + s));
+    if (kid) return { path: P.norm(p), after: null, shared: kid };   // a unit in both buildings stays where it is
+    return { path: P.rebase(p, m.from, m.to), after: m.id };
+  }
   return { path: P.norm(p), after: null };
 }
 /* look, as the drive will be once the B: rows ran */
@@ -93,7 +113,7 @@ const afterOf = (ctx, p) => { for (const m of ctx.bMoves) if (P.under(p, m.to)) 
 
 function sharedNames(a, b) {
   const have = new Set((b.dirs || []).map(d => d.name.toLowerCase()));
-  return (a.dirs || []).filter(d => have.has(d.name.toLowerCase())).map(d => d.name);
+  return (a.dirs || []).filter(d => have.has(d.name.toLowerCase())).map(d => d.name).sort();
 }
 
 function movedByLog(ctx, from) {
@@ -116,7 +136,7 @@ function dbFolders(ctx, from, to, opts) {
 
 /* r: the row being built (parts filled here). o = { now, want, deals, override, building } */
 function placeFolderOps(ctx, r, o) {
-  const q = s => { r.questions.push(s); return false; };
+  const q = s => { r.questions.push(s); r.block = true; return false; };
   let now = o.now;
   const want = o.want;
   if (P.drive(now) === P.SSDG) return q('In SSDG: read-only');
@@ -198,18 +218,20 @@ function placeFolderOps(ctx, r, o) {
 /* NJ resale: the existing town folder whose name is the town, or Matt's townFolder */
 function townFolder(ctx, r, town, override) {
   const root = W.NJ_RESALE, node = ctx.snapshot.roots && ctx.snapshot.roots[root];
+  const unread = () => { r.questions.push("Couldn't read the town folders"); r.block = true; return undefined; };
+  if (!node || T.closed(node)) return override.townFolder || town ? unread() : null;
   if (override.townFolder) {
     const name = String(override.townFolder).trim();
-    const hit = node && (node.dirs || []).find(d => !d.file && d.name.toLowerCase() === name.toLowerCase());
+    const hit = (node.dirs || []).find(d => !d.file && d.name.toLowerCase() === name.toLowerCase());
     if (!hit) r.parts.mkdirTown = [{ op: 'mkdir', path: root + '/' + name }];
     return hit ? hit.name : name;
   }
   if (!town) return null;
-  if (!node || T.closed(node)) { r.questions.push("Couldn't read " + root); return undefined; }
   const dirs = (node.dirs || []).filter(d => !d.file && !d.paperwork);
   const hit = dirs.find(d => d.name.toLowerCase() === town.toLowerCase());
   if (hit) return hit.name;
-  const like = dirs.filter(d => d.name.toLowerCase().indexOf(town.toLowerCase()) !== -1).map(d => d.name);
+  const like = dirs.filter(d => d.name.toLowerCase().indexOf(town.toLowerCase()) !== -1).map(d => d.name).sort();
+  r.block = true;
   r.questions.push('No town folder ' + town + (like.length ? ': is it ' + like.join(' or ') + '?' : ': answer with town folder: <name>'));
   return undefined;
 }
@@ -269,11 +291,12 @@ function fillPlace(ctx, o) {
       if (tf === undefined) return r;
     }
     const w = W.placeFolder({ market: o.market, type, name: nm.base, town: tf });
-    if (!w.path) { r.questions.push(w.why); return r; }
+    if (!w.path) { r.questions.push(w.why); r.block = true; return r; }
     want = w.path;
   }
   r.folderWant = want;
   const now = translate(ctx, o.now);
+  if (now.shared) { r.questions.push(now.shared + ' is in both building folders'); r.block = true; return r; }
   if (now.after) r.after = now.after;
   const building = o.market === 'NYC' && !W.unitFolder(nm.base);
   placeFolderOps(ctx, r, { now: now.path, want, deals: o.deals, building });
@@ -350,8 +373,7 @@ function twoPlaces(rows) {
     if (g.length < 2) return;
     g.forEach(r => {
       r.questions.push('Two places want one folder: ' + r.folderWant + ' (' + g.filter(x => x !== r).map(x => x.id).join(', ') + ')');
-      const keep = r.parts.asana;
-      r.parts = { asana: keep };
+      r.block = true;
       r.inside = r.inside.filter(x => !/^stays: |^kept: /.test(x));
       delete r.after;
     });
@@ -361,6 +383,8 @@ function twoPlaces(rows) {
 const ORDER = ['asana', 'mkdirTown', 'mkdir', 'place', 'inside', 'rmdir', 'dbFolder', 'dbPaths'];
 function finish(ctx, r) {
   (ctx.kept[r.id] || []).forEach(k => r.inside.push('kept: ' + P.last(k.from || '') + ' (' + k.why + ')'));
+  if (r.block) { r.parts = {}; r.ops = []; delete r.after; }   // a doubt that stops the folder op: question only, no op at all
+  delete r.block;
   if (!r.parts) { r.check = hash(r.ops); return r; }
   const parts = r.parts;
   r.ops = ORDER.reduce((all, k) => all.concat(parts[k] || []), []);

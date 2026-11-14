@@ -21,10 +21,11 @@ const { P } = T;
 
 const ROOT = 'GVC - New York/Building Information';
 
-function dbFolders(ctx, from, to, merge) {
+function dbFolders(ctx, from, to, merge, shared) {
   const ops = [];
   ctx.stored.forEach(s => {
     if (!P.under(s.folder, from)) return;
+    if ((shared || []).some(k => P.under(s.folder, from + '/' + k))) return;   // a unit in both: it stays, so does its row
     const op = { op: 'db-folder', table: s.table, id: s.id, from: s.folder, to: P.rebase(s.folder, from, to) };
     if (merge && P.lc(s.folder) === P.lc(from)) op.repoint = true;
     ops.push(op);
@@ -64,11 +65,14 @@ function planBuildings(ctx) {
       out.rows.push(row(target, { proposedName: g.name, folderWant: to, ops }));
       out.moves.push({ id: targetId, op: 'rename', from, to });
     }
+    const nodeOf = name => (node.dirs || []).find(x => !x.file && x.name === name);
     g.members.filter(m => m !== target).forEach(m => {
       const from = ROOT + '/' + m;
-      const ops = [{ op: 'merge', from, to }].concat(dbFolders(ctx, from, to, true));
+      const tk = new Set(((nodeOf(target) || {}).dirs || []).map(x => x.name.toLowerCase()));
+      const shared = ((nodeOf(m) || {}).dirs || []).filter(x => !x.file && tk.has(x.name.toLowerCase())).map(x => x.name).sort();
+      const ops = [{ op: 'merge', from, to }].concat(dbFolders(ctx, from, to, true, shared));
       out.rows.push(row(m, { proposedName: g.name, folderWant: to, ops, after: targetId, questions: ['These folders become one: ' + m + ' and ' + target] }));
-      out.moves.push({ id: 'B:' + m, op: 'merge', from, to });
+      out.moves.push({ id: 'B:' + m, op: 'merge', from, to, shared });
     });
   });
   return out;

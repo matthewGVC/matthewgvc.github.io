@@ -355,13 +355,86 @@ const placeId = x => 'P:' + x.prop.place_id;
 }
 {
   const a = deal({ name: '12 Elm Rd', market: 'NJ', folder: NJR + '/Colts Neck/12 Elm Rd, Colts Neck NJ', fields: full({ '📍 City/Hood': 'Colts Neck' }) });
-  const b = deal({ name: '12 Elm Road', market: 'NJ', folder: NJR + '/Colts Neck/12 Elm Rd Old', fields: full({ '📍 City/Hood': 'Colts Neck' }) });
+  const b = deal({ name: '12 Elm Road', market: 'NJ', folder: NJR + '/Colts Neck/12 Elm Rd Old', fields: full({ '📍 City/Hood': 'Colts Neck', '📍 Zip': null }), core: { zip: '07722' } });
   const res = plan(input({ deals: [a, b], snapshot: snap({ [NJR]: [d('Colts Neck', d('12 Elm Rd, Colts Neck NJ'), d('12 Elm Rd Old'))] }) }));
   [a, b].forEach(x => {
     const r = rowOf(res, placeId(x));
     ok('two places wanting one folder: a question on ' + placeId(x), r.questions.some(q => /^Two places want one folder/.test(q)), r.questions);
-    ok('and no folder op', r.ops.every(o => /^asana-/.test(o.op)), r.ops);
+    check('and no op at all (question only)', r.ops, []);
   });
+}
+
+/* ---------------- a doubt that stops the folder op: question only ---------------- */
+{
+  // each fixture's name ('12 Elm Road') and empty Zip would otherwise give asana ops: the row must have none
+  const needs = o => deal(Object.assign({ name: '12 Elm Road', market: 'NJ', core: { zip: '07722' } }, o,
+    { fields: full(Object.assign({ '📍 City/Hood': 'Colts Neck', '📍 Zip': null }, o.f || {})) }));
+  const s = snap({ [NJR]: [d('Colts Neck', d('12 Elm Rd, Colts Neck NJ', 'Photos'), d('12 Elm Rd', 'Photos')), d('Wall Township'), d('Elsewhere', d('12 Elm Road'))],
+    [FLR]: [d('12 Elm Road')] });
+  const cases = [
+    ['SSDG', needs({ folder: 'South Street Development Docs/1. Projects/12 Elm Road' }), {}, 'In SSDG: read-only'],
+    ['another shared drive', needs({ folder: FLR + '/12 Elm Road' }), {}, 'On another shared drive: ' + FLR + '/12 Elm Road'],
+    ['no town folder', needs({ folder: NJR + '/Elsewhere/12 Elm Road', f: { '📍 City/Hood': 'Wall' } }), {}, 'No town folder Wall: is it Wall Township?'],
+    ['no town in City/Hood', needs({ folder: NJR + '/Elsewhere/12 Elm Road', f: { '📍 City/Hood': null } }), {}, 'No town in City/Hood'],
+    ['the stored folder is gone', needs({ folder: NJR + '/Colts Neck/12 Elm Rd Gone' }), { folder: NJR + '/Colts Neck/12 Elm Rd New' },
+      'The stored folder is gone: ' + NJR + '/Colts Neck/12 Elm Rd Gone'],
+    ['a merge with shared children', needs({ folder: NJR + '/Colts Neck/12 Elm Rd, Colts Neck NJ' }), {}, 'These folders become one: Photos in both'],
+    ['a townFolder mkdir under a question', needs({ folder: 'South Street Development Docs/1. Projects/12 Elm Road' }), { townFolder: 'Wall' }, 'In SSDG: read-only']
+  ];
+  cases.forEach(([what, x, ov, q]) => {
+    const r = rowOf(plan(input({ deals: [x], snapshot: s, overrides: { [placeId(x)]: ov } })), placeId(x));
+    check('question only: ' + what + ': no ops', r.ops, []);
+    ok('question only: ' + what + ': the question', r.questions.indexOf(q) !== -1, r.questions);
+  });
+  const fine = needs({ folder: NJR + '/Colts Neck/12 Elm Rd' });
+  check('the same fixture with no doubt has its asana ops', kinds(rowOf(plan(input({ deals: [fine], snapshot: s })), placeId(fine))), ['asana-name', 'asana-field']);
+  const ny = deal({ name: '400 E59 - 3H', market: 'NYC', folder: NY + '/400 E59', core: { zip: '10022' }, fields: full({ '📍 Zip': null }) });
+  check('question only: no unit folder under the stored building', rowOf(plan(input({ deals: [ny], snapshot: snap({ [NY]: [d('400 E59', d('5A'))] }) })), placeId(ny)).ops, []);
+  const closedRoot = snap({ [NJR]: [] }); closedRoot.roots[NJR].error = 'EPERM';
+  const c = needs({ folder: NJR + '/Elsewhere/12 Elm Road' });
+  let rc = rowOf(plan(input({ deals: [c], snapshot: closedRoot, overrides: { [placeId(c)]: { townFolder: 'Wall' } } })), placeId(c));
+  check('an unread town root: no mkdir, no op', rc.ops, []);
+  ok("an unread town root: Couldn't read the town folders", rc.questions.indexOf("Couldn't read the town folders") !== -1, rc.questions);
+  rc = rowOf(plan(input({ deals: [c], snapshot: closedRoot })), placeId(c));
+  check('an unread town root with no townFolder: question only', [rc.ops, rc.questions.indexOf("Couldn't read the town folders") !== -1], [[], true]);
+  const dv = { id: 'dvQ', label: 'Test Q', drive_folder: 'South Street Development Docs/1. Projects/Test Q', market: 'NJ', asana_project_gid: 'prQ', notesFirstLine: 'No address here' };
+  const rd = rowOf(plan(input({ devs: [dv], places: [{ id: 'qq', address: '100 Test St', dev_project_id: 'dvQ' }] })), 'D:dvQ');
+  check('a D: row whose folder is a question carries no project address op', [rd.ops, rd.questions], [[], ['In SSDG: read-only']]);
+}
+
+/* ---------------- stable checks ---------------- */
+{
+  const rev = v => Array.isArray(v) ? v.slice().reverse().map(rev) : v && typeof v === 'object' ? Object.keys(v).reduce((o, k) => { o[k] = rev(v[k]); return o; }, {}) : v;
+  const a = deal({ name: '12 Elm Road', market: 'NJ', place: 'plS', created: '2026-02-01', folder: NJR + '/Rumson/12 Elm Road', hero: 'Photos/Edited/a.jpg',
+    order: ['Photos/Edited/a.jpg', 'Pictures/b.jpg'], fields: full({ '📍 City/Hood': 'Colts Neck', 'ℹ️ Property Type': ['Residential', 'Co-op'] }) });
+  const b = deal({ name: '12 Elm Rd (Rental)', market: 'NJ', place: 'plS', created: '2026-02-01', kind: 'rental', folder: NJR + '/Rumson/12 Elm Road/2026 Rental',
+    fields: full({ '📍 City/Hood': 'Colts Neck', 'Sale/Rent': 'For Rent' }) });
+  const dev = { id: 'dvR', label: 'Test Farms', drive_folder: NJD + '/Test Farms', market: 'NJ' };
+  const h1 = deal({ name: '315 Test Ave (House 1)', market: 'NJ', dev: 'dvR', folder: NJD + '/Test Farms/House 1' });
+  const h2 = deal({ name: '317 Test Ave (House 2)', market: 'NJ', dev: 'dvR', folder: NJD + '/Test Farms/House 2' });
+  const i = input({ deals: [a, b, h1, h2], devs: [dev],
+    tasks: [{ gid: 'tS1', name: '20 Test Road', kind: 'listing', market: 'NJ', fields: full() }, { gid: 'tS2', name: '22 Test Road', kind: 'listing', market: 'NJ', fields: full() }],
+    docs: [{ property_id: a.prop.id, tool: 'showsheet', output: { path: 'Marketing/Showsheet/a.pdf' }, outputs: [{ path: 'Marketing/Showsheet/b.pdf' }, { path: 'Photos/Edited/c.jpg' }] },
+      { property_id: a.prop.id, tool: 'brochure', state: { photos: [{ path: 'Photos/Edited/a.jpg' }, { path: 'Pictures/d.jpg' }] } }],
+    snapshot: snap({ [NJR]: [d('Rumson', d('12 Elm Road', d('Photos', 'Edited', 'Edits'), d('Marketing', 'Showsheet', 'Brochures'), d('2026 Rental', 'Pictures'))), d('Colts Neck')],
+      [NJD]: [d('Test Farms', d('House 1', 'Pictures', 'Floorplans'), d('House 2', 'Renders')), d('Loose A'), d('Loose B')],
+      [NY]: [d('135 East 83', '4A'), d('135 E 83rd St', '5B'), d('140 West 10', '1A')] }) });
+  const one = plan(i), two = plan(rev(i));
+  check('the same input with every array reversed gives identical rows and checks', JSON.stringify(two.rows), JSON.stringify(one.rows));
+  ok('and that input has rows to compare', one.rows.length >= 6, one.rows.map(r => r.id));
+}
+
+/* ---------------- a building merge with a unit in both ---------------- */
+{
+  const x = deal({ name: '135 E83 - 3H', market: 'NYC', folder: NY + '/135 East 83/3H' });
+  const y = deal({ name: '135 E83 - 4A', market: 'NYC', folder: NY + '/135 East 83/#4A' });
+  const res = plan(input({ deals: [x, y], snapshot: snap({ [NY]: [d('135 East 83', '3H', '#4A'), d('135 E83', '3H')] }) }));
+  const m = rowOf(res, 'B:135 East 83');
+  check("a shared unit keeps its deal out of the merge row's db-folder", opsOf(m, 'db-folder').map(o => o.id), [y.prop.id]);
+  const r = rowOf(res, placeId(x));
+  check('its P: row is question only', [r.ops, r.questions], [[], ['3H is in both building folders']]);
+  check('a unit only in the source follows the merge', [rowOf(res, placeId(y)).ops[0], rowOf(res, placeId(y)).after],
+    [{ op: 'rename', from: NY + '/135 E83/#4A', to: NY + '/135 E83/4A' }, 'B:135 East 83']);
 }
 
 /* ---------------- developments ---------------- */
@@ -403,7 +476,7 @@ const placeId = x => 'P:' + x.prop.place_id;
     { op: 'rename', from: F + '/FINAL RENDERS', to: F + '/Final Renders' },
     { op: 'rename', from: F + '/Finish Schedule', to: F + '/Finishes' },
     { op: 'move', from: F + '/Site Plan', to: F + '/Architecturals & Site Plan/Site Plan', deep: true }]);
-  check('a case-only rename adds no db-paths prefix', opsOf(r, 'db-paths')[0].map.map(m => m[0]).sort(), ['Architecturals/', 'Finish Schedule/', 'Site Plan/']);
+  check('a case-only rename keeps its db-paths prefix (stored paths follow the case)', opsOf(r, 'db-paths')[0].map.filter(m => m[0] === 'FINAL RENDERS/'), [['FINAL RENDERS/', 'Final Renders/']]);
   check('the P: row has no folder ops', kinds(rowOf(res, placeId(x))), ['asana-name']);
   // 00 SFH TEMPLATE: a build row with no dev_projects row
   res = plan(input({ snapshot: snap({ [NJD]: [d('00 SFH TEMPLATE', d('Marketing', 'Brochures'))] }) }));
@@ -430,6 +503,9 @@ const placeId = x => 'P:' + x.prop.place_id;
     { op: 'mkdir', path: F + '/7 - Construction Schedule' },
     { op: 'move', from: F + '/Construction - Drawings', to: F + '/7 - Construction Schedule/Construction - Drawings', deep: true }]);
   ok('Leases and Deposit Tracking stay', r.inside.indexOf('stays: Leases') !== -1 && r.inside.indexOf('stays: Deposit Tracking') !== -1, r.inside);
+  const r2 = rowOf(plan(input({ devs: [dev], snapshot: snap({ [NJD]: [d('Test Lumen', 'Branding - Logos', d('1 - Branding', 'branding - logos'))] }) })), 'D:dv2');
+  check('a template folder already holding the name: no move', r2.ops, []);
+  ok('and a question', r2.questions.some(q => /^1 - Branding already holds a Branding - Logos/.test(q)), r2.questions);
 }
 {
   const dev = { id: 'dv3', label: 'Test Reve', drive_folder: FLD + '/3 - Test Reve', market: 'FL' };

@@ -34,7 +34,8 @@
      4    inside the folder    plan-tree.js walkInside
      6    NYC buildings        plan-buildings.js
      7    developments         plan-devs.js
-     8    two places, one folder: a question on each, no folder op
+     8    two places, one folder: a question on each, no folder op; a T: row in a P: row's own
+          folder is that place (sameFolder): Asana ops only, after the P: row
      9    overrides
    Unknown parts of the snapshot (error, missing, more) are never read as empty: a row that needs
    to see inside one gets the question "Couldn't read <path>".
@@ -299,6 +300,7 @@ function fillPlace(ctx, o) {
   if (now.shared) { r.questions.push(now.shared + ' is in both building folders'); r.block = true; return r; }
   if (now.after) r.after = now.after;
   const building = o.market === 'NYC' && !W.unitFolder(nm.base);
+  r.folderMark = { q: r.questions.length, inside: r.inside.length, block: !!r.block };   // what the folder op adds, for sameFolder
   placeFolderOps(ctx, r, { now: now.path, want, deals: o.deals, building });
   return r;
 }
@@ -365,6 +367,25 @@ function taskRows(ctx) {
   return rows;
 }
 
+/* a T: row (a past list-side task, no deal) in the same place folder as a P: row is that place, not a
+   second one: it keeps only its Asana ops and waits for the P: row, which does the folder */
+function sameFolder(rows) {
+  const pOf = new Map();
+  rows.forEach(r => { if (r.kind === 'place' && r.folderNow && !pOf.has(P.lc(r.folderNow))) pOf.set(P.lc(r.folderNow), r); });
+  rows.forEach(r => {
+    if (r.kind !== 'task' || !r.folderNow || !r.folderMark) return;
+    const p = pOf.get(P.lc(r.folderNow));
+    if (!p) return;
+    const m = r.folderMark;
+    r.questions = r.questions.slice(0, m.q);
+    r.inside = r.inside.slice(0, m.inside).concat(['Its folder is on row ' + p.id]);
+    r.block = m.block;
+    r.parts = { asana: (r.parts && r.parts.asana) || [] };
+    r.folderWant = null;
+    r.after = p.id;
+  });
+}
+
 /* rule 8: two places wanting one folder -> a question on each, no folder op */
 function twoPlaces(rows) {
   const groups = new Map();
@@ -401,7 +422,9 @@ function planBackfill(input) {
   const d = planDevs(ctx);
   ctx.devFolders = d.folders;
   const places = placeRows(ctx).concat(taskRows(ctx));
+  sameFolder(places);
   twoPlaces(places);
+  places.forEach(r => { delete r.folderMark; });
   const rows = d.rows.concat(b.rows, places).map(r => finish(ctx, r)).filter(r => r.ops.length || r.questions.length);
   return { rows, questions: rows.filter(r => r.questions.length) };
 }

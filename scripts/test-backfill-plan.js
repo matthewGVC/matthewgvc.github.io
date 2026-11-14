@@ -580,5 +580,25 @@ const placeId = x => 'P:' + x.prop.place_id;
   ok('and inside says kept', r.inside.indexOf('kept: Marketing (paperwork)') !== -1, r.inside);
 }
 
+/* ---------------- final review fixes ---------------- */
+{
+  // B1: a past list-side task (no deal) in the same place folder as a deal is that place, not a second one
+  const x = deal({ name: '12 Elm Rd', market: 'NJ', folder: NJR + '/Colts Neck/12 Elm Rd, Colts Neck NJ', fields: full({ '📍 City/Hood': 'Colts Neck' }) });
+  const t = { gid: 'tB1', name: '12 Elm Road', kind: 'listing', market: 'NJ', fields: full({ '📍 City/Hood': 'Colts Neck', '📍 Zip': null }), property_id: null };
+  const s = snap({ [NJR]: [d('Colts Neck', d('12 Elm Rd, Colts Neck NJ', d('Photos', 'Edited')))] });
+  const res = plan(input({ deals: [x], tasks: [t], found: { tB1: NJR + '/colts neck/12 Elm Rd, Colts Neck NJ' }, snapshot: s }));
+  const p = rowOf(res, placeId(x)), tr = rowOf(res, 'T:tB1');
+  check('B1: the P: row keeps all its ops', kinds(p), ['rename', 'rename', 'db-folder', 'db-paths']);
+  ok('B1: no two-places question', !p.questions.length && !tr.questions.length, [p.questions, tr.questions]);
+  check('B1: the T: row has only Asana ops', kinds(tr), ['asana-name']);
+  check('B1: and waits for the P: row', tr.after, placeId(x));
+  ok('B1: and says where its folder is', tr.inside.indexOf('Its folder is on row ' + placeId(x)) !== -1, tr.inside);
+  // a T: row in another folder that wants the same one is still two places
+  const t2 = Object.assign({}, t, { gid: 'tB1b' });
+  const s2 = snap({ [NJR]: [d('Colts Neck', d('12 Elm Rd, Colts Neck NJ'), d('12 Elm Rd Old'))] });
+  const res2 = plan(input({ deals: [x], tasks: [t2], found: { tB1b: NJR + '/Colts Neck/12 Elm Rd Old' }, snapshot: s2 }));
+  ok('B1: another folder wanting the same one is still two places', rowOf(res2, 'T:tB1b').questions.some(q => /^Two places/.test(q)) && !rowOf(res2, 'T:tB1b').ops.length, rowOf(res2, 'T:tB1b'));
+}
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

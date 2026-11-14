@@ -107,13 +107,13 @@ async function followFolders(o) {
       try {
         for (const h of hits) { await db.update(h.t, { id: h.q.id }, { drive_folder: h.moved }); h.q.drive_folder = h.moved; done.push(h); }
       } catch (e) {
-        // put the paths back, then the folder; a revert that fails stops the job (the folder keeps the name a stale row points at)
+        // put every path back, the failing one too (its write may have reached the database before it threw), then the
+        // folder; a revert that fails stops the job and the folder keeps the name a stale row points at
         const stale = [];
-        for (const h of done.reverse()) {
+        for (const h of hits.slice(0, done.length + 1).reverse()) {
           try { await db.update(h.t, { id: h.q.id }, { drive_folder: h.was }); h.q.drive_folder = h.was; }
           catch (e2) { stale.push(h.t + ' ' + h.q.id + ' (now ' + h.moved + ')'); }
         }
-        // the row that failed may or may not have changed: name it too when it is not known to be back
         if (stale.length) throw stop('Could not put paths back after a failed update (' + e.message + '); the folder was left as ' + newHave, stale);
         try { fs.renameSync(to, from); } catch (e2) { throw stop('The folder could not be renamed back to ' + have + ' (' + e2.message + ') after a failed update (' + e.message + ')', []); }
         throw new Error('The database update failed, so the folder was put back: ' + e.message);
@@ -143,16 +143,23 @@ async function run(o) {
   const home = cfg.home || require('./config.js').home();
   const file = path.join(home, 'drive-follow.json');
   const now = o.now ? new Date(o.now) : new Date();
+  // only a missing file means "no state yet"; any other read or parse error could hide a `stopped` marker, so nothing runs
   let state = {};
-  try { state = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { state = {}; }
+  try { state = JSON.parse(fs.readFileSync(file, 'utf8')); if (!state || typeof state !== 'object') throw new Error('not an object'); }
+  catch (e) {
+    if (!(e && e.code === 'ENOENT')) return { renamed: [], flagged: [], aborted: "Folder following can't read its state file (" + e.message + '); fix or delete drive-follow.json by hand' };
+    state = {};
+  }
   if (state.stopped) return { renamed: [], flagged: [], aborted: 'Folder following is stopped: ' + state.stopped.why + (state.stopped.rows && state.stopped.rows.length ? ' (stale: ' + state.stopped.rows.join('; ') + ')' : '') };
   const r = await followFolders({ db: o.db, driveRoot: o.driveRoot || DEFAULT_ROOT, now, since: state.at || null });
   const failures = r.flagged.filter(x => x.failed);
-  const next = Object.assign({}, state, { at: r.stopped && r.incomplete ? state.at : now.toISOString(), flagged: r.flagged,
+  const next = Object.assign({}, state, { at: r.stopped ? state.at : now.toISOString(), flagged: r.flagged,
     failed: (state.failed || []).concat(failures).slice(-50) });
   if (r.stopped) next.stopped = r.stopped;
   fs.mkdirSync(home, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(next));
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(next));
+  fs.renameSync(tmp, file);
   const bad = r.stopped ? 'Folder following stopped: ' + r.stopped.why : failures.length ? failures.length + ' folder rename(s) failed: ' + failures[0].why : null;
   return bad ? Object.assign({}, r, { aborted: bad }) : r;
 }

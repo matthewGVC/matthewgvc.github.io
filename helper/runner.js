@@ -104,7 +104,7 @@ function budgetJobs(cfg, client) {
 
 /* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true */
 function driveFollowJobs(cfg, client) {
-  return cfg.driveFollowsNames === true ? { driveFollow: () => require('./drive-follow.js').run({ cfg, db: client, driveRoot: 'G:\\Shared drives' }) } : {};
+  return cfg.driveFollowsNames === true ? { driveFollow: () => require('./drive-follow.js').run({ cfg, db: client }) } : {};
 }
 
 /* the Sunday email, only once the helper holds its Gmail sign-in (helper/mail/sign-in.js) */

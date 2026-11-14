@@ -46,10 +46,12 @@ function fakeDb(props, changes, devs, pitches, failOn) {
     T, writes: [],
     select: async (t, m) => (T[t] || []).filter(r => matches(r, m)),
     insert: async (t, rows) => { [].concat(rows).forEach(r => { db.writes.push(['insert', t, r]); T[t].push(r); }); return rows; },
-    update: async (t, m, patch) => { if (failOn && failOn(t, patch)) throw new Error('database down'); const hit = (T[t] || []).filter(r => matches(r, m)); hit.forEach(r => { db.writes.push(['update', t, patch]); Object.assign(r, patch); }); return hit; }
+    update: async (t, m, patch) => { const bad = failOn && failOn(t, patch); if (bad === true) throw new Error('database down'); const hit = (T[t] || []).filter(r => matches(r, m)); hit.forEach(r => { db.writes.push(['update', t, patch]); Object.assign(r, patch); }); if (bad === 'after') throw new Error('timed out after the write'); return hit; }
   };
   return db;
 }
+/* a failure on the first matching call only (so a revert of it works) */
+const firstOnly = pred => { let n = 0; return (t, p) => pred(t, p) && ++n === 1; };
 const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since: since === undefined ? SINCE : since });
 
 (async () => {
@@ -193,7 +195,7 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   mk(NYC + '/416 E59/4H');
   const fa = deal('416 E59 - 3H', NYC + '/416 E59/4H');
   const pt2 = { id: 'pt2', drive_folder: NYC + '/416 E59/4H/Pitch' };
-  db = fakeDb([fa], [said(fa)], [], [pt2], (t) => t === 'pitches');
+  db = fakeDb([fa], [said(fa)], [], [pt2], firstOnly(t => t === 'pitches'));
   r = await go(db);
   check('failed update: folder and paths back, flagged as a failure', [has(NYC + '/416 E59/4H'), has(NYC + '/416 E59/3H'), fa.drive_folder, pt2.drive_folder, r.renamed.length, r.flagged.map(x => x.failed)],
     [true, false, NYC + '/416 E59/4H', NYC + '/416 E59/4H/Pitch', 0, [true]]);
@@ -207,7 +209,7 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   mk(NYC + '/430 E59/4H');
   const f1 = deal('430 E59 - 3H', NYC + '/430 E59/4H'), f1p = { id: 'pt-f1', drive_folder: NYC + '/430 E59/4H/Pitch' };
   let hm = newHome(SINCE);
-  let fr = await runIt(hm, fakeDb([f1], [said(f1)], [], [f1p], t => t === 'pitches'));
+  let fr = await runIt(hm, fakeDb([f1], [said(f1)], [], [f1p], firstOnly(t => t === 'pitches')));
   check('run: failed update is not ok, kept, not stopped', [!!fr.aborted, state(hm).failed.length, state(hm).stopped === undefined, has(NYC + '/430 E59/4H')], [true, 1, true, true]);
 
   // a failed revert: the stale row is named, the folder is NOT renamed back, the job stops
@@ -227,11 +229,11 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   mk(NYC + '/433 E59/4H');
   const f4 = deal('433 E59 - 3H', NYC + '/433 E59/4H'), f4p = { id: 'pt-f4', drive_folder: NYC + '/433 E59/4H/Pitch' };
   hm = newHome(SINCE);
-  fr = await runIt(hm, fakeDb([f4], [said(f4)], [], [f4p], t => {
+  fr = await runIt(hm, fakeDb([f4], [said(f4)], [], [f4p], firstOnly(t => {
     if (t !== 'pitches') return false;
     mk(NYC + '/433 E59/4H'); fs.writeFileSync(path.join(root, ...(NYC + '/433 E59/4H/in the way.txt').split('/')), 'x');   // the old name taken again
     return true;
-  }));
+  })));
   check('failed put-back: stopped, why says the folder', [!!state(hm).stopped, /renamed back/.test(state(hm).stopped.why), !!fr.aborted], [true, true, true]);
 
   // 1000 newer changes: since stays and the job stops
@@ -239,6 +241,43 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   hm = newHome(SINCE);
   fr = await runIt(hm, fakeDb([], many));
   check('1000 newer changes: since stays, stopped, not ok', [!!fr.aborted, state(hm).at, !!state(hm).stopped], [true, SINCE, true]);
+
+  // the failing write reached the database before it threw: it is reverted too (a revert that works: folder back, not stopped)
+  mk(NYC + '/434 E59/4H');
+  const f5 = deal('434 E59 - 3H', NYC + '/434 E59/4H');
+  let calls = 0;
+  const db5 = fakeDb([f5], [said(f5)], [], [], () => (++calls === 1 ? 'after' : false));
+  hm = newHome(SINCE);
+  fr = await runIt(hm, db5);
+  check('failing write that landed is put back: folder back, row back, not stopped', [has(NYC + '/434 E59/4H'), db5.T.properties[0].drive_folder, state(hm).stopped === undefined, !!fr.aborted],
+    [true, NYC + '/434 E59/4H', true, true]);
+  // ...and when that revert fails too, the row is named and the folder is left
+  mk(NYC + '/435 E59/4H');
+  const f6 = deal('435 E59 - 3H', NYC + '/435 E59/4H');
+  calls = 0;
+  const db6 = fakeDb([f6], [said(f6)], [], [], () => (++calls === 1 ? 'after' : true));
+  hm = newHome(SINCE);
+  fr = await runIt(hm, db6);
+  check('failing write that landed and cannot be put back: named, folder left, stopped', [has(NYC + '/435 E59/3H'), has(NYC + '/435 E59/4H'), (state(hm).stopped.rows || []).join(' ').indexOf(f6.id) !== -1], [true, false, true]);
+
+  // a stop mid-loop keeps `at`, so the deals after it are read again
+  check('stopped mid-loop: at stays', state(hm).at, SINCE);
+
+  // an unreadable or invalid state file while stopped: nothing runs, the marker is kept
+  mk(NYC + '/436 E59/4H');
+  const f7 = deal('436 E59 - 3H', NYC + '/436 E59/4H');
+  hm = newHome();
+  fs.writeFileSync(jf(hm), '{"at": "' + SINCE + '", "stopped": {"why": "x"');   // cut off: invalid JSON
+  const raw = fs.readFileSync(jf(hm), 'utf8');
+  fr = await runIt(hm, fakeDb([f7], [said(f7)]));
+  check('invalid state file: nothing runs, the file is untouched', [!!fr.aborted, has(NYC + '/436 E59/4H'), fs.readFileSync(jf(hm), 'utf8') === raw], [true, true, true]);
+  fs.rmSync(jf(hm)); fs.mkdirSync(jf(hm));   // a folder where the file should be: a read error that is not "missing"
+  fr = await runIt(hm, fakeDb([f7], [said(f7)]));
+  check('unreadable state file: nothing runs', [!!fr.aborted, has(NYC + '/436 E59/4H')], [true, true]);
+  // no state file at all is a first run
+  hm = newHome();
+  fr = await runIt(hm, fakeDb([f7], [said(f7)]));
+  check('no state file: a first run, the time is kept', [!!fr.aborted, typeof state(hm).at, has(NYC + '/436 E59/4H'), fs.existsSync(jf(hm) + '.tmp')], [false, 'string', true, false]);
 
   // the default drive root is the shared drives' own, escaped
   check('default drive root', [F.DEFAULT_ROOT, /^[A-Za-z]:\\/.test(F.DEFAULT_ROOT)], ['G:\\Shared drives', true]);

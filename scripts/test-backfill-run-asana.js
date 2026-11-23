@@ -99,11 +99,11 @@ const taskOf = (name, extra) => ({ name, custom_fields: [text('fh', '📍 City/H
     check('a field the task lacks is skipped, plainly', [n.done, n.why], [false, 'The task has no County field']);
     const t = await AB.applyAsana({ op: 'asana-field', gid: 't1', field: 'ℹ️ Property Type', value: 'Condo' }, { call: A.call, story: false });
     const put = A.calls.filter(c => c.method === 'PUT').pop();
-    check('Property Type is set to one value of a multi_enum', [t.done, put.body, A.tasks.t1.custom_fields[3].multi_enum_values], [true, { data: { custom_fields: { fpt: ['o1'] } } }, [{ name: 'Condo' }]]);
-    check('Property Type keeps its old option names', [t.before, t.after], [{ gid: 't1', field: 'ℹ️ Property Type', value: ['Residential', 'Resale'] }, { value: ['Condo'] }]);
+    check('Property Type gains the type and keeps its other tags', [t.done, put.body, A.tasks.t1.custom_fields[3].multi_enum_values], [true, { data: { custom_fields: { fpt: ['o2', 'o3', 'o1'] } } }, [{ name: 'Residential' }, { name: 'Resale' }, { name: 'Condo' }]]);
+    check('Property Type keeps its old option names', [t.before, t.after], [{ gid: 't1', field: 'ℹ️ Property Type', value: ['Residential', 'Resale'] }, { value: ['Residential', 'Resale', 'Condo'] }]);
     check('story false sends no story', A.tasks.t1.stories.length, 1);
     const again = await AB.applyAsana({ op: 'asana-field', gid: 't1', field: 'ℹ️ Property Type', value: 'Condo' }, { call: A.call, story: false });
-    check('Property Type already the one value: skipped', [again.done, again.why], [false, 'Already Condo']);
+    check('Property Type already has the type: skipped', [again.done, again.why], [false, 'Already Condo']);
     await AB.undoAsana({ op: 'asana-field', gid: 't1', field: 'ℹ️ Property Type' }, t.before, { call: A.call, after: t.after });
     check('undoAsana restores a multi_enum\'s old values', A.tasks.t1.custom_fields[3].multi_enum_values, [{ name: 'Residential' }, { name: 'Resale' }]);
     await AB.undoAsana({ op: 'asana-field', gid: 't1', field: '📍 Zip' }, z.before, { call: A.call, after: z.after });

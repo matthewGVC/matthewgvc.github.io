@@ -14,7 +14,8 @@
                            asana-name per task not already on it; not sure -> a question, no ops
      fields({ task, town, core, nameOp, de, base, options, override }) -> { ops, lines, inside, questions }
                            rule 2: City/Hood, County, Zip only when the task has the field and
-                           Asana's is empty; Property Type made exactly one of the seven
+                           Asana's is empty; Property Type given one of the seven, its other tags
+                           (Residential, Resale) kept (decision 17 as Matt read it 11-23)
    ============================================================ */
 'use strict';
 
@@ -96,16 +97,16 @@ function fields(o) {
   fill(F.county, core.county);
   fill(F.zip, /^\d{5}$/.test(spaced(core.zip)) ? core.zip : null);
 
-  // Property Type: exactly one of the seven
+  // Property Type: one of the seven; other tags such as Residential or Resale stay (decision 17, Matt 11-23)
   if (!has(f, F.type)) { out.inside.push('The task has no Property Type field'); return out; }
   const vals = (Array.isArray(f[F.type]) ? f[F.type] : blank(f[F.type]) ? [] : [f[F.type]]).map(spaced);
   const seven = vals.filter(v => SEVEN.indexOf(v) !== -1);
   let value = null;
   if (o.override) value = spaced(o.override);
-  else if (seven.length === 1) { if (vals.length === 1) return out; value = seven[0]; }
+  else if (seven.length === 1) return out;
   else value = ellimanType(o.de, o.base);
   if (!value) { out.questions.push('Property Type?'); return out; }
-  if (vals.length === 1 && vals[0] === value) return out;
+  if (seven.length === 1 && seven[0] === value) return out;
   if (o.options && o.options.indexOf(value) === -1) {
     out.questions.push("Asana's Property Type has no " + value + ': add it in Asana, then run plan again');
     return out;

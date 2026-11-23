@@ -5,7 +5,8 @@
    Asana only through asanaCaller here.
 
    What it may write, and nothing else (Global Constraints): a task's name; an empty 📍 City/Hood,
-   📍 County or 📍 Zip; ℹ️ Property Type set to exactly one value; at most two comments per task per
+   📍 County or 📍 Zip; ℹ️ Property Type given one of the seven types (its other
+   tags, such as Residential or Resale, kept); at most two comments per task per
    run (one for a rename, one listing the fields filled); a development project's description gaining
    its address as a first line. Never a price, commission, contract field, date, person or client name.
 
@@ -21,9 +22,10 @@
                                 before { gid, name, cityHood }, after { name, cityHood }
          asana-field            GET the task's fields; the field found by its spaced, aliased name
                                 (never the exact name); missing -> { done: false, why: 'The task has
-                                no <field> field' }; written only while empty (Property Type: unless
-                                it is exactly the one value). before { gid, field, value } (Property
-                                Type: its old option names), after { value }. Only City/Hood, County, Zip
+                                no <field> field' }; written only while empty (Property Type: its one
+                                type among the seven becomes op.value, its other tags stay; skipped when
+                                that is already so). before { gid, field, value } (Property Type: its
+                                old option names), after { value } (Property Type: the names written). Only City/Hood, County, Zip
                                 and Property Type are ever written: any other field is refused. The story "Filled <field>
                                 (<value>) for the GVC review." is sent here unless story is false (the
                                 runner then sends one per task with fieldStory).
@@ -45,6 +47,8 @@ const WRITABLE = [HOOD, '📍 County', '📍 Zip', TYPE];   // compared through 
 const FIELD_OPTS = 'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,'
   + 'custom_fields.enum_options.enabled,custom_fields.display_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name';
 const CHANGED = 'Changed since the run';
+const SEVEN = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN
+const sameSet = (a, b) => JSON.stringify((a || []).slice().sort()) === JSON.stringify((b || []).slice().sort());
 
 const one = n => ALIASES[spaced(n)] || spaced(n);
 const blank = v => v === undefined || v === null || (Array.isArray(v) ? !v.length : spaced(v) === '');
@@ -113,16 +117,17 @@ async function applyField(op, call, story) {
   const before = { gid: String(op.gid), field: op.field };
   let after;
   if (isType(op.field)) {
-    const now = namesOf(f);
-    if (now.length === 1 && now[0] === spaced(op.value)) return { done: false, why: 'Already ' + spaced(op.value) };
+    const now = namesOf(f), want = spaced(op.value);
+    const types = now.filter(v => SEVEN.indexOf(v) !== -1);
+    if (types.length === 1 && types[0] === want) return { done: false, why: 'Already ' + want };
     before.value = now;
-    after = { value: [spaced(op.value)] };
+    after = { value: now.filter(v => SEVEN.indexOf(v) === -1).concat([want]) };
   } else {
     if (!blank(f.display_value)) return { done: false, why: short(op.field) + ' is already filled' };
     before.value = null;
     after = { value: spaced(op.value) };
   }
-  await call('PUT', taskPath(op.gid), { data: { custom_fields: { [f.gid]: valueFor(f, op.value) } } });
+  await call('PUT', taskPath(op.gid), { data: { custom_fields: { [f.gid]: valueFor(f, isType(op.field) ? after.value : op.value) } } });
   const filled = short(op.field) + ' (' + spaced(op.value) + ')';
   let why;
   if (story !== false) { try { await fieldStory(call, op.gid, [filled]); } catch (e) { why = 'The comment could not be added: ' + e.message; } }
@@ -177,7 +182,7 @@ async function undoAsana(op, before, o) {
     if (!f) throw new Error('The task has no ' + short(name) + ' field');
     let value;
     if (isType(name)) {
-      if (JSON.stringify(namesOf(f)) !== JSON.stringify(after.value || [])) throw new Error(CHANGED);
+      if (!sameSet(namesOf(f), after.value)) throw new Error(CHANGED);
       value = blank(before.value) ? null : valueFor(f, before.value);
     } else {
       if (shown(f) !== spaced(after.value)) throw new Error(CHANGED);

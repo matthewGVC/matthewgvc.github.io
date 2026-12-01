@@ -227,6 +227,12 @@ const placeId = x => 'P:' + x.prop.place_id;
   ok('the fields line', r.fields.indexOf('Property Type: Condo') !== -1, r.fields);
   r = go(full({ 'ℹ️ Property Type': ['Co-op'] }));
   check('already [Co-op]: no row', r, undefined);
+  {
+    const xs = deal({ name: '400 E59 - 3H', market: 'NYC', folder: NY + '/400 E59/3H', fields: full({ 'ℹ️ Property Type': ['Co-op'] }) });
+    const sid = placeId(xs);
+    const sres = plan(input({ deals: [xs], snapshot: snap({ [NY]: [d('400 E59', d('3H'))] }), overrides: { [sid]: { propertyType: 'Co-op' } } }));
+    check('a row settled by its correction stays in the plan, with nothing to do', [!!rowOf(sres, sid), (rowOf(sres, sid) || {}).ops], [true, []]);
+  }
   const condo = [{ raw: { street: '400 E 59TH ST', unit: '3H', propertyLabel: 'Condo' } }];
   r = go(full({ 'ℹ️ Property Type': ['Residential'] }), { de: condo });
   check('[Residential] with Elliman Condo -> Condo', opsOf(r, 'asana-field').map(o => o.value), ['Condo']);
@@ -454,7 +460,7 @@ const placeId = x => 'P:' + x.prop.place_id;
   check('with type newdev: the template ops', rowOf(res, id).ops, [
     { op: 'mkdir', path: NJD + '/Peninsula Test/1 - Branding' },
     { op: 'move', from: NJD + '/Peninsula Test/Branding - Logos', to: NJD + '/Peninsula Test/1 - Branding/Branding - Logos', deep: true }]);
-  check('with type leave: no row', rowOf(plan(input({ snapshot: s, overrides: { [id]: { type: 'leave' } } })), id), undefined);
+  { const lv = rowOf(plan(input({ snapshot: s, overrides: { [id]: { type: 'leave' } } })), id); check('with type leave: the row stays, nothing to do, no question (the answer is kept)', [lv.ops, lv.questions], [[], []]); }
 }
 {
   const dev = { id: 'dv1', label: '610 Test Ave', drive_folder: NJD + '/610 Test Ave', market: 'NJ', house_listing_id: 'ph1' };

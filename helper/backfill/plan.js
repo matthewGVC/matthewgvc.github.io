@@ -459,7 +459,9 @@ function planBackfill(input) {
   sameFolder(places);
   twoPlaces(places);
   places.forEach(r => { delete r.folderMark; });
-  const rows = d.rows.concat(b.rows, places).map(r => finish(ctx, r)).filter(r => r.ops.length || r.questions.length);
+  const rows = d.rows.concat(b.rows, places).map(r => finish(ctx, r))
+    // a row Matt's correction settled stays (with nothing to do), so the Sheet keeps the correction for the next plan
+    .filter(r => r.ops.length || r.questions.length || ((input || {}).overrides && input.overrides[r.id] && Object.keys(input.overrides[r.id]).length));
   return { rows, questions: rows.filter(r => r.questions.length) };
 }
 

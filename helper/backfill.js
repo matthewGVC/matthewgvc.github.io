@@ -5,7 +5,9 @@
      node helper/backfill.js plan [--sheet <id>] [--out <dir>]
          snapshot the drives, read the database and Asana (reads only), read Matt's corrections
          from the Sheet when --sheet is given, plan, write the Sheet (a new one the first time:
-         its link is printed; --sheet rewrites that one) and <out>/backfill-plan-<date>.md / .json.
+         its link is printed; --sheet rewrites that one), <out>/backfill-plan-<date>-<time>.md / .json and the
+         drive snapshot it planned from, <out>/drive-snapshot-<date>-<time>.json (a later plan the same day never
+         overwrites an earlier one).
      node helper/backfill.js run --sheet <id> [--rows P:…,B:…] [--out <dir>]
          only while the helper is stopped (nothing answering on 127.0.0.1:47610) and G:\Shared drives
          is there: plans afresh with the Sheet's corrections, runs the ticked rows whose check still
@@ -138,11 +140,14 @@ async function planCommand(o) {
     say('Made the review Sheet: https://docs.google.com/spreadsheets/d/' + sheetId);
   }
   fs.mkdirSync(out, { recursive: true });
-  const md = path.join(out, 'backfill-plan-' + s.date + '.md'), json = path.join(out, 'backfill-plan-' + s.date + '.json');
+  const stem = s.date + '-' + s.time;
+  const md = path.join(out, 'backfill-plan-' + stem + '.md'), json = path.join(out, 'backfill-plan-' + stem + '.json');
+  const snapFile = path.join(out, 'drive-snapshot-' + stem + '.json');
+  fs.writeFileSync(snapFile, JSON.stringify(input.snapshot));   // the "before" record this plan was made from
   fs.writeFileSync(md, planReport(plan, tabs, s.date));
   fs.writeFileSync(json, JSON.stringify(plan.rows, null, 1));
   say(plan.rows.length + ' rows, ' + plan.questions.length + ' with a question. ' + md);
-  return { sheetId, rows: plan.rows, md, json };
+  return { sheetId, rows: plan.rows, md, json, snapshotFile: snapFile };
 }
 
 function helperAnswering(port) {

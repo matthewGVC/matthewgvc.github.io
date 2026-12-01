@@ -512,6 +512,8 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     const pid = 'P:' + x3h.prop.place_id;
     check('plan makes the Sheet once and writes the plan files', [door.created, door.writes, fs.existsSync(p.md), fs.existsSync(p.json), p.rows.map(r => r.id)],
       [1, 1, true, true, ['B:400 East 59', pid]]);
+    check('plan saves the snapshot it planned from, named by date and time', [fs.existsSync(p.snapshotFile), /drive-snapshot-2026-11-14-093000\.json$/.test(p.snapshotFile),
+      /backfill-plan-2026-11-14-093000\.md$/.test(p.md), !!JSON.parse(fs.readFileSync(p.snapshotFile, 'utf8')).roots], [true, true, true, true]);
     check('plan only reads Asana', c.asked.every(m => m === 'GET'), true);
     door.tick(['B:400 East 59', pid]);
     const ran = await CLI.runCommand({ deps: c.deps, door, sheetId: 'sheet-1', out: g.exports, driveRoot: g.root, now: NOW, helperUp: async () => false, say: () => {} });

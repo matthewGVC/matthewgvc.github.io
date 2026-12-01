@@ -43,7 +43,8 @@
                         A loose file is always judged by dealPaperwork alone.
 
    CLI: node helper/backfill/snapshot.js [--out <dir>]
-        writes <dir>/drive-snapshot-<date>.json (default: the main checkout's exports\).
+        writes <dir>/drive-snapshot-<date>-<time>.json, local time (default: the main checkout's exports\).
+        `backfill.js plan` saves its own snapshot the same way, so this CLI is only for a snapshot on its own.
    ============================================================ */
 'use strict';
 
@@ -171,7 +172,8 @@ if (require.main === module) {
   const dir = i !== -1 ? process.argv[i + 1] : MAIN_EXPORTS;
   fs.mkdirSync(dir, { recursive: true });
   const snap = snapshot({});
-  const file = path.join(dir, 'drive-snapshot-' + snap.at.slice(0, 10) + '.json');
+  const d = new Date(snap.at), p2 = n => String(n).padStart(2, '0');
+  const file = path.join(dir, 'drive-snapshot-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + '.json');
   fs.writeFileSync(file, JSON.stringify(snap));
   console.log('Wrote ' + file);
   Object.keys(snap.roots).forEach(k => console.log('  ' + k + ': ' + snap.roots[k].dirs.length + ' folders'));

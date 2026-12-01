@@ -14,8 +14,10 @@
        ok[id] === row.check; the first failed op stops that row (row-end failed), the run goes on.
      undo({ logFile, driveRoot, db, call, log }) -> { undone, failed: [{ row, op, why }], notes: [{ row, op, why }], rows: [rowId] }
        every done line of that one log, newest first, each line written with undoes: <log file name>,
-       then a row-end `undone` for each row the log touched. A log that an undo file (beside it, or
-       beside log.file) already names in `undoes` is refused: it throws, nothing is done.
+       then a row-end `undone` for each row the log touched. Undo files (beside it, or beside log.file)
+       that already name it in `undoes` are read first: a line they put back is skipped, a line that failed
+       there is tried again (so a partly failed undo is simply run again); a log with nothing left is
+       refused: it throws, nothing is done. retried: true when an earlier undo was found.
      A merge logs a merge-child `start` line before each child's move; an rmdir-if-empty left standing
      says why ("Marketing kept: it holds paperwork", else "Marketing kept: <n> things left in it");
      a database update that matched no row fails ("The stored row is gone").
@@ -444,8 +446,11 @@ async function liveOf(db, after) {
 
 async function undo(o) {
   const file = o.logFile, name = path.basename(file), log = o.log, db = o.db, call = o.call;
-  // a log undone once is never undone again: any undo file (beside the log, or where this one goes) naming it
+  // an earlier undo of this log (any undo file beside the log, or where this one goes, naming it): its lines that were
+  // put back are never done twice; the ones that failed are tried again, so a partly failed undo can simply be run again
   const dirs = [path.dirname(file)].concat(log && log.file ? [path.dirname(log.file)] : []).filter((d, i, a) => a.indexOf(d) === i);
+  const putBack = new Set(), earlier = [];
+  const keyOf = (row, op, where) => [row, op, where.path || '', where.from || '', where.to || ''].join('|');
   for (const dir of dirs) {
     let names = [];
     try { names = fs.readdirSync(dir).filter(n => /^backfill-undo-.*\.jsonl$/.test(n)); } catch (e) { /* no folder */ }
@@ -454,8 +459,15 @@ async function undo(o) {
       if (log && log.file && path.resolve(full) === path.resolve(log.file)) continue;
       let text = '';
       try { text = fs.readFileSync(full, 'utf8'); } catch (e) { continue; }
-      const hit = text.split(/\r?\n/).some(l => { if (!l.trim()) return false; try { return JSON.parse(l).undoes === name; } catch (e) { return false; } });
-      if (hit) throw new Error(name + ' was undone already (' + n + '): nothing done');
+      let named = false;
+      text.split(/\r?\n/).forEach(l => {
+        if (!l.trim()) return;
+        let u; try { u = JSON.parse(l); } catch (e) { return; }
+        if (u.undoes !== name) return;
+        named = true;
+        if (u.state === 'done' && u.op !== 'row-end') putBack.add(keyOf(u.row, u.op, { path: u.path, from: u.from, to: u.to }));
+      });
+      if (named && earlier.indexOf(n) === -1) earlier.push(n);
     }
   }
   const D = driveOf(o.driveRoot);
@@ -463,9 +475,11 @@ async function undo(o) {
   fs.readFileSync(file, 'utf8').split(/\r?\n/).forEach(l => { if (!l.trim()) return; try { lines.push(JSON.parse(l)); } catch (e) { /* torn */ } });
   const rowsTouched = [];
   lines.forEach(l => { if (l.state === 'done' && l.row && rowsTouched.indexOf(l.row) === -1) rowsTouched.push(l.row); });
-  const todo = lines.map((l, i) => [l, i]).filter(x => x[0].state === 'done' && REVERSIBLE.indexOf(x[0].op) !== -1)
+  const whereOf = l => l.path ? { path: l.path } : l.from || l.to ? { from: l.to, to: l.from } : {};
+  const todo = lines.map((l, i) => [l, i]).filter(x => x[0].state === 'done' && REVERSIBLE.indexOf(x[0].op) !== -1 && !putBack.has(keyOf(x[0].row, x[0].op, whereOf(x[0]))))
     .sort((a, b) => String(b[0].at) < String(a[0].at) ? -1 : String(b[0].at) > String(a[0].at) ? 1 : b[1] - a[1]).map(x => x[0]);
-  const out = { undone: 0, failed: [], notes: [], rows: rowsTouched };
+  if (earlier.length && !todo.length) throw new Error(name + ' was undone already (' + earlier.join(', ') + '): nothing done');
+  const out = { undone: 0, failed: [], notes: [], rows: rowsTouched, retried: earlier.length > 0 };
   const write = line => log(Object.assign({ at: stamp(o.now) }, line, { undoes: name }));
   const ssdg = (...ps) => ps.some(p => p && P.drive(p) === P.SSDG);
 
@@ -530,7 +544,7 @@ async function undo(o) {
   }
 
   for (const l of todo) {
-    const where = l.path ? { path: l.path } : l.from || l.to ? { from: l.to, to: l.from } : {};
+    const where = whereOf(l);
     try {
       const why = await back(l);
       write(Object.assign({ row: l.row, op: l.op, state: 'done' }, where, why ? { why } : {}));

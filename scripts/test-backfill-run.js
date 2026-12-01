@@ -450,6 +450,27 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     const u = await undo(g, x.file, { db });
     check('undo: a changed value and a clash fail their lines, nothing overwritten', [u.res.failed.map(f => f.op + ': ' + f.why), db.t.properties[0].drive_folder, g.has(NJRENT + '/11 Sample Rd')],
       [['db-folder: Changed since the run', 'rename: 11 Sample Rd old is already there again: nothing overwritten'], NJRENT + '/Someone Else', true]);
+    // the clash and the changed value are sorted out by hand: running the undo again puts back only what failed
+    db.t.properties[0].drive_folder = NJRENT + '/11 Sample Rd';
+    fs.rmdirSync(path.join(g.root, ...(NJRENT + '/11 Sample Rd old').split('/')));
+    const u2 = await undo(g, x.file, { db });
+    check('a partly failed undo can be run again: only the failed lines', [u2.res.retried, u2.res.undone, u2.res.failed.length, g.has(NJRENT + '/11 Sample Rd old'), db.t.properties[0].drive_folder],
+      [true, 2, 0, true, NJRENT + '/11 Sample Rd old']);
+    let e3 = null; try { await undo(g, x.file, { db }); } catch (e) { e3 = e.message; }
+    check('once nothing is left, undo refuses', /was undone already \(.*\): nothing done$/.test(e3 || ''), true);
+  }
+  {
+    // a retry never redoes a line an earlier undo already put back
+    const g = drive([NJRENT + '/13 Sample Rd old/', NJRENT + '/14 Sample Rd old/']);
+    const x = await run(g, [row('P:v', [{ op: 'rename', from: NJRENT + '/13 Sample Rd old', to: NJRENT + '/13 Sample Rd' }]),
+      row('P:w', [{ op: 'rename', from: NJRENT + '/14 Sample Rd old', to: NJRENT + '/14 Sample Rd' }])]);
+    fs.mkdirSync(path.join(g.root, ...(NJRENT + '/14 Sample Rd old').split('/')));   // a clash: P:w fails, P:v is put back
+    const u = await undo(g, x.file, {});
+    check('first undo: one back, one failed', [u.res.undone, u.res.failed.length], [1, 1]);
+    fs.rmdirSync(path.join(g.root, ...(NJRENT + '/14 Sample Rd old').split('/')));
+    fs.mkdirSync(path.join(g.root, ...(NJRENT + '/13 Sample Rd').split('/')));      // were P:v retried, it would fail on this
+    const u2 = await undo(g, x.file, {});
+    check('retry: only the failed row, the done one left alone', [u2.res.undone, u2.res.failed.length, g.has(NJRENT + '/14 Sample Rd old'), g.has(NJRENT + '/13 Sample Rd old')], [1, 0, true, true]);
   }
 
   /* ---------- the CLI (helper/backfill.js), with a fake database, Asana, Sheet and drive ---------- */

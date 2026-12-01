@@ -46,6 +46,8 @@ check('not paperwork', R.isPaperworkFolder('Photos'), false);
 check('paper word: mid-name', ['Signed Contract Floorplan.pdf', 'Showsheet - Offer from Buyer.pdf', 'Lease agreement.pdf', 'exclusive.pdf', 'Deals.pdf'].every(R.hasPaperworkWord), true);
 check('paper word: whole words only', ['Dealer.pdf', 'Floorplan v2.pdf', 'Listing details doc.docx', 'Offering plan.pdf', 'Photos'].some(R.hasPaperworkWord), false);
 check('paper word: empty', [R.hasPaperworkWord(''), R.hasPaperworkWord(null)], [false, false]);
+check('paper word: co-op paperwork', ['4th floor - Graff to Kraus BP Cover.doc', '115 Fourth Ave - Board Package.pdf', 'BP Fillers.max', 'Sellers Disclosure', 'Bona Fide Offer Form.tif', 'Boardpackage.pdf'].every(R.hasPaperworkWord), true);
+check('paper word: co-op words are whole words only', ['BPM Photos', 'Board Room.jpg', 'Bpo.pdf', 'Package Room.jpg'].some(R.hasPaperworkWord), false);
 check('older top-level marketing folders readable', ['Show Sheet', 'Open House', 'Postcard', 'Postcards', 'Signage', 'Signs'].every(n => R.allowedInJob(n) && R.allowedInJob(n + '/a.pdf')), true);
 /* R10: paperwork anywhere in a nested path is refused, not only in the first segment */
 check('nested paperwork word refused', ['Marketing/Offer from Jane Client.pdf', 'Photos/Edited/Signed Contract.jpg', 'Marketing/Showsheet/Exclusive.pdf'].some(R.allowedInJob), false);

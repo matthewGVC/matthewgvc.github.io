@@ -81,8 +81,9 @@
   var PAPER_WORDS = /\b(offer|contract|exclusive|commission|closing|deal|lease|agreement)s?\b/i;
 
   /* a paperwork word anywhere in a name, as a whole word: "Signed Contract Floorplan.pdf"
-     is paperwork; "Dealer.pdf" and "Floorplan v2.pdf" are not */
-  var PAPER_ANYWHERE = /\b(offers?|contracts?|exclusives?|commissions?|closings?|deals?|leases?|agreements?|signed)\b/i;
+     is paperwork; "Dealer.pdf" and "Floorplan v2.pdf" are not. NYC co-op paperwork too (12-01): a board
+     package ("BP Cover.doc", "Board Package.pdf"), a seller's disclosure, a bona fide offer form */
+  var PAPER_ANYWHERE = /\b(offers?|contracts?|exclusives?|commissions?|closings?|deals?|leases?|agreements?|signed|board\s*packages?|bp|disclosures?|bona\s*fide)\b/i;
   function hasPaperworkWord(name) { return PAPER_ANYWHERE.test(String(name == null ? '' : name)); }
 
   /* "2026 Sale", "2016 Purchase", "2025 - Rental": a deal's year folder inside a place, holding that deal's

@@ -117,8 +117,8 @@ async function followFolders(o) {
           try { await db.update(h.t, { id: h.q.id }, { drive_folder: h.was }); h.q.drive_folder = h.was; }
           catch (e2) { stale.push(h.t + ' ' + h.q.id + (done.indexOf(h) === -1 ? ' (may be ' : ' (now ') + h.moved + ')'); }   // the failing row's write may not have landed
         }
-        if (stale.length) throw stop('Could not put paths back after a failed update (' + e.message + '); the folder was left as ' + newHave, stale);
-        try { fs.renameSync(to, from); } catch (e2) { throw stop('The folder could not be renamed back to ' + have + ' (' + e2.message + ') after a failed update (' + e.message + ')', []); }
+        if (stale.length) throw stop('Could not put paths back after a failed update (' + e.message + '); the folder was left as ' + newHave + ' (it was ' + have + ')', stale);
+        try { fs.renameSync(to, from); } catch (e2) { throw stop('The folder could not be renamed back from ' + newHave + ' to ' + have + ' (' + e2.message + ') after a failed update (' + e.message + ')', []); }
         if (o.pending) await o.pending.clear();
         throw new Error('The database update failed, so the folder was put back: ' + e.message);
       }
@@ -170,7 +170,9 @@ async function run(o) {
   if (state.pending) {
     const p = state.pending;
     const s = { at: now.toISOString(), why: 'A rename was cut off: ' + p.have + ' -> ' + p.newHave, rows: Array.isArray(p.rows) ? p.rows : [] };
-    save(Object.assign({}, state, { stopped: s }));
+    // the stop marker now carries everything pending said, so pending goes: clearing `stopped` by hand is then enough
+    const n = Object.assign({}, state, { stopped: s }); delete n.pending;
+    save(n);
     return { renamed: [], flagged: [], aborted: stoppedSay(s) };
   }
   // pending is merged into the file before each rename and cleared once its paths are written

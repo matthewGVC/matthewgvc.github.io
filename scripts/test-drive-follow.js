@@ -302,6 +302,14 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   fr = await runIt(hm, fakeDb([f9], [said(f9)]));
   check('B6: a cut-off rename stops the job, nothing runs', [!!fr.aborted && /A rename was cut off/.test(fr.aborted), has(NYC + '/438 E59/4H'), /^A rename was cut off/.test(state(hm).stopped.why), state(hm).stopped.rows],
     [true, true, true, ['properties px: a -> b']]);
+  check('B6: the cut-off stop names both folder names', [state(hm).stopped.why.indexOf(NYC + '/439 E59/4H') !== -1, state(hm).stopped.why.indexOf(NYC + '/439 E59/3H') !== -1], [true, true]);
+  check('B6: the cut-off stop replaces pending (one marker to clear)', state(hm).pending, undefined);
+  // clearing `stopped` by hand is enough: the next run works again
+  const cleared = state(hm); delete cleared.stopped; fs.writeFileSync(jf(hm), JSON.stringify(cleared));
+  mk(NYC + '/440 E59/4H');
+  const f10 = deal('440 E59 - 3H', NYC + '/440 E59/4H');
+  fr = await runIt(hm, fakeDb([f10], [said(f10)]));
+  check('B6: after clearing stopped, the job runs again', [!!fr.aborted, has(NYC + '/440 E59/3H'), state(hm).stopped, state(hm).pending], [false, true, undefined, undefined]);
   // B6: a state file whose failed is not a list, or that is a list itself
   hm = newHome();
   fs.writeFileSync(jf(hm), JSON.stringify({ at: SINCE, failed: 'oops' }));

@@ -142,6 +142,7 @@ function folderNode(row, ctx, folder) {
   if (P.drive(folder) === P.SSDG) return q('In SSDG: read-only');
   const l = T.look(ctx.snapshot, folder);
   if (l.state === 'absent') return q("The development's folder is gone: " + folder);
+  if (l.state === 'outside') return q('Not in a folder the backfill reads (it has no standard place yet): ' + folder);   // e.g. an NYC development: no New Development root there
   if (l.state !== 'ok' || !l.opened) return q("Couldn't read " + folder);
   return l.node;
 }

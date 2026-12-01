@@ -171,7 +171,8 @@ function placeFolderOps(ctx, r, o) {
   const parts = r.parts;
   let base = now, orig = null, roots = [];
 
-  if (nowL.state === 'outside' || nowL.state === 'unknown' || (nowL.state === 'ok' && !nowL.opened)) return q("Couldn't read " + now);
+  if (nowL.state === 'outside') return q('Not in a folder the backfill reads (it has no standard place yet): ' + now);
+  if (nowL.state === 'unknown' || (nowL.state === 'ok' && !nowL.opened)) return q("Couldn't read " + now);
   if (nowL.state === 'ok' && !nowL.after) now = nowL.real;   // the drive's own spelling: a stored case slip is no rename
   // a no-unit NYC place is its building's own folder: renamed to another building only while nothing else lives in it
   // (the test drive-follow.js uses: another stored row under it, or a folder that is not a piece, photo, Docs or year folder)

@@ -74,9 +74,11 @@ function toTabs(rows, questions, prev) {
   TABS.slice(0, 3).forEach(t => rowsOf(prev[t]).forEach(r => { before[String(r[0])] = r; }));
   const present = new Set();
   (rows || []).forEach(r => {
-    if (!(r.ops && r.ops.length) && !(r.questions && r.questions.length)) return;
-    present.add(r.id);
     const was = before[r.id] || [];
+    // a row with nothing to do is left out, unless Matt's correction is what settled it: dropping the row would drop
+    // the correction, and the next plan would ask the same question again
+    if (!(r.ops && r.ops.length) && !(r.questions && r.questions.length) && String(cell(was[COL.correction])).trim() === '') return;
+    present.add(r.id);
     let notes = (r.questions || []).slice();
     let tick = false;
     if (isTick(was[COL.ok])) {

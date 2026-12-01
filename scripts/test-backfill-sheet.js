@@ -57,6 +57,12 @@ check('a building with a changed check is cleared too', [gone.Buildings[1][11], 
 const askAgain = asking({ questions: ['Another question'] });
 const answered = S.toTabs([askAgain], [askAgain], matt);
 check('an answered question the plan no longer asks keeps its answer', answered.Questions.slice(1).map(r => r[2]), ['', 'town folder: Wall Township']);
+/* a row the correction settled (nothing left to do) stays, so its correction is read again next time */
+const settled = S.toTabs([asking({ questions: [], ops: [] })], [], matt);
+check('a row settled by its correction stays, with the correction', settled.Places.slice(1).map(r => [r[0], r[12], r[11]]), [['T:9', 'town folder: Wall Township', true]]);   // its tick stays too: same check
+const settledTwice = S.toTabs([asking({ questions: [], ops: [] })], [], settled);
+check('and the next plan keeps it again', settledTwice.Places.slice(1).map(r => [r[0], r[12]]), [['T:9', 'town folder: Wall Township']]);
+check('a row with nothing to do and no correction is still left out', S.toTabs([quiet()], [], matt).Places.length, 1);
 
 /* ---------- decisions ---------- */
 const sheet = (ok, correction) => ({ Places: [S.HEAD, ['P:1', '', '', '', '', '', '', '', '', '', '', ok, correction, 'abc123']], Buildings: [], Developments: [], Questions: [] });

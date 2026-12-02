@@ -9,6 +9,31 @@ scripts are not lessons: they live in the code and its tests.
 overruled by a later one were taken out. Since 11-03 the maker counts `lines` in a floor's size, so linework
 past the walls no longer needs a `floor` area under it.)
 
+## 2026-12-02: 200 E57 8K (the first Cubicasa SVG; asked for by name, no Make Floorplan prompt)
+
+- **The first reference was the old GVC converter's copy** (labels on `data-gvc="text-bg"` boxes). Cubicasa's own
+  download (`svg-with-dim` / `svg-without-dim`) came later. It is the same drawing in the same 4000 x 3000 frame,
+  but the converter had scaled the plan by 1.076 and redrawn the windows and sliding doors. Registered on the outer
+  walls, they agree on everything that matters, so either works; ask for the original when the folder has only the
+  copy. Cubicasa's own SVGs already draw door swings, and its window runs are one framed box with dividers. Read it
+  in the browser, not as text: Playwright opens it at 4000 x 3000, and every shape's
+  `getBoundingClientRect` and every path's `getPointAtLength` x `getScreenCTM` give one pixel space for walls,
+  doors, fixtures and labels alike (the job's `Design/gen/render.js` and `dump.js`). Trace the walls from a render
+  with the text and its white boxes hidden.
+- **A converted door's path is closed and starts at its far jamb**; the hinge is the arc's centre (the bbox corner
+  most arc points sit a radius from). Measure the wall at both jambs and keep the thinner: one side may run
+  into a crossing wall.
+- **Where two thin lines cross at a shallow angle** (two door arcs, an arc and a leaf, a shower's X) the tracer keeps
+  a thick spot, which `C.clean` leaves as a small piece of its own: it printed as a black slash. Drop cleaned pieces
+  under about 2,000 px2, and `--cut` a faucet or shower head drawn against a wall.
+- **Plain `lines` draw under the fixtures**: a strip or a shower head inside a fixture's box vanishes. Draw the
+  strip as its own small `counter`, or the whole fixture as `lines` (the shower: box, X, head).
+- **On Windows, open the browser's JSON in Python with `encoding="utf-8"`**: the default codepage garbled the
+  size marks and every size failed validation.
+- **No job row:** the reference was loose in the unit's folder. Copy it into `Floorplan/Design/` (leave the
+  original), use the label the building's other units use (`200 E57 - 8K`), pass no facts, and skip the
+  `floorplans` row.
+
 ## 2026-11-17: 806 Riverview Dr v6 (Matt: a text audit of every label, all-floors sheet too)
 
 - **A fresh model reading every full-size tile finds what the maker's own checks miss.** An Opus pass over the four PNGs found 34 label

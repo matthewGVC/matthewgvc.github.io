@@ -30,6 +30,11 @@ past the walls no longer needs a `floor` area under it.)
   strip as its own small `counter`, or the whole fixture as `lines` (the shower: box, X, head).
 - **On Windows, open the browser's JSON in Python with `encoding="utf-8"`**: the default codepage garbled the
   size marks and every size failed validation.
+- **After `square_ends`, list every outline step of 2 px or less** and look for a lip at each window jamb. `band()` rounds
+  a wall's centre, so a wall an odd number of px thick (666-701) puts its window half a pixel off, and squaring the
+  ends leaves 1 px lips and jogs that the joints check misses. Centre windows exactly between the faces, and remove
+  only the jogs (the job's `dejog` in `Design/gen/buildall.py`). A second `C.clean` also removes them, but it moved
+  faces up to 5 px off the source.
 - **No job row:** the reference was loose in the unit's folder. Copy it into `Floorplan/Design/` (leave the
   original), use the label the building's other units use (`200 E57 - 8K`), pass no facts, and skip the
   `floorplans` row.

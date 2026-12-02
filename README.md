@@ -83,7 +83,8 @@ once) and the site served on :8080. Every check exits non-zero on a failure.
   `node scripts/baseline.js --compare <date>` fails if any printed page moved
 - `make-floorplan.js` — draw a job's floorplan from its `Floorplan\Design\plan.json` (the
   `making-gvc-floorplans` skill)
-- `job-folders.js` — check or build a job's Drive folder against the standard in `assets/js/drive-rules.js`
+- `job-folders.js` — check or build a job's Drive folder against the standard in `assets/js/drive-rules.js`: pieces flat at the job folder's top (`<job>\Showsheet\`, no `Marketing\` layer) and `Photos\1 Raw` to `6 Selects`
+- `test-backfill-*.js`, `test-drive-follow.js` — the one-time folder, name and path backfill (`helper/backfill.js`: plan, run, undo, check) and Drive following an Asana rename (see `helper/README.md`)
 - `make-png.js` / `check-svgs.js` — regenerate and render-check the monogram favicons and lockup SVGs
 - `sync_todo.py` — the SQL that mirrors `docs/todo.md` onto the live To-do page
 - `test-naming.js` — the naming rule (`assets/js/naming.js`) against a snapshot of the real Asana names; set

@@ -25,10 +25,10 @@
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
-       code    'M1' … 'M30'
+       code    'M1' … 'M32'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
-               M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30)
+               M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>)
        text    one plain sentence
        values  the sources' values: a dismissal holds while these stay the same
        fixAt   'Asana' | 'DE' | 'Drive' | 'Matt'
@@ -117,6 +117,16 @@
           a Pitch deal and our own purchase too; not for no stage, Archived or an Elliman-only
           unit. A name the rule can fix gives no line: the helper's name fix does that. fixAt Matt.
 
+     M31  Property Type (stage 3, decision 17): a deal with a stage and an Asana task whose
+          ℹ️ Property Type holds none of the seven (Co-op, Condo, Townhouse, Single Family Home, Land,
+          Commercial, Multi-family) or more than one of them. Other values beside one (Residential)
+          don't count. Values { have }. fixAt Matt. Key M31:<task gid>.
+     M32  Folder name (stage 3): a linked deal whose scan.folderRule.want (the folder the standard
+          wants, stored by the nightly scan) isn't its drive_folder less a last year folder
+          (DEAL_FOLDER, as helper/backfill/check.js compares), or whose folderRule.renames isn't
+          empty. Never for a missing empty folder, a deal with no want (a development's unit) or no
+          folder. fixAt Matt. Key M32:<property id>.
+
    Places and deals (0025): a deal at the Pitch stage (an Asana Lead), our own purchase
    (side 'buy') and a development's unit made from Elliman with no Asana task
    (GVC_PLACES.ellimanOnly: helper/dev-units.js, decision 72) get no lines from checkListing;
@@ -131,15 +141,16 @@
   'use strict';
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./asana-map.js'), require('./job-facts.js'), require('./kit-track.js'), global,
-      function () { return { A: require('./address-aliases.js'), P: require('./property-library.js'), D: require('./dev-addresses.js'), G: require('./places.js'), N: require('./naming.js') }; });
+      function () { return { A: require('./address-aliases.js'), P: require('./property-library.js'), D: require('./dev-addresses.js'), G: require('./places.js'), N: require('./naming.js'), R: require('./drive-rules.js') }; });
   } else global.GVC_MATCH = factory(global.GVC_ASANA, global.GVC_FACTS, global.GVC_KIT, global, function () {
-    return { A: global.GVC_ADDR, P: global.GVC_PROPS, D: global.GVC_DEV_ADDRESSES, G: global.GVC_PLACES, N: global.GVC_NAME };
+    return { A: global.GVC_ADDR, P: global.GVC_PROPS, D: global.GVC_DEV_ADDRESSES, G: global.GVC_PLACES, N: global.GVC_NAME, R: global.GVC_DRIVE_RULES };
   });
 })(typeof window !== 'undefined' ? window : globalThis, function (MAP, F, KIT, global, libs) {
   'use strict';
 
   var GRACE_AHEAD = 14, GRACE_OVERDUE = 14, GRACE_FILE = 7, DATE_SLACK = 3;
   var GRACE_CLOSING = 7, STUCK = { 'In contract': 120, 'Accepted offer': 60 }, GRACE_STAGE_DATE = 7, GRACE_FELL_BACK = 7, EXCL_SOON = 14, PRICE_SLACK = 0.01;
+  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN
   var CLOSED = ['Sold', 'Rented', 'Off market', 'Archived'];
   var DEAL = ['Accepted offer', 'In contract'];
   var STAGE_FIELD = { 'Accepted offer': ['🗓️ AO Date', 'AO Date'], 'In contract': ['🗓️ CS Date', 'CS Date'] };
@@ -607,6 +618,30 @@
           { stage: stage, completed: false }, 'Asana');
       }
 
+      /* M31: Property Type is exactly one of the seven (stage 3, decision 17) */
+      var ptRaw = f['ℹ️ Property Type'];
+      var ptHave = (Array.isArray(ptRaw) ? ptRaw : empty(ptRaw) ? [] : [ptRaw]).map(function (v) { return String(v).replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+      var ptSeven = ptHave.filter(function (v) { return PROPERTY_TYPES.indexOf(v) !== -1; });
+      if (a.gid && !a.gone && ptSeven.length !== 1) {
+        add('M31', 'M31:' + a.gid, ptSeven.length ? "Asana's Property Type has more than one of the seven (" + ptSeven.join(', ') + '). Matt picks the one.'
+          : "Asana's Property Type " + (ptHave.length ? 'is ' + ptHave.join(', ') : 'is empty') + ', not one of ' + PROPERTY_TYPES.join(', ') + '. Matt sets it.',
+          { have: ptHave }, 'Matt');
+      }
+
+      /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */
+      var rule = scan && scan.folderRule;
+      if (rule && job.drive_folder && job.folder_state !== 'unlinked') {
+        var DF = (libs().R && libs().R.DEAL_FOLDER) || /^(19|20)\d{2}\s*[-–]?\s*(sale|rental|purchase)s?$/i;
+        var segs = String(job.drive_folder).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/');
+        if (segs.length > 1 && DF.test(segs[segs.length - 1])) segs.pop();
+        var haveFolder = segs.join('/'), says = [];
+        if (rule.want && String(rule.want).toLowerCase() !== haveFolder.toLowerCase()) says.push('The folder should be ' + rule.want);
+        var rens = (rule.renames || []).filter(function (r) { return r && r.from && r.to; });
+        if (rens.length) says.push('Rename ' + rens.map(function (r) { return r.from + ' to ' + r.to; }).join(', ') + ' inside the folder');
+        if (says.length) add('M32', 'M32:' + job.id, says.join('. ') + '.',
+          { want: rule.want || null, have: haveFolder, renames: rens }, 'Matt');
+      }
+
       /* M14: section vs Listing Status (D69) */
       if (sectionDisagrees(a.status, a.section, a.stageFromStatus, a.stageFromSection)) {
         add('M14', 'M14', 'Asana\'s section is ' + a.section + ' but its Listing Status is ' + a.status + '.', { section: a.section, status: a.status }, 'Asana');
@@ -778,6 +813,8 @@
     M27: 'The exclusive ends within two weeks. Extend it in Asana if the listing carries on.',
     M28: 'The listing is Sold or Rented but its Asana task is still open. Tick it done once the team confirms the deal is finished.',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
+    M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine.',
+    M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
     M29: 'A listing and a development are at the same address, so one job shows twice. A single-family new development is one job: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };
 

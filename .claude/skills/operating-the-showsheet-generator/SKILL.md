@@ -10,7 +10,7 @@ description: Use when asked to make, remake or rebuild a job's showsheet in the 
 You operate the generator the way Matt would: in the built-in browser, signed in as Matt, from the
 job (`/tools/showsheet/?listing=<slug>`). You do not edit the tool's code, and you never make the
 PDF yourself: **Make PDF** queues a `piece_requests` row and the desktop helper lays the sheet out,
-draws it and saves it into the job's `Marketing\Showsheet\` folder (every older file at that folder's top,
+draws it and saves it into the job's `Showsheet\` folder at the job folder's top (every older file at that folder's top,
 its own or hand-made, goes to `Archive\` there). Matt reviews every sheet before Asana is touched.
 
 Matt's rule (10-30): **any showsheet from before 2026 is out of date and is remade with the
@@ -64,7 +64,7 @@ Files beside this one:
    Agents card: the agents Matt wants on the sheet, in print order. **John Gasdaska goes before
    Katie Cook, always** (Matt 10-30).
 4. **Photos.** The generator fills photos by itself only from an edited-photo folder
-   (`Photos\Edited`, `Finals`, `Selects`...). Otherwise pick them: make a contact sheet of the best
+   (`Photos\5 Finals`, else `Photos\2 Edits`, with `Photos\6 Selects` first). Otherwise pick them: make a contact sheet of the best
    set (PIL, in the scratchpad), choose a strong wide living-room or hero shot first, then up to 11
    more, and save `photo_hero` + `photo_order` (paths inside the job folder, `/` separators) with
    `GVC_JP.save('properties', {id, version}, {photo_hero, photo_order}, [{field:'photo_order', old_value, new_value}])`

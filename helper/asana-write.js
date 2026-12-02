@@ -11,8 +11,9 @@
 
      await writeWaiting({ db, cfg, fetch }) → { done, failed }
      asanaCall({ token, fetch })  → (method, path, body) → data: the request, shared with
-                                    asana-name-fix.js (the only other file that changes Asana)
+                                    asana-name-fix.js and asana-backfill.js (the only other files that change Asana)
      valueFor(field, value)  → what Asana takes for that field, or throws (tested)
+                               (a multi_enum: a name or a list of names → their option gids, each must exist)
 
    The token is the helper's asanaToken; it goes in one header, never in a
    log or an error.
@@ -40,6 +41,15 @@ function valueFor(field, value) {
     const o = (field.enum_options || []).find(x => x.enabled !== false && String(x.name).trim().toLowerCase() === want);
     if (!o) throw new Error('Asana\'s ' + field.name + ' has no choice "' + value + '".');
     return o.gid;
+  }
+  if (t === 'multi_enum') {
+    const names = (Array.isArray(value) ? value : [value]).map(v => String(v == null ? '' : v).trim()).filter(Boolean);
+    if (!names.length) throw new Error('There is no value to write.');
+    return names.map(n => {
+      const o = (field.enum_options || []).find(x => x.enabled !== false && String(x.name).trim().toLowerCase() === n.toLowerCase());
+      if (!o) throw new Error("Asana's " + field.name + ' has no choice "' + n + '".');
+      return o.gid;
+    });
   }
   if (t === 'date') return { date: String(value).slice(0, 10) };
   throw new Error('The workspace can\'t write Asana\'s ' + field.name + ' (a ' + t + ' field).');

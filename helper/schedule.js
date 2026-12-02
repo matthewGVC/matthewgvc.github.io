@@ -9,6 +9,8 @@
        without a token the runner leaves them off, so they are never due.
        opts.budget = true adds the hourly budget read (D113); without a
        Google sign-in the runner leaves it off.
+       opts.driveFollow = true adds the Drive-follows-an-Asana-rename job each minute
+       (helper/drive-follow.js); the runner leaves it off unless cfg.driveFollowsNames.
        opts.weekly = true adds the Sunday email (Sundays 18:00, overhaul step
        3); without the helper's Gmail sign-in the runner leaves it off.
 
@@ -25,6 +27,7 @@ const ASANA_EVERY_MS = 30 * 60 * 1000;                        // the plain read,
 const BUDGET_EVERY_MS = 60 * 60 * 1000;                       // the pro-forma sheets, all day
 const ASANA_WRITE_EVERY_MS = 55 * 1000;                       // the team's edits to Asana, each minute
 const ASANA_EVENTS_EVERY_MS = 55 * 1000;                      // what changed in Asana, each minute
+const DRIVE_FOLLOW_EVERY_MS = 55 * 1000;                      // a renamed task's Drive folder, each minute
 const WEEKLY_TIME = [0, 18, 0];                               // the Sunday email: Sunday 18:00
 
 function lastSlot(now, h, m) {
@@ -53,6 +56,8 @@ function due(now, last, opts) {
   if (withAsana && (!(last && last.asanaWrite) || now - new Date(last.asanaWrite) >= ASANA_WRITE_EVERY_MS)) out.push('asanaWrite');
   // what changed in Asana: every minute, the same way
   if (withAsana && (!(last && last.asanaEvents) || now - new Date(last.asanaEvents) >= ASANA_EVENTS_EVERY_MS)) out.push('asanaEvents');
+  // the Drive folder following an Asana rename: each minute, only when the runner says so (cfg.driveFollowsNames)
+  if (opts && opts.driveFollow && (!(last && last.driveFollow) || now - new Date(last.driveFollow) >= DRIVE_FOLLOW_EVERY_MS)) out.push('driveFollow');
   if (opts && opts.budget && (!(last && last.budget) || now - new Date(last.budget) >= BUDGET_EVERY_MS)) out.push('budget');
   // a week's email only on its own Sunday: a PC that was off all Sunday skips it rather than sending it on Wednesday
   if (opts && opts.weekly) {
@@ -62,4 +67,4 @@ function due(now, last, opts) {
   return out;
 }
 
-module.exports = { due, lastWeekly, TIMES, ASANA_TIMES, ASANA_EVERY_MS, ASANA_WRITE_EVERY_MS, ASANA_EVENTS_EVERY_MS, BUDGET_EVERY_MS, WEEKLY_TIME };
+module.exports = { due, lastWeekly, TIMES, ASANA_TIMES, ASANA_EVERY_MS, ASANA_WRITE_EVERY_MS, ASANA_EVENTS_EVERY_MS, BUDGET_EVERY_MS, DRIVE_FOLLOW_EVERY_MS, WEEKLY_TIME };

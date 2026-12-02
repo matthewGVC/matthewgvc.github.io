@@ -171,7 +171,7 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   db = fakeDb({ properties: [{ id: 'mm1', slug: 'mm1', stage: 'Live', stage_source: 'Asana', de_listing_id: '900001', kind: 'sale',
     drive_folder: 'GVC - New York/Building Information/100 Example St/4A', folder_state: 'linked',
     asana: { gid: '1', name: '100 Example St - 4A', status: 'Active', section: 'Active', stageFromStatus: 'Live', stageFromSection: 'Live',
-      fields: { 'Listing Status': 'Active', '🗓️ Listing Date': '2026-09-01', '🛜 Elliman Link': 'x', '🛜 Google Drive Link': 'y' } },
+      fields: { 'Listing Status': 'Active', '🗓️ Listing Date': '2026-09-01', '🛜 Elliman Link': 'x', '🛜 Google Drive Link': 'y', 'ℹ️ Property Type': 'Condo' } },
     core: { address: '100 Example St', unit: '4A' } }] });
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {},
     rows: [row('900001', { status: 'ActiveUnderContract', stage: 'In contract' })] });

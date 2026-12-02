@@ -8,11 +8,13 @@
                            task's project has no such field
      isRentalTask(task)    Deal Side Landlord, Sale/Rent exactly "For Rent" / "Rent", or a name
                            ending "(Rental)" ("For Sale or Rent" is not a rental)
-     names({ tasks, newest, market, devHouse, override }) -> { base, town, ops, questions }
+     names({ tasks, newest, market, devHouse, override, hoodOptions }) -> { base, town, ops, questions }
                            rule 1: the newest list-side task's ruleName (or Matt's name, used as
                            written when ruleName is sure of it), " (Rental)" per task, one
-                           asana-name per task not already on it; not sure -> a question, no ops
-     fields({ task, town, core, nameOp, de, base, options, override }) -> { ops, lines, inside, questions }
+                           asana-name per task not already on it; not sure -> a question, no ops.
+                           A town the rename would move to an empty City/Hood that isn't one of
+                           hoodOptions (City/Hood is a choice field) -> a question, no ops
+     fields({ task, town, core, nameOp, de, base, options, hoodOptions, override }) -> { ops, lines, inside, questions }
                            rule 2: City/Hood, County, Zip only when the task has the field and
                            Asana's is empty; Property Type given one of the seven, its other tags
                            (Residential, Resale) kept (decision 17 as Matt read it 11-23)
@@ -33,6 +35,9 @@ const spaced = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 const blank = v => v === undefined || v === null || (Array.isArray(v) ? !v.length : spaced(v) === '');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const short = k => k.replace(/^\S+\s+/, '');   // "📍 County" -> "County"
+/* City/Hood is a choice field in Asana: a town it has no choice for can't be written (null or [] = any) */
+const hoodTakes = (opts, town) => !opts || !opts.length || opts.some(x => spaced(x).toLowerCase() === spaced(town).toLowerCase());
+const noHood = town => "Asana's City/Hood has no " + spaced(town) + ': add it in Asana, then run plan again';
 
 function fieldsOf(task) {
   const out = {}, f = (task && task.fields) || {};
@@ -69,6 +74,7 @@ function names(o) {
     const f = fieldsOf(t);
     out.ops.push({ op: 'asana-name', gid: String(t.gid), from: t.name, to, town: out.town && has(f, F.hood) && blank(f[F.hood]) ? out.town : null });
   });
+  if (out.ops.some(x => x.town) && !hoodTakes(o.hoodOptions, out.town)) { out.questions.push(noHood(out.town)); out.ops = []; }
   return out;
 }
 
@@ -90,6 +96,7 @@ function fields(o) {
     if (blank(value)) return;
     if (!has(f, key)) { out.inside.push('The task has no ' + short(key) + ' field'); return; }
     if (!blank(f[key])) return;
+    if (key === F.hood && !hoodTakes(o.hoodOptions, value)) { out.questions.push(noHood(value)); return; }
     out.ops.push({ op: 'asana-field', gid, field: key, value: spaced(value) });
     out.lines.push(short(key) + ': ' + spaced(value));
   };

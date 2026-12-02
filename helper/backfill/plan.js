@@ -5,7 +5,7 @@
 
      planBackfill(input) -> { rows, questions }
        input = { props, places, devs, pitches, docs, requests, floorplans?, tasks, found, snapshot, de,
-                 propertyTypeOptions, overrides, priorLogs }
+                 propertyTypeOptions, hoodOptions, overrides, priorLogs }
          tasks       asana_tasks rows of kind listing (fields included); a task row may carry market
                      (the CLI's, from its project), else its 📍 State, else its deal's or place's
          floorplans  floorplans rows (id, property_id, geometry_path), for db-paths; optional
@@ -289,7 +289,7 @@ function fillPlace(ctx, o) {
   r.type = type;
 
   // rule 1
-  const nm = AS.names({ tasks: o.tasks, newest, market: o.market, devHouse: !!o.dev, override: ov.name });
+  const nm = AS.names({ tasks: o.tasks, newest, market: o.market, devHouse: !!o.dev, override: ov.name, hoodOptions: ctx.input.hoodOptions });
   nm.questions.forEach(x => r.questions.push(x));
   if (!nm.base) return r;
   r.proposedName = nm.base + (AS.isRentalTask(newest) ? ' (Rental)' : '');
@@ -302,7 +302,7 @@ function fillPlace(ctx, o) {
     const deal = o.deals.find(d => String(d.asana_gid) === String(t.gid));
     const nameOp = nm.ops.find(x => x.gid === String(t.gid));
     const fl = AS.fields({ task: t, town: AS.spaced(ov.town) || nm.town || (o.place && o.place.town) || '', core: deal && deal.core, nameOp, de: ctx.input.de,
-      base: nm.base, options: ctx.input.propertyTypeOptions, override: ov.propertyType });
+      base: nm.base, options: ctx.input.propertyTypeOptions, hoodOptions: ctx.input.hoodOptions, override: ov.propertyType });
     r.parts.asana = r.parts.asana.concat(fl.ops);
     fl.lines.forEach(x => { if (r.fields.indexOf(x) === -1) r.fields.push(x); });
     fl.inside.forEach(x => { if (r.inside.indexOf(x) === -1) r.inside.push(x); });

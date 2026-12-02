@@ -102,7 +102,8 @@ async function gather(deps) {
   const found = await foundByAddress(snapshot, tasks, marketOf);
   const linked = props.find(p => p && p.asana_gid && p.side !== 'buy');
   const propertyTypeOptions = linked ? await AB.readPropertyTypeOptions(call, linked.asana_gid) : null;
-  return { props, places, devs, pitches, docs, requests, floorplans, tasks, found, snapshot, de, propertyTypeOptions };
+  const hoodOptions = linked ? await AB.readHoodOptions(call, linked.asana_gid) : null;
+  return { props, places, devs, pitches, docs, requests, floorplans, tasks, found, snapshot, de, propertyTypeOptions, hoodOptions };
 }
 
 function saveSheetBefore(out, tabs, now) {

@@ -41,7 +41,7 @@ function input(o) {
   return {
     props: deals.map(x => x.prop).concat(o.props || []), places: o.places || [], devs: o.devs || [], pitches: o.pitches || [], docs: o.docs || [],
     requests: o.requests || [], floorplans: o.floorplans || [], tasks: deals.map(x => x.task).concat(o.tasks || []), found: o.found || {},
-    snapshot: o.snapshot || snap({}), de: o.de || [], propertyTypeOptions: o.options || SEVEN, overrides: o.overrides || {}, priorLogs: o.priorLogs || []
+    snapshot: o.snapshot || snap({}), de: o.de || [], propertyTypeOptions: o.options || SEVEN, hoodOptions: o.hoodOptions || null, overrides: o.overrides || {}, priorLogs: o.priorLogs || []
   };
 }
 const plan = i => PL.planBackfill(i);
@@ -256,6 +256,10 @@ const placeId = x => 'P:' + x.prop.place_id;
   const res2 = plan(input({ deals: [deal({ name: '400 E59 - 3H', market: 'NYC', folder: NY + '/400 E59/3H', place: 'plY', fields: full({ '📍 City/Hood': null }) })],
     places: [{ id: 'plY', town: 'Midtown', market: 'NYC' }], snapshot: snap({ [NY]: [d('400 E59', d('3H'))] }) }));
   check('City/Hood from the place\'s town', opsOf(rowOf(res2, 'P:plY'), 'asana-field').map(o => [o.field, o.value]), [['📍 City/Hood', 'Midtown']]);
+  const res3 = plan(input({ deals: [deal({ name: '400 E59 - 3H', market: 'NYC', folder: NY + '/400 E59/3H', place: 'plY', fields: full({ '📍 City/Hood': null }) })],
+    places: [{ id: 'plY', town: 'Midtown', market: 'NYC' }], snapshot: snap({ [NY]: [d('400 E59', d('3H'))] }), hoodOptions: ['Chelsea'] }));
+  check('a City/Hood fill Asana has no choice for: no op', opsOf(rowOf(res3, 'P:plY'), 'asana-field').filter(o => o.field === '📍 City/Hood'), []);
+  ok('a City/Hood fill Asana has no choice for is a question', rowOf(res3, 'P:plY').questions.indexOf("Asana's City/Hood has no Midtown: add it in Asana, then run plan again") !== -1, rowOf(res3, 'P:plY').questions);
 }
 
 /* ---------------- names ---------------- */
@@ -276,6 +280,13 @@ const placeId = x => 'P:' + x.prop.place_id;
   const b = deal({ name: '12 Elm Rd (Rental)', market: 'NJ', place: 'plE', kind: 'rental', created: '2026-03-01', fields: full({ '📍 City/Hood': 'Colts Neck', 'Sale/Rent': 'For Rent' }) });
   const r4 = rowOf(plan(input({ deals: [a, b] })), 'P:plE');
   check('the newest deal wins, (Rental) per task', opsOf(r4, 'asana-name').map(o => [o.gid, o.to]), [[a.task.gid, '12 Elm Rd']]);
+  // City/Hood is a choice field: a town it has no choice for stops the rename (12-02 run, 537 Prospect Ave)
+  const lh = deal({ name: '537 Prospect Ave, Laurence Harbor', market: 'NJ', place: 'plL', fields: full({ '📍 City/Hood': null }) });
+  const r5 = rowOf(plan(input({ deals: [lh], hoodOptions: ['Testville', 'Colts Neck'] })), 'P:plL');
+  check('a town City/Hood has no choice for: no Asana op', r5.ops.filter(o => /^asana-/.test(o.op)), []);
+  ok('a town City/Hood has no choice for is a question', r5.questions.indexOf("Asana's City/Hood has no Laurence Harbor: add it in Asana, then run plan again") !== -1, r5.questions);
+  const r6 = rowOf(plan(input({ deals: [lh], hoodOptions: ['Testville', 'Laurence Harbor'] })), 'P:plL');
+  check('a town City/Hood has: the rename carries it', opsOf(r6, 'asana-name').map(o => [o.to, o.town]), [['537 Prospect Ave', 'Laurence Harbor']]);
 }
 
 /* ---------------- T: rows ---------------- */

@@ -431,11 +431,11 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
       { op: 'asana-field', gid: 't1', field: '📍 County', value: 'Testcounty' }, { op: 'asana-project-address', projectGid: 'pj', address: '1 Sample Rd' }];
     const x = await run(g, [row('P:as', ops)], null, { call });
     check('the field ops run', x.res.applied, ['P:as']);
-    check('one story per task per run, listing the fields filled', tasks.t1.stories, ['Filled Zip (00001) for the GVC review. Filled County (Testcounty) for the GVC review.']);
+    check('no comment on the task (Asana emails every follower for each one)', [tasks.t1.stories, calls.filter(c => /^POST/.test(c))], [undefined, []]);
     check('the project address is prepended', projects.pj.html_notes, '<body>1 Sample Rd\nAbout it</body>');
     const y = await run(g, [row('P:as', ops)], null, { call });
-    check('a second run does not prepend again, nor fill again', [projects.pj.html_notes, y.lines.filter(l => /^asana-/.test(l.op) && l.state !== 'start').map(l => l.state), tasks.t1.stories.length],
-      ['<body>1 Sample Rd\nAbout it</body>', ['skipped', 'skipped', 'skipped'], 1]);
+    check('a second run does not prepend again, nor fill again', [projects.pj.html_notes, y.lines.filter(l => /^asana-/.test(l.op) && l.state !== 'start').map(l => l.state), tasks.t1.stories],
+      ['<body>1 Sample Rd\nAbout it</body>', ['skipped', 'skipped', 'skipped'], undefined]);
     await undo(g, x.file, { call });
     check('undoAsana puts each back', [tasks.t1.custom_fields.map(f => f.display_value), projects.pj.html_notes], [[null, null], '<body>About it</body>']);
   }
@@ -579,23 +579,22 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     check('… and the planner takes it', threw, null);
   }
   {
-    // a failed comment goes on the done op's line and in the notes
+    // a run comments on nothing, so a rename and a fill send no email to the task's followers
     const tasks = { t1: { name: 'old name', custom_fields: [{ gid: 'fz', name: '📍 Zip', resource_subtype: 'text', display_value: null }] } };
     const stories = [];
     const call = async (m, p, b) => {
       const t = /^\/tasks\/(\w+)/.exec(p);
       if (m === 'GET') return clone(Object.assign({ gid: t[1] }, tasks[t[1]]));
-      if (m === 'POST') { stories.push(b.data.text); throw new Error('Asana answered 500'); }
+      if (m === 'POST') { stories.push(b.data.text); return {}; }
       if (m === 'PUT') { if (b.data.name) tasks[t[1]].name = b.data.name; Object.keys(b.data.custom_fields || {}).forEach(k => { tasks[t[1]].custom_fields[0].display_value = b.data.custom_fields[k]; }); return {}; }
     };
     const g = drive([]);
     const x = await run(g, [row('P:cm', [{ op: 'asana-name', gid: 't1', from: 'old name', to: 'mid name' }, { op: 'asana-field', gid: 't1', field: '📍 Zip', value: '00001' }]),
       row('P:cm2', [{ op: 'asana-name', gid: 't1', from: 'mid name', to: 'new name' }])], null, { call });
     const done = x.lines.filter(l => /^asana-/.test(l.op) && l.state === 'done');
-    check('a failed comment is on the done line and in the notes', [done.map(l => l.op + ': ' + (l.why || '')), x.res.notes['P:cm'], x.res.applied],
-      [['asana-name: The comment could not be added: Asana answered 500', 'asana-field: The comment could not be added: Asana answered 500', 'asana-name: '],
-        ['The comment could not be added: Asana answered 500'], ['P:cm', 'P:cm2']]);
-    check('the rename comment goes at most once per task per run', [tasks.t1.name, stories.filter(s => /^Renamed/.test(s)).length], ['new name', 1]);
+    check('renames and fills are done with no note', [done.map(l => l.op + ': ' + (l.why || '')), x.res.notes['P:cm'], x.res.applied],
+      [['asana-name: ', 'asana-field: ', 'asana-name: '], undefined, ['P:cm', 'P:cm2']]);
+    check('no comment is posted', [tasks.t1.name, stories], ['new name', []]);
   }
   {
     // a failed changes insert: on the line, in the notes with the row id, printed by run; and on undo's line

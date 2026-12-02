@@ -9,7 +9,7 @@
        rows       a fresh planBackfill's rows (with Matt's overrides); ok = decisions(...).ok,
                   { rowId: check } of the ticked rows (the CLI narrows it for --rows)
        log        line => void, called before (start) and after each operation; fileLog(file) appends
-       A done op whose run says more (a comment or change log line that failed, what a merge kept)
+       A done op whose run says more (a change log line that failed, what a merge kept)
        carries it as its line's why and in notes. Rows run D:, then B:, then the rest, each after its `after` row. A row runs only when
        ok[id] === row.check; the first failed op stops that row (row-end failed), the run goes on.
      undo({ logFile, driveRoot, db, call, log }) -> { undone, failed: [{ row, op, why }], notes: [{ row, op, why }], rows: [rowId] }
@@ -149,8 +149,6 @@ async function runRows(o) {
   const tried = new Map();                 // row id -> true (applied this run) | false
   const runKept = [];                      // this run's kept lines
   const priorKept = prior.filter(l => l && l.op === 'kept');
-  const told = new Set();                  // tasks given their fields story this run
-  const named = new Set();                 // tasks given their rename story this run
   const at = () => stamp(o.now);
   const write = line => log(Object.assign({ at: at() }, line));
 
@@ -351,18 +349,9 @@ async function runRows(o) {
     }
 
     async function asana(op, i) {
-      // each comment at most once per task per run: the rename's here, the fields' after the row's last field op
-      const r = await AB.applyAsana(op, { call, story: op.op === 'asana-field' ? false : op.op === 'asana-name' ? !named.has(String(op.gid)) : undefined });
-      if (op.op === 'asana-name' && r.done) named.add(String(op.gid));
-      if (op.op === 'asana-field') {
-        if (r.done) (row._filled = row._filled || {})[op.gid] = (row._filled[op.gid] || []).concat([r.filled]);
-        const lastField = row.ops.map((x, j) => x.op === 'asana-field' && x.gid === op.gid ? j : -1).reduce((a, b) => Math.max(a, b), -1);
-        const filled = (row._filled || {})[op.gid];
-        if (i === lastField && filled && filled.length && !told.has(op.gid)) {
-          told.add(op.gid);
-          try { await AB.fieldStory(call, op.gid, filled); } catch (e) { note('The comment could not be added: ' + e.message); }
-        }
-      }
+      // no comment on the task: Asana emails every follower for each one, so a run of hundreds of rows
+      // pinged the whole team (Matt, 12-02). The run log records every change instead.
+      const r = await AB.applyAsana(op, { call, story: false });
       if (r.why && r.done) note(r.why);
       if (r.failed) return { state: 'failed', why: r.why };   // the name changed in Asana: the row stops before any Drive op
       return r.done ? { state: 'done', before: r.before, after: r.after } : { state: 'skipped', why: r.why };

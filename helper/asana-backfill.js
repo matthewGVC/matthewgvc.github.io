@@ -6,13 +6,14 @@
 
    What it may write, and nothing else (Global Constraints): a task's name; an empty 📍 City/Hood,
    📍 County or 📍 Zip; ℹ️ Property Type given one of the seven types (its other
-   tags, such as Residential or Resale, kept); at most two comments per task per
-   run (one for a rename, one listing the fields filled); a development project's description gaining
+   tags, such as Residential or Resale, kept); no comment from a run
+   (Asana emails every follower for each; Matt, 12-02: helper/backfill/run.js passes story false); a development project's description gaining
    its address as a first line. Never a price, commission, contract field, date, person or client name.
 
      asanaCaller(cfg, fetch) -> call(method, path, body)   asanaCall with the helper's token
      readPropertyTypeOptions(call, gid) -> [name]          the enabled option names of the task's
                                                            Property Type field (found by its spaced name)
+     readHoodOptions(call, gid) -> [name]                  the same for its City/Hood field ([] when it isn't a choice field)
      applyAsana(op, { call, story }) -> { done, why?, before?, after?, filled? }
          story false: no comment (the runner sends each at most once per task per run)
          asana-name             GET; already op.to: skipped; any other name than op.from: failed
@@ -34,7 +35,8 @@
                                 after { html_notes }
      fieldStory(call, gid, filled) -> one story for the fields filled on a task
      undoAsana(op, before, { call, after }) -> { done, why? }   the live value must still be `after`
-                                (project: its first line), else throws 'Changed since the run'. A cleared
+                                (project: its first line), else throws 'Changed since the run'. A Property Type tag
+                                already on the task is written by its own gid (a retired option stays). A cleared
                                 field or empty Property Type goes as null directly, never through valueFor.
    ============================================================ */
 'use strict';
@@ -45,7 +47,7 @@ const { ALIASES, spaced } = require('./asana/allow.js');
 const HOOD = '📍 City/Hood', TYPE = 'ℹ️ Property Type';
 const WRITABLE = [HOOD, '📍 County', '📍 Zip', TYPE];   // compared through allow.js's aliases: "📍 Zip Code" is "📍 Zip"
 const FIELD_OPTS = 'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,'
-  + 'custom_fields.enum_options.enabled,custom_fields.display_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name';
+  + 'custom_fields.enum_options.enabled,custom_fields.display_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name,custom_fields.multi_enum_values.gid';
 const CHANGED = 'Changed since the run';
 const SEVEN = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN
 const sameSet = (a, b) => JSON.stringify((a || []).slice().sort()) === JSON.stringify((b || []).slice().sort());
@@ -61,12 +63,14 @@ function asanaCaller(cfg, fetch) {
   return asanaCall({ token: cfg.asanaToken, fetch });
 }
 
-async function readPropertyTypeOptions(call, gid) {
+async function readFieldOptions(call, gid, name) {
   const task = await call('GET', taskPath(gid) + '?opt_fields=' + encodeURIComponent('custom_fields.name,custom_fields.enum_options.name,custom_fields.enum_options.enabled'));
-  const f = fieldOf(task, TYPE);
+  const f = fieldOf(task, name);
   if (!f) return [];
   return (f.enum_options || []).filter(o => o.enabled !== false).map(o => spaced(o.name));
 }
+const readPropertyTypeOptions = (call, gid) => readFieldOptions(call, gid, TYPE);
+const readHoodOptions = (call, gid) => readFieldOptions(call, gid, HOOD);
 
 /* a field's value as names: a list for an enum or multi_enum (Property Type), else the shown text or null */
 function namesOf(f) {
@@ -75,6 +79,15 @@ function namesOf(f) {
   return blank(f.display_value) ? [] : [spaced(f.display_value)];
 }
 const shown = f => blank(f && f.display_value) ? null : spaced(f.display_value);
+/* Property Type names as option gids: a tag already on the task keeps its own gid, so a retired
+   (disabled) option such as Apartment stays; any other name must be an enabled option */
+function typeGids(f, names) {
+  const cur = f.multi_enum_values || [];
+  return names.map(n => {
+    const v = cur.find(x => x && x.gid && spaced(x.name).toLowerCase() === spaced(n).toLowerCase());
+    return v ? v.gid : valueFor(f, [n])[0];
+  });
+}
 const isType = name => one(name) === one(TYPE);
 
 async function fieldStory(call, gid, filled) {
@@ -127,7 +140,7 @@ async function applyField(op, call, story) {
     before.value = null;
     after = { value: spaced(op.value) };
   }
-  await call('PUT', taskPath(op.gid), { data: { custom_fields: { [f.gid]: valueFor(f, isType(op.field) ? after.value : op.value) } } });
+  await call('PUT', taskPath(op.gid), { data: { custom_fields: { [f.gid]: isType(op.field) ? typeGids(f, after.value) : valueFor(f, op.value) } } });
   const filled = short(op.field) + ' (' + spaced(op.value) + ')';
   let why;
   if (story !== false) { try { await fieldStory(call, op.gid, [filled]); } catch (e) { why = 'The comment could not be added: ' + e.message; } }
@@ -183,7 +196,7 @@ async function undoAsana(op, before, o) {
     let value;
     if (isType(name)) {
       if (!sameSet(namesOf(f), after.value)) throw new Error(CHANGED);
-      value = blank(before.value) ? null : valueFor(f, before.value);
+      value = blank(before.value) ? null : typeGids(f, before.value);
     } else {
       if (shown(f) !== spaced(after.value)) throw new Error(CHANGED);
       value = null;
@@ -201,4 +214,4 @@ async function undoAsana(op, before, o) {
   throw new Error('Not an Asana operation: ' + op.op);
 }
 
-module.exports = { asanaCaller, readPropertyTypeOptions, applyAsana, undoAsana, fieldStory, firstLine, CHANGED };
+module.exports = { asanaCaller, readPropertyTypeOptions, readHoodOptions, applyAsana, undoAsana, fieldStory, firstLine, CHANGED };

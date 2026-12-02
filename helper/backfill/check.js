@@ -9,6 +9,9 @@
                         single-house build the development's folder); a unit of a development has none
          'Folder inside' no folder inside it still has an old name: scan.folderRule.renames, which the
                         nightly scan stores (missingFolders), one line per folder
+       An NJ resale's town folder agrees, whatever City/Hood says, when a done run row put the place
+       there or changed it in place (a Drive op's `to`, or a db-folder's new folder, at or under the place
+       folder): the plan chose that town folder with Matt's tick (an existing "Wall Township" for "Wall").
        kept: true when the deal's folder sits under a child the run kept (a clash or paperwork,
        logs.keptOps), so it can't agree yet. A later undo clears it, since keptOps only reads rows
        still done. The CLI prints those rows apart.
@@ -34,7 +37,7 @@ const tidy = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 const placeOf = folder => { const n = norm(folder); return n && RULES.DEAL_FOLDER.test(last(n)) ? parent(n) : n; };
 
 /* what placeFolder needs for a deal, or null when the deal has no folder of its own */
-function wantOf(p, task, devs) {
+function wantOf(p, task, devs, settled) {
   const label = tidy(p.label || (task && task.name) || '');
   const rental = p.kind === 'rental' || N.isRental(label);
   const dev = p.dev_project_id ? (devs || []).find(d => d && d.id === p.dev_project_id) : null;
@@ -50,7 +53,9 @@ function wantOf(p, task, devs) {
   if (p.market === 'NJ' && o.type === 'resale') {
     const hood = tidy(((task && task.fields) || {})['📍 City/Hood'] || (p.asana && p.asana.fields && p.asana.fields['📍 City/Hood']));
     const m = new RegExp('^' + W.NJ_RESALE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/([^/]+)', 'i').exec(placeOf(p.drive_folder));
-    o.town = m && (!hood || m[1].toLowerCase() === hood.toLowerCase()) ? m[1] : hood;
+    const here = placeOf(p.drive_folder);
+    const chosen = (settled || []).some(s => under(s, here));
+    o.town = m && (!hood || chosen || m[1].toLowerCase() === hood.toLowerCase()) ? m[1] : hood;
   }
   return o;
 }
@@ -60,6 +65,13 @@ function agreement(input) {
   const tasks = new Map((input.tasks || []).filter(Boolean).map(t => [String(t.gid), t]));
   const kept = L.keptOps(input.priorLogs || []);
   const keptFrom = [];
+  // the folders done run rows wrote (rows whose newest row-end is done: an undone row's don't count)
+  const settled = [];
+  (input.priorLogs || []).forEach(l => {
+    if (!l || l.state !== 'done' || !l.row || L.rowStatus(input.priorLogs, l.row) !== 'done') return;
+    if (l.to) settled.push(norm(l.to));
+    if (l.op === 'db-folder' && l.after && l.after.drive_folder) settled.push(norm(l.after.drive_folder));
+  });
   Object.keys(kept).forEach(id => kept[id].forEach(k => { if (k.from) keptFrom.push(norm(k.from)); }));
   const rows = [];
   (input.props || []).filter(p => p && p.stage && p.asana_gid && p.side !== 'buy')
@@ -73,7 +85,7 @@ function agreement(input) {
       };
       if (task && task.name && p.label && N.baseName(task.name) !== N.baseName(p.label)) push('Asana name', N.baseName(task.name), N.baseName(p.label));
       if (!p.drive_folder) return;
-      const o = wantOf(p, task, input.devs);
+      const o = wantOf(p, task, input.devs, settled);
       if (o) {
         const w = W.placeFolder(o);
         const have = placeOf(p.drive_folder);

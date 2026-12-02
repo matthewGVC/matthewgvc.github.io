@@ -33,6 +33,22 @@ check('a rental Asana name and label agree without (Rental)', agreement({ props:
 check('an NJ resale wants its town folder', agreement({ props: [deal('g', '12 Elm Rd', 'GVC - New Jersey/1. Residential Sales/1. Resale/Colts Neck/12 Elm Rd', { market: 'NJ' })],
   tasks: [{ gid: 'g-g', name: '12 Elm Rd', fields: { '📍 City/Hood': 'colts neck' } }] }), []);
 
+/* a town folder the run settled on agrees though City/Hood names the town otherwise (12-02: Wall Township for Wall) */
+{
+  const NJR = 'GVC - New Jersey/1. Residential Sales/1. Resale';
+  const wall = [deal('w', '40 Chapel Ln', NJR + '/Wall Township/40 Chapel Ln', { market: 'NJ' })];
+  const wt = [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Wall' } }];
+  check('no run: Wall Township for Wall is listed', agreement({ props: wall, tasks: wt, priorLogs: [] }).map(r => r.want), [NJR + '/Wall/40 Chapel Ln']);
+  const ran = [{ at: '2026-12-02T10:00:00Z', row: 'P:w', op: 'rename', state: 'done', from: NJR + '/Wall Township/40 Chapel Lane', to: NJR + '/Wall Township/40 Chapel Ln' },
+    { at: '2026-12-02T10:00:01Z', row: 'P:w', op: 'row-end', state: 'done' }];
+  check('a done run row put it there: it agrees', agreement({ props: wall, tasks: wt, priorLogs: ran }), []);
+  const inside = [{ at: '2026-12-02T10:00:00Z', row: 'P:w', op: 'rename', state: 'done', from: NJR + '/Wall Township/40 Chapel Ln/Floor Plans', to: NJR + '/Wall Township/40 Chapel Ln/Floorplan' },
+    { at: '2026-12-02T10:00:01Z', row: 'P:w', op: 'row-end', state: 'done' }];
+  check('a done rename inside it settles the town too', agreement({ props: wall, tasks: wt, priorLogs: inside }), []);
+  const undone = ran.concat([{ at: '2026-12-02T11:00:00Z', row: 'P:w', op: 'row-end', state: 'undone' }]);
+  check('an undone row settles nothing', agreement({ props: wall, tasks: wt, priorLogs: undone }).length, 1);
+}
+
 /* a house of a build, a single-house build, a development's unit */
 const devs = [{ id: 'dm', drive_folder: 'GVC - New Jersey/New Development/Test Farms', house_listing_id: null },
   { id: 'ds', drive_folder: 'GVC - New Jersey/New Development/610 Test Ave', house_listing_id: 'h1' },

@@ -398,7 +398,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   /* ---------- archive: a development by archived_at (0018), a listing by its stage; a click asks first ---------- */
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;
-  check('archive: a development offers Archive, with its icon', [await text(p, '#archive'), await p.$$eval('#archive svg', e => e.length)], ['Archive', 1]);
+  check('archive: a development offers Archive, with its icon', [await text(p, '#archive'), await p.$$eval('#archive svg, #archive i.ph', e => e.length)], ['Archive', 1]);
   await p.click('#archive');
   check('archive: the first click only asks', [await text(p, '#archive'), t.saves.length, (await text(p, '#actMsg')).startsWith('Click again to archive')], ['Confirm archive?', 0, true]);
   await p.click('#archive');
@@ -569,6 +569,25 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await t.ctx.close();
   t = await open(browser, { path: LISTING, members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
   check('tour: every job-page step is on the page (shared sign-in)', await t.page.evaluate(() => GVC_WALK.missing('job', { role: 'shared' })), []);
+  // live review 1: the steps run top to bottom, step 1 has no Back, a folded Facts card opens for its step,
+  // and a second tour leaves no second resize listener behind
+  check('tour: listing steps in page order', await t.page.evaluate(() => GVC_WALK.STEPS.job.map(s => s.id)), ['kit', 'stages', 'facts', 'factsRead', 'notes']);
+  check('tour: the nav marks Resell on a listing', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'Resell');
+  check('tour: no Back on step 1', await t.page.evaluate(() => { GVC_WALK.start('job', { role: 'shared' }); const b = document.querySelector('.walk [data-w=back]'); return getComputedStyle(b).display; }), 'none');
+  check('tour: the Facts step opens its card', await t.page.evaluate(() => {
+    document.querySelector('.walk [data-w=skip]').click();
+    const card = document.querySelector('#factsHost .card'); card.classList.add('cz-shut');
+    GVC_WALK.start('job', { role: 'shared' });
+    document.querySelector('.walk [data-w=next]').click(); document.querySelector('.walk [data-w=next]').click();
+    const open = !card.classList.contains('cz-shut'); document.querySelector('.walk [data-w=skip]').click(); return open;
+  }), true);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
+  check('tour: a development has its own tour', [await t.page.getAttribute('body', 'data-walk'), await t.page.evaluate(() => GVC_WALK.start('dev', { role: 'owner' }) && document.querySelector('.walk-of').textContent)],
+    ['dev', 'Step 1 of ' + await t.page.evaluate(() => GVC_WALK.STEPS.dev.length - GVC_WALK.missing('dev', { role: 'owner' }).length)]);
+  check('tour: a development\'s tour has its milestones and notes', await t.page.evaluate(() => GVC_WALK.missing('dev', { role: 'owner' }).filter(id => id === 'milestones' || id === 'notes')), []);
+  check('tour: the nav marks New Dev on a development', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
+  check('tour: no page errors on the development', t.errors, []);
   await t.ctx.close();
 
   /* overhaul 7b: a development's units, from Elliman's listings at its street */
@@ -1344,7 +1363,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     RX.documents = [docFor(RX.properties[0], { output: { name: '<img src=x onerror="window.__xss=7">', paper: '<b onmouseover=1>', url: 'javascript:alert(1)', madeAt: '<i>' } })];
     t = await open(browser, { rows: RX, path: LISTING });
     check('kit hostile record stays inert', [await t.page.evaluate(() => window.__xss || null), await t.page.$$eval(kitRow + ' [data-piece-made="showsheet"] a', els => els.length),
-      await t.page.$$eval(kitRow + ' b, ' + kitRow + ' img, ' + kitRow + ' i:not(.ic)', els => els.length), t.errors], [null, 0, 0, []]);
+      await t.page.$$eval(kitRow + ' b, ' + kitRow + ' img, ' + kitRow + ' i:not(.ic):not(.ph)', els => els.length), t.errors], [null, 0, 0, []]);
     await t.ctx.close();
 
     // phone: the state and the helper's one-click buttons (0017: any device may ask), never the piece's own page, no sideways scroll (S20)

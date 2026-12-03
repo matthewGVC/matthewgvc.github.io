@@ -13,36 +13,42 @@
 <link rel="stylesheet" href="../../assets/css/fonts.css">
 <link rel="stylesheet" href="../../assets/css/tokens.css">
 <link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <style>
 /* one card per property; the codes' meanings beside them, top right (Matt, 10-29) */
 .mx{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
-.mx aside{position:sticky;top:calc(var(--mast-h) + 16px);padding:18px 20px}
-.mx aside h2{font-size:18px;margin-bottom:10px}
+.mx aside{position:sticky;top:16px}
+.mx aside h2{margin-bottom:12px}
 #keyList{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:13px}
 #keyList li{display:grid;grid-template-columns:1fr;gap:3px}
 #keyList .code{font-weight:600;color:var(--ink)}
-@media (max-width:1100px){ .mx{grid-template-columns:minmax(0,1fr)} .mx aside{position:static;order:-1} }
-#groups > * + *{margin-top:20px}
+@media (max-width:1100px){ .mx{grid-template-columns:minmax(0,1fr)} .mx aside{position:static} }   /* the key after the errors: what to fix comes first */
+#groups > * + *{margin-top:16px}
 .mg .card-h h2 a{color:var(--ink);text-decoration:none}
-.mg .card-h h2 a:hover{text-decoration:underline;text-decoration-color:var(--sky);text-underline-offset:4px}
+.mg .card-h h2 a:hover{text-decoration:underline;text-underline-offset:3px}
+.mm li.mline{grid-template-columns:8rem minmax(0,1fr)}   /* a fixed chip column: every line's text starts at one edge */
+.mline .code{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:720px){ .mm li.mline{grid-template-columns:minmax(0,1fr);row-gap:6px} }   /* phone: the chip above its line */
 .mline .fix{font-weight:600;color:var(--ink)}
 .mline > div{min-width:0;overflow-wrap:anywhere}
-.mline .job{font-weight:600;text-decoration:underline;text-decoration-color:var(--sky);text-underline-offset:3px}
-.mline .meta{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:12.5px;color:var(--ink-soft)}
-.mline .meta .when{font-family:var(--mono);font-size:11px}
-.mline .paste{font-family:var(--mono);font-size:11.5px;background:var(--paper-2);border-radius:4px;padding:2px 6px;overflow-wrap:anywhere;color:var(--ink)}
+.mline .job{font-weight:600;color:var(--gvc-link)}
+.mline .meta{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13px;color:var(--ink-soft)}
+.mline .meta .when{font-size:12px}
+.mline .paste{font-family:var(--gvc-font-mono);font-size:12px;background:var(--paper-2);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere;color:var(--ink)}
 .mline .dz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .mline .dz[hidden]{display:none}
 .mline .dz .inp{flex:1;min-width:0}
 .mline .msg{font-size:13px;color:var(--danger);margin-top:4px}
 .mline .msg:empty{display:none}
 /* who is dealing with it (0011): claimed, fixed and waiting for a sync, or still wrong */
-.mline .claim{font-family:var(--mono);font-size:11px;border-radius:999px;padding:1px 8px;background:var(--paper-2);color:var(--ink)}
-.mline .claim.still{background:none;border:1px solid var(--danger);color:var(--danger)}
+.mline .claim{font:700 12px var(--gvc-font-label);border-radius:999px;padding:2px 8px;background:var(--paper-2);color:var(--ink)}
+.mline .claim.still{background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 .mline.waiting{opacity:.62}
 .mline .lnk.do{font-weight:600}
-.mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:12.5px;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--sky);text-underline-offset:3px}
+.mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
+.mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 </style>
 </head>
 <body data-nav="match" data-root="../">
@@ -259,6 +265,7 @@
     });
     groups = groups.filter(function (g) { return g.kind !== 'job' || g.items.length; });
     Object.keys(left).sort().forEach(function (who, i) { groups.splice(i, 0, { kind: 'left', who: who, items: left[who] }); });
+    if (shell.setErrors) shell.setErrors(n);   // the count beside Errors in the side panel
     $('lead').textContent = (n ? n + ' error' + (n === 1 ? '' : 's') + ' on jobs' : 'No errors on jobs') +
       (loose.length ? ' · ' + loose.length + ' not linked to a job' : '') +
       (drift.length ? ' · ' + drift.length + ' roster note' + (drift.length === 1 ? '' : 's') : '');

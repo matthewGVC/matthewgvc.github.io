@@ -13,18 +13,22 @@
 <link rel="stylesheet" href="../../assets/css/fonts.css">
 <link rel="stylesheet" href="../../assets/css/tokens.css">
 <link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <link rel="stylesheet" href="../../assets/css/job-dev.css">
 <style>
 .hd{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin:10px 0 24px}
 .hd > div{min-width:0}
-.hd h1{font-size:40px;line-height:1.1;display:flex;gap:14px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
-.hd .sub{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px;color:var(--ink-soft)}
-.acts{display:flex;gap:10px;flex-wrap:wrap}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:18px}
-.facts .k{font-family:var(--sans-display);font-weight:800;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:var(--ink-soft)}
-.facts .v{font-family:var(--mono);font-size:20px;margin-top:6px;overflow-wrap:anywhere;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.facts .s{font-size:12.5px;color:var(--ink-soft);margin-top:4px}
+.hd h1{line-height:1.15;display:flex;gap:12px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.hd .sub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:14px;color:var(--ink-soft)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.hd > .acts{flex:1 0 100%}   /* always their own row under the title, however many there are */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}
+.facts .k{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.facts .v{font:400 22px/1.2 var(--gvc-font-display);margin-top:4px;overflow-wrap:anywhere;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.facts .s{font-size:13px;color:var(--ink-soft);margin-top:4px}
+.facts .src{margin-top:6px}   /* the source chip: its own line in every tile, so values share a baseline */
 .two{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;align-items:start;margin-top:24px}
 .two > div{min-width:0}
 .one{margin-top:24px}
@@ -44,27 +48,26 @@
 .steps-wrap{overflow-x:auto;padding:6px 4px}   /* room for the current step's halo: a scrolling box clips it */
 .steps{min-width:640px}
 .ck-block{margin-top:14px}
-.ck-block h3{font-family:var(--sans-display);font-weight:800;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
+.ck-block h3{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
 .ck-block ul{list-style:none;margin:0;padding:0}
 .ck-block li{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-size:13.5px;color:var(--ink-soft)}
-.ck-block li .bx{width:14px;height:14px;border:1.5px solid var(--rule);border-radius:3px;flex-shrink:0;margin-top:2px;display:inline-flex;align-items:center;justify-content:center}
+.ck-block li .bx{width:16px;height:16px;border:1.5px solid var(--gvc-muted);border-radius:50%;flex-shrink:0;margin-top:2px;display:inline-flex;align-items:center;justify-content:center}
 .ck-block li.done{color:var(--ink)}
 .ck-block li.done .bx{background:var(--ink);border-color:var(--ink);color:var(--bone)}
-.ck-block li .bx svg.i{width:11px;height:11px;stroke-width:2.4}
+.ck-block li .bx .ph{font-size:11px}
 .ck-block li .w{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap}
 .as-st{font-size:13.5px;color:var(--ink-soft);margin-top:4px}
 .as-mm{margin-top:14px}
-.as-mm h3{font-family:var(--sans-display);font-weight:800;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
+.as-mm h3{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
 /* facts table (mockup .ft) */
 .ft{width:100%;border-collapse:collapse;table-layout:fixed}
-.ft th{text-align:left;vertical-align:top;font-family:var(--sans-display);font-weight:800;font-size:9.5px;letter-spacing:0.14em;text-transform:uppercase;color:var(--ink-soft);padding:11px 8px 9px 0;border-bottom:1px solid var(--rule);width:36%}
+.ft th{text-align:left;vertical-align:top;font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);padding:11px 8px 9px 0;border-bottom:1px solid var(--rule);width:36%}
 .ft td{padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px;overflow-wrap:anywhere;min-width:0}
 .ft .fe{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px;overflow-wrap:anywhere;max-width:100%}
-.ft .fe:hover{text-decoration-color:var(--sky)}
-.ft .fe:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.ft .fe:hover{text-decoration-color:var(--gvc-link)}
 .fo{font-size:12.5px;color:var(--ink-soft);margin-top:3px}
 .fw{font-size:12.5px;color:var(--danger);margin-top:3px;display:flex;gap:6px;align-items:center}
-.fw svg,.aw-n svg{width:14px;height:14px;flex-shrink:0}
+.fw .ph,.aw-n .ph{font-size:14px;flex-shrink:0}
 .fed{margin-top:8px}
 .fed .inp{width:100%;display:block}
 .ftypo{display:flex;gap:6px;align-items:center;font-size:13px;margin-top:8px}
@@ -72,8 +75,8 @@
 .fmsg{font-size:13px;color:var(--danger);margin-top:6px;min-height:1.2em}
 .fmsg:empty{min-height:0;margin:0}
 /* a development's Finishes card (finishes.js): the sheet in Drive's viewer, and what is still to be confirmed */
-.fin-view{display:block;width:100%;height:640px;margin-top:12px;border:1px solid var(--rule);border-radius:8px;background:var(--paper)}
-.fin-tbc{background:var(--paper);border:1px solid var(--rule);border-left:3px solid var(--warn-rule);border-radius:8px;padding:10px 14px;margin-bottom:12px}
+.fin-view{display:block;width:100%;height:640px;margin-top:12px;border:1px solid var(--rule);border-radius:12px;background:var(--paper)}
+.fin-tbc{background:var(--gvc-status-late-bg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line);border-radius:12px;padding:12px 16px;margin-bottom:12px}
 .fin-tbc .t{font-weight:600;font-size:13px}
 .fin-tbc ul{margin:4px 0 0;padding-left:18px;font-size:13px}
 .fin-none{font-size:14px}
@@ -85,20 +88,19 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .agents{list-style:none;margin:0;padding:0}
 /* the header's Link buttons: green and "Relink" once linked */
 .acts .links{display:contents}
-.b.lk.ok{background:#E4F2E8;border-color:#2E7D4F;color:#1E5A36}
-.b.lk.ok:hover{background:#D5EBDC}
-.b.lk:not(.ok){border-color:var(--danger);color:var(--danger)}
+.b.lk.ok{background:var(--gvc-status-done-bg);color:var(--gvc-status-done-fg)}
+.b.lk:not(.ok){background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 /* Floorplans, Photos and Social posts inside the Marketing materials card */
-#kitCard .mt-sub{margin-top:18px;padding-top:4px;border-top:1px solid var(--rule)}
+#kitCard .mt-sub{margin-top:16px;padding-top:4px;border-top:1px solid var(--rule)}
 #kitCard .mt-sub > .card{border:0;background:none;box-shadow:none;padding:12px 0 0;margin:0}
-#postsCard .ph3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);margin:12px 0 4px;font-weight:600}
+#postsCard .ph3{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:12px 0 4px}
 #postsCard .posts{list-style:none;margin:0;padding:0;font-size:13.5px}
 #postsCard .posts li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--rule)}
 #postsCard .posts li:last-child{border-bottom:0}
-#postsCard .pd{flex:none;width:52px;color:var(--ink-soft);font-family:var(--mono);font-size:11.5px}
+#postsCard .pd{flex:none;width:52px;color:var(--ink-soft);font-size:12px}
 #postsCard .pn{flex:1;min-width:0;overflow-wrap:anywhere}
 .agent{display:flex;align-items:center;gap:12px;padding:8px 0}
-.agent .ph{width:40px;height:40px;border-radius:50%;background:var(--paper-2);display:flex;align-items:center;justify-content:center;color:var(--ink-soft);object-fit:cover;flex-shrink:0}
+.agent .aph{width:40px;height:40px;border-radius:50%;background:var(--paper-2);display:flex;align-items:center;justify-content:center;color:var(--ink-soft);object-fit:cover;flex-shrink:0}
 .agent .aw{flex:1;min-width:0;overflow-wrap:anywhere}
 .agent .an{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .agent .at{font-size:13px;color:var(--ink-soft)}
@@ -128,20 +130,22 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .glance .s{grid-column:2;font-size:13px;color:var(--ink-soft)}
 .glance li.warn .s{color:var(--danger)}
 /* Drive cards (mockup .kr, .fpm, .phg, .hl) */
-.kit{display:flex;flex-direction:column;gap:10px}
-.kr{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+/* the pieces as an inset list: a small line icon on a quiet square, hairlines between */
+.kit{display:flex;flex-direction:column}
+.kr{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0}
+.kr + .kr{border-top:1px solid var(--rule)}
 .kr > div{min-width:0;overflow-wrap:anywhere}
-.kr .ic{width:44px;height:44px;border-radius:6px;background:var(--paper-2);display:flex;align-items:center;justify-content:center}
-.kr .ic svg{width:20px;height:20px}
-.kr.stale{border-color:var(--danger)}
-.kr.none{background:transparent;border-style:dashed}
-.kr .t{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;font-size:15px}
-.kr .d{font-size:13px;color:var(--ink-soft);margin-top:3px}
+.kr .ic{width:30px;height:30px;border-radius:8px;background:var(--gvc-surface-2);color:var(--gvc-text-2);display:flex;align-items:center;justify-content:center;align-self:start}
+.kr .ic .ph{font-size:17px}
+.kr.stale .ic{background:var(--gvc-status-late-bg);color:var(--gvc-status-late-fg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line)}
+.kr.none .ic{background:transparent;box-shadow:inset 0 0 0 1px var(--gvc-line-strong)}
+.kr .t{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;font-size:15px;min-height:30px}
+.kr .d{font-size:13px;color:var(--ink-soft);margin-top:2px}
 .kr .kmm{color:var(--danger)}
-.kr .a{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.kr .a{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .code{font-family:var(--mono);font-size:11px}
 .fpm{display:grid;grid-template-columns:110px repeat(3,minmax(0,1fr));gap:10px;align-items:center}
-.fpm .h{font-family:var(--sans-display);font-weight:800;font-size:9.5px;letter-spacing:0.16em;text-transform:uppercase;color:var(--ink-soft)}
+.fpm .h{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
 .fpm .ver{font-family:var(--serif);font-size:17px;overflow-wrap:anywhere;min-width:0}
 .fpm .ver small{display:block;font-family:var(--mono);font-size:10.5px;color:var(--ink-soft)}
 .fpm .old{opacity:.6}
@@ -159,10 +163,10 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .phg{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
 .phg .pair{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:0}
 .pt{display:flex;flex-direction:column;gap:5px;min-width:0}
-.pt .pi{aspect-ratio:3/2;border-radius:5px;background:var(--paper-2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:var(--ink-soft);padding:4px;text-align:center}
+.pt .pi{aspect-ratio:3/2;border-radius:8px;background:var(--paper-2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:var(--ink-soft);padding:4px;text-align:center}
 .pt .pi img{width:100%;height:100%;object-fit:cover}
 .pt .pi.pfail{color:var(--danger)}
-.pt.hero .pi{outline:2px solid var(--ink);outline-offset:1px}
+.pt.hero .pi{outline:2px solid var(--gvc-accent);outline-offset:2px}
 .pt .pn{font-family:var(--mono);font-size:10.5px;color:var(--ink-soft);overflow-wrap:anywhere}
 .pt .pb{display:flex;gap:4px;flex-wrap:wrap}
 #phPicks{margin-top:14px}
@@ -174,11 +178,11 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .pkt img{width:100%;height:100%;object-fit:cover;display:block}
 .pkt:empty{display:none}
 .picks .pa{display:flex;gap:4px;margin-left:auto}
-.hl{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--paper-2);border-radius:6px;padding:10px 12px;margin-top:8px;font-size:14px}
+.hl{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--paper-2);border-radius:10px;padding:12px;margin-top:8px;font-size:14px}
 .hl .x{display:flex;align-items:center;gap:10px;min-width:0;overflow-wrap:anywhere}
-.hl .x svg{width:16px;height:16px;flex-shrink:0}
+.hl .x .ph{font-size:16px;flex-shrink:0}
 .hl .k{font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap}
-.hl.warn .x svg{color:var(--danger)}
+.hl.warn .x .ph{color:var(--gvc-attention)}
 .tree{margin-top:10px}
 .trd summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;padding:6px 0;font-size:14px;border-bottom:1px solid var(--rule)}
 .trd summary .x{overflow-wrap:anywhere;min-width:0}
@@ -194,12 +198,11 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .kr button.link{background:none;border:0;padding:0;cursor:pointer}
 /* a phone hides the ways into a piece's own page; the helper's one-click buttons stay: any device may ask (0017) */
 @media (max-width:600px){ a#rebuildStale, a[data-piece]{display:none} }
-@media (max-width:720px){ .hd h1{font-size:30px} }
 /* phone: the stages wrap into rows of three so every one stays in view (no hidden scroll) */
 @media (max-width:640px){ .steps{min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:18px} .step::before{display:none} }
 </style>
 </head>
-<body data-nav="job" data-root="../" data-walk="job">
+<body data-nav="resell" data-root="../">
 <main class="wrap">
   <div class="crumb" id="crumb">&nbsp;</div><!-- filled once the job loads: Resell or New Dev -->
   <div id="page"><p class="soft" style="margin-top:20px">Loading the job…</p></div>
@@ -267,6 +270,8 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     OWNER = { listing: 'property_id', pitch: 'pitch_id', dev: 'dev_project_id' }[k];
   }
   setKind(urlKind);
+  // the nav marks the tab this job belongs to (a development under New Dev, the rest under Resell)
+  document.body.dataset.nav = urlKind === 'dev' ? 'newdev' : 'resell';
   var today = W.today();
   var state = { row: null, job: null, changes: [], won: null, me: null, drive: null, doc: null, budget: null };
   var shell = GVC_SHELL.mount({ onDrive: function (s) { var was = state.drive; state.drive = s; if (state.row && s !== was) render(); } });
@@ -372,7 +377,10 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         render();
         follow();
         // the first-day tour, on a listing's page (overhaul 8)
-        if (kind === 'listing' && window.GVC_WALK) setTimeout(function () { GVC_WALK.offer('job', state.me); }, 400);
+        // a listing has its own tour, a development its own; a pitch has none
+        var walk = kind === 'listing' ? 'job' : kind === 'dev' ? 'dev' : '';
+        if (walk) document.body.setAttribute('data-walk', walk); else document.body.removeAttribute('data-walk');
+        if (walk && window.GVC_WALK) setTimeout(function () { GVC_WALK.offer(walk, state.me); }, 400);
       }).catch(function (e) {
         page('<div class="card empty" style="margin-top:20px"><b>The job couldn\'t load</b>' + esc(e.message) + '</div>');
       });
@@ -472,7 +480,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
   function updateWord(list) { return list.length === 1 ? 'Update ' + JP.kit.nameOf(list[0].tool) : 'Update ' + list.length + ' out-of-date pieces'; }
 
   function tile(k, v, s, badge) {
-    return '<div><div class="k">' + esc(k) + '</div><div class="v">' + (v ? esc(v) : '<span class="soft">Not set</span>') + (badge ? ' <span class="chip de">' + esc(badge) + '</span>' : '') + '</div>' +
+    return '<div><div class="k">' + esc(k) + '</div><div class="v">' + (v ? esc(v) : '<span class="soft">Not set</span>') + '</div>' + (badge ? '<div class="src"><span class="chip de">' + esc(badge) + '</span></div>' : '') +
       (s ? '<div class="s">' + esc(s) + '</div>' : '') + '</div>';
   }
 
@@ -557,7 +565,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     var dv = state.dev, dc = dv ? devCtx() : null;
     $('crumb').innerHTML = (kind === 'dev' || dv ? '<a href="../new-dev/">New Dev</a>' : '<a href="../jobs/">Resell</a>') + '<span>/</span><span>' + esc(dv ? 'Developments' : { listing: j.type === 'rental' ? 'Rentals' : 'Listings', pitch: 'Pitches', dev: 'Developments' }[kind]) + '</span><span>/</span><span>' + esc(j.name) + '</span>';
     var sub = ['<span class="chip">' + esc(j.market || '?') + '</span>'];
-    if (j.place) sub.push(esc(j.place));
+    if (j.place && kind !== 'listing') sub.push(esc(j.place));   // a listing's neighborhood or city is its tile
     // a development: its street and town, and its agents, from its house listings and its known street (overhaul 7a)
     if (kind === 'dev') {
       var hc = (state.houses || []).map(function (h) { return h.core || {}; });
@@ -590,7 +598,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     if (dv) left.unshift('<div id="msHost">' + JP.dev.html(dc) + '</div>');
     (kind === 'dev' ? right : left).push((kind === 'dev' ? JP.posts.html(c) : '') + '<div id="logHost">' + JP.log.html(c) + '</div>');
     if (kind !== 'dev') right.push('<div id="agentsHost">' + JP.agents.html(c) + '</div>');
-    if (kind === 'listing') right.push('<div id="docHost">' + JP.doc.html(c) + '</div>');
+    if (kind === 'listing') left.push('<div id="docHost">' + JP.doc.html(c) + '</div>');   // left, under the log: the columns balance
     if (kind !== 'dev') right.push('<div id="folderHost">' + JP.folder.html(c) + '</div>');
     if (kind === 'listing') right.push(asanaCard());
     // a development shows the phase its build is in (Asana's schedule), else its milestone stage

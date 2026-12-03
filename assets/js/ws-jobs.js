@@ -18,9 +18,12 @@
   var f = { market: '', type: '', q: '' }, data = null, agentsOf = {}, postsBy = {};
   /* column sorting: no column chosen = last activity, newest first */
   var sort = { key: null, dir: 1 };
-  var COLS = [['name', 'Job', ''], ['type', 'Type', ''], ['market', 'Market', ''], ['stage', 'Stage', ''], ['price', 'Price', 'r'], ['agents', 'Agents', ''], ['de', 'DE status', 'r']];
-  // each listing's or development's social posts from Asana's Social Media project (posted, and how many are coming)
-  COLS.splice(6, 0, ['posts', 'Posts', 'r']);
+  // [key, heading, classes, no sort]; hide-900 / hide-1180 drop a column on a narrow window (the design's own rule)
+  var COLS = DEV ? [['name', 'Development', ''], ['market', 'Market', 'hide-900'], ['stage', 'Stage', ''], ['ms', 'Milestones', ''], ['next', 'Next', ''],
+    ['build', 'Build', 'hide-1180'], ['linked', 'Linked', '', true]]
+    : [['name', 'Job', ''], ['type', 'Type', 'hide-900'], ['market', 'Market', 'hide-900'], ['stage', 'Stage', ''], ['price', 'Price', 'r'], ['agents', 'Agents', ''],
+    // each listing's social posts from Asana's Social Media project (posted, and how many are coming)
+    ['posts', 'Posts', 'r hide-1180'], ['de', 'DE status', 'r']];
   var TYPE_WORD = { listing: 'Sale', rental: 'Rental', pitch: 'Pitch', development: 'Development' };
   var num = function (s) { var n = Number(String(s || '').replace(/[^0-9.]/g, '')); return s && !isNaN(n) ? n : null; };
   var SORT_BY = {
@@ -31,11 +34,15 @@
     price: function (j) { return num(j.price); },
     agents: function (j) { return (agentsOf[j.id] || []).join(', ').toLowerCase(); },
     de: function (j) { return W.deLabel(j.deStatus) || ''; },
-    posts: function (j) { var p = postsBy[j.id]; return p ? p.posted.length : null; }
+    posts: function (j) { var p = postsBy[j.id]; return p ? p.posted.length : null; },
+    ms: function (j) { return j.progress ? j.progress.done : null; },
+    next: function (j) { return j.next ? j.next.on || '9999' : null; },
+    build: function (j) { return j.construction ? j.construction.done / j.construction.total : null; }
   };
   function heads() {
     $('heads').innerHTML = COLS.map(function (c) {
       var on = sort.key === c[0], arrow = on ? (sort.dir === 1 ? ' ↑' : ' ↓') : ' ↕';
+      if (c[3]) return '<th' + (c[2] ? ' class="' + c[2] + '"' : '') + '>' + c[1] + '</th>';
       return '<th' + (c[2] ? ' class="' + c[2] + '"' : '') + (on ? ' aria-sort="' + (sort.dir === 1 ? 'ascending' : 'descending') + '"' : '') + '>' +
         '<button type="button" class="sortb" data-sort="' + c[0] + '">' + c[1] + '<span class="arr" aria-hidden="true">' + arrow + '</span></button></th>';
     }).join('');
@@ -65,8 +72,8 @@
       rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
       rest('/pitches?select=*'), rest('/dev_projects?select=*'),
       rest('/changes?select=id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,note,source&order=at.desc&limit=2000'),
-      // unreadable (0012 not run yet) means no counts, never a broken list
-      rest('/asana_tasks?kind=eq.post&' + (DEV ? 'dev_project_id' : 'property_id') + '=not.is.null&select=property_id,dev_project_id,completed_at,due_on,fields').catch(function () { return []; })
+      // unreadable (0012 not run yet) means no counts, never a broken list; New Dev has no Posts column
+      DEV ? Promise.resolve([]) : rest('/asana_tasks?kind=eq.post&property_id=not.is.null&select=property_id,dev_project_id,completed_at,due_on,fields').catch(function () { return []; })
     ]).then(function (r) {
       data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [] };
       var byJob = {};
@@ -77,6 +84,8 @@
         agentsOf[p.id] = ((p.core || {}).agentIds || []).map(function (id) { var a = window.GVC_AGENT && GVC_AGENT(id); return a ? a.name : null; }).filter(Boolean);
       });
       $('gate').hidden = true; $('board').hidden = false; render();
+      // the count beside Errors in the side panel: every market's job errors, as the Errors page counts them
+      shell.setErrors(W.overviewStats(W.buildJobs(data, today)).mismatches);
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) gate('The workspace tables aren\'t set up yet', 'Migrations 0004 and 0005 haven\'t been applied to the database yet.');
       else gate('The jobs couldn\'t load', e.message);
@@ -85,6 +94,26 @@
   function postsCell(p) {
     if (!p || (!p.posted.length && !p.coming.length)) return '<span class="soft">0</span>';
     return esc(p.posted.length) + (p.coming.length ? '<small>' + esc(p.coming.length) + ' coming</small>' : '');
+  }
+  // one cell: its column's classes, and its heading as data-label (a phone shows it before the value)
+  function td(key, html, cls) {
+    var c = COLS.filter(function (x) { return x[0] === key; })[0];
+    var k = [cls || '', c[2]].join(' ').trim(), label = window.GVC_WORDS ? GVC_WORDS.plain(c[1]) : c[1];   // an attribute: words.js's tidy never sees it
+    return '<td' + (k ? ' class="' + k + '"' : '') + ' data-label="' + esc(label) + '">' + html + '</td>';
+  }
+  function stageCell(j, more) {
+    var pctv = j.steps.length ? Math.max(0, (j.stageIdx + 1) / j.steps.length * 100) : 0;
+    return '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + (more || '') +
+      '<div class="track"><i class="' + (j.chip === 'contract' ? 'c' : '') + '" style="width:' + pctv + '%"></i></div>';
+  }
+  // a development's row: the design's development columns, from its milestones and build (no unit counts: the list doesn't read them)
+  function devRow(j) {
+    var nx = j.next ? esc(j.next.label) + (j.next.on ? '<small' + (j.next.overdue ? ' class="over"' : '') + '>' + esc(W.fmtDay(j.next.on) + (j.next.overdue ? ', overdue' : '')) + '</small>' : '') : '<span class="soft">Not set</span>';
+    return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' + (j.place ? '<small>' + esc(j.place) + '</small>' : '') + '</td>' +
+      td('market', esc(j.market)) + '<td class="stg" data-label="Stage">' + stageCell(j) + '</td>' +
+      td('ms', esc(j.progress.done + ' of ' + j.progress.total)) + td('next', nx) +
+      td('build', j.construction ? esc(j.construction.done + ' of ' + j.construction.total) : '<span class="soft">Not set</span>') +
+      td('linked', window.GVC_SYNCB(j.sync)) + '</tr>';
   }
   function rows(all, js) { return GVC_PLACES.shown(all, js, data.properties); }
   function pass(j) {
@@ -111,16 +140,17 @@
       return (typeof x === 'string' ? x.localeCompare(y) : (x > y ? 1 : -1)) * sort.dir;
     });
     $('rows').innerHTML = rs.length ? rs.map(function (g) {
+      if (DEV) return devRow(g.lead);
       var j = g.lead, past = g.history ? ' · ' + g.history + ' past deal' + (g.history === 1 ? '' : 's') : '';
       var more = g.live.filter(function (d) { return d !== j; }).map(function (d) { return ' <span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
-      var pctv = j.steps.length ? Math.max(0, (j.stageIdx + 1) / j.steps.length * 100) : 0;
       var ag = agentsOf[j.id] || [];
-      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc((j.place || (j.folder ? j.folder.split('/').slice(-2).join(' / ') : 'no folder linked')) + past) + '</small><div class="pj-sync">' + window.GVC_SYNCB(j.sync) + '</div></td>' +
-        '<td>' + esc({ listing: 'Sale', rental: 'Rental', pitch: 'Pitch', development: 'Development' }[j.type]) + '</td><td>' + esc(j.market) + '</td>' +
-        '<td class="stg"><span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + more + '<div class="track"><i class="' + (j.chip === 'contract' ? 'c' : '') + '" style="width:' + pctv + '%"></i></div></td>' +
-        '<td class="r price">' + (j.price ? esc(j.price) : j.type === 'development' ? '' : '<span class="soft">Not set</span>') + '</td><td>' + ((j.agentIds || []).length ? window.GVC_FACES(j.agentIds) : ag.length ? '<span class="soft">' + esc(ag.join(', ')) + ' (from Asana)</span>' : '<span class="soft">Not set</span>') + '</td>' +
-        '<td class="r posts">' + (j.type === 'pitch' ? '' : postsCell(postsBy[j.id])) + '</td>' +
-        '<td class="r">' + (W.deLabel(j.deStatus) || (j.type !== 'pitch' && j.type !== 'development') ? '<span class="chip">' + esc(W.deLabel(j.deStatus) || 'not on DE') + '</span>' : '') + '</td></tr>';
+      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc((j.place || (j.folder ? j.folder.split('/').slice(-2).join(' / ') : 'No folder linked')) + past) + '</small><div class="pj-sync">' + window.GVC_SYNCB(j.sync) + '</div></td>' +
+        td('type', esc(TYPE_WORD[j.type])) + td('market', esc(j.market)) +
+        '<td class="stg" data-label="Stage">' + stageCell(j, more) + '</td>' +
+        td('price', j.price ? esc(j.price) : '<span class="soft">Not set</span>', 'price') +
+        td('agents', (j.agentIds || []).length ? window.GVC_FACES(j.agentIds) : ag.length ? '<span class="soft">' + esc(ag.join(', ')) + ' (from Asana)</span>' : '<span class="soft">Not set</span>') +
+        td('posts', j.type === 'pitch' ? '' : postsCell(postsBy[j.id]), 'posts') +
+        td('de', W.deLabel(j.deStatus) || j.type !== 'pitch' ? '<span class="chip">' + esc(W.deLabel(j.deStatus) || 'Not on DE') + '</span>' : '') + '</tr>';
     }).join('') : '<tr><td colspan="' + COLS.length + '" class="empty">' + (all.length ? 'Nothing matches these filters.' : (DEV ? 'No developments yet.' : 'No jobs yet.')) + '</td></tr>';
     $('count').textContent = rs.length + ' of ' + rows(all, all).length + ' jobs';
     var tl = W.taskFlags(all).filter(function (t) { return t.kind !== 'archive'; });

@@ -645,7 +645,9 @@ function drawRooms(level, T, k0 = 1, all = false) {
       const wide = measure(t.text, SMALL), cap = capHeight(SMALL), pad = 1.2;
       box = '<rect fill="#ffffff" x="' + r2(c[0] - wide / 2 - pad) + '" y="' + r2(c[1] - cap / 2 - pad) + '" width="' + r2(wide + 2 * pad) + '" height="' + r2(cap + 2 * pad) + '"/>';
     }
-    out.push('<g data-label="' + esc(t.text) + '" data-small="1" fill="' + STYLE.NAVY + '">' + box + '<path d="' + d + '"/></g>');
+    /* "rot" 90 or -90: the label runs upright, turned about its centre (a word too long for a narrow box: WINE FRIDGE) */
+    const rot = Number.isFinite(t.rot) && t.rot ? ' transform="rotate(' + r2(t.rot) + ' ' + pt(c) + ')"' : '';
+    out.push('<g data-label="' + esc(t.text) + '" data-small="1" fill="' + STYLE.NAVY + '"' + rot + '>' + box + '<path d="' + d + '"/></g>');
   });
   return out.join('');
 }
@@ -748,6 +750,19 @@ function compassAt(parts, rects) {
   return null;
 }
 
+/* plan.compassAt [x, y] (plan units of level plan.compassLevel, default the first): the compass there
+   instead of along the bottom, as long as it is wholly clear of the drawing and inside the plan's box.
+   Returns the page point, null when the plan has none for this sheet; throws when the spot is taken. */
+function compassHandSet(plan, parts, T, levelIndex, rects) {
+  if (!isPt(plan.compassAt)) return null;
+  const li = Number.isInteger(plan.compassLevel) ? plan.compassLevel : 0;
+  if (levelIndex !== undefined && levelIndex !== li) return null;
+  const C = STYLE.COMPASS, B = STYLE.BOX_BRANDED, r = C.h / 2 + STYLE.COMPASS_CLEAR, c = T(plan.compassAt);
+  const inBox = c[0] - C.h / 2 >= B.x0 && c[0] + C.h / 2 <= B.x1 && c[1] - C.h / 2 >= B.y0 && c[1] + C.h / 2 <= B.y1;
+  if (!inBox || !occupancy(parts, rects)(c, r)) throw new Error('compassAt ' + JSON.stringify(plan.compassAt) + ' is not clear: the compass there would sit on the drawing or outside the plan box');
+  return c;
+}
+
 function drawCompass(north, at) {
   const C = STYLE.COMPASS;
   if (SYMBOLS.compass) {
@@ -807,7 +822,10 @@ function draw(plan, levelIndex = 0, opts = {}) {
   let F = fit(box);
   /* the compass needs its corner at the bottom: when the plan leaves no room for it, the plan stops above it */
   const place = (f) => compassAt([[level, (p) => [f.ox + (p[0] - b.x0) * f.s, f.oy + (p[1] - b.y0) * f.s]]]);
-  let compass = branded && Number.isFinite(plan.north) ? place(F) : null;
+  /* plan.compassAt: Matt's own spot for it (200 E57 8K: top left, above the dining area) */
+  const TF = (p) => [F.ox + (p[0] - b.x0) * F.s, F.oy + (p[1] - b.y0) * F.s];
+  const handSet = branded && Number.isFinite(plan.north) ? compassHandSet(plan, [[level, TF]], TF, levelIndex) : null;
+  let compass = handSet || (branded && Number.isFinite(plan.north) ? place(F) : null);
   if (branded && Number.isFinite(plan.north) && !compass) {
     box = Object.assign({}, box, { y1: STYLE.COMPASS.at[1] - STYLE.COMPASS.h / 2 - STYLE.COMPASS_CLEAR });
     F = fit(box);
@@ -935,7 +953,9 @@ function drawAll(plan, opts = {}) {
   let A = opts.layout ? opts.layout : arrangeLevels(plan, box, reserve);
   const north = branded && Number.isFinite(plan.north);
   const spot = (a) => compassAt(a.places.map((q, i) => [plan.levels[i], q.T]), a.names.map((m) => m.box));
-  let compass = north ? spot(A) : null;
+  const li = Number.isInteger(plan.compassLevel) ? plan.compassLevel : 0;
+  const handSet = north && A.places[li] ? compassHandSet(plan, A.places.map((q, i) => [plan.levels[i], q.T]), A.places[li].T, undefined, A.names.map((m) => m.box)) : null;
+  let compass = handSet || (north ? spot(A) : null);
   if (north && !compass) {
     box = Object.assign({}, box, { y1: STYLE.COMPASS.at[1] - STYLE.COMPASS.h / 2 - STYLE.COMPASS_CLEAR });
     A = arrangeLevels(plan, box, reserve);

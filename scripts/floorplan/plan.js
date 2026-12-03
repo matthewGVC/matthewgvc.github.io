@@ -7,6 +7,8 @@
      "job": { "label", "address" },
      "sources": [{ "file", "kind", "note" }],
      "north": null | degrees clockwise from page-up,
+     "compassAt": [x,y] optional — the branded sheet's compass centred there (plan units of level "compassLevel",
+                  default 0) instead of along the bottom; the drawer throws when the spot isn't clear,
      "layout": "alternate" (left out for the current layout), "sheet": "row" | "stagger" (the all-floors
      sheet's arrangement; left out, whichever draws the floors larger), "current": true (the current layout of a job
                that also has an alternate: the branded sheet then says CURRENT),
@@ -31,7 +33,8 @@
                       "backing": true optional — a white box behind the label, over linework (an elevator's X),
                       "box": [x0,y0,x1,y1] optional — the room's extent in plan units;
                       only when present is the "label wider than its room" warning checked }],
-       "labels":   [{ "text", "at": [x,y], "backing": true optional (as rooms) }],   rooms and labels also take "allAt": [x,y], "allScale" and "allLock" (fit-labels.js leaves it), where and how big the
+       "labels":   [{ "text", "at": [x,y], "backing": true optional (as rooms), "rot": 90 | -90 optional (upright),
+                      "box": [x0,y0,x1,y1] optional — the space it sits in; then it is warned when it doesn't fit, turned as drawn }],   rooms and labels also take "allAt": [x,y], "allScale" and "allLock" (fit-labels.js leaves it), where and how big the
                     all-floors sheet sets them (it draws each floor smaller); top level "allSheet": { "textScale" }
        "lines":    [{ "pts": [[x,y], ...], "closed": bool, "dash": bool, "arrow": bool }]   thin linework the fixed set doesn't cover:
                                                                cabinet and built-in outlines, stair winders
@@ -142,6 +145,8 @@ function validate(plan) {
   if (plan.north !== null && plan.north !== undefined && !Number.isFinite(plan.north)) errors.push('north must be a number of degrees or null');
   /* every branded sheet carries the compass (Matt, 10-27): with no compass in the source, north is researched */
   if (plan.north === null || plan.north === undefined) warnings.push('no north: the branded sheet will have no compass. Research the building\'s orientation, or list it in missing');
+  if (plan.compassAt !== undefined && !isPt(plan.compassAt)) errors.push('compassAt must be [x, y]');
+  if (plan.compassLevel !== undefined && !(Number.isInteger(plan.compassLevel) && Array.isArray(plan.levels) && plan.compassLevel >= 0 && plan.compassLevel < plan.levels.length)) errors.push('compassLevel must be the index of a level');
   if (plan.layout !== undefined && plan.layout !== 'alternate') errors.push('layout must be "alternate" or left out');
   if (plan.allSheet !== undefined && !(plan.allSheet && plan.allSheet.textScale > 0.3 && plan.allSheet.textScale <= 1)) errors.push('allSheet.textScale must be a number above 0.3, at most 1');
   if (plan.current !== undefined && typeof plan.current !== 'boolean') errors.push('current must be true or false');
@@ -246,6 +251,17 @@ function validate(plan) {
       if (!isPt(t.at)) errors.push(T + ': at must be [x, y]');
       if (t.allAt !== undefined && !isPt(t.allAt)) errors.push(T + ': allAt must be [x, y]');
       if (t.allScale !== undefined && !(t.allScale > 0.3 && t.allScale <= 1)) errors.push(T + ': allScale must be above 0.3, at most 1');
+      if (t.rot !== undefined && ![0, 90, -90].includes(t.rot)) errors.push(T + ': rot must be 90 or -90 (or left out)');
+      if (t.box !== undefined) {
+        if (!Array.isArray(t.box) || t.box.length !== 4 || !t.box.every(Number.isFinite)) errors.push(T + ': box must be [x0, y0, x1, y1]');
+        else if (typeof t.text === 'string') {
+          /* the label's own extent, turned as it is drawn: upright, its length runs down the box */
+          const long = t.text.length * STYLE.LABEL_EM * STYLE.SMALL_LABEL.sizePt, cap = STYLE.SMALL_LABEL.sizePt * 0.72;
+          const up = t.rot === 90 || t.rot === -90;
+          const bw = (t.box[2] - t.box[0]) * scale, bh = (t.box[3] - t.box[1]) * scale;
+          if ((up ? cap : long) > bw || (up ? long : cap) > bh) warnings.push(T + ' "' + t.text + '": label is wider than its box' + (up ? '' : ' (rot 90 runs it upright)'));
+        }
+      }
     });
 
     (level.lines || []).forEach((l, i) => {

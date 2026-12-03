@@ -29,6 +29,7 @@ The single source of truth is the validator in `scripts/floorplan/plan.js` (its 
 | `current` | `true` on the current layout of a job that also has an alternate: the sheet then says CURRENT. |
 | `sources` | One entry per reference used: `{ "file": "Design/<name>", "kind": "<cubicasa-svg, cubicasa-png, broker-plan, screenshot, architect-pdf, dwg, dxf, gvc-old-plan-jpg…>", "note": "<what you took from it, e.g. page 2 only>" }`. The maker needs this list. |
 | `north` | Degrees clockwise from page-up that north points, read off the source's compass: **where its N letter sits** round the rose (a rose's star is symmetrical; the N is what says north). N above the rose is `0`, N to its right `90`, below `180`, left `270`; a tilted rose, the angle from page-up to its N. **Every branded sheet should carry the compass (Matt, 10-27); it is drawn only when `north` is set.** When the source shows none, research the building's orientation (`sources.md`, "North, when the source has no compass"), set `north` from that and say so in the run note. Never guess it: when it can't be found, leave it `null` and list it in `missing`. |
+| `compassAt` | Optional `[x, y]`, in plan units: the branded sheet's compass is centred there instead of along the bottom. Use it only when Matt asks for a spot (200 E57 8K: top left, above the dining area). The spot must be clear of the drawing and inside the plan's area of the sheet, or the maker stops with an error. With several floors it is in the coordinates of level `compassLevel` (default `0`, the first); that floor's own sheet and the all-floors sheet take it, the other floors' sheets keep the bottom. Left out, the compass goes along the bottom as before. |
 | `levels` | One per floor (below). |
 | `sheet` | Several floors only, and only to overrule the drawer: `"row"` (side by side, bottoms lined up, as 225 E79) or `"stagger"` (two floors stepped from top left to bottom right, as 401 E89). Left out, it takes whichever draws the floors larger, preferring a row. |
 | `missing` | Plain sentences: what the source doesn't show, or what you left out. |
@@ -200,6 +201,9 @@ wall above, 90 a wall to the right, 180 below, 270 to the left.
 
 `{ "text": "CL", "at": [x, y] }`: the small 7.2 pt words, such as CL, W/D, REF, DW, FP, UP, DN,
 BUILT-IN and LAUNDRY. Place each one inside its space, clear of walls and fixtures.
+`"rot": 90` or `-90` runs one upright, turned about its centre, for a word too long for a narrow box
+(WINE FRIDGE in a tall cabinet). `"box": [x0, y0, x1, y1]`, the space it sits in, is optional: given, the
+validator warns when the label doesn't fit it, measured turned as it is drawn.
 `"backing": true` puts a white box behind one, as on a room, where it can only sit over linework (a
 void's crossed lines, a patterned terrace).
 

@@ -96,6 +96,24 @@ check('a single chair (a stool at an island) is a fixture', validate(lp).errors,
   check('lines past the walls count in the size of the floor (the 806 Riverview trellis ran into the header)', ys(q.levels[0]), -400);
 }
 
+/* compassAt / compassLevel, and a small label's rot and box (its fit checked turned as it is drawn) */
+p = clone(studio); p.north = 0; p.compassAt = [10, 10];
+check('compassAt [x, y] is valid', validate(p).errors, []);
+p.compassAt = [10]; check('compassAt must be a point', has(validate(p), 'compassAt must be [x, y]'), true);
+p = clone(studio); p.compassLevel = 3; check('compassLevel must name a level', has(validate(p), 'compassLevel must be the index of a level'), true);
+{
+  const lab = (o) => { const q = clone(studio); q.north = 0; q.levels[0].labels = [Object.assign({ text: 'WINE FRIDGE', at: [100, 100] }, o)]; return validate(q); };
+  check('a small label takes rot 90 or -90', [lab({ rot: 90 }).errors, lab({ rot: -90 }).errors], [[], []]);
+  check('…not any other angle', has(lab({ rot: 45 }), 'level 1 label 1: rot must be 90 or -90 (or left out)'), true);
+  check('a label box must be four numbers', has(lab({ box: [0, 0, 1] }), 'level 1 label 1: box must be [x0, y0, x1, y1]'), true);
+  /* a tall narrow box: too narrow for the words level, long enough for them upright */
+  const { fitScale } = require('./floorplan/plan.js'), STYLE = require('./floorplan/style.js');
+  const q = clone(studio); const k = fitScale(q.levels[0], STYLE.BOX_UNBRANDED);
+  const box = [100, 100, 100 + 20 / k, 100 + 120 / k];   // 20 pt wide, 120 pt tall on the sheet
+  const fits = (o) => !lab(Object.assign({ box }, o)).warnings.some((w) => /label is wider than its box/.test(w));
+  check('the fit is checked on the label as turned: level it is warned, upright it fits', [fits({}), fits({ rot: 90 }), fits({ rot: -90 })], [false, true, true]);
+}
+
 if (failures.length) {
   console.log(failures.join('\n'));
   console.log(pass + ' passed, ' + failures.length + ' FAILED');

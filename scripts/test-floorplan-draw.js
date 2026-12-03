@@ -307,6 +307,39 @@ check('…the plan keeping its size and place', (() => { const q = clone(p); del
 p = clone(studio); p.north = 0; p.levels[0].walls = [{ a: [0, 0], b: [300, 0], type: 'exterior' }, { a: [300, 0], b: [300, 200], type: 'exterior' }, { a: [300, 200], b: [0, 200], type: 'exterior' }, { a: [0, 200], b: [0, 0], type: 'exterior' }];
 p.levels[0].openings = []; p.levels[0].fixtures = []; p.levels[0].rooms = []; p.levels[0].labels = [];
 check('…and when there is no such space, the plan stops above the compass at the bottom centre', roseAt(br(p)), [400, 554]);
+/* "compassAt": Matt's own spot for it, in plan units (200 E57 8K: top left, above the dining area). An L-shaped
+   plan with its top-left corner empty: the compass sits there, the plan keeping its size and place */
+p = clone(wide); p.levels[0].walls = [{ a: [100, 0], b: [400, 0], type: 'exterior' }, { a: [400, 0], b: [400, 200], type: 'exterior' }, { a: [400, 200], b: [0, 200], type: 'exterior' },
+  { a: [0, 200], b: [0, 100], type: 'exterior' }, { a: [0, 100], b: [100, 100], type: 'exterior' }, { a: [100, 100], b: [100, 0], type: 'exterior' }];
+{
+  const q = clone(p); q.compassAt = [45, 45];
+  let T = null; const svg = draw(q, 0, { branded: true, onLayout: (o) => { T = o.T; } });
+  const want = T([45, 45]).map(Math.round);
+  check('compassAt puts the compass there (plan units)', roseAt(svg), want);
+  const plain = clone(p); delete plain.north;
+  check('…the plan keeping its size and place', svg.split('\n').filter((l) => !/data-frame="compass"/.test(l)).join('\n') === br(plain), true);
+  check('…and only on the branded sheet', /data-frame="compass"/.test(draw(q, 0, {})), false);
+  const bad = clone(p); bad.compassAt = [250, 150];
+  check('compassAt over the drawing is refused, not drawn there', (() => { try { br(bad); return 'drawn'; } catch (e) { return /compassAt .* is not clear/.test(e.message); } })(), true);
+  const off = clone(p); off.compassAt = [45, -400];
+  check('compassAt off the plan box is refused', (() => { try { br(off); return 'drawn'; } catch (e) { return /not clear/.test(e.message); } })(), true);
+  const two = clone(q); two.levels.push(clone(q.levels[0])); two.levels[0].name = 'A'; two.levels[1].name = 'B';
+  check('the all-floors sheet takes compassAt on its level too', (() => { let A = null; const t = drawAll(two, { branded: true, onLayout: (o) => { A = o.A; } }); return JSON.stringify(roseAt(t)) === JSON.stringify(A.places[0].T([45, 45]).map(Math.round)); })(), true);
+  const lvl2 = clone(two); lvl2.compassLevel = 1;
+  check('…and on compassLevel\'s level; that floor\'s own sheet takes it, the other floor\'s keeps the bottom', (() => {
+    let A = null; const t = drawAll(lvl2, { branded: true, onLayout: (o) => { A = o.A; } });
+    return [JSON.stringify(roseAt(t)) === JSON.stringify(A.places[1].T([45, 45]).map(Math.round)), roseAt(draw(lvl2, 0, { branded: true }))[1] === 554, roseAt(draw(lvl2, 1, { branded: true }))[1] !== 554];
+  })(), [true, true, true]);
+}
+
+/* a small label can run upright ("rot" 90 / -90: WINE FRIDGE in a tall narrow box) */
+{
+  const q = clone(box4); q.levels[0].labels = [{ text: 'WINE FRIDGE', at: [50, 40], rot: -90 }];
+  const svg = draw(q, 0, {});
+  check('a small label with rot is turned about its centre', /data-label="WINE FRIDGE" data-small="1" fill="#00273a" transform="rotate\(-90 [\d.]+ [\d.]+\)"/.test(svg), true);
+  delete q.levels[0].labels[0].rot;
+  check('…and without rot it is not turned', /data-label="WINE FRIDGE" data-small="1" fill="#00273a">/.test(draw(q, 0, {})), true);
+}
 
 /* an overhead cabinet's dashes run across the counter under it; a plain line stays under the fixtures */
 p = clone(box4); p.levels[0].fixtures = [{ type: 'counter', at: [50, 40], w: 40, h: 10, rot: 0 }];

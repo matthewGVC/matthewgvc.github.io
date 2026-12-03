@@ -36,7 +36,7 @@
 
   function person(id, i, ctx, edit) {
     var esc = ctx.esc, a = agent(id);
-    var pic = a ? '<img class="ph" src="' + esc(a.photo) + '" alt="">' : '<span class="ph">' + ctx.I('people') + '</span>';
+    var pic = a ? '<img class="aph" src="' + esc(a.photo) + '" alt="">' : '<span class="aph">' + ctx.I('people') + '</span>';
     var reach = a && !edit ? [a.mobile || a.phone ? 'M ' + (a.mobile || a.phone) : '', a.email || ''].filter(Boolean) : [];
     var who = a ? '<div class="an">' + esc(a.name) + (i === 0 ? ' <span class="chip">Lead</span>' : '') + '</div><div class="at">' + esc(a.title) + '</div>' +
                   (reach.length ? '<div class="at ac">' + reach.map(esc).join('<br>') + '</div>' : '')

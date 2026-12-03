@@ -1,0 +1,158 @@
+/* ============================================================
+   GVC brand tokens for the WORKSPACE pages (/workspace/) only, from the
+   2026-12 redesign (docs/design-variations/gvc-brand.css). Light and dark.
+   Every value is a brand colour, a tokens.css value, white, or a mix of two.
+   The printed tools keep tokens.css; do not load this on a tool or a print.
+   Pages load fonts.css themselves, before this file.
+   ============================================================ */
+
+:root {
+  /* ---- the five brand colours (GVC Brand Guideline, Jan 2025) ---- */
+  --gvc-navy:  #00273A;   /* all text on paper, primary ink, primary buttons */
+  --gvc-sky:   #53C7DC;   /* hairlines, hover, active, focus. NEVER text on paper (1.7:1) */
+  --gvc-cyan:  #00A1C4;   /* accent fills and data marks; text only on navy (5:1) */
+  --gvc-bone:  #F2F2F2;   /* text and elements on navy */
+  --gvc-paper: #FAFAFA;   /* page background */
+
+  /* ---- site neutrals and helpers that already exist in tokens.css ---- */
+  --gvc-paper-2:   #F1EFE9;  /* secondary surface on paper */
+  --gvc-rule:      #DADACD;  /* hairline borders */
+  --gvc-ink-soft:  #33525F;  /* secondary text on paper (7.1:1) */
+  --gvc-sky-text:  #0B7A95;  /* the darker sky used for text/links on paper */
+  --gvc-danger:    #8C3A2B;  /* error, destructive, bad change */
+  --gvc-warn-bg:   #FFF4E5;  /* attention box */
+  --gvc-warn-rule: #E8C99B;
+  --gvc-warn-ink:  #6B4A12;  /* attention text and marks */
+  --gvc-ok-ink:    #2F6E4F;  /* done, saved, good change */
+  --gvc-white:     #FFFFFF;  /* card surface (navy and ink-soft both pass AA on it) */
+
+  /* ---- semantic UI tokens: what a look should actually use ---- */
+  --gvc-page:        var(--gvc-paper);
+  --gvc-card:        var(--gvc-white);
+  --gvc-surface-2:   var(--gvc-paper-2);                                     /* hover, segmented track, inset panels */
+  --gvc-side:        var(--gvc-paper-2);                                     /* sidebar / secondary column */
+  --gvc-text:        var(--gvc-navy);
+  --gvc-text-2:      var(--gvc-ink-soft);
+  --gvc-muted:       color-mix(in srgb, var(--gvc-navy) 70%, var(--gvc-paper)); /* labels, axes; >= 4.5:1 on paper and white */
+  --gvc-line:        var(--gvc-rule);
+  --gvc-line-strong: color-mix(in srgb, var(--gvc-navy) 24%, var(--gvc-paper));
+  --gvc-link:        var(--gvc-sky-text);                                    /* links and accent TEXT on paper/white */
+  --gvc-accent:      var(--gvc-cyan);                                        /* accent FILLS: bars, dots, selection, progress */
+  --gvc-accent-soft: color-mix(in srgb, var(--gvc-cyan) 14%, var(--gvc-white)); /* tint behind navy text */
+  --gvc-focus:       var(--gvc-sky-text);                                    /* :focus-visible outline (sky is only 1.9:1 on white; the darker sky is 5:1) */
+  --gvc-primary-bg:  var(--gvc-navy);                                        /* primary button */
+  --gvc-primary-fg:  var(--gvc-bone);
+  --gvc-money:       var(--gvc-navy);                                        /* spent / money marks (navy, not green: money isn't "good") */
+  --gvc-tooltip-bg:  var(--gvc-navy);
+  --gvc-tooltip-fg:  var(--gvc-bone);
+
+  /* status: one word, one pair (background, text). Text always passes AA on its background. */
+  --gvc-status-live-bg:      var(--gvc-accent-soft);  --gvc-status-live-fg:     var(--gvc-navy);      /* Live, For sale */
+  --gvc-status-contract-bg:  var(--gvc-navy);         --gvc-status-contract-fg: var(--gvc-bone);      /* Accepted offer, In contract, Lease signed */
+  --gvc-status-done-bg:      color-mix(in srgb, var(--gvc-ok-ink) 12%, var(--gvc-white));
+  --gvc-status-done-fg:      var(--gvc-ok-ink);                                                       /* Done, Sold, Rented, Fixed */
+  --gvc-status-late-bg:      var(--gvc-warn-bg);      --gvc-status-late-fg:     var(--gvc-warn-ink);  /* Late, Past target, Out of date, To link */
+  --gvc-status-late-line:    var(--gvc-warn-rule);
+  --gvc-status-error-bg:     color-mix(in srgb, var(--gvc-danger) 10%, var(--gvc-white));
+  --gvc-status-error-fg:     var(--gvc-danger);                                                       /* Error, Failed, Still wrong */
+  --gvc-status-neutral-bg:   var(--gvc-paper-2);      --gvc-status-neutral-fg:  var(--gvc-ink-soft);  /* Prep, Off market, Not made yet */
+  --gvc-attention:           var(--gvc-warn-ink);     /* the one colour for "needs someone": text, icons, bars */
+  --gvc-good:                var(--gvc-ok-ink);       /* good change */
+  --gvc-bad:                 var(--gvc-danger);       /* bad change on a meaningful base */
+
+  /* ---- type (site faces, self-hosted in assets/css/fonts.css) ---- */
+  --gvc-font-display: 'Outfit', Georgia, serif;           /* page titles, big numbers; 300 / 400 / 700, italic 400 */
+  --gvc-font-label:   'Nunito Sans', system-ui, sans-serif; /* labels, buttons, chips; 600-900, small caps-style */
+  --gvc-font-body:    'Raleway', system-ui, sans-serif;     /* everything else; 400 / 500 / 600 */
+  --gvc-font-mono:    'JetBrains Mono', ui-monospace, monospace; /* meta only (IDs, "Since 20 Nov"), never running text */
+
+  --gvc-size-label: 11px;  /* caps labels, tracked */
+  --gvc-size-xs:    12px;
+  --gvc-size-sm:    13px;
+  --gvc-size-base:  14px;  /* body */
+  --gvc-size-md:    15px;  /* card titles */
+  --gvc-size-lg:    18px;
+  --gvc-size-xl:    26px;  /* page title */
+  --gvc-size-2xl:   32px;  /* KPI numbers */
+  --gvc-weight-body: 500;  /* Raleway reads thin at 400 on screen; 500 for body, 600 for emphasis */
+  --gvc-weight-strong: 600;
+  --gvc-weight-label: 800;
+  --gvc-tracking-label: .08em;
+  --gvc-numerals: lining-nums tabular-nums;  /* Raleway defaults to old-style figures: always set this on numbers */
+
+  /* ---- headings: one style for every look (the brand editor changes them all at once) ---- */
+  --gvc-title-size:      28px;    /* the page title (Overview, Resell, a job's name) */
+  --gvc-title-weight:    400;
+  --gvc-title-tracking:  -0.015em;
+  --gvc-font-heading:    var(--gvc-font-display);  /* card and section titles (Jobs, Tasks, Facts) */
+  --gvc-heading-size:    18px;
+  --gvc-heading-weight:  400;
+  --gvc-heading-tracking: -0.01em;
+  --gvc-font-features:   normal;  /* OpenType extras (alternate letters, ligatures) for every look; e.g. "ss01" 1 */
+
+  /* ---- motion (site tokens) ---- */
+  --gvc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --gvc-dur-1: 180ms;
+  --gvc-dur-2: 360ms;
+  --gvc-radius: 12px;      /* restrained: not rounded-everything */
+  --gvc-radius-sm: 8px;
+  color-scheme: light;
+}
+
+/* Dark: navy ground, bone ink, cyan accents (the brand's own dark pairing). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --gvc-page:        var(--gvc-navy);
+    --gvc-card:        color-mix(in srgb, var(--gvc-bone) 6%, var(--gvc-navy));
+    --gvc-surface-2:   color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy));
+    --gvc-side:        color-mix(in srgb, #000 18%, var(--gvc-navy));
+    --gvc-text:        var(--gvc-bone);
+    --gvc-text-2:      color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));
+    --gvc-muted:       color-mix(in srgb, var(--gvc-bone) 66%, var(--gvc-navy));
+    --gvc-line:        color-mix(in srgb, var(--gvc-bone) 14%, var(--gvc-navy));
+    --gvc-line-strong: color-mix(in srgb, var(--gvc-bone) 26%, var(--gvc-navy));
+    --gvc-link:        var(--gvc-sky);
+    --gvc-focus:       var(--gvc-sky);  /* dark: sky reads on navy */
+    --gvc-accent-soft: color-mix(in srgb, var(--gvc-cyan) 24%, var(--gvc-navy));
+    --gvc-primary-bg:  var(--gvc-bone);  --gvc-primary-fg: var(--gvc-navy);
+    --gvc-money:       var(--gvc-bone);
+    --gvc-tooltip-bg:  var(--gvc-bone);  --gvc-tooltip-fg: var(--gvc-navy);
+    --gvc-status-live-fg: var(--gvc-bone);
+    --gvc-status-contract-bg: var(--gvc-cyan); --gvc-status-contract-fg: var(--gvc-navy);
+    --gvc-status-done-bg: color-mix(in srgb, var(--gvc-ok-ink) 40%, var(--gvc-navy)); --gvc-status-done-fg: color-mix(in srgb, var(--gvc-ok-ink) 35%, var(--gvc-bone));
+    --gvc-status-late-bg: color-mix(in srgb, var(--gvc-warn-rule) 22%, var(--gvc-navy)); --gvc-status-late-fg: var(--gvc-warn-rule); --gvc-status-late-line: color-mix(in srgb, var(--gvc-warn-rule) 45%, var(--gvc-navy));
+    --gvc-status-error-bg: color-mix(in srgb, var(--gvc-danger) 40%, var(--gvc-navy)); --gvc-status-error-fg: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
+    --gvc-status-neutral-bg: color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy)); --gvc-status-neutral-fg: color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));
+    --gvc-attention: var(--gvc-warn-rule); --gvc-good: color-mix(in srgb, var(--gvc-ok-ink) 35%, var(--gvc-bone)); --gvc-bad: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
+    color-scheme: dark;
+  }
+}
+/* the same dark values when a page pins it with <html data-theme="dark"> */
+:root[data-theme="dark"] {
+  --gvc-page: var(--gvc-navy); --gvc-card: color-mix(in srgb, var(--gvc-bone) 6%, var(--gvc-navy)); --gvc-surface-2: color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy));
+  --gvc-side: color-mix(in srgb, #000 18%, var(--gvc-navy)); --gvc-text: var(--gvc-bone); --gvc-text-2: color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));
+  --gvc-muted: color-mix(in srgb, var(--gvc-bone) 66%, var(--gvc-navy)); --gvc-line: color-mix(in srgb, var(--gvc-bone) 14%, var(--gvc-navy)); --gvc-line-strong: color-mix(in srgb, var(--gvc-bone) 26%, var(--gvc-navy));
+  --gvc-link: var(--gvc-sky); --gvc-focus: var(--gvc-sky); --gvc-accent-soft: color-mix(in srgb, var(--gvc-cyan) 24%, var(--gvc-navy)); --gvc-primary-bg: var(--gvc-bone); --gvc-primary-fg: var(--gvc-navy);
+  --gvc-money: var(--gvc-bone); --gvc-tooltip-bg: var(--gvc-bone); --gvc-tooltip-fg: var(--gvc-navy);
+  --gvc-status-live-fg: var(--gvc-bone); --gvc-status-contract-bg: var(--gvc-cyan); --gvc-status-contract-fg: var(--gvc-navy);
+  --gvc-status-done-bg: color-mix(in srgb, var(--gvc-ok-ink) 40%, var(--gvc-navy)); --gvc-status-done-fg: color-mix(in srgb, var(--gvc-ok-ink) 35%, var(--gvc-bone));
+  --gvc-status-late-bg: color-mix(in srgb, var(--gvc-warn-rule) 22%, var(--gvc-navy)); --gvc-status-late-fg: var(--gvc-warn-rule); --gvc-status-late-line: color-mix(in srgb, var(--gvc-warn-rule) 45%, var(--gvc-navy));
+  --gvc-status-error-bg: color-mix(in srgb, var(--gvc-danger) 40%, var(--gvc-navy)); --gvc-status-error-fg: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
+  --gvc-status-neutral-bg: color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy)); --gvc-status-neutral-fg: color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));
+  --gvc-attention: var(--gvc-warn-rule); --gvc-good: color-mix(in srgb, var(--gvc-ok-ink) 35%, var(--gvc-bone)); --gvc-bad: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
+  color-scheme: dark;
+}
+
+/* ---- the few base rules every look shares ---- */
+body { font-family: var(--gvc-font-body); font-weight: var(--gvc-weight-body); color: var(--gvc-text); background: var(--gvc-page); font-variant-numeric: lining-nums; } /* Raleway's default old-style figures read as typos in data */
+:focus-visible { outline: 2px solid var(--gvc-focus); outline-offset: 2px; }
+.gvc-display { font-family: var(--gvc-font-display); font-weight: 400; letter-spacing: -.01em; }
+.gvc-label { font-family: var(--gvc-font-label); font-weight: var(--gvc-weight-label); font-size: var(--gvc-size-label); letter-spacing: var(--gvc-tracking-label); text-transform: uppercase; }
+.gvc-num { font-variant-numeric: var(--gvc-numerals); }
+.gvc-mono { font-family: var(--gvc-font-mono); font-size: var(--gvc-size-xs); }
+/* Headings and type features are the brand's, not each look's: these win over the looks' own CSS so the four
+   compare on layout and flow only. Change them through the tokens above (or the brand editor). */
+h1 { font-family: var(--gvc-font-display) !important; font-size: var(--gvc-title-size) !important; font-weight: var(--gvc-title-weight) !important; letter-spacing: var(--gvc-title-tracking) !important; }
+h2 { font-family: var(--gvc-font-heading) !important; font-size: var(--gvc-heading-size) !important; font-weight: var(--gvc-heading-weight) !important; letter-spacing: var(--gvc-heading-tracking) !important; }
+*, *::before, *::after { font-feature-settings: var(--gvc-font-features) !important; font-variation-settings: normal !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

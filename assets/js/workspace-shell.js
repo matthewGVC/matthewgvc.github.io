@@ -9,8 +9,8 @@
 
      <body data-nav="overview|resell|newdev|job|match|tools" data-root="./ or ../">
      const shell = GVC_SHELL.mount({ onSynced, onDrive, noDrive })   after the page's markup
-                                noDrive: the page never needs Drive (Match, Status):
-                                no Drive pill, no read-only banner
+                                noDrive: the page never needs Drive (Errors, Tools): the
+                                Drive row still shows its state, but no read-only banner
      shell.setSync(health)      health from GVC_WS.syncHealth(); updates the
                                 sync button's title and the DE pill (its hover
                                 says when it last synced)
@@ -140,7 +140,16 @@
       e.stopPropagation();
       var open = !top.classList.contains('sync-open');
       top.classList.toggle('sync-open', open); mini.setAttribute('aria-expanded', String(open));
+      placeSyncBox();
     });
+    // on the rail the box's top lines up with the Sync button, kept inside the window
+    function placeSyncBox() {
+      syncBox.style.top = '';
+      if (!top.classList.contains('sync-open') || global.innerWidth <= 720) return;
+      var r = mini.getBoundingClientRect(), h = syncBox.offsetHeight;
+      syncBox.style.top = Math.max(8, Math.min(r.top, global.innerHeight - h - 8)) + 'px';
+    }
+    global.addEventListener('resize', placeSyncBox);
     doc.addEventListener('click', function (e) { if (top.classList.contains('sync-open') && !syncBox.contains(e.target)) closeSyncBox(); });
     doc.addEventListener('keydown', function (e) { if (e.key === 'Escape' && top.classList.contains('sync-open')) { closeSyncBox(); mini.focus(); } });
     // the worst of the rows on show, on the button's dot and icon
@@ -187,11 +196,12 @@
     /* ---------- Drive ---------- */
     var pill = doc.getElementById('wsDrive');
     function paintDrive(s) {
-      if (opts.noDrive) { shell.readOnly = s !== 'connected'; if (opts.onDrive) opts.onDrive(s); return; }
       var l = DRIVE_LABEL[s] || DRIVE_LABEL.error;
       pill.textContent = l[0]; pill.className = 'pill-ok' + (l[1] ? ' ' + l[1] : '');
       paintMini();
       shell.readOnly = s !== 'connected';
+      // the side panel is the same on every page; only a page that needs Drive gets the banner
+      if (opts.noDrive) { if (opts.onDrive) opts.onDrive(s); return; }
       banner.innerHTML = '';
       // the banner is only for a computer that had Drive and lost it: one button, no second
       // "Connect Drive" beside the header's (overhaul 2). Everyone else sees the header pill only.
@@ -218,8 +228,8 @@
       }).catch(function () { /* sign-in not started */ }).then(refreshDrive);
     }
     pill.addEventListener('click', driveClick);
-    // pages that never need Drive (Match, Status): no pill, no read-only banner
-    if (opts.noDrive) { pill.style.display = 'none'; doc.getElementById('wsDriveRow').style.display = 'none'; banner.style.display = 'none'; }
+    // pages that never need Drive (Errors, Tools): no read-only banner
+    if (opts.noDrive) banner.style.display = 'none';
     shell.driveState = refreshDrive;
     refreshDrive();
 

@@ -123,10 +123,11 @@
     --gvc-status-late-bg: color-mix(in srgb, var(--gvc-warn-rule) 22%, var(--gvc-navy)); --gvc-status-late-fg: var(--gvc-warn-rule); --gvc-status-late-line: color-mix(in srgb, var(--gvc-warn-rule) 45%, var(--gvc-navy));
     --gvc-status-error-bg: color-mix(in srgb, var(--gvc-danger) 40%, var(--gvc-navy)); --gvc-status-error-fg: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
     --gvc-status-neutral-bg: color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy)); --gvc-status-neutral-fg: color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));
-    --gvc-attention: var(--gvc-warn-rule); --gvc-good: color-mix(in srgb, var(--gvc-ok-ink) 35%, var(--gvc-bone)); --gvc-bad: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
+    --gvc-attention: var(--gvc-warn-rule); --gvc-good: color-mix(in srgb, var(--gvc-ok-ink) 65%, var(--gvc-bone)); --gvc-bad: color-mix(in srgb, var(--gvc-danger) 65%, var(--gvc-bone));
     color-scheme: dark;
   }
 }
+/* dark --gvc-good / --gvc-bad keep 65% of their ink: lighter, the ok and warning dots read as the same grey */
 /* the same dark values when a page pins it with <html data-theme="dark"> */
 :root[data-theme="dark"] {
   --gvc-page: var(--gvc-navy); --gvc-card: color-mix(in srgb, var(--gvc-bone) 6%, var(--gvc-navy)); --gvc-surface-2: color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy));
@@ -139,7 +140,7 @@
   --gvc-status-late-bg: color-mix(in srgb, var(--gvc-warn-rule) 22%, var(--gvc-navy)); --gvc-status-late-fg: var(--gvc-warn-rule); --gvc-status-late-line: color-mix(in srgb, var(--gvc-warn-rule) 45%, var(--gvc-navy));
   --gvc-status-error-bg: color-mix(in srgb, var(--gvc-danger) 40%, var(--gvc-navy)); --gvc-status-error-fg: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
   --gvc-status-neutral-bg: color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy)); --gvc-status-neutral-fg: color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));
-  --gvc-attention: var(--gvc-warn-rule); --gvc-good: color-mix(in srgb, var(--gvc-ok-ink) 35%, var(--gvc-bone)); --gvc-bad: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
+  --gvc-attention: var(--gvc-warn-rule); --gvc-good: color-mix(in srgb, var(--gvc-ok-ink) 65%, var(--gvc-bone)); --gvc-bad: color-mix(in srgb, var(--gvc-danger) 65%, var(--gvc-bone));
   color-scheme: dark;
 }
 

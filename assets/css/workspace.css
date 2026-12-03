@@ -229,6 +229,9 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .tbl tr:last-child td{border-bottom:0}
 .tbl tbody tr:hover td{background:var(--gvc-surface-2)}
 .tbl .r{text-align:right;white-space:nowrap}
+.tbl td.nm{min-width:200px}
+@media (min-width:721px) and (max-width:1180px){ .tbl .hide-1180{display:none} }
+@media (max-width:900px){ .tbl .hide-900,.tbl-card .tbl td.hide-900{display:none} }   /* the second beats the phone's td{display:block} */
 /* the job lists (Resell, New Dev) on a phone: each row a block, no sideways scroll */
 @media (max-width:720px){
   .tbl-card .tbl,.tbl-card .tbl tbody{display:block}
@@ -240,6 +243,9 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
   .tbl-card .tbl td.r{text-align:left}
   .tbl-card .tbl td:empty{display:none}
   .tbl-card .tbl td.empty{flex:1 0 100%}
+  .tbl-card .tbl td[data-label]:not(.stg)::before{content:attr(data-label);display:block;margin-bottom:2px;font:800 10px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+  .tbl-card .tbl td.nm{min-width:0}
+  .tbl-card .tbl td.nm > a{display:flex;align-items:center;min-height:40px}   /* the way into a job: a full-size tap target */
 }
 
 /* the to-do rows: an inset list with a round check */
@@ -252,7 +258,8 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 
 /* folding cards (ws-collapse.js): the title row stays, everything else folds away */
 .cz-head{cursor:pointer;position:relative}
-.card-h.cz-head{display:flex;align-items:center;gap:12px}
+.card-h.cz-head{display:flex;align-items:center;gap:12px;flex-wrap:nowrap}
+.card-h.cz-head > :first-child{flex:1 1 0;min-width:0}
 .cz-btn{margin-left:auto;flex:none;width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:var(--gvc-text-2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .cz-btn:hover{background:var(--gvc-surface-2);color:var(--gvc-text)}
 .cz-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
@@ -346,6 +353,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 .walk-tip p{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--gvc-text-2)}
 .walk-of{font:800 11px var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-link)}
 .walk-b{display:flex;gap:8px;align-items:center}
+.walk-b .b[hidden]{display:none}   /* no Back on the first step: hidden must beat .b's inline-flex */
 .walk-arrow{position:absolute;top:-7px;width:14px;height:14px;background:var(--gvc-card);transform:rotate(45deg)}
 .walk-tip.above .walk-arrow{top:auto;bottom:-7px}
 #mineL[hidden]{display:none!important}   /* Only my jobs: for people on the roster (overhaul 8) */
@@ -394,7 +402,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .side-foot{order:3;margin:0}
   .me{width:44px;height:44px;padding:0;display:grid;place-items:center}
   .me .av{grid-row:auto}
-  .top.sync-open .side-sync{left:8px;right:8px;top:56px;width:auto}
+  .top.sync-open .side-sync{left:8px;right:8px;top:56px !important;width:auto}   /* under the top bar, whatever the rail set */
   .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(5,1fr);gap:0;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--gvc-page);border-top:1px solid var(--gvc-line)}
   .nav a{flex-direction:column;gap:2px;padding:4px 0;border-radius:0;font:700 11px/1.2 var(--gvc-font-label);color:var(--gvc-muted);min-height:48px;justify-content:center}
@@ -416,6 +424,10 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .inp{height:40px}
   .seg button{min-height:40px}
   .b.sm{height:40px}
+  #stats.grid3{grid-template-columns:1fr 1fr}   /* the counts two across, as the design */
+  .cz-btn{width:40px;height:40px}
+  #mmTotal{display:inline-flex;align-items:center;min-height:40px;padding:0 4px}
+  label:has(> input[type="checkbox"]){min-height:40px}
   .foot{padding:16px 16px 24px;flex-direction:column;align-items:flex-start;margin-top:24px}
   .foot .foot-links a{display:inline-flex;align-items:center;min-height:44px}
 }

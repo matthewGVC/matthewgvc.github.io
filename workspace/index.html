@@ -217,6 +217,8 @@
     ]).then(function (r) {
       data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], lastDe: (r[4] || [])[0] || null, todos: r[5] || [], lastAsana: (r[6] || [])[0] || null, asanaState: r[7] || null, personal: personal, documents: r[8] || [] };
       try { home(); render(); tasks(); health(); } catch (e) { return gate('The overview couldn\'t load', e.message); }
+      // the count beside Errors in the side panel: every market's job errors, as the Errors page counts them
+      shell.setErrors(W.overviewStats(W.buildJobs(data, today)).mismatches);
       $('gate').hidden = true; $('board').hidden = false;
       if (window.GVC_WALK) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);
     }, function (e) {

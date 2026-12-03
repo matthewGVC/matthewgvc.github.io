@@ -18,7 +18,7 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var VERSION = 2;
+  var VERSION = 3;
   var EDITORS = ['owner', 'admin', 'marketing', 'ops', 'team'];
 
   var STEPS = {
@@ -31,11 +31,20 @@
       { id: 'errors', target: '.nav a[href$="match/"]', title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
       { id: 'account', target: '#wsMe', title: 'Your account', text: 'Sign out here. "Show me around" brings this tour back.' }
     ],
+    // a listing's page, in page order, top to bottom
     job: [
+      { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job on one card: whether it is made and up to date, and its buttons to make, open or share it.' },
       { id: 'stages', target: '.steps-wrap', title: 'Where it stands', text: 'The job\'s stages, with the date each one happened.' },
       { id: 'facts', target: '#factsHost', title: 'The facts', roles: EDITORS, text: 'Click a value to change it. The change goes to Asana too, in your name.' },
       { id: 'factsRead', target: '#factsHost', title: 'The facts', roles: ['shared'], text: 'Price, size and the rest, from Asana, Elliman and the team.' },
-      { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job on one card: whether it is made and up to date, and its buttons to make, open or share it.' },
+      { id: 'notes', target: '#logHost', title: 'Notes', text: 'Add a note for the team. Every change made here is listed below it.' }
+    ],
+    // a development's page: a step whose card this development doesn't have is skipped
+    dev: [
+      { id: 'overview', target: '#ovHost', title: 'The numbers', text: 'The budget at a glance: what was planned, what is spent, and where it is heading.' },
+      { id: 'schedule', target: '#schedHost', title: 'Schedule', text: 'The build\'s dates from its schedule, and what is coming up next.' },
+      { id: 'budget', target: '#budgetHost', title: 'Budget', text: 'Spent against estimate, line by line, from the budget sheet.' },
+      { id: 'milestones', target: '#msHost', title: 'Milestones', text: 'The sales milestones, confirmed by Matt, with the day each one happened.' },
       { id: 'notes', target: '#logHost', title: 'Notes', text: 'Add a note for the team. Every change made here is listed below it.' }
     ]
   };
@@ -55,13 +64,25 @@
   }
 
   var layer = null;
-  function close(page) { if (layer) { layer.remove(); layer = null; } doc.removeEventListener('keydown', onKey); mark(page); }
-  var onKey = function () {};
+  var onKey = function () {}, onResize = function () {};
+  // the window's listeners go with the tour, so a second "Show me around" never doubles them
+  function close(page) {
+    if (layer) { layer.remove(); layer = null; }
+    doc.removeEventListener('keydown', onKey); global.removeEventListener('resize', onResize); mark(page);
+  }
+  // a folded card opens for its step (on screen only: the person's own folding is kept)
+  function unfold(el) {
+    var card = el.closest('.card.cz-shut') || el.querySelector(':scope > .card.cz-shut');
+    if (!card) return;
+    card.classList.remove('cz-shut');
+    var b = card.querySelector(':scope > .cz-head .cz-btn');
+    if (b) { b.setAttribute('aria-expanded', 'true'); b.title = 'Fold'; }
+  }
 
   function start(page, who) {
     var steps = forWho(page, who).filter(function (s) { return shown(doc.querySelector(s.target)); });
     if (!steps.length) return false;
-    if (layer) layer.remove();
+    if (layer) close(page);
     layer = doc.createElement('div');
     layer.className = 'walk';
     layer.setAttribute('role', 'dialog');
@@ -75,6 +96,7 @@
     var hole = layer.querySelector('.walk-hole'), tip = layer.querySelector('.walk-tip'), arrow = layer.querySelector('.walk-arrow');
     function paint() {
       var s = steps[i], el = doc.querySelector(s.target);
+      unfold(el);
       el.scrollIntoView({ block: 'center', behavior: 'instant' });
       var r = el.getBoundingClientRect(), pad = 6, vw = global.innerWidth, vh = global.innerHeight;
       var top = Math.max(4, r.top - pad), left = Math.max(4, r.left - pad);
@@ -109,7 +131,8 @@
       if (e.key === 'ArrowLeft' && i > 0) { i--; paint(); }
     };
     doc.addEventListener('keydown', onKey);
-    global.addEventListener('resize', function () { if (layer) paint(); });
+    onResize = function () { if (layer) paint(); };
+    global.addEventListener('resize', onResize);
     paint();
     return true;
   }

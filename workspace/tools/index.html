@@ -17,16 +17,32 @@
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <style>
-.tl-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
-.tl-g .card-h p{max-width:46ch}
-.tl{list-style:none;margin:0;padding:0}
-.tl li + li{border-top:1px solid var(--rule)}
-.tl a{display:block;padding:12px 0;text-decoration:none;color:var(--ink)}
-.tl a b{display:block;font:400 17px/1.3 var(--gvc-font-display)}
-.tl a span{display:block;font-size:13px;color:var(--ink-soft);margin-top:2px}
-.tl a:hover b{text-decoration:underline;text-underline-offset:3px}
-@media (max-width:1100px){ .tl-g{grid-template-columns:repeat(2,minmax(0,1fr))} }
-@media (max-width:640px){ .tl-g{grid-template-columns:minmax(0,1fr)} }
+/* every tool as an app tile: one quiet icon square, its name, one line (design: final/tools.html) */
+.tl-h{margin:32px 0 12px;color:var(--gvc-text)}
+.tl-h:first-of-type{margin-top:0}
+.tools{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.tools.four{grid-template-columns:repeat(2,minmax(0,1fr))}   /* four tools: two rows of two, never one left alone */
+.tool{display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px 14px;align-items:center;height:100%;padding:16px;border-radius:var(--r-l);
+  background:var(--gvc-card);box-shadow:var(--shadow-1);color:var(--gvc-text);text-decoration:none;transition:transform .2s var(--gvc-ease),box-shadow .2s}
+.tool:hover{transform:translateY(-2px);box-shadow:var(--shadow-2)}
+:root[data-theme="dark"] .tool{box-shadow:inset 0 0 0 1px var(--gvc-line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tool{box-shadow:inset 0 0 0 1px var(--gvc-line)}}
+.tool .appicon{grid-row:span 2;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:27px;background:var(--gvc-surface-2);color:var(--gvc-text-2)}
+.tool .appicon .ph{font-size:27px;vertical-align:0}
+.tool b{align-self:end;font-weight:700;font-size:15px;line-height:1.3}
+.tool span:not(.appicon){align-self:start;font-size:13px;line-height:1.35;color:var(--gvc-text-2)}
+@media (max-width:1100px){ .tools{grid-template-columns:repeat(2,minmax(0,1fr))} }
+/* phone: one inset list, hairlines between */
+@media (max-width:720px){
+  .tools,.tools.four{grid-template-columns:minmax(0,1fr);gap:0;background:var(--gvc-card);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-1)}
+  .tools li{position:relative}
+  .tools li + li::before{content:"";position:absolute;top:0;left:70px;right:0;border-top:1px solid var(--gvc-line)}
+  .tool{grid-template-columns:40px minmax(0,1fr);padding:11px 16px;border-radius:0;box-shadow:none !important;min-height:56px}
+  .tool:hover{transform:none}
+  .tool .appicon{width:40px;height:40px;border-radius:10px}
+  .tool .appicon .ph{font-size:21px}
+}
+@media (prefers-reduced-motion:reduce){ .tool{transition:none} .tool:hover{transform:none} }
 </style>
 </head>
 <body data-nav="tools" data-root="../">
@@ -40,39 +56,31 @@
   <!-- Every tool under tools/ is listed here (scripts/check-tools.js checks it), except
        Map Studio (opened from a Seller Package's job: D16), the archived New Development
        tool and the redirects (cma, properties). -->
-  <div class="tl-g">
-    <section class="card" data-collapse="off">
-      <div class="card-h"><div><h2>Listing marketing</h2><p>Made from a job page, or here from scratch.</p></div></div>
-      <ul class="tl">
-        <li><a href="../../tools/showsheet/"><b>Showsheet</b><span>The two-sided listing sheet, A5 or Letter.</span></a></li>
-        <li><a href="../../tools/brochure/"><b>Brochure</b><span>The property brochure, Letter or half-letter.</span></a></li>
-        <li><a href="../../tools/postcard/"><b>Postcards</b><span>Just Listed and Just Sold, 6 x 9 in, with bleed.</span></a></li>
-        <li><a href="../../tools/seller-package/"><b>Seller Package</b><span>The listing presentation and CMA.</span></a></li>
-        <li><a href="../../tools/signage/"><b>Signage</b><span>The For Sale sign and the Open House arrow sign.</span></a></li>
-        <li><a href="../../tools/cheat-sheet/"><b>Listing Cheat Sheet</b><span>One page for the agents: the money, board rules, building, keys and management.</span></a></li>
-      </ul>
-    </section>
-    <section class="card" data-collapse="off">
-      <div class="card-h"><div><h2>Team</h2><p>Packages and sheets for the whole team, not tied to one job.</p></div></div>
-      <ul class="tl">
-        <li><a href="../../tools/buyer-package/"><b>Buyer Package</b><span>The buyer packet: the process, the costs, the questions to ask.</span></a></li>
-        <li><a href="../../tools/destination-guide/"><b>Local Guide</b><span>A sourced regional guide.</span></a></li>
-        <li><a href="../../tools/agent-info/"><b>Agent Crib Sheets</b><span>The questions that get lost, and the buyer's checklist.</span></a></li>
-        <li><a href="../../tools/nj-footprint/"><b>NJ Footprint</b><span>Where the team sells in New Jersey, and how much.</span></a></li>
-        <li><a href="../../tools/office-screens/"><b>Office Screens</b><span>The looping pieces for the office TVs.</span></a></li>
-        <li><a href="../../listing-rules/"><b>Listing media rules</b><span>Advertising, photo and floor plan rules for NY, FL and NJ.</span></a></li>
-      </ul>
-    </section>
-    <section class="card" data-collapse="off">
-      <div class="card-h"><div><h2>Utilities</h2><p>Small jobs.</p></div></div>
-      <ul class="tl">
-        <li><a href="../../tools/floorplan/"><b>Floorplan Converter</b><span>Turns a CubiCasa plan into a GVC-branded plan.</span></a></li>
-        <li><a href="../../tools/watermark/"><b>Watermark</b><span>Virtually Staged or Renovated marks on listing photos.</span></a></li>
-        <li><a href="../../tools/calculator/"><b>Feet and Inches Calculator</b><span>Adds and subtracts measurements.</span></a></li>
-        <li><a href="../../tools/todo/"><b>To-do</b><span>Matt's list, visible to the team.</span></a></li>
-      </ul>
-    </section>
-  </div>
+  <h2 class="tl-h">Listing marketing</h2>
+  <ul class="tools">
+    <li><a class="tool" href="../../tools/showsheet/"><span class="appicon"><i class="ph ph-file-text" aria-hidden="true"></i></span><b>Showsheet</b><span>The two-sided listing sheet, A5 or Letter.</span></a></li>
+    <li><a class="tool" href="../../tools/brochure/"><span class="appicon"><i class="ph ph-book-open" aria-hidden="true"></i></span><b>Brochure</b><span>The property brochure, Letter or half-letter.</span></a></li>
+    <li><a class="tool" href="../../tools/postcard/"><span class="appicon"><i class="ph ph-envelope-simple" aria-hidden="true"></i></span><b>Postcards</b><span>Just Listed and Just Sold, 6 x 9 in, with bleed.</span></a></li>
+    <li><a class="tool" href="../../tools/seller-package/"><span class="appicon"><i class="ph ph-presentation-chart" aria-hidden="true"></i></span><b>Seller Package</b><span>The listing presentation and CMA.</span></a></li>
+    <li><a class="tool" href="../../tools/signage/"><span class="appicon"><i class="ph ph-signpost" aria-hidden="true"></i></span><b>Signage</b><span>The For Sale sign and the Open House arrow sign.</span></a></li>
+    <li><a class="tool" href="../../tools/cheat-sheet/"><span class="appicon"><i class="ph ph-clipboard-text" aria-hidden="true"></i></span><b>Listing Cheat Sheet</b><span>One page for the agents: the money, board rules, building, keys and management.</span></a></li>
+  </ul>
+  <h2 class="tl-h">Team</h2>
+  <ul class="tools">
+    <li><a class="tool" href="../../tools/buyer-package/"><span class="appicon"><i class="ph ph-users-three" aria-hidden="true"></i></span><b>Buyer Package</b><span>The buyer packet: the process, the costs, the questions to ask.</span></a></li>
+    <li><a class="tool" href="../../tools/destination-guide/"><span class="appicon"><i class="ph ph-map-trifold" aria-hidden="true"></i></span><b>Local Guide</b><span>A sourced regional guide.</span></a></li>
+    <li><a class="tool" href="../../tools/agent-info/"><span class="appicon"><i class="ph ph-identification-card" aria-hidden="true"></i></span><b>Agent Crib Sheets</b><span>The questions that get lost, and the buyer's checklist.</span></a></li>
+    <li><a class="tool" href="../../tools/nj-footprint/"><span class="appicon"><i class="ph ph-map-pin-area" aria-hidden="true"></i></span><b>NJ Footprint</b><span>Where the team sells in New Jersey, and how much.</span></a></li>
+    <li><a class="tool" href="../../tools/office-screens/"><span class="appicon"><i class="ph ph-monitor" aria-hidden="true"></i></span><b>Office Screens</b><span>The looping pieces for the office TVs.</span></a></li>
+    <li><a class="tool" href="../../listing-rules/"><span class="appicon"><i class="ph ph-scales" aria-hidden="true"></i></span><b>Listing media rules</b><span>Advertising, photo and floor plan rules for NY, FL and NJ.</span></a></li>
+  </ul>
+  <h2 class="tl-h">Utilities</h2>
+  <ul class="tools four">
+    <li><a class="tool" href="../../tools/floorplan/"><span class="appicon"><i class="ph ph-ruler" aria-hidden="true"></i></span><b>Floorplan Converter</b><span>Turns a CubiCasa plan into a GVC-branded plan.</span></a></li>
+    <li><a class="tool" href="../../tools/watermark/"><span class="appicon"><i class="ph ph-stamp" aria-hidden="true"></i></span><b>Watermark</b><span>Virtually Staged or Renovated marks on listing photos.</span></a></li>
+    <li><a class="tool" href="../../tools/calculator/"><span class="appicon"><i class="ph ph-calculator" aria-hidden="true"></i></span><b>Feet and Inches Calculator</b><span>Adds and subtracts measurements.</span></a></li>
+    <li><a class="tool" href="../../tools/todo/"><span class="appicon"><i class="ph ph-check-square-offset" aria-hidden="true"></i></span><b>To-do</b><span>Matt's list, visible to the team.</span></a></li>
+  </ul>
 </main>
 <script src="../../assets/js/markets.js"></script>
 <script src="../../assets/js/words.js"></script>

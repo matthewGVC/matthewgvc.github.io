@@ -355,7 +355,9 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('match: total in the header, the overview count', (await text(mp, '#lead')).startsWith('4 errors on jobs'), true);
   check('match: footer links resolve from a sub-page', await mp.$$eval('.foot .foot-links a', els => els.map(e => e.href.replace(location.origin, ''))),
     ['/listing-rules/', '/workspace/#tasks', 'mailto:matthew@gvcrealestateteam.com']);
-  check('match: no Drive pill or read-only banner', [await visible(mp, '#wsDrive'), await visible(mp, '.banner')], [false, false]);
+  // the side panel is the same on every page: the Drive row shows its state, but no read-only banner here
+  check('match: the Drive row as on every page, no read-only banner', [await visible(mp, '#wsDrive'), await visible(mp, '.banner')], [true, false]);
+  check('match: the nav count, from the page', await mp.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '4');
   await mp.click('.mline[data-key="M3"] [data-dismiss]');
   check('dismiss: asks for a reason', await visible(mp, '.mline[data-key="M3"] input.reason'), true);
   await mp.click('.mline[data-key="M3"] [data-confirm]');
@@ -806,7 +808,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/' });
   check('New Dev: only developments', await t.page.$$eval('#rows .nm a', as => as.map(a => a.textContent.trim())), ['619 Example Ave']);
-  check('New Dev: Posts column', await text(t.page, '#rows td.posts'), '1');
+  check('New Dev: the development columns', await t.page.$$eval('#heads th', ths => ths.map(th => th.textContent.replace(/[↑↓↕]/g, '').trim())),
+    ['Development', 'Market', 'Stage', 'Milestones', 'Next', 'Build', 'Linked']);
+  check('New Dev: each cell names its column (a phone shows it)', await t.page.$$eval('#rows tr:first-child td[data-label]', tds => tds.map(td => td.dataset.label)),
+    ['Market', 'Stage', 'Milestones', 'Next', 'Build', 'Linked']);
   check('New Dev: the tab is current', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
   check('New Dev: no page errors', t.errors, []);
   await t.ctx.close();

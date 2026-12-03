@@ -1,8 +1,11 @@
 /* ============================================================
-   WORKSPACE SHELL — the top bar, banner and footer of every /workspace/ page
-   (from the locked mockup's shell.js, now wired to real state).
-   Main nav: Overview · Resell · New Dev · Errors · Tools. The footer
-   keeps Listing rules and Tasks.
+   WORKSPACE SHELL — the side panel, banner and footer of every /workspace/ page
+   (the 2026-12 redesign's frame, wired to real state). On a computer a left
+   panel: brand, search, the nav (Overview · Resell · New Dev · Errors · Tools,
+   Errors with its count), the Elliman / Asana / Drive sync rows, Sync now and
+   the account. 1100 px and below it folds to a rail of icons; on a phone it is
+   a top bar with the nav as a tab bar along the bottom. The footer keeps
+   Listing rules and Tasks. Icons: Phosphor (assets/vendor/phosphor).
 
      <body data-nav="overview|resell|newdev|job|match|tools" data-root="./ or ../">
      const shell = GVC_SHELL.mount({ onSynced, onDrive, noDrive })   after the page's markup
@@ -28,7 +31,9 @@
                                 read then says what went wrong)
      GVC_SHELL.NOT_ON_TEAM      what those pages say when it's false
      GVC_SHELL.CANT_CHECK       what they say when it's null
-     GVC_ICON(name)             the mockup's line icons
+     shell.setErrors(n)         the Errors count beside the nav item (the Errors page
+                                sets it; other pages show the last count seen)
+     GVC_ICON(name)             the older inline line icons (still used by pages)
      GVC_ESC(text)              HTML-escapes anything from the database
 
    Read-only mode (spec §2.9): whenever Drive isn't connected here (phone,
@@ -39,24 +44,13 @@
 (function (global) {
   'use strict';
 
+  /* the pages' icons by name, drawn with Phosphor (regular, assets/vendor/phosphor) */
   var ICONS = {
-    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-    sync: '<path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/>',
-    search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>',
-    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
-    photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 8"/>',
-    check: '<path d="m5 12 5 5 9-10"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-    alert: '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/>',
-    copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
-    archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
-    restore: '<path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="m8 5-4 4 4 4"/>'
+    folder: 'folder', link: 'link', sync: 'arrows-clockwise', search: 'magnifying-glass', file: 'file-text', photo: 'image',
+    check: 'check', plus: 'plus', arrow: 'arrow-right', alert: 'warning-circle', clock: 'clock', people: 'users', copy: 'copy',
+    archive: 'archive', restore: 'arrow-counter-clockwise'
   };
-  function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
+  function icon(n) { return '<i class="ph ph-' + (ICONS[n] || 'circle') + ' i" aria-hidden="true"></i>'; }
   /* a job's Asana / Drive / DE badges (GVC_WS.syncOf): a tick, a cross or a dash */
   function syncBadges(list) {
     return '<span class="syncb">' + (list || []).map(function (b) {
@@ -99,20 +93,35 @@
     var P = global.GVC_PROPS, D = global.GVC_DRIVE;
     var cur = function (k) { return k === nav ? ' aria-current="page"' : ''; };
 
+    var ph = function (n) { return '<i class="ph ph-' + n + '" aria-hidden="true"></i>'; };
+    var NAV = [['overview', 'Overview', 'squares-four', ''], ['resell', 'Resell', 'house-line', 'jobs/'], ['newdev', 'New Dev', 'buildings', 'new-dev/'],
+      ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/']];
+    body.classList.add('ws');
+
+    // the first Tab stop: straight past the panel to the page
+    var main = doc.querySelector('main');
+    var skip = doc.createElement('a');
+    skip.className = 'skip-link'; skip.textContent = 'Skip to content';
+    if (main) { if (!main.id) main.id = 'wsMain'; main.tabIndex = -1; skip.href = '#' + main.id; }
+    body.insertBefore(skip, body.firstChild);
+
     var top = doc.createElement('header');
     top.className = 'top';
-    top.innerHTML = '<a class="brand" href="' + root + '"><img src="' + root + '../assets/logos/monogram.svg" alt="">GVC Workspace</a>' +
-      '<nav class="nav" aria-label="Main"><a href="' + root + '"' + cur('overview') + '>Overview</a><a href="' + root + 'jobs/"' + cur('resell') + '>Resell</a>' +
-      '<a href="' + root + 'new-dev/"' + cur('newdev') + '>New Dev</a><a href="' + root + 'match/"' + cur('match') + '>Errors</a>' +
-      '<a href="' + root + 'tools/"' + cur('tools') + '>Tools</a></nav>' +
-      // the DE and Asana sync pills sit beside the Drive pill, the same bubble, the last sync on hover (Matt, 10-23);
-      // ids kept from the footer days
-      '<div class="top-r"><span class="top-sync"><span class="pill-ok off" id="wsFootSync" title="DE sync status loading">DE…</span><span class="pill-ok off" id="wsFootAsana" title="Asana sync status loading">Asana…</span></span>' +
-      '<button class="pill-ok off" type="button" id="wsDrive">Drive…</button>' +
-      '<button class="ibtn" type="button" id="wsSync" title="Sync now: Asana, then DE">' + icon('sync') + '<span class="sr">Sync now: Asana, then DE</span></button>' +
-      '<button class="ibtn" type="button" id="wsSearchBtn" title="Search jobs">' + icon('search') + '<span class="sr">Search jobs</span></button>' +
-      '<button class="avatar" type="button" id="wsMe" title="Signed in" aria-haspopup="true">·</button></div>';
-    body.insertBefore(top, body.firstChild);
+    top.innerHTML = '<a class="brand" href="' + root + '"><img src="' + root + '../assets/logos/monogram.svg" alt=""><span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span></a>' +
+      '<button class="search-btn" type="button" id="wsSearchBtn" title="Search every job (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search every job</span><kbd>Ctrl K</kbd><span class="sr">Search jobs</span></button>' +
+      '<nav class="nav" aria-label="Main">' + NAV.map(function (n) {
+        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1] + '</span></a>';
+      }).join('') + '</nav>' +
+      // the sync rows; on the rail and the phone they fold behind one button with the worst state's dot
+      '<button class="sync-mini" type="button" id="wsSyncMini" aria-expanded="false" aria-controls="wsSyncBox" title="Sync">' + ph('cloud') + '<span class="dot"></span><span class="sync-mini-l">Sync</span></button>' +
+      '<div class="side-sync" id="wsSyncBox"><div class="side-label">Sync</div>' +
+      // the DE and Asana sync rows, the last sync on hover (Matt, 10-23); ids kept from the footer days
+      '<div class="sync-row">' + ph('storefront') + '<span class="nm"><b>Elliman</b><span class="pill-ok off" id="wsFootSync" title="DE sync status loading">DE…</span></span></div>' +
+      '<div class="sync-row">' + ph('check-square') + '<span class="nm"><b>Asana</b><span class="pill-ok off" id="wsFootAsana" title="Asana sync status loading">Asana…</span></span></div>' +
+      '<div class="sync-row" id="wsDriveRow">' + ph('google-drive-logo') + '<span class="nm"><b>Drive</b><button class="pill-ok off" type="button" id="wsDrive">Drive…</button></span></div>' +
+      '<button class="side-btn" type="button" id="wsSync" title="Sync now: Asana, then DE">' + ph('arrows-clockwise') + '<span id="wsSyncL">Sync now</span></button></div>' +
+      '<div class="side-foot"><button class="me" type="button" id="wsMe" title="Signed in" aria-haspopup="true"><span class="av" id="wsMeAv">·</span></button></div>';
+    body.insertBefore(top, skip.nextSibling);
 
     var banner = doc.createElement('div');
     banner.className = 'banner'; banner.hidden = true; banner.setAttribute('role', 'status');
@@ -124,7 +133,54 @@
       '<span>The GVC Team · Douglas Elliman</span>';
     body.appendChild(foot);
 
+    /* the sync rows behind one button (rail and phone) */
+    var mini = doc.getElementById('wsSyncMini'), syncBox = doc.getElementById('wsSyncBox');
+    function closeSyncBox() { top.classList.remove('sync-open'); mini.setAttribute('aria-expanded', 'false'); }
+    mini.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = !top.classList.contains('sync-open');
+      top.classList.toggle('sync-open', open); mini.setAttribute('aria-expanded', String(open));
+    });
+    doc.addEventListener('click', function (e) { if (top.classList.contains('sync-open') && !syncBox.contains(e.target)) closeSyncBox(); });
+    doc.addEventListener('keydown', function (e) { if (e.key === 'Escape' && top.classList.contains('sync-open')) { closeSyncBox(); mini.focus(); } });
+    // the worst of the rows on show, on the button's dot and icon
+    function paintMini() {
+      var rows = ['wsFootSync', 'wsFootAsana', 'wsDrive'].map(function (id) { return doc.getElementById(id); })
+        .filter(function (el) { return el && !el.hidden && el.style.display !== 'none' && el.textContent; });
+      var bad = rows.some(function (el) { return el.classList.contains('warn'); });
+      var unknown = !bad && rows.some(function (el) { return el.classList.contains('off'); });
+      var st = bad ? 'bad' : unknown ? 'off' : 'ok';
+      mini.querySelector('.dot').className = 'dot ' + st;
+      mini.querySelector('.ph').className = 'ph ' + (st === 'bad' ? 'ph-cloud-warning' : st === 'off' ? 'ph-cloud' : 'ph-cloud-check');
+      var words = st === 'bad' ? 'Sync needs a look' : st === 'off' ? 'Sync' : 'Synced';
+      mini.querySelector('.sync-mini-l').textContent = words; mini.title = words;
+    }
+
+    /* the Errors count beside the nav item: the Errors page sets it, other pages show the last one seen */
+    var ERR_KEY = 'gvc.ws.errors';
+    function paintErrors(n) {
+      var a = top.querySelector('.nav a[data-nav="match"]');
+      if (n > 0) { a.setAttribute('data-count', n > 99 ? '99+' : String(n)); a.setAttribute('aria-label', 'Errors, ' + n + ' to fix'); }
+      else { a.removeAttribute('data-count'); a.removeAttribute('aria-label'); }
+    }
+    try { paintErrors(+global.localStorage.getItem(ERR_KEY) || 0); } catch (e) { /* no storage */ }
+
+    /* Ctrl K (or Cmd K) opens the search from anywhere */
+    doc.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key && e.key.toLowerCase() === 'k') {
+        if (doc.querySelector('.walk')) return;
+        e.preventDefault();
+        if (!doc.getElementById('wsSearchPop')) doc.getElementById('wsSearchBtn').click();
+        else doc.getElementById('wsSearchGlobal').focus();
+      }
+    });
+
     var shell = { readOnly: true };
+    shell.setErrors = function (n) {
+      n = Math.max(0, parseInt(n, 10) || 0);
+      try { global.localStorage.setItem(ERR_KEY, String(n)); } catch (e) { /* no storage */ }
+      paintErrors(n);
+    };
     // the team's plain words on everything this page shows, now and as it redraws (words.js)
     if (global.GVC_WORDS) global.GVC_WORDS.tidy(body);
 
@@ -134,6 +190,7 @@
       if (opts.noDrive) { shell.readOnly = s !== 'connected'; if (opts.onDrive) opts.onDrive(s); return; }
       var l = DRIVE_LABEL[s] || DRIVE_LABEL.error;
       pill.textContent = l[0]; pill.className = 'pill-ok' + (l[1] ? ' ' + l[1] : '');
+      paintMini();
       shell.readOnly = s !== 'connected';
       banner.innerHTML = '';
       // the banner is only for a computer that had Drive and lost it: one button, no second
@@ -142,7 +199,10 @@
       if (s === 'needs-click') {
         var t = doc.createElement('span');
         t.textContent = 'Drive needs one click to reconnect on this computer.';
-        var b = doc.createElement('button'); b.type = 'button'; b.className = 'b sm';
+        var ic = doc.createElement('i'); ic.className = 'ph ph-cloud-slash'; ic.setAttribute('aria-hidden', 'true');
+        t.className = 'grow';
+        banner.appendChild(ic);
+        var b = doc.createElement('button'); b.type = 'button'; b.className = 'b sm primary';
         b.textContent = 'Reconnect Drive';
         b.addEventListener('click', driveClick);
         banner.append(t, b);
@@ -159,7 +219,7 @@
     }
     pill.addEventListener('click', driveClick);
     // pages that never need Drive (Match, Status): no pill, no read-only banner
-    if (opts.noDrive) { pill.style.display = 'none'; banner.style.display = 'none'; }
+    if (opts.noDrive) { pill.style.display = 'none'; doc.getElementById('wsDriveRow').style.display = 'none'; banner.style.display = 'none'; }
     shell.driveState = refreshDrive;
     refreshDrive();
 
@@ -170,6 +230,7 @@
     function checkHelper() {
       return (typeof global.showDirectoryPicker === 'function' ? helper('GET', '/health') : Promise.reject(new Error('no helper here'))).then(function (h) {
         syncBtn.disabled = false;
+        doc.getElementById('wsSyncL').textContent = 'Sync now';
         unpaired = !h.paired;
         syncBtn.title = unpaired ? 'Pair this browser with the helper: click, then type the code that node helper/pair.js prints on this PC.'
           : 'Sync now: Asana, then DE. ' + syncText;
@@ -177,6 +238,9 @@
         // the helper runs on Matt's PC only: elsewhere the pills still say when each last synced
         syncBtn.disabled = true;
         syncBtn.title = 'Sync now works only on the PC that runs the helper.';
+        // the reason on the button itself, not only on hover (words.js says it plainly)
+        doc.getElementById('wsSyncL').textContent = 'Sync runs on the PC that runs the helper';
+        if (global.GVC_WORDS) global.GVC_WORDS.tidy(syncBtn);
       });
     }
     checkHelper();
@@ -210,6 +274,7 @@
       el.textContent = h.synced ? h.text : src + l[0];   // "Synced 4 min ago", or today's short label
       el.className = 'pill-ok' + (l[1] ? ' ' + l[1] : '');
       el.title = h.text + (h.why ? '. ' + h.why : '');
+      paintMini();
     }
 
     /* ---------- search: its own dropdown on every page (Matt, 10-28) ---------- */
@@ -279,8 +344,13 @@
     /* ---------- who is signed in ---------- */
     var me = doc.getElementById('wsMe');
     function paintMe() {
-      if (!P || !P.signedIn()) { me.textContent = '·'; me.title = 'Not signed in'; return; }
-      P.whoAmI().then(function (w) { me.textContent = w.initials; me.title = 'Signed in as ' + w.name; me.setAttribute('aria-label', 'Account: ' + w.name); shell.me = w; }, function () { me.textContent = '?'; });
+      var av = doc.getElementById('wsMeAv');
+      if (!P || !P.signedIn()) { av.textContent = '·'; me.title = 'Not signed in'; me.setAttribute('data-name', 'Not signed in'); return; }
+      P.whoAmI().then(function (w) {
+        av.textContent = w.initials; me.title = 'Signed in as ' + w.name; me.setAttribute('aria-label', 'Account: ' + w.name); shell.me = w;
+        // the name and role beside the initials (drawn by CSS, so the button's text stays the initials)
+        me.setAttribute('data-name', w.name || ''); me.setAttribute('data-role', w.role ? w.role.charAt(0).toUpperCase() + w.role.slice(1) : '');
+      }, function () { av.textContent = '?'; });
     }
     me.setAttribute('aria-haspopup', 'true'); me.setAttribute('aria-expanded', 'false');
     function closeMenu(refocus) {
@@ -290,7 +360,7 @@
       if (refocus) me.focus();
     }
     function onKey(e) { if (e.key === 'Escape') closeMenu(true); }
-    function onOutside(e) { var m = doc.getElementById('wsMenu'); if (m && !m.contains(e.target) && e.target !== me) closeMenu(false); }
+    function onOutside(e) { var m = doc.getElementById('wsMenu'); if (m && !m.contains(e.target) && !me.contains(e.target)) closeMenu(false); }
     me.addEventListener('click', function () {
       if (doc.getElementById('wsMenu')) { closeMenu(false); return; }
       var m = doc.createElement('div'); m.className = 'menu'; m.id = 'wsMenu';

@@ -1,6 +1,6 @@
 /* ============================================================
    GVC Workspace pages (/workspace/): the 2026-12 redesign (docs/design-variations/final/).
-   Colour and type come from gvc-brand.css (light and dark); this file maps the older
+   Colour and type come from gvc-brand.css (light; dark only when a page pins data-theme="dark"); this file maps the older
    site token names onto it for the workspace pages only, then draws the frame (side
    panel, rail, phone bars) and the shared parts: cards, inset lists, chips, segmented
    controls, KPI tiles, tables, stepper, popovers, the tour, and the empty / loading /
@@ -33,10 +33,6 @@
   --control-line:color-mix(in srgb,var(--gvc-navy) 50%,var(--gvc-paper));
   --side-w:248px;
 }
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){--shadow-1:0 0 #0000;--shadow-2:0 10px 30px rgba(0,0,0,.45);--shadow-3:0 24px 60px rgba(0,0,0,.55);
-    --control-line:color-mix(in srgb,var(--gvc-bone) 45%,var(--gvc-navy))}
-}
 :root[data-theme="dark"]{--shadow-1:0 0 #0000;--shadow-2:0 10px 30px rgba(0,0,0,.45);--shadow-3:0 24px 60px rgba(0,0,0,.55);
   --control-line:color-mix(in srgb,var(--gvc-bone) 45%,var(--gvc-navy))}
 
@@ -66,7 +62,6 @@ body.ws{padding-left:var(--side-w)}
 .brand{display:flex;gap:12px;align-items:center;padding:4px 8px;color:inherit;text-decoration:none}
 .brand img{width:22px;height:auto;flex:none}
 :root[data-theme="dark"] .brand img{filter:invert(1) brightness(1.6)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .brand img{filter:invert(1) brightness(1.6)}}
 .brand b{display:block;font:600 14px/1.25 var(--gvc-font-body);letter-spacing:-.01em}
 .brand small{display:block;font-size:12px;color:var(--gvc-muted)}
 .search-btn{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;border:0;background:var(--gvc-card);
@@ -157,7 +152,6 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 /* cards: one surface, one radius, one inner edge */
 .card{background:var(--gvc-card);border-radius:var(--r-l);box-shadow:var(--shadow-1);padding:16px;min-width:0}
 :root[data-theme="dark"] .card{box-shadow:inset 0 0 0 1px var(--gvc-line)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .card{box-shadow:inset 0 0 0 1px var(--gvc-line)}}
 .card-h{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .card-h h2{line-height:1.25}
 .card-h p{font-size:13px;color:var(--gvc-text-2);margin-top:2px}
@@ -181,7 +175,6 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .seg button,.seg a{flex:none;font:700 13px/1.2 var(--gvc-font-label);background:none;border:0;border-radius:8px;padding:6px 12px;color:var(--gvc-text);cursor:pointer;white-space:nowrap;text-decoration:none}
 .seg [aria-pressed="true"],.seg [aria-current="true"],.seg [aria-current="page"]{background:var(--gvc-card);font-weight:800;box-shadow:0 3px 8px rgba(0,39,58,.12),0 0 0 .5px rgba(0,39,58,.06)}
 :root[data-theme="dark"] .seg [aria-pressed="true"],:root[data-theme="dark"] .seg [aria-current="true"],:root[data-theme="dark"] .seg [aria-current="page"]{background:var(--gvc-line-strong)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .seg [aria-pressed="true"],:root:not([data-theme="light"]) .seg [aria-current="true"],:root:not([data-theme="light"]) .seg [aria-current="page"]{background:var(--gvc-line-strong)}}
 .seg button:focus-visible{outline-offset:-2px}
 .seg .n{color:var(--gvc-text-2);font-weight:500;margin-left:4px}
 /* the market tabs (All, NYC, NJ, FL): the same control, a size up */
@@ -311,7 +304,6 @@ input::placeholder,textarea::placeholder{color:var(--gvc-muted);opacity:1}
 .search:focus-within{box-shadow:inset 0 0 0 1px var(--control-line),0 0 0 2px var(--gvc-focus)}
 input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 :root[data-theme="dark"] input[type="checkbox"]{accent-color:var(--gvc-cyan)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) input[type="checkbox"]{accent-color:var(--gvc-cyan)}}
 
 /* sync health cards (Overview) */
 .health{display:flex;gap:12px;align-items:center}
@@ -346,7 +338,6 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 .walk{position:fixed;inset:0;z-index:200}
 .walk-hole{position:fixed;border-radius:22px;box-shadow:0 0 0 9999px color-mix(in srgb,var(--gvc-navy) 55%,transparent),0 0 0 3px var(--gvc-sky);transition:all .35s var(--gvc-ease);pointer-events:none}
 :root[data-theme="dark"] .walk-hole{box-shadow:0 0 0 9999px rgb(0 0 0 / .6),0 0 0 3px var(--gvc-sky)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .walk-hole{box-shadow:0 0 0 9999px rgb(0 0 0 / .6),0 0 0 3px var(--gvc-sky)}}
 .walk-n{position:absolute;top:-12px;left:-12px;width:26px;height:26px;border-radius:50%;background:var(--gvc-sky);color:var(--gvc-navy);font:800 13px/26px var(--gvc-font-label);text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .walk-tip{position:fixed;background:var(--gvc-card);color:var(--gvc-text);border-radius:18px;padding:16px 16px 12px;box-shadow:var(--shadow-3)}
 .walk-tip h3{margin:4px 0;font:400 20px/1.25 var(--gvc-font-display)}

@@ -1,6 +1,7 @@
 /* ============================================================
    GVC brand tokens for the WORKSPACE pages (/workspace/) only, from the
-   2026-12 redesign (docs/design-variations/gvc-brand.css). Light and dark.
+   2026-12 redesign (docs/archive/2026-12-02/design-variations/gvc-brand.css). Light by default;
+   dark only on <html data-theme="dark">.
    Every value is a brand colour, a tokens.css value, white, or a mix of two.
    The printed tools keep tokens.css; do not load this on a tool or a print.
    Pages load fonts.css themselves, before this file.
@@ -99,36 +100,9 @@
   color-scheme: light;
 }
 
-/* Dark: navy ground, bone ink, cyan accents (the brand's own dark pairing). */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --gvc-page:        var(--gvc-navy);
-    --gvc-card:        color-mix(in srgb, var(--gvc-bone) 6%, var(--gvc-navy));
-    --gvc-surface-2:   color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy));
-    --gvc-side:        color-mix(in srgb, #000 18%, var(--gvc-navy));
-    --gvc-text:        var(--gvc-bone);
-    --gvc-text-2:      color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));
-    --gvc-muted:       color-mix(in srgb, var(--gvc-bone) 66%, var(--gvc-navy));
-    --gvc-line:        color-mix(in srgb, var(--gvc-bone) 14%, var(--gvc-navy));
-    --gvc-line-strong: color-mix(in srgb, var(--gvc-bone) 26%, var(--gvc-navy));
-    --gvc-link:        var(--gvc-sky);
-    --gvc-focus:       var(--gvc-sky);  /* dark: sky reads on navy */
-    --gvc-accent-soft: color-mix(in srgb, var(--gvc-cyan) 24%, var(--gvc-navy));
-    --gvc-primary-bg:  var(--gvc-bone);  --gvc-primary-fg: var(--gvc-navy);
-    --gvc-money:       var(--gvc-bone);
-    --gvc-tooltip-bg:  var(--gvc-bone);  --gvc-tooltip-fg: var(--gvc-navy);
-    --gvc-status-live-fg: var(--gvc-bone);
-    --gvc-status-contract-bg: var(--gvc-cyan); --gvc-status-contract-fg: var(--gvc-navy);
-    --gvc-status-done-bg: color-mix(in srgb, var(--gvc-ok-ink) 40%, var(--gvc-navy)); --gvc-status-done-fg: color-mix(in srgb, var(--gvc-ok-ink) 35%, var(--gvc-bone));
-    --gvc-status-late-bg: color-mix(in srgb, var(--gvc-warn-rule) 22%, var(--gvc-navy)); --gvc-status-late-fg: var(--gvc-warn-rule); --gvc-status-late-line: color-mix(in srgb, var(--gvc-warn-rule) 45%, var(--gvc-navy));
-    --gvc-status-error-bg: color-mix(in srgb, var(--gvc-danger) 40%, var(--gvc-navy)); --gvc-status-error-fg: color-mix(in srgb, var(--gvc-danger) 35%, var(--gvc-bone));
-    --gvc-status-neutral-bg: color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy)); --gvc-status-neutral-fg: color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));
-    --gvc-attention: var(--gvc-warn-rule); --gvc-good: color-mix(in srgb, var(--gvc-ok-ink) 65%, var(--gvc-bone)); --gvc-bad: color-mix(in srgb, var(--gvc-danger) 65%, var(--gvc-bone));
-    color-scheme: dark;
-  }
-}
 /* dark --gvc-good / --gvc-bad keep 65% of their ink: lighter, the ok and warning dots read as the same grey */
-/* the same dark values when a page pins it with <html data-theme="dark"> */
+/* Light is the default (Matt, 2026-12-04). Dark (navy ground, bone ink, cyan accents) only when a page
+   pins it with <html data-theme="dark">; the system's dark setting no longer switches it. */
 :root[data-theme="dark"] {
   --gvc-page: var(--gvc-navy); --gvc-card: color-mix(in srgb, var(--gvc-bone) 6%, var(--gvc-navy)); --gvc-surface-2: color-mix(in srgb, var(--gvc-bone) 11%, var(--gvc-navy));
   --gvc-side: color-mix(in srgb, #000 18%, var(--gvc-navy)); --gvc-text: var(--gvc-bone); --gvc-text-2: color-mix(in srgb, var(--gvc-bone) 82%, var(--gvc-navy));

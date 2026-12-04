@@ -55,7 +55,7 @@ function rowsFor(over) {
       { id: 'c3', property_id: 'p1', at: iso(NOW - 2 * 864e5), field: 'price', old_value: 4750000, new_value: 4500000, source: 'DE' }
     ],
     sync_runs: [{ kind: 'de', started_at: iso(NOW - 3 * 3600e3), ok: true }, { kind: 'asana', started_at: iso(NOW - 3600e3), ok: true }],
-    sync_state: [{ kind: 'asana-events', checked_at: iso(NOW - 60e3), ok: true, detail: null }],
+    sync_state: [{ kind: 'asana-events', checked_at: iso(Date.now() - 60e3), ok: true, detail: null }],   // read when the page opens: a slow run reached 'Synced 2 min ago' by the Resell check
     asana_people: [{ gid: 'a1', name: 'Eve Newcomer', section: 'Partners', title: 'Licensed Salesperson', past: false, seen_at: iso(NOW - 3600e3) },
       { gid: 'a0', name: 'Old Person', section: 'Partners', title: 'Licensed Salesperson', past: false, seen_at: iso(NOW - 9 * 864e5) }],
     // 💬 Social Media posts (0012): two posted, one coming, one that didn't post, one with an unsafe link

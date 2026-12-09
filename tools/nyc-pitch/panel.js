@@ -24,14 +24,14 @@ const RULES = [
   { key:'reviews', box:'warnReviews', msg:'Testimonials run past the page — untick one, or pick shorter quotes.' },
   { key:'videos',  box:'warnVideos',  msg:'Video cards run past the page — untick one.' }
 ];
-/* The closing page is drawn inside its own box (.ag), which hides what does
-   not fit rather than overflowing the page, so it is checked here. */
+/* The closing page sets each agent's details in a fixed column on the navy
+   band, so a long name or email is checked here rather than left to clip. */
 function checkAgents() {
-  const body = document.querySelector('#pages .ag-body');
   const box = document.getElementById('warnAgents');
   if (!box) return;
-  const over = !!body && body.scrollHeight > body.clientHeight + 1;
-  box.innerHTML = over ? '<div class="warn-item">The closing page is over-full — pick fewer agents.</div>' : '';
+  const over = [...document.querySelectorAll('#pages .close3 .cl-who > div')]
+    .some(el => el.scrollWidth > el.clientWidth + 1);
+  box.innerHTML = over ? '<div class="warn-item">A name or email on the closing page is too long for its column.</div>' : '';
   box.hidden = !over;
 }
 /* The NYC cover sets the address in tracked Nunito Sans caps rather than

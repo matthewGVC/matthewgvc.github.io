@@ -344,7 +344,7 @@ function pgStrategy(n) {
    its rows follow the market toggle — see PLAN_ROWS for which and why. */
 function pgPlan(n) {
   const rows = planFor(state.market);
-  const phases = ['Pre-Launch', 'Launch', 'On-Going'];
+  const phases = ['Pre-Launch', 'Launch', 'Ongoing'];
   /* p1/p2/p3 carry the phase accent — navy, mid, then light */
   const col = (phase, i) => {
     const rs = rows.filter(r => r[0] === phase);

@@ -212,7 +212,7 @@ function pgVideos(n) {
 /* The Seller Package's plan, New York rows. */
 function pgPlan(n) {
   const rows = planFor(MARKET);
-  const phases = ['Pre-Launch', 'Launch', 'On-Going'];
+  const phases = ['Pre-Launch', 'Launch', 'Ongoing'];
   const col = (phase, i) => {
     const groups = [];
     rows.filter(r => r[0] === phase).forEach(r => {

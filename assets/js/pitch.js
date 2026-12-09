@@ -622,7 +622,7 @@
     linkIcon,
     checkOverflow, overflowing, wireDrop, wireRoster, agentsOf,
     LOCKUP, STATES, TEAM_SOCIAL, TEAM_LINKS,
-    socialRows, agentRow, agentCol, closingPage, referralNote,
+    socialRows, agentRow, agentCol, closingPage, referralNote, stateMark,
     assignRoles, placementOf, compsEditor, blankComp,
     segPick, versionPick, versionId, tickList, agentBioBody, powerhausBody
   };

@@ -249,19 +249,42 @@ function pgReach(n) {
 
 /* The close, shared with every deck (Pitch.closingPage). Three agents sit
    side by side ('trio', nyc-pitch.css), as on the model deck. */
-function pgContact(n) {
-  const list = agents();
-  return '<div class="pg rev">' +
-    P.closingPage({
-      agents: list, headshotFor,
-      cls: list.length === 3 ? 'trio' : '',
-      qr: qrSvg(TEAM_QR_URL), qrCap: 'Our properties',
-      legal: GVC_LEGAL.block('listing', MARKET),
-      referral: P.referralNote(STATE_LINE.slice(0, -1).join(', ') + ' or ' + STATE_LINE.slice(-1)),
-      states: STATE_LINE.map(nm => P.STATES.filter(s => s[0] === nm)[0]),
-      foot: P.foot(SITE, true, n, OF),
-      socialTop: true
-    }) +
+/* The close, after the model deck's last page (Matt, 2026-12-09: "simplify the
+   last page to match the old pitch"): the three states over their photos, the
+   founders standing in front, their details on a navy band, then the date, the
+   lockup and New York. The listing disclaimer stays, small, at the foot. */
+const CLOSE_PHOTOS = [
+  ['New Jersey', 'new-jersey'],
+  ['New York',   'new-york'],
+  ['Florida',    'florida']
+];
+function pgContact() {
+  const list = agents().length ? agents() : FOUNDERS.map(id => window.GVC_AGENT(id)).filter(Boolean);
+  const esc = P.esc;
+  const ny = P.STATES.filter(s => s[0] === 'New York')[0];
+  const who = a =>
+    '<div class="cl-who">' +
+      '<div class="nm">' + esc(a.name) + '</div>' +
+      '<div class="tt">' + esc(a.title || '') + '</div>' +
+      (a.phone ? '<div class="ln"><span>C</span>' + esc(a.phone) + '</div>' : '') +
+      (a.office ? '<div class="ln"><span>O</span>' + esc(a.office) + '</div>' : '') +
+      (a.email ? '<div class="ln em">' + esc(a.email) + '</div>' : '') +
+    '</div>';
+  return '<div class="pg close3">' +
+    '<div class="cl-photos">' + CLOSE_PHOTOS.map(([nm, f]) =>
+      '<div class="cl-ph"><div class="cl-st">' + esc(nm) + '</div>' +
+        '<img src="../../assets/img/closing/' + f + '.jpg" alt=""></div>').join('') +
+    '</div>' +
+    '<div class="cl-people n' + list.length + '">' + list.map(a =>
+      '<div class="cl-p"><img src="' + esc(headshotFor(a)) + '" alt=""></div>').join('') +
+    '</div>' +
+    '<div class="cl-band n' + list.length + '">' + list.map(who).join('') + '</div>' +
+    '<div class="cl-foot">' +
+      '<div class="cl-date">' + esc(String(state.date || '').trim()) + '</div>' +
+      '<div class="cl-lk">' + P.LOCKUP + '<div class="cl-de">Douglas Elliman Real Estate</div></div>' +
+      '<div class="cl-ny">' + (ny ? P.stateMark(ny[1]) : '') + '</div>' +
+    '</div>' +
+    GVC_LEGAL.block('listing', MARKET) +
   '</div>';
 }
 

@@ -143,7 +143,7 @@
    centred in the full column height it left a band of empty page above and below,
    and justified in this narrow measure it opened wide gaps between words (James's
    two "too much space" notes, 2026-10-21). */
-.vids .vids-copy{width:2.7in;flex:none;align-self:flex-start;display:flex;flex-direction:column;
+.vids .vids-copy{width:2.7in;flex:none;align-self:center;display:flex;flex-direction:column;
   border-top:1.2pt solid var(--sky);border-bottom:1.2pt solid var(--sky);padding:.24in 0;}
 .vids .vids-copy p{margin:0 0 .15in;font:300 9pt/13.5pt var(--body);color:var(--navy);text-align:left;}
 .vids .vids-copy p:last-child{margin-bottom:0;}

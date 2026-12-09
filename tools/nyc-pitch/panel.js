@@ -34,8 +34,22 @@ function checkAgents() {
   box.innerHTML = over ? '<div class="warn-item">The closing page is over-full — pick fewer agents.</div>' : '';
   box.hidden = !over;
 }
+/* The NYC cover sets the address in tracked Nunito Sans caps rather than
+   the shared Playfair title (Matt, Dec 9), so it is fitted here after the
+   shared fit: 34pt at most, stepped down to keep a long address on one line
+   inside the photo's width. */
+function fitNycTitle() {
+  const el = document.querySelector('#pages .fcv-ttl');
+  if (!el) return;
+  const MAX = 34, MEASURE = 500;
+  el.style.fontSize = MAX + 'pt';
+  const r = document.createRange(); r.selectNodeContents(el);
+  const w = r.getBoundingClientRect().width * 0.75;
+  if (w > MEASURE) el.style.fontSize = (MAX * MEASURE / w) + 'pt';
+}
 function checkAll() {
   P.fitCover();
+  fitNycTitle();
   P.checkOverflow(document.getElementById('pages'), RULES, 'warnGeneral');
   checkAgents();
 }

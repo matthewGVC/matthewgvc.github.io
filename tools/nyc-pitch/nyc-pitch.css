@@ -222,3 +222,10 @@
 .ag.trio .ag-who .ct .k{width:auto;}
 .ag.trio .ag-who .ct .v{font-size:8.4pt;}
 .ag.trio .ag-who .ct .v.num{font-size:9pt;}
+
+/* Cover: no kicker line, and the address in tracked Nunito Sans caps,
+   centred in the navy band above the photo, to match the foot line.
+   Its size is set by fitNycTitle() in panel.js. */
+.fcv-kick{display:none;}
+.fcv-ttl{top:0;height:138.6pt;display:flex;align-items:center;justify-content:center;
+  font-family:var(--sans);font-weight:400;letter-spacing:.12em;line-height:1;transform:none;}

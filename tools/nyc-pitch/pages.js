@@ -44,7 +44,7 @@ const OF = CONTENT.length;
    ============================================================ */
 function pgCover() {
   return P.frameCover({
-    kicker: 'Custom Listing Proposal',
+    kicker: '',
     title: state.address || 'Property Address',
     foot: coverFoot(),
     image: slot('cover'),

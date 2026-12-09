@@ -243,9 +243,10 @@
 .close3 .legal{flex:none;margin:0 var(--pad) .3in;padding-top:.08in;border-top:.75pt solid var(--rule);
   font:300 5.8pt/1.35 var(--body);color:rgba(0,39,58,.55);text-align:justify;}
 
-/* Cover: no kicker line, and the address in tracked Nunito Sans caps,
-   centred in the navy band above the photo, to match the foot line.
-   Its size is set by fitNycTitle() in panel.js. */
+/* Cover: no kicker line, and the address in Playfair caps with lining
+   figures (its default old-style numbers dip below the line), centred in
+   the navy band above the photo. Its size is set by fitNycTitle() in panel.js. */
 .fcv-kick{display:none;}
 .fcv-ttl{top:0;height:138.6pt;display:flex;align-items:center;justify-content:center;
-  font-family:var(--sans);font-weight:400;letter-spacing:.12em;line-height:1;transform:none;}
+  font-family:var(--serif);font-weight:700;letter-spacing:.04em;line-height:1;transform:none;
+  font-variant-numeric:lining-nums;font-feature-settings:'lnum' 1;}

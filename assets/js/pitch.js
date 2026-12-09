@@ -520,7 +520,9 @@
     /* o.social replaces the Social rows (Marli's copy of the Seller Package prints her
        own account, not the team's); o.socialTop sets them as a band above the agents */
     const social = o.social || socialRows(list);
-    return '<div class="ag' + (list.length === 1 ? ' solo' : '') + (o.socialTop ? ' soc-top' : '') + '">' +
+    /* o.cls adds a deck's own layout class (the NYC Pitch's three-across 'trio') */
+    return '<div class="ag' + (list.length === 1 ? ' solo' : '') + (o.socialTop ? ' soc-top' : '') +
+      (o.cls ? ' ' + esc(o.cls) : '') + '">' +
       '<div class="ag-body">' +
         '<div class="ag-hdr">' +
           LOCKUP +

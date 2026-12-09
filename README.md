@@ -186,6 +186,21 @@ the Videos page prose; it is usually right untouched. Print / Save PDF prints it
 The page is `index.html` (markup), `seller-package.css`, and five scripts loaded in order:
 `content.js` (state and fixed copy), `photos.js`, `pages.js` (one builder per page), `panel.js`
 (drawing and the side panel) and `piece.js` (`window.__piece` and `__render`).
+The team's fixed copy (plan rows, review library, social QR rows, films and their prose) lives in
+`assets/js/seller-copy.js`, shared with the NYC Pitch.
+
+## NYC Pitch tool
+
+`tools/nyc-pitch/` builds the team's standard New York listing proposal, modelled on the
+250 West 94th Street deck (Aug 2026): cover, About Our Team, About Marketing, Client Testimonials,
+a Past Sales divider and the past-sales map, the Comparable Building Sales and Comparable Neighborhood
+Sales dividers, Professional Videos, Marketing Plan, Our Digital Reach and the closing page, with a
+blank monogram back behind every page so it prints two-sided. Drop the cover photo first; drop a
+Map Studio export for the map; drag any photo onto a divider or the Digital Reach photo to replace
+the team's own (`assets/img/nyc/`). It is standalone for now: no job or property-library wiring.
+It reuses the Seller Package's structure and its fixed copy (`assets/js/seller-copy.js`); the
+company, studio, plan and video pages are copied from the Seller Package, so change both.
+Files: `index.html`, `nyc-pitch.css`, `content.js`, `photos.js`, `pages.js`, `panel.js`.
 
 ## Buyer Package tool
 

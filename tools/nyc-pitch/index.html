@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NYC Pitch · GVC Workspace</title>
+<meta name="description" content="Build the GVC Team's print-ready 8.5x11 New York listing proposal.">
+<meta property="og:title" content="NYC Pitch · GVC Workspace">
+<meta property="og:description" content="Build the GVC Team's print-ready 8.5x11 New York listing proposal.">
+<meta property="og:url" content="https://matthewgvc.github.io/tools/nyc-pitch/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. Chrome turns VARIABLE fonts into Type3 outlines when
+     printing to PDF, which validators reject as "fonts not embedded". Do not put a
+     fonts.googleapis.com link back on this page. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/css/builder.css">
+<link rel="stylesheet" href="../../assets/css/pitch.css">
+<link rel="stylesheet" href="../../assets/css/photo-dnd.css">
+<link rel="stylesheet" href="nyc-pitch.css">
+<link rel="stylesheet" href="../../assets/css/panel-collapse.css">
+</head>
+<body data-root="../../" data-nav="tools" data-foot="none">
+<main>
+<h1 class="visually-hidden">NYC Pitch</h1>
+
+<div id="app">
+
+  <!-- ======================= EDITOR ======================= -->
+  <aside id="editor">
+    <div class="ed-body">
+
+      <details class="ed-sec" open>
+        <summary>Property &amp; client <span class="hint">cover</span></summary>
+        <div class="sec-in">
+          <div class="field"><label>Address</label><input type="text" data-f="address" placeholder="250 West 94th Street, 11B"></div>
+          <div class="field"><label>Prepared for</label><input type="text" data-f="client" placeholder="Mr. &amp; Mrs. Harrington"></div>
+          <div class="field"><label>Date</label><input type="text" data-f="date" placeholder="December 2026"></div>
+          <div class="sec-note">The address is the cover&rsquo;s title. The client and date print in caps under the
+            cover photo; leave both empty and it prints the three states instead.</div>
+        </div>
+      </details>
+
+      <details class="ed-sec" open>
+        <summary>Photos <span class="hint">cover &middot; dividers &middot; map</span></summary>
+        <div class="sec-in">
+          <div class="drop" id="dropPhotos" tabindex="0" role="button">
+            <div class="d-big">Drop photos</div>
+            <div class="d-sub">The first is the cover</div>
+          </div>
+          <input type="file" id="filePhotos" accept="image/*" multiple hidden>
+          <div id="imgList"></div>
+          <div id="imgNote"></div>
+          <div class="drop" id="dropMap" tabindex="0" role="button" style="margin-top:14px">
+            <div class="d-big">Drop past-sales map</div>
+            <div class="d-sub">Export one from <a href="../map-studio/" target="_blank" rel="noopener" onclick="event.stopPropagation()">Map Studio</a></div>
+          </div>
+          <input type="file" id="fileMap" accept="image/*" hidden>
+          <div class="thumbs" id="thumbsMap"></div>
+          <div class="sec-note">The three divider pages and the Digital Reach page start with the team&rsquo;s own
+            photos. Drag one of yours onto any of them to replace it.</div>
+        </div>
+      </details>
+
+      <details class="ed-sec">
+        <summary>Printing <span class="hint">two-sided</span></summary>
+        <div class="sec-in">
+          <div class="field"><label>Blank backs</label>
+            <div class="seg pick" id="backsPick" role="group" aria-label="Blank backs">
+              <button type="button" data-on="1">Add</button>
+              <button type="button" data-on="0">Leave out</button>
+            </div>
+          </div>
+          <div class="sec-note">Adds the monogram page behind every page, so the deck prints two-sided with
+            each page on its own sheet, the way the team&rsquo;s printed proposals are made.</div>
+        </div>
+      </details>
+
+      <details class="ed-sec">
+        <summary>Client testimonials <span class="hint" id="revHint">3 of 3</span></summary>
+        <div class="sec-in">
+          <div class="sec-note" id="revMode"></div>
+          <div id="revPick"></div>
+          <div class="tick-bar">
+            <button class="btn sm ghost" type="button" id="revFollow">Reset to my agents</button>
+          </div>
+          <div class="warn" id="warnReviews" hidden></div>
+        </div>
+      </details>
+
+      <details class="ed-sec">
+        <summary>Professional videos <span class="hint" id="vidHint">3 of 3</span></summary>
+        <div class="sec-in">
+          <div id="vidPick"></div>
+          <div class="tick-bar">
+            <button class="btn sm ghost" type="button" id="vidAll">All New York films</button>
+          </div>
+          <div class="warn" id="warnVideos" hidden></div>
+        </div>
+      </details>
+
+      <details class="ed-sec">
+        <summary>Agents <span class="hint">max 3 &middot; closing page</span></summary>
+        <div class="sec-in">
+          <div id="rosterPick"></div>
+          <div class="warn" id="warnAgents" hidden></div>
+        </div>
+      </details>
+
+      <details class="ed-sec">
+        <summary>Warnings</summary>
+        <div class="sec-in">
+          <div class="warn" id="warnGeneral" hidden></div>
+        </div>
+      </details>
+
+    </div>
+  </aside>
+
+  <!-- ======================= STAGE ======================= -->
+  <div id="stage">
+    <div id="pages"></div>
+  </div>
+
+  <div id="stageBar">
+    <div class="sp"></div>
+    <span class="zlab" id="zoomInfo"></span>
+    <button class="btn sm ghost" id="btnZoom">Zoom 100%</button>
+    <button class="btn lg" id="btnPrint" title="In the print dialog: Destination 'Save as PDF' &middot; Paper 'Letter' &middot; Margins 'None' &middot; enable 'Background graphics'.">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>
+      Print / Save PDF
+    </button>
+  </div>
+
+</div><!-- /app -->
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" integrity="sha384-HOvlOYPIs/zjoIkWUGXkVmXsjr8GuZLV+Q+rcPwmJOVZVpvTSXQChiN4t9Euv9Vc" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" integrity="sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz" crossorigin="anonymous"></script>
+<script src="../../assets/js/chrome.js"></script>
+<script src="../../assets/js/motion.js"></script>
+<script src="../../assets/js/builder.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/photo-dnd.js"></script>
+<script src="../../assets/js/pitch.js"></script>
+<script src="../../assets/js/state-shapes.js"></script>
+<script src="../../assets/js/icons.js"></script>
+<script src="../../assets/js/qr.js"></script>
+<script src="../../assets/js/legal.js?v=2"></script>
+<script src="../../assets/js/unsaved.js"></script>
+<script src="../../assets/js/seller-copy.js"></script>
+<script src="content.js"></script>
+<script src="photos.js"></script>
+<script src="pages.js"></script>
+<script src="panel.js"></script>
+<script src="../../assets/js/panel-collapse.js"></script>
+<script src="../../assets/js/field-labels.js"></script>
+</body>
+</html>

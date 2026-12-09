@@ -37,7 +37,7 @@
 .dline.sm{font-size:15pt;margin:.22in 0 .14in;}
 
 /* p3 — about GVC: one wide founders photo, headline stat, copy, value blocks. */
-.duo{position:relative;height:3.15in;flex:none;margin-bottom:.24in;overflow:hidden;
+.duo{position:relative;height:2.9in;flex:none;margin-bottom:.24in;overflow:hidden;
   background:linear-gradient(var(--mock-top),var(--mock-bottom));box-shadow:0 .1in .26in rgba(0,39,58,.22);}
 .duo img{width:100%;height:100%;display:block;object-fit:cover;}
 .duo .cap{position:absolute;left:0;right:0;bottom:0;padding:.12in .2in;

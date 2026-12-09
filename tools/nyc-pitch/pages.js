@@ -262,12 +262,15 @@ function pgContact() {
   const list = agents().length ? agents() : FOUNDERS.map(id => window.GVC_AGENT(id)).filter(Boolean);
   const esc = P.esc;
   const ny = P.STATES.filter(s => s[0] === 'New York')[0];
+  // Titles shortened the way the model deck prints them: "Lic. Assoc. R. E. Broker"
+  const short = t => String(t || '').replace(/\bLicensed\b/g, 'Lic.')
+    .replace(/\bAssociate\b/g, 'Assoc.').replace(/\bReal Estate\b/g, 'R. E.');
   const who = a =>
     '<div class="cl-who">' +
       '<div class="nm">' + esc(a.name) + '</div>' +
-      '<div class="tt">' + esc(a.title || '') + '</div>' +
-      (a.phone ? '<div class="ln"><span>C</span>' + esc(a.phone) + '</div>' : '') +
-      (a.office ? '<div class="ln"><span>O</span>' + esc(a.office) + '</div>' : '') +
+      '<div class="tt">' + esc(short(a.title)) + '</div>' +
+      (a.phone ? '<div class="ln">Cell: ' + esc(a.phone) + '</div>' : '') +
+      (a.office ? '<div class="ln">Office: ' + esc(a.office) + '</div>' : '') +
       (a.email ? '<div class="ln em">' + esc(a.email) + '</div>' : '') +
     '</div>';
   return '<div class="pg close3">' +

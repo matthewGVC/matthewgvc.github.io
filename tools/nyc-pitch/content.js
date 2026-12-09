@@ -45,8 +45,6 @@ const state = {
 /* ============================================================
    FIXED COPY
    ============================================================ */
-/* Where the closing page's QR sends a reader. */
-const TEAM_QR_URL = 'https://www.gvcrealestateteam.com/property';
 
 /* The testimonials page's opening line, from the model deck. */
 const REVIEWS_INTRO =

@@ -49,12 +49,12 @@
     'Launch | Print Marketing | Print placements | Placed in appropriate print publications.',
     { nyc:'Launch | Print Marketing | Just Listed cards | Sent to targeted buildings in the surrounding area.',
       nj: 'Launch | Print Marketing | Just Listed cards | Sent to targeted streets and neighborhoods in the surrounding area.' },
-    'On-Going | Communication | Weekly seller updates | Market traffic feedback, both buyer and web, delivered on a weekly cadence.',
-    'On-Going | Communication | Offer qualification | Every offer qualified before it is presented.',
-    'On-Going | Communication | Showings &amp; open houses | Scheduled as needed, public or broker-specific.',
-    'On-Going | Communication | Comparable tracking | Continued tracking of similar sales, so pricing stays defensible.',
-    'On-Going | Ongoing Marketing | Bi-weekly email blasts | Sent to the entire brokerage community.',
-    'On-Going | Ongoing Marketing | Continued print &amp; web ads | As needed through the life of the listing.'
+    'Ongoing | Communication | Weekly seller updates | Market traffic feedback, both buyer and web, delivered on a weekly cadence.',
+    'Ongoing | Communication | Offer qualification | Every offer qualified before it is presented.',
+    'Ongoing | Communication | Showings &amp; open houses | Scheduled as needed, public or broker-specific.',
+    'Ongoing | Communication | Comparable tracking | Continued tracking of similar sales, so pricing stays defensible.',
+    'Ongoing | Ongoing Marketing | Bi-weekly email blasts | Sent to the entire brokerage community.',
+    'Ongoing | Ongoing Marketing | Continued print &amp; web ads | As needed through the life of the listing.'
   ];
   /* One market's eighteen rows as Phase | Group | Title | detail cells. */
   const planFor = m => PLAN_ROWS.map(r =>
@@ -185,11 +185,11 @@
       photo:'../../assets/videos/105-norfolk.jpg',
       qr:'', url:'https://www.youtube.com/watch?v=ENtscLOAae8' },
     { id:'555-w59th', market:'nyc',
-      title:'555 W59th Street, PHC, NY 10019',
+      title:'555 West 59th Street, PHC, NY 10019',
       photo:'../../assets/videos/555-w59th.jpg',
       qr:'', url:'https://www.youtube.com/watch?v=ZfUhrrHpiPY' },
     { id:'200-e-57th', market:'nyc',
-      title:'200 E 57th Street, 17A, NY 10022',
+      title:'200 East 57th Street, 17A, NY 10022',
       photo:'../../assets/videos/200-e-57th.jpg',
       qr:'', url:'https://www.youtube.com/watch?v=PhLajvl1p7M' }
   ];

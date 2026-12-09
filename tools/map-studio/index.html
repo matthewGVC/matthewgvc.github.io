@@ -192,6 +192,10 @@
           <span class="field-label">Pin size <span class="val" id="pinSizeVal">0.80×</span></span>
           <input id="pinSize" type="range" min="0.5" max="1.6" step="0.05" value="0.8" />
         </div>
+        <div class="slider-field span2">
+          <span class="field-label">Address text size <span class="val" id="labelSizeVal">12px</span></span>
+          <input id="labelSize" type="range" min="10" max="24" step="1" value="12" />
+        </div>
       </div>
 
       <div class="detail-block">
@@ -214,14 +218,16 @@
         <span class="field-label">Export proportions</span>
         <select id="exportShape">
           <option value="view">Match current view</option>
+          <option value="0.832">Pitch page map · 5:6</option>
           <option value="0.8">Portrait · 4:5</option>
           <option value="0.6667">Tall · 2:3</option>
           <option value="0.5625">Extra tall · 9:16</option>
           <option value="0.5" selected>Super tall · 1:2</option>
           <option value="0.4">Skyscraper · 2:5</option>
         </select>
-        <div class="modnote">Re-renders the map taller, adding more map above &amp; below your pins. The legend stays on the right.</div>
+        <div class="modnote">Re-renders the map taller, adding more map above &amp; below your pins.</div>
       </label>
+      <label class="toggle"><input id="exportLegend" type="checkbox" checked /> Address list beside the map (off = map only, for the pitch decks)</label>
       <button id="export" class="btn btn-gold" disabled>⬇ Export static image (PNG)</button>
       <div id="status" class="status"></div>
 
@@ -442,7 +448,9 @@ function renderMap(token, styleUrl){
     if(!map.getLayer('home-labels')){
       map.addLayer({ id:'home-labels', type:'symbol', source:'homes',
         layout:{ 'text-field':['get','label'],'text-font':['DIN Pro Medium','Arial Unicode MS Regular'],
-          'text-size':12,'text-offset':[0,0.8],'text-anchor':'top','text-allow-overlap':false,
+          'text-size':Number($('labelSize').value),'text-allow-overlap':false,
+          'text-variable-anchor':['top','bottom','left','right','top-left','top-right','bottom-left','bottom-right'],
+          'text-radial-offset':0.9,'text-justify':'auto',
           'visibility': $('showLabels').checked ? 'visible':'none' },
         paint:{ 'text-color':tok('--bone'),'text-halo-color':tok('--ink'),'text-halo-width':1.8 } });
     }
@@ -573,6 +581,16 @@ async function exportImage(){
   const mw=mc.width, mh=mc.height;
   const scale=mw/cssW;
   const entries=buildings.filter(b=>b.ok);
+
+  // Map only: no address list on the right. The pitch decks place the map
+  // in a fixed frame, where the list only crowds the pins (Matt, Dec 9).
+  if(!$('exportLegend').checked){
+    const only=document.createElement('canvas'); only.width=mw; only.height=mh;
+    only.getContext('2d').drawImage(mc,0,0);
+    if (window.__mapExport) await window.__mapExport(only, download);
+    else download(only);
+    return;
+  }
 
   const pad=24*scale;
   const legW=Math.round(Math.max(360*scale, mw*0.34));
@@ -721,6 +739,7 @@ $('spin').onchange=e=>{ if(e.target.checked){ if(!spinRAF) spinStep(); } else if
 $('pitch').oninput=e=>{ $('pitchVal').textContent=e.target.value+'°'; if(map) map.setPitch(Number(e.target.value)); };
 $('bearing').oninput=e=>{ $('bearingVal').textContent=e.target.value+'°'; if(map) map.setBearing(Number(e.target.value)); };
 $('pinSize').oninput=e=>{ const v=Number(e.target.value); $('pinSizeVal').textContent=v.toFixed(2)+'×'; if(map&&map.getLayer('home-pins')) map.setLayoutProperty('home-pins','icon-size',v); };
+$('labelSize').oninput=e=>{ const v=Number(e.target.value); $('labelSizeVal').textContent=v+'px'; if(map&&map.getLayer('home-labels')) map.setLayoutProperty('home-labels','text-size',v); };
 $('showLabels').onchange=e=>{ if(map&&map.getLayer('home-labels')) map.setLayoutProperty('home-labels','visibility',e.target.checked?'visible':'none'); };
 $('includeOutliers').onchange=()=>{ if(map){ applyOutlierVisibility(); const pts=buildings.filter(b=>b.ok&&(includeOutliers()||!b.outlier)); fitToPoints(pts.length?pts:buildings.filter(b=>b.ok)); } };
 $('keepBuildings').onchange=()=>{

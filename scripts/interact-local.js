@@ -25,7 +25,7 @@ const engine = require('playwright')[ENGINE];
 
 const BASE = process.env.BASE || 'http://localhost:8080';   /* BASE=http://localhost:8092 to test another copy */
 const SAMPLE = path.resolve(__dirname, '../tools/showsheet/sample') + path.sep;
-const ALL = ['showsheet', 'cheat-sheet', 'seller-package', 'brochure', 'buyer-package', 'agent-info', 'destination-guide',
+const ALL = ['showsheet', 'cheat-sheet', 'seller-package', 'nyc-pitch', 'brochure', 'buyer-package', 'agent-info', 'destination-guide',
   'nj-footprint', 'calculator', 'floorplan', 'map-studio', 'watermark', 'office-screens', 'todo', 'postcard', 'signage'];
 const TOOLS = process.argv[2] ? process.argv[2].split(',') : ALL;
 
@@ -84,6 +84,7 @@ async function run(browser, tool) {
   }
   if (tool === 'brochure') await feed('#imgFile', [SAMPLE + 'hero.jpg', SAMPLE + 'hero.jpg']);
   if (tool === 'seller-package') await feed('#filePhotos', [SAMPLE + 'hero.jpg', SAMPLE + 'floorplan.jpg']);
+  if (tool === 'nyc-pitch') await feed('#filePhotos', [SAMPLE + 'hero.jpg']);
 
   let actions = 0;
   const count = await page.locator(CONTROLS).count();

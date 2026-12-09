@@ -26,6 +26,7 @@ const PAGES = [
   ['404',             '/404.html'],
   ['Showsheet',       '/tools/showsheet/'],
   ['Seller Package',  '/tools/seller-package/'],
+  ['NYC Pitch',       '/tools/nyc-pitch/'],
   ['Brochure',        '/tools/brochure/'],
   ['Buyer Package',   '/tools/buyer-package/'],
   ['Agent Info',      '/tools/agent-info/'],

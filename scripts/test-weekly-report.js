@@ -20,6 +20,14 @@ const sold = R.build({ properties: [prop({ stage: 'Sold', milestones: { closedOn
   changes: [{ property_id: 'p1', field: 'stage', new_value: 'Sold', at: '2026-11-05T15:00:00Z', source: 'Asana' }] }, { today: '2026-11-08' });
 check('a deal moved to Sold this week: closed counted, not live, not in contract, not in the deal dates', [sold.counts.closed, sold.counts.live, sold.counts.contract, sold.counts.upcoming], [1, 0, 0, 0]);
 check('a deal moved to Sold this week: its change line is in What changed', /What changed this week[\s\S]*1 Test St[\s\S]*Sold/.test(sold.html), true);
+/* stage 4: an imported past deal is in no section: its `history` change row (the import) and the first sync and Elliman read after it leave no line */
+const past = prop({ id: 'h1', slug: '9-old-st', label: '9 Old St', stage: 'Sold', core: { address: '9 Old St', history: true }, milestones: { closedOn: { on: '2023-04-01' } }, created_at: '2023-04-01T12:00:00Z' });
+const pastRows = { properties: [past], changes: [
+  { property_id: 'h1', field: 'history', new_value: true, note: 'From Asana\'s past listings', source: 'Helper', at: '2026-11-05T15:00:00Z' },
+  { property_id: 'h1', field: 'label', old_value: null, new_value: '9 Old St', source: 'Asana', at: '2026-11-06T15:00:00Z' },
+  { property_id: 'h1', field: 'closePrice', old_value: null, new_value: 1500000, source: 'DE', at: '2026-11-06T16:00:00Z' }] };
+const pastReport = R.build(pastRows, { today: '2026-11-08' });
+check('a past deal imported this week: not in the counts, the closings or What changed', [pastReport.counts.closed, pastReport.counts.live, /9 Old St/.test(pastReport.html), /past listings/.test(pastReport.html)], [0, 0, false, false]);
 const errs = R.build({ properties: [prop({ match: { list: [{ code: 'M3', key: 'M3', text: 'x', since: '2026-10-01' }, { code: 'M4', key: 'M4', text: 'y' }] } })] }, { today: '2026-11-02' });
 check('one error count: the head figure and the agenda line agree', [errs.counts.errors, /1 of the 2 on the Errors page/.test(errs.html)], [2, true]);
 check('another market\'s edition leaves it out', R.build({ properties: [prop()] }, { today: '2026-11-02', market: 'NYC' }).counts.contract, 0);

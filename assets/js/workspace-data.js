@@ -20,7 +20,8 @@
          change window: only the year of "Sold 2025" and movedOn use it.
          opts.requests [{ property_id, tool, status }] (piece_requests the helper hasn't finished) gives
          each listing Job requests (its waiting or working ones), soldCard (a postcard-sold record
-         exists) and history (core.history: an imported past deal). archivedWork(jobs, today) is the
+         exists) and history (core.history: an imported past deal, which gets no Drive or Elliman
+         flag and whose price is Elliman's close price or nothing, never Asana's). archivedWork(jobs, today) is the
          to-do lines an archived deal still earns (decision 28).
          isArchived(row) is true for stage Archived, Sold, Rented or Off market: what "Show
          archived" lists. buildJobs' own default leaves out only stage Archived, so the Errors
@@ -376,17 +377,19 @@
 
       var dates = ch.map(function (c) { return day(c.at); }).concat(ticks.map(function (t) { return t.d; }))
         .filter(function (d) { return d && d <= today; }).sort();
-      var flags = [], atPitch = p.stage === 'Pitch', buy = p.side === 'buy';
+      var flags = [], atPitch = p.stage === 'Pitch', buy = p.side === 'buy', past = !!core.history;
       // a development's unit from Elliman with no Asana task has no folder of its own (decision 21);
       // nor does a Lead yet, and our own purchase is never one to link or match
-      if (p.folder_state === 'unlinked' && !placesApi().ellimanOnly(p) && !atPitch && !buy) flags.push({ t: 'Link folder', k: 'link' });
-      if (p.folder_state === 'broken') flags.push({ t: 'Relink folder', k: 'relink' });
-      if (!p.de_listing_id && !buy && ['Live', 'In contract', 'Sold', 'Rented'].indexOf(p.stage) !== -1) flags.push({ t: 'Match DE', k: 'de' });
+      // an imported past deal is a finished record (stage 4, decision 31): no Drive or Elliman flag
+      if (p.folder_state === 'unlinked' && !placesApi().ellimanOnly(p) && !atPitch && !buy && !past) flags.push({ t: 'Link folder', k: 'link' });
+      if (p.folder_state === 'broken' && !past) flags.push({ t: 'Relink folder', k: 'relink' });
+      if (!p.de_listing_id && !buy && !past && ['Live', 'In contract', 'Sold', 'Rented'].indexOf(p.stage) !== -1) flags.push({ t: 'Match DE', k: 'de' });
       // a Lead's pitch date: { on } from the Asana sync, a bare date from the one-time backfill
       var pm = (p.milestones || {}).pitchedOn, pmOn = typeof pm === 'string' ? pm : pm && pm.on;
       var pitchedOn = (pitch && pitch.pitched_on) || (pmOn ? day(pmOn) : null);
       if (atPitch && pitchedOn) done.Pitch = pitchedOn;
-      var price = de.price != null ? de.price : core.price, beds = de.beds != null ? de.beds : core.beds, baths = de.baths != null ? de.baths : core.baths;
+      // a past deal's price is Elliman's close price or nothing: core.price holds Asana's (decision 31)
+      var price = past ? (core.closePrice != null ? core.closePrice : null) : de.price != null ? de.price : core.price, beds = de.beds != null ? de.beds : core.beds, baths = de.baths != null ? de.baths : core.baths;
       var steps = stepsOf(p.kind, p.stage, p.milestones, done), match = activeMatch(p.match);
       var cm = (p.milestones || {}).closedOn, closedOn = day(typeof cm === 'string' ? cm : cm && cm.on) || day(core.closeDate) || null;
       var movedOn = (movedTo[p.id] || {})[p.stage] || null;
@@ -577,6 +580,7 @@
     if (c.field === 'stage') return 'Stage moved to ' + c.new_value;
     if (c.field === 'price' && c.old_value != null && c.new_value != null) return 'Price ' + money(c.old_value) + ' → ' + money(c.new_value);
     if (c.field === 'closePrice') return 'Closed at ' + money(c.new_value);
+    if (c.field === 'history') return c.note || 'From past listings';
     if (c.field === 'folder_state' && c.new_value === 'broken') return 'Folder moved or renamed';
     if (c.field === 'drive_folder') return 'Folder linked';
     if (c.field === 'match' || c.field === 'milestones' || c.field === 'milestone_hints') return c.note || 'Changed';

@@ -142,6 +142,10 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   check('Elliman ties to an off-market deal when it is the only one', await tied([at('off', { stage: 'Off market' })]), ['off']);
   check('Elliman doesn\'t tie to a Pitch deal', await tied([at('pitch', { stage: 'Pitch' })]), []);
   check('Elliman doesn\'t tie to a purchase', await tied([at('buy', { stage: 'Live', side: 'buy' })]), []);
+  check('Elliman doesn\'t tie to an imported past deal (stage 4), however it is staged',
+    await tied([at('past', { stage: 'Off market', core: { address: '100 Example St', unit: '4A', history: true } })]), []);
+  check('Elliman ties to the live deal beside an imported past one',
+    await tied([at('past', { stage: 'Off market', core: { address: '100 Example St', unit: '4A', history: true } }), at('live', { stage: 'Live' })]), ['live']);
 
   /* ---------- D78: Matt's typed price holds while DE's own price hasn't moved ---------- */
   const mattFacts = { price: { value: 2250000, source: 'Matt', bySource: { DE: 2400000, Matt: 2250000 } } };

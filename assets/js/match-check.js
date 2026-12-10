@@ -114,7 +114,8 @@
           are left out. Key M29:<dev id>.
      M30  A name the helper can't fix (stage 2, decision 38): Asana's task name, read by
           GVC_NAME.ruleName, isn't one the rule is sure of (the reason is in the line). Runs for
-          a Pitch deal and our own purchase too; not for no stage, Archived or an Elliman-only
+          a Pitch deal and our own purchase too; not for no stage, Archived, an imported past
+          deal (core.history, stage 4: a finished record, no checks at all) or an Elliman-only
           unit. A name the rule can fix gives no line: the helper's name fix does that. fixAt Matt.
 
      M31  Property Type (stage 3, decision 17): a deal with a stage and an Asana task whose
@@ -336,7 +337,8 @@
     out.waiting = {};
     // M30 first: a name the rule can't read is checked for every deal with a stage, Pitch and purchases included,
     // except an Elliman-only unit (no Asana task, so no name)
-    if (stage && stage !== 'Archived' && a && !libs().G.ellimanOnly(job)) {
+    var past = !!core.history;   // an imported past deal: a finished record, no Errors lines (stage 4, decision 31)
+    if (stage && stage !== 'Archived' && !past && a && !libs().G.ellimanOnly(job)) {
       var NM = libs().N;
       var rn = NM && NM.ruleName(a.name, { market: job.market, cityHood: (a.fields || {})['📍 City/Hood'], rental: job.kind === 'rental', devHouse: !!job.dev_project_id });
       if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: { name: a.name }, fixAt: 'Matt', since: null,
@@ -345,7 +347,7 @@
     }
     // a Pitch deal (a Lead) and our own purchase (side 'buy') are checked for nothing yet; nor is a
     // development's unit made from Elliman with no Asana task: there is nothing to compare Elliman with (decision 72)
-    if (!stage || stage === 'Archived' || stage === 'Pitch' || job.side === 'buy' || libs().G.ellimanOnly(job)) return out;
+    if (!stage || stage === 'Archived' || stage === 'Pitch' || job.side === 'buy' || past || libs().G.ellimanOnly(job)) return out;
     // the day a mismatch was first found: the stored waiting day, else the stored line's since, else today
     var prev = ctx.prev || job.match || {};
     var firstFound = function (key) {

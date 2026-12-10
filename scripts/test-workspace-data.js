@@ -604,6 +604,25 @@ check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id:
   check('28: a development never earns a line', W.archivedWork(W.buildJobs({ properties: [], pitches: [], devProjects: [{ id: 'dv1', slug: 'dv1', label: 'Dev', archived_at: '2026-05-01T00:00:00Z' }], changes: [] }, T28, { archived: true }), T28), []);
 }
 
+/* ---------- stage 4: an imported past deal (core.history, decision 31) is a finished record ---------- */
+{
+  const past = (over) => Object.assign({ id: 'h1', slug: 'h1', label: '7 Past St', kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', side: 'list',
+    folder_state: 'unlinked', drive_folder: null, de_listing_id: null, created_at: '2024-05-01T12:00:00Z',
+    core: { address: '7 Past St', price: 2100000, beds: 2, baths: 2, history: true, closeDate: '2024-05-01' }, milestones: {} }, over || {});
+  const jobOf = (row) => W.buildJobs({ properties: [row], pitches: [], devProjects: [], changes: [] }, '2026-12-10', { archived: true })[0];
+  const live = jobOf(past({ core: { address: '7 Past St', price: 2100000, beds: 2, baths: 2 } }));
+  check('history: the same deal without the mark has the Link folder and Match DE flags (control)', live.flags.map(f => f.k), ['link', 'de']);
+  const h = jobOf(past());
+  check('history: a past deal has no Drive or Elliman flag, even with a broken folder', [h.flags, jobOf(past({ folder_state: 'broken' })).flags], [[], []]);
+  check('history: no price while Elliman has none (never Asana\'s)', [h.price, h.history], ['', true]);
+  check('history: its price is Elliman\'s close price', jobOf(past({ core: { address: '7 Past St', price: 2100000, closePrice: 1950000, history: true } })).price, '$1,950,000');
+  check('history: a rental\'s is a monthly figure', jobOf(past({ kind: 'rental', stage: 'Rented', core: { address: '7 Past St', price: 9000, closePrice: 8500, history: true } })).price, '$8,500/mo');
+  check('history: it shows a date and a year under Show archived', [h.closedOn, h.archivedWhy], ['2024-05-01', 'Sold 2024']);
+  check('history: a change row of field history reads as its note', [
+    W.changeTitle({ field: 'history', new_value: true, note: 'From Asana\'s past listings', source: 'Helper' }),
+    W.changeTitle({ field: 'history', new_value: true })], ['From Asana\'s past listings', 'From past listings']);
+}
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

@@ -41,18 +41,26 @@ def centred(d, x, y, text, f, fill=WHITE, tracking=0):
     return d.textlength(text, font=f) / S
 
 
+def stroke(d, pts, width, colour):
+    """One connected line through pts, with rounded corners and rounded ends."""
+    d.line(pts, fill=colour, width=width)
+    r = width / 2
+    for px, py in pts:
+        d.ellipse((px - r, py - r, px + r, py + r), fill=colour)
+
+
 def arrow(d, x, y, up, colour):
-    """The zig-zag trend arrow, about 76 wide and 46 tall, centred on x, y."""
+    """The zig-zag trend arrow, about 76 wide and 46 tall, centred on x, y: one connected
+    line with rounded corners, and a head that meets the shaft at its tip."""
     pts = [(-36, 20), (-12, -4), (4, 12), (34, -18)]
     if not up:
         pts = [(px, -py) for px, py in pts]
     P = [((x + px) * S, (y + py) * S) for px, py in pts]
-    d.line(P, fill=colour, width=8 * S, joint="curve")
+    stroke(d, P, 8 * S, colour)
     tx, ty = pts[-1]
     s = -1 if up else 1                       # the head: two short strokes back from the tip
-    for hx, hy in ((tx - 22, ty), (tx, ty - 22 * s)):
-        d.line([((x + tx + 3) * S, (y + ty + 3 * s) * S), ((x + hx) * S, (y + hy + 3 * s * (hy == ty)) * S)],
-               fill=colour, width=8 * S)
+    head = [(tx - 22, ty), (tx, ty), (tx, ty - 22 * s)]
+    stroke(d, [((x + hx) * S, (y + hy) * S) for hx, hy in head], 8 * S, colour)
 
 
 def fmt(v, places):

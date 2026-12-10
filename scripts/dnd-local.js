@@ -30,6 +30,7 @@ const BASE = process.env.BASE || 'http://localhost:8080';   /* BASE=http://local
 const TOOLS = {
   'brochure':       '#imgFile',
   'seller-package': '#filePhotos',
+  'nyc-pitch': '#filePhotos',
   'buyer-package':  '#filePhotos',
   'showsheet':      '#phFile'
 };

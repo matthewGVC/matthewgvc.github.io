@@ -1,0 +1,270 @@
+/* tools/nyc-pitch/nyc-pitch.css: the NYC Pitch's own page styles.
+   Loaded by index.html after the shared stylesheets (builder.css, pitch.css, photo-dnd.css),
+   before panel-collapse.css.
+   The company, studio, plan, testimonial and video pages are the Seller Package's,
+   so their rules below are copied from tools/seller-package/seller-package.css.
+   Change them in both places. */
+
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:0;}
+.tri.two{grid-template-columns:repeat(2,1fr);}
+.tri .tb{padding:.2in .18in;min-width:0;display:flex;flex-direction:column;justify-content:center;
+  align-items:center;text-align:center;}
+.tri .tb.c1{background:var(--navy);}
+.tri .tb.c2{background:var(--sky2);}
+.tri .tb.c3{background:var(--sky);}
+.tri .tb .ci{width:.22in;height:.22in;color:#fff;margin-bottom:.09in;}
+.tri .tb.c3 .ci{color:var(--navy);}
+.tri .tb h4{margin:0 0 .08in;font:800 9.5pt/1.25 var(--sans);color:#fff;}
+.tri .tb.c3 h4{color:var(--navy);}
+.tri .tb p{margin:0;font:300 8.3pt/12.5pt var(--body);color:rgba(255,255,255,.9);}
+.tri .tb.c3 p{color:rgba(0,39,58,.95);}
+/* a quieter variant for short one-line claims */
+.tri.flat .tb{text-align:center;padding:.24in .18in;}
+.tri.flat .tb.c0{background:var(--tile-light);}
+.tri.flat .tb h4{margin:0;font:400 11pt/1.4 var(--body);color:#fff;}
+.tri.flat .tb.c0 h4,.tri.flat .tb.c3 h4{color:var(--navy);}
+.tri.flat .tb b{font-weight:800;}
+
+/* the two company pages are fixed-length copy, so spread their sections down
+   the page rather than letting them bunch under the title */
+.pg[data-key="about"] .pg-body,
+.pg[data-key="studio"] .pg-body{justify-content:space-between;}
+
+/* section rule + display line, mirrors "PRESENT YOUR PROPERTY RIGHT" */
+.dline{text-align:center;margin:.26in 0 .18in;font:400 19pt/1.15 var(--serif);color:var(--navy);
+  letter-spacing:.01em;}
+.dline b{font-weight:700;}
+.dline.sm{font-size:15pt;margin:.22in 0 .14in;}
+
+/* p3 — about GVC: one wide founders photo, headline stat, copy, value blocks. */
+.duo{position:relative;height:2.9in;flex:none;margin-bottom:.24in;overflow:hidden;
+  background:linear-gradient(var(--mock-top),var(--mock-bottom));box-shadow:0 .1in .26in rgba(0,39,58,.22);}
+.duo img{width:100%;height:100%;display:block;object-fit:cover;}
+.duo .cap{position:absolute;left:0;right:0;bottom:0;padding:.12in .2in;
+  background:rgba(0,39,58,.82);text-align:center;
+  font:800 8pt var(--sans);letter-spacing:.16em;text-transform:uppercase;color:#fff;}
+.about-copy{font:300 9.3pt/14pt var(--body);color:var(--navy);text-align:center;margin-bottom:.22in;}
+.about-copy b{font-weight:700;}
+
+/* p4 — the marketing team as a flush 2x2 of members: each one is a square
+   photo paired with a coloured name panel, alternating so the colours
+   checkerboard across the block. Mirrors the reference deck. */
+.crew{display:grid;grid-template-columns:repeat(4,1fr);gap:0;flex:none;margin-bottom:.24in;}
+.crew .cell{position:relative;aspect-ratio:1/1;overflow:hidden;min-width:0;}
+.crew .cell.ph{background:rgba(0,39,58,.06);}
+.crew .cell.ph img{width:100%;height:100%;object-fit:cover;display:block;}
+.crew .cell.lab{display:flex;flex-direction:column;justify-content:center;padding:.14in .16in;}
+.crew .cell.lab.n1{background:var(--navy);}
+.crew .cell.lab.n2{background:var(--sky2);}
+.crew .cell.lab.n3{background:var(--sky);}
+.crew .cell.lab.n4{background:var(--tile-light);}
+.crew .cell.lab .nm{font:800 11pt/1.2 var(--sans);color:#fff;}
+.crew .cell.lab .tt{margin-top:.06in;font:400 8.5pt/1.35 var(--body);
+  text-transform:uppercase;letter-spacing:.04em;color:rgba(255,255,255,.97);}
+.crew .cell.lab.n3 .nm,.crew .cell.lab.n4 .nm{color:var(--navy);}
+.crew .cell.lab.n3 .tt,.crew .cell.lab.n4 .tt{color:rgba(0,39,58,.75);}
+.crew .cell.lab.r{text-align:right;}
+
+/* p9 — sales & marketing plan, three phases.
+   Each phase carries its own accent, darkest to lightest as the listing moves
+   from pre-launch through to on-going, so the three columns read as a sequence
+   rather than three unrelated lists. The bullets pick up the same colour. */
+.plan3{display:flex;gap:.3in;flex:1;min-height:0;}
+.plan3 .ph3{flex:1;min-width:0;display:flex;flex-direction:column;}
+.plan3 .ph3-h{flex:none;font:800 11pt var(--sans);letter-spacing:.03em;text-transform:uppercase;
+  color:var(--navy);padding-bottom:.1in;border-bottom:2pt solid var(--sky);margin-bottom:.16in;}
+.plan3 .ph3.p1 .ph3-h{border-bottom-color:var(--navy);}
+.plan3 .ph3.p2 .ph3-h{border-bottom-color:var(--sky2);}
+.plan3 .ph3.p3 .ph3-h{border-bottom-color:var(--sky);}
+.plan3 .grp{margin-bottom:.16in;}
+.plan3 .grp-t{font:800 7pt var(--sans);letter-spacing:.13em;text-transform:uppercase;color:rgba(0,39,58,.55);margin-bottom:.06in;}
+.plan3 ul{list-style:none;margin:0;padding:0;}
+.plan3 li{padding:.05in 0 .05in .16in;position:relative;font:300 8.8pt/13pt var(--body);color:var(--navy);}
+.plan3 li::before{content:'';position:absolute;left:0;top:.095in;width:.06in;height:.06in;background:var(--sky2);}
+.plan3 .ph3.p1 li::before{background:var(--navy);}
+.plan3 .ph3.p2 li::before{background:var(--sky2);}
+.plan3 .ph3.p3 li::before{background:var(--sky);}
+
+/* p9 footer — follow the plan, follow along: a small QR per channel */
+.plan-social{flex:none;margin-top:.22in;padding-top:.26in;border-top:.75pt solid var(--rule);
+  display:flex;justify-content:center;gap:.4in;}
+/* fixed, equal width regardless of label length, so the three QR squares
+   themselves stay evenly spaced and centered on the page */
+.plan-social .ps{flex:none;width:2in;text-align:center;}
+.plan-social .ps .qbox{width:1.7in;height:1.7in;margin:0 auto;background:#fff;
+  border:.75pt solid var(--rule);padding:.06in;}
+.plan-social .ps .qbox svg{width:100%;height:100%;display:block;}
+.plan-social .ps .pl{margin-top:.12in;font:800 7.6pt var(--sans);letter-spacing:.14em;
+  text-transform:uppercase;color:rgba(0,39,58,.6);}
+.plan-social .ps .pv{margin-top:.03in;font:300 8.6pt var(--body);color:rgba(0,39,58,.5);}
+
+
+/* testimonials, editorial block quotes. space-evenly, not
+   space-between: between pins the first and last quote hard against the top
+   and bottom edges of the text block. */
+/* The review-count badge sits on the title's own line, flush to the page's
+   right edge, with its foot landing on the sky rule under the title.
+
+   It is emitted inside .pg-body but positions against .pg, so `top` is
+   measured from the top of the page and the arithmetic below is just the
+   header's own height (mirrored from .pg-h in assets/css/pitch.css: .5in
+   of padding, one 27pt/1.06 line, a .16in gap, the 1.4pt rule) less the
+   badge's own height. Because .pg is the containing block and not
+   .pg-body, .pg-body's overflow:hidden does not clip it.
+
+   Laid out as a row: the QR square, then the count stacked beside it. */
+.rev-badge{--rb-h:.78in;
+  position:absolute;right:0;top:calc(.5in + 27pt*1.06 + .16in + 1.4pt - var(--rb-h));
+  height:var(--rb-h);display:flex;align-items:center;gap:.15in;
+  background:var(--navy);padding:.1in .24in .1in .1in;}
+.rev-badge .rb-qr{flex:none;height:100%;aspect-ratio:1;background:#fff;padding:.035in;}
+.rev-badge .rb-qr svg{width:100%;height:100%;display:block;}
+.rev-badge .rb-txt{display:flex;flex-direction:column;align-items:flex-start;gap:.035in;}
+.rev-badge .rb-stars{color:var(--sky);font-size:9pt;line-height:1;letter-spacing:.08em;}
+.rev-badge .rb-n{font:700 15pt/1 var(--serif);color:#fff;}
+.rev-badge .rb-l{font:800 7pt var(--sans);letter-spacing:.14em;text-transform:uppercase;
+  color:rgba(229,229,229,.85);}
+
+/* The quote block itself — the marks, the indents, the italic — is shared
+   furniture in assets/css/pitch.css, so this page and the Buyer Package's
+   testimonial are one design. All that is page-specific is the column
+   filling the box. The badge used to sit in this box and the first quote
+   had to wrap clear of it; now that it is up on the title line, all four
+   quotes measure the same. */
+.quotes{justify-content:space-evenly;flex:1;min-height:0;}
+
+/* p12 — professional videos: copy column beside three listing films.
+   Named .vids, not .pv: p9's QR handles are .pv too (shared verbatim with
+   the Brochure's marketing page), and a bare .pv{display:flex} here turned
+   each of those handles into a flex container, which drops the inherited
+   text-align:center and left-aligned them under their QR codes. */
+.vids{display:flex;gap:.4in;flex:1;min-height:0;}
+/* The copy hugs its own height at the top of the column and is set ragged-right:
+   centred in the full column height it left a band of empty page above and below,
+   and justified in this narrow measure it opened wide gaps between words (James's
+   two "too much space" notes, 2026-10-21). */
+.vids .vids-copy{width:2.7in;flex:none;align-self:center;display:flex;flex-direction:column;
+  border-top:1.2pt solid var(--sky);border-bottom:1.2pt solid var(--sky);padding:.24in 0;}
+.vids .vids-copy p{margin:0 0 .15in;font:300 9pt/13.5pt var(--body);color:var(--navy);text-align:left;}
+.vids .vids-copy p:last-child{margin-bottom:0;}
+.vids .vids-list{flex:1;min-width:0;display:flex;flex-direction:column;gap:.16in;}
+.vid{flex:1;min-height:0;position:relative;overflow:hidden;background:rgba(0,39,58,.06);}
+.vid img{width:100%;height:100%;object-fit:cover;display:block;}
+.vid .vt{position:absolute;left:0;right:0;bottom:0;padding:.11in .16in;
+  background:rgba(0,39,58,.82);font:800 9pt var(--sans);letter-spacing:.08em;
+  text-transform:uppercase;color:#fff;}
+.vid .vqr{position:absolute;top:.13in;right:.13in;width:.72in;height:.72in;
+  background:#fff;padding:.045in;}
+.vid .vqr svg,.vid .vqr img{width:100%;height:100%;display:block;object-fit:contain;}
+.vid .vqr.todo{display:flex;align-items:center;justify-content:center;text-align:center;
+  font:800 5.4pt/1.35 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:rgba(0,39,58,.55);}
+
+
+/* Print contrast: the small grey labels were 3.2-4.3:1; held to the 4.5:1 floor (.72 ink). */
+.pg .rh-t{color:rgba(0,39,58,.72) !important;}
+.tri .tb.c2 p{color:#fff;}
+.pg:not(.rev) :is(.rh-t,.grp-t,.spec .k,table th,em,.ps .pl,.ps .pv,.band:not(.mid) .bl,.band:not(.mid) .bsr b){color:rgba(0,39,58,.72);}
+
+
+/* ============================================================
+   NYC Pitch only
+   ============================================================ */
+
+/* The reverse of every sheet: the GVC monogram, large and faint, centred.
+   The deck prints two-sided, one page to a sheet, like the model deck
+   (250 West 94th Street, Aug 2026). */
+.pg.back{align-items:center;justify-content:center;}
+.back-mono{width:3.4in;height:auto;display:block;fill:var(--sky);opacity:.2;}
+
+/* Section dividers (Past Sales, Comparable Building Sales, Comparable
+   Neighborhood Sales): a full-bleed photograph with the title in white caps
+   across the sky at the top, underlined in sky, as on the model deck. */
+.pg.dv{background:var(--navy);}
+.dv-ph{position:absolute;inset:0;overflow:hidden;}
+.dv-ph img{width:100%;height:100%;object-fit:cover;display:block;}
+/* a soft navy wash behind the title so white caps hold on a pale sky */
+.dv-ph::after{content:'';position:absolute;left:0;right:0;top:0;height:3.4in;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(0,39,58,.42),rgba(0,39,58,0));}
+.dv-t{position:absolute;left:.6in;right:.6in;top:.62in;text-align:center;pointer-events:none;}
+.dv-t h2{display:inline-block;margin:0;padding-bottom:.14in;border-bottom:2pt solid var(--sky);
+  font:900 30pt/1.12 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:#fff;
+  text-wrap:balance;text-shadow:0 1pt 10pt rgba(0,39,58,.35);}
+
+/* Testimonials: the deck's one-line introduction above the quotes. */
+.rev-intro{flex:none;margin:0 0 .1in;max-width:5.6in;font:300 9.3pt/14pt var(--body);color:var(--navy);}
+
+/* Our Digital Reach: the founders photo across the top of the navy page,
+   the four channels listed under it, each with its icon. */
+.reach-ph{flex:1;min-height:2.6in;position:relative;overflow:hidden;background:rgba(255,255,255,.07);}
+.reach-ph img{width:100%;height:100%;object-fit:cover;display:block;}
+.reach-stats{flex:none;margin-top:.3in;display:grid;grid-template-columns:1fr 1fr;gap:.26in .4in;}
+.reach-stats .rs{display:flex;align-items:flex-start;gap:.16in;min-width:0;
+  padding-top:.14in;border-top:.75pt solid var(--rule-rev);}
+.reach-stats .ri{flex:none;width:.3in;height:.3in;color:var(--sky);margin-top:.02in;}
+.reach-stats .rs-t{min-width:0;}
+.reach-stats .rs-k{font:800 7pt var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--sky);}
+.reach-stats .rs-v{margin-top:.05in;font:700 22pt/1 var(--serif);color:#fff;white-space:nowrap;}
+.reach-stats .rs-l{margin-top:.06in;font:300 8.8pt/1.3 var(--body);color:rgba(229,229,229,.82);}
+
+/* The close, after the model deck's last page: the three states over their
+   photos, the founders standing in front, their details on a navy band, then
+   the date, the lockup and New York. Sizes in inches so the cut-outs land on
+   the band whatever the photos hold. */
+.close3{--cl-ph:7.3in;--cl-hd:.95in;--cl-band:1.4in;--cl-cut:2.75in;--cl-step:2.15in;--cl-ov:.55in;
+  background:var(--navy);}
+/* Three state photos that melt into each other: each photo after the first
+   runs under its neighbour's edge and fades in from the left, so the seams
+   are soft, as in the model deck. */
+.close3 .cl-photos{flex:none;position:relative;height:var(--cl-ph);display:grid;grid-template-columns:repeat(3,1fr);gap:0;}
+.close3 .cl-ph{position:relative;min-width:0;}
+.close3 .cl-ph img{position:absolute;top:0;height:100%;left:calc(var(--cl-ov) / -2);width:calc(100% + var(--cl-ov));
+  max-width:none;object-fit:cover;display:block;
+  -webkit-mask-image:linear-gradient(to right,transparent,black var(--cl-ov));
+  mask-image:linear-gradient(to right,transparent,black var(--cl-ov));}
+.close3 .cl-ph:nth-child(1) img{left:0;width:calc(100% + var(--cl-ov) / 2);z-index:1;
+  -webkit-mask-image:none;mask-image:none;}
+.close3 .cl-ph:nth-child(2) img{z-index:2;}
+.close3 .cl-ph:nth-child(3) img{width:calc(100% + var(--cl-ov) / 2);z-index:3;}
+/* The brand mesh across the top, with the state names over their photos */
+.close3 .cl-photos::before{content:'';position:absolute;left:0;right:0;top:0;height:var(--cl-hd);z-index:5;
+  background:linear-gradient(rgba(255,255,255,.22),rgba(255,255,255,.22)),var(--mesh) center 72%/100% auto;}
+.close3 .cl-st{position:absolute;left:0;right:0;top:0;height:var(--cl-hd);z-index:6;display:flex;
+  align-items:center;justify-content:center;font:900 15pt/1 var(--sans);letter-spacing:.02em;
+  text-transform:uppercase;color:var(--navy);}
+/* The agents stand shoulder to shoulder in the middle, the centre one in front */
+.close3 .cl-people{position:absolute;left:0;right:0;top:calc(var(--cl-ph) - var(--cl-cut));height:var(--cl-cut);
+  display:flex;justify-content:center;z-index:7;pointer-events:none;}
+.close3 .cl-p{flex:none;width:var(--cl-step);display:flex;justify-content:center;align-items:flex-end;}
+.close3 .cl-p:nth-child(2){position:relative;z-index:1;}
+.close3 .cl-p img{flex:none;max-width:none;width:var(--cl-cut);height:var(--cl-cut);object-fit:contain;object-position:50% 100%;display:block;}
+.close3 .cl-band{flex:none;height:var(--cl-band);display:grid;grid-template-columns:repeat(3,var(--cl-step));
+  justify-content:center;align-items:center;position:relative;z-index:8;}
+.close3 .cl-people.n2 .cl-p{width:2.6in;}
+.close3 .cl-band.n2{grid-template-columns:repeat(2,2.6in);}
+.close3 .cl-band.n1{grid-template-columns:3in;}
+.close3 .cl-who{text-align:center;color:#fff;min-width:0;}
+.close3 .cl-who > div{overflow:hidden;white-space:nowrap;}
+.close3 .cl-who .nm{font:800 11pt/1.1 var(--sans);letter-spacing:.04em;text-transform:uppercase;}
+.close3 .cl-who .tt,.close3 .cl-who .ln{font:600 8.4pt/1.4 var(--sans);color:#fff;}
+.close3 .cl-who .tt{margin-top:.05in;}
+
+/* Navy foot under a white rule: date, lockup, New York */
+.close3 .cl-foot{flex:1;min-height:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  margin:0 var(--pad);border-top:.75pt solid rgba(255,255,255,.7);}
+.close3 .cl-date{font:400 9pt var(--body);color:#fff;}
+.close3 .cl-lk{display:flex;flex-direction:column;align-items:center;color:#fff;}
+.close3 .cl-lk .lk{width:2.5in;height:auto;display:block;}
+.close3 .cl-de{margin-top:.08in;font:800 6.3pt var(--sans);letter-spacing:.3em;text-transform:uppercase;
+  color:rgba(255,255,255,.75);}
+.close3 .cl-ny{justify-self:end;width:.9in;height:.75in;}
+.close3 .cl-ny svg{width:100%;height:100%;display:block;}
+.close3 .legal{flex:none;margin:0 var(--pad) .28in;font:300 5.6pt/1.35 var(--body);color:rgba(255,255,255,.5);
+  text-align:justify;}
+
+/* Cover: no kicker line, and the address in Playfair caps with lining
+   figures (its default old-style numbers dip below the line), centred in
+   the navy band above the photo. Its size is set by fitNycTitle() in panel.js. */
+.fcv-kick{display:none;}
+.fcv-ttl{top:0;height:138.6pt;display:flex;align-items:center;justify-content:center;
+  font-family:var(--serif);font-weight:700;letter-spacing:.04em;line-height:1;transform:none;
+  font-variant-numeric:lining-nums;font-feature-settings:'lnum' 1;}

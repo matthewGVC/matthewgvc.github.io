@@ -127,6 +127,34 @@ function run(db) { const logged = []; return syncDevUnits(db, { now: NOW, log: m
   await run(db);
   check('a move is logged in the stage\'s own words, never Elliman\'s code', db.T.changes.map(c => c.note), ['Elliman shows it In contract', 'Elliman shows it Lease signed']);
 
+  /* ---------- stage 4: a unit comes back, and a unit Elliman stopped listing is Off market ---------- */
+  const row = (id, stage, src) => ({ id: 'p-' + id, slug: id, stage, stage_source: src || 'DE', dev_project_id: 'd-lr', asana_gid: null, de_listing_id: id, kind: 'sale', label: '200 E Boca Raton Rd - B', core: { address: '200 E Boca Raton Rd', unit: 'B' } });
+  db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7001', 'B', 'Active', { property_id: 'p-7001', last_seen: '2026-11-04T07:00:00Z' })], properties: [row('7001', 'Archived')] });
+  out = await run(db);
+  check('a unit Elliman shows Active again after Sold comes back from Archived to Live', [out.moved, byDe('7001').stage, byDe('7001').stage_source, db.T.changes.map(c => [c.field, c.old_value, c.new_value, c.note])],
+    [1, 'Live', 'DE', [['stage', 'Archived', 'Live', 'Elliman shows it Live']]]);
+  db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7001', 'B', 'Active', { property_id: 'p-7001', last_seen: '2026-09-20T07:00:00Z' })], properties: [row('7001', 'Live')] });
+  out = await run(db);
+  check('a unit Elliman stopped listing (last seen 46 days ago) moves to Off market, in its own words', [out.moved, byDe('7001').stage, byDe('7001').stage_source, db.T.changes.map(c => [c.field, c.old_value, c.new_value, c.note, c.source])],
+    [1, 'Off market', 'DE', [['stage', 'Live', 'Off market', 'No longer on Elliman', 'DE']]]);
+  out = await run(db);
+  check('a unit already Off market for that reason moves nothing on the next run', [out.moved, db.T.changes.length], [0, 1]);
+  db.T.de_listings[0].last_seen = '2026-11-05T06:00:00Z';
+  out = await run(db);
+  check('Elliman lists it again: it follows Elliman back to Live', [out.moved, byDe('7001').stage], [1, 'Live']);
+  db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7001', 'B', 'Sold', { property_id: 'p-7001', last_seen: '2026-08-01T07:00:00Z' })], properties: [row('7001', 'Archived')] });
+  out = await run(db);
+  check('a Sold unit not seen for months stays Archived (not Off market)', [out.moved, byDe('7001').stage], [0, 'Archived']);
+  db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7001', 'B', 'Active', { property_id: 'p-7001', last_seen: '2026-10-07T07:00:00Z' })], properties: [row('7001', 'Live')] });
+  out = await run(db);
+  check('a unit seen 29 days ago is still listed', [out.moved, byDe('7001').stage], [0, 'Live']);
+  db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7001', 'B', 'Active', { property_id: 'p-7001', last_seen: '2026-09-20T07:00:00Z' })], properties: [row('7001', 'Live', 'Matt')] });
+  out = await run(db);
+  check('a stage someone else set is left alone, gone or not', [out.moved, byDe('7001').stage], [0, 'Live']);
+  db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7001', 'B', 'Active', { last_seen: '2026-09-20T07:00:00Z' })] });
+  out = await run(db);
+  check('a gone unit found for the first time is made Off market', [out.created, db.T.properties[0].stage], [1, 'Off market']);
+
   /* ---------- left alone ---------- */
   db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7301', '1', 'Active', { raw: { street: '12 OTHER ST', unit: '1', status: 'Active', city: 'Boca Raton', state: 'FL' } })] });
   out = await run(db);

@@ -22,9 +22,12 @@
      Archived), one `changes` row each move, its note in the workspace's stage words
      ("Elliman shows it In contract", workspace-data.js stageWord), until an Asana task takes it
      over (asana_gid set) or someone else set its stage (stage_source no longer 'DE').
-   - every de_listings row is read, whatever its last_seen: a unit Elliman stopped listing keeps
-     its stage, and a unit Elliman shows Active again after Sold moves back from Archived to Live.
-     Both are left for stage 4's archive rules.
+   - every de_listings row is read, whatever its last_seen, and two rules end or reopen a unit
+     (stage 4, decision 27): a unit Elliman stopped listing (its last_seen over 30 days old and
+     its status not Sold or Rented) moves to Off market, stage source 'DE', note "No longer on
+     Elliman", so the Overview hides it; and a unit Elliman shows again (Active after Sold, or
+     back on the feed after Off market) follows Elliman back to its stage (Archived or Off market
+     to Live), as an Asana-run deal comes back when Asana moves it back.
    - a status mapStage doesn't know is logged for that row, which is left alone; the rest run.
    This is the one exception to D54 ("jobs are never made from Elliman") and D50 ("Elliman
    never moves the stage"): de/apply.js keeps both rules. Nothing here touches Asana or Drive.
@@ -40,6 +43,16 @@ const { mapStage } = require('./de/status.js');
 const { findOrMakePlace } = require('./place-store.js');
 
 const ARCHIVES = { Sold: 'Archived', Rented: 'Archived' };
+const GONE_DAYS = 30;
+
+/* the stage a unit holds: Elliman's, except Sold and Rented archive, and a unit Elliman stopped listing
+   (last_seen over 30 days before now, and not Sold or Rented) is Off market. No last_seen: not gone */
+function stageOf(mapped, lastSeen, now) {
+  if (ARCHIVES[mapped]) return ARCHIVES[mapped];
+  const seen = lastSeen ? Date.parse(lastSeen) : NaN;
+  if (!isNaN(seen) && Date.parse(now) - seen > GONE_DAYS * 86400000) return 'Off market';
+  return mapped;
+}
 
 /* an Elliman-only unit's name, by the naming rule (it has no Asana task to name it), without " (Rental)"
    as an Asana-linked deal's label; '' with no street */
@@ -74,7 +87,7 @@ async function syncDevUnits(client, o) {
 
   for (const { d, at } of units) {
     try {
-      const raw = d.raw, mapped = mapStage(raw), stage = ARCHIVES[mapped] || mapped;
+      const raw = d.raw, mapped = mapStage(raw), stage = stageOf(mapped, d.last_seen, now), gone = stage === 'Off market' && mapped !== 'Off market';
       if (d.property_id) {
         const p = props.find(x => x.id === d.property_id);
         if (!p || !p.dev_project_id || p.asana_gid) continue;
@@ -83,7 +96,7 @@ async function syncDevUnits(client, o) {
         const label = ruleLabel(p.core, p.market);
         if (label && label !== p.label) { patch.label = label; rows.push(change(p.id, 'label', p.label || null, label, 'Named by the naming rule')); }
         const moves = p.stage_source === 'DE' && p.stage !== stage;
-        if (moves) { patch.stage = stage; patch.stage_source = 'DE'; rows.push(change(p.id, 'stage', p.stage, stage, 'Elliman shows it ' + W.stageWord(mapped, p.kind))); }
+        if (moves) { patch.stage = stage; patch.stage_source = 'DE'; rows.push(change(p.id, 'stage', p.stage, stage, gone ? 'No longer on Elliman' : 'Elliman shows it ' + W.stageWord(mapped, p.kind))); }
         if (!rows.length) continue;
         await client.update('properties', { id: p.id }, patch, { version: p.version });
         await client.insert('changes', rows);

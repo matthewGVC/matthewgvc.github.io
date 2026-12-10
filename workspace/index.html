@@ -216,8 +216,9 @@
       // a pitch's pieces since 0010 (Slice 5); before it the column isn't there, so ask without it
       rest('/documents?select=property_id,pitch_id,tool,built_from,output').catch(function () { return rest('/documents?select=property_id,tool,built_from,output'); }).catch(function () { return []; }),
       // every stage move into a closed or archived stage, however old: the 2000-row window above is about 10 days, too short for a closing year.
+      // newest first, so if the server's row cap ever bites it drops the oldest moves, not the newest.
       // new_value is jsonb (no filter on it in the URL): the page keeps the moves it wants. A failed read never blanks the board.
-      rest('/changes?field=eq.stage&select=property_id,new_value,at').then(function (rows) {
+      rest('/changes?field=eq.stage&select=property_id,new_value,at&order=at.desc').then(function (rows) {
         return (rows || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); });
       }, function () { return []; }),
       // the piece asks the helper hasn't finished (migration 0017): an archived deal being made a piece still has work. Unreadable means none.

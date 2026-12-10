@@ -146,10 +146,15 @@ function select(input) {
 
 /* ---------------- Elliman ---------------- */
 
-/* the one Elliman transaction a past task may take the price from: { none } | { row } | { question } */
-function ellimanFor(a, kind, input) {
+/* the one Elliman transaction a past task may take the price from: { none } | { row } | { question }.
+   Only a Sold or Rented task takes one, and only a row whose status says the same (an Off market task gets none).
+   placeId, when the place is known: a place that already has another deal of this kind makes the row a question,
+   since the row could as well be that deal's (an old sale must not take a later resale's price). */
+function ellimanFor(a, kind, input, stage, placeId) {
   const props = input.props || [];
-  const hits = (input.de || []).filter(d => d && d.feed === 'transactions' && d.raw && (d.raw.status === 'Sold' || d.raw.status === 'Rented')
+  const want = stage === 'Sold' ? 'Sold' : stage === 'Rented' ? 'Rented' : null;
+  if (!want) return { none: true };
+  const hits = (input.de || []).filter(d => d && d.feed === 'transactions' && d.raw && d.raw.status === want
     && (d.kind || (d.raw.status === 'Rented' ? 'rental' : 'sale')) === kind
     && a.street && d.raw.street && A.same(a.street, d.raw.street) && A.unitKey(a.unit) === A.unitKey(d.raw.unit || ''));
   if (!hits.length) return { none: true };
@@ -157,6 +162,9 @@ function ellimanFor(a, kind, input) {
   const d = hits[0];
   if (d.property_id || props.some(p => p.de_listing_id && String(p.de_listing_id) === String(d.de_listing_id))) {
     return { question: 'Its Elliman sale (' + d.de_listing_id + ') already belongs to another deal' };
+  }
+  if (placeId && props.some(p => p.place_id === placeId && p.side !== 'buy' && p.kind === kind)) {
+    return { question: 'Its place already has another ' + kind + ' deal, so the Elliman sale (' + d.de_listing_id + ') could be that one' };
   }
   return { row: d };
 }
@@ -277,12 +285,12 @@ function buildPlan(input) {
   // Elliman: one transaction, once
   entries.forEach(e => {
     if (e.why) return;
-    const r = ellimanFor(e.addr, e.kind, input);
+    const r = ellimanFor(e.addr, e.kind, input, e.stage, e.place ? e.place.id : null);
     if (r.question) q(e, r.question); else if (r.row) e.eRow = r.row;
   });
   const claims = new Map();
   entries.forEach(e => { if (e.eRow) claims.set(e.eRow.de_listing_id, (claims.get(e.eRow.de_listing_id) || []).concat([e])); });
-  claims.forEach((list, id) => { if (list.length > 1) list.forEach(e => q(e, 'Another past task wants the same Elliman sale (' + id + ')')); });
+  claims.forEach((list, id) => { if (list.length > 1) list.forEach(e => q(e, 'Two past deals at this address could be this Elliman sale (' + id + ')')); });
 
   // the Asana name the name fix would give each one: planFixes over today's deals plus these, read only
   const live = entries.filter(e => !e.why);
@@ -482,20 +490,35 @@ async function applyPlan(o) {
       if (CLOSED.indexOf(stage) === -1 || !MAP.isGvcListing(t)) { skip('It is not a closed GVC listing now'); continue; }
       const closing = closingOf(t, stage);
       if (!closing || !t.market || !L.hasNumber(t.name)) { skip('A plan line that has become a question (a date, market or street is missing)'); continue; }
+      const kind = MAP.factsOf(t).kind || 'sale';
+      const mk = elliman => dealOf({ task: t, market: t.market, closing, createdAt: createdStamp(closing.on), elliman, roster, initials, now });
+      let deal = mk(null);
+      // what the dry run checked, again now: props holds the deals this run has already made
+      const there = deal.core.address ? findPlace(cache, { core: deal.core, market: t.market }) : null;
+      const twin = there && props.find(p => p.place_id === there.id && p.side !== 'buy' && p.kind === kind && closingOfDeal(p) === closing.on);
+      if (twin) { skip('Duplicate: its place already has a ' + kind + ' deal closing ' + closing.on + ' (' + (twin.label || twin.slug) + ')'); continue; }
       let eRow = null;
       if (r.elliman) {
-        const a = L.addrOf(t.name), er = ellimanFor(a, MAP.factsOf(t).kind || 'sale', input);
+        const er = ellimanFor(L.addrOf(t.name), kind, input, stage, there ? there.id : null);
         if (!er.row || String(er.row.de_listing_id) !== String(r.elliman.id)) { skip('Its Elliman sale changed since the plan: make a fresh plan'); continue; }
         eRow = er.row;
+        deal = mk(eRow);
       }
-      const deal = dealOf({ task: t, market: t.market, closing, createdAt: createdStamp(closing.on), elliman: eRow, roster, initials, now });
       const place = await findOrMakePlace(rec, cache, { core: deal.core, market: t.market, devId: null });
       if (!place) { skip('No street, so no place'); continue; }
       let slug = P.slugOfCore(deal.core);
       if (slugs.has(slug)) slug += '-' + String(t.gid).slice(-6);
       slugs.add(slug);
       const insert = Object.assign({ slug, place_id: place.id }, deal);
-      if (r.folder && r.folder.path) { insert.drive_folder = r.folder.path; insert.folder_state = 'linked'; }
+      if (r.folder && r.folder.path) {
+        const norm = x => String(x || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+        const holder = props.find(p => p.drive_folder && norm(p.drive_folder) === norm(r.folder.path));
+        if (holder) {
+          const why = 'Its folder is already linked to ' + (holder.label || holder.slug) + ': no folder linked for this deal';
+          log({ op: 'folder', state: 'skipped', gid: t.gid, path: r.folder.path, why });
+          say('  ' + t.gid + ': ' + why);
+        } else { insert.drive_folder = r.folder.path; insert.folder_state = 'linked'; }
+      }
       const made = (await db.insert('properties', insert))[0];
       props.push(made);
       log({ op: 'deal', state: 'done', id: made.id, gid: t.gid, slug, place_id: place.id });

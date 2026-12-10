@@ -109,7 +109,8 @@ const DELISTINGS = [
   { de_listing_id: 'E8', feed: 'featured', kind: 'sale', property_id: null, raw: raw({ status: 'Active', street: '40 CEDAR CT', closePrice: null }) },
   { de_listing_id: 'E77', feed: 'transactions', kind: 'sale', property_id: 'someone-else', raw: raw({ street: '77 TAKEN RD', closePrice: 300000 }) },
   { de_listing_id: 'E90', feed: 'transactions', kind: 'sale', property_id: null, raw: raw({ street: '90 TWIN AVE', closePrice: 310000 }) },
-  { de_listing_id: 'E21', feed: 'transactions', kind: 'sale', property_id: 'oak-deal', raw: raw({ street: '21 OAK LN', closePrice: 400000 }) }
+  { de_listing_id: 'E21', feed: 'transactions', kind: 'sale', property_id: 'oak-deal', raw: raw({ street: '21 OAK LN', closePrice: 400000 }) },
+  { de_listing_id: 'E88', feed: 'transactions', kind: 'sale', property_id: null, raw: raw({ street: '88 MAPLE AVE', closePrice: 600000 }) }
 ];
 
 /* what is already in the database: a place with a live deal (12 Elm St), a place with a past deal (21 Oak Ln) */
@@ -118,7 +119,7 @@ const PLACES = [
   { id: 'pl-oak', slug: '21-oak-ln', key: 'NJ|21 oak|', address: '21 Oak Ln', town: 'Brielle', label: '21 Oak Ln', market: 'NJ', building_id: null, dev_project_id: null }
 ];
 const PROPS = [
-  { id: 'elm-live', slug: '12-elm-st', label: '12 Elm St', kind: 'sale', market: 'NJ', stage: 'Live', side: 'list', place_id: 'pl-elm', asana_gid: 'live1', created_at: '2026-06-01T00:00:00Z',
+  { id: 'elm-live', slug: '12-elm-st', label: '12 Elm St', kind: 'rental', market: 'NJ', stage: 'Live', side: 'list', place_id: 'pl-elm', asana_gid: 'live1', created_at: '2026-06-01T00:00:00Z',
     core: { address: '12 Elm St', city: 'Brielle' }, milestones: {}, asana: { gid: 'live1', name: '12 Elm St, Brielle', fields: { '📍 City/Hood': 'Brielle' } } },
   { id: 'oak-deal', slug: '21-oak-ln-1', label: '21 Oak Ln', kind: 'sale', market: 'NJ', stage: 'Sold', side: 'list', place_id: 'pl-oak', asana_gid: 'oak1', created_at: '2024-09-09T12:00:00Z', de_listing_id: 'E21',
     core: { address: '21 Oak Ln', city: 'Brielle' }, milestones: { closedOn: { on: '2024-09-09' } }, asana: { gid: 'oak1', name: '21 Oak Ln, Brielle', fields: { '📍 City/Hood': 'Brielle' } } }
@@ -131,7 +132,7 @@ const SNAP = { at: 'test', roots: { [NYR]: dir(NYR, dir('400 E59', dir('3H', 'Ph
 
 function world(o) {
   o = o || {};
-  const db = fakeDb({ asana_tasks: TASKS, properties: PROPS, places: PLACES, de_listings: DELISTINGS }, { readOnly: o.readOnly });
+  const db = fakeDb({ asana_tasks: TASKS.concat(o.tasks || []), properties: PROPS.concat(o.props || []), places: PLACES, de_listings: DELISTINGS }, { readOnly: o.readOnly });
   const calls = [];
   const call = async (method, p) => {
     calls.push([method, p]);
@@ -162,7 +163,7 @@ const names = list => list.map(r => r.name).sort();
   check('dry run: the questions, never applied', Object.keys(qs).sort(), ['t13', 't14', 't15', 't16', 't17', 't18', 't6', 't7']);
   check('dry run: a duplicate says so', /^Duplicate: its place already has a sale deal closing 2024-09-09/.test(qs.t6), true);
   check('dry run: an Elliman sale another deal holds is a question', /^Its Elliman sale \(E77\) already belongs to another deal/.test(qs.t16), true);
-  check('dry run: one Elliman sale wanted by two past tasks is a question on each', [qs.t17, qs.t18].map(x => /^Another past task wants the same Elliman sale \(E90\)/.test(x)), [true, true]);
+  check('dry run: one Elliman sale wanted by two past tasks is a question on each', [qs.t17, qs.t18].map(x => /^Two past deals at this address could be this Elliman sale \(E90\)/.test(x)), [true, true]);
   check('dry run: two Elliman candidates are a question', /More than one Elliman sale matches/.test(qs.t7), true);
   check('dry run: a name the rule can\'t read is a question', /^The name can't be read/.test(qs.t13), true);
   check('dry run: no date at all is a question, never today\'s', /^No Closing Date/.test(qs.t14), true);
@@ -177,6 +178,7 @@ const names = list => list.map(r => r.name).sort();
   check('dry run: an Elliman row on the featured feed gives no price', row('t8').elliman, null);
   check('dry run: an off market task: closing is its off-market day, created date read from Asana, market from the project', [row('t3').stage, row('t3').closing, row('t3').closingFrom, row('t3').market, row('t3').createdAt],
     ['Off market', '2025-02-10', 'off-market day', 'NJ', '2025-02-10T12:00:00.000Z']);
+  check('dry run: an Off market task takes no Elliman row, even a Sold one at its address', [row('t3').elliman, qs.t3 || null], [null, null]);
   check('dry run: a Sold task with no Closing Date takes the day its history moved it to its closed status', [row('t10').closing, row('t10').closingFrom, row('t10').createdAt], ['2024-07-20', 'closed-status day', '2024-07-20T12:00:00.000Z']);
   check('dry run: a folder off the rule is found by address and says so', row('t10').folder, { path: NJR + '/Wall Township/60 Ash Dr', how: 'address' });
   check('dry run: the Asana name each would get (a name already the rule is no rename)', plan.rows.map(r => [r.gid, r.asanaName && r.asanaName.to]).sort(),
@@ -287,6 +289,56 @@ const names = list => list.map(r => r.name).sort();
     w3.db.failOn = 'changes';
     const bad = await HI.applyPlan({ db: w3.db, plan: ticked, out: tmp(), now: NOW, helperUp: async () => false, say() {}, listings: LISTINGS, roster: [], initials: {} });
     check('apply: a failed row is logged and the run goes on', [bad.applied.length, bad.failed.length, bad.failed[0].why], [0, 5, 'insert changes failed']);
+  }
+
+  /* ================= ellimanFor: who may take a row ================= */
+  {
+    const A88 = { street: '88 Maple Ave', unit: '' };
+    const inp = (de, props) => ({ de, props: props || [] });
+    const mk = (id, status, kind) => ({ de_listing_id: id, feed: 'transactions', kind, property_id: null, raw: raw({ street: '88 MAPLE AVE', status }) });
+    check('Elliman: an Off market task gets none, a Sold row at its address untouched', HI.ellimanFor(A88, 'sale', inp([mk('X1', 'Sold', 'sale')]), 'Off market'), { none: true });
+    check('Elliman: a Sold task takes a Sold row', (HI.ellimanFor(A88, 'sale', inp([mk('X1', 'Sold', 'sale')]), 'Sold').row || {}).de_listing_id, 'X1');
+    check('Elliman: a Rented task takes a Rented row', (HI.ellimanFor(A88, 'rental', inp([mk('X2', 'Rented', 'rental')]), 'Rented').row || {}).de_listing_id, 'X2');
+    check('Elliman: a Sold task will not take a Rented row, nor a Rented task a Sold one', [
+      HI.ellimanFor(A88, 'sale', inp([mk('X2', 'Rented', 'sale')]), 'Sold'), HI.ellimanFor(A88, 'rental', inp([mk('X1', 'Sold', 'rental')]), 'Rented')], [{ none: true }, { none: true }]);
+    const other = { id: 'later', place_id: 'pl-88', kind: 'sale', side: 'list' };
+    check('Elliman: a place that already has another deal of this kind makes the row a question', /^Its place already has another sale deal/.test(HI.ellimanFor(A88, 'sale', inp([mk('X1', 'Sold', 'sale')], [other]), 'Sold', 'pl-88').question), true);
+    check('Elliman: a different kind, a buy side deal or another place does not', [
+      (HI.ellimanFor(A88, 'sale', inp([mk('X1', 'Sold', 'sale')], [Object.assign({}, other, { kind: 'rental' })]), 'Sold', 'pl-88').row || {}).de_listing_id,
+      (HI.ellimanFor(A88, 'sale', inp([mk('X1', 'Sold', 'sale')], [Object.assign({}, other, { side: 'buy' })]), 'Sold', 'pl-88').row || {}).de_listing_id,
+      (HI.ellimanFor(A88, 'sale', inp([mk('X1', 'Sold', 'sale')], [other]), 'Sold', 'pl-other').row || {}).de_listing_id], ['X1', 'X1', 'X1']);
+    // the dry run: an old sale at a place that already has a later resale deal asks instead of taking the later price
+    const dw = world({ readOnly: true });
+    dw.db.T.properties.push({ id: 'oak-later', slug: '21-oak-ln-2', label: '21 Oak Ln', kind: 'sale', market: 'NJ', stage: 'Live', side: 'list', place_id: 'pl-oak', asana_gid: 'oak2', created_at: '2026-06-01T00:00:00Z',
+      core: { address: '21 Oak Ln', city: 'Brielle' }, milestones: {}, asana: { gid: 'oak2', name: '21 Oak Ln, Brielle', fields: {} } });
+    const E = HI.buildPlan({ tasks: [task('t30', '21 Oak Ln, Brielle', NJ, 'Complete', { '🗓️ Closing Date': '2020-02-02' })], props: dw.db.T.properties, places: PLACES, buildings: [], created: {}, marketOf: new Map([[NJ, 'NJ']]),
+      de: [{ de_listing_id: 'E30', feed: 'transactions', kind: 'sale', property_id: null, raw: raw({ street: '21 OAK LN' }) }], snapshot: null, roster: [], initials: {}, now: NOW });
+    check('dry run: an old sale at a place with a later resale deal is a question, not a row', [E.rows.length, E.questions.map(x => /^Its place already has another sale deal/.test(x.why))], [0, [true]]);
+  }
+
+  /* ================= apply: what the dry run checked, checked again ================= */
+  {
+    const quiet = { out: null, now: NOW, helperUp: async () => false, say() {}, listings: LISTINGS, roster: [], initials: {} };
+    const line = (gid, extra) => Object.assign({ gid, tick: true, elliman: null, folder: null }, extra || {});
+    // a deal of that kind and close day already on the place
+    const wd = world({ tasks: [task('t31', '95 Dup Rd, Wall', NJ, 'Complete', { '🗓️ Closing Date': '2021-05-05' }), task('t32', '95 Dup Rd, Wall', NJ, 'Complete', { '🗓️ Closing Date': '2021-05-05' })] });
+    const r1 = await HI.applyPlan(Object.assign({}, quiet, { db: wd.db, out: tmp(), plan: { rows: [line('t6'), line('t31'), line('t32')], oldRows: [] } }));
+    check('apply: a deal already on the place that closed the same day skips the line', [r1.applied.map(x => x.gid), r1.skipped.filter(x => x.gid === 't6').map(x => [x.gid, /^Duplicate: its place already has a sale deal closing 2024-09-09/.test(x.why)])], [['t31'], [['t6', true]]]);
+    check('apply: and so does a deal made earlier in this same run', /^Duplicate: its place already has a sale deal closing 2021-05-05/.test((r1.skipped.find(x => x.gid === 't32') || {}).why), true);
+    check('apply: a skipped duplicate made no deal and linked nothing', [wd.db.T.properties.filter(p => p.core && p.core.history).length, wd.db.T.asana_tasks.find(t => t.gid === 't6').property_id, wd.db.T.asana_tasks.find(t => t.gid === 't32').property_id], [1, null, null]);
+    // a folder some property already has
+    const FOLD = NJR + '/Wall Township/60 Ash Dr';
+    const wf = world({ props: [{ id: 'holder', slug: 'held', label: 'Held Deal', kind: 'sale', market: 'NJ', stage: 'Live', side: 'list', place_id: 'pl-x', asana_gid: 'h1', drive_folder: FOLD, created_at: '2026-01-01T00:00:00Z', core: {}, milestones: {}, asana: {} }] });
+    const said2 = [];
+    const r2 = await HI.applyPlan(Object.assign({}, quiet, { db: wf.db, out: tmp(), say: m => said2.push(m), plan: { rows: [line('t10', { folder: { path: FOLD, how: 'address' } }), line('t2', { folder: { path: NYR + '/400 E59/3H', how: 'rule' } })], oldRows: [] } }));
+    const d10 = wf.db.T.properties.find(p => p.asana_gid === 't10'), d2 = wf.db.T.properties.find(p => p.asana_gid === 't2');
+    check('apply: a folder another deal already holds is not linked again, but the deal is still made', [r2.applied.length, d10.drive_folder || null, d10.folder_state, d2.drive_folder, d2.folder_state], [2, null, 'unlinked', NYR + '/400 E59/3H', 'linked']);
+    const l2 = fs.readFileSync(r2.logFile, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.op === 'folder');
+    check('apply: and the log and the screen say why', [l2.length, l2[0].gid, /already linked to Held Deal/.test(l2[0].why), said2.some(m => /already linked to Held Deal/.test(m))], [1, 't10', true, true]);
+    // an Off market line carrying an Elliman row the plan should never have given it
+    const wo = world();
+    const r3 = await HI.applyPlan(Object.assign({}, quiet, { db: wo.db, out: tmp(), plan: { rows: [line('t3', { elliman: { id: 'E88', status: 'Sold', closePrice: 600000 } })], oldRows: [] } }));
+    check('apply: an Off market line with an Elliman sale is skipped as changed', [r3.applied.length, r3.skipped.map(x => x.why)], [0, ['Its Elliman sale changed since the plan: make a fresh plan']]);
   }
 
   /* ================= the log and the undo SQL ================= */

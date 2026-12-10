@@ -121,7 +121,8 @@
     return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) && (!f.q || hay.indexOf(f.q) !== -1);
   }
   function render() {
-    var all = W.buildJobs(data, today).filter(mine);
+    // live deals only: a closed one (Sold, Rented, Off market) is under the Overview's Show archived
+    var all = W.buildJobs(data, today).filter(mine).filter(function (j) { return !j.closed; });
     // built once, then updated in place so a keyboard user keeps focus on the button they pressed
     if (TYPES.length && !$('typ').children.length) $('typ').innerHTML = TYPES.map(function (t) { return '<button type="button" data-v="' + t[0] + '">' + t[1] + '<span class="n"></span></button>'; }).join('');
     TYPES.forEach(function (t, i) {
@@ -153,7 +154,7 @@
         td('de', W.deLabel(j.deStatus) || j.type !== 'pitch' ? '<span class="chip">' + esc(W.deLabel(j.deStatus) || 'Not on DE') + '</span>' : '') + '</tr>';
     }).join('') : '<tr><td colspan="' + COLS.length + '" class="empty">' + (all.length ? 'Nothing matches these filters.' : (DEV ? 'No developments yet.' : 'No jobs yet.')) + '</td></tr>';
     $('count').textContent = rs.length + ' of ' + rows(all, all).length + ' jobs';
-    var tl = W.taskFlags(all).filter(function (t) { return t.kind !== 'archive'; });
+    var tl = W.taskFlags(all);
     $('n2').innerHTML = tl.length ? tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('') : '<li class="soft">Everything is linked.</li>';
     var ps = all.filter(function (j) { return j.type === 'pitch'; });
     if ($('n3')) $('n3').innerHTML = ps.length ? ps.map(function (j) { return '<li><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><span>' + esc(j.pitchedOn ? W.fmtDay(j.pitchedOn) : '') + '</span></li>'; }).join('') : '<li class="soft">No open pitches.</li>';

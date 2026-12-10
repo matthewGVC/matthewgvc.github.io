@@ -28,7 +28,8 @@
      kept in de_listings with its courtesy line, the evidence for Match's M2
      ("On DE, not in Asana"). `addNew` / the config's deAddsNew are retired.
    - sold / rented: only by the listing's own DE id, never by address (an old
-     sale of the same unit must not close today's listing): de_stage, plus
+     sale of the same unit must not close today's listing; nor is a past deal the history import made,
+     core.history, ever tied to a listing by address): de_stage, plus
      closePrice and closeDate in core. Transactions that aren't a job are
      remembered and otherwise ignored (D31).
    - the job's `de` snapshot keeps DE's closeDate when the row has one: Match's
@@ -123,8 +124,9 @@ async function writeRows(o, run, out, now) {
 
     if (r.feed === 'featured' && !p) {
       // a deal at this address that hasn't been tied to DE yet: a live one, else one off market
-      // (never an old sold or archived one, a Pitch deal or our own purchase)
-      const here = props.filter(x => !x.de_listing_id && x.kind === r.kind && x.side !== 'buy' && (() => {
+      // (never an old sold or archived one, a Pitch deal, our own purchase or an imported past deal: an old
+      // sale of the unit must not take today's listing of it, stage 4)
+      const here = props.filter(x => !x.de_listing_id && x.kind === r.kind && x.side !== 'buy' && !(x.core && x.core.history) && (() => {
         const u = P.unitOf(x.core); return A.same(u.address, r.street) && A.unitKey(u.unit) === A.unitKey(r.unit);
       })());
       p = here.find(x => OPEN.indexOf(x.stage) !== -1) || here.find(x => x.stage === 'Off market');
@@ -227,4 +229,4 @@ async function writeRows(o, run, out, now) {
   }
 }
 
-module.exports = { applyRun };
+module.exports = { applyRun, snapshot, DE_FACTS, FILL_FACTS };

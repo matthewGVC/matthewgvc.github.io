@@ -3,6 +3,7 @@
 
      const cache = { places: await client.select('places'), buildings: await client.select('buildings') };
      keyOfCore(core, 'NYC')                         → 'NYC|401 east 89|1819E'
+     findPlace(cache, { core, market })             → the place row if the cache has it, else null; writes nothing
      await findOrMakePlace(client, cache, { core, market, devId })
        → the place row (with its id), inserted when there was none; null with no street
      await followRename(client, cache, { deal, core, market, devId, others })
@@ -51,11 +52,20 @@ async function buildingFor(client, cache, split, market, address) {
   return building;
 }
 
+/* the place a core is on, found in the cache and nothing else: never made, never written (the history import's
+   dry run reads places through this). null with no street, or when there is no such place. */
+function findPlace(cache, { core, market }) {
+  const split = P.unitOf(core), key = GP.placeKey(split, market);
+  if (!key) return null;
+  const address = GP.cleanStreet(split.address), town = (core && core.city) || null;
+  return cache.places.find(p => p.key === key && GP.samePlace(p, { address, town })) || null;
+}
+
 async function findOrMakePlace(client, cache, { core, market, devId }) {
   const split = P.unitOf(core), key = GP.placeKey(split, market);
   if (!key) return null;
   const address = GP.cleanStreet(split.address), town = (core && core.city) || null;
-  const found = cache.places.find(p => p.key === key && GP.samePlace(p, { address, town }));
+  const found = findPlace(cache, { core, market });
   if (found) {
     if (!found.town && town) {
       await client.update('places', { id: found.id }, { town });
@@ -100,4 +110,4 @@ async function followRename(client, cache, { deal, core, market, devId, others }
   return place ? place.id : deal.place_id || null;
 }
 
-module.exports = { keyOfCore, findOrMakePlace, followRename };
+module.exports = { keyOfCore, findPlace, findOrMakePlace, followRename };

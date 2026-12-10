@@ -550,6 +550,15 @@ check('M30: a job with no stage gets none', m30(named('444 Spruce - C609', { sta
 check('M30: an Elliman-only unit gets none', m30(named('444 Spruce - C609', { dev_project_id: 'd1', asana: { gid: null, name: '444 Spruce - C609' } })).length, 0);
 check('M30: the line goes to Matt', m30(named('444 Spruce - C609')).map(m => m.fixAt), ['Matt']);
 
+/* ---------- an imported past deal (core.history, stage 4) gets no line at all ---------- */
+{
+  const messy = { stage: 'Sold', de_stage: 'Live', de_listing_id: null, drive_folder: null, folder_state: 'unlinked', market: 'NYC',
+    asana: { name: '444 Spruce - C609', section: 'Active', status: 'Active', stageFromStatus: 'Live', pointPerson: 'ZZ', gone: NOW,
+      fields: { 'Listing Status': 'Active', 'ℹ️ Property Type': ['Residential'] } } };
+  check('past deal: the same row without the mark has lines (control)', M.check(job(messy), ctx()).length > 0, true);
+  check('past deal: core.history gives none, M30 included', M.check(job(Object.assign({}, messy, { core: { history: true } })), ctx()), []);
+}
+
 /* ---------- M31: Property Type is exactly one of the seven (stage 3, decision 17) ---------- */
 const withType = v => job({ asana: { fields: Object.assign({}, job().asana.fields, { 'ℹ️ Property Type': v }) } });
 const m31 = v => has(M.check(withType(v), ctx()), 'M31');

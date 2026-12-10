@@ -196,6 +196,32 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
     check('fixNames: a fix already made isn\'t made twice', [r, fa.calls.map(c => c.method), db.writes], [{ done: 0, failed: 0, skipped: 1 }, ['GET'], []]);
   }
+  /* ---------- a past deal the history import made (stage 4): the name alone, never a comment ---------- */
+  {
+    const past = { core: { history: true } };
+    check('planFixes: a past deal\'s fix is marked', NF.planFixes([deal('200 E 57 - 17A', { gid: 'h0', row: past })]).fixes.map(f => f.history), [true]);
+    check('planFixes: a live deal\'s fix carries no history mark', 'history' in NF.planFixes([deal('200 E 57 - 17A', { gid: 'h0b' })]).fixes[0], false);
+    const fa = fakeAsana({ h1: task('200 E 57 - 17A', null, { zip: null }) });
+    const db = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'h1', row: { core: { history: true, zip: '10022', neighborhood: 'Midtown' } } })] });
+    const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    check('fixNames: a past deal\'s rename sends only the name, with no story call and no Zip or hood fill',
+      [r.done, fa.calls.map(c => [c.method, c.path.split('?')[0], c.body])], [1, [['GET', '/tasks/h1', null], ['PUT', '/tasks/h1', { data: { name: '200 E57 - 17A' } }]]]);
+    check('fixNames: and its changes row says so', db.T.changes.map(c => [c.field, c.new_value, c.note]), [['asana name', '200 E57 - 17A', 'Renamed in Asana by the helper (naming rule)']]);
+  }
+  {
+    const fa = fakeAsana({ h2: task('512 Laurel Rd, Oakton') });
+    const db = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 'h2', row: { market: 'NJ', core: { history: true } } })] });
+    const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    check('fixNames: a past deal whose rename drops a town into an empty City/Hood sends the name and that field, no story call',
+      [r.done, fa.calls.map(c => [c.method, c.body])], [1, [['GET', null], ['PUT', { data: { name: '512 Laurel Rd', custom_fields: { cfHood: 'Oakton' } } }]]]);
+  }
+  {
+    // the live deal beside it is unchanged: still a comment, still a Zip fill
+    const fa = fakeAsana({ h3: task('200 E 57 - 17A') });
+    const db = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'h3', row: { core: { zip: '10022' } } })] });
+    await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    check('fixNames: a live deal\'s fix is unchanged: Zip filled and a story', [fa.calls.map(c => c.method), fa.calls[1].body.data.custom_fields], [['GET', 'PUT', 'POST'], { cfZip: '10022' }]);
+  }
   {
     // a mix: every write is the name, City/Hood or one comment
     const tasks = { g1: task('200 E 57 - 17A'), g2: task('512 Laurel Rd, Oakton'), g3: task('106 CPS - 8A'), g4: task('10 Elm Street - 2, Oakton') };

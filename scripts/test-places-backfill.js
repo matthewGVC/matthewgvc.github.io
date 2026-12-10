@@ -9,7 +9,7 @@
 'use strict';
 
 const { planBackfill, applyPlan, reportOf } = require('../helper/places-backfill.js');
-const { keyOfCore, findOrMakePlace } = require('../helper/place-store.js');
+const { keyOfCore, findPlace, findOrMakePlace } = require('../helper/place-store.js');
 
 let pass = 0;
 const failures = [];
@@ -105,6 +105,20 @@ check('keyOfCore reads a unit left in the address', keyOfCore({ address: '1 Insi
   const townless = await findOrMakePlace(db, cache, { core: { address: '9 Pine Rd' }, market: 'NJ' });
   const townGiven = await findOrMakePlace(db, cache, { core: { address: '9 Pine Rd', city: 'Brielle' }, market: 'NJ' });
   check("a found place with no town takes the core's", [townGiven.id === townless.id, db.T.places.find(p => p.id === townless.id).town], [true, 'Brielle']);
+
+  /* findPlace: the read-only find the history import's dry run uses */
+  {
+    const ro = fakeDb(), c = { places: [], buildings: [] };
+    const made = await findOrMakePlace(ro, c, { core: { address: '12 Elm St', city: 'Brielle' }, market: 'NJ' });
+    const writes = [];
+    ['insert', 'update'].forEach(m => { const f = ro[m]; ro[m] = async (...a) => { writes.push(m); return f(...a); }; });
+    check('findPlace finds the place by key and town', findPlace(c, { core: { address: '12 Elm Street', city: 'Brielle' }, market: 'NJ' }).id, made.id);
+    check('findPlace: the same street in another town is no match', findPlace(c, { core: { address: '12 Elm St', city: 'Manasquan' }, market: 'NJ' }), null);
+    check('findPlace: no street, no place', findPlace(c, { core: { address: '' }, market: 'NJ' }), null);
+    const before = JSON.stringify(c);
+    findPlace(c, { core: { address: '40 Oak Ln', city: 'Brielle' }, market: 'NJ' });
+    check('findPlace makes and writes nothing', [JSON.stringify(c), writes], [before, []]);
+  }
 
   /* ---------- applying the plan ---------- */
   const live = fakeDb({

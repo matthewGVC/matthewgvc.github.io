@@ -139,10 +139,9 @@ const tasks = W.taskFlags(jobs);
 check('tasks', tasks.map(t => t.job + ': ' + t.text), [
   '20 Sample Ave 7B: Link the Drive folder',
   '12 Sample Lane: Relink the folder (moved or renamed)',
-  '12 Sample Lane: Match to a DE listing',
-  '1 Old St: Sold on DE. Archive the job?',
-  '3 Asana Rd: Sold in Asana. Archive the job?'
+  '12 Sample Lane: Match to a DE listing'
 ]);
+check('no "Archive the job?" line: closed deals archive themselves (stage 4)', tasks.some(t => t.kind === 'archive' || /Archive the job/.test(t.text)), false);
 check('no won-or-lost task for pitches (D32)', tasks.some(t => /won or lost/i.test(t.text)), false);
 
 /* ---------- numbers and recent changes ---------- */
@@ -537,6 +536,91 @@ check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id:
   const R = require('../helper/weekly-report.js');
   const rows = [deal({ id: 'y1', slug: 'y1' }), deal({ id: 'y2', slug: 'y2', side: 'buy', place_id: 'pl2' })];
   check('the weekly email doesn\'t count a purchase as a listing', R.build({ properties: rows }, { today: TODAY }).counts.live, 1);
+}
+
+/* stage 4: archived is a view (isArchived), the stage is never rewritten; closed deals are marked, not dropped */
+{
+  const arch = (over) => Object.assign({ id: 'a1', slug: 'a1', label: '9 Past St', kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', core: { address: '9 Past St' } }, over);
+  check('isArchived: Archived, Sold, Rented and Off market only', ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived', null]
+    .map(s => W.isArchived({ stage: s })), [false, false, false, false, false, true, true, true, true, false]);
+  check('isArchived: a row with nothing is not archived', [W.isArchived(null), W.isArchived({})], [false, false]);
+  const all = [arch({ id: 's', stage: 'Sold' }), arch({ id: 'r', stage: 'Rented', kind: 'rental' }), arch({ id: 'o', stage: 'Off market' }),
+    arch({ id: 'x', stage: 'Archived', stage_source: 'Matt' }), arch({ id: 'l', stage: 'Live' }), arch({ id: 'c', stage: 'In contract' })];
+  const dflt = W.buildJobs({ properties: all, pitches: [], devProjects: [], changes: [] }, TODAY);
+  check('buildJobs default leaves out only stage Archived', dflt.map(j => j.id), ['s', 'r', 'o', 'l', 'c']);
+  check('Sold, Rented and Off market Jobs are closed, the rest are not', dflt.map(j => [j.id, j.closed]), [['s', true], ['r', true], ['o', true], ['l', false], ['c', false]]);
+  check('with archived: true the Archived stage is in too', W.buildJobs({ properties: all, pitches: [], devProjects: [], changes: [] }, TODAY, { archived: true }).map(j => j.id), ['s', 'r', 'o', 'x', 'l', 'c']);
+  check('a development Job keeps its own archived flag and no closed', W.buildJobs({ properties: [], pitches: [], devProjects: archDev, changes: [] }, TODAY, { archived: true }).map(j => [j.archived, j.closed, j.archivedWhy]), [[true, undefined, 'Archived by hand']]);
+  // archivedWhy
+  const why = (over, extra) => W.buildJobs(Object.assign({ properties: [arch(over)], pitches: [], devProjects: [], changes: [] }, extra || {}), TODAY, { archived: true })[0].archivedWhy;
+  check('archivedWhy: Sold and Rented say the closing year', [why({ milestones: { closedOn: { on: '2025-03-04', planned: false } } }),
+    why({ stage: 'Rented', milestones: { closedOn: { on: '2024-11-30' } } })], ['Sold 2025', 'Rented 2024']);
+  check('archivedWhy: no Closing milestone, the close date, then the year of the stage move', [why({ core: { address: '9 Past St', closeDate: '2023-06-01' } }),
+    why({}, { changes: [{ id: 'k1', property_id: 'a1', at: '2022-05-05T15:00:00Z', field: 'stage', new_value: 'Sold' }] }), why({})], ['Sold 2023', 'Sold 2022', 'Sold']);
+  check('archivedWhy: a stage move older than the change window comes in through stageMoves', why({}, { stageMoves: [{ property_id: 'a1', new_value: 'Sold', at: '2019-02-03T15:00:00Z' }, { property_id: 'a1', new_value: 'Live', at: '2018-01-01T15:00:00Z' }] }), 'Sold 2019');
+  check('archivedWhy: Off market', why({ stage: 'Off market' }), 'Off market');
+  const lost = { stage: 'Archived', stage_source: 'Matt', milestones: { pitchedOn: { on: '2025-01-05', planned: false } } };
+  check('archivedWhy: Archived rows read by who and what', [why(lost), why({ stage: 'Archived', stage_source: 'Matt' }), why({ stage: 'Archived', stage_source: 'DE' }), why({ stage: 'Archived', stage_source: null }), why({ stage: 'Archived', stage_source: 'seed' })],
+    ['Pitch lost', 'Archived by hand', 'Sold on Elliman', 'Archived', 'Archived']);
+  const every = W.buildJobs({ properties: all, pitches: [], devProjects: archDev, changes: [] }, TODAY, { archived: true });
+  check('every closed or Archived Job carries archivedWhy, an open one none', every.map(j => [j.id, !!j.archivedWhy]), [['s', true], ['r', true], ['o', true], ['x', true], ['l', false], ['c', false], ['da', true]]);
+  // the closing facts
+  const cj = W.buildJobs({ properties: [arch({ core: { address: '9 Past St', closePrice: 1250000, closeDate: '2025-03-04', propertyType: 'Condo', price: 1300000 }, milestones: { closedOn: { on: '2025-03-05' } } })], pitches: [], devProjects: [], changes: [] }, TODAY)[0];
+  check('a Job carries closePrice, closeDate, propertyType and closedOn (the Closing milestone first)', [cj.closePrice, cj.closeDate, cj.propertyType, cj.closedOn], [1250000, '2025-03-04', 'Condo', '2025-03-05']);
+  const nj = W.buildJobs({ properties: [arch({ stage: 'Live' })], pitches: [], devProjects: [], changes: [] }, TODAY)[0];
+  check('a Job with no closing facts has none', [nj.closePrice, nj.closeDate, nj.propertyType, nj.closedOn], [null, null, '', null]);
+}
+
+/* ---------- decision 28: an archived deal's open marketing work stays on the to-do list ---------- */
+{
+  const SJ = require('../assets/js/sheet-job.js');
+  const T28 = '2026-12-10';
+  const dp = (id, over) => Object.assign({ id, slug: id, label: id, kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', side: 'list', folder_state: 'linked', drive_folder: 'x',
+    core: { address: id + ' Work St', price: 2100000, propertyType: 'Co-op', agentIds: ['katie-cook'] }, milestones: { closedOn: { on: '2026-11-20', planned: false } } }, over || {});
+  const work = (props, extra) => W.archivedWork(W.buildJobs(Object.assign({ properties: props, pitches: [], devProjects: [], changes: [] }, extra && extra.rows), T28, { archived: true, requests: extra && extra.requests }), T28).map(l => l.job.split(' ')[0] + ': ' + l.text);
+  // (3) a sale sold 20 days ago, no Just Sold postcard
+  check('28: a sale closed 20 days ago with no Just Sold postcard', work([dp('a1')]), ['a1: Just Sold postcard not made']);
+  check('28: the postcard line is a to-do line with the job link and market', W.archivedWork(W.buildJobs({ properties: [dp('a1')], pitches: [], devProjects: [], changes: [] }, T28, { archived: true }), T28).map(l => [l.href, l.market, l.kind]), [['job/?listing=a1', 'NYC', 'marketing']]);
+  check('28: a Just Sold postcard already made: no line', work([dp('a1')], { rows: { documents: [{ property_id: 'a1', tool: 'postcard-sold', built_from: { v: 2 }, output: null }] } }), []);
+  check('28: closed 91 days ago: no line', work([dp('a2', { milestones: { closedOn: { on: '2026-09-10', planned: false } } })]), []);
+  check('28: closed exactly 90 days ago: still a line', work([dp('a3', { milestones: { closedOn: { on: '2026-09-11', planned: false } } })]), ['a3: Just Sold postcard not made']);
+  check('28: a rental has no Just Sold postcard', work([dp('a4', { kind: 'rental', stage: 'Rented' })]), []);
+  check('28: an imported past deal has none', work([dp('a5', { core: { address: '5 Past St', history: true } })]), []);
+  check('28: closed date from core.closeDate when there is no Closing milestone', work([dp('a6', { milestones: {}, core: { address: '6 Work St', closeDate: '2026-12-01' } })]), ['6: Just Sold postcard not made']);
+  check('28: no close date at all: no line', work([dp('a7', { milestones: {} })]), []);
+  check('28: an Elliman-only unit sold on Elliman (stage Archived, a close price) counts from the day it moved to Archived',
+    work([dp('a8', { stage: 'Archived', stage_source: 'DE', milestones: {}, core: { address: '8 Unit St', closePrice: 900000 } })], { rows: { changes: [{ property_id: 'a8', at: '2026-12-02T15:00:00Z', field: 'stage', new_value: 'Archived' }] } }), ['8: Just Sold postcard not made']);
+  check('28: the same unit moved to Archived 120 days ago: no line',
+    work([dp('a9', { stage: 'Archived', stage_source: 'DE', milestones: {}, core: { address: '9 Unit St', closePrice: 900000 } })], { rows: { changes: [], stageMoves: [{ property_id: 'a9', at: '2026-08-10T15:00:00Z', new_value: 'Archived' }] } }), []);
+  check('28: a hand archive that never sold has no postcard line', work([dp('b1', { stage: 'Archived', stage_source: 'Matt', milestones: {}, core: { address: '1 Hand St' } })]), []);
+  check('28: a live deal never earns an archived line', work([dp('b2', { stage: 'Live' })]), []);
+  check('28: our own purchase never does', work([dp('b3', { side: 'buy' })]), []);
+  // (1) a stale piece, on a closed deal and a hand archive
+  const sold = dp('c1'), was = SJ.builtFrom({}, sold, {}); was.facts.price = 2250000;
+  check('28: a stale piece on a closed deal', work([dp('c1', { milestones: { closedOn: { on: '2025-01-05', planned: false } } })], { rows: { documents: [{ property_id: 'c1', tool: 'showsheet', built_from: Object.assign({}, was), output: { name: 'a.pdf' } }] } }), ['c1: Showsheet out of date']);
+  // (2) a piece being made (waiting or working), never a done or failed one
+  check('28: a piece request still waiting or working', work([dp('d1', { milestones: {} })], { requests: [{ property_id: 'd1', tool: 'postcard-sold', status: 'waiting' }, { property_id: 'd1', tool: 'brochure', status: 'working' }, { property_id: 'd1', tool: 'showsheet', status: 'done' }, { property_id: 'd1', tool: 'seller', status: 'failed' }] }),
+    ['d1: Just Sold postcard being made', 'd1: Brochure being made']);
+  check('28: a development never earns a line', W.archivedWork(W.buildJobs({ properties: [], pitches: [], devProjects: [{ id: 'dv1', slug: 'dv1', label: 'Dev', archived_at: '2026-05-01T00:00:00Z' }], changes: [] }, T28, { archived: true }), T28), []);
+}
+
+/* ---------- stage 4: an imported past deal (core.history, decision 31) is a finished record ---------- */
+{
+  const past = (over) => Object.assign({ id: 'h1', slug: 'h1', label: '7 Past St', kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', side: 'list',
+    folder_state: 'unlinked', drive_folder: null, de_listing_id: null, created_at: '2024-05-01T12:00:00Z',
+    core: { address: '7 Past St', price: 2100000, beds: 2, baths: 2, history: true, closeDate: '2024-05-01' }, milestones: {} }, over || {});
+  const jobOf = (row) => W.buildJobs({ properties: [row], pitches: [], devProjects: [], changes: [] }, '2026-12-10', { archived: true })[0];
+  const live = jobOf(past({ core: { address: '7 Past St', price: 2100000, beds: 2, baths: 2 } }));
+  check('history: the same deal without the mark has the Link folder and Match DE flags (control)', live.flags.map(f => f.k), ['link', 'de']);
+  const h = jobOf(past());
+  check('history: a past deal has no Drive or Elliman flag, even with a broken folder', [h.flags, jobOf(past({ folder_state: 'broken' })).flags], [[], []]);
+  check('history: no price while Elliman has none (never Asana\'s)', [h.price, h.history], ['', true]);
+  check('history: its price is Elliman\'s close price', jobOf(past({ core: { address: '7 Past St', price: 2100000, closePrice: 1950000, history: true } })).price, '$1,950,000');
+  check('history: a rental\'s is a monthly figure', jobOf(past({ kind: 'rental', stage: 'Rented', core: { address: '7 Past St', price: 9000, closePrice: 8500, history: true } })).price, '$8,500/mo');
+  check('history: it shows a date and a year under Show archived', [h.closedOn, h.archivedWhy], ['2024-05-01', 'Sold 2024']);
+  check('history: a change row of field history reads as its note', [
+    W.changeTitle({ field: 'history', new_value: true, note: 'From Asana\'s past listings', source: 'Helper' }),
+    W.changeTitle({ field: 'history', new_value: true })], ['From Asana\'s past listings', 'From past listings']);
 }
 
 if (failures.length) {

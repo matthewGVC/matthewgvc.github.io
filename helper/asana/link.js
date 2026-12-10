@@ -220,4 +220,4 @@ function readPlanFile(file) {
   return plan;
 }
 
-module.exports = { addrOf, hasNumber, sameAddress, saleRentOf, matchTask, makePlan, writePlanFiles, readPlanFile, devAddresses, devFor, offMarketOf, ACTIVE, OFF_MARKET_DAYS };
+module.exports = { addrOf, hasNumber, sameAddress, saleRentOf, matchTask, makePlan, writePlanFiles, readPlanFile, devAddresses, devFor, offMarketOf, ACTIVE, OFF_MARKET_DAYS, IMPORTED_BEFORE };

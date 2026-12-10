@@ -89,6 +89,8 @@ async function open(browser, opts) {
     reads.push(m + ' ' + table);
     if (table === 'members' && opts.membersFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'could not read' }) });
     if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]) });
+    // the Overview's newest-2000 changes read, when a test wants it to be a short window (older stage moves come by the field=eq.stage read)
+    if (m === 'GET' && table === 'changes' && opts.windowChanges && u.searchParams.get('limit') === '2000') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.windowChanges) });
     const eqs = [...u.searchParams].filter(([, v]) => /^eq\./.test(v)).map(([k, v]) => [k, v.slice(3)]);
     const hit = row => eqs.every(([k, v]) => String(row[k]) === v);
     if (m === 'PATCH') {
@@ -750,9 +752,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     asana_gid: '1301', asana: { gid: '1301', permalink: 'https://app.asana.com/0/1/1301', status: 'Graveyard', section: 'Graveyard', stageFromStatus: 'Off market', stageFromSection: 'Off market', checklist: [] },
     milestones: { listedOn: { on: iso(NOW - 120 * 864e5).slice(0, 10), planned: false }, offMarketOn: { on: iso(NOW - 10 * 864e5).slice(0, 10), planned: false } }, match: { list: [], dismissed: {} } });
   t = await open(browser, { rows: ROM });
-  const omCard = await t.page.$$eval('#jobs .pj', els => { const e = els.find(x => x.textContent.includes('619 Sample Ave')); return e ? [e.querySelector('.chip').className, e.querySelector('.sub').textContent, e.querySelector('.prog span').textContent, e.querySelectorAll('.track i').length] : null; });
-  check('D88 overview: the off-market job is listed with its own chip, its town, and when it went off market',
-    omCard && [omCard[0], omCard[1].includes('Brielle'), /^Off market since \d+ \w{3}\.$/.test(omCard[2]), omCard[3]], ['chip off', true, true, 4]);
+  check('D88 overview: the off-market job is off the board (it is under Show archived since stage 4)', (await text(t.page, '#jobs')).includes('619 Sample Ave'), false);
+  await t.page.check('#arch');
+  const omCard = await t.page.$$eval('#archived .pj', els => { const e = els.find(x => x.textContent.includes('619 Sample Ave')); return e ? [e.querySelector('.chip').className, e.querySelector('.chip').textContent, e.querySelector('.sub').textContent] : null; });
+  check('D88 overview: under Show archived the off-market job reads Off market with its own chip', omCard && [omCard[0], omCard[1], omCard[2]], ['chip off', 'Off market', 'NJ']);
   check('D88 overview: Live still counts only Live jobs', await t.page.$eval('#stats .stat .v', v => parseInt(v.textContent, 10)), 2);
   await t.page.click('#view [data-v="time"]').catch(() => {});
   check('D88 overview timeline: the legend names Off market', ((await text(t.page, '#jobs')) || '').includes('Off market'), true);
@@ -761,11 +764,8 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   // overview Jobs card: stage filter and sort (Matt, 2026-10-26)
   t = await open(browser, { rows: ROM });
   const stages = await t.page.$$eval('#stg option', o => o.map(x => x.textContent));
-  check('overview jobs: the stage list offers All stages and the stages on the board', [stages[0], stages.includes('Off market'), stages.includes('Archived')], ['All stages', true, false]);
-  await t.page.selectOption('#stg', 'Off market');
-  const omOnly = await t.page.$$eval('#jobs .pj h3', h => h.map(x => x.textContent));
-  check('overview jobs: Off market shows only the off-market job', [omOnly.length, omOnly.every(x => x.includes('Off market'))], [1, true]);
-  await t.page.selectOption('#stg', '');
+  check('overview jobs: the stage list offers All stages and the live stages (Sold, Rented, Off market and Archived are under Show archived)',
+    [stages[0], stages.includes('Live'), stages.includes('Off market'), stages.includes('Sold'), stages.includes('Archived')], ['All stages', true, false, false, false]);
   await t.page.selectOption('#srt', 'name');
   const ovNames = await t.page.$$eval('#jobs .pj h3', h => h.map(x => x.childNodes[0].textContent.trim()));
   check('overview jobs: Name sorts A to Z', ovNames, ovNames.slice().sort((x, y) => x.localeCompare(y)));
@@ -777,10 +777,11 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('overview jobs: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { rows: ROM, path: '/workspace/jobs/' });
-  const omRow = await t.page.$$eval('#rows tr', trs => { const r = trs.find(x => x.textContent.includes('619 Sample Ave')); return r ? r.querySelector('.stg .chip').className + ' ' + r.querySelector('.stg .chip').textContent : null; });
   await t.page.click('#typ [data-v="listing"]').catch(() => {});
-  check('D88 jobs list: the row has the Off market chip, and the Listings filter keeps it',
-    [omRow, ((await text(t.page, '#rows')) || '').includes('619 Sample Ave'), t.errors], ['chip off Off market', true, []]);
+  check('D88 jobs list (stage 4): an Off market deal is not a live row, with or without the Listings filter',
+    [((await text(t.page, '#rows')) || '').includes('619 Sample Ave'), t.errors], [false, []]);
+  check('stage 4: a closed deal brings no "Match to a DE listing" or folder line to the Listings page',
+    ((await text(t.page, '#n2')) || '').includes('619 Sample Ave'), false);
   await t.ctx.close();
   t = await open(browser, { rows: ROM, path: '/workspace/job/?listing=619-sample-ave-brielle' });
   await t.page.waitForSelector('.steps .step', { timeout: 5000 }).catch(() => {});
@@ -927,7 +928,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       deal('77-new', { place_id: 'pl77', stage: 'Archived', market: 'NJ', core: { address: '77 Gone Rd' }, created_at: '2023-01-01T12:00:00Z' })]) });
     const rowsNamed = (page, name) => page.$$eval('.pj', (els, n) => els.filter(e => e.querySelector('h3').childNodes[0].textContent.trim() === n).map(e => ({
       href: e.getAttribute('href'), chips: [...e.querySelectorAll('h3 .chip:not(.stale)')].map(c => c.textContent), sub: e.querySelector('.sub').textContent,
-      note: e.querySelector('.prog span').textContent, right: e.querySelector('.pj-h > .r').textContent.trim() })), name);
+      note: (e.querySelector('.prog span') || { textContent: '' }).textContent, right: (e.querySelector('.pj-h > .r') || { textContent: '' }).textContent.trim() })), name);
     t = await open(browser, { rows: PL() });
     const r404 = await rowsNamed(t.page, '404 Place Ave 5C');
     check('one row for a sale and a rental, with both chips', [r404.length, r404[0] && r404[0].chips], [1, ['In contract', 'Rental · Live']]);
@@ -946,7 +947,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     await t.page.click('#typ [data-v=""]');
     check('all archived: hidden', (await rowsNamed(t.page, '77 Gone Rd')).length, 0);
     await t.page.check('#arch');
-    check('all archived: hidden, then shown on its newest deal with Show archived', (await rowsNamed(t.page, '77 Gone Rd')).map(r => r.href), ['job/?listing=77-new']);
+    check('all archived: with Show archived each past deal is its own row, newest first', (await rowsNamed(t.page, '77 Gone Rd')).map(r => r.href), ['job/?listing=77-new', 'job/?listing=77-old']);
     check('places: no page errors', t.errors, []);
     await t.ctx.close();
 
@@ -963,6 +964,89 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       [['../job/?listing=404-sale', ['In contract', 'Rental · Live'], true]]);
     check('resell: no purchase, the Lead in the pitches list', [resell.some(r => r[0] === '806 Buy Dr'), await t.page.$$eval('#n3 a', els => els.map(a => a.textContent).includes('90 Lead St'))], [false, true]);
     check('resell: places, no page errors', t.errors, []);
+    await t.ctx.close();
+  }
+
+  /* stage 4: a closed deal (Sold, Rented, Off market) is off the Overview and under Show archived, one row per deal */
+  {
+    const deal = (id, over) => Object.assign({ id, slug: id, label: id, kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1,
+      folder_state: 'linked', drive_folder: 'f/' + id, side: 'list', created_at: '2026-01-01T12:00:00Z' }, over);
+    const base = rowsFor();
+    const archRows = page => page.$$eval('#archived .pj', els => els.map(e => ({ name: e.querySelector('h3').childNodes[0].textContent.trim(), why: e.querySelector('h3 .chip').textContent,
+      sub: e.querySelector('.sub').textContent, right: (e.querySelector('.pj-h > .r') || { textContent: '' }).textContent.trim(), href: e.getAttribute('href') })));
+    // one Sold deal with a folder to link and one error: off the board and the live counts, its error still in the header total
+    const sold = deal('31-past', { place_id: 'plS', stage: 'Sold', folder_state: 'unlinked', drive_folder: null, de_listing_id: '9500', de: { price: 2500000 },
+      core: { address: '31 Past Ct', unit: '2A', beds: 3, baths: 2, propertyType: 'Condo', closePrice: 2100000, price: 2450000 },
+      milestones: { closedOn: { on: '2025-03-04', planned: false } }, match: { list: [{ code: 'M3', key: 'M3', text: 'x' }], dismissed: {} } });
+    t = await open(browser, { rows: rowsFor({ properties: base.properties.concat([sold]) }) });
+    check('a Sold deal: no row, and the live counts (Live, In contract, To link) are as without it', [await t.page.$$eval('#stats .v', els => els.map(e => e.firstChild.textContent.trim())),
+      await t.page.$$eval('.pj h3', els => els.length), (await text(t.page, '#jobs')).includes('31 Past Ct')], [['2', '1', '2'], 6, false]);
+    check('a Sold deal: its error still counts in the header total (4 errors and its 1)', await text(t.page, '#mmTotal'), '5 errors');
+    check('a Sold deal: Show archived is off, so no archived list', await text(t.page, '#archived'), '');
+    await t.page.check('#arch');
+    const ar = await archRows(t.page);
+    check('a Sold deal: under Show archived, one row with Sold 2025, closing date, beds, baths, type, Elliman\'s price and its own page',
+      ar, [{ name: '31 Past Ct 2A', why: 'Sold 2025', sub: 'NYC · 3 bd · 2 ba · Condo · $2,100,000', right: 'Closed 4 Mar 2025', href: 'job/?listing=31-past' }]);
+    check('a Sold deal: Asana\'s price is never shown', (await text(t.page, '#archived')).includes('2,450,000'), false);
+    check('a Sold deal: the header total and the live counts did not move when Show archived was ticked', [await text(t.page, '#mmTotal'), await t.page.$$eval('#stats .v', els => els.map(e => e.firstChild.textContent.trim()))], ['5 errors', ['2', '1', '2']]);
+    await t.page.uncheck('#arch');
+    check('Show archived unticked hides the list again', await text(t.page, '#archived'), '');
+    check('a Sold deal: its Link-the-folder and Elliman-match lines are not on the to-do list (the Errors page keeps them)', (await text(t.page, '#tlist')).includes('31 Past Ct'), false);
+    check('stage 4: no page errors', t.errors, []);
+    await t.ctx.close();
+    // decision 28: open marketing work on an archived deal stays on the to-do list
+    const dayAgo = n => iso(NOW - n * 864e5).slice(0, 10);
+    const tdl = await (async () => {
+      const mk = (id, closedAgo, over) => deal(id, Object.assign({ place_id: 'pl' + id, stage: 'Sold', core: { address: id.toUpperCase() + ' Todo Rd' }, milestones: { closedOn: { on: dayAgo(closedAgo), planned: false } } }, over));
+      const rows = rowsFor({ properties: base.properties.concat([mk('t1', 20), mk('t2', 91), mk('t3', 30, { kind: 'rental', stage: 'Rented' }), mk('t4', 400)]),
+        piece_requests: [{ property_id: 't4', tool: 'brochure', status: 'working' }, { property_id: 't2', tool: 'showsheet', status: 'done' }] });
+      const tt = await open(browser, { rows });
+      const lines = await tt.page.$$eval('#tlist .todo-i', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+      const errs = tt.errors; await tt.ctx.close();
+      return { lines, errs };
+    })();
+    const has = s => tdl.lines.filter(l => l.includes(s)).map(l => l.replace(/(Flagged by the workspace|NYC)/g, '').trim());
+    check('to-do: a sale closed 20 days ago with no Just Sold postcard', has('T1 Todo Rd'), ['T1 Todo Rd: Just Sold postcard not made']);
+    check('to-do: closed 91 days ago, a finished request: no line', has('T2 Todo Rd'), []);
+    check('to-do: a rental closed has no Just Sold line', has('T3 Todo Rd'), []);
+    check('to-do: a piece still being made on an old deal', has('T4 Todo Rd'), ['T4 Todo Rd: Brochure being made']);
+    check('to-do: no page errors', tdl.errs, []);
+    // the reads: one more for the stage moves, kept to the stages it needs
+    t = await open(browser, { rows: rowsFor() });
+    check('the Overview reads the stage moves beside the change window', t.reads.filter(x => x === 'GET changes').length, 2);
+    await t.ctx.close();
+    // a closing year older than the 2000-row change window comes from the stage-move read
+    const old = deal('5-window', { place_id: 'plW', stage: 'Sold', core: { address: '5 Window Rd' } });
+    const oldMoves = [{ id: 'm1', property_id: '5-window', at: '2019-04-04T15:00:00Z', field: 'stage', new_value: 'Sold' }, { id: 'm2', property_id: '5-window', at: '2018-01-04T15:00:00Z', field: 'stage', new_value: 'Live' }];
+    t = await open(browser, { rows: rowsFor({ properties: base.properties.concat([old]), changes: base.changes.concat(oldMoves) }), windowChanges: base.changes });
+    await t.page.check('#arch');
+    check('a stage move older than the change window still gives the year', (await archRows(t.page)).map(r => [r.name, r.why]), [['5 Window Rd', 'Sold 2019']]);
+    await t.ctx.close();
+    // the stage-move read failing never blanks the board
+    t = await open(browser, { rows: rowsFor({ properties: base.properties.concat([old]) }), windowChanges: base.changes });
+    await t.page.route('**/rest/v1/changes?field=eq.stage*', r => r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'bad' }) }));
+    await t.page.reload({ waitUntil: 'networkidle' });
+    await t.page.waitForTimeout(300);
+    await t.page.check('#arch');
+    check('a failed stage-move read: the board loads, the deal shows without a year', [await visible(t.page, '#board'), (await archRows(t.page)).map(r => r.why)], [true, ['Sold']]);
+    await t.ctx.close();
+    // lost pitch, hand archive, Elliman-only sale, a place with a live and a sold deal, a place with two past deals, all-archived places
+    const mixed = rowsFor({ properties: base.properties.concat([
+      deal('12-lost', { place_id: 'plL', stage: 'Archived', stage_source: 'Matt', core: { address: '12 Lost Ln' }, created_at: '2025-02-01T12:00:00Z', milestones: { pitchedOn: { on: '2025-01-05', planned: false } } }),
+      deal('13-hand', { place_id: 'plH', stage: 'Archived', stage_source: 'Matt', core: { address: '13 Hand Ln' }, created_at: '2025-06-01T12:00:00Z', milestones: { listedOn: { on: '2025-01-05', planned: false } } }),
+      deal('8-live', { place_id: 'plM', stage: 'Live', core: { address: '8 Mixed Way' }, created_at: '2026-05-01T12:00:00Z' }),
+      deal('8-sold', { place_id: 'plM', stage: 'Sold', core: { address: '8 Mixed Way', closePrice: 900000 }, created_at: '2020-05-01T12:00:00Z', milestones: { closedOn: { on: '2021-06-01', planned: false } } }),
+      deal('14-rent', { place_id: 'plT', stage: 'Rented', kind: 'rental', core: { address: '14 Two Pl', closePrice: 4800 }, created_at: '2022-01-01T12:00:00Z', milestones: { closedOn: { on: '2022-02-02', planned: false } } }),
+      deal('14-off', { place_id: 'plT', stage: 'Off market', core: { address: '14 Two Pl' }, created_at: '2023-01-01T12:00:00Z' })]) });
+    t = await open(browser, { rows: mixed });
+    const live = await t.page.$$eval('#jobs .pj', els => els.map(e => ({ name: e.querySelector('h3').childNodes[0].textContent.trim(), sub: e.querySelector('.sub').textContent })));
+    check('a place with a live and a sold deal keeps its live row and counts the sold one as history', live.filter(r => r.name === '8 Mixed Way').map(r => /· 1 past deal$/.test(r.sub)), [true]);
+    check('a place whose deals are all closed or archived has no live row', live.filter(r => /14 Two Pl|12 Lost Ln|13 Hand Ln/.test(r.name)).length, 0);
+    await t.page.check('#arch');
+    check('Show archived: one row per archived deal, newest first, each with its why', (await archRows(t.page)).map(r => [r.name, r.why]),
+      [['13 Hand Ln', 'Archived by hand'], ['12 Lost Ln', 'Pitch lost'], ['14 Two Pl', 'Off market'], ['14 Two Pl', 'Rented 2022'], ['8 Mixed Way', 'Sold 2021']]);
+    check('Show archived: a rental shows its closing price per month', (await archRows(t.page)).filter(r => r.why === 'Rented 2022').map(r => r.sub), ['NYC · Rental · $4,800/mo']);
+    check('stage 4 mixed: no page errors', t.errors, []);
     await t.ctx.close();
   }
 

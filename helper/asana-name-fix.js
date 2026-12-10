@@ -7,7 +7,9 @@
    📍 Zip, each only when that field is empty on the live task and only as part
    of a rename (City/Hood from the town the name carried, else the job's hood or
    town; Zip from the job); one comment (a story) saying what changed, holding
-   only the new name, the town and the zip. A field the task lacks, or a value
+   only the new name, the town and the zip. A past deal the history import made (core.history, stage 4) is
+   renamed with no comment and no Zip fill, and City/Hood only when the rename drops a town from the name
+   into an empty City/Hood. A field the task lacks, or a value
    Asana refuses, is left out (logged) and never blocks the rename. Never a
    price, commission, contract field or client name. A name ruleName isn't sure of is
    never touched: it is left for Matt (Errors M30).
@@ -102,7 +104,9 @@ function planFixes(props, opts) {
     if (!own.sure) { left.push({ gid, propertyId: p.id, name: p.asana.name, why: own.why }); return; }
     const to = placeBase.has(p) ? placeBase.get(p) + (p.kind === 'rental' ? ' (Rental)' : '') : own.name;
     if (norm(p.asana.name) === norm(to)) return;
-    fixes.push({ gid, propertyId: p.id, from: p.asana.name, to, town: own.town && blank(hoodOf(p)) ? own.town : null, fill: fillOf(p, own), why: null });
+    const fix = { gid, propertyId: p.id, from: p.asana.name, to, town: own.town && blank(hoodOf(p)) ? own.town : null, fill: fillOf(p, own), why: null };
+    if (p.core && p.core.history) fix.history = true;   // an imported past deal (stage 4): the name alone, no comment
+    fixes.push(fix);
   });
   return { fixes, left };
 }
@@ -145,7 +149,7 @@ async function fixNames(o) {
         if (!field) throw new Error('The Asana task has no ' + HOOD + ' field for ' + f.town + '.');
         if (blank(field.display_value)) { data.custom_fields = { [field.gid]: valueFor(field, f.town) }; town = f.town; }
         else if (fieldKey(field.display_value) !== fieldKey(f.town)) { skip(f); continue; }   // filled since with another town
-      } else {
+      } else if (!f.history) {
         // the name carried a town the snapshot's City/Hood already held: if it was cleared since, fill it too
         const row = rowOf.get(f.gid), own = row ? answerOf(row) : null;
         if (own && own.sure && own.town && field && blank(field.display_value)) {
@@ -162,16 +166,19 @@ async function fixNames(o) {
       };
       const fields = task.custom_fields || [];
       const zipField = fields.find(x => fieldKey(x.name) === fieldKey(ZIP));
-      if (!town && f.fill && f.fill.hood) extra('City/Hood', f.fill.hood, 'City/Hood', field);
-      if (f.fill && f.fill.zip) extra('Zip', f.fill.zip, 'Zip', zipField);
+      if (!f.history && !town && f.fill && f.fill.hood) extra('City/Hood', f.fill.hood, 'City/Hood', field);
+      if (!f.history && f.fill && f.fill.zip) extra('Zip', f.fill.zip, 'Zip', zipField);
       await call('PUT', at, { data });
       out.done++;
       let note = NOTE;
       if (left.length) note += '; left out: ' + left.join(', ');
-      const say = (town ? [town + ' moved to City/Hood'] : []).concat(said);
-      try {
-        await call('POST', at + '/stories', { data: { text: 'Renamed to "' + f.to + '" to match the GVC naming rule' + say.map(s => '; ' + s).join('') + '.' } });
-      } catch (e) { note += '; the comment could not be added: ' + e.message; }
+      // a past deal's rename is quiet: a comment emails every follower of an old task (no comments on bulk writes)
+      if (!f.history) {
+        const say = (town ? [town + ' moved to City/Hood'] : []).concat(said);
+        try {
+          await call('POST', at + '/stories', { data: { text: 'Renamed to "' + f.to + '" to match the GVC naming rule' + say.map(s => '; ' + s).join('') + '.' } });
+        } catch (e) { note += '; the comment could not be added: ' + e.message; }
+      }
       await log(f, f.to, note);
     } catch (e) {
       out.failed++;

@@ -10,6 +10,17 @@
          (dev_projects.house_listing_id, D141) is one job: its house listing
          folds into it, bringing its errors (each still the listing's own,
          owner { id, table }), agents and price.
+         A listing Job has closed (stage Sold, Rented or Off market: the stage itself stays
+         Asana's, so a closed deal comes back when Asana moves the task back; not the name
+         `archived`, which a development Job already uses), archivedWhy (closed or Archived:
+         "Sold 2025", "Rented 2024", "Off market", "Pitch lost", "Archived by hand", "Sold on
+         Elliman", "Archived"; a development archived by hand too), closePrice, closeDate,
+         propertyType and closedOn (the Closing milestone, else closeDate). rows.stageMoves
+         [{ property_id, new_value, at }] is the stage moves the Overview reads beyond its
+         change window: only the year of "Sold 2025" and movedOn use it.
+         isArchived(row) is true for stage Archived, Sold, Rented or Off market: what "Show
+         archived" lists. buildJobs' own default leaves out only stage Archived, so the Errors
+         page and the weekly report still see closed deals.
          A listing row also has placeId, side ('list', or 'buy' for our own
          purchase) and createdAt. A Lead is a listing row at stage Pitch: it is
          type 'pitch' with fromDeal true, opens by ?listing=, and its pitchedOn
@@ -95,6 +106,11 @@
   /* listing rows (S6); a pitch is its own row type, shown first on a listing's steps */
   var STAGES = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived'];
   var ORDER = ['Pitch'].concat(STAGES);
+  /* closed: the deal ended in Asana or on Elliman. A view, not a stage move: the stage stays as Asana has it */
+  var CLOSED = ['Sold', 'Rented', 'Off market'];
+  /* archived: listed only under "Show archived". The stage Archived (Matt's hand archive, a lost pitch, an
+     Elliman-only unit sold on Elliman) or a closed deal */
+  function isArchived(row) { var s = row && row.stage; return s === 'Archived' || CLOSED.indexOf(s) !== -1; }
   /* D66's 18 development milestones (asana-map.js MILESTONES), with their names */
   var DEV_MS = [['agreement', 'Agreement'], ['landClosed', 'Land closed'], ['architecturals', 'Architecturals'], ['permits', 'Permits / zoning'],
     ['renders', 'Renders'], ['finishes', 'Finishes'], ['floorplans', 'Floorplans'], ['branding', 'Branding'], ['listingAgreement', 'Listing agreement'],
@@ -281,6 +297,17 @@
     return out;
   }
 
+  /* why a deal is archived, in words. closedOn / moved are days ('2025-03-04'): the year of a sale or rental */
+  function archivedWhy(p, closedOn, moved) {
+    if (p.stage === 'Archived') {
+      if (placesApi().lostPitch(p)) return 'Pitch lost';
+      return p.stage_source === 'Matt' ? 'Archived by hand' : p.stage_source === 'DE' ? 'Sold on Elliman' : 'Archived';
+    }
+    if (p.stage === 'Off market') return 'Off market';
+    var on = closedOn || moved;
+    return p.stage + (on ? ' ' + String(on).slice(0, 4) : '');
+  }
+
   function buildJobs(rows, today, opts) {
     opts = opts || {};
     var archived = !!opts.archived;
@@ -294,6 +321,13 @@
     changes.forEach(function (c) {
       var m = c.property_id ? byProp : c.pitch_id ? byPitch : byDev, k = c.property_id || c.pitch_id || c.dev_project_id;
       (m[k] = m[k] || []).push(c);
+    });
+    // the latest day each deal moved to each stage, from the change window and the older stage moves the page also reads
+    var movedTo = {};
+    changes.concat(rows.stageMoves || []).forEach(function (c) {
+      if (!c.property_id || (c.field && c.field !== 'stage') || !c.new_value) return;
+      var m = movedTo[c.property_id] = movedTo[c.property_id] || {}, d = day(c.at);
+      if (d && (!m[c.new_value] || d > m[c.new_value])) m[c.new_value] = d;
     });
     var wonPitch = {};
     // a won pitch folds into its listing only when that listing is on the overview (it has a stage)
@@ -348,6 +382,8 @@
       if (atPitch && pitchedOn) done.Pitch = pitchedOn;
       var price = de.price != null ? de.price : core.price, beds = de.beds != null ? de.beds : core.beds, baths = de.baths != null ? de.baths : core.baths;
       var steps = stepsOf(p.kind, p.stage, p.milestones, done), match = activeMatch(p.match);
+      var cm = (p.milestones || {}).closedOn, closedOn = day(typeof cm === 'string' ? cm : cm && cm.on) || day(core.closeDate) || null;
+      var movedOn = (movedTo[p.id] || {})[p.stage] || null;
 
       jobs.push({
         id: p.id, slug: p.slug, type: atPitch ? 'pitch' : p.kind === 'rental' ? 'rental' : 'listing', fromDeal: atPitch, kind: p.kind, market: p.market || '', devProjectId: p.dev_project_id || null,
@@ -362,7 +398,9 @@
         steps: steps, stageIdx: steps.indexOf(p.stage === 'Rented' && steps.indexOf('Rented') === -1 ? 'Sold' : p.stage), done: done, bars: bars, ticks: ticks,
         dates: datesOf(p.milestones, today), match: match, mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
         activity: (p.scan && p.scan.weeks) || {}, flags: flags, last: dates.length ? dates[dates.length - 1] : null,
-        href: 'job/?listing=' + encodeURIComponent(p.slug), version: p.version
+        href: 'job/?listing=' + encodeURIComponent(p.slug), version: p.version,
+        closed: CLOSED.indexOf(p.stage) !== -1, archivedWhy: isArchived(p) ? archivedWhy(p, closedOn, movedOn) : null,
+        closePrice: core.closePrice != null ? core.closePrice : null, closeDate: core.closeDate || null, propertyType: core.propertyType || '', closedOn: closedOn, movedOn: movedOn
       });
     });
 
@@ -412,7 +450,7 @@
       var phase = ph ? (ph.section ? B.sectionLabel(ph.section) : ph.name) : null, phaseNow = ph && ph.section ? ph.name : null;
       jobs.push({
         id: d.id, slug: d.slug, type: 'development', market: d.market || '', name: d.label, stage: d.archived_at ? 'Archived' : idx >= 0 ? DEV[idx] : 'No milestones yet', phase: phase, phaseNow: phaseNow,
-        archived: !!d.archived_at, chip: 'pre', price: '', rooms: '', place: d.size_band ? d.size_band : '', folder: d.drive_folder || null, folderState: d.folder_state,
+        archived: !!d.archived_at, archivedWhy: d.archived_at ? 'Archived by hand' : null, chip: 'pre', price: '', rooms: '', place: d.size_band ? d.size_band : '', folder: d.drive_folder || null, folderState: d.folder_state,
         steps: DEV, stageIdx: idx, done: {}, milestones: ms, bars: [], ticks: dated, activity: {}, flags: flags,
         dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [], asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
         next: next, slips: slips, progress: { done: DEV_KEYS.filter(function (k) { return ms[k] && ms[k].done; }).length, total: DEV_KEYS.length },
@@ -691,7 +729,7 @@
   function deLabel(s) { return s ? DE_WORDS[s] || s : ''; }
 
   return { STAGES: STAGES, DEV: DEV, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
-    buildJobs: buildJobs, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags, activeMatch: activeMatch,
+    buildJobs: buildJobs, isArchived: isArchived, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags, activeMatch: activeMatch,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, fmtWhen: fmtWhen, money: money, readable: readable,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };

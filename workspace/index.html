@@ -111,6 +111,7 @@
           <label class="soft" id="mineL" hidden style="font-size:13px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mine"> Only my jobs</label>
         </div>
         <div id="jobs"></div>
+        <div id="archived"></div>
         <div class="chart">
           <div class="card-h" style="margin:22px 0 4px"><div><h2 style="font-size:18px">Folder activity</h2></div><span class="mono soft" style="font-size:11px" id="range"></span></div>
           <div id="chart"></div>
@@ -213,9 +214,14 @@
       rest('/sync_state?select=kind,checked_at,ok,detail&kind=eq.asana-events&limit=1').then(function (rows) { return (rows || [])[0] || null; }, function () { return null; }),
       // the pieces' records, for the stale mark; unreadable (0009 not run yet) means no marks, never a broken board
       // a pitch's pieces since 0010 (Slice 5); before it the column isn't there, so ask without it
-      rest('/documents?select=property_id,pitch_id,tool,built_from,output').catch(function () { return rest('/documents?select=property_id,tool,built_from,output'); }).catch(function () { return []; })
+      rest('/documents?select=property_id,pitch_id,tool,built_from,output').catch(function () { return rest('/documents?select=property_id,tool,built_from,output'); }).catch(function () { return []; }),
+      // every stage move into a closed or archived stage, however old: the 2000-row window above is about 10 days, too short for a closing year.
+      // new_value is jsonb (no filter on it in the URL): the page keeps the moves it wants. A failed read never blanks the board.
+      rest('/changes?field=eq.stage&select=property_id,new_value,at').then(function (rows) {
+        return (rows || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); });
+      }, function () { return []; })
     ]).then(function (r) {
-      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], lastDe: (r[4] || [])[0] || null, todos: r[5] || [], lastAsana: (r[6] || [])[0] || null, asanaState: r[7] || null, personal: personal, documents: r[8] || [] };
+      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], lastDe: (r[4] || [])[0] || null, todos: r[5] || [], lastAsana: (r[6] || [])[0] || null, asanaState: r[7] || null, personal: personal, documents: r[8] || [], stageMoves: r[9] || [] };
       try { home(); render(); tasks(); health(); } catch (e) { return gate('The overview couldn\'t load', e.message); }
       // the count beside Errors in the side panel: every market's job errors, as the Errors page counts them
       shell.setErrors(W.overviewStats(W.buildJobs(data, today)).mismatches);
@@ -251,10 +257,15 @@
     return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) &&
       (!f.stage || j.stage === f.stage) && (!f.q || (j.name + ' ' + (j.place || '')).toLowerCase().indexOf(f.q) !== -1);
   }
-  function jobsNow() { return W.buildJobs(data, today, { archived: f.archived }).filter(keep); }
+  /* the live jobs: a closed deal (Sold, Rented, Off market) or an Archived one is under Show archived, never here */
+  function jobsNow() { return W.buildJobs(data, today).filter(keep).filter(function (j) { return !j.closed; }); }
+  /* the archived deals, one row each: closed ones and the stage Archived, our own purchases and a development's house left off as everywhere here */
+  function archivedNow() { return W.buildJobs(data, today, { archived: true }).filter(keep).filter(W.isArchived); }
 
-  function stats(js) {
+  function stats(js, all) {
     var s = W.overviewStats(js), n = Math.max(1, s.total);
+    // the error total is every job with its errors, closed deals too (as before Show archived was a list of its own)
+    s.mismatches = W.overviewStats(all).mismatches;
     var card = function (t, ic, v, small, w, c) {
       return '<div class="card stat"><div class="top-l">' + t + I(ic) + '</div><div class="v">' + v + '<small>' + esc(small) + '</small></div><div class="bar"><i class="' + (c || '') + '" style="width:' + w + '%"></i></div></div>';
     };
@@ -356,10 +367,10 @@
       return (i(a) - i(b)) || byLast(a, b);
     }
   };
-  // the stage list offers only the stages the board has (Archived has its own tick box)
+  // the stage list offers only the live stages the board has (Sold, Rented, Off market and Archived are under Show archived)
   function stageOptions() {
     var have = {}; jobsNow().forEach(function (j) { have[j.stage] = 1; });
-    var list = W.STAGES.filter(function (s) { return have[s] && s !== 'Archived'; })
+    var list = W.STAGES.filter(function (s) { return have[s]; })
       .concat(Object.keys(have).filter(function (s) { return W.STAGES.indexOf(s) === -1; }).sort());
     if (f.stage && list.indexOf(f.stage) === -1) list.push(f.stage);
     $('stg').innerHTML = '<option value="">All stages</option>' + list.map(function (s) { return '<option' + (s === f.stage ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
@@ -369,8 +380,29 @@
     // the numbers and the chart count deals; the list and timeline are one row per place (GVC_PLACES.shown), on its lead deal
     var deals = jobsNow(), js = deals.filter(pass), by = SORTS[f.sort] || byLast;
     var rs = GVC_PLACES.shown(deals, js, data.properties).sort(function (a, b) { return by(a.lead, b.lead); }), leads = rs.map(function (g) { return g.lead; });
-    stats(js); chart(js);
+    // the error total counts every job that passes the filters, closed deals too: today's meaning, not jobsNow's
+    stats(js, W.buildJobs(data, today).filter(keep).filter(pass)); chart(js);
     $('jobs').innerHTML = f.view === 'list' ? list(rs) : timeline(leads);
+    $('archived').innerHTML = f.archived ? archivedList(archivedNow().filter(pass)) : '';
+  }
+
+  /* Show archived: a list under the live one, one row per archived deal (not per place), newest close first */
+  function archivedList(js) {
+    var key = function (j) { return j.closedOn || j.movedOn || j.last || String(j.createdAt || '').slice(0, 10); };
+    js = js.slice().sort(function (a, b) { return key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0; });
+    var head = '<div class="card-h" style="margin:22px 0 4px"><div><h2 style="font-size:18px">Archived</h2></div><span class="mono soft" style="font-size:11px">' + js.length + (js.length === 1 ? ' deal' : ' deals') + '</span></div>';
+    if (!js.length) return head + '<div class="empty"><b>Nothing archived here</b>Nothing matches these filters.</div>';
+    return head + '<div class="pipe">' + js.map(function (j) {
+      var meta = [j.market];
+      if (j.type === 'rental') meta.push('Rental'); if (j.type === 'development') meta.push('Development');
+      if (j.rooms) meta.push(j.rooms); if (j.propertyType) meta.push(j.propertyType);
+      // Elliman's price only: Asana's asking price is never shown for a deal that is over
+      if (j.closePrice != null) meta.push(W.money(j.closePrice) + (j.kind === 'rental' ? '/mo' : ''));
+      var ic = j.type === 'development' ? 'buildings' : j.type === 'rental' ? 'key' : 'house-line';
+      return '<a class="pj" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + ic + '" aria-hidden="true"></i></span><div class="pj-h"><div><h3>' + esc(j.name) +
+        ' <span class="chip ' + j.chip + '">' + esc(j.archivedWhy) + '</span></h3><div class="sub">' + esc(meta.filter(Boolean).join(' · ')) + '</div></div>' +
+        (j.closedOn ? '<span class="r">' + I('clock') + 'Closed ' + esc(W.fmtDayYear(j.closedOn)) + '</span>' : '') + '</div></a>';
+    }).join('') + '</div>';
   }
 
   function tasks() {

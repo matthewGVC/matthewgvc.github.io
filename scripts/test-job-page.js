@@ -419,6 +419,27 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
   check('archive: a pitch has no Archive button', await t.page.$('#archive'), null);
   await t.ctx.close();
+  /* ---------- stage 4: a closed deal archives itself and is never rewritten to Archived ---------- */
+  for (const [stage, src, want] of [
+    ['Sold', 'Asana', 'Closed in Asana (Sold). It\'s off the Overview and comes back if Asana moves the task back.'],
+    ['Rented', 'Asana', 'Closed in Asana (Rented). It\'s off the Overview and comes back if Asana moves the task back.'],
+    ['Off market', 'Asana', 'Closed in Asana (Off market). It\'s off the Overview and comes back if Asana moves the task back.'],
+    ['Off market', 'DE', 'Off Elliman (Off market). It\'s off the Overview and comes back if Elliman lists it again.']]) {
+    const RC = rowsFor();
+    Object.assign(RC.properties.find(x => x.slug === '100-example-st-4a'), { stage, stage_source: src });
+    t = await open(browser, { path: LISTING, rows: RC });
+    check('closed ' + stage + ' / ' + src + ': one line in place of the Archive button, never the word DE', [await t.page.$('#archive'), await text(t.page, '#closedNote')], [null, want]);
+    check('closed ' + stage + ' / ' + src + ': the chip is the stage, not Archived', await text(t.page, '.hd h1 .chip'), stage);
+    check('closed ' + stage + ' / ' + src + ': no page errors, nothing saved', [t.errors, t.saves.length], [[], 0]);
+    await t.ctx.close();
+  }
+  {
+    const RC = rowsFor();
+    Object.assign(RC.properties.find(x => x.slug === '100-example-st-4a'), { stage: 'Archived', stage_source: 'Matt' });
+    t = await open(browser, { path: LISTING, rows: RC });
+    check('a hand-archived listing still offers Restore, no closed line', [await text(t.page, '#archive'), await t.page.$('#closedNote')], ['Restore', null]);
+    await t.ctx.close();
+  }
   /* ---------- a development's build: Needs attention, Schedule, Budget (D109 to D114) ---------- */
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;

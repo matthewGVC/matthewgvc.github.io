@@ -539,6 +539,39 @@ check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id:
   check('the weekly email doesn\'t count a purchase as a listing', R.build({ properties: rows }, { today: TODAY }).counts.live, 1);
 }
 
+/* stage 4: archived is a view (isArchived), the stage is never rewritten; closed deals are marked, not dropped */
+{
+  const arch = (over) => Object.assign({ id: 'a1', slug: 'a1', label: '9 Past St', kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', core: { address: '9 Past St' } }, over);
+  check('isArchived: Archived, Sold, Rented and Off market only', ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived', null]
+    .map(s => W.isArchived({ stage: s })), [false, false, false, false, false, true, true, true, true, false]);
+  check('isArchived: a row with nothing is not archived', [W.isArchived(null), W.isArchived({})], [false, false]);
+  const all = [arch({ id: 's', stage: 'Sold' }), arch({ id: 'r', stage: 'Rented', kind: 'rental' }), arch({ id: 'o', stage: 'Off market' }),
+    arch({ id: 'x', stage: 'Archived', stage_source: 'Matt' }), arch({ id: 'l', stage: 'Live' }), arch({ id: 'c', stage: 'In contract' })];
+  const dflt = W.buildJobs({ properties: all, pitches: [], devProjects: [], changes: [] }, TODAY);
+  check('buildJobs default leaves out only stage Archived', dflt.map(j => j.id), ['s', 'r', 'o', 'l', 'c']);
+  check('Sold, Rented and Off market Jobs are closed, the rest are not', dflt.map(j => [j.id, j.closed]), [['s', true], ['r', true], ['o', true], ['l', false], ['c', false]]);
+  check('with archived: true the Archived stage is in too', W.buildJobs({ properties: all, pitches: [], devProjects: [], changes: [] }, TODAY, { archived: true }).map(j => j.id), ['s', 'r', 'o', 'x', 'l', 'c']);
+  check('a development Job keeps its own archived flag and no closed', W.buildJobs({ properties: [], pitches: [], devProjects: archDev, changes: [] }, TODAY, { archived: true }).map(j => [j.archived, j.closed, j.archivedWhy]), [[true, undefined, 'Archived by hand']]);
+  // archivedWhy
+  const why = (over, extra) => W.buildJobs(Object.assign({ properties: [arch(over)], pitches: [], devProjects: [], changes: [] }, extra || {}), TODAY, { archived: true })[0].archivedWhy;
+  check('archivedWhy: Sold and Rented say the closing year', [why({ milestones: { closedOn: { on: '2025-03-04', planned: false } } }),
+    why({ stage: 'Rented', milestones: { closedOn: { on: '2024-11-30' } } })], ['Sold 2025', 'Rented 2024']);
+  check('archivedWhy: no Closing milestone, the close date, then the year of the stage move', [why({ core: { address: '9 Past St', closeDate: '2023-06-01' } }),
+    why({}, { changes: [{ id: 'k1', property_id: 'a1', at: '2022-05-05T15:00:00Z', field: 'stage', new_value: 'Sold' }] }), why({})], ['Sold 2023', 'Sold 2022', 'Sold']);
+  check('archivedWhy: a stage move older than the change window comes in through stageMoves', why({}, { stageMoves: [{ property_id: 'a1', new_value: 'Sold', at: '2019-02-03T15:00:00Z' }, { property_id: 'a1', new_value: 'Live', at: '2018-01-01T15:00:00Z' }] }), 'Sold 2019');
+  check('archivedWhy: Off market', why({ stage: 'Off market' }), 'Off market');
+  const lost = { stage: 'Archived', stage_source: 'Matt', milestones: { pitchedOn: { on: '2025-01-05', planned: false } } };
+  check('archivedWhy: Archived rows read by who and what', [why(lost), why({ stage: 'Archived', stage_source: 'Matt' }), why({ stage: 'Archived', stage_source: 'DE' }), why({ stage: 'Archived', stage_source: null }), why({ stage: 'Archived', stage_source: 'seed' })],
+    ['Pitch lost', 'Archived by hand', 'Sold on Elliman', 'Archived', 'Archived']);
+  const every = W.buildJobs({ properties: all, pitches: [], devProjects: archDev, changes: [] }, TODAY, { archived: true });
+  check('every closed or Archived Job carries archivedWhy, an open one none', every.map(j => [j.id, !!j.archivedWhy]), [['s', true], ['r', true], ['o', true], ['x', true], ['l', false], ['c', false], ['da', true]]);
+  // the closing facts
+  const cj = W.buildJobs({ properties: [arch({ core: { address: '9 Past St', closePrice: 1250000, closeDate: '2025-03-04', propertyType: 'Condo', price: 1300000 }, milestones: { closedOn: { on: '2025-03-05' } } })], pitches: [], devProjects: [], changes: [] }, TODAY)[0];
+  check('a Job carries closePrice, closeDate, propertyType and closedOn (the Closing milestone first)', [cj.closePrice, cj.closeDate, cj.propertyType, cj.closedOn], [1250000, '2025-03-04', 'Condo', '2025-03-05']);
+  const nj = W.buildJobs({ properties: [arch({ stage: 'Live' })], pitches: [], devProjects: [], changes: [] }, TODAY)[0];
+  check('a Job with no closing facts has none', [nj.closePrice, nj.closeDate, nj.propertyType, nj.closedOn], [null, null, '', null]);
+}
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

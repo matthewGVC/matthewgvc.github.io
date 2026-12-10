@@ -590,8 +590,10 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
       (j.asanaUrl ? '<a class="b" id="asanaLink" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Open in Asana</a>' : '') +
       (dv && state.devJob && state.devJob.asanaUrl ? '<a class="b" href="' + esc(state.devJob.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Asana project</a>' : '') +
       ((kind === 'dev' || dv) && state.budget ? '<a class="b" href="https://docs.google.com/spreadsheets/d/' + esc(state.budget.sheet_id) + '/edit" target="_blank" rel="noopener">' + I('arrow') + 'Budget sheet</a>' : '') +
-      // archive a listing (its stage) or a development (0018), the owner only; a click asks "Confirm?" first
-      (JP.canEdit && kind !== 'pitch' ? '<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button>' : '') + '</div>';
+      // archive a listing (its stage) or a development (0018), the owner only; a click asks "Confirm?" first.
+      // A closed deal (Sold, Rented, Off market) is never rewritten to Archived: it archives itself, so it says so instead
+      (JP.canEdit && kind !== 'pitch' ? (closed() ? '<span class="soft" id="closedNote" style="font-size:13px;max-width:34em">' + esc(closedWords()) + '</span>'
+        : '<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button>') : '') + '</div>';
     var right = [], left = [];
     if (kind === 'listing') left.push('<div id="factsHost">' + JP.facts.html(c) + '</div>');
     if (kind === 'dev') left.push('<div id="msHost">' + JP.dev.html(c) + '</div>');
@@ -677,6 +679,14 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     });
   }
 
+  /* a listing that ended in Asana or on Elliman: Sold, Rented or Off market (not a development's house, whose Archive is the development's) */
+  function closed() { var r = state.row || {}; return kind === 'listing' && !state.dev && ['Sold', 'Rented', 'Off market'].indexOf(r.stage) !== -1; }
+  function closedWords() {
+    var r = state.row || {}, st = r.stage;
+    return r.stage_source === 'DE'
+      ? (st === 'Off market' ? 'Off Elliman (Off market). It\'s off the Overview and comes back if Elliman lists it again.' : 'Closed on Elliman (' + st + '). It\'s off the Overview and comes back if Elliman moves it back.')
+      : 'Closed in Asana (' + st + '). It\'s off the Overview and comes back if Asana moves the task back.';
+  }
   function isArchived() { var r = state.row || {}; return state.dev ? !!state.dev.archived_at : kind === 'dev' ? !!r.archived_at : r.stage === 'Archived'; }
   function archiveLabel(asking) {
     var was = isArchived();

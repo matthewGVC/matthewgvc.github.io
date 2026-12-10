@@ -139,10 +139,9 @@ const tasks = W.taskFlags(jobs);
 check('tasks', tasks.map(t => t.job + ': ' + t.text), [
   '20 Sample Ave 7B: Link the Drive folder',
   '12 Sample Lane: Relink the folder (moved or renamed)',
-  '12 Sample Lane: Match to a DE listing',
-  '1 Old St: Sold on DE. Archive the job?',
-  '3 Asana Rd: Sold in Asana. Archive the job?'
+  '12 Sample Lane: Match to a DE listing'
 ]);
+check('no "Archive the job?" line: closed deals archive themselves (stage 4)', tasks.some(t => t.kind === 'archive' || /Archive the job/.test(t.text)), false);
 check('no won-or-lost task for pitches (D32)', tasks.some(t => /won or lost/i.test(t.text)), false);
 
 /* ---------- numbers and recent changes ---------- */

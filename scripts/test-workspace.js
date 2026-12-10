@@ -777,10 +777,11 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('overview jobs: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { rows: ROM, path: '/workspace/jobs/' });
-  const omRow = await t.page.$$eval('#rows tr', trs => { const r = trs.find(x => x.textContent.includes('619 Sample Ave')); return r ? r.querySelector('.stg .chip').className + ' ' + r.querySelector('.stg .chip').textContent : null; });
   await t.page.click('#typ [data-v="listing"]').catch(() => {});
-  check('D88 jobs list: the row has the Off market chip, and the Listings filter keeps it',
-    [omRow, ((await text(t.page, '#rows')) || '').includes('619 Sample Ave'), t.errors], ['chip off Off market', true, []]);
+  check('D88 jobs list (stage 4): an Off market deal is not a live row, with or without the Listings filter',
+    [((await text(t.page, '#rows')) || '').includes('619 Sample Ave'), t.errors], [false, []]);
+  check('stage 4: a closed deal brings no "Match to a DE listing" or folder line to the Listings page',
+    ((await text(t.page, '#n2')) || '').includes('619 Sample Ave'), false);
   await t.ctx.close();
   t = await open(browser, { rows: ROM, path: '/workspace/job/?listing=619-sample-ave-brielle' });
   await t.page.waitForSelector('.steps .step', { timeout: 5000 }).catch(() => {});

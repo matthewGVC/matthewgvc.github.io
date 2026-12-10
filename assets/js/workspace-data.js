@@ -502,9 +502,6 @@
     var out = [];
     jobs.forEach(function (j) {
       j.flags.forEach(function (f) { out.push({ job: j.name, href: j.href, text: TASK[f.k], market: j.market, kind: f.k }); });
-      if ((j.stage === 'Sold' || j.stage === 'Rented') && (j.stageSource === 'DE' || j.stageSource === 'Asana') && j.side !== 'buy') {
-        out.push({ job: j.name, href: j.href, text: j.stage + (j.stageSource === 'DE' ? ' on DE' : ' in Asana') + '. Archive the job?', market: j.market, kind: 'archive' });
-      }
     });
     return out;
   }

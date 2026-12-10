@@ -56,11 +56,13 @@ function build(rows, opts) {
   const jobs = all.filter(j => !j.archived && j.stage !== 'Archived' && j.side !== 'buy' && (!market || j.market === market));
   const listings = jobs.filter(j => j.type === 'listing' || j.type === 'rental');
   const devs = jobs.filter(j => j.type === 'development');
+  // live work only (not a deal that closed): the closings, errors, agenda and changes read every deal above
+  const live = listings.filter(j => !j.closed);
   const devRow = {}; (rows.devProjects || []).forEach(d => { devRow[d.id] = d; });
 
   /* deal dates in the next 14 days (a date is planned until its day passes) */
   const upcoming = [];
-  listings.forEach(j => (j.dates || []).forEach(d => {
+  live.forEach(j => (j.dates || []).forEach(d => {
     if (d.planned && DEAL_KEYS.includes(d.key) && d.on <= soon) upcoming.push({ job: j, label: d.label, on: d.on });
   }));
   upcoming.sort((a, b) => a.on < b.on ? -1 : a.on > b.on ? 1 : 0);
@@ -106,8 +108,8 @@ function build(rows, opts) {
     if (!g.lines.includes(line)) g.lines.push(line);
   });
 
-  const stale = listings.filter(j => (j.stalePieces || []).length);
-  const s = W.overviewStats(listings);
+  const stale = live.filter(j => (j.stalePieces || []).length);
+  const s = W.overviewStats(live);
   const counts = { live: s.live, contract: s.contract, closed: closed.length, upcoming: upcoming.length, agenda: agenda.length, errors };
 
   /* the email: tables and inline styles only, so Gmail and Outlook lay it out the same */

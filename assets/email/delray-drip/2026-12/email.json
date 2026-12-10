@@ -1,0 +1,102 @@
+{
+  "month": "2026-12",
+  "subject": "Holiday Lights & Ocean Breezes in Delray",
+  "preheader": "A twilight market by the 100-foot tree, a Santa-suit 5K and a new year of art on the Avenue.",
+  "headline": "The Holidays Look Good on Delray",
+  "body": [
+    "December in Delray means warm afternoons, cool evenings by the ocean and a 100-foot tree glowing over Old School Square. The rest of the month keeps the season going: a twilight market beside the tree, a 5K where everyone runs in a Santa suit, and a Kwanzaa celebration at the Spady Museum.",
+    "Discover <a href=\"https://casaavenidadelray.com/\" target=\"_blank\" style=\"color: #01A0C4; font-weight: bold; text-decoration: underline;\">Casa Avenida</a>, a boutique collection of eight luxury townhome-style residences near Atlantic Avenue, and picture next December from your own front door."
+  ],
+  "header": {
+    "link": "https://www.elliman.com/corporate-resources/market-reports/florida/5",
+    "figures": {
+      "month": "November 2026",
+      "sold": 766,
+      "soldYoY": "-15%",
+      "days": 56,
+      "daysYoY": "-12%",
+      "rate": 7.31,
+      "source": "Karl, via Matt, Dec 10",
+      "prev": {
+        "month": "October 2026",
+        "sold": 961,
+        "days": 56,
+        "rate": 7.27
+      }
+    },
+    "src": "assets/email/delray-drip/2026-12/header-source.png"
+  },
+  "hero": {
+    "src": "G:/Shared drives/GVC - Marketing/02 - Assets/Emails/Delray Drip Campaign/Delray Photos/Delray Photos- Horizontal/Atlantic Ave Drone Shot.png",
+    "alt": "Atlantic Avenue in downtown Delray Beach from above"
+  },
+  "thisMonth": {
+    "emoji": "🎄",
+    "events": [
+      {
+        "title": "Delray Beach Twilight Tree Market",
+        "start": "2026-12-17",
+        "desc": "A one-night holiday market beside the 100-foot tree at Old School Square, 5–9 PM, with handmade gifts, ornaments and festive treats.",
+        "url": "https://downtowndelraybeach.com/do/delray-beach-twilight-tree-market",
+        "image": "https://img.ctykit.com/cdn/fl-delray-beach/images/tr:w-1200/img-9938.jpg",
+        "checked": "2026-12-07"
+      },
+      {
+        "title": "Jingle Bell Jog 5K",
+        "start": "2026-12-19",
+        "desc": "Every runner gets a Santa suit and jingle bells for this out-and-back 5K along A1A. Arrive at Anchor Park by 7 AM; free shuttles run from the downtown garage.",
+        "url": "https://downtowndelraybeach.com/do/jingle-bell-jog-5k-2025",
+        "image": "https://img.ctykit.com/cdn/fl-delray-beach/images/tr:w-1200/496936677-3869404196707191-4828532061291935565-n.jpg",
+        "checked": "2026-12-07"
+      },
+      {
+        "title": "Kwanzaa Celebration at the Spady Museum",
+        "start": "2026-12-26",
+        "desc": "A free afternoon of live music, storytelling and art at the Spady Cultural Heritage Museum, 2–6 PM. RSVP requested.",
+        "url": "https://downtowndelraybeach.com/do/kwanzaa-celebration-spady-cultural-heritage-museum",
+        "image": "https://img.ctykit.com/cdn/fl-delray-beach/images/tr:w-1200/492004386-1799060060875015-2518544212696248527-n-v2.jpg",
+        "checked": "2026-12-07"
+      }
+    ]
+  },
+  "nextMonth": {
+    "emoji": "✨",
+    "events": [
+      {
+        "title": "Coco Market Wellness Festival",
+        "start": "2027-01-03",
+        "desc": "Start the year well with yoga, sound baths, local makers and pop-up food at the Old School Square amphitheatre, 9 AM–3 PM. Free.",
+        "url": "https://downtowndelraybeach.com/do/coco-market-wellness-festival",
+        "image": "https://img.ctykit.com/cdn/fl-delray-beach/images/tr:w-1200/516924707-780036717916097-4933466806178500370-n.jpg",
+        "checked": "2026-12-07"
+      },
+      {
+        "title": "Delray Winter GreenMarket",
+        "start": "2027-01-09",
+        "desc": "Saturday mornings at Old School Square, 9 AM–2 PM: more than 50 vendors with local produce, fresh flowers, baked goods and live music.",
+        "url": "https://downtowndelraybeach.com/do/delray-winter-greenmarket",
+        "image": "https://img.ctykit.com/cdn/fl-delray-beach/images/tr:w-1200/581681075-1291682079668790-3343661139024735370-n.jpg",
+        "checked": "2026-12-07"
+      },
+      {
+        "title": "38th Annual Downtown Delray Beach Festival of the Arts",
+        "start": "2027-01-16",
+        "end": "2027-01-17",
+        "desc": "Hundreds of artists line West Atlantic Avenue from Swinton to NW 5th Avenue, 10 AM–5 PM both days. Free admission.",
+        "url": "https://www.artfestival.com/festivals/downtown-delray-beach-festival-arts",
+        "image": "https://img.ctykit.com/cdn/fl-delray-beach/images/tr:w-1200/581966537-1252773826897416-5835205942500974933-n.jpg",
+        "checked": "2026-12-07"
+      }
+    ]
+  },
+  "spot": {
+    "name": "Silverball Retro Arcade",
+    "url": "https://www.silverballmuseum.com/",
+    "image": "G:/Shared drives/GVC - Marketing/02 - Assets/Emails/Delray Drip Campaign/Delray Photos/Delray Photos- Vertical/Pinball Museum Exterior.png",
+    "desc": "A downtown favorite just off Atlantic Avenue, with more than 150 vintage pinball and arcade games on free play plus a full bar and kitchen. Freshly renovated, it marks ten years with a block party on December 18th."
+  },
+  "cta": {
+    "text": "Here’s to the season, and to coastal living all year long. Explore your Delray home today.",
+    "url": "https://www.elliman.com/sales/team-id=226645"
+  }
+}

@@ -991,8 +991,26 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('a Sold deal: the header total and the live counts did not move when Show archived was ticked', [await text(t.page, '#mmTotal'), await t.page.$$eval('#stats .v', els => els.map(e => e.firstChild.textContent.trim()))], ['5 errors', ['2', '1', '2']]);
     await t.page.uncheck('#arch');
     check('Show archived unticked hides the list again', await text(t.page, '#archived'), '');
+    check('a Sold deal: its Link-the-folder and Elliman-match lines are not on the to-do list (the Errors page keeps them)', (await text(t.page, '#tlist')).includes('31 Past Ct'), false);
     check('stage 4: no page errors', t.errors, []);
     await t.ctx.close();
+    // decision 28: open marketing work on an archived deal stays on the to-do list
+    const dayAgo = n => iso(NOW - n * 864e5).slice(0, 10);
+    const tdl = await (async () => {
+      const mk = (id, closedAgo, over) => deal(id, Object.assign({ place_id: 'pl' + id, stage: 'Sold', core: { address: id.toUpperCase() + ' Todo Rd' }, milestones: { closedOn: { on: dayAgo(closedAgo), planned: false } } }, over));
+      const rows = rowsFor({ properties: base.properties.concat([mk('t1', 20), mk('t2', 91), mk('t3', 30, { kind: 'rental', stage: 'Rented' }), mk('t4', 400)]),
+        piece_requests: [{ property_id: 't4', tool: 'brochure', status: 'working' }, { property_id: 't2', tool: 'showsheet', status: 'done' }] });
+      const tt = await open(browser, { rows });
+      const lines = await tt.page.$$eval('#tlist .todo-i', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+      const errs = tt.errors; await tt.ctx.close();
+      return { lines, errs };
+    })();
+    const has = s => tdl.lines.filter(l => l.includes(s)).map(l => l.replace(/(Flagged by the workspace|NYC)/g, '').trim());
+    check('to-do: a sale closed 20 days ago with no Just Sold postcard', has('T1 Todo Rd'), ['T1 Todo Rd: Just Sold postcard not made']);
+    check('to-do: closed 91 days ago, a finished request: no line', has('T2 Todo Rd'), []);
+    check('to-do: a rental closed has no Just Sold line', has('T3 Todo Rd'), []);
+    check('to-do: a piece still being made on an old deal', has('T4 Todo Rd'), ['T4 Todo Rd: Brochure being made']);
+    check('to-do: no page errors', tdl.errs, []);
     // the reads: one more for the stage moves, kept to the stages it needs
     t = await open(browser, { rows: rowsFor() });
     check('the Overview reads the stage moves beside the change window', t.reads.filter(x => x === 'GET changes').length, 2);

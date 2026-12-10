@@ -18,6 +18,10 @@
          propertyType and closedOn (the Closing milestone, else closeDate). rows.stageMoves
          [{ property_id, new_value, at }] is the stage moves the Overview reads beyond its
          change window: only the year of "Sold 2025" and movedOn use it.
+         opts.requests [{ property_id, tool, status }] (piece_requests the helper hasn't finished) gives
+         each listing Job requests (its waiting or working ones), soldCard (a postcard-sold record
+         exists) and history (core.history: an imported past deal). archivedWork(jobs, today) is the
+         to-do lines an archived deal still earns (decision 28).
          isArchived(row) is true for stage Archived, Sold, Rented or Off market: what "Show
          archived" lists. buildJobs' own default leaves out only stage Archived, so the Errors
          page and the weekly report still see closed deals.
@@ -311,6 +315,8 @@
   function buildJobs(rows, today, opts) {
     opts = opts || {};
     var archived = !!opts.archived;
+    var reqOf = {};
+    (opts.requests || []).forEach(function (q) { if (q && q.property_id && (q.status === 'waiting' || q.status === 'working')) (reqOf[q.property_id] = reqOf[q.property_id] || []).push({ tool: q.tool, status: q.status }); });
     var agentName = opts.agentName || function (id) { var a = global && global.GVC_AGENT && global.GVC_AGENT(id); return a ? a.name : null; };
     var namesOf = function (core) {
       var ids = (core.agentIds && core.agentIds.length ? core.agentIds : core.suggestedAgentIds) || [];
@@ -400,7 +406,8 @@
         activity: (p.scan && p.scan.weeks) || {}, flags: flags, last: dates.length ? dates[dates.length - 1] : null,
         href: 'job/?listing=' + encodeURIComponent(p.slug), version: p.version,
         closed: CLOSED.indexOf(p.stage) !== -1, archivedWhy: isArchived(p) ? archivedWhy(p, closedOn, movedOn) : null,
-        closePrice: core.closePrice != null ? core.closePrice : null, closeDate: core.closeDate || null, propertyType: core.propertyType || '', closedOn: closedOn, movedOn: movedOn
+        closePrice: core.closePrice != null ? core.closePrice : null, closeDate: core.closeDate || null, propertyType: core.propertyType || '', closedOn: closedOn, movedOn: movedOn,
+        requests: reqOf[p.id] || [], soldCard: (sheets[p.id] || []).some(function (d) { return d.tool === 'postcard-sold'; }), history: !!core.history
       });
     });
 
@@ -495,6 +502,26 @@
       total: jobs.length,
       mismatches: jobs.reduce(function (n, j) { return n + (j.mismatches || 0); }, 0)
     };
+  }
+
+  /* decision 28: what an archived deal still owes, as to-do lines. Only for the archived view (closed, or
+     stage Archived) of a listing or rental: a piece out of date, a piece still being made, and a Just Sold
+     postcard not made. The postcard line is for a sale counted sold as kit.js counts it (stage Sold or Rented,
+     or a close price), closed within 90 days (the Closing milestone, else the close date, else for an Elliman-only
+     unit the day it moved to Archived), never an imported past deal. The 90 days is only this line's. */
+  var SOLD_WINDOW_DAYS = 90;
+  function archivedWork(jobs, today) {
+    var out = [], from = (function () { var d = new Date(day(today) + 'T12:00:00'); d.setDate(d.getDate() - SOLD_WINDOW_DAYS); return ymd(d); })();
+    jobs.forEach(function (j) {
+      if ((j.type !== 'listing' && j.type !== 'rental') || j.side === 'buy' || !(j.closed || j.stage === 'Archived')) return;
+      var add = function (text) { out.push({ job: j.name, href: j.href, text: text, market: j.market, kind: 'marketing' }); };
+      (j.requests || []).forEach(function (q) { add((STALE_LABEL[q.tool] || q.tool) + ' being made'); });
+      (j.stalePieces || []).forEach(function (s) { add(s.label + ' out of date'); });
+      var sold = j.stage === 'Sold' || j.stage === 'Rented' || j.closePrice != null;
+      var on = j.closedOn || (j.stageSource === 'DE' && j.stage === 'Archived' ? j.movedOn : null);
+      if (j.kind !== 'rental' && !j.history && sold && !j.soldCard && on && on >= from && on <= day(today)) add('Just Sold postcard not made');
+    });
+    return out;
   }
 
   var TASK = { link: 'Link the Drive folder', relink: 'Relink the folder (moved or renamed)', de: 'Match to a DE listing' };
@@ -726,7 +753,7 @@
   function deLabel(s) { return s ? DE_WORDS[s] || s : ''; }
 
   return { STAGES: STAGES, DEV: DEV, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
-    buildJobs: buildJobs, isArchived: isArchived, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags, activeMatch: activeMatch,
+    buildJobs: buildJobs, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags, activeMatch: activeMatch,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, fmtWhen: fmtWhen, money: money, readable: readable,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };

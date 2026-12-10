@@ -571,6 +571,39 @@ check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id:
   check('a Job with no closing facts has none', [nj.closePrice, nj.closeDate, nj.propertyType, nj.closedOn], [null, null, '', null]);
 }
 
+/* ---------- decision 28: an archived deal's open marketing work stays on the to-do list ---------- */
+{
+  const SJ = require('../assets/js/sheet-job.js');
+  const T28 = '2026-12-10';
+  const dp = (id, over) => Object.assign({ id, slug: id, label: id, kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', side: 'list', folder_state: 'linked', drive_folder: 'x',
+    core: { address: id + ' Work St', price: 2100000, propertyType: 'Co-op', agentIds: ['katie-cook'] }, milestones: { closedOn: { on: '2026-11-20', planned: false } } }, over || {});
+  const work = (props, extra) => W.archivedWork(W.buildJobs(Object.assign({ properties: props, pitches: [], devProjects: [], changes: [] }, extra && extra.rows), T28, { archived: true, requests: extra && extra.requests }), T28).map(l => l.job.split(' ')[0] + ': ' + l.text);
+  // (3) a sale sold 20 days ago, no Just Sold postcard
+  check('28: a sale closed 20 days ago with no Just Sold postcard', work([dp('a1')]), ['a1: Just Sold postcard not made']);
+  check('28: the postcard line is a to-do line with the job link and market', W.archivedWork(W.buildJobs({ properties: [dp('a1')], pitches: [], devProjects: [], changes: [] }, T28, { archived: true }), T28).map(l => [l.href, l.market, l.kind]), [['job/?listing=a1', 'NYC', 'marketing']]);
+  check('28: a Just Sold postcard already made: no line', work([dp('a1')], { rows: { documents: [{ property_id: 'a1', tool: 'postcard-sold', built_from: { v: 2 }, output: null }] } }), []);
+  check('28: closed 91 days ago: no line', work([dp('a2', { milestones: { closedOn: { on: '2026-09-10', planned: false } } })]), []);
+  check('28: closed exactly 90 days ago: still a line', work([dp('a3', { milestones: { closedOn: { on: '2026-09-11', planned: false } } })]), ['a3: Just Sold postcard not made']);
+  check('28: a rental has no Just Sold postcard', work([dp('a4', { kind: 'rental', stage: 'Rented' })]), []);
+  check('28: an imported past deal has none', work([dp('a5', { core: { address: '5 Past St', history: true } })]), []);
+  check('28: closed date from core.closeDate when there is no Closing milestone', work([dp('a6', { milestones: {}, core: { address: '6 Work St', closeDate: '2026-12-01' } })]), ['6: Just Sold postcard not made']);
+  check('28: no close date at all: no line', work([dp('a7', { milestones: {} })]), []);
+  check('28: an Elliman-only unit sold on Elliman (stage Archived, a close price) counts from the day it moved to Archived',
+    work([dp('a8', { stage: 'Archived', stage_source: 'DE', milestones: {}, core: { address: '8 Unit St', closePrice: 900000 } })], { rows: { changes: [{ property_id: 'a8', at: '2026-12-02T15:00:00Z', field: 'stage', new_value: 'Archived' }] } }), ['8: Just Sold postcard not made']);
+  check('28: the same unit moved to Archived 120 days ago: no line',
+    work([dp('a9', { stage: 'Archived', stage_source: 'DE', milestones: {}, core: { address: '9 Unit St', closePrice: 900000 } })], { rows: { changes: [], stageMoves: [{ property_id: 'a9', at: '2026-08-10T15:00:00Z', new_value: 'Archived' }] } }), []);
+  check('28: a hand archive that never sold has no postcard line', work([dp('b1', { stage: 'Archived', stage_source: 'Matt', milestones: {}, core: { address: '1 Hand St' } })]), []);
+  check('28: a live deal never earns an archived line', work([dp('b2', { stage: 'Live' })]), []);
+  check('28: our own purchase never does', work([dp('b3', { side: 'buy' })]), []);
+  // (1) a stale piece, on a closed deal and a hand archive
+  const sold = dp('c1'), was = SJ.builtFrom({}, sold, {}); was.facts.price = 2250000;
+  check('28: a stale piece on a closed deal', work([dp('c1', { milestones: { closedOn: { on: '2025-01-05', planned: false } } })], { rows: { documents: [{ property_id: 'c1', tool: 'showsheet', built_from: Object.assign({}, was), output: { name: 'a.pdf' } }] } }), ['c1: Showsheet out of date']);
+  // (2) a piece being made (waiting or working), never a done or failed one
+  check('28: a piece request still waiting or working', work([dp('d1', { milestones: {} })], { requests: [{ property_id: 'd1', tool: 'postcard-sold', status: 'waiting' }, { property_id: 'd1', tool: 'brochure', status: 'working' }, { property_id: 'd1', tool: 'showsheet', status: 'done' }, { property_id: 'd1', tool: 'seller', status: 'failed' }] }),
+    ['d1: Just Sold postcard being made', 'd1: Brochure being made']);
+  check('28: a development never earns a line', W.archivedWork(W.buildJobs({ properties: [], pitches: [], devProjects: [{ id: 'dv1', slug: 'dv1', label: 'Dev', archived_at: '2026-05-01T00:00:00Z' }], changes: [] }, T28, { archived: true }), T28), []);
+}
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

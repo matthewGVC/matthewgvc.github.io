@@ -219,9 +219,11 @@
       // new_value is jsonb (no filter on it in the URL): the page keeps the moves it wants. A failed read never blanks the board.
       rest('/changes?field=eq.stage&select=property_id,new_value,at').then(function (rows) {
         return (rows || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); });
-      }, function () { return []; })
+      }, function () { return []; }),
+      // the piece asks the helper hasn't finished (migration 0017): an archived deal being made a piece still has work. Unreadable means none.
+      rest('/piece_requests?status=in.(waiting,working)&select=property_id,tool,status').then(function (rows) { return rows || []; }, function () { return []; })
     ]).then(function (r) {
-      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], lastDe: (r[4] || [])[0] || null, todos: r[5] || [], lastAsana: (r[6] || [])[0] || null, asanaState: r[7] || null, personal: personal, documents: r[8] || [], stageMoves: r[9] || [] };
+      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], lastDe: (r[4] || [])[0] || null, todos: r[5] || [], lastAsana: (r[6] || [])[0] || null, asanaState: r[7] || null, personal: personal, documents: r[8] || [], stageMoves: r[9] || [], requests: r[10] || [] };
       try { home(); render(); tasks(); health(); } catch (e) { return gate('The overview couldn\'t load', e.message); }
       // the count beside Errors in the side panel: every market's job errors, as the Errors page counts them
       shell.setErrors(W.overviewStats(W.buildJobs(data, today)).mismatches);
@@ -406,7 +408,11 @@
   }
 
   function tasks() {
-    var flags = W.taskFlags(W.buildJobs(data, today)).map(function (t) {
+    // every line but the marketing ones is built from live jobs: a closed deal's folder and Elliman links are the Errors page's business.
+    // An archived deal (closed, a hand archive, an Elliman-only sale) still earns its open marketing work (decision 28)
+    var live = W.buildJobs(data, today).filter(function (j) { return !j.closed; });
+    var archivedJobs = W.buildJobs(data, today, { archived: true, requests: data.requests }).filter(keep).filter(W.isArchived);
+    var flags = W.taskFlags(live).concat(W.archivedWork(archivedJobs, today)).map(function (t) {
       return '<div class="todo-i"><span class="dm"></span><div><a href="' + esc(t.href) + '">' + esc(t.job) + '</a>: ' + esc(t.text) + '<div class="meta"><span class="chip">' + esc(t.market) + '</span>Flagged by the workspace</div></div></div>';
     });
     // personal to-dos are Matt's: only his own sign-in shows them (the team sign-in sees the workspace's flags only)

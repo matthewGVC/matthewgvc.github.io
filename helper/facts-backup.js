@@ -63,7 +63,12 @@ function recordValue(rec) {
 const hasValue = v => plain(v).trim() !== '';
 
 /* ---------- CSV ---------- */
-const q = v => '"' + plain(v).replace(/"/g, '""') + '"';
+/* Cells come from team-entered text and Matt opens the files in Excel: text that starts with = + - @, a tab or a
+   carriage return would run as a formula, so it gets a leading ' (inside the quotes). A value that is only a
+   number (-5, -0.5) is left alone. */
+const isNumber = t => /^-?(\d+(\.\d+)?|\.\d+)$/.test(t);
+const safe = t => (/^[=+\-@\t\r]/.test(t) && !isNumber(t)) ? "'" + t : t;
+const q = v => '"' + safe(plain(v)).replace(/"/g, '""') + '"';
 function csv(header, rows) {
   const lines = [header.map(q).join(',')].concat(rows.map(r => r.map(q).join(',')));
   lines.push('END,' + rows.length);

@@ -426,6 +426,11 @@
     var cur = facts && facts[field];
     if (!cur || !cur.bySource || !(source in cur.bySource)) return facts;
     var out = Object.assign({}, facts), next = forgetIn(cur, source);
+    // Elliman's blank 0 (sq ft, baths; half baths beside a blank baths) is not a value: the next source down shows
+    if (next && next.source === 'DE' && blankDE(field, next.value, facts)) {
+      var alt = forgetIn(next, 'DE');
+      if (alt) next = { value: alt.value, source: alt.source, bySource: next.bySource };
+    }
     if (!next) delete out[field]; else out[field] = next;
     return out;
   }

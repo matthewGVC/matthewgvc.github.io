@@ -137,6 +137,10 @@ check('clear: DE comes back over Matt', [F.clear(fx, 'price').price.value, F.cle
 check('clear: input untouched', fx.price.source, 'Matt');
 fx = F.applyFact({}, 'price', 'DE', 2400000).facts;
 check('clear: nothing of Matt\'s leaves it alone', F.clear(fx, 'price'), fx);
+{ const z = { sqft: { value: 950, source: 'Matt', bySource: { Matt: 950, DE: 0, Asana: 900 } } };
+  check('clear: Elliman\'s blank 0 sq ft is skipped, Asana shows', [F.clear(z, 'sqft').sqft.value, F.clear(z, 'sqft').sqft.source, F.clear(z, 'sqft').sqft.bySource], [900, 'Asana', { DE: 0, Asana: 900 }]);
+  const y = { beds: { value: 1, source: 'Matt', bySource: { Matt: 1, DE: 0, Asana: 2 } } };
+  check('clear: Elliman\'s 0 beds (a studio) still counts', F.clear(y, 'beds').beds.value, 0); }
 
 /* DE's 0 sq ft and 0 baths mean "not known" (Match's M4 rule, shared); 0 beds is a studio (slice3 tune-up 2) */
 check('deBlank: DE 0 sq ft and 0 baths, not beds', [F.deBlank('sqft', 0), F.deBlank('baths', 0), F.deBlank('sqft', '0'), F.deBlank('beds', 0),

@@ -34,7 +34,7 @@
     ],
     // a listing's page, in page order, top to bottom
     job: [
-      { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job on one card: whether it is made and up to date, and its buttons to make, open or share it.' },
+      { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job as a tile: whether it is made and up to date. Click a tile\'s name to open its file; the three dots on the tile (a row of buttons under it on a phone) hold its other buttons, such as Open and Copy Drive link.' },
       { id: 'stages', target: '.steps-wrap', title: 'Where it stands', text: 'The job\'s stages, with the date each one happened.' },
       { id: 'facts', target: '#factsHost', title: 'The facts', roles: EDITORS, text: 'Click a value to change it. Only the zip, the lot size and the agents go on to Asana; building facts change for every unit in the building.' },
       { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', roles: EDITORS, text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },

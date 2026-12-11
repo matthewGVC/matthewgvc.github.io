@@ -9,6 +9,8 @@
      GVC_GUIDE.CARDS               → [{ id, title, asanaWhere, type, rules: [], examples: [{ name, market,
                                       rental, devHouse, cityHood, projectTitle, path }] }], in the page's order.
                                       The ids are what the Errors lines link to (match-check.js cardOf).
+                                     The 'showing' card (stage 10) is a card of words with no folders: plain:true, no type, and examples
+                                     of { name: the event's title, where: its Location }.
      GVC_GUIDE.tree(type)          → the standard's folders as indented lines ("Photos", "  1 Raw", ...)
      GVC_GUIDE.PROPERTY_TYPES      → the seven Property Types (decision 17)
      GVC_GUIDE.render(el)          → draws the cards into el (browser), then scrolls to the card the hash names
@@ -78,6 +80,18 @@
   ];
   CARDS.forEach(function (c) { c.rules = c.rules.concat(COMMON); });
 
+  /* how a showing is written on the shared calendar (stage 10, decision 68); the Errors page's "Showings we couldn't
+     match" links here. A card of words: no folders, so it skips COMMON's folder and Property Type lines. */
+  var SHOWING_PLACE = CARDS[0].examples[0].name;
+  CARDS.push({ id: 'showing', title: 'Showings on the calendar', plain: true, type: null,
+    asanaWhere: 'The event on the team\'s shared calendar, not an Asana task.',
+    rules: ['The title is: your initials, " - Showing - ", the other agent\'s name, and their firm in brackets.',
+      'Location is our place\'s name, written as the workspace shows it, so the showing finds its listing.',
+      'A cancelled showing keeps its title, with CANCELED in front of it.',
+      'Old events are never edited. The workspace only reads the calendar, and it never changes one.'],
+    examples: [{ name: 'KC - Showing - Jane Smith (Compass)', where: SHOWING_PLACE },
+      { name: 'CANCELED KC - Showing - Jane Smith (Compass)', where: SHOWING_PLACE }] });
+
   function tree(type) {
     var lay = RULES.layout(type), out = [];
     (lay || []).forEach(function (f) {
@@ -89,7 +103,20 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+  function showingHtml(c) {
+    var ex = c.examples.map(function (e) {
+      return '<div class="gex"><div class="gname"><b>' + esc(e.name) + '</b></div>' +
+        '<div class="gpath" title="What goes in Location">Location: ' + esc(e.where) + '</div></div>';
+    }).join('');
+    return '<article class="card gcard" id="' + esc(c.id) + '">' +
+      '<div class="card-h"><div><h2>' + esc(c.title) + '</h2><p>' + esc(c.asanaWhere) + '</p></div></div>' +
+      '<div class="gbody one"><div class="gleft"><h3>Example</h3>' + ex +
+        '<h3>The rules</h3><ul class="grules">' + c.rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' +
+      '</div></div></article>';
+  }
+
   function cardHtml(c) {
+    if (c.plain) return showingHtml(c);
     var ex = c.examples.map(function (e) {
       return '<div class="gex"><div class="gname"><b>' + esc(e.name) + '</b>' +
         (e.projectTitle ? '<span class="gnote">the project is titled ' + esc(e.projectTitle) + '</span>' : '') +

@@ -863,7 +863,10 @@
     unitDisplay: unitDisplay, unitOf: unitOf,
     /* for tools with a table of their own (New Development): the one
        authenticated request path, and the photo shrink + content hash */
-    call: call, shrink: shrink, hashOf: hashOf
+    call: call, shrink: shrink, hashOf: hashOf,
+    /* the signed-in session's access token, refreshed when it has run out: the Calendar page hands it to
+       the helper so the helper can ask Supabase who is asking (the owner's review list, stage 10) */
+    accessToken: function () { return fresh().then(function (s) { return s.access_token; }); }
   };
 
   /* Node can require this file to test the pure helpers — the address and unit

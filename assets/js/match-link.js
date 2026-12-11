@@ -28,6 +28,13 @@
          when the row has an owner.
      open({ link, rows, nameOf, what }) → Promise<boolean>  the picker dialog
          (true once linked). Needs GVC_PROPS, GVC_ADDR, GVC_ESC.
+     openForShowing(event, onPick) → Promise<boolean>  an unmatched calendar showing (the Errors page's
+         "Showings we couldn't match", stage 10): the picker of the market's LISTING deals (side 'list'),
+         the same candidates and search as open(). event = { rows (properties rows), nameOf, market, location,
+         what }; the location is the team's own typing, so the line that shows it is data-words="raw".
+         onPick(row) → Promise does the saving (linkShowing below); a rejection's message shows in the picker.
+     linkShowing(api, eventId, row) → Promise   the link_showing RPC (migration 0032): the showing takes the deal,
+         its feedback follows; a refusal for the person's role says words.js's one plain sentence.
      openForJob({ row, type: 'asana'|'de', name }) → Promise<boolean>  the other way
          round, from a job page's Link Asana / Link DE (tune-ups 3): the job's
          candidates (Asana listing tasks not ignored and not another job's; DE
@@ -154,13 +161,16 @@
       d.className = 'gvc-link gvc-mlink';
       d.setAttribute('aria-labelledby', 'mlTitle');
       d.style.cssText = 'border:1px solid var(--rule);border-radius:10px;padding:22px 24px;max-width:560px;width:calc(100% - 32px);background:var(--paper);color:var(--ink)';
-      d.innerHTML = '<h2 id="mlTitle" style="font-size:22px;margin:0 0 4px">Link to a job</h2>' +
+      var noun = o.noun || 'job';   // the Errors page's showings pick a listing
+      d.innerHTML = '<h2 id="mlTitle" style="font-size:22px;margin:0 0 4px">' + esc(o.title || 'Link to a job') + '</h2>' +
         '<p class="soft" style="margin:0 0 12px;font-size:13.5px" id="mlWhat"></p>' +
-        '<input class="inp" id="mlSearch" type="search" placeholder="Search jobs" aria-label="Search jobs" autocomplete="off" style="width:100%;margin-bottom:10px">' +
+        '<input class="inp" id="mlSearch" type="search" placeholder="Search ' + noun + 's" aria-label="Search ' + noun + 's" autocomplete="off" style="width:100%;margin-bottom:10px">' +
         '<div id="mlList" style="max-height:min(50vh,420px);overflow:auto"></div>' +
         '<p id="mlMsg" role="alert" style="min-height:1.2em;color:var(--danger);font-size:13px;margin:10px 0 0"></p>' +
         '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="mlCancel">Cancel</button></div>';
-      d.querySelector('#mlWhat').textContent = o.what + '. Pick the job it belongs to; the next sync fills the job in from it.';
+      var whatEl = d.querySelector('#mlWhat');
+      whatEl.textContent = o.what + (o.tail != null ? o.tail : '. Pick the job it belongs to; the next sync fills the job in from it.');
+      if (o.raw) whatEl.setAttribute('data-words', 'raw');   // text the team typed stays as written
       var list = d.querySelector('#mlList'), msg = d.querySelector('#mlMsg'), search = d.querySelector('#mlSearch');
       var opener = doc.activeElement, saved = false, busy = false;
       var done = function (ok) { d.close(); d.remove(); if (opener && opener.focus && opener.isConnected) opener.focus(); resolve(ok); };
@@ -172,15 +182,15 @@
       var draw = function () {
         var t = search.value, s = filter(c.same, t, nameOf), rest = filter(c.rest, t, nameOf), html = '';
         if (s.length) html += '<p class="lbl" style="margin:0 0 8px">Same street</p>' + s.map(btn).join('');
-        if (rest.length) html += '<p class="lbl" style="margin:' + (s.length ? '12px' : '0') + ' 0 8px">' + esc(s.length ? 'Other jobs' : 'Jobs') + (link.market ? ' in ' + esc(link.market) : '') + '</p>' + rest.map(btn).join('');
-        list.innerHTML = html || '<p class="soft">' + (t ? 'No job has that in its name.' : 'No open jobs' + (link.market ? ' in ' + esc(link.market) : '') + ' to link to.') + '</p>';
+        if (rest.length) html += '<p class="lbl" style="margin:' + (s.length ? '12px' : '0') + ' 0 8px">' + esc(s.length ? 'Other ' + noun + 's' : noun.charAt(0).toUpperCase() + noun.slice(1) + 's') + (link.market ? ' in ' + esc(link.market) : '') + '</p>' + rest.map(btn).join('');
+        list.innerHTML = html || '<p class="soft">' + (t ? 'No ' + noun + ' has that in its name.' : 'No open ' + noun + 's' + (link.market ? ' in ' + esc(link.market) : '') + ' to link to.') + '</p>';
       };
       var pick = function (r) {
         if (busy || saved) return;
-        var no = refusal(r, link);
+        var no = o.onPick ? null : refusal(r, link);
         if (no) { msg.textContent = no; return; }
         busy = true; lock(true); msg.textContent = 'Saving…';
-        linkTo(P, r, link).then(function () { done(true); }, function (e) {
+        (o.onPick ? Promise.resolve().then(function () { return o.onPick(r); }) : linkTo(P, r, link)).then(function () { done(true); }, function (e) {
           msg.textContent = e.message;
           if (e.linked) { saved = true; var b = d.querySelector('#mlCancel'); b.textContent = 'Close'; b.disabled = false; return; }
           busy = false; lock(false);
@@ -195,6 +205,20 @@
       d.showModal();
       search.focus();
     });
+  }
+
+  /* ---------- the picker from an unmatched showing (stage 10, Task 9) ---------- */
+  function linkShowing(api, eventId, row) {
+    if (!api.signedIn()) return Promise.reject(new Error(SIGN_IN));
+    return api.call('/rest/v1/rpc/link_showing', { method: 'POST', body: JSON.stringify({ p_event: eventId, p_property: row.id }) }).then(function () { return row; }, function (e) {
+      if (WORDS && WORDS.refused(e)) { var no = new Error(WORDS.REFUSED); no.status = e.status; throw no; }
+      throw e;
+    });
+  }
+  function openForShowing(event, onPick) {
+    var rows = (event.rows || []).filter(function (r) { return (r.side || 'list') === 'list'; });   // listing deals only: a buy-side deal is not where a showing of ours belongs
+    return open({ link: { type: 'showing', market: event.market || null, name: event.location || '' }, rows: rows, nameOf: event.nameOf || function (r) { return r.label || addressOf(r) || 'Untitled listing'; },
+      what: event.what || 'A showing', raw: true, title: 'Link to a listing', noun: 'listing', tail: '. Pick the listing it was for.', onPick: onPick });
   }
 
   /* ---------- the picker from a job: Link Asana / Link DE ---------- */
@@ -274,6 +298,6 @@
     });
   }
 
-  return { candidates: candidates, filter: filter, refusal: refusal, linkTo: linkTo, setAside: setAside, open: open,
+  return { candidates: candidates, filter: filter, refusal: refusal, linkTo: linkTo, setAside: setAside, open: open, openForShowing: openForShowing, linkShowing: linkShowing,
     jobCandidates: jobCandidates, openForJob: openForJob };
 });

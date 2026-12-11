@@ -101,6 +101,7 @@ async function open(browser, opts) {
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
     }
     if (m === 'POST' && table === 'changes' && opts.changeFails) { writes.push('POST changes (refused)'); return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'connection lost' }) }); }
+    if (m === 'POST' && table === 'link_showing' && opts.refuseRpc) { writes.push('POST link_showing (refused)'); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'permission denied for function link_showing' }) }); }
     if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
     if (opts.missing && opts.missing.indexOf(table) !== -1) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.' + table + '" does not exist' }) });
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
@@ -187,7 +188,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('sync card ok', [await p.$eval('#deCard', e => e.className), (await text(p, '#deTitle'))], ['card health', 'DE sync ran']);
   check('no Google Drive: the header pill offers Connect Drive, no banner (overhaul 2)', [await visible(p, '.banner'), await text(p, '#wsDrive')], [false, 'Connect Drive']);
   check('avatar initials', await text(p, '#wsMe'), 'MB');
-  check('nav: Overview, Resell, New Dev, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Cheat Sheet', 'Errors', 'Tools']);
+  check('nav: Overview, Resell, New Dev, Calendar, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools']);
   check('footer: links to the rest of the site', await p.$$eval('.foot .foot-links a', els => els.map(e => [e.textContent, e.getAttribute('href')])),
     [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
   check('Asana card ok', [await p.$eval('#asCard', e => e.className), await text(p, '#asTitle'), (await text(p, '#asText')).startsWith('Synced')], ['card health', 'Asana synced', true]);
@@ -561,7 +562,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
-  check('phone: the six tabs sit in one row and none is cut off (Cheat Sheet reads "Cheat")', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 6 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[3].querySelector('.nx').offsetWidth]; }), [6, 1, true, true, 0]);
+  check('phone: the seven tabs sit in one row and none is cut off (Cheat Sheet reads "Cheat")', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[4].querySelector('.nx').offsetWidth, r.every(x => x.width >= 44 && x.height >= 44)]; }), [7, 1, true, true, 0, true]);
   await spp.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   check('match: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
   /* the job page at 375 px: every stage in view, the M7 paste link wraps inside its card */
@@ -592,6 +593,102 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('signed out ' + path + ': no REST calls', t.reads, []);
     await t.ctx.close();
   }
+
+  /* ---------- Showings we couldn't match (stage 10, Task 9, code M40) ---------- */
+  const SHOWS = [
+    { id: 'e1', location: 'DE office 3A', market: 'NYC', starts_at: '2026-12-15T19:30:00Z', all_day: false, agent_ids: ['elyse-gutman'], title: 'SECRET BUYER NAME - Showing' },
+    { id: 'e2', location: null, market: null, starts_at: '2026-12-16T15:00:00Z', all_day: false, agent_ids: [], title: 'SECRET BUYER NAME 2' },
+    { id: 'e3', location: '12 Sample Lane', market: 'NJ', starts_at: '2026-12-17T21:00:00Z', all_day: false, agent_ids: [], title: 'SECRET BUYER NAME 3' }
+  ];
+  const showRows = (over) => {
+    const R = rowsFor(Object.assign({ calendar_events: SHOWS }, over || {}));
+    R.properties.push({ id: 'pbuy', slug: 'buy-side-deal', label: 'Buy Side Deal', kind: 'sale', market: 'NYC', side: 'buy', stage: 'Live', stage_source: 'Asana', version: 1, core: { address: '9 Buyer Row' }, folder_state: 'linked', drive_folder: 'b' });
+    return R;
+  };
+  const shownLines = pg => pg.$$eval('#showings .mline', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+  t = await open(browser, { path: '/workspace/match/', rows: showRows() });
+  mp = t.page;
+  check('showings: no page errors', t.errors, []);
+  check('showings: the section is drawn beside the job errors, with its count and code', [await visible(mp, '#showings'), await text(mp, '#showings .card-h h2'), await text(mp, '#showings .card-h .chip'),
+    await mp.$$eval('#showings .mline .code', els => els.map(e => e.textContent.trim() + '|' + e.title.slice(0, 3)))], [true, 'Showings we couldn\'t match', '3', ['Unlinked showing|M40', 'Unlinked showing|M40', 'Unlinked showing|M40']]);
+  check('showings: the section links to the showing card on How we name and file', await mp.$eval('#showings .card-h a.link', a => [a.textContent, a.getAttribute('href')]), ['How we write showings on the calendar', '../guide/#showing']);
+  const sl = await shownLines(mp);
+  check('showings: place as written, day and time in ET, the calendar\'s agent', [sl[0].includes('DE office 3A'), sl[0].includes('Tuesday, December 15 · 2:30 PM ET'), sl[0].includes('Elyse'), sl[0].includes('Link to a listing')], [true, true, true, true]);
+  check('showings: no location says so; another day\'s time', [sl[1].includes('No location'), sl[1].includes('Wednesday, December 16 · 10:00 AM ET')], [true, true]);
+  check('showings: never the title, not on the page and not even asked for; a cancelled showing is left out by the query', [(await mp.evaluate(() => document.body.innerText)).includes('SECRET BUYER'),
+    await mp.evaluate(() => performance.getEntriesByType('resource').map(r => r.name).filter(n => /calendar_events/.test(n)).map(n => decodeURIComponent(n)))
+      .then(u => [u.length, /title/.test(u[0] || ''), /property_id=is\.null/.test(u[0] || ''), /cancelled=is\.false/.test(u[0] || ''), /kind=in\.\(listing_showing,open_house\)/.test(u[0] || ''), /starts_at=gte\.\d{4}-/.test(u[0] || '')])], [false, [1, false, true, true, true, true]]);
+  check('showings: the lead line gains its own part; the Errors badge stays jobs only', [(await text(mp, '#lead')).startsWith('4 errors on jobs'), (await text(mp, '#lead')).includes('3 showings not linked'),
+    await mp.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count'))], [true, true, '4']);
+  await mp.click('#mkt button[data-v="NJ"]');
+  check('showings: NJ shows its own only', [(await shownLines(mp)).length, (await shownLines(mp))[0].includes('12 Sample Lane'), (await text(mp, '#showings .chip')), (await text(mp, '#lead')).includes('1 showing not linked')], [1, true, '1', true]);
+  await mp.click('#mkt button[data-v="NYC"]');
+  check('showings: NYC leaves out the one with no market', [(await shownLines(mp)).length, (await shownLines(mp))[0].includes('DE office 3A')], [1, true]);
+  await mp.click('#mkt button[data-v="FL"]');
+  check('showings: a market with none draws no section and no lead part', [await mp.$$eval('#showings', e => e.length), (await text(mp, '#lead')).includes('showing')], [0, false]);
+  await mp.click('#mkt button[data-v=""]');
+  check('showings: All shows all, the one with no market too', (await shownLines(mp)).length, 3);
+  await t.ctx.close();
+
+  /* no job has an error: the section and its lead part are still drawn */
+  t = await open(browser, { path: '/workspace/match/', rows: showRows({ properties: [], dev_projects: [], asana_people: [] }) });
+  check('showings: no errors on jobs, the section still shows', [await visible(t.page, '#showings'), (await text(t.page, '#lead')), (await text(t.page, '#groups')), t.errors],
+    [true, 'No errors on jobs · 3 showings not linked', 'Nothing to fix on jobs', []]);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/match/', rows: showRows({ properties: [], dev_projects: [], asana_people: [], calendar_events: [] }) });
+  check('showings: none at all, nothing drawn and "Nothing to fix" as before', [await t.page.$$eval('#showings', e => e.length), (await text(t.page, '#groups')), (await text(t.page, '#lead'))], [0, 'Nothing to fix', 'No errors on jobs']);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/match/', rows: showRows(), missing: ['calendar_events'] });
+  check('showings: before migration 0032 the page loads without the section', [await t.page.$$eval('#showings', e => e.length), (await text(t.page, '#lead')).startsWith('4 errors on jobs'), t.errors], [0, true, []]);
+  await t.ctx.close();
+
+  /* who gets the button: the owner, admins and ops managers (the database says the same) */
+  for (const [role, button] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['team', false]]) {
+    t = await open(browser, { path: '/workspace/match/', rows: showRows(), members: [{ name: 'Someone', initials: 'S', role }] });
+    check('showings, ' + role + ': Link to a listing ' + (button ? 'shown' : 'not shown') + ', the lines still show', [await t.page.$$eval('#showings button[data-showlink]', e => e.length), (await shownLines(t.page)).length], [button ? 3 : 0, 3]);
+    await t.ctx.close();
+  }
+
+  /* the picker: this market's listing deals only; the pick calls link_showing */
+  t = await open(browser, { path: '/workspace/match/', rows: showRows() });
+  mp = t.page;
+  await mp.click('#showings .mline[data-show="e1"] button[data-showlink]');
+  check('showings picker: titled, says which showing, lists the market\'s listing deals only (no buy-side, no other market)', [await text(mp, 'dialog.gvc-mlink h2'), (await text(mp, '#mlWhat')).startsWith('DE office 3A · Tuesday, December 15 · 2:30 PM ET'), await pickerList(mp)],
+    ['Link to a listing', true, ['# Listings in NYC', '100 Example St 4A', '20 Sample Ave 7B']]);
+  await mp.fill('#mlSearch', 'sample');
+  check('showings picker: search', await mp.$$eval('dialog.gvc-mlink #mlList button span:first-child', els => els.map(e => e.textContent.trim())), ['20 Sample Ave 7B']);
+  await mp.fill('#mlSearch', '');
+  await mp.click('#mlCancel');
+  check('showings picker: Cancel writes nothing', [await visible(mp, 'dialog.gvc-mlink'), t.writes], [false, []]);
+  await mp.click('#showings .mline[data-show="e2"] button[data-showlink]');
+  check('showings picker: a showing with no market is offered every market\'s listing deals', (await pickerList(mp)).filter(x => x[0] !== '#'), ['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '<img src=x onerror="window.__xss=1">']);
+  await mp.click('#mlCancel');
+  await mp.click('#showings .mline[data-show="e1"] button[data-showlink]');
+  const readsShow = t.reads.length;
+  await mp.click('dialog.gvc-mlink button[data-id="p2"]');
+  await mp.waitForTimeout(500);
+  check('showings picker: a pick calls link_showing with the event and the deal', t.writes, ['POST link_showing {"p_event":"e1","p_property":"p2"}']);
+  check('showings picker: closes and the page reloads', [await visible(mp, 'dialog.gvc-mlink'), t.reads.length > readsShow, t.errors], [false, true, []]);
+  await t.ctx.close();
+
+  t = await open(browser, { path: '/workspace/match/', rows: showRows(), refuseRpc: true });
+  mp = t.page;
+  await mp.click('#showings .mline[data-show="e1"] button[data-showlink]');
+  await mp.click('dialog.gvc-mlink button[data-id="p2"]');
+  await mp.waitForTimeout(400);
+  check('showings picker: a refusal says the one plain sentence and stays open', [await visible(mp, 'dialog.gvc-mlink'), await text(mp, '#mlMsg')], [true, 'Only the owner, admins and ops managers can change this.']);
+  await t.ctx.close();
+
+  /* what the team typed stays as written ("DE"); the page's own words still pass words.js */
+  t = await open(browser, { path: '/workspace/match/', rows: showRows() });
+  mp = t.page;
+  await mp.addInitScript(() => localStorage.removeItem('gvc.words.raw'));   // the context sets it on every load; this runs after it, so words.js tidies for real
+  await mp.reload({ waitUntil: 'networkidle' });
+  await mp.waitForTimeout(300);
+  await mp.click('#showings .mline[data-show="e1"] button[data-showlink]');
+  check('showings words: the location stays "DE office 3A", also in the picker; nothing else on the page says DE or helper', [await text(mp, '#showings .mline[data-show="e1"] b'), (await text(mp, '#mlWhat')).startsWith('DE office 3A'),
+    await mp.evaluate(() => { const c = document.body.cloneNode(true); c.querySelectorAll('[data-words="raw"], script, style').forEach(e => e.remove()); return (c.textContent.match(/.{0,30}(\bDE\b|\bhelper\b).{0,30}/i) || [''])[0]; })], ['DE office 3A', true, '']);
+  await t.ctx.close();
 
   /* ---------- one job ---------- */
   const R = rowsFor();
@@ -763,7 +860,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   const g8 = (await text(t.page, '#groups')) || '';
   // asked of the database directly, so a long Asana outage (many failed runs) can't push the good run out of reach
   const runAsk = await t.page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(u => /sync_runs\?select=[^&]*totals.*kind=eq\.asana/.test(u)));
-  check('match: the key lists every code, open beside the cards', [await t.page.$$eval('#key li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [33, 'ASIDE']);
+  check('match: the key lists every code, open beside the cards', [await t.page.$$eval('#key li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [34, 'ASIDE']);   // M33, M34 (stage 6) and M40 (stage 10) are in the key too
   check('match: a line\'s code says what it means on hover', await t.page.$$eval('#groups .mline .code[title]', els => els.length > 0), true);
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);
@@ -835,10 +932,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   // list must read every column the overview's jobs are built from (the live list showed no Asana link)
   const selectOf = f => (require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8').match(/rest\('\/properties\?select=([^&']+)/) || [])[1] || '';
   check('Resell reads the same property columns as the overview', selectOf('assets/js/ws-jobs.js').split(',').sort(), selectOf('workspace/index.html').split(',').sort());
-  // the tabs: Overview | Resell | New Dev | Cheat Sheet | Errors | Tools
+  // the tabs: Overview | Resell | New Dev | Calendar | Cheat Sheet | Errors | Tools
   t = await open(browser, { path: '/workspace/jobs/' });
-  check('tabs: the six names', await t.page.$$eval('.nav a', as => as.map(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])),
-    [['Overview', '../', null], ['Resell', '../jobs/', 'page'], ['New Dev', '../new-dev/', null], ['Cheat Sheet', '../cheat-sheet/', null], ['Errors', '../match/', null], ['Tools', '../tools/', null]]);
+  check('tabs: the seven names', await t.page.$$eval('.nav a', as => as.map(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])),
+    [['Overview', '../', null], ['Resell', '../jobs/', 'page'], ['New Dev', '../new-dev/', null], ['Calendar', '../calendar/', null], ['Cheat Sheet', '../cheat-sheet/', null], ['Errors', '../match/', null], ['Tools', '../tools/', null]]);
   check('Resell: listings, rentals and pitches, no developments', await t.page.$$eval('#rows .nm a', as => as.map(a => a.textContent.trim()).sort()),
     ['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '90 Pitch St 11B', '<img src=x onerror="window.__xss=1">'].sort());
   check('Resell: sync badges per job (100 Example St: all three linked)', await t.page.$$eval('#rows tr:first-child .sb', bs => bs.map(b => b.className + ':' + b.textContent.replace(/:.*/, ''))),
@@ -1100,9 +1197,9 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('tour: not by itself under a test browser', await t.page.$('.walk'), null);
     await t.page.evaluate(() => GVC_WALK.start('overview', { role: 'team' }));
     check('tour: numbered, with a pointer', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk-n', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)],
-      ['Step 1 of 7', '1', 'Your market']);
+      ['Step 1 of 8', '1', 'Your market']);
     await t.page.click('.walk [data-w=next]');
-    check('tour: Next moves on', await t.page.$eval('.walk-of', e => e.textContent), 'Step 2 of 7');
+    check('tour: Next moves on', await t.page.$eval('.walk-of', e => e.textContent), 'Step 2 of 8');
     await t.page.click('.walk [data-w=skip]');
     check('tour: Skip closes it and it stays seen', [await t.page.$('.walk'), await t.page.evaluate(() => localStorage.getItem('gvc.walk.overview'))], [null, String(await t.page.evaluate(() => GVC_WALK.VERSION))]);
     await t.page.click('#wsMe');
@@ -1129,7 +1226,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   {
     t = await open(browser, { members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
     check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
-      ['/workspace/cheat-sheet/', 6, 'Cheat Sheet', '1']);
+      ['/workspace/cheat-sheet/', 7, 'Cheat Sheet', '1']);
     await t.page.click('.nav a[data-nav="overview"]');
     await t.page.waitForSelector('#stats', { state: 'attached' });
     check('John: the Overview link opens the Overview and he stays there', [new URL(t.page.url()).pathname, await t.page.$('#jobs') !== null], ['/workspace/', true]);

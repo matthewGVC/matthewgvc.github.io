@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calendar · GVC Workspace</title>
+<meta name="description" content="The GVC Team's showings, open houses and other work dates, by market and agent.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+</head>
+<body data-nav="calendar" data-root="../">
+<main class="wrap">
+  <div class="page-h">
+    <div>
+      <h1>Calendar</h1>
+      <p id="lead">Loading the calendar…</p>
+    </div>
+    <div class="seg mkt" role="group" aria-label="Market" id="mkt"></div>
+  </div>
+  <div id="gate" hidden></div>
+  <div id="board" hidden>
+    <div class="cal-bar">
+      <div class="r">
+        <select class="inp" id="agent" aria-label="Agent"><option value="">All agents</option></select>
+        <div class="seg" role="group" aria-label="Type" id="kind"></div>
+      </div>
+      <button class="b sm" type="button" id="reviewBtn" aria-expanded="false" aria-controls="reviewCard" hidden></button>
+    </div>
+    <section class="card" id="reviewCard" data-collapse="off" aria-labelledby="review-h" hidden>
+      <div class="card-h"><div><h2 id="review-h">Calendar events to check</h2><p>Claude wasn't sure about these, so they stay off the page until you say.</p></div></div>
+      <ul class="cal-rl" id="reviewList"></ul>
+      <p class="cal-msg" id="reviewMsg" role="alert"></p>
+    </section>
+    <div class="card" id="calBoard" data-collapse="off">
+      <div id="days"></div>
+      <div class="cal-earlier" id="earlierBox" hidden><div id="pastDays"></div><button class="b" type="button" id="earlier">Show the last 30 days</button></div>
+    </div>
+    <section class="card" id="removedCard" data-collapse="off" aria-labelledby="removed-h" hidden>
+      <div class="card-h"><div><h2 id="removed-h">Removed from the calendar</h2><p>Feedback on dates that are no longer on the calendar, from the last 90 days.</p></div></div>
+      <ul class="cal-fl" id="removedList"></ul>
+    </section>
+  </div>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script defer src="../../assets/js/ws-collapse.js"></script>
+<script src="../../assets/js/calendar-page.js"></script>
+</body>
+</html>

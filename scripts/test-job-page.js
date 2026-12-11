@@ -207,6 +207,7 @@ async function open(browser, opts) {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     reads.push(m + ' ' + table);
     if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]) });
+    if (table === 'my_roster_id') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rosterId === undefined ? null : opts.rosterId) });
     if (table === 'streeteasy' && m === 'GET' && opts.streeteasyFail) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.streeteasy" does not exist' }) });
     if (table === 'streeteasy' && m !== 'GET' && opts.streeteasyRefused) { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'new row violates row-level security policy for table "streeteasy"' }) }); }
     if (table === 'documents' && opts.documentsFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'column documents.built_from does not exist' }) });
@@ -1737,6 +1738,64 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('hostile row stays inert', [await p.evaluate(() => window.__xss || null), (await text(p, '#factsCard')).includes('<script>'), (await text(p, '#agentsCard')).includes('Unknown agent (<img'), t.errors], [null, true, true, []]);
   await t.ctx.close();
 
+  /* ---------- stage 10: the Showings card (calendar_events and showing_feedback, read only; feedback through add_feedback) ---------- */
+  const SH = () => {
+    const R = rowsFor(), ev = (key, o) => Object.assign({ id: 'id-' + key, event_key: key, location: null, ends_at: null, all_day: false, kind: 'listing_showing', cancelled: false,
+      market: 'NYC', agent_ids: [], property_id: 'p1', notes_feedback: [] }, o);
+    R.calendar_events = [
+      ev('s-past', { title: 'GK: Showing - past [DE - John]', starts_at: iso(NOW - 3 * 864e5), agent_ids: ['gary-kasparov'], notes_feedback: [{ text: 'Liked it; thinks the price is high.', at: iso(NOW - 2 * 864e5) }] }),
+      ev('s-next', { title: 'KC - Showing - next', starts_at: iso(NOW + 2 * 864e5), agent_ids: ['katie-cook'], location: '100 Example, 4A' }),
+      ev('s-next2', { title: 'Open house', kind: 'open_house', starts_at: iso(NOW + 5 * 864e5), agent_ids: ['john-gasdaska'], cancelled: true }),
+      ev('s-other-deal', { title: 'Showing on another deal', starts_at: iso(NOW + 9 * 864e5), property_id: 'p9' })
+    ];
+    R.showing_feedback = [
+      { id: 'a1', event_key: 's-past', property_id: 'p1', text: 'Buyer asked about the board package [helper]', by_initials: 'GK', by_user: 'other', created_at: iso(NOW - 864e5) },
+      { id: 'a2', event_key: 'gone-here', property_id: 'p1', text: 'Feedback on a date that left the calendar [DE]', by_initials: 'KC', by_user: 'other', created_at: iso(NOW - 20 * 864e5) },
+      { id: 'a3', event_key: 'elsewhere', property_id: 'p9', text: 'Not this deal', by_initials: 'KC', by_user: 'other', created_at: iso(NOW - 864e5) }
+    ];
+    return R;
+  };
+  const card = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
+  t = await open(browser, { path: LISTING, rows: SH() });
+  p = t.page;
+  check('showings: the card is there, counting this deal\'s dates only', [await card(p, '#showingsN'), await p.$$eval('#showingsCard .cal-row', e => e.length)], ['3', 3]);
+  check('showings: coming up first (soonest first), then past', await p.$$eval('#showingsCard .cal-sub', e => e.map(x => x.textContent)), ['Coming up', 'Past', 'Removed from the calendar']);
+  check('showings: the titles in that order, as written', await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), ['KC - Showing - next', 'Open house', 'GK: Showing - past [DE - John]']);
+  check('showings: a cancelled date says so; agents show as faces', [await card(p, '#showingsCard .cal-row.cancelled .chip.stale'), await p.$$eval('#showingsCard .cal-row', rows => [...rows[0].querySelectorAll('.face img')].map(x => x.alt))], ['Cancelled', ['Katie Cook']]);
+  check('showings: the calendar\'s note and the workspace line sit under their date; text is as typed',
+    await p.$$eval('#showingsCard .cal-row:last-child .cal-fbt', e => e.map(x => x.textContent)), ['Liked it; thinks the price is high.', 'Buyer asked about the board package [helper]']);
+  check('showings: feedback on a date that left the calendar is under Removed from the calendar', await p.$$eval('#showingsGone .cal-fbt', e => e.map(x => x.textContent)), ['Feedback on a date that left the calendar [DE]']);
+  check('showings: the owner has an add box on every date but the cancelled one, and may remove another person\'s line', [await p.$$eval('#showingsCard [data-fbadd]', e => e.length), await p.$$eval('#showingsCard [data-rm]', e => e.length)], [2, 1]);
+  await p.fill('#showingsCard .cal-row:first-child [data-fbtext]', 'Second showing booked');
+  await p.click('#showingsCard .cal-row:first-child [data-fbadd]');
+  await p.waitForTimeout(400);
+  check('showings: add feedback goes through add_feedback with the date\'s key', t.writes.filter(w => /add_feedback/.test(w)), ['POST add_feedback {"p_event_key":"s-next","p_text":"Second showing booked"}']);
+  check('showings: the title, location and feedback are marked raw (words.js leaves them alone)', await p.$$eval('#showingsCard .cal-ttl, #showingsCard .cal-loc, #showingsCard .cal-fbt', e => e.every(x => x.closest('[data-words="raw"]'))), true);
+  await t.ctx.close();
+
+  t = await open(browser, { path: '/workspace/job/?listing=30-first-ave-2c', rows: SH() });
+  check('showings: a deal with no dates and no feedback has no card, and nobody is asked who is signed in', [await t.page.$('#showingsCard'), t.writes.filter(w => /my_roster_id|add_feedback/.test(w))], [null, []]);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { calendar_events: [] }) });
+  check('showings: feedback alone brings the card (everything under Removed from the calendar)', [await card(t.page, '#showingsN'), await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsGone .cal-fbt', e => e.length)], ['0', 0, 2]);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { calendar_events: [], showing_feedback: [] }) });
+  check('showings: nothing at all, no card', await t.page.$('#showingsCard'), null);
+  await t.ctx.close();
+  const boxesFor = async (members, rosterId) => {
+    const x = await open(browser, { path: LISTING, rows: SH(), members, rosterId });
+    const r = await x.page.$$eval('#showingsCard .cal-row', rows => rows.filter(row => row.querySelector('[data-fbadd]')).map(row => row.querySelector('.cal-ttl').textContent));
+    await x.ctx.close();
+    return r;
+  };
+  check('showings: ops gets the box on all; the shared sign-in and marketing on none', [(await boxesFor([{ name: 'Ayuen', initials: 'AG', role: 'ops' }], null)).length, await boxesFor([{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }], null),
+    await boxesFor([{ name: 'Sydney', initials: 'S', role: 'marketing' }], null)], [2, [], []]);
+  check('showings: an agent gets it on her own dates, and on the deal she is on', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook'),
+    ['KC - Showing - next']);
+  check('showings: an agent on none of them gets none', await boxesFor([{ name: 'Elyse', initials: 'EG', role: 'team' }], 'elyse-gutman'), []);
+  t = await open(browser, { path: LISTING, rows: SH(), phone: true });
+  check('showings, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), true);
+  await t.ctx.close();
   /* ---------- the StreetEasy link (stage 11, 0030): New York City listings only ---------- */
   {
     const SE1 = 'https://streeteasy.com/building/100-example-street-new_york/4a';

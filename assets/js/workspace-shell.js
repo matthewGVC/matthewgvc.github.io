@@ -1,13 +1,13 @@
 /* ============================================================
    WORKSPACE SHELL — the side panel, banner and footer of every /workspace/ page
    (the 2026-12 redesign's frame, wired to real state). On a computer a left
-   panel: brand, search, the nav (Overview · Resell · New Dev · Cheat Sheet · Errors · Tools,
+   panel: brand, search, the nav (Overview · Resell · New Dev · Calendar · Cheat Sheet · Errors · Tools,
    Errors with its count), the Elliman / Asana / Drive sync rows, Sync now and
    the account. 1100 px and below it folds to a rail of icons; on a phone it is
    a top bar with the nav as a tab bar along the bottom. The footer keeps
    Listing rules and Tasks. Icons: Phosphor (assets/vendor/phosphor).
 
-     <body data-nav="overview|resell|newdev|cheat|job|match|tools" data-root="./ or ../">
+     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-root="./ or ../">
      const shell = GVC_SHELL.mount({ onSynced, onDrive, noDrive })   after the page's markup
                                 noDrive: the page never needs Drive (Errors, Tools): the
                                 Drive row still shows its state, but no read-only banner
@@ -100,7 +100,8 @@
     var cur = function (k) { return k === nav ? ' aria-current="page"' : ''; };
 
     var ph = function (n) { return '<i class="ph ph-' + n + '" aria-hidden="true"></i>'; };
-    var NAV = [['overview', 'Overview', 'squares-four', ''], ['resell', 'Resell', 'house-line', 'jobs/'], ['newdev', 'New Dev', 'buildings', 'new-dev/'], ['cheat', 'Cheat Sheet', 'clipboard-text', 'cheat-sheet/'],
+    var NAV = [['overview', 'Overview', 'squares-four', ''], ['resell', 'Resell', 'house-line', 'jobs/'], ['newdev', 'New Dev', 'buildings', 'new-dev/'],
+      ['calendar', 'Calendar', 'calendar-blank', 'calendar/'], ['cheat', 'Cheat Sheet', 'clipboard-text', 'cheat-sheet/'],
       ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/']];
     body.classList.add('ws');
 

@@ -394,11 +394,11 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .me{width:44px;height:44px;padding:0;display:grid;place-items:center}
   .me .av{grid-row:auto}
   .top.sync-open .side-sync{left:8px;right:8px;top:56px !important;width:auto}   /* under the top bar, whatever the rail set */
-  .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(6,1fr);gap:0;
+  .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(7,1fr);gap:0;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--gvc-page);border-top:1px solid var(--gvc-line)}
   .nav a{flex-direction:column;gap:2px;padding:4px 0;border-radius:0;font:700 11px/1.2 var(--gvc-font-label);color:var(--gvc-muted);min-height:48px;justify-content:center}
   .nav a > span{display:block}
-  .nav a .nx{display:none}   /* six tabs on a phone: "Cheat Sheet" reads "Cheat" */
+  .nav a .nx{display:none}   /* seven tabs on a phone (about 55px each at 390px): "Cheat Sheet" reads "Cheat" */
   .nav a .ph{font-size:24px}
   .nav a:hover{background:none}
   .nav a[aria-current="page"]{background:none;box-shadow:none;color:var(--gvc-link)}
@@ -422,5 +422,98 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   label:has(> input[type="checkbox"]){min-height:40px}
   .foot{padding:16px 16px 24px;flex-direction:column;align-items:flex-start;margin-top:24px}
   .foot .foot-links a{display:inline-flex;align-items:center;min-height:44px}
+}
+/* ---------- the calendar and a listing's showings (stage 10): assets/js/calendar-page.js ---------- */
+.cal-bar{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;flex-wrap:wrap;margin:0 0 16px}
+.cal-bar .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+#reviewCard{margin-bottom:16px}
+.cal-rl{list-style:none;margin:0;padding:0}
+.cal-rl li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--rule)}
+.cal-rv{min-width:0;overflow-wrap:anywhere}
+.cal-rv small{display:block;font-size:12px;color:var(--ink-soft);margin-top:2px}
+.cal-rvb{display:flex;gap:8px}
+.cal-eh{margin-top:24px}
+/* a day is a rail and its dates: the date figure on the left, one big serif moment per day; today alone is filled */
+.cal-day{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:0 24px;padding:20px 0;border-top:1px solid var(--rule)}
+.cal-day:first-child{border-top:0;padding-top:4px}
+.cal-dh{margin:0;display:grid;grid-template-columns:auto;justify-items:start;align-content:start;gap:2px;font-weight:400}
+.cal-dow{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.cal-dom{font:400 40px/1 var(--gvc-font-display);letter-spacing:-.02em;color:var(--gvc-text);font-variant-numeric:lining-nums;min-width:1.6em}
+.cal-mon{font-size:13px;color:var(--gvc-text-2)}
+.cal-dh.today .cal-dow{color:var(--gvc-text)}
+.cal-dh.today .cal-dom{background:var(--gvc-text);color:var(--gvc-card);border-radius:12px;padding:6px 10px;text-align:center;margin:2px 0}
+.cal-eh{font-size:18px;margin:24px 0 12px}
+.cal-earlier{margin-top:24px;padding-top:16px;border-top:1px solid var(--rule);display:grid;gap:16px;justify-items:start}
+.cal-earlier #pastDays{justify-self:stretch}
+#removedCard{margin-top:16px}
+.cal-list{list-style:none;margin:0;padding:0}
+.cal-row + .cal-row{border-top:1px solid var(--rule)}
+.cal-main{display:grid;grid-template-columns:6.5rem minmax(0,1fr) auto;gap:4px 16px;align-items:start;padding:12px 0}
+.cal-time{font-size:15px;font-weight:700;color:var(--gvc-text);white-space:nowrap;padding-top:1px;font-variant-numeric:tabular-nums}
+.cal-what{min-width:0}
+.cal-t{display:block;max-width:100%;text-align:left;background:none;border:0;padding:0;font:600 16px/1.4 var(--gvc-font-body);color:var(--gvc-text);cursor:pointer;overflow-wrap:anywhere}
+.cal-t:hover .cal-ttl{text-decoration:underline;text-underline-offset:3px}
+.cancelled .cal-ttl{text-decoration:line-through;color:var(--gvc-text-2)}
+.cal-meta{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin-top:4px;font-size:13px;color:var(--ink-soft)}
+/* the kind is a small caps label here, not a pill: the title already says what the date is */
+.cal-meta .chip.made{box-shadow:none;padding:0;height:auto;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.cal-meta .chip.stale{height:20px;font-size:11px}
+.cal-place{font-weight:600;color:var(--gvc-link);text-decoration:none}
+a.cal-place:hover{text-decoration:underline;text-underline-offset:3px}
+span.cal-place{color:var(--gvc-text-2)}
+.cal-loc{overflow-wrap:anywhere}
+.cal-side{display:flex;align-items:center;gap:12px}
+.cal-n{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:999px;border:0;background:var(--gvc-surface-2);color:var(--gvc-text);font:700 13px var(--gvc-font-label);cursor:pointer}
+.cal-n:hover{filter:brightness(.96)}
+/* no feedback yet: just the speech bubble, so a column of zeros isn't shouting */
+.cal-n.zero{background:none;color:var(--gvc-muted);padding:0 8px}
+.cal-n.zero:hover{background:var(--gvc-surface-2);filter:none}
+.cal-more{padding:0 0 16px 7.5rem}
+.cal-detail{display:grid;gap:12px;min-width:0}
+.cal-fl{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.cal-fl li{min-width:0;overflow-wrap:anywhere;font-size:14px;border-left:2px solid var(--sky);padding-left:12px}
+.cal-fl small{display:block;font-size:12px;color:var(--ink-soft);margin-top:2px}
+.cal-rm{background:none;border:0;padding:0 0 0 6px;font:inherit;font-size:12px;color:var(--gvc-link);cursor:pointer}
+.cal-rm:hover{text-decoration:underline;text-underline-offset:2px}
+.cal-none{margin:0;font-size:13px}
+.cal-add{display:flex;gap:8px;flex-wrap:wrap}
+.cal-add .inp{flex:1 1 220px}
+.cal-msg{font-size:13px;color:var(--danger);margin:0}
+.cal-msg:empty{display:none}
+.cal-empty{padding:32px 16px}
+.cal-sub{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:16px 0 4px}
+#showingsHost:empty{display:none}
+#showingsCard .cal-list .cal-main{grid-template-columns:minmax(0,1fr) auto}
+#showingsCard .cal-time{grid-column:1 / -1;padding-top:0;font-size:13px;line-height:1.35}
+#showingsCard .cal-time br{display:none}
+#showingsCard .cal-time .soft{font-weight:500}
+#showingsCard .cal-time .soft::before{content:"\00B7";margin:0 .45em}
+#showingsCard .cal-more{padding-left:0}
+#showingsCard .cal-add{flex-wrap:nowrap}
+#showingsCard .cal-add .inp{flex:1 1 0}
+#showingsCard .cal-add .b{flex:none}
+#showingsCard .cal-row + .cal-row{border-top:1px solid var(--rule)}
+#showingsCard .cal-list{margin-bottom:8px}
+#showingsCard .cal-row:not(.cancelled) .cal-time{color:var(--gvc-text)}
+@media (max-width:720px){
+  .cal-day{grid-template-columns:minmax(0,1fr);gap:8px 0;padding:16px 0}
+  .cal-dh{grid-template-columns:auto auto 1fr;align-items:center;justify-items:start;gap:0 10px}
+  .cal-dom{font-size:32px;order:1}
+  .cal-dow{order:2;font-size:12px}
+  .cal-mon{order:3}
+  .cal-dh.today .cal-dom{padding:4px 10px}
+  .cal-main{grid-template-columns:minmax(0,1fr) auto}
+  .cal-time{grid-column:1 / -1;padding-top:0;font-size:13px;color:var(--gvc-text-2)}
+  .cal-more{padding-left:0}
+  .cal-n{height:44px;min-width:48px;justify-content:center}
+  .cal-rm{min-height:44px;padding:0 8px}
+  body[data-nav="calendar"] .seg button,body[data-nav="calendar"] .cal-bar .inp,.cal-add .inp,.cal-add .b,#reviewBtn{min-height:44px}
+  .cal-t{min-height:24px}
+  .cal-bar .r,.cal-bar .inp{width:100%}
+  .cal-bar .seg{display:flex;width:100%}
+  .cal-bar .seg button{flex:1 1 auto}
+  .cal-add .b{flex:1 1 100%}
+  #showingsCard .cal-add{flex-wrap:wrap}
+  #showingsCard .cal-add .b{flex:1 1 100%}
 }
 @media (prefers-reduced-motion:reduce){ .cz-btn svg,.walk-hole{transition:none} .spin{animation-duration:2.4s} .b{transition:none} }

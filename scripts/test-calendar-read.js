@@ -1,0 +1,244 @@
+/* ============================================================
+   Tests for the calendar read (stage 10, Task 3): which calendars are read,
+   paging, incremental reads, a 410, removed events, the 12-month window, the
+   local queue, copies becoming one event, an event's market, and the dry read.
+   A fake Google with made-up events only; nothing here talks to the real one.
+
+     node scripts/test-calendar-read.js
+   ============================================================ */
+'use strict';
+
+const fs = require('fs'), os = require('os'), path = require('path');
+const { PEOPLE, SKIP, known, skipped, eventMarket } = require('../helper/calendar/calendars.js');
+const { readChanges, saveRead, loadState, loadPending, savePending, saveState } = require('../helper/calendar/read.js');
+const { group, instanceKey, stripTitle } = require('../helper/calendar/copies.js');
+const dry = require('../helper/calendar/dry-read.js');
+const { roster } = require('../helper/roster.js');
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+const NOW = Date.parse('2026-12-11T12:00:00Z');
+const day = n => new Date(NOW + n * 86400000).toISOString();
+const ev = (id, title, startDays, extra) => Object.assign({ id, summary: title, updated: '2026-12-01T00:00:00Z',
+  start: { dateTime: day(startDays) }, end: { dateTime: day(startDays + 0.04) } }, extra || {});
+
+/* a fake calendar client: lists, full reads (paged by 2), incremental reads, a gone token */
+function fake(spec) {
+  const log = [];
+  return { log, calendars: async () => spec.list,
+    events: async (id, o) => {
+      log.push(Object.assign({ id }, o));
+      const c = spec.cals[id];
+      if (o.syncToken) {
+        if (c.goneTokens && c.goneTokens.indexOf(o.syncToken) !== -1) return { items: [], nextPageToken: null, nextSyncToken: null, gone: true };
+        return { items: c.changes || [], nextPageToken: null, nextSyncToken: c.nextToken || 'T-inc', gone: false };
+      }
+      const all = (!o.timeMin && c.noTokenWithTimeMin) || !c.noTokenWithTimeMin ? c.events : c.events;
+      const start = o.pageToken ? Number(o.pageToken) : 0;
+      const items = all.slice(start, start + 2), more = start + 2 < all.length;
+      const lastToken = c.noTokenWithTimeMin && o.timeMin ? null : (c.fullToken || 'T-full');
+      return { items, nextPageToken: more ? String(start + 2) : null, nextSyncToken: more ? null : lastToken, gone: false };
+    } };
+}
+const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra || {});
+
+(async () => {
+  /* ----- calendars.js ----- */
+  const people = roster();
+  Object.keys(PEOPLE).forEach(n => {
+    const p = PEOPLE[n];
+    if (p.rosterId) {
+      const r = people.find(x => x.id === p.rosterId);
+      check(n + ': a real roster id', !!r, true);
+      check(n + ': market is the roster\'s (founders none)', p.market, r && r.market ? r.market : null);
+    }
+    check(n + ': only a market and a roster id', Object.keys(p).sort(), ['market', 'rosterId']);
+  });
+  check('founders have no market', [PEOPLE['GVC - John'].market, PEOPLE['DE - John'].market], [null, null]);
+  check('NJ - James is James, NJ', PEOPLE['NJ - James'], { market: 'NJ', rosterId: 'james-huber' });
+  check('market-only calendars', ['NYC - All', 'NJ - All', 'FL - All'].map(n => PEOPLE[n]), [{ market: 'NYC', rosterId: null }, { market: 'NJ', rosterId: null }, { market: 'FL', rosterId: null }]);
+  check('GVC - Master names neither', PEOPLE['GVC - Master'], { market: null, rosterId: null });
+  check('known()', [known('NYC - Katie'), known('Somebody - Else'), known('constructor')], [true, false, false]);
+  check('CO - All is skipped', skipped(entry('c1', 'CO - All')), true);
+  check('holiday and birthday calendars are skipped', [skipped(entry('en.usa#holiday@group.v.calendar.google.com', 'Holidays in United States')), skipped(entry('addressbook#contacts@group.v.calendar.google.com', 'Birthdays'))], [true, true]);
+  check('a person\'s rename shows', skipped(entry('x', 'Whatever', { summaryOverride: 'CO - All' })), true);
+
+  /* an event's market: its place, else a copy's calendar, else its agent, else none */
+  check('market: place first', eventMarket({ placeMarket: 'FL', copyCalendars: ['NYC - Katie'], agentIds: ['james-huber'] }), 'FL');
+  check('market: a copy\'s calendar next', eventMarket({ placeMarket: null, copyCalendars: ['GVC - Master', 'NYC - Katie'], agentIds: ['james-huber'] }), 'NYC');
+  check('market: the agent next', eventMarket({ copyCalendars: ['GVC - Master', 'GVC - John'], agentIds: ['john-gasdaska', 'james-huber'] }), 'NJ');
+  check('market: a founder alone has none', eventMarket({ copyCalendars: ['GVC - John', 'DE - John'], agentIds: ['john-gasdaska'] }), null);
+  check('market: nothing says, none', eventMarket({}), null);
+  check('market: an unknown calendar says nothing', eventMarket({ copyCalendars: ['Somebody - Else'] }), null);
+
+  /* ----- read.js ----- */
+  const spec = {
+    list: [entry('id-nyc', 'NYC - All'), entry('id-co', 'CO - All'), entry('id-new', 'Pat - Personal'), entry('id-hol', 'Holidays', { id: 'en#holiday@group.v.calendar.google.com' }),
+      entry('id-kat', 'NYC - Katie')],
+    cals: {
+      'id-nyc': { events: [ev('a', 'A', 1), ev('b', 'B', 2), ev('c', 'C', 3), ev('far', 'Booked far ahead', 400), ev('old', 'Too old', -400)] },
+      'id-co': { events: [ev('z', 'Z', 1)] }, 'id-new': { events: [ev('p', 'Private', 1)] },
+      'id-kat': { events: [ev('k', 'K', 1)] }
+    }
+  };
+  const g = fake(spec);
+  const r1 = await readChanges({ cal: g, state: null, now: NOW });
+  check('full read: paged, all pages, window applied', r1.changed.map(c => c.calendar + '/' + c.event.id).sort(), ['NYC - All/a', 'NYC - All/b', 'NYC - All/c', 'NYC - All/far', 'NYC - Katie/k']);
+  check('events older than 12 months are not kept', r1.changed.some(c => c.event.id === 'old'), false);
+  check('events far ahead are kept', r1.changed.some(c => c.event.id === 'far'), true);
+  check('a full read sends timeMin 12 months back and never timeMax', [g.log[0].timeMin, 'timeMax' in g.log[0]], [new Date(NOW - 365 * 86400000).toISOString(), false]);
+  check('it paged', g.log.filter(l => l.id === 'id-nyc').map(l => l.pageToken || null), [null, '2', '4']);
+  check('CO - All, holidays and the unknown calendar were never read', g.log.some(l => ['id-co', 'id-hol', 'id-new'].indexOf(l.id) !== -1), false);
+  check('the unknown one is only named', r1.unknown, ['Pat - Personal']);
+  check('sync tokens are kept per calendar name', r1.state.sync, { 'NYC - All': 'T-full', 'NYC - Katie': 'T-full' });
+  check('the full read lists the ids it returned', r1.full['NYC - All'].sort(), ['a', 'b', 'c', 'far']);
+
+  /* an unknown calendar once Matt says Read; Skip keeps it away for good */
+  const r2 = await readChanges({ cal: fake(spec), state: { read: ['Pat - Personal'], skip: [], sync: {} }, now: NOW });
+  check('on the read list: read', r2.changed.some(c => c.calendar === 'Pat - Personal'), true);
+  const r3 = await readChanges({ cal: fake(spec), state: { read: [], skip: ['NYC - Katie', 'Pat - Personal'], sync: {} }, now: NOW });
+  check('on the skip list: not read, not asked about again', [r3.changed.some(c => c.calendar === 'NYC - Katie'), r3.unknown], [false, []]);
+  const r3b = await readChanges({ cal: fake(spec), state: { read: ['CO - All'], skip: [], sync: {} }, now: NOW });
+  check('the skip names beat the read list', r3b.changed.some(c => c.calendar === 'CO - All'), false);
+  check('SKIP names CO - All', SKIP.names, ['CO - All']);
+
+  /* incremental: changed and removed */
+  spec.cals['id-nyc'].changes = [ev('b', 'B moved', 2), { id: 'c', status: 'cancelled' }, ev('new', 'New one', 5), ev('ancient', 'Ancient edit', -500)];
+  spec.cals['id-nyc'].nextToken = 'T-2';
+  const g2 = fake(spec);
+  const r4 = await readChanges({ cal: g2, state: r1.state, now: NOW });
+  check('incremental reads from the token, with no timeMin', g2.log.filter(l => l.id === 'id-nyc').map(l => [l.syncToken, 'timeMin' in l]), [['T-full', false]]);
+  check('incremental: changed', r4.changed.filter(c => c.calendar === 'NYC - All').map(c => c.event.id), ['b', 'new']);
+  check('incremental: a cancelled item is a removal', r4.removed, [{ calendar: 'NYC - All', eventId: 'c' }]);
+  check('incremental: the token moves on', r4.state.sync['NYC - All'], 'T-2');
+  check('incremental is not a full read', Object.keys(r4.full), []);
+
+  /* 410: drop the token, read in full again */
+  spec.cals['id-nyc'].goneTokens = ['T-full'];
+  const g3 = fake(spec);
+  const r5 = await readChanges({ cal: g3, state: r1.state, now: NOW });
+  check('410: the old token was tried, then a full read', g3.log.filter(l => l.id === 'id-nyc').slice(0, 2).map(l => l.syncToken || (l.timeMin ? 'full' : '?')), ['T-full', 'full']);
+  check('410: that calendar is in full', Object.keys(r5.full), ['NYC - All']);
+  check('410: other calendars stay incremental', r5.full['NYC - Katie'], undefined);
+  check('410: a new token is stored', r5.state.sync['NYC - All'], 'T-full');
+  spec.cals['id-nyc'].goneTokens = [];
+
+  /* a full read whose last page has no token is read again without timeMin */
+  const specNo = { list: [entry('id-nyc', 'NYC - All')], cals: { 'id-nyc': { noTokenWithTimeMin: true, fullToken: 'T-x', events: [ev('a', 'A', 1), ev('old', 'Old', -400), ev('f', 'F', 300)] } } };
+  const gNo = fake(specNo);
+  const r6 = await readChanges({ cal: gNo, state: null, now: NOW });
+  check('no token with timeMin: read again without it', [gNo.log.some(l => l.timeMin), gNo.log.some(l => !l.timeMin), r6.state.sync['NYC - All']], [true, true, 'T-x']);
+  check('and events older than 12 months are dropped by the code', r6.changed.map(c => c.event.id).sort(), ['a', 'f']);
+
+  /* the local queue: references only, saved with the tokens */
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-calread-'));
+  check('no files yet: empty state', [loadState(home), loadPending(home)], [{ sync: {}, read: [], skip: [] }, []]);
+  const secret = ev('q1', 'Showing - Pat Example, 555-0100', 1, { location: '12 Test St', description: 'notes here', attendees: [{ email: 'x@example.com' }] });
+  const rq = { changed: [{ calendar: 'NYC - All', event: secret }], removed: [{ calendar: 'NYC - All', eventId: 'gone1' }], state: { sync: { 'NYC - All': 'T9' }, read: [], skip: [] } };
+  saveRead(home, rq);
+  const pending = loadPending(home);
+  check('queue holds references', pending, [{ calendar: 'NYC - All', eventId: 'q1', updated: '2026-12-01T00:00:00Z' }, { calendar: 'NYC - All', eventId: 'gone1', removed: true }]);
+  const raw = fs.readFileSync(path.join(home, 'calendar-pending.json'), 'utf8');
+  check('the queue file has no title, notes, location or guest', ['Showing', 'Pat', '555', 'Test St', 'notes', 'example.com'].filter(w => raw.indexOf(w) !== -1), []);
+  check('the token is saved with it', loadState(home).sync, { 'NYC - All': 'T9' });
+  saveRead(home, { changed: [{ calendar: 'NYC - All', event: Object.assign({}, secret, { updated: '2026-12-02T00:00:00Z' }) }], removed: [], state: { sync: { 'NYC - All': 'T10' }, read: [], skip: [] } });
+  check('a later change to the same event replaces its entry', loadPending(home).filter(p => p.eventId === 'q1'), [{ calendar: 'NYC - All', eventId: 'q1', updated: '2026-12-02T00:00:00Z' }]);
+  savePending(home, []); saveState(home, { sync: {}, read: ['X'], skip: [] });
+  check('state round-trips', [loadPending(home), loadState(home).read], [[], ['X']]);
+
+  /* ----- copies.js ----- */
+  const T = '2026-12-12T15:00:00-05:00', E = '2026-12-12T15:30:00-05:00';
+  const mk = (id, title, extra) => Object.assign({ id, summary: title, start: { dateTime: T }, end: { dateTime: E }, iCalUID: 'uid-' + id + '@x' }, extra || {});
+  check('strip: tags and leading initials', [stripTitle('[DE] KC - Showing - 12 Test St [DE - John]'), stripTitle('GK: Showing 12 Test St'), stripTitle('JG - Showing 12 Test St'), stripTitle('724 Bay Ave - Showing')],
+    ['showing - 12 test st', 'showing 12 test st', 'showing 12 test st', '724 bay ave - showing']);
+  check('instance key: uid and original start', instanceKey('X', { id: 'e', iCalUID: 'u@x', originalStartTime: { dateTime: T }, start: { dateTime: E } }), 'u@x#' + T);
+  check('instance key: no uid, calendar and id', instanceKey('X', { id: 'e', start: { dateTime: T } }), 'X/e');
+
+  /* grouping by instance key: same uid and same original start */
+  const same1 = mk('1', 'Showing 12 Test St', { iCalUID: 'shared@x' }), same2 = mk('2', 'Different title', { iCalUID: 'shared@x' });
+  let gs = group([{ calendar: 'NYC - All', event: same1 }, { calendar: 'GVC - Master', event: same2 }], {});
+  check('same instance key: one group', gs.length, 1);
+  check('group key is the first copy\'s instance key', gs[0].key, 'shared@x#' + T);
+  /* a repeating event: same uid, different instance starts stay apart */
+  const rep = (id, start) => ({ id, summary: 'Open house', iCalUID: 'rep@x', start: { dateTime: start }, end: { dateTime: start }, originalStartTime: { dateTime: start } });
+  check('repeating instances stay separate', group([{ calendar: 'A', event: rep('i1', '2026-12-12T15:00:00Z') }, { calendar: 'A', event: rep('i2', '2026-12-19T15:00:00Z') }], {}).length, 2);
+
+  /* grouping by stripped title, same start and end */
+  gs = group([{ calendar: 'NYC - All', event: mk('3', 'Showing 12 Test St') }, { calendar: 'NYC - Katie', event: mk('4', 'KC - Showing 12 Test St [NYC - Katie]') }, { calendar: 'GVC - Master', event: mk('5', '[DE] Showing 12 Test St') }], {});
+  check('stripped title, same start and end: one group', [gs.length, gs[0].copies.length], [1, 3]);
+  check('the stored title is the plain copy\'s', gs[0].title, 'Showing 12 Test St');
+  gs = group([{ calendar: 'A', event: mk('6', 'KC - Showing 12 Test St') }, { calendar: 'B', event: mk('7', '[DE] Showing 12 Test St') }], {});
+  check('no plain copy: the first copy\'s title', gs[0].title, 'KC - Showing 12 Test St');
+  /* two different showings at the same time stay two */
+  gs = group([{ calendar: 'A', event: mk('8', 'Showing 12 Test St', { location: '12 Test St' }) }, { calendar: 'B', event: mk('9', 'Showing 99 Other Ave', { location: '99 Other Ave' }) }], {});
+  check('two showings at one time stay two', gs.length, 2);
+  check('with places that differ they are not "same start"', gs.map(x => [x.sameStart, x.sameStartWith]), [[false, []], [false, []]]);
+  gs = group([{ calendar: 'A', event: mk('10', 'Showing 12 Test St') }, { calendar: 'B', event: mk('11', 'Tour for the Smiths') }], {});
+  check('same start, no location to tell them apart: asked about', [gs.length, gs[0].sameStart, gs[0].sameStartWith.length, gs[1].sameStart, gs[1].sameStartWith.length], [2, true, 1, true, 1]);
+  const later = mk('12', 'Showing 12 Test St', { start: { dateTime: '2026-12-12T17:00:00-05:00' }, end: { dateTime: '2026-12-12T17:30:00-05:00' } });
+  gs = group([{ calendar: 'A', event: mk('13', 'Showing 12 Test St') }, { calendar: 'A', event: later }], {});
+  check('same title, different time: two', gs.length, 2);
+
+  /* the title rule also looks at the place: different places stay apart, a blank place or the same one joins */
+  gs = group([{ calendar: 'A', event: mk('l1', 'Showing', { location: '12 Test St, 4A' }) }, { calendar: 'B', event: mk('l2', 'KC - Showing', { location: '99 Other Ave' }) }], {});
+  check('same stripped title and times, different places: two showings', gs.length, 2);
+  gs = group([{ calendar: 'A', event: mk('l3', 'Showing', { location: '12 Test St, 4A' }) }, { calendar: 'B', event: mk('l4', '[DE] Showing', { location: '  12 TEST st, 4a ' }) }], {});
+  check('same place once trimmed and lower-cased: one group', gs.length, 1);
+  gs = group([{ calendar: 'A', event: mk('l5', 'Showing', { location: '12 Test St, 4A' }) }, { calendar: 'B', event: mk('l6', '[DE] Showing') }], {});
+  check('one place blank: one group', gs.length, 1);
+  gs = group([{ calendar: 'A', event: mk('e1', '[DE]') }, { calendar: 'B', event: mk('e2', 'KC - ') }, { calendar: 'C', event: mk('e3', '') }], {});
+  check('titles that strip to nothing never group by title (three groups, each asked about)', [gs.length, gs.every(g => g.sameStart)], [3, true]);
+  gs = group([{ calendar: 'A', event: mk('e4', '[DE]') }, { calendar: 'B', event: mk('e5', '[DE]', { iCalUID: 'uid-e4@x' }) }], {});
+  check('an empty title still groups by the instance key', gs.length, 1);
+
+  /* known: a changed copy finds its unchanged siblings */
+  const row = { event_key: 'old-key#1', copies: [{ calendar: 'NYC - All', eventId: 'r1' }, { calendar: 'GVC - Master', eventId: 'r2' }], title: 'Showing 12 Test St', starts_at: '2026-12-12T20:00:00Z', ends_at: '2026-12-12T20:30:00Z', all_day: false };
+  gs = group([{ calendar: 'GVC - Master', event: mk('r2', '[DE] Showing 12 Test St (moved note)') }], { rows: [row] });
+  check('a changed copy keeps the stored group\'s key; the unchanged one is its sibling', [gs[0].key, gs[0].known, gs[0].siblings], ['old-key#1', true, [{ calendar: 'NYC - All', eventId: 'r1' }]]);
+  gs = group([{ calendar: 'Other', event: mk('r9', 'KC - Showing 12 Test St') }], { rows: [row] });
+  check('a new copy of a stored showing joins it by title and time', [gs[0].key, gs[0].known], ['old-key#1', true]);
+  check('the key stays when the supplying copy is gone (only the sibling changed)', group([{ calendar: 'GVC - Master', event: mk('r2', 'Showing 12 Test St') }], { rows: [Object.assign({}, row, { copies: [{ calendar: 'GVC - Master', eventId: 'r2' }] })] })[0].key, 'old-key#1');
+  const idx = { 'NYC - All/p1': { key: 'personal#1', work: 'no' }, 'GVC - Master/p2': { key: 'personal#1', work: 'no' } };
+  gs = group([{ calendar: 'GVC - Master', event: mk('p2', 'Dentist') }], { rows: [], index: idx });
+  check('the seen index gives a changed copy its group key and verdict', [gs[0].key, gs[0].work, gs[0].siblings], ['personal#1', 'no', [{ calendar: 'NYC - All', eventId: 'p1' }]]);
+  check('an unrelated copy is new, with no verdict', (g2 => [g2[0].known, g2[0].work])(group([{ calendar: 'A', event: mk('n1', 'Lunch') }], { rows: [row], index: idx })), [false, null]);
+
+  /* ----- the dry read ----- */
+  const outDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-dry-')), 'exports');
+  const dspec = {
+    list: [entry('id-nyc', 'NYC - All'), entry('id-kat', 'NYC - Katie'), entry('id-co', 'CO - All'), entry('id-new', 'Pat - Personal')],
+    cals: {
+      'id-nyc': { events: [mk('d1', 'Showing 12 Test St', { location: '12 Test St' }), mk('d2', 'Showing 99 Other Ave - CANCELED', { location: '' }), mk('d3', 'Team lunch', { description: 'NOTES', attendees: [{ email: 'g@example.com' }] })] },
+      'id-kat': { events: [mk('d4', 'KC - Showing 12 Test St', { location: '12 Test St' })] },
+      'id-co': { events: [mk('d5', 'Showing in CO')] }, 'id-new': { events: [mk('d6', 'Dentist')] }
+    }
+  };
+  const gd = fake(dspec);
+  const out = await dry.run({ cal: gd, outDir, now: new Date(2026, 11, 11, 9, 5) });
+  const md = fs.readFileSync(out.files[0], 'utf8'), jl = fs.readFileSync(out.files[1], 'utf8');
+  check('dry read: dated names in exports', out.files.map(f => path.basename(f)), ['calendar-dry-read-2026-12-11-0905.md', 'calendar-sample-2026-12-11-0905.jsonl']);
+  check('dry read: lists every calendar name', ['NYC - All', 'NYC - Katie', 'CO - All', 'Pat - Personal'].filter(n => md.indexOf(n) === -1), []);
+  check('dry read: the unknown calendar is flagged', /Pat - Personal \| NO/.test(md), true);
+  check('dry read: CO - All is not read', gd.log.some(l => l.id === 'id-co'), false);
+  check('dry read: counts (copies, events, showings, blank, cancelled)', [out.summary.copies, out.summary.groups, out.summary.showingGroups, out.summary.blank, out.summary.cancelled], [5, 4, 2, 1, 1]);
+  check('dry read: showings by market', out.summary.byMarket, { NYC: 2 });
+  check('dry read: sample holds known calendars only, no notes or guests', [jl.split('\n').filter(Boolean).length, /NOTES|example\.com|Dentist|Showing in CO/.test(jl)], [4, false]);
+  check('dry read: the sample keeps title, time, location, calendar', Object.keys(JSON.parse(jl.split('\n')[0])).sort(), ['calendar', 'end', 'location', 'start', 'title']);
+  const out2 = await dry.run({ cal: fake(dspec), outDir, now: new Date(2026, 11, 11, 9, 5) });
+  check('dry read: a second run in the same minute never overwrites', [out2.files.map(f => path.basename(f)), fs.readdirSync(outDir).length], [['calendar-dry-read-2026-12-11-0905-2.md', 'calendar-sample-2026-12-11-0905-2.jsonl'], 4]);
+
+  /* the read and dry-read files never touch the database or Claude */
+  ['read.js', 'dry-read.js', 'copies.js', 'calendars.js'].forEach(f => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'calendar', f), 'utf8');
+    check(f + ': no database, no Claude', /supabase|anthropic|api\.anthropic|\.from\(|\.rpc\(/i.test(src.replace(/\/\*[\s\S]*?\*\//g, '')), false);
+  });
+
+  if (failures.length) { console.log(failures.length + ' FAILED, ' + pass + ' passed\n  ' + failures.join('\n  ')); process.exit(1); }
+  console.log('calendar read: all ' + pass + ' checks passed');
+})();

@@ -185,6 +185,19 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
   check('relink DE: the old listing only if it still points at this job; the log says Relinked', [api.calls[1][1].indexOf('property_id=eq.p3') !== -1, api.calls[1][2], api.calls[3][2].note],
     [true, { property_id: null }, 'Relinked to DE by hand']);
 
+  /* ---------- stage 10, Task 9: a calendar showing linked to a listing ---------- */
+  check('showing picker: the same candidates, by the location\'s street (the market\'s listings, same street first)',
+    (c => [c.same.map(r => r.id), c.rest.map(r => r.id)])(L.candidates(ROWS, { type: 'showing', market: 'NJ', name: '1006 Pheasant Ln' }, A, nameOf)), [['p3', 'p1'], ['p2', 'p6']]);
+  api = fakeApi([['POST', '/rest/v1/rpc/link_showing', null]]);
+  const lr = await L.linkShowing(api, 'e1', ROWS[0]);
+  check('link_showing: one RPC call with the event and the deal', [api.calls, lr.id], [[['POST', '/rest/v1/rpc/link_showing', { p_event: 'e1', p_property: 'p1' }, null]], 'p1']);
+  api = fakeApi([['POST', '/rest/v1/rpc/link_showing', httpError(403, 'permission denied for function link_showing')]]);
+  check('link_showing: a refusal for the role is the one plain sentence', await L.linkShowing(api, 'e1', ROWS[0]).then(() => 'saved', e => [e.message, e.status]), ['Only the owner, admins and ops managers can change this.', 403]);
+  api = fakeApi([['POST', '/rest/v1/rpc/link_showing', httpError(500, 'connection lost')]]);
+  check('link_showing: any other failure keeps its own words', await L.linkShowing(api, 'e1', ROWS[0]).then(() => 'saved', e => e.message), 'connection lost');
+  api = fakeApi([], false);
+  check('link_showing: signed out writes nothing', [await L.linkShowing(api, 'e1', ROWS[0]).then(() => 'saved', e => e.message), api.calls], ['Sign in first.', []]);
+
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');
     failures.forEach(f => console.log('  FAIL ' + f));

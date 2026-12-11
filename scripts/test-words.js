@@ -35,5 +35,39 @@ check('the fact badge DE reads as Elliman', W.plain('DE says $2,250,000'), 'Elli
 check('markets', [MK.CODES, MK.byState('ny').code, MK.signage('NYC'), MK.signage('NJ'), MK.houses('FL'), MK.deck('FL'), MK.name('NJ'), MK.get('XX')],
   [['NYC', 'NJ', 'FL'], 'NYC', false, true, true, 'nj', 'New Jersey', null]);
 check('StreetEasy links: New York City only', [MK.hasStreetEasy('NYC'), MK.hasStreetEasy('NJ'), MK.hasStreetEasy('FL'), MK.hasStreetEasy('XX'), MK.hasStreetEasy()], [true, false, false, false, false]);
-console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
-process.exit(fail ? 1 : 0);
+check('a calendar event\'s kind in words', [W.kind('listing_showing'), W.kind('buyer_showing'), W.kind('open_house'), W.kind('other_work'), W.kind('nope')],
+  ['Showing', 'Buyer-side showing', 'Open house', 'Other work', 'Other work']);
+check('no kind word says DE or helper', Object.values(W.KINDS).some(t => W.BANNED.some(b => b.test(t))), false);
+check('market time zones: all three are New York\'s today, shown as ET', [MK.timeZone('NYC'), MK.timeZone('NJ'), MK.timeZone('FL'), MK.zoneLabel('FL'), MK.timeZone('XX')],
+  ['America/New_York', 'America/New_York', 'America/New_York', 'ET', 'America/New_York']);
+
+/* data-words="raw" (stage 10): what the team typed is left as written, and tidy() still rewrites the rest. This needs a
+   real DOM, so it runs in the browser engine the other page tests use (no page is served: the script is added to a blank one). */
+(async () => {
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  await page.setContent('<body><p id="plain">DE says hello</p><p id="rawp" data-words="raw">[DE - John] the helper <b id="rawb">DE inside</b> <i id="rawt" title="DE hover">x</i></p>' +
+    '<p id="plainTitle" title="DE hover">y</p><div id="host"></div><div id="rawhost" data-words="raw"></div></body>');
+  await page.addScriptTag({ path: require('path').join(__dirname, '..', 'assets', 'js', 'words.js') });
+  await page.evaluate(() => GVC_WORDS.tidy(document.body));
+  const text = id => page.$eval('#' + id, e => e.textContent);
+  const attr = id => page.$eval('#' + id, e => e.getAttribute('title'));
+  check('raw: the page\'s own words are rewritten', await text('plain'), 'Elliman says hello');
+  check('raw: an element marked raw and everything in it stays as written', [await text('rawp'), await text('rawb')], ['[DE - John] the helper DE inside x', 'DE inside']);
+  check('raw: a hover title inside raw stays; one outside is rewritten', [await attr('rawt'), await attr('plainTitle')], ['DE hover', 'Elliman hover']);
+  // the observer: a node handed to it inside a raw element (added, or a text change) is skipped; the same outside is rewritten
+  await page.evaluate(() => {
+    const r = document.getElementById('rawhost'), h = document.getElementById('host');
+    const a = document.createElement('span'); a.id = 'rawadd'; a.textContent = 'DE new in raw'; r.appendChild(a);
+    const b = document.createElement('span'); b.id = 'plainadd'; b.textContent = 'DE new outside'; h.appendChild(b);
+    document.getElementById('rawb').firstChild.nodeValue = 'DE edited in raw';
+    const t = document.createElement('span'); t.id = 'rawdeep'; t.innerHTML = '<em>DE deep</em>'; r.appendChild(t);
+  });
+  await page.waitForTimeout(200);
+  check('raw: the observer leaves what is added inside raw, and a text edit inside it', [await text('rawadd'), await text('rawb'), await text('rawdeep')], ['DE new in raw', 'DE edited in raw', 'DE deep']);
+  check('raw: the observer still rewrites what is added outside it', await text('plainadd'), 'Elliman new outside');
+  await browser.close();
+  console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('  FAIL ' + (e.stack || e)); process.exit(1); });

@@ -1,0 +1,407 @@
+/* ============================================================
+   Tests for the calendar job and Matt's review list (stage 10, Tasks 5 and 6):
+   read → group → verdict (cached) → store, with a fake Google, a stub Claude and a stub
+   database; the schedule and the runner's wiring; the owner-only review routes.
+   Made-up events only; nothing here talks to Google, Anthropic or Supabase.
+
+     node scripts/test-calendar-job.js
+   ============================================================ */
+'use strict';
+
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-cal-job-'));
+process.env.GVC_HELPER_HOME = HOME;
+
+const { runCalendar } = require('../helper/calendar/job.js');
+const { loadPending, loadState } = require('../helper/calendar/read.js');
+const Store = require('../helper/calendar/store.js');
+const Review = require('../helper/calendar/review.js');
+const { createSeen } = require('../helper/calendar/classify.js');
+const { due, CALENDAR_EVERY_MS, CALENDAR_BUSY_EVERY_MS } = require('../helper/schedule.js');
+const { createRunner } = require('../helper/runner.js');
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+const NOW = Date.now();
+const iso = min => new Date(NOW + min * 60000).toISOString();
+const mk = (id, title, min, extra) => Object.assign({ id, summary: title, updated: '2026-12-01T00:00:00.000Z', start: { dateTime: iso(min) }, end: { dateTime: iso(min + 30) } }, extra || {});
+
+function freshHome(name) {
+  const h = path.join(HOME, name);
+  fs.mkdirSync(h, { recursive: true });
+  return h;
+}
+
+/* ---------- a fake Google: calendars, full and incremental reads, single events ---------- */
+function fakeGoogle(list) {
+  const held = {};         // calendar id → { event id → event }
+  const queue = {};        // calendar id → events to hand out on the next incremental read
+  const gone = {};
+  const log = { events: 0, one: 0 };
+  list.forEach(c => { held[c.id] = {}; queue[c.id] = []; });
+  let n = 0;
+  return {
+    held, queue, gone, log,
+    put(id, e) { held[id][e.id] = e; queue[id].push(e); },
+    del(id, eid) { const e = held[id][eid]; delete held[id][eid]; queue[id].push({ id: eid, status: 'cancelled' }); return e; },
+    calendars: async () => list,
+    events: async (id, o) => {
+      log.events++;
+      if (o.syncToken) {
+        if (gone[id]) { gone[id] = false; return { items: [], nextPageToken: null, nextSyncToken: null, gone: true }; }
+        const items = queue[id].splice(0);
+        return { items, nextPageToken: null, nextSyncToken: 'T' + (++n), gone: false };
+      }
+      queue[id].length = 0;
+      return { items: Object.keys(held[id]).map(k => held[id][k]), nextPageToken: null, nextSyncToken: 'T' + (++n), gone: false };
+    },
+    event: async (id, eid) => { log.one++; return held[id][eid] || null; }
+  };
+}
+
+/* ---------- a stub database ---------- */
+function stubDb(seed) {
+  const T = Object.assign({ calendar_events: [], places: [], properties: [], members: [] }, seed || {});
+  const sent = [];   // everything the job sent, as text
+  let id = 0;
+  return {
+    T, sent, rpcs: [],
+    ready: () => true,
+    select: async (t, match) => T[t].filter(r => Object.keys(match || {}).every(k => String(r[k]) === String(match[k]))).map(r => Object.assign({}, r)),
+    upsert: async (t, row, on) => {
+      sent.push(JSON.stringify(row));
+      const old = T[t].find(r => r[on] === row[on]);
+      if (old) { Object.assign(old, row); return [Object.assign({}, old)]; }
+      const made = Object.assign({ id: 'ev' + (++id), match_source: null, property_id: null, place_id: null }, row);
+      T[t].push(made); return [Object.assign({}, made)];
+    },
+    update: async (t, match, patch) => {
+      sent.push(JSON.stringify(patch));
+      const rows = T[t].filter(r => Object.keys(match).every(k => r[k] === match[k]));
+      rows.forEach(r => Object.assign(r, patch)); return rows.map(r => Object.assign({}, r));
+    },
+    remove: async (t, match) => {
+      sent.push(JSON.stringify(match));
+      const gone = T[t].filter(r => Object.keys(match).every(k => r[k] === match[k]));
+      T[t] = T[t].filter(r => gone.indexOf(r) === -1); return gone;
+    },
+    rpc: async function (name, args) { sent.push(JSON.stringify(args)); this.rpcs.push({ name, args }); return null; }
+  };
+}
+
+const PLACE = { id: 'pl1', address: '12 Test St', town: '', label: '12 Test St', market: 'NYC', key: 'NYC|12 test st|' };
+const DEAL = { id: 'pr1', place_id: 'pl1', side: 'list', stage: 'Live', milestones: {}, core: {}, created_at: '2026-10-01T00:00:00Z' };
+
+/* the stub Claude: reads only what the prompt holds */
+function stubAsk(log, opts) {
+  opts = opts || {};
+  return async (prompt, schema) => {
+    log.push(prompt);
+    if (opts.tick) opts.tick();
+    if (opts.fail && log.length === opts.fail) throw new Error('boom');
+    if (schema.properties.lines) return { lines: [] };
+    const personal = /Dentist|Birthday|Pickup/.test(prompt), unsure = /Maybe/.test(prompt);
+    const a = { work: personal ? 'no' : unsure ? 'unsure' : 'yes', kind: 'listing_showing', cancelled: false, place: /12 Test St/.test(prompt) ? 0 : -1, agentInitials: 'KC' };
+    if (schema.properties.sameEvent) a.sameEvent = opts.sameEvent !== false;
+    return a;
+  };
+}
+
+const NYC_LIST = [{ id: 'c-all', summary: 'NYC - All' }, { id: 'c-master', summary: 'GVC - Master' }];
+const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
+
+(async () => {
+  /* ----- without the key the job aborts, visibly ----- */
+  {
+    const home = freshHome('nokey');
+    const r = await runCalendar({ cfg: { home }, client: stubDb(), cal: fakeGoogle(NYC_LIST), ask: null, log: () => {} });
+    check('no Anthropic key: aborted with a plain sentence', r, { aborted: 'No Anthropic key in the helper config' });
+    const runner = createRunner({ jobs: { calendar: async () => r }, last: {} });
+    await runner.tick(new Date());
+    check('the runner records it as a failed run (so /health shows it)', runner.lastRuns().calendar.ok, false);
+  }
+
+  /* ----- end to end: two copies of one showing, one personal event ----- */
+  const home = freshHome('main');
+  const cfg = cfgFor(home);
+  const g = fakeGoogle(NYC_LIST);
+  const db = stubDb({ places: [PLACE], properties: [DEAL] });
+  g.put('c-all', mk('a1', 'KC - Showing 12 Test St', 60, { location: '12 Test St', description: 'Buyers loved the light; no price talk', attendees: [{ email: 'guest@example.com' }] }));
+  g.put('c-master', mk('m1', '[DE] Showing 12 Test St', 60, { location: '12 Test St' }));
+  g.put('c-all', mk('a2', 'Dentist - Dr Smithson', 120));
+  const asked = [];
+  const lines = [];
+  const run = (o) => runCalendar(Object.assign({ cfg, client: db, cal: g, ask: stubAsk(asked), log: m => lines.push(m) }, o || {}));
+  let r = await run();
+  check('first run: read, judged and stored', [r.read, r.asked, r.work, r.personal, r.unsure, r.removed, r.waiting], [3, 2, 1, 1, 0, 0, 0]);
+  check('one row, both copies, the copy without [tags] gives the title', db.T.calendar_events.map(e => [e.title, e.copies.length]), [['KC - Showing 12 Test St', 2]]);
+  const row = db.T.calendar_events[0];
+  check('matched to its place and listing deal, by Claude', [row.place_id, row.property_id, row.match_source, row.market, row.kind], ['pl1', 'pr1', 'claude', 'NYC', 'listing_showing']);
+  check('the agent is the calendar person or initials that are roster ids', row.agent_ids.every(a => /^[a-z-]+$/.test(a)), true);
+  check('the feedback follows the deal (move_feedback called once)', db.rpcs.map(x => [x.name, x.args.p_property]), [['move_feedback', 'pr1']]);
+  check('the personal title was never sent to the database', db.sent.join('\n').indexOf('Dentist'), -1);
+  check('no guest address or notes in anything stored', db.sent.join('\n').indexOf('guest@example.com') === -1 && db.sent.join('\n').indexOf('Buyers loved') === -1, true);
+  check('the personal title is in no helper file either', ['calendar-seen.json', 'calendar-pending.json', 'calendar-sync.json'].every(f => !fs.existsSync(path.join(home, f)) || fs.readFileSync(path.join(home, f), 'utf8').indexOf('Dentist') === -1), true);
+  check('the log line holds counts only', lines.length === 1 && /^calendar: read 3, asked 2, work 1, personal 1, unsure 0, removed 0, waiting 0$/.test(lines[0]), true);
+  check('the verdict prompts hold no notes or guests (only the notes call, for a work event, sees notes)', asked.filter(p => /Title:/.test(p)).every(p => p.indexOf('guest@example.com') === -1 && p.indexOf('no price talk') === -1), true);
+
+  /* ----- nothing changed: nothing asked ----- */
+  asked.length = 0;
+  r = await run();
+  check('second run: nothing changed, nothing asked', [r.read, r.asked, r.waiting, asked.length], [0, 0, 0, 0]);
+
+  /* ----- a changed event is asked again; the deal is the same so feedback isn't moved again ----- */
+  g.put('c-all', mk('a1', 'KC - Showing 12 Test St (bring keys)', 60, { location: '12 Test St', updated: '2026-12-05T00:00:00.000Z' }));
+  r = await run();
+  check('a changed copy is asked again, once', [r.read, r.asked, r.work], [1, 1, 1]);
+  check('the stored title follows', db.T.calendar_events[0].title, 'KC - Showing 12 Test St (bring keys)');
+  check('same deal: move_feedback not called again', db.rpcs.length, 1);
+
+  /* ----- a person's link is never overridden ----- */
+  db.T.calendar_events[0].match_source = 'person'; db.T.calendar_events[0].property_id = 'prX'; db.T.calendar_events[0].place_id = 'plX'; db.T.calendar_events[0].matched_by = 'KC';
+  const before = db.sent.length;
+  g.put('c-all', mk('a1', 'KC - Showing 12 Test St (moved note)', 60, { location: '12 Test St', updated: '2026-12-06T00:00:00.000Z' }));
+  r = await run();
+  const w = JSON.parse(db.sent[before]);
+  check('a person-linked row: the write leaves place, deal, source, who and market out', ['place_id', 'property_id', 'match_source', 'matched_by', 'market'].some(k => k in w), false);
+  check('... and the row keeps the person\'s deal', [db.T.calendar_events[0].property_id, db.T.calendar_events[0].match_source], ['prX', 'person']);
+  check('... and move_feedback is not called for it', db.rpcs.length, 1);
+
+  /* ----- retitled personal: the row leaves the page ----- */
+  g.put('c-all', mk('a1', 'Birthday dinner', 60, { updated: '2026-12-07T00:00:00.000Z' }));
+  g.put('c-master', mk('m1', 'Birthday dinner', 60, { updated: '2026-12-07T00:00:00.000Z' }));
+  r = await run();
+  check('a work event retitled personal: its row is removed, not written', [db.T.calendar_events.length, r.personal, r.removed], [0, 1, 1]);
+  check('the new personal title never reached the database', db.sent.join('\n').indexOf('Birthday'), -1);
+
+  /* ----- deleted in Google: one copy, then every copy ----- */
+  g.put('c-all', mk('a3', 'KC - Showing 12 Test St', 300, { location: '12 Test St' }));
+  g.put('c-master', mk('m3', '[DE] Showing 12 Test St', 300, { location: '12 Test St' }));
+  await run();
+  check('a showing with two copies stored', db.T.calendar_events.map(e => e.copies.length), [2]);
+  g.del('c-master', 'm3');
+  r = await run();
+  check('one copy deleted: the row stays with the other', db.T.calendar_events.map(e => e.copies.map(c => c.eventId)), [['a3']]);
+  g.del('c-all', 'a3');
+  r = await run();
+  check('every copy deleted: the row goes', [db.T.calendar_events.length, r.removed], [0, 1]);
+
+  /* ----- a 410: a full read; a stored copy it doesn't return is treated as deleted ----- */
+  g.put('c-all', mk('b1', 'KC - Showing 12 Test St', 500, { location: '12 Test St' }));
+  g.put('c-all', mk('b2', 'GK: Showing 12 Test St', 700, { location: '12 Test St' }));
+  await run();
+  check('two showings stored', db.T.calendar_events.length, 2);
+  delete g.held['c-all'].b2;   // gone from Google without a cancelled item (a full read lists no removals)
+  g.gone['c-all'] = true;
+  r = await run();
+  check('after a 410 and a full read the copy it didn\'t return is removed', [db.T.calendar_events.map(e => e.copies[0].eventId), r.removed], [['b1'], 1]);
+
+  /* ----- unsure: not stored, on Matt's list; his answer ----- */
+  g.put('c-all', mk('u1', 'Maybe the Jones thing', 900));
+  r = await run();
+  check('unsure: nothing inserted', [r.unsure, db.T.calendar_events.length, db.sent.join('\n').indexOf('Jones')], [1, 1, -1]);
+  const rev = Review.load(home); 
+  check('the review file holds its title, time, location and copy reference only', [rev.items.length, rev.items[0].title, rev.items[0].copies, Object.keys(rev.items[0]).sort()], [1, 'Maybe the Jones thing', [{ calendar: 'NYC - All', eventId: 'u1' }], ['copies', 'end', 'key', 'location', 'start', 'title']]);
+  check('calendar-seen.json holds no title', fs.readFileSync(path.join(home, 'calendar-seen.json'), 'utf8').indexOf('Jones'), -1);
+  asked.length = 0;
+  r = await run();
+  check('an unsure group is not asked again', [r.asked, asked.length], [0, 0]);
+
+  /* ---------- Task 6: the review routes, owner only ---------- */
+  const { createApi } = require('../helper/calendar/review.js');
+  const members = [{ user_id: 'u-owner', role: 'owner', active: true }, { user_id: 'u-team', role: 'team', active: true }, { user_id: 'u-old', role: 'owner', active: false }];
+  const rdb = { select: async (t, m) => members.filter(x => x.user_id === m.user_id) };
+  const tokens = { 'tok-owner': 'u-owner', 'tok-team': 'u-team', 'tok-old': 'u-old', 'tok-stranger': 'u-nobody' };
+  const urls = [];
+  const rfetch = async (url, init) => {
+    urls.push(url);
+    const t = String(init.headers.authorization || '').replace('Bearer ', '');
+    return tokens[t] ? { ok: true, json: async () => ({ id: tokens[t] }) } : { ok: false, status: 401, json: async () => ({}) };
+  };
+  const api = createApi({ cfg: Object.assign({ supabaseUrl: 'https://x.supabase.test', publishableKey: 'pk' }, cfg), db: rdb, fetch: rfetch });
+  const denied = fn => fn().then(() => 'allowed', e => e.status);
+  check('a paired call with no token: 403', [await denied(() => api.list({})), await denied(() => api.answer({ key: 'x', work: true }))], [403, 403]);
+  check('a team member\'s token: 403, no list', await denied(() => api.list({ token: 'tok-team' })), 403);
+  check('an inactive owner, a stranger and a bad token: 403', [await denied(() => api.list({ token: 'tok-old' })), await denied(() => api.list({ token: 'tok-stranger' })), await denied(() => api.list({ token: 'nope' }))], [403, 403, 403]);
+  check('a team member can\'t answer either', await denied(() => api.answer({ token: 'tok-team', key: rev.items[0].key, work: true })), 403);
+  check('the token is checked with GET /auth/v1/user', urls.every(u => u === 'https://x.supabase.test/auth/v1/user'), true);
+  const listed = await api.list({ token: 'tok-owner' });
+  check('the owner gets the list', [listed.ok, listed.items.map(i => i.title)], [true, ['Maybe the Jones thing']]);
+
+  /* Work: re-queued with the verdict fixed as work; the next run stores it */
+  const key = listed.items[0].key;
+  await api.answer({ token: 'tok-owner', key, work: true });
+  check('Work: the item leaves the review file', Review.load(home).items.length, 0);
+  check('Work: its copies are back in the queue (references only)', loadPending(home), [{ calendar: 'NYC - All', eventId: 'u1', updated: null }]);
+  r = await run();
+  check('Work: stored on the next run (Claude still picks the kind), though it was "unsure" before', [r.work, db.T.calendar_events.some(e => e.title === 'Maybe the Jones thing')], [1, true]);
+  asked.length = 0;
+  r = await run();
+  check('Work: and then it is cached', r.asked, 0);
+
+  /* Personal: the title leaves the file; only the verdict stays */
+  g.put('c-all', mk('u2', 'Maybe a school thing', 1000));
+  await run();
+  const k2 = Review.load(home).items[0].key;
+  await api.answer({ token: 'tok-owner', key: k2, work: false });
+  check('Personal: the title is gone from the review file', [Review.load(home).items.length, fs.readFileSync(path.join(home, 'calendar-review.json'), 'utf8').indexOf('school')], [0, -1]);
+  check('Personal: the verdict is kept, title-free', [createSeen(cfg).get(k2).work, fs.readFileSync(path.join(home, 'calendar-seen.json'), 'utf8').indexOf('school')], ['no', -1]);
+  const stored = db.T.calendar_events.length;
+  g.put('c-all', mk('u2', 'Maybe a school thing', 1000, { updated: '2026-12-09T00:00:00.000Z' }));
+  r = await run();
+  check('Personal: a later change to that event is still personal (never stored)', [r.work, db.T.calendar_events.length], [0, stored]);
+
+  /* a new calendar: Read / Skip */
+  const g2 = fakeGoogle(NYC_LIST.concat([{ id: 'c-new', summary: 'Pat - Personal' }, { id: 'c-new2', summary: 'Lee - Other' }]));
+  g2.put('c-all', mk('z1', 'Showing 12 Test St', 50, { location: '12 Test St' }));
+  g2.put('c-new', mk('n1', 'Showing 12 Test St', 80, { location: '12 Test St' }));
+  const home2 = freshHome('calendars');
+  const cfg2 = cfgFor(home2);
+  const db2 = stubDb({ places: [PLACE], properties: [DEAL] });
+  const api2 = createApi({ cfg: Object.assign({ supabaseUrl: 'https://x.supabase.test', publishableKey: 'pk' }, cfg2), db: rdb, fetch: rfetch });
+  await runCalendar({ cfg: cfg2, client: db2, cal: g2, ask: stubAsk([]), log: () => {} });
+  check('an unknown calendar is not read; its name waits on the review list', [db2.T.calendar_events.length, Review.load(home2).calendars], [1, ['Pat - Personal', 'Lee - Other']]);
+  await api2.answer({ token: 'tok-owner', calendar: 'Pat - Personal', read: true });
+  await api2.answer({ token: 'tok-owner', calendar: 'Lee - Other', read: false });
+  const st = loadState(home2);
+  check('Read goes on the read list, Skip on the skip list; the review list is empty', [st.read, st.skip, Review.load(home2).calendars], [['Pat - Personal'], ['Lee - Other'], []]);
+  check('a calendar not waiting is a 404', await denied(() => api2.answer({ token: 'tok-owner', calendar: 'Nobody', read: true })), 404);
+  await runCalendar({ cfg: cfg2, client: db2, cal: g2, ask: stubAsk([]), log: () => {} });
+  check('the next run reads the new calendar in full', db2.T.calendar_events.length, 2);
+
+  /* ---------- copies at one start that might be one event ---------- */
+  {
+    const h = freshHome('cluster'), c = cfgFor(h);
+    const gg = fakeGoogle(NYC_LIST);
+    gg.put('c-all', mk('s1', 'Showing 12 Test St', 40));
+    gg.put('c-master', mk('s2', 'Tour for the Smiths', 40));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    const q = [];
+    const rr = await runCalendar({ cfg: c, client: d, cal: gg, ask: stubAsk(q, { sameEvent: true }), log: () => {} });
+    check('same start, no location, Claude says one event: one row, asked once', [d.T.calendar_events.length, d.T.calendar_events[0].copies.length, rr.asked], [1, 2, 1]);
+    const h2 = freshHome('cluster2'), c2 = cfgFor(h2), gg2 = fakeGoogle(NYC_LIST), d2 = stubDb({ places: [PLACE], properties: [DEAL] });
+    gg2.put('c-all', mk('s1', 'Showing 12 Test St', 40)); gg2.put('c-master', mk('s2', 'Tour for the Smiths', 40));
+    const q2 = [];
+    const r2 = await runCalendar({ cfg: c2, client: d2, cal: gg2, ask: stubAsk(q2, { sameEvent: false }), log: () => {} });
+    check('Claude says two events: two rows (the pair question, then each)', [d2.T.calendar_events.length, r2.asked], [2, 3]);
+  }
+
+  /* ---------- time zones: an all-day event is local midnight in its market's zone ---------- */
+  check('winter midnight in New York is 05:00Z', Store.zonedMidnight('2026-12-12', 'America/New_York'), '2026-12-12T05:00:00.000Z');
+  check('summer midnight in New York is 04:00Z', Store.zonedMidnight('2026-07-04', 'America/New_York'), '2026-07-04T04:00:00.000Z');
+  {
+    const h = freshHome('allday'), c = cfgFor(h), gg = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+    gg.put('c-all', { id: 'd1', summary: 'Open house 12 Test St', location: '12 Test St', updated: '2026-12-01T00:00:00.000Z', start: { date: new Date(NOW + 86400000 * 3).toISOString().slice(0, 10) }, end: { date: new Date(NOW + 86400000 * 4).toISOString().slice(0, 10) } });
+    await runCalendar({ cfg: c, client: d, cal: gg, ask: stubAsk([]), log: () => {} });
+    const e = d.T.calendar_events[0];
+    check('an all-day event is stored all_day, at a local midnight', [e.all_day, /T0[45]:00:00\.000Z$/.test(e.starts_at)], [true, true]);
+  }
+
+  /* ---------- 1,000 changes across runs: every one judged, none lost, none asked twice ---------- */
+  {
+    const h = freshHome('thousand'), c = cfgFor(h), gg = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+    for (let i = 0; i < 1000; i++) gg.put(i % 2 ? 'c-all' : 'c-master', mk('e' + i, (i % 3 === 0 ? 'Dentist ' : 'Showing 12 Test St #') + i, 10 + i * 7, i % 3 === 0 ? {} : { location: '12 Test St' }));
+    let t = 0;
+    const q = [];
+    const ask = stubAsk(q, { tick: () => { t += 150; } });
+    let runs = 0, tail = null;
+    for (; runs < 100; runs++) {
+      tail = await runCalendar({ cfg: c, client: d, cal: gg, ask, clock: () => t, log: () => {} });
+      t += 60000;
+      if (!tail.waiting && !loadPending(h).length && runs > 0) break;
+    }
+    const verdicts = q.filter(p => /Title:/.test(p));
+    const titles = verdicts.map(p => /Title: (.*)/.exec(p)[1]);
+    check('1,000 changes took more than one run (a 10-second budget)', runs > 1, true);
+    check('every event was asked about exactly once', [titles.length, new Set(titles).size], [1000, 1000]);
+    check('every work event stored, no personal one', [d.T.calendar_events.length, d.sent.join('\n').indexOf('Dentist')], [666, -1]);
+    check('the queue is empty at the end', loadPending(h).length, 0);
+    check('Google\'s full list was read once', gg.log.events, 2);
+
+    /* a helper restart mid-queue loses nothing: a brand-new run object, the same files */
+    const h2 = freshHome('restart'), c2 = cfgFor(h2), gg2 = fakeGoogle(NYC_LIST), d2 = stubDb({ places: [PLACE], properties: [DEAL] });
+    for (let i = 0; i < 60; i++) gg2.put('c-all', mk('r' + i, 'Showing 12 Test St #' + i, 10 + i * 7, { location: '12 Test St' }));
+    const q2 = [];
+    let t2 = 0;
+    const crash = await runCalendar({ cfg: c2, client: d2, cal: gg2, ask: stubAsk(q2, { tick: () => { t2 += 100; }, fail: 21 }), clock: () => t2, log: () => {} }).then(() => null, e => e.message);
+    check('a Claude failure mid-queue is reported', crash, 'boom');
+    const left = loadPending(h2).length;
+    check('what was done left the queue; the rest waits', left > 0 && left < 60, true);
+    let more = 0;
+    while (loadPending(h2).length && more++ < 20) await runCalendar({ cfg: c2, client: d2, cal: gg2, ask: stubAsk(q2, { tick: () => { t2 += 100; } }), clock: () => t2, log: () => {} });
+    const t3 = q2.filter(p => /Title:/.test(p)).map(p => /Title: (.*)/.exec(p)[1]);
+    check('after the restart every event is stored; only the one that failed was asked twice', [d2.T.calendar_events.length, t3.length - new Set(t3).size], [60, 1]);
+
+    /* Claude too slow: the group stays queued, the run ends softly */
+    const h3 = freshHome('slow'), c3 = cfgFor(h3), gg3 = fakeGoogle(NYC_LIST), d3 = stubDb({ places: [PLACE], properties: [DEAL] });
+    gg3.put('c-all', mk('w1', 'Showing 12 Test St', 10, { location: '12 Test St' }));
+    const slow = async () => { throw new Error("Claude didn't answer in time"); };
+    const rs = await runCalendar({ cfg: c3, client: d3, cal: gg3, ask: slow, log: () => {} });
+    check('a slow Claude: nothing stored, the event stays queued, the run is not an error', [d3.T.calendar_events.length, loadPending(h3).length, rs.waiting], [0, 1, 1]);
+  }
+
+  /* ---------- the schedule and the runner's wiring ---------- */
+  const t0 = new Date('2026-12-11T12:00:00');
+  const min = n => new Date(t0.getTime() - n * 60000);
+  check('due: no calendar option, never due', due(t0, {}, {}).indexOf('calendar'), -1);
+  check('due: with it, due when it has never run', due(t0, {}, { calendar: true }).indexOf('calendar') !== -1, true);
+  check('due: not yet (3 minutes ago, caught up)', due(t0, { calendar: min(3) }, { calendar: true }).indexOf('calendar'), -1);
+  check('due: after 5 minutes', due(t0, { calendar: min(5) }, { calendar: true }).indexOf('calendar') !== -1, true);
+  check('due: with work queued it is each minute (55 s)', [due(t0, { calendar: min(1) }, { calendar: true, calendarQueued: true }).indexOf('calendar') !== -1, due(t0, { calendar: new Date(t0.getTime() - 30000) }, { calendar: true, calendarQueued: true }).indexOf('calendar')], [true, -1]);
+  check('the cadences', [CALENDAR_EVERY_MS, CALENDAR_BUSY_EVERY_MS], [300000, 55000]);
+  {
+    let ran = 0, queued = false;
+    const mkRunner = () => createRunner({ jobs: { calendar: async () => { ran++; return { read: 0 }; } }, last: { calendar: min(2) }, calendarQueued: () => queued });
+    await mkRunner().tick(t0);
+    check('runner tick: caught up, 2 minutes after the last run: not run', ran, 0);
+    queued = true;
+    await mkRunner().tick(t0);
+    check('runner tick: with the queue non-empty, run', ran, 1);
+    const noJob = createRunner({ jobs: {}, last: {}, calendarQueued: () => true });
+    await noJob.tick(t0);
+    check('runner tick: no calendar job, never run', noJob.lastRuns().calendar, undefined);
+    const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');
+    check('startRunner wires calendarQueued to the pending file and the job to google-calendar.json', /calendar: !!o\.jobs\.calendar, calendarQueued: !!\(o\.calendarQueued && o\.calendarQueued\(\)\)/.test(src) && /calendarQueued: calendarQueued\(cfg\)/.test(src) && /\.\.\.calendarJobs\(cfg, client\)/.test(src), true);
+    const R = require('../helper/runner.js');
+    check('the job exists only once google-calendar.json does', [Object.keys(R.calendarJobs({ home: freshHome('nofile') }, {})), Object.keys((() => { const hh = freshHome('hasfile'); fs.writeFileSync(path.join(hh, 'google-calendar.json'), '{}'); return R.calendarJobs({ home: hh }, {}); })())], [[], ['calendar']]);
+    const hq = freshHome('queued');
+    check('calendarQueued reads calendar-pending.json', (() => { const f = R.calendarQueued({ home: hq }); const a = f(); fs.writeFileSync(path.join(hq, 'calendar-pending.json'), JSON.stringify([{ calendar: 'A', eventId: '1' }])); return [a, f()]; })(), [false, true]);
+  }
+
+  /* ---------- the routes are on the real server, behind pairing and the owner's token ---------- */
+  {
+    const { loadConfig } = require('../helper/config.js');
+    const { startServer } = require('../helper/server.js');
+    require('../helper/routes.js');
+    const scfg = Object.assign(loadConfig(), { port: 47612 });
+    const srv = await startServer(scfg);
+    const post = (p, headers, body) => new Promise((resolve, reject) => {
+      const data = JSON.stringify(body || {});
+      const rq = http.request({ host: '127.0.0.1', port: 47612, method: 'POST', path: p, headers: Object.assign({ 'content-type': 'application/json', origin: 'https://matthewgvc.github.io' }, headers) }, res => {
+        let text = ''; res.on('data', x => { text += x; }); res.on('end', () => { let j = null; try { j = JSON.parse(text); } catch (e) { /* none */ } resolve({ status: res.statusCode, json: j }); });
+      });
+      rq.on('error', reject); rq.write(data); rq.end();
+    });
+    const paired = { 'x-gvc-pair': scfg.pairCode };
+    check('unpaired: 403', (await post('/calendar/review', {}, {})).status, 403);
+    const nt = await post('/calendar/review', paired, {});
+    check('paired, no token: 403 and no list', [nt.status, nt.json && 'items' in nt.json], [403, false]);
+    const nt2 = await post('/calendar/review/answer', paired, { key: 'x', work: true });
+    check('answer: paired, no token: 403', nt2.status, 403);
+    srv.close();
+  }
+
+  /* ---------- no Google anywhere in the new files ---------- */
+  const dir = path.join(__dirname, '..', 'helper', 'calendar');
+  check('store, job and review never require google.js or name googleapis.com', ['store.js', 'job.js', 'review.js'].every(f => { const s = fs.readFileSync(path.join(dir, f), 'utf8'); return !/require\([^)]*google\.js/.test(s) && !/googleapis\.com/.test(s); }), true);
+
+  if (failures.length) { console.log(failures.join('\n') + '\n'); console.log('calendar job: ' + failures.length + ' FAILED, ' + pass + ' passed'); process.exit(1); }
+  console.log('calendar job: all ' + pass + ' checks passed');
+})().catch(e => { console.error(e); process.exit(1); });

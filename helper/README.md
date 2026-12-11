@@ -14,7 +14,7 @@ DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's fo
 `dev_projects.scan`, 0023), Supabase backup 2:30 (all tables, to `exports/supabase-nightly-<date>/`,
 newest 14 kept), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
 3:15, the team's fact edits written to Asana each minute (below), and the one-minute sync (below). With the Google sign-in: the
-development budgets every hour. With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
+development budgets every hour. With the calendar sign-in (`google-calendar.json`): the calendar read every 5 minutes, each minute while its queue holds work (below). With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
 requests run only once the helper account (`helperEmail`, `helperPassword`) is in the config;
 until then the log says "No helper account yet".
 
@@ -155,6 +155,18 @@ exit ends it). Run it from the main repo folder.
   Matt. Sign in once with `node helper/budget/sign-in.js <client.json>` (the "GVC Helper budget read"
   Desktop app client from Google Cloud); it saves `%USERPROFILE%\.gvc-helper\google-auth.json`. Restart
   the helper afterwards. If the sign-in expires, run the command again.
+- The calendar (stage 10, read-only, D143): the helper reads the info@ calendars with `calendar.readonly`, and
+  Claude decides which events are work; only work events go to `calendar_events`. Sign in once with
+  `node helper/calendar/sign-in.js <client.json>` (as info@); it saves `google-calendar.json`. The job
+  (`helper/calendar/job.js`) runs inside the runner's tick every 5 minutes, or each minute while
+  `calendar-pending.json` (references only) holds work, and **stops starting new work after 10 seconds**, so the
+  first full read takes many runs. Without `anthropicKey` it aborts ("No Anthropic key in the helper config"; /health
+  shows it). It logs counts only, never titles. Files in the helper's home: `calendar-sync.json` (sync tokens, and
+  the read and skip lists), `calendar-pending.json` (the queue), `calendar-seen.json` (Claude's verdicts, no titles)
+  and `calendar-review.json` (the events Claude wasn't sure about, with titles; Matt's PC only). Matt's review list is
+  read through `POST /calendar/review` and answered through `POST /calendar/review/answer`; both need the page's
+  Supabase token in the body and answer only the active owner (403 otherwise). `node scripts/test-calendar-job.js`
+  (with `test-calendar-read.js`, `test-calendar-classify.js` and `test-calendar-google.js`) checks it.
 - Real DE recordings: `helper/fixtures/recorded/` (gitignored). The repo's tests use the
   made-up `helper/fixtures/synthetic/`.
 
@@ -167,7 +179,7 @@ next log on). Remove: `powershell -ExecutionPolicy Bypass -File install-task.ps1
 
 `node scripts/test-helper-server.js`, `node scripts/test-de-sync.js`, `node scripts/test-pdf-name.js`, `node scripts/test-de-apply.js`,
 `node scripts/test-dev-units.js`,
-`node scripts/test-asana-allow.js`, `node scripts/test-asana-sync.js`, `node scripts/test-asana-events.js`, `node scripts/test-budget.js`,
+`node scripts/test-asana-allow.js`, `node scripts/test-asana-sync.js`, `node scripts/test-asana-events.js`, `node scripts/test-budget.js`, `node scripts/test-calendar-job.js`,
 `node scripts/test-asana-map.js`, `node scripts/test-asana-posts.js`, `node scripts/test-helper-db.js`,
 `node scripts/test-name-flow.js`, `node scripts/test-asana-name-fix.js`, `node scripts/test-asana-write.js`, `node scripts/test-facts-backup.js`, `node scripts/test-facts-home.js`,
 `node scripts/test-places-backfill.js`, `node scripts/test-history-import.js`, every `node scripts/test-backfill-*.js`, `node scripts/test-drive-follow.js`, `node scripts/test-pdf-render.js`, `node scripts/test-scan.js`, `node scripts/test-seed.js`,

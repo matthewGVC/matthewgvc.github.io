@@ -26,6 +26,8 @@
 #keyList .code{font-weight:600;color:var(--ink)}
 @media (max-width:1100px){ .mx{grid-template-columns:minmax(0,1fr)} .mx aside{position:static} }   /* the key after the errors: what to fix comes first */
 #groups > * + *{margin-top:16px}
+#showWrap:not(:empty){margin-bottom:16px}   /* showings we couldn't match (M40): drawn on their own, whether or not a job has errors */
+.mline .when{font-size:13px;color:var(--ink-soft)}
 .mg .card-h h2 a{color:var(--ink);text-decoration:none}
 .mg .card-h h2 a:hover{text-decoration:underline;text-underline-offset:3px}
 .mm li.mline{grid-template-columns:8rem minmax(0,1fr)}   /* a fixed chip column: every line's text starts at one edge */
@@ -64,7 +66,7 @@
     </div>
   </div>
   <div id="gate" hidden></div>
-  <div id="board" hidden><div class="mx"><div id="groups"></div>
+  <div id="board" hidden><div class="mx"><div><div id="showWrap"></div><div id="groups"></div></div>
     <aside class="card" id="key" data-collapse="off"><h2>What each check means</h2><ul id="keyList"></ul></aside></div>
   </div>
 </main>
@@ -87,13 +89,14 @@
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/match-link.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
+<script src="../../assets/js/calendar-page.js"></script>
 <script defer src="../../assets/js/ws-collapse.js"></script>
 <script>
 (function () {
   'use strict';
   var P = window.GVC_PROPS, W = window.GVC_WS, M = window.GVC_MATCH, L = window.GVC_MATCH_LINK, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   // the key: every code in plain words (fixed text from match-check.js, still escaped)
-  var KEY = (M && M.KEY) || {};
+  var KEY = Object.assign({}, (M && M.KEY) || {}, { M40: 'A showing on the calendar that no listing is tied to yet. Link it to its listing, so the listing\'s page shows it.' });
   // each check by its short name; the code stays in the hover (overhaul 2)
   var NAME = window.GVC_WORDS ? GVC_WORDS.check : function (c) { return c; };
   $('keyList').innerHTML = Object.keys(KEY).map(function (c) { return '<li><span class="code" title="' + esc(c) + '">' + esc(NAME(c)) + '</span><span>' + esc(KEY[c]) + '</span></li>'; }).join('');
@@ -118,7 +121,7 @@
   }
   function read() {
     return Promise.all([
-      rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_listing_id,drive_folder,folder_state,asana_gid,asana,milestones,match,version&stage=not.is.null'),
+      rest('/properties?select=id,slug,label,core,kind,market,side,stage,stage_source,de,de_status,de_listing_id,drive_folder,folder_state,asana_gid,asana,milestones,match,version&stage=not.is.null'),
       rest('/dev_projects?select=*'),
       rest('/asana_people?select=name,section,title,past,de_bio_url,de_profile_url,seen_at'),
       // lines that belong to no job: GVC-listed on DE with no job, and Asana tasks the last sync couldn't link
@@ -129,7 +132,10 @@
       // who claimed or fixed what (0011); missing before the migration: no claim buttons then
       rest('/match_claims?select=*').catch(function () { return null; }),
       rest('/sync_runs?select=started_at&ok=is.true&order=started_at.desc&limit=1').catch(function () { return []; }),
-      P.whoAmI().catch(function () { return {}; })
+      P.whoAmI().catch(function () { return {}; }),
+      // showings the calendar couldn't match (stage 10, M40): never the title, so it is not even read; a cancelled one is left out; null before migration 0032
+      rest('/calendar_events?select=id,starts_at,all_day,location,market,agent_ids&property_id=is.null&cancelled=is.false&kind=in.(listing_showing,open_house)&starts_at=gte.' +
+        encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString()) + '&order=starts_at.asc&limit=500').catch(function () { return null; })
     ]).then(function (r) {
       var people = r[2] || [], latest = people.reduce(function (m, p) { return p.seen_at && p.seen_at > m ? p.seen_at : m; }, '');
       // the newest good Asana run's unlinked tasks: a failed run's list is never trusted (tune-up B8)
@@ -156,6 +162,7 @@
       data.canFix = ['owner', 'admin', 'marketing'].indexOf((r[8] || {}).role) !== -1;
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
       data.canLink = ['owner', 'admin', 'ops'].indexOf((r[8] || {}).role) !== -1;
+      data.showings = r[9] || null;
       data.links = {};
       data.loose.forEach(function (l) { if (l.item.link) data.links[l.item.key] = l.item; });
       render();
@@ -238,6 +245,30 @@
     });
   }
 
+  /* Showings we couldn't match (M40): where it was (as the team wrote it), when (in the market's time zone), whose calendar.
+     Never the title (decision 65); the page never reads it. */
+  function showingsHtml(shows) {
+    if (!shows.length) return '';
+    var CAL = window.GVC_CAL, me = data.canLink && L;
+    var lines = shows.map(function (e) {
+      var names = (e.agent_ids || []).map(function (id) { var a = window.GVC_AGENT && GVC_AGENT(id); return a ? a.name : ''; }).filter(Boolean);
+      return '<li class="mline" data-show="' + esc(e.id) + '"><span class="code" title="' + esc('M40: ' + KEY.M40) + '">' + esc(NAME('M40')) + '</span><div>' +
+        (e.location ? '<b data-words="raw">' + esc(e.location) + '</b>' : '<b>No location</b>') +
+        '<div class="meta"><span class="when">' + esc(CAL.dayWords(CAL.dayKey(e)) + ' · ' + CAL.when(e)) + '</span>' + (names.length ? '<span>' + esc(names.join(', ')) + '</span>' : '') +
+        (me ? '<button class="lnk do" type="button" data-showlink>Link to a listing</button>' : '') + '</div><p class="msg" role="alert"></p></div></li>';
+    }).join('');
+    return '<section class="card mg" id="showings" data-kind="showings" data-collapse="off"><div class="card-h"><div><h2>Showings we couldn\'t match</h2>' +
+      '<p>Showings on the calendar that no listing is tied to yet. <a class="link" href="../guide/#showing">How we write showings on the calendar</a></p></div><span class="chip made">' + shows.length + '</span></div><ul class="mm">' + lines + '</ul></section>';
+  }
+  function showLink(li) {
+    var e = ((data.showings || []).filter(function (x) { return x.id === li.dataset.show; }))[0];
+    if (!e || busy || !L) return;
+    var CAL = window.GVC_CAL;
+    L.openForShowing({ rows: data.properties, nameOf: nameOf, market: e.market, location: e.location,
+      what: (e.location || 'No location') + ' · ' + CAL.dayWords(CAL.dayKey(e)) + ' · ' + CAL.when(e) },
+      function (row) { return L.linkShowing(P, e.id, row); }).then(function (ok) { if (ok) load(); });
+  }
+
   function render() {
     // Archived jobs are left out, as from the overview's total (tune-up B7)
     var jobs = W.buildJobs({ properties: data.properties, pitches: [], devProjects: data.devProjects, changes: [] }, today);
@@ -270,10 +301,14 @@
     groups = groups.filter(function (g) { return g.kind !== 'job' || g.items.length; });
     Object.keys(left).sort().forEach(function (who, i) { groups.splice(i, 0, { kind: 'left', who: who, items: left[who] }); });
     if (shell.setErrors) shell.setErrors(n);   // the count beside Errors in the side panel
+    // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
+    var shows = (data.showings || []).filter(function (e) { return !market || e.market === market; });
+    $('showWrap').innerHTML = showingsHtml(shows);
     $('lead').textContent = (n ? n + ' error' + (n === 1 ? '' : 's') + ' on jobs' : 'No errors on jobs') +
       (loose.length ? ' · ' + loose.length + ' not linked to a job' : '') +
-      (drift.length ? ' · ' + drift.length + ' roster note' + (drift.length === 1 ? '' : 's') : '');
-    if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix</b></div>'; return; }
+      (drift.length ? ' · ' + drift.length + ' roster note' + (drift.length === 1 ? '' : 's') : '') +
+      (shows.length ? ' · ' + shows.length + ' showing' + (shows.length === 1 ? '' : 's') + ' not linked' : '');
+    if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on jobs' : '') + '</b></div>'; return; }
     // one card per property (the most errors first), then what belongs to no job, then the roster
     $('groups').innerHTML = groups.map(function (g) {
       var head = g.kind === 'job' ? '<h2><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h2>' + (g.who.length ? '<p>Asana names ' + esc(g.who.join(', ')) + '</p>' : '')
@@ -341,6 +376,9 @@
     });
   }
 
+  $('showWrap').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-showlink]'); if (b) showLink(b.closest('.mline'));
+  });
   $('groups').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-link')) { linkLine(b.closest('.mline')); return; }

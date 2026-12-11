@@ -32,6 +32,7 @@ uses it standalone. The Buyer Package does not use it.
 | `sync_runs` | Every run of the desktop helper (DE, Asana, People, budget, scan, backup, and `events`: the one-minute sync's re-read of the tasks Asana's events feed named, 0026). | 0005 |
 | `sync_state` | The helper's last check of each kind (`asana-events`: the one-minute sync, every 55 seconds): when, whether it worked, a plain line. The header's "Synced N min ago" reads it. Only the helper writes it; members read it (0026). | 0026 |
 | `streeteasy` | A New York City listing's StreetEasy link: one row per job (`property_id`), the address, who set it and when. Members read it; the owner, admins, ops and the shared sign-in change it (`may_edit_facts`, 0028). Link only: nothing reads StreetEasy (its robot check blocked the test, 2026-12-11). | 0030 |
+| `deal_sellers`, `deal_seller_changes` | A New York City deal's sellers and the seller's attorney (five fields), and their own log (not `changes`). Owner, admins and ops write through `save_deal_sellers`; personal sign-ins read; the shared sign-in and anon see nothing. Never printed (stage 7). | 0031 |
 | `de_listings` | What the DE sync knows about each DE listing, incl. the GVC-listed check. | 0005 |
 | `asana_tasks` | The helper's read-only cache of Asana tasks (allowlisted fields only, D49). | 0006 |
 | `asana_people` | The allowlisted 👋 People fields (D71): roster drift and M16. | 0006 |

@@ -1,5 +1,5 @@
 /* ============================================================
-   JOB PAGE: the Seller and attorney card (stage 7, decision 53; migration 0030).
+   JOB PAGE: the Seller and attorney card (stage 7, decision 53; migration 0031).
 
      GVC_JP.sellers.html(ctx)       → the card's HTML ('' where there is no card)
      GVC_JP.sellers.wire(host, ctx) → reads the card's own data and wires its Edit button

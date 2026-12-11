@@ -216,7 +216,7 @@ const logTo = a => m => a.push(m);
   check('sellers: no rows is still a file, a header and END,0', [e1.rows.length, e1.rows[0].slice(0, 3), e1.rows[1]], [2, ['Deal', 'Slug', 'Stage'], ['END', '0']]);
   const rootM = tmp(), logM = [];
   const rM = await B.run({ client: fakeDb(full, { missing: ['deal_sellers'] }), outRoot: rootM, now: NOW, log: logTo(logM) });
-  check('sellers: before migration 0030 (no table) there is no sellers file, the log says so, and every other file is written as usual', [files(path.join(rootM, '2026-12-12')), rM.ok, logM.some(m => /seller table not there yet/.test(m)), rM.written.length],
+  check('sellers: before migration 0031 (no table) there is no sellers file, the log says so, and every other file is written as usual', [files(path.join(rootM, '2026-12-12')), rM.ok, logM.some(m => /seller table not there yet/.test(m)), rM.written.length],
     [files(dir).filter(f => !/sellers/.test(f)), true, true, 7]);
   const rootE = tmp();
   const rE = await B.run({ client: { select: async t => { if (t === 'deal_sellers') { const e = new Error('GET /rest/v1/deal_sellers failed (500): boom'); e.status = 500; throw e; } return []; } }, outRoot: rootE, now: NOW, log: logTo([]) });

@@ -139,7 +139,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
     const m2 = await backup({ client: createClient(CFG, { fetch: fakeSupabase(T, F).fetch }), outDir: o2, tables: ['deal_sellers', 'deal_seller_changes'] });
     check('a backup of the seller tables copies their rows', [m2.tables, JSON.parse(fs.readFileSync(path.join(o2, 'deal_sellers.json'), 'utf8'))[0].sellers], [{ deal_sellers: 1, deal_seller_changes: 1 }, 'Pat Example']);
     const m3 = await backup({ client: createClient(CFG, { fetch: fakeSupabase({ properties: [] }, F).fetch }), outDir: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-bk-')), 'before'), tables: ['deal_sellers'] });
-    check('before migration 0030 the seller table is noted as not created yet, not an error', m3.tables, { deal_sellers: 'not created yet' });
+    check('before migration 0031 the seller table is noted as not created yet, not an error', m3.tables, { deal_sellers: 'not created yet' });
   }
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-bk-')), 'supabase-backup-2026-10-19');
   fake = fakeSupabase(T, F);

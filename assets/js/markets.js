@@ -18,7 +18,7 @@
      GVC_MARKETS.hasStreetEasy(code) → do jobs here carry a StreetEasy link (New York City only)
      GVC_MARKETS.cheatSheet(code) → does the market have the Cheat Sheet (its facts, the seller
                                     lines, the pied-a-terre figure); true for NYC only. The database
-                                    asks the same question in cheat_sheet_market() (0030): change both.
+                                    asks the same question in cheat_sheet_market() (0031): change both.
    ============================================================ */
 (function (global, factory) {
   'use strict';

@@ -217,7 +217,7 @@ async function open(browser, opts) {
       if (opts.buildingConflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: body.p_id, version: 99 }) });
     }
-    if (table === 'save_deal_sellers') {   // stage 7: the seller and attorney card (0030)
+    if (table === 'save_deal_sellers') {   // stage 7: the seller and attorney card (0031)
       const body = JSON.parse(r.request().postData() || '{}');
       ssaves.push(body);
       if (opts.sellerNotAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
@@ -453,7 +453,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('library-only: a price saves as a form entry, not Matt\'s', s.p_set && [s.p_set.core.price, s.p_set.core.facts.price.source, JSON.stringify(s.p_set.core.facts.price.bySource)], [2100000, 'form', '{"form":2100000}']);
   await t.ctx.close();
 
-  /* ---------- stage 7: the Seller and attorney card (0030): NYC deals only, never the shared sign-in, never printed ---------- */
+  /* ---------- stage 7: the Seller and attorney card (0031): NYC deals only, never the shared sign-in, never printed ---------- */
   const SELL = { property_id: 'p1', sellers: 'Pat Example\nSam Example', attorney_name: 'Alex Lawyer', attorney_firm: 'Example & Sample LLP', attorney_phone: '212-555-0100', attorney_email: 'alex@example.com', version: 3, updated_at: iso(NOW - 864e5) };
   const sellerRows = () => Object.assign(rowsFor(), { deal_sellers: [Object.assign({}, SELL)], deal_seller_changes: [{ id: 'sc1', property_id: 'p1', at: iso(NOW - 864e5), field: 'attorney_name', old_value: 'Old Attorney', new_value: 'Alex Lawyer', asked_by: 'Olly Ops' }] });
   const MADE = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100|alex@example\.com|Old Attorney/;

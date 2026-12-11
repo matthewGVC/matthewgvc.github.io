@@ -1,5 +1,5 @@
 -- ============================================================
--- 0030 — THE NYC CHEAT SHEET (stage 7; decisions 48-56, Matt 11-05)
+-- 0031 — THE NYC CHEAT SHEET (stage 7; decisions 48-56, Matt 11-05)
 --
 --   deal_sellers          one row per NYC deal: the seller names (free text, one per line) and the
 --                         seller's attorney (name, firm, phone, email). Read on screen by every personal
@@ -18,7 +18,7 @@
 --                         else in it changes.
 --
 -- Matt, 12-11. Needs 0028. Safe to run more than once. Back up first (node helper/backup.js).
--- The way back is supabase/undo/0030_undo.sql (owner SQL, never a script; not applied by any run).
+-- The way back is supabase/undo/0031_undo.sql (owner SQL, never a script; not applied by any run).
 -- ============================================================
 
 -- ---------- the one place SQL names the market ----------
@@ -43,7 +43,7 @@ create table if not exists public.deal_sellers (
   updated_by     uuid references auth.users(id) on delete set null
 );
 comment on table public.deal_sellers is
-  'The sellers'' names and the seller''s attorney, for NYC deals (0030). On screen for personal sign-ins only; never printed or used elsewhere. Written only by save_deal_sellers.';
+  'The sellers'' names and the seller''s attorney, for NYC deals (0031). On screen for personal sign-ins only; never printed or used elsewhere. Written only by save_deal_sellers.';
 
 alter table public.deal_sellers enable row level security;
 drop policy if exists "personal sign-ins read deal sellers" on public.deal_sellers;
@@ -66,7 +66,7 @@ create table if not exists public.deal_seller_changes (
 );
 create index if not exists deal_seller_changes_property on public.deal_seller_changes (property_id, at desc);
 comment on table public.deal_seller_changes is
-  'Who changed which seller or attorney field, and when (0030). Not `changes`. Only save_deal_sellers adds rows; a row is never edited or removed.';
+  'Who changed which seller or attorney field, and when (0031). Not `changes`. Only save_deal_sellers adds rows; a row is never edited or removed.';
 
 alter table public.deal_seller_changes enable row level security;
 drop policy if exists "personal sign-ins read deal seller changes" on public.deal_seller_changes;

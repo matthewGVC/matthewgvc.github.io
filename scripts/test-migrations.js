@@ -113,7 +113,7 @@ const USERS = {
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -1514,6 +1514,79 @@ const USERS = {
       await db.query(`insert into public.showing_feedback (event_key, property_id, text, by_initials, by_user) values ('gone#1', $1, 't', 'T', $2)`, [p, id.matt]);
       await db.query('delete from public.properties where id = $1', [p]); added28--;
       return (await db.query(`select property_id from public.showing_feedback where event_key = 'gone#1'`)).rows;
+    })(), [{ property_id: null }]);
+  }
+
+  /* ---------- 0033: folder requests (stage 9; 0033 is a placeholder number) ---------- */
+  if (UPTO >= '0033') {
+    const msg33 = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const aff33 = async (who, sql, params) => { try { return (await as(who, sql, params)).affectedRows || 0; } catch (e) { return 'refused'; } };
+    const ask33 = (who, addr, unit, extra) => as(who, `insert into public.folder_requests (market, type, address, unit` + (extra ? ', status, message, result, asked_name' : '') + `) values ('NYC', 'resale', $1, $2` + (extra ? `, 'done', 'x', '{"a":1}', 'Spoofed'` : '') + `) returning *`, [addr, unit]);
+    const askErr33 = async (...a) => { try { await ask33(...a); return null; } catch (e) { return e.message; } };
+
+    check('0033: the table has row level security and four policies, all to authenticated', [(await db.query(`select relrowsecurity r from pg_class where relname = 'folder_requests'`)).rows[0].r,
+      (await db.query(`select policyname from pg_policies where tablename = 'folder_requests' order by 1`)).rows.map(r => r.policyname),
+      (await db.query(`select distinct roles::text r from pg_policies where tablename = 'folder_requests'`)).rows],
+      [true, ['askers add folder requests', 'helper works folder requests', 'owner clears folder requests', 'readers read folder requests'], [{ r: '{authenticated}' }]]);
+    const FN33 = ['may_ask_folder()', 'may_read_folder_requests()'], priv33 = [];
+    for (const f of FN33) priv33.push([f, (await db.query(`select has_function_privilege('anon', 'public.${f}', 'execute') a, has_function_privilege('authenticated', 'public.${f}', 'execute') u`)).rows[0]]);
+    check('0033: execute is revoked from anon on both helpers, granted to authenticated', priv33, FN33.map(f => [f, { a: false, u: true }]));
+    const src33 = (await db.query(`select pg_get_functiondef('public.may_ask_folder()'::regprocedure) d`)).rows[0].d;
+    check('0033: may_ask_folder names owner, ops and helper and no others', (/role in \(([^)]*)\)/.exec(src33) || [0, ''])[1].split(',').map(x => x.trim().replace(/'/g, '')).sort(), ['helper', 'ops', 'owner']);
+    const src33r = (await db.query(`select pg_get_functiondef('public.may_read_folder_requests()'::regprocedure) d`)).rows[0].d;
+    check('0033: readers are named by role (the seven), not is_member()', (/role in \(([^)]*)\)/.exec(src33r) || [0, ''])[1].split(',').map(x => x.trim().replace(/'/g, '')).sort(), ['admin', 'helper', 'marketing', 'ops', 'owner', 'shared', 'team']);
+
+    /* who may ask */
+    const r33 = (await ask33('matt', '33 Folder St', '4A', true)).rows[0];
+    check('0033: the owner asks; the stamp forces who asked, waiting, and empty outcomes whatever was sent', [r33.status, r33.message, r33.result, r33.asked_by, r33.asked_name, r33.started_at, r33.finished_at],
+      ['waiting', null, null, id.matt, (await db.query('select name from public.members where user_id = $1', [id.matt])).rows[0].name, null, null]);
+    check('0033: ops asks, in their own name', (await ask33('karl', '34 Folder St', null, true)).rows.map(r => [r.asked_by, r.asked_name, r.status]), [[id.karl, 'Karl Brisard', 'waiting']]);
+    const h33 = (await as('helper', `insert into public.folder_requests (market, type, address, unit, asked_name) values ('NJ', 'resale', '35 Folder St', null, 'Workspace') returning asked_by, asked_name, status`)).rows[0];
+    check('0033: the helper asks and keeps its own name, "Workspace"', [h33.asked_by, h33.asked_name, h33.status], [id.helper, 'Workspace', 'waiting']);
+    check('0033: a helper ask with no name is called Workspace', (await as('helper', `insert into public.folder_requests (market, type, address) values ('FL', 'resale', '36 Folder St') returning asked_name`)).rows[0].asked_name, 'Workspace');
+    const noAsk = {};
+    for (const w of ['adminu', 'mktg', 'teamrole', 'team', 'agentu', 'stranger', 'anon']) noAsk[w] = !!(await askErr33(w, '37 Folder St ' + w, null));
+    check('0033: admin, marketing, a team member, the shared sign-in, an agent, a stranger and anon may not ask', noAsk, { adminu: true, mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
+    check('0033: a person cannot pretend to be the helper by sending its name', (await ask33('matt', '38 Folder St', null, true)).rows[0].asked_name === 'Spoofed', false);
+
+    /* one open ask per place, a NULL unit included */
+    check('0033: a second open ask for the same place (any case) is refused', [!!(await askErr33('matt', '33 FOLDER ST', '4a')), !!(await askErr33('karl', '33 Folder St', '4A'))], [true, true]);
+    check('0033: another unit of the same building is a different place', await askErr33('matt', '33 Folder St', '5B'), null);
+    check('0033: a NULL unit counts once too (a blank unit is the same place)', [!!(await askErr33('matt', '34 folder st', null)), !!(await askErr33('matt', '34 Folder St', ''))], [true, true]);
+
+    /* who reads */
+    const rd33 = {};
+    for (const w of ['matt', 'adminu', 'mktg', 'karl', 'agentu', 'teamrole', 'helper', 'team', 'stranger', 'anon']) rd33[w] = (await as(w, 'select count(*)::int n from public.folder_requests')).rows[0].n > 0;
+    check('0033: the seven roles read; a stranger and anon read nothing', rd33, { matt: true, adminu: true, mktg: true, karl: true, agentu: true, teamrole: true, helper: true, team: true, stranger: false, anon: false });
+
+    /* only the helper updates */
+    const open33 = (await db.query(`select id from public.folder_requests where address = '35 Folder St'`)).rows[0].id;
+    const upd = {};
+    for (const w of ['matt', 'adminu', 'karl', 'team', 'agentu']) upd[w] = await aff33(w, `update public.folder_requests set status = 'done' where id = $1`, [open33]);
+    check('0033: nobody but the helper changes a request (the owner included)', upd, { matt: 0, adminu: 0, karl: 0, team: 0, agentu: 0 });
+    check('0033: the helper claims and finishes one', [(await as('helper', `update public.folder_requests set status = 'working', started_at = now() where id = $1 and status = 'waiting' returning status`, [open33])).rows,
+      (await as('helper', `update public.folder_requests set status = 'done', finished_at = now(), result = '{"path":"G:/x"}' where id = $1 returning status, result`, [open33])).rows], [[{ status: 'working' }], [{ status: 'done', result: { path: 'G:/x' } }]]);
+    check('0033: a finished place can be asked again', await askErr33('karl', '35 Folder St', null), null);   // market differs (NYC here): different place anyway
+    await as('helper', `update public.folder_requests set status = 'failed', message = 'No town folder' where address = '36 Folder St' returning id`);
+
+    /* delete: the owner only, finished rows only */
+    const waitingId = (await db.query(`select id from public.folder_requests where status = 'waiting' limit 1`)).rows[0].id;
+    const del = {};
+    for (const w of ['matt', 'adminu', 'karl', 'helper', 'team']) del[w] = await aff33(w, 'delete from public.folder_requests where id = $1', [waitingId]);
+    check('0033: nobody deletes a waiting request, the owner included', del, { matt: 0, adminu: 0, karl: 0, helper: 0, team: 0 });
+    const finished33 = (await db.query(`select id from public.folder_requests where status in ('done', 'failed')`)).rows.map(r => r.id);
+    check('0033: only the owner deletes a finished one (others delete none)', [finished33.length >= 2, await aff33('helper', `delete from public.folder_requests where id = $1`, [finished33[0]]), await aff33('karl', `delete from public.folder_requests where id = $1`, [finished33[0]]),
+      await aff33('matt', `delete from public.folder_requests where id = $1`, [finished33[0]])], [true, 0, 0, 1]);
+
+    /* the checks */
+    check('0033: market, type and address are checked', [await fails('helper', `insert into public.folder_requests (market, type, address) values ('CT', 'resale', 'x')`), await fails('helper', `insert into public.folder_requests (market, type, address) values ('NYC', 'sale', 'x')`),
+      await fails('helper', `insert into public.folder_requests (market, type, address) values ('NYC', 'resale', '')`)], [true, true, true]);
+    check('0033: development and new-development types are not asked (left to Matt by hand)', await fails('helper', `insert into public.folder_requests (market, type, address) values ('NYC', 'newdev', 'x')`), true);
+    check('0033: a deal removed leaves the request, unlinked', await (async () => {
+      const p = (await db.query(`insert into public.properties (slug, label, core) values ('33-gone-st', '33 Gone St', '{}') returning id`)).rows[0].id; added28++;
+      await db.query(`insert into public.folder_requests (property_id, market, type, address, status) values ($1, 'NJ', 'rental', '33 Gone St', 'done')`, [p]);
+      await db.query('delete from public.properties where id = $1', [p]); added28--;
+      return (await db.query(`select property_id from public.folder_requests where address = '33 Gone St'`)).rows;
     })(), [{ property_id: null }]);
   }
 

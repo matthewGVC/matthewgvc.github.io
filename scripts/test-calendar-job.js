@@ -214,6 +214,41 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
   r = await run();
   check('an unsure group is not asked again', [r.asked, asked.length], [0, 0]);
 
+  /* ----- an unsure answer from an older prompt is asked again; work and personal answers stay cached ----- */
+  {
+    const h2 = freshHome('promptv'), cfg2 = cfgFor(h2);
+    const g2 = fakeGoogle(NYC_LIST), db2 = stubDb({ places: [PLACE], properties: [DEAL] });
+    g2.put('c-all', mk('v1', 'Maybe the Jones thing', 900));
+    g2.put('c-all', mk('v2', 'Dentist - Dr Smithson', 120));
+    const log2 = [];
+    const surely = async (p, s) => stubAsk(log2)(p.replace('Maybe', 'Surely'), s);
+    const go = ask => runCalendar({ cfg: cfg2, client: db2, cal: g2, ask: ask || stubAsk(log2), log: () => {} });
+    const seenFile = path.join(h2, 'calendar-seen.json');
+    const old = () => { const d = JSON.parse(fs.readFileSync(seenFile, 'utf8')); Object.keys(d.groups).forEach(k => { delete d.groups[k].v; }); fs.writeFileSync(seenFile, JSON.stringify(d)); };
+    let r2 = await go();
+    check('prompt version: first run, one unsure and one personal', [r2.asked, r2.unsure, r2.personal, Review.load(h2).items.length], [2, 1, 1, 1]);
+    check('prompt version: the cache records the version', Object.keys(JSON.parse(fs.readFileSync(seenFile, 'utf8')).groups).every(k => JSON.parse(fs.readFileSync(seenFile, 'utf8')).groups[k].v === require("../helper/calendar/classify.js").PROMPT_VERSION), true);
+    r2 = await go();
+    check('prompt version: same version, nothing asked again', r2.asked, 0);
+    old();
+    r2 = await go();
+    check('prompt version: an unsure from an older prompt is asked again, the personal one is not', [r2.asked, r2.unsure], [1, 1]);
+    check('prompt version: still unsure stays on the list once', Review.load(h2).items.length, 1);
+    r2 = await go();
+    check('prompt version: the new answer carries the new version, so it is not asked again', r2.asked, 0);
+    old();
+    r2 = await go(surely);
+    check('prompt version: re-asked and now work: stored, and gone from the review list', [r2.asked, r2.work, db2.T.calendar_events.length, Review.load(h2).items.length], [1, 1, 1, 0]);
+    /* Matt's own answer on an old unsure is not re-asked */
+    g2.put('c-all', mk('v3', 'Maybe the Smith thing', 950));
+    await go();
+    const k = Review.load(h2).items[0].key;
+    const d = JSON.parse(fs.readFileSync(seenFile, 'utf8')); d.answers[k] = 'personal'; fs.writeFileSync(seenFile, JSON.stringify(d));
+    old();
+    r2 = await go();
+    check('prompt version: an old unsure Matt already answered is not re-asked', r2.asked, 0);
+  }
+
   /* ---------- nearest-first, start times, more done in the same budget ---------- */
   {
     const sleep = ms => new Promise(r => setTimeout(r, ms));

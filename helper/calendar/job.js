@@ -16,7 +16,8 @@
    a chunk's events are fetched from Google FETCH_PARALLEL (6) at a time, and Claude is asked about
    ASK_PARALLEL (4) groups at a time (every ask, notes included, goes through one limiter of 4). Database
    writes stay serial (one at a time, in a chain), so a group's write still comes before it leaves the queue
-   or is cached. The first run after start times were added drops the old references (read.js dropUnstarted),
+   or is cached. An unsure answer cached under an older prompt (classify.js PROMPT_VERSION) goes back on the queue at the
+   start of a run, from Matt's review list, and is asked again. The first run after start times were added drops the old references (read.js dropUnstarted),
    which forces one full read, and logs one line.
 
    A group is the unit of work: its copies' references leave the queue once the group is stored or judged,
@@ -220,6 +221,21 @@ async function runCalendar(o) {
 
     const dropped = dropUnstarted(home);
     if (dropped) log('calendar: the waiting list held ' + dropped + ' events saved without their start times, so it was cleared and the next read is a full one');
+
+    /* unsure answers given under an older prompt go back on the queue (their copies come from Matt's review list,
+       which holds each one's start), so they are asked again under the new one */
+    {
+      const q = loadPending(home), have = new Set(q.map(p => p.calendar + '/' + p.eventId));
+      let added = 0;
+      Review.load(home).items.forEach(it => {
+        if (!seen.staleUnsure(it.key)) return;
+        (it.copies || []).forEach(c => {
+          const k = c.calendar + '/' + c.eventId;
+          if (!have.has(k)) { have.add(k); q.push({ calendar: c.calendar, eventId: c.eventId, updated: null, start: it.start || null }); added++; }
+        });
+      });
+      if (added) savePending(home, q);
+    }
 
     let pending = loadPending(home), didRead = false;
     const readGoogle = async () => {

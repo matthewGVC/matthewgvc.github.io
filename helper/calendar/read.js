@@ -13,6 +13,9 @@
                                              because a full read lists no removals: the job treats a
                                              stored copy on that calendar the read didn't return as removed }
 
+   An event whose eventType is anything but default or fromGmail (workingLocation, outOfOffice, focusTime,
+   birthday) is never queued; a missing eventType counts as default.
+
    Which calendars: those in calendars.js PEOPLE, or on state.read; never one on
    SKIP, on state.skip, or of Google's holiday/birthday kinds. An unknown one is only listed.
 
@@ -51,6 +54,12 @@ const SYNC_FILE = 'calendar-sync.json', PENDING_FILE = 'calendar-pending.json';
 
 const endOf = e => Date.parse((e.end && (e.end.dateTime || e.end.date)) || (e.start && (e.start.dateTime || e.start.date)) || '');
 const tooOld = (e, cutoff) => { const t = endOf(e); return Number.isFinite(t) && t < cutoff; };
+
+/* Google's eventType (Calendar API v3): default, fromGmail, birthday, focusTime, outOfOffice, workingLocation.
+   Only default and fromGmail (and a missing one, which is default) are events; the others are Google's own
+   status blocks ("Home", "Elliman NJ (Office)", out of office, focus time) and are never queued. */
+const REAL_TYPES = ['default', 'fromGmail'];
+const isRealEvent = e => !e.eventType || REAL_TYPES.indexOf(e.eventType) !== -1;
 
 function emptyState() { return { sync: {}, read: [], skip: [] }; }
 function cleanState(s) {
@@ -119,9 +128,9 @@ async function readChanges(o) {
     Object.keys(latest).forEach(id => {
       const e = latest[id];
       if (e.status === 'cancelled') out.removed.push({ calendar: name, eventId: id });
-      else if (!tooOld(e, cutoff)) out.changed.push({ calendar: name, event: e });
+      else if (isRealEvent(e) && !tooOld(e, cutoff)) out.changed.push({ calendar: name, event: e });
     });
-    if (full) out.full[name] = Object.keys(latest).filter(id => latest[id].status !== 'cancelled' && !tooOld(latest[id], cutoff));
+    if (full) out.full[name] = Object.keys(latest).filter(id => latest[id].status !== 'cancelled' && isRealEvent(latest[id]) && !tooOld(latest[id], cutoff));
     if (result.token) state.sync[name] = result.token;
   }
   return out;

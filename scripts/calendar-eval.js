@@ -126,7 +126,7 @@ async function main() {
   console.log('2. work recall (at least 95%):               ' + pct(recalled.length, work.length));
   console.log('3. place accuracy (at least 95%):            ' + pct(placeOk.length, placeSet.length) + '   [labelled place not among candidates: ' + unreachable.length + ']');
   console.log('4. cancelled (100%):                         ' + pct(cancelledOk.length, cancelled.length) + '   [judged cancelled but not labelled: ' + falseCancel.length + ']');
-  console.log('   also: kind right ' + pct(kindOk.length, kindSet.length) + '; judged unsure ' + unsureAll + '; wrong in all ' + wrong.length);
+  console.log('   also: kind right ' + pct(kindOk.length, kindSet.length) + '; judged unsure ' + unsureAll + ' (of the work-labelled: ' + work.filter(r => r.v.work === 'unsure').length + ' of ' + work.length + '); wrong in all ' + wrong.length);
   console.log('   ' + (pass ? 'PASSES the bar' : 'DOES NOT pass the bar'));
   if (wrong.length) {
     console.log('\nThe wrong ones:');

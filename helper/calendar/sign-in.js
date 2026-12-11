@@ -6,8 +6,9 @@
    <client.json> is the "Desktop app" OAuth client downloaded from the GVC
    Helper project in Google Cloud (the same one the budget sign-in uses). The
    browser opens Google's consent page for one permission, "See and download
-   any calendar you can access" (read-only). If calendarAccount is set in the
-   helper's config, Google is told which account to offer. Google answers on a
+   any calendar you can access" (read-only). Sign in as info@ (Matt, 2026-12-11):
+   Google is told to offer calendarAccount from the helper's config, else
+   info@gvcrealestateteam.com. Google answers on a
    one-time local address and the refresh token is saved to the helper's home
    (google-calendar.json, google.js reads it). Nothing is printed but the
    address to open and where the file went.
@@ -53,7 +54,7 @@ async function main(file) {
   const verifier = b64url(crypto.randomBytes(32)), state = b64url(crypto.randomBytes(16));
   const { redirect, code: codeP } = await base.listen(state);
   const url = base.authUrl({ clientId: client.client_id, redirect, challenge: b64url(crypto.createHash('sha256').update(verifier).digest()), state,
-    scope: SCOPE, hint: cfg.calendarAccount || undefined });
+    scope: SCOPE, hint: cfg.calendarAccount || 'info@gvcrealestateteam.com' });
   console.log('Opening Google to allow read-only access to the calendars. If no browser opens, visit:\n' + url);
   require('child_process').spawn('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' }).unref();
   const code = await codeP;

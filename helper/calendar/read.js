@@ -1,0 +1,156 @@
+/* ============================================================
+   THE CALENDAR READ (stage 10, Task 3): what changed in the info@ calendars.
+
+   Reads only. The Google client is handed in (google.js's createCalendar), so
+   this file never talks to Google itself and holds no way to change a calendar.
+
+     const r = await readChanges({ cal, state, now? })
+       state   { sync: { <calendar name>: <sync token> }, read: [names Matt said Read to], skip: [names he said Skip to] }
+       r       { changed: [{ calendar, event }], removed: [{ calendar, eventId }],
+                 state,                      the new state (sync tokens moved on)
+                 unknown: [names],           calendars the list doesn't know yet: listed, not read
+                 full: { <name>: [event ids] }   calendars read in full this time, with the ids returned,
+                                             because a full read lists no removals: the job treats a
+                                             stored copy on that calendar the read didn't return as removed }
+
+   Which calendars: those in calendars.js PEOPLE, or on state.read; never one on
+   SKIP, on state.skip, or of Google's holiday/birthday kinds. An unknown one is only listed.
+
+   How: an incremental read from the stored sync token; else a full read from 12 months
+   back (timeMin, and no timeMax, so nothing booked far ahead is lost and the token stays
+   valid). A 410 drops the token and reads in full again. If a full read's last page has no
+   sync token, it is read again without timeMin and events older than 12 months are dropped
+   here. Events older than 12 months are never kept.
+
+   Nothing is lost between runs: saveRead() appends what was read to a local queue
+   (calendar-pending.json: references only, no title, notes or location) and saves the new
+   sync tokens (calendar-sync.json), the queue first, so a crash between them only re-reads.
+   The job works through the queue, fetching each event again when it reaches it.
+
+     loadState(home) / saveState(home, state)       calendar-sync.json
+     loadPending(home) / savePending(home, items)   calendar-pending.json
+     saveRead(home, r)                              queue + state
+     readFull(cal, calendarId, { now })             one calendar in full → { items, token } (the dry read uses it)
+   ============================================================ */
+'use strict';
+
+const fs = require('fs'), path = require('path');
+const { known, skipped, calendarName } = require('./calendars.js');
+
+const YEAR = 365 * 24 * 3600 * 1000;
+const SYNC_FILE = 'calendar-sync.json', PENDING_FILE = 'calendar-pending.json';
+
+const endOf = e => Date.parse((e.end && (e.end.dateTime || e.end.date)) || (e.start && (e.start.dateTime || e.start.date)) || '');
+const tooOld = (e, cutoff) => { const t = endOf(e); return Number.isFinite(t) && t < cutoff; };
+
+function emptyState() { return { sync: {}, read: [], skip: [] }; }
+function cleanState(s) {
+  s = s || {};
+  return { sync: Object.assign({}, s.sync), read: (s.read || []).slice(), skip: (s.skip || []).slice() };
+}
+
+/* every page of a full read from timeMin; the token is the last page's */
+async function readPages(cal, calendarId, timeMin) {
+  const items = [];
+  let page = null, token = null;
+  do {
+    const o = { pageToken: page || undefined };
+    if (timeMin) o.timeMin = timeMin;
+    const r = await cal.events(calendarId, o);
+    r.items.forEach(e => items.push(e));
+    page = r.nextPageToken;
+    token = r.nextSyncToken || token;
+  } while (page);
+  return { items, token };
+}
+
+async function readFull(cal, calendarId, o) {
+  const now = (o && o.now) || Date.now();
+  const cutoff = now - YEAR;
+  let r = await readPages(cal, calendarId, new Date(cutoff).toISOString());
+  if (!r.token) r = await readPages(cal, calendarId, null);
+  return { items: r.items.filter(e => !tooOld(e, cutoff)), token: r.token };
+}
+
+async function readIncremental(cal, calendarId, syncToken) {
+  const items = [];
+  let page = null, token = null;
+  do {
+    const r = await cal.events(calendarId, { syncToken, pageToken: page || undefined });
+    if (r.gone) return { gone: true };
+    r.items.forEach(e => items.push(e));
+    page = r.nextPageToken;
+    token = r.nextSyncToken || token;
+  } while (page);
+  return { items, token };
+}
+
+async function readChanges(o) {
+  const cal = o.cal, now = o.now || Date.now(), cutoff = now - YEAR;
+  const state = cleanState(o.state);
+  const out = { changed: [], removed: [], state, unknown: [], full: {} };
+  const list = await cal.calendars();
+  const done = {};
+
+  for (const entry of list) {
+    const name = calendarName(entry);
+    if (!name || done[name] || skipped(entry) || state.skip.indexOf(name) !== -1) continue;
+    done[name] = true;
+    if (!known(name) && state.read.indexOf(name) === -1) { out.unknown.push(name); continue; }
+
+    let result = null, full = false;
+    if (state.sync[name]) {
+      const inc = await readIncremental(cal, entry.id, state.sync[name]);
+      if (inc.gone) delete state.sync[name]; else result = inc;
+    }
+    if (!result) { result = await readFull(cal, entry.id, { now }); full = true; }
+
+    const latest = {};
+    result.items.forEach(e => { latest[e.id] = e; });
+    Object.keys(latest).forEach(id => {
+      const e = latest[id];
+      if (e.status === 'cancelled') out.removed.push({ calendar: name, eventId: id });
+      else if (!tooOld(e, cutoff)) out.changed.push({ calendar: name, event: e });
+    });
+    if (full) out.full[name] = Object.keys(latest).filter(id => latest[id].status !== 'cancelled' && !tooOld(latest[id], cutoff));
+    if (result.token) state.sync[name] = result.token;
+  }
+  return out;
+}
+
+/* ---------- the helper's home: sync state and the local queue ---------- */
+
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; }
+}
+function writeJson(file, value) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+const loadState = home => cleanState(readJson(path.join(home, SYNC_FILE), emptyState()));
+const saveState = (home, state) => writeJson(path.join(home, SYNC_FILE), cleanState(state));
+const loadPending = home => { const p = readJson(path.join(home, PENDING_FILE), []); return Array.isArray(p) ? p : []; };
+const savePending = (home, items) => writeJson(path.join(home, PENDING_FILE), items);
+
+/* references only: calendar name, event id, Google's `updated`, or a removal */
+function refsOf(r) {
+  const out = [];
+  r.changed.forEach(c => out.push({ calendar: c.calendar, eventId: c.event.id, updated: c.event.updated || null }));
+  r.removed.forEach(x => out.push({ calendar: x.calendar, eventId: x.eventId, removed: true }));
+  return out;
+}
+
+function saveRead(home, r) {
+  const merged = loadPending(home);
+  refsOf(r).forEach(ref => {
+    const i = merged.findIndex(m => m.calendar === ref.calendar && m.eventId === ref.eventId);
+    if (i === -1) merged.push(ref); else merged[i] = ref;
+  });
+  savePending(home, merged);
+  saveState(home, r.state);
+  return merged;
+}
+
+module.exports = { readChanges, readFull, saveRead, loadState, saveState, loadPending, savePending, SYNC_FILE, PENDING_FILE, YEAR };

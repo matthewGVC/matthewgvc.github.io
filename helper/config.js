@@ -9,6 +9,10 @@
      const cfg = loadConfig();   // { home, pairCode, siteBase, teamUrl, outputRoots, port, asana }
                                  // googleAuthFile (optional): the budget read's Google sign-in,
                                  // default <home>\google-auth.json (helper/budget/sign-in.js, D113)
+                                 // googleCalendarFile (optional): the calendar read's Google sign-in,
+                                 // default <home>\google-calendar.json (helper/calendar/sign-in.js, D143)
+                                 // calendarAccount (optional): the account the calendar sign-in offers,
+                                 // default info@gvcrealestateteam.com
      DEFAULTS                    the shipped defaults (asana gids aren't secret)
    ============================================================ */
 'use strict';

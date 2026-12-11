@@ -443,6 +443,14 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('library-only: a price saves as a form entry, not Matt\'s', s.p_set && [s.p_set.core.price, s.p_set.core.facts.price.source, JSON.stringify(s.p_set.core.facts.price.bySource)], [2100000, 'form', '{"form":2100000}']);
   await t.ctx.close();
 
+  // stage 7: the Facts card's "Cheat sheet" button opens the screen Cheat Sheet in the same tab, on New York listings only
+  t = await open(browser, { path: LISTING });
+  check('cheat sheet button: an NYC listing goes to the screen page, same tab', await t.page.$eval('#cheatLink', a => [a.getAttribute('href'), a.getAttribute('target'), a.textContent.trim()]), ['../cheat-sheet/?listing=100-example-st-4a', null, 'Cheat sheet']);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
+  check('cheat sheet button: an NJ listing has none', [await t.page.$('#factsCard') !== null, await t.page.$('#cheatLink'), t.errors], [true, null, []]);
+  await t.ctx.close();
+
   // buildings: a unit in a building shows the building's facts (nothing copied onto the unit), with the Building chip
   t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a' });
   p = t.page;

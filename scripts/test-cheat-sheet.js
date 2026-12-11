@@ -130,6 +130,71 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   check('load: a building that cannot be read leaves the unit\'s own facts', [val('Price'), val('Pets')], ['$2,250,000', undefined]);
   await t.ctx.close();
 
+
+  /* ---------- stage 7: the shared renderer, the pied-a-terre line, no seller text, the picker, a non-NYC address ---------- */
+  const SNAP = building2 => ({ market: 'NYC', kind: 'sale', stage: 'Live', slug: 'x', label: '1 Example Tower, Residence 4A', building: building2,
+    core: { address: '1 Example Tower', unit: '4A', price: 2250000, beds: 2, baths: 2, halfBaths: 1, sqft: 1200, propertyType: 'Co-op', agentIds: ['elyse-gutman'],
+      facts: { price: rec(2250000, 'DE'), beds: rec(2, 'DE'), baths: rec(2, 'DE'), halfBaths: rec(1, 'DE'), sqft: rec(1200, 'DE') } } });
+  const secs = page => page.$$eval('.cs-sec', ss => ss.map(s => [s.querySelector('h3').textContent, [...s.querySelectorAll('dt')].map(d => [d.textContent, d.nextElementSibling.textContent])]));
+  t = await open(page => page.addInitScript(() => { window.__noNetwork = true; }));
+  await t.page.goto(BASE + '/tools/cheat-sheet/', { waitUntil: 'networkidle' });
+  await t.page.evaluate(job => window.__render(job), SNAP(building));
+  await t.page.waitForTimeout(150);
+  // taken from the tool before its sections moved into GVC_CHEAT (the same job, the old inline code)
+  check('the printed rows are what the tool drew before the move (snapshot)', await secs(t.page),
+    [['The apartment', [['Price', '$2,250,000'], ['Beds', '2'], ['Baths', '2 + 1 half'], ['Sq ft', '1,200 sq ft']]], ['The money', [['Utilities', 'Heat included']]],
+      ['Board and building rules', [['Pets', 'Cats and small dogs']]], ['The building', [['Property type', 'Co-op'], ['Units in the building', '120']]], ['Keys and management', [['Keys', 'Keys with the doorman']]]]);
+  check('no pied-a-terre line when the numbers are not there', await t.page.$$eval('.cs-pied', e => e.length), 0);
+  const withPied = SNAP(Object.assign({}, building, { facts: Object.assign({}, building.facts, { totalShares: rec(45605, 'Matt'), buildingTaxBase: rec(19170000, 'Matt'), taxYear: rec(2025, 'Matt') }) }));
+  withPied.core.unitShares = 2350;
+  await t.page.evaluate(job => window.__render(job), withPied);
+  await t.page.waitForTimeout(150);
+  check('"The money" carries the pied-a-terre line, and the rest of the sheet is unchanged', [await t.page.$$eval('.cs-sec', ss => ss.filter(s => s.querySelector('h3').textContent === 'The money').map(s => s.querySelector('.cs-pied').textContent)),
+    (await secs(t.page)).map(x => x[0])], [['Unit\'s share of the assessed value: $987,819 (5.15% of the shares)'], ['The apartment', 'The money', 'Board and building rules', 'The building', 'Keys and management']]);
+  const sheetText = await t.page.evaluate(() => document.body.innerText);
+  check('the printed page shows no seller or attorney text', /seller|attorney/i.test(sheetText), false);
+  check('the tool\'s own script never names the seller table', /deal_sellers|save_deal_sellers/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'tools', 'cheat-sheet', 'index.html'), 'utf8')), false);
+  await t.ctx.close();
+
+  // a deal_sellers row in the network stub: the tool never asks for it, and none of its text reaches the page
+  const asked = [];
+  t = await open(async page => {
+    await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
+    await page.route('**/rest/v1/**', r => {
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      asked.push(table);
+      const json = b => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+      if (table === 'deal_sellers') return json([{ property_id: 'p1', sellers: 'Pat Example', attorney_name: 'Alex Lawyer', attorney_phone: '212-555-0100', attorney_email: 'alex@example.com' }]);
+      if (table === 'properties' && u.searchParams.get('slug')) return json([Object.assign({ id: 'p1' }, unit({ place_id: 'pl-1' }))]);
+      if (table === 'properties') return json([{ slug: 'a-live', label: 'A Live Deal', market: 'NYC', stage: 'Live' }, { slug: 'b-prep', label: 'B Prep Deal', market: 'NYC', stage: 'Prep' }, { slug: 'c-sold', label: 'C Sold Deal', market: 'NYC', stage: 'Sold' },
+        { slug: 'd-nj', label: 'D NJ Deal', market: 'NJ', stage: 'Live' }, { slug: 'e-pitch', label: 'E Pitch', market: 'NYC', stage: 'Pitch' }, { slug: 'f-arch', label: 'F Archived Deal', market: 'NYC', stage: 'Archived' }]);
+      if (table === 'places') return json([{ buildings: building }]);
+      return json([]);
+    });
+  });
+  await t.page.goto(BASE + '/tools/cheat-sheet/?listing=' + listing.slug, { waitUntil: 'networkidle' });
+  await t.page.waitForTimeout(500);
+  const pickNames = () => t.page.$$eval('#pick option', os => os.map(o => o.textContent));
+  check('print: the seller table is never asked for, and no seller text is on the sheet', [asked.includes('deal_sellers'), /Pat Example|Alex Lawyer|212-555-0100|alex@example\.com/.test(await t.page.evaluate(() => document.body.innerText))], [false, false]);
+  check('the picker lists the NYC live deals by name, no NJ, pitch, sold or archived', await pickNames(), ['Pick a listing', 'A Live Deal', 'B Prep Deal']);
+  await t.page.check('#closed');
+  check('"Include sold and archived" adds them', await pickNames(), ['Pick a listing', 'A Live Deal', 'B Prep Deal', 'C Sold Deal', 'F Archived Deal']);
+  check('the printed sheet makes no seller request (print)', asked.filter(x => /seller/.test(x)), []);
+  await t.ctx.close();
+
+  // a non-NYC address: a plain sentence in the empty box, never a blank page
+  t = await open(async page => {
+    await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
+    await page.route('**/rest/v1/**', r => {
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'properties' && u.searchParams.get('slug') ? [unit({ market: 'NJ', slug: 'nj-house', place_id: null })] : []) });
+    });
+  });
+  await t.page.goto(BASE + '/tools/cheat-sheet/?listing=nj-house', { waitUntil: 'networkidle' });
+  await t.page.waitForTimeout(400);
+  check('a non-NYC address: "The Cheat Sheet is for New York listings."', [(await t.page.$eval('.cs-empty', e => e.textContent)).includes('The Cheat Sheet is for New York listings.'), await t.page.$$eval('.cs-sec', e => e.length)], [true, 0]);
+  await t.ctx.close();
+
   await browser.close();
   console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
   if (failures.length) { console.log('\n  ' + failures.join('\n\n  ') + '\n'); process.exit(1); }

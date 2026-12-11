@@ -106,7 +106,7 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   check('on the skip list: not read, not asked about again', [r3.changed.some(c => c.calendar === 'NYC - Katie'), r3.unknown], [false, []]);
   const r3b = await readChanges({ cal: fake(spec), state: { read: ['CO - All'], skip: [], sync: {} }, now: NOW });
   check('the skip names beat the read list', r3b.changed.some(c => c.calendar === 'CO - All'), false);
-  check('SKIP names CO - All', SKIP.names, ['CO - All']);
+  check('SKIP names CO - All, and no calendar is both read and skipped', [SKIP.names.indexOf('CO - All') !== -1, SKIP.names.filter(n => known(n))], [true, []]);
 
   /* incremental: changed and removed */
   spec.cals['id-nyc'].changes = [ev('b', 'B moved', 2), { id: 'c', status: 'cancelled' }, ev('new', 'New one', 5), ev('ancient', 'Ancient edit', -500)];

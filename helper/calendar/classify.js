@@ -9,8 +9,8 @@
                          aborted: 'No Anthropic key in the helper config'). Each call has an
                          8-second timeout (the runner's budget is 10 s); a call that times out
                          throws "Claude didn't answer in time" and the caller leaves the group in
-                         its queue. The model is an argument (default DEFAULT_MODEL, until
-                         Task 10 picks one on real events).
+                         its queue. The model is an argument (default DEFAULT_MODEL, claude-sonnet-5-5,
+                         picked by Task 10; see MODEL PICK below).
      await verdict({ ask, group, candidates }) → { work, kind, cancelled, place, sameEvent, agentInitials }
                          The prompt holds each copy's title, start, end and location, and the
                          candidate places' labels and addresses. NOTHING else: not the calendar's
@@ -27,12 +27,20 @@
    returns it. Only the fields named above are ever read from it. A group with sameStart: true
    came from copies.js's same-start rule, and Claude is also asked whether its copies are one event.
    Nothing here talks to Google or requires google.js.
+
+   MODEL PICK (2026-12-11, scripts/calendar-eval.js on 1,269 labelled groups from the dry read:
+   916 work, 115 personal, 238 unsure; the bar is 0 personal judged work, work recall >= 95%,
+   place accuracy >= 95%, cancelled 100%):
+     claude-sonnet-5-5  0 of 115 | 98.5% (902/916) | 95.2% (872/916) | 100% (396/396)  PASSES, chosen
+     claude-haiku-5-5   1 of 115 | 99.2% (909/916) | 99.0% (907/916) | 100% (396/396)  misses: a personal lunch judged work
+   Haiku judged a lunch with one named person as work; the bar allows none. Sonnet's place misses are all
+   "none" where the event names a building but not the unit. Rerun the eval after changing the prompt or the model.
    ============================================================ */
 'use strict';
 
 const fs = require('fs'), path = require('path');
 
-const DEFAULT_MODEL = 'claude-haiku-5-5';   // until Task 10 picks on real events
+const DEFAULT_MODEL = 'claude-sonnet-5-5';   // picked on real events, 2026-12-11 (see MODEL PICK in the header)
 const TIMEOUT_MS = 8000;
 const KINDS = ['listing_showing', 'buyer_showing', 'open_house', 'other_work'];
 const MAX_LINE = 500;

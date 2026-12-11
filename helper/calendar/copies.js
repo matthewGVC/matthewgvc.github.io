@@ -10,7 +10,7 @@
         ones every instance shares it); with no iCalUID, "<calendar>/<event id>"
      2. a copy the job already holds (its calendar and event id), or whose instance
         key is a stored row's event_key, joins that row's group
-     3. the same start, the same end and the same title once [tags] and leading
+     3. the same start (ends may differ: one copy is often booked shorter) and the same title once [tags] and leading
         initials are taken off (for comparing only), and the same place: two
         locations that clearly name different places keep two showings apart; see
         locationsFit below (online links, a trailing ", USA" and a blank place never do).
@@ -102,7 +102,7 @@ function stripTitle(title) {
 }
 
 function rowStart(r) { return r.all_day ? String(r.starts_at).slice(0, 10) : String(Date.parse(r.starts_at)); }
-const rowSig = r => { const t = stripTitle(r.title); return t ? t + '|' + rowStart(r) + '|' + (r.ends_at ? (r.all_day ? String(r.ends_at).slice(0, 10) : String(Date.parse(r.ends_at))) : '') : ''; };
+const rowSig = r => { const t = stripTitle(r.title); return t ? t + '|' + rowStart(r) : ''; };
 
 /* rule 3, over nodes { sig, toks }: the same signature and no two different places. A node joins a set of
    nodes only when its place fits every one of them, so a blank place cannot bridge two different streets. */
@@ -135,7 +135,7 @@ function group(changed, knownIn) {
     const ref = c.calendar + '/' + c.event.id;
     const t = stripTitle(c.event.summary);
     const n = { copy: c, ref, ikey: instanceKey(c.calendar, c.event), refs: [ref], toks: locTokens(c.event.location),
-      sig: t ? t + '|' + ms(c.event.start) + '|' + ms(c.event.end) : '' };
+      sig: t ? t + '|' + ms(c.event.start) : '' };
     nodes.push(n); return n;
   });
 

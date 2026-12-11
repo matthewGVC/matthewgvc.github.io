@@ -174,13 +174,13 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const seenNow = JSON.parse(fs.readFileSync(path.join(h, 'calendar-seen.json'), 'utf8'));
     check('tidy: the seen cache points every merged copy at the survivor, so none returns as a new row', [seenNow.copies['NYC - All/a1'].key, seenNow.copies['NYC - All/a2'].key, seenNow.copies['NYC - All/b1'].key, seenNow.groups['a-2'], seenNow.groups['b-1']], ['a-1', 'a-1', 'b-2', undefined, undefined]);
     check('tidy: one plain line with the counts, no titles', lines.filter(l => /tidied/.test(l)), ['calendar: tidied stored events: 2 duplicate rows merged into others, 4 titles cleaned, 1 sets left apart because two had notes, 8 rows now']);
-    check('tidy: the marker is saved in the calendar state', loadState(h).tidied, 'join-copies-1');
+    check('tidy: the marker is saved in the calendar state', loadState(h).tidied, 'join-copies-2');
     /* once: a new duplicate stored later is not touched by a later run */
     d.T.calendar_events.push(R('h-1', 'Late call', '', ['h1'], at(700)), R('h-2', 'Late call [tasks]', MEET, ['h2'], at(700)));
     lines.length = 0;
     await go();
     check('tidy: it runs once (a later run leaves new rows and says nothing about it)', [T().length, by('h-2').title, lines.filter(l => /tidied/.test(l)).length], [10, 'Late call [tasks]', 0]);
-    check('tidy: the marker stays', loadState(h).tidied, 'join-copies-1');
+    check('tidy: the marker stays', loadState(h).tidied, 'join-copies-2');
   }
 
   /* a tidy that cannot read the notes does nothing and tries again */

@@ -25,7 +25,7 @@
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
-       code    'M1' … 'M34'
+       code    'M1' … 'M35'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
                M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>)
@@ -136,6 +136,11 @@
           day it closes, so one after today is a mistake (the expected day goes in CC Date). Any
           deal kind and stage checkListing reaches, Sold too. Read against today, never the
           stored planned flag. Key M33.
+     M35  Folder would go here (stage 9, decision 25): a deal in Prep, Live, Accepted offer or In contract
+          with no folder linked and no folder found, whose scan.wouldGo (helper/scan.js, from folder-where.js)
+          says where the standard would put one. Takes M6's place. A deal on a development, a Pitch, and any deal
+          past In contract never gets it (M6 stays). Its Make it queues a folder_requests row (owner and ops).
+          Values { path, type, address, unit, town, why, certain, stage }. fixAt Drive.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -352,6 +357,15 @@
     return (m && m.guideCard) || '';
   }
 
+  /* M35: the scan's answer for a deal with no folder (scan.wouldGo), only while it is in one of the four live stages and not on a development */
+  var M35_STAGES = ['Prep', 'Live', 'Accepted offer', 'In contract'];
+  function wouldGoOf(job, scan, stage) {
+    var w = scan && scan.wouldGo;
+    if (!w || typeof w !== 'object' || typeof w.path !== 'string' || !w.path) return null;
+    if (M35_STAGES.indexOf(stage) === -1 || job.dev_project_id || job.side === 'buy') return null;
+    return w;
+  }
+
   /* ---------- a listing ---------- */
   function checkListing(job, ctx) {
     var a = ctx.asana || job.asana || null;
@@ -527,6 +541,10 @@
           add('M18', 'M18', 'AI guess, not a match: this job\'s folder may be ' + cand + (why ? ' (' + why + ')' : '') +
             '. Check it before you link it.', { candidate: cand, stage: stage, by: 'ai', why: why }, 'Matt', null, { help: cardOf(job, a) });
         } else add('M18', 'M18', 'A folder for this job is on Drive at ' + cand + '; link it.', { candidate: cand, stage: stage }, 'Matt', null, { help: cardOf(job, a) });
+      } else if ((!job.drive_folder || job.folder_state === 'unlinked') && wouldGoOf(job, scan, stage)) {
+        var wg = wouldGoOf(job, scan, stage);
+        add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make it.'),
+          { path: wg.path, type: wg.type || null, address: wg.address || null, unit: wg.unit || null, town: wg.town || null, why: wg.why || null, certain: !!wg.certain, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (!job.drive_folder || job.folder_state === 'unlinked') {
         add('M6', 'M6', 'No Drive folder is linked, and the job is ' + stagePhrase(stage) + '.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (job.folder_state === 'broken') {
@@ -835,6 +853,7 @@
     M28: 'The listing is Sold or Rented but its Asana task is still open. Tick it done once the team confirms the deal is finished.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
+    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make it asks Matt\'s desktop to make it (owner and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine.',
     M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',

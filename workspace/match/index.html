@@ -88,13 +88,14 @@
 <script src="../../assets/js/naming.js"></script>
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/match-link.js"></script>
+<script src="../../assets/js/folder-request.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
 <script defer src="../../assets/js/ws-collapse.js"></script>
 <script>
 (function () {
   'use strict';
-  var P = window.GVC_PROPS, W = window.GVC_WS, M = window.GVC_MATCH, L = window.GVC_MATCH_LINK, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
+  var P = window.GVC_PROPS, W = window.GVC_WS, M = window.GVC_MATCH, L = window.GVC_MATCH_LINK, FR = window.GVC_FOLDER_REQUEST, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   // the key: every code in plain words (fixed text from match-check.js, still escaped)
   var KEY = Object.assign({}, (M && M.KEY) || {}, { M40: 'A showing on the calendar that no listing is tied to yet. Link it to its listing, so the listing\'s page shows it.' });
   // each check by its short name; the code stays in the hover (overhaul 2)
@@ -135,7 +136,9 @@
       P.whoAmI().catch(function () { return {}; }),
       // showings the calendar couldn't match (stage 10, M40): never the title, so it is not even read; a cancelled one is left out; null before migration 0032
       rest('/calendar_events?select=id,starts_at,all_day,location,market,agent_ids&property_id=is.null&cancelled=is.false&kind=in.(listing_showing,open_house)&starts_at=gte.' +
-        encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString()) + '&order=starts_at.asc&limit=500').catch(function () { return null; })
+        encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString()) + '&order=starts_at.asc&limit=500').catch(function () { return null; }),
+      // folder requests (stage 9, M35's Make it): the newest per job decides what its line says; null before migration 0033, and the page carries on without it
+      rest('/folder_requests?select=id,property_id,status,message,result,asked_at&property_id=not.is.null&order=asked_at.desc&limit=500').catch(function () { return null; })
     ]).then(function (r) {
       var people = r[2] || [], latest = people.reduce(function (m, p) { return p.seen_at && p.seen_at > m ? p.seen_at : m; }, '');
       // the newest good Asana run's unlinked tasks: a failed run's list is never trusted (tune-up B8)
@@ -163,6 +166,10 @@
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
       data.canLink = ['owner', 'admin', 'ops'].indexOf((r[8] || {}).role) !== -1;
       data.showings = r[9] || null;
+      // the newest request for each job (newest by asked_at); only the owner and ops managers make a folder (the database says the same)
+      data.folders = null;
+      if (r[10]) { data.folders = {}; r[10].forEach(function (f) { var o = data.folders[f.property_id]; if (!o || String(f.asked_at) > String(o.asked_at)) data.folders[f.property_id] = f; }); }
+      data.canFolder = !!(FR && data.folders && FR.mayMake((r[8] || {}).role));
       data.links = {};
       data.loose.forEach(function (l) { if (l.item.link) data.links[l.item.key] = l.item; });
       render();
@@ -201,6 +208,19 @@
     } else if (it.id && data.claims && data.canFix) {
       meta.push('<button class="lnk do" type="button" data-claim>I\'m on it</button>');
     }
+    // M35: where its folder request stands, and Make it for the owner and ops managers
+    var note = '';
+    if (it.code === 'M35' && it.id && data.folders) {
+      var rq = data.folders[it.id] || null, st = rq && rq.status, res = (rq && rq.result) || {};
+      if (st === 'waiting' || st === 'working') meta.unshift('<span class="claim">' + esc(FR.STATES[st]) + '</span>');
+      else if (st === 'done') {
+        meta.unshift('<span class="claim">' + esc(FR.STATES.done) + '</span>');
+        note = [rq.message, res.url ? '' : 'The Drive link isn\'t ready yet.', res.asana && res.asana.stepOpen ? 'Asana\'s folder step is still open: tick it when you like.' : ''].filter(Boolean).join(' ');
+      } else {
+        if (st === 'failed') { meta.unshift('<span class="claim still">' + esc(FR.STATES.failed) + '</span>'); note = rq.message || ''; }
+        if (data.canFolder) meta.push('<button class="lnk do" type="button" data-make>Make it</button>');
+      }
+    }
     if (it.id) meta.push('<button class="lnk" type="button" data-dismiss>Dismiss</button>');
     // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
     if (it.link && L) meta.push((data.canLink ? '<button class="lnk" type="button" data-link>Link to a job</button>' : '') + '<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
@@ -208,7 +228,7 @@
       (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(it.text) +
       (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') +
       (it.id ? '<div class="dz" hidden><input class="inp reason" maxlength="200" placeholder="One line: why this is fine" aria-label="Reason for dismissing">' +
-      '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="msg" role="alert"></p></div></li>';
+      '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="msg" role="alert">' + esc(note) + '</p></div></li>';
   }
 
   var MKT_KEY = 'gvc.errors.market', market = '';
@@ -243,6 +263,27 @@
       busy = false; msg.textContent = /row-level security|permission/i.test(e.message) ? 'Only the marketing team and admins can do this.' : e.message;
       li.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
     });
+  }
+
+  /* Make it (M35): queues the folder the line names; the desktop makes it and the next load shows how it went.
+     Only the owner and ops managers see the button; the database refuses anyone else. */
+  function makeFolder(li) {
+    if (busy || !FR) return;
+    var msg = li.querySelector('.msg'), id = li.dataset.id;
+    var row = data.properties.filter(function (x) { return x.id === id; })[0];
+    var item = row && ((row.match || {}).list || []).filter(function (m) { return (m.key || m.code) === 'M35'; })[0], v = (item && item.values) || {};
+    if (!row || !v.address) { msg.textContent = 'This line has changed since the page loaded. Reload the page.'; return; }
+    busy = true; msg.textContent = 'Saving…';
+    li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    P.call('/rest/v1/folder_requests', { method: 'POST', prefer: 'return=minimal',
+      body: JSON.stringify(FR.rowOf({ market: row.market, type: v.type, address: v.address, unit: v.unit, town: v.town, propertyId: row.id })) })
+      .then(function () { busy = false; return load(); }, function (e) {
+        busy = false;
+        // already asked (one open ask per place): show where that one stands
+        if (e.status === 409) return load();
+        msg.textContent = /row-level security|permission/i.test(e.message) ? 'Only the owner and ops managers can make a folder.' : e.message;
+        li.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+      });
   }
 
   /* Showings we couldn't match (M40): where it was (as the team wrote it), when (in the market's time zone), whose calendar.
@@ -401,6 +442,7 @@
     } else if (b.hasAttribute('data-cancel')) {
       li.querySelector('.dz').hidden = true; li.querySelector('[data-dismiss]').hidden = false; li.querySelector('.msg').textContent = '';
     } else if (b.hasAttribute('data-confirm')) dismiss(li);
+    else if (b.hasAttribute('data-make')) makeFolder(li);
     else if (b.hasAttribute('data-claim')) claimSet(li, { claimed_at: new Date().toISOString() });
     else if (b.hasAttribute('data-unclaim')) claimSet(li, { claimed_at: null });
     else if (b.hasAttribute('data-fix')) claimSet(li, { fixed_at: new Date().toISOString() });

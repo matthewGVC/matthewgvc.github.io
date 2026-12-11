@@ -860,11 +860,54 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   const g8 = (await text(t.page, '#groups')) || '';
   // asked of the database directly, so a long Asana outage (many failed runs) can't push the good run out of reach
   const runAsk = await t.page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(u => /sync_runs\?select=[^&]*totals.*kind=eq\.asana/.test(u)));
-  check('match: the key lists every code, open beside the cards', [await t.page.$$eval('#key li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [34, 'ASIDE']);   // M33, M34 (stage 6) and M40 (stage 10) are in the key too
+  check('match: the key lists every code, open beside the cards', [await t.page.$$eval('#key li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [35, 'ASIDE']);   // M33, M34 (stage 6), M35 (stage 9) and M40 (stage 10) are in the key too
   check('match: a line\'s code says what it means on hover', await t.page.$$eval('#groups .mline .code[title]', els => els.length > 0), true);
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);
   await t.ctx.close();
+  // stage 9: M35 "Folder would go here", its request overlay, and Make it for the owner and ops managers only
+  {
+    const m35Rows = reqs => {
+      const R = rowsFor({ folder_requests: reqs });
+      R.properties.find(x => x.id === 'p2').match = { list: [{ code: 'M35', key: 'M35', text: 'No Drive folder is linked. One would go at GVC - New York/Building Information/20 Sample Ave/7B. Check the place, then press Make it.',
+        values: { path: 'GVC - New York/Building Information/20 Sample Ave/7B', type: 'rental', address: '20 Sample Ave', unit: '7B', town: null, why: null, certain: false, stage: 'Live' }, fixAt: 'Drive', who: [], since: null }], dismissed: {} };
+      return R;
+    };
+    const line35 = page => page.$eval('#groups .mline[data-key="M35"]', li => ({ text: li.textContent.replace(/\s+/g, ' '), make: !!li.querySelector('[data-make]'), chips: [...li.querySelectorAll('.claim')].map(c => c.textContent.trim()), msg: li.querySelector('.msg').textContent })).catch(() => null);
+    let tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]) });
+    let l35 = await line35(tf.page);
+    check('M35: the line shows with Make it for the owner', [!!l35, l35 && l35.make, l35 && /Sample Ave\/7B/.test(l35.text), l35 && /New folder/.test(l35.text)], [true, true, true, true]);
+    check('M35: one folder_requests read, the newest first, nothing else asked of it', [tf.reads.filter(x => x === 'GET folder_requests').length, tf.errors], [1, []]);
+    await tf.page.click('#groups [data-make]');
+    await tf.page.waitForTimeout(500);
+    const post = tf.writes.filter(w => /^POST folder_requests /.test(w));
+    check('M35: Make it queues one request for this job, with the line\'s place', post.map(w => JSON.parse(w.replace(/^POST folder_requests /, ''))), [{ market: 'NYC', type: 'rental', address: '20 Sample Ave', unit: '7B', town: null, property_id: 'p2' }]);
+    await tf.ctx.close();
+    for (const [status, extra, want] of [
+      ['waiting', {}, { chip: 'Waiting for Matt\'s desktop', make: false }],
+      ['working', {}, { chip: 'Making the folder', make: false }],
+      ['done', { result: { path: 'x', url: null, asana: { stepOpen: true } } }, { chip: 'Made', make: false, msg: ['The Drive link isn\'t ready yet.', 'Asana\'s folder step is still open: tick it when you like.'] }],
+      ['failed', { message: 'There\'s already a folder here: GVC - New York/x. Nothing was made.' }, { chip: 'Not made', make: true, msg: ['There\'s already a folder here'] }]]) {
+      tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([{ id: 'f0', property_id: 'p2', status: 'done', asked_at: iso(NOW - 9e6), message: 'old' }, Object.assign({ id: 'f1', property_id: 'p2', status, asked_at: iso(NOW - 1e6) }, extra)]) });
+      l35 = await line35(tf.page);
+      check('M35 overlay ' + status + ': the newest request decides', [l35 && l35.chips[0], l35 && l35.make, l35 && /\bold\b/.test(l35.msg)], [want.chip, want.make, false]);
+      check('M35 overlay ' + status + ': the notes', want.msg ? want.msg.every(m => l35.msg.includes(m) || l35.text.includes(m)) : true, true);
+      await tf.ctx.close();
+    }
+    for (const role of ['marketing', 'team', 'admin']) {
+      tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Someone', initials: 'SO', role }] });
+      check('M35: no Make it for ' + role, [!!(await line35(tf.page)), (await line35(tf.page) || {}).make], [true, false]);
+      await tf.ctx.close();
+    }
+    tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Ops Person', initials: 'OP', role: 'ops' }] });
+    check('M35: Make it for ops', (await line35(tf.page) || {}).make, true);
+    await tf.ctx.close();
+    // before migration 0033 the page still loads, the line shows, and there is no button to press
+    tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), missing: ['folder_requests'] });
+    l35 = await line35(tf.page);
+    check('M35: no folder_requests table yet: the page and the line still show, no Make it', [await visible(tf.page, '#board'), !!l35, l35 && l35.make, tf.errors], [true, true, false, []]);
+    await tf.ctx.close();
+  }
   // A1: a DE listing whose id a job already holds is left out (a half-saved hand link)
   const rA1 = handRows();
   rA1.properties.find(p => p.id === 'pw').de_listing_id = '9201';

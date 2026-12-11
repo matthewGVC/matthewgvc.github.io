@@ -284,6 +284,11 @@ const logTo = a => m => a.push(m);
   check('in a real file: a formula in a building fact is defused, a negative number is not, a deal label starting with @ is defused',
     [nf.rows[1].includes('\'=HYPERLINK("http://x","y")'), nf.rows[1].includes('-5'), nu.rows.slice(1, -1).some(r => r.includes("'@home"))], [true, true, true]);
 
+  const rootX = tmp();
+  await B.run({ client: fakeDb({ buildings: [], places: [], properties: [deal({ id: 'dx', label: '1 Test Plaza #1', slug: 'x-1', stage: 'Live' })], deal_sellers: [{ property_id: 'dx', sellers: '=Pat Example', attorney_name: '+Alex Lawyer', attorney_firm: '@Firm', attorney_phone: '-212 555 0100', attorney_email: 'a@example.com', updated_at: '2026-12-10T15:00:00Z' }] }), outRoot: rootX, now: NOW, log: logTo([]) });
+  const nx = readCsv(path.join(rootX, '2026-12-12', 'NYC sellers.csv'));
+  check('sellers file: a made-up name starting with = (and + @ -) is defused like every other file', nx.rows[1].slice(3, 7), ["'=Pat Example", "'+Alex Lawyer", "'@Firm", "'-212 555 0100"]);
+
   /* ---------- the file says what a restore is ---------- */
   check('the source says what a restore is and that the sellers file is the one exception', [/Excel/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')),
     /supabase-nightly/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')), /sellers file/i.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8'))], [true, true, true]);

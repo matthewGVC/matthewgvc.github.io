@@ -236,6 +236,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   }), [true, true, true]);
   check('phone: every tap target on the sheet is 44px or more (quick answers, both searches, the switch, the agent and seller phone links)', await p.evaluate(() =>
     [...document.querySelectorAll('#csQuick button, #csSearch, #csFact, #csClosedL, #csTeam a, #csSellers a, #csPrint, #csJobLink')].filter(e => Math.round(e.getBoundingClientRect().height) < 44).map(e => e.id || e.className)), []);
+  check('phone: a quick answer is never cut short: every tile shows its whole value', await p.evaluate(() => [...document.querySelectorAll('#csQuick .cs-qa .v')].every(v => v.scrollHeight <= v.clientHeight + 1)), true);
   check('phone: the quick answers come before the long sheet, two to a row', await p.evaluate(() => { const q = document.getElementById('csQuick'), t = [...q.children].map(b => Math.round(b.getBoundingClientRect().top)); return [t[0] === t[1], t[2] > t[0], q.getBoundingClientRect().top < 700]; }), [true, true, true]);
   check('phone: no page errors', t.errors, []);
   await t.ctx.close();

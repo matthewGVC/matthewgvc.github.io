@@ -22,12 +22,35 @@ ops, team); the team's old shared password still works until everyone is in. The
 job's Drive folder.
 
 **Pieces made from a job** (Showsheet, Brochure, Postcards, Seller Package, Signage): the helper makes
-them. Make / Update on a job page's Marketing materials card (any device; owner, admin and marketing only,
-migration 0019), the card's "Update n out-of-date pieces", or Make PDF on the piece's own page add a row to
+them. Make / Update on a job page's Marketing materials card (any device; the owner only, Matt 2026-12-11), the card's "Update n out-of-date pieces", or Make PDF on the piece's own page add a row to
 `piece_requests` (migration 0017); the helper
 reads the job folder itself, lays the piece out with the piece's own page (`assets/js/piece-mode.js`
 plus each tool's `job-mode.js` adapter) and saves it into the folder. Requests wait while the helper is
 off. Tests: `scripts/test-piece-build.js`, `test-piece-page.js`, `test-sheet-page.js`, `test-job-page.js`.
+
+**The Marketing materials tiles (stage 9, decision 60):** the card is one small tile per piece, never more than four
+across (`assets/js/job-page/kit.js`, styles in `workspace/job/index.html`). A tile's name opens its file; its other
+buttons (Open, Copy Drive link, and for the owner Make / Update and Edit) sit behind the three-dots button, which is a
+disclosure menu (Esc or a click outside closes it); at 600px and below the buttons are a row under the tile instead.
+Everyone else sees the status, Open and Copy Drive link. Tests: `scripts/test-job-page.js`.
+
+**Property folders (stage 9, migration 0033):** a property's Drive folder is made by the rule (`assets/js/naming.js`,
+`place-folder.js`, `markets.js`), by the desktop helper, from a row in `folder_requests`. Only the owner and ops (and the
+helper itself) may ask (`assets/js/folder-request.js`); making pieces stays the owner's alone. Three ways in: **Make its
+folder** on a job page with no folder, **Add a property to Drive** (`workspace/add-place/`: a building or property with
+no deal yet; market, address, unit, town, Sale or Rental, with the path shown before Make it), and the Errors page's
+**Folder would go here** line (M35, below). The helper only ever makes folders (never renames, moves or deletes) and says
+why when it refuses. Its rules, switch and tests are in `helper/README.md`.
+
+**Folder would go here (decision 25):** the nightly scan works out, for each deal in Prep to In contract with no folder
+and none found, where the standard would put one (`scan.wouldGo`, `helper/folder-where.js`). Errors shows it as M35
+(it takes M6's place for those deals) with a **Make it** button for the owner and ops. When the answer is certain the
+scan asks for the folder itself. `node helper/scan.js --would-go` lists what it would ask for today and changes nothing.
+
+**The launch cleanup counter (decision 61):** `node helper/launch-cleanup.js [--out <dir>] [--no-sheet]` counts, for
+every live listing, which of its six made pieces were made before 2026 or have fallen behind. Read only: a CSV in
+`exports\` and a new Sheet in Matt's Drive; nothing goes to the database, the shared Drive or Asana. Test:
+`scripts/test-launch-cleanup.js`.
 
 **Archiving a job:** a listing's or development's page has Archive / Restore in its header (owner
 only; the first click asks "Confirm archive?"). A listing archives by its stage; a development by
@@ -83,6 +106,7 @@ once) and the site served on :8080. Every check exits non-zero on a failure.
   `node scripts/baseline.js --compare <date>` fails if any printed page moved
 - `make-floorplan.js` — draw a job's floorplan from its `Floorplan\Design\plan.json` (the
   `making-gvc-floorplans` skill)
+- `helper/launch-cleanup.js` — the launch cleanup counter (above); `helper/scan.js --would-go` — what decision 25 would ask for today
 - `job-folders.js` — check or build a job's Drive folder against the standard in `assets/js/drive-rules.js`: pieces flat at the job folder's top (`<job>\Showsheet\`, no `Marketing\` layer) and `Photos\1 Raw` to `6 Selects`
 - `test-backfill-*.js`, `test-drive-follow.js` — the one-time folder, name and path backfill (`helper/backfill.js`: plan, run, undo, check) and Drive following an Asana rename (see `helper/README.md`)
 - `make-png.js` / `check-svgs.js` — regenerate and render-check the monogram favicons and lockup SVGs

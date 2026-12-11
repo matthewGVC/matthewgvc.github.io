@@ -36,6 +36,7 @@ uses it standalone. The Buyer Package does not use it.
 | `deal_seller_changes` | The log of changes to `deal_sellers`: field, old and new value, who and when. Written only by `save_deal_sellers`; read by the same personal sign-ins. | 0031 |
 | `calendar_events` | Work events read from the team's Google calendars (showings, open houses, other work), one row per event, with its kind, market, agents and the listing it belongs to. Read-only toward Google (D143). Written only by the desktop sync; read by the team's personal sign-ins and the shared sign-in. | 0032 |
 | `showing_feedback` | Feedback lines the team types on a calendar date, kept in the workspace and never written back to Google. Added only through `add_feedback`; a line is removed by its writer or the owner. | 0032 |
+| `folder_requests` | Asks for the desktop helper to make a property's Drive folder by the rule: market, type, address, unit, town, the deal (`property_id`), status (waiting, working, done, failed), who asked and what was made. The helper works the waiting rows oldest first; one open ask per place. Rows are kept as the record. Added by the owner, ops and the helper only (`may_ask_folder`); read by every role; only the helper updates; only the owner deletes a finished row. Backed up nightly. The number 0033 is a placeholder until stage 9 goes live. | 0033 |
 | `de_listings` | What the DE sync knows about each DE listing, incl. the GVC-listed check. | 0005 |
 | `asana_tasks` | The helper's read-only cache of Asana tasks (allowlisted fields only, D49). | 0006 |
 | `asana_people` | The allowlisted 👋 People fields (D71): roster drift and M16. | 0006 |
@@ -64,7 +65,8 @@ account, `team@gvcrealestateteam.com`, is a member with role `shared` so the sta
 - Only owner, admin, marketing and the helper link or change a job's Drive folder (0012, 0013).
 - A plain `team` sign-in can't make a job or pitch, or change its facts by writing the table directly (0014).
 - Development budgets: owner, admin and the helper write them; the shared account may read them (0015, 0016).
-- Only owner, admin and marketing may ask for a piece (0019; 0017 also let the shared account).
+- Only the owner may ask for a piece (0019 let owner, admin and marketing; stage 8 narrows it to the owner; 0017 also let the shared account).
+- Only owner, ops and the helper may ask for a property's folder to be made (`folder_requests`, 0033).
 - Admin, marketing, ops and team change a listing's facts through `save_job`; each fact Asana has a field for
   is queued in `asana_writes` (0021). The shared account only reads facts.
 - To-dos: Matt reads and writes, the helper reads for the backup (0008).

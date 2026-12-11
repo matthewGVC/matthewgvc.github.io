@@ -109,6 +109,14 @@ async function open(browser, opts) {
         rows = rows.filter(x => set.includes(String(x[k])));
       }
     }
+    const ord = u.searchParams.get('order');
+    if (ord) {
+      const [col, dir] = ord.split(',')[0].split('.');
+      rows = rows.slice().sort((a, b) => (a[col] < b[col] ? -1 : a[col] > b[col] ? 1 : 0) * (dir === 'desc' ? -1 : 1));
+    }
+    const off = +(u.searchParams.get('offset') || 0), lim = u.searchParams.get('limit');
+    rows = rows.slice(off, lim ? off + +lim : undefined);
+    (T.__asked = T.__asked || []).push([table, ord, lim, off]);
     json(rows);
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
@@ -252,6 +260,25 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   check('nothing left to check', await text(p, '#reviewList'), 'Nothing left to check.');
   check('no page errors', t.errors, []);
   await t.ctx.close();
+
+  /* ---------- long lists: the newest feedback is kept, every page of events is read ---------- */
+  {
+    const big = rowsFor(), base = big.calendar_events[0];
+    for (let i = 0; i < 2100; i++) big.showing_feedback.push({ id: 'bulk' + i, event_key: 'k2', property_id: null, text: 'line ' + i, by_initials: 'MB', by_user: 'someone-else', created_at: iso(NOW - 200 * DAY + i * 6e4) });
+    big.showing_feedback.push({ id: 'newest', event_key: 'k2', property_id: null, text: 'the newest line', by_initials: 'MB', by_user: 'someone-else', created_at: iso(NOW) });
+    for (let i = 0; i < 1100; i++) big.calendar_events.push(Object.assign({}, base, { id: 'far' + i, event_key: 'far' + i, title: 'Far ' + i, property_id: null, notes_feedback: [], starts_at: et(10 + i, 10, 0) }));
+    t = await open(browser, { members: OWNER, rows: big });
+    p = t.page;
+    await p.click('#mkt button[data-v=""]');
+    const asked = big.__asked.filter(a => a[0] === 'calendar_events' && a[2] === '1000').map(a => a[3]);
+    check('events are read a page at a time, offset 0 then 1000, until a short page', [asked[0], asked[1], asked.length], [0, 1000, 2]);
+    check('the furthest-future events are not cut off', [await p.$$eval('.cal-row', r => r.length), await p.$$eval('.cal-row[data-key="far1099"]', r => r.length)], [1100 + 6 - 0, 1]);
+    check('feedback is asked for newest first, 2000 at most', big.__asked.filter(a => a[0] === 'showing_feedback')[0].slice(1, 3), ['created_at.desc', '2000']);
+    await p.click('.cal-row[data-key="k2"] .cal-t');
+    const lines = await p.$$eval('.cal-row[data-key="k2"] .cal-fbt', e => e.map(x => x.textContent));
+    check('with over 2000 lines the newest is kept, and the list still reads oldest first, newest last', [lines[lines.length - 1], lines.indexOf('line 2099') > -1, lines.indexOf('line 5') === -1], ['the newest line', true, true]);
+    await t.ctx.close();
+  }
 
   /* ---------- the review link: owner only, whatever else is paired ---------- */
   for (const role of ['admin', 'ops', 'marketing', 'team', 'shared']) {

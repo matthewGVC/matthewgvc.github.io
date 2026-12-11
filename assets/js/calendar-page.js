@@ -7,7 +7,7 @@
        GVC_CAL.when(ev)        → "2:30 PM ET" (or "All day"), in the event's own market's time zone
        GVC_CAL.dayKey(ev)      → "2026-12-11", the event's day in that zone
        GVC_CAL.identity()      → Promise<{ me, rosterId, uid }>: who is signed in, their roster id, their user id
-       GVC_CAL.loadFeedback(q) → the showing_feedback rows for a query ('' = all, newest last)
+       GVC_CAL.loadFeedback(q) → the showing_feedback rows for a query ('' = all, newest last; at most the newest 2000)
        GVC_CAL.dealsOf(ids)    → Promise<{ id: { id, slug, label, agentIds } }>
        GVC_CAL.canAdd(who, ev, deal) / canRemove(who, fb)
        GVC_CAL.detailHtml(who, ev, lines)   → an event's feedback and its add box
@@ -68,8 +68,9 @@
   /* ---------- reads ---------- */
   var FB_COLS = 'id,event_key,property_id,text,by_initials,by_user,created_at';
   function loadFeedback(query) {
-    return P.call('/rest/v1/showing_feedback?select=' + FB_COLS + (query ? '&' + query : '') + '&order=created_at.asc&limit=2000')
-      .then(function (r) { return r || []; }, function () { return []; });
+    return P.call('/rest/v1/showing_feedback?select=' + FB_COLS + (query ? '&' + query : '') + '&order=created_at.desc&limit=2000')
+      // newest first from the database, so a long history drops its oldest rows, never its newest; the page wants oldest first
+      .then(function (r) { return (r || []).slice().reverse(); }, function () { return []; });
   }
   function dealsOf(ids) {
     var out = {}, uniq = ids.filter(function (x, i) { return x && ids.indexOf(x) === i; }), jobs = [];
@@ -151,6 +152,7 @@
   var $ = function (id) { return doc.getElementById(id); };
   var EV_COLS = 'id,event_key,title,location,starts_at,ends_at,all_day,kind,cancelled,market,agent_ids,place_id,property_id,notes_feedback';
   var KIND_GROUP = { listing_showing: 'showing', buyer_showing: 'showing', open_house: 'open', other_work: 'other' };
+  var EV_PAGE = 1000;
   var f = { market: '', agent: '', kind: '' };
   var earlierDays = 0, events = [], deals = {}, fbs = [], removed = [], who = null, open = {}, started = false;
 
@@ -174,7 +176,17 @@
 
   function readEvents() {
     var since = new Date(Date.now() - 36 * 3600e3 - earlierDays * 864e5).toISOString();
-    return P.call('/rest/v1/calendar_events?select=' + EV_COLS + '&starts_at=gte.' + encodeURIComponent(since) + '&order=starts_at.asc&limit=1000').then(function (r) { return r || []; });
+    var base = '/rest/v1/calendar_events?select=' + EV_COLS + '&starts_at=gte.' + encodeURIComponent(since) + '&order=starts_at.asc,id.asc&limit=' + EV_PAGE;
+    // one request returns at most EV_PAGE rows: keep asking, the next page each time, until a short page comes back (as helper/supabase.js does)
+    var rows = [];
+    function next(offset) {
+      return P.call(base + '&offset=' + offset).then(function (r) {
+        r = r || [];
+        rows = rows.concat(r);
+        return r.length < EV_PAGE ? rows : next(offset + EV_PAGE);
+      });
+    }
+    return next(0);
   }
   // feedback of the last 90 days on an event that has no deal and no row any more: ask which of those keys still have a row
   function readRemoved(all) {

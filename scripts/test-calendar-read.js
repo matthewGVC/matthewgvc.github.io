@@ -185,6 +185,18 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   gs = group([{ calendar: 'A', event: mk('13', 'Showing 12 Test St') }, { calendar: 'A', event: later }], {});
   check('same title, different time: two', gs.length, 2);
 
+  /* the title rule also looks at the place: different places stay apart, a blank place or the same one joins */
+  gs = group([{ calendar: 'A', event: mk('l1', 'Showing', { location: '12 Test St, 4A' }) }, { calendar: 'B', event: mk('l2', 'KC - Showing', { location: '99 Other Ave' }) }], {});
+  check('same stripped title and times, different places: two showings', gs.length, 2);
+  gs = group([{ calendar: 'A', event: mk('l3', 'Showing', { location: '12 Test St, 4A' }) }, { calendar: 'B', event: mk('l4', '[DE] Showing', { location: '  12 TEST st, 4a ' }) }], {});
+  check('same place once trimmed and lower-cased: one group', gs.length, 1);
+  gs = group([{ calendar: 'A', event: mk('l5', 'Showing', { location: '12 Test St, 4A' }) }, { calendar: 'B', event: mk('l6', '[DE] Showing') }], {});
+  check('one place blank: one group', gs.length, 1);
+  gs = group([{ calendar: 'A', event: mk('e1', '[DE]') }, { calendar: 'B', event: mk('e2', 'KC - ') }, { calendar: 'C', event: mk('e3', '') }], {});
+  check('titles that strip to nothing never group by title (three groups, each asked about)', [gs.length, gs.every(g => g.sameStart)], [3, true]);
+  gs = group([{ calendar: 'A', event: mk('e4', '[DE]') }, { calendar: 'B', event: mk('e5', '[DE]', { iCalUID: 'uid-e4@x' }) }], {});
+  check('an empty title still groups by the instance key', gs.length, 1);
+
   /* known: a changed copy finds its unchanged siblings */
   const row = { event_key: 'old-key#1', copies: [{ calendar: 'NYC - All', eventId: 'r1' }, { calendar: 'GVC - Master', eventId: 'r2' }], title: 'Showing 12 Test St', starts_at: '2026-12-12T20:00:00Z', ends_at: '2026-12-12T20:30:00Z', all_day: false };
   gs = group([{ calendar: 'GVC - Master', event: mk('r2', '[DE] Showing 12 Test St (moved note)') }], { rows: [row] });

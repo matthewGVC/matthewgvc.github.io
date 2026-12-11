@@ -11,7 +11,9 @@
      2. a copy the job already holds (its calendar and event id), or whose instance
         key is a stored row's event_key, joins that row's group
      3. the same start, the same end and the same title once [tags] and leading
-        initials are taken off (for comparing only)
+        initials are taken off (for comparing only), and the same place: two
+        locations that differ (trimmed, any case) keep two showings apart, a blank
+        one does not. A title that is empty once stripped never groups by this rule.
 
    Two different showings at the same start stay two groups. Where that leaves
    two groups at one start that might be one (neither location says otherwise),
@@ -49,6 +51,8 @@ function stripTitle(title) {
     .replace(/^[A-Z]{2,3}\s*[-:–—]\s*/, '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+const normLoc = l => String(l || '').trim().toLowerCase();
+
 function rowStart(r) { return r.all_day ? String(r.starts_at).slice(0, 10) : String(Date.parse(r.starts_at)); }
 
 function group(changed, knownIn) {
@@ -57,14 +61,16 @@ function group(changed, knownIn) {
   const nodes = [];
 
   const rowNodes = rows.map(r => {
-    const n = { row: r, key: r.event_key, refs: (r.copies || []).map(c => c.calendar + '/' + c.eventId), ikey: r.event_key,
-      sig: stripTitle(r.title) + '|' + rowStart(r) + '|' + (r.ends_at ? (r.all_day ? String(r.ends_at).slice(0, 10) : String(Date.parse(r.ends_at))) : '') };
+    const t = stripTitle(r.title);
+    const n = { row: r, key: r.event_key, refs: (r.copies || []).map(c => c.calendar + '/' + c.eventId), ikey: r.event_key, loc: normLoc(r.location),
+      sig: t ? t + '|' + rowStart(r) + '|' + (r.ends_at ? (r.all_day ? String(r.ends_at).slice(0, 10) : String(Date.parse(r.ends_at))) : '') : '' };
     nodes.push(n); return n;
   });
   const copyNodes = changed.map(c => {
     const ref = c.calendar + '/' + c.event.id;
-    const n = { copy: c, ref, ikey: instanceKey(c.calendar, c.event), refs: [ref],
-      sig: stripTitle(c.event.summary) + '|' + ms(c.event.start) + '|' + ms(c.event.end) };
+    const t = stripTitle(c.event.summary);
+    const n = { copy: c, ref, ikey: instanceKey(c.calendar, c.event), refs: [ref], loc: normLoc(c.event.location),
+      sig: t ? t + '|' + ms(c.event.start) + '|' + ms(c.event.end) : '' };
     nodes.push(n); return n;
   });
 
@@ -80,7 +86,16 @@ function group(changed, knownIn) {
       });
     });
   };
-  by('ikey'); by('refs'); by('sig');
+  /* rule 3: same signature, and no two different places (a blank place fits any) */
+  const bySig = () => {
+    const seen = {};
+    nodes.forEach((n, i) => {
+      if (!n.sig) return;
+      (seen[n.sig] = seen[n.sig] || []).forEach(j => { if (!n.loc || !nodes[j].loc || n.loc === nodes[j].loc) union(j, i); });
+      seen[n.sig].push(i);
+    });
+  };
+  by('ikey'); by('refs'); bySig();
   /* the copy index: a changed copy whose ref the seen file knows joins the stored row of that key */
   copyNodes.forEach(n => {
     const hit = index[n.ref];
@@ -111,7 +126,7 @@ function group(changed, knownIn) {
 
   /* two groups at one start that might be one: neither location rules it out */
   const startOf = g => ms(g.copies[0].event.start);
-  const locOf = g => String((g.copies.find(c => c.event.location) || { event: {} }).event.location || '').trim().toLowerCase();
+  const locOf = g => normLoc((g.copies.find(c => c.event.location) || { event: {} }).event.location);
   groups.forEach((a, i) => groups.forEach((b, j) => {
     if (i >= j || startOf(a) !== startOf(b)) return;
     const la = locOf(a), lb = locOf(b);

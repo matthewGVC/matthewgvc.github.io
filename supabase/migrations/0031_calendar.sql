@@ -17,7 +17,7 @@
 --   move_feedback()    the helper's store step moves an event's feedback to the event's deal.
 --
 -- Needs 0030. Safe to run more than once. Back up first (helper/backup.js).
--- The number is provisional: the stage 10 branch takes the next free one when it is rebased.
+-- This is migration 0031; it needs 0030 (StreetEasy links) to have run first.
 -- ============================================================
 
 -- ---------- who may read ----------

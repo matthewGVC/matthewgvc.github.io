@@ -89,6 +89,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 /* the header's Link buttons: green and "Relink" once linked */
 .acts .links{display:contents}
 #seForm:not([hidden]){display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+#seEdit[hidden]{display:none}
 .b.lk.ok{background:var(--gvc-status-done-bg);color:var(--gvc-status-done-fg)}
 .b.lk:not(.ok){background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 /* Floorplans, Photos and Social posts inside the Marketing materials card */
@@ -677,7 +678,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         var url = $('seUrl').value.trim();
         if (!/^https:\/\/streeteasy\.com\/\S+$/.test(url)) { seMsg('Paste the listing\'s StreetEasy address: it starts https://streeteasy.com/'); return; }
         this.disabled = true;
-        P.call('/rest/v1/streeteasy', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
+        P.call('/rest/v1/streeteasy?on_conflict=property_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
           body: JSON.stringify({ property_id: r.id, url: url, set_by: (state.me && state.me.name) || null, set_at: new Date().toISOString() }) })
           .then(function () { load(); }, function (e) { $('seSave').disabled = false; seFail(e); });
       });

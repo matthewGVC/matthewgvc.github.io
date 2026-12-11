@@ -100,7 +100,8 @@ exit ends it). Run it from the main repo folder.
   owner's, admin's, ops manager's or the shared sign-in's edit is queued (migration 0029). It
   writes field values only: it never assigns, comments or completes, so it notifies no one.
 - Facts backup (stage 5, decisions 40-41; `facts-backup.js`): every night at 2:45, one dated folder
-  `exports\facts-backup\<YYYY-MM-DD>\` of CSV files per market (buildings, units or houses), each
+  `exports\facts-backup\<YYYY-MM-DD>\` of CSV files per market (buildings, units or houses, and for NYC `sellers.csv`: the sellers and their
+  attorneys from `deal_sellers`, stage 7; on this PC only), each
   ending `END,<rows>`. Never rewritten or deleted; cells can't start a formula. Restore by hand
   from Excel; the machine restore is the nightly database copy. Its header says the rest.
 - Building facts home (stage 5, `facts-home.js`, run once 2026-12-11): moves a building's facts

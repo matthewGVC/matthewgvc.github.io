@@ -10,7 +10,8 @@
      GVC_WORDS.plain(text)    → the text in the team's words
      GVC_WORDS.check(code)    → a check's short name: 'M3' → 'Price'
      GVC_WORDS.tidy(root)     → rewrite the shown text and hover titles under
-                                root, and keep doing it as the page redraws
+                                root, and keep doing it as the page redraws; anything inside an element
+                                with data-raw is left as typed (names, firms and facts the team entered)
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
                                 role (stage 5, decision 43): "Only the owner, admins and ops managers can change this."
@@ -66,11 +67,14 @@
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1 };
+  // text the team typed (a seller, a firm, a fact's value) is marked data-raw and shown exactly as typed
+  function raw(node) { var e = node && node.nodeType === 1 ? node : node && node.parentNode; return !!(e && e.closest && e.closest('[data-raw]')); }
   function tidyNode(root) {
     if (!root || !root.ownerDocument && root.nodeType !== 9) return;
     var doc = root.ownerDocument || root, walk = doc.createTreeWalker(root, 4 /* text */, null), n, todo = [];
     while ((n = walk.nextNode())) {
       if (n.parentNode && SKIP[n.parentNode.nodeName]) continue;
+      if (raw(n)) continue;
       if (BANNED.some(function (b) { return b.test(n.nodeValue); })) todo.push(n);
     }
     // only a real change is written: writing the same text back would wake the observer again
@@ -78,6 +82,7 @@
     var el = root.nodeType === 1 ? root : doc.body;
     if (!el) return;
     [el].concat(Array.prototype.slice.call(el.querySelectorAll('[title],[placeholder],[aria-label]'))).forEach(function (e) {
+      if (raw(e)) return;
       ['title', 'placeholder', 'aria-label'].forEach(function (a) {
         var v = e.getAttribute && e.getAttribute(a);
         if (v && BANNED.some(function (b) { return b.test(v); }) && plain(v) !== v) e.setAttribute(a, plain(v));

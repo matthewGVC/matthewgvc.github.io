@@ -183,12 +183,26 @@ check('parse error copy has no dashes', /[–—]/.test(pv('baths', 'x').error +
 
 
 /* ============ stage 5, task 3: the read-only list, the building, adoptEdit for the seven, homeOf, factSame ============ */
-const BF29 = F.FIELDS.filter(x => x.group).map(x => x.name);
+const BF32 = F.FIELDS.filter(x => x.group).map(x => x.name);
+const PIED = ['totalShares', 'buildingTaxBase', 'taxYear'];   // stage 7 (decision 54): the pied-a-terre inputs a building holds
 check('READONLY is exactly the seven', F.READONLY, ['price', 'originalPrice', 'beds', 'baths', 'halfBaths', 'sqft', 'description']);
 check('rent is not read-only', F.READONLY.includes('rent'), false);
-check('BUILDING_FACTS is the 29 grouped fields, in FIELDS order', [F.BUILDING_FACTS.length, F.BUILDING_FACTS], [29, BF29]);
+check('BUILDING_FACTS is the 32 grouped fields, in FIELDS order', [F.BUILDING_FACTS.length, F.BUILDING_FACTS], [32, BF32]);
+check('the three pied-a-terre facts are building facts, unitShares is not', [PIED.every(n => F.BUILDING_FACTS.includes(n)), F.BUILDING_FACTS.includes('unitShares')], [true, false]);
 check('the six per-deal money fields are not building facts', ['maintenance', 'commonCharges', 'taxesMonthly', 'maxFinancing', 'flipTax', 'assessments'].some(n => F.BUILDING_FACTS.includes(n)), false);
-check('no building fact carries markets, types or rental', F.FIELDS.filter(x => x.group).some(x => x.markets || x.types || x.rental !== undefined), false);
+check('the 29 stage 5 building facts carry no markets, types or rental', F.FIELDS.filter(x => x.group && !PIED.includes(x.name)).some(x => x.markets || x.types || x.rental !== undefined), false);
+check('the three pied-a-terre facts carry exactly markets NYC and types Co-op, Condop', PIED.map(n => { const x = F.FIELDS.find(y => y.name === n); return [x.markets, x.types, x.rental, x.group, x.tier]; }),
+  PIED.map(() => [['NYC'], ['Co-op', 'Condop'], undefined, 'money', 'extra']));
+check('the pied-a-terre facts by name: kinds and labels', PIED.concat('unitShares').map(n => { const x = F.FIELDS.find(y => y.name === n); return [x.kind, x.label]; }),
+  [['number', 'Total shares'], ['money', 'Assessed value (from the tax bill)'], ['number', 'Tax year'], ['number', 'Shares (this unit)']]);
+{
+  const u = F.FIELDS.find(x => x.name === 'unitShares');
+  check('unitShares is a plain unit extra: no group, NYC co-op and condop only', [u.tier, u.group, u.markets, u.types], ['extra', undefined, ['NYC'], ['Co-op', 'Condop']]);
+  const names = r => F.fieldsFor(r).map(x => x.name), FOUR = PIED.concat('unitShares');
+  check('an NYC co-op and condop get all four', [names({ market: 'NYC', core: { propertyType: 'Co-op' } }), names({ market: 'NYC', core: { propertyType: 'Condop' } })].map(l => FOUR.every(n => l.includes(n))), [true, true]);
+  check('an NYC condo, a rental condo, an NJ house and an FL condo get none of the four', [{ market: 'NYC', core: { propertyType: 'Condo' } }, { market: 'NJ', core: { propertyType: 'Single family' } }, { market: 'FL', core: { propertyType: 'Condo' } }, { market: 'NJ', core: { propertyType: 'Co-op' } }].map(r => FOUR.some(n => names(r).includes(n))), [false, false, false, false]);
+  check('a job with no type yet, in NYC, shows all four; with no market shows all four', [FOUR.every(n => names({ market: 'NYC', core: {} }).includes(n)), FOUR.every(n => names({ core: {} }).includes(n))], [true, true]);
+}
 check('BADGE has Building', F.BADGE.Building, 'Building');
 
 /* deBlank: the third argument (detected by arguments.length) */

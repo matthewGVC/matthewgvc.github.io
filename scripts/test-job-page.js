@@ -186,7 +186,7 @@ async function open(browser, opts) {
   const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 } } : {});
   if (opts.drive) await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
-  const errors = [], saves = [], writes = [], bsaves = [];
+  const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
@@ -205,6 +205,7 @@ async function open(browser, opts) {
   const T = opts.rows || rowsFor();
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    reads.push(m + ' ' + table);
     if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]) });
     if (table === 'streeteasy' && m === 'GET' && opts.streeteasyFail) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.streeteasy" does not exist' }) });
     if (table === 'streeteasy' && m !== 'GET' && opts.streeteasyRefused) { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'new row violates row-level security policy for table "streeteasy"' }) }); }
@@ -215,6 +216,15 @@ async function open(browser, opts) {
       if (opts.buildingNotAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
       if (opts.buildingConflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: body.p_id, version: 99 }) });
+    }
+    if (table === 'save_deal_sellers') {   // stage 7: the seller and attorney card (0031)
+      const body = JSON.parse(r.request().postData() || '{}');
+      ssaves.push(body);
+      if (opts.sellerNotAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
+      if (opts.sellerConflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
+      const cur = (T.deal_sellers || []).find(x => x.property_id === body.p_property);
+      if (cur) Object.assign(cur, body.p_set, { version: cur.version + 1 }); else (T.deal_sellers = T.deal_sellers || []).push(Object.assign({ property_id: body.p_property, version: 1 }, body.p_set));
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 1 }) });
     }
     if (table === 'save_job') {
       const body = JSON.parse(r.request().postData() || '{}');
@@ -246,7 +256,7 @@ async function open(browser, opts) {
   await page.addInitScript(() => { window.__jobPollMs = 100; });
   await page.goto(BASE + opts.path, { waitUntil: 'networkidle' });
   await page.waitForTimeout(300);
-  return { page, errors, saves, bsaves, writes, ctx, T };
+  return { page, errors, saves, bsaves, ssaves, reads, writes, ctx, T };
 }
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const settle = page => page.waitForTimeout(400);
@@ -441,6 +451,78 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await settle(p);
   s = t.saves[1] || {};
   check('library-only: a price saves as a form entry, not Matt\'s', s.p_set && [s.p_set.core.price, s.p_set.core.facts.price.source, JSON.stringify(s.p_set.core.facts.price.bySource)], [2100000, 'form', '{"form":2100000}']);
+  await t.ctx.close();
+
+  /* ---------- stage 7: the Seller and attorney card (0031): NYC deals only, never the shared sign-in, never printed ---------- */
+  const SELL = { property_id: 'p1', sellers: 'Pat Example\nSam Example', attorney_name: 'Alex Lawyer', attorney_firm: 'Example & Sample LLP', attorney_phone: '212-555-0100', attorney_email: 'alex@example.com', version: 3, updated_at: iso(NOW - 864e5) };
+  const sellerRows = () => Object.assign(rowsFor(), { deal_sellers: [Object.assign({}, SELL)], deal_seller_changes: [{ id: 'sc1', property_id: 'p1', at: iso(NOW - 864e5), field: 'attorney_name', old_value: 'Old Attorney', new_value: 'Alex Lawyer', asked_by: 'Olly Ops' }] });
+  const MADE = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100|alex@example\.com|Old Attorney/;
+  t = await open(browser, { path: LISTING, rows: sellerRows(), members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
+  p = t.page;
+  check('sellers: an NYC listing has the card under the Facts, with its values and its line', [await text(p, '#sellersCard h2'), (await text(p, '#sellersCard')).includes('Pat Example'), (await text(p, '#sellersCard')).includes('Alex Lawyer'),
+    (await text(p, '#sellersCard')).includes('Shown on the Cheat Sheet. Never printed.'), await p.evaluate(() => document.getElementById('factsHost').nextElementSibling.id)], ['Seller and attorney', true, true, true, 'sellersHost']);
+  check('sellers: its history shows who and when, and the values to an editor', [(await text(p, '#sellersLog')).includes('Olly Ops'), (await text(p, '#sellersLog')).includes('Old Attorney')], [true, true]);
+  check('sellers: not in the job page\'s change log, and no changes read for it', [(await text(p, '#changeLog')).includes('Alex Lawyer'), t.reads.filter(x => /deal_seller/.test(x))],
+    [false, ['GET deal_sellers', 'GET deal_seller_changes']]);
+  await p.emulateMedia({ media: 'print' });
+  check('sellers: Ctrl+P prints none of it', [await p.isVisible('#sellersCard'), MADE.test(await p.evaluate(() => document.body.innerText))], [false, false]);
+  await p.emulateMedia({ media: 'screen' });
+  await p.click('#sellersEdit');
+  await p.fill('[data-f="sellers"]', 'Pat Example\nRobin Example');
+  await p.fill('[data-f="attorney_phone"]', '212-555-0111');
+  await p.click('#sellersSave');
+  await settle(p);
+  check('sellers: ops saves through save_deal_sellers with the version, only what changed', t.ssaves, [{ p_property: 'p1', p_version: 3, p_set: { sellers: 'Pat Example\nRobin Example', attorney_phone: '212-555-0111' } }]);
+  check('sellers: the card shows the saved values, no raw error', [(await text(p, '#sellersCard')).includes('Robin Example'), (await text(p, '#sellersCard')).includes('212-555-0111'), (await text(p, '#sellersCard')).includes('Saved.')], [true, true, true]);
+  check('sellers: a seller save is not a job save (no save_job, no write to changes)', [t.saves.length, t.writes.filter(x => /changes/.test(x))], [0, []]);
+  check('sellers: no page errors', t.errors, []);
+  await t.ctx.close();
+
+  t = await open(browser, { path: LISTING, rows: sellerRows(), sellerNotAllowed: true, members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
+  await t.page.click('#sellersEdit'); await t.page.fill('[data-f="attorney_name"]', 'Someone Else'); await t.page.click('#sellersSave'); await settle(t.page);
+  check('sellers: a refusal is the plain-words sentence, never the database text', [await text(t.page, '#sellersMsg'), await t.page.evaluate(() => GVC_WORDS.REFUSED)].map((x, i, a) => i === 0 ? [x === a[1], /not allowed/i.test(x)] : null).slice(0, 1), [[true, false]]);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING, rows: sellerRows(), sellerConflict: true, members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
+  await t.page.click('#sellersEdit'); await t.page.fill('[data-f="attorney_name"]', 'Someone Else'); await t.page.click('#sellersSave'); await settle(t.page);
+  check('sellers: a stale version says Someone else changed this. Reload to see it.', (await text(t.page, '#sellersCard')).includes('Someone else changed this. Reload to see it.'), true);
+  await t.ctx.close();
+
+  for (const [who, member] of [['marketing', { name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }], ['team', { name: 'Nina Jersey', initials: 'NJ', role: 'team', market: 'NJ' }]]) {
+    t = await open(browser, { path: LISTING, rows: sellerRows(), members: [member] });
+    check('sellers: ' + who + ' reads the card, no Edit button, no values in the history', [(await text(t.page, '#sellersCard')).includes('Pat Example'), await t.page.$('#sellersEdit'), (await text(t.page, '#sellersLog')).includes('Old Attorney'), (await text(t.page, '#sellersLog')).includes('Olly Ops')], [true, null, false, true]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: LISTING, rows: sellerRows(), members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
+  check('sellers: the shared sign-in sees no card and nothing is requested', [await t.page.$('#sellersCard'), await t.page.$('#sellersHost'), t.reads.filter(x => /deal_seller/.test(x)), MADE.test(await t.page.evaluate(() => document.body.innerText))], [null, null, [], false]);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: sellerRows() });
+  check('sellers: an NJ listing has no card and asks for nothing', [await t.page.$('#sellersCard'), t.reads.filter(x => /deal_seller/.test(x))], [null, []]);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b', rows: sellerRows() });
+  check('sellers: a pitch has no card', [await t.page.$('#sellersCard'), t.reads.filter(x => /deal_seller/.test(x))], [null, []]);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING });
+  check('sellers: with no row on file the card says so, and the tour step\'s target is there', [(await text(t.page, '#sellersCard')).includes('No seller or attorney on file'), await t.page.evaluate(() => GVC_WALK.missing('job', { role: 'ops' }))], [true, []]);
+  await t.ctx.close();
+  // a unit in a known building shows the building's pied-a-terre inputs; an NJ house none
+  const rb = rowsFor();
+  rb.places[0].buildings.facts = Object.assign({}, rb.places[0].buildings.facts, { totalShares: 45605, buildingTaxBase: 19170000, taxYear: 2025 });
+  rb.properties.find(x => x.id === 'p5').core.propertyType = 'Co-op';
+  t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a', rows: rb });
+  const names2 = await t.page.$$eval('tr[data-fact]', trs => trs.map(tr => tr.dataset.fact));
+  check('pied-a-terre: a co-op unit in a building shows its four inputs', ['totalShares', 'buildingTaxBase', 'taxYear', 'unitShares'].map(n => names2.includes(n)), [true, true, true, true]);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
+  const names3 = await t.page.$$eval('tr[data-fact]', trs => trs.map(tr => tr.dataset.fact));
+  check('pied-a-terre: an NJ house shows none of them', ['totalShares', 'buildingTaxBase', 'taxYear', 'unitShares'].map(n => names3.includes(n)), [false, false, false, false]);
+  await t.ctx.close();
+
+  // stage 7: the Facts card's "Cheat sheet" button opens the screen Cheat Sheet in the same tab, on New York listings only
+  t = await open(browser, { path: LISTING });
+  check('cheat sheet button: an NYC listing goes to the screen page, same tab', await t.page.$eval('#cheatLink', a => [a.getAttribute('href'), a.getAttribute('target'), a.textContent.trim()]), ['../cheat-sheet/?listing=100-example-st-4a', null, 'Cheat sheet']);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
+  check('cheat sheet button: an NJ listing has none', [await t.page.$('#factsCard') !== null, await t.page.$('#cheatLink'), t.errors], [true, null, []]);
   await t.ctx.close();
 
   // buildings: a unit in a building shows the building's facts (nothing copied onto the unit), with the Building chip
@@ -796,13 +878,13 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: LISTING });
   check('tour: every job-page step is on the page (owner)', await t.page.evaluate(() => GVC_WALK.missing('job', { role: 'owner' })), []);
   await t.page.evaluate(() => GVC_WALK.start('job', { role: 'owner' }));
-  check('tour: the editor is told an edit goes to Asana', (await t.page.$eval('.walk', e => e.textContent)).includes('Step 1 of 4'), true);
+  check('tour: the editor is told an edit goes to Asana', (await t.page.$eval('.walk', e => e.textContent)).includes('Step 1 of 5'), true);
   await t.ctx.close();
   t = await open(browser, { path: LISTING, members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
   check('tour: every job-page step is on the page (shared sign-in)', await t.page.evaluate(() => GVC_WALK.missing('job', { role: 'shared' })), []);
   // live review 1: the steps run top to bottom, step 1 has no Back, a folded Facts card opens for its step,
   // and a second tour leaves no second resize listener behind
-  check('tour: listing steps in page order', await t.page.evaluate(() => GVC_WALK.STEPS.job.map(s => s.id)), ['kit', 'stages', 'facts', 'factsRead', 'notes']);
+  check('tour: listing steps in page order', await t.page.evaluate(() => GVC_WALK.STEPS.job.map(s => s.id)), ['kit', 'stages', 'facts', 'sellers', 'factsRead', 'notes']);
   check('tour: the nav marks Resell on a listing', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'Resell');
   check('tour: no Back on step 1', await t.page.evaluate(() => { GVC_WALK.start('job', { role: 'shared' }); const b = document.querySelector('.walk [data-w=back]'); return getComputedStyle(b).display; }), 'none');
   check('tour: the Facts step opens its card', await t.page.evaluate(() => {

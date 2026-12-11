@@ -1683,7 +1683,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('showings: the calendar\'s note and the workspace line sit under their date; text is as typed',
     await p.$$eval('#showingsCard .cal-row:last-child .cal-fbt', e => e.map(x => x.textContent)), ['Liked it; thinks the price is high.', 'Buyer asked about the board package [helper]']);
   check('showings: feedback on a date that left the calendar is under Removed from the calendar', await p.$$eval('#showingsGone .cal-fbt', e => e.map(x => x.textContent)), ['Feedback on a date that left the calendar [DE]']);
-  check('showings: the owner has an add box on every date and may remove another person\'s line', [await p.$$eval('#showingsCard [data-fbadd]', e => e.length), await p.$$eval('#showingsCard [data-rm]', e => e.length)], [3, 1]);
+  check('showings: the owner has an add box on every date but the cancelled one, and may remove another person\'s line', [await p.$$eval('#showingsCard [data-fbadd]', e => e.length), await p.$$eval('#showingsCard [data-rm]', e => e.length)], [2, 1]);
   await p.fill('#showingsCard .cal-row:first-child [data-fbtext]', 'Second showing booked');
   await p.click('#showingsCard .cal-row:first-child [data-fbadd]');
   await p.waitForTimeout(400);
@@ -1707,7 +1707,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     return r;
   };
   check('showings: ops gets the box on all; the shared sign-in and marketing on none', [(await boxesFor([{ name: 'Ayuen', initials: 'AG', role: 'ops' }], null)).length, await boxesFor([{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }], null),
-    await boxesFor([{ name: 'Sydney', initials: 'S', role: 'marketing' }], null)], [3, [], []]);
+    await boxesFor([{ name: 'Sydney', initials: 'S', role: 'marketing' }], null)], [2, [], []]);
   check('showings: an agent gets it on her own dates, and on the deal she is on', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook'),
     ['KC - Showing - next']);
   check('showings: an agent on none of them gets none', await boxesFor([{ name: 'Elyse', initials: 'EG', role: 'team' }], 'elyse-gutman'), []);

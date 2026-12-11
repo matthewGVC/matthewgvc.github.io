@@ -178,6 +178,8 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   check('All tab adds the NJ dates (cancelled one struck through and named)', await titles(p).then(x => x.length), 6);
   check('cancelled: the row says so and the title is struck through',
     [await text(p, '.cal-row[data-key="k3"] .chip.stale'), await p.$eval('.cal-row[data-key="k3"] .cal-ttl', e => getComputedStyle(e).textDecorationLine)], ['Cancelled', 'line-through']);
+  await p.click('.cal-row[data-key="k3"] .cal-t');
+  check('cancelled: no add-feedback box, even for the owner', await p.$$eval('.cal-row[data-key="k3"] [data-fbadd]', e => e.length), 0);
   await p.selectOption('#agent', 'james-huber');
   check('agent filter: only James\'s', await titles(p), ['CANCELLED - 5 Shore Rd - Showing']);
   check('the agent list holds only people with events, by name', await p.$$eval('#agent option', os => os.map(o => o.textContent)),

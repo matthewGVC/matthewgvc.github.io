@@ -486,7 +486,7 @@ span.cal-place{color:var(--gvc-text-2)}
 #showingsCard .cal-time{grid-column:1 / -1;padding-top:0;font-size:13px;line-height:1.35}
 #showingsCard .cal-time br{display:none}
 #showingsCard .cal-time .soft{font-weight:500}
-#showingsCard .cal-time .soft::before{content:"\00B7";margin:0 .4em 0 .1em}
+#showingsCard .cal-time .soft::before{content:"\00B7";margin:0 .45em}
 #showingsCard .cal-more{padding-left:0}
 #showingsCard .cal-add{flex-wrap:nowrap}
 #showingsCard .cal-add .inp{flex:1 1 0}

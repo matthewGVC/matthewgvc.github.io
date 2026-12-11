@@ -102,8 +102,10 @@
       return '<li><span class="cal-fbt" data-words="raw">' + esc(n.text) + '</span><small>From the calendar' + (n.at ? ' · ' + esc(shortDay(n.at)) : '') + '</small></li>';
     }).join('');
     var mine = (lines || []).map(function (fb) { return lineHtml(who, fb); }).join('');
-    var box = canAdd(who, ev, deal)
-      ? '<div class="cal-add"><input class="inp" type="text" maxlength="2000" data-fbtext placeholder="How did the showing go?" aria-label="Add feedback">' +
+    // a cancelled date takes no new feedback; the prompt names what happened
+    var ask = { listing_showing: 'How did the showing go?', buyer_showing: 'How did the showing go?', open_house: 'How did the open house go?' }[ev.kind] || 'How did it go?';
+    var box = canAdd(who, ev, deal) && !ev.cancelled
+      ? '<div class="cal-add"><input class="inp" type="text" maxlength="2000" data-fbtext placeholder="' + ask + '" aria-label="Add feedback">' +
         '<button class="b sm primary" type="button" data-fbadd="' + esc(ev.event_key) + '">Add feedback</button></div><p class="cal-msg" role="alert"></p>' : '';
     return '<div class="cal-detail" data-ev="' + esc(ev.event_key) + '">' +
       (notes || mine ? '<ul class="cal-fl">' + notes + mine + '</ul>' : '<p class="soft cal-none">No feedback yet.</p>') + box + '</div>';

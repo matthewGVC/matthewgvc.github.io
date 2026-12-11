@@ -225,7 +225,6 @@
         state.sellers = s;
         $('csMain').innerHTML = sheet(job); draw();
         document.title = nameOf(job) + ' · Cheat Sheet · GVC Workspace';
-        if (window.GVC_WALK) setTimeout(function () { GVC_WALK.offer('cheat', state.me); }, 400);
       });
     }, function (e) { if (token === state.token) say('The Cheat Sheet couldn\'t load', e.message); });
   }
@@ -243,7 +242,8 @@
       paintList();
       var slug = new URLSearchParams(location.search).get('listing') || '';
       state.slug = slug;
-      return open(slug);
+      // the tour is offered once, after the board is up and the listing (if any) is drawn; walkthrough.js skips a step whose target isn't there
+      return open(slug).then(function () { if (window.GVC_WALK) setTimeout(function () { GVC_WALK.offer('cheat', state.me); }, 400); });
     });
   }, function () { gate('Sign in to open the Cheat Sheet', 'Use your team account.', 'Sign in'); }).catch(function (e) { gate('The Cheat Sheet couldn\'t load', e.message); });
 })();

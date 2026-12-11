@@ -50,6 +50,8 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) reads.push(r.method() + ' ' + decodeURIComponent(r.url().split('/rest/v1/')[1])); });
     await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
+    // count the tour offers (the test browser never shows one: walkthrough.js skips a webdriver)
+    await page.addInitScript(() => { window.__offers = []; let w; Object.defineProperty(window, 'GVC_WALK', { configurable: true, get() { return w; }, set(v) { if (v && v.offer) { const o = v.offer; v.offer = function (pg) { window.__offers.push(pg); return o.apply(this, arguments); }; } w = v; } }); });
     const T = { properties: PROPS, places: [{ id: 'pl-1', buildings: building }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, SELLER)] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
@@ -171,6 +173,22 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
   check('shared: its tour skips the seller step, and every other target is there', [await t.page.evaluate(() => GVC_WALK.missing('cheat', { role: 'shared' })),
     await t.page.evaluate(() => GVC_WALK.STEPS.cheat.filter(s => !s.roles || s.roles.indexOf('shared') !== -1).map(s => s.id))], [[], ['search', 'closed', 'jobLink', 'print']]);
+  await t.ctx.close();
+
+  /* review fix: the tour is offered once with no listing open (John lands here with none), and once with one */
+  t = await open({ members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
+  await t.page.waitForTimeout(700);
+  check('no listing: the Cheat Sheet tour is offered, once', await t.page.evaluate(() => window.__offers), ['cheat']);
+  check('no listing: the steps drawn are the search and the sold switch, first', await t.page.evaluate(() => GVC_WALK.STEPS.cheat.map(s => s.id).filter(id => GVC_WALK.missing('cheat', { role: 'team' }).indexOf(id) === -1)), ['search', 'closed']);
+  await t.page.fill('#csSearch', '4a');
+  await t.page.press('#csSearch', 'Enter');
+  await t.page.waitForSelector('#csSecs');
+  await t.page.waitForTimeout(700);
+  check('opening a listing afterwards does not offer it again', await t.page.evaluate(() => window.__offers), ['cheat']);
+  await t.ctx.close();
+  t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
+  await t.page.waitForTimeout(700);
+  check('a listing in the address: offered once, after the sheet is drawn', [await t.page.evaluate(() => window.__offers), await t.page.$('#csSellers') !== null], [['cheat'], true]);
   await t.ctx.close();
 
   /* ---------- a phone ---------- */

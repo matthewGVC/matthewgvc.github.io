@@ -1,5 +1,6 @@
 /* ============================================================
-   BACKFILL WHERE: the folder the standard wants for a place (stage 3, globals' folder table).
+   PLACE FOLDER: the folder the standard wants for a place (stage 3, globals' folder table; moved here in
+   stage 6 so the "How we name and file" page can use it in the browser).
 
    Pure: no drive, no database. Paths are relative to G:\Shared drives, "/"-separated.
 
@@ -18,17 +19,27 @@
    The table (globals): NYC <NY>/Building Information/<building>/<unit> (no unit: the building);
    NJ resale <NJ>/1. Residential Sales/1. Resale/<Town>/<name>; NJ rental <NJ>/Rentals/<name>;
    FL <FL>/Resale/<name>; a single-house build is its development's folder; a multi-house
-   build's house is <dev folder>/House N.
+   build's house is <dev folder>/House N. The roots are markets.js's folders().
+
+   Loads in the browser (window.GVC_PLACE_FOLDER) and in Node (require).
    ============================================================ */
+(function (global, factory) {
+  'use strict';
+  var api = factory(global);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else global.GVC_PLACE_FOLDER = api;
+})(typeof window !== 'undefined' ? window : globalThis, function (global) {
 'use strict';
 
-const N = require('../../assets/js/naming.js');
-const A = require('../../assets/js/address-aliases.js');
+const inNode = typeof module === 'object' && module.exports && typeof require === 'function';
+const N = inNode ? require('./naming.js') : global.GVC_NAME;
+const A = inNode ? require('./address-aliases.js') : global.GVC_ADDR;
+const MK = inNode ? require('./markets.js') : global.GVC_MARKETS;
 
-const NYC_ROOT = 'GVC - New York/Building Information';
-const NJ_RESALE = 'GVC - New Jersey/1. Residential Sales/1. Resale';
-const NJ_RENTALS = 'GVC - New Jersey/Rentals';
-const FL_RESALE = 'GVC - Florida/Resale';
+const NYC_ROOT = MK.folders('NYC').resale;
+const NJ_RESALE = MK.folders('NJ').resale;
+const NJ_RENTALS = MK.folders('NJ').rental;
+const FL_RESALE = MK.folders('FL').resale;
 
 const tidy = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 /* a place's name starts with a house number and a street */
@@ -74,4 +85,5 @@ function placeFolder(o) {
   return no('No market');
 }
 
-module.exports = { placeFolder, buildingFolder, unitFolder, NYC_ROOT, NJ_RESALE, NJ_RENTALS, FL_RESALE };
+return { placeFolder, buildingFolder, unitFolder, NYC_ROOT, NJ_RESALE, NJ_RENTALS, FL_RESALE };
+});

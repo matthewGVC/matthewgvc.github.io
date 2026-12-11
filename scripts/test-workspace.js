@@ -189,7 +189,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('avatar initials', await text(p, '#wsMe'), 'MB');
   check('nav: Overview, Resell, New Dev, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Errors', 'Tools']);
   check('footer: links to the rest of the site', await p.$$eval('.foot .foot-links a', els => els.map(e => [e.textContent, e.getAttribute('href')])),
-    [['Listing rules', './../listing-rules/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
+    [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
   check('Asana card ok', [await p.$eval('#asCard', e => e.className), await text(p, '#asTitle'), (await text(p, '#asText')).startsWith('Synced')], ['card health', 'Asana synced', true]);
   check('the header says Synced N min ago (Overview)', [await text(p, '#wsFootAsana'), await p.$eval('#wsFootAsana', e => e.title), await p.$eval('#wsFootAsana', e => e.className)], ['Synced 1 min ago', 'Synced 1 min ago', 'pill-ok']);
   check('deal-date markers, planned hollow', [await p.$$eval('a.pj[href*="100-example"] .dmk', els => els.length), await p.$$eval('a.pj[href*="100-example"] .dmk.planned', els => els.length)], [2, 1]);
@@ -357,7 +357,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('match: roster drift uses the latest People read only', [(await text(mp, '.mg[data-kind="roster"]')).includes('Eve Newcomer is in Asana'), (await text(mp, '.mg[data-kind="roster"]')).includes('Old Person')], [true, false]);
   check('match: total in the header, the overview count', (await text(mp, '#lead')).startsWith('4 errors on jobs'), true);
   check('match: footer links resolve from a sub-page', await mp.$$eval('.foot .foot-links a', els => els.map(e => e.href.replace(location.origin, ''))),
-    ['/listing-rules/', '/workspace/#tasks', 'mailto:matthew@gvcrealestateteam.com']);
+    ['/workspace/guide/', '/listing-rules/', '/workspace/#tasks', 'mailto:matthew@gvcrealestateteam.com']);
   // the side panel is the same on every page: the Drive row shows its state, but no read-only banner here
   check('match: the Drive row as on every page, no read-only banner', [await visible(mp, '#wsDrive'), await visible(mp, '.banner')], [true, false]);
   check('match: the nav count, from the page', await mp.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '4');
@@ -532,6 +532,22 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   const deLine = (await text(mp, '.mline[data-key="M2:de:9301"]')) || '';
   check('deepen: the DE line names the job M19 points at, and keeps its buttons', [deLine.includes('Probably the same listing as 20 Sample Ave 7B'),
     await mp.$$eval('.mline[data-key="M2:de:9301"] button[data-link], .mline[data-key="M2:de:9301"] button[data-aside]', els => els.length)], [true, 2]);
+  await t.ctx.close();
+
+  /* stage 6 (decisions 37-38): naming, folder and date lines go to Matt, say where they are fixed, and link to the guide */
+  const RM = rowsFor();
+  RM.properties[0].match = { list: [
+    { code: 'M30', key: 'M30', text: 'Asana\'s name "100 Example" doesn\'t follow the naming rule (the street has no street type at the end). Matt fixes it in Asana.', values: { name: '100 Example' }, fixAt: 'Asana', who: ['Matt'], toMatt: true, help: 'nyc-unit', since: '2026-10-20' },
+    { code: 'M32', key: 'M32:p1', text: 'The folder should be GVC - New York/Building Information/100 Example St/4A.', values: { want: 'x' }, fixAt: 'Drive', who: ['Matt'], toMatt: true, help: 'nyc-unit', since: '2026-10-20' }], dismissed: {} };
+  t = await open(browser, { path: '/workspace/match/', rows: RM });
+  mp = t.page;
+  check('guide lines: no page errors', t.errors, []);
+  check('guide lines: M30 reads Fix in Asana, names Matt, and links to its card', [(await text(mp, '.mline[data-key="M30"] a.fix')).trim(), (await text(mp, '.mline[data-key="M30"] .meta')).includes('Matt'),
+    await mp.$eval('.mline[data-key="M30"] a[href*="guide/"]', a => [a.textContent, a.getAttribute('href'), a.target])], ['Fix in Asana ↗', true, ['How we name and file', '../guide/#nyc-unit', '']]);
+  check('guide lines: M32 reads Fix on Drive', (await text(mp, '.mline[data-key="M32:p1"] .fix')).trim(), 'Fix on Drive');
+  check('guide lines: none of M30, M31, M32 reads Fix in the workspace', (await text(mp, '.mg')).includes('Fix in the workspace'), false);
+  check('guide lines: the card header never says Asana names Matt', (await text(mp, '.mg[data-kind="job"] .card-h')).includes('Asana names'), false);
+  check('guide lines: the page header links to the guide', await mp.$eval('#guideLink', a => [a.textContent, /guide\/$/.test(a.getAttribute('href'))]), ['How we name and file', true]);
   await t.ctx.close();
 
   const sphone = await browser.newContext({ viewport: { width: 375, height: 812 } });
@@ -746,7 +762,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   const g8 = (await text(t.page, '#groups')) || '';
   // asked of the database directly, so a long Asana outage (many failed runs) can't push the good run out of reach
   const runAsk = await t.page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(u => /sync_runs\?select=[^&]*totals.*kind=eq\.asana/.test(u)));
-  check('match: the key lists every code, open beside the cards', [await t.page.$$eval('#key li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [31, 'ASIDE']);
+  check('match: the key lists every code, open beside the cards', [await t.page.$$eval('#key li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [33, 'ASIDE']);
   check('match: a line\'s code says what it means on hover', await t.page.$$eval('#groups .mline .code[title]', els => els.length > 0), true);
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);

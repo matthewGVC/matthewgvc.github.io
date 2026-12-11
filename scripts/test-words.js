@@ -18,6 +18,7 @@ check('a and an', W.plain('Not matched to a DE listing. A DE row.'), 'Not matche
 check('the emoji', W.plain('from the 🚧 Asana project'), 'from the Asana project');
 check('plain twice is the same', W.plain(W.plain('DE says')), 'Elliman says');
 check('a check by name', [W.check('M3'), W.check('M28'), W.check('roster')], ['Price', 'Closed, task open', 'roster']);
+check('M33 and M34 have short names', [W.check('M33'), W.check('M34')], ['Closing date ahead', 'Contract closing passed']);
 check('M30 has a short name', W.check('M30'), 'Name rule');
 check('M31 and M32 have short names', [W.check('M31'), W.check('M32')], ['Property Type', 'Folder name']);
 check('every check has a name', Array.from({ length: 32 }, (_, i) => 'M' + (i + 1)).filter(c => !W.CHECK[c]), []);

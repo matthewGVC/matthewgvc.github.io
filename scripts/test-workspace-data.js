@@ -91,7 +91,11 @@ check('accepted offer chip', W.buildJobs({ properties: [{ id: 'x', slug: 'x', la
 check('deal dates in date order, with labels', J('p1').dates, [
   { key: 'listedOn', label: 'Listed', on: '2026-09-17', planned: false },
   { key: 'contractOn', label: 'Contract signed', on: '2026-10-12', planned: false },
-  { key: 'closedOn', label: 'Closing', on: '2026-12-15', planned: true }]);
+  { key: 'closedOn', label: 'Closed (date ahead)', on: '2026-12-15', planned: true }]);
+check('CC Date reads Contract closing, done or planned; a change row reads Closed date', [
+  W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', stage: 'In contract', core: {}, milestones: { ccOn: { on: '2026-10-01' } } }] }, TODAY)[0].dates.map(d => d.label),
+  W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', stage: 'In contract', core: {}, milestones: { ccOn: { on: '2027-01-01' } } }] }, TODAY)[0].dates.map(d => d.label),
+  W.fieldLabel('closedOn'), W.fieldLabel('ccOn')], [['Contract closing'], ['Contract closing'], 'Closed date', 'Contract closing date']);
 check('a date after today is planned, whatever was stored', W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', stage: 'Live', core: {},
   milestones: { listedOn: { on: '2026-10-30', planned: false }, exclusiveOn: { on: '2026-10-01', planned: true } } }] }, TODAY)[0].dates.map(d => [d.key, d.planned]),
   [['exclusiveOn', false], ['listedOn', true]]);
@@ -266,10 +270,18 @@ check('match: one group per job, the most errors first, roster last', mg.map(g =
   mg.filter(g => g.kind === 'job').map(g => ['job', g.job, g.items.length]).sort((a, b) => b[2] - a[2] || (a[1].toLowerCase() < b[1].toLowerCase() ? -1 : 1)).concat([['roster', null, 1]]));
 const mg100 = mg.find(g => g.job === '100 Example St 4A');
 check('match: a line says where to fix it and who Asana names', mg100.items.find(i => i.key === 'M3'), { job: '100 Example St 4A', href: 'job/?listing=100-example-st-residence-4a', id: 'p1', table: 'properties',
-  code: 'M3', key: 'M3', text: 'Asana says $4,750,000; DE says $4,500,000.', since: '2026-10-13', asanaUrl: 'https://app.asana.com/0/1/1201', paste: null, fixAt: 'Asana', who: ['Elyse Gutman'] });
+  code: 'M3', key: 'M3', text: 'Asana says $4,750,000; DE says $4,500,000.', since: '2026-10-13', asanaUrl: 'https://app.asana.com/0/1/1201', paste: null, fixAt: 'Asana', who: ['Elyse Gutman'], toMatt: false });
 check('match: a job lists everyone its lines name, once', mg100.who.includes('Elyse Gutman') && new Set(mg100.who).size === mg100.who.length, true);
 check('match: M7 carries the link to paste', mg100.items.find(i => i.code === 'M7').paste, 'https://drive.google.com/x');
 check('match: development lines point at dev_projects', mg.find(g => g.table === 'dev_projects').items[0].table, 'dev_projects');
+{
+  const toM = (id, key, toMatt, who) => ({ id, name: 'Job ' + id, href: 'job/?listing=' + id, type: 'listing', asanaUrl: null,
+    match: [{ code: key, key, text: 't', values: {}, fixAt: 'Asana', who, toMatt, help: 'nyc-unit' }] });
+  const only = W.matchByJob([toM('a', 'M30', true, ['Matt'])], []);
+  check('match: a line to Matt carries help and toMatt; a job with only that line has an empty header who', [only[0].who, only[0].items[0].help, only[0].items[0].toMatt], [[], 'nyc-unit', true]);
+  const both = W.matchByJob([Object.assign(toM('b', 'M30', true, ['Matt']), { match: toM('b', 'M30', true, ['Matt']).match.concat([{ code: 'M3', key: 'M3', text: 't', fixAt: 'Asana', who: ['Ann'] }]) })], []);
+  check('match: with an M3 line beside it the header names only that line\'s agents', [both[0].who, both[0].items.map(i => [i.key, i.toMatt, i.help])], [['Ann'], [['M30', true, 'nyc-unit'], ['M3', false, undefined]]]);
+}
 check('match: roster drift', mg[mg.length - 1].items.map(i => i.text), ['Alexandra Lynch is in Asana People but not on the roster.']);
 
 /* a job's errors appear once, under the job, however many people they name (Matt, 10-29) */
@@ -614,6 +626,21 @@ check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id:
   check('28: a piece request still waiting or working', work([dp('d1', { milestones: {} })], { requests: [{ property_id: 'd1', tool: 'postcard-sold', status: 'waiting' }, { property_id: 'd1', tool: 'brochure', status: 'working' }, { property_id: 'd1', tool: 'showsheet', status: 'done' }, { property_id: 'd1', tool: 'seller', status: 'failed' }] }),
     ['d1: Just Sold postcard being made', 'd1: Brochure being made']);
   check('28: a development never earns a line', W.archivedWork(W.buildJobs({ properties: [], pitches: [], devProjects: [{ id: 'dv1', slug: 'dv1', label: 'Dev', archived_at: '2026-05-01T00:00:00Z' }], changes: [] }, T28, { archived: true }), T28), []);
+}
+
+/* ---------- stage 6, decision 47: a deal that is over never shows Asana's asking price ---------- */
+{
+  const deal = (over) => Object.assign({ id: 'o1', slug: 'o1', label: '8 Over St', kind: 'sale', market: 'NYC', stage: 'Sold', side: 'list', folder_state: 'unlinked', drive_folder: null,
+    core: { address: '8 Over St', price: 2100000 }, milestones: {} }, over || {});
+  const priceOf = (row) => W.buildJobs({ properties: [row], pitches: [], devProjects: [], changes: [] }, '2026-12-10', { archived: true })[0].price;
+  check('a Sold deal with only Asana\'s asking price shows none', priceOf(deal()), '');
+  check('a Sold deal shows Elliman\'s close price', priceOf(deal({ core: { address: '8 Over St', price: 2100000, closePrice: 1950000 } })), '$1,950,000');
+  check('an Off market deal shows none', priceOf(deal({ stage: 'Off market' })), '');
+  check('a Rented deal shows its close figure, not the asking rent', [priceOf(deal({ kind: 'rental', stage: 'Rented', core: { address: '8 Over St', price: 9000 } })),
+    priceOf(deal({ kind: 'rental', stage: 'Rented', core: { address: '8 Over St', price: 9000, closePrice: 8500 } }))], ['', '$8,500/mo']);
+  check('Elliman\'s snapshot price does not stand in for a close price on a Sold deal', priceOf(deal({ de: { price: 2200000 } })), '');
+  check('a Live deal is unchanged', priceOf(deal({ stage: 'Live' })), '$2,100,000');
+  check('a deal in contract is unchanged', priceOf(deal({ stage: 'In contract' })), '$2,100,000');
 }
 
 /* ---------- stage 4: an imported past deal (core.history, decision 31) is a finished record ---------- */

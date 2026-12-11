@@ -61,7 +61,7 @@ const nyc = fx('tasks-1209188026968555.json').data.map(r => allow.keepTask(r, '1
 check('fixture: no unknown stages', nyc.filter(t => M.stageOf(t).unknown).map(t => t.name), []);
 
 /* ---------- isGvcListing (D51) ---------- */
-['List Side', 'List (Direct)', 'Direct', 'Landlord'].forEach(v =>
+['List Side', 'List (Direct)', 'Direct', 'Both Sides', 'both sides ', 'Landlord'].forEach(v =>
   check('gvc ' + v, M.isGvcListing(task({ fields: { 'Deal Side': v } })), true));
 ['Buy Side', 'Buy (Direct)', 'Tenant', '', null].forEach(v =>
   check('not gvc ' + v, M.isGvcListing(task({ fields: { 'Deal Side': v } })), false));

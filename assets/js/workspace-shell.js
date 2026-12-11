@@ -129,7 +129,7 @@
 
     var foot = doc.createElement('footer');
     foot.className = 'foot';
-    foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + '#tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com">Ask Matt</a></nav>' +
+    foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + 'guide/">How we name and file</a><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + '#tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com">Ask Matt</a></nav>' +
       '<span>The GVC Team · Douglas Elliman</span>';
     body.appendChild(foot);
 

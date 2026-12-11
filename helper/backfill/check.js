@@ -23,7 +23,7 @@
 const N = require('../../assets/js/naming.js');
 const A = require('../../assets/js/address-aliases.js');
 const RULES = require('../../assets/js/drive-rules.js');
-const W = require('./where.js');
+const W = require('../../assets/js/place-folder.js');
 const L = require('./logs.js');
 
 const norm = p => String(p == null ? '' : p).replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, '');

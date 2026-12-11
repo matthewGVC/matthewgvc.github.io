@@ -1,0 +1,152 @@
+/* ============================================================
+   "How we name and file" (workspace/guide/, assets/js/guide.js): the cards are drawn from the naming rule,
+   the folder standard and the place-folder table, so the page can't show what the checks reject.
+
+     node scripts/test-guide.js                                       Node part only
+     BASE=http://localhost:8096 node scripts/test-guide.js            plus the browser part (a server is up)
+   Made-up session and rows; nothing real is read or written.
+   ============================================================ */
+'use strict';
+
+const NAME = require('../assets/js/naming.js');
+const RULES = require('../assets/js/drive-rules.js');
+const PF = require('../assets/js/place-folder.js');
+const MK = require('../assets/js/markets.js');
+const G = require('../assets/js/guide.js');
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+const IDS = ['nyc-unit', 'nj-resale', 'fl-resale', 'rental', 'single-build', 'multi-build', 'development'];
+check('seven cards in order', G.CARDS.map(c => c.id), IDS);
+check('every card has a title, a place for the name, a layout type and examples',
+  G.CARDS.map(c => !!(c.title && c.asanaWhere && RULES.layout(c.type) && c.examples.length)), IDS.map(() => true));
+check('examples per card', G.CARDS.map(c => c.examples.length), [1, 1, 1, 2, 1, 1, 1]);
+check('layout types', G.CARDS.map(c => c.type), ['resale', 'resale', 'resale', 'rental', 'sfh', 'sfh', 'newdev']);
+
+/* the guide can't show a name the rule rejects */
+G.CARDS.forEach(c => c.examples.forEach(e => {
+  const r = NAME.ruleName(e.name, { market: e.market, cityHood: e.cityHood || '', rental: !!e.rental, devHouse: !!e.devHouse });
+  check(c.id + ': "' + e.name + '" passes the naming rule', [r.sure, r.name], [true, e.name]);
+}));
+const dev = G.CARDS.find(c => c.id === 'development').examples[0];
+check('the development card shows its title beside its address', [dev.projectTitle, dev.name], ['Le Reve', '200 E Boca Raton Rd']);
+check('"Le Reve" is a title, not a place name', NAME.ruleName('Le Reve', { market: 'FL' }).sure, false);
+
+/* the paths are the table's */
+const NY = MK.folders('NYC'), NJ = MK.folders('NJ'), FL = MK.folders('FL');
+const byId = id => G.CARDS.find(c => c.id === id);
+check('nyc-unit path', byId('nyc-unit').examples[0].path, PF.placeFolder({ market: 'NYC', type: 'resale', name: '400 E59 - 3H' }).path);
+check('nyc-unit path value', byId('nyc-unit').examples[0].path, NY.resale + '/400 E59/3H');
+check('nj-resale path', byId('nj-resale').examples[0].path, PF.placeFolder({ market: 'NJ', type: 'resale', name: '401 Brown St', town: 'Red Bank' }).path);
+check('nj-resale town', byId('nj-resale').examples[0].cityHood, 'Red Bank');
+check('fl-resale path', byId('fl-resale').examples[0].path, PF.placeFolder({ market: 'FL', type: 'resale', name: '102 SE 5th Ave - 8' }).path);
+check('rental paths', byId('rental').examples.map(e => [e.market, e.name, e.path]), [
+  ['NJ', '84 Diane Dr (Rental)', PF.placeFolder({ market: 'NJ', type: 'rental', name: '84 Diane Dr (Rental)' }).path],
+  ['NYC', '106 CPS - 8A (Rental)', PF.placeFolder({ market: 'NYC', type: 'rental', name: '106 CPS - 8A (Rental)' }).path]]);
+check('single build path', byId('single-build').examples[0].path, 'GVC - New Jersey/New Development/619 Bradley Ave');
+check('multi build path', byId('multi-build').examples[0].path, 'GVC - New Jersey/New Development/315 Foreman Ave/House 2');
+check('development path', byId('development').examples[0].path, FL.newdev + '/3 - Le Reve');
+check('development path value', byId('development').examples[0].path, 'GVC - Florida/New Development/3 - Le Reve');
+check('roots shown', [NY.resale, NJ.resale, NJ.rental, NJ.newdev, FL.resale, FL.newdev],
+  ['GVC - New York/Building Information', 'GVC - New Jersey/1. Residential Sales/1. Resale', 'GVC - New Jersey/Rentals', 'GVC - New Jersey/New Development', 'GVC - Florida/Resale', 'GVC - Florida/New Development']);
+
+/* the trees are the folder standard */
+const tree = G.tree('sfh');
+check('tree begins with Photos', tree[0], 'Photos');
+check('tree has its children indented', tree.slice(1, 3), ['  1 Raw', '  2 Edits']);
+check('tree has Architecturals & Site Plan', tree.indexOf('Architecturals & Site Plan') !== -1, true);
+check('tree of an unknown type', G.tree('nope'), []);
+check('tree length = every folder and child', G.tree('resale').length, RULES.layout('resale').reduce((n, f) => n + 1 + f.children.length, 0));
+
+/* the rule lines */
+check('rule lines name the property types (decision 17)', G.PROPERTY_TYPES, ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family']);
+const all = G.CARDS.map(c => c.rules.join(' ')).join(' ');
+check('rules mention combined units and the starter folders', [/18\/19E/.test(all), /Photos\/1 Raw/.test(all), /Selects/.test(all)], [true, true, true]);
+check('no card carries a banned word', /\b(DE|helper)\b/.test(JSON.stringify(G.CARDS)), false);
+
+if (!process.env.BASE) {
+  console.log(pass + ' passed (Node part only; set BASE for the browser part)');
+  if (failures.length) { console.log(failures.length + ' FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
+  process.exit(0);
+}
+
+/* ---------------- the browser part ---------------- */
+const { chromium } = require('playwright');
+const BASE = process.env.BASE;
+
+async function open(browser, o) {
+  o = o || {};
+  const ctx = await browser.newContext(o.viewport ? { viewport: o.viewport } : {});
+  const page = await ctx.newPage();
+  const errors = [], reads = [];
+  page.on('pageerror', e => errors.push(e.message));
+  if (o.signedIn !== false) await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
+  await page.addInitScript(() => { delete window.showDirectoryPicker; });
+  await page.route('**/rest/v1/**', r => {
+    const table = new URL(r.request().url()).pathname.split('/').pop();
+    reads.push(table);
+    const body = table === 'members' ? [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] : [];
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
+  await page.route('http://localhost:47610/**', r => r.abort());
+  await page.goto(BASE + (o.path || '/workspace/guide/'), { waitUntil: 'networkidle' });
+  await page.waitForTimeout(400);
+  return { page, errors, reads, ctx };
+}
+const visible = (page, sel) => page.isVisible(sel).catch(() => false);
+
+(async () => {
+  const browser = await chromium.launch();
+
+  /* signed out: the sign-in box only */
+  let t = await open(browser, { signedIn: false });
+  check('signed out: gate, no cards, no reads', [await visible(t.page, '#gate'), await t.page.$$eval('.gcard', n => n.length), t.reads, t.errors], [true, 0, [], []]);
+  await t.ctx.close();
+
+  /* signed in: seven cards */
+  t = await open(browser);
+  check('cards render, in order', await t.page.$$eval('.gcard', n => n.map(e => e.id)), IDS);
+  check('no gate, no page errors', [await visible(t.page, '#gate'), t.errors], [false, []]);
+  check('the Errors tab is lit', await t.page.$$eval('.nav a[aria-current="page"]', n => n.map(a => a.getAttribute('href'))), ['../match/']);
+  const body = await t.page.$eval('body', e => e.innerText);
+  const bad = ['DE', 'helper', 'Helper'].filter(w => new RegExp('\\b' + w + '\\b').test(body));
+  check('banned words absent from the page', bad, []);
+  check('each card shows a tree and an example path', await t.page.$$eval('.gcard', n => n.map(e => !!(e.querySelector('.gtree') && e.querySelector('.gpath')))), IDS.map(() => true));
+  check('the footer has the link, first', await t.page.$$eval('.foot-links a', n => n.map(a => a.textContent)[0]), 'How we name and file');
+  check('scrolled to the top without a hash', await t.page.evaluate(() => window.scrollY), 0);
+  await t.ctx.close();
+
+  /* a card by its hash: after the cards draw, it scrolls into view and is marked */
+  t = await open(browser, { path: '/workspace/guide/#nj-resale' });
+  const nj = await t.page.evaluate(() => { const e = document.getElementById('nj-resale'), r = e.getBoundingClientRect(); return { top: r.top, h: innerHeight, mark: e.classList.contains('on'), y: scrollY }; });
+  check('#nj-resale scrolls to that card and marks it', [nj.y > 0, nj.top >= 0 && nj.top < nj.h, nj.mark], [true, true, true]);
+  await t.ctx.close();
+
+  /* an unknown hash leaves the page at the top */
+  t = await open(browser, { path: '/workspace/guide/#no-such-card' });
+  check('unknown hash stays at the top, nothing marked', [await t.page.evaluate(() => scrollY), await t.page.$$eval('.gcard.on', n => n.length), t.errors], [0, 0, []]);
+  await t.ctx.close();
+
+  /* phone: no sideways scroll */
+  t = await open(browser, { viewport: { width: 375, height: 812 } });
+  check('375 px: no horizontal scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 0), true);
+  await t.ctx.close();
+
+  /* the footer link on the Errors page and the Overview */
+  for (const [path, href] of [['/workspace/match/', '/workspace/guide/'], ['/workspace/', '/workspace/guide/']]) {
+    t = await open(browser, { path });
+    check('footer link on ' + path, await t.page.$eval('.foot-links a', a => new URL(a.href).pathname), href);
+    await t.ctx.close();
+  }
+
+  await browser.close();
+  console.log(pass + ' passed');
+  if (failures.length) { console.log(failures.length + ' FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
+})().catch(e => { console.error(e); process.exit(1); });

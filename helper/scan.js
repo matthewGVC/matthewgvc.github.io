@@ -15,7 +15,7 @@
        stage: that is Asana's (D50, S8); the pieces found feed Match's M8.
 
    Each listing's scan also stores scan.folderRule = { want, renames } (stage 3, Task 8): want is the place
-   folder the standard wants (helper/backfill/where.js placeFolder; null for a development's unit, a name the
+   folder the standard wants (assets/js/place-folder.js placeFolder; null for a development's unit, a name the
    rule can't read or an NJ town with no town folder), renames the folders inside it whose name is old
    (drive-rules.js missingFolders). Errors M32 reads it; helper/backfill/check.js compares the same.
 
@@ -57,12 +57,12 @@ const ADDR = require('../assets/js/address-aliases.js');
 const HEALTH = require('../assets/js/folder-health.js');
 const GP = require('../assets/js/places.js');
 const CK = require('./backfill/check.js');
-const WHERE = require('./backfill/where.js');
+const WHERE = require('../assets/js/place-folder.js');
 const { driveLink } = require('./drive-link.js');
 const PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'];   // match-check.js's, M18 (D88)
 // a deal that has no folder of its own to find: a Pitch deal, our own purchase, an Elliman-only unit
 const noFolder = r => r.stage === 'Pitch' || r.side === 'buy' || GP.ellimanOnly(r);
-const NYC_ROOT = 'GVC - New York/Building Information';
+const NYC_ROOT = WHERE.NYC_ROOT;
 const AI = require('./folder-ai.js');
 const AI_RETRY_DAYS = 7;
 const CAND_KEYS = ['candidate', 'candidateAt', 'candidateBy', 'candidateWhy', 'candidateAiAt'];

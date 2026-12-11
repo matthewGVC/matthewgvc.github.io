@@ -620,6 +620,21 @@ check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id:
   check('28: a development never earns a line', W.archivedWork(W.buildJobs({ properties: [], pitches: [], devProjects: [{ id: 'dv1', slug: 'dv1', label: 'Dev', archived_at: '2026-05-01T00:00:00Z' }], changes: [] }, T28, { archived: true }), T28), []);
 }
 
+/* ---------- stage 6, decision 47: a deal that is over never shows Asana's asking price ---------- */
+{
+  const deal = (over) => Object.assign({ id: 'o1', slug: 'o1', label: '8 Over St', kind: 'sale', market: 'NYC', stage: 'Sold', side: 'list', folder_state: 'unlinked', drive_folder: null,
+    core: { address: '8 Over St', price: 2100000 }, milestones: {} }, over || {});
+  const priceOf = (row) => W.buildJobs({ properties: [row], pitches: [], devProjects: [], changes: [] }, '2026-12-10', { archived: true })[0].price;
+  check('a Sold deal with only Asana\'s asking price shows none', priceOf(deal()), '');
+  check('a Sold deal shows Elliman\'s close price', priceOf(deal({ core: { address: '8 Over St', price: 2100000, closePrice: 1950000 } })), '$1,950,000');
+  check('an Off market deal shows none', priceOf(deal({ stage: 'Off market' })), '');
+  check('a Rented deal shows its close figure, not the asking rent', [priceOf(deal({ kind: 'rental', stage: 'Rented', core: { address: '8 Over St', price: 9000 } })),
+    priceOf(deal({ kind: 'rental', stage: 'Rented', core: { address: '8 Over St', price: 9000, closePrice: 8500 } }))], ['', '$8,500/mo']);
+  check('Elliman\'s snapshot price does not stand in for a close price on a Sold deal', priceOf(deal({ de: { price: 2200000 } })), '');
+  check('a Live deal is unchanged', priceOf(deal({ stage: 'Live' })), '$2,100,000');
+  check('a deal in contract is unchanged', priceOf(deal({ stage: 'In contract' })), '$2,100,000');
+}
+
 /* ---------- stage 4: an imported past deal (core.history, decision 31) is a finished record ---------- */
 {
   const past = (over) => Object.assign({ id: 'h1', slug: 'h1', label: '7 Past St', kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', side: 'list',

@@ -859,6 +859,23 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       ['House 1 | 4 bd / 3 + 1 half ba | 3,100 sq ft | $2,400,000 | For sale | Open', 'House 2 |  |  | $2,500,000 | Not listed yet | Open'],
       ['../job/?listing=619-example-ave-house-1', '../job/?listing=619-example-ave-house-2'], []]);
   await t.ctx.close();
+  /* stage 6, decision 47: a house that is over shows Elliman's close price or nothing; Elliman's own units keep their price */
+  const RSO = rowsFor();
+  RSO.properties.push(
+    { id: 'h1', slug: '619-example-ave-house-1', label: '619 Example Ave, House 1', stage: 'Sold', kind: 'sale', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 1', price: 2400000 } },
+    { id: 'h2', slug: '619-example-ave-house-2', label: '619 Example Ave, House 2', stage: 'Sold', kind: 'sale', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 2', price: 2500000, closePrice: 2350000 } },
+    { id: 'h3', slug: '619-example-ave-house-3', label: '619 Example Ave, House 3', stage: 'Live', kind: 'sale', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 3', price: 2600000 } });
+  t = await open(browser, { rows: RSO, path: '/workspace/job/?dev=619-example-ave' });
+  check('units: a sold house shows its close price or an empty cell, never Asana\'s asking price; a live one keeps its price',
+    await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => r.cells[0].textContent.trim() + ' | ' + r.cells[3].textContent.trim() + ' | ' + r.cells[4].textContent.trim())),
+    ['House 3 | $2,600,000 | For sale', 'House 1 |  | Sold', 'House 2 | $2,350,000 | Sold']);
+  await t.ctx.close();
+  const RSE = rowsFor();
+  RSE.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [] });
+  RSE.de_listings = [{ de_listing_id: '9', raw: { street: '200 E Boca Raton Rd', unit: 'S', city: 'Boca Raton', price: 4100000, status: 'Sold', listingUrl: 'https://www.elliman.com/listing/x/9' } }];
+  t = await open(browser, { rows: RSE, path: '/workspace/job/?dev=le-reve' });
+  check('units: a sold Elliman unit with no close price still shows Elliman\'s price', await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => r.cells[0].textContent.trim() + ' | ' + r.cells[3].textContent.trim())), ['S | $4,100,000']);
+  await t.ctx.close();
   /* D142: a development's Finishes card, the finish sheet read live from its Drive folder */
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', drive: { finishes: {} } });
   await t.page.waitForFunction(() => !/Reading Drive/.test((document.getElementById('finBody') || {}).textContent || 'x'));

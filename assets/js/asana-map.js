@@ -12,7 +12,7 @@
          name is read the same way. Leads / Pitches → 'Pitch' (the caller
          keeps those in pitches, and only with a 🗓️ Pitch date, D54). A sold
          status on a rental → 'Rented'. Anything not in the table → { unknown }.
-     isGvcListing(task)     → bool   Deal Side is List Side, List (Direct), Direct or Landlord (D51)
+     isGvcListing(task)     → bool   Deal Side is List Side, List (Direct), Direct, Both Sides or Landlord (D51; Both Sides, decision 46)
      ownPurchase(task, { places, tasks, deals }) → bool   our own purchase (places and deals, decision 5):
          Deal Side is Buy Side, the stage is Prep to In contract, and the street (and town, when
          both name one: GVC_PLACES.sameTown) is that of
@@ -163,7 +163,7 @@
   }
 
   /* ---------- GVC-listed (D51) ---------- */
-  var LIST_SIDES = ['list side', 'list (direct)', 'direct', 'landlord'];
+  var LIST_SIDES = ['list side', 'list (direct)', 'direct', 'both sides', 'landlord'];
   function isGvcListing(t) {
     var v = field(t, 'Deal Side');
     return !!v && LIST_SIDES.indexOf(String(v).trim().toLowerCase()) !== -1;

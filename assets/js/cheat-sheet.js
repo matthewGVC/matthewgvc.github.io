@@ -115,10 +115,10 @@
     return { pct: pct, pctText: Number((pct * 100).toFixed(2)) + '%', share: Math.round(pct * base), year: year };
   }
 
-  /* the one place the words for this figure live (Matt may change them: question 1 in the stage 7 plan) */
+  /* the one place the words for this figure live (Matt, question 1: no year, no applies-or-not verdict) */
   function piedText(p) {
     if (!p) return '';
-    return 'Pied-à-terre: ' + p.pctText + ' of the building · $' + commas(p.share) + (p.year ? ' (' + p.year + ')' : '');
+    return 'Unit\'s share of the assessed value: $' + commas(p.share) + ' (' + p.pctText + ' of the shares)';
   }
 
   function pick(rows, opts) {

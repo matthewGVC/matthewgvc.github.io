@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cheat Sheet · GVC Workspace</title>
+<meta name="description" content="A New York listing's cheat sheet on screen: the money, the board rules, the building, the keys, and the seller and attorney.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+<style>
+/* the Cheat Sheet on screen (stage 7, decision 48): a finder on the left, the sheet on the right; one column on a phone */
+.cs-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start}
+.cs-find{position:sticky;top:16px;display:grid;gap:12px}
+.cs-find .search{width:100%}
+.cs-sw{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gvc-text-2);min-height:28px}
+.cs-sw input{width:16px;height:16px;accent-color:var(--gvc-navy)}
+.cs-list{list-style:none;margin:0;padding:0;max-height:min(56vh,520px);overflow:auto;display:grid;gap:2px}
+.cs-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;text-align:left;font:600 14px/1.3 var(--gvc-font-body);color:var(--gvc-text);cursor:pointer}
+.cs-list button small{font:500 12px/1.3 var(--gvc-font-body);color:var(--gvc-text-2)}
+.cs-list button:hover{background:var(--gvc-surface-2)}
+.cs-list button[aria-selected="true"]{background:var(--gvc-primary-bg);color:var(--gvc-primary-fg)}
+.cs-list button[aria-selected="true"] small{color:var(--gvc-primary-fg)}
+.cs-none{padding:12px;font-size:13px;color:var(--gvc-text-2)}
+.cs-count{font-size:12px;color:var(--gvc-text-2)}
+/* the picked deal */
+.cs-head{display:flex;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;align-items:flex-start}
+.cs-head h2{font-size:26px;line-height:1.15;overflow-wrap:anywhere}
+.cs-sub{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13px;color:var(--gvc-text-2)}
+.cs-team{display:grid;gap:4px;font-size:14px}
+.cs-team b{font-weight:600}
+.cs-team a{color:var(--gvc-link);text-decoration:none}
+.cs-team a:hover{text-decoration:underline;text-underline-offset:2px}
+.cs-main > * + *{margin-top:16px}
+/* the seller and attorney: screen only, never printed (decision 53) */
+.cs-sellers h2{font-size:17px}
+.cs-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.cs-sellers .lbl{margin-bottom:4px}
+.cs-sellers p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.cs-sellers a{color:var(--gvc-link)}
+.cs-small{margin-top:12px;font-size:12px;color:var(--gvc-text-2)}
+.cs-pied{font:600 15px/1.4 var(--gvc-font-body);background:var(--gvc-accent-soft);border-radius:var(--r-m);padding:12px 16px}
+/* the fact sections: cards in two columns */
+.cs-secs{columns:2;column-gap:16px}
+.cs-secs .card{break-inside:avoid;margin:0 0 16px}
+.cs-secs h2{font-size:17px}
+.cs-secs dl{margin:0;display:grid;grid-template-columns:minmax(96px,40%) minmax(0,1fr);gap:8px 12px}
+.cs-secs dt{font:700 13px/1.4 var(--gvc-font-label);color:var(--gvc-text-2)}
+.cs-secs dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.cs-links{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}
+@media (max-width:1200px){ .cs-grid{grid-template-columns:minmax(0,1fr)} .cs-find{position:static} .cs-list{max-height:260px} }
+@media (max-width:900px){ .cs-secs{columns:1} .cs-two{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:720px){ .cs-sw{min-height:44px} .cs-links .b{height:44px} .cs-head h2{font-size:22px} .cs-secs dl{grid-template-columns:minmax(0,1fr)} .cs-secs dd{margin-bottom:4px} }
+/* Ctrl+P on this page never prints the seller or the attorney (decision 53) */
+@media print{ .cs-sellers{display:none !important} }
+</style>
+</head>
+<body data-nav="cheat" data-root="../" data-walk="cheat">
+<main class="wrap">
+  <div class="page-h">
+    <div>
+      <h1>Cheat Sheet</h1>
+      <p id="lead">The money, the board rules, the building and the keys for a New York listing.</p>
+    </div>
+  </div>
+  <div id="gate" hidden></div>
+  <div id="board" hidden>
+    <div class="cs-grid">
+      <aside class="card cs-find" id="csFind" data-collapse="off" aria-label="Find a listing">
+        <label class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><input id="csSearch" type="search" placeholder="Type an address or a unit" aria-label="Type an address or a unit" autocomplete="off"></label>
+        <label class="cs-sw" id="csClosedL"><input type="checkbox" id="csClosed"> Include sold and archived</label>
+        <ul class="cs-list" id="csList" role="listbox" aria-label="Listings"></ul>
+        <div class="cs-count" id="csCount"></div>
+      </aside>
+      <div class="cs-main" id="csMain"></div>
+    </div>
+  </div>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/job-facts.js"></script>
+<script src="../../assets/js/cheat-sheet.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script src="../../assets/js/walkthrough.js"></script>
+<script>
+(function () {
+  'use strict';
+  /* THE SCREEN CHEAT SHEET (stage 7, decisions 48-54). Read-only: no input but the search and the switch. Every fact comes
+     from GVC_CHEAT (assets/js/cheat-sheet.js), the same renderer the printed sheet (tools/cheat-sheet/) uses, so the two never disagree.
+     The seller and attorney lines are screen-only: fetched for every personal sign-in, never for the shared one, never printed. */
+  var P = window.GVC_PROPS, C = window.GVC_CHEAT, MK = window.GVC_MARKETS, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
+  var EDITORS = ['owner', 'admin', 'ops'];   // who edits a job's facts and seller lines (decision 43)
+  var state = { rows: [], q: '', closed: false, active: 0, shown: [], slug: '', job: null, sellers: undefined, me: null, token: 0 };
+  var shell = GVC_SHELL.mount({ noDrive: true });
+
+  function rest(path) { return P.call('/rest/v1' + path); }
+  function gate(title, text, button) {
+    $('board').hidden = true; $('gate').hidden = false;
+    $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
+    if ($('gateBtn')) $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) location.reload(); }); });
+  }
+
+  /* ---------- the finder ---------- */
+  function hay(r) { var c = r.core || {}; return [r.label, c.address, c.unit, c.neighborhood, c.city, c.town].join(' ').toLowerCase(); }
+  function nameOf(r) { return r.label || (r.core && r.core.address) || r.slug; }
+  function paintList() {
+    var words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+    state.shown = C.pick(state.rows, { closed: state.closed }).filter(function (r) { var h = hay(r); return words.every(function (w) { return h.indexOf(w) !== -1; }); });
+    if (state.active >= state.shown.length) state.active = 0;
+    $('csList').innerHTML = state.shown.length ? state.shown.map(function (r, i) {
+      var c = r.core || {}, place = [c.neighborhood, r.stage].filter(Boolean).join(' · ');
+      return '<li role="presentation"><button type="button" role="option" data-slug="' + esc(r.slug) + '" aria-selected="' + (r.slug === state.slug || (!state.slug && i === state.active && state.q) ? 'true' : 'false') + '"' + (i === state.active ? ' data-active="1"' : '') + '><span>' + esc(nameOf(r)) + '</span><small>' + esc(place) + '</small></button></li>';
+    }).join('') : '<li class="cs-none">' + (state.q ? 'No New York listing matches that.' : 'No New York listings to show.') + '</li>';
+    $('csCount').textContent = state.shown.length + ' listing' + (state.shown.length === 1 ? '' : 's') + (state.closed ? ', sold and archived too' : ', live now');
+  }
+  function mark() {
+    var bs = $('csList').querySelectorAll('button');
+    bs.forEach(function (b, i) { b.toggleAttribute('data-active', i === state.active); if (!state.slug) b.setAttribute('aria-selected', i === state.active && state.q ? 'true' : 'false'); });
+    if (bs[state.active]) bs[state.active].scrollIntoView({ block: 'nearest' });
+  }
+  function choose(slug) {
+    state.slug = slug;
+    var u = new URL(location.href);
+    if (slug) u.searchParams.set('listing', slug); else u.searchParams.delete('listing');
+    history.replaceState(null, '', u);
+    paintList();
+    return open(slug);
+  }
+  $('csSearch').addEventListener('input', function (e) { state.q = e.target.value; state.active = 0; paintList(); });
+  $('csSearch').addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (state.shown.length) { state.active = (state.active + (e.key === 'ArrowDown' ? 1 : state.shown.length - 1)) % state.shown.length; mark(); }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (state.shown[state.active]) choose(state.shown[state.active].slug);
+    } else if (e.key === 'Escape') { e.target.value = ''; state.q = ''; state.active = 0; paintList(); }
+  });
+  $('csClosed').addEventListener('change', function (e) { state.closed = e.target.checked; state.active = 0; paintList(); });
+  $('csList').addEventListener('click', function (e) { var b = e.target.closest('button[data-slug]'); if (b) choose(b.dataset.slug); });
+
+  /* ---------- the picked listing ---------- */
+  function agentsOf(core) {
+    return (core.agentIds || []).map(function (id) { return (window.GVC_ROSTER || []).filter(function (p) { return p.id === id; })[0]; }).filter(Boolean);
+  }
+  function telLink(n) { return '<a href="tel:' + esc(String(n).replace(/[^0-9+]/g, '')) + '">' + esc(n) + '</a>'; }
+  function jobHref(slug, hash) { return '../job/?listing=' + encodeURIComponent(slug) + (hash || ''); }
+
+  function sellerBlock(job) {
+    if (!state.me || state.me.role === 'shared' || !MK.cheatSheet(job.market)) return '';   // not drawn, and never fetched, for the shared sign-in
+    var s = state.sellers, body;
+    if (s === null) body = '<p>The seller lines couldn\'t load just now.</p>';
+    else if (!s) {
+      body = '<p>No seller or attorney on file.' + (EDITORS.indexOf(state.me.role) !== -1 ? ' <a href="' + jobHref(job.slug, '#sellersHost') + '" id="csSellerAdd">Add them on the job page</a>.' : '') + '</p>';
+    } else {
+      var att = [s.attorney_name, s.attorney_firm].filter(Boolean).map(esc).join('<br>');
+      var contact = [s.attorney_phone ? telLink(s.attorney_phone) : '', s.attorney_email ? '<a href="mailto:' + esc(s.attorney_email) + '">' + esc(s.attorney_email) + '</a>' : ''].filter(Boolean).join('<br>');
+      body = '<div class="cs-two"><div><div class="lbl">Seller</div><p>' + (s.sellers ? esc(s.sellers) : 'None on file') + '</p></div>' +
+        '<div><div class="lbl">Seller\'s attorney</div>' + (att || contact ? '<p>' + att + (att && contact ? '<br>' : '') + contact + '</p>' : '<p>None on file</p>') + '</div></div>';
+    }
+    return '<section class="card cs-sellers" id="csSellers"><div class="card-h"><h2>Seller and attorney</h2></div>' + body + '<div class="cs-small">On screen only. Never printed.</div></section>';
+  }
+
+  function sheet(job) {
+    var core = job.core || {}, secs = C.sections(job), pied = C.piedText(C.piedATerre(core, job));
+    var place = [core.neighborhood, core.city && core.city !== core.neighborhood ? core.city : null].filter(Boolean).join(' · ');
+    var team = agentsOf(core).map(function (a) { var ph = a.mobile || a.phone; return '<div><b>' + esc(a.name) + '</b> ' + (ph ? telLink(ph) : '') + '</div>'; }).join('');
+    var chip = job.stage ? '<span class="chip ' + (/contract|accepted/i.test(job.stage) ? 'contract' : job.stage === 'Live' ? 'live' : /sold|rented/i.test(job.stage) ? 'sold' : 'pre') + '">' + esc(job.stage) + '</span>' : '';
+    return '<section class="card"><div class="cs-head"><div><h2>' + esc(nameOf(job)) + '</h2><div class="cs-sub">' + chip + '<span>' + esc([place, job.market].filter(Boolean).join(' · ')) + '</span></div></div>' +
+      (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') + '</div></section>' +
+      sellerBlock(job) +
+      (pied ? '<div class="cs-pied" id="csPied">' + esc(pied) + '</div>' : '') +
+      (secs.length ? '<div class="cs-secs" id="csSecs">' + secs.map(function (s) {
+        return '<section class="card"><div class="card-h"><h2>' + esc(s.title) + '</h2></div><dl>' + s.rows.map(function (r) { return '<dt>' + esc(r.label) + '</dt><dd>' + esc(r.text) + '</dd>'; }).join('') + '</dl></section>';
+      }).join('') + '</div>' : '<div class="card empty"><b>No facts on this listing yet</b>Fill them in on its Facts card. <a class="link" href="' + jobHref(job.slug, '#factsHost') + '">Open the job page</a></div>') +
+      '<div class="cs-links"><a class="b" id="csJobLink" href="' + jobHref(job.slug, '#factsHost') + '">Change a fact on the job page</a>' +
+      '<a class="b primary" id="csPrint" target="_blank" rel="noopener" href="../../tools/cheat-sheet/?listing=' + encodeURIComponent(job.slug) + '"><i class="ph ph-printer" aria-hidden="true"></i>Print</a></div>';
+  }
+
+  function say(title, text) { $('csMain').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + '</div>'; }
+
+  function draw() {
+    if (shell && window.GVC_WORDS) GVC_WORDS.tidy($('csMain'));
+  }
+
+  function open(slug) {
+    var token = ++state.token;
+    state.job = null; state.sellers = undefined;
+    if (!slug) { $('csMain').innerHTML = '<div class="card empty"><b>Pick a listing</b>Search for an address or a unit, then choose it from the list.</div>'; return Promise.resolve(); }
+    say('Loading…', '');
+    return rest('/properties?slug=eq.' + encodeURIComponent(slug) + '&select=id,slug,label,market,kind,stage,place_id,core').then(function (rows) {
+      var job = rows && rows[0];
+      if (!job) return null;
+      if (!MK.cheatSheet(job.market) || !job.place_id) return job;
+      // a unit's building holds its facts for every unit in it (stage 5): job.building = { id, key, label, facts, version }
+      return rest('/places?id=eq.' + encodeURIComponent(job.place_id) + '&select=buildings(id,key,label,facts,version)').then(function (pl) {
+        var b = pl && pl[0] && pl[0].buildings; if (b && typeof b === 'object') job.building = b; return job;
+      }, function () { return job; });
+    }).then(function (job) {
+      if (token !== state.token) return;
+      if (!job) { say('That listing isn\'t in the workspace', 'Check the address, or pick one from the list.'); return; }
+      if (!MK.cheatSheet(job.market)) { say('The Cheat Sheet is for New York listings.', 'Open this one on its job page instead.'); return; }
+      state.job = job;
+      if (C.CLOSED.indexOf(job.stage) !== -1 && !state.closed) { state.closed = true; $('csClosed').checked = true; paintList(); }
+      var needs = state.me && state.me.role !== 'shared';
+      // the seller lines: every personal sign-in reads them, the shared password never does (nothing is fetched for it)
+      return (needs ? rest('/deal_sellers?property_id=eq.' + encodeURIComponent(job.id) + '&select=sellers,attorney_name,attorney_firm,attorney_phone,attorney_email,version,updated_at')
+        .then(function (r) { return (r && r[0]) || false; }, function () { return null; }) : Promise.resolve(undefined)).then(function (s) {
+        if (token !== state.token) return;
+        state.sellers = s;
+        $('csMain').innerHTML = sheet(job); draw();
+        document.title = nameOf(job) + ' · Cheat Sheet · GVC Workspace';
+        if (window.GVC_WALK) setTimeout(function () { GVC_WALK.offer('cheat', state.me); }, 400);
+      });
+    }, function (e) { if (token === state.token) say('The Cheat Sheet couldn\'t load', e.message); });
+  }
+
+  /* ---------- start ---------- */
+  if (!P.signedIn()) return gate('Sign in to open the Cheat Sheet', 'Use your team account.', 'Sign in');
+  GVC_SHELL.onTeam().then(function (ok) {
+    if (ok === null) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
+    if (!ok) return gate('Not on the team list', GVC_SHELL.NOT_ON_TEAM);
+    return P.whoAmI().then(function (me) { state.me = me; }).then(function () {
+      return rest('/properties?select=id,slug,label,kind,market,stage,core&stage=not.is.null');
+    }).then(function (rows) {
+      state.rows = rows || [];
+      $('gate').hidden = true; $('board').hidden = false;
+      paintList();
+      var slug = new URLSearchParams(location.search).get('listing') || '';
+      state.slug = slug;
+      return open(slug);
+    });
+  }, function () { gate('Sign in to open the Cheat Sheet', 'Use your team account.', 'Sign in'); }).catch(function (e) { gate('The Cheat Sheet couldn\'t load', e.message); });
+})();
+</script>
+</body>
+</html>

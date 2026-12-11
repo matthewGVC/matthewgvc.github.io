@@ -319,8 +319,8 @@ const jobWith = (core, building) => ({ market: 'NYC', core: Object.assign({ prop
 const P = (core, b) => { const j = jobWith(core, b); return C.piedATerre(j.core, j); };
 const own = { unitShares: 2350, totalShares: 45605, buildingTaxBase: 19170000, taxYear: 2025 };
 check('2,350 of 45,605 shares of $19,170,000 is $987,819, 5.15% of the building, for 2025', (p => [p.share, p.pctText, p.year, Math.round(p.pct * 10000) / 10000])(P(own)), [987819, '5.15%', '2025', 0.0515]);
-check('the line reads Pied-a-terre: 5.15% of the building, $987,819 (2025)', C.piedText(P(own)), 'Pied-à-terre: 5.15% of the building · $987,819 (2025)');
-check('a missing year still gives the figure, with no year in the words', [P({ unitShares: 2350, totalShares: 45605, buildingTaxBase: 19170000 }).share, C.piedText(P({ unitShares: 2350, totalShares: 45605, buildingTaxBase: 19170000 }))], [987819, 'Pied-à-terre: 5.15% of the building · $987,819']);
+check('the line reads Unit\'s share of the assessed value: $987,819 (5.15% of the shares), no year, no verdict', C.piedText(P(own)), 'Unit\'s share of the assessed value: $987,819 (5.15% of the shares)');
+check('a missing year still gives the figure, with no year in the words', [P({ unitShares: 2350, totalShares: 45605, buildingTaxBase: 19170000 }).share, C.piedText(P({ unitShares: 2350, totalShares: 45605, buildingTaxBase: 19170000 }))], [987819, 'Unit\'s share of the assessed value: $987,819 (5.15% of the shares)']);
 const bFacts = { facts: { totalShares: rec(45605), buildingTaxBase: rec(19170000), taxYear: rec(2025) } };
 check('the building holds the three numbers, the unit its shares', (p => [p.share, p.year])(P({ unitShares: 2350 }, bFacts)), [987819, '2025']);
 check('a building with shares and a unit without is null', P({}, bFacts), null);

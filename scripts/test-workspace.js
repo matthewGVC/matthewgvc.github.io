@@ -187,7 +187,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('sync card ok', [await p.$eval('#deCard', e => e.className), (await text(p, '#deTitle'))], ['card health', 'DE sync ran']);
   check('no Google Drive: the header pill offers Connect Drive, no banner (overhaul 2)', [await visible(p, '.banner'), await text(p, '#wsDrive')], [false, 'Connect Drive']);
   check('avatar initials', await text(p, '#wsMe'), 'MB');
-  check('nav: Overview, Resell, New Dev, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Errors', 'Tools']);
+  check('nav: Overview, Resell, New Dev, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Cheat Sheet', 'Errors', 'Tools']);
   check('footer: links to the rest of the site', await p.$$eval('.foot .foot-links a', els => els.map(e => [e.textContent, e.getAttribute('href')])),
     [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
   check('Asana card ok', [await p.$eval('#asCard', e => e.className), await text(p, '#asTitle'), (await text(p, '#asText')).startsWith('Synced')], ['card health', 'Asana synced', true]);
@@ -561,6 +561,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
+  check('phone: the six tabs sit in one row and none is cut off (Cheat Sheet reads "Cheat")', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 6 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[3].querySelector('.nx').offsetWidth]; }), [6, 1, true, true, 0]);
   await spp.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   check('match: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
   /* the job page at 375 px: every stage in view, the M7 paste link wraps inside its card */
@@ -834,10 +835,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   // list must read every column the overview's jobs are built from (the live list showed no Asana link)
   const selectOf = f => (require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8').match(/rest\('\/properties\?select=([^&']+)/) || [])[1] || '';
   check('Resell reads the same property columns as the overview', selectOf('assets/js/ws-jobs.js').split(',').sort(), selectOf('workspace/index.html').split(',').sort());
-  // the tabs: Overview | Resell | New Dev | Errors | Tools
+  // the tabs: Overview | Resell | New Dev | Cheat Sheet | Errors | Tools
   t = await open(browser, { path: '/workspace/jobs/' });
-  check('tabs: the five names', await t.page.$$eval('.nav a', as => as.map(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])),
-    [['Overview', '../', null], ['Resell', '../jobs/', 'page'], ['New Dev', '../new-dev/', null], ['Errors', '../match/', null], ['Tools', '../tools/', null]]);
+  check('tabs: the six names', await t.page.$$eval('.nav a', as => as.map(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])),
+    [['Overview', '../', null], ['Resell', '../jobs/', 'page'], ['New Dev', '../new-dev/', null], ['Cheat Sheet', '../cheat-sheet/', null], ['Errors', '../match/', null], ['Tools', '../tools/', null]]);
   check('Resell: listings, rentals and pitches, no developments', await t.page.$$eval('#rows .nm a', as => as.map(a => a.textContent.trim()).sort()),
     ['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '90 Pitch St 11B', '<img src=x onerror="window.__xss=1">'].sort());
   check('Resell: sync badges per job (100 Example St: all three linked)', await t.page.$$eval('#rows tr:first-child .sb', bs => bs.map(b => b.className + ':' + b.textContent.replace(/:.*/, ''))),

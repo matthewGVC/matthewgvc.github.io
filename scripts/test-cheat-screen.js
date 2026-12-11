@@ -1,0 +1,192 @@
+/* ============================================================
+   Browser test for the screen Cheat Sheet (workspace/cheat-sheet/, stage 7, decisions 48-54):
+   the picker, the switch, search and Enter, a building's facts on a unit, the pied-a-terre line,
+   the seller and attorney block (every personal sign-in; never the shared one, never fetched for it,
+   never printed), the job-page and Print links, a non-NYC listing, the phone layout and the tour.
+   Made-up listings, sellers and attorneys only; Supabase is mocked by request interception.
+
+     BASE=http://localhost:8097 node scripts/test-cheat-screen.js
+   ============================================================ */
+'use strict';
+
+const { chromium } = require('playwright');
+const BASE = process.env.BASE || 'http://localhost:8080';
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+const rec = (value, source) => ({ value, source: source || 'Matt', bySource: { [source || 'Matt']: value } });
+const building = { id: 'b-1', key: 'example-tower', label: '1 Example Tower', version: 2, facts: {
+  petPolicy: rec('Cats and small dogs'), keys: rec('Keys with the doorman'), totalShares: rec(45605), buildingTaxBase: rec(19170000), taxYear: rec(2025) } };
+const deal = (id, label, over) => Object.assign({ id, slug: id, label, market: 'NYC', kind: 'sale', stage: 'Live', place_id: null,
+  core: { address: label.replace(/ #.*/, ''), unit: (label.match(/#(\w+)/) || [])[1] || '', neighborhood: 'Testville', propertyType: 'Co-op', price: 2250000, beds: 2,
+    agentIds: ['elyse-gutman'], unitShares: 2350, facts: { price: rec(2250000, 'DE'), beds: rec(2, 'DE') } } }, over || {});
+const PROPS = [
+  deal('1-example-tower-4a', '1 Example Tower #4A', { place_id: 'pl-1' }),
+  deal('2-sample-court-2b', '2 Sample Court #2B', { stage: 'Prep' }),
+  deal('9-test-row-1', '9 Test Row #1', { stage: 'In contract' }),
+  deal('3-closed-plaza-5', '3 Closed Plaza #5', { stage: 'Sold' }),
+  deal('4-archived-lane-1', '4 Archived Lane #1', { stage: 'Archived' }),
+  deal('5-pitch-st-1', '5 Pitch St #1', { stage: 'Pitch' }),
+  deal('12-sample-lane', '12 Sample Lane', { market: 'NJ', core: { address: '12 Sample Lane', price: 900000 } }),
+  deal('7-beach-rd', '7 Beach Rd', { market: 'FL', core: { address: '7 Beach Rd', price: 700000 } })
+];
+const SELLER = { sellers: 'Pat Example\nSam Example', attorney_name: 'Alex Lawyer', attorney_firm: 'Example & Sample LLP', attorney_phone: '212-555-0100', attorney_email: 'alex@example.com', version: 1, updated_at: '2026-12-10T15:00:00Z' };
+const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100|alex@example\.com/;
+
+(async () => {
+  const browser = await chromium.launch();
+  const open = async (opts) => {
+    opts = opts || {};
+    const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1400, height: 1000 } });
+    const page = await ctx.newPage();
+    const errors = [], reads = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) reads.push(r.method() + ' ' + decodeURIComponent(r.url().split('/rest/v1/')[1])); });
+    await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
+    await page.addInitScript(() => { delete window.showDirectoryPicker; });
+    const T = { properties: PROPS, places: [{ id: 'pl-1', buildings: building }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, SELLER)] };
+    const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+    await page.route('**/rest/v1/**', r => {
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      if (table === 'members') return r.fulfill(json(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]));
+      if (r.request().method() !== 'GET') return r.fulfill(json([]));
+      const eqs = [...u.searchParams].filter(([, v]) => /^eq\./.test(v)).map(([k, v]) => [k, v.slice(3)]);
+      // the seller table is read by property id: the mock keys the made-up row by the deal's slug, which is its id here
+      const rows = (T[table] || []).filter(row => eqs.every(([k, v]) => String(row[k]) === v));
+      r.fulfill(json(eqs.length ? rows : (T[table] || [])));
+    });
+    await page.route('**/auth/v1/user', r => r.fulfill(json({ id: 'u1', email: 'a@example.com' })));
+    await page.route('http://localhost:47610/**', r => r.abort());
+    await page.goto(BASE + (opts.path || '/workspace/cheat-sheet/'), { waitUntil: 'networkidle' });
+    await page.waitForTimeout(250);
+    return { ctx, page, errors, reads };
+  };
+  const names = page => page.$$eval('#csList button span', els => els.map(e => e.textContent));
+  const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
+  const bodyText = page => page.evaluate(() => document.body.innerText);
+
+  /* ---------- the picker, the switch, search and Enter ---------- */
+  let t = await open();
+  let p = t.page;
+  check('the page is called Cheat Sheet', [await text(p, 'h1'), await p.title()], ['Cheat Sheet', 'Cheat Sheet · GVC Workspace']);
+  check('the picker lists only the NYC live deals, by name (no NJ, no FL, no pitch, none sold or archived)', await names(p), ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']);
+  await p.check('#csClosed');
+  check('the switch adds the sold and archived ones', await names(p), ['1 Example Tower #4A', '2 Sample Court #2B', '3 Closed Plaza #5', '4 Archived Lane #1', '9 Test Row #1']);
+  await p.uncheck('#csClosed');
+  await p.fill('#csSearch', 'sample court');
+  check('search narrows the list as you type', await names(p), ['2 Sample Court #2B']);
+  await p.fill('#csSearch', '4a');
+  check('search finds a unit', await names(p), ['1 Example Tower #4A']);
+  await p.press('#csSearch', 'Enter');
+  await p.waitForSelector('#csSecs');
+  check('Enter opens the one match, and the address holds it', [await text(p, '.cs-head h2'), new URL(p.url()).searchParams.get('listing')], ['1 Example Tower #4A', '1-example-tower-4a']);
+  await p.fill('#csSearch', 'x');
+  await p.press('#csSearch', 'Escape');
+  check('Escape clears the search', [await p.$eval('#csSearch', e => e.value), (await names(p)).length], ['', 3]);
+  await p.fill('#csSearch', '');
+  await p.press('#csSearch', 'ArrowDown');
+  await p.press('#csSearch', 'Enter');
+  await p.waitForFunction(() => document.querySelector('.cs-head h2') && document.querySelector('.cs-head h2').textContent === '2 Sample Court #2B');
+  check('the arrow keys move down the list and Enter opens it', await text(p, '.cs-head h2'), '2 Sample Court #2B');
+  check('no page errors (picker)', t.errors, []);
+  await t.ctx.close();
+
+  /* ---------- the sheet for one listing: facts, the building's facts, the pied-a-terre line, the links ---------- */
+  t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
+  p = t.page;
+  check('the listing in the address opens on load', await text(p, '.cs-head h2'), '1 Example Tower #4A');
+  const dl = await p.$$eval('#csSecs dt', dts => dts.map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
+  const val = n => (dl.find(r => r[0] === n) || [])[1];
+  check('a unit with no value of its own shows its building\'s facts', [val('Pets'), val('Keys')], ['Cats and small dogs', 'Keys with the doorman']);
+  check('the unit\'s own facts are there too, no blank lines on screen', [val('Price'), val('Beds'), dl.every(r => r[1] !== '')], ['$2,250,000', '2', true]);
+  check('the pied-a-terre line: $987,819, 5.15% of the shares, no year, no verdict', await text(p, '#csPied'), 'Unit\'s share of the assessed value: $987,819 (5.15% of the shares)');
+  check('the place, stage and agent show', [(await text(p, '.cs-sub')).includes('Testville'), (await text(p, '.cs-sub')).includes('Live'), (await text(p, '#csTeam')).includes('Elyse B. Gutman')], [true, true, true]);
+  check('the sections come as cards', await p.$$eval('#csSecs h2', els => els.map(e => e.textContent)), ['The apartment', 'Board and building rules', 'The building', 'Keys and management']);
+  check('Print opens the printed sheet for this listing, in a new tab', [await p.$eval('#csPrint', a => a.getAttribute('href')), await p.$eval('#csPrint', a => a.target)], ['../../tools/cheat-sheet/?listing=1-example-tower-4a', '_blank']);
+  check('the job-page link goes to its Facts card', await p.$eval('#csJobLink', a => a.getAttribute('href')), '../job/?listing=1-example-tower-4a#factsHost');
+  check('read-only: no inputs but the search and the switch', await p.$$eval('main input, main textarea, main select', els => els.map(e => e.id).sort()), ['csClosed', 'csSearch']);
+  check('the menu is there, with Cheat Sheet marked', [await p.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await p.$eval('.nav a[aria-current="page"]', a => a.textContent.trim())],
+    [['Overview', 'Resell', 'New Dev', 'Cheat Sheet', 'Errors', 'Tools'], 'Cheat Sheet']);
+  const all = await bodyText(p);
+  check('no "DE" and no "helper" on the page', [/\bDE\b/.test(all), /helper/i.test(all)], [false, false]);
+  check('no page errors (sheet)', t.errors, []);
+
+  /* ---------- the seller and attorney block ---------- */
+  check('owner: the seller and the attorney show, phone and email as links', [(await text(p, '#csSellers')).includes('Pat Example'), (await text(p, '#csSellers')).includes('Alex Lawyer'),
+    await p.$eval('#csSellers a[href^="tel:"]', a => a.getAttribute('href')), await p.$eval('#csSellers a[href^="mailto:"]', a => a.getAttribute('href')), (await text(p, '#csSellers')).includes('On screen only. Never printed.')],
+    [true, true, 'tel:2125550100', 'mailto:alex@example.com', true]);
+  check('the seller lines are on one line each (names keep their line break)', await p.$eval('#csSellers p', e => e.textContent), 'Pat Example\nSam Example');
+  check('the seller table was asked for by the deal\'s id', t.reads.filter(r => /deal_sellers/.test(r)), ['GET deal_sellers?property_id=eq.1-example-tower-4a&select=sellers,attorney_name,attorney_firm,attorney_phone,attorney_email,version,updated_at']);
+  await p.emulateMedia({ media: 'print' });
+  const printed = await bodyText(p);
+  check('Ctrl+P prints no seller or attorney text, and the block is not shown', [TEXT_SELLER.test(printed), await p.isVisible('#csSellers')], [false, false]);
+  check('...and the facts still print', printed.includes('Cats and small dogs'), true);
+  await p.emulateMedia({ media: 'screen' });
+  await t.ctx.close();
+
+  for (const [label, member] of [['marketing', { name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }],
+    ['an NJ-market team member', { name: 'Nina Jersey', initials: 'NJ', role: 'team', market: 'NJ' }], ['an FL ops manager', { name: 'Fran Florida', initials: 'FF', role: 'ops', market: 'FL' }],
+    ['admin', { name: 'Ada Min', initials: 'AM', role: 'admin' }]]) {
+    t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [member] });
+    check(label + ': sees the seller lines', [(await text(t.page, '#csSellers') || '').includes('Pat Example'), (await text(t.page, '#csSellers') || '').includes('Alex Lawyer')], [true, true]);
+    await t.ctx.close();
+  }
+
+  // no seller on file: ops is offered the job page's seller card, marketing is not
+  t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', noSeller: true, members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
+  check('no seller on file: it says so, and ops gets the link to the job page\'s seller card', [(await text(t.page, '#csSellers')).includes('No seller or attorney on file'),
+    await t.page.$eval('#csSellerAdd', a => a.getAttribute('href'))], [true, '../job/?listing=1-example-tower-4a#sellersHost']);
+  await t.ctx.close();
+  t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', noSeller: true, members: [{ name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }] });
+  check('no seller on file, marketing: the note, no link', [(await text(t.page, '#csSellers')).includes('No seller or attorney on file'), await t.page.$('#csSellerAdd')], [true, null]);
+  await t.ctx.close();
+
+  // the shared password: no block, and not one request for the seller table
+  t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
+  check('shared: the facts show, the seller block is not drawn, and no request names the seller table',
+    [(await text(t.page, '.cs-head h2')), await t.page.$('#csSellers'), t.reads.some(r => /deal_sellers/.test(r)), TEXT_SELLER.test(await bodyText(t.page))], ['1 Example Tower #4A', null, false, false]);
+  await t.ctx.close();
+
+  /* ---------- a listing that is not in New York, and one that is not there ---------- */
+  t = await open({ path: '/workspace/cheat-sheet/?listing=12-sample-lane' });
+  check('an NJ listing in the address: a plain sentence, no sheet, no seller request', [await text(t.page, '#csMain'), t.reads.some(r => /deal_sellers/.test(r))].map(x => typeof x === 'string' ? x.startsWith('The Cheat Sheet is for New York listings.') : x), [true, false]);
+  await t.ctx.close();
+  t = await open({ path: '/workspace/cheat-sheet/?listing=nothing-here' });
+  check('a listing that is not there says so', (await text(t.page, '#csMain')).startsWith('That listing isn\'t in the workspace'), true);
+  await t.ctx.close();
+  t = await open({ path: '/workspace/cheat-sheet/?listing=3-closed-plaza-5' });
+  check('a sold listing opened from a link opens, with the switch turned on to show it', [await text(t.page, '.cs-head h2'), await t.page.isChecked('#csClosed')], ['3 Closed Plaza #5', true]);
+  await t.ctx.close();
+
+  /* ---------- the tour ---------- */
+  t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
+  check('owner: every step of the Cheat Sheet tour has its target', await t.page.evaluate(() => GVC_WALK.missing('cheat', { role: 'owner' })), []);
+  await t.ctx.close();
+  t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
+  check('shared: its tour skips the seller step, and every other target is there', [await t.page.evaluate(() => GVC_WALK.missing('cheat', { role: 'shared' })),
+    await t.page.evaluate(() => GVC_WALK.STEPS.cheat.filter(s => !s.roles || s.roles.indexOf('shared') !== -1).map(s => s.id))], [[], ['search', 'closed', 'jobLink', 'print']]);
+  await t.ctx.close();
+
+  /* ---------- a phone ---------- */
+  t = await open({ viewport: { width: 375, height: 800 }, path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
+  p = t.page;
+  check('phone: no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
+  check('phone: the six tabs are one row, none wider than its sixth of the screen', await p.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 6 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1)]; }), [1, true, true]);
+  check('phone: the search is at the top, one column, tap targets 44px', await p.evaluate(() => {
+    const s = document.getElementById('csSearch').getBoundingClientRect(), main = document.getElementById('csMain').getBoundingClientRect(), b = document.querySelector('#csPrint').getBoundingClientRect();
+    return [s.top < main.top, Math.round(main.left) === Math.round(document.getElementById('csFind').getBoundingClientRect().left), b.height >= 44];
+  }), [true, true, true]);
+  check('phone: no page errors', t.errors, []);
+  await t.ctx.close();
+
+  await browser.close();
+  console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
+  if (failures.length) { console.log('\n  ' + failures.join('\n\n  ') + '\n'); process.exit(1); }
+  console.log();
+})().catch(e => { console.error(e); process.exit(1); });

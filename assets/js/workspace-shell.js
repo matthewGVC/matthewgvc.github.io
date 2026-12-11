@@ -1,13 +1,13 @@
 /* ============================================================
    WORKSPACE SHELL — the side panel, banner and footer of every /workspace/ page
    (the 2026-12 redesign's frame, wired to real state). On a computer a left
-   panel: brand, search, the nav (Overview · Resell · New Dev · Errors · Tools,
+   panel: brand, search, the nav (Overview · Resell · New Dev · Cheat Sheet · Errors · Tools,
    Errors with its count), the Elliman / Asana / Drive sync rows, Sync now and
    the account. 1100 px and below it folds to a rail of icons; on a phone it is
    a top bar with the nav as a tab bar along the bottom. The footer keeps
    Listing rules and Tasks. Icons: Phosphor (assets/vendor/phosphor).
 
-     <body data-nav="overview|resell|newdev|job|match|tools" data-root="./ or ../">
+     <body data-nav="overview|resell|newdev|cheat|job|match|tools" data-root="./ or ../">
      const shell = GVC_SHELL.mount({ onSynced, onDrive, noDrive })   after the page's markup
                                 noDrive: the page never needs Drive (Errors, Tools): the
                                 Drive row still shows its state, but no read-only banner
@@ -94,7 +94,7 @@
     var cur = function (k) { return k === nav ? ' aria-current="page"' : ''; };
 
     var ph = function (n) { return '<i class="ph ph-' + n + '" aria-hidden="true"></i>'; };
-    var NAV = [['overview', 'Overview', 'squares-four', ''], ['resell', 'Resell', 'house-line', 'jobs/'], ['newdev', 'New Dev', 'buildings', 'new-dev/'],
+    var NAV = [['overview', 'Overview', 'squares-four', ''], ['resell', 'Resell', 'house-line', 'jobs/'], ['newdev', 'New Dev', 'buildings', 'new-dev/'], ['cheat', 'Cheat Sheet', 'clipboard-text', 'cheat-sheet/'],
       ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/']];
     body.classList.add('ws');
 
@@ -110,7 +110,7 @@
     top.innerHTML = '<a class="brand" href="' + root + '"><img src="' + root + '../assets/logos/monogram.svg" alt=""><span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span></a>' +
       '<button class="search-btn" type="button" id="wsSearchBtn" title="Search every job (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search every job</span><kbd>Ctrl K</kbd><span class="sr">Search jobs</span></button>' +
       '<nav class="nav" aria-label="Main">' + NAV.map(function (n) {
-        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1] + '</span></a>';
+        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>';   // "Cheat" alone on the phone's six-tab bar
       }).join('') + '</nav>' +
       // the sync rows; on the rail and the phone they fold behind one button with the worst state's dot
       '<button class="sync-mini" type="button" id="wsSyncMini" aria-expanded="false" aria-controls="wsSyncBox" title="Sync">' + ph('cloud') + '<span class="dot"></span><span class="sync-mini-l">Sync</span></button>' +

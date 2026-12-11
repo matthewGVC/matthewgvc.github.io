@@ -59,7 +59,7 @@
     }
     var rows = FIELDS.filter(function (f) { return d[f[0]]; });
     body.innerHTML = (rows.length ? '<table class="ft"><tbody>' + rows.map(function (f) {
-      return '<tr><th>' + esc(f[1]) + '</th><td style="white-space:pre-line">' + esc(d[f[0]]) + '</td></tr>';
+      return '<tr><th>' + esc(f[1]) + '</th><td data-raw style="white-space:pre-line">' + esc(d[f[0]]) + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="soft">No seller or attorney on file.' + (ctx.canFacts ? ' Use Edit to add them.' : '') + '</p>') +
       (S.msg ? '<p class="fmsg" role="status">' + esc(S.msg) + '</p>' : '') + history(ctx);
   }
@@ -69,7 +69,7 @@
     var esc = ctx.esc, W = ctx.W, editor = !!ctx.canFacts;
     return '<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px">History</summary><ul class="log" id="sellersLog">' + S.log.map(function (c) {
       var what = (LABEL[c.field] || c.field) + ' changed' + (editor ? ': ' + (c.old_value ? '"' + String(c.old_value).replace(/\s*\n\s*/g, ', ') + '"' : 'nothing') + ' to ' + (c.new_value ? '"' + String(c.new_value).replace(/\s*\n\s*/g, ', ') + '"' : 'nothing') : '');
-      return '<li><span class="dt m"></span><div>' + esc(what) + (c.asked_by ? '<small>' + esc(c.asked_by) + '</small>' : '') + '</div><span class="w">' + esc(W && W.fmtDay ? W.fmtDay(c.at) : String(c.at).slice(0, 10)) + '</span></li>';
+      return '<li><span class="dt m"></span><div data-raw>' + esc(what) + (c.asked_by ? '<small>' + esc(c.asked_by) + '</small>' : '') + '</div><span class="w">' + esc(W && W.fmtDay ? W.fmtDay(c.at) : String(c.at).slice(0, 10)) + '</span></li>';
     }).join('') + '</ul></details>';
   }
 

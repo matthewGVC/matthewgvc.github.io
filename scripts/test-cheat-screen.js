@@ -52,7 +52,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
     // count the tour offers (the test browser never shows one: walkthrough.js skips a webdriver)
     await page.addInitScript(() => { window.__offers = []; let w; Object.defineProperty(window, 'GVC_WALK', { configurable: true, get() { return w; }, set(v) { if (v && v.offer) { const o = v.offer; v.offer = function (pg) { window.__offers.push(pg); return o.apply(this, arguments); }; } w = v; } }); });
-    const T = { properties: PROPS, places: [{ id: 'pl-1', buildings: building }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, SELLER)] };
+    const T = { properties: PROPS, places: [{ id: 'pl-1', buildings: opts.factText ? Object.assign({}, building, { facts: Object.assign({}, building.facts, { petPolicy: rec(opts.factText) }) }) : building }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, opts.seller || SELLER)] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
@@ -189,6 +189,14 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
   await t.page.waitForTimeout(700);
   check('a listing in the address: offered once, after the sheet is drawn', [await t.page.evaluate(() => window.__offers), await t.page.$('#csSellers') !== null], [['cheat'], true]);
+  await t.ctx.close();
+
+  /* review fix: words typed by the team show as typed; the page's own words still get the swaps */
+  t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', seller: { sellers: 'DE Pat Example', attorney_name: 'Alex Lawyer', attorney_firm: 'DE Smith LLP', attorney_phone: '', attorney_email: '', version: 1, updated_at: '2026-12-10T15:00:00Z' }, factText: 'DE board approval' });
+  p = t.page;
+  check('a firm, a seller and a fact value typed with "DE" show as typed', await p.evaluate(() => [document.querySelector('.cs-sellers').innerText.includes('DE Smith LLP'), document.querySelector('.cs-sellers').innerText.includes('DE Pat Example'), [...document.querySelectorAll('#csSecs dd')].some(d => d.textContent === 'DE board approval')]), [true, true, true]);
+  check('page chrome still gets the swaps', await p.evaluate(() => { const e = document.createElement('p'); e.id = 'swapProbe'; e.textContent = 'DE says'; const m = document.createElement('p'); m.id = 'rawProbe'; m.setAttribute('data-raw', ''); m.textContent = 'DE says'; document.getElementById('csMain').append(e, m); return new Promise(r => setTimeout(() => r([e.textContent, m.textContent]), 200)); }), ['Elliman says', 'DE says']);
+  check('no page errors (raw words)', t.errors, []);
   await t.ctx.close();
 
   /* ---------- a phone ---------- */

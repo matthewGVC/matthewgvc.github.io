@@ -170,8 +170,8 @@
     } else {
       var att = [s.attorney_name, s.attorney_firm].filter(Boolean).map(esc).join('<br>');
       var contact = [s.attorney_phone ? telLink(s.attorney_phone) : '', s.attorney_email ? '<a href="mailto:' + esc(s.attorney_email) + '">' + esc(s.attorney_email) + '</a>' : ''].filter(Boolean).join('<br>');
-      body = '<div class="cs-two"><div><div class="lbl">Seller</div><p>' + (s.sellers ? esc(s.sellers) : 'None on file') + '</p></div>' +
-        '<div><div class="lbl">Seller\'s attorney</div>' + (att || contact ? '<p>' + att + (att && contact ? '<br>' : '') + contact + '</p>' : '<p>None on file</p>') + '</div></div>';
+      body = '<div class="cs-two"><div><div class="lbl">Seller</div><p data-raw>' + (s.sellers ? esc(s.sellers) : 'None on file') + '</p></div>' +
+        '<div><div class="lbl">Seller\'s attorney</div>' + (att || contact ? '<p data-raw>' + att + (att && contact ? '<br>' : '') + contact + '</p>' : '<p>None on file</p>') + '</div></div>';
     }
     return '<section class="card cs-sellers" id="csSellers"><div class="card-h"><h2>Seller and attorney</h2></div>' + body + '<div class="cs-small">On screen only. Never printed.</div></section>';
   }
@@ -186,7 +186,7 @@
       sellerBlock(job) +
       (pied ? '<div class="cs-pied" id="csPied">' + esc(pied) + '</div>' : '') +
       (secs.length ? '<div class="cs-secs" id="csSecs">' + secs.map(function (s) {
-        return '<section class="card"><div class="card-h"><h2>' + esc(s.title) + '</h2></div><dl>' + s.rows.map(function (r) { return '<dt>' + esc(r.label) + '</dt><dd>' + esc(r.text) + '</dd>'; }).join('') + '</dl></section>';
+        return '<section class="card"><div class="card-h"><h2>' + esc(s.title) + '</h2></div><dl>' + s.rows.map(function (r) { return '<dt>' + esc(r.label) + '</dt><dd data-raw>' + esc(r.text) + '</dd>'; }).join('') + '</dl></section>';
       }).join('') + '</div>' : '<div class="card empty"><b>No facts on this listing yet</b>Fill them in on its Facts card. <a class="link" href="' + jobHref(job.slug, '#factsHost') + '">Open the job page</a></div>') +
       '<div class="cs-links"><a class="b" id="csJobLink" href="' + jobHref(job.slug, '#factsHost') + '">Change a fact on the job page</a>' +
       '<a class="b primary" id="csPrint" target="_blank" rel="noopener" href="../../tools/cheat-sheet/?listing=' + encodeURIComponent(job.slug) + '"><i class="ph ph-printer" aria-hidden="true"></i>Print</a></div>';

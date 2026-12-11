@@ -6,7 +6,7 @@
    test searches the repo for the three names that reach the table and fails if any file outside
    the short list below mentions them. To let a new file read it, change this list on purpose.
 
-   Not searched: node_modules, docs, exports, supabase/undo, .git and the test scripts.
+   Not searched: node_modules, docs, exports, supabase/undo, .git, the test scripts and Markdown (*.md) files.
 
    Plain Node:  node scripts/test-seller-readers.js
    ============================================================ */
@@ -27,7 +27,7 @@ const ALLOWED = [
 ];
 const SKIP_DIRS = new Set(['node_modules', 'docs', 'exports', '.git', '.claude', '.superpowers']);
 const SKIP_PATHS = ['supabase/undo'];
-const TEXT = /\.(js|mjs|cjs|html|css|sql|json|md|txt|yml|yaml)$/i;
+const TEXT = /\.(js|mjs|cjs|html|css|sql|json|txt|yml|yaml)$/i;   // not .md: Markdown is documentation (supabase/README.md lists the tables), not a reader
 
 let pass = 0;
 const failures = [];
@@ -58,6 +58,7 @@ for (const rel of files) {
 }
 
 check('the search looked at the repo (not an empty walk)', files.length > 100, true);
+check('Markdown files are documentation: none is searched', files.filter(f => /\.md$/i.test(f)), []);
 check('the node_modules, docs, exports and supabase/undo folders are not searched', files.filter(f => /^(docs|exports|supabase\/undo)\//.test(f) || /(^|\/)node_modules\//.test(f)), []);
 check('only the allowed files name the seller table or its function', readers.filter(f => !ALLOWED.includes(f)).sort(), []);
 // the files that must never read it, named so a failure above has a plain reason

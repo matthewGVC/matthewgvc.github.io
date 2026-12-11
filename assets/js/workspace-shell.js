@@ -71,6 +71,12 @@
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+  /* a person's home (stage 7, decision 50): where the Overview sends them once per visit instead of staying on it. The menu is
+     the same everywhere and the Overview link still opens the Overview. By roster id; one person today (John opens on the Cheat Sheet).
+     If a second person ever needs one, this becomes a column. Paths are relative to /workspace/. */
+  var HOMES = { 'john-gasdaska': 'cheat-sheet/' };
+  function homeOf(rosterId) { return Object.prototype.hasOwnProperty.call(HOMES, rosterId) ? HOMES[rosterId] : null; }
+
   var HELPER = 'http://localhost:47610', PAIR_KEY = 'gvc.helper.pair';
   function pairCode() { try { return global.localStorage.getItem(PAIR_KEY) || ''; } catch (e) { return ''; } }
   function helper(method, path, body) {
@@ -434,7 +440,7 @@
     }, function () { return true; });
   }
 
-  global.GVC_SHELL = { mount: mount, helper: helper, syncWords: syncWords, onTeam: onTeam, NOT_ON_TEAM: NOT_ON_TEAM, CANT_CHECK: CANT_CHECK };
+  global.GVC_SHELL = { HOMES: HOMES, homeOf: homeOf, mount: mount, helper: helper, syncWords: syncWords, onTeam: onTeam, NOT_ON_TEAM: NOT_ON_TEAM, CANT_CHECK: CANT_CHECK };
   global.GVC_ICON = icon;
   global.GVC_ESC = esc;
   global.GVC_SYNCB = syncBadges;

@@ -1125,6 +1125,26 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     await t.ctx.close();
   }
 
+  /* stage 7 (decision 50): John opens on the Cheat Sheet, once per visit, with the menu there; nobody else's home changes */
+  {
+    t = await open(browser, { members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
+    check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
+      ['/workspace/cheat-sheet/', 6, 'Cheat Sheet', '1']);
+    await t.page.click('.nav a[data-nav="overview"]');
+    await t.page.waitForSelector('#stats', { state: 'attached' });
+    check('John: the Overview link opens the Overview and he stays there', [new URL(t.page.url()).pathname, await t.page.$('#jobs') !== null], ['/workspace/', true]);
+    await t.page.reload({ waitUntil: 'networkidle' });
+    check('John: a reload in the same visit stays on the Overview', new URL(t.page.url()).pathname, '/workspace/');
+    check('John: no page errors', t.errors, []);
+    await t.ctx.close();
+    for (const m of [{ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }, { name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'NYC' }, { name: 'Ada Min', initials: 'AM', role: 'admin' }]) {
+      t = await open(browser, { members: [m] });
+      check(m.role + ' (' + m.name + '): stays on the Overview', [new URL(t.page.url()).pathname, await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))], ['/workspace/', null]);
+      await t.ctx.close();
+    }
+    check('HOMES holds John alone', await (async () => { const c = await browser.newContext(); const pg = await c.newPage(); await pg.goto(BASE + '/workspace/', { waitUntil: 'domcontentloaded' }); const h = await pg.evaluate(() => GVC_SHELL.HOMES); await c.close(); return h; })(), { 'john-gasdaska': 'cheat-sheet/' });
+  }
+
   await browser.close();
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');

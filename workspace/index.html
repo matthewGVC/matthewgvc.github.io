@@ -229,7 +229,7 @@
       // the count beside Errors in the side panel: every market's job errors, as the Errors page counts them
       shell.setErrors(W.overviewStats(W.buildJobs(data, today)).mismatches);
       $('gate').hidden = true; $('board').hidden = false;
-      if (window.GVC_WALK) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);
+      if (window.GVC_WALK && !redirected) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);   // not on the way to someone's own home (its tour is offered there)
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
         gate('The workspace tables aren\'t set up yet', 'Migrations 0004 and 0005 haven\'t been applied to the database. Nothing is lost; the overview fills in once they are.');
@@ -239,11 +239,18 @@
 
   /* each person's home (overhaul 8): an ops manager or agent opens on their market, an agent on
      "Only my jobs"; once per visit, so a filter they change stays changed. Then the tour, first time only. */
-  var who = null, homed = false;
+  var who = null, homed = false, redirected = false;
   function home() {
     if (homed || !who) return;
     homed = true;
     var me = (window.GVC_ROSTER || []).filter(function (p) { return p.name === who.name; })[0];
+    // a person with a home of their own (John: the Cheat Sheet, decision 50) is sent there once per visit; the Overview link still works after
+    var away = me && GVC_SHELL.homeOf(me.id);
+    if (away) {
+      try {
+        if (!window.sessionStorage.getItem('gvc.home.done')) { window.sessionStorage.setItem('gvc.home.done', '1'); redirected = true; window.location.replace(away); return; }
+      } catch (e) { /* no session storage: the Overview, as for everyone */ }
+    }
     if (me) { f.myId = me.id; $('mineL').hidden = false; if (who.role === 'team') { f.mine = true; $('mine').checked = true; } }
     if (who.market && !f.market) {
       f.market = who.market;

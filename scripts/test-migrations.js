@@ -106,7 +106,7 @@ const USERS = {
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], ['changes', 'de_listings'], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], ['changes', 'de_listings'], UPTO >= '0030' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -1063,8 +1063,22 @@ const USERS = {
     const KEYS29 = ['petPolicy', 'subletPolicy', 'piedATerre', 'piedATerreTax', 'llcPurchase', 'trustPurchase', 'guarantors', 'gifting', 'coPurchasing', 'parentPurchase', 'postClosingLiquidity', 'debtToIncome', 'boardInterview', 'washerDryer', 'alterationRules', 'moveFees',
       'assessmentBreakdown', 'assessmentPurpose', 'maintenanceSurcharge', 'taxDeduction', 'amenityFee', 'utilities', 'buildingUnits', 'buildingStaff', 'storage', 'schoolDistrict', 'keys', 'managementContacts', 'buildingNotes'];
     const b2 = (await as('helper', `insert into public.buildings (key, label, market) values ('NYC|28 second', '28 Second', 'NYC') returning id`)).rows[0].id;
-    const all = {}; KEYS29.forEach(k => { all[k] = rec(k); });
-    check('0028: all 29 building facts are accepted', Object.keys((await sb('matt', 1, all, [], b2)).rows[0].r.facts).sort(), KEYS29.slice().sort());
+    // 0030 adds three more (the co-op pied-a-terre inputs); the 29 are still accepted either way
+    const KEYS32 = KEYS29.concat(['totalShares', 'buildingTaxBase', 'taxYear']);
+    const KEYSN = UPTO >= '0030' ? KEYS32 : KEYS29;
+    const all = {}; KEYSN.forEach(k => { all[k] = rec(k); });
+    check('0028: all ' + KEYSN.length + ' building facts are accepted', Object.keys((await sb('matt', 1, all, [], b2)).rows[0].r.facts).sort(), KEYSN.slice().sort());
+    // 0030: the longer key list, checked on a fresh building each time it is asked (here, and after the last re-apply below)
+    let b30n = 0;
+    const checkSave30 = async tag => {
+      const bid = (await as('helper', `insert into public.buildings (key, label, market) values ($1, '30 test', 'NYC') returning id`, ['NYC|30 ' + tag + (++b30n)])).rows[0].id;
+      const three = { totalShares: rec(2350), buildingTaxBase: rec(19170000), taxYear: rec(2025) };
+      const out = (await sb('adminu', 1, three, [{ field: 'totalShares', new_value: 2350 }], bid)).rows[0].r;
+      check('0030 (' + tag + '): totalShares, buildingTaxBase and taxYear are accepted and saved', [Object.keys(out.facts).sort(), out.facts.totalShares.value, out.version], [['buildingTaxBase', 'taxYear', 'totalShares'], 2350, 2]);
+      check('0030 (' + tag + '): all 32 are accepted at once', Object.keys((await sb('karl', 2, Object.fromEntries(KEYS32.map(k => [k, rec(k)])), [], bid)).rows[0].r.facts).sort(), KEYS32.slice().sort());
+      check('0030 (' + tag + '): an unknown key is still a bad key, and so is unitShares (a unit fact)', [await sbErr('matt', 3, { rooms: rec('x') }, [], bid), await sbErr('matt', 3, { unitShares: rec(5) }, [], bid)], ['bad key rooms', 'bad key unitShares']);
+    };
+    if (UPTO >= '0030') await checkSave30('before the re-run');
     // read and write rules
     for (const t of ['buildings', 'building_changes']) {
       check('0028: ' + t + ' are read by every member', await each(['matt', 'helper', 'team', 'karl', 'adminu', 'mktg', 'teamrole'], async w => (await as(w, 'select count(*)::int n from public.' + t)).rows[0].n > 0), [true, true, true, true, true, true, true]);
@@ -1087,7 +1101,10 @@ const USERS = {
     const F29 = path.join(DIR, '0029_guard_tighten.sql');
     const reapply29 = async () => { if (UPTO >= '0029' && fs.existsSync(F29)) await db.exec(fs.readFileSync(F29, 'utf8')); };   // 0028's bodies would replace 0029's
     await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8'));
+    // 0028's file puts back its 29-key save_building: put 0030's longer one back on top, as a fresh run would
+    const reapply30 = async () => { if (UPTO >= '0030') await db.exec(fs.readFileSync(path.join(DIR, '0030_nyc_cheat_sheet.sql'), 'utf8')); };
     await reapply29();
+    await reapply30();
     check('0028: running it a third time changes nothing (functions, policies, triggers, data)', await snap(), s0);
 
     /* ---- the way back: supabase/undo/0028_undo.sql (never in supabase/migrations/) ---- */
@@ -1130,6 +1147,9 @@ const USERS = {
     let redo = null;
     try { await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8')); } catch (e) { redo = e.message; }
     check('0028: 0028 applies again after the undo', redo, null);
+    await reapply29();
+    await reapply30();
+    if (UPTO >= '0030') await checkSave30('after the 0028 undo and redo');
     check('0028: ...and its rules are back', [await setCore('mktg', uLib.id, { zip: '4' }), await af('price'), await sj28('matt', uHeld.id, Object.assign(feedCore('price', 'Asana', 160), { price: 170 })),
       (await as('mktg', 'select public.may_edit_pitch_facts() r')).rows[0].r], [MSG_ROLE, null, MSG_RO, true]);
 
@@ -1241,6 +1261,107 @@ const USERS = {
     try { await db.exec(fs.readFileSync(path.join(DIR, '0030_streeteasy_links.sql'), 'utf8')); } catch (e) { r30 = e.message; }
     check('0030: applies again after the undo', r30, null);
     await db.query('delete from public.members where user_id = $1', [id.seops]);
+  }
+
+  /* ---------- 0030: the NYC cheat sheet's seller table, and save_building's three new keys ---------- */
+  if (UPTO >= '0030') {
+    const msg = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const each = async (list, fn) => { const out = []; for (const x of list) out.push(await fn(x)); return out; };   // one at a time: the session's claim is shared
+    const mk = async (slug, market) => { added28++; return (await db.query(`insert into public.properties (slug, label, market) values ($1, $1, $2) returning id`, [slug, market])).rows[0].id; };
+    const nyc = await mk('30-nyc-deal', 'NYC'), nj = await mk('30-nj-deal', 'NJ'), fl = await mk('30-fl-deal', 'FL'), nomk = await mk('30-no-market', null);
+    const ALL6 = ['matt', 'adminu', 'karl', 'mktg', 'teamrole', 'helper'];   // owner, admin, ops, marketing, team, helper
+    const save = (who, pid, ver, set) => as(who, 'select public.save_deal_sellers($1, $2, $3::jsonb) r', [pid, ver, JSON.stringify(set)]);
+    const saveErr = async (...a) => { try { await save(...a); return null; } catch (e) { return e.message; } };
+    const row = async pid => (await db.query('select * from public.deal_sellers where property_id = $1', [pid])).rows[0];
+    const log = async pid => (await db.query('select field, old_value, new_value, asked_by, user_id from public.deal_seller_changes where property_id = $1 order by at, field', [pid])).rows;
+    const nChanges = async () => (await db.query('select count(*)::int n from public.changes')).rows[0].n;
+
+    check('0030: the two tables have their columns', [(await db.query(`select column_name from information_schema.columns where table_name = 'deal_sellers' order by 1`)).rows.map(r => r.column_name),
+      (await db.query(`select column_name from information_schema.columns where table_name = 'deal_seller_changes' order by 1`)).rows.map(r => r.column_name)],
+      [['attorney_email', 'attorney_firm', 'attorney_name', 'attorney_phone', 'property_id', 'sellers', 'updated_at', 'updated_by', 'version'], ['asked_by', 'at', 'field', 'id', 'new_value', 'old_value', 'property_id', 'user_id']]);
+    check('0030: cheat_sheet_market is true for NYC only (a deal with no market is not NYC)', (await db.query(`select public.cheat_sheet_market('NYC') a, public.cheat_sheet_market('NJ') b, public.cheat_sheet_market('FL') c, public.cheat_sheet_market(null) d`)).rows[0], { a: true, b: false, c: false, d: false });
+
+    // who may write
+    for (const who of ['mktg', 'teamrole', 'helper', 'team', 'stranger']) check('0030: ' + who + ' calling save_deal_sellers gets not allowed', await saveErr(who, nyc, 0, { sellers: 'Pat Example' }), 'not allowed');
+    check('0030: anon may not call save_deal_sellers', await fails('anon', `select public.save_deal_sellers($1, 0, '{"sellers":"x"}')`, [nyc]), true);
+    check('0030: nothing was written by the refusals', [await row(nyc), (await log(nyc)).length], [undefined, 0]);
+
+    // the first save, by ops: version 0 in, version 1 out, one log row per field with a value, names from the member
+    const c0 = await nChanges();
+    const r1 = (await save('karl', nyc, 0, { sellers: '  Pat Example \n Sam Example ', attorney_name: 'Alex Lawyer', attorney_firm: 'Example & Example LLP', attorney_phone: '212-555-0100', attorney_email: '', unknown: undefined })).rows[0].r;
+    check('0030: ops saves a deal first time: version 1, text trimmed, an empty value is none', [r1.version, r1.sellers, r1.attorney_name, r1.attorney_firm, r1.attorney_phone, r1.attorney_email, r1.updated_by === id.karl], [1, 'Pat Example \n Sam Example', 'Alex Lawyer', 'Example & Example LLP', '212-555-0100', null, true]);
+    check('0030: the log has one row per field that has a value, in the member\'s name', (await log(nyc)).map(l => [l.field, l.old_value, l.new_value, l.user_id === id.karl, !!l.asked_by]).sort(),
+      [['attorney_firm', null, 'Example & Example LLP', true, true], ['attorney_name', null, 'Alex Lawyer', true, true], ['attorney_phone', null, '212-555-0100', true, true], ['sellers', null, 'Pat Example \n Sam Example', true, true]].sort());
+    check('0030: a first save must send version 0 (anything else is a conflict)', await saveErr('matt', await mk('30-nyc-b', 'NYC'), 3, { sellers: 'x' }), 'conflict');
+    check('0030: and a first save by someone else on a row that now exists is a conflict', await saveErr('matt', nyc, 0, { sellers: 'Other Person' }), 'conflict');
+    // later saves
+    let code = '';
+    try { await save('adminu', nyc, 0, { sellers: 'stale' }); } catch (e) { code = e.code || ''; }
+    check('0030: a save with an old version is a conflict (P0001) and changes nothing', [await saveErr('adminu', nyc, 0, { sellers: 'stale' }), code, (await row(nyc)).version, (await log(nyc)).length], ['conflict', 'P0001', 1, 4]);
+    const r2 = (await save('adminu', nyc, 1, { attorney_phone: '212-555-0199', attorney_name: 'Alex Lawyer' })).rows[0].r;
+    check('0030: a later save changes only what changed, version up one, one log row for the one field', [r2.version, r2.attorney_phone, r2.sellers, (await log(nyc)).length, (await log(nyc)).filter(l => l.field === 'attorney_phone').map(l => [l.old_value, l.new_value, l.user_id === id.adminu])],
+      [2, '212-555-0199', 'Pat Example \n Sam Example', 5, [[null, '212-555-0100', false], ['212-555-0100', '212-555-0199', true]]]);
+    const r3 = (await save('matt', nyc, 2, { attorney_phone: '212-555-0199' })).rows[0].r;
+    check('0030: saving the same values changes nothing: no new version, no log row', [r3.version, (await log(nyc)).length], [2, 5]);
+    const r4 = (await save('matt', nyc, 2, { attorney_firm: '   ', sellers: null })).rows[0].r;
+    check('0030: an empty or null value clears the field and is logged once each', [r4.version, r4.attorney_firm, r4.sellers, (await log(nyc)).length, (await log(nyc)).filter(l => l.new_value === null).map(l => l.field).sort()], [3, null, null, 7, ['attorney_firm', 'sellers']]);
+    check('0030: the Overview\'s change log (changes) is never written', await nChanges(), c0);
+
+    // what it refuses
+    check('0030: an NJ, an FL and a no-market deal are refused', [await saveErr('karl', nj, 0, { sellers: 'x' }), await saveErr('karl', fl, 0, { sellers: 'x' }), await saveErr('karl', nomk, 0, { sellers: 'x' })], ['not an NYC deal', 'not an NYC deal', 'not an NYC deal']);
+    check('0030: an unknown key, a nested value and a non-object set are refused', [await saveErr('karl', nyc, 3, { sellers: 'ok', buyer: 'x' }), await saveErr('karl', nyc, 3, { sellers: { a: 1 } }), await saveErr('karl', nyc, 3, ['sellers'])], ['bad key buyer', 'bad value for sellers', 'bad set']);
+    check('0030: a deal that does not exist is refused', await saveErr('karl', '00000000-0000-0000-0000-000000000000', 0, { sellers: 'x' }), 'no such deal');
+    check('0030: none of those refusals changed anything', [(await row(nyc)).version, (await log(nyc)).length, await row(nj), await row(fl), await row(nomk)], [3, 7, undefined, undefined, undefined]);
+
+    // who reads: every personal sign-in; not the shared password, a stranger or anon
+    for (const t of ['deal_sellers', 'deal_seller_changes']) {
+      check('0030: ' + t + ' are read by owner, admin, ops, marketing, team and the helper', await each(ALL6, async w => (await as(w, 'select count(*)::int n from public.' + t)).rows[0].n > 0), [true, true, true, true, true, true]);
+      check('0030: ' + t + ' show nothing to the shared sign-in or a stranger, and anon is refused', [(await as('team', 'select count(*)::int n from public.' + t)).rows[0].n, (await as('stranger', 'select count(*)::int n from public.' + t)).rows[0].n, await fails('anon', 'select count(*)::int n from public.' + t)], [0, 0, true]);
+    }
+    // nobody writes the tables directly, not even the owner or the helper
+    const direct = [`insert into public.deal_sellers (property_id, sellers) values ('${nj}', 'x')`, `update public.deal_sellers set sellers = 'x'`, 'delete from public.deal_sellers',
+      `insert into public.deal_seller_changes (property_id, field, new_value) values ('${nyc}', 'sellers', 'x')`, `update public.deal_seller_changes set new_value = 'x'`, 'delete from public.deal_seller_changes'];
+    const wrote = [];
+    for (const who of ['matt', 'helper', 'adminu', 'karl', 'team']) for (const q of direct) { const e = await msg(who, q); wrote.push(e === null ? who + ': ' + q : null); }
+    check('0030: no sign-in writes either table directly (insert, update, delete)', wrote.filter(Boolean), []);
+    check('0030: the data is as the function left it after the direct attempts', [(await row(nyc)).version, (await log(nyc)).length], [3, 7]);
+
+    // a deleted deal takes its seller lines and their log with it
+    const gone = await mk('30-gone', 'NYC');
+    await save('matt', gone, 0, { sellers: 'Temp Person' });
+    await db.query('delete from public.properties where id = $1', [gone]); added28--;
+    check('0030: a deleted deal takes its seller row and its log with it', [(await row(gone)), (await log(gone)).length], [undefined, 0]);
+
+    // running 0030 again changes nothing
+    const SQL30 = fs.readFileSync(path.join(DIR, '0030_nyc_cheat_sheet.sql'), 'utf8');
+    const snap30 = async () => JSON.stringify([(await db.query(`select md5(string_agg(p.proname || p.prosrc, '|' order by p.proname, p.oid::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows[0].h,
+      (await db.query(`select count(*)::int n from pg_policies where schemaname = 'public'`)).rows[0].n, (await db.query('select * from public.deal_sellers')).rows, (await db.query('select count(*)::int n from public.deal_seller_changes')).rows[0].n]);
+    const t0 = await snap30();
+    await db.exec(SQL30);
+    check('0030: running it a second time changes nothing (functions, policies, data)', await snap30(), t0);
+
+    /* ---- the way back: supabase/undo/0030_undo.sql ---- */
+    const UNDO30 = path.join(__dirname, '..', 'supabase', 'undo', '0030_undo.sql');
+    const undo30 = fs.readFileSync(UNDO30, 'utf8');
+    const norm30 = x => x.replace(/\r/g, '').replace(/\s+/g, ' ').trim();
+    const bodyOf30 = file => { const src = fs.readFileSync(file, 'utf8'); const i = src.indexOf('create or replace function public.save_building('); const a = src.indexOf('$$', i), z = src.indexOf('$$', a + 2); return norm30(src.slice(a + 2, z)); };
+    const liveSb = async () => norm30((await db.query(`select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'save_building'`)).rows[0].prosrc);
+    check('0030: save_building now differs from 0028\'s', await liveSb() === bodyOf30(path.join(DIR, '0028_sync_source_of_truth.sql')), false);
+    let uerr = null;
+    try { await db.exec(undo30); } catch (e) { uerr = e.message; }
+    check('0030: the undo applies', uerr, null);
+    check('0030: after the undo save_building is exactly 0028\'s again', await liveSb(), bodyOf30(path.join(DIR, '0028_sync_source_of_truth.sql')));
+    check('0030: after the undo the tables and functions are gone', [(await db.query(`select count(*)::int n from information_schema.tables where table_name in ('deal_sellers', 'deal_seller_changes')`)).rows[0].n,
+      (await db.query(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('save_deal_sellers', 'cheat_sheet_market')`)).rows[0].n], [0, 0]);
+    const bk = (await db.query(`select id, version from public.buildings where key like 'NYC|28 second'`)).rows[0];
+    check('0030: after the undo save_building refuses totalShares again and accepts the 29', [await sbErr30('matt', bk, { totalShares: { value: 1 } }), await sbErr30('matt', bk, { petPolicy: { value: 'ok' } })], ['bad key totalShares', null]);
+    let again = null;
+    try { await db.exec(undo30); } catch (e) { again = e.message; }
+    check('0030: the undo is safe to run twice', again, null);
+    let redo30 = null;
+    try { await db.exec(SQL30); } catch (e) { redo30 = e.message; }
+    check('0030: 0030 applies again after the undo, with its rules back', [redo30, await saveErr('mktg', nyc, 0, { sellers: 'x' }), await sbErr30('matt', (await db.query(`select id, version from public.buildings where key like 'NYC|28 second'`)).rows[0], { taxYear: { value: 2025 } })], [null, 'not allowed', null]);
+    function sbErr30(who, b, set) { return as(who, 'select public.save_building($1, $2, $3::jsonb, $4::jsonb) r', [b.id, b.version, JSON.stringify(set), '[]']).then(() => null, e => e.message); }
   }
 
   /* ---------- the switch: the shared account stops ---------- */

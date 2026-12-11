@@ -531,5 +531,5 @@
 
   /* a piece's name in plain words, for the header's Update button */
   function nameOf(tool) { return tool === 'showsheet' ? 'showsheet' : NAME[tool] || tool; }
-  JP.kit = { nameOf: nameOf, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest };
+  JP.kit = { nameOf: nameOf, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, soldYet: soldYet };
 })(window);

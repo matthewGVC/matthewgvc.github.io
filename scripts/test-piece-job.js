@@ -94,8 +94,19 @@ check('brochure: description typed', J.factEdits('brochure', Object.assign({}, f
 check('brochure: features wording is the piece\'s own', J.factEdits('brochure', Object.assign({}, filled, { features: 'Other' }), nycCondo).edits, []);
 check('brochure: empty field leaves the job', J.factEdits('brochure', Object.assign({}, filled, { sqft: '' }), nycCondo).edits, []);
 const ap = J.applyEdits('brochure', nycCondo, [{ field: 'price', from: 2250000, to: 2100000 }], { noRebuild: { price: true } });
-check('applyEdits: Matt\'s value, logged on the Brochure', [ap.set.core.price, ap.set.core.facts.price.source, ap.changes],
-  [2100000, 'Matt', [{ field: 'price', old_value: 2250000, new_value: 2100000, note: 'on the Brochure', no_rebuild: true }]]);
+check('applyEdits: an edit to a read-only fact is a form entry; Elliman\'s value shows and core keeps it; logged on the Brochure', [ap.set.core.price, ap.set.core.facts.price, ap.changes],
+  [2250000, { value: 2250000, source: 'DE', bySource: { DE: 2250000, form: 2100000 } }, [{ field: 'price', old_value: 2250000, new_value: 2100000, note: 'on the Brochure', no_rebuild: true }]]);
+check('applyEdits: no Matt entry anywhere on a read-only fact', 'Matt' in ap.set.core.facts.price.bySource, false);
+const libOnly = job({ facts: { price: 2250000 } });
+const lo = J.applyEdits('brochure', libOnly, [{ field: 'sqft', from: null, to: 1500 }], {});
+check('applyEdits: a library-only sqft edit is a form entry, core is the edit, no Matt or legacy', [lo.set.core.sqft, lo.set.core.facts.sqft], [1500, { value: 1500, source: 'form', bySource: { form: 1500 } }]);
+const deZero = job({ facts: { price: 2250000, sqft: 0 } });
+const dz = J.applyEdits('brochure', deZero, [{ field: 'sqft', from: null, to: 1500 }], {});
+check('applyEdits: a DE-0 sq ft record plus a form edit: core is 1500', [dz.set.core.sqft, 'Matt' in dz.set.core.facts.sqft.bySource], [1500, false]);
+const yb = J.applyEdits('seller', nycCondo, [{ field: 'yearBuilt', from: null, to: 1950 }], {});
+check('applyEdits: yearBuilt is still a Matt-or-legacy entry with core the edit', [yb.set.core.yearBuilt, yb.set.core.facts.yearBuilt.source], [1950, 'legacy']);
+const yb2 = J.applyEdits('seller', job({ facts: { yearBuilt: 1990 } }), [{ field: 'yearBuilt', from: 1990, to: 1950 }], {});
+check('applyEdits: yearBuilt over a record is Matt', [yb2.set.core.yearBuilt, yb2.set.core.facts.yearBuilt.source], [1950, 'Matt']);
 
 const pfill = J.fill('postcard-listed', {}, nycCondo, {}).state;
 check('postcard-listed: price typed', J.factEdits('postcard-listed', Object.assign({}, pfill, { price: '2,200,000' }), nycCondo).edits, [{ field: 'price', from: 2250000, to: 2200000 }]);

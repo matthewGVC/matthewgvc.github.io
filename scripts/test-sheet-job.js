@@ -174,7 +174,17 @@ check('NJ town shown from city is no neighbourhood edit', S.factEdits(nf, njHous
 check('rental edits rent', S.factEdits(Object.assign({}, S.fill(blank(), rental, {}).state, { price: '5,200' }), rental).edits, [{ field: 'rent', from: 5000, to: 5200 }]);
 
 const ap = S.applyEdits(coop, e1.edits, { noRebuild: {} });
-check('applyEdits: Matt\'s value', [ap.set.core.price, ap.set.core.facts.price.source, ap.set.core.facts.price.bySource.DE], [2100000, 'Matt', 2250000]);
+check('applyEdits: a read-only fact\'s edit is a form entry; Elliman\'s value shows and core keeps it', [ap.set.core.price, ap.set.core.facts.price],
+  [2250000, { value: 2250000, source: 'DE', bySource: { DE: 2250000, form: 2100000 } }]);
+check('applyEdits: no Matt entry on a read-only fact', 'Matt' in ap.set.core.facts.price.bySource, false);
+const lo = S.applyEdits(job({ core: { propertyType: 'Co-op' }, facts: { price: 2250000 } }), [{ field: 'sqft', from: null, to: 1500 }], {});
+check('applyEdits: a library-only sqft edit is a form entry, core is the edit', [lo.set.core.sqft, lo.set.core.facts.sqft], [1500, { value: 1500, source: 'form', bySource: { form: 1500 } }]);
+const dz = S.applyEdits(job({ facts: { sqft: 0 } }), [{ field: 'sqft', from: null, to: 1500 }], {});
+check('applyEdits: a DE-0 sq ft record plus a form edit: core is 1500', [dz.set.core.sqft, 'Matt' in dz.set.core.facts.sqft.bySource], [1500, false]);
+const yb = S.applyEdits(job({ facts: { yearBuilt: 1990 } }), [{ field: 'yearBuilt', from: 1990, to: 1950 }], {});
+check('applyEdits: yearBuilt over a record is still Matt', [yb.set.core.yearBuilt, yb.set.core.facts.yearBuilt.source], [1950, 'Matt']);
+const yl = S.applyEdits(job({ core: {} }), [{ field: 'yearBuilt', from: null, to: 1950 }], {});
+check('applyEdits: yearBuilt with no record is legacy', [yl.set.core.yearBuilt, yl.set.core.facts.yearBuilt.source], [1950, 'legacy']);
 check('applyEdits: change row', ap.changes, [{ field: 'price', old_value: 2250000, new_value: 2100000, note: 'on the Showsheet', no_rebuild: false }]);
 check('applyEdits: typo tick', S.applyEdits(coop, e1.edits, { noRebuild: { price: true } }).changes[0].no_rebuild, true);
 check('applyEdits leaves the row alone', coop.core.price, 2250000);

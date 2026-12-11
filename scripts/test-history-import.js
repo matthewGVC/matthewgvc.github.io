@@ -380,6 +380,23 @@ const names = list => list.map(r => r.name).sort();
   check('undo SQL: an id that is not an id is refused', /looks wrong/.test(bad), true);
   try { HI.undoSql([{ state: 'done', op: 'place-insert', id: 'p' }], {}); bad = ''; } catch (e) { bad = e.message; }
   check('undo SQL: a log that made no deals has nothing to undo', /nothing to undo/.test(bad), true);
+  /* withElliman: a drifted core value on a read-only fact adopts as form, then Elliman's value shows; no Matt entry; a second run changes nothing */
+  {
+    const asanaRec = v => ({ value: v, source: 'Asana', bySource: { Asana: v } });
+    const core0 = { address: '12 Elm St', price: 900000, beds: 5, baths: 2, facts: { price: asanaRec(880000), beds: asanaRec(3), baths: asanaRec(2) } };
+    const d = { de_listing_id: 'E1', feed: 'transactions', kind: 'sale', raw: raw({ price: 935000, beds: 3, baths: 2 }) };
+    const c1 = JSON.parse(JSON.stringify(core0));
+    HI.withElliman(c1, d);
+    check('withElliman: a drifted price and beds end with Elliman\'s values shown, the drift kept as form, no Matt entry',
+      [c1.price, c1.beds, c1.facts.price.source, c1.facts.price.bySource.form, c1.facts.beds.bySource.form, JSON.stringify(c1.facts).includes('"Matt"')], [935000, 3, 'DE', 900000, 5, false]);
+    const c2 = JSON.parse(JSON.stringify(c1));
+    HI.withElliman(c2, d);
+    check('withElliman: run twice, nothing changes', c2, c1);
+    const zero = JSON.parse(JSON.stringify({ address: '12 Elm St', facts: {} }));
+    HI.withElliman(zero, { de_listing_id: 'E1', feed: 'transactions', kind: 'sale', raw: raw({ baths: 0, halfBaths: 0 }) });
+    check('withElliman: Elliman baths 0 and half baths 0 store neither', [zero.facts.baths, zero.facts.halfBaths], [undefined, undefined]);
+  }
+
   const dir2 = tmp();
   const wrote = HI.undoSqlCommand({ logFile: done.logFile, out: dir2, now: NOW, say() {} });
   check('undo: the SQL file is dated beside the log, and only that file is written', [path.basename(wrote.file), fs.readdirSync(dir2)], ['history-import-undo-2026-12-10-' + STAMP + '.sql', ['history-import-undo-2026-12-10-' + STAMP + '.sql']]);

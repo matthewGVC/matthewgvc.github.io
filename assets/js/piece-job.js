@@ -279,8 +279,14 @@
         if (e.to === null) delete c[e.field]; else c[e.field] = e.to;
       } else {
         used = true;
-        facts = e.to === null ? F.clear(facts, e.field) : F.adoptEdit(facts, e.field, e.to);
-        c[e.field] = e.to === null && facts[e.field] ? facts[e.field].value : e.to;
+        var ro = F.READONLY.indexOf(e.field) !== -1;
+        // one of the seven read-only facts is a 'form' entry, never Matt or legacy (decision 42); core then
+        // holds what the record shows (Elliman's or Asana's value over the form one), so it cannot drift
+        facts = e.to === null ? F.clear(facts, e.field) : F.adoptEdit(facts, e.field, e.to, ro ? 'form' : undefined);
+        if (ro && e.to !== null && facts[e.field]) {
+          var sv = F.shownValue({ facts: facts }, row, e.field);
+          c[e.field] = sv === null ? e.to : sv;
+        } else c[e.field] = e.to === null && facts[e.field] ? facts[e.field].value : e.to;
       }
       changes.push({ field: e.field, old_value: e.from, new_value: e.to, note: NOTE[tool] || 'on the piece', no_rebuild: !!noRebuild[e.field] });
     });

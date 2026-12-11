@@ -60,6 +60,18 @@ const rec = { value: 'Yes', source: 'Matt' };
 check('inherit fills blanks and keeps the record',
   P.inherit({ beds: 2, petPolicy: 'Yes', price: 9, facts: { petPolicy: rec } }, { beds: 3 }),
   { beds: 3, petPolicy: 'Yes', facts: { petPolicy: rec } });
+const BF = require('../assets/js/job-facts.js').BUILDING_FACTS;
+const recM = { value: 'Cats only', source: 'Matt', bySource: { Matt: 'Cats only' } }, recY = { value: 40, source: 'Matt', bySource: { Matt: 40 } }, recS = { value: 'Doorman', source: 'Matt', bySource: { Matt: 'Doorman' } };
+const prevB = { beds: 2, baths: 2, sqft: 900, floor: 7, petPolicy: 'Cats only', assessmentPurpose: 'Roof', buildingStaff: 'Doorman', price: 9, maintenance: 800,
+  facts: { beds: { value: 2, source: 'DE', bySource: { DE: 2 } }, petPolicy: recM, assessmentPurpose: recY, buildingStaff: recS } };
+const inB = P.inherit(prevB, { address: '1 Main St' }, { building: true });
+check('in a building: none of the 29 building facts is copied, in core or core.facts', [BF.some(n => n in inB), BF.some(n => inB.facts && n in inB.facts)], [false, false]);
+check('in a building: the place\'s own facts still are, with their records', [inB.beds, inB.baths, inB.sqft, inB.floor, inB.facts.beds], [2, 2, 900, 7, { value: 2, source: 'DE', bySource: { DE: 2 } }]);
+check('in a building: price and the per-deal money facts still stay on the deal', ['price' in inB, 'maintenance' in inB], [false, false]);
+const outB = P.inherit(prevB, { address: '1 Main St' });
+check('no building: a board rule and a building fact still inherit, as today (money facts never did: placeFacts names rules and building only)', [outB.petPolicy, outB.assessmentPurpose, outB.buildingStaff, outB.facts.petPolicy], ['Cats only', undefined, 'Doorman', recM]);
+check('opt.building false is the same as none', P.inherit(prevB, { address: '1 Main St' }, { building: false }), outB);
+check('placeFacts is unchanged: it still names the board rules and the building\'s facts', [P.placeFacts().indexOf('petPolicy') !== -1, P.placeFacts().indexOf('buildingStaff') !== -1], [true, true]);
 const s = { id: 's', placeId: 'x', kind: 'sale', stage: 'Live' }, r = { id: 'r', placeId: 'x', kind: 'rental', stage: 'Live' };
 const g = P.group([r, s], [{ id: 's', place_id: 'x', stage: 'Live' }, { id: 'r', place_id: 'x', stage: 'Live' },
   { id: 'o', place_id: 'x', stage: 'Sold' }, { id: 'b', place_id: 'x', stage: 'In contract', side: 'buy' }]);

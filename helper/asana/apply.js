@@ -316,7 +316,7 @@ async function writeRun(o, sr, out, now) {
       await findOrMakePlace(client, places, { core, market: t.market || null, devId });
     const prev = !buy && place ? newestOn(place.id) : null;
     const folderOf = !buy && place ? newestOn(place.id, p => !!p.drive_folder) : null;
-    const fill = prev ? GP.inherit(prev.core, core) : core;
+    const fill = prev ? GP.inherit(prev.core, core, { building: !!(place && place.building_id) }) : core;
     const inherited = Object.keys(fill).filter(k => k !== 'facts' && !(k in core));
     core = fill;
     const row = { slug: slugFor('properties', core, t.gid), label: N.baseName(t.name) || P.labelOf(core), core, kind, market: t.market || null, stage,

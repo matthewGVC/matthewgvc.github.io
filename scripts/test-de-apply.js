@@ -160,7 +160,13 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   /* a builder's save changes core.price, not the facts record: it is Matt's, and DE's unchanged price leaves it */
   db.T.properties[0].core.price = 2275000;
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, rows: [row('900001', { price: 2300000 })] });
-  check('a tool edit holds over DE\'s unchanged value', [db.T.properties[0].core.price, db.T.properties[0].core.facts.price.source], [2275000, 'Matt']);
+  check('a tool edit to a read-only fact does not hold over Elliman\'s value', [db.T.properties[0].core.price, db.T.properties[0].core.facts.price.source, db.T.properties[0].core.facts.price.bySource.form],
+    [2300000, 'DE', 2275000]);
+  /* any other fact keeps D78: a tool edit to the year built holds */
+  db.T.properties[0].core.facts.yearBuilt = { value: 1990, source: 'DE', bySource: { DE: 1990 } };
+  db.T.properties[0].core.yearBuilt = 1995;
+  await applyRun({ client: db, report: report([{ id: '900001', folder: null }]), now: NOW, courtesy: gvc, rows: [row('900001', { price: 2300000 })] });
+  check('a tool edit to another fact is still Matt\'s (D78 stays)', ['yearBuilt' in db.T.properties[0].core.facts && db.T.properties[0].core.facts.yearBuilt.source], ['DE']);
 
   /* a new listing that isn't GVC's is remembered, not created */
   db = fakeDb();
@@ -406,6 +412,22 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     check('DE 0 sq ft: Asana\'s figure stays, DE\'s 0 is not kept', [z.core.sqft, z.core.facts.sqft.source, 'DE' in z.core.facts.sqft.bySource], [1200, 'Asana', false]);
     check('DE 0 baths: no fact stored, no change logged', [z.core.baths, z.core.facts.baths, d.T.changes.some(c => c.field === 'baths' || c.field === 'sqft')], [undefined, undefined, false]);
     check('DE 0 beds: a studio, kept', [z.core.beds, z.core.facts.beds.source], [0, 'DE']);
+    check('DE 0 baths and 0 half baths: neither is stored', ['halfBaths' in z.core, 'halfBaths' in z.core.facts], [false, false]);
+    // DE baths 2 and half baths 0: both stored, as before
+    d = fakeDb({ properties: [{ id: 'z4', slug: 'z4', stage: 'Live', de_listing_id: '900001', kind: 'sale', core: { address: '100 Example St', unit: '4A' } }] });
+    await applyRun({ client: d, report: report([{ id: '900001', folder: null }]), now: NOW, courtesy: gvc, rows: [row('900001', { baths: 2, halfBaths: 0 })] });
+    const z4 = d.T.properties[0];
+    check('DE baths 2 and half baths 0: both stored', [z4.core.baths, z4.core.facts.halfBaths.value, z4.core.facts.halfBaths.source], [2, 0, 'DE']);
+    // DE baths 0 and half baths 1: the half bath is stored
+    d = fakeDb({ properties: [{ id: 'z5', slug: 'z5', stage: 'Live', de_listing_id: '900001', kind: 'sale', core: { address: '100 Example St', unit: '4A' } }] });
+    await applyRun({ client: d, report: report([{ id: '900001', folder: null }]), now: NOW, courtesy: gvc, rows: [row('900001', { baths: 0, halfBaths: 1 })] });
+    check('DE baths 0 and half baths 1: only the half bath is stored', ['baths' in d.T.properties[0].core.facts, d.T.properties[0].core.halfBaths], [false, 1]);
+    // a drifted half baths (a tool wrote 1 over a stored 0 that Elliman holds with baths 2): form, never Matt
+    d = fakeDb({ properties: [{ id: 'z6', slug: 'z6', stage: 'Live', de_listing_id: '900001', kind: 'sale',
+      core: { address: '100 Example St', unit: '4A', baths: 2, halfBaths: 1, facts: { baths: { value: 2, source: 'DE', bySource: { DE: 2 } }, halfBaths: { value: 0, source: 'DE', bySource: { DE: 0 } } } } }] });
+    await applyRun({ client: d, report: report([{ id: '900001', folder: null }]), now: NOW, courtesy: gvc, rows: [row('900001', { baths: 2, halfBaths: 0 })] });
+    const hb = d.T.properties[0].core.facts.halfBaths;
+    check('drifted half baths: a form entry, no Matt, Elliman\'s 0 shows', [hb.source, hb.bySource.form, 'Matt' in hb.bySource, d.T.properties[0].core.halfBaths], ['DE', 1, false, 0]);
     // an older run stored DE's 0 as the fact: the next run drops it and logs it once
     d = fakeDb({ properties: [{ id: 'z2', slug: 'z2', stage: 'Live', de_listing_id: '900001', kind: 'sale',
       core: { address: '100 Example St', unit: '4A', price: 1000000, beds: 2, baths: 2, halfBaths: 0, sqft: 0,

@@ -228,8 +228,14 @@
     var facts = core.facts || {};
     (edits || []).forEach(function (e) {
       // a value taken away (a half bath removed) drops Matt's value; adoptEdit ignores an empty one
-      facts = e.to === null ? F.clear(facts, e.field) : F.adoptEdit(facts, e.field, e.to);
-      core[e.field] = e.to === null && facts[e.field] ? facts[e.field].value : e.to;
+      // one of the seven read-only facts is a 'form' entry, never Matt or legacy (decision 42); core then holds
+      // what the record shows (Elliman's or Asana's value over the form one), so it cannot drift
+      var ro = F.READONLY.indexOf(e.field) !== -1;
+      facts = e.to === null ? F.clear(facts, e.field) : F.adoptEdit(facts, e.field, e.to, ro ? 'form' : undefined);
+      if (ro && e.to !== null && facts[e.field]) {
+        var sv = F.shownValue({ facts: facts }, row, e.field);
+        core[e.field] = sv === null ? e.to : sv;
+      } else core[e.field] = e.to === null && facts[e.field] ? facts[e.field].value : e.to;
       changes.push({ field: e.field, old_value: e.from, new_value: e.to, note: 'on the Showsheet', no_rebuild: !!noRebuild[e.field] });
     });
     core.facts = facts;

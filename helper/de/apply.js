@@ -137,9 +137,9 @@ async function writeRows(o, run, out, now) {
       let facts = core.facts || {};
       DE_FACTS.forEach(k => {
         if (r[k] == null) return;
-        if (F.deBlank(k, r[k])) {
+        if (F.deBlank(k, r[k], r.baths)) {
           // DE doesn't know it: never a fact; a 0 an earlier run stored gives way to the next source
-          if (!facts[k] || !facts[k].bySource || !F.deBlank(k, facts[k].bySource.DE)) return;
+          if (!facts[k] || !facts[k].bySource || !F.deBlank(k, facts[k].bySource.DE, r.baths)) return;
           facts = F.forget(facts, k, 'DE');
           const next = facts[k] ? facts[k].value : null;
           changes.push(log(p.id, k, core[k] === undefined ? null : core[k], next, 'DE\'s 0 means not known, so it is no longer shown'));

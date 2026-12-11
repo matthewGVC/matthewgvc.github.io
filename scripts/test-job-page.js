@@ -158,7 +158,13 @@ const FAKE_DRIVE = `(function () {
     connect: function () { return Promise.resolve([]); }, reconnect: function () { return Promise.resolve(true); },
     list: function () { return Promise.resolve([]); },
     listFinishes: function (folder, sub) { log.fin.push(sub); return Promise.resolve(((cfg.finishes || {})[sub]) || []); },
-    tree: function () { log.tree++; return Promise.resolve(JSON.parse(JSON.stringify(tree))); },
+    // cfg.treeDelayMs: the folder read lands late (the redraw tests open a menu first); cfg.noPlan: the live tree has no Floorplan folder
+    tree: function () {
+      log.tree++;
+      var t = JSON.parse(JSON.stringify(tree));
+      if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
+      return cfg.treeDelayMs ? new Promise(function (res) { setTimeout(function () { res(t); }, cfg.treeDelayMs); }) : Promise.resolve(t);
+    },
     listJob: function (folder, sub) {
       log.list.push(sub);
       var n = find(sub);
@@ -194,12 +200,12 @@ async function open(browser, opts) {
   await page.route(MAMMOTH_URL, r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
   if (opts.drive) {
-    await page.addInitScript(([cfg, html]) => {
+    await page.addInitScript(([cfg, html, timeoutMs]) => {
       window.__FAKE_DRIVE = cfg;
-      window.GVC_JP_TIMEOUT_MS = 300;
+      window.GVC_JP_TIMEOUT_MS = timeoutMs;
       window.__mammothCalls = 0;
       window.mammoth = { convertToHtml: () => { window.__mammothCalls++; return Promise.resolve({ value: html }); } };
-    }, [opts.drive, opts.docHtml || DOC_HTML]);
+    }, [opts.drive, opts.docHtml || DOC_HTML, opts.timeoutMs || 300]);
     await page.route('**/assets/js/drive.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: FAKE_DRIVE }));
   }
   const T = opts.rows || rowsFor();
@@ -255,12 +261,23 @@ async function open(browser, opts) {
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
   await page.route('http://localhost:47610/**', r => r.abort());
   await page.addInitScript(() => { window.__jobPollMs = 100; });
-  await page.goto(BASE + opts.path, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(300);
+  // opts.noSettle: don't wait for the page to go quiet (a redraw test opens a menu before the folder read lands)
+  await page.goto(BASE + opts.path, opts.noSettle ? {} : { waitUntil: 'networkidle' });
+  if (!opts.noSettle) await page.waitForTimeout(300);
   return { page, errors, saves, bsaves, ssaves, reads, writes, ctx, T };
 }
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const settle = page => page.waitForTimeout(400);
+/* a tile's actions sit behind its "..." button: open it (a phone shows them in a row, so there it does nothing).
+   It first waits until the live Drive read has redrawn the card, since that redraw closes an open menu. */
+async function openKit(page, key, root) {
+  root = root || '#kitCard';
+  await page.waitForFunction(() => ![...document.querySelectorAll('#kitCard [data-reading]:not(.fmsg)')].some(e => !/^Link the job's Drive folder/.test(e.textContent.trim())));
+  const more = page.locator(root + ' [data-kit="' + key + '"] .more').first();
+  if (!(await more.count()) || !(await more.isVisible())) return;
+  if (await more.evaluate(m => m.closest('.kt').classList.contains('open'))) return;
+  await more.click();
+}
 const LISTING = '/workspace/job/?listing=100-example-st-4a';
 
 (async () => {
@@ -841,6 +858,8 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.page.$$eval('#kitCard #devFilesCard h2', e => e.map(x => x.textContent)), await t.page.$$eval('#devFilesCard [data-dev-newest]', e => e.map(a => a.textContent.trim())),
     /Left_Front|\.jpg/.test(await text(t.page, '#kitCard')), t.errors],
     [1, ['More in the Drive folder'], ['Open newest'], false, []]);
+  check('tiles: the development-files rows inside the card still compute as a flex column, not the tile grid',
+    await t.page.$eval('#kitCard #devFilesCard .kit', k => { const c = getComputedStyle(k); return [c.display, c.flexDirection]; }), ['flex', 'column']);
   await t.ctx.close();
   t = await open(browser, { rows: R1H, path: '/workspace/job/?listing=100-example-st-4a' });
   await t.page.waitForURL(/[?]dev=619-example-ave/);
@@ -1071,7 +1090,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   const allText = page => page.evaluate(() => document.body.innerHTML + ' ' + document.body.innerText);
   t = await open(browser, { path: LISTING, drive: {} });
   p = t.page;
-  await p.waitForSelector('#kitCard .kr');
+  await p.waitForSelector('#kitCard .kt');
   await p.waitForSelector('#folderBody .tree');
   /* folder tree and health */
   const fb = await text(p, '#folderBody');
@@ -1083,10 +1102,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('folder: health note from the tree', (await text(p, '#folderBody [data-note="pieceAtTop"]')) || '', 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.');
   check('folder: the tree is read once for every card', await p.evaluate(() => window.__driveLog.tree), 1);
   /* the marketing track */
-  check('kit: one card, one row per piece (no sign in NYC)', await p.$$eval('#kitCard .kr', e => e.map(x => x.dataset.kit)), ['floorplan', 'photos', 'showsheet', 'brochure', 'postcard', 'seller', 'video']);
+  check('kit: one card, one row per piece (no sign in NYC)', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)), ['floorplan', 'photos', 'showsheet', 'brochure', 'postcard', 'seller', 'video']);
   check('kit: no second marketing card', await p.$$eval('#piecesCard, #devFilesCard', e => e.length), 0);
   const kit = async key => (await text(p, '#kitCard [data-kit="' + key + '"]')) || '';
-  check('kit: a piece not made yet says so once, not also Not started / No file found', await p.$$eval('#kitCard .kr', rows => rows.filter(r => r.textContent.includes('Not made yet'))
+  check('kit: a piece not made yet says so once, not also Not started / No file found', await p.$$eval('#kitCard .kt', rows => rows.filter(r => r.textContent.includes('Not made yet'))
     .some(r => /Not started|No file found/.test(r.textContent))), false);
   check('kit: showsheet: Asana ticked, its older versions, one status word', [(await kit('showsheet')).includes('Asana: Create Show Sheet, ticked 12 Oct by Ayuen'), (await kit('showsheet')).includes('1 older version'),
     await p.$$eval('#kitCard [data-kit="showsheet"] .chip', e => e.length)], [true, true, 1]);
@@ -1101,6 +1120,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('kit: count, the seller package counted too', await text(p, '#kitCount'), '3 of 6 done');
   const links = [];
   await p.route('http://localhost:47610/drive-link', r => { links.push(JSON.parse(r.request().postData())); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"url":"https://drive.google.com/file/d/SS1live/view"}' }); });
+  await openKit(p, 'showsheet');
   await p.click('#kitCard [data-kit="showsheet"] [data-copy]');
   await settle(p);
   check('kit: Copy Drive link asks the helper for the file', links, [{ folder: FOLDER, file: 'Marketing/Showsheet/Showsheet - 100 Example St 4A - 2026-10-12.pdf' }]);
@@ -1133,11 +1153,11 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('prompt: no Design files shows the reason', await text(p, '#fpReason'), 'There is nothing in Floorplan\\Design yet. Drop the reference (Cubicasa file, screenshot, architect\'s PDF or DWG) there.');
   /* an open house: its own row, only on a job that has had one, its PDFs counted (Matt, 11-10) */
   const toh = await open(browser, { path: LISTING, drive: { openHouse: true } });
-  await toh.page.waitForSelector('#kitCard [data-kit="openhouse"] [data-open]');
+  await toh.page.waitForSelector('#kitCard [data-kit="openhouse"] [data-open]', { state: 'attached' });
   const ohRow = (await text(toh.page, '#kitCard [data-kit="openhouse"]')) || '';
   check('kit: open house row: Done, its two current PDFs, Open and Copy, no file name', [ohRow.includes('Open house'), ohRow.includes('Done'), ohRow.includes('2 PDFs'),
     await toh.page.$$eval('#kitCard [data-kit="openhouse"] [data-copy]', e => e.length), /\.(pdf|png|html|md)/i.test(ohRow)], [true, true, true, 1, false]);
-  check('kit: the open house row comes after video', await toh.page.$$eval('#kitCard .kr', e => e.map(x => x.dataset.kit).slice(-2)), ['video', 'openhouse']);
+  check('kit: the open house row comes after video', await toh.page.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit).slice(-2)), ['video', 'openhouse']);
   await toh.ctx.close();
 
   const t2 = await open(browser, { path: LISTING, drive: { design: true } });
@@ -1219,8 +1239,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     const h = GVC_SHELL.helper;
     GVC_SHELL.helper = function (m, path) { window.__helper.push(path); return h.apply(this, arguments); };
   });
-  await p.waitForSelector('#kitCard [data-kit="showsheet"] [data-open]');
+  await p.waitForSelector('#kitCard [data-kit="showsheet"] [data-open]', { state: 'attached' });
+  await openKit(p, 'showsheet');
   await p.click('#kitCard [data-kit="showsheet"] [data-open]');
+  await openKit(p, 'photos');
   await p.click('#kitCard [data-kit="photos"] [data-open-dir]');
   await settle(p);
   check('Drive through Google: Open is the file on Drive, Open folder the Photos folder, no blob, no helper',
@@ -1246,11 +1268,13 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     const st = window.setTimeout;
     window.setTimeout = function (fn, ms) { if (ms === 60000) { window.__later.push(fn); return 0; } return st.apply(window, arguments); };
   });
-  await p.waitForSelector('#kitCard [data-kit="video"] [data-open]');
+  await p.waitForSelector('#kitCard [data-kit="video"] [data-open]', { state: 'attached' });
+  await openKit(p, 'video');
   await p.click('#kitCard [data-kit="video"] [data-open]');
   await settle(p);
   check('Open: an .html piece is never opened as a blob', [await p.evaluate(() => window.__blobs), await p.evaluate(() => window.__opened),
     await p.evaluate(() => window.__driveLog.read.filter(x => /html$/.test(x)).length), await text(p, '#kitMsg')], [[], [], 0, 'Open it from the folder in File Explorer.']);
+  await openKit(p, 'showsheet');
   await p.click('#kitCard [data-kit="showsheet"] [data-open]');
   await settle(p);
   check('Open: a PDF opens as a blob, with noopener', [await p.evaluate(() => window.__blobs.length), await p.evaluate(() => window.__opened)], [1, [['blob:', '_blank', 'noopener']]]);
@@ -1300,12 +1324,12 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { rows: R8, path: LISTING, drive: { slow: '100 Example St 4A details.docx' } });
   await t.page.waitForTimeout(900);
   check('slow file times out: the doc card says so', await text(t.page, '#docMsg'), 'Drive hasn\'t downloaded this yet.');
-  check('slow file times out: nothing saved, other cards fine', [t.saves.length, await t.page.$$eval('#kitCard .kr', e => e.length), await t.page.$$eval('#factsCard tr', e => e.length) > 5], [0, 7, true]);
+  check('slow file times out: nothing saved, other cards fine', [t.saves.length, await t.page.$$eval('#kitCard .kt', e => e.length), await t.page.$$eval('#factsCard tr', e => e.length) > 5], [0, 7, true]);
   await t.ctx.close();
 
   /* a teammate on the desktop: everything read-only, the doc not read for them */
   t = await open(browser, { rows: R8, path: LISTING, drive: {}, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
-  await t.page.waitForSelector('#kitCard .kr');
+  await t.page.waitForSelector('#kitCard .kt');
   await t.page.waitForTimeout(400);
   check('team: no Drive-card edits', [await t.page.$$eval('#fpNew, #docRead, [data-hero], [data-pick], [data-drop]', e => e.length), await t.page.evaluate(() => window.__mammothCalls), t.saves.length], [0, 0, 0]);
   await t.ctx.close();
@@ -1335,6 +1359,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   }
   links.length = 0;
   await p.route('http://localhost:47610/drive-link', r => r.abort());
+  await openKit(p, 'showsheet');
   await p.click('#kitCard [data-kit="showsheet"] [data-copy]');
   await settle(p);
   check('scan: Copy Drive link falls back to the stored link', await p.evaluate(() => navigator.clipboard.readText()), 'https://drive.google.com/file/d/SS1/view');
@@ -1445,7 +1470,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     RA.documents = [v2('brochure', RA.properties[0], { facts: { price: 2100000 } }), v2('postcard-listed', RA.properties[0])];
     t = await open(browser, { rows: RA, path: LISTING });
     let p = t.page;
-    check('kit: one card, every piece with the track rows, the seller package after the postcards', await p.$$eval('#kitCard .kr', e => e.map(x => x.dataset.kit)),
+    check('kit: one card, every piece with the track rows, the seller package after the postcards', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)),
       ['floorplan', 'photos', 'showsheet', 'brochure', 'postcard', 'seller', 'video']);
     check('kit: the card sits at the top, above the Stages', await p.evaluate(() => { const a = document.getElementById('kitCard'), b = document.querySelector('.steps-wrap'); return !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }), true);
     check('kit: a piece row has its one status word, no track word beside it', await p.$$eval('#kitCard [data-kit="brochure"] .chip, #kitCard [data-kit="showsheet"] .chip', e => e.length), 2);
@@ -1463,6 +1488,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('kit: Update counts every stale piece the helper makes, one click', await p.$$eval('#rebuildStale', els => els.map(a => [a.textContent.trim(), a.tagName, a.dataset.tools])),
       [['Update brochure', 'BUTTON', 'brochure']]);
     // one click: a request for the helper; the row follows it, and the page reloads once it is made
+    await openKit(p, 'brochure');
     await p.click('#kitCard [data-build="brochure"]');
     await settle(p);
     check('kit: Rebuild asks the helper for the brochure, on this job', t.writes.filter(w => /^POST piece_requests/.test(w)).map(w => JSON.parse(w.slice('POST piece_requests '.length))),
@@ -1509,12 +1535,12 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     t = await open(browser, { rows: R2, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
     check('kit team: Get PDF or Ask Matt, Open, never makes or rebuilds', [(await acts(t.page, 'brochure')).map(a => a[0]), (await acts(t.page, 'seller')).map(a => a[0]),
       await t.page.$$eval('#kitCard [data-build]', e => e.length), await t.page.$$eval('#rebuildStale', e => e.length)],
-      [['Open', 'View brochure'], ['Ask Matt', 'View seller package', 'Ask Matt'], 0, 0]);
+      [['Open'], ['Ask Matt', 'Ask Matt'], 0, 0]);
     await t.ctx.close();
     // the team's shared account uses the pieces, it doesn't make them (0019, Matt 11-02)
     t = await open(browser, { rows: R2, path: LISTING, members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
     check('kit shared account: no Rebuild, Get PDF for the made file', [(await builds(t.page, 'brochure')).map(a => a[0]), await t.page.$$eval('#rebuildStale', els => els.length),
-      (await acts(t.page, 'brochure')).map(a => a[0])], [[], 0, ['Open', 'View brochure']]);
+      (await acts(t.page, 'brochure')).map(a => a[0])], [[], 0, ['Open']]);
     check('shared account: reads the facts, never edits them (0021: edits go out in a name)', await t.page.$$eval('[data-edit]', e => e.length), 0);
     await t.ctx.close();
     // a request the helper couldn't make says why, until a later build
@@ -1546,6 +1572,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       await p.$$eval('#piecesCard [data-piece]', els => els.map(a => [a.textContent.trim(), a.getAttribute('href')]))],
       ['Out of date', ['Update seller package'], [['Edit seller package', '../../tools/seller-package/?pitch=90-pitch-st-11b&rebuild=1'], ['Make the map', '../../tools/map-studio/?pitch=90-pitch-st-11b']]]);
     check('pitch page: Rebuild 1 stale in the header', await p.$$eval('#rebuildStale', els => els.map(a => a.textContent.trim())), ['Update seller package']);
+    await openKit(p, 'seller', '#piecesCard');
     await p.click('#piecesCard [data-build="seller"]');
     await settle(p);
     check('pitch page: Rebuild asks for the pitch\'s seller package', t.writes.filter(w => /^POST piece_requests/.test(w)).map(w => JSON.parse(w.slice('POST piece_requests '.length))),
@@ -1634,6 +1661,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     p = t.page;
     check('kit fresh: up to date, Open (the recorded Drive link) and Copy Drive link buttons, no Open sheet (Matt 11-02)', await sheetBits(p),
       { state: 'Done', made: 'Made 22 Oct · A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: [], header: [] });
+    await openKit(p, 'showsheet');
     await p.click(kitRow + ' [data-piece-copy="showsheet"]');
     await settle(p);
     check('kit fresh: Copy Drive link copies the recorded link', [await text(p, '#kitMsg'), await p.evaluate(() => navigator.clipboard.readText())],
@@ -1715,6 +1743,238 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       check('375 px kit ' + name + ': no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
       await t.ctx.close();
     }
+  }
+
+
+  /* ---------- stage 9: the marketing tiles (decision 60) ---------- */
+  {
+    const PJ = require('../assets/js/piece-job.js');
+    const mk = (tool, row, over) => {
+      const bf = PJ.builtFrom(tool, {}, row, { photos: (PJ.photosFor(tool, row, null) || []).map(p => ({ path: p })) });
+      return { property_id: row.id, tool, version: 2, built_from: bf, built_at: (over && over.at) || '2026-10-22T14:00:00.000Z',
+        output: { name: tool + '.pdf', url: 'https://drive.google.com/file/d/' + tool.replace(/-/g, '') + '/view', paper: 'letter', madeAt: (over && over.at) || '2026-10-22T14:00:00.000Z', via: 'helper' } };
+    };
+    const main = (pg, key, root) => pg.$eval((root || '#kitCard') + ' [data-kit="' + key + '"] .main', e => ({ tag: e.tagName, href: e.getAttribute('href'), open: e.dataset.tileOpen || null, text: e.textContent.trim() })).catch(() => null);
+    const more = (pg, key, root) => pg.$$eval((root || '#kitCard') + ' [data-kit="' + key + '"] .more', e => e.length);
+    const active = pg => pg.evaluate(() => { const a = document.activeElement; return a ? (a.id || (a.closest('[data-kit]') ? a.closest('[data-kit]').dataset.kit + ':' + (a.className || a.tagName) : a.tagName)) : null; });
+    const KEY = 'http://localhost:47610/drive-link';
+
+    /* the click table, from last night's scan (owner) */
+    const RN = rowsFor(); delete RN.properties[0].scan.pieces.showsheet; RN.documents = [];
+    t = await open(browser, { rows: RN, path: LISTING, drive: { state: 'not-connected' } });
+    p = t.page;
+    check('tiles: a piece not made yet: plain text for its name, the owner\'s Make behind the dots', [await main(p, 'showsheet'), await more(p, 'showsheet'), await p.$$eval('#kitCard [data-kit="showsheet"] a.main, #kitCard [data-kit="showsheet"] button.main', e => e.length)],
+      [{ tag: 'SPAN', href: null, open: null, text: 'Showsheet' }, 1, 0]);
+    check('tiles: the dots button names its piece and points at its menu', await p.$eval('#kitCard [data-kit="showsheet"] .more', b => [b.getAttribute('aria-label'), b.getAttribute('aria-controls'), b.getAttribute('aria-expanded'), b.textContent.trim().length, !!document.getElementById(b.getAttribute('aria-controls'))]),
+      ['More actions for Showsheet', 'kt-menu-showsheet', 'false', 1, true]);
+    check('tiles: a floorplan from the scan, one plan: its name opens it (a link)', [(await main(p, 'floorplan')).tag, (await main(p, 'floorplan')).href], ['A', 'https://drive.google.com/file/d/FP2/view']);
+    check('tiles: no Drive folder to open for photos from the scan: plain text', (await main(p, 'photos')).tag, 'SPAN');
+    await t.ctx.close();
+
+    /* one made PDF: the name opens it, and so does the menu's Open */
+    const RF = rowsFor(); RF.documents = [mk('showsheet', RF.properties[0])];
+    t = await open(browser, { rows: RF, path: LISTING, drive: { state: 'not-connected' } });
+    p = t.page;
+    check('tiles: a made PDF: the name is a link to it, the same as the menu\'s Open', [await main(p, 'showsheet'), await p.$eval('#kitCard [data-kit="showsheet"] [data-piece-get]', a => a.getAttribute('href'))].map(x => x.href || x),
+      ['https://drive.google.com/file/d/showsheet/view', 'https://drive.google.com/file/d/showsheet/view']);
+    check('tiles: the first link in a scan-mode tile is its main control', await p.$eval('#kitCard [data-kit="showsheet"] a', a => a.classList.contains('main')), true);
+    check('tiles: the main control carries no data-piece or data-open hook', await p.$$eval('#kitCard .kt .main', els => els.filter(e => [...e.attributes].some(a => /^data-(piece|open)/.test(a.name))).length), 0);
+    await t.ctx.close();
+
+    /* two PDFs: the newer of the two; one: that one */
+    const RS2 = rowsFor(); RS2.properties[0].stage = 'Sold';
+    RS2.documents = [mk('postcard-listed', RS2.properties[0], { at: '2026-10-20T10:00:00.000Z' }), mk('postcard-sold', RS2.properties[0], { at: '2026-10-25T10:00:00.000Z' })];
+    t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
+    check('tiles: postcard with two PDFs: the name opens the newer one, both are in the menu', [(await main(t.page, 'postcard')).href, await t.page.$$eval('#kitCard [data-kit="postcard"] [data-piece-get]', e => e.map(a => a.getAttribute('href')))],
+      ['https://drive.google.com/file/d/postcardsold/view', ['https://drive.google.com/file/d/postcardlisted/view', 'https://drive.google.com/file/d/postcardsold/view']]);
+    await t.ctx.close();
+    RS2.documents = [mk('postcard-listed', RS2.properties[0], { at: '2026-10-20T10:00:00.000Z' }), mk('postcard-sold', RS2.properties[0], { at: '2026-10-19T10:00:00.000Z' })];
+    t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
+    check('tiles: postcard, the other way round: the newer is the Just Listed', (await main(t.page, 'postcard')).href, 'https://drive.google.com/file/d/postcardlisted/view');
+    await t.ctx.close();
+    RS2.documents = [mk('postcard-listed', RS2.properties[0])]; RS2.properties[0].stage = 'Live';
+    t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
+    check('tiles: postcard with one PDF: that one', (await main(t.page, 'postcard')).href, 'https://drive.google.com/file/d/postcardlisted/view');
+    await t.ctx.close();
+    // a PDF made by the helper that is out of date: the name opens the current PDF; Update is in the menu
+    const ROD = rowsFor(); ROD.documents = [mk('brochure', ROD.properties[0])]; ROD.documents[0].built_from.facts.price = 1;
+    t = await open(browser, { rows: ROD, path: LISTING, drive: { state: 'not-connected' } });
+    check('tiles: out of date: the name opens the current PDF, Update is behind the dots', [(await main(t.page, 'brochure')).href, await t.page.$$eval('#kitCard [data-kit="brochure"] .kt-menu [data-build]', e => e.map(b => b.textContent.trim()))],
+      ['https://drive.google.com/file/d/brochure/view', ['Update brochure']]);
+    await t.ctx.close();
+    // printed by hand: no link of its own (the found file, else plain text)
+    const RPH = rowsFor(); RPH.documents = [mk('showsheet', RPH.properties[0])]; RPH.documents[0].output.via = 'print'; RPH.documents[0].output.url = null;
+    t = await open(browser, { rows: RPH, path: LISTING, drive: { state: 'not-connected' } });
+    check('tiles: printed by hand: the found file from the scan opens, never the record', (await main(t.page, 'showsheet')).href, 'https://drive.google.com/file/d/SS1/view');
+    await t.ctx.close();
+
+    /* live Drive: floorplan with levels, photos, video, and the main control against the menu's Open */
+    t = await open(browser, { path: LISTING, drive: { web: true } });
+    p = t.page;
+    await p.evaluate(() => { window.__opened = []; window.open = (u, n, f) => { window.__opened.push([String(u), n, f]); return null; }; });
+    await p.waitForSelector('#kitCard [data-kit="floorplan"] [data-level]', { state: 'attached' });
+    check('tiles: a floorplan with several levels: plain text, the dots list each level', [(await main(p, 'floorplan')).tag, await more(p, 'floorplan'), await p.$$eval('#kitCard [data-kit="floorplan"] .kt-menu [data-level]', e => e.length)], ['SPAN', 1, 2]);
+    check('tiles: photos: a button in live mode, never an open-folder hook', [await main(p, 'photos'), await p.$$eval('#kitCard [data-kit="photos"] .main[data-open-dir]', e => e.length)],
+      [{ tag: 'BUTTON', href: null, open: 'photos', text: 'Photos' }, 0]);
+    check('tiles: video: a button that opens the file', (await main(p, 'video')).open, 'video');
+    await p.click('#kitCard [data-kit="photos"] button.main');
+    await p.click('#kitCard [data-kit="showsheet"] button.main');
+    await openKit(p, 'showsheet');
+    await p.click('#kitCard [data-kit="showsheet"] [data-open]');
+    await settle(p);
+    const opened = await p.evaluate(() => window.__opened);
+    check('tiles: the photos tile opens the Photos folder; the live main control and the menu\'s Open open the same file', [opened[0][0], opened.length, opened[1][0] === opened[2][0], /Showsheet/.test(opened[1][0])],
+      ['https://drive.google.com/drive/folders/Photos', 3, true, true]);
+    check('tiles: no page errors (live)', t.errors, []);
+    await t.ctx.close();
+
+    /* the teammate view: status, Open and Copy, Ask Matt; no Make, no Edit, no View, no header Update */
+    const RT = rowsFor(); RT.documents = [mk('brochure', RT.properties[0]), mk('showsheet', RT.properties[0])]; RT.documents[0].built_from.facts.price = 1;
+    for (const role of ['admin', 'marketing', 'team']) {
+      t = await open(browser, { rows: RT, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role }] });
+      p = t.page;
+      check('tiles: ' + role + ': no Make, no Edit or View, no Update in the header, anywhere on the page',
+        await p.$$eval('[data-build], a[data-piece], #rebuildStale', e => e.length), 0);
+      check('tiles: ' + role + ': the made PDF still opens and copies', [(await main(p, 'brochure')).href, await p.$$eval('#kitCard [data-kit="brochure"] [data-piece-get], #kitCard [data-kit="brochure"] [data-piece-copy]', e => e.length)],
+        ['https://drive.google.com/file/d/brochure/view', 2]);
+      await t.ctx.close();
+    }
+    // a teammate's no-file tile: Ask Matt in the body, plain text, and no dots
+    t = await open(browser, { rows: RN, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }], drive: { state: 'not-connected' } });
+    p = t.page;
+    check('tiles: a non-owner\'s no-file tile: Ask Matt, plain-text name, no dots', [await p.$$eval('#kitCard [data-kit="showsheet"] [data-piece-ask]', e => e.map(x => x.textContent)), (await main(p, 'showsheet')).tag, await more(p, 'showsheet')], [['Ask Matt'], 'SPAN', 0]);
+    await t.ctx.close();
+    // the owner's Not-started floorplan tile has nothing to put in a menu either
+    const RNP = rowsFor(); delete RNP.properties[0].scan.pieces.floorplan;
+    t = await open(browser, { rows: RNP, path: LISTING, drive: { state: 'not-connected' } });
+    check('tiles: an owner\'s Not-started floorplan: plain-text name and no dots', [(await main(t.page, 'floorplan')).tag, await more(t.page, 'floorplan')], ['SPAN', 0]);
+    await t.ctx.close();
+    // a non-owner's multi-level floorplan keeps its dots
+    t = await open(browser, { path: LISTING, drive: { web: true }, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+    await t.page.waitForSelector('#kitCard [data-kit="floorplan"] [data-level]', { state: 'attached' });
+    check('tiles: a non-owner\'s multi-level floorplan keeps its dots', await more(t.page, 'floorplan'), 1);
+    await t.ctx.close();
+    // no Drive folder: the owner is told, others see Ask Matt
+    const RNF = rowsFor(); delete RNF.properties[0].drive_folder; RNF.properties[0].folder_state = 'unlinked'; RNF.documents = []; delete RNF.properties[0].scan.pieces.showsheet; delete RNF.properties[0].scan.pieces.floorplan;
+    t = await open(browser, { rows: RNF, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+    check('tiles: no folder, a non-owner\'s tile: Ask Matt, no dots', [await t.page.$$eval('#kitCard [data-kit="brochure"] [data-piece-ask]', e => e.length), await more(t.page, 'brochure')], [1, 0]);
+    await t.ctx.close();
+
+    /* hostile record: no main control ever links to the record's javascript: url */
+    const RX = rowsFor(); RX.documents = [mk('showsheet', RX.properties[0])]; RX.documents[0].output.url = 'javascript:alert(1)';
+    t = await open(browser, { rows: RX, path: LISTING, drive: { state: 'not-connected' } });
+    check('tiles: a hostile output url never becomes a main control link', await t.page.$$eval('#kitCard .kt a.main', els => els.map(a => a.getAttribute('href')).filter(h => /^javascript:/i.test(h || ''))), []);
+    await t.ctx.close();
+
+    /* the pitch card uses the same tiles */
+    const RQ = rowsFor(); const q = RQ.pitches[0];
+    q.core = Object.assign({ address: '90 Pitch St', unit: '11B', comps: [{ address: '1 Comp St' }] }, q.core || {});
+    RQ.documents = [{ pitch_id: 'q1', tool: 'seller', version: 1, built_from: PJ.builtFrom('seller', {}, q, {}), output: { name: 's.pdf', url: 'https://drive.google.com/file/d/SELL/view', via: 'helper', madeAt: '2026-10-21T10:00:00Z' } }];
+    t = await open(browser, { rows: RQ, path: '/workspace/job/?pitch=90-pitch-st-11b' });
+    p = t.page;
+    check('tiles: pitch card: tiles, the seller PDF opens from its name, the map has Make the map behind its dots', [await p.$$eval('#piecesCard .kt', e => e.map(x => x.dataset.kit)), (await main(p, 'seller', '#piecesCard')).href,
+      await p.$eval('#piecesCard [data-kit="pitch-map"] .more', b => b.getAttribute('aria-controls')), await p.$$eval('#piecesCard [data-kit="pitch-map"] .kt-menu [data-piece]', e => e.map(a => a.textContent.trim()))],
+      [['seller', 'pitch-map'], 'https://drive.google.com/file/d/SELL/view', 'kt-menu-pitch-pitch-map', ['Make the map']]);
+    await openKit(p, 'pitch-map', '#piecesCard');
+    check('tiles: pitch card: the dots open the menu (the document listener serves this card too)', await p.$eval('#piecesCard [data-kit="pitch-map"]', k => k.classList.contains('open')), true);
+    await p.keyboard.press('Escape');
+    check('tiles: pitch card: Esc closes it and focus returns to the dots', [await p.$eval('#piecesCard [data-kit="pitch-map"]', k => k.classList.contains('open')), await active(p)], [false, 'pitch-map:more']);
+    await t.ctx.close();
+
+    /* keyboard: Tab reaches the dots, Enter opens, Esc closes and returns focus, a click outside closes */
+    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 1500 }, timeoutMs: 5000, noSettle: true });
+    p = t.page;
+    await p.waitForSelector('#kitCard [data-kit="showsheet"] .more');
+    await p.focus('#kitCard [data-kit="showsheet"] a.main');
+    await p.keyboard.press('Tab');
+    check('tiles keyboard: Tab from the name reaches the dots', await active(p), 'showsheet:more');
+    await p.keyboard.press('Enter');
+    check('tiles keyboard: Enter opens the menu', await p.$eval('#kitCard [data-kit="showsheet"] .more', b => [b.getAttribute('aria-expanded'), b.closest('.kt').classList.contains('open')]), ['true', true]);
+    await p.keyboard.press('Tab');
+    check('tiles keyboard: Tab goes into the menu', await p.evaluate(() => !!document.activeElement.closest('.kt-menu')), true);
+    await p.keyboard.press('Shift+Tab');
+    check('tiles keyboard: Shift+Tab out of the first item closes it, focus on the dots', [await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), await active(p)], [false, 'showsheet:more']);
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Escape');
+    check('tiles keyboard: Esc closes it and returns focus to the dots', [await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), await p.$eval('#kitCard [data-kit="showsheet"] .more', b => b.getAttribute('aria-expanded')), await active(p)], [false, 'false', 'showsheet:more']);
+    await p.keyboard.press('Enter');
+    for (let i = 0; i < 12 && (await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open'))); i++) await p.keyboard.press('Tab');
+    check('tiles keyboard: tabbing past the last item closes it', await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), false);
+    await p.click('#kitCard [data-kit="showsheet"] .more');
+    await p.click('.hd h1');   // not the card's own heading: that folds the card
+    check('tiles keyboard: a click outside closes it', await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), false);
+    await p.click('#kitCard [data-kit="showsheet"] .more');
+    await p.click('#kitCard [data-kit="brochure"] .more');
+    check('tiles keyboard: opening another closes the first', await p.$$eval('#kitCard .kt.open', e => e.map(k => k.dataset.kit)), ['brochure']);
+    // the live read lands late: it redraws the card, closes the menu and puts focus back on the same tile's dots
+    await p.waitForTimeout(100);
+    await p.focus('#kitCard [data-kit="showsheet"] .more');
+    await p.keyboard.press('Enter');
+    check('tiles redraw: the menu is open before the folder read lands', await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), true);
+    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
+    check('tiles redraw: the live read closed the menu, focus is on the dots of the same tile', [await p.$$eval('#kitCard .kt.open', e => e.length), await active(p)], [0, 'showsheet:more']);
+    check('tiles redraw: no page errors', t.errors, []);
+    await t.ctx.close();
+    // focus in another card is never taken by a redraw
+    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 1500 }, timeoutMs: 5000, noSettle: true });
+    p = t.page;
+    await p.waitForSelector('details.fx summary');
+    await p.focus('details.fx summary');
+    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
+    check('tiles redraw: focus that sat in another card stays there', await p.evaluate(() => document.activeElement.matches('details.fx summary')), true);
+    await t.ctx.close();
+    // a tile left with nothing to put in a menu: focus goes to its main control or the card
+    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 1500, noPlan: true }, timeoutMs: 5000, noSettle: true, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+    p = t.page;
+    await p.waitForSelector('#kitCard [data-kit="floorplan"] .more');
+    await p.focus('#kitCard [data-kit="floorplan"] .more');
+    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
+    check('tiles redraw: a tile with no dots left sends focus to the card', [await more(p, 'floorplan'), await active(p)], [0, 'kitBody']);
+    await t.ctx.close();
+    // the request poll's render(): a request moving from waiting to working
+    const RW = rowsFor(); RW.documents = [mk('brochure', RW.properties[0])]; RW.documents[0].built_from.facts.price = 1;
+    RW.piece_requests = [{ id: 'w1', property_id: 'p1', tool: 'brochure', status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield' }];
+    t = await open(browser, { rows: RW, path: LISTING, drive: { state: 'not-connected' }, noSettle: true });   // the request poll keeps the network busy
+    p = t.page;
+    await p.waitForSelector('#kitCard [data-kit="brochure"] .more');
+    await p.focus('#kitCard [data-kit="brochure"] .more');
+    await p.keyboard.press('Enter');
+    check('tiles poll: the menu is open while the request waits', await p.$eval('#kitCard [data-kit="brochure"]', k => k.classList.contains('open')), true);
+    t.T.piece_requests[0].status = 'working';
+    await p.waitForFunction(() => /making it now/.test(document.querySelector('#kitCard [data-build-state="brochure"]').textContent), null, { timeout: 5000 });
+    check('tiles poll: the redraw closed the menu and focus is on the same tile\'s dots', [await p.$$eval('#kitCard .kt.open', e => e.length), await active(p)], [0, 'brochure:more']);
+    await p.focus('details.fx summary');
+    t.T.piece_requests[0].status = 'waiting';
+    await p.waitForFunction(() => /Waiting for the helper on/.test(document.querySelector('#kitCard [data-build-state="brochure"]').textContent), null, { timeout: 5000 });
+    check('tiles poll: focus that was outside the card is never moved into it (the page redraw drops it, as it always did)', await p.evaluate(() => !document.activeElement.closest('#kitCard')), true);
+    await t.ctx.close();
+
+    /* the grid and the phone layout */
+    t = await open(browser, { rows: RT, path: LISTING, drive: {} });
+    p = t.page;
+    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'));
+    check('tiles grid: more than one across, never more than four', await p.$$eval('#kitBody > .kit > .kt', ts => { const y = ts[0].offsetTop; const n = ts.filter(x => x.offsetTop === y).length; return n >= 2 && n <= 4; }), true);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, drive: {}, phone: true });
+    p = t.page;
+    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'));
+    for (const w of [320, 375, 600]) {
+      await p.setViewportSize({ width: w, height: 900 });
+      await p.waitForTimeout(150);
+      check('tiles ' + w + ' px: two across, no sideways scroll in the card', await p.evaluate(() => { const b = document.getElementById('kitBody'), k = b.firstElementChild;
+        return [getComputedStyle(k).gridTemplateColumns.split(' ').length, b.scrollWidth <= b.clientWidth]; }), [2, true]);
+      check('tiles ' + w + ' px: every visible action in a tile is 44 px or more', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt .b, #kitCard .kt .more, #kitCard .kt a.main, #kitCard .kt button.main')]
+        .filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return [r.width >= 43.5 && r.height >= 43.5, e.textContent.trim()]; }).filter(x => !x[0])), []);
+      check('tiles ' + w + ' px: the dots are hidden, the actions are in a row', await p.evaluate(() => [[...document.querySelectorAll('#kitCard .kt .more')].filter(e => e.getClientRects().length).length,
+        [...document.querySelectorAll('#kitCard [data-kit="showsheet"] .kt-menu .b')].filter(e => e.getClientRects().length).length > 0]), [0, true]);
+    }
+    await p.setViewportSize({ width: 375, height: 812 });
+    await p.waitForTimeout(150);
+    check('tiles 375 px: the status word is visible, Make or Update and Open or Copy show with no hover, Edit does not',
+      await p.evaluate(() => { const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length).length; const k = '#kitCard [data-kit="showsheet"] ';
+        return [vis(k + '[data-piece-state]') > 0, vis(k + '[data-copy], ' + k + '[data-open], ' + k + '[data-piece-get]') > 0, vis('#kitCard a[data-piece]')]; }), [true, true, 0]);
+    check('tiles 375 px: no sideways scroll on the page', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
+    await t.ctx.close();
   }
 
   /* ---------- phone, hostile text, dashes ---------- */

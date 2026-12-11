@@ -12,7 +12,7 @@ top of `helper/routes.js`.
 
 DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's folder into
 `dev_projects.scan`, 0023), Supabase backup 2:30 (all tables, to `exports/supabase-nightly-<date>/`,
-newest 14 kept). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
+newest 14 kept), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
 3:15, the team's fact edits written to Asana each minute (below), and the one-minute sync (below). With the Google sign-in: the
 development budgets every hour. With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
 requests run only once the helper account (`helperEmail`, `helperPassword`) is in the config;
@@ -94,8 +94,18 @@ exit ends it). Run it from the main repo folder.
 - Log: `%USERPROFILE%\.gvc-helper\helper.log`.
 - DE dry-run reports: `exports/de-dry-run-<date>.md` (gitignored).
 - Asana writes (D77 lifted 11-03, migration 0021): a fact changed on a job page is queued in
-  `asana_writes`; `asana-write.js` writes it to the listing's Asana field each minute, only the
-  fields in its list, and marks it done or failed.
+  `asana_writes`; `asana-write.js` writes it to the listing's Asana field (the runner looks for a
+  waiting one every 15 seconds, decision 39), only the fields in its list, and marks it done or failed.
+  A job's agents go to the `🧑‍💼 Point Person` text field as initials (`asana-map.js`); only an
+  owner's, admin's, ops manager's or the shared sign-in's edit is queued (migration 0029). It
+  writes field values only: it never assigns, comments or completes, so it notifies no one.
+- Facts backup (stage 5, decisions 40-41; `facts-backup.js`): every night at 2:45, one dated folder
+  `exports\facts-backup\<YYYY-MM-DD>\` of CSV files per market (buildings, units or houses), each
+  ending `END,<rows>`. Never rewritten or deleted; cells can't start a formula. Restore by hand
+  from Excel; the machine restore is the nightly database copy. Its header says the rest.
+- Building facts home (stage 5, `facts-home.js`, run once 2026-12-11): moves a building's facts
+  from its units onto the building. `node helper/facts-home.js` writes a dry-run plan;
+  `--apply <plan .json>` (backed up, helper stopped) and `--undo <log .jsonl>`.
 - The Asana name fix (stage 2, decision 12; `asana-name-fix.js`): **off** until the config says
   `"asanaNameFix": true`. When on, the same one-minute job renames up to 20 tasks a run to the
   naming rule, fills an empty `📍 City/Hood` (the name's town, else the job's hood or town) and an empty `📍 Zip`
@@ -158,6 +168,6 @@ next log on). Remove: `powershell -ExecutionPolicy Bypass -File install-task.ps1
 `node scripts/test-dev-units.js`,
 `node scripts/test-asana-allow.js`, `node scripts/test-asana-sync.js`, `node scripts/test-asana-events.js`, `node scripts/test-budget.js`,
 `node scripts/test-asana-map.js`, `node scripts/test-asana-posts.js`, `node scripts/test-helper-db.js`,
-`node scripts/test-name-flow.js`, `node scripts/test-asana-name-fix.js`, `node scripts/test-asana-write.js`,
+`node scripts/test-name-flow.js`, `node scripts/test-asana-name-fix.js`, `node scripts/test-asana-write.js`, `node scripts/test-facts-backup.js`, `node scripts/test-facts-home.js`,
 `node scripts/test-places-backfill.js`, `node scripts/test-history-import.js`, every `node scripts/test-backfill-*.js`, `node scripts/test-drive-follow.js`, `node scripts/test-pdf-render.js`, `node scripts/test-scan.js`, `node scripts/test-seed.js`,
 `node scripts/test-piece-build.js` (with `BASE=http://localhost:8080` it also lays out and draws real pages).

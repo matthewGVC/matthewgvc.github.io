@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How we name and file · GVC Workspace</title>
+<meta name="description" content="How a place is named in Asana and filed on the shared drive: one card for each kind of place.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+<style>
+/* one card per kind of place, drawn by assets/js/guide.js; the Errors page's cards and type */
+#cards > * + *{margin-top:16px}
+.gcard{scroll-margin-top:16px}
+.gcard.on{box-shadow:var(--shadow-1),0 0 0 2px var(--sky)}
+.gbody{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px;align-items:start}
+.gcard h3{font:700 12px/1.2 var(--gvc-font-label);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);margin:16px 0 8px}
+.gleft > h3:first-child,.gright > h3:first-child{margin-top:0}
+.gex + .gex{margin-top:12px}
+.gname{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:16px;color:var(--ink)}
+.gnote{font-size:13px;color:var(--ink-soft)}
+.gpath{margin-top:6px;font-family:var(--gvc-font-mono);font-size:12px;line-height:1.5;background:var(--paper-2);color:var(--ink);border-radius:6px;padding:6px 8px;overflow-wrap:anywhere}
+.grules{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45;color:var(--ink)}
+.gtree{list-style:none;margin:0;padding:0;font-family:var(--gvc-font-mono);font-size:12px;line-height:1.7;color:var(--ink)}
+.gtree li.sub{padding-left:16px;color:var(--ink-soft)}
+@media (max-width:900px){ .gbody{grid-template-columns:minmax(0,1fr)} .gright{border-top:1px solid var(--gvc-line);padding-top:4px} }
+@media (max-width:640px){ .wrap{padding-left:16px;padding-right:16px} }
+</style>
+</head>
+<body data-nav="match" data-root="../">
+<main class="wrap">
+  <div class="page-h">
+    <div>
+      <h1>How we name and file</h1>
+      <p>One name everywhere: Asana sets it, and the workspace and Drive follow.</p>
+    </div>
+  </div>
+  <div id="gate" hidden></div>
+  <div id="cards" hidden></div>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/places.js"></script>
+<script src="../../assets/js/address-aliases.js"></script>
+<script src="../../assets/js/naming.js"></script>
+<script src="../../assets/js/place-folder.js"></script>
+<script src="../../assets/js/guide.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script>
+(function () {
+  'use strict';
+  var P = window.GVC_PROPS, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
+  var shell = GVC_SHELL.mount({ noDrive: true });
+
+  function gate(title, text, button) {
+    $('cards').hidden = true; $('gate').hidden = false;
+    $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
+  }
+  function show() { $('gate').hidden = true; $('cards').hidden = false; GVC_GUIDE.render($('cards')); }
+  function load() {
+    return GVC_SHELL.onTeam().then(function (ok) {
+      if (ok) return show();
+      if (ok === null) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
+      gate('Not on the team list', GVC_SHELL.NOT_ON_TEAM);
+    });
+  }
+
+  if (P.signedIn()) load();
+  else {
+    gate('Sign in', 'For the GVC team.', 'Sign in');
+    $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } }); });
+  }
+})();
+</script>
+</body>
+</html>

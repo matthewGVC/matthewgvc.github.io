@@ -107,7 +107,7 @@ const USERS = {
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
   check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], ['changes', 'de_listings'], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties', 'sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -1208,6 +1208,39 @@ const USERS = {
       check('0029: running it again changes nothing (functions, policies, triggers)', await snap(), s29);
       check('0029: ...and its rules are back', [await ins29('mktg', 'agentIds', ['x']), (await writes(q29.id, 'agentIds')).length], [null, 1]);
     }
+  }
+
+  /* ---------- 0030: a New York City job's StreetEasy link (stage 11) ---------- */
+  if (UPTO >= '0030') {
+    // an ops manager of its own (the 0020 roles), and a fresh job with no history, removed at the end
+    id.seops = (await db.query(`insert into auth.users (email) values ('seops@gvcrealestateteam.com') returning id`)).rows[0].id;
+    await db.query(`insert into public.members (user_id, name, initials, role) values ($1, 'SE Ops', 'SO', 'ops')`, [id.seops]);
+    const sp = (await db.query(`insert into public.properties (slug, label, core) values ('29-example-st-1a', '29 Example St, 1A', '{}') returning id`)).rows[0].id;
+    const URL1 = 'https://streeteasy.com/building/29-example-street-new_york/1a', URL2 = 'https://streeteasy.com/building/29-example-street-new_york/1a-2';
+    const add = (who, url) => fails(who, `insert into public.streeteasy (property_id, url, set_by) values ($1, $2, 'x')`, [sp, url]);
+    check('0030: plain team members and strangers add no link', [await add('teamrole', URL1), await add('stranger', URL1)], [true, true]);
+    check('0030: a link must be a StreetEasy page', await add('matt', 'https://example.com/1a'), true);
+    check('0030: the owner adds a link', await add('matt', URL1), false);
+    check('0030: every member reads it', [(await as('teamrole', 'select url from public.streeteasy where property_id = $1', [sp])).rows, (await as('stranger', 'select url from public.streeteasy where property_id = $1', [sp])).rows],
+      [[{ url: URL1 }], []]);
+    const upd = (who, url) => as(who, `update public.streeteasy set url = $2, set_by = 'y', set_at = now() where property_id = $1 returning url`, [sp, url]).then(r => r.rows.length);
+    check('0030: an ops manager changes it; plain team cannot', [await upd('seops', URL2), await upd('teamrole', URL1)], [1, 0]);
+    check('0030: the shared sign-in may too (may_edit_facts allows it; the page shows it no edit button)', await upd('team', URL1), 1);
+    check('0030: an upsert on the job (the page\'s save) changes the link',
+      await as('seops', `insert into public.streeteasy (property_id, url, set_by) values ($1, $2, 'z') on conflict (property_id) do update set url = excluded.url, set_by = excluded.set_by returning url, set_by`, [sp, URL2]).then(r => r.rows), [{ url: URL2, set_by: 'z' }]);
+    const del = who => as(who, 'delete from public.streeteasy where property_id = $1 returning property_id', [sp]).then(r => r.rows.length);
+    check('0030: plain team cannot remove it; an ops manager can', [await del('teamrole'), await del('seops')], [0, 1]);
+    await db.query(`insert into public.streeteasy (property_id, url) values ($1, $2)`, [sp, URL1]);
+    await db.query('delete from public.properties where id = $1', [sp]);
+    check('0030: deleting the job deletes its link', (await db.query('select count(*)::int n from public.streeteasy where property_id = $1', [sp])).rows[0].n, 0);
+    const undo30 = fs.readFileSync(path.join(DIR, '..', 'undo', '0030_undo.sql'), 'utf8');
+    let u30 = null;
+    try { await db.exec(undo30); await db.exec(undo30); } catch (e) { u30 = e.message; }
+    check('0030: the undo drops the table and is safe twice', [u30, (await db.query(`select count(*)::int n from information_schema.tables where table_name = 'streeteasy'`)).rows[0].n], [null, 0]);
+    let r30 = null;
+    try { await db.exec(fs.readFileSync(path.join(DIR, '0030_streeteasy_links.sql'), 'utf8')); } catch (e) { r30 = e.message; }
+    check('0030: applies again after the undo', r30, null);
+    await db.query('delete from public.members where user_id = $1', [id.seops]);
   }
 
   /* ---------- the switch: the shared account stops ---------- */

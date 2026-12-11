@@ -88,6 +88,8 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .agents{list-style:none;margin:0;padding:0}
 /* the header's Link buttons: green and "Relink" once linked */
 .acts .links{display:contents}
+#seForm:not([hidden]){display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+#seEdit[hidden]{display:none}
 .b.lk.ok{background:var(--gvc-status-done-bg);color:var(--gvc-status-done-fg)}
 .b.lk:not(.ok){background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 /* Floorplans, Photos and Social posts inside the Marketing materials card */
@@ -312,6 +314,8 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
       page('<div class="card empty" style="margin-top:20px"><b>The job couldn\'t load</b>' + esc(e.message) + '</div>');
     });
   }
+  // a StreetEasy link belongs to a New York City listing (decision 55, markets.js), not a pitch or a development's house
+  function seOn(row) { return kind === 'listing' && !state.dev && !!(window.GVC_MARKETS && GVC_MARKETS.hasStreetEasy(row && row.market)); }
   function withRow(row) {
     var dv = state.dev;
       return Promise.all([
@@ -342,13 +346,17 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         // its building (stage 5, 0025): the place's building and the facts it holds for every unit; unreadable means none, as the deals read does
         kind === 'listing' && row.place_id ? rest('/places?id=eq.' + encodeURIComponent(row.place_id) + '&select=building_id,buildings(id,key,label,facts,version)').catch(function () { return []; }) : Promise.resolve([]),
         // the newest agents write to Asana's Point Person (0021, 0028); unreadable means none
-        kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=eq.agentIds&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([])
+        kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=eq.agentIds&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([]),
+        // its StreetEasy link (stage 11, 0030), New York City listings only; a failed read is null, never "no link"
+        seOn(row) ? rest('/streeteasy?property_id=eq.' + encodeURIComponent(row.id) + '&select=url,set_by,set_at').catch(function () { return null; }) : Promise.resolve(null)
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
         row.building = bld;   // decided from the row: a unit shows building facts only when its place is in a building
         return (bld ? rest('/building_changes?building_id=eq.' + encodeURIComponent(bld.id) + '&select=*&order=at.desc&limit=200').catch(function () { return []; }) : Promise.resolve([])).then(function (bc) {
         state.row = row;
         state.agentWrite = (r[15] || [])[0] || null;
+        // undefined: no read, or the read failed (no StreetEasy buttons at all); else the link row or null
+        state.streeteasy = seOn(row) && r[16] ? (r[16][0] || null) : undefined;
         state.changes = (r[0] || []).concat(r[10] || [], (bc || []).map(function (c) { return Object.assign({}, c, { source: 'Building' }); })).sort(function (a, b) { return a.at > b.at ? -1 : a.at < b.at ? 1 : 0; });
         state.me = r[3];
         state.docs = r[4] || [];
@@ -598,6 +606,11 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     var acts = '<div class="acts"><span id="rebuildHost"></span>' + links +
       '<button class="b" type="button" id="open"' + (r.drive_folder && r.folder_state === 'linked' ? '' : ' disabled') + '>' + I('folder') + 'Open folder</button>' +
       (j.listingUrl && /^https:\/\//.test(j.listingUrl) ? '<a class="b" href="' + esc(j.listingUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'DE listing</a>' : '') +
+      (state.streeteasy && /^https:\/\/streeteasy\.com\//.test(state.streeteasy.url) ? '<a class="b" id="seLink" href="' + esc(state.streeteasy.url) + '" target="_blank" rel="noopener">' + I('arrow') + 'StreetEasy listing</a>' : '') +
+      (state.streeteasy !== undefined && JP.canFacts ? '<button class="b" type="button" id="seEdit">' + I('link') + (state.streeteasy ? 'Edit StreetEasy link' : 'Link StreetEasy') + '</button>' +
+        '<span id="seForm" hidden><input id="seUrl" type="url" placeholder="https://streeteasy.com/…" aria-label="StreetEasy link" style="min-width:22em">' +
+        '<button class="b" type="button" id="seSave">Save</button><button class="b" type="button" id="seCancel">Cancel</button>' +
+        (state.streeteasy ? '<button class="b" type="button" id="seRemove">Remove</button>' : '') + '</span>' : '') +
       (j.asanaUrl ? '<a class="b" id="asanaLink" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Open in Asana</a>' : '') +
       (dv && state.devJob && state.devJob.asanaUrl ? '<a class="b" href="' + esc(state.devJob.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Asana project</a>' : '') +
       ((kind === 'dev' || dv) && state.budget ? '<a class="b" href="https://docs.google.com/spreadsheets/d/' + esc(state.budget.sheet_id) + '/edit" target="_blank" rel="noopener">' + I('arrow') + 'Budget sheet</a>' : '') +
@@ -652,6 +665,36 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
           function (e) { $('actMsg').textContent = e.message; });
       });
     });
+    // the StreetEasy link (stage 11): one field; Save writes the job's row, Remove asks first
+    if ($('seEdit')) {
+      var seMsg = function (t) { $('actMsg').textContent = t; };
+      var seFail = function (e) { seMsg(window.GVC_WORDS && GVC_WORDS.refused(e) ? GVC_WORDS.REFUSED : (e && e.message) || 'The link wasn\'t saved.'); };
+      $('seEdit').addEventListener('click', function () {
+        $('seForm').hidden = false; $('seEdit').hidden = true;
+        $('seUrl').value = state.streeteasy ? state.streeteasy.url : ''; $('seUrl').focus();
+      });
+      $('seCancel').addEventListener('click', function () { $('seForm').hidden = true; $('seEdit').hidden = false; seMsg(''); });
+      $('seSave').addEventListener('click', function () {
+        var url = $('seUrl').value.trim();
+        if (!/^https:\/\/streeteasy\.com\/\S+$/.test(url)) { seMsg('Paste the listing\'s StreetEasy address: it starts https://streeteasy.com/'); return; }
+        this.disabled = true;
+        P.call('/rest/v1/streeteasy?on_conflict=property_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
+          body: JSON.stringify({ property_id: r.id, url: url, set_by: (state.me && state.me.name) || null, set_at: new Date().toISOString() }) })
+          .then(function () { load(); }, function (e) { $('seSave').disabled = false; seFail(e); });
+      });
+      if ($('seRemove')) $('seRemove').addEventListener('click', function () {
+        var btn = this;
+        if (!btn.dataset.armed) {
+          btn.dataset.armed = '1'; btn.textContent = 'Confirm?';
+          seMsg('Click again to remove the StreetEasy link.');
+          setTimeout(function () { if (btn.dataset.armed && !btn.disabled) { delete btn.dataset.armed; btn.textContent = 'Remove'; seMsg(''); } }, 5000);
+          return;
+        }
+        btn.disabled = true;
+        P.call('/rest/v1/streeteasy?property_id=eq.' + encodeURIComponent(r.id), { method: 'DELETE', prefer: 'return=minimal' })
+          .then(function () { load(); }, function (e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = 'Remove'; seFail(e); });
+      });
+    }
     if ($('link')) $('link').addEventListener('click', function () {
       GVC_LINK.open({ table: TABLE, row: r, job: j }).then(function (ok) { if (ok) load(); });
     });

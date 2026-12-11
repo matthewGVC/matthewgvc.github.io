@@ -97,6 +97,9 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   T.dev_budgets = [{ dev_project_id: 'd1' }];
   await c.select('dev_budgets');
   check('budgets are read in development order (they have no id)', /[?&]order=dev_project_id/.test(fake.log.filter(l => /^GET \/rest\/v1\/dev_budgets/.test(l)).pop()), true);
+  T.streeteasy = [{ property_id: 'p1', url: 'https://streeteasy.com/building/x/1a' }];
+  await c.select('streeteasy');
+  check('StreetEasy links are read in job order (they have no id)', /[?&]order=property_id/.test(fake.log.filter(l => /^GET \/rest\/v1\/streeteasy/.test(l)).pop()), true);
   check('filtered select',(await c.select('properties', { slug: 'b' })).map(r => r.id), ['p2']);
   /* C1: order and limit read just the newest rows, in one request */
   T.sync_runs = [1, 2, 3].map(i => ({ id: 'r' + i, kind: 'de', started_at: '2026-10-1' + i, totals: { full: i === 2 } }));
@@ -125,7 +128,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   check('wrong password explained', /helper account/.test(msg || ''), true);
 
   /* ---------- backup ---------- */
-  check('backup covers every workspace table, the Asana cache and People too', ['properties', 'pitches', 'dev_projects', 'dev_budgets', 'changes', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people'].every(t => TABLES.indexOf(t) !== -1), true);
+  check('backup covers every workspace table, the Asana cache and People too', ['properties', 'pitches', 'dev_projects', 'dev_budgets', 'changes', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people', 'streeteasy'].every(t => TABLES.indexOf(t) !== -1), true);
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-bk-')), 'supabase-backup-2026-10-19');
   fake = fakeSupabase(T, F);
   c = createClient(CFG, { fetch: fake.fetch });

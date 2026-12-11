@@ -80,7 +80,7 @@ function createClient(cfg, opts) {
   /* pages are read in key order: without an order, Postgres may hand rows back
      in a different order per page and a long read could skip or repeat rows */
   const KEY = { members: 'user_id', de_listings: 'de_listing_id', documents: 'property_id,pitch_id,tool', asana_tasks: 'gid', asana_people: 'gid',
-    dev_budgets: 'dev_project_id' };
+    dev_budgets: 'dev_project_id', streeteasy: 'property_id' };
   async function select(table, match, cols, opts) {
     try { return await selectBy(table, match, cols, opts); }
     catch (e) {

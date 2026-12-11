@@ -233,6 +233,13 @@ everything that differs between NYC, NJ and FL (drive, signage, houses, the Sell
 ask it instead of testing `market === 'NYC'`. Both load before the other scripts on every workspace
 page, and `assets/js/piece-loader.js` loads markets.js for the tools.
 
+### The NYC Cheat Sheet and seller lines
+`workspace/cheat-sheet/` is the read-only screen Cheat Sheet (John opens on it); `tools/cheat-sheet/` prints it.
+Both draw from `assets/js/cheat-sheet.js`. An NYC deal's seller and seller's attorney live in their own table,
+`deal_sellers` (migration 0031): personal sign-ins see them on screen, the shared sign-in never does, and they
+are **never printed** or used anywhere else. `scripts/test-seller-readers.js` lists the only files allowed to read
+them; don't add one without a reason.
+
 ### Adding a new tool
 Follow the project skill `.claude/skills/building-gvc-tools/` (Claude loads it automatically):
 questions to settle first, copy-exact templates, the wiring checklist, and

@@ -18,6 +18,7 @@ check('a and an', W.plain('Not matched to a DE listing. A DE row.'), 'Not matche
 check('the emoji', W.plain('from the 🚧 Asana project'), 'from the Asana project');
 check('plain twice is the same', W.plain(W.plain('DE says')), 'Elliman says');
 check('a check by name', [W.check('M3'), W.check('M28'), W.check('roster')], ['Price', 'Closed, task open', 'roster']);
+check('M33 and M34 have short names', [W.check('M33'), W.check('M34')], ['Closing date ahead', 'Contract closing passed']);
 check('M30 has a short name', W.check('M30'), 'Name rule');
 check('M31 and M32 have short names', [W.check('M31'), W.check('M32')], ['Property Type', 'Folder name']);
 check('every check has a name', Array.from({ length: 32 }, (_, i) => 'M' + (i + 1)).filter(c => !W.CHECK[c]), []);
@@ -33,6 +34,7 @@ check('Elliman words the job page writes need no swap', ['Change it in Elliman f
 check('the fact badge DE reads as Elliman', W.plain('DE says $2,250,000'), 'Elliman says $2,250,000');
 check('markets', [MK.CODES, MK.byState('ny').code, MK.signage('NYC'), MK.signage('NJ'), MK.houses('FL'), MK.deck('FL'), MK.name('NJ'), MK.get('XX')],
   [['NYC', 'NJ', 'FL'], 'NYC', false, true, true, 'nj', 'New Jersey', null]);
+check('StreetEasy links: New York City only', [MK.hasStreetEasy('NYC'), MK.hasStreetEasy('NJ'), MK.hasStreetEasy('FL'), MK.hasStreetEasy('XX'), MK.hasStreetEasy()], [true, false, false, false, false]);
 check('a calendar event\'s kind in words', [W.kind('listing_showing'), W.kind('buyer_showing'), W.kind('open_house'), W.kind('other_work'), W.kind('nope')],
   ['Showing', 'Buyer-side showing', 'Open house', 'Other work', 'Other work']);
 check('no kind word says DE or helper', Object.values(W.KINDS).some(t => W.BANNED.some(b => b.test(t))), false);

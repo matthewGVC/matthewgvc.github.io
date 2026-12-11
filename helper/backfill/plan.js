@@ -47,9 +47,10 @@ const N = require('../../assets/js/naming.js');
 const A = require('../../assets/js/address-aliases.js');
 const RULES = require('../../assets/js/drive-rules.js');
 const S = require('./snapshot.js');
-const W = require('./where.js');
+const W = require('../../assets/js/place-folder.js');
 const T = require('./plan-tree.js');
 const AS = require('./plan-asana.js');
+const MAP = require('../../assets/js/asana-map.js');
 const { planBuildings } = require('./plan-buildings.js');
 const { planDevs, devOfDeal, kindOf } = require('./plan-devs.js');
 const L = require('./logs.js');
@@ -380,7 +381,7 @@ function taskRows(ctx) {
     if (!t || (t.kind && t.kind !== 'listing') || t.property_id || t.pitch_id) return;
     const id = 'T:' + t.gid, ov = ctx.overrides[id] || {};
     const side = AS.spaced(AS.fieldsOf(t)[AS.F.side]);
-    let list = side === 'List Side' || side === 'Landlord';
+    let list = MAP.isGvcListing({ fields: AS.fieldsOf(t) });   // the app's one list of our sides (D51; Direct and Both Sides, decision 46)
     if (!side) {
       if (ov.type === 'buy') return;
       if (ov.type !== 'list') {

@@ -24,7 +24,7 @@
 'use strict';
 
 const fs = require('fs'), path = require('path');
-const W = require('./backfill/where.js');
+const W = require('../assets/js/place-folder.js');
 const { wantOf, placeOf } = require('./backfill/check.js');
 const RULES = require('../assets/js/drive-rules.js');
 const { isDealPaperwork } = require('./backfill/snapshot.js');

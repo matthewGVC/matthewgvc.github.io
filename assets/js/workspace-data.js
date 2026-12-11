@@ -129,7 +129,7 @@
     pitchedOn: ['Pitched', 'Pitch'], exclusiveOn: ['Exclusive', 'Exclusive'], estListingOn: ['Est. listing', 'Est. listing'],
     listedOn: ['Listed', 'Listing'], acceptedOfferOn: ['Accepted offer', 'Accepted offer'], contractOn: ['Contract signed', 'Contract'],
     boardPackageOn: ['Board package', 'Board package'], boardInterviewOn: ['Board interview', 'Board interview'], boardApprovedOn: ['Board approved', 'Board approval'],
-    ccOn: ['CC', 'CC'], closedOn: ['Closed', 'Closing'], exclusiveExpiresOn: ['Exclusive expired', 'Exclusive expires'], offMarketOn: ['Off market', 'Off market']
+    ccOn: ['Contract closing', 'Contract closing'], closedOn: ['Closed', 'Closed (date ahead)'], exclusiveExpiresOn: ['Exclusive expired', 'Exclusive expires'], offMarketOn: ['Off market', 'Off market']
   };
   var PIECE_LABEL = { floorplan: 'Floorplan', showsheet: 'Showsheet', photos: 'Photos', brochure: 'Brochure' };
   var FIX = ['Asana', 'DE', 'Drive', 'Matt'];
@@ -388,8 +388,8 @@
       var pm = (p.milestones || {}).pitchedOn, pmOn = typeof pm === 'string' ? pm : pm && pm.on;
       var pitchedOn = (pitch && pitch.pitched_on) || (pmOn ? day(pmOn) : null);
       if (atPitch && pitchedOn) done.Pitch = pitchedOn;
-      // a past deal's price is Elliman's close price or nothing: core.price holds Asana's (decision 31)
-      var price = past ? (core.closePrice != null ? core.closePrice : null) : de.price != null ? de.price : core.price, beds = de.beds != null ? de.beds : core.beds, baths = de.baths != null ? de.baths : core.baths;
+      // a deal that is over (Sold, Rented, Off market) or an imported past deal shows Elliman's close price or nothing: core.price holds Asana's asking price (decisions 31, 47)
+      var price = past || CLOSED.indexOf(p.stage) !== -1 ? (core.closePrice != null ? core.closePrice : null) : de.price != null ? de.price : core.price, beds = de.beds != null ? de.beds : core.beds, baths = de.baths != null ? de.baths : core.baths;
       var steps = stepsOf(p.kind, p.stage, p.milestones, done), match = activeMatch(p.match);
       var cm = (p.milestones || {}).closedOn, closedOn = day(typeof cm === 'string' ? cm : cm && cm.on) || day(core.closeDate) || null;
       var movedOn = (movedTo[p.id] || {})[p.stage] || null;
@@ -569,7 +569,7 @@
     if (f) return f.label;
     if (MORE_LABEL[name]) return MORE_LABEL[name];
     if (name === 'exclusiveExpiresOn') return 'Exclusive expiry date';
-    if (DATE_LABEL[name]) return DATE_LABEL[name][1] + ' date';
+    if (DATE_LABEL[name]) return DATE_LABEL[name][name === 'closedOn' ? 0 : 1] + ' date';   // closedOn's [1] is a status ("date ahead"), not a name for the field
     return humanise(name);
   }
   function cap(v) { var s = String(v); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -726,11 +726,12 @@
         return { job: j.name, href: j.href, id: m.owner ? m.owner.id : j.id, table: m.owner ? m.owner.table : j.type === 'development' ? 'dev_projects' : j.type === 'pitch' && !j.fromDeal ? 'pitches' : 'properties',
           code: m.code, key: m.key || m.code, text: m.text, since: m.since || null, asanaUrl: j.asanaUrl || null,
           paste: m.values && typeof m.values.paste === 'string' ? m.values.paste : null,
-          fixAt: FIX.indexOf(m.fixAt) === -1 ? 'Matt' : m.fixAt, who: (m.who || []).slice() };
+          fixAt: FIX.indexOf(m.fixAt) === -1 ? 'Matt' : m.fixAt, who: (m.who || []).slice(), help: m.help, toMatt: !!m.toMatt };
       });
       if (!items.length) return;
+      // the header's "Asana names ..." never lists Matt for a line that goes to him (stage 6, decision 38)
       var who = [];
-      items.forEach(function (it) { it.who.forEach(function (w) { if (who.indexOf(w) === -1) who.push(w); }); });
+      items.filter(function (it) { return !it.toMatt; }).forEach(function (it) { it.who.forEach(function (w) { if (who.indexOf(w) === -1) who.push(w); }); });
       out.push({ kind: 'job', job: j.name, href: j.href, id: j.id, table: items[0].table, who: who, items: items });
     });
     out.sort(function (a, b) { return b.items.length - a.items.length || (a.job.toLowerCase() < b.job.toLowerCase() ? -1 : 1); });

@@ -207,6 +207,8 @@ async function open(browser, opts) {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]) });
     if (table === 'my_roster_id') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rosterId === undefined ? null : opts.rosterId) });
+    if (table === 'streeteasy' && m === 'GET' && opts.streeteasyFail) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.streeteasy" does not exist' }) });
+    if (table === 'streeteasy' && m !== 'GET' && opts.streeteasyRefused) { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'new row violates row-level security policy for table "streeteasy"' }) }); }
     if (table === 'documents' && opts.documentsFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'column documents.built_from does not exist' }) });
     if (table === 'save_building') {
       const body = JSON.parse(r.request().postData() || '{}');
@@ -859,6 +861,23 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     ['1 for sale · 1 not listed yet. From its listings here; each opens its page.',
       ['House 1 | 4 bd / 3 + 1 half ba | 3,100 sq ft | $2,400,000 | For sale | Open', 'House 2 |  |  | $2,500,000 | Not listed yet | Open'],
       ['../job/?listing=619-example-ave-house-1', '../job/?listing=619-example-ave-house-2'], []]);
+  await t.ctx.close();
+  /* stage 6, decision 47: a house that is over shows Elliman's close price or nothing; Elliman's own units keep their price */
+  const RSO = rowsFor();
+  RSO.properties.push(
+    { id: 'h1', slug: '619-example-ave-house-1', label: '619 Example Ave, House 1', stage: 'Sold', kind: 'sale', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 1', price: 2400000 } },
+    { id: 'h2', slug: '619-example-ave-house-2', label: '619 Example Ave, House 2', stage: 'Sold', kind: 'sale', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 2', price: 2500000, closePrice: 2350000 } },
+    { id: 'h3', slug: '619-example-ave-house-3', label: '619 Example Ave, House 3', stage: 'Live', kind: 'sale', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 3', price: 2600000 } });
+  t = await open(browser, { rows: RSO, path: '/workspace/job/?dev=619-example-ave' });
+  check('units: a sold house shows its close price or an empty cell, never Asana\'s asking price; a live one keeps its price',
+    await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => r.cells[0].textContent.trim() + ' | ' + r.cells[3].textContent.trim() + ' | ' + r.cells[4].textContent.trim())),
+    ['House 3 | $2,600,000 | For sale', 'House 1 |  | Sold', 'House 2 | $2,350,000 | Sold']);
+  await t.ctx.close();
+  const RSE = rowsFor();
+  RSE.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [] });
+  RSE.de_listings = [{ de_listing_id: '9', raw: { street: '200 E Boca Raton Rd', unit: 'S', city: 'Boca Raton', price: 4100000, status: 'Sold', listingUrl: 'https://www.elliman.com/listing/x/9' } }];
+  t = await open(browser, { rows: RSE, path: '/workspace/job/?dev=le-reve' });
+  check('units: a sold Elliman unit with no close price still shows Elliman\'s price', await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => r.cells[0].textContent.trim() + ' | ' + r.cells[3].textContent.trim())), ['S | $4,100,000']);
   await t.ctx.close();
   /* D142: a development's Finishes card, the finish sheet read live from its Drive folder */
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', drive: { finishes: {} } });
@@ -1695,6 +1714,65 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: LISTING, rows: SH(), phone: true });
   check('showings, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), true);
   await t.ctx.close();
+  /* ---------- the StreetEasy link (stage 11, 0030): New York City listings only ---------- */
+  {
+    const SE1 = 'https://streeteasy.com/building/100-example-street-new_york/4a';
+    const RS = () => { const x = rowsFor(); x.streeteasy = [{ property_id: 'p1', url: SE1, set_by: 'Ayuen', set_at: '2026-12-11T10:00:00Z' }]; return x; };
+    const seBtns = p => p.$$eval('#seLink, #seEdit', e => e.map(b => b.id + ':' + b.textContent.trim()));
+    // with a link: every member sees the listing button; owner and ops may edit; marketing, team and the shared sign-in only read
+    for (const [role, edits] of [['owner', true], ['ops', true], ['admin', true], ['marketing', false], ['team', false], ['shared', false]]) {
+      t = await open(browser, { rows: RS(), path: LISTING, members: [{ name: 'Some One', initials: 'SO', role }] });
+      check('StreetEasy: ' + role + ' sees the link' + (edits ? ' and may edit it' : ' only'), await seBtns(t.page),
+        ['seLink:StreetEasy listing'].concat(edits ? ['seEdit:Edit StreetEasy link'] : []));
+      if (role === 'owner') check('StreetEasy: the link opens StreetEasy in a new tab', await t.page.$eval('#seLink', a => [a.href, a.target, a.rel]), [SE1, '_blank', 'noopener']);
+      await t.ctx.close();
+    }
+    // no link yet: an editor is offered "Link StreetEasy"; Save refuses anything not on streeteasy.com, then upserts the row
+    t = await open(browser, { path: LISTING, members: [{ name: 'Ayuen', initials: 'AY', role: 'ops' }] });
+    check('StreetEasy: no link yet offers Link StreetEasy', await seBtns(t.page), ['seEdit:Link StreetEasy']);
+    await t.page.click('#seEdit');
+    check('StreetEasy: the field opens', await t.page.isVisible('#seUrl'), true);
+    check('StreetEasy: the button hides while the field is open', await t.page.isVisible('#seEdit'), false);
+    await t.page.click('#seCancel');
+    check('StreetEasy: Cancel closes the field and brings the button back', [await t.page.isVisible('#seUrl'), await t.page.isVisible('#seEdit')], [false, true]);
+    await t.page.click('#seEdit');
+    await t.page.fill('#seUrl', 'https://example.com/listing/1');
+    await t.page.click('#seSave'); await settle(t.page);
+    check('StreetEasy: a non-StreetEasy address is refused, nothing written', [(await text(t.page, '#actMsg')).startsWith('Paste the listing\'s StreetEasy address'), t.writes.filter(w => /streeteasy/.test(w)).length], [true, 0]);
+    await t.page.fill('#seUrl', SE1);
+    await t.page.click('#seSave'); await settle(t.page);
+    const w1 = t.writes.filter(w => /^POST streeteasy /.test(w)).map(w => JSON.parse(w.slice('POST streeteasy '.length)));
+    check('StreetEasy: Save writes the link, who and when', w1.map(b => [b.property_id, b.url, b.set_by, typeof b.set_at === 'string']), [['p1', SE1, 'Ayuen', true]]);
+    check('StreetEasy: no page errors', t.errors, []);
+    await t.ctx.close();
+    // Remove asks first, then deletes the row
+    t = await open(browser, { rows: RS(), path: LISTING });
+    await t.page.click('#seEdit');
+    check('StreetEasy: the field holds the saved link', await t.page.inputValue('#seUrl'), SE1);
+    await t.page.click('#seRemove');
+    check('StreetEasy: Remove asks first', [await text(t.page, '#seRemove'), t.writes.filter(w => /streeteasy/.test(w)).length], ['Confirm?', 0]);
+    await t.page.click('#seRemove'); await settle(t.page);
+    check('StreetEasy: the second click removes it', t.writes.filter(w => /^DELETE streeteasy/.test(w)).length, 1);
+    await t.ctx.close();
+    // a refusal reads as the one plain sentence
+    t = await open(browser, { rows: RS(), path: LISTING, streeteasyRefused: true });
+    await t.page.click('#seEdit'); await t.page.fill('#seUrl', SE1 + '-b'); await t.page.click('#seSave'); await settle(t.page);
+    check('StreetEasy: a refused save says so plainly', await text(t.page, '#actMsg'), 'Only the owner, admins and ops managers can change this.');
+    await t.ctx.close();
+    // a failed read shows no StreetEasy button at all, even to the owner, and the page still works
+    t = await open(browser, { rows: RS(), path: LISTING, streeteasyFail: true });
+    check('StreetEasy: a failed read shows no button, the page loads', [await seBtns(t.page), !!(await t.page.$('#factsHost')), t.errors], [[], true, []]);
+    await t.ctx.close();
+    // NJ and FL listings, pitches, developments and a development's one house show neither
+    const notHere = [['NJ listing', '/workspace/job/?listing=5-shore-rd', null], ['pitch', '/workspace/job/?pitch=90-pitch-st-11b', null], ['development', '/workspace/job/?dev=619-example-ave', null]];
+    const R1H = RS(); R1H.dev_projects[0].house_listing_id = 'p1'; R1H.properties[0].dev_project_id = 'd1';
+    notHere.push(['one-house development', '/workspace/job/?dev=619-example-ave', R1H]);
+    for (const [what, path, rows] of notHere) {
+      t = await open(browser, Object.assign({ path }, rows ? { rows } : { rows: RS() }));
+      check('StreetEasy: none on ' + what, await seBtns(t.page), []);
+      await t.ctx.close();
+    }
+  }
 
   for (const path of [LISTING, '/workspace/job/?pitch=90-pitch-st-11b', '/workspace/job/?dev=619-example-ave', '/workspace/job/?listing=20-sample-ave-7b']) {
     t = await open(browser, { path });

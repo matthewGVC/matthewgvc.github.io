@@ -29,11 +29,12 @@
 (function (global) {
   'use strict';
 
-  var NY = 'GVC - New York/Building Information';
-  var NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
+  var MK = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./markets.js') : global.GVC_MARKETS;   // the folder roots are markets.js's
+  var NY = MK.folders('NYC').resale;
+  var NJ = MK.folders('NJ').resale;
   var PLACES = {
-    NYC: [NY], NJ: [NJ, 'GVC - New Jersey/Rentals'], FL: ['GVC - Florida/Resale'],
-    pitch: ['GVC - Marketing/02 - Assets/Pitches'], devNJ: ['GVC - New Jersey/New Development'], devFL: ['GVC - Florida/New Development']
+    NYC: [NY], NJ: [NJ, MK.folders('NJ').rental], FL: [MK.folders('FL').resale],
+    pitch: [MK.PITCHES], devNJ: [MK.folders('NJ').newdev], devFL: [MK.folders('FL').newdev]
   };
   var OWNER = { properties: 'property_id', pitches: 'pitch_id', dev_projects: 'dev_project_id' };
 

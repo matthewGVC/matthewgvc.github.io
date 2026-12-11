@@ -36,7 +36,7 @@ const MK = require('../assets/js/markets.js');
 const SITE = 'https://matthewgvc.github.io/workspace/';
 const DEAL_KEYS = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn', 'closedOn'];
 // the Errors checks that are a talking point, not a typo: a deal or an exclusive needing a decision
-const AGENDA_CHECKS = ['M21', 'M9', 'M27', 'M15', 'M28'];
+const AGENDA_CHECKS = ['M21', 'M34', 'M9', 'M27', 'M15', 'M28'];
 
 function addDays(d, n) { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }

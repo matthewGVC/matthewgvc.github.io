@@ -1,6 +1,6 @@
-/* the folder the standard wants for a place (helper/backfill/where.js); made-up names only */
+/* the folder the standard wants for a place (assets/js/place-folder.js); made-up names only */
 'use strict';
-const W = require('../helper/backfill/where.js');
+const W = require('../assets/js/place-folder.js');
 let pass = 0, fail = 0;
 function check(name, got, want) {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -25,6 +25,23 @@ check('a development unit has no folder', W.placeFolder({ market: 'FL', type: 'n
 check('buildingFolder', W.buildingFolder('400 E59 - 3H'), '400 E59');
 check('unitFolder', W.unitFolder('401 E89 - 18/19E'), '18 19E');
 check('unitFolder with none', W.unitFolder('336 W23'), null);
+
+const MK = require('../assets/js/markets.js');
+check('folders NYC', MK.folders('NYC'), { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null });
+check('folders NJ', MK.folders('NJ'), { resale: NJ, rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' });
+check('folders FL', MK.folders('FL'), { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' });
+check('folders unknown', MK.folders('XX'), null);
+check('pitches root', MK.PITCHES, 'GVC - Marketing/02 - Assets/Pitches');
+check('guideCard', MK.CODES.map(c => MK.get(c).guideCard), ['nyc-unit', 'nj-resale', 'fl-resale']);
+check('constants read from folders()', [W.NYC_ROOT, W.NJ_RESALE, W.NJ_RENTALS, W.FL_RESALE], [MK.folders('NYC').resale, MK.folders('NJ').resale, MK.folders('NJ').rental, MK.folders('FL').resale]);
+/* the browser shape: globals, no require */
+{
+  const vm = require('vm'), fs = require('fs'), path = require('path');
+  const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
+  ['markets.js', 'address-aliases.js', 'places.js', 'naming.js', 'place-folder.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', f), 'utf8'), ctx, { filename: f }));
+  check('browser shape: placeFolder', ctx.GVC_PLACE_FOLDER.placeFolder({ market: 'NYC', type: 'resale', name: '400 E59 - 3H' }), { path: NY + '/400 E59/3H', why: null });
+  check('browser shape: folders', ctx.GVC_MARKETS.folders('FL').resale, 'GVC - Florida/Resale');
+}
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

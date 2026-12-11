@@ -21,6 +21,7 @@
   var JP = global.GVC_JP = global.GVC_JP || {};
   var WORD = { Active: 'For sale', Pending: 'In contract', 'Under Contract': 'In contract', Sold: 'Sold', Closed: 'Sold' };
   var ORDER = { 'For sale': 0, 'Accepted offer': 1, 'In contract': 1, Sold: 2 };
+  var CLOSED = ['Sold', 'Rented', 'Off market'];
   // a house listing's stage, in the Units card's words
   var STAGE = { Pitch: 'Not listed yet', Prep: 'Not listed yet', Live: 'For sale', 'Accepted offer': 'Accepted offer', 'In contract': 'In contract',
     Sold: 'Sold', Rented: 'Rented', 'Off market': 'Off market' };
@@ -41,7 +42,7 @@
     return (rows || []).filter(function (r) { return r && r.slug && r.stage !== 'Archived' && r.side !== 'buy'; }).map(function (r) {
       var c = r.core || {};
       return { unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
-        price: c.price, closePrice: c.closePrice, word: STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
+        price: c.price, closePrice: c.closePrice, fromAsana: true, over: CLOSED.indexOf(r.stage) !== -1, word: STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
     }).sort(sortUnits);
   }
 
@@ -60,7 +61,7 @@
         var baths = (u.baths || 0) + (u.halfBaths ? ' + ' + u.halfBaths + ' half' : '');
         return '<tr><td><b>' + esc(u.unit || '—') + '</b></td><td>' + esc((u.beds != null ? u.beds + ' bd' : '') + (u.baths != null ? ' / ' + baths + ' ba' : '')) + '</td>' +
           '<td class="r">' + esc(u.sqft ? Number(u.sqft).toLocaleString('en-US') + ' sq ft' : '') + '</td>' +
-          '<td class="r">' + esc(money(u.word === 'Sold' && u.closePrice ? u.closePrice : u.price)) + '</td><td>' + esc(u.word) + '</td>' +
+          '<td class="r">' + esc(money(u.fromAsana && u.over ? u.closePrice : u.word === 'Sold' && u.closePrice ? u.closePrice : u.price)) + '</td><td>' + esc(u.word) + '</td>' +
           '<td>' + (u.jobUrl ? '<a href="' + esc(u.jobUrl) + '">' + I('arrow') + 'Open</a>'
             : u.listingUrl && /^https:\/\//.test(u.listingUrl) ? '<a href="' + esc(u.listingUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Elliman</a>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';

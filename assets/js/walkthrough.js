@@ -37,8 +37,17 @@
       { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job on one card: whether it is made and up to date, and its buttons to make, open or share it.' },
       { id: 'stages', target: '.steps-wrap', title: 'Where it stands', text: 'The job\'s stages, with the date each one happened.' },
       { id: 'facts', target: '#factsHost', title: 'The facts', roles: EDITORS, text: 'Click a value to change it. Only the zip, the lot size and the agents go on to Asana; building facts change for every unit in the building.' },
+      { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', roles: EDITORS, text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
       { id: 'factsRead', target: '#factsHost', title: 'The facts', roles: ['marketing', 'team', 'shared'], text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
       { id: 'notes', target: '#logHost', title: 'Notes', text: 'Add a note for the team. Every change made here is listed below it.' }
+    ],
+    // the screen Cheat Sheet (stage 7): a step whose target isn't drawn (no listing picked yet, no seller block for the shared sign-in) is skipped
+    cheat: [
+      { id: 'search', target: '#csSearch', title: 'Find a listing', text: 'Type an address or a unit, then press Enter to open the first match, or pick one from the list.' },
+      { id: 'closed', target: '#csClosedL', title: 'Sold and archived', text: 'The list shows New York listings that are live now. Tick this to include the sold and archived ones.' },
+      { id: 'sellers', target: '#csSellers', title: 'Seller and attorney', roles: ['owner', 'admin', 'marketing', 'ops', 'team'], text: 'Who is selling and who their attorney is. For the team to read on screen only: it is never printed.' },
+      { id: 'jobLink', target: '#csJobLink', title: 'Change a fact', text: 'This page only reads. To change a fact, open the listing\'s job page.' },
+      { id: 'print', target: '#csPrint', title: 'Print', text: 'Opens the one-page printed sheet for this listing.' }
     ],
     // a development's page: a step whose card this development doesn't have is skipped
     dev: [

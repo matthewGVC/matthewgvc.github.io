@@ -202,6 +202,8 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 @media (max-width:600px){ a#rebuildStale, a[data-piece]{display:none} }
 /* phone: the stages wrap into rows of three so every one stays in view (no hidden scroll) */
 @media (max-width:640px){ .steps{min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:18px} .step::before{display:none} }
+/* the seller and attorney are never printed, not even by Ctrl+P on this page (stage 7, decision 53) */
+@media print{#sellersHost{display:none !important}}
 </style>
 </head>
 <body data-nav="resell" data-root="../">
@@ -228,6 +230,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 <script src="../../assets/js/match-link.js"></script>
 <script src="../../assets/js/job-page/save.js"></script>
 <script src="../../assets/js/job-page/facts.js"></script>
+<script src="../../assets/js/job-page/sellers.js"></script>
 <script src="../../assets/js/job-page/agents.js"></script>
 <script src="../../assets/js/job-page/log.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
@@ -622,6 +625,9 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         : '<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button>') : '') + '</div>';
     var right = [], left = [];
     if (kind === 'listing') left.push('<div id="factsHost">' + JP.facts.html(c) + '</div>');
+    // stage 7: the seller and attorney card, New York deals only, under the Facts (never for the shared sign-in, a pitch or a development)
+    var sellersCard = kind === 'listing' ? JP.sellers.html(Object.assign({}, c, { dev: dv })) : '';
+    if (sellersCard) left.push('<div id="sellersHost">' + sellersCard + '</div>');
     if (kind === 'dev') left.push('<div id="msHost">' + JP.dev.html(c) + '</div>');
     if (dv) left.unshift('<div id="msHost">' + JP.dev.html(dc) + '</div>');
     (kind === 'dev' ? right : left).push((kind === 'dev' ? JP.posts.html(c) : '') + '<div id="logHost">' + JP.log.html(c) + '</div>');
@@ -653,6 +659,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     if (dv) { JP.dev.wire($('msHost'), dc); JP.build.wire($('buildHost'), dc); }
     if ($('finHost')) JP.finishes.wire($('finHost'), dv ? dc : c);
     if ($('factsHost')) JP.facts.wire($('factsHost'), c);
+    if ($('sellersHost')) JP.sellers.wire($('sellersHost'), Object.assign({}, c, { dev: dv }));
     if ($('agentsHost')) JP.agents.wire($('agentsHost'), c);
     JP.log.wire($('logHost'), c);
     if ($('showingsHost')) JP.showings.wire($('showingsHost'), c);

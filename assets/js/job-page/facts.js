@@ -3,7 +3,7 @@
 
      GVC_JP.facts.html(ctx)       → the card's HTML
      GVC_JP.facts.wire(host, ctx) → its clicks
-     The header links to the agents' cheat sheet (tools/cheat-sheet/?listing=<slug>). Grouped extras
+     The header links to the screen Cheat Sheet (workspace/cheat-sheet/?listing=<slug>, same tab), on New York listings only (GVC_MARKETS.cheatSheet). Grouped extras
      (GVC_FACTS.GROUPS: board rules, money, building) each get their own closed section after Extras.
        ctx = { kind, table, row, job, canFacts, W, I, esc }   canFacts: owner, admin and ops (stage 5, decision 43)
 
@@ -118,7 +118,7 @@
       var mine = list.filter(function (f) { return f.tier !== 'core' && f.group === g.key; });
       return mine.length ? section('fx fg', g.label, mine, ctx).replace('<details ', '<details data-group="' + g.key + '" ') : '';
     }).join('');
-    return '<div class="card" id="factsCard"><div class="card-h"><div><h2>Facts</h2></div>' + '<a class="b sm" id="cheatLink" target="_blank" rel="noopener" href="../../tools/cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a>' + '</div>' +
+    return '<div class="card" id="factsCard"><div class="card-h"><div><h2>Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a>' : '') + '</div>' +
       '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' +
       section('fx', 'Extras', extra, ctx) + groups + '</div>';
   }

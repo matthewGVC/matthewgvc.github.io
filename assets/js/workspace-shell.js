@@ -1,13 +1,13 @@
 /* ============================================================
    WORKSPACE SHELL — the side panel, banner and footer of every /workspace/ page
    (the 2026-12 redesign's frame, wired to real state). On a computer a left
-   panel: brand, search, the nav (Overview · Resell · New Dev · Calendar · Errors · Tools,
+   panel: brand, search, the nav (Overview · Resell · New Dev · Calendar · Cheat Sheet · Errors · Tools,
    Errors with its count), the Elliman / Asana / Drive sync rows, Sync now and
    the account. 1100 px and below it folds to a rail of icons; on a phone it is
    a top bar with the nav as a tab bar along the bottom. The footer keeps
    Listing rules and Tasks. Icons: Phosphor (assets/vendor/phosphor).
 
-     <body data-nav="overview|resell|newdev|calendar|job|match|tools" data-root="./ or ../">
+     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-root="./ or ../">
      const shell = GVC_SHELL.mount({ onSynced, onDrive, noDrive })   after the page's markup
                                 noDrive: the page never needs Drive (Errors, Tools): the
                                 Drive row still shows its state, but no read-only banner
@@ -71,6 +71,12 @@
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+  /* a person's home (stage 7, decision 50): where the Overview sends them once per visit instead of staying on it. The menu is
+     the same everywhere and the Overview link still opens the Overview. By roster id; one person today (John opens on the Cheat Sheet).
+     If a second person ever needs one, this becomes a column. Paths are relative to /workspace/. */
+  var HOMES = { 'john-gasdaska': 'cheat-sheet/' };
+  function homeOf(rosterId) { return Object.prototype.hasOwnProperty.call(HOMES, rosterId) ? HOMES[rosterId] : null; }
+
   var HELPER = 'http://localhost:47610', PAIR_KEY = 'gvc.helper.pair';
   function pairCode() { try { return global.localStorage.getItem(PAIR_KEY) || ''; } catch (e) { return ''; } }
   function helper(method, path, body) {
@@ -95,7 +101,8 @@
 
     var ph = function (n) { return '<i class="ph ph-' + n + '" aria-hidden="true"></i>'; };
     var NAV = [['overview', 'Overview', 'squares-four', ''], ['resell', 'Resell', 'house-line', 'jobs/'], ['newdev', 'New Dev', 'buildings', 'new-dev/'],
-      ['calendar', 'Calendar', 'calendar-blank', 'calendar/'], ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/']];
+      ['calendar', 'Calendar', 'calendar-blank', 'calendar/'], ['cheat', 'Cheat Sheet', 'clipboard-text', 'cheat-sheet/'],
+      ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/']];
     body.classList.add('ws');
 
     // the first Tab stop: straight past the panel to the page
@@ -110,7 +117,7 @@
     top.innerHTML = '<a class="brand" href="' + root + '"><img src="' + root + '../assets/logos/monogram.svg" alt=""><span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span></a>' +
       '<button class="search-btn" type="button" id="wsSearchBtn" title="Search every job (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search every job</span><kbd>Ctrl K</kbd><span class="sr">Search jobs</span></button>' +
       '<nav class="nav" aria-label="Main">' + NAV.map(function (n) {
-        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1] + '</span></a>';
+        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>';   // "Cheat" alone on the phone's six-tab bar
       }).join('') + '</nav>' +
       // the sync rows; on the rail and the phone they fold behind one button with the worst state's dot
       '<button class="sync-mini" type="button" id="wsSyncMini" aria-expanded="false" aria-controls="wsSyncBox" title="Sync">' + ph('cloud') + '<span class="dot"></span><span class="sync-mini-l">Sync</span></button>' +
@@ -359,6 +366,11 @@
       P.whoAmI().then(function (w) {
         av.textContent = w.initials; me.title = 'Signed in as ' + w.name; me.setAttribute('aria-label', 'Account: ' + w.name); shell.me = w;
         // the name and role beside the initials (drawn by CSS, so the button's text stays the initials)
+        // a person with a home of their own has had their redirect once they open any page but the Overview: the Overview then stays the Overview
+        try {
+          var rp = (global.GVC_ROSTER || []).filter(function (r) { return r.name === w.name; })[0];
+          if (nav !== 'overview' && rp && homeOf(rp.id)) global.sessionStorage.setItem('gvc.home.done', '1');
+        } catch (e) { /* no session storage or roster: nothing to record */ }
         me.setAttribute('data-name', w.name || ''); me.setAttribute('data-role', w.role ? w.role.charAt(0).toUpperCase() + w.role.slice(1) : '');
       }, function () { av.textContent = '?'; });
     }
@@ -434,7 +446,7 @@
     }, function () { return true; });
   }
 
-  global.GVC_SHELL = { mount: mount, helper: helper, syncWords: syncWords, onTeam: onTeam, NOT_ON_TEAM: NOT_ON_TEAM, CANT_CHECK: CANT_CHECK };
+  global.GVC_SHELL = { HOMES: HOMES, homeOf: homeOf, mount: mount, helper: helper, syncWords: syncWords, onTeam: onTeam, NOT_ON_TEAM: NOT_ON_TEAM, CANT_CHECK: CANT_CHECK };
   global.GVC_ICON = icon;
   global.GVC_ESC = esc;
   global.GVC_SYNCB = syncBadges;

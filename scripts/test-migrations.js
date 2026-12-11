@@ -113,8 +113,8 @@ const USERS = {
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0031' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], UPTO >= '0031' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -1070,8 +1070,22 @@ const USERS = {
     const KEYS29 = ['petPolicy', 'subletPolicy', 'piedATerre', 'piedATerreTax', 'llcPurchase', 'trustPurchase', 'guarantors', 'gifting', 'coPurchasing', 'parentPurchase', 'postClosingLiquidity', 'debtToIncome', 'boardInterview', 'washerDryer', 'alterationRules', 'moveFees',
       'assessmentBreakdown', 'assessmentPurpose', 'maintenanceSurcharge', 'taxDeduction', 'amenityFee', 'utilities', 'buildingUnits', 'buildingStaff', 'storage', 'schoolDistrict', 'keys', 'managementContacts', 'buildingNotes'];
     const b2 = (await as('helper', `insert into public.buildings (key, label, market) values ('NYC|28 second', '28 Second', 'NYC') returning id`)).rows[0].id;
-    const all = {}; KEYS29.forEach(k => { all[k] = rec(k); });
-    check('0028: all 29 building facts are accepted', Object.keys((await sb('matt', 1, all, [], b2)).rows[0].r.facts).sort(), KEYS29.slice().sort());
+    // 0031 adds three more (the co-op pied-a-terre inputs); the 29 are still accepted either way
+    const KEYS32 = KEYS29.concat(['totalShares', 'buildingTaxBase', 'taxYear']);
+    const KEYSN = UPTO >= '0031' ? KEYS32 : KEYS29;
+    const all = {}; KEYSN.forEach(k => { all[k] = rec(k); });
+    check('0028: all ' + KEYSN.length + ' building facts are accepted', Object.keys((await sb('matt', 1, all, [], b2)).rows[0].r.facts).sort(), KEYSN.slice().sort());
+    // 0031: the longer key list, checked on a fresh building each time it is asked (here, and after the last re-apply below)
+    let b30n = 0;
+    const checkSave31 = async tag => {
+      const bid = (await as('helper', `insert into public.buildings (key, label, market) values ($1, '30 test', 'NYC') returning id`, ['NYC|30 ' + tag + (++b30n)])).rows[0].id;
+      const three = { totalShares: rec(2350), buildingTaxBase: rec(19170000), taxYear: rec(2025) };
+      const out = (await sb('adminu', 1, three, [{ field: 'totalShares', new_value: 2350 }], bid)).rows[0].r;
+      check('0031 (' + tag + '): totalShares, buildingTaxBase and taxYear are accepted and saved', [Object.keys(out.facts).sort(), out.facts.totalShares.value, out.version], [['buildingTaxBase', 'taxYear', 'totalShares'], 2350, 2]);
+      check('0031 (' + tag + '): all 32 are accepted at once', Object.keys((await sb('karl', 2, Object.fromEntries(KEYS32.map(k => [k, rec(k)])), [], bid)).rows[0].r.facts).sort(), KEYS32.slice().sort());
+      check('0031 (' + tag + '): an unknown key is still a bad key, and so is unitShares (a unit fact)', [await sbErr('matt', 3, { rooms: rec('x') }, [], bid), await sbErr('matt', 3, { unitShares: rec(5) }, [], bid)], ['bad key rooms', 'bad key unitShares']);
+    };
+    if (UPTO >= '0031') await checkSave31('before the re-run');
     // read and write rules
     for (const t of ['buildings', 'building_changes']) {
       check('0028: ' + t + ' are read by every member', await each(['matt', 'helper', 'team', 'karl', 'adminu', 'mktg', 'teamrole'], async w => (await as(w, 'select count(*)::int n from public.' + t)).rows[0].n > 0), [true, true, true, true, true, true, true]);
@@ -1094,7 +1108,10 @@ const USERS = {
     const F29 = path.join(DIR, '0029_guard_tighten.sql');
     const reapply29 = async () => { if (UPTO >= '0029' && fs.existsSync(F29)) await db.exec(fs.readFileSync(F29, 'utf8')); };   // 0028's bodies would replace 0029's
     await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8'));
+    // 0028's file puts back its 29-key save_building: put 0031's longer one back on top, as a fresh run would
+    const reapply31 = async () => { if (UPTO >= '0031') await db.exec(fs.readFileSync(path.join(DIR, '0031_nyc_cheat_sheet.sql'), 'utf8')); };
     await reapply29();
+    await reapply31();
     check('0028: running it a third time changes nothing (functions, policies, triggers, data)', await snap(), s0);
 
     /* ---- the way back: supabase/undo/0028_undo.sql (never in supabase/migrations/) ---- */
@@ -1137,6 +1154,9 @@ const USERS = {
     let redo = null;
     try { await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8')); } catch (e) { redo = e.message; }
     check('0028: 0028 applies again after the undo', redo, null);
+    await reapply29();
+    await reapply31();
+    if (UPTO >= '0031') await checkSave31('after the 0028 undo and redo');
     check('0028: ...and its rules are back', [await setCore('mktg', uLib.id, { zip: '4' }), await af('price'), await sj28('matt', uHeld.id, Object.assign(feedCore('price', 'Asana', 160), { price: 170 })),
       (await as('mktg', 'select public.may_edit_pitch_facts() r')).rows[0].r], [MSG_ROLE, null, MSG_RO, true]);
 
@@ -1250,8 +1270,115 @@ const USERS = {
     await db.query('delete from public.members where user_id = $1', [id.seops]);
   }
 
-  /* ---------- 0031: the calendar: who reads, who writes, feedback and linking ---------- */
+  /* ---------- 0031: the NYC cheat sheet's seller table, and save_building's three new keys ---------- */
   if (UPTO >= '0031') {
+    const msg = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const each = async (list, fn) => { const out = []; for (const x of list) out.push(await fn(x)); return out; };   // one at a time: the session's claim is shared
+    const mk = async (slug, market) => { added28++; return (await db.query(`insert into public.properties (slug, label, market) values ($1, $1, $2) returning id`, [slug, market])).rows[0].id; };
+    const nyc = await mk('30-nyc-deal', 'NYC'), nj = await mk('30-nj-deal', 'NJ'), fl = await mk('30-fl-deal', 'FL'), nomk = await mk('30-no-market', null);
+    const ALL6 = ['matt', 'adminu', 'karl', 'mktg', 'teamrole', 'helper'];   // owner, admin, ops, marketing, team, helper
+    const save = (who, pid, ver, set) => as(who, 'select public.save_deal_sellers($1, $2, $3::jsonb) r', [pid, ver, JSON.stringify(set)]);
+    const saveErr = async (...a) => { try { await save(...a); return null; } catch (e) { return e.message; } };
+    const row = async pid => (await db.query('select * from public.deal_sellers where property_id = $1', [pid])).rows[0];
+    const log = async pid => (await db.query('select field, old_value, new_value, asked_by, user_id from public.deal_seller_changes where property_id = $1 order by at, field', [pid])).rows;
+    const nChanges = async () => (await db.query('select count(*)::int n from public.changes')).rows[0].n;
+
+    // the SQL key list of the newest migration that defines save_building is GVC_FACTS.BUILDING_FACTS (order ignored)
+    const sbFiles = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= UPTO && /create or replace function public\.save_building\(/.test(fs.readFileSync(path.join(DIR, f), 'utf8'))).sort();
+    const sbSrc = fs.readFileSync(path.join(DIR, sbFiles[sbFiles.length - 1]), 'utf8');
+    const sbKeys = [...sbSrc.slice(sbSrc.indexOf('create or replace function public.save_building(')).match(/v_keys\s+text\[\]\s*:=\s*array\[([\s\S]*?)\];/)[1].matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]);
+    check('0031: the newest save_building defines its keys in ' + sbFiles[sbFiles.length - 1] + ', and they are GVC_FACTS.BUILDING_FACTS', [sbFiles[sbFiles.length - 1].slice(0, 4), sbKeys.slice().sort()], ['0031', require('../assets/js/job-facts.js').BUILDING_FACTS.slice().sort()]);
+    check('0031: the key list has no duplicates', sbKeys.length, new Set(sbKeys).size);
+    check('0031: the two tables have their columns', [(await db.query(`select column_name from information_schema.columns where table_name = 'deal_sellers' order by 1`)).rows.map(r => r.column_name),
+      (await db.query(`select column_name from information_schema.columns where table_name = 'deal_seller_changes' order by 1`)).rows.map(r => r.column_name)],
+      [['attorney_email', 'attorney_firm', 'attorney_name', 'attorney_phone', 'property_id', 'sellers', 'updated_at', 'updated_by', 'version'], ['asked_by', 'at', 'field', 'id', 'new_value', 'old_value', 'property_id', 'user_id']]);
+    check('0031: cheat_sheet_market is true for NYC only (a deal with no market is not NYC)', (await db.query(`select public.cheat_sheet_market('NYC') a, public.cheat_sheet_market('NJ') b, public.cheat_sheet_market('FL') c, public.cheat_sheet_market(null) d`)).rows[0], { a: true, b: false, c: false, d: false });
+
+    // who may write
+    for (const who of ['mktg', 'teamrole', 'helper', 'team', 'stranger']) check('0031: ' + who + ' calling save_deal_sellers gets not allowed', await saveErr(who, nyc, 0, { sellers: 'Pat Example' }), 'not allowed');
+    check('0031: anon may not call save_deal_sellers', await fails('anon', `select public.save_deal_sellers($1, 0, '{"sellers":"x"}')`, [nyc]), true);
+    check('0031: nothing was written by the refusals', [await row(nyc), (await log(nyc)).length], [undefined, 0]);
+
+    // the first save, by ops: version 0 in, version 1 out, one log row per field with a value, names from the member
+    const c0 = await nChanges();
+    const r1 = (await save('karl', nyc, 0, { sellers: '  Pat Example \n Sam Example ', attorney_name: 'Alex Lawyer', attorney_firm: 'Example & Example LLP', attorney_phone: '212-555-0100', attorney_email: '', unknown: undefined })).rows[0].r;
+    check('0031: ops saves a deal first time: version 1, text trimmed, an empty value is none', [r1.version, r1.sellers, r1.attorney_name, r1.attorney_firm, r1.attorney_phone, r1.attorney_email, r1.updated_by === id.karl], [1, 'Pat Example \n Sam Example', 'Alex Lawyer', 'Example & Example LLP', '212-555-0100', null, true]);
+    check('0031: the log has one row per field that has a value, in the member\'s name', (await log(nyc)).map(l => [l.field, l.old_value, l.new_value, l.user_id === id.karl, !!l.asked_by]).sort(),
+      [['attorney_firm', null, 'Example & Example LLP', true, true], ['attorney_name', null, 'Alex Lawyer', true, true], ['attorney_phone', null, '212-555-0100', true, true], ['sellers', null, 'Pat Example \n Sam Example', true, true]].sort());
+    check('0031: a first save must send version 0 (anything else is a conflict)', await saveErr('matt', await mk('30-nyc-b', 'NYC'), 3, { sellers: 'x' }), 'conflict');
+    check('0031: and a first save by someone else on a row that now exists is a conflict', await saveErr('matt', nyc, 0, { sellers: 'Other Person' }), 'conflict');
+    // later saves
+    let code = '';
+    try { await save('adminu', nyc, 0, { sellers: 'stale' }); } catch (e) { code = e.code || ''; }
+    check('0031: a save with an old version is a conflict (P0001) and changes nothing', [await saveErr('adminu', nyc, 0, { sellers: 'stale' }), code, (await row(nyc)).version, (await log(nyc)).length], ['conflict', 'P0001', 1, 4]);
+    const r2 = (await save('adminu', nyc, 1, { attorney_phone: '212-555-0199', attorney_name: 'Alex Lawyer' })).rows[0].r;
+    check('0031: a later save changes only what changed, version up one, one log row for the one field', [r2.version, r2.attorney_phone, r2.sellers, (await log(nyc)).length, (await log(nyc)).filter(l => l.field === 'attorney_phone').map(l => [l.old_value, l.new_value, l.user_id === id.adminu])],
+      [2, '212-555-0199', 'Pat Example \n Sam Example', 5, [[null, '212-555-0100', false], ['212-555-0100', '212-555-0199', true]]]);
+    const r3 = (await save('matt', nyc, 2, { attorney_phone: '212-555-0199' })).rows[0].r;
+    check('0031: saving the same values changes nothing: no new version, no log row', [r3.version, (await log(nyc)).length], [2, 5]);
+    const r4 = (await save('matt', nyc, 2, { attorney_firm: '   ', sellers: null })).rows[0].r;
+    check('0031: an empty or null value clears the field and is logged once each', [r4.version, r4.attorney_firm, r4.sellers, (await log(nyc)).length, (await log(nyc)).filter(l => l.new_value === null).map(l => l.field).sort()], [3, null, null, 7, ['attorney_firm', 'sellers']]);
+    check('0031: the Overview\'s change log (changes) is never written', await nChanges(), c0);
+
+    // what it refuses
+    check('0031: an NJ, an FL and a no-market deal are refused', [await saveErr('karl', nj, 0, { sellers: 'x' }), await saveErr('karl', fl, 0, { sellers: 'x' }), await saveErr('karl', nomk, 0, { sellers: 'x' })], ['not an NYC deal', 'not an NYC deal', 'not an NYC deal']);
+    check('0031: an unknown key, a nested value and a non-object set are refused', [await saveErr('karl', nyc, 3, { sellers: 'ok', buyer: 'x' }), await saveErr('karl', nyc, 3, { sellers: { a: 1 } }), await saveErr('karl', nyc, 3, ['sellers'])], ['bad key buyer', 'bad value for sellers', 'bad set']);
+    check('0031: a deal that does not exist is refused', await saveErr('karl', '00000000-0000-0000-0000-000000000000', 0, { sellers: 'x' }), 'no such deal');
+    check('0031: none of those refusals changed anything', [(await row(nyc)).version, (await log(nyc)).length, await row(nj), await row(fl), await row(nomk)], [3, 7, undefined, undefined, undefined]);
+
+    // who reads: every personal sign-in; not the shared password, a stranger or anon
+    for (const t of ['deal_sellers', 'deal_seller_changes']) {
+      check('0031: ' + t + ' are read by owner, admin, ops, marketing, team and the helper', await each(ALL6, async w => (await as(w, 'select count(*)::int n from public.' + t)).rows[0].n > 0), [true, true, true, true, true, true]);
+      check('0031: ' + t + ' show nothing to the shared sign-in or a stranger, and anon is refused', [(await as('team', 'select count(*)::int n from public.' + t)).rows[0].n, (await as('stranger', 'select count(*)::int n from public.' + t)).rows[0].n, await fails('anon', 'select count(*)::int n from public.' + t)], [0, 0, true]);
+    }
+    // nobody writes the tables directly, not even the owner or the helper
+    const direct = [`insert into public.deal_sellers (property_id, sellers) values ('${nj}', 'x')`, `update public.deal_sellers set sellers = 'x'`, 'delete from public.deal_sellers',
+      `insert into public.deal_seller_changes (property_id, field, new_value) values ('${nyc}', 'sellers', 'x')`, `update public.deal_seller_changes set new_value = 'x'`, 'delete from public.deal_seller_changes'];
+    const wrote = [];
+    for (const who of ['matt', 'helper', 'adminu', 'karl', 'team']) for (const q of direct) { const e = await msg(who, q); wrote.push(e === null ? who + ': ' + q : null); }
+    check('0031: no sign-in writes either table directly (insert, update, delete)', wrote.filter(Boolean), []);
+    check('0031: the data is as the function left it after the direct attempts', [(await row(nyc)).version, (await log(nyc)).length], [3, 7]);
+
+    // a deleted deal takes its seller lines and their log with it
+    const gone = await mk('30-gone', 'NYC');
+    await save('matt', gone, 0, { sellers: 'Temp Person' });
+    await db.query('delete from public.properties where id = $1', [gone]); added28--;
+    check('0031: a deleted deal takes its seller row and its log with it', [(await row(gone)), (await log(gone)).length], [undefined, 0]);
+
+    // running 0031 again changes nothing
+    const SQL31 = fs.readFileSync(path.join(DIR, '0031_nyc_cheat_sheet.sql'), 'utf8');
+    const snap31 = async () => JSON.stringify([(await db.query(`select md5(string_agg(p.proname || p.prosrc, '|' order by p.proname, p.oid::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows[0].h,
+      (await db.query(`select count(*)::int n from pg_policies where schemaname = 'public'`)).rows[0].n, (await db.query('select * from public.deal_sellers')).rows, (await db.query('select count(*)::int n from public.deal_seller_changes')).rows[0].n]);
+    const t0 = await snap31();
+    await db.exec(SQL31);
+    check('0031: running it a second time changes nothing (functions, policies, data)', await snap31(), t0);
+
+    /* ---- the way back: supabase/undo/0031_undo.sql ---- */
+    const UNDO31 = path.join(__dirname, '..', 'supabase', 'undo', '0031_undo.sql');
+    const undo31 = fs.readFileSync(UNDO31, 'utf8');
+    const norm31 = x => x.replace(/\r/g, '').replace(/\s+/g, ' ').trim();
+    const bodyOf31 = file => { const src = fs.readFileSync(file, 'utf8'); const i = src.indexOf('create or replace function public.save_building('); const a = src.indexOf('$$', i), z = src.indexOf('$$', a + 2); return norm31(src.slice(a + 2, z)); };
+    const liveSb = async () => norm31((await db.query(`select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'save_building'`)).rows[0].prosrc);
+    check('0031: save_building now differs from 0028\'s', await liveSb() === bodyOf31(path.join(DIR, '0028_sync_source_of_truth.sql')), false);
+    let uerr = null;
+    try { await db.exec(undo31); } catch (e) { uerr = e.message; }
+    check('0031: the undo applies', uerr, null);
+    check('0031: after the undo save_building is exactly 0028\'s again', await liveSb(), bodyOf31(path.join(DIR, '0028_sync_source_of_truth.sql')));
+    check('0031: after the undo the tables and functions are gone', [(await db.query(`select count(*)::int n from information_schema.tables where table_name in ('deal_sellers', 'deal_seller_changes')`)).rows[0].n,
+      (await db.query(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('save_deal_sellers', 'cheat_sheet_market')`)).rows[0].n], [0, 0]);
+    const bk = (await db.query(`select id, version from public.buildings where key like 'NYC|28 second'`)).rows[0];
+    check('0031: after the undo save_building refuses totalShares again and accepts the 29', [await sbErr31('matt', bk, { totalShares: { value: 1 } }), await sbErr31('matt', bk, { petPolicy: { value: 'ok' } })], ['bad key totalShares', null]);
+    let again = null;
+    try { await db.exec(undo31); } catch (e) { again = e.message; }
+    check('0031: the undo is safe to run twice', again, null);
+    let redo31 = null;
+    try { await db.exec(SQL31); } catch (e) { redo31 = e.message; }
+    check('0031: 0031 applies again after the undo, with its rules back', [redo31, await saveErr('mktg', nyc, 0, { sellers: 'x' }), await sbErr31('matt', (await db.query(`select id, version from public.buildings where key like 'NYC|28 second'`)).rows[0], { taxYear: { value: 2025 } })], [null, 'not allowed', null]);
+    function sbErr31(who, b, set) { return as(who, 'select public.save_building($1, $2, $3::jsonb, $4::jsonb) r', [b.id, b.version, JSON.stringify(set), '[]']).then(() => null, e => e.message); }
+  }
+
+  /* ---------- 0032: the calendar: who reads, who writes, feedback and linking ---------- */
+  if (UPTO >= '0032') {
     const msg30 = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
     const n30 = async (who, t) => (await as(who, 'select count(*)::int n from public.' + t)).rows[0].n;
     const aff30 = async (who, sql, params) => { try { return (await as(who, sql, params)).affectedRows || 0; } catch (e) { return 'refused'; } };
@@ -1270,9 +1397,9 @@ const USERS = {
       [key, kind, (extra && extra.agents) || [], (extra && extra.property) || null]).then(r => r.rows[0].id);
 
     /* structure */
-    check('0031: both tables have row level security', (await db.query(`select relname from pg_class where relname in ('calendar_events', 'showing_feedback') and relrowsecurity order by 1`)).rows.map(r => r.relname), ['calendar_events', 'showing_feedback']);
-    check('0031: every policy on them is written to authenticated only', (await db.query(`select distinct roles::text r from pg_policies where tablename in ('calendar_events', 'showing_feedback')`)).rows, [{ r: '{authenticated}' }]);
-    check('0031: the policies are the expected six', (await db.query(`select policyname from pg_policies where tablename in ('calendar_events', 'showing_feedback') order by 1`)).rows.map(r => r.policyname),
+    check('0032: both tables have row level security', (await db.query(`select relname from pg_class where relname in ('calendar_events', 'showing_feedback') and relrowsecurity order by 1`)).rows.map(r => r.relname), ['calendar_events', 'showing_feedback']);
+    check('0032: every policy on them is written to authenticated only', (await db.query(`select distinct roles::text r from pg_policies where tablename in ('calendar_events', 'showing_feedback')`)).rows, [{ r: '{authenticated}' }]);
+    check('0032: the policies are the expected six', (await db.query(`select policyname from pg_policies where tablename in ('calendar_events', 'showing_feedback') order by 1`)).rows.map(r => r.policyname),
       ['calendar readers', 'feedback readers', 'helper adds calendar events', 'helper changes calendar events', 'helper removes calendar events', 'writer or owner removes feedback']);
     const FN30 = ['may_read_calendar()', 'my_roster_id()', 'add_feedback(text,text)', 'link_showing(uuid,uuid)', 'move_feedback(text,uuid)'];
     const priv30 = [];
@@ -1281,11 +1408,11 @@ const USERS = {
       priv30.push([f, (await db.query(`select has_function_privilege('anon', '${sig}', 'execute') a, has_function_privilege('authenticated', '${sig}', 'execute') u`)).rows[0],
         (await db.query(`select count(*)::int n from pg_proc p, aclexplode(p.proacl) x where p.oid = '${sig}'::regprocedure and x.grantee = 0`)).rows[0].n]);
     }
-    check('0031: execute is revoked from public and anon, granted to authenticated, on every function', priv30, FN30.map(f => [f, { a: false, u: true }, 0]));
+    check('0032: execute is revoked from public and anon, granted to authenticated, on every function', priv30, FN30.map(f => [f, { a: false, u: true }, 0]));
     const src = (await db.query(`select pg_get_functiondef('public.may_read_calendar()'::regprocedure) d`)).rows[0].d;
     const roles30 = (/role in \(([^)]*)\)/.exec(src) || [0, ''])[1].split(',').map(s => s.trim().replace(/'/g, '')).sort();
-    check("0031: may_read_calendar names the seven roles and no others", roles30, ['admin', 'helper', 'marketing', 'ops', 'owner', 'shared', 'team']);
-    check('0031: my_roster_id and the writers are security definer with a fixed search_path', (await db.query(`select proname from pg_proc where proname in ('my_roster_id', 'add_feedback', 'link_showing', 'move_feedback', 'may_read_calendar') and prosecdef and proconfig::text like '%search_path=public%' order by 1`)).rows.map(r => r.proname),
+    check("0032: may_read_calendar names the seven roles and no others", roles30, ['admin', 'helper', 'marketing', 'ops', 'owner', 'shared', 'team']);
+    check('0032: my_roster_id and the writers are security definer with a fixed search_path', (await db.query(`select proname from pg_proc where proname in ('my_roster_id', 'add_feedback', 'link_showing', 'move_feedback', 'may_read_calendar') and prosecdef and proconfig::text like '%search_path=public%' order by 1`)).rows.map(r => r.proname),
       ['add_feedback', 'link_showing', 'may_read_calendar', 'move_feedback', 'my_roster_id']);
 
     /* the helper writes */
@@ -1293,16 +1420,16 @@ const USERS = {
     const e2 = await ev30('cal#2', 'buyer_showing', { agents: ['other-agent'] });
     const e3 = await ev30('cal#3', 'listing_showing');
     const e4 = await ev30('cal#4', 'open_house', { agents: [], property: d30b });
-    check('0031: the helper adds events', (await db.query('select count(*)::int n from public.calendar_events')).rows[0].n, 4);
-    check('0031: the helper changes and removes an event', [(await as('helper', `update public.calendar_events set title = 'Showing 2' where id = $1`, [e2])).affectedRows,
+    check('0032: the helper adds events', (await db.query('select count(*)::int n from public.calendar_events')).rows[0].n, 4);
+    check('0032: the helper changes and removes an event', [(await as('helper', `update public.calendar_events set title = 'Showing 2' where id = $1`, [e2])).affectedRows,
       (await as('helper', `delete from public.calendar_events where id = (select id from public.calendar_events where event_key = 'cal#4')`)).affectedRows], [1, 1]);
     await db.query(`insert into public.calendar_events (event_key, title, starts_at, kind, changed_at) values ('cal#4', 'Open house', now(), 'open_house', now())`);
     await db.query(`update public.calendar_events set property_id = $1 where event_key = 'cal#4'`, [d30b]);
-    check('0031: nobody else can add an event', await Promise.all(['matt', 'adminu', 'karl', 'agentu', 'mktg', 'team', 'stranger', 'anon'].map(w =>
+    check('0032: nobody else can add an event', await Promise.all(['matt', 'adminu', 'karl', 'agentu', 'mktg', 'team', 'stranger', 'anon'].map(w =>
       msg30(w, `insert into public.calendar_events (event_key, title, starts_at, kind, changed_at) values ('x-' || $1::text, 't', now(), 'other_work', now())`, [w]).then(m => m !== null))), Array(8).fill(true));
-    check("0031: nobody else can change or remove one", await Promise.all(['matt', 'adminu', 'karl', 'agentu', 'team', 'anon'].map(async w =>
+    check("0032: nobody else can change or remove one", await Promise.all(['matt', 'adminu', 'karl', 'agentu', 'team', 'anon'].map(async w =>
       [await aff30(w, `update public.calendar_events set title = 'x'`), await aff30(w, 'delete from public.calendar_events')])), Array(6).fill([0, 0]));
-    check('0031: an event needs one of the four kinds and a known market; the key is unique', [
+    check('0032: an event needs one of the four kinds and a known market; the key is unique', [
       await fails('helper', `insert into public.calendar_events (event_key, title, starts_at, kind, changed_at) values ('k1', 't', now(), 'personal', now())`),
       await fails('helper', `insert into public.calendar_events (event_key, title, starts_at, kind, market, changed_at) values ('k2', 't', now(), 'other_work', 'CO', now())`),
       await fails('helper', `insert into public.calendar_events (event_key, title, starts_at, kind, changed_at) values ('cal#1', 't', now(), 'other_work', now())`),
@@ -1311,48 +1438,48 @@ const USERS = {
     /* who reads events (feedback below) */
     const evRead = {};
     for (const w of ['matt', 'adminu', 'mktg', 'karl', 'agentu', 'otheru', 'teamrole', 'helper', 'team', 'stranger', 'anon', 'gone30']) evRead[w] = await n30(w, 'calendar_events');
-    check('0031: the owner, admin, marketing, ops, team, helper and the shared sign-in each read the events; a stranger, an inactive member and anon read none',
+    check('0032: the owner, admin, marketing, ops, team, helper and the shared sign-in each read the events; a stranger, an inactive member and anon read none',
       evRead, { matt: 4, adminu: 4, mktg: 4, karl: 4, agentu: 4, otheru: 4, teamrole: 4, helper: 4, team: 4, stranger: 0, anon: 0, gone30: 0 });
 
     /* my_roster_id */
     const rid = async w => (await as(w, 'select public.my_roster_id() r')).rows[0].r;
-    check("0031: my_roster_id is the member's invite roster id, null with none", [await rid('agentu'), await rid('otheru'), await rid('teamrole'), await rid('matt'), await rid('gone30')], ['test-agent', 'other-agent', null, null, null]);
-    check('0031: anon and a stranger get no roster id and anon cannot call it', [await rid('stranger'), await fails('anon', 'select public.my_roster_id()')], [null, true]);
-    check('0031: anon cannot call may_read_calendar', await fails('anon', 'select public.may_read_calendar()'), true);
+    check("0032: my_roster_id is the member's invite roster id, null with none", [await rid('agentu'), await rid('otheru'), await rid('teamrole'), await rid('matt'), await rid('gone30')], ['test-agent', 'other-agent', null, null, null]);
+    check('0032: anon and a stranger get no roster id and anon cannot call it', [await rid('stranger'), await fails('anon', 'select public.my_roster_id()')], [null, true]);
+    check('0032: anon cannot call may_read_calendar', await fails('anon', 'select public.may_read_calendar()'), true);
 
     /* add_feedback */
     const af = (who, key, text) => msg30(who, 'select public.add_feedback($1, $2)', [key, text]);
-    check("0031: the event's agent may add feedback", await af('agentu', 'cal#1', 'Liked the light.'), null);
+    check("0032: the event's agent may add feedback", await af('agentu', 'cal#1', 'Liked the light.'), null);
     const f1 = (await db.query(`select property_id, by_initials, by_user, text from public.showing_feedback where event_key = 'cal#1'`)).rows[0];
-    check('0031: add_feedback fills the deal, the initials and the writer itself', [f1.property_id, f1.by_initials, f1.by_user, f1.text], [d30, 'AG', id.agentu, 'Liked the light.']);
-    check("0031: a team member not on the event or its deal may not", [await af('otheru', 'cal#1', 'x'), await af('teamrole', 'cal#1', 'x')],
+    check('0032: add_feedback fills the deal, the initials and the writer itself', [f1.property_id, f1.by_initials, f1.by_user, f1.text], [d30, 'AG', id.agentu, 'Liked the light.']);
+    check("0032: a team member not on the event or its deal may not", [await af('otheru', 'cal#1', 'x'), await af('teamrole', 'cal#1', 'x')],
       Array(2).fill("Only the owner, admins, ops managers and the showing's agents can add feedback."));
-    check("0031: an agent on the deal (not the event) may; ops, admin and the owner may", [await af('otheru', 'cal#4', 'Deal agent.'), await af('karl', 'cal#1', 'Ops.'), await af('adminu', 'cal#1', 'Admin.'), await af('matt', 'cal#1', 'Owner.')], [null, null, null, null]);
-    check('0031: marketing (not on it), the shared sign-in, the helper, an inactive member, a stranger and anon may not',
+    check("0032: an agent on the deal (not the event) may; ops, admin and the owner may", [await af('otheru', 'cal#4', 'Deal agent.'), await af('karl', 'cal#1', 'Ops.'), await af('adminu', 'cal#1', 'Admin.'), await af('matt', 'cal#1', 'Owner.')], [null, null, null, null]);
+    check('0032: marketing (not on it), the shared sign-in, the helper, an inactive member, a stranger and anon may not',
       await Promise.all(['mktg', 'team', 'helper', 'gone30', 'stranger', 'anon'].map(w => af(w, 'cal#1', 'x').then(m => m !== null))), Array(6).fill(true));
-    check("0031: the rule is the agent, not the role: a marketing member who is on the event may (the plan's list names only owner, admin and ops by role)", await af('mktg30', 'cal#1', 'On it.'), null);
-    check('0031: feedback needs text of 1 to 2000 characters and a real event', [await af('karl', 'cal#1', ''), await af('karl', 'cal#1', '   '), await af('karl', 'cal#1', 'x'.repeat(2001)), await af('karl', 'nope#1', 'x'), await af('karl', 'cal#1', 'x'.repeat(2000))].map(m => m !== null), [true, true, true, true, false]);
-    check('0031: add_feedback trims the text', (await as('karl', `select (public.add_feedback('cal#1', '  trimmed  ')).text t`)).rows[0].t, 'trimmed');
-    check('0031: nobody can insert feedback directly', await Promise.all(['matt', 'helper', 'agentu', 'karl'].map(w =>
+    check("0032: the rule is the agent, not the role: a marketing member who is on the event may (the plan's list names only owner, admin and ops by role)", await af('mktg30', 'cal#1', 'On it.'), null);
+    check('0032: feedback needs text of 1 to 2000 characters and a real event', [await af('karl', 'cal#1', ''), await af('karl', 'cal#1', '   '), await af('karl', 'cal#1', 'x'.repeat(2001)), await af('karl', 'nope#1', 'x'), await af('karl', 'cal#1', 'x'.repeat(2000))].map(m => m !== null), [true, true, true, true, false]);
+    check('0032: add_feedback trims the text', (await as('karl', `select (public.add_feedback('cal#1', '  trimmed  ')).text t`)).rows[0].t, 'trimmed');
+    check('0032: nobody can insert feedback directly', await Promise.all(['matt', 'helper', 'agentu', 'karl'].map(w =>
       fails(w, `insert into public.showing_feedback (event_key, text, by_initials) values ('cal#1', 'x', 'X')`))), Array(4).fill(true));
-    check('0031: there is no update path', await Promise.all(['matt', 'helper', 'agentu', 'karl'].map(w => aff30(w, `update public.showing_feedback set text = 'edited'`))), Array(4).fill(0));
+    check('0032: there is no update path', await Promise.all(['matt', 'helper', 'agentu', 'karl'].map(w => aff30(w, `update public.showing_feedback set text = 'edited'`))), Array(4).fill(0));
 
     /* who reads feedback */
     const fbRead = {};
     for (const w of ['matt', 'adminu', 'mktg', 'karl', 'agentu', 'otheru', 'teamrole', 'helper', 'team', 'stranger', 'anon', 'gone30']) fbRead[w] = (await n30(w, 'showing_feedback')) > 0;
-    check('0031: the same roles read the feedback; a stranger, an inactive member and anon read none', fbRead,
+    check('0032: the same roles read the feedback; a stranger, an inactive member and anon read none', fbRead,
       { matt: true, adminu: true, mktg: true, karl: true, agentu: true, otheru: true, teamrole: true, helper: true, team: true, stranger: false, anon: false, gone30: false });
-    check('0031: anon reads 0 events and 0 feedback rows', [await n30('anon', 'calendar_events'), await n30('anon', 'showing_feedback')], [0, 0]);
+    check('0032: anon reads 0 events and 0 feedback rows', [await n30('anon', 'calendar_events'), await n30('anon', 'showing_feedback')], [0, 0]);
 
     /* delete */
     const mine = (await as('agentu', `select id from public.showing_feedback where by_user = $1 limit 1`, [id.agentu])).rows[0].id;
-    check("0031: another team member can't delete someone's feedback (admin and ops neither)", [await aff30('otheru', 'delete from public.showing_feedback where id = $1', [mine]), await aff30('adminu', 'delete from public.showing_feedback where id = $1', [mine]),
+    check("0032: another team member can't delete someone's feedback (admin and ops neither)", [await aff30('otheru', 'delete from public.showing_feedback where id = $1', [mine]), await aff30('adminu', 'delete from public.showing_feedback where id = $1', [mine]),
       await aff30('karl', 'delete from public.showing_feedback where id = $1', [mine]), await aff30('anon', 'delete from public.showing_feedback where id = $1', [mine])], [0, 0, 0, 0]);
-    check('0031: the writer deletes their own, and only their own', [await aff30('agentu', 'delete from public.showing_feedback where id = $1', [mine]),
+    check('0032: the writer deletes their own, and only their own', [await aff30('agentu', 'delete from public.showing_feedback where id = $1', [mine]),
       (await db.query(`select count(*)::int n from public.showing_feedback where by_user = $1`, [id.agentu])).rows[0].n], [1, 0]);
     const others = (await db.query(`select count(*)::int n from public.showing_feedback`)).rows[0].n;
-    check("0031: the owner deletes another person's feedback", [await aff30('matt', `delete from public.showing_feedback where by_user = $1`, [id.karl]) > 0, (await db.query(`select count(*)::int n from public.showing_feedback`)).rows[0].n < others], [true, true]);
-    check('0031: an inactive member cannot delete even their own', await (async () => {
+    check("0032: the owner deletes another person's feedback", [await aff30('matt', `delete from public.showing_feedback where by_user = $1`, [id.karl]) > 0, (await db.query(`select count(*)::int n from public.showing_feedback`)).rows[0].n < others], [true, true]);
+    check('0032: an inactive member cannot delete even their own', await (async () => {
       await db.query(`insert into public.showing_feedback (event_key, text, by_initials, by_user) values ('cal#1', 'old', 'GO', $1)`, [id.gone30]);
       return aff30('gone30', 'delete from public.showing_feedback where by_user = $1', [id.gone30]);
     })(), 0);
@@ -1360,29 +1487,29 @@ const USERS = {
 
     /* link_showing and the feedback that follows */
     await af('karl', 'cal#3', 'Seen before it was linked.');
-    check('0031: unlinked feedback has no deal', (await db.query(`select property_id from public.showing_feedback where event_key = 'cal#3'`)).rows, [{ property_id: null }]);
-    check("0031: team, marketing, the shared sign-in, the helper, a stranger and anon can't link a showing", await Promise.all(['agentu', 'mktg', 'team', 'helper', 'stranger', 'anon'].map(w => msg30(w, 'select public.link_showing($1, $2)', [e3, d30]).then(m => m !== null))), Array(6).fill(true));
-    check('0031: ops links an unmatched showing', await msg30('karl', 'select public.link_showing($1, $2)', [e3, d30]), null);
+    check('0032: unlinked feedback has no deal', (await db.query(`select property_id from public.showing_feedback where event_key = 'cal#3'`)).rows, [{ property_id: null }]);
+    check("0032: team, marketing, the shared sign-in, the helper, a stranger and anon can't link a showing", await Promise.all(['agentu', 'mktg', 'team', 'helper', 'stranger', 'anon'].map(w => msg30(w, 'select public.link_showing($1, $2)', [e3, d30]).then(m => m !== null))), Array(6).fill(true));
+    check('0032: ops links an unmatched showing', await msg30('karl', 'select public.link_showing($1, $2)', [e3, d30]), null);
     const l3 = (await db.query('select property_id, place_id, match_source, matched_by from public.calendar_events where id = $1', [e3])).rows[0];
-    check("0031: it sets the deal, its place, 'person' and the member's initials", l3, { property_id: d30, place_id: pl30, match_source: 'person', matched_by: 'KB' });
-    check("0031: the event's feedback follows the link", (await db.query(`select property_id from public.showing_feedback where event_key = 'cal#3'`)).rows, [{ property_id: d30 }]);
-    check('0031: admin and the owner link too (re-link to another deal moves feedback again)', [await msg30('adminu', 'select public.link_showing($1, $2)', [e3, d30b]), await msg30('matt', 'select public.link_showing($1, $2)', [e3, d30]),
+    check("0032: it sets the deal, its place, 'person' and the member's initials", l3, { property_id: d30, place_id: pl30, match_source: 'person', matched_by: 'KB' });
+    check("0032: the event's feedback follows the link", (await db.query(`select property_id from public.showing_feedback where event_key = 'cal#3'`)).rows, [{ property_id: d30 }]);
+    check('0032: admin and the owner link too (re-link to another deal moves feedback again)', [await msg30('adminu', 'select public.link_showing($1, $2)', [e3, d30b]), await msg30('matt', 'select public.link_showing($1, $2)', [e3, d30]),
       (await db.query(`select property_id from public.showing_feedback where event_key = 'cal#3'`)).rows[0].property_id], [null, null, d30]);
-    check('0031: a buyer showing is refused', /listing/i.test(await msg30('karl', 'select public.link_showing($1, $2)', [e2, d30]) || ''), true);
-    check('0031: an unknown event or listing is refused', [await msg30('karl', 'select public.link_showing($1, $2)', ['00000000-0000-0000-0000-000000000000', d30]) !== null,
+    check('0032: a buyer showing is refused', /listing/i.test(await msg30('karl', 'select public.link_showing($1, $2)', [e2, d30]) || ''), true);
+    check('0032: an unknown event or listing is refused', [await msg30('karl', 'select public.link_showing($1, $2)', ['00000000-0000-0000-0000-000000000000', d30]) !== null,
       await msg30('karl', 'select public.link_showing($1, $2)', [e3, '00000000-0000-0000-0000-000000000000']) !== null], [true, true]);
-    check("0031: a deal's agent can now add feedback on the linked event", await af('agentu', 'cal#3', 'Now mine.'), null);
+    check("0032: a deal's agent can now add feedback on the linked event", await af('agentu', 'cal#3', 'Now mine.'), null);
 
     /* move_feedback */
-    check("0031: the helper moves an event's feedback (and gets a count); nobody else can", [(await as('helper', 'select public.move_feedback($1, $2) n', ['cal#3', d30b])).rows[0].n,
+    check("0032: the helper moves an event's feedback (and gets a count); nobody else can", [(await as('helper', 'select public.move_feedback($1, $2) n', ['cal#3', d30b])).rows[0].n,
       (await db.query(`select count(*)::int n from public.showing_feedback where event_key = 'cal#3' and property_id = $1`, [d30b])).rows[0].n,
       ...(await Promise.all(['matt', 'adminu', 'karl', 'agentu', 'team', 'anon'].map(w => msg30(w, 'select public.move_feedback($1, $2)', ['cal#3', d30]).then(m => m !== null))))], [2, 2, true, true, true, true, true, true]);
 
     /* an event removed: its feedback stays, on its last deal */
     const keep = (await db.query(`select count(*)::int n from public.showing_feedback where event_key = 'cal#1'`)).rows[0].n;
     await as('helper', `delete from public.calendar_events where event_key = 'cal#1'`);
-    check("0031: feedback outlives its removed event and keeps the deal", [(await db.query(`select count(*)::int n from public.showing_feedback where event_key = 'cal#1' and property_id = $1`, [d30])).rows[0].n === keep, keep > 0], [true, true]);
-    check('0031: a removed listing leaves its feedback with no deal (not deleted)', await (async () => {
+    check("0032: feedback outlives its removed event and keeps the deal", [(await db.query(`select count(*)::int n from public.showing_feedback where event_key = 'cal#1' and property_id = $1`, [d30])).rows[0].n === keep, keep > 0], [true, true]);
+    check('0032: a removed listing leaves its feedback with no deal (not deleted)', await (async () => {
       const p = (await db.query(`insert into public.properties (slug, label, core) values ('32-gone-st', '32 Gone St', '{}') returning id`)).rows[0].id; added28++;
       await db.query(`insert into public.showing_feedback (event_key, property_id, text, by_initials, by_user) values ('gone#1', $1, 't', 'T', $2)`, [p, id.matt]);
       await db.query('delete from public.properties where id = $1', [p]); added28--;

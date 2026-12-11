@@ -10,12 +10,14 @@
      GVC_WORDS.plain(text)    → the text in the team's words
      GVC_WORDS.check(code)    → a check's short name: 'M3' → 'Price'
      GVC_WORDS.tidy(root)     → rewrite the shown text and hover titles under
-                                root, and keep doing it as the page redraws
+                                root, and keep doing it as the page redraws; anything inside an element
+                                with data-raw is left as typed (names, firms and facts the team entered)
      GVC_WORDS.kind(k)        → a calendar event's kind in words: 'listing_showing' → 'Showing' (stage 10)
      GVC_WORDS.KINDS          → those words by kind
-     data-words="raw"         an element with this attribute, and everything inside it, is never rewritten:
-                                what the team typed (a calendar event's title, its location, showing feedback)
-                                shows exactly as written, "[DE - John]" and all (stage 10)
+     data-raw                 an element with this attribute, and everything inside it, is never rewritten:
+                                what the team typed (a seller, a firm, a fact's value, a calendar event's title,
+                                its location, showing feedback) shows exactly as written, "[DE - John]" and all.
+                                data-words="raw" (stage 10's first spelling) means the same and is still honoured
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
                                 role (stage 5, decision 43): "Only the owner, admins and ops managers can change this."
@@ -77,11 +79,11 @@
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1 };
-  // text the team typed is marked data-words="raw" and left exactly as written: the element and all it holds,
-  // whether tidyNode starts at the page or the observer hands it a node inside one
+  // text the team typed (a seller, a firm, a fact's value, a calendar event's title) is marked data-raw (or data-words="raw")
+  // and left exactly as written: the element and all it holds, whether tidyNode starts at the page or the observer hands it a node inside one
   function inRaw(node) {
     var el = node && node.nodeType === 1 ? node : node && node.parentNode;
-    return !!(el && el.closest && el.closest('[data-words="raw"]'));
+    return !!(el && el.closest && el.closest('[data-raw],[data-words="raw"]'));
   }
   function tidyNode(root) {
     if (!root || !root.ownerDocument && root.nodeType !== 9) return;

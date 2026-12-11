@@ -9,6 +9,9 @@
        without a token the runner leaves them off, so they are never due.
        opts.budget = true adds the hourly budget read (D113); without a
        Google sign-in the runner leaves it off.
+       opts.calendar = true adds the calendar read every 5 minutes (helper/calendar/job.js, D143), or every
+       55 seconds while opts.calendarQueued (the local queue, calendar-pending.json, isn't empty);
+       without the Google calendar sign-in the runner leaves it off.
        opts.driveFollow = true adds the Drive-follows-an-Asana-rename job each minute
        (helper/drive-follow.js); the runner leaves it off unless cfg.driveFollowsNames.
        opts.factsBackup = true adds the nightly facts backup (2:45, helper/facts-backup.js);
@@ -31,6 +34,8 @@ const BUDGET_EVERY_MS = 60 * 60 * 1000;                       // the pro-forma s
 const ASANA_WRITE_EVERY_MS = 55 * 1000;                       // the team's edits to Asana, each minute
 const ASANA_EVENTS_EVERY_MS = 55 * 1000;                      // what changed in Asana, each minute
 const DRIVE_FOLLOW_EVERY_MS = 55 * 1000;                      // a renamed task's Drive folder, each minute
+const CALENDAR_EVERY_MS = 5 * 60 * 1000;                      // the info@ calendars, once caught up
+const CALENDAR_BUSY_EVERY_MS = 55 * 1000;                     // ... and each minute while the local queue holds work
 const WEEKLY_TIME = [0, 18, 0];                               // the Sunday email: Sunday 18:00
 
 function lastSlot(now, h, m) {
@@ -62,6 +67,11 @@ function due(now, last, opts) {
   // the Drive folder following an Asana rename: each minute, only when the runner says so (cfg.driveFollowsNames)
   if (opts && opts.driveFollow && (!(last && last.driveFollow) || now - new Date(last.driveFollow) >= DRIVE_FOLLOW_EVERY_MS)) out.push('driveFollow');
   if (opts && opts.budget && (!(last && last.budget) || now - new Date(last.budget) >= BUDGET_EVERY_MS)) out.push('budget');
+  // the calendar read: every 5 minutes, each minute while its local queue isn't empty
+  if (opts && opts.calendar) {
+    const every = opts.calendarQueued ? CALENDAR_BUSY_EVERY_MS : CALENDAR_EVERY_MS;
+    if (!(last && last.calendar) || now - new Date(last.calendar) >= every) out.push('calendar');
+  }
   // a week's email only on its own Sunday: a PC that was off all Sunday skips it rather than sending it on Wednesday
   if (opts && opts.weekly) {
     const slot = lastWeekly(now);
@@ -70,4 +80,4 @@ function due(now, last, opts) {
   return out;
 }
 
-module.exports = { due, lastWeekly, TIMES, ASANA_TIMES, FACTS_BACKUP_TIMES, ASANA_EVERY_MS, ASANA_WRITE_EVERY_MS, ASANA_EVENTS_EVERY_MS, BUDGET_EVERY_MS, DRIVE_FOLLOW_EVERY_MS, WEEKLY_TIME };
+module.exports = { due, lastWeekly, TIMES, ASANA_TIMES, FACTS_BACKUP_TIMES, ASANA_EVERY_MS, ASANA_WRITE_EVERY_MS, ASANA_EVENTS_EVERY_MS, BUDGET_EVERY_MS, CALENDAR_EVERY_MS, CALENDAR_BUSY_EVERY_MS, DRIVE_FOLLOW_EVERY_MS, WEEKLY_TIME };

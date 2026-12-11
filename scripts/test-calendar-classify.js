@@ -136,6 +136,15 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check("Matt's answer settles an unsure one", seen.get('s2').work, 'yes');
     seen.answer('s2', 'personal');
     check('and can be personal', seen.get('s2').work, 'no');
+    /* a copy deleted in Google; siblings join the group's index; an answer written while a run held the object survives its save */
+    check('dropCopy: the key, and the group stays while a copy is left', [seen.dropCopy('A', 'a1'), seen.get('s1') !== null, seen.copyIndex()['A/a1']], ['s1', true, undefined]);
+    seen.dropCopy('B', 'b1');
+    check('dropCopy: the last copy takes the group with it', seen.get('s1'), null);
+    seen.record(Object.assign(grp('s3', [copy('A', ev('a3'))]), { siblings: [{ calendar: 'B', eventId: 'b3' }] }), 'yes');
+    check('record: unchanged siblings are indexed under the group too', seen.copyIndex()['B/b3'], { key: 's3', work: 'yes' });
+    const other = C.createSeen({ home }); other.answer('s3', 'work'); other.save();
+    seen.save();
+    check('save keeps answers another writer put in the file', C.createSeen({ home }).get('s3').answered, 'work');
     fs.writeFileSync(seen.file, '{not json');
     check('a damaged file starts again', C.createSeen({ home }).copyIndex(), {});
     fs.rmSync(home, { recursive: true, force: true });

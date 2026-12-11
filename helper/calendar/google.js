@@ -15,7 +15,7 @@
      await cal.events(calendarId, { timeMin, pageToken })   → a full read (repeating events split into single ones)
      await cal.events(calendarId, { syncToken, pageToken }) → only what changed since (cancelled ones included)
                                                        → { items, nextPageToken, nextSyncToken, gone }
-     await cal.event(calendarId, eventId)              → one event
+     await cal.event(calendarId, eventId)              → one event, or null when Google no longer has it (a 404)
 
    `gone: true` means Google dropped that sync token (a 410): read in full again.
 
@@ -59,11 +59,12 @@ function createCalendar(cfg, opts) {
     return token.value;
   }
 
-  /* a GET; with allowGone a 410 comes back as null instead of an error */
-  async function get(url, what, allowGone) {
+  /* a GET; with allowGone a 410, and with allowMissing a 404, comes back as null instead of an error */
+  async function get(url, what, allowGone, allowMissing) {
     const r = await call(url, { headers: { authorization: 'Bearer ' + await signIn(), accept: 'application/json' } });
     if (r.ok) return r.json();
     if (r.status === 410 && allowGone) return null;
+    if (r.status === 404 && allowMissing) return null;
     if (r.status === 403 || r.status === 404) throw plain('The Google account can\'t open ' + what + '. Check that it is still shared with the account that signed in.');
     throw plain('Google answered ' + r.status + ' for ' + what);
   }
@@ -93,7 +94,7 @@ function createCalendar(cfg, opts) {
   }
 
   async function event(calendarId, eventId) {
-    return get(API + 'calendars/' + encodeURIComponent(calendarId) + '/events/' + encodeURIComponent(eventId), 'that event');
+    return get(API + 'calendars/' + encodeURIComponent(calendarId) + '/events/' + encodeURIComponent(eventId), 'that event', false, true);
   }
 
   return { ready, calendars, events, event };

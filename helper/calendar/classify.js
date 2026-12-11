@@ -21,7 +21,7 @@
                          asks for the lines that are showing feedback, then DROPS any line the
                          code bars (money, credits, offers; see barred()) and any over 500
                          characters, and any line that isn't in the notes as written.
-     createSeen(cfg)  → the seen cache, <home>\calendar-seen.json (title-free, see below).
+     createSeen(cfg)  → the seen cache (copies: '<calendar>/<eventId>' → { key, work }, the index copies.js reads), <home>\calendar-seen.json (title-free, see below).
 
    A group is { key, copies: [...] }; a copy is a Google event, or { calendar, event } as read.js
    returns it. Only the fields named above are ever read from it. A group with sameStart: true
@@ -215,13 +215,30 @@ function createSeen(cfg, o) {
         const e = eventOf(c), cal = c.calendar || '';
         if (e.id) data.copies[cal + '/' + e.id] = { key: group.key, work };
       });
+      /* copies of the group that did not change (copies.js siblings) belong to it too */
+      (group.siblings || []).forEach(s => { data.copies[s.calendar + '/' + s.eventId] = { key: group.key, work }; });
     },
     answer(key, ans) { if (ans === 'work' || ans === 'personal') data.answers[key] = ans; },
     forget(key) { delete data.groups[key]; },
+    /* a copy was deleted in Google: its index entry goes, and the group with it when no copy is left */
+    dropCopy(calendar, eventId) {
+      const ref = calendar + '/' + eventId, hit = data.copies[ref];
+      if (!hit) return null;
+      delete data.copies[ref];
+      if (!Object.keys(data.copies).some(r => data.copies[r].key === hit.key)) delete data.groups[hit.key];
+      return hit.key;
+    },
+    hasCopies(key) { return Object.keys(data.copies).some(r => data.copies[r].key === key); },
     /* '<calendar>/<eventId>' → { key, work }, for copies.js's `known` */
     copyIndex() { return data.copies; },
     answers() { return data.answers; },
+    /* Matt's answers are written by the review routes while a run may hold this object: the file's
+       answers are kept, ours win only where we set one */
     save() {
+      try {
+        const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (d && d.answers) data.answers = Object.assign({}, d.answers, data.answers);
+      } catch (e) { /* none yet */ }
       const tmp = file + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(data));
       fs.renameSync(tmp, file);

@@ -178,9 +178,9 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   /* two different showings at the same time stay two */
   gs = group([{ calendar: 'A', event: mk('8', 'Showing 12 Test St', { location: '12 Test St' }) }, { calendar: 'B', event: mk('9', 'Showing 99 Other Ave', { location: '99 Other Ave' }) }], {});
   check('two showings at one time stay two', gs.length, 2);
-  check('with places that differ they are not "maybe the same"', gs.map(x => x.maybeSame), [[], []]);
+  check('with places that differ they are not "same start"', gs.map(x => [x.sameStart, x.sameStartWith]), [[false, []], [false, []]]);
   gs = group([{ calendar: 'A', event: mk('10', 'Showing 12 Test St') }, { calendar: 'B', event: mk('11', 'Tour for the Smiths') }], {});
-  check('same start, no location to tell them apart: asked about', [gs.length, gs[0].maybeSame.length, gs[1].maybeSame.length], [2, 1, 1]);
+  check('same start, no location to tell them apart: asked about', [gs.length, gs[0].sameStart, gs[0].sameStartWith.length, gs[1].sameStart, gs[1].sameStartWith.length], [2, true, 1, true, 1]);
   const later = mk('12', 'Showing 12 Test St', { start: { dateTime: '2026-12-12T17:00:00-05:00' }, end: { dateTime: '2026-12-12T17:30:00-05:00' } });
   gs = group([{ calendar: 'A', event: mk('13', 'Showing 12 Test St') }, { calendar: 'A', event: later }], {});
   check('same title, different time: two', gs.length, 2);
@@ -192,10 +192,10 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   gs = group([{ calendar: 'Other', event: mk('r9', 'KC - Showing 12 Test St') }], { rows: [row] });
   check('a new copy of a stored showing joins it by title and time', [gs[0].key, gs[0].known], ['old-key#1', true]);
   check('the key stays when the supplying copy is gone (only the sibling changed)', group([{ calendar: 'GVC - Master', event: mk('r2', 'Showing 12 Test St') }], { rows: [Object.assign({}, row, { copies: [{ calendar: 'GVC - Master', eventId: 'r2' }] })] })[0].key, 'old-key#1');
-  const idx = { 'NYC - All/p1': { key: 'personal#1', verdict: { work: 'no' } }, 'GVC - Master/p2': { key: 'personal#1', verdict: { work: 'no' } } };
+  const idx = { 'NYC - All/p1': { key: 'personal#1', work: 'no' }, 'GVC - Master/p2': { key: 'personal#1', work: 'no' } };
   gs = group([{ calendar: 'GVC - Master', event: mk('p2', 'Dentist') }], { rows: [], index: idx });
-  check('the seen index gives a changed copy its group key and verdict', [gs[0].key, gs[0].verdict, gs[0].siblings], ['personal#1', { work: 'no' }, [{ calendar: 'NYC - All', eventId: 'p1' }]]);
-  check('an unrelated copy is new, with no verdict', (g2 => [g2[0].known, g2[0].verdict])(group([{ calendar: 'A', event: mk('n1', 'Lunch') }], { rows: [row], index: idx })), [false, null]);
+  check('the seen index gives a changed copy its group key and verdict', [gs[0].key, gs[0].work, gs[0].siblings], ['personal#1', 'no', [{ calendar: 'NYC - All', eventId: 'p1' }]]);
+  check('an unrelated copy is new, with no verdict', (g2 => [g2[0].known, g2[0].work])(group([{ calendar: 'A', event: mk('n1', 'Lunch') }], { rows: [row], index: idx })), [false, null]);
 
   /* ----- the dry read ----- */
   const outDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-dry-')), 'exports');

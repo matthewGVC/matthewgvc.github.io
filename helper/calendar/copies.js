@@ -15,20 +15,21 @@
 
    Two different showings at the same start stay two groups. Where that leaves
    two groups at one start that might be one (neither location says otherwise),
-   each is marked maybeSame, so Claude is asked just those.
+   each is marked sameStart: true (the name classify.js's verdict() asks sameEvent by) and
+   lists the other groups' keys in sameStartWith, so Claude is asked just those.
 
      instanceKey(calendar, event)
      stripTitle(title)
-     group(changed, known) → [{ key, known, copies, siblings, title, verdict, maybeSame }]
+     group(changed, known) → [{ key, known, copies, siblings, title, work, sameStart, sameStartWith }]
 
    changed: [{ calendar, event }] (event as Google gave it)
    known:   { rows: [calendar_events rows (event_key, copies, title, starts_at, ends_at, all_day)],
-              index: calendar-seen.json's copy index { "<calendar>/<event id>": { key, verdict } } }
+              index: calendar-seen.json's copy index { "<calendar>/<event id>": { key, work } } }  (classify.js createSeen().copyIndex())
    key      the group's event_key: a stored row's key stays with the group even when the
             copy that supplied it is gone; a new group takes its first copy's instance key.
    copies   the changed copies; siblings: the known copies that did not change ({ calendar, eventId }).
    title    the plain copy's title (no [tags]), else the first copy's.
-   verdict  the cached verdict of the group, if the index holds one.
+   work     the cached verdict of the group ('yes' | 'no' | 'unsure'), if the index holds one, else null.
    ============================================================ */
 'use strict';
 
@@ -103,9 +104,9 @@ function group(changed, knownIn) {
     Object.keys(index).forEach(r => { if (index[r].key === key && changedRefs.indexOf(r) === -1) sibRefs[r] = 1; });
     const siblings = Object.keys(sibRefs).map(r => { const i = r.lastIndexOf('/'); return { calendar: r.slice(0, i), eventId: r.slice(i + 1) }; });
     const plain = copies.find(c => !hasTag(c.event.summary)) || copies[0];
-    let verdict = null;
-    changedRefs.concat(Object.keys(sibRefs)).forEach(r => { if (!verdict && index[r] && index[r].key === key && index[r].verdict) verdict = index[r].verdict; });
-    return { key, known: heldRows.length > 0 || seenKeys.length > 0, copies, siblings, title: String(plain.event.summary || ''), verdict, maybeSame: [] };
+    let work = null;
+    changedRefs.concat(Object.keys(sibRefs)).forEach(r => { if (!work && index[r] && index[r].key === key && index[r].work) work = index[r].work; });
+    return { key, known: heldRows.length > 0 || seenKeys.length > 0, copies, siblings, title: String(plain.event.summary || ''), work, sameStart: false, sameStartWith: [] };
   }).filter(Boolean);
 
   /* two groups at one start that might be one: neither location rules it out */
@@ -115,7 +116,7 @@ function group(changed, knownIn) {
     if (i >= j || startOf(a) !== startOf(b)) return;
     const la = locOf(a), lb = locOf(b);
     if (la && lb && la !== lb) return;
-    a.maybeSame.push(b.key); b.maybeSame.push(a.key);
+    a.sameStart = b.sameStart = true; a.sameStartWith.push(b.key); b.sameStartWith.push(a.key);
   }));
   return groups;
 }

@@ -208,6 +208,13 @@ helper claims it, lays the piece out and saves the PDF into the job's Drive fold
 pieces it can make is `helper/pieces.js`; the layout is `helper/piece-build.js` and `helper/pdf/lay.js`.
 Nothing is rebuilt by itself.
 
+### The calendar (stage 10, read-only)
+The helper reads the info@ Google calendars with `calendar.readonly` only (`helper/calendar/`; nothing is ever written to
+Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs inside the helper's tick, stops new work after
+10 seconds and keeps its queue in the helper's home (`calendar-pending.json`); only work events reach `calendar_events`. Events
+Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, owner-only routes in `helper/routes.js`).
+`node scripts/test-calendar-job.js` checks it.
+
 ### The team roster
 Agents' names, titles, phones and emails live in `assets/js/roster.js` (bios in `assets/js/bios.js`),
 but **Asana's 👋 People project is the master**: change a contact there first, then make the roster

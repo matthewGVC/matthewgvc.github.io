@@ -129,7 +129,7 @@
     pitchedOn: ['Pitched', 'Pitch'], exclusiveOn: ['Exclusive', 'Exclusive'], estListingOn: ['Est. listing', 'Est. listing'],
     listedOn: ['Listed', 'Listing'], acceptedOfferOn: ['Accepted offer', 'Accepted offer'], contractOn: ['Contract signed', 'Contract'],
     boardPackageOn: ['Board package', 'Board package'], boardInterviewOn: ['Board interview', 'Board interview'], boardApprovedOn: ['Board approved', 'Board approval'],
-    ccOn: ['CC', 'CC'], closedOn: ['Closed', 'Closing'], exclusiveExpiresOn: ['Exclusive expired', 'Exclusive expires'], offMarketOn: ['Off market', 'Off market']
+    ccOn: ['Contract closing', 'Contract closing'], closedOn: ['Closed', 'Closed (date ahead)'], exclusiveExpiresOn: ['Exclusive expired', 'Exclusive expires'], offMarketOn: ['Off market', 'Off market']
   };
   var PIECE_LABEL = { floorplan: 'Floorplan', showsheet: 'Showsheet', photos: 'Photos', brochure: 'Brochure' };
   var FIX = ['Asana', 'DE', 'Drive', 'Matt'];
@@ -569,7 +569,7 @@
     if (f) return f.label;
     if (MORE_LABEL[name]) return MORE_LABEL[name];
     if (name === 'exclusiveExpiresOn') return 'Exclusive expiry date';
-    if (DATE_LABEL[name]) return DATE_LABEL[name][1] + ' date';
+    if (DATE_LABEL[name]) return DATE_LABEL[name][name === 'closedOn' ? 0 : 1] + ' date';   // closedOn's [1] is a status ("date ahead"), not a name for the field
     return humanise(name);
   }
   function cap(v) { var s = String(v); return s.charAt(0).toUpperCase() + s.slice(1); }

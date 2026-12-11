@@ -91,7 +91,11 @@ check('accepted offer chip', W.buildJobs({ properties: [{ id: 'x', slug: 'x', la
 check('deal dates in date order, with labels', J('p1').dates, [
   { key: 'listedOn', label: 'Listed', on: '2026-09-17', planned: false },
   { key: 'contractOn', label: 'Contract signed', on: '2026-10-12', planned: false },
-  { key: 'closedOn', label: 'Closing', on: '2026-12-15', planned: true }]);
+  { key: 'closedOn', label: 'Closed (date ahead)', on: '2026-12-15', planned: true }]);
+check('CC Date reads Contract closing, done or planned; a change row reads Closed date', [
+  W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', stage: 'In contract', core: {}, milestones: { ccOn: { on: '2026-10-01' } } }] }, TODAY)[0].dates.map(d => d.label),
+  W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', stage: 'In contract', core: {}, milestones: { ccOn: { on: '2027-01-01' } } }] }, TODAY)[0].dates.map(d => d.label),
+  W.fieldLabel('closedOn'), W.fieldLabel('ccOn')], [['Contract closing'], ['Contract closing'], 'Closed date', 'Contract closing date']);
 check('a date after today is planned, whatever was stored', W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', stage: 'Live', core: {},
   milestones: { listedOn: { on: '2026-10-30', planned: false }, exclusiveOn: { on: '2026-10-01', planned: true } } }] }, TODAY)[0].dates.map(d => [d.key, d.planned]),
   [['exclusiveOn', false], ['listedOn', true]]);

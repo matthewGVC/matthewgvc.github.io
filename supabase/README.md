@@ -34,6 +34,8 @@ uses it standalone. The Buyer Package does not use it.
 | `streeteasy` | A New York City listing's StreetEasy link: one row per job (`property_id`), the address, who set it and when. Members read it; the owner, admins, ops and the shared sign-in change it (`may_edit_facts`, 0028). Link only: nothing reads StreetEasy (its robot check blocked the test, 2026-12-11). | 0030 |
 | `deal_sellers` | A New York deal's sellers and their attorney (name, firm, phone, email): one row per deal, NYC only. Read by personal sign-ins on the Cheat Sheet and the job page; never by the shared sign-in. Written only through `save_deal_sellers` (owner, admins and ops). Never printed, never in Errors, emails or pieces. | 0031 |
 | `deal_seller_changes` | The log of changes to `deal_sellers`: field, old and new value, who and when. Written only by `save_deal_sellers`; read by the same personal sign-ins. | 0031 |
+| `calendar_events` | Work events read from the team's Google calendars (showings, open houses, other work), one row per event, with its kind, market, agents and the listing it belongs to. Read-only toward Google (D143). Written only by the desktop sync; read by the team's personal sign-ins and the shared sign-in. | 0032 |
+| `showing_feedback` | Feedback lines the team types on a calendar date, kept in the workspace and never written back to Google. Added only through `add_feedback`; a line is removed by its writer or the owner. | 0032 |
 | `de_listings` | What the DE sync knows about each DE listing, incl. the GVC-listed check. | 0005 |
 | `asana_tasks` | The helper's read-only cache of Asana tasks (allowlisted fields only, D49). | 0006 |
 | `asana_people` | The allowlisted 👋 People fields (D71): roster drift and M16. | 0006 |

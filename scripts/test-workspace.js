@@ -1137,9 +1137,24 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('John: a reload in the same visit stays on the Overview', new URL(t.page.url()).pathname, '/workspace/');
     check('John: no page errors', t.errors, []);
     await t.ctx.close();
+    // review fix: John's first workspace page of the visit is not the Overview (a bookmark, the job page's Cheat Sheet button): the Overview link then opens the Overview
+    t = await open(browser, { path: '/workspace/cheat-sheet/', members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
+    check('John: opening another page first records the visit', await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done')), '1');
+    await t.page.click('.nav a[data-nav="overview"]');
+    await t.page.waitForSelector('#stats', { state: 'attached' });
+    await t.page.waitForTimeout(500);
+    check('John: Cheat Sheet first, then the Overview link: he stays on the Overview', [new URL(t.page.url()).pathname, await t.page.$('#jobs') !== null], ['/workspace/', true]);
+    await t.page.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
+    await t.page.click('.foot-links a[href$="#tasks"]');
+    await t.page.waitForTimeout(800);
+    check('John: the footer Tasks link also stays on the Overview', new URL(t.page.url()).pathname, '/workspace/');
+    await t.ctx.close();
     for (const m of [{ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }, { name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'NYC' }, { name: 'Ada Min', initials: 'AM', role: 'admin' }]) {
       t = await open(browser, { members: [m] });
       check(m.role + ' (' + m.name + '): stays on the Overview', [new URL(t.page.url()).pathname, await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))], ['/workspace/', null]);
+      await t.ctx.close();
+      t = await open(browser, { path: '/workspace/cheat-sheet/', members: [m] });
+      check(m.role + ' (' + m.name + '): another page records nothing (no home of their own)', await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done')), null);
       await t.ctx.close();
     }
     check('HOMES holds John alone', await (async () => { const c = await browser.newContext(); const pg = await c.newPage(); await pg.goto(BASE + '/workspace/', { waitUntil: 'domcontentloaded' }); const h = await pg.evaluate(() => GVC_SHELL.HOMES); await c.close(); return h; })(), { 'john-gasdaska': 'cheat-sheet/' });

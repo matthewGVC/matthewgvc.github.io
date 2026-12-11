@@ -365,6 +365,11 @@
       P.whoAmI().then(function (w) {
         av.textContent = w.initials; me.title = 'Signed in as ' + w.name; me.setAttribute('aria-label', 'Account: ' + w.name); shell.me = w;
         // the name and role beside the initials (drawn by CSS, so the button's text stays the initials)
+        // a person with a home of their own has had their redirect once they open any page but the Overview: the Overview then stays the Overview
+        try {
+          var rp = (global.GVC_ROSTER || []).filter(function (r) { return r.name === w.name; })[0];
+          if (nav !== 'overview' && rp && homeOf(rp.id)) global.sessionStorage.setItem('gvc.home.done', '1');
+        } catch (e) { /* no session storage or roster: nothing to record */ }
         me.setAttribute('data-name', w.name || ''); me.setAttribute('data-role', w.role ? w.role.charAt(0).toUpperCase() + w.role.slice(1) : '');
       }, function () { av.textContent = '?'; });
     }

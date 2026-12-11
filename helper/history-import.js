@@ -15,7 +15,7 @@
          on Matt's OK): the helper's login can't delete a deal (changes.property_id is on delete restrict).
 
    Which tasks: asana_tasks listing tasks that are GVC's (asana-map isGvcListing: List Side, List (Direct),
-   Direct, Landlord), linked to nothing, whose stage is Sold, Rented or Off market. Left out, and listed:
+   Direct, Both Sides, Landlord), linked to nothing, whose stage is Sold, Rented or Off market. Left out, and listed:
    a task that left Pitch for the Graveyard (a lost pitch, never a listing, D55). Shown for Matt to keep or
    drop: the old long-name Graveyard imports (Off market, created before 2026: asana_tasks has no created
    date, so the dry run reads it from Asana, one GET each). Questions, never applied: a name the rule can't
@@ -59,7 +59,7 @@ const { planFixes } = require('./asana-name-fix.js');
 const DE = require('./de/apply.js');
 const { mapStage } = require('./de/status.js');
 const BF = require('./backfill.js');
-const W = require('./backfill/where.js');
+const W = require('../assets/js/place-folder.js');
 const T = require('./backfill/plan-tree.js');
 const S = require('./backfill/snapshot.js');
 

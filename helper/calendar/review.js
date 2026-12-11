@@ -140,7 +140,7 @@ function createApi(o) {
           /* back in the queue: the next run fetches the copies again and stores them */
           const pending = loadPending(home);
           item.copies.forEach(c => {
-            if (!pending.some(p => p.calendar === c.calendar && p.eventId === c.eventId && !p.removed)) pending.push({ calendar: c.calendar, eventId: c.eventId, updated: null });
+            if (!pending.some(p => p.calendar === c.calendar && p.eventId === c.eventId && !p.removed)) pending.push({ calendar: c.calendar, eventId: c.eventId, updated: null, start: item.start || null });
           });
           savePending(home, pending);
         }

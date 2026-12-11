@@ -12,7 +12,12 @@
    stops STARTING new work after 10 seconds (the Google read, each event fetched and each Claude call are
    counted). What isn't done stays in <home>\\calendar-pending.json (references only), and the next run
    (each minute while the queue holds work, else every 5 minutes) carries on. Google is read again only
-   when the queue is empty.
+   when the queue is empty. The queue is worked nearest-first (read.js orderPending), a chunk at a time:
+   a chunk's events are fetched from Google FETCH_PARALLEL (6) at a time, and Claude is asked about
+   ASK_PARALLEL (4) groups at a time (every ask, notes included, goes through one limiter of 4). Database
+   writes stay serial (one at a time, in a chain), so a group's write still comes before it leaves the queue
+   or is cached. The first run after start times were added drops the old references (read.js dropUnstarted),
+   which forces one full read, and logs one line.
 
    A group is the unit of work: its copies' references leave the queue once the group is stored or judged,
    and its verdict is remembered (calendar-seen.json) only after the database write succeeded, so a
@@ -25,7 +30,7 @@
    ============================================================ */
 'use strict';
 
-const { readChanges, saveRead, loadState, loadPending, savePending, YEAR } = require('./read.js');
+const { readChanges, saveRead, loadState, loadPending, savePending, orderPending, dropUnstarted, YEAR } = require('./read.js');
 const { group: groupCopies } = require('./copies.js');
 const C = require('./classify.js');
 const M = require('./match.js');
@@ -36,7 +41,39 @@ const { roster, rosterInitials } = require('../roster.js');
 const MARKETS = require('../../assets/js/markets.js');
 
 const BUDGET_MS = 10000;
-const CHUNK = 25;
+const CHUNK = 48;           // refs taken from the queue each round (extended to keep one start's copies together, up to CHUNK_MAX)
+const CHUNK_MAX = 72;
+const FETCH_PARALLEL = 6;   // events fetched from Google at once
+const ASK_PARALLEL = 4;     // Claude calls in flight at once
+
+/* run fn over items with at most `n` in flight; the first error stops new work and is thrown once the rest settle */
+async function pool(items, n, fn) {
+  let next = 0, failed = null;
+  const worker = async () => {
+    while (!failed && next < items.length) {
+      const i = next++;
+      try { await fn(items[i], i); } catch (e) { if (!failed) failed = e; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+  if (failed) throw failed;
+}
+
+/* a function wrapped so at most `n` calls run at once; the rest wait their turn */
+function limited(n, fn) {
+  let live = 0; const waiting = [];
+  const go = () => { while (live < n && waiting.length) { live++; const w = waiting.shift(); w(); } };
+  return (...args) => new Promise((resolve, reject) => {
+    waiting.push(() => { Promise.resolve().then(() => fn(...args)).then(resolve, reject).then(() => { live--; go(); }); });
+    go();
+  });
+}
+
+/* a chain: each task starts when the one before it has finished (database writes one at a time) */
+function serial() {
+  let tail = Promise.resolve();
+  return task => { const r = tail.then(task); tail = r.then(() => {}, () => {}); return r; };
+}
 
 function eventOf(c) { return (c && c.event) || c || {}; }
 const uniq = xs => xs.filter((x, i) => x && xs.indexOf(x) === i);
@@ -49,6 +86,9 @@ async function runCalendar(o) {
   if (!o.ask) return { aborted: 'No Anthropic key in the helper config' };
   const clock = o.clock || Date.now, started = clock(), budget = o.budgetMs || BUDGET_MS;
   const over = () => clock() - started >= budget;
+  const nowMs = () => o.now || Date.now();
+  const ask = limited(ASK_PARALLEL, o.ask);
+  const locked = serial();
   const counts = { read: 0, asked: 0, work: 0, personal: 0, unsure: 0, removed: 0, waiting: 0 };
   const log = o.log || (m => console.log(m));
 
@@ -62,12 +102,12 @@ async function runCalendar(o) {
   const done = [];   // references finished this run; leave the queue at the next flush
 
   const calendarId = async name => {
-    if (!calIds) { calIds = {}; (await cal.calendars()).forEach(e => { calIds[Cal.calendarName(e)] = e.id; }); }
-    return calIds[name] || null;
+    if (!calIds) calIds = cal.calendars().then(list => { const m = {}; list.forEach(e => { m[Cal.calendarName(e)] = e.id; }); return m; });
+    return (await calIds)[name] || null;
   };
-  const getPlaces = async () => places || (places = await client.select('places', {}, 'id,address,town,label,market,key'));
+  const getPlaces = async () => places || (places = client.select('places', {}, 'id,address,town,label,market,key'));
   const dealsOf = async id => {
-    if (!dealCache.has(id)) dealCache.set(id, await client.select('properties', { place_id: id }, 'id,place_id,side,stage,milestones,core,created_at'));
+    if (!dealCache.has(id)) dealCache.set(id, client.select('properties', { place_id: id }, 'id,place_id,side,stage,milestones,core,created_at'));
     return dealCache.get(id);
   };
 
@@ -91,7 +131,11 @@ async function runCalendar(o) {
     else await store.setCopies(row.event_key, left);
   }
 
-  /* ---------- one group ---------- */
+  /* ---------- one group ----------
+     Each group has two halves. The first asks (Claude, and the database reads that go with it) and may run
+     beside other groups' first halves. It returns the second half, a function that makes the database writes:
+     those run one at a time (locked), and only after one succeeds does the group's reference leave the queue
+     and its verdict get cached (seen.record is inside the write half). */
   const agentsOf = (g, v) => {
     const ids = [];
     g.copies.concat(g.siblings || []).forEach(c => { const p = Cal.known(c.calendar) ? Cal.PEOPLE[c.calendar] : null; if (p && p.rosterId) ids.push(p.rosterId); });
@@ -108,7 +152,8 @@ async function runCalendar(o) {
     if (store.byKey(g.key)) { await store.remove(g.key); counts.removed++; }
     seen.record(g, 'unsure'); Review.addUnsure(home, g); counts.unsure++;
   }
-  async function judgedWork(g, v, cands) {
+  /* the asking half of work: place, deal and the feedback lines */
+  async function readyWork(g, v, cands) {
     const place = v.place >= 0 ? cands[v.place] : null;
     const agentIds = agentsOf(g, v);
     const calendars = g.copies.concat(g.siblings || []).map(c => c.calendar);
@@ -117,62 +162,69 @@ async function runCalendar(o) {
     const first = g.copies.map(eventOf).find(e => e.start) || {};
     const day = first.start && first.start.dateTime ? dayIn(first.start.dateTime, tz) : (first.start && first.start.date) || '';
     const deal = place ? M.dealOn(place, await dealsOf(place.id), day) : null;
-    const notes = await C.notesFeedback({ ask: o.ask, group: g });
-    const row = Store.buildRow({ group: g, verdict: v, place, deal, notes, existing: store.byKey(g.key), market, agentIds, tz });
+    const notes = await C.notesFeedback({ ask, group: g });
+    return { place, agentIds, market, tz, deal, notes };
+  }
+  async function judgedWork(g, v, w) {
+    const row = Store.buildRow({ group: g, verdict: v, place: w.place, deal: w.deal, notes: w.notes, existing: store.byKey(g.key), market: w.market, agentIds: w.agentIds, tz: w.tz });
     await store.upsert(row);
     seen.record(g, 'yes'); Review.drop(home, g.key); counts.work++;
   }
+  const judge = (g, work, v, w) => work === 'yes' ? judgedWork(g, v, w) : work === 'no' ? judgedPersonal(g) : judgedUnsure(g);
 
-  /* the verdict for one group, or nothing when it is cached */
+  /* the verdict for one group: returns its write half, or null when it is cached */
   async function decide(g) {
     const hit = seen.get(g.key);
     const fixed = hit && hit.answered === 'work' ? 'yes' : hit && hit.answered === 'personal' ? 'no' : null;
-    if (hit && seen.fresh(g) && !(fixed === 'yes' && !store.byKey(g.key))) return;   // not asked again
-    if (fixed === 'no') { await judgedPersonal(g); return; }
+    if (hit && seen.fresh(g) && !(fixed === 'yes' && !store.byKey(g.key))) return null;   // not asked again
+    if (fixed === 'no') return () => judgedPersonal(g);
     const cands = M.candidates(g, await getPlaces(), { agentIds: agentsOf(g, null) });
     counts.asked++;
-    const v = await C.verdict({ ask: o.ask, group: g, candidates: cands });
+    const v = await C.verdict({ ask, group: g, candidates: cands });
     const work = fixed || v.work;
-    if (work === 'yes') await judgedWork(g, v, cands);
-    else if (work === 'no') await judgedPersonal(g);
-    else await judgedUnsure(g);
+    const w = work === 'yes' ? await readyWork(g, v, cands) : null;
+    return () => judge(g, work, v, w);
   }
 
-  /* groups starting together that might be one event: Claude is asked about the copies together */
-  async function decideCluster(g, groups, handled) {
-    const cluster = [g].concat(groups.filter(x => x !== g && !handled.has(x.key) && g.sameStartWith.indexOf(x.key) !== -1));
-    cluster.forEach(x => handled.add(x.key));
+  /* groups starting together that might be one event: Claude is asked about the copies together.
+     â†’ the write halves, in order */
+  async function decideCluster(cluster) {
     const cached = cluster.every(x => seen.get(x.key) && seen.fresh(x));
     if (cluster.length > 1 && !cached) {
       const keys = cluster.map(x => x.key).sort();
       const sibs = {};
       cluster.forEach(x => x.siblings.forEach(s => { sibs[s.calendar + '/' + s.eventId] = s; }));
       const merged = { key: keys[0], known: cluster.some(x => x.known), copies: [].concat.apply([], cluster.map(x => x.copies)),
-        siblings: Object.keys(sibs).map(k => sibs[k]), title: g.title, work: null, sameStart: true, sameStartWith: [] };
+        siblings: Object.keys(sibs).map(k => sibs[k]), title: cluster[0].title, work: null, sameStart: true, sameStartWith: [] };
       const cands = M.candidates(merged, await getPlaces(), { agentIds: agentsOf(merged, null) });
       counts.asked++;
-      const v = await C.verdict({ ask: o.ask, group: merged, candidates: cands });
+      const v = await C.verdict({ ask, group: merged, candidates: cands });
       if (v.sameEvent) {
         const work = v.work;
-        for (const x of cluster) if (x.key !== merged.key) { if (store.byKey(x.key)) { await store.remove(x.key); } seen.forget(x.key); Review.drop(home, x.key); }
         merged.sameStart = false;
-        if (work === 'yes') await judgedWork(merged, v, cands);
-        else if (work === 'no') await judgedPersonal(merged);
-        else await judgedUnsure(merged);
-        return cluster;
+        const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
+        return [async () => {
+          for (const x of cluster) if (x.key !== merged.key) { if (store.byKey(x.key)) { await store.remove(x.key); } seen.forget(x.key); Review.drop(home, x.key); }
+          await judge(merged, work, v, w);
+        }];
       }
     }
-    for (const x of cluster) await decide(Object.assign({}, x, { sameStart: false }));
-    return cluster;
+    const writes = [];
+    for (const x of cluster) { const w = await decide(Object.assign({}, x, { sameStart: false })); if (w) writes.push(w); }
+    return writes;
   }
 
   /* ---------- the run ---------- */
   try {
     await store.load();
 
-    let pending = loadPending(home);
-    if (!pending.length && !over()) {
-      const now = o.now || Date.now();
+    const dropped = dropUnstarted(home);
+    if (dropped) log('calendar: the waiting list held ' + dropped + ' events saved without their start times, so it was cleared and the next read is a full one');
+
+    let pending = loadPending(home), didRead = false;
+    const readGoogle = async () => {
+      didRead = true;
+      const now = nowMs();
       const r = await readChanges({ cal, state: loadState(home), now });
       counts.read = r.changed.length + r.removed.length;
       /* a full read lists no removals: a stored copy on that calendar it didn't return is gone */
@@ -190,40 +242,69 @@ async function runCalendar(o) {
       saveRead(home, r);
       Review.addCalendars(home, r.unknown);
       pending = loadPending(home);
-    }
+    };
+    if (!pending.length && !over()) await readGoogle();
 
     for (let guard = 0; guard < 1000 && !over(); guard++) {
-      pending = loadPending(home);
-      if (!pending.length) break;
+      pending = orderPending(loadPending(home), nowMs());
+      if (!pending.length) {
+        if (dropped && !didRead && !over()) { await readGoogle(); continue; }   // only removals were left: now the full read
+        break;
+      }
 
       for (const p of pending.filter(x => x.removed)) { if (over()) break; await removeCopy(p.calendar, p.eventId); done.push(p); }
-      const chg = pending.filter(x => !x.removed && !done.some(d => d.calendar === x.calendar && d.eventId === x.eventId)).slice(0, CHUNK);
+      const rest = pending.filter(x => !x.removed && !done.some(d => d.calendar === x.calendar && d.eventId === x.eventId));
+      let n = Math.min(CHUNK, rest.length);
+      /* copies of one showing share a start: keep them in one chunk */
+      while (n < rest.length && n < CHUNK_MAX && rest[n].start && rest[n].start === rest[n - 1].start) n++;
+      const chg = rest.slice(0, n);
       if (!chg.length) { flush(); continue; }
 
+      /* the chunk's events from Google, FETCH_PARALLEL at a time; what each says is handled afterwards, in order */
+      const got = new Array(chg.length);
+      try {
+        await pool(chg, FETCH_PARALLEL, async (p, i) => {
+          if (over()) return;
+          const id = await calendarId(p.calendar);
+          got[i] = id ? { id, e: await cal.event(id, p.eventId) } : { id: null };
+        });
+      } catch (e) { flush(); throw e; }
       const fetched = [];
-      for (const p of chg) {
-        if (over()) break;
-        const id = await calendarId(p.calendar);
-        if (!id) { done.push(p); continue; }   // the calendar is no longer listed: nothing to fetch, nothing to delete
-        const e = await cal.event(id, p.eventId);
-        if (!e || e.status === 'cancelled') { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }
-        fetched.push({ calendar: p.calendar, event: e });
+      for (let i = 0; i < chg.length; i++) {
+        const p = chg[i], x = got[i];
+        if (!x) continue;   // over budget before it was fetched: stays queued
+        if (!x.id) { done.push(p); continue; }   // the calendar is no longer listed: nothing to fetch, nothing to delete
+        if (!x.e || x.e.status === 'cancelled') { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }
+        fetched.push({ calendar: p.calendar, event: x.e });
       }
 
       const groups = groupCopies(fetched, { rows: store.rows(), index: seen.copyIndex() });
-      const handled = new Set();
-      try {
-        for (const g of groups) {
-          if (handled.has(g.key)) continue;
-          if (over()) break;
-          const cluster = g.sameStart ? await decideCluster(g, groups, handled) : (handled.add(g.key), await decide(g), [g]);
-          cluster.forEach(x => x.copies.forEach(c => done.push({ calendar: c.calendar, eventId: c.event.id })));
-        }
-      } catch (e) {
-        if (/in time/.test(e.message || '')) { flush(); break; }   // Claude was slow: the group stays queued
-        throw e;
+      const handled = new Set(), units = [];
+      for (const g of groups) {
+        if (handled.has(g.key)) continue;
+        if (g.sameStart) {
+          const cluster = [g].concat(groups.filter(x => x !== g && !handled.has(x.key) && g.sameStartWith.indexOf(x.key) !== -1));
+          cluster.forEach(x => handled.add(x.key));
+          units.push(cluster);
+        } else { handled.add(g.key); units.push([g]); }
       }
+      let slow = false;
+      try {
+        await pool(units, ASK_PARALLEL, async cluster => {
+          if (over() || slow) return;
+          let writes;
+          try {
+            writes = cluster.length === 1 && !cluster[0].sameStart ? [await decide(cluster[0])].filter(Boolean) : await decideCluster(cluster);
+          } catch (e) {
+            if (/in time/.test(e.message || '')) { slow = true; return; }   // Claude was slow: the group stays queued
+            throw e;
+          }
+          await locked(async () => { for (const w of writes) await w(); });
+          cluster.forEach(x => x.copies.forEach(c => done.push({ calendar: c.calendar, eventId: c.event.id })));
+        });
+      } catch (e) { flush(); throw e; }
       flush();
+      if (slow) break;
     }
   } finally {
     try { flush(); } catch (e) { /* the run's own error is the one to report */ }

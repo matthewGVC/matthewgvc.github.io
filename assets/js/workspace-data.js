@@ -726,11 +726,12 @@
         return { job: j.name, href: j.href, id: m.owner ? m.owner.id : j.id, table: m.owner ? m.owner.table : j.type === 'development' ? 'dev_projects' : j.type === 'pitch' && !j.fromDeal ? 'pitches' : 'properties',
           code: m.code, key: m.key || m.code, text: m.text, since: m.since || null, asanaUrl: j.asanaUrl || null,
           paste: m.values && typeof m.values.paste === 'string' ? m.values.paste : null,
-          fixAt: FIX.indexOf(m.fixAt) === -1 ? 'Matt' : m.fixAt, who: (m.who || []).slice() };
+          fixAt: FIX.indexOf(m.fixAt) === -1 ? 'Matt' : m.fixAt, who: (m.who || []).slice(), help: m.help, toMatt: !!m.toMatt };
       });
       if (!items.length) return;
+      // the header's "Asana names ..." never lists Matt for a line that goes to him (stage 6, decision 38)
       var who = [];
-      items.forEach(function (it) { it.who.forEach(function (w) { if (who.indexOf(w) === -1) who.push(w); }); });
+      items.filter(function (it) { return !it.toMatt; }).forEach(function (it) { it.who.forEach(function (w) { if (who.indexOf(w) === -1) who.push(w); }); });
       out.push({ kind: 'job', job: j.name, href: j.href, id: j.id, table: items[0].table, who: who, items: items });
     });
     out.sort(function (a, b) { return b.items.length - a.items.length || (a.job.toLowerCase() < b.job.toLowerCase() ? -1 : 1); });

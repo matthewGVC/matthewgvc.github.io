@@ -574,7 +574,7 @@ check('no em dashes in any text', all.filter(m => /—/.test(m.text)).length, 0)
 const named = (name, o) => job(Object.assign({ market: 'NYC', asana: { name } }, o || {}));
 const m30 = (j) => has(M.check(j, ctx()), 'M30');
 check('M30: a name the rule cannot read gets a line', m30(named('444 Spruce - C609')).map(m => [m.key, m.text, m.values, m.fixAt]),
-  [['M30', "Asana's name \"444 Spruce - C609\" doesn't follow the naming rule (the street has no street type at the end). Matt fixes it in Asana.", { name: '444 Spruce - C609' }, 'Matt']]);
+  [['M30', "Asana's name \"444 Spruce - C609\" doesn't follow the naming rule (the street has no street type at the end). Matt fixes it in Asana.", { name: '444 Spruce - C609' }, 'Asana']]);
 check('M30: a name the helper will fix gets none', m30(named('200 E 57 - 17A')).length, 0);
 check('M30: a rule name gets none', m30(named('400 E59 - 3H')).length, 0);
 check('M30: a Lead gets M30 too', m30(named('444 Spruce - C609', { stage: 'Pitch' })).length, 1);
@@ -582,7 +582,7 @@ check('M30: our own purchase gets M30 too', m30(named('444 Spruce - C609', { sid
 check('M30: an archived deal gets none', m30(named('444 Spruce - C609', { stage: 'Archived' })).length, 0);
 check('M30: a job with no stage gets none', m30(named('444 Spruce - C609', { stage: null })).length, 0);
 check('M30: an Elliman-only unit gets none', m30(named('444 Spruce - C609', { dev_project_id: 'd1', asana: { gid: null, name: '444 Spruce - C609' } })).length, 0);
-check('M30: the line goes to Matt', m30(named('444 Spruce - C609')).map(m => m.fixAt), ['Matt']);
+check('M30: the line goes to Matt, fixed in Asana, and links to its card', m30(named('444 Spruce - C609')).map(m => [m.fixAt, m.who, m.toMatt, m.help]), [['Asana', ['Matt'], true, 'nyc-unit']]);
 
 /* ---------- an imported past deal (core.history, stage 4) gets no line at all ---------- */
 {
@@ -599,7 +599,7 @@ const m31 = v => has(M.check(withType(v), ctx()), 'M31');
 check('M31: Co-op beside Residential: exactly one of the seven, no line', m31(['Co-op', 'Residential']).length, 0);
 check('M31: one value as a plain string: no line', m31('Condo').length, 0);
 check('M31: Residential and Resale: none of the seven, a line', m31(['Residential', 'Resale']).map(m => [m.key, m.values, m.fixAt]),
-  [['M31:9000000000001', { have: ['Residential', 'Resale'] }, 'Matt']]);
+  [['M31:9000000000001', { have: ['Residential', 'Resale'] }, 'Asana']]);
 check('M31: Co-op and Condo: two of the seven, a line', m31(['Co-op', 'Condo']).map(m => [m.key, m.values]), [['M31:9000000000001', { have: ['Co-op', 'Condo'] }]]);
 check('M31: empty: a line', m31([]).map(m => m.values), [{ have: [] }]);
 check('M31: no field at all: a line', m31(undefined).length, 1);
@@ -615,7 +615,7 @@ check('M32: a year folder inside the right place: nothing', m32({ want: NYC_PLAC
 check('M32: a stored unit folder 10E/2026 Sale: nothing', m32({ want: 'GVC - New York/Building Information/565 WEA/10E', renames: [] },
   'GVC - New York/Building Information/565 WEA/10E/2026 Sale').length, 0);
 check('M32: the wrong place folder', m32({ want: 'GVC - New York/Building Information/100 Example St/4A', renames: [] }, 'GVC - New York/Building Information/100 Example St - 4A').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M32:p1', 'The folder should be GVC - New York/Building Information/100 Example St/4A.', 'Matt',
+  [['M32:p1', 'The folder should be GVC - New York/Building Information/100 Example St/4A.', 'Drive',
     { want: 'GVC - New York/Building Information/100 Example St/4A', have: 'GVC - New York/Building Information/100 Example St - 4A', renames: [] }]]);
 check('M32: a wrong place under a year folder is judged on the place', m32({ want: NYC_PLACE, renames: [] }, 'GVC - New York/Building Information/100 Example St/4B/2026 Sale').length, 1);
 check('M32: a case-only difference agrees', m32({ want: NYC_PLACE, renames: [] }, NYC_PLACE.replace('100 Example St', '100 example st').replace('/4A', '/4a')).length, 0);
@@ -647,6 +647,30 @@ check('M34: at Accepted offer too', code(dated({ stage: 'Accepted offer', de_sta
 check('M34: a stale planned flag on a past CC Date still fires', code(dated({}, { ccOn: { on: '2026-10-10', planned: true } }), 'M34').length, 1);
 const ellOnly = dated({ dev_project_id: 'd1', asana: { gid: null, name: '444 Spruce - C609' } }, { ccOn: { on: '2026-10-10', planned: false }, closedOn: { on: '2026-11-20', planned: true } });
 check('an Elliman-only unit gets no M33, M34 or M21', [code(ellOnly, 'M33').length, code(ellOnly, 'M34').length, code(ellOnly, 'M21').length], [0, 0, 0]);
+
+/* ---------- stage 6: the lines that go to Matt, and the guide card they link to (decisions 37-38) ---------- */
+{
+  const nycJ = o => Object.assign({ market: 'NYC' }, o);
+  const l31 = has(M.check(nycJ(withType(['Residential'])), ctx()), 'M31'), l32 = has(M.check(nycJ(withRule({ want: 'x/y', renames: [] })), ctx()), 'M32');
+  check('M31 goes to Matt, fixed in Asana', l31.map(m => [m.fixAt, m.who, m.toMatt, m.help]), [['Asana', ['Matt'], true, 'nyc-unit']]);
+  check('M32 goes to Matt, fixed on Drive', l32.map(m => [m.fixAt, m.who, m.toMatt, m.help]), [['Drive', ['Matt'], true, 'nyc-unit']]);
+  const d33 = code(dated({}, { closedOn: { on: '2026-11-20', planned: true } }), 'M33'), d34 = code(dated({}, { ccOn: { on: '2026-10-10', planned: false } }), 'M34');
+  check('M33 and M34 go to Matt, fixed in Asana, with no guide link', [d33, d34].map(l => l.map(m => [m.fixAt, m.who, m.toMatt, 'help' in m])), [[['Asana', ['Matt'], true, false]], [['Asana', ['Matt'], true, false]]]);
+  const m6 = has(M.check(job({ market: 'NYC', drive_folder: null, folder_state: 'unlinked' }), ctx()), 'M6')[0];
+  check('M6 keeps its fixAt and who, and links to its card', [m6.fixAt, m6.who, m6.toMatt, m6.help], ['Drive', ['Ann Example'], undefined, 'nyc-unit']);
+  const m18l = has(M.check(job(Object.assign({ market: 'NYC' }, noFolder, { scan: { candidate: CAND } })), ctx()), 'M18')[0];
+  check('M18 keeps its fixAt and who, and links to its card', [m18l.fixAt, m18l.toMatt, m18l.help], ['Matt', undefined, 'nyc-unit']);
+  const nj = has(M.check(job({ market: 'NJ', drive_folder: null, folder_state: 'unlinked' }), ctx()), 'M6')[0];
+  check('M6 in NJ links to nj-resale', nj.help, 'nj-resale');
+  const gid = (market, kind, dev, name) => M.cardOf({ market, kind, dev_project_id: dev }, { name });
+  check('cardOf: one id for each kind of place', [
+    gid('NYC', 'sale', null, '400 E59 - 3H'), gid('NJ', 'sale', null, '401 Brown St'), gid('FL', 'sale', null, '102 SE 5th Ave - 8'),
+    gid('NJ', 'rental', null, '84 Diane Dr (Rental)'), gid('NYC', 'rental', null, '106 CPS - 8A (Rental)'),
+    gid('NJ', 'sale', 'd1', '619 Bradley Ave'), gid('NJ', 'sale', 'd1', '315 Foreman Ave (House 2)'), gid('NJ', 'sale', 'd1', '315 Foreman Ave (House B)'),
+    gid('FL', 'sale', 'd2', '200 E Boca Raton Rd - B')],
+    ['nyc-unit', 'nj-resale', 'fl-resale', 'rental', 'rental', 'single-build', 'multi-build', 'multi-build', 'development']);
+  check('cardOf: no market and no development gives an empty id; no task is fine', [gid(null, 'sale', null, 'x'), gid('XX', 'sale', null, 'x'), M.cardOf({ market: 'NJ' }, null)], ['', '', 'nj-resale']);
+}
 
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});

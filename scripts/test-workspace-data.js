@@ -270,10 +270,18 @@ check('match: one group per job, the most errors first, roster last', mg.map(g =
   mg.filter(g => g.kind === 'job').map(g => ['job', g.job, g.items.length]).sort((a, b) => b[2] - a[2] || (a[1].toLowerCase() < b[1].toLowerCase() ? -1 : 1)).concat([['roster', null, 1]]));
 const mg100 = mg.find(g => g.job === '100 Example St 4A');
 check('match: a line says where to fix it and who Asana names', mg100.items.find(i => i.key === 'M3'), { job: '100 Example St 4A', href: 'job/?listing=100-example-st-residence-4a', id: 'p1', table: 'properties',
-  code: 'M3', key: 'M3', text: 'Asana says $4,750,000; DE says $4,500,000.', since: '2026-10-13', asanaUrl: 'https://app.asana.com/0/1/1201', paste: null, fixAt: 'Asana', who: ['Elyse Gutman'] });
+  code: 'M3', key: 'M3', text: 'Asana says $4,750,000; DE says $4,500,000.', since: '2026-10-13', asanaUrl: 'https://app.asana.com/0/1/1201', paste: null, fixAt: 'Asana', who: ['Elyse Gutman'], toMatt: false });
 check('match: a job lists everyone its lines name, once', mg100.who.includes('Elyse Gutman') && new Set(mg100.who).size === mg100.who.length, true);
 check('match: M7 carries the link to paste', mg100.items.find(i => i.code === 'M7').paste, 'https://drive.google.com/x');
 check('match: development lines point at dev_projects', mg.find(g => g.table === 'dev_projects').items[0].table, 'dev_projects');
+{
+  const toM = (id, key, toMatt, who) => ({ id, name: 'Job ' + id, href: 'job/?listing=' + id, type: 'listing', asanaUrl: null,
+    match: [{ code: key, key, text: 't', values: {}, fixAt: 'Asana', who, toMatt, help: 'nyc-unit' }] });
+  const only = W.matchByJob([toM('a', 'M30', true, ['Matt'])], []);
+  check('match: a line to Matt carries help and toMatt; a job with only that line has an empty header who', [only[0].who, only[0].items[0].help, only[0].items[0].toMatt], [[], 'nyc-unit', true]);
+  const both = W.matchByJob([Object.assign(toM('b', 'M30', true, ['Matt']), { match: toM('b', 'M30', true, ['Matt']).match.concat([{ code: 'M3', key: 'M3', text: 't', fixAt: 'Asana', who: ['Ann'] }]) })], []);
+  check('match: with an M3 line beside it the header names only that line\'s agents', [both[0].who, both[0].items.map(i => [i.key, i.toMatt, i.help])], [['Ann'], [['M30', true, 'nyc-unit'], ['M3', false, undefined]]]);
+}
 check('match: roster drift', mg[mg.length - 1].items.map(i => i.text), ['Alexandra Lynch is in Asana People but not on the roster.']);
 
 /* a job's errors appear once, under the job, however many people they name (Matt, 10-29) */

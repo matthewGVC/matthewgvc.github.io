@@ -121,17 +121,17 @@
           GVC_NAME.ruleName, isn't one the rule is sure of (the reason is in the line). Runs for
           a Pitch deal and our own purchase too; not for no stage, Archived, an imported past
           deal (core.history, stage 4: a finished record, no checks at all) or an Elliman-only
-          unit. A name the rule can fix gives no line: the helper's name fix does that. fixAt Matt.
+          unit. A name the rule can fix gives no line: the helper's name fix does that. fixAt Asana, goes to Matt.
 
      M31  Property Type (stage 3, decision 17): a deal with a stage and an Asana task whose
           ℹ️ Property Type holds none of the seven (Co-op, Condo, Townhouse, Single Family Home, Land,
           Commercial, Multi-family) or more than one of them. Other values beside one (Residential)
-          don't count. Values { have }. fixAt Matt. Key M31:<task gid>.
+          don't count. Values { have }. fixAt Asana, goes to Matt. Key M31:<task gid>.
      M32  Folder name (stage 3): a linked deal whose scan.folderRule.want (the folder the standard
           wants, stored by the nightly scan) isn't its drive_folder less a last year folder
           (DEAL_FOLDER, as helper/backfill/check.js compares), or whose folderRule.renames isn't
           empty. Never for a missing empty folder, a deal with no want (a development's unit) or no
-          folder. fixAt Matt. Key M32:<property id>.
+          folder. fixAt Drive, goes to Matt. Key M32:<property id>.
      M33  Closing Date ahead (stage 6, decision 44): Asana's Closing Date is filled only on the
           day it closes, so one after today is a mistake (the expected day goes in CC Date). Any
           deal kind and stage checkListing reaches, Sold too. Read against today, never the
@@ -153,9 +153,9 @@
   'use strict';
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./asana-map.js'), require('./job-facts.js'), require('./kit-track.js'), global,
-      function () { return { A: require('./address-aliases.js'), P: require('./property-library.js'), D: require('./dev-addresses.js'), G: require('./places.js'), N: require('./naming.js'), R: require('./drive-rules.js') }; });
+      function () { return { A: require('./address-aliases.js'), P: require('./property-library.js'), D: require('./dev-addresses.js'), G: require('./places.js'), N: require('./naming.js'), R: require('./drive-rules.js'), M: require('./markets.js') }; });
   } else global.GVC_MATCH = factory(global.GVC_ASANA, global.GVC_FACTS, global.GVC_KIT, global, function () {
-    return { A: global.GVC_ADDR, P: global.GVC_PROPS, D: global.GVC_DEV_ADDRESSES, G: global.GVC_PLACES, N: global.GVC_NAME, R: global.GVC_DRIVE_RULES };
+    return { A: global.GVC_ADDR, P: global.GVC_PROPS, D: global.GVC_DEV_ADDRESSES, G: global.GVC_PLACES, N: global.GVC_NAME, R: global.GVC_DRIVE_RULES, M: global.GVC_MARKETS };
   });
 })(typeof window !== 'undefined' ? window : globalThis, function (MAP, F, KIT, global, libs) {
   'use strict';
@@ -339,6 +339,19 @@
     });
   }
 
+  /* the "How we name and file" card a job's naming, folder and Drive lines link to (stage 6, decision 37) */
+  function cardOf(job, a) {
+    var name = (a && a.name) || '', NM = libs().N, MK = libs().M;
+    if (job.dev_project_id) {
+      if (/\(House\s*[A-Z0-9]+\)/i.test(name)) return 'multi-build';
+      var base = NM && NM.baseName ? NM.baseName(name) : name;
+      return / - /.test(base) ? 'development' : 'single-build';
+    }
+    if (job.kind === 'rental') return 'rental';
+    var m = MK && job.market && MK.get ? MK.get(job.market) : null;
+    return (m && m.guideCard) || '';
+  }
+
   /* ---------- a listing ---------- */
   function checkListing(job, ctx) {
     var a = ctx.asana || job.asana || null;
@@ -352,8 +365,8 @@
     if (stage && stage !== 'Archived' && !past && a && !libs().G.ellimanOnly(job)) {
       var NM = libs().N;
       var rn = NM && NM.ruleName(a.name, { market: job.market, cityHood: (a.fields || {})['📍 City/Hood'], rental: job.kind === 'rental', devHouse: !!job.dev_project_id });
-      if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: { name: a.name }, fixAt: 'Matt', since: null,
-        who: peopleOf(a, ctx).names.slice(),
+      if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: { name: a.name }, fixAt: 'Asana', since: null,
+        who: ['Matt'], toMatt: true, help: cardOf(job, a),
         text: "Asana's name \"" + a.name + "\" doesn't follow the naming rule (" + rn.why + "). Matt fixes it in Asana." });
     }
     // a Pitch deal (a Lead) and our own purchase (side 'buy') are checked for nothing yet; nor is a
@@ -367,9 +380,12 @@
       return (old && old.since) || now;
     };
     var who = a ? peopleOf(a, ctx) : { names: [], agents: { ids: [], ask: [], others: [] }, byId: {} };
-    var add = function (code, key, text, values, fixAt, since) {
-      out.push({ code: code, key: key || code, text: text, values: values, fixAt: fixAt, who: who.names.slice(), since: since || null });
+    var add = function (code, key, text, values, fixAt, since, extra) {
+      var line = { code: code, key: key || code, text: text, values: values, fixAt: fixAt, who: who.names.slice(), since: since || null };
+      if (extra) for (var k in extra) line[k] = extra[k];
+      out.push(line);
     };
+    var toMatt = function (card) { var e = { who: ['Matt'], toMatt: true }; if (card) e.help = cardOf(job, a); return e; };
     var f = (a && a.fields) || {};
     var aFacts = a ? MAP.factsOf({ fields: f }) : {};
     var msOn = function (k) { return ms[k] && !ms[k].planned ? ms[k].on : null; };
@@ -433,13 +449,13 @@
         /* M34: a sale's contract closing date (CC Date) is more than 3 days gone and there's no Closing Date */
         if (job.kind !== 'rental' && ccOn && ccOn <= now && !closeOn && days(ccOn, now) > GRACE_CC) {
           add('M34', 'M34', 'The contract closing date in Asana (CC Date) was ' + fmtDay(ccOn, now) + ' and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date. Matt fixes it in Asana.',
-            { ccOn: ccOn }, 'Asana', ccOn);
+            { ccOn: ccOn }, 'Asana', ccOn, toMatt());
         }
       }
       /* M33: Closing Date is filled on the day it closes, so one after today is a mistake (any deal, any stage reached here) */
       if (closeOn && closeOn > now) {
         add('M33', 'M33', 'Asana\'s Closing Date is ' + fmtDay(closeOn, now) + ', which hasn\'t come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date. Matt fixes it in Asana.',
-          { closedOn: closeOn }, 'Asana', firstFound('M33'));
+          { closedOn: closeOn }, 'Asana', firstFound('M33'), toMatt());
       }
       /* M24: an AO / CS Date left behind after the listing went back to Live */
       if (stage === 'Live' && a.statusSince) {
@@ -509,12 +525,12 @@
         if (scan.candidateBy === 'ai') {
           var why = typeof scan.candidateWhy === 'string' ? scan.candidateWhy.replace(/\.\s*$/, '') : '';
           add('M18', 'M18', 'AI guess, not a match: this job\'s folder may be ' + cand + (why ? ' (' + why + ')' : '') +
-            '. Check it before you link it.', { candidate: cand, stage: stage, by: 'ai', why: why }, 'Matt');
-        } else add('M18', 'M18', 'A folder for this job is on Drive at ' + cand + '; link it.', { candidate: cand, stage: stage }, 'Matt');
+            '. Check it before you link it.', { candidate: cand, stage: stage, by: 'ai', why: why }, 'Matt', null, { help: cardOf(job, a) });
+        } else add('M18', 'M18', 'A folder for this job is on Drive at ' + cand + '; link it.', { candidate: cand, stage: stage }, 'Matt', null, { help: cardOf(job, a) });
       } else if (!job.drive_folder || job.folder_state === 'unlinked') {
-        add('M6', 'M6', 'No Drive folder is linked, and the job is ' + stagePhrase(stage) + '.', { folder: null, stage: stage }, 'Drive');
+        add('M6', 'M6', 'No Drive folder is linked, and the job is ' + stagePhrase(stage) + '.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (job.folder_state === 'broken') {
-        add('M6', 'M6', 'The linked Drive folder can\'t be found any more.', { folder: job.drive_folder, broken: true }, 'Drive');
+        add('M6', 'M6', 'The linked Drive folder can\'t be found any more.', { folder: job.drive_folder, broken: true }, 'Drive', null, { help: cardOf(job, a) });
       }
     }
     var aDrive = f['🛜 Google Drive Link'] || null;
@@ -631,7 +647,7 @@
       if (a.gid && !a.gone && ptSeven.length !== 1) {
         add('M31', 'M31:' + a.gid, ptSeven.length ? "Asana's Property Type has more than one of the seven (" + ptSeven.join(', ') + '). Matt picks the one.'
           : "Asana's Property Type " + (ptHave.length ? 'is ' + ptHave.join(', ') : 'is empty') + ', not one of ' + PROPERTY_TYPES.join(', ') + '. Matt sets it.',
-          { have: ptHave }, 'Matt');
+          { have: ptHave }, 'Asana', null, toMatt(true));
       }
 
       /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */
@@ -645,7 +661,7 @@
         var rens = (rule.renames || []).filter(function (r) { return r && r.from && r.to; });
         if (rens.length) says.push('Rename ' + rens.map(function (r) { return r.from + ' to ' + r.to; }).join(', ') + ' inside the folder');
         if (says.length) add('M32', 'M32:' + job.id, says.join('. ') + '.',
-          { want: rule.want || null, have: haveFolder, renames: rens }, 'Matt');
+          { want: rule.want || null, have: haveFolder, renames: rens }, 'Drive', null, toMatt(true));
       }
 
       /* M14: section vs Listing Status (D69) */
@@ -825,6 +841,6 @@
     M29: 'A listing and a development are at the same address, so one job shows twice. A single-family new development is one job: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };
 
-  return { check: check, checkDeListing: checkDeListing, statusSince: statusSince, sectionDisagrees: sectionDisagrees,
+  return { check: check, cardOf: cardOf, checkDeListing: checkDeListing, statusSince: statusSince, sectionDisagrees: sectionDisagrees,
     applyDismissed: applyDismissed, merge: merge, rosterDrift: rosterDrift, KEY: KEY };
 });

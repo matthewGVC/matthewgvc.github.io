@@ -74,15 +74,27 @@ const properties = [
 ];
 
 /* a fake database: reads only. Anything else on it is a failure of the test. */
-function fakeDb(data) {
-  const calls = [];
+function fakeDb(data, opts) {
+  const calls = [], missing = (opts && opts.missing) || [];
   const db = {
     calls,
-    select: async (t, match, cols) => { calls.push({ t, match: match || null, cols: cols || '*' }); return (data[t] || []).map(r => JSON.parse(JSON.stringify(r))); }
+    select: async (t, match, cols) => {
+      calls.push({ t, match: match || null, cols: cols || '*' });
+      if (missing.includes(t)) { const e = new Error('GET /rest/v1/' + t + ' failed (404): relation "public.' + t + '" does not exist'); e.status = 404; throw e; }
+      return (data[t] || []).map(r => JSON.parse(JSON.stringify(r)));
+    }
   };
   return db;
 }
-const full = { buildings, places, properties };
+/* the seller table (stage 7): made-up names; an NJ deal has a row too, which must go nowhere */
+const sellers = [
+  { property_id: 'd1', sellers: 'Pat Example\nSam Example', attorney_name: 'Alex Lawyer', attorney_firm: 'Example & "Sample" LLP', attorney_phone: '212-555-0100', attorney_email: 'alex@example.com', updated_at: '2026-12-10T15:00:00Z' },
+  { property_id: 'd2', sellers: 'Robin Example', attorney_name: null, attorney_firm: null, attorney_phone: null, attorney_email: null, updated_at: '2026-12-09T09:00:00Z' },
+  { property_id: 'd5', sellers: 'Jo Jersey', attorney_name: 'Lee Jersey', attorney_firm: null, attorney_phone: null, attorney_email: null, updated_at: '2026-12-01T09:00:00Z' },
+  { property_id: 'gone', sellers: 'Nobody Example', attorney_name: null, attorney_firm: null, attorney_phone: null, attorney_email: null, updated_at: '2026-12-01T09:00:00Z' }
+];
+const SELLER_NAMES = /Pat Example|Sam Example|Alex Lawyer|Robin Example|Jo Jersey|Lee Jersey|alex@example|212-555-0100|Nobody Example|Sample/;
+const full = { buildings, places, properties, deal_sellers: sellers };
 
 /* a spy on every way fs could change or remove a finished file */
 const real = { writeFileSync: fs.writeFileSync, renameSync: fs.renameSync, unlinkSync: fs.unlinkSync, rmSync: fs.rmSync, truncateSync: fs.truncateSync,
@@ -115,23 +127,24 @@ const logTo = a => m => a.push(m);
   const files = d => fs.readdirSync(d).sort();
   check('the dated folder is the local date', r.dir, dir);
   check('files per market, by data: NYC buildings and units; NJ a building and houses; FL houses; a made-up market with a building: buildings and units',
-    files(dir), ['FL houses.csv', 'NJ buildings.csv', 'NJ houses.csv', 'NYC buildings.csv', 'NYC units.csv', 'TX buildings.csv', 'TX units.csv']);
-  check('it only reads: buildings, places and the deals; nothing else', db.calls.map(c => c.t).sort(), ['buildings', 'places', 'properties']);
+    files(dir), ['FL houses.csv', 'NJ buildings.csv', 'NJ houses.csv', 'NYC buildings.csv', 'NYC sellers.csv', 'NYC units.csv', 'TX buildings.csv', 'TX units.csv']);
+  check('it only reads: buildings, places, the deals and the seller table; nothing else', db.calls.map(c => c.t).sort(), ['buildings', 'deal_sellers', 'places', 'properties']);
   check('it reads these columns and no migration 0028 column', db.calls.map(c => c.t + ':' + c.cols).sort(), [
-    'buildings:id,key,label,market,facts', 'places:id,market,building_id', 'properties:id,label,slug,market,stage,kind,side,place_id,core']);
-  check('every write was a .tmp, and every .tmp was renamed into place', [spy.writes.every(p => /\.tmp$/.test(p)), spy.renames.length, spy.renames.every(x => x[0] === x[1] + '.tmp')], [true, 7, true]);
+    'buildings:id,key,label,market,facts', 'deal_sellers:property_id,sellers,attorney_name,attorney_firm,attorney_phone,attorney_email,updated_at', 'places:id,market,building_id',
+    'properties:id,label,slug,market,stage,kind,side,place_id,core']);
+  check('every write was a .tmp, and every .tmp was renamed into place', [spy.writes.every(p => /\.tmp$/.test(p)), spy.renames.length, spy.renames.every(x => x[0] === x[1] + '.tmp')], [true, 8, true]);
   check('nothing was deleted, truncated or appended to', spy.bad, []);
   check('no .tmp left behind', files(dir).filter(f => /\.tmp$/.test(f)), []);
-  check('the result lists the seven files written', r.written.length, 7);
+  check('the result lists the eight files written', r.written.length, 8);
 
   /* ---------- a market with no data still gets its units or houses file; no buildings file without buildings ---------- */
   const root0 = tmp(), r0 = await B.run({ client: fakeDb({ buildings: [], places: [], properties: [] }), outRoot: root0, now: NOW, log: logTo([]) });
-  check('no data at all: an (empty) units or houses file for each known market, no buildings file', files(path.join(root0, '2026-12-12')), ['FL houses.csv', 'NJ houses.csv', 'NYC units.csv']);
+  check('no data at all: an (empty) units or houses file for each known market, no buildings file', files(path.join(root0, '2026-12-12')), ['FL houses.csv', 'NJ houses.csv', 'NYC sellers.csv', 'NYC units.csv']);
   const e0 = readCsv(path.join(root0, '2026-12-12', 'NYC units.csv'));
   check('an empty file is a header and END,0', [e0.rows.length, e0.rows[1]], [2, ['END', '0']]);
   const rootN = tmp();
   await B.run({ client: fakeDb({ buildings: [], places: [places[3]], properties: [properties[3]] }), outRoot: rootN, now: NOW, log: logTo([]) });
-  check('an NYC market with no building: units only, followed by its data', files(path.join(rootN, '2026-12-12')), ['FL houses.csv', 'NJ houses.csv', 'NYC units.csv']);
+  check('an NYC market with no building: units only, followed by its data', files(path.join(rootN, '2026-12-12')), ['FL houses.csv', 'NJ houses.csv', 'NYC sellers.csv', 'NYC units.csv']);
 
   /* ---------- the file format ---------- */
   const nyb = readCsv(path.join(dir, 'NYC buildings.csv'));
@@ -180,11 +193,34 @@ const logTo = a => m => a.push(m);
     [['Made-up Tower'], ['7 Tex Tower #1']]);
 
   /* ---------- nothing about the sale, the seller, the buyer or a commission (D2, D49) ---------- */
+  // the one exception (decision 53): the NYC sellers file. Every other file keeps the promise.
   const BANNED = /seller|buyer|commission|sale price|sold price|close price|closing price|closeprice/i;
-  const everything = files(dir).map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
-  const heads = files(dir).map(f => readCsv(path.join(dir, f)).rows[0].join('|')).join('|');
-  check('no header is named like a seller, buyer, commission or sale price', BANNED.test(heads), false);
+  const others = files(dir).filter(f => !/ sellers\.csv$/.test(f));
+  const everything = others.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  const heads = others.map(f => readCsv(path.join(dir, f)).rows[0].join('|')).join('|');
+  check('no header (outside the sellers file) is named like a seller, buyer, commission or sale price', BANNED.test(heads), false);
   check('and no such value leaked from a deal\'s core (a seller\'s name, a closing price, a commission)', [/Zed Seller/.test(everything), /1200000/.test(everything)], [false, false]);
+  check('no file but the sellers file holds a name, attorney, phone or email from the seller table', [SELLER_NAMES.test(everything), SELLER_NAMES.test(heads)], [false, false]);
+
+  /* ---------- the NYC sellers file (stage 7, decision 53) ---------- */
+  const nys = readCsv(path.join(dir, 'NYC sellers.csv'));
+  check('sellers: the header is the deal, then the five fields, then when', nys.rows[0], ['Deal', 'Slug', 'Stage', 'Sellers', 'Attorney name', 'Attorney firm', 'Attorney phone', 'Attorney email', 'Updated at']);
+  check('sellers: one row per NYC deal that has a seller row (by name), an NJ deal\'s row and an orphan row go nowhere', nys.rows.slice(1, -1).map(x => x[0]), ['1 Test Plaza #4A', '1 Test Plaza #9B']);
+  check('sellers: the values, quotes and line breaks survive; empty fields are empty', [nys.rows[1].slice(1), nys.rows[2].slice(3)],
+    [['1-test-plaza-4a', 'Live', 'Pat Example\nSam Example', 'Alex Lawyer', 'Example & "Sample" LLP', '212-555-0100', 'alex@example.com', '2026-12-10T15:00:00Z'], ['Robin Example', '', '', '', '', '2026-12-09T09:00:00Z']]);
+  check('sellers: BOM, every value quoted, END counts the rows, Windows line breaks', [nys.bom, nys.quoted.slice(0, -1).every(q => q.every(x => x === true)), nys.rows[nys.rows.length - 1], /\r\n$/.test(nys.text)], [true, true, ['END', '2'], true]);
+  check('sellers: NJ and FL get no sellers file (GVC_MARKETS.cheatSheet is false there)', files(dir).filter(f => /sellers/.test(f) && !/^NYC/.test(f)), []);
+  const rootS = tmp(), logS = [];
+  await B.run({ client: fakeDb(Object.assign({}, full, { deal_sellers: [] })), outRoot: rootS, now: NOW, log: logTo(logS) });
+  const e1 = readCsv(path.join(rootS, '2026-12-12', 'NYC sellers.csv'));
+  check('sellers: no rows is still a file, a header and END,0', [e1.rows.length, e1.rows[0].slice(0, 3), e1.rows[1]], [2, ['Deal', 'Slug', 'Stage'], ['END', '0']]);
+  const rootM = tmp(), logM = [];
+  const rM = await B.run({ client: fakeDb(full, { missing: ['deal_sellers'] }), outRoot: rootM, now: NOW, log: logTo(logM) });
+  check('sellers: before migration 0030 (no table) there is no sellers file, the log says so, and every other file is written as usual', [files(path.join(rootM, '2026-12-12')), rM.ok, logM.some(m => /seller table not there yet/.test(m)), rM.written.length],
+    [files(dir).filter(f => !/sellers/.test(f)), true, true, 7]);
+  const rootE = tmp();
+  const rE = await B.run({ client: { select: async t => { if (t === 'deal_sellers') { const e = new Error('GET /rest/v1/deal_sellers failed (500): boom'); e.status = 500; throw e; } return []; } }, outRoot: rootE, now: NOW, log: logTo([]) });
+  check('sellers: any other read error is a failed run (a plain sentence), not a silent missing file', [rE.ok, /boom/.test(rE.error || '')], [false, true]);
 
   /* ---------- a complete file for the day is never rewritten ---------- */
   const stamp = f => fs.readFileSync(path.join(dir, f), 'utf8') + fs.statSync(path.join(dir, f)).mtimeMs;
@@ -249,8 +285,8 @@ const logTo = a => m => a.push(m);
     [nf.rows[1].includes('\'=HYPERLINK("http://x","y")'), nf.rows[1].includes('-5'), nu.rows.slice(1, -1).some(r => r.includes("'@home"))], [true, true, true]);
 
   /* ---------- the file says what a restore is ---------- */
-  check('the source says what a restore is and that stage 7 adds the seller table', [/Excel/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')),
-    /supabase-nightly/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')), /stage 7/i.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8'))], [true, true, true]);
+  check('the source says what a restore is and that the sellers file is the one exception', [/Excel/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')),
+    /supabase-nightly/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')), /sellers file/i.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8'))], [true, true, true]);
 
   console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);

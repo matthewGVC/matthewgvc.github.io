@@ -8,6 +8,8 @@
                                  or has a unit in it (a deal's place has a building_id)
         <market> units.csv       one row per deal (live and archived, every stage);
         <market> houses.csv      the word comes from GVC_MARKETS.houses(market), wording only
+        <market> sellers.csv     only where GVC_MARKETS.cheatSheet(market) is true (NYC): one row per
+                                 deal that has a deal_sellers row (stage 7, decision 53)
 
    The layout is decided by the data, never by a market's name: a market gets a
    buildings file when its data has buildings, and not otherwise. Each known
@@ -22,13 +24,16 @@
    and says so. Nothing is ever deleted or cleared; older days stay beside the newest
    (small files; Matt prunes by hand if he wants).
 
-   It holds no seller, buyer, price of sale or commission (D2, D49). It reads three
-   tables (buildings, places, properties) and needs no Google sign-in.
+   It holds no buyer, price of sale or commission (D2, D49), and no seller either, with
+   one exception: the sellers file, NYC only, on Matt's PC only (decision 53). It reads
+   four tables (buildings, places, properties, deal_sellers) and needs no Google sign-in.
+   The sellers file is always written for an NYC deal list, even with no rows (a header and
+   END,0). Before migration 0030 the table is not there: then no sellers file is written, the
+   log says "seller table not there yet", and the other files are written as usual.
 
    RESTORE: open a night's file in Excel and re-enter what you need on the job page
    (the building's page for a building's facts). The machine restore is still the
    nightly database copy, exports\supabase-nightly-* (14 kept, runner.js).
-   Stage 7 adds the seller and attorney table to this job.
    ============================================================ */
 'use strict';
 
@@ -39,7 +44,7 @@ const MK = require('../assets/js/markets.js');
 const DEFAULT_ROOT = path.join(__dirname, '..', 'exports', 'facts-backup');
 const BUILDING_GROUPS = ['rules', 'money', 'building'];
 
-/* the 29 building facts: GVC_FACTS.BUILDING_FACTS (names or fields), else the grouped cheat-sheet extras */
+/* the 32 building facts: GVC_FACTS.BUILDING_FACTS (names or fields), else the grouped cheat-sheet extras */
 function buildingFacts() {
   const list = Array.isArray(F.BUILDING_FACTS) ? F.BUILDING_FACTS : F.FIELDS.filter(f => BUILDING_GROUPS.indexOf(f.group) !== -1);
   return list.map(x => typeof x === 'string' ? x : x.name);
@@ -47,6 +52,10 @@ function buildingFacts() {
 const FIELD = {};
 F.FIELDS.forEach(f => { FIELD[f.name] = f; });
 const labelOf = name => (FIELD[name] && FIELD[name].label) || name;
+
+/* the sellers file: deal_sellers' five fields (migration 0030), after the deal's name, slug and stage */
+const SELLER_FIELDS = [['sellers', 'Sellers'], ['attorney_name', 'Attorney name'], ['attorney_firm', 'Attorney firm'], ['attorney_phone', 'Attorney phone'], ['attorney_email', 'Attorney email']];
+const SELLER_COLUMNS = 'property_id,' + SELLER_FIELDS.map(f => f[0]).join(',') + ',updated_at';
 
 /* ---------- values as plain text ---------- */
 function plain(v) {
@@ -107,6 +116,9 @@ function build(data) {
     (marketBuildings[m] = marketBuildings[m] || []).push(b);
   });
 
+  const sellerOf = {};
+  (data.sellers || []).forEach(s => { sellerOf[s.property_id] = s; });
+
   const markets = MK.CODES.slice();
   Object.keys(marketDeals).concat(Object.keys(marketBuildings)).forEach(m => { if (markets.indexOf(m) === -1) markets.push(m); });
 
@@ -138,6 +150,13 @@ function build(data) {
     if (rows.length || MK.CODES.indexOf(m) !== -1) {
       files.push({ name: name + ' ' + kind + '.csv', rows,
         header: ['Deal', 'Slug', 'Stage', 'Kind', 'Side', 'Building', 'Overrides building facts'].concat(names.map(labelOf)) });
+    }
+
+    // the sellers file: only where the market has the Cheat Sheet, and only when the table could be read
+    if (MK.cheatSheet(m) && Array.isArray(data.sellers)) {
+      const srows = (marketDeals[m] || []).filter(d => sellerOf[d.id]).sort((a, b) => plain(a.label || a.slug).localeCompare(plain(b.label || b.slug)))
+        .map(d => [d.label || d.slug || '', d.slug || '', d.stage || ''].concat(SELLER_FIELDS.map(f => plain(sellerOf[d.id][f[0]])), [plain(sellerOf[d.id].updated_at)]));
+      files.push({ name: name + ' sellers.csv', rows: srows, header: ['Deal', 'Slug', 'Stage'].concat(SELLER_FIELDS.map(f => f[1]), ['Updated at']) });
     }
   });
   return files;
@@ -177,6 +196,12 @@ async function run(o) {
     data.buildings = await o.client.select('buildings', {}, 'id,key,label,market,facts');
     data.places = await o.client.select('places', {}, 'id,market,building_id');
     data.properties = await o.client.select('properties', {}, 'id,label,slug,market,stage,kind,side,place_id,core');
+    // the seller table is read after the others; before migration 0030 it is not there (a 404): no sellers file then
+    try { data.sellers = await o.client.select('deal_sellers', {}, SELLER_COLUMNS); }
+    catch (e) {
+      if (e.status === 404 || /does not exist|not found/i.test(e.message || '')) { data.sellers = null; log('seller table not there yet; no sellers file today.'); }
+      else throw e;
+    }
     const files = build(data);
     fs.mkdirSync(dir, { recursive: true });
     files.forEach(f => {

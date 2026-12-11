@@ -100,6 +100,10 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   T.streeteasy = [{ property_id: 'p1', url: 'https://streeteasy.com/building/x/1a' }];
   await c.select('streeteasy');
   check('StreetEasy links are read in job order (they have no id)', /[?&]order=property_id/.test(fake.log.filter(l => /^GET \/rest\/v1\/streeteasy/.test(l)).pop()), true);
+  T.deal_sellers = [{ property_id: 'p1', sellers: 'Pat Example' }]; T.deal_seller_changes = [{ id: 'c1', property_id: 'p1' }];
+  await c.select('deal_sellers'); await c.select('deal_seller_changes');
+  check('the seller table is read in property_id order (it has no id)', /[?&]order=property_id(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_sellers/.test(l)).pop()), true);
+  check('its log has an id and is read in id order', /[?&]order=id(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_seller_changes/.test(l)).pop()), true);
   check('filtered select',(await c.select('properties', { slug: 'b' })).map(r => r.id), ['p2']);
   /* C1: order and limit read just the newest rows, in one request */
   T.sync_runs = [1, 2, 3].map(i => ({ id: 'r' + i, kind: 'de', started_at: '2026-10-1' + i, totals: { full: i === 2 } }));
@@ -129,6 +133,14 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
 
   /* ---------- backup ---------- */
   check('backup covers every workspace table, the Asana cache and People too', ['properties', 'pitches', 'dev_projects', 'dev_budgets', 'changes', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people', 'streeteasy'].every(t => TABLES.indexOf(t) !== -1), true);
+  check('backup covers the seller table and its log (stage 7, Matt\'s PC only)', ['deal_sellers', 'deal_seller_changes'].every(t => TABLES.indexOf(t) !== -1), true);
+  {
+    const o2 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-bk-')), 'sellers');
+    const m2 = await backup({ client: createClient(CFG, { fetch: fakeSupabase(T, F).fetch }), outDir: o2, tables: ['deal_sellers', 'deal_seller_changes'] });
+    check('a backup of the seller tables copies their rows', [m2.tables, JSON.parse(fs.readFileSync(path.join(o2, 'deal_sellers.json'), 'utf8'))[0].sellers], [{ deal_sellers: 1, deal_seller_changes: 1 }, 'Pat Example']);
+    const m3 = await backup({ client: createClient(CFG, { fetch: fakeSupabase({ properties: [] }, F).fetch }), outDir: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-bk-')), 'before'), tables: ['deal_sellers'] });
+    check('before migration 0030 the seller table is noted as not created yet, not an error', m3.tables, { deal_sellers: 'not created yet' });
+  }
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-bk-')), 'supabase-backup-2026-10-19');
   fake = fakeSupabase(T, F);
   c = createClient(CFG, { fetch: fake.fetch });

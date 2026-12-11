@@ -10,7 +10,7 @@
 
 const fs = require('fs'), os = require('os'), path = require('path');
 const { PEOPLE, SKIP, known, skipped, eventMarket } = require('../helper/calendar/calendars.js');
-const { readChanges, saveRead, loadState, loadPending, savePending, saveState } = require('../helper/calendar/read.js');
+const { readChanges, saveRead, loadState, loadPending, savePending, saveState, orderPending, dropUnstarted } = require('../helper/calendar/read.js');
 const { group, instanceKey, stripTitle } = require('../helper/calendar/copies.js');
 const dry = require('../helper/calendar/dry-read.js');
 const { roster } = require('../helper/roster.js');
@@ -143,14 +143,41 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   const rq = { changed: [{ calendar: 'NYC - All', event: secret }], removed: [{ calendar: 'NYC - All', eventId: 'gone1' }], state: { sync: { 'NYC - All': 'T9' }, read: [], skip: [] } };
   saveRead(home, rq);
   const pending = loadPending(home);
-  check('queue holds references', pending, [{ calendar: 'NYC - All', eventId: 'q1', updated: '2026-12-01T00:00:00Z' }, { calendar: 'NYC - All', eventId: 'gone1', removed: true }]);
+  check('queue holds references', pending, [{ calendar: 'NYC - All', eventId: 'q1', updated: '2026-12-01T00:00:00Z', start: '2026-12-12T12:00:00.000Z' }, { calendar: 'NYC - All', eventId: 'gone1', removed: true }]);
   const raw = fs.readFileSync(path.join(home, 'calendar-pending.json'), 'utf8');
   check('the queue file has no title, notes, location or guest', ['Showing', 'Pat', '555', 'Test St', 'notes', 'example.com'].filter(w => raw.indexOf(w) !== -1), []);
   check('the token is saved with it', loadState(home).sync, { 'NYC - All': 'T9' });
   saveRead(home, { changed: [{ calendar: 'NYC - All', event: Object.assign({}, secret, { updated: '2026-12-02T00:00:00Z' }) }], removed: [], state: { sync: { 'NYC - All': 'T10' }, read: [], skip: [] } });
-  check('a later change to the same event replaces its entry', loadPending(home).filter(p => p.eventId === 'q1'), [{ calendar: 'NYC - All', eventId: 'q1', updated: '2026-12-02T00:00:00Z' }]);
+  check('a later change to the same event replaces its entry', loadPending(home).filter(p => p.eventId === 'q1'), [{ calendar: 'NYC - All', eventId: 'q1', updated: '2026-12-02T00:00:00Z', start: '2026-12-12T12:00:00.000Z' }]);
   savePending(home, []); saveState(home, { sync: {}, read: ['X'], skip: [] });
   check('state round-trips', [loadPending(home), loadState(home).read], [[], ['X']]);
+
+  /* ----- start times, nearest-first order, old refs without a start ----- */
+  {
+    const h2 = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-calread2-'));
+    saveRead(h2, { changed: [{ calendar: 'NYC - All', event: ev('s1', 'Timed', 3) }, { calendar: 'NYC - All', event: { id: 'd1', summary: 'All day', updated: 'u', start: { date: '2026-12-15' }, end: { date: '2026-12-16' } } }, { calendar: 'NYC - All', event: { id: 'n1', summary: 'No start' } }], removed: [], state: { sync: {}, read: [], skip: [] } });
+    check('pending refs carry start (dateTime, the date for all-day, null when none)', loadPending(h2).map(p => p.start), [day(3), '2026-12-15', null]);
+    const raw2 = fs.readFileSync(path.join(h2, 'calendar-pending.json'), 'utf8');
+    check('start is the only new field: still no title', ['Timed', 'All day', 'No start'].filter(w => raw2.indexOf(w) !== -1), []);
+
+    const R = (id, d, extra) => Object.assign({ calendar: 'NYC - All', eventId: id, start: day(d) }, extra || {});
+    const ord = orderPending([R('past-old', -60), R('far', 90), R('rm', 0, { removed: true, start: undefined }), R('past-new', -5), R('soon', 1), R('mid', 10), R('edge-back', -1.9), R('edge-ahead', 20.9), R('just-past', -2.1), R('just-far', 21.1), R('now', 0)], NOW).map(r => r.eventId);
+    check('order: removals first; 2 days ago..21 ahead earliest first; later future earliest first; past newest first', ord,
+      ['rm', 'edge-back', 'now', 'soon', 'mid', 'edge-ahead', 'just-far', 'far', 'just-past', 'past-new', 'past-old']);
+    const twins = orderPending([R('a2', 4, { calendar: 'NYC - Katie' }), R('b', 2), R('a1', 4), R('c', 6)], NOW).map(r => r.calendar + '/' + r.eventId);
+    check('order: copies with one start sit together', twins, ['NYC - All/b', 'NYC - Katie/a2', 'NYC - All/a1', 'NYC - All/c']);
+    check('order: ISO strings in other zones compare by the moment', orderPending([R('z2', 0, { start: '2026-12-20T15:00:00-05:00' }), R('z1', 0, { start: '2026-12-20T19:00:00Z' }), R('z0', 0, { start: '2026-12-20T20:30:00Z' })], NOW).map(r => r.eventId), ['z1', 'z2', 'z0']);
+    check('order: does not change the list it is given', [R('x', 5), R('y', 1)].length, 2);
+
+    /* old refs: dropped, tokens cleared (Read/Skip answers kept), removals kept */
+    saveState(h2, { sync: { 'NYC - All': 'T7' }, read: ['Maybe'], skip: ['Other'] });
+    savePending(h2, [{ calendar: 'NYC - All', eventId: 'old1', updated: 'u' }, { calendar: 'NYC - All', eventId: 'gone', removed: true }, { calendar: 'NYC - All', eventId: 'new1', updated: 'u', start: day(1) }, { calendar: 'NYC - All', eventId: 'nostart', updated: 'u', start: null }]);
+    check('dropUnstarted: counts the old refs', dropUnstarted(h2), 1);
+    check('dropUnstarted: removals and started refs stay (a null start is a start)', loadPending(h2).map(p => p.eventId), ['gone', 'new1', 'nostart']);
+    check('dropUnstarted: tokens cleared, Read and Skip kept', loadState(h2), { sync: {}, read: ['Maybe'], skip: ['Other'] });
+    saveState(h2, { sync: { 'NYC - All': 'T8' }, read: [], skip: [] });
+    check('dropUnstarted: nothing old, nothing touched', [dropUnstarted(h2), loadState(h2).sync], [0, { 'NYC - All': 'T8' }]);
+  }
 
   /* ----- copies.js ----- */
   const T = '2026-12-12T15:00:00-05:00', E = '2026-12-12T15:30:00-05:00';

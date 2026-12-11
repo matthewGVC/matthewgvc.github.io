@@ -23,13 +23,22 @@
    here. Events older than 12 months are never kept.
 
    Nothing is lost between runs: saveRead() appends what was read to a local queue
-   (calendar-pending.json: references only, no title, notes or location) and saves the new
+   (calendar-pending.json: references only: calendar, event id, Google's `updated`, and the
+   event's start time, which is not sensitive; no title, notes or location) and saves the new
    sync tokens (calendar-sync.json), the queue first, so a crash between them only re-reads.
    The job works through the queue, fetching each event again when it reaches it.
+
+   The queue is worked nearest-first (orderPending): removals, then events from 2 days ago to 21 days
+   ahead (earliest first), then the rest of the future (earliest first), then the past (newest first).
+   Refs with the same start sit together, so copies of one showing on different calendars are judged
+   in the same run. A ref saved before start times were kept has no `start` key: dropUnstarted() drops
+   those (never a removal), clears the sync tokens so the next read is a full one, and says how many.
 
      loadState(home) / saveState(home, state)       calendar-sync.json
      loadPending(home) / savePending(home, items)   calendar-pending.json
      saveRead(home, r)                              queue + state
+     orderPending(refs, now)                        a copy of the queue, nearest-first
+     dropUnstarted(home)                            → how many old refs it dropped (0 when none)
      readFull(cal, calendarId, { now })             one calendar in full → { items, token } (the dry read uses it)
    ============================================================ */
 'use strict';
@@ -134,23 +143,53 @@ const saveState = (home, state) => writeJson(path.join(home, SYNC_FILE), cleanSt
 const loadPending = home => { const p = readJson(path.join(home, PENDING_FILE), []); return Array.isArray(p) ? p : []; };
 const savePending = (home, items) => writeJson(path.join(home, PENDING_FILE), items);
 
-/* references only: calendar name, event id, Google's `updated`, or a removal */
+const NEAR_BACK = 2 * 24 * 3600 * 1000, NEAR_AHEAD = 21 * 24 * 3600 * 1000;
+const startOf = e => (e && e.start && (e.start.dateTime || e.start.date)) || null;
+
+/* nearest-first: removals (as they came), then 2 days ago .. 21 days ahead (earliest first), then the later
+   future (earliest first), then the past (newest first). The sort is stable, and refs with the same start
+   are always neighbours. */
+function orderPending(refs, now) {
+  now = now || Date.now();
+  const t = r => { const v = Date.parse(r.start); return Number.isFinite(v) ? v : 0; };
+  const band = r => { const v = t(r); return v >= now - NEAR_BACK && v <= now + NEAR_AHEAD ? 0 : v > now + NEAR_AHEAD ? 1 : 2; };
+  const gone = refs.filter(r => r.removed), rest = refs.filter(r => !r.removed);
+  const keyed = rest.map((r, i) => ({ r, i, b: band(r), t: t(r) }));
+  keyed.sort((x, y) => x.b - y.b || (x.b === 2 ? y.t - x.t : x.t - y.t) || x.i - y.i);
+  return gone.concat(keyed.map(k => k.r));
+}
+
+/* refs saved before start times were kept: dropped, with the sync tokens, so the next read is a full one that
+   re-queues everything with its start. Removals stay. State is cleared first, so a crash between the two
+   writes only does this again. */
+function dropUnstarted(home) {
+  const p = loadPending(home);
+  const old = p.filter(x => !x.removed && !('start' in x));
+  if (!old.length) return 0;
+  const s = loadState(home); s.sync = {}; saveState(home, s);
+  savePending(home, p.filter(x => x.removed || 'start' in x));
+  return old.length;
+}
+
+/* references only: calendar name, event id, Google's `updated`, the start, or a removal */
 function refsOf(r) {
   const out = [];
-  r.changed.forEach(c => out.push({ calendar: c.calendar, eventId: c.event.id, updated: c.event.updated || null }));
+  r.changed.forEach(c => out.push({ calendar: c.calendar, eventId: c.event.id, updated: c.event.updated || null, start: startOf(c.event) }));
   r.removed.forEach(x => out.push({ calendar: x.calendar, eventId: x.eventId, removed: true }));
   return out;
 }
 
 function saveRead(home, r) {
   const merged = loadPending(home);
+  const at = new Map();
+  merged.forEach((m, i) => at.set(m.calendar + '/' + m.eventId, i));
   refsOf(r).forEach(ref => {
-    const i = merged.findIndex(m => m.calendar === ref.calendar && m.eventId === ref.eventId);
-    if (i === -1) merged.push(ref); else merged[i] = ref;
+    const k = ref.calendar + '/' + ref.eventId, i = at.get(k);
+    if (i === undefined) { at.set(k, merged.length); merged.push(ref); } else merged[i] = ref;
   });
   savePending(home, merged);
   saveState(home, r.state);
   return merged;
 }
 
-module.exports = { readChanges, readFull, saveRead, loadState, saveState, loadPending, savePending, SYNC_FILE, PENDING_FILE, YEAR };
+module.exports = { readChanges, readFull, saveRead, loadState, saveState, loadPending, savePending, orderPending, dropUnstarted, SYNC_FILE, PENDING_FILE, YEAR };

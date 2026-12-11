@@ -214,6 +214,119 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
   r = await run();
   check('an unsure group is not asked again', [r.asked, asked.length], [0, 0]);
 
+  /* ---------- nearest-first, start times, more done in the same budget ---------- */
+  {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    /* a fake Google whose single-event fetch takes a moment, counts how many run at once and notes the order */
+    const slowGoogle = (list, ms) => {
+      const gg = fakeGoogle(list), one = gg.event;
+      gg.live = 0; gg.maxLive = 0; gg.order = [];
+      gg.event = async (id, eid) => { gg.order.push(eid); gg.live++; gg.maxLive = Math.max(gg.maxLive, gg.live); await sleep(ms); try { return await one(id, eid); } finally { gg.live--; } };
+      return gg;
+    };
+    /* a stub Claude that takes a moment and counts how many run at once */
+    const slowAsk = (ms, opts) => {
+      const base = stubAsk([], opts), a = async (p, s) => { a.live++; a.maxLive = Math.max(a.maxLive, a.live); a.prompts.push(p); if (opts && opts.tick) opts.tick(); await sleep(ms); try { return await base(p, s); } finally { a.live--; } };
+      a.live = 0; a.maxLive = 0; a.prompts = []; return a;
+    };
+
+    /* ----- concurrency never passes 6 fetches or 4 asks, and does reach them ----- */
+    {
+      const h = freshHome('conc'), c = cfgFor(h);
+      const gg = slowGoogle(NYC_LIST, 15), d = stubDb({ places: [PLACE], properties: [DEAL] }), a = slowAsk(15);
+      for (let i = 0; i < 40; i++) gg.put(i % 2 ? 'c-all' : 'c-master', mk('p' + i, 'Pickup ' + i, 10 + i * 7));
+      const r = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, log: () => {} });
+      check('concurrency: 40 groups all judged in one run', [r.read, r.personal, r.waiting], [40, 40, 0]);
+      check('concurrency: never more than 6 fetches at once, and 6 were used', [gg.maxLive <= 6, gg.maxLive], [true, 6]);
+      check('concurrency: never more than 4 Claude calls at once, and 4 were used', [a.maxLive <= 4, a.maxLive], [true, 4]);
+    }
+    /* work events ask twice (verdict and notes): the 4 still holds across both */
+    {
+      const h = freshHome('conc2'), c = cfgFor(h);
+      const gg = slowGoogle(NYC_LIST, 5), d = stubDb({ places: [PLACE], properties: [DEAL] }), a = slowAsk(15);
+      for (let i = 0; i < 24; i++) gg.put('c-all', mk('w' + i, 'Showing ' + i + ' 12 Test St', 10 + i * 60, { location: '12 Test St', description: 'Notes ' + i }));
+      const r = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, log: () => {} });
+      check('concurrency: work events (verdict + notes asks) stay at 4 at once', [r.work, a.maxLive <= 4, a.maxLive], [24, true, 4]);
+      check('concurrency: the rows are all written, once each', [d.T.calendar_events.length, new Set(d.T.calendar_events.map(e => e.event_key)).size], [24, 24]);
+    }
+
+    /* ----- the budget still stops new work ----- */
+    {
+      const h = freshHome('budget'), c = cfgFor(h);
+      const gg = slowGoogle(NYC_LIST, 1), d = stubDb({ places: [PLACE], properties: [DEAL] });
+      let t = 0;
+      const a = slowAsk(5, { tick: () => { t += 1000; } });
+      for (let i = 0; i < 40; i++) gg.put('c-all', mk('q' + i, 'Pickup ' + i, 10 + i * 7));
+      const r = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, clock: () => t, budgetMs: 3000, log: () => {} });
+      check('budget: stopped starting new work (a few groups, not 40)', [a.prompts.length >= 3, a.prompts.length <= 8, r.waiting > 0], [true, true, true]);
+      check('budget: what was judged left the queue, the rest waits', [r.personal + r.waiting], [40]);
+      const later = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, clock: (() => { let u = 0; return () => u; })(), budgetMs: 10000, log: () => {} });
+      check('budget: the next run finishes the rest and asks nothing twice', [later.waiting, a.prompts.length], [0, 40]);
+    }
+
+    /* ----- nearest-first through the job: near work before the old past ----- */
+    {
+      const h = freshHome('order'), c = cfgFor(h);
+      const gg = slowGoogle(NYC_LIST, 1), d = stubDb({ places: [PLACE], properties: [DEAL] });
+      let t = 0;
+      const a = slowAsk(2, { tick: () => { t += 1000; } });
+      for (let i = 0; i < 40; i++) gg.put('c-all', mk('old' + i, 'Pickup Old ' + i, -(60 * 24 * (10 + i))));
+      for (let i = 0; i < 30; i++) gg.put('c-master', mk('near' + i, 'Pickup Near ' + i, 60 * (i + 1)));
+      await runCalendar({ cfg: c, client: d, cal: gg, ask: a, clock: () => t, budgetMs: 4000, log: () => {} });
+      check('order: with little time, only near events were asked', a.prompts.length > 0 && a.prompts.every(p => /Pickup Near/.test(p)), true);
+      const waiting = loadPending(h);
+      check('order: the waiting list is saved with starts, nearest first', [waiting.every(w => 'start' in w), waiting.some(w => /^near/.test(w.eventId))], [true, true]);
+    }
+
+    /* ----- two copies, one start, two calendars: next to each other, one group, one ask ----- */
+    {
+      const h = freshHome('twins'), c = cfgFor(h);
+      const gg = slowGoogle(NYC_LIST, 1), d = stubDb({ places: [PLACE], properties: [DEAL] }), a = slowAsk(1);
+      for (let i = 0; i < 60; i++) gg.put('c-all', mk('f' + i, 'Pickup ' + i, 10 + i * 5));
+      gg.put('c-all', mk('twinA', 'KC - Showing 12 Test St', 127, { location: '12 Test St' }));
+      for (let i = 0; i < 60; i++) gg.put('c-master', mk('g' + i, 'Pickup G' + i, 13 + i * 5));
+      gg.put('c-master', mk('twinB', '[DE] Showing 12 Test St', 127, { location: '12 Test St' }));
+      const r = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, log: () => {} });
+      const ia = gg.order.indexOf('twinA'), ib = gg.order.indexOf('twinB');
+      check('twins: fetched next to each other (one chunk) although read 60 apart', [ia >= 0, Math.abs(ia - ib)], [true, 1]);
+      check('twins: one group, one row with both copies, one verdict ask', [d.T.calendar_events.length, d.T.calendar_events[0].copies.length, a.prompts.filter(p => /Title:/.test(p) && /Showing 12 Test St/.test(p)).length], [1, 2, 1]);
+      check('twins: and nothing is left', r.waiting, 0);
+    }
+
+    /* ----- old refs: dropped, one full read, nothing already judged is asked again, removals kept ----- */
+    {
+      const h = freshHome('migrate'), c = cfgFor(h);
+      const gg = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] }), asked2 = [];
+      gg.put('c-all', mk('k1', 'KC - Showing 12 Test St', 60, { location: '12 Test St' }));
+      gg.put('c-all', mk('k2', 'Pickup kids', 90));
+      const lines2 = [];
+      const go = () => runCalendar({ cfg: c, client: d, cal: gg, ask: stubAsk(asked2), log: m => lines2.push(m) });
+      await go();
+      check('migrate: set-up run judged both', [asked2.filter(p => /Title:/.test(p)).length, d.T.calendar_events.length], [2, 1]);
+      /* the queue as the old code left it: refs without start, and a removal */
+      fs.writeFileSync(path.join(h, 'calendar-pending.json'), JSON.stringify([{ calendar: 'NYC - All', eventId: 'k1', updated: 'x' }, { calendar: 'NYC - All', eventId: 'k2', updated: 'x' }, { calendar: 'NYC - All', eventId: 'nope', removed: true }]));
+      const tokens = JSON.stringify(loadState(h).sync);
+      asked2.length = 0; lines2.length = 0; gg.log.events = 0;
+      const r = await go();
+      check('migrate: one plain line says so, then the usual count line', [lines2.length, /start times/.test(lines2[0]), /^calendar: read /.test(lines2[1])], [2, true, true]);
+      check('migrate: the old refs are gone and a full read re-queued the year (events were read)', [gg.log.events > 0, r.read], [true, 2]);
+      check('migrate: the sync tokens were replaced by the full read', JSON.stringify(loadState(h).sync) !== tokens || gg.log.events > 0, true);
+      check('migrate: already-judged groups are not asked again (seen cache)', [r.asked, asked2.filter(p => /Title:/.test(p)).length, r.waiting], [0, 0, 0]);
+      check('migrate: the removal was kept and handled, not lost', loadPending(h).some(p => p.eventId === 'nope'), false);
+      lines2.length = 0;
+      await go();
+      check('migrate: it happens once; the next run is quiet', lines2.length, 1);
+    }
+    /* a removal is not dropped even while old refs are */
+    {
+      const h = freshHome('migrate2'), c = cfgFor(h);
+      fs.writeFileSync(path.join(h, 'calendar-pending.json'), JSON.stringify([{ calendar: 'NYC - All', eventId: 'a' }, { calendar: 'NYC - All', eventId: 'gone', removed: true }]));
+      const { dropUnstarted } = require('../helper/calendar/read.js');
+      dropUnstarted(h);
+      check('migrate: dropUnstarted keeps a removal', loadPending(h), [{ calendar: 'NYC - All', eventId: 'gone', removed: true }]);
+    }
+  }
+
   /* ---------- Task 6: the review routes, owner only ---------- */
   const { createApi } = require('../helper/calendar/review.js');
   const members = [{ user_id: 'u-owner', role: 'owner', active: true }, { user_id: 'u-team', role: 'team', active: true }, { user_id: 'u-old', role: 'owner', active: false }];
@@ -239,7 +352,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
   const key = listed.items[0].key;
   await api.answer({ token: 'tok-owner', key, work: true });
   check('Work: the item leaves the review file', Review.load(home).items.length, 0);
-  check('Work: its copies are back in the queue (references only)', loadPending(home), [{ calendar: 'NYC - All', eventId: 'u1', updated: null }]);
+  check('Work: its copies are back in the queue (references only)', loadPending(home), [{ calendar: 'NYC - All', eventId: 'u1', updated: null, start: rev.items[0].start }]);
   r = await run();
   check('Work: stored on the next run (Claude still picks the kind), though it was "unsure" before', [r.work, db.T.calendar_events.some(e => e.title === 'Maybe the Jones thing')], [1, true]);
   asked.length = 0;

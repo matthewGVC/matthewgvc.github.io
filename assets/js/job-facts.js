@@ -41,7 +41,7 @@
          those; for the seven, decision 42 replaces it.
 
      GVC_FACTS.READONLY, BUILDING_FACTS, homeOf(name, row), shownValue(core, row, name),
-     factSame(a, b): the read-only list, the 29 building facts (the grouped extras),
+     factSame(a, b): the read-only list, the 32 building facts (the grouped extras),
      where a read-only fact's new value starts ('Elliman' or 'Asana'), the value
      shown() gives for one fact, and "same value" (null, '' and spaces are one empty;
      2250000 and "2,250,000" are one value; '' against 0 is the same, null against 0 is not).
@@ -244,6 +244,8 @@
     { name: 'completion', label: 'Estimated completion', kind: 'text', tier: 'extra', rental: false },
     { name: 'basementSqft', label: 'Basement sq ft', kind: 'number', tier: 'extra', rental: false },
     { name: 'exteriorSqft', label: 'Outdoor sq ft', kind: 'number', tier: 'extra' },
+    // a co-op's shares: the unit's own (the building's totals are the three money facts below). NYC co-ops and condops only.
+    { name: 'unitShares', label: 'Shares (this unit)', kind: 'number', tier: 'extra', markets: ['NYC'], types: ['Co-op', 'Condop'] },
     /* the agents' cheat sheet (Ayuen's Notion "CheatSheets", 11-04): every field is here even when
        most jobs leave it empty. group = its own closed section on the job page (GROUPS below). */
     { name: 'petPolicy', label: 'Pets', kind: 'text', tier: 'extra', group: 'rules' },
@@ -268,6 +270,11 @@
     { name: 'taxDeduction', label: 'Tax deductible', kind: 'text', tier: 'extra', group: 'money' },
     { name: 'amenityFee', label: 'Amenity fee', kind: 'text', tier: 'extra', group: 'money' },
     { name: 'utilities', label: 'Utilities', kind: 'text', tier: 'extra', group: 'money' },
+    // the co-op pied-a-terre figure's building inputs (stage 7, decision 54): the unit's share of the building's
+    // total shares times this figure. GVC_CHEAT.piedATerre works it out. NYC co-ops and condops only, like flipTax.
+    { name: 'totalShares', label: 'Total shares', kind: 'number', tier: 'extra', group: 'money', markets: ['NYC'], types: ['Co-op', 'Condop'] },
+    { name: 'buildingTaxBase', label: 'Assessed value (from the tax bill)', kind: 'money', tier: 'extra', group: 'money', markets: ['NYC'], types: ['Co-op', 'Condop'] },
+    { name: 'taxYear', label: 'Tax year', kind: 'number', tier: 'extra', group: 'money', markets: ['NYC'], types: ['Co-op', 'Condop'] },
     { name: 'buildingUnits', label: 'Units in the building', kind: 'number', tier: 'extra', group: 'building' },
     { name: 'buildingStaff', label: 'Staff', kind: 'text', tier: 'extra', group: 'building' },
     { name: 'storage', label: 'Storage', kind: 'long', tier: 'extra', group: 'building' },

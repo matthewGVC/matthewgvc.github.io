@@ -66,7 +66,7 @@ function fakeDb(seed, o) {
 
 /* ---------- made-up data ---------- */
 const rec = (v, src) => ({ value: v, source: src || 'legacy', bySource: { [src || 'legacy']: v } });
-const THE_29 = F.BUILDING_FACTS;
+const THE_32 = F.BUILDING_FACTS;
 let dealN = 0;
 function deal(slug, market, placeId, core, extra) {
   return Object.assign({ id: 'd-' + slug, slug, label: slug, market, place_id: placeId, version: 1, stage: 'Live', core: core || {} }, extra || {});
@@ -131,7 +131,7 @@ const SEVEN = F.READONLY;
 
 (async () => {
   /* ================= the lists ================= */
-  check('there are 29 building facts and 7 read-only facts', [THE_29.length, SEVEN.length], [29, 7]);
+  check('there are 32 building facts and 7 read-only facts (the 32 include totalShares, buildingTaxBase and taxYear)', [THE_32.length, SEVEN.length, ['totalShares', 'buildingTaxBase', 'taxYear'].every(n => THE_32.includes(n))], [32, 7, true]);
   check('backup.js copies building_changes too (it comes before buildings in the list)', [TABLES.includes('building_changes'), TABLES.includes('buildings')], [true, true]);
 
   /* ================= the dry run ================= */
@@ -320,11 +320,11 @@ const SEVEN = F.READONLY;
   /* ================= decision 40: not editable in Asana ================= */
   const factsOfSrc = MAP.factsOf.toString();
   const quoted = (factsOfSrc.match(/'([A-Za-z]+)'/g) || []).map(s => s.slice(1, -1));
-  check('Not Asana: no 29 building fact is read by factsOf', THE_29.filter(f => quoted.indexOf(f) !== -1), []);
+  check('Not Asana: no 32 building fact is read by factsOf', THE_32.filter(f => quoted.indexOf(f) !== -1), []);
   const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0028_sync_source_of_truth.sql'), 'utf8');
   const fn = /function public\.asana_field_of[\s\S]*?\$\$;/.exec(sql)[0];
   const written = (fn.match(/when '([A-Za-z]+)'/g) || []).map(s => s.replace(/when '|'/g, ''));
-  check('Not Asana: asana_field_of writes some field, and none of the 29', [written.length > 0, THE_29.filter(f => written.indexOf(f) !== -1)], [true, []]);
+  check('Not Asana: asana_field_of writes some field, and none of the 32', [written.length > 0, THE_32.filter(f => written.indexOf(f) !== -1)], [true, []]);
 
   failures.forEach(f => console.log('FAIL ' + f));
   console.log(pass + ' passed, ' + failures.length + ' failed');

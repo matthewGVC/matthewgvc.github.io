@@ -202,25 +202,25 @@ check('same: JW, CB, AL or unknown initials are not', ['JG/JW', 'JG/CB', 'JG/AL'
 check('same: empty or missing text is never a match', [same('', ['john-gasdaska']), same(null, ['john-gasdaska']), same(undefined, ['john-gasdaska'])], [false, false, false]);
 check('same: an assignee does not stand in for the Point Person', M.samePointPerson(null, ['james-huber'], INIT, ROSTER), false);
 
-/* ---------- "not editable in Asana" (decision 40): none of the 29 building facts moves to or from Asana ---------- */
+/* ---------- "not editable in Asana" (decision 40): none of the 32 building facts moves to or from Asana ---------- */
 {
   const JF = require('../assets/js/job-facts.js');
   const BF = JF.BUILDING_FACTS;
-  check('the 29 building facts are known', BF.length, 29);
+  check('the 32 building facts are known, the three pied-a-terre ones by name', [BF.length, ['totalShares', 'buildingTaxBase', 'taxYear'].every(n => BF.indexOf(n) !== -1)], [32, true]);
   // every Asana field name factsOf reads, made into a task so we see which keys come out
   const all = {};
   ['💵 Current Price', '💵 Original Price', 'ℹ️ INT SF', 'ℹ️ Acreage', 'ℹ️ Property Type', '📍 City/Hood', '📍 State', '📍 Zip', '📍 County', '📍 MLS',
     'Listing Copy', 'Google Maps Link', '🛜 Elliman Link', '🛜 Google Drive Link', 'Sale/Rent'].forEach(k => { all[k] = '5'; });
   all['ℹ️ Property Stats'] = ['🛏️ 3 Bedrooms', '🚿 2 Full Baths', '🧼 1 Half Bath', '6 Rooms', '↕️ 2 Levels'];
   const read = Object.keys(M.factsOf(task({ fields: all })));
-  check('factsOf reads none of the 29', read.filter(k => BF.indexOf(k) !== -1), []);
+  check('factsOf reads none of the 32', read.filter(k => BF.indexOf(k) !== -1), []);
   const mig = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0028_sync_source_of_truth.sql'), 'utf8');
   const fn = mig.slice(mig.indexOf('function public.asana_field_of'));
   const body = fn.slice(0, fn.indexOf('$$;', fn.indexOf('$$ ') + 3) + 3);
   const written = [...body.matchAll(/when '([A-Za-z]+)'/g)].map(m => m[1]);
   check('asana_field_of writes some fields', written.length > 0, true);
-  check('asana_field_of writes none of the 29', written.filter(k => BF.indexOf(k) !== -1), []);
-  check('the 29 hold none of the seven read-only facts', BF.filter(k => JF.READONLY.indexOf(k) !== -1), []);
+  check('asana_field_of writes none of the 32', written.filter(k => BF.indexOf(k) !== -1), []);
+  check('the 32 hold none of the seven read-only facts', BF.filter(k => JF.READONLY.indexOf(k) !== -1), []);
 }
 
 /* ---------- checklistOf ---------- */

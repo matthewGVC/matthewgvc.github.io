@@ -1276,6 +1276,12 @@ const USERS = {
     const log = async pid => (await db.query('select field, old_value, new_value, asked_by, user_id from public.deal_seller_changes where property_id = $1 order by at, field', [pid])).rows;
     const nChanges = async () => (await db.query('select count(*)::int n from public.changes')).rows[0].n;
 
+    // the SQL key list of the newest migration that defines save_building is GVC_FACTS.BUILDING_FACTS (order ignored)
+    const sbFiles = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= UPTO && /create or replace function public\.save_building\(/.test(fs.readFileSync(path.join(DIR, f), 'utf8'))).sort();
+    const sbSrc = fs.readFileSync(path.join(DIR, sbFiles[sbFiles.length - 1]), 'utf8');
+    const sbKeys = [...sbSrc.slice(sbSrc.indexOf('create or replace function public.save_building(')).match(/v_keys\s+text\[\]\s*:=\s*array\[([\s\S]*?)\];/)[1].matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]);
+    check('0030: the newest save_building defines its keys in ' + sbFiles[sbFiles.length - 1] + ', and they are GVC_FACTS.BUILDING_FACTS', [sbFiles[sbFiles.length - 1].slice(0, 4), sbKeys.slice().sort()], ['0030', require('../assets/js/job-facts.js').BUILDING_FACTS.slice().sort()]);
+    check('0030: the key list has no duplicates', sbKeys.length, new Set(sbKeys).size);
     check('0030: the two tables have their columns', [(await db.query(`select column_name from information_schema.columns where table_name = 'deal_sellers' order by 1`)).rows.map(r => r.column_name),
       (await db.query(`select column_name from information_schema.columns where table_name = 'deal_seller_changes' order by 1`)).rows.map(r => r.column_name)],
       [['attorney_email', 'attorney_firm', 'attorney_name', 'attorney_phone', 'property_id', 'sellers', 'updated_at', 'updated_by', 'version'], ['asked_by', 'at', 'field', 'id', 'new_value', 'old_value', 'property_id', 'user_id']]);

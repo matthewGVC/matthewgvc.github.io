@@ -16,6 +16,9 @@
      GVC_MARKETS.PITCHES          → the Drive folder pitches live in
      GVC_MARKETS.get(code).guideCard → the "How we name and file" card a resale or unit there links to
      GVC_MARKETS.hasStreetEasy(code) → do jobs here carry a StreetEasy link (New York City only)
+     GVC_MARKETS.cheatSheet(code) → does the market have the Cheat Sheet (its facts, the seller
+                                    lines, the pied-a-terre figure); true for NYC only. The database
+                                    asks the same question in cheat_sheet_market() (0030): change both.
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -27,17 +30,17 @@
   var LIST = [
     { code: 'NYC', state: 'NY', name: 'New York', drive: 'GVC - New York',
       // listings are co-op and condo units; no yard signs
-      signage: false, houses: false, deck: 'nyc', streeteasy: true, guideCard: 'nyc-unit',
+      signage: false, houses: false, deck: 'nyc', streeteasy: true, cheatSheet: true, guideCard: 'nyc-unit',
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
       mls: ['REBNY RLS'] },
     { code: 'NJ', state: 'NJ', name: 'New Jersey', drive: 'GVC - New Jersey',
-      signage: true, houses: true, deck: 'nj', streeteasy: false, guideCard: 'nj-resale',
+      signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, guideCard: 'nj-resale',
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [] },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
       // Florida decks take New Jersey's wording (D100)
-      signage: true, houses: true, deck: 'nj', streeteasy: false, guideCard: 'fl-resale',
+      signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, guideCard: 'fl-resale',
       // a rental is filed under Resale
       folders: { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' },
       mls: ['BeachesMLS', 'Miami MLS', 'Stellar MLS'] }
@@ -53,7 +56,7 @@
     LIST: LIST, CODES: LIST.map(function (m) { return m.code; }),
     get: get, byState: byState,
     name: function (code) { var m = get(code); return m ? m.name : ''; },
-    signage: flag('signage'), houses: flag('houses'), hasStreetEasy: flag('streeteasy'),
+    signage: flag('signage'), houses: flag('houses'), hasStreetEasy: flag('streeteasy'), cheatSheet: flag('cheatSheet'),
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches'

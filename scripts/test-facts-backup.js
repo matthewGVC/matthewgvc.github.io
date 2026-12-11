@@ -136,8 +136,12 @@ const logTo = a => m => a.push(m);
   /* ---------- the file format ---------- */
   const nyb = readCsv(path.join(dir, 'NYC buildings.csv'));
   check('UTF-8 with a byte-order mark', nyb.bom, true);
-  check('the header: the building label, then the 29 facts as plain text', nyb.rows[0], ['Building'].concat(NAMES.map(labelOf)));
-  check('29 building facts', NAMES.length, 29);
+  check('the header: the building label, then the 32 facts as plain text', nyb.rows[0], ['Building'].concat(NAMES.map(labelOf)));
+  check('32 building facts, the three pied-a-terre ones among them', [NAMES.length, ['totalShares', 'buildingTaxBase', 'taxYear'].every(n => NAMES.includes(n)), NAMES.includes('unitShares')], [32, true, false]);
+  const nyu0 = readCsv(path.join(dir, 'NYC units.csv')).rows[0], njh0 = readCsv(path.join(dir, 'NJ houses.csv')).rows[0];
+  check('the NYC buildings file has the three pied-a-terre columns (by their money group)', ['Total shares', 'Assessed value (from the tax bill)', 'Tax year'].map(l => nyb.rows[0].includes(l)), [true, true, true]);
+  check('unitShares is a column of the NYC units file, not the buildings file; NJ houses get none of the four', [nyu0.includes('Shares (this unit)'), nyb.rows[0].includes('Shares (this unit)'),
+    ['Shares (this unit)', 'Total shares', 'Assessed value (from the tax bill)', 'Tax year'].some(l => njh0.includes(l))], [true, false, false]);
   const last = nyb.rows[nyb.rows.length - 1];
   check('the last row is END and the number of data rows', [last, nyb.rows.length - 2], [['END', String(nyb.rows.length - 2)], 3]);
   check('every value is quoted, except the END row', nyb.quoted.slice(0, -1).every(q => q.every(x => x === true)), true);

@@ -114,7 +114,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('the job-page link goes to its Facts card', await p.$eval('#csJobLink', a => a.getAttribute('href')), '../job/?listing=1-example-tower-4a#factsHost');
   check('read-only: no inputs but the two searches and the switch', await p.$$eval('main input, main textarea, main select', els => els.map(e => e.id).sort()), ['csClosed', 'csFact', 'csSearch']);
   check('the menu is there, with Cheat Sheet marked', [await p.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await p.$eval('.nav a[aria-current="page"]', a => a.textContent.trim())],
-    [['Overview', 'Resell', 'New Dev', 'Cheat Sheet', 'Errors', 'Tools'], 'Cheat Sheet']);
+    [['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools'], 'Cheat Sheet']);
 
   /* design pass: quick answers, find-a-fact, the list steps aside, the empty page */
   const qa = await p.$$eval('#csQuick .cs-qa', bs => bs.map(b => [b.querySelector('.lbl').textContent, b.querySelector('.v').textContent, b.className.includes('none')]));
@@ -229,7 +229,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   t = await open({ viewport: { width: 375, height: 800 }, path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
   p = t.page;
   check('phone: no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
-  check('phone: the six tabs are one row, none wider than its sixth of the screen', await p.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 6 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1)]; }), [1, true, true]);
+  check('phone: the seven tabs are one row, none wider than its seventh of the screen', await p.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1)]; }), [1, true, true]);
   check('phone: the search is at the top, one column, tap targets 44px', await p.evaluate(() => {
     const s = document.getElementById('csSearch').getBoundingClientRect(), main = document.getElementById('csMain').getBoundingClientRect(), b = document.querySelector('#csPrint').getBoundingClientRect();
     return [s.top < main.top, Math.round(main.left) === Math.round(document.getElementById('csFind').getBoundingClientRect().left), b.height >= 44];

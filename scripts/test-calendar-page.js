@@ -150,10 +150,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   /* ---------- the page, as the owner ---------- */
   t = await open(browser, { members: OWNER });
   p = t.page;
-  check('the nav: Calendar sits between New Dev and Errors, with its icon, and is current',
+  check('the nav: Calendar sits between New Dev and the Cheat Sheet, with its icon, and is current',
     await p.$$eval('.nav a', as => as.map(a => [a.textContent.trim(), a.getAttribute('aria-current'), a.querySelector('i').className])),
     [['Overview', null, 'ph ph-squares-four'], ['Resell', null, 'ph ph-house-line'], ['New Dev', null, 'ph ph-buildings'], ['Calendar', 'page', 'ph ph-calendar-blank'],
-      ['Errors', null, 'ph ph-warning-circle'], ['Tools', null, 'ph ph-wrench']]);
+      ['Cheat Sheet', null, 'ph ph-clipboard-text'], ['Errors', null, 'ph ph-warning-circle'], ['Tools', null, 'ph ph-wrench']]);
   check('market tabs come from the markets list, and start on the member\'s own market',
     await p.$$eval('#mkt button', bs => bs.map(b => [b.textContent, b.getAttribute('aria-pressed')])), [['All', 'false'], ['NYC', 'true'], ['NJ', 'false'], ['FL', 'false']]);
   check('NYC tab: the NYC dates ahead, soonest first, and no earlier ones',
@@ -345,7 +345,7 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5) && !e.closest('.seg')) out.push(e.tagName + '.' + e.className); });
     return [document.documentElement.scrollWidth <= 376, out];
   }), [true, []]);
-  check('375 px: six tabs along the bottom, Calendar current', await p.$$eval('.nav a', as => [as.length, as.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.textContent.trim())]), [6, ['Calendar']]);
+  check('375 px: seven tabs along the bottom, Calendar current', await p.$$eval('.nav a', as => [as.length, as.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.textContent.trim())]), [7, ['Calendar']]);
   check('375 px: the touch targets are 40 px or more (filters, feedback count)', await p.$$eval('#agent, #kind button, #mkt button, .cal-n', els => els.every(e => e.getBoundingClientRect().height >= 39.5)), true);
   check('no em or en dash shown', (await p.evaluate(() => document.body.innerText)).match(/[–—]/g), null);
   await t.ctx.close();
@@ -357,7 +357,7 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
       s.onload = () => { const st = GVC_WALK.STEPS.overview.filter(x => x.id === 'calendar')[0]; res([!!st, st && !!document.querySelector(st.target), GVC_WALK.VERSION]); };
       document.head.appendChild(s);
     });
-  }), [true, true, 5]);
+  }), [true, true, 6]);
   await t.ctx.close();
 
   await browser.close();

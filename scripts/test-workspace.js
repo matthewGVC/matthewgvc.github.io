@@ -562,7 +562,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
-  check('phone: the six tabs sit in one row and none is cut off (Cheat Sheet reads "Cheat")', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 6 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[3].querySelector('.nx').offsetWidth]; }), [6, 1, true, true, 0]);
+  check('phone: the seven tabs sit in one row and none is cut off (Cheat Sheet reads "Cheat")', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[4].querySelector('.nx').offsetWidth, r.every(x => x.width >= 44 && x.height >= 44)]; }), [7, 1, true, true, 0, true]);
   await spp.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   check('match: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
   /* the job page at 375 px: every stage in view, the M7 paste link wraps inside its card */
@@ -1226,7 +1226,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   {
     t = await open(browser, { members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
     check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
-      ['/workspace/cheat-sheet/', 6, 'Cheat Sheet', '1']);
+      ['/workspace/cheat-sheet/', 7, 'Cheat Sheet', '1']);
     await t.page.click('.nav a[data-nav="overview"]');
     await t.page.waitForSelector('#stats', { state: 'attached' });
     check('John: the Overview link opens the Overview and he stays there', [new URL(t.page.url()).pathname, await t.page.$('#jobs') !== null], ['/workspace/', true]);

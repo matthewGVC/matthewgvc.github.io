@@ -215,6 +215,24 @@ check('M11: text names Point Person and confirmed agents', m11c[0] && m11c[0].te
 check('M11: confirmed, same set in another order → nothing',
   has(M.check(job({ asana: { pointPerson: 'AE/BS', fields: Object.assign({}, job().asana.fields, { '🧑‍💼 Point Person': 'AE/BS' }) }, core: Object.assign({ agentIds: ['agent-one'] }, conf1(['agent-two', 'agent-one'])) }), ctx()), 'M11').length, 0);
 
+/* stage 5, Task 5: no false M11 after our own write; M11 stays a set compare */
+const pp = text => ({ pointPerson: text, fields: Object.assign({}, job().asana.fields, { '🧑‍💼 Point Person': text }) });
+const m11 = (text, core) => has(M.check(job({ asana: pp(text), core }), ctx()), 'M11');
+check('M11: Point Person BS/AE against confirmed [one, two] (a lead-only difference) stays silent',
+  m11('BS/AE', Object.assign({ agentIds: ['agent-one', 'agent-two'] }, conf1(['agent-one', 'agent-two']))).length, 0);
+check('M11: the same, before any confirmation (agentIds only) stays silent', m11('BS/AE', { agentIds: ['agent-one', 'agent-two'] }).length, 0);
+check('M11: the same, confirmed in the other order, stays silent', m11('AE/BS', Object.assign({ agentIds: ['agent-two', 'agent-one'] }, conf1(['agent-two', 'agent-one']))).length, 0);
+// save agents -> from is the saved list -> the helper writes and Asana is read back -> no M11
+const saved = ['agent-two', 'agent-one'];
+check('M11: after our own write and the read-back (Point Person is the saved list), from equals the saved list: no line',
+  m11('BS/AE', Object.assign({ agentIds: saved }, conf1(saved.slice()))).length, 0);
+check('M11: a lead change saved over Asana AE/BS: no line before the write lands, none after the read-back',
+  [m11('AE/BS', Object.assign({ agentIds: saved }, conf1(saved.slice()))).length, m11('BS/AE', Object.assign({ agentIds: saved }, conf1(saved.slice()))).length], [0, 0]);
+check('M11: a later change made in Asana (a different set) after our write still raises it at Asana',
+  m11('AE', Object.assign({ agentIds: saved }, conf1(saved.slice()))).map(m => [m.fixAt, m.values.asana, m.values.confirmedFrom]), [['Asana', ['agent-one'], ['agent-one', 'agent-two']]]);
+check('M11: a kept unknown initial in Asana (ask not empty) stays silent', m11('AE/BS/QQ', Object.assign({ agentIds: saved }, conf1(['agent-one']))).length, 0);
+check('M11: a departed initial (others) in Asana stays silent', m11('AE/PX', Object.assign({ agentIds: saved }, conf1(['agent-two']))).length, 0);
+
 /* ---------- M12: development milestone open > 14 days past due ---------- */
 const dev = { id: 'dev1', label: 'Example Dev', asana_project_gid: '1210000000000001', next_milestone: { early: [] } };
 const devTask = due => ({ gid: 't1', name: 'Foundation Complete', completed: false, dueOn: due, assignee: 'Ben Sample' });

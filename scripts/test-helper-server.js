@@ -342,6 +342,74 @@ function req(method, p, headers, body) {
   await Promise.all([fullC, clickC]);
   check('a plain click during a full read shares it', callsC, ['full']);
 
+  /* stage 5, Task 5 (decision 39): the 15-second look for a waiting edit to Asana */
+  {
+    const { asanaWritePoll } = require('../helper/runner.js');
+    const mkDb = rows => { const seen = []; return { seen, select: async (t, f, cols, o) => { seen.push([t, f, cols, o]); return rows.filter(r => r.status === f.status).slice(0, o.limit); } }; };
+    const pollNow = at('2026-10-20T10:00:07');
+    const withDb = (rows, jobs) => { const db = mkDb(rows); const ran = []; const r = createRunner({ jobs: Object.assign({ asanaWrite: async () => { ran.push('write'); } }, jobs), last: quiet, pollWaiting: asanaWritePoll({ asanaToken: 'x' }, db) }); return { db, ran, r }; };
+    const w1 = withDb([{ id: 1, status: 'waiting' }]);
+    await w1.r.poll(pollNow);
+    check('poll: a waiting row starts the writer now, from one cheap read of one row', [w1.ran, w1.db.seen], [['write'], [['asana_writes', { status: 'waiting' }, 'id', { limit: 1 }]]]);
+    check('poll: the run is recorded for /health', w1.r.lastRuns().asanaWrite, { at: pollNow.toISOString(), ok: true });
+    const w2 = withDb([{ id: 1, status: 'done' }, { id: 2, status: 'working' }]);
+    await w2.r.poll(pollNow);
+    check('poll: no waiting row means no write (and the writer, which is the only caller of Asana, never starts)', w2.ran, []);
+    // two overlapping looks start one writer
+    let relW; const gW = new Promise(res => { relW = res; });
+    const w3 = withDb([{ id: 1, status: 'waiting' }], { asanaWrite: async () => { w3.ran.push('write'); await gW; } });
+    const p1 = w3.r.poll(pollNow), p2 = w3.r.poll(pollNow);
+    await new Promise(res => setImmediate(res));
+    const p3 = w3.r.poll(pollNow);   // a third, while the writer is running
+    relW(); await Promise.all([p1, p2, p3]);
+    check('poll: overlapping looks start one writer', w3.ran, ['write']);
+    // a tick in flight (here it is running the writer itself): the look reads nothing and starts nothing
+    let relT; const gT = new Promise(res => { relT = res; });
+    const w4 = withDb([{ id: 1, status: 'waiting' }], { asanaWrite: async () => { w4.ran.push('write'); await gT; } });
+    const tk = w4.r.tick(at('2026-10-20T10:00:00'));
+    await new Promise(res => setImmediate(res));
+    await w4.r.poll(pollNow);
+    check('poll: a job already running is waited for', [w4.ran, w4.db.seen.length], [['write'], 0]);
+    relT(); await tk;
+    await w4.r.poll(pollNow);
+    check('poll: once that job ends the next look starts the writer', w4.ran, ['write', 'write']);
+    // the tick and the look share one run: the look has just written, the tick's slot is taken
+    const w5 = withDb([{ id: 1, status: 'waiting' }]);
+    await w5.r.poll(at('2026-10-20T10:00:07'));
+    await w5.r.tick(at('2026-10-20T10:00:30'));
+    check('poll: the tick right after a look does not write again', w5.ran, ['write']);
+    // off: no token, no poll check, no asanaWrite job
+    check('poll: no Asana token, no poll read', asanaWritePoll({}, mkDb([])), null);
+    const w6 = createRunner({ jobs: { de: async () => {} }, last: quiet, pollWaiting: asanaWritePoll({ asanaToken: 'x' }, mkDb([{ status: 'waiting' }])) });
+    await w6.poll(pollNow);
+    check('poll: a runner without the asanaWrite job does nothing', Object.keys(w6.lastRuns()), []);
+    const dbOff = mkDb([{ status: 'waiting' }]); const ranOff = [];
+    const w7 = createRunner({ jobs: { asanaWrite: async () => { ranOff.push(1); } }, last: quiet });
+    await w7.poll(pollNow);
+    check('poll: opts.asana off (no poll check given) never reads or writes', [ranOff, dbOff.seen], [[], []]);
+    // a failed read, and a failed write, are recorded or swallowed; the next look still works
+    const w8 = createRunner({ jobs: { asanaWrite: async () => { throw new Error('boom'); } }, last: quiet, pollWaiting: async () => true });
+    await w8.poll(pollNow);
+    check('poll: a failed write is recorded like a tick would record it', w8.lastRuns().asanaWrite, { at: pollNow.toISOString(), ok: false, error: 'boom' });
+    const ranR = []; let nR = 0;
+    const w9 = createRunner({ jobs: { asanaWrite: async () => { ranR.push(1); } }, last: quiet, pollWaiting: async () => { if (!nR++) throw new Error('db down'); return true; } });
+    await w9.poll(pollNow); await w9.poll(pollNow);
+    check('poll: a failed read is skipped, the next look goes on', ranR.length, 1);
+    // start() sets a 15 s look beside the 60 s tick, stop() clears both
+    const realSI = global.setInterval, realCI = global.clearInterval, timers = [], cleared = [];
+    global.setInterval = (fn, ms) => { timers.push(ms); return timers.length; };
+    global.clearInterval = id => { cleared.push(id); };
+    try {
+      const w10 = createRunner({ jobs: { asanaWrite: async () => {} }, last: quiet, pollWaiting: async () => false });
+      w10.start(); w10.stop();
+      const w11 = createRunner({ jobs: { de: async () => {} }, last: quiet });
+      w11.start(); w11.stop();
+    } finally { global.setInterval = realSI; global.clearInterval = realCI; }
+    check('poll: start sets the 60 s tick and the 15 s look; without a poll only the tick', timers, [60000, 15000, 60000]);
+    check('poll: stop clears both timers', cleared.length >= 2, true);
+    check('poll: the runner source wires the poll only for an Asana token', /pollWaiting: asanaWritePoll\(cfg, client\)/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8')), true);
+  }
+
   /* ---------- Slice 4: POST /piece writes the showsheet into the job folder ---------- */
   const { pieceRoute } = require('../helper/piece.js');
   const { insideJobPiece } = require('../helper/pdf/guard.js');

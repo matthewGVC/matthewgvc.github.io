@@ -160,6 +160,30 @@ function req(method, p, headers, body) {
     backup: at('2026-10-19T02:30:05') })).sort(), ['backup', 'scan']);
   check('without the asana option the Asana jobs are never due', due(at('2026-10-20T08:00:00'), {}).sort(), ['backup', 'de', 'scan']);
 
+  /* stage 5, Task 9: the nightly facts backup, a 2:45 slot that exists only under opts.factsBackup */
+  const fbLast = Object.assign({}, quiet, { factsBackup: at('2026-10-19T02:45:05') });
+  check('facts backup: without the option it is never due', due(at('2026-10-20T08:00:00'), {}).includes('factsBackup'), false);
+  check('facts backup: 2:44 is before the slot, 2:46 is after it', [due(at('2026-10-20T02:44:00'), fbLast, { factsBackup: true }), due(at('2026-10-20T02:46:00'), fbLast, { factsBackup: true })], [[], ['factsBackup']]);
+  check('facts backup: a PC that was off at 2:45 catches up at 8:00, and one that never ran it is due', [due(at('2026-10-20T08:00:00'), fbLast, { factsBackup: true }), due(at('2026-10-20T08:00:00'), quiet, { factsBackup: true })], [['factsBackup'], ['factsBackup']]);
+  check('facts backup: once for a slot, not again that day', [due(at('2026-10-20T02:47:00'), Object.assign({}, quiet, { factsBackup: at('2026-10-20T02:46:00') }), { factsBackup: true }),
+    due(at('2026-10-20T23:00:00'), Object.assign({}, quiet, { factsBackup: at('2026-10-20T02:46:00') }), { factsBackup: true })], [[], []]);
+  check('facts backup: the next night it is due again', due(at('2026-10-21T02:46:00'), Object.assign({}, quiet, { factsBackup: at('2026-10-20T02:46:00') }), { factsBackup: true }).includes('factsBackup'), true);
+  check('facts backup: it needs no Asana option, and with Asana on it sits beside the other slots', [due(at('2026-10-20T02:46:00'), fbLast, { factsBackup: true, asana: true }).includes('factsBackup'),
+    require('../helper/schedule.js').TIMES.factsBackup], [true, undefined]);
+  {
+    const ranF = [], fbJobs = () => ({ factsBackup: async () => { ranF.push('facts'); } });
+    const rF = createRunner({ jobs: fbJobs(), last: quiet });
+    await rF.tick(at('2026-10-20T02:50:00'));
+    await rF.tick(at('2026-10-20T02:51:00'));
+    check('facts backup: the runner runs it once in one run', ranF.length, 1);
+    const rF2 = createRunner({ jobs: fbJobs(), last: quiet });
+    await rF2.tick(at('2026-10-20T03:10:00'));
+    check('facts backup: after a restart it may run again (a complete same-day file is never rewritten)', ranF.length, 2);
+    const rF3 = createRunner({ jobs: { de: async () => {} }, last: quiet });
+    await rF3.tick(at('2026-10-20T03:10:00'));
+    check('facts backup: a runner without the job never records one', Object.keys(rF3.lastRuns()).includes('factsBackup'), false);
+  }
+
   const ranA = [];
   const mk = (jobs, last) => createRunner({ jobs, last });
   const run1 = mk({ asana: async () => { ranA.push('asana'); }, asanaFull: async () => { ranA.push('asanaFull'); }, people: async () => { ranA.push('people'); },

@@ -109,12 +109,38 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('the unit\'s own facts are there too, no blank lines on screen', [val('Price'), val('Beds'), dl.every(r => r[1] !== '')], ['$2,250,000', '2', true]);
   check('the pied-a-terre line: $987,819, 5.15% of the shares, no year, no verdict', await text(p, '#csPied'), 'Unit\'s share of the assessed value: $987,819 (5.15% of the shares)');
   check('the place, stage and agent show', [(await text(p, '.cs-sub')).includes('Testville'), (await text(p, '.cs-sub')).includes('Live'), (await text(p, '#csTeam')).includes('Elyse B. Gutman')], [true, true, true]);
-  check('the sections come as cards', await p.$$eval('#csSecs h2', els => els.map(e => e.textContent)), ['The apartment', 'Board and building rules', 'The building', 'Keys and management']);
+  check('the sections come in the order a call goes: rules, keys, apartment, building (no money here: this made-up unit has none)', await p.$$eval('#csSecs h2', els => els.map(e => e.textContent)), ['Board and building rules', 'Keys and management', 'The apartment', 'The building']);
   check('Print opens the printed sheet for this listing, in a new tab', [await p.$eval('#csPrint', a => a.getAttribute('href')), await p.$eval('#csPrint', a => a.target)], ['../../tools/cheat-sheet/?listing=1-example-tower-4a', '_blank']);
   check('the job-page link goes to its Facts card', await p.$eval('#csJobLink', a => a.getAttribute('href')), '../job/?listing=1-example-tower-4a#factsHost');
-  check('read-only: no inputs but the search and the switch', await p.$$eval('main input, main textarea, main select', els => els.map(e => e.id).sort()), ['csClosed', 'csSearch']);
+  check('read-only: no inputs but the two searches and the switch', await p.$$eval('main input, main textarea, main select', els => els.map(e => e.id).sort()), ['csClosed', 'csFact', 'csSearch']);
   check('the menu is there, with Cheat Sheet marked', [await p.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await p.$eval('.nav a[aria-current="page"]', a => a.textContent.trim())],
     [['Overview', 'Resell', 'New Dev', 'Cheat Sheet', 'Errors', 'Tools'], 'Cheat Sheet']);
+
+  /* design pass: quick answers, find-a-fact, the list steps aside, the empty page */
+  const qa = await p.$$eval('#csQuick .cs-qa', bs => bs.map(b => [b.querySelector('.lbl').textContent, b.querySelector('.v').textContent, b.className.includes('none')]));
+  check('quick answers: only the facts this listing carries, blanks say "Not on file", values come from the same words as the sheet',
+    qa, [['Maintenance', 'Not on file', true], ['Flip tax', 'Not on file', true], ['Max financing', 'Not on file', true], ['Pets', 'Cats and small dogs', false], ['Trust purchase', 'Not on file', true], ['Managing agent', 'Not on file', true]]);
+  check('quick answers: the strip sits before the sheet, and the tiles are 44px tall or more', await p.evaluate(() => {
+    const q = document.getElementById('csQuick'), s = document.getElementById('csSecs');
+    return [!!(q.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING), [...q.querySelectorAll('button')].every(b => b.getBoundingClientRect().height >= 44)]; }), [true, true]);
+  await p.click('#csQuick [data-jump="petPolicy"]');
+  check('a quick answer lights its line in the full sheet, and the lit line fades again', [await p.$eval('#csf-petPolicy', e => e.classList.contains('hit')), await p.$eval('#csf-petPolicy dd', e => e.textContent)], [true, 'Cats and small dogs']);
+  await p.waitForFunction(() => !document.getElementById('csf-petPolicy').classList.contains('hit'), null, { timeout: 5000 });
+  const rowsAll = await p.$$eval('#csSecs .cs-row', r => r.length);
+  await p.fill('#csFact', 'keys');
+  check('find a fact: only the matching line and its section stay', [await p.$$eval('#csSecs .cs-row:not([hidden])', r => r.map(x => x.id)), await p.$$eval('#csSecs section:not([hidden]) h2', h => h.map(x => x.textContent)), await text(p, '#csFactN')], [['csf-keys'], ['Keys and management'], '1 of ' + rowsAll + ' facts']);
+  await p.fill('#csFact', 'zzzz');
+  check('find a fact: nothing matches, it says so', [await p.$$eval('#csSecs section:not([hidden])', s => s.length), await text(p, '#csFactN')], [0, 'No fact on this sheet matches that.']);
+  await p.press('#csFact', 'Escape');
+  check('find a fact: Escape brings every line back', [await p.$$eval('#csSecs .cs-row:not([hidden])', r => r.length), await p.$eval('#csFact', e => e.value)], [rowsAll, '']);
+  await p.fill('#csFact', 'keys');
+  await p.click('#csQuick [data-jump="petPolicy"]');
+  check('a quick answer clears the find box first so its line is there to light', [await p.$eval('#csFact', e => e.value), await p.isVisible('#csf-petPolicy')], ['', true]);
+  check('with a listing open the list steps aside, and comes back when the search is used', await (async () => {
+    const hidden = await p.isHidden('#csList');
+    await p.focus('#csSearch');
+    return [hidden, await p.isVisible('#csList')];
+  })(), [true, true]);
   const all = await bodyText(p);
   check('no "DE" and no "helper" on the page', [/\bDE\b/.test(all), /helper/i.test(all)], [false, false]);
   check('no page errors (sheet)', t.errors, []);
@@ -208,6 +234,9 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     const s = document.getElementById('csSearch').getBoundingClientRect(), main = document.getElementById('csMain').getBoundingClientRect(), b = document.querySelector('#csPrint').getBoundingClientRect();
     return [s.top < main.top, Math.round(main.left) === Math.round(document.getElementById('csFind').getBoundingClientRect().left), b.height >= 44];
   }), [true, true, true]);
+  check('phone: every tap target on the sheet is 44px or more (quick answers, both searches, the switch, the agent and seller phone links)', await p.evaluate(() =>
+    [...document.querySelectorAll('#csQuick button, #csSearch, #csFact, #csClosedL, #csTeam a, #csSellers a, #csPrint, #csJobLink')].filter(e => Math.round(e.getBoundingClientRect().height) < 44).map(e => e.id || e.className)), []);
+  check('phone: the quick answers come before the long sheet, two to a row', await p.evaluate(() => { const q = document.getElementById('csQuick'), t = [...q.children].map(b => Math.round(b.getBoundingClientRect().top)); return [t[0] === t[1], t[2] > t[0], q.getBoundingClientRect().top < 700]; }), [true, true, true]);
   check('phone: no page errors', t.errors, []);
   await t.ctx.close();
 

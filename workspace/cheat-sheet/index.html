@@ -17,50 +17,78 @@
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <style>
-/* the Cheat Sheet on screen (stage 7, decision 48): a finder on the left, the sheet on the right; one column on a phone */
-.cs-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start}
-.cs-find{position:sticky;top:16px;display:grid;gap:12px}
-.cs-find .search{width:100%}
-.cs-sw{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gvc-text-2);min-height:28px}
-.cs-sw input{width:16px;height:16px;accent-color:var(--gvc-navy)}
-.cs-list{list-style:none;margin:0;padding:0;max-height:min(56vh,520px);overflow:auto;display:grid;gap:2px}
-.cs-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;text-align:left;font:600 14px/1.3 var(--gvc-font-body);color:var(--gvc-text);cursor:pointer}
+/* the Cheat Sheet on screen (stage 7, decisions 48-54; design pass 12-11).
+   Point of view: John is on the phone with a buyer's agent. The answers he is asked for most come first, big, and tap to the
+   full line below; everything else follows in the order a call goes: money, board rules, keys and management, then the apartment and building. */
+.cs-find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:center;margin-bottom:20px}
+.cs-find .search,.cs-ff .search{width:100%;min-width:0;min-height:44px;height:44px}
+.cs-find .search input,.cs-ff .search input{height:100%}
+.cs-find .cs-sw{box-sizing:border-box;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gvc-text-2);min-height:44px;cursor:pointer}
+.cs-sw input{width:18px;height:18px;accent-color:var(--gvc-navy)}
+.cs-list,.cs-count{grid-column:1 / -1}
+.cs-list{list-style:none;margin:0;padding:0;max-height:min(46vh,420px);overflow:auto;display:grid;gap:2px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.cs-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:48px;padding:8px 12px;border:0;border-radius:10px;background:none;text-align:left;font:600 14px/1.3 var(--gvc-font-body);color:var(--gvc-text);cursor:pointer}
 .cs-list button small{font:500 12px/1.3 var(--gvc-font-body);color:var(--gvc-text-2)}
 .cs-list button:hover{background:var(--gvc-surface-2)}
 .cs-list button[aria-selected="true"]{background:var(--gvc-primary-bg);color:var(--gvc-primary-fg)}
 .cs-list button[aria-selected="true"] small{color:var(--gvc-primary-fg)}
 .cs-none{padding:12px;font-size:13px;color:var(--gvc-text-2)}
 .cs-count{font-size:12px;color:var(--gvc-text-2)}
-/* the picked deal */
-.cs-head{display:flex;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;align-items:flex-start}
-.cs-head h2{font-size:26px;line-height:1.15;overflow-wrap:anywhere}
-.cs-sub{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13px;color:var(--gvc-text-2)}
-.cs-team{display:grid;gap:4px;font-size:14px}
+/* a listing is open: the list steps aside until the search is used */
+.cs-find.is-open:not(:focus-within) .cs-list,.cs-find.is-open:not(:focus-within) .cs-count{display:none}
+.cs-find.is-open{margin-bottom:12px}
+/* the picked deal: the address is the one big type moment */
+.cs-head{display:flex;justify-content:space-between;gap:12px 32px;flex-wrap:wrap;align-items:flex-end;padding-bottom:16px;border-bottom:2px solid var(--gvc-navy)}
+.cs-head h2{font:400 34px/1.1 var(--gvc-font-display);overflow-wrap:anywhere}
+.cs-sub{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px;color:var(--gvc-text-2)}
+.cs-team{display:flex;gap:4px 20px;flex-wrap:wrap;font-size:14px}
 .cs-team b{font-weight:600}
-.cs-team a{color:var(--gvc-link);text-decoration:none}
+.cs-team a{color:var(--gvc-link);text-decoration:none;display:inline-block;padding:12px 0;font-weight:600}
 .cs-team a:hover{text-decoration:underline;text-underline-offset:2px}
-.cs-main > * + *{margin-top:16px}
-/* the seller and attorney: screen only, never printed (decision 53) */
-.cs-sellers h2{font-size:17px}
-.cs-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.cs-main > * + *{margin-top:20px}
+/* quick answers: what buyers' agents ask first. Each tile jumps to its line in the full sheet. */
+.cs-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cs-qa{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:88px;padding:12px 14px;text-align:left;border:0;border-radius:var(--r-m);background:var(--gvc-card);box-shadow:var(--shadow-1);cursor:pointer;color:var(--gvc-text);font-family:var(--gvc-font-body)}
+.cs-qa:hover{background:var(--gvc-accent-soft)}
+.cs-qa .lbl{color:var(--gvc-text-2)}
+.cs-qa .v{font:700 17px/1.3 var(--gvc-font-body);overflow-wrap:anywhere;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cs-qa .v.num{font:400 30px/1.1 var(--gvc-font-display)}
+.cs-qa.none .v{font-weight:500;color:var(--gvc-text-2)}
+.cs-qa.none{background:transparent;box-shadow:inset 0 0 0 1px var(--gvc-line)}
+.cs-pied{font:600 16px/1.4 var(--gvc-font-body);background:var(--gvc-accent-soft);border-radius:var(--r-m);padding:12px 16px;border-left:4px solid var(--gvc-accent)}
+.cs-pied::before{content:"Pied-à-terre";display:block;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:4px}
+/* the seller and attorney: screen only, never printed (decision 53); a calm strip, because it is not what a call asks for */
+.cs-sellers{padding:12px 16px}
+.cs-sellers .card-h{margin-bottom:8px}
+.cs-sellers h2{font-size:15px}
+.cs-sellers .cs-small{margin:0;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2)}
+.cs-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
 .cs-sellers .lbl{margin-bottom:4px}
 .cs-sellers p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
-.cs-sellers a{color:var(--gvc-link)}
-.cs-small{margin-top:12px;font-size:12px;color:var(--gvc-text-2)}
-.cs-pied{font:600 15px/1.4 var(--gvc-font-body);background:var(--gvc-accent-soft);border-radius:var(--r-m);padding:12px 16px}
-/* the fact sections: cards in two columns */
-.cs-secs{columns:2;column-gap:16px}
-.cs-secs .card{break-inside:avoid;margin:0 0 16px}
-.cs-secs h2{font-size:17px}
-.cs-secs dl{margin:0;display:grid;grid-template-columns:minmax(96px,40%) minmax(0,1fr);gap:8px 12px}
-.cs-secs dt{font:700 13px/1.4 var(--gvc-font-label);color:var(--gvc-text-2)}
-.cs-secs dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.cs-sellers a{color:var(--gvc-link);display:inline-block;padding:12px 0}
+/* find a fact on this sheet */
+.cs-ff{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.cs-ff .search{flex:1 1 280px;min-width:0}
+.cs-ffn{font-size:13px;color:var(--gvc-text-2)}
+/* the fact sections: flat, ruled, one under the other; a fact is its label over its answer */
+.cs-secs > section + section{margin-top:28px}
+.cs-secs h2{font-size:20px;padding-top:10px;border-top:1px solid var(--gvc-line-strong);margin-bottom:8px}
+.cs-secs dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 32px}
+.cs-row{padding:10px 0;border-bottom:1px solid var(--gvc-line);scroll-margin-top:80px;border-radius:6px}
+.cs-secs dt{font:800 11px/1.3 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:3px}
+.cs-secs dd{margin:0;font:600 16px/1.4 var(--gvc-font-body);white-space:pre-line;overflow-wrap:anywhere}
+.cs-row.hit{background:var(--gvc-accent-soft);box-shadow:0 0 0 6px var(--gvc-accent-soft),0 0 0 8px var(--gvc-focus)}
+.cs-row:focus{outline:none}
 .cs-links{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}
-@media (max-width:1200px){ .cs-grid{grid-template-columns:minmax(0,1fr)} .cs-find{position:static} .cs-list{max-height:260px} }
-@media (max-width:900px){ .cs-secs{columns:1} .cs-two{grid-template-columns:minmax(0,1fr)} }
-@media (max-width:720px){ .cs-sw{min-height:44px} .cs-links .b{height:44px} .cs-head h2{font-size:22px} .cs-secs dl{grid-template-columns:minmax(0,1fr)} .cs-secs dd{margin-bottom:4px} }
+.cs-links .b{height:44px}
+.cs-hello{max-width:52ch;text-align:left;justify-items:start;padding:24px}
+.cs-hello ul{margin:4px 0 0;padding-left:18px}
+.cs-qa:focus-visible,.cs-list button:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+@media (max-width:900px){ .cs-two{grid-template-columns:minmax(0,1fr)} .cs-secs dl{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:720px){ .cs-find{grid-template-columns:minmax(0,1fr)} .cs-head h2{font-size:26px} .cs-quick{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .cs-qa{padding:10px 12px} .cs-qa .v{font-size:16px} .cs-qa .v.num{font-size:26px} .cs-team{flex-direction:column} }
+@media (prefers-reduced-motion:no-preference){ .cs-row{transition:background-color .3s} }
 /* Ctrl+P on this page never prints the seller or the attorney (decision 53) */
-@media print{ .cs-sellers{display:none !important} }
+@media print{ .cs-sellers{display:none !important} .cs-find,.cs-ff,.cs-quick{display:none !important} }
 </style>
 </head>
 <body data-nav="cheat" data-root="../" data-walk="cheat">
@@ -73,15 +101,13 @@
   </div>
   <div id="gate" hidden></div>
   <div id="board" hidden>
-    <div class="cs-grid">
-      <aside class="card cs-find" id="csFind" data-collapse="off" aria-label="Find a listing">
-        <label class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><input id="csSearch" type="search" placeholder="Type an address or a unit" aria-label="Type an address or a unit" autocomplete="off"></label>
-        <label class="cs-sw" id="csClosedL"><input type="checkbox" id="csClosed"> Include sold and archived</label>
-        <ul class="cs-list" id="csList" role="listbox" aria-label="Listings"></ul>
-        <div class="cs-count" id="csCount"></div>
-      </aside>
-      <div class="cs-main" id="csMain"></div>
-    </div>
+    <aside class="cs-find" id="csFind" data-collapse="off" aria-label="Find a listing">
+      <label class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><input id="csSearch" type="search" placeholder="Type an address or a unit" aria-label="Type an address or a unit" autocomplete="off"></label>
+      <label class="cs-sw" id="csClosedL"><input type="checkbox" id="csClosed"> Include sold and archived</label>
+      <ul class="cs-list" id="csList" role="listbox" aria-label="Listings"></ul>
+      <div class="cs-count" id="csCount"></div>
+    </aside>
+    <div class="cs-main" id="csMain"></div>
   </div>
 </main>
 <script src="../../assets/js/markets.js"></script>
@@ -139,6 +165,7 @@
     if (slug) u.searchParams.set('listing', slug); else u.searchParams.delete('listing');
     history.replaceState(null, '', u);
     paintList();
+    if (document.activeElement === $('csSearch')) $('csSearch').blur();
     return open(slug);
   }
   $('csSearch').addEventListener('input', function (e) { state.q = e.target.value; state.active = 0; paintList(); });
@@ -173,24 +200,69 @@
       body = '<div class="cs-two"><div><div class="lbl">Seller</div><p data-raw>' + (s.sellers ? esc(s.sellers) : 'None on file') + '</p></div>' +
         '<div><div class="lbl">Seller\'s attorney</div>' + (att || contact ? '<p data-raw>' + att + (att && contact ? '<br>' : '') + contact + '</p>' : '<p>None on file</p>') + '</div></div>';
     }
-    return '<section class="card cs-sellers" id="csSellers"><div class="card-h"><h2>Seller and attorney</h2></div>' + body + '<div class="cs-small">On screen only. Never printed.</div></section>';
+    return '<section class="card cs-sellers" id="csSellers"><div class="card-h"><h2>Seller and attorney</h2><div class="cs-small">On screen only. Never printed.</div></div>' + body + '</section>';
   }
 
+  /* the answers asked for first: [the facts to look for, in order; the first one this listing has wins], and the name the tile wears */
+  var QUICK = [
+    { names: ['maintenance', 'commonCharges'] }, { names: ['flipTax'] }, { names: ['maxFinancing'], label: 'Max financing' },
+    { names: ['petPolicy'] }, { names: ['trustPurchase'], label: 'Trust purchase' }, { names: ['managementContacts'], label: 'Managing agent' }
+  ];
+  /* the order a call goes (the printed sheet keeps the model's own order) */
+  var ORDER = ['The money', 'Board and building rules', 'Keys and management', 'The apartment', 'The building'];
+  function quickAnswers(job) {
+    var rows = {};
+    C.sections(job, { blanks: true }).forEach(function (s) { s.rows.forEach(function (r) { rows[r.name] = r; }); });
+    var tiles = QUICK.map(function (q) {
+      var hit = q.names.map(function (n) { return rows[n]; }).filter(Boolean);
+      var r = hit.filter(function (x) { return !x.blank; })[0] || hit[0];
+      if (!r) return '';
+      return '<button type="button" class="cs-qa' + (r.blank ? ' none' : '') + '" data-jump="' + esc(r.name) + '"><span class="lbl">' + esc(q.label || r.label) + '</span><span class="v' + (/^\$[\d,.]+$/.test(r.text) ? ' num' : '') + '" data-raw>' + esc(r.blank ? 'Not on file' : r.text) + '</span></button>';
+    }).join('');
+    return tiles ? '<div class="cs-quick" id="csQuick" role="group" aria-label="Quick answers">' + tiles + '</div>' : '';
+  }
   function sheet(job) {
-    var core = job.core || {}, secs = C.sections(job), pied = C.piedText(C.piedATerre(core, job));
+    var core = job.core || {}, secs = C.sections(job).sort(function (a, b) { return ORDER.indexOf(a.title) - ORDER.indexOf(b.title); }), pied = C.piedText(C.piedATerre(core, job));
     var place = [core.neighborhood, core.city && core.city !== core.neighborhood ? core.city : null].filter(Boolean).join(' · ');
     var team = agentsOf(core).map(function (a) { var ph = a.mobile || a.phone; return '<div><b>' + esc(a.name) + '</b> ' + (ph ? telLink(ph) : '') + '</div>'; }).join('');
     var chip = job.stage ? '<span class="chip ' + (/contract|accepted/i.test(job.stage) ? 'contract' : job.stage === 'Live' ? 'live' : /sold|rented/i.test(job.stage) ? 'sold' : 'pre') + '">' + esc(job.stage) + '</span>' : '';
-    return '<section class="card"><div class="cs-head"><div><h2>' + esc(nameOf(job)) + '</h2><div class="cs-sub">' + chip + '<span>' + esc([place, job.market].filter(Boolean).join(' · ')) + '</span></div></div>' +
-      (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') + '</div></section>' +
-      sellerBlock(job) +
+    return '<div class="cs-head"><div><h2>' + esc(nameOf(job)) + '</h2><div class="cs-sub">' + chip + '<span>' + esc([place, job.market].filter(Boolean).join(' · ')) + '</span></div></div>' +
+      (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') + '</div>' +
+      (secs.length ? quickAnswers(job) : '') +
       (pied ? '<div class="cs-pied" id="csPied">' + esc(pied) + '</div>' : '') +
-      (secs.length ? '<div class="cs-secs" id="csSecs">' + secs.map(function (s) {
-        return '<section class="card"><div class="card-h"><h2>' + esc(s.title) + '</h2></div><dl>' + s.rows.map(function (r) { return '<dt>' + esc(r.label) + '</dt><dd data-raw>' + esc(r.text) + '</dd>'; }).join('') + '</dl></section>';
+      (secs.length ? '<div class="cs-ff"><label class="search"><i class="ph ph-funnel" aria-hidden="true"></i><input id="csFact" type="search" placeholder="Find a fact on this sheet: pets, flip tax, trust" aria-label="Find a fact on this sheet" autocomplete="off"></label><span class="cs-ffn" id="csFactN" aria-live="polite"></span></div>' +
+        '<div class="cs-secs" id="csSecs">' + secs.map(function (s) {
+        return '<section><h2>' + esc(s.title) + '</h2><dl>' + s.rows.map(function (r) { return '<div class="cs-row" id="csf-' + esc(r.name) + '" tabindex="-1"><dt>' + esc(r.label) + '</dt><dd data-raw>' + esc(r.text) + '</dd></div>'; }).join('') + '</dl></section>';
       }).join('') + '</div>' : '<div class="card empty"><b>No facts on this listing yet</b>Fill them in on its Facts card. <a class="link" href="' + jobHref(job.slug, '#factsHost') + '">Open the job page</a></div>') +
+      sellerBlock(job) +
       '<div class="cs-links"><a class="b" id="csJobLink" href="' + jobHref(job.slug, '#factsHost') + '">Change a fact on the job page</a>' +
       '<a class="b primary" id="csPrint" target="_blank" rel="noopener" href="../../tools/cheat-sheet/?listing=' + encodeURIComponent(job.slug) + '"><i class="ph ph-printer" aria-hidden="true"></i>Print</a></div>';
   }
+
+  /* a quick answer jumps to its line below and lights it for a moment */
+  var lit = null;
+  function jump(name) {
+    var ff = $('csFact'); if (ff && ff.value) { ff.value = ''; filterFacts(); }
+    var row = document.getElementById('csf-' + name); if (!row) return;
+    if (lit) { clearTimeout(lit.t); lit.row.classList.remove('hit'); }
+    row.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    row.classList.add('hit'); row.focus({ preventScroll: true });
+    lit = { row: row, t: setTimeout(function () { row.classList.remove('hit'); lit = null; }, 3000) };
+  }
+  /* find a fact on this sheet: rows that don't match go, and so does a section left with none */
+  function filterFacts() {
+    var ff = $('csFact'); if (!ff) return;
+    var words = ff.value.toLowerCase().split(/\s+/).filter(Boolean), n = 0, total = 0;
+    document.querySelectorAll('#csSecs .cs-row').forEach(function (r) {
+      var hit = !words.length || words.every(function (w) { return r.textContent.toLowerCase().indexOf(w) !== -1; });
+      r.hidden = !hit; total++; if (hit) n++;
+    });
+    document.querySelectorAll('#csSecs section').forEach(function (sec) { sec.hidden = !sec.querySelector('.cs-row:not([hidden])'); });
+    $('csFactN').textContent = words.length ? (n ? n + ' of ' + total + ' facts' : 'No fact on this sheet matches that.') : '';
+  }
+  $('csMain').addEventListener('input', function (e) { if (e.target.id === 'csFact') filterFacts(); });
+  $('csMain').addEventListener('keydown', function (e) { if (e.target.id === 'csFact' && e.key === 'Escape') { e.target.value = ''; filterFacts(); } });
+  $('csMain').addEventListener('click', function (e) { var b = e.target.closest('button[data-jump]'); if (b) jump(b.dataset.jump); });
 
   function say(title, text) { $('csMain').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + '</div>'; }
 
@@ -201,7 +273,7 @@
   function open(slug) {
     var token = ++state.token;
     state.job = null; state.sellers = undefined;
-    if (!slug) { $('csMain').innerHTML = '<div class="card empty"><b>Pick a listing</b>Search for an address or a unit, then choose it from the list.</div>'; return Promise.resolve(); }
+    if (!slug) { $('csFind').classList.remove('is-open'); $('csMain').innerHTML = '<div class="card empty cs-hello"><b>Pick a listing</b>Search for an address or a unit, then choose it from the list. The sheet opens on the answers you are asked for most:<ul><li>maintenance or common charges</li><li>flip tax and max financing</li><li>pets and trust purchases</li><li>the managing agent</li></ul></div>'; return Promise.resolve(); }
     say('Loading…', '');
     return rest('/properties?slug=eq.' + encodeURIComponent(slug) + '&select=id,slug,label,market,kind,stage,place_id,core').then(function (rows) {
       var job = rows && rows[0];
@@ -215,7 +287,7 @@
       if (token !== state.token) return;
       if (!job) { say('That listing isn\'t in the workspace', 'Check the address, or pick one from the list.'); return; }
       if (!MK.cheatSheet(job.market)) { say('The Cheat Sheet is for New York listings.', 'Open this one on its job page instead.'); return; }
-      state.job = job;
+      state.job = job; $('csFind').classList.add('is-open');
       if (C.CLOSED.indexOf(job.stage) !== -1 && !state.closed) { state.closed = true; $('csClosed').checked = true; paintList(); }
       var needs = state.me && state.me.role !== 'shared';
       // the seller lines: every personal sign-in reads them, the shared password never does (nothing is fetched for it)

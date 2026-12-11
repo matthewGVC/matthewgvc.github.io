@@ -48,7 +48,7 @@ const { roster, rosterInitials } = require('../roster.js');
 const MARKETS = require('../../assets/js/markets.js');
 
 const BUDGET_MS = 10000;
-const TIDY = 'join-copies-1';   // the marker in calendar-sync.json that the one-time tidy of stored rows has finished
+const TIDY = 'join-copies-2';   // the marker in calendar-sync.json that the one-time tidy of stored rows has finished (2: the end time no longer keeps copies apart)
 const CHUNK = 48;           // refs taken from the queue each round (extended to keep one start's copies together, up to CHUNK_MAX)
 const CHUNK_MAX = 72;
 const FETCH_PARALLEL = 6;   // events fetched from Google at once

@@ -213,6 +213,9 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   check('the stored title is the plain copy\'s', gs[0].title, 'Showing 12 Test St');
   gs = group([{ calendar: 'A', event: mk('6', 'KC - Showing 12 Test St') }, { calendar: 'B', event: mk('7', '[DE] Showing 12 Test St') }], {});
   check('no plain copy: the first copy\'s title', gs[0].title, 'KC - Showing 12 Test St');
+  /* one copy booked shorter than the other: still one meeting */
+  gs = group([{ calendar: 'A', event: mk('20', 'Team Meeting') }, { calendar: 'B', event: mk('21', 'Team Meeting [tasks]', { end: { dateTime: '2026-12-31T23:00:00Z' } }) }], {});
+  check('same start and title, different ends: one group', gs.length, 1);
   /* two different showings at the same time stay two */
   gs = group([{ calendar: 'A', event: mk('8', 'Showing 12 Test St', { location: '12 Test St' }) }, { calendar: 'B', event: mk('9', 'Showing 99 Other Ave', { location: '99 Other Ave' }) }], {});
   check('two showings at one time stay two', gs.length, 2);

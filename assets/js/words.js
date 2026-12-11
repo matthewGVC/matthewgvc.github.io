@@ -11,6 +11,11 @@
      GVC_WORDS.check(code)    → a check's short name: 'M3' → 'Price'
      GVC_WORDS.tidy(root)     → rewrite the shown text and hover titles under
                                 root, and keep doing it as the page redraws
+     GVC_WORDS.kind(k)        → a calendar event's kind in words: 'listing_showing' → 'Showing' (stage 10)
+     GVC_WORDS.KINDS          → those words by kind
+     data-words="raw"         an element with this attribute, and everything inside it, is never rewritten:
+                                what the team typed (a calendar event's title, its location, showing feedback)
+                                shows exactly as written, "[DE - John]" and all (stage 10)
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
                                 role (stage 5, decision 43): "Only the owner, admins and ops managers can change this."
@@ -51,6 +56,10 @@
     M31: 'Property Type', M32: 'Folder name'
   };
 
+  // a calendar event's kind in the team's words (stage 10); the filter on the Calendar page names them in the plural
+  var KINDS = { listing_showing: 'Showing', buyer_showing: 'Buyer-side showing', open_house: 'Open house', other_work: 'Other work' };
+  function kind(k) { return KINDS[k] || 'Other work'; }
+
   function plain(text) {
     var s = String(text == null ? '' : text);
     SWAPS.forEach(function (w) { s = s.replace(w[0], w[1]); });
@@ -66,18 +75,26 @@
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1 };
+  // text the team typed is marked data-words="raw" and left exactly as written: the element and all it holds,
+  // whether tidyNode starts at the page or the observer hands it a node inside one
+  function inRaw(node) {
+    var el = node && node.nodeType === 1 ? node : node && node.parentNode;
+    return !!(el && el.closest && el.closest('[data-words="raw"]'));
+  }
   function tidyNode(root) {
     if (!root || !root.ownerDocument && root.nodeType !== 9) return;
+    if (inRaw(root)) return;
     var doc = root.ownerDocument || root, walk = doc.createTreeWalker(root, 4 /* text */, null), n, todo = [];
     while ((n = walk.nextNode())) {
       if (n.parentNode && SKIP[n.parentNode.nodeName]) continue;
+      if (inRaw(n)) continue;
       if (BANNED.some(function (b) { return b.test(n.nodeValue); })) todo.push(n);
     }
     // only a real change is written: writing the same text back would wake the observer again
     todo.forEach(function (t) { var v = plain(t.nodeValue); if (v !== t.nodeValue) t.nodeValue = v; });
     var el = root.nodeType === 1 ? root : doc.body;
     if (!el) return;
-    [el].concat(Array.prototype.slice.call(el.querySelectorAll('[title],[placeholder],[aria-label]'))).forEach(function (e) {
+    [el].concat(Array.prototype.slice.call(el.querySelectorAll('[title],[placeholder],[aria-label]'))).filter(function (e) { return !inRaw(e); }).forEach(function (e) {
       ['title', 'placeholder', 'aria-label'].forEach(function (a) {
         var v = e.getAttribute && e.getAttribute(a);
         if (v && BANNED.some(function (b) { return b.test(v); }) && plain(v) !== v) e.setAttribute(a, plain(v));
@@ -101,5 +118,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { plain: plain, check: check, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
+  return { plain: plain, check: check, kind: kind, KINDS: KINDS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
 });

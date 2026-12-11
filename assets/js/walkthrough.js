@@ -18,7 +18,7 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var VERSION = 4;
+  var VERSION = 5;
   var EDITORS = ['owner', 'admin', 'ops'];   // who edits a job's facts and agents (stage 5, decision 43)
 
   var STEPS = {
@@ -28,6 +28,7 @@
       { id: 'mine', target: '#mineL', title: 'Only my jobs', text: 'Ticked, the list shows the listings you are an agent on. Untick it to see the whole team.' },
       { id: 'jobs', target: '#jobs', title: 'Every job', text: 'Click a job to open its page: its facts, dates, marketing and notes.' },
       { id: 'search', target: '#wsSearch', title: 'Find a job', text: 'Type an address or a unit.' },
+      { id: 'calendar', target: '.nav a[href$="calendar/"]', title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read or add showing feedback.' },
       { id: 'errors', target: '.nav a[href$="match/"]', title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
       { id: 'account', target: '#wsMe', title: 'Your account', text: 'Sign out here. "Show me around" brings this tour back.' }
     ],

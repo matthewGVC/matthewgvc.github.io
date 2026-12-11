@@ -610,12 +610,13 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('showings: no page errors', t.errors, []);
   check('showings: the section is drawn beside the job errors, with its count and code', [await visible(mp, '#showings'), await text(mp, '#showings .card-h h2'), await text(mp, '#showings .card-h .chip'),
     await mp.$$eval('#showings .mline .code', els => els.map(e => e.textContent.trim() + '|' + e.title.slice(0, 3)))], [true, 'Showings we couldn\'t match', '3', ['Unlinked showing|M40', 'Unlinked showing|M40', 'Unlinked showing|M40']]);
+  check('showings: the section links to the showing card on How we name and file', await mp.$eval('#showings .card-h a.link', a => [a.textContent, a.getAttribute('href')]), ['How we write showings on the calendar', '../guide/#showing']);
   const sl = await shownLines(mp);
   check('showings: place as written, day and time in ET, the calendar\'s agent', [sl[0].includes('DE office 3A'), sl[0].includes('Tuesday, December 15 · 2:30 PM ET'), sl[0].includes('Elyse'), sl[0].includes('Link to a listing')], [true, true, true, true]);
   check('showings: no location says so; another day\'s time', [sl[1].includes('No location'), sl[1].includes('Wednesday, December 16 · 10:00 AM ET')], [true, true]);
-  check('showings: never the title, not on the page and not even asked for', [(await mp.evaluate(() => document.body.innerText)).includes('SECRET BUYER'),
+  check('showings: never the title, not on the page and not even asked for; a cancelled showing is left out by the query', [(await mp.evaluate(() => document.body.innerText)).includes('SECRET BUYER'),
     await mp.evaluate(() => performance.getEntriesByType('resource').map(r => r.name).filter(n => /calendar_events/.test(n)).map(n => decodeURIComponent(n)))
-      .then(u => [u.length, /title/.test(u[0] || ''), /property_id=is\.null/.test(u[0] || ''), /kind=in\.\(listing_showing,open_house\)/.test(u[0] || ''), /starts_at=gte\.\d{4}-/.test(u[0] || '')])], [false, [1, false, true, true, true]]);
+      .then(u => [u.length, /title/.test(u[0] || ''), /property_id=is\.null/.test(u[0] || ''), /cancelled=is\.false/.test(u[0] || ''), /kind=in\.\(listing_showing,open_house\)/.test(u[0] || ''), /starts_at=gte\.\d{4}-/.test(u[0] || '')])], [false, [1, false, true, true, true, true]]);
   check('showings: the lead line gains its own part; the Errors badge stays jobs only', [(await text(mp, '#lead')).startsWith('4 errors on jobs'), (await text(mp, '#lead')).includes('3 showings not linked'),
     await mp.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count'))], [true, true, '4']);
   await mp.click('#mkt button[data-v="NJ"]');

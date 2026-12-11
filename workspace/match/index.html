@@ -133,8 +133,8 @@
       rest('/match_claims?select=*').catch(function () { return null; }),
       rest('/sync_runs?select=started_at&ok=is.true&order=started_at.desc&limit=1').catch(function () { return []; }),
       P.whoAmI().catch(function () { return {}; }),
-      // showings the calendar couldn't match (stage 10, M40): never the title, so it is not even read; null before migration 0031
-      rest('/calendar_events?select=id,starts_at,all_day,location,market,agent_ids&property_id=is.null&kind=in.(listing_showing,open_house)&starts_at=gte.' +
+      // showings the calendar couldn't match (stage 10, M40): never the title, so it is not even read; a cancelled one is left out; null before migration 0031
+      rest('/calendar_events?select=id,starts_at,all_day,location,market,agent_ids&property_id=is.null&cancelled=is.false&kind=in.(listing_showing,open_house)&starts_at=gte.' +
         encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString()) + '&order=starts_at.asc&limit=500').catch(function () { return null; })
     ]).then(function (r) {
       var people = r[2] || [], latest = people.reduce(function (m, p) { return p.seen_at && p.seen_at > m ? p.seen_at : m; }, '');
@@ -258,7 +258,7 @@
         (me ? '<button class="lnk do" type="button" data-showlink>Link to a listing</button>' : '') + '</div><p class="msg" role="alert"></p></div></li>';
     }).join('');
     return '<section class="card mg" id="showings" data-kind="showings" data-collapse="off"><div class="card-h"><div><h2>Showings we couldn\'t match</h2>' +
-      '<p>Showings on the calendar that no listing is tied to yet.</p></div><span class="chip made">' + shows.length + '</span></div><ul class="mm">' + lines + '</ul></section>';
+      '<p>Showings on the calendar that no listing is tied to yet. <a class="link" href="../guide/#showing">How we write showings on the calendar</a></p></div><span class="chip made">' + shows.length + '</span></div><ul class="mm">' + lines + '</ul></section>';
   }
   function showLink(li) {
     var e = ((data.showings || []).filter(function (x) { return x.id === li.dataset.show; }))[0];

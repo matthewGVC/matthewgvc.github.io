@@ -32,6 +32,8 @@ const pastReport = R.build(pastRows, { today: '2026-11-08' });
 check('a past deal imported this week: not in the counts, the closings or What changed', [pastReport.counts.closed, pastReport.counts.live, /9 Old St/.test(pastReport.html), /past listings/.test(pastReport.html)], [0, 0, false, false]);
 const errs = R.build({ properties: [prop({ match: { list: [{ code: 'M3', key: 'M3', text: 'x', since: '2026-10-01' }, { code: 'M4', key: 'M4', text: 'y' }] } })] }, { today: '2026-11-02' });
 check('one error count: the head figure and the agenda line agree', [errs.counts.errors, /1 of the 2 on the Errors page/.test(errs.html)], [2, true]);
+const m34 = R.build({ properties: [prop({ match: { list: [{ code: 'M34', key: 'M34', text: 'x', since: '2026-10-30' }] } })] }, { today: '2026-11-02' });
+check('an M34 line is on the agenda, by its short name', [m34.counts.agenda, /Contract closing passed/.test(m34.html)], [1, true]);
 check('another market\'s edition leaves it out', R.build({ properties: [prop()] }, { today: '2026-11-02', market: 'NYC' }).counts.contract, 0);
 check('no banned words', /\bDE\b|helper/.test(R.build({ properties: [prop({ match: { list: [{ code: 'M3', key: 'M3', text: 'Asana says $1; DE says $2.' }] } })] }, { today: '2026-11-02' }).html), false);
 const n = R.build({ properties: [prop()], changes: [{ property_id: 'p1', at: '2026-11-01T10:00:00Z', field: null, note: 'Buyer\'s lender asked for the appraisal' },

@@ -1,5 +1,5 @@
 /* ============================================================
-   Tests for assets/js/match-check.js — the Match check, M1 to M32
+   Tests for assets/js/match-check.js — the Match check, M1 to M34
    (spec §5, plan §8b), the dismiss rule and roster drift (D71).
    Made-up jobs only.
 
@@ -451,22 +451,29 @@ check('M20: another unit: nothing', has(M.check(job(), ctx({ library: [lib({ cor
 check('M20: a row with a stage, an Asana link, or the job itself: nothing', [lib({ stage: 'Live' }), lib({ asana_gid: '123' }), lib({ id: 'p1' })]
   .map(r => has(M.check(job(), ctx({ library: [r] })), 'M20').length), [0, 0, 0]);
 
-/* ---------- M21: deal stuck in contract / at accepted offer ---------- */
+/* ---------- M21: deal stuck in contract / at accepted offer (stage 6: Closing Date is the day it closed) ---------- */
 const ic = o => job(Object.assign({ stage: 'In contract', de_stage: 'In contract', asana: { status: 'In Contract', section: 'In Contract', stageFromStatus: 'In contract',
   stageFromSection: 'In contract', statusSince: '2026-05-01', fields: Object.assign({}, job().asana.fields, { '🗓️ CS Date': '2026-05-01' }) } }, o || {}));
-const icMs = closed => ({ listedOn: { on: '2026-03-01', planned: false }, contractOn: { on: '2026-05-01', planned: false }, closedOn: closed });
-check('M21: closing date passed 8 days ago, still in contract', has(M.check(ic({ milestones: icMs({ on: '2026-10-12', planned: false }) }), ctx()), 'M21').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M21', 'Asana\'s closing date was 12 Oct and the deal is still in contract. Check it closed, or update the date in Asana.', 'Asana', { stage: 'In contract', closedOn: '2026-10-12', since: null }]]);
+const icMs = (closed, cc) => ({ listedOn: { on: '2026-03-01', planned: false }, contractOn: { on: '2026-05-01', planned: false }, closedOn: closed, ccOn: cc });
+check('M21: Closing Date 8 days ago, still in contract: it closed, move the status', has(M.check(ic({ milestones: icMs({ on: '2026-10-12', planned: false }) }), ctx()), 'M21').map(m => [m.key, m.text, m.fixAt, m.values]),
+  [['M21', 'Asana says it closed on 12 Oct, but its status is still In contract. Move the status in Asana.', 'Asana', { stage: 'In contract', closedOn: '2026-10-12', since: null }]]);
 check('M21: closing 7 days ago: grace', has(M.check(ic({ milestones: icMs({ on: '2026-10-13', planned: false }) }), ctx()), 'M21').length, 0);
-check('M21: closing ahead: nothing', has(M.check(ic({ milestones: icMs({ on: '2026-11-20', planned: true }) }), ctx()), 'M21').length, 0);
-check('M21: in contract 172 days, no closing date', has(M.check(ic({ milestones: icMs(undefined) }), ctx()), 'M21').map(m => [m.text, m.values]),
-  [['In contract since 1 May with no closing date in Asana, more than 120 days. Check where the deal stands.', { stage: 'In contract', closedOn: null, since: '2026-05-01' }]]);
+check('M21: a Closing Date ahead is M33\'s, not M21\'s', [has(M.check(ic({ milestones: icMs({ on: '2026-11-20', planned: true }) }), ctx()), 'M21').length,
+  has(M.check(ic({ milestones: icMs({ on: '2026-11-20', planned: true }) }), ctx()), 'M33').length], [0, 1]);
+check('M21: in contract 172 days, no Closing Date and no CC Date', has(M.check(ic({ milestones: icMs(undefined) }), ctx()), 'M21').map(m => [m.text, m.values]),
+  [['In contract since 1 May with no contract closing date (CC Date) in Asana, more than 120 days. Check where the deal stands.', { stage: 'In contract', closedOn: null, since: '2026-05-01' }]]);
+check('M21: 172 days but a CC Date ahead: not stuck', has(M.check(ic({ milestones: icMs(undefined, { on: '2026-11-20', planned: true }) }), ctx()), 'M21').length, 0);
+check('M21: a CC Date 10 days gone is M34\'s, not M21\'s', [has(M.check(ic({ milestones: icMs(undefined, { on: '2026-10-10', planned: false }) }), ctx()), 'M21').length,
+  has(M.check(ic({ milestones: icMs(undefined, { on: '2026-10-10', planned: false }) }), ctx()), 'M34').length], [0, 1]);
+check('M21: a rental in contract 172 days with a CC Date keeps today\'s rule and text, and gets no M34', [has(M.check(ic({ kind: 'rental', milestones: icMs(undefined, { on: '2026-10-10', planned: false }) }), ctx()), 'M21').map(m => m.text),
+  has(M.check(ic({ kind: 'rental', milestones: icMs(undefined, { on: '2026-10-10', planned: false }) }), ctx()), 'M34').length],
+  [['In contract since 1 May with no closing date in Asana, more than 120 days. Check where the deal stands.'], 0]);
 check('M21: in contract 111 days, no closing date: nothing', has(M.check(ic({ milestones: { contractOn: { on: '2026-07-01', planned: false } } }), ctx()), 'M21').length, 0);
 const aoLong = since => job({ stage: 'Accepted offer', de_stage: 'In contract', milestones: { acceptedOfferOn: { on: since, planned: false } },
   asana: { status: 'Accepted Offer/Attorney Review', section: 'Accepted Offer/Attorney Review', stageFromStatus: 'Accepted offer', stageFromSection: 'Accepted offer', statusSince: since,
     fields: Object.assign({}, job().asana.fields, { '🗓️ AO Date': since }) } });
 check('M21: at accepted offer 80 days, no closing date', has(M.check(aoLong('2026-08-01'), ctx()), 'M21').map(m => m.text),
-  ['At Accepted offer since 1 Aug with no closing date in Asana, more than 60 days. Check where the deal stands.']);
+  ['At Accepted offer since 1 Aug with no contract closing date (CC Date) in Asana, more than 60 days. Check where the deal stands.']);
 check('M21: at accepted offer 50 days: nothing', has(M.check(aoLong('2026-08-31'), ctx()), 'M21').length, 0);
 
 /* ---------- M22: original price vs DE ---------- */
@@ -621,10 +628,30 @@ check('M32: a development unit with no folder (want null) and no renames: nothin
 check('M32: no folder rule stored yet: nothing', has(M.check(job(), ctx()), 'M32').length, 0);
 check('M32: no folder linked: nothing', m32({ want: NYC_PLACE, renames: [] }, null).length, 0);
 
+/* ---------- M33 and M34: the two dates (stage 6, decisions 44-45) ---------- */
+const dated = (o, ms) => ic(Object.assign({ milestones: Object.assign({ contractOn: { on: '2026-10-01', planned: false } }, ms) }, o || {}));
+const code = (j, c) => has(M.check(j, ctx()), c);
+check('M33: a Closing Date that hasn\'t come yet', code(dated({}, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').map(m => [m.key, m.text, m.fixAt, m.values]),
+  [['M33', "Asana's Closing Date is 20 Nov, which hasn't come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date. Matt fixes it in Asana.", 'Asana', { closedOn: '2026-11-20' }]]);
+check('M33: the same at Sold (the status moved early)', code(dated({ stage: 'Sold', de_stage: 'Sold' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 1);
+check('M33: a past Closing Date: none', code(dated({}, { closedOn: { on: '2026-10-19', planned: false } }), 'M33').length, 0);
+check('M33: a stale planned flag on a past date: none', code(dated({}, { closedOn: { on: '2026-10-19', planned: true } }), 'M33').length, 0);
+check('M33: a rental too', code(dated({ kind: 'rental' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 1);
+check('M34: CC Date 3 days ago: not yet', code(dated({}, { ccOn: { on: '2026-10-17', planned: false } }), 'M34').length, 0);
+check('M34: CC Date 4 days ago: the line', code(dated({}, { ccOn: { on: '2026-10-16', planned: false } }), 'M34').map(m => [m.key, m.text, m.fixAt, m.values, m.since]),
+  [['M34', 'The contract closing date in Asana (CC Date) was 16 Oct and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date. Matt fixes it in Asana.', 'Asana', { ccOn: '2026-10-16' }, '2026-10-16']]);
+check('M34: not for a rental', code(dated({ kind: 'rental' }, { ccOn: { on: '2026-10-10', planned: false } }), 'M34').length, 0);
+check('M34: not when a Closing Date is filled', code(dated({}, { ccOn: { on: '2026-10-10', planned: false }, closedOn: { on: '2026-10-12', planned: false } }), 'M34').length, 0);
+check('M34: not at Live', code(dated({ stage: 'Live', de_stage: 'Live' }, { ccOn: { on: '2026-10-10', planned: false } }), 'M34').length, 0);
+check('M34: at Accepted offer too', code(dated({ stage: 'Accepted offer', de_stage: 'In contract' }, { ccOn: { on: '2026-10-10', planned: false } }), 'M34').length, 1);
+check('M34: a stale planned flag on a past CC Date still fires', code(dated({}, { ccOn: { on: '2026-10-10', planned: true } }), 'M34').length, 1);
+const ellOnly = dated({ dev_project_id: 'd1', asana: { gid: null, name: '444 Spruce - C609' } }, { ccOn: { on: '2026-10-10', planned: false }, closedOn: { on: '2026-11-20', planned: true } });
+check('an Elliman-only unit gets no M33, M34 or M21', [code(ellOnly, 'M33').length, code(ellOnly, 'M34').length, code(ellOnly, 'M21').length], [0, 0, 0]);
+
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
-const want = []; for (let n = 1; n <= 32; n++) if (n !== 25) want.push('M' + n);
-check('key: one plain line for every code M1 to M32 except the retired M25', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 31, false]);
+const want = []; for (let n = 1; n <= 34; n++) if (n !== 25) want.push('M' + n);
+check('key: one plain line for every code M1 to M34 except the retired M25', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 33, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 if (failures.length) {

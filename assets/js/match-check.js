@@ -25,7 +25,7 @@
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
-       code    'M1' … 'M32'
+       code    'M1' … 'M34'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
                M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>)
@@ -91,9 +91,10 @@
      M20  A workspace row with no stage and no Asana link (a starter or library
           row) at a job's address and unit (no unit on one side matches too).
           Key M20:<row id>.
-     M21  Deal stuck: In contract with Asana's Closing Date more than 7 days
-          gone; or, with no Closing Date, In contract more than 120 days (from
-          the CS Date, else the status date) or at Accepted offer more than 60.
+     M21  Deal stuck: In contract with Asana's Closing Date (the day it closed)
+          more than 7 days gone; or, with no Closing Date and no CC Date, In
+          contract more than 120 days (from the CS Date, else the status date)
+          or at Accepted offer more than 60. A rental ignores its CC Date.
      M22  Original price: DE's implied original (price / (1 + change % / 100))
           is more than 1% off Asana's Original Price; with Asana's Current Price
           blank and no change on DE, DE's price itself. Never for rentals, or
@@ -131,6 +132,12 @@
           (DEAL_FOLDER, as helper/backfill/check.js compares), or whose folderRule.renames isn't
           empty. Never for a missing empty folder, a deal with no want (a development's unit) or no
           folder. fixAt Matt. Key M32:<property id>.
+     M33  Closing Date ahead (stage 6, decision 44): Asana's Closing Date is filled only on the
+          day it closes, so one after today is a mistake (the expected day goes in CC Date). Any
+          deal kind and stage checkListing reaches, Sold too. Read against today, never the
+          stored planned flag. Key M33.
+     M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
+          contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
    Places and deals (0025): a deal at the Pitch stage (an Asana Lead), our own purchase
    (side 'buy') and a development's unit made from Elliman with no Asana task
@@ -154,7 +161,7 @@
   'use strict';
 
   var GRACE_AHEAD = 14, GRACE_OVERDUE = 14, GRACE_FILE = 7, DATE_SLACK = 3;
-  var GRACE_CLOSING = 7, STUCK = { 'In contract': 120, 'Accepted offer': 60 }, GRACE_STAGE_DATE = 7, GRACE_FELL_BACK = 7, EXCL_SOON = 14, PRICE_SLACK = 0.01;
+  var GRACE_CLOSING = 7, GRACE_CC = 3, STUCK = { 'In contract': 120, 'Accepted offer': 60 }, GRACE_STAGE_DATE = 7, GRACE_FELL_BACK = 7, EXCL_SOON = 14, PRICE_SLACK = 0.01;
   var PROPERTY_TYPES = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN
   var CLOSED = ['Sold', 'Rented', 'Off market', 'Archived'];
   var DEAL = ['Accepted offer', 'In contract'];
@@ -406,21 +413,33 @@
           : 'Asana says ' + stage + ' but has no ' + STAGE_FIELD[stage][1] + '.';
         graced('M23', 'M23', a.statusSince || null, GRACE_STAGE_DATE, t23, t23, { stage: stage, missing: STAGE_FIELD[stage][1] }, 'Asana');
       }
-      /* M21: the deal looks stuck (Closing Date gone by, or a long time with none) */
+      /* M21: the deal looks stuck: Closing Date (the day it closed) gone by with the status not moved, or a long time with no date at all.
+         Dates are read against `now`, never by the stored planned flag (it goes stale between syncs). */
+      var closeOn = ms.closedOn && ms.closedOn.on ? day(ms.closedOn.on) : null;
+      var ccOn = ms.ccOn && ms.ccOn.on ? day(ms.ccOn.on) : null;
       if (DEAL.indexOf(stage) !== -1) {
-        var closeOn = ms.closedOn && ms.closedOn.on ? day(ms.closedOn.on) : null;
         if (closeOn) {
           if (stage === 'In contract' && closeOn < now && days(closeOn, now) > GRACE_CLOSING) {
-            add('M21', 'M21', 'Asana\'s closing date was ' + fmtDay(closeOn, now) + ' and the deal is still in contract. Check it closed, or update the date in Asana.',
+            add('M21', 'M21', 'Asana says it closed on ' + fmtDay(closeOn, now) + ', but its status is still In contract. Move the status in Asana.',
               { stage: stage, closedOn: closeOn, since: null }, 'Asana');
           }
-        } else {
+        } else if (job.kind === 'rental' || !ccOn) {   // a CC Date ahead means not stuck; one behind is M34's (a rental's CC Date isn't a closing)
           var s21 = msOn(stage === 'In contract' ? 'contractOn' : 'acceptedOfferOn') || a.statusSince || null;
           if (s21 && days(s21, now) > STUCK[stage]) {
-            add('M21', 'M21', (stage === 'In contract' ? 'In contract' : 'At Accepted offer') + ' since ' + fmtDay(s21, now) + ' with no closing date in Asana, more than ' + STUCK[stage] + ' days. Check where the deal stands.',
+            add('M21', 'M21', (stage === 'In contract' ? 'In contract' : 'At Accepted offer') + ' since ' + fmtDay(s21, now) + ' with no ' + (job.kind === 'rental' ? 'closing date' : 'contract closing date (CC Date)') + ' in Asana, more than ' + STUCK[stage] + ' days. Check where the deal stands.',
               { stage: stage, closedOn: null, since: s21 }, 'Asana');
           }
         }
+        /* M34: a sale's contract closing date (CC Date) is more than 3 days gone and there's no Closing Date */
+        if (job.kind !== 'rental' && ccOn && ccOn <= now && !closeOn && days(ccOn, now) > GRACE_CC) {
+          add('M34', 'M34', 'The contract closing date in Asana (CC Date) was ' + fmtDay(ccOn, now) + ' and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date. Matt fixes it in Asana.',
+            { ccOn: ccOn }, 'Asana', ccOn);
+        }
+      }
+      /* M33: Closing Date is filled on the day it closes, so one after today is a mistake (any deal, any stage reached here) */
+      if (closeOn && closeOn > now) {
+        add('M33', 'M33', 'Asana\'s Closing Date is ' + fmtDay(closeOn, now) + ', which hasn\'t come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date. Matt fixes it in Asana.',
+          { closedOn: closeOn }, 'Asana', firstFound('M33'));
       }
       /* M24: an AO / CS Date left behind after the listing went back to Live */
       if (stage === 'Live' && a.statusSince) {
@@ -791,13 +810,15 @@
     M18: 'A folder for this job\'s address is already on Drive, or, marked AI guess, one the AI thinks is the job\'s. Link it on the job page; nothing on Drive moves.',
     M19: 'DE has a listing at this building with no job; it is probably this one under another unit or as a rental. Fix the unit in Asana or link it.',
     M20: 'An old starter or library row is the same home as this job. Archive it.',
-    M21: 'The deal has been in contract a long time, or its closing date has passed. Check where it stands.',
+    M21: 'The deal has been in contract a long time with no contract closing date, or Asana says it closed but the status is still In contract. Check where it stands.',
     M22: 'Asana\'s original price doesn\'t match DE\'s price history.',
     M23: 'The job is at this stage but Asana has no date for it.',
     M24: 'The deal fell through but the accepted offer or contract date is still in Asana. Clear it.',
     M26: 'Asana\'s zip code disagrees with DE\'s.',
     M27: 'The exclusive ends within two weeks. Extend it in Asana if the listing carries on.',
     M28: 'The listing is Sold or Rented but its Asana task is still open. Tick it done once the team confirms the deal is finished.',
+    M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
+    M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine.',
     M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',

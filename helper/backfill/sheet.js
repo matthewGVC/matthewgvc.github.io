@@ -228,4 +228,85 @@ function createSheetDoor(cfg, opts) {
   return { ready, create, write, read, untick };
 }
 
-module.exports = { createSheetDoor, toTabs, decisions, authFile, SCOPE, TOKEN_URL, TABS, HEAD, CHANGED };
+/* ============================================================
+   THE TABS DOOR (stage 9, Task 6): a generic Sheet door for plain rows, beside the review Sheet's own.
+   The launch cleanup counter writes its tabs through it. Same sign-in file, same drive.file scope, same
+   plain-sentence errors; createSheetDoor above is untouched.
+
+     createTabsDoor(cfg, { fetch, now }) -> { ready, createSheet(title, tabNames), writeTabs(id, { tab: rows }), readTabs(id, tabNames) }
+       rows are arrays of cells, the first row the heading; cells go in RAW (a "=..." stays text) and the
+       heading row is frozen. readTabs gives { tab: rows } with the values as Google holds them.
+   ============================================================ */
+function createTabsDoor(cfg, opts) {
+  const doFetch = (opts && opts.fetch) || globalThis.fetch;
+  const clock = (opts && opts.now) || (() => Date.now());
+  let token = null;
+  const plain = m => new Error(m);
+  const ready = () => fs.existsSync(authFile(cfg));
+
+  async function call(url, init) {
+    try { return await doFetch(url, Object.assign({ signal: AbortSignal.timeout(30000) }, init)); }
+    catch (e) { throw plain(e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? "Google didn't answer in time" : "Google couldn't be reached"); }
+  }
+  async function signIn() {
+    if (token && token.until > clock() + 60000) return token.value;
+    let a;
+    try { a = JSON.parse(fs.readFileSync(authFile(cfg), 'utf8')); }
+    catch (e) { throw plain('Not signed in to Google yet. Run node helper/backfill/sign-in.js first.'); }
+    const r = await call(TOKEN_URL, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', client_id: a.client_id, client_secret: a.client_secret, refresh_token: a.refresh_token }).toString() });
+    if (!r.ok) throw plain('Google sign-in has expired or was removed. Run node helper/backfill/sign-in.js again.');
+    const j = await r.json();
+    token = { value: j.access_token, until: clock() + (Number(j.expires_in) || 3600) * 1000 };
+    return token.value;
+  }
+  async function api(method, url, body) {
+    const r = await call(url, { method, headers: Object.assign({ authorization: 'Bearer ' + await signIn(), accept: 'application/json' }, body ? { 'content-type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined });
+    if (r.ok) return r.json();
+    if (r.status === 403 || r.status === 404) throw plain("Google won't let this sign-in open that Sheet. It can only open a Sheet it made itself: check the link, or make a new one.");
+    if (r.status === 429) throw plain('Google asked us to slow down. Try again in a minute.');
+    throw plain('Google answered ' + r.status + ' for the Sheet');
+  }
+  const url = (id, rest) => API + '/' + encodeURIComponent(id) + (rest || '');
+  const text = v => v == null ? '' : typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
+
+  async function createSheet(title, tabNames) {
+    const j = await api('POST', API, { properties: { title }, sheets: (tabNames || []).map(t => ({ properties: { title: t } })) });
+    return j.spreadsheetId;
+  }
+
+  async function writeTabs(id, tabs) {
+    const names = Object.keys(tabs || {});
+    const meta = await api('GET', url(id, '?fields=sheets.properties(sheetId,title)'));
+    const ids = {};
+    (meta.sheets || []).forEach(s => { ids[s.properties.title] = s.properties.sheetId; });
+    const missing = names.filter(t => !(t in ids));
+    if (missing.length) {
+      const r = await api('POST', url(id, ':batchUpdate'), { requests: missing.map(t => ({ addSheet: { properties: { title: t } } })) });
+      (r.replies || []).forEach((p, i) => { if (p.addSheet) ids[missing[i]] = p.addSheet.properties.sheetId; });
+    }
+    await api('POST', url(id, '/values:batchClear'), { ranges: names.map(quote) });
+    for (const t of names) {
+      const grid = tabs[t].map(row => row.map(text));
+      if (!grid.length) continue;
+      await api('PUT', url(id, '/values/' + encodeURIComponent(quote(t) + '!A1') + '?valueInputOption=RAW'), { range: quote(t) + '!A1', majorDimension: 'ROWS', values: grid });
+    }
+    const requests = names.filter(t => ids[t] !== undefined).map(t => ({ updateSheetProperties: { properties: { sheetId: ids[t], gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } }));
+    if (requests.length) await api('POST', url(id, ':batchUpdate'), { requests });
+  }
+
+  async function readTabs(id, tabNames) {
+    const names = tabNames || [];
+    if (!names.length) return {};
+    const qs = names.map(t => 'ranges=' + encodeURIComponent(quote(t))).join('&');
+    const j = await api('GET', url(id, '/values:batchGet?' + qs + '&valueRenderOption=UNFORMATTED_VALUE'));
+    const out = {};
+    names.forEach((t, i) => { out[t] = ((j.valueRanges || [])[i] || {}).values || []; });
+    return out;
+  }
+
+  return { ready, createSheet, writeTabs, readTabs };
+}
+
+module.exports = { createSheetDoor, createTabsDoor, toTabs, decisions, authFile, SCOPE, TOKEN_URL, TABS, HEAD, CHANGED };

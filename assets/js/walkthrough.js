@@ -36,6 +36,7 @@
       { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job on one card: whether it is made and up to date, and its buttons to make, open or share it.' },
       { id: 'stages', target: '.steps-wrap', title: 'Where it stands', text: 'The job\'s stages, with the date each one happened.' },
       { id: 'facts', target: '#factsHost', title: 'The facts', roles: EDITORS, text: 'Click a value to change it. Only the zip, the lot size and the agents go on to Asana; building facts change for every unit in the building.' },
+      { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', roles: EDITORS, text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
       { id: 'factsRead', target: '#factsHost', title: 'The facts', roles: ['marketing', 'team', 'shared'], text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
       { id: 'notes', target: '#logHost', title: 'Notes', text: 'Add a note for the team. Every change made here is listed below it.' }
     ],

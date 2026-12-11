@@ -18,7 +18,7 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var VERSION = 5;
+  var VERSION = 6;
   var EDITORS = ['owner', 'admin', 'ops'];   // who edits a job's facts and agents (stage 5, decision 43)
 
   var STEPS = {

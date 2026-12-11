@@ -176,7 +176,7 @@ function withElliman(core, d) {
   const r = Object.assign({ id: String(d.de_listing_id), feed: d.feed, kind: d.kind }, d.raw);
   let facts = core.facts || {};
   DE.DE_FACTS.forEach(k => {
-    if (r[k] == null || F.deBlank(k, r[k])) return;
+    if (r[k] == null || F.deBlank(k, r[k], r.baths)) return;
     facts = F.adoptEdit(facts, k, core[k]);
     facts = F.applyFact(facts, k, 'DE', r[k]).facts;
     core[k] = facts[k].value;
@@ -635,4 +635,4 @@ async function main(argv) {
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.log(e.message); process.exit(1); });
 
 module.exports = { select, buildPlan, dryRun, applyPlan, undoSql, undoSqlCommand, readPlanFile, planReport, writePlanFiles, dealOf, closingOf, closedMove,
-  ellimanFor, folderFor, gather, NOTE, BACK_UP };
+  ellimanFor, folderFor, gather, NOTE, BACK_UP, withElliman };

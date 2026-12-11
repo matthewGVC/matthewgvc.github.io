@@ -38,6 +38,7 @@ const resetDocFields = () => {
    instead of the property bar. Without it the tool is exactly as it always was. */
 const JOB_MODE = (q => q.has('listing') || q.has('pitch') || q.has('draw'))(new URLSearchParams(location.search));
 
+const nz = v => (v != null ? v : '');   // null-safe load: a studio's 0 stays 0 (the guard and mergeCore read '' against 0 as a clear)
 const LIBRARY = {
   blank: resetDocFields,
 
@@ -63,8 +64,9 @@ const LIBRARY = {
     Object.assign(state, {
       address: GVC_PROPS.joinUnit(u.address, u.unit),
       city: core.city || '', state: core.state || '',
-      zip: core.zip || '', price: core.price || '', beds: core.beds || '',
-      baths: core.baths || '', sqft: core.sqft || '', parking: core.parking || '',
+      // price, beds, baths and sq ft keep a 0 (a studio's beds): only null and absent become ''
+      zip: core.zip || '', price: nz(core.price), beds: nz(core.beds),
+      baths: nz(core.baths), sqft: nz(core.sqft), parking: core.parking || '',
       listingUrl: core.listingUrl || '', blurb: core.description || '',
       features: (core.features || []).join('\n')
     });

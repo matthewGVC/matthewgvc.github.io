@@ -5,7 +5,19 @@
      GVC_JP.facts.wire(host, ctx) → its clicks
      The header links to the agents' cheat sheet (tools/cheat-sheet/?listing=<slug>). Grouped extras
      (GVC_FACTS.GROUPS: board rules, money, building) each get their own closed section after Extras.
-       ctx = { kind, table, row, job, canFacts, W, I, esc }   canFacts: anyone on the team (overhaul 4b)
+       ctx = { kind, table, row, job, canFacts, W, I, esc }   canFacts: owner, admin and ops (stage 5, decision 43)
+
+   Stage 5 (migration 0028, decisions 41-43):
+     - price, original price, beds, baths, half baths, sq ft and the description (GVC_FACTS.READONLY) are read-only
+       while Elliman or Asana holds a value: no editor for anyone, one line saying where to change it
+       (GVC_FACTS.homeOf: "Change it in Elliman first" or "Change it in Asana"). A fact neither holds
+       (shown() marks it firstHand) has an editor for the three roles: "Typed here until Elliman or Asana
+       has it", saved as a `form` entry (a feed value outranks it), never as Matt's.
+     - the 29 building facts (GVC_FACTS.BUILDING_FACTS) on a unit whose place has a building (ctx.row.building,
+       loaded by the page): the "Building" chip, and an editor with two buttons, "Save for the whole building"
+       (save_building, logged in building_changes) and "Only this unit" (the unit's own value, kept as Matt's).
+       A unit's own value shows "Overrides the building's …" and a "Use the building's" button that drops it.
+       A unit with no building shows none of this.
 
    Each fact: its value, its source badge, the other sources' different
    values on a quiet line, and the warning sign while Matt's value differs
@@ -32,6 +44,14 @@
     return String(v);
   }
 
+  /* the source a hand edit of this fact is kept under: form for a first-hand read-only fact (a feed value outranks it), else Matt */
+  function ownSource(f) { return f.firstHand ? 'form' : 'Matt'; }
+  /* a building's value for one fact (a plain value, or a record { value }) */
+  function buildingValue(b, name) {
+    var v = b && b.facts ? b.facts[name] : null;
+    return v && typeof v === 'object' && !Array.isArray(v) && 'value' in v ? v.value : v;
+  }
+
   function row(f, ctx) {
     var W = ctx.W, esc = ctx.esc, I = ctx.I, rec = ((ctx.row.core || {}).facts || {})[f.name];
     var editing = open && open.name === f.name;
@@ -46,9 +66,21 @@
     });
     // a deal with an Asana task takes its address and unit from the task, so nobody edits them here
     var locked = ctx.row.asana_gid && (f.name === 'address' || f.name === 'unit');
-    if (locked) {
-      var link = ((ctx.row.asana || {}).permalink) || '';
-      lines += '<div class="fw" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
+    var link = ((ctx.row.asana || {}).permalink) || '';
+    var inAsana = '<div class="fw" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
+    if (locked) lines += inAsana;
+    // stage 5: Elliman and Asana own these; where a new value starts is GVC_FACTS.homeOf
+    if (f.readonly === true) {
+      locked = true;
+      lines += F().homeOf(f.name, ctx.row) === 'Elliman' ? '<div class="fw" role="note" data-home="Elliman">Change it in Elliman first</div>' : inAsana.replace('<div ', '<div data-home="Asana" ');
+    } else if (f.firstHand && ctx.canFacts) {
+      lines += '<div class="fo" data-firsthand>Typed here until Elliman or Asana has it</div>';
+    }
+    var bld = ctx.row.building && F().BUILDING_FACTS.indexOf(f.name) !== -1 ? ctx.row.building : null;
+    if (bld && f.override) {
+      var bv0 = buildingValue(bld, f.name);
+      lines += '<div class="fo" data-override>' + esc('Overrides the building\'s ' + words(f.kind, bv0, W)) + '</div>' +
+        (ctx.canFacts && !editing ? '<div class="fbtn"><button class="b sm" type="button" data-usebuilding="' + esc(f.name) + '">Use the building\'s</button></div>' : '');
     }
     var cell = ctx.canFacts && !editing && !locked
       ? '<button class="fe" type="button" data-edit="' + esc(f.name) + '" aria-label="Edit ' + esc(f.label) + '">' + shown + '</button>' + badge
@@ -64,8 +96,9 @@
         (hint ? '<div class="fo">' + esc(hint) + '</div>' : '') +
         (deHas ? '<div class="fo">DE has this. Yours holds until DE\'s own value changes, with a warning meanwhile.</div>' : '') +
         '<label class="ftypo"><input type="checkbox" id="fTypo"' + (open.typo ? ' checked' : '') + '> Only a typo: the made pieces stay up to date</label>' +
-        '<div class="fbtn"><button class="b primary sm" type="button" id="fSave">Save</button><button class="b sm" type="button" id="fCancel">Cancel</button>' +
-        (f.source === 'Matt' ? '<button class="b sm" type="button" id="fClear">Clear</button>' : '') + '</div>' +
+        '<div class="fbtn">' + (bld && !f.override ? '<button class="b primary sm" type="button" id="fSaveBuilding">Save for the whole building</button><button class="b sm" type="button" id="fSave">Only this unit</button>'
+          : '<button class="b primary sm" type="button" id="fSave">' + (bld ? 'Only this unit' : 'Save') + '</button>') + '<button class="b sm" type="button" id="fCancel">Cancel</button>' +
+        (f.source === ownSource(f) && !f.fromBuilding ? '<button class="b sm" type="button" id="fClear">Clear</button>' : '') + '</div>' +
         '<p class="fmsg" id="fMsg" role="alert">' + esc(open.msg || '') + '</p></div>';
     }
     return '<tr data-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td>' + cell + lines + ed + '</td></tr>';
@@ -90,12 +123,14 @@
       section('fx', 'Extras', extra, ctx) + groups + '</div>';
   }
 
-  /* the new core with Matt's value for one field (and half baths when the baths text gave one) */
-  function withValue(core, name, value) {
-    var facts = F().adoptEdit(core.facts || {}, name, core[name]);
-    facts = F().applyFact(facts, name, 'Matt', value).facts;
+  /* the new core with Matt's value for one field (and half baths when the baths text gave one); for one of
+     the seven read-only facts a form entry instead (a first-hand correction: Elliman's or Asana's value outranks it) */
+  function withValue(core, name, value, row) {
+    var ro = F().READONLY.indexOf(name) !== -1, src = ro ? 'form' : 'Matt';
+    var facts = ro ? F().adoptEdit(core.facts || {}, name, core[name], 'form') : F().adoptEdit(core.facts || {}, name, core[name]);
+    facts = F().applyFact(facts, name, src, value).facts;
     core.facts = facts;
-    core[name] = facts[name].value;
+    core[name] = ro ? F().shownValue(Object.assign({}, core, { facts: facts }), row, name) : facts[name].value;
   }
 
   function wire(host, ctx) {
@@ -108,6 +143,20 @@
         open = { name: f.name, text: asText(f.kind, f.value), typo: false, msg: '' };
         rerender();
         var inp = host.querySelector('#fIn'); if (inp) inp.focus();
+      });
+    });
+    host.querySelectorAll('[data-usebuilding]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var name = b.dataset.usebuilding, core = JP.clone(r.core || {}), before = core[name];
+        delete core[name];
+        if (core.facts) delete core.facts[name];
+        host.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+        JP.save(table, r, { core: core }, [{ field: name, old_value: before === undefined ? null : before, new_value: null, note: 'Back to the building\'s value.' }])
+          .then(function () { return JP.reload(); }, function (e) {
+            host.querySelectorAll('button').forEach(function (x) { x.disabled = false; });
+            var m = global.document.getElementById('fMsg'); if (m) m.textContent = e.message;
+            host.querySelector('#factsCard').insertAdjacentHTML('beforeend', e.conflict ? '' : '<p class="fmsg" role="alert">' + ctx.esc(e.message) + '</p>');
+          });
       });
     });
     if (!open || !byName[open.name] || !host.querySelector('#fIn')) return;
@@ -129,9 +178,9 @@
     };
     var doClear = function () {
       var core = JP.clone(r.core || {}), before = core[f.name];
-      core.facts = F().clear(core.facts || {}, f.name);
+      core.facts = F().forget(core.facts || {}, f.name, ownSource(f));
       var rec = core.facts[f.name];
-      if (rec) core[f.name] = rec.value; else delete core[f.name];
+      if (rec) core[f.name] = F().READONLY.indexOf(f.name) !== -1 ? F().shownValue(core, r, f.name) : rec.value; else delete core[f.name];
       send(core, [{ field: f.name, old_value: before === undefined ? null : before, new_value: rec ? rec.value : null,
         note: rec ? 'Cleared; back to ' + (F().BADGE[rec.source] || rec.source) + '\'s value.' : 'Cleared.', no_rebuild: typo.checked }]);
     };
@@ -142,14 +191,15 @@
       var p = F().parseValue(f.kind, inp.value);
       if (!p.ok) { msg.textContent = p.error; return; }
       if (p.value === null) {
-        if (f.source === 'Matt') return doClear();
+        if (f.source === ownSource(f) && !f.fromBuilding) return doClear();
         msg.textContent = 'Type a value, or Cancel.'; return;
       }
       var core = JP.clone(r.core || {}), changes = [], tick = typo.checked;
       var put = function (name, value) {
         var before = core[name] === undefined ? null : core[name];
-        if (JSON.stringify(before) === JSON.stringify(value) && ((core.facts || {})[name] || {}).source === 'Matt') return;
-        withValue(core, name, value);
+        var own = F().READONLY.indexOf(name) !== -1 ? 'form' : 'Matt';
+        if (JSON.stringify(before) === JSON.stringify(value) && ((core.facts || {})[name] || {}).source === own) return;
+        withValue(core, name, value, r);
         changes.push({ field: name, old_value: before, new_value: value, no_rebuild: tick });
       };
       put(f.name, p.value);
@@ -157,9 +207,22 @@
       if (!changes.length) { msg.textContent = 'That is already the value.'; return; }
       send(core, changes);
     });
+    // the whole building: one value for every unit in it (save_building, logged in building_changes)
+    var wb = host.querySelector('#fSaveBuilding');
+    if (wb) wb.addEventListener('click', function () {
+      keep();
+      var p = F().parseValue(f.kind, inp.value), b = r.building;
+      if (!p.ok) { msg.textContent = p.error; return; }
+      if (p.value === null) { msg.textContent = 'Type a value, or Cancel.'; return; }
+      var old = buildingValue(b, f.name);
+      if (JSON.stringify(old === undefined ? null : old) === JSON.stringify(p.value)) { msg.textContent = 'That is already the value.'; return; }
+      busy(true); msg.textContent = 'Saving…';
+      var set = {}; set[f.name] = p.value;
+      JP.saveBuilding(b, set, [{ field: f.name, old_value: old === undefined ? null : old, new_value: p.value }]).then(function () { open = null; return JP.reload(); }, fail);
+    });
     inp.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { open = null; rerender(); }
-      if (e.key === 'Enter' && inp.tagName === 'INPUT') host.querySelector('#fSave').click();
+      if (e.key === 'Enter' && inp.tagName === 'INPUT') (host.querySelector('#fSaveBuilding') || host.querySelector('#fSave')).click();
     });
   }
 

@@ -11,6 +11,8 @@
        Google sign-in the runner leaves it off.
        opts.driveFollow = true adds the Drive-follows-an-Asana-rename job each minute
        (helper/drive-follow.js); the runner leaves it off unless cfg.driveFollowsNames.
+       opts.factsBackup = true adds the nightly facts backup (2:45, helper/facts-backup.js);
+       it needs no sign-in, so the runner always passes it.
        opts.weekly = true adds the Sunday email (Sundays 18:00, overhaul step
        3); without the helper's Gmail sign-in the runner leaves it off.
 
@@ -23,6 +25,7 @@
 
 const TIMES = { de: [7, 0], scan: [2, 0], backup: [2, 30] };
 const ASANA_TIMES = { asanaFull: [3, 0], people: [3, 15] };   // nightly full read, then People
+const FACTS_BACKUP_TIMES = { factsBackup: [2, 45] };         // after the 2:30 database copy; only under opts.factsBackup
 const ASANA_EVERY_MS = 30 * 60 * 1000;                        // the plain read, all day
 const BUDGET_EVERY_MS = 60 * 60 * 1000;                       // the pro-forma sheets, all day
 const ASANA_WRITE_EVERY_MS = 55 * 1000;                       // the team's edits to Asana, each minute
@@ -46,7 +49,7 @@ function lastWeekly(now) {
 
 function due(now, last, opts) {
   const withAsana = !!(opts && opts.asana);
-  const slots = Object.assign({}, TIMES, withAsana ? ASANA_TIMES : {});
+  const slots = Object.assign({}, TIMES, withAsana ? ASANA_TIMES : {}, opts && opts.factsBackup ? FACTS_BACKUP_TIMES : {});
   const out = Object.keys(slots).filter(k => {
     const slot = lastSlot(now, slots[k][0], slots[k][1]);
     return !(last && last[k]) || new Date(last[k]) < slot;
@@ -67,4 +70,4 @@ function due(now, last, opts) {
   return out;
 }
 
-module.exports = { due, lastWeekly, TIMES, ASANA_TIMES, ASANA_EVERY_MS, ASANA_WRITE_EVERY_MS, ASANA_EVENTS_EVERY_MS, BUDGET_EVERY_MS, DRIVE_FOLLOW_EVERY_MS, WEEKLY_TIME };
+module.exports = { due, lastWeekly, TIMES, ASANA_TIMES, FACTS_BACKUP_TIMES, ASANA_EVERY_MS, ASANA_WRITE_EVERY_MS, ASANA_EVENTS_EVERY_MS, BUDGET_EVERY_MS, DRIVE_FOLLOW_EVERY_MS, WEEKLY_TIME };

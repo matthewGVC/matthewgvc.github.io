@@ -34,6 +34,20 @@
          written as text are the same value (the builders save numbers as
          strings, e.g. "2250000"), so a save that only re-types DE's figure
          is not an edit.
+         Stage 5: for the seven READONLY facts (price, original price, beds, baths,
+         half baths, sq ft, description) a drifted value is never Matt's: it is kept
+         as a 'form' entry (Elliman's or Asana's value still shows; a library-only
+         fact shows the form value). Every other fact is unchanged. D78 stays for
+         those; for the seven, decision 42 replaces it.
+
+     GVC_FACTS.READONLY, BUILDING_FACTS, homeOf(name, row), shownValue(core, row, name),
+     factSame(a, b): the read-only list, the 29 building facts (the grouped extras),
+     where a read-only fact's new value starts ('Elliman' or 'Asana'), the value
+     shown() gives for one fact, and "same value" (null, '' and spaces are one empty;
+     2250000 and "2,250,000" are one value; '' against 0 is the same, null against 0 is not).
+     shown(core, row): row.building = { facts } (a unit's place's building) fills a
+     building fact the unit holds no value for (source 'Building'); a value the unit
+     holds is its override. A read-only fact also carries readonly / firstHand.
 
    The rules:
      - An empty value (null, undefined, '') is ignored: a source going quiet
@@ -87,10 +101,31 @@
     var x = numOf(a), y = numOf(b);
     return x !== null && y !== null && x === y;
   }
+  /* the rule of SQL fact_same: null, absent, '' and spaces are one "empty"; a number and its numeric
+     text are one value; '' against a numeric 0 is the same (a studio), null against 0 is not */
+  function blankish(v) { return v === null || v === undefined || (typeof v === 'string' && !v.trim()); }
+  function factSame(a, b) {
+    var ea = blankish(a), eb = blankish(b);
+    if (ea && eb) return true;
+    if (ea || eb) {
+      var other = ea ? b : a, blank = ea ? a : b;
+      return typeof blank === 'string' && numOf(other) === 0;
+    }
+    var x = numOf(a), y = numOf(b);
+    if (x !== null && y !== null) return x === y;
+    return eq(a, b);
+  }
 
   /* DE's 0 sq ft / 0 baths means "not known" (co-ops); 0 beds is a studio (M4) */
   var DE_ZERO_BLANK = ['sqft', 'baths'];
+  /* A third argument (the Elliman baths, null or undefined for none) also makes half baths 0 blank
+     when Elliman's baths is blank or absent; a two-argument call is as before. */
   function deBlank(field, value) {
+    if (arguments.length >= 3 && field === 'halfBaths') {
+      if (empty(value) || Number(value) !== 0) return false;
+      var b = arguments[2];
+      return empty(b) || deBlank('baths', b);
+    }
     return DE_ZERO_BLANK.indexOf(field) !== -1 && !empty(value) && Number(value) === 0;
   }
 
@@ -135,6 +170,13 @@
   function adoptEdit(facts, field, shown, noRecordSource) {
     if (empty(shown)) return facts;
     var cur = facts && facts[field];
+    if (cur && READONLY.indexOf(field) !== -1) {
+      // decision 42: the seven are never a Matt value; the edit is a form entry that a feed value outranks
+      var seen = recShown(cur, field, facts);
+      if (seen && !empty(seen.value) && sameValue(seen.value, shown)) return facts;
+      if (cur.bySource && !empty(cur.bySource.form) && sameValue(cur.bySource.form, shown)) return facts;
+      return applyFact(facts, field, 'form', shown).facts;
+    }
     if (cur && sameValue(cur.value, shown)) return facts;
     var out = Object.assign({}, facts || {});
     if (!cur) {
@@ -150,7 +192,7 @@
   /* ---------- the fields the job page shows (facts dictionary §1-§5) ---------- */
 
   // 'Matt' is the team's own value, typed in the workspace by anyone since overhaul 4b; it shows as Team
-  var BADGE = { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'form', doc: 'doc', legacy: 'earlier tool' };
+  var BADGE = { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'form', doc: 'doc', legacy: 'earlier tool', Building: 'Building' };   // Building is read in shown(), never ranked or applied
 
   var TYPES = ['Co-op', 'Condo', 'Condop', 'Townhouse', 'Single family', 'Other'];
   var HOUSES = ['Townhouse', 'Single family', 'Other'];
@@ -272,36 +314,102 @@
     });
   }
 
+  /* the facts stage 5 makes read-only in the workspace (decision 42): Elliman and Asana own them.
+     rent stays editable (nothing fills it). */
+  var READONLY = ['price', 'originalPrice', 'beds', 'baths', 'halfBaths', 'sqft', 'description'];
+  /* the facts a building holds for every unit in it: the grouped cheat-sheet extras, from FIELDS, in order */
+  var BUILDING_FACTS = FIELDS.filter(function (f) { return !!f.group; }).map(function (f) { return f.name; });
+
+  /* where a read-only fact's new value starts: Elliman for a linked job's listing facts, else Asana.
+     Called only for a fact shown() marks readonly; null for any other name. */
+  var ELLIMAN_FACTS = ['price', 'beds', 'baths', 'halfBaths', 'sqft'];
+  function homeOf(name, row) {
+    if (READONLY.indexOf(name) === -1) return null;
+    return ELLIMAN_FACTS.indexOf(name) !== -1 && row && row.de_listing_id ? 'Elliman' : 'Asana';
+  }
+
+  function bathsDEOf(facts) { var b = facts && facts.baths; return b && b.bySource ? b.bySource.DE : undefined; }
+  /* deBlank for a stored DE value of one fact (half baths also looks at the Elliman baths) */
+  function blankDE(name, value, facts) {
+    return name === 'halfBaths' ? deBlank(name, value, bathsDEOf(facts)) : deBlank(name, value);
+  }
+  /* a fact's record without an Elliman value that is only a blank 0; null when nothing is left */
+  function recShown(rec, name, facts) {
+    if (rec && rec.bySource && blankDE(name, rec.bySource.DE, facts)) return forgetIn(rec, 'DE');
+    return rec || null;
+  }
+  /* does the record hold a non-empty Elliman (not a blank 0) or Asana value for this fact? */
+  function feedHas(name, facts) {
+    var rec = facts[name], by = rec && rec.bySource;
+    if (!by) return false;
+    return (!empty(by.DE) && !blankDE(name, by.DE, facts)) || !empty(by.Asana);
+  }
+  /* true = read-only, false = library-only (the listing's own first-hand value), null = not one of the seven.
+     Half baths follows baths: it is library-only only when baths is and it has no feed value of its own. */
+  function readonlyOf(name, facts) {
+    if (READONLY.indexOf(name) === -1) return null;
+    return feedHas(name, facts) || (name === 'halfBaths' && feedHas('baths', facts));
+  }
+  function hasVal(v) { return !empty(v) && !(Array.isArray(v) && !v.length); }
+
+  /* one field with what it shows (the field's definition, the core, the row) */
+  function entryOf(f, core, row) {
+    var facts = core.facts || {};
+    var rec = facts[f.name], legacyOk = true;
+    if (rec && rec.bySource && blankDE(f.name, rec.bySource.DE, facts)) {   // an older DE run stored its 0: never shown
+      rec = forgetIn(rec, 'DE');
+      legacyOk = false;                                              // core still holds that 0
+    }
+    var out = { name: f.name, label: f.label, kind: f.kind, tier: f.tier, group: f.group || null, others: [] };
+    if (rec && !empty(rec.value)) {
+      out.value = rec.value; out.source = rec.source; out.badge = BADGE[rec.source] || rec.source;
+      var by = rec.bySource || {};
+      RANK.forEach(function (src) {
+        if (src !== rec.source && !empty(by[src]) && !eq(by[src], rec.value)) {
+          out.others.push({ source: src, badge: BADGE[src], value: by[src] });
+        }
+      });
+      var w = warnOf(rec, f.name);
+      if (w) out.warn = w;
+    } else if (legacyOk && !empty(core[f.name])) {
+      out.value = core[f.name]; out.source = 'legacy'; out.badge = BADGE.legacy;
+    } else {
+      out.value = null; out.source = null; out.badge = null;
+    }
+    // the building's value (row.building = { facts }, the unit's place's building): the unit's own value overrides it
+    if (BUILDING_FACTS.indexOf(f.name) !== -1 && row && row.building && row.building.facts) {
+      var br = row.building.facts[f.name];
+      var bv = br && typeof br === 'object' && !Array.isArray(br) && 'value' in br ? br.value : br;
+      if (hasVal(bv)) {
+        if (out.value === null) { out.value = bv; out.source = 'Building'; out.badge = BADGE.Building; out.fromBuilding = true; }
+        else {
+          out.override = true;
+          if (!eq(bv, out.value)) out.others.push({ source: 'Building', badge: BADGE.Building, value: bv });
+        }
+      }
+    }
+    var ro = readonlyOf(f.name, facts);
+    if (ro !== null) { out.readonly = ro; out.firstHand = !ro; }
+    return out;
+  }
+
   /* each field with what it shows: [{ name, label, kind, tier, value, source, badge, others, warn }].
      A value in core with no record is from before v2: source 'legacy', badge 'earlier tool'.
-     others = the other sources' different values, best-ranked first. */
+     others = the other sources' different values, best-ranked first.
+     A building fact the unit holds nothing for shows the building's (source 'Building', fromBuilding);
+     one the unit holds has override: true and the building's value in others.
+     The seven READONLY facts carry readonly (an Elliman or Asana value exists) and firstHand (the opposite). */
   function shown(core, row) {
     core = core || {};
-    var facts = core.facts || {};
-    return fieldsFor(Object.assign({}, row, { core: core })).map(function (f) {
-      var rec = facts[f.name], legacyOk = true;
-      if (rec && rec.bySource && deBlank(f.name, rec.bySource.DE)) {   // an older DE run stored its 0: never shown
-        rec = forgetIn(rec, 'DE');
-        legacyOk = false;                                              // core still holds that 0
-      }
-      var out = { name: f.name, label: f.label, kind: f.kind, tier: f.tier, group: f.group || null, others: [] };
-      if (rec && !empty(rec.value)) {
-        out.value = rec.value; out.source = rec.source; out.badge = BADGE[rec.source] || rec.source;
-        var by = rec.bySource || {};
-        RANK.forEach(function (src) {
-          if (src !== rec.source && !empty(by[src]) && !eq(by[src], rec.value)) {
-            out.others.push({ source: src, badge: BADGE[src], value: by[src] });
-          }
-        });
-        var w = warnOf(rec, f.name);
-        if (w) out.warn = w;
-      } else if (legacyOk && !empty(core[f.name])) {
-        out.value = core[f.name]; out.source = 'legacy'; out.badge = BADGE.legacy;
-      } else {
-        out.value = null; out.source = null; out.badge = null;
-      }
-      return out;
-    });
+    return fieldsFor(Object.assign({}, row, { core: core })).map(function (f) { return entryOf(f, core, row); });
+  }
+
+  /* the value shown() gives for one fact (null when none), whatever the job's market, type or kind */
+  function shownValue(core, row, name) {
+    var f = FIELDS.filter(function (x) { return x.name === name; })[0];
+    if (!f) return null;
+    var v = entryOf(f, core || {}, row).value;
+    return v === undefined ? null : v;
   }
 
   /* one fact record without a source's value: the best remaining source shows, or null */
@@ -361,5 +469,6 @@
   }
 
   return { RANK: RANK, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
+           READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownValue: shownValue, factSame: factSame,
            BADGE: BADGE, FIELDS: FIELDS, GROUPS: GROUPS, fieldsFor: fieldsFor, shown: shown, clear: clear, forget: forget, parseValue: parseValue };
 });

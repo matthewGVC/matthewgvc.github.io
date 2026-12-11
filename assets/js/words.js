@@ -12,6 +12,10 @@
      GVC_WORDS.tidy(root)     → rewrite the shown text and hover titles under
                                 root, and keep doing it as the page redraws
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
+     GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
+                                role (stage 5, decision 43): "Only the owner, admins and ops managers can change this."
+     GVC_WORDS.refused(msg)   → true when a database message is such a refusal ('not allowed', the guard's
+                                "Only the owner, admins and ops managers…", a 42501 or an RLS refusal)
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -40,7 +44,9 @@
     M7: 'Missing link', M8: 'Marketing step', M9: 'Exclusive expired', M10: 'Missing basics', M11: 'Agents',
     M12: 'Late work', M13: 'Checklist open', M14: 'Asana section', M15: 'Listing date passed', M16: 'Point Person',
     M17: 'Your value', M18: 'Folder found', M19: 'Maybe the same listing', M20: 'Old record', M21: 'Deal stuck',
-    M22: 'Original price', M23: 'Missing date', M24: 'Old deal date', M25: 'Not on Elliman', M26: 'Zip code',
+    M22: 'Original price', M23: 'Missing date', M24: 'Old deal date', M25: 'Not on Elliman',
+    /* M25 is retired (2026-12-11, Matt's pick B): kept so a stored old line still has its name; the code is never reused */
+    M26: 'Zip code',
     M27: 'Exclusive ending', M28: 'Closed, task open', M29: 'Listed twice', M30: 'Name rule',
     M31: 'Property Type', M32: 'Folder name'
   };
@@ -51,6 +57,13 @@
     return s;
   }
   function check(code) { return CHECK[code] || code; }
+
+  var REFUSED = 'Only the owner, admins and ops managers can change this.';
+  function refused(msg) {
+    if (msg && typeof msg === 'object' && (msg.status === 403 || msg.code === '42501')) return true;
+    var m = msg && msg.message !== undefined ? String(msg.message) : String(msg == null ? '' : msg);
+    return /not allowed|Only the owner, admins and ops managers|row-level security|42501|permission denied/i.test(m);
+  }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1 };
   function tidyNode(root) {
@@ -88,5 +101,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { plain: plain, check: check, tidy: tidy, BANNED: BANNED, CHECK: CHECK };
+  return { plain: plain, check: check, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
 });

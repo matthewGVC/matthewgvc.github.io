@@ -13,7 +13,10 @@
   var me = document.currentScript, q = new URLSearchParams(location.search);
   if (!q.has('listing') && !q.has('pitch')) return;
   var A = '../../assets/js/';
+  // markets.js and job-facts.js are already there on a page that loads them (the standalone brochure, seller
+  // package and showsheet do, for the property library): never loaded twice
   var files = ['markets.js', 'drive-rules.js', 'drive-web.js', 'drive.js', 'folder-health.js', 'job-facts.js', 'sheet-job.js', 'piece-job.js', 'piece-stale.js', 'workspace-shell.js']
+    .filter(function (f) { return !(f === 'markets.js' && window.GVC_MARKETS) && !(f === 'job-facts.js' && window.GVC_FACTS); })
     .map(function (f) { return A + f; });
   if (!window.GVC_IMAGES) files.push(A + 'images.js');
   // the sign-in and the job's rows come through the property library (the Postcard doesn't load it itself)

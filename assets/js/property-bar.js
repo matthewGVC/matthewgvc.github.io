@@ -80,6 +80,8 @@
     /* ---------------- saying what is going on ---------------- */
 
     function say(text, kind) {
+      // the team's words where the page has them (words.js: Elliman, never DE)
+      if (text && global.GVC_WORDS && global.GVC_WORDS.plain) text = global.GVC_WORDS.plain(text);
       note.textContent = text || '';
       note.className = 'plib-note' + (kind ? ' is-' + kind : '');
     }
@@ -194,6 +196,17 @@
       return JSON.stringify(v);
     }
 
+    /* Decision 43: owner, admin and ops write a listing's facts (and shared, the roles of may_edit_facts()).
+       Marketing and team read: their save skips the facts write and the create, and still saves the document.
+       When the members read fails (whoAmI comes back checkFailed, or throws) the bar does not guess: it chains
+       the core write as before and the database decides, so a network blip never drops an owner's facts. */
+    var FACT_WRITERS = ['owner', 'admin', 'ops', 'shared'];
+    function mayWriteFacts() {
+      return Promise.resolve().then(function () { return P.whoAmI(); }).then(function (who) {
+        return !!who && (!!who.checkFailed || FACT_WRITERS.indexOf(who.role) !== -1);
+      }, function () { return true; });
+    }
+
     function doSave() {
       if (busy) return;
       ensureSignedIn().then(function (ok) {
@@ -209,12 +222,19 @@
            is exactly as it was — which is what "Nothing saved" has always
            claimed, and did not used to be true: the facts had already gone up
            by the time the second prompt appeared. */
-        Promise.resolve(isNew ? true : warnIfSavedElsewhere())
-          .then(function (go) {
+        mayWriteFacts().then(function (mayFacts) {
+          if (isNew && !mayFacts) {
+            // no listing to save the document against, and this member may not add one
+            throw new Error('Ask Jonathan or your ops manager to add this listing to the library.');
+          }
+          return Promise.resolve(isNew ? true : warnIfSavedElsewhere()).then(function (go) { return [go, mayFacts]; });
+        })
+          .then(function (r) {
+            var go = r[0], mayFacts = r[1];
             if (!go) throw new Error('Nothing saved.');
             // a property created from this very form has nothing to
-            // reconcile — asking would be theatre
-            var writeCore = !isNew && current.core && confirmChanges(core);
+            // reconcile — asking would be theatre; a member who does not write facts is asked nothing
+            var writeCore = mayFacts && !isNew && current.core && confirmChanges(core);
             return (isNew ? startProperty(core) : Promise.resolve(current))
               .then(function () { return writeCore ? P.saveCore(current.id, core) : null; });
           })

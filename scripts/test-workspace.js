@@ -95,6 +95,7 @@ async function open(browser, opts) {
     const hit = row => eqs.every(([k, v]) => String(row[k]) === v);
     if (m === 'PATCH') {
       writes.push(m + ' ' + table + ' ' + u.search + ' ' + (r.request().postData() || ''));
+      if (opts.refusePatch && table === 'properties') return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'Only the owner, admins and ops managers can change a listing\'s details.' }) });
       const rows = opts.conflict ? [] : (T[table] || []).filter(hit);
       if (opts.slowPatch) return new Promise(res => setTimeout(res, 800)).then(() => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }));
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
@@ -475,6 +476,26 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     ['Someone changed this job meanwhile. Reload the page and link it again.', []]);
   await t.ctx.close();
 
+  /* decision 43, by role: Link to a job is the owner's, admins' and ops managers' (canLink); Mark fixed, Undo and Unclaim keep their roles (canFix);
+     Not ours and Ignore are drawn for everyone */
+  for (const [role, link, fix] of [['owner', true, true], ['admin', true, true], ['ops', true, false], ['marketing', false, true], ['team', false, false]]) {
+    t = await open(browser, { path: '/workspace/match/', rows: handRows({ match_claims: [
+      { owner_table: 'properties', owner_id: 'p1', key: 'M3', claimed_name: 'Matt Bloomfield', claimed_at: iso(NOW - 864e5) }] }), members: [{ name: 'Someone', initials: 'S', role }] });
+    check('errors, ' + role + ': Link to a job ' + (link ? 'shown' : 'not shown') + ', Mark fixed ' + (fix ? 'shown' : 'not shown') + ', Not ours and Ignore shown',
+      [await t.page.$$eval('button[data-link]', e => e.length > 0), await t.page.$$eval('button[data-fix]', e => e.length > 0),
+        await t.page.$$eval('.mline[data-key="M2:de:9201"] button[data-aside], .mline[data-key="link:1600"] button[data-aside]', els => els.map(e => e.textContent.trim()))],
+      [link, fix, ['Not ours', 'Ignore']]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: '/workspace/match/', rows: handRows(), refusePatch: true });
+  mp = t.page;
+  await mp.click('.mline[data-key="M2:de:9201"] button[data-link]').catch(() => {});
+  await mp.click('dialog.gvc-mlink button[data-id="pw"]').catch(() => {});
+  await mp.waitForTimeout(400);
+  check('link: a refusal for the role says it in plain words, never the database\'s sentence; nothing half-saved', [await text(mp, '#mlMsg'), t.writes.filter(w => !/^PATCH properties/.test(w))],
+    ['Only the owner, admins and ops managers can change this.', []]);
+  await t.ctx.close();
+
   const linkedRows = handRows();
   linkedRows.properties.find(p => p.id === 'pe').asana_gid = '1600';
   t = await open(browser, { path: '/workspace/match/', rows: linkedRows });
@@ -725,7 +746,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   const g8 = (await text(t.page, '#groups')) || '';
   // asked of the database directly, so a long Asana outage (many failed runs) can't push the good run out of reach
   const runAsk = await t.page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(u => /sync_runs\?select=[^&]*totals.*kind=eq\.asana/.test(u)));
-  check('match: the key lists every code, open beside the cards', [await t.page.$$eval('#key li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [32, 'ASIDE']);
+  check('match: the key lists every code, open beside the cards', [await t.page.$$eval('#key li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [31, 'ASIDE']);
   check('match: a line\'s code says what it means on hover', await t.page.$$eval('#groups .mline .code[title]', els => els.length > 0), true);
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);

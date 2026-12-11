@@ -35,6 +35,8 @@
          same street first. A job already linked is relinked: the old task or
          listing lets go of it (replace).
      linkTo(api, row, link, { replace: true }) skips the "already linked" refusal.
+   A change the database refuses for the person's role (only the owner, admins and ops managers
+   write a job's links, decision 43) shows words.js's one plain sentence, never the database's own words.
    Signed out: nothing is written. The helper respects both on its next run:
    DE apply finds a job by its stored de_listing_id, Asana apply by its stored
    asana_gid, and neither unsets `ignored`.
@@ -51,6 +53,8 @@
 
   var KIND = { sale: 'sale', rental: 'rental' };
   var SIGN_IN = 'Sign in first.';
+  // the plain sentence for a change the database refused for the person's role (words.js; stage 5, decision 43)
+  var WORDS = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : global.GVC_WORDS;
 
   function addressOf(row) { var core = row.core || {}; return String(core.address || row.label || ''); }
   function byName(nameOf) {
@@ -111,6 +115,7 @@
           e.linked = true; throw e;
         });
     }, function (e) {
+      if (e.status !== 409 && WORDS && WORDS.refused(e)) { var no = new Error(WORDS.REFUSED); no.status = e.status; throw no; }
       if (e.status === 409) {
         var x = new Error('Another job is already linked to this ' + (de ? 'DE listing' : 'Asana task') + '. Reload the page to see it.');
         x.status = 409; throw x;

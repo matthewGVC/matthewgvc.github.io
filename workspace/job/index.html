@@ -338,10 +338,18 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/dev_budgets?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&select=*').catch(function () { return []; }) : Promise.resolve([]),
         // the place's other deals (a sale's rental, an earlier listing); unreadable means none
-        kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,core,milestones,created_at').catch(function () { return []; }) : Promise.resolve([])
+        kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,core,milestones,created_at').catch(function () { return []; }) : Promise.resolve([]),
+        // its building (stage 5, 0025): the place's building and the facts it holds for every unit; unreadable means none, as the deals read does
+        kind === 'listing' && row.place_id ? rest('/places?id=eq.' + encodeURIComponent(row.place_id) + '&select=building_id,buildings(id,key,label,facts,version)').catch(function () { return []; }) : Promise.resolve([]),
+        // the newest agents write to Asana's Point Person (0021, 0028); unreadable means none
+        kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=eq.agentIds&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
+        var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
+        row.building = bld;   // decided from the row: a unit shows building facts only when its place is in a building
+        return (bld ? rest('/building_changes?building_id=eq.' + encodeURIComponent(bld.id) + '&select=*&order=at.desc&limit=200').catch(function () { return []; }) : Promise.resolve([])).then(function (bc) {
         state.row = row;
-        state.changes = (r[0] || []).concat(r[10] || []).sort(function (a, b) { return a.at > b.at ? -1 : a.at < b.at ? 1 : 0; });
+        state.agentWrite = (r[15] || [])[0] || null;
+        state.changes = (r[0] || []).concat(r[10] || [], (bc || []).map(function (c) { return Object.assign({}, c, { source: 'Building' }); })).sort(function (a, b) { return a.at > b.at ? -1 : a.at < b.at ? 1 : 0; });
         state.me = r[3];
         state.docs = r[4] || [];
         state.posts = (r[5] || []).concat(r[11] || []);
@@ -360,8 +368,9 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         state.unitsFrom = state.units.length ? 'elliman' : 'workspace';
         if (!state.units.length) state.units = JP.units.houses(state.houses);
         JP.canEdit = state.me.role === 'owner';
-        // the facts are everyone's to edit, each person signed in as themselves (overhaul 4b, 0020); the shared sign-in only reads
+        // the facts and the agents are the owner's, admins' and ops managers' to edit (stage 5, decision 43, 0028); marketing, team and the shared sign-in read
         JP.canFacts = EDITORS.indexOf(state.me.role) !== -1;
+        JP.canAgents = CAN_AGENTS.indexOf(state.me.role) !== -1;
         JP.canAsk = ASKERS.indexOf(state.me.role) !== -1;
         var data = { properties: [], pitches: [], devProjects: [], changes: state.changes };
         if (kind === 'listing') { data.properties = [row]; data.pitches = r[1] || []; }
@@ -381,6 +390,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         var walk = kind === 'listing' ? 'job' : kind === 'dev' ? 'dev' : '';
         if (walk) document.body.setAttribute('data-walk', walk); else document.body.removeAttribute('data-walk');
         if (walk && window.GVC_WALK) setTimeout(function () { GVC_WALK.offer(walk, state.me); }, 400);
+        });
       }).catch(function (e) {
         page('<div class="card empty" style="margin-top:20px"><b>The job couldn\'t load</b>' + esc(e.message) + '</div>');
       });
@@ -390,7 +400,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 
   function ctx() {
     return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, drive: state.drive, W: W, I: I, esc: esc,
-      doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, onSheet: paintRebuild };
+      doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, onSheet: paintRebuild };
   }
   // the development's own cards on a development that is one house (D141); sfh: the cards draw the
   // single-house cut (the sale milestones, one Asana and one budget link, no payments table)
@@ -404,7 +414,8 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
      piece already waiting joins that request. The page follows the requests and reloads once the
      helper has finished one, so the row shows the file it made. */
   var ASKERS = ['owner', 'admin', 'marketing'];   // making pieces is marketing's: agents use them (Matt, 11-02; 0019)
-  var EDITORS = ['owner', 'admin', 'marketing', 'ops', 'team'];   // who edits the facts (0020)
+  var EDITORS = ['owner', 'admin', 'ops'];   // who edits the facts (decision 43, 0028)
+  var CAN_AGENTS = ['owner', 'admin', 'ops'];   // who changes the agents (the same roles; they go on to Asana's Point Person)
   function requestsOf(row) {
     return rest('/piece_requests?' + OWNER + '=eq.' + encodeURIComponent(row.id) + '&select=*&order=asked_at.desc&limit=40').catch(function () { return []; });
   }

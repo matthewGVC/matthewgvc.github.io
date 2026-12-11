@@ -156,12 +156,28 @@ check('a "Floor Plan" folder: its standard plan is picked', (S.pickFloorplan([{ 
 /* ---------- edits back to the job ---------- */
 const filled = S.fill(blank(), coop, {}).state;
 check('no edits when untouched', S.factEdits(filled, coop), { edits: [], errors: [] });
-const e1 = S.factEdits(Object.assign({}, filled, { price: '$2.1M' }), coop);
-check('factEdits parse: price', e1, { edits: [{ field: 'price', from: 2250000, to: 2100000 }], errors: [] });
-const e2 = S.factEdits(Object.assign({}, filled, { price: 'Call for price' }), coop);
-check('factEdits parse: words refused', [e2.edits, e2.errors.map(x => x.field)], [[], ['price']]);
-const e3 = S.factEdits(Object.assign({}, filled, { baths: '3.5' }), coop);
-check('factEdits parse: half bath', e3.edits, [{ field: 'baths', from: 2, to: 3 }, { field: 'halfBaths', from: null, to: 1 }]);
+/* decision 42: the job's Elliman and Asana facts are read-only on the sheet (every fact of `coop` is an Elliman record) */
+const coopLinked = Object.assign({}, coop, { de_listing_id: 'L-1' });
+const askElliman = n => n + ' comes from Elliman. Change it there first; the sheet shows the job\'s value.';
+const askAsana = n => n + ' comes from Asana. Change it there first; the sheet shows the job\'s value.';
+const e1 = S.factEdits(Object.assign({}, filled, { price: '$2.1M' }), coopLinked);
+check('factEdits: price typed on an Elliman-linked job is the error, never an edit', e1, { edits: [], errors: [{ field: 'price', error: askElliman('Price') }] });
+check('factEdits: price typed on a job with no Elliman link says Asana', S.factEdits(Object.assign({}, filled, { price: '$2.1M' }), coop).errors, [{ field: 'price', error: askAsana('Price') }]);
+const e2 = S.factEdits(Object.assign({}, filled, { price: 'Call for price' }), coopLinked);
+check('factEdits: a locked price typed as words says where to change it', [e2.edits, e2.errors.map(x => x.field)], [[], ['price']]);
+const e3 = S.factEdits(Object.assign({}, filled, { baths: '3.5' }), coopLinked);
+check('factEdits: baths 3.5 on a locked job is an error on baths', [e3.edits, e3.errors], [[], [{ field: 'baths', error: askElliman('Baths') }]]);
+check('factEdits: beds and sq ft are locked too', [S.factEdits(Object.assign({}, filled, { beds: '4' }), coopLinked).errors.map(x => x.field), S.factEdits(Object.assign({}, S.fill(blank(), njHouse, {}).state, { sqft: '3000' }), njHouse).errors.map(x => x.field)], [['beds'], ['sqft']]);
+check('lockOf: the seven only, by the job\'s facts', [S.lockOf(coop, 'price').home, S.lockOf(coopLinked, 'price').home, S.lockOf(coopLinked, 'description'), S.lockOf(coop, 'maintenance'), S.lockOf(coop, 'rent')], ['Asana', 'Elliman', null, null, null]);
+/* a library-only job: the facts only the library holds (form entries) stay editable, the parse coverage lives here */
+const libJob = job({ core: { propertyType: 'Co-op' }, facts: { price: 2250000, beds: 3, baths: 2, maintenance: 4200 } });
+Object.keys(libJob.core.facts).forEach(k => { libJob.core.facts[k] = { value: libJob.core[k], source: 'form', bySource: { form: libJob.core[k] } }; });
+const libFilled = S.fill(blank(), libJob, {}).state;
+const lp1 = S.factEdits(Object.assign({}, libFilled, { price: '$2.1M' }), libJob);
+check('library-only: factEdits parse: price', lp1, { edits: [{ field: 'price', from: 2250000, to: 2100000 }], errors: [] });
+check('library-only: price in other forms', S.factEdits(Object.assign({}, libFilled, { price: '2,200,000' }), libJob).edits, [{ field: 'price', from: 2250000, to: 2200000 }]);
+check('library-only: words refused with the parse error', S.factEdits(Object.assign({}, libFilled, { price: 'Call for price' }), libJob).errors.map(x => x.field), ['price']);
+check('library-only: half bath', S.factEdits(Object.assign({}, libFilled, { baths: '3.5' }), libJob).edits, [{ field: 'baths', from: 2, to: 3 }, { field: 'halfBaths', from: null, to: 1 }]);
 check('same value retyped is no edit', S.factEdits(Object.assign({}, filled, { price: '2250000', maintenance: '4,200' }), coop).edits, []);
 check('address and unit never', S.factEdits(Object.assign({}, filled, { address: '1 Other St', unit: '9Z' }), coop).edits, []);
 check('emptied field is no edit', S.factEdits(Object.assign({}, filled, { maintenance: '' }), coop).edits, []);
@@ -173,17 +189,32 @@ const nf = S.fill(blank(), njHouse, {}).state;
 check('NJ town shown from city is no neighbourhood edit', S.factEdits(nf, njHouse).edits, []);
 check('rental edits rent', S.factEdits(Object.assign({}, S.fill(blank(), rental, {}).state, { price: '5,200' }), rental).edits, [{ field: 'rent', from: 5000, to: 5200 }]);
 
-const ap = S.applyEdits(coop, e1.edits, { noRebuild: {} });
-check('applyEdits: Matt\'s value', [ap.set.core.price, ap.set.core.facts.price.source, ap.set.core.facts.price.bySource.DE], [2100000, 'Matt', 2250000]);
+const priceEdit = [{ field: 'price', from: 2250000, to: 2100000 }];
+const ap = S.applyEdits(coop, priceEdit, { noRebuild: {} });
+check('applyEdits: a read-only fact\'s edit is a form entry; Elliman\'s value shows and core keeps it', [ap.set.core.price, ap.set.core.facts.price],
+  [2250000, { value: 2250000, source: 'DE', bySource: { DE: 2250000, form: 2100000 } }]);
+check('applyEdits: no Matt entry on a read-only fact', 'Matt' in ap.set.core.facts.price.bySource, false);
+const lo = S.applyEdits(job({ core: { propertyType: 'Co-op' }, facts: { price: 2250000 } }), [{ field: 'sqft', from: null, to: 1500 }], {});
+check('applyEdits: a library-only sqft edit is a form entry, core is the edit', [lo.set.core.sqft, lo.set.core.facts.sqft], [1500, { value: 1500, source: 'form', bySource: { form: 1500 } }]);
+const dz = S.applyEdits(job({ facts: { sqft: 0 } }), [{ field: 'sqft', from: null, to: 1500 }], {});
+check('applyEdits: a DE-0 sq ft record plus a form edit: core is 1500', [dz.set.core.sqft, 'Matt' in dz.set.core.facts.sqft.bySource], [1500, false]);
+const yb = S.applyEdits(job({ facts: { yearBuilt: 1990 } }), [{ field: 'yearBuilt', from: 1990, to: 1950 }], {});
+check('applyEdits: yearBuilt over a record is still Matt', [yb.set.core.yearBuilt, yb.set.core.facts.yearBuilt.source], [1950, 'Matt']);
+const yl = S.applyEdits(job({ core: {} }), [{ field: 'yearBuilt', from: null, to: 1950 }], {});
+check('applyEdits: yearBuilt with no record is legacy', [yl.set.core.yearBuilt, yl.set.core.facts.yearBuilt.source], [1950, 'legacy']);
 check('applyEdits: change row', ap.changes, [{ field: 'price', old_value: 2250000, new_value: 2100000, note: 'on the Showsheet', no_rebuild: false }]);
-check('applyEdits: typo tick', S.applyEdits(coop, e1.edits, { noRebuild: { price: true } }).changes[0].no_rebuild, true);
+check('applyEdits: typo tick', S.applyEdits(coop, priceEdit, { noRebuild: { price: true } }).changes[0].no_rebuild, true);
 check('applyEdits leaves the row alone', coop.core.price, 2250000);
 
 const hb = job({ facts: { baths: 2, halfBaths: 1 } });
 hb.core.facts.halfBaths = { value: 1, source: 'Matt', bySource: { Matt: 1 } };
-const hbEd = S.factEdits(Object.assign({}, S.fill(blank(), hb, {}).state, { baths: '3' }), hb);
+const hbLib = job({ facts: { baths: 2, halfBaths: 1 } });   // library-only: no Elliman or Asana entry
+Object.keys(hbLib.core.facts).forEach(k => { hbLib.core.facts[k] = { value: hbLib.core[k], source: 'form', bySource: { form: hbLib.core[k] } }; });
+hbLib.core.facts.halfBaths = { value: 1, source: 'Matt', bySource: { Matt: 1 } };
+const hbEd = S.factEdits(Object.assign({}, S.fill(blank(), hbLib, {}).state, { baths: '3' }), hbLib);
 check('removing a half bath is an edit to null', hbEd.edits, [{ field: 'baths', from: 2, to: 3 }, { field: 'halfBaths', from: 1, to: null }]);
-const hbAp = S.applyEdits(hb, hbEd.edits, {});
+check('…but on a locked job (Elliman baths) it is the error', S.factEdits(Object.assign({}, S.fill(blank(), hb, {}).state, { baths: '3' }), hb).errors.map(x => x.field), ['baths']);
+const hbAp = S.applyEdits(hbLib, hbEd.edits, {});
 check('…and it sticks', [hbAp.set.core.facts.halfBaths, hbAp.set.core.halfBaths], [undefined, null]);
 check('decimal baths from DE are not doubled', S.fill(blank(), job({ facts: { baths: 2.5, halfBaths: 1 } }), {}).state.baths, '2.5');
 check('https link on DE wins over a bad core link', S.listingUrlOf(job({ core: { listingUrl: 'http://x.example' }, de: { listingUrl: 'https://www.elliman.com/y/3' } })), 'https://www.elliman.com/y/3');

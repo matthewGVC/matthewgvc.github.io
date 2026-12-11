@@ -32,18 +32,25 @@ function rowsFor(over) {
   over = over || {};
   return {
     properties: [
-      { id: 'p1', slug: '100-example-st-4a', label: 'x', kind: 'sale', market: 'NJ', stage: 'Live', version: 7,
+      { id: 'p1', slug: '100-example-st-4a', label: 'x', kind: 'sale', market: 'NJ', stage: 'Live', version: 7, de_listing_id: 'L-9001',
         core: { address: '100 Example St', unit: '4A', city: 'Testville', state: 'NJ', zip: '07000', neighborhood: 'Testville', propertyType: 'Condo',
           price: 4500000, beds: 3, baths: 2, sqft: 1800, description: 'A made-up home.', agentIds: ['john-gasdaska'],
           interiorFeatures: ['South exposure', 'Wood floors'], buildingFeatures: ['Doorman'],
           comps: [{ address: '14 Example St', price: '4,100,000', sqft: '1,700', bb: '3/2', date: '2026-08' }],
           facts: {
-            price: rec(4600000, 'Matt', { DE: 4500000, Matt: 4600000 }), beds: rec(3, 'DE'), baths: rec(2, 'DE'), sqft: rec(1800, 'DE'),
-            city: rec('Testville', 'Asana'), state: rec('NJ', 'Asana'), zip: rec('07000', 'Asana'), description: rec('A made-up home.', 'Matt'),
+            price: rec(4500000, 'DE'), beds: rec(3, 'DE'), baths: rec(2, 'DE'), sqft: rec(1800, 'DE'),
+            city: rec('Testville', 'Asana'), state: rec('NJ', 'Asana'), zip: rec('07000', 'Asana'), description: rec('A made-up home.', 'Asana'),
             interiorFeatures: rec(['South exposure', 'Wood floors'], 'DE'), buildingFeatures: rec(['Doorman'], 'DE')
           } },
         de: { listingUrl: 'https://www.elliman.com/new-jersey/100-example-st/9001' },
         drive_folder: 'GVC - New Jersey/1. Residential Sales/1. Resale/Testville/100 Example St', folder_state: 'linked',
+        photo_hero: 'Photos/Edited/02.jpg', photo_order: ['Photos/Edited/01.jpg', 'Photos/Edited/02.jpg', 'Photos/Edited/03.jpg'] },
+      /* a listing only the library holds: no Elliman or Asana value, so price, beds and the rest stay editable (decision 42) */
+      { id: 'p2', slug: '5-library-ln', label: 'y', kind: 'sale', market: 'NJ', stage: 'Prep', version: 3,
+        core: { address: '5 Library Ln', city: 'Testville', state: 'NJ', zip: '07000', neighborhood: 'Testville', propertyType: 'Condo',
+          price: 1200000, beds: 2, baths: 2, sqft: 1100, description: 'Only here.', agentIds: ['john-gasdaska'],
+          facts: { price: rec(1200000, 'form'), beds: rec(2, 'form'), baths: rec(2, 'form'), sqft: rec(1100, 'form'), description: rec('Only here.', 'form') } },
+        drive_folder: 'GVC - New Jersey/1. Residential Sales/1. Resale/Testville/5 Library Ln', folder_state: 'linked',
         photo_hero: 'Photos/Edited/02.jpg', photo_order: ['Photos/Edited/01.jpg', 'Photos/Edited/02.jpg', 'Photos/Edited/03.jpg'] },
       { id: 'p9', slug: 'evil', label: 'e', kind: 'sale', market: 'FL', stage: 'Prep', version: 1,
         core: { address: '<img src=x onerror="window.__xss=1">', unit: '"><b>', propertyType: 'Condo',
@@ -134,6 +141,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
       const list = T[body.p_table], row = list.find(x => x.id === body.p_id);
+      if (opts.notAllowed) return json(400, { code: 'P0001', message: 'not allowed' });
       if (opts.conflict) { row.version += 1; return json(400, { code: 'P0001', message: 'conflict' }); }
       Object.assign(row, body.p_set, { version: row.version + 1 });
       return json(200, row);
@@ -207,23 +215,33 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   check('brochure: the bar names the job', /^Brochure for 100 Example St · 4A/.test(await text(o.page, '#pieceBar .jb-t')), true);
   check('brochure: property bar hidden', await o.page.$eval('#propBar', e => getComputedStyle(e).display), 'none');
   check('brochure: facts on the piece', [s.address, s.city, s.state, s.zip, s.price, s.beds, s.sqft, s.blurb, s.agents],
-    ['100 Example St, Residence 4A', 'Testville', 'NJ', '07000', '4600000', '3', '1800', 'A made-up home.', ['john-gasdaska']]);
+    ['100 Example St, Residence 4A', 'Testville', 'NJ', '07000', '4500000', '3', '1800', 'A made-up home.', ['john-gasdaska']]);
   check('brochure: features from the job\'s lists', s.features, 'South exposure\nWood floors\nDoorman');
   check('brochure: listing link from DE', s.listingUrl, 'https://www.elliman.com/new-jersey/100-example-st/9001');
-  check('brochure: price badge and DE\'s warning', [await text(o.page, '[data-jf="price"] .chip'), /DE says \$4,500,000/.test(await text(o.page, '[data-jf="price"]'))], ['Team', true]);
+  check('brochure: price badge is Elliman\'s, no warning (Matt entries on the seven are gone, Task 7)', [await text(o.page, '[data-jf="price"] .chip'), await o.page.$('[data-jf="price"] .jfw')], ['DE', null]);
+  // decision 42: the facts Elliman and Asana hold are the job's, shown disabled with where to change them
+  check('brochure: price, beds, baths, sq ft and the description are locked, each with its line', await o.page.evaluate(() => ['price', 'beds', 'baths', 'sqft', 'blurb'].map(k => {
+    const i = document.querySelector('[data-field="' + k + '"]'), l = i.closest('.field').querySelector('[data-fact-lock]');
+    return [i.disabled, l ? l.textContent : null];
+  })), [[true, 'Price comes from Elliman. Change it there first; the sheet shows the job\'s value.'], [true, 'Beds comes from Elliman. Change it there first; the sheet shows the job\'s value.'],
+    [true, 'Baths comes from Elliman. Change it there first; the sheet shows the job\'s value.'], [true, 'Sq ft comes from Elliman. Change it there first; the sheet shows the job\'s value.'],
+    [true, 'Description comes from Asana. Change it there first; the sheet shows the job\'s value.']]);
+  check('brochure: the facts block says the same, per fact', [await text(o.page, '[data-lock-line="price"]'), await text(o.page, '[data-lock-line="description"]')],
+    ['Read only here: change it in Elliman first.', 'Read only here: change it in Asana.']);
+  check('brochure: parking, city and zip stay editable', await o.page.evaluate(() => ['parking', 'city', 'zip'].map(k => document.querySelector('[data-field="' + k + '"]').disabled)), [false, false, false]);
   check('brochure: photos from Drive, hero first, paperwork photo never read', [s.images.length, await o.page.evaluate(() => window.__driveLog.read.filter(p => /contract/i.test(p)).length)], [3, 0]);
   check('brochure: every level of the newest floorplan, branded', [s.floorplans.length, s.floorplans.map(f => f.name)], [2, ['Level 1 v2.jpg', 'Level 2 v2.jpg']]);
   check('brochure: a brochure file found in the folder', await text(o.page, '#pieceState'), 'Made before the workspace kept track');
   check('brochure: drop zones hidden in job mode', await o.page.$eval('#imgDrop', e => getComputedStyle(e).display), 'none');
   check('brochure: agents read-only', /Change agents on the job page/.test(await text(o.page, '#rosterPick')), true);
 
-  // Save sheet: a fact typed on the brochure goes to the job; the brochure keeps paths, not pictures
-  await typeIn(o.page, '[data-field="price"]', '4,400,000');
-  check('brochure: an edited fact offers the typo tick', !!(await o.page.$('[data-typo="price"]')), true);
+  // Save sheet: a fact typed on the brochure goes to the job (one the job holds no Elliman or Asana value for: parking); the brochure keeps paths, not pictures
+  await typeIn(o.page, '[data-field="parking"]', 'Garage');
+  check('brochure: an edited fact offers the typo tick', !!(await o.page.$('[data-typo="parking"]')), true);
   await o.page.click('#btnPieceSave');
   await o.page.waitForTimeout(500);
   check('brochure: Save sheet → one save_job', [o.saves.length, o.saves[0] && o.saves[0].p_table, o.saves[0] && o.saves[0].p_changes],
-    [1, 'properties', [{ field: 'price', old_value: 4600000, new_value: 4400000, note: 'on the Brochure', no_rebuild: false }]]);
+    [1, 'properties', [{ field: 'parking', old_value: null, new_value: 'Garage', note: 'on the Brochure', no_rebuild: false }]]);
   const draft = o.pieces[0] || {};
   check('brochure: then one save_piece_of, a draft', [o.pieces.length, draft.p_table, draft.p_tool, draft.p_built_from, draft.p_output], [1, 'properties', 'brochure', null, null]);
   check('brochure: the draft holds paths, never pictures', [noData(draft.p_state), (draft.p_state.images || []).map(i => i.path)],
@@ -234,7 +252,7 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   const bp = await payload(o);
   check('brochure: what prints has the pictures inline, on its paper', [bp.why, bp.paper, bp.state.images.length, /data:image/.test(JSON.stringify(bp.state))], [undefined, 'letter', 3, true]);
   check('brochure: built_from holds the facts, photos and plans it printed', [bp.builtFrom.v, bp.builtFrom.tool, bp.builtFrom.via, bp.builtFrom.facts.price, bp.builtFrom.photos.map(p => p.path), bp.builtFrom.plans.map(p => [p.path, p.version])],
-    [2, 'brochure', 'helper', 4400000, ['Photos/Edited/02.jpg', 'Photos/Edited/01.jpg', 'Photos/Edited/03.jpg'], [['Floorplan/v2/Level 1 v2.jpg', 2], ['Floorplan/v2/Level 2 v2.jpg', 2]]]);
+    [2, 'brochure', 'helper', 4500000, ['Photos/Edited/02.jpg', 'Photos/Edited/01.jpg', 'Photos/Edited/03.jpg'], [['Floorplan/v2/Level 1 v2.jpg', 2], ['Floorplan/v2/Level 2 v2.jpg', 2]]]);
   check('brochure: what is kept holds paths, never pictures', noData(bp.storable), true);
 
   // Make PDF: saves the sheet, then asks the helper; the browser never draws a PDF
@@ -271,10 +289,10 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
 
   // a conflict before the request: nothing asked
   o = await open(browser, { path: BRO, conflict: true });
-  await typeIn(o.page, '[data-field="price"]', '4,400,000');
+  await typeIn(o.page, '[data-field="parking"]', 'Garage');
   await o.page.click('#btnPiecePdf');
   await o.page.waitForTimeout(500);
-  check('brochure: conflict → nothing asked, said, the typed price kept', [o.asks.length, /changed a moment ago/.test(await text(o.page, '#pieceMsg')), (await pstate(o.page)).price], [0, true, '4,400,000']);
+  check('brochure: conflict → nothing asked, said, the typed parking kept', [o.asks.length, /changed a moment ago/.test(await text(o.page, '#pieceMsg')), (await pstate(o.page)).parking], [0, true, 'Garage']);
   await o.ctx.close();
 
   // a photo Drive hasn't downloaded in this browser: the helper reads Drive itself, so it is still asked
@@ -321,13 +339,59 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   s = await pstate(o.page);
   check('brochure: a saved photo keeps its id and role', s.images.filter(i => i.id === 7).map(i => i.role), ['hero']);
   check('brochure: the saved paper and note kept', [s.paper, s.fpNote], ['half', 'Mine']);
-  check('brochure: the rebuild banner', /Price \$4,750,000 → \$4,600,000/.test(await text(o.page, '#pieceBanner')), true);
+  check('brochure: the rebuild banner', /Price \$4,750,000 → \$4,500,000/.test(await text(o.page, '#pieceBanner')), true);
   check('brochure: stale in the bar', /^Stale: /.test(await text(o.page, '#pieceState')), true);
   await o.ctx.close();
 
   // the team sees it read-only
   o = await open(browser, { path: BRO, members: [{ name: 'Team', initials: 'T', role: 'team' }] });
   check('brochure: team read-only, Get PDF or Ask Matt', [!!(await o.page.$('#btnPiecePdf')), /Read only/.test(await text(o.page, '#pieceBar')), /Get PDF|Ask Matt/.test(await text(o.page, '#pieceBar'))], [false, true, true]);
+  await o.ctx.close();
+  // decision 43: who may change a job's facts (owner, admin, ops); marketing and team read
+  const lockedLine = async o2 => (await o2.page.$eval('[data-facts-locked]', e => e.textContent).catch(() => null)) || '';
+  o = await open(browser, { path: BRO });
+  check('roles: the owner edits and saves', [!!(await o.page.$('#btnPieceSave')), await o.page.$('[data-facts-locked]'), await o.page.evaluate(() => GVC_PIECEMODE.canFacts)], [true, null, true]);
+  await o.ctx.close();
+  for (const role of ['admin', 'ops']) {
+    o = await open(browser, { path: BRO, members: [{ name: 'A', initials: 'A', role }] });
+    check('roles: ' + role + ' sees the facts locked with "Change facts on the job page", no Save sheet', [/^Change facts on the job page\./.test(await lockedLine(o)), !!(await o.page.$('#btnPieceSave')), await o.page.evaluate(() => GVC_PIECEMODE.canFacts)], [true, false, true]);
+    check('roles: ' + role + ' never calls save_job from the piece', [await o.page.evaluate(() => GVC_PIECEMODE.saveSheet()), o.saves.length], [false, 0]);
+    await o.ctx.close();
+  }
+  for (const role of ['marketing', 'team']) {
+    o = await open(browser, { path: BRO, members: [{ name: 'M', initials: 'M', role }] });
+    check('roles: ' + role + ' sees it locked with "Ask Jonathan or your ops manager to change these"', [/^Ask Jonathan or your ops manager to change these\./.test(await lockedLine(o)), !!(await o.page.$('#btnPieceSave')), await o.page.evaluate(() => GVC_PIECEMODE.canFacts)], [true, false, false]);
+    check('roles: ' + role + ' — Make PDF stays marketing\'s (team has Get PDF or Ask Matt)', [!!(await o.page.$('#btnPiecePdf'))], [role === 'marketing']);
+    check('roles: ' + role + ' never calls save_job from the piece', [await o.page.evaluate(() => GVC_PIECEMODE.saveSheet()), o.saves.length], [false, 0]);
+    await o.ctx.close();
+  }
+  // a refusal from save_job reads in the plain words, never "owner account"
+  o = await open(browser, { path: BRO, notAllowed: true });
+  await typeIn(o.page, '[data-field="parking"]', 'Garage');
+  await o.page.click('#btnPieceSave');
+  await o.page.waitForTimeout(500);
+  check('roles: "not allowed" says who may change the job\'s details', [await text(o.page, '#pieceMsg'), o.pieces.length], ['Only the owner, admins and ops managers can change this job\'s details.', 0]);
+  await o.ctx.close();
+  // a listing only the library holds: its price and beds are editable (the money and count kinds), the facts save as form entries
+  o = await open(browser, { path: '/tools/brochure/?listing=5-library-ln' });
+  check('library-only: price, beds, baths, sq ft and the description are editable, no lock line', await o.page.evaluate(() => [['price', 'beds', 'baths', 'sqft', 'blurb'].map(k => document.querySelector('[data-field="' + k + '"]').disabled), !!document.querySelector('[data-fact-lock]'), !!document.querySelector('[data-lock-line]')]), [[false, false, false, false, false], false, false]);
+  check('library-only: the chip says form', await text(o.page, '[data-jf="price"] .chip'), 'form');
+  await typeIn(o.page, '[data-field="price"]', '1,150,000');
+  await typeIn(o.page, '[data-field="beds"]', '3');
+  await o.page.click('#btnPieceSave');
+  await o.page.waitForTimeout(500);
+  const lsv = o.saves[0] || {};
+  check('library-only: the edits go to the job, as form entries, never Matt', [(lsv.p_changes || []).map(c => [c.field, c.new_value]), lsv.p_set && [lsv.p_set.core.price, lsv.p_set.core.beds, lsv.p_set.core.facts.price.source, lsv.p_set.core.facts.beds.source, 'Matt' in lsv.p_set.core.facts.price.bySource]],
+    [[['price', 1150000], ['beds', 3]], [1150000, 3, 'form', 'form', false]]);
+  await o.ctx.close();
+  // a rental brochure: the price key is the job's rent, editable, never locked
+  const rentRows = rowsFor(); Object.assign(rentRows.properties[0], { kind: 'rental' }); rentRows.properties[0].core.rent = 9500; rentRows.properties[0].core.facts.rent = rec(9500, 'Matt');
+  o = await open(browser, { path: BRO, rows: rentRows });
+  check('rental brochure: the price input is the editable rent', await o.page.evaluate(() => [document.querySelector('[data-field="price"]').disabled, !!document.querySelector('[data-field="price"]').closest('.field').querySelector('[data-fact-lock]'), window.__piece.state.price]), [false, false, '9500']);
+  await typeIn(o.page, '[data-field="price"]', '9,800');
+  await o.page.click('#btnPieceSave');
+  await o.page.waitForTimeout(500);
+  check('rental brochure: a changed price is an edit to rent', ((o.saves[0] || {}).p_changes || []).map(c => [c.field, c.new_value]), [['rent', 9800]]);
   await o.ctx.close();
   // the team's shared account uses the pieces, it doesn't make them (0019, Matt 11-02)
   o = await open(browser, { path: BRO, members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
@@ -386,24 +450,36 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   await o.page.evaluate(() => localStorage.setItem('gvc.postcard.state', JSON.stringify({ headline: 'From this browser' })));
   s = await pstate(o.page);
   check('postcard listed: the bar', /^Just Listed postcard for 100 Example St · 4A/.test(await text(o.page, '#pieceBar .jb-t')), true);
-  check('postcard listed: from the job', [s.kind, s.address, s.unit, s.town, s.price, s.agents, s.headline], ['sale', '100 Example St', '4A', 'Testville', '4600000', ['john-gasdaska'], '']);
+  check('postcard listed: from the job', [s.kind, s.address, s.unit, s.town, s.price, s.agents, s.headline], ['sale', '100 Example St', '4A', 'Testville', '4500000', ['john-gasdaska'], '']);
   check('postcard: two photos, hero first', [s.photos.length, o.T && (await o.page.evaluate(() => window.__driveLog.read.slice(0, 2)))], [2, ['Photos/Edited/02.jpg', 'Photos/Edited/01.jpg']]);
   check('postcard: kind and address are the job\'s', await o.page.evaluate(() => [document.querySelector('#kindPick button').disabled, document.querySelector('#fAddress').readOnly]), [true, true]);
+  check('postcard: the price is Elliman\'s: disabled, with its line', await o.page.evaluate(() => [document.querySelector('#fPrice').disabled, (document.querySelector('#fPrice').closest('.field').querySelector('[data-fact-lock]') || {}).textContent]),
+    [true, 'Price comes from Elliman. Change it there first; the sheet shows the job\'s value.']);
   await typeIn(o.page, '#fHeadline', 'Open Sunday');
-  await typeIn(o.page, '#fPrice', '4,450,000');
   await o.page.click('#btnPieceSave');
   await o.page.waitForTimeout(500);
-  check('postcard: the price goes to the job, logged on the Postcard', o.saves.map(x => x.p_changes.map(c => [c.field, c.new_value, c.note])), [[['price', 4450000, 'on the Postcard']]]);
+  check('postcard: its own words save; nothing goes to the job', o.saves.length, 0);
   check('postcard: its own words kept with the card, photos by path', [o.pieces[0] && o.pieces[0].p_tool, o.pieces[0] && o.pieces[0].p_state.headline, noData(o.pieces[0] && o.pieces[0].p_state),
     (o.pieces[0] && o.pieces[0].p_state.photos || []).map(p => p.path)], ['postcard-listed', 'Open Sunday', true, ['Photos/Edited/02.jpg', 'Photos/Edited/01.jpg']]);
   check('postcard: this browser\'s saved card untouched', await o.page.evaluate(() => localStorage.getItem('gvc.postcard.state')), JSON.stringify({ headline: 'From this browser' }));
   const pcp = await payload(o);
   check('postcard: what prints is the listed card with two inline photos', [pcp.state.photos.length, /data:image/.test(JSON.stringify(pcp.state))], [2, true]);
-  check('postcard: built_from', [pcp.builtFrom.tool, pcp.builtFrom.photos.length, pcp.builtFrom.facts.price], ['postcard-listed', 2, 4450000]);
+  check('postcard: built_from', [pcp.builtFrom.tool, pcp.builtFrom.photos.length, pcp.builtFrom.facts.price], ['postcard-listed', 2, 4500000]);
   await o.page.click('#btnPiecePdf');
   await o.page.waitForTimeout(500);
   check('postcard: Make PDF asks for the listed card', o.asks.map(a => [a.tool, a.property_id]), [['postcard-listed', 'p1']]);
   check('postcard: no page errors', o.errors, []);
+  await o.ctx.close();
+
+  // a listing only the library holds: its price is editable and saves to the job as a form entry, never Matt's
+  o = await open(browser, { path: '/tools/postcard/?listing=5-library-ln', prefix: 'Just Listed Postcard' });
+  check('postcard on a library-only listing: price editable, no lock line', await o.page.evaluate(() => [document.querySelector('#fPrice').disabled, !!document.querySelector('[data-fact-lock]')]), [false, false]);
+  await typeIn(o.page, '#fPrice', '1,150,000');
+  await o.page.click('#btnPieceSave');
+  await o.page.waitForTimeout(500);
+  const ls = (o.saves[0] || {});
+  check('postcard on a library-only listing: the price goes to the job, logged on the Postcard', (ls.p_changes || []).map(c => [c.field, c.new_value, c.note]), [['price', 1150000, 'on the Postcard']]);
+  check('postcard on a library-only listing: a form entry, core the edit, never Matt', [ls.p_set.core.price, ls.p_set.core.facts.price.source, 'Matt' in ls.p_set.core.facts.price.bySource], [1150000, 'form', false]);
   await o.ctx.close();
 
   // Just Sold: DE's closing price when it has one; no price goes back to the job

@@ -46,6 +46,8 @@ check('a unit inside the address survives a new street: one change, the address'
 r = nameFlow({ core: { address: '1006 Pheasant Ln', unit: '204' } }, '1006 Pheasant Ln, Wall');
 check('no unit in the name clears nothing', [r.core.unit, r.moved, r.changes], ['204', false, []]);
 
+check('name-flow never handles one of the seven read-only facts', ['unit', 'address'].some(n => require('../assets/js/job-facts.js').READONLY.indexOf(n) !== -1), false);
+
 row = { core: { address: '315 Foreman Ave', unit: 'House 1' } };
 r = nameFlow(row, '315 Foreman Ave (House 1)');
 check('a house keeps its house', [r.core, r.changes, r.moved, r.label], [row.core, [], false, '315 Foreman Ave (House 1)']);

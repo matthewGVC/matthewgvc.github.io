@@ -10,7 +10,8 @@
    (asana-name-fix.js) when the config says asanaNameFix: true.
    The driveFollow job (each minute) exists only when the config says driveFollowsNames: true (off by default).
    The budget job (hourly) exists only once Google sign-in is saved (budget/sign-in.js).
-     r.start()             ticks every minute
+     r.start()             ticks every minute, and looks every 15 s for a waiting edit to Asana (poll)
+     r.poll(now)           starts the writer at once when asana_writes holds a waiting row and nothing else is running
 
    A job that fails is still recorded as run for its slot, so a broken job
    waits for its next slot instead of retrying every minute; its error shows
@@ -23,10 +24,41 @@
 const path = require('path'), fs = require('fs');
 const { due } = require('./schedule.js');
 
+const POLL_EVERY_MS = 15000;   // how often to look for a waiting edit to Asana (decision 39)
+
 function createRunner(o) {
   const last = Object.assign({}, o.last || {});
   const results = {};
-  let busy = false, timer = null;
+  let busy = false, polling = false, timer = null, pollTimer = null;
+
+  // one job, recorded as run for its slot (a failure is recorded, never thrown)
+  async function runJob(k, at) {
+    last[k] = at;
+    if (k === 'asanaFull') last.asana = at;
+    try {
+      const r = await o.jobs[k]();
+      // a job can finish without throwing yet report an abort (a DE run its checks stopped)
+      const stopped = r && ((r.report && r.report.ok === false && r.report.aborted) || r.aborted);
+      results[k] = stopped ? { at: last[k].toISOString(), ok: false, error: stopped } : { at: last[k].toISOString(), ok: true };
+    }
+    catch (e) { results[k] = { at: last[k].toISOString(), ok: false, error: e.message }; }
+  }
+
+  /* the 15-second look (stage 5, decision 39): one cheap read for a waiting edit to Asana; if one waits and nothing
+     else is running, the writer starts now instead of at the next minute's tick (the tick stays as the backstop).
+     Nothing happens without an asanaWrite job (no token) or a pollWaiting check, and a look never overlaps another
+     look or a tick: a job already running is waited for, the next look finds the row still waiting. */
+  async function poll(now) {
+    if (!o.jobs.asanaWrite || !o.pollWaiting || busy || polling) return;
+    polling = true;
+    try {
+      let waiting = false;
+      try { waiting = await o.pollWaiting(); } catch (e) { return; }   // a failed read waits for the next look
+      if (!waiting || busy) return;
+      busy = true;
+      try { await runJob('asanaWrite', now || new Date()); } finally { busy = false; }
+    } finally { polling = false; }
+  }
 
   async function tick(now) {
     if (busy) return;
@@ -34,28 +66,25 @@ function createRunner(o) {
     try {
       const at = now || new Date();
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, weekly: !!o.jobs.weekly })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, weekly: !!o.jobs.weekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
-        last[k] = at;
-        if (k === 'asanaFull') last.asana = at;
-        try {
-          const r = await o.jobs[k]();
-          // a job can finish without throwing yet report an abort (a DE run its checks stopped)
-          const stopped = r && ((r.report && r.report.ok === false && r.report.aborted) || r.aborted);
-          results[k] = stopped ? { at: last[k].toISOString(), ok: false, error: stopped } : { at: last[k].toISOString(), ok: true };
-        }
-        catch (e) { results[k] = { at: last[k].toISOString(), ok: false, error: e.message }; }
+        await runJob(k, at);
       }
     } finally { busy = false; }
   }
 
   return {
     tick,
+    poll,
     lastRuns: () => JSON.parse(JSON.stringify(results)),
-    start: () => { tick(); timer = setInterval(() => tick(), 60000); return timer; },
-    stop: () => clearInterval(timer)
+    start: () => {
+      tick(); timer = setInterval(() => tick(), 60000);
+      if (o.pollWaiting) pollTimer = setInterval(() => poll(), o.pollEvery || POLL_EVERY_MS);
+      return timer;
+    },
+    stop: () => { clearInterval(timer); clearInterval(pollTimer); }
   };
 }
 
@@ -93,6 +122,12 @@ function asanaJobs(cfg, client, syncNow, opts) {
     return r;
   };
   return { asana: go('plain', {}), asanaFull: go('full', { full: true }), people: go('people', { kind: 'people' }), asanaWrite, asanaEvents };
+}
+
+/* the 15-second look's read: is any edit to Asana waiting? One row at most, and no call to Asana. Only with a token. */
+function asanaWritePoll(cfg, client) {
+  if (!cfg.asanaToken) return null;
+  return async () => (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1 })).length > 0;
 }
 
 /* the budget job, only once the helper holds a Google sign-in (D113) */
@@ -160,12 +195,14 @@ async function startRunner(cfg) {
   if (sent) last.weekly = sent;
   const runner = createRunner({
     last,
+    pollWaiting: asanaWritePoll(cfg, client) || undefined,
     jobs: {
       de: () => require('./de-sync.js').syncNow({ cfg, client }),
       ...asanaJobs(cfg, client),
       ...budgetJobs(cfg, client),
       ...weeklyJobs(cfg, client),
       ...driveFollowJobs(cfg, client),
+      factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
       scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: require('./folder-ai.js').makeAsk(cfg) }),
       backup: async () => {
         const date = new Date().toISOString().slice(0, 10);
@@ -179,4 +216,4 @@ async function startRunner(cfg) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, budgetJobs, weeklyJobs, driveFollowJobs, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, budgetJobs, weeklyJobs, driveFollowJobs, lastFromRuns, readLastRuns, lastBackup };

@@ -24,6 +24,7 @@ const DIR = path.join(__dirname, '..', 'supabase', 'migrations');
 const UPTO = process.env.MIGRATIONS_UPTO || '9999';
 
 let pass = 0;
+let added28 = 0;   // properties rows the 0028 cases insert (the closing row count)
 const failures = [];
 function check(name, got, want) {
   const g = JSON.stringify(got), w = JSON.stringify(want);
@@ -105,7 +106,7 @@ const USERS = {
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0025' ? ['buildings'] : [], ['changes', 'de_listings'], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], ['changes', 'de_listings'], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties', 'sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -570,20 +571,22 @@ const USERS = {
     if (UPTO >= '0014') {
       const LOCK = "Only Marketing can change a listing's details.";
       // from 0020 everyone edits the facts (overhaul 4b): the lock keeps out only a non-member
-      const L14 = UPTO >= '0020' ? null : LOCK;
-      check(UPTO >= '0020' ? '0020: a plain team member edits the facts' : "0014: a plain team member can't change a job's facts", [
+      // 0028: owner, admin and ops edit the facts; marketing and team read (decision 43), pitches keep their writers
+      const MSG28 = "Only the owner, admins and ops managers can change a listing's details.";
+      const L14 = UPTO >= '0028' ? MSG28 : UPTO >= '0020' ? null : LOCK;
+      check(UPTO >= '0028' ? "0028: a plain team member can't change a job's facts" : UPTO >= '0020' ? '0020: a plain team member edits the facts' : "0014: a plain team member can't change a job's facts", [
         await folderErr('teamrole', `update public.properties set core = '{"price": 1}' where id = $1`, [fp]),
         await folderErr('teamrole', `update public.properties set label = 'Elsewhere' where id = $1`, [fp]),
         await folderErr('teamrole', `update public.properties set asana_gid = 'x1' where id = $1`, [fp]),
         await folderErr('teamrole', `insert into public.properties (slug, label) values ('14-facts-st', '14 Facts St')`),
-        await folderErr('teamrole', `insert into public.pitches (slug, label) values ('p-14', 'P 14')`)], [L14, L14, L14, L14, L14]);
+        await folderErr('teamrole', `insert into public.pitches (slug, label) values ('p-14', 'P 14')`)], [L14, L14, L14, L14, UPTO >= '0028' ? null : L14]);
       check('0014: a plain team member still saves the rest of the row', await folderErr('teamrole', `update public.properties set folder_state = 'linked' where id = $1`, [fp]), null);
       check('0014: the shared sign-in still saves facts (standalone tools)', await folderErr('team', `update public.properties set core = '{"price": 2}', label = '12 Folder St' where id = $1`, [fp]), null);
       check('0014: Matt and the helper still save facts', [
         await folderErr('matt', `update public.properties set core = '{"price": 3}' where id = $1`, [fp]),
         await folderErr('helper', `update public.properties set core = '{"price": 4}' where id = $1`, [fp])], [null, null]);
       await db.query(`update public.members set role = 'marketing' where role = 'team' and name = 'Team Member'`);
-      check('0014: a marketing member saves facts', await folderErr('teamrole', `update public.properties set core = '{"price": 5}' where id = $1`, [fp]), null);
+      check(UPTO >= '0028' ? "0028: a marketing member can't save facts" : '0014: a marketing member saves facts', await folderErr('teamrole', `update public.properties set core = '{"price": 5}' where id = $1`, [fp]), UPTO >= '0028' ? MSG28 : null);
       await db.query(`update public.members set role = 'team' where role = 'marketing' and name = 'Team Member'`);
     }
     check('0012: a post goes in the cache', await fails('helper', `insert into public.asana_tasks (gid, project_gid, kind, property_id) values ('post1', 'social', 'post', $1)`, [fp]), false);
@@ -687,17 +690,19 @@ const USERS = {
   if (UPTO >= '0021') {
     const ap = (await db.query(`insert into public.properties (slug, label, asana_gid, core) values ('21-asana-st', '21 Asana St', 'task21', '{"price": 100}') returning id, version`)).rows[0];
     const save = (who, set, changes, v) => as(who, 'select public.save_job($1, $2, $3, $4, $5) r', ['properties', ap.id, v, JSON.stringify(set), JSON.stringify(changes)]);
-    const r1 = (await save('karl', { core: { price: 200 } }, [{ field: 'price', old_value: 100, new_value: 200 }], ap.version)).rows[0].r;
-    check('0021: an ops manager saves a fact', r1.core.price, 200);
+    // 0028: the price is read-only and no longer goes to Asana, so the queueing is shown with a zip
+    const QF = UPTO >= '0028' ? 'zip' : 'price';
+    const r1 = (await save('karl', { core: { price: 100, [QF]: 200 } }, [{ field: QF, old_value: 100, new_value: 200 }], ap.version)).rows[0].r;
+    check('0021: an ops manager saves a fact', r1.core[QF], 200);
     const q = (await db.query('select task_gid, field, asana_field, value, asked_by, status from public.asana_writes where property_id = $1', [ap.id])).rows;
-    check('0021: the edit waits for Asana, in their name', q, [{ task_gid: 'task21', field: 'price', asana_field: '💵 Current Price', value: 200, asked_by: 'Karl Brisard', status: 'waiting' }]);
-    await save('karl', { core: { price: 250 } }, [{ field: 'price', old_value: 200, new_value: 250 }], r1.version);
+    check('0021: the edit waits for Asana, in their name', q, [{ task_gid: 'task21', field: QF, asana_field: UPTO >= '0028' ? '📍 Zip' : '💵 Current Price', value: 200, asked_by: 'Karl Brisard', status: 'waiting' }]);
+    await save('karl', { core: { price: 100, [QF]: 250 } }, [{ field: QF, old_value: 200, new_value: 250 }], r1.version);
     check('0021: a newer edit replaces the one still waiting', (await db.query('select value from public.asana_writes where property_id = $1', [ap.id])).rows, [{ value: 250 }]);
     check('0021: the team may not change the stage', await fails('karl', 'select public.save_job($1, $2, $3, $4, $5)', ['properties', ap.id, r1.version + 1, '{"stage":"Live"}', '[]']), true);
     check('0021: the shared sign-in still only adds notes', await fails('team', 'select public.save_job($1, $2, $3, $4, $5)', ['properties', ap.id, r1.version + 1, '{"core":{"price":1}}', '[]']), true);
     await db.query(`insert into public.changes (property_id, field, new_value, source) values ($1, 'sqft', '900', 'Asana')`, [ap.id]);
     await db.query(`insert into public.changes (property_id, field, new_value, source) values ($1, 'beds', '3', 'Matt')`, [ap.id]);
-    check('0021: what Asana said, and facts Asana has no field for, are not queued', (await db.query('select field from public.asana_writes where property_id = $1', [ap.id])).rows.map(r => r.field), ['price']);
+    check('0021: what Asana said, and facts Asana has no field for, are not queued', (await db.query('select field from public.asana_writes where property_id = $1', [ap.id])).rows.map(r => r.field), [QF]);
     check('0021: a page cannot add a write itself', await fails('matt', `insert into public.asana_writes (property_id, task_gid, field, asana_field) values ($1, 'x', 'price', 'p')`, [ap.id]), true);
     check('0021: the helper marks it done; nobody else can', [await fails('karl', `update public.asana_writes set status = 'done'`),
       (await as('helper', `update public.asana_writes set status = 'done', done_at = now() where property_id = $1 returning status`, [ap.id])).rows.length], [false, 1]);
@@ -772,10 +777,364 @@ const USERS = {
     check('0027: anon may not call it', await fails('anon', `select public.backfill_set_document(null, 'showsheet', null, null, null, null)`), true);
   }
 
+  /* ---------- 0028: who may write, read-only values, what goes to Asana; a building's facts ---------- */
+  if (UPTO >= '0028') {
+    const MSG_ROLE = "Only the owner, admins and ops managers can change a listing's details.";
+    const MSG_RO = "Price, beds, baths, size and the description come from Elliman and Asana and can't be changed here.";
+    for (const [k, em, role, nm] of [['adminu', 'admin28@gvcrealestateteam.com', 'admin', 'Admin Person'], ['mktg', 'marketing28@gvcrealestateteam.com', 'marketing', 'Marketing Person']]) {
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [em])).rows[0].id;
+      await db.query(`insert into public.members (user_id, name, initials, role) values ($1, $2, 'XX', $3)`, [id[k], nm, role]);
+    }
+    const msg = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const sup = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.message; } };   // SQL with nobody signed in (the SQL editor)
+    let seq = 0;
+    const addRow = async (slug, core, gid) => {
+      added28++;
+      return (await db.query(`insert into public.properties (slug, label, core, asana_gid) values ($1, $1, $2::jsonb, $3) returning id`, [slug + '-' + (++seq), JSON.stringify(core), gid || null])).rows[0];
+    };
+    const setCore = (who, rid, core) => msg(who, 'update public.properties set core = $2::jsonb where id = $1', [rid, JSON.stringify(core)]);
+    const sj28 = async (who, rid, core, chg) => {
+      const v = (await db.query('select version from public.properties where id = $1', [rid])).rows[0].version;
+      return msg(who, 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)', ['properties', rid, v, JSON.stringify({ core }), JSON.stringify(chg || [])]);
+    };
+    const coreOf = async rid => (await db.query('select core from public.properties where id = $1', [rid])).rows[0].core;
+    const writes = async (rid, field) => (await db.query('select field, asana_field, value, status from public.asana_writes where property_id = $1' + (field ? ' and field = $2' : '') + ' order by asked_at, id', field ? [rid, field] : [rid])).rows;
+    const OWNERISH = ['matt', 'adminu', 'karl'];          // owner, admin, ops: save_job and direct writes
+    const DIRECT = OWNERISH.concat(['team']);             // plus the shared sign-in, which may only write directly
+    const NOTROLE = ['mktg', 'teamrole'];                 // marketing and team: read only
+    const each = async (list, fn) => { const out = []; for (const x of list) out.push(await fn(x)); return out; };   // one at a time: the session's claim is shared
+
+    /* ---- who may write ---- */
+    check('0028: may_edit_facts is true for owner, admin, ops, helper, shared; false for marketing and team',
+      await each(['matt', 'adminu', 'karl', 'helper', 'team', 'mktg', 'teamrole'], async w => (await as(w, 'select public.may_edit_facts() r')).rows[0].r), [true, true, true, true, true, false, false]);
+    check('0028: SQL with nobody signed in may still edit', (await db.query('select public.may_edit_facts() r')).rows[0].r, true);
+    check("0028: may_edit_pitch_facts keeps 0020's roles (marketing and team too)",
+      await each(['matt', 'adminu', 'karl', 'helper', 'team', 'mktg', 'teamrole'], async w => (await as(w, 'select public.may_edit_pitch_facts() r')).rows[0].r), [true, true, true, true, true, true, true]);
+    check('0028: a stranger edits neither', await each(['may_edit_facts', 'may_edit_pitch_facts'], async f => (await as('stranger', 'select public.' + f + '() r')).rows[0].r), [false, false]);
+
+    const roleRow = await addRow('28-role', { price: 100, zip: '10001' });
+    for (const who of OWNERISH) check('0028: ' + who + ' saves a fact through save_job', await sj28(who, roleRow.id, { price: 100, zip: '1000' + (1 + OWNERISH.indexOf(who)) }), null);
+    for (const who of NOTROLE.concat(['helper', 'team', 'stranger'])) {
+      check('0028: ' + who + ' is not allowed a core change through save_job', await sj28(who, roleRow.id, { price: 100, zip: '99999' }), 'not allowed');
+    }
+    const v28 = () => db.query('select version from public.properties where id = $1', [roleRow.id]).then(r => r.rows[0].version);
+    for (const who of NOTROLE) {
+      check('0028: ' + who + ' can still add a note', await msg(who, 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)', ['properties', roleRow.id, await v28(), '{}', '[{"note":"called the agent"}]']), null);
+      check('0028: ' + who + ' is refused a direct write of the facts, label or an insert', [
+        await setCore(who, roleRow.id, { price: 5 }),
+        await msg(who, `update public.properties set label = 'Elsewhere' where id = $1`, [roleRow.id]),
+        await msg(who, `insert into public.properties (slug, label, core) values ('28-ins-${who}', 'x', '{"price":1}')`)], [MSG_ROLE, MSG_ROLE, MSG_ROLE]);
+      check('0028: ' + who + ' still saves the rest of the row', await msg(who, `update public.properties set folder_state = 'linked' where id = $1`, [roleRow.id]), null);
+    }
+    check('0028: nothing was changed by the refusals', (await coreOf(roleRow.id)).price, 100);
+    for (const who of DIRECT) check('0028: ' + who + ' writes a fact directly', await setCore(who, roleRow.id, { price: 100, zip: '10010' }), null);
+    check('0028: SQL with nobody signed in writes a fact', await sup(`update public.properties set core = '{"price":100}' where id = $1`, [roleRow.id]), null);
+
+    /* ---- pitches keep their writers ---- */
+    const pit = (await db.query(`insert into public.pitches (slug, label, core) values ('28-pitch', '28 Pitch', '{"price":1}') returning id`)).rows[0].id;
+    for (const who of ['mktg', 'teamrole', 'matt', 'adminu', 'karl', 'helper', 'team']) {
+      check('0028: ' + who + ' still writes a pitch directly', await msg(who, 'update public.pitches set core = $2::jsonb where id = $1', [pit, JSON.stringify({ price: 5, beds: 2 })]), null);
+    }
+    check("0028: a pitch's price and beds are not read-only", [
+      await msg('mktg', 'update public.pitches set core = $2::jsonb where id = $1', [pit, JSON.stringify({ price: 9, beds: 4, facts: { price: { value: 5, source: 'DE', bySource: { DE: 5 } } } })]),
+      await msg('teamrole', 'update public.pitches set core = $2::jsonb where id = $1', [pit, JSON.stringify({ price: 10, beds: 5, facts: { price: { value: 5, source: 'DE', bySource: { DE: 5, Matt: 10 } } } })])], [null, null]);
+    check('0028: marketing and team still add a pitch and label it', [await msg('mktg', `insert into public.pitches (slug, label) values ('28-p-m', 'P')`),
+      await msg('teamrole', `insert into public.pitches (slug, label) values ('28-p-t', 'P')`), await msg('teamrole', `update public.pitches set label = 'Q' where id = $1`, [pit])], [null, null, null]);
+    for (const who of ['mktg', 'teamrole']) {
+      const pv = (await db.query('select version from public.pitches where id = $1', [pit])).rows[0].version;
+      check('0028: ' + who + " saves a pitch's core through save_job as before", await msg(who, 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)', ['pitches', pit, pv, '{"core":{"price":7}}', '[{"field":"price","new_value":7}]']), null);
+    }
+    check('0028: marketing writes pitches but not facts (the two checks disagree on purpose)', [(await as('mktg', 'select public.may_edit_facts() a, public.may_edit_pitch_facts() b')).rows[0]], [{ a: false, b: true }]);
+
+    /* ---- fact_same: one shared table of pairs (test-job-facts.js runs the same pairs through GVC_FACTS.factSame) ---- */
+    const PAIRS = [
+      [undefined, undefined, true], [null, undefined, true], ['', null, true], ['   ', undefined, true], ['', '  ', true], ['\t', null, true],
+      [2250000, '2,250,000', true], [2250000, '$2,250,000', true], ['2', 2, true], ['2.0', 2, true], [' 2 ', 2, true], [2250000, 2250000, true],
+      [2250000, 2250001, false], ['2,250,001', 2250000, false], ['abc', 2250000, false], ['', 2250000, false], [undefined, 2250000, false], [null, 2250000, false],
+      ['', 0, true], ['   ', 0, true], [0, '', true], [undefined, 0, false], [null, 0, false], [0, 0, true], ['0', 0, true],
+      ['abc', 'abc', true], ['abc', 'abd', false], ['', 'abc', false], [' Hello', 'Hello', false], [['a'], ['a'], true], [['a'], ['b'], false],
+      [true, true, true], [true, false, false],
+      ['', '0', true], ['', '0.0', true], ['0', '', true], [null, '0', false], ['0', '0.0', true], ['   ', '0', true], [undefined, '0', false]
+    ];
+    const js = x => x === undefined ? null : JSON.stringify(x);
+    const pairBad = [];
+    for (const [a, b, want] of PAIRS) {
+      const got = (await db.query('select public.fact_same($1::jsonb, $2::jsonb) r', [js(a), js(b)])).rows[0].r;
+      if (got !== want) pairBad.push([a, b, want, got]);
+    }
+    check('0028: fact_same agrees with the shared table of pairs (' + PAIRS.length + ')', pairBad, []);
+
+    /* ---- the read-only seven, route by route ---- */
+    const RO = { price: [2000000, 2100000], originalPrice: [2200000, 2300000], beds: [2, 3], baths: [2, 3], halfBaths: [1, 2], sqft: [900, 950], description: ['A bright flat', 'A dark flat'] };
+    const feedCore = (k, src, v) => ({ [k]: v, facts: { [k]: { value: v, source: src, bySource: { [src]: v } } } });
+    for (const src of ['DE', 'Asana']) for (const k of Object.keys(RO)) {
+      const [v1, v2] = RO[k];
+      const tag = '0028: ' + k + ' held by ' + src + ': ';
+      const row = await addRow('28-ro-' + src + '-' + k, feedCore(k, src, v1));
+      const changed = feedCore(k, src, v1); changed[k] = v2;
+      const dropped = { [k]: v2 };
+      const withMatt = feedCore(k, src, v1); withMatt.facts[k].bySource.Matt = v2;
+      const moved = feedCore(k, src, v1); moved[k] = v2; moved.facts[k].value = v2;
+      for (const who of DIRECT) {
+        check(tag + who + ' cannot change it directly', [await setCore(who, row.id, changed), await setCore(who, row.id, dropped), await setCore(who, row.id, withMatt), await setCore(who, row.id, moved)], [MSG_RO, MSG_RO, MSG_RO, MSG_RO]);
+      }
+      for (const who of OWNERISH) check(tag + who + ' cannot change it through save_job', [await sj28(who, row.id, changed), await sj28(who, row.id, withMatt)], [MSG_RO, MSG_RO]);
+      for (const who of NOTROLE) check(tag + who + ' is refused by the role rule', await setCore(who, row.id, changed), MSG_ROLE);
+      check(tag + 'the refusals changed nothing', (await coreOf(row.id))[k], v1);
+      const same = typeof v1 === 'number' ? Object.assign(feedCore(k, src, v1), { [k]: String(v1) }) : feedCore(k, src, v1);
+      check(tag + 'the same value, in any text form, is not a change', [await setCore('matt', row.id, same), await sj28('karl', row.id, same)], [null, null]);
+      check(tag + 'a Matt entry may not be added, even beside the same value', await setCore('matt', row.id, { [k]: v1, facts: { [k]: { value: v1, source: src, bySource: { [src]: v1, Matt: v1 } } } }), MSG_RO);
+      check(tag + 'the helper and SQL with nobody signed in may change it', [await setCore('helper', row.id, changed), await sup('update public.properties set core = $2::jsonb where id = $1', [row.id, JSON.stringify(feedCore(k, src, v1))])], [null, null]);
+      // Clear: the old row holds a Matt entry; removing it and moving core.<k> to the feed's value passes
+      const cleared = await addRow('28-clear-' + src + '-' + k, { [k]: v2, facts: { [k]: { value: v2, source: 'Matt', bySource: { [src]: v1, Matt: v2 } } } });
+      check(tag + 'a save that leaves a Matt entry and its value alone passes', await sj28('karl', cleared.id, { [k]: v2, zip: '10011', facts: { [k]: { value: v2, source: 'Matt', bySource: { [src]: v1, Matt: v2 } } } }), null);
+      check(tag + "Clear (the Matt entry removed, the value back to the feed's) passes", await sj28('matt', cleared.id, feedCore(k, src, v1)), null);
+      check(tag + '...and nothing is left of the Matt entry', [(await coreOf(cleared.id))[k], (await coreOf(cleared.id)).facts[k].bySource.Matt === undefined], [v1, true]);
+    }
+
+    // the feeds' own entries: forging bySource.DE beside core.<fact>, or deleting them, is refused; the helper may
+    for (const who of ['matt', 'karl']) {
+      for (const k of Object.keys(RO)) {
+        const [v1, v2] = RO[k];
+        const fr = await addRow('28-forge-' + who + '-' + k, feedCore(k, 'DE', v1));
+        const forged = { [k]: v2, facts: { [k]: { value: v2, source: 'DE', bySource: { DE: v2 } } } };
+        const forgedAsana = { [k]: v2, facts: { [k]: { value: v2, source: 'DE', bySource: { DE: v1, Asana: v2 } } } };
+        const wiped = { [k]: v2, facts: { [k]: { value: v2, source: 'form', bySource: { form: v2 } } } };
+        const wipedBare = { [k]: v2 };
+        check('0028: ' + k + ': ' + who + ' cannot forge bySource.DE or Asana, or delete them, to change it', [
+          await sj28(who, fr.id, forged), await setCore(who, fr.id, forged), await setCore(who, fr.id, forgedAsana), await sj28(who, fr.id, wiped), await setCore(who, fr.id, wiped), await setCore(who, fr.id, wipedBare)], [MSG_RO, MSG_RO, MSG_RO, MSG_RO, MSG_RO, MSG_RO]);
+        check('0028: ' + k + ': the refusals left Elliman\'s entry alone', (await coreOf(fr.id)).facts[k].bySource, { DE: v1 });
+      }
+    }
+    const hrow = await addRow('28-helper-by', feedCore('price', 'DE', 2000000));
+    check('0028: the helper may still change bySource (the Elliman and Asana syncs)', [
+      await setCore('helper', hrow.id, { price: 2100000, facts: { price: { value: 2100000, source: 'DE', bySource: { DE: 2100000, Asana: 2050000 } } } }),
+      await setCore('helper', hrow.id, { price: 2100000, facts: { price: { value: 2100000, source: 'Asana', bySource: { Asana: 2100000 } } } })], [null, null]);
+
+    // the highest-ranked non-Matt entry is the one to follow: a doc or form value never replaces Elliman's or Asana's
+    const RK = () => ({ price: 2000000, facts: { price: { value: 2000000, source: 'Asana', bySource: { Asana: 2000000, form: 2100000, doc: 2200000 } } } });
+    const rank = await addRow('28-rank', Object.assign(RK(), { price: 5 }));
+    check('0028: a value that follows Asana passes; one that follows the doc or form is refused', [
+      await setCore('matt', rank.id, RK()), await setCore('matt', rank.id, Object.assign(RK(), { price: 2200000 })), await setCore('matt', rank.id, Object.assign(RK(), { price: 2100000 }))], [null, MSG_RO, MSG_RO]);
+    const DA = p => ({ price: p, facts: { price: { value: 1, source: 'DE', bySource: { DE: 1500000, Asana: 1400000 } } } });
+    const deAsana = await addRow('28-rank2', DA(1));
+    check('0028: Elliman outranks Asana', [await setCore('matt', deAsana.id, DA(1400000)), await setCore('matt', deAsana.id, DA(1500000))], [MSG_RO, null]);
+    const docOnly = await addRow('28-doc', { price: 1 });
+    const DOC = (p, by) => ({ price: p, facts: { price: { value: p, source: 'doc', bySource: by } } });
+    check('0028: a details-doc value passes while no Elliman or Asana value exists, then never again (an Asana entry added by a caller is refused too)', [
+      await sj28('karl', docOnly.id, DOC(2250000, { doc: 2250000 })),
+      await sj28('karl', docOnly.id, DOC(2260000, { doc: 2260000, Asana: 2300000 })),
+      await sj28('karl', docOnly.id, DOC(2300000, { doc: 2250000, Asana: 2300000 }))], [null, MSG_RO, MSG_RO]);
+
+    // Elliman's zero for sq ft and baths is "not known": the next entry down counts; beds 0 is a studio
+    for (const k of ['sqft', 'baths']) {
+      const zero = v => ({ [k]: v, facts: { [k]: { value: 0, source: 'DE', bySource: { DE: 0, Asana: 900 } } } });
+      const z1 = await addRow('28-zero-up-' + k, zero(0)), z2 = await addRow('28-zero-down-' + k, zero(900));
+      check('0028: ' + k + ': Elliman 0 beside Asana 900, 0 to 900 passes and 900 to 0 is refused', [await sj28('matt', z1.id, zero(900)), await sj28('matt', z2.id, zero(0))], [null, MSG_RO]);
+      const zeroOnly = await addRow('28-zero-only-' + k, { [k]: 0, facts: { [k]: { value: 0, source: 'DE', bySource: { DE: 0 } } } });
+      check('0028: ' + k + ': an Elliman 0 alone leaves it library-only (correctable)', await sj28('matt', zeroOnly.id, { [k]: 4, facts: { [k]: { value: 4, source: 'form', bySource: { DE: 0, form: 4 } } } }), null);
+    }
+    const studio = await addRow('28-studio', { beds: 0, facts: { beds: { value: 0, source: 'DE', bySource: { DE: 0 } } } });
+    check('0028: beds 0 from Elliman is a real studio: not skipped, so read-only', await sj28('matt', studio.id, { beds: 2, facts: { beds: { value: 0, source: 'DE', bySource: { DE: 0 } } } }), MSG_RO);
+
+    // half baths follow baths (rounds 26-28)
+    const hb = (b, h, bBy, hBy) => ({ baths: b, halfBaths: h, facts: { baths: { value: b, source: 'DE', bySource: bBy }, halfBaths: { value: h, source: 'DE', bySource: hBy } } });
+    const hbNew = hb(2, 1, { DE: 0, form: 2 }, { DE: 0, form: 1 });
+    const hbA = await addRow('28-hb-a', hb(0, 0, { DE: 0 }, { DE: 0 })), hbB = await addRow('28-hb-b', hb(0, 0, { DE: 0 }, { DE: 0 }));
+    check('0028: Elliman baths 0 and half baths 0: baths 2 and half baths 1 are accepted (owner through save_job, shared directly)', [await sj28('matt', hbA.id, hbNew), await setCore('team', hbB.id, hbNew)], [null, null]);
+    const hbC = await addRow('28-hb-c', hb(2, 0, { DE: 2 }, { DE: 0 }));
+    check('0028: Elliman baths 2 and half baths 0: half baths 1 is refused', await sj28('matt', hbC.id, hb(2, 1, { DE: 2 }, { DE: 0 })), MSG_RO);
+    const hbD = await addRow('28-hb-d', hb(0, 1, { DE: 0 }, { DE: 1 }));
+    check('0028: Elliman baths 0 and half baths 1: a change to half baths is refused', await sj28('matt', hbD.id, hb(0, 2, { DE: 0 }, { DE: 1 })), MSG_RO);
+
+    // rent is not read-only; it does not go to Asana
+    const rentRow = await addRow('28-rent', { rent: 3000, price: 1 }, 'gid28rent');
+    for (const who of OWNERISH) check('0028: ' + who + ' changes the rent through save_job', await sj28(who, rentRow.id, { rent: 3100 + OWNERISH.indexOf(who), price: 1 }, [{ field: 'rent', old_value: 3000, new_value: 3100 }]), null);
+    check('0028: the shared sign-in changes the rent directly, marketing and team may not', [await setCore('team', rentRow.id, { rent: 3500, price: 1 }),
+      await setCore('mktg', rentRow.id, { rent: 3600, price: 1 }), await setCore('teamrole', rentRow.id, { rent: 3600, price: 1 })], [null, MSG_ROLE, MSG_ROLE]);
+    check('0028: a rent change queues nothing for Asana', await writes(rentRow.id), []);
+
+    // library-only: no Elliman or Asana value for the fact, so a correction passes until a feed value arrives
+    const alt = (k, i) => typeof RO[k][0] === 'number' ? RO[k][0] + i : RO[k][0] + ' ' + i;
+    for (const k of Object.keys(RO)) {
+      const tag = '0028: ' + k + ' with no Elliman or Asana value: ';
+      const lo = await addRow('28-lib-' + k, { [k]: alt(k, 0) });
+      let i = 0;
+      const direct = [], viaJob = [];
+      for (const who of DIRECT) direct.push(await setCore(who, lo.id, { [k]: alt(k, ++i) }));
+      for (const who of OWNERISH) viaJob.push(await sj28(who, lo.id, { [k]: alt(k, ++i) }));
+      check(tag + 'owner, admin, ops and shared correct it directly; owner, admin and ops through save_job', [direct, viaJob], [[null, null, null, null], [null, null, null]]);
+      const form = { [k]: alt(k, 50), facts: { [k]: { value: alt(k, 50), source: 'form', bySource: { form: alt(k, 50) } } } };
+      const withMattEntry = { [k]: alt(k, 50), facts: { [k]: { value: alt(k, 50), source: 'Matt', bySource: { form: alt(k, 50), Matt: alt(k, 50) } } } };
+      check(tag + 'a form entry with the same value passes; a Matt entry is refused', [await sj28('matt', lo.id, form), await sj28('matt', lo.id, withMattEntry)], [null, MSG_RO]);
+      check(tag + 'marketing and team are refused by the role rule', [await setCore('mktg', lo.id, { [k]: alt(k, 60) }), await setCore('teamrole', lo.id, { [k]: alt(k, 60) })], [MSG_ROLE, MSG_ROLE]);
+      const arrived = { [k]: alt(k, 50), facts: { [k]: { value: alt(k, 50), source: 'Asana', bySource: { form: alt(k, 50), Asana: alt(k, 50) } } } };
+      check(tag + 'the helper adds an Asana value; then the same change is refused and the Asana value is followed', [
+        await msg('helper', 'update public.properties set core = $2::jsonb where id = $1', [lo.id, JSON.stringify(arrived)]),
+        await setCore('matt', lo.id, Object.assign({}, arrived, { [k]: alt(k, 70) })), await setCore('matt', lo.id, arrived)], [null, MSG_RO, null]);
+    }
+    const emptyDE = await addRow('28-lib-empty', { price: 1, sqft: 0, facts: { price: { value: null, source: 'DE', bySource: { DE: '' } }, sqft: { value: 0, source: 'DE', bySource: { DE: 0 } } } });
+    check('0028: an empty Elliman entry, or a 0 for sq ft, leaves the fact library-only', await sj28('matt', emptyDE.id, { price: 2, sqft: 800, facts: { price: { value: 2, source: 'form', bySource: { DE: '', form: 2 } }, sqft: { value: 800, source: 'form', bySource: { DE: 0, form: 800 } } } }), null);
+
+    // a tool re-sends what it loaded, often as text or blank: that is not a change (and a real change still is)
+    const T = () => ({ price: 2250000, beds: 0, baths: 2, halfBaths: 0, sqft: 1200, description: 'A flat', zip: '10021', facts: {
+      price: { value: 2250000, source: 'Asana', bySource: { Asana: 2250000 } }, beds: { value: 0, source: 'DE', bySource: { DE: 0 } },
+      baths: { value: 2, source: 'DE', bySource: { DE: 2 } }, halfBaths: { value: 0, source: 'DE', bySource: { DE: 0 } },
+      sqft: { value: 1200, source: 'DE', bySource: { DE: 1200 } }, description: { value: 'A flat', source: 'Asana', bySource: { Asana: 'A flat' } } } });
+    const tool = Object.assign(T(), { price: '2,250,000', beds: '', baths: '2', halfBaths: '', sqft: '1,200', description: 'A flat' });
+    for (const who of DIRECT) {
+      const r = await addRow('28-tool-' + who, T());
+      check('0028: ' + who + ": a tool re-sending text and blanks (a studio's 0 as '') is not a change", await setCore(who, r.id, tool), null);
+      const r2 = await addRow('28-toolx-' + who, T());
+      check('0028: ' + who + ': 2,250,001, abc and a blank over a held price are changes', [await setCore(who, r2.id, Object.assign(T(), { price: '2,250,001' })),
+        await setCore(who, r2.id, Object.assign(T(), { price: 'abc' })), await setCore(who, r2.id, Object.assign(T(), { price: '' }))], [MSG_RO, MSG_RO, MSG_RO]);
+    }
+    const nullRow = await addRow('28-null', { price: null, facts: { price: { value: 1, source: 'Asana', bySource: { Asana: 1 } } } });
+    check('0028: a blank price where the row holds null, and a blank description where it holds none, are not changes', await setCore('matt', nullRow.id, { price: '', description: '   ', facts: { price: { value: 1, source: 'Asana', bySource: { Asana: 1 } } } }), null);
+    const zeros = await addRow('28-zeros', { beds: 0, baths: 0, halfBaths: 0, sqft: 0, facts: { beds: { value: 0, source: 'DE', bySource: { DE: 0 } } } });
+    check('0028: a blank where the row holds the number 0 (beds, baths, half baths, sq ft) is not a change', await setCore('matt', zeros.id, { beds: '', baths: '', halfBaths: '', sqft: '', facts: { beds: { value: 0, source: 'DE', bySource: { DE: 0 } } } }), null);
+
+    // INSERT: a new listing's first values are not checked, but marketing and team cannot insert
+    const insCore = { price: 2250000, beds: 2, baths: 2, sqft: 1000, description: 'New listing' };
+    for (const who of DIRECT) {
+      added28++;
+      check('0028: ' + who + ' adds a listing with price, beds, baths, size and description', await msg(who, `insert into public.properties (slug, label, core) values ('28-new-${who}', 'New', $1::jsonb)`, [JSON.stringify(insCore)]), null);
+      check('0028: ' + who + "'s later save of the same values, as text, passes", await setCore(who, (await db.query(`select id from public.properties where slug = '28-new-${who}'`)).rows[0].id, { price: '2,250,000', beds: '2', baths: '2', sqft: '1000', description: 'New listing' }), null);
+    }
+    check('0028: marketing and team cannot add a listing', [await msg('mktg', `insert into public.properties (slug, label, core) values ('28-new-m', 'New', '{}')`), await msg('teamrole', `insert into public.properties (slug, label, core) values ('28-new-t', 'New', '{}')`)], [MSG_ROLE, MSG_ROLE]);
+    check('0028: the refusal text names no DE', /\bDE\b/.test(MSG_RO) || /\bDE\b/.test(MSG_ROLE), false);
+
+    // what goes to Asana
+    const af = async f => (await db.query('select public.asana_field_of($1) r', [f])).rows[0].r;
+    check('0028: price, original price, sq ft and description are no longer written to Asana', [await af('price'), await af('originalPrice'), await af('sqft'), await af('description')], [null, null, null, null]);
+    check('0028: the others are, and agents go to the Point Person', [await af('lotSize'), await af('zip'), await af('county'), await af('mapsUrl'), await af('listingUrl'), await af('agentIds'), await af('rent'), await af('beds')],
+      ['ℹ️ Acreage', '📍 Zip', '📍 County', 'Google Maps Link', '🛜 Elliman Link', '🧑‍💼 Point Person', null, null]);
+    const aw = await addRow('28-asana', { price: 100 }, 'gid28a');
+    check('0028: price, sq ft, description and rent edits queue nothing', [await sj28('karl', aw.id, { price: 150, sqft: 800, description: 'd', rent: 9 },
+      [{ field: 'price', new_value: 150 }, { field: 'sqft', new_value: 800 }, { field: 'description', new_value: 'd' }, { field: 'rent', new_value: 9 }]), await writes(aw.id)], [null, []]);
+    check('0028: a zip, lot size, county and link edit each queue a write', [await sj28('adminu', aw.id, { price: 150, zip: '10021', lotSize: '1 acre', county: 'New York', mapsUrl: 'u1', listingUrl: 'u2' },
+      ['zip', 'lotSize', 'county', 'mapsUrl', 'listingUrl'].map(f => ({ field: f, new_value: 'x' }))), (await writes(aw.id)).map(w => w.asana_field).sort()],
+      [null, ['📍 Zip', 'ℹ️ Acreage', '📍 County', 'Google Maps Link', '🛜 Elliman Link'].sort()]);
+    const IDS1 = ['john-gasdaska', 'katie-cook'], IDS2 = ['katie-cook', 'john-gasdaska'];
+    check('0028: an agents change queues one write to the Point Person with the id list', [await sj28('matt', aw.id, { agentIds: IDS1 }, [{ field: 'agentIds', old_value: [], new_value: IDS1 }]),
+      await writes(aw.id, 'agentIds')], [null, [{ field: 'agentIds', asana_field: '🧑‍💼 Point Person', value: IDS1, status: 'waiting' }]]);
+    check('0028: a newer agents change replaces the one still waiting', [await sj28('karl', aw.id, { agentIds: IDS2 }, [{ field: 'agentIds', old_value: IDS1, new_value: IDS2 }]),
+      (await writes(aw.id, 'agentIds')).map(w => w.value)], [null, [IDS2]]);
+    check('0028: clearing the agents queues nothing and leaves the waiting write', [await sj28('matt', aw.id, { agentIds: [] }, [{ field: 'agentIds', old_value: IDS2, new_value: [] }]),
+      (await writes(aw.id, 'agentIds')).map(w => w.value)], [null, [IDS2]]);
+    const aw2 = await addRow('28-asana2', {}, 'gid28b'), aw3 = await addRow('28-asana3', {});
+    check('0028: an agents change to [] alone queues none, and a deal with no Asana task queues none', [await sj28('matt', aw2.id, { agentIds: [] }, [{ field: 'agentIds', new_value: [] }]),
+      await sj28('matt', aw3.id, { agentIds: IDS1 }, [{ field: 'agentIds', new_value: IDS1 }]), await writes(aw2.id), await writes(aw3.id)], [null, null, [], []]);
+
+    /* ---- part B: a building's facts and who writes them ---- */
+    check('0028: buildings gain a version, starting at 1', (await db.query(`select column_default, data_type from information_schema.columns where table_name = 'buildings' and column_name = 'version'`)).rows, [{ column_default: '1', data_type: 'integer' }]);
+    check('0028: building_changes has its columns', (await db.query(`select column_name from information_schema.columns where table_name = 'building_changes' order by 1`)).rows.map(r => r.column_name),
+      ['asked_by', 'at', 'building_id', 'field', 'id', 'new_value', 'note', 'old_value', 'user_id']);
+    const b = (await as('helper', `insert into public.buildings (key, label, market) values ('NYC|28 test st', '28 Test Street', 'NYC') returning id, version, facts`)).rows[0];
+    check("0028: the helper's insert with no version still works (version 1, no facts)", [b.version, b.facts], [1, {}]);
+    const sb = (who, ver, set, chg, bid) => as(who, 'select public.save_building($1, $2, $3::jsonb, $4::jsonb) r', [bid || b.id, ver, JSON.stringify(set), JSON.stringify(chg || [])]);
+    const sbErr = async (...a) => { try { await sb(...a); return null; } catch (e) { return e.message; } };
+    const bver = async () => (await db.query('select version from public.buildings where id = $1', [b.id])).rows[0].version;
+    const nlog = async () => (await db.query('select count(*)::int n from public.building_changes where building_id = $1', [b.id])).rows[0].n;
+    const rec = v => ({ value: v, source: 'Matt', bySource: { Matt: v } });
+    let bv = 1;
+    for (const [who, nm] of [['matt', 'Matt Bloomfield'], ['adminu', 'Admin Person'], ['karl', 'Karl Brisard']]) {
+      const out = (await sb(who, bv, { petPolicy: rec('No pets ' + who) }, [{ field: 'petPolicy', old_value: null, new_value: 'No pets ' + who, note: 'building rule' }])).rows[0].r;
+      bv++;
+      check('0028: ' + who + ' saves a building fact: the row comes back with it, the version up one', [out.facts.petPolicy.value, out.version], ['No pets ' + who, bv]);
+      check('0028: ...and the log names who', (await db.query('select field, new_value, asked_by, user_id, note from public.building_changes where building_id = $1 order by at desc, id desc limit 1', [b.id])).rows.map(r => [r.field, r.new_value, r.user_id, r.note]),
+        [['petPolicy', 'No pets ' + who, id[who], 'building rule']]);
+    }
+    check('0028: the log names the member when the page sent no name', (await db.query(`select array_agg(asked_by order by new_value) a from public.building_changes where building_id = $1 and field = 'petPolicy'`, [b.id])).rows[0].a.length, 3);
+    await sb('matt', bv, { gifting: rec('allowed') }, [{ field: 'gifting', new_value: 'allowed', asked_by: 'Jonathan' }]); bv++;
+    check('0028: a name sent by the page is the one logged', (await db.query(`select asked_by from public.building_changes where field = 'gifting'`)).rows, [{ asked_by: 'Jonathan' }]);
+    for (const who of ['mktg', 'teamrole', 'team', 'helper', 'stranger']) check('0028: ' + who + " is not allowed to change a building's facts", await sbErr(who, bv, { petPolicy: rec('x') }, [{ field: 'petPolicy', new_value: 'x' }]), 'not allowed');
+    check('0028: anon may not call save_building', await fails('anon', `select public.save_building($1, 1, '{}', '[]')`, [b.id]), true);
+    const n0 = await nlog();
+    let code = '';
+    try { await sb('matt', bv - 1, { petPolicy: rec('stale') }, [{ field: 'petPolicy', new_value: 'stale' }]); } catch (e) { code = e.code || ''; }
+    check('0028: a stale version is a conflict (P0001) and changes nothing', [await sbErr('matt', bv - 1, { petPolicy: rec('stale') }, [{ field: 'petPolicy', new_value: 'stale' }]), code, await bver(), await nlog()], ['conflict', 'P0001', bv, n0]);
+    check('0028: a key that is not one of the 29 is a bad key (the unit-held six too), and changes nothing', [await sbErr('matt', bv, { rooms: rec('x') }, []),
+      await sbErr('matt', bv, { maintenance: rec('x') }, []), await sbErr('matt', bv, { petPolicy: rec('ok'), taxesMonthly: rec('x') }, []), await bver()], ['bad key rooms', 'bad key maintenance', 'bad key taxesMonthly', bv]);
+    const removed = (await sb('matt', bv, { petPolicy: null }, [{ field: 'petPolicy', new_value: null }])).rows[0].r; bv++;
+    check('0028: an empty value removes the key', [removed.facts.petPolicy, removed.facts.gifting.value], [undefined, 'allowed']);
+    const note = (await sb('matt', 1, {}, [{ note: 'called the board' }])).rows[0].r;
+    check('0028: an empty set only logs, with no version check, and returns the row', [note.version, await bver(), (await nlog()) > n0], [bv, bv, true]);
+    const KEYS29 = ['petPolicy', 'subletPolicy', 'piedATerre', 'piedATerreTax', 'llcPurchase', 'trustPurchase', 'guarantors', 'gifting', 'coPurchasing', 'parentPurchase', 'postClosingLiquidity', 'debtToIncome', 'boardInterview', 'washerDryer', 'alterationRules', 'moveFees',
+      'assessmentBreakdown', 'assessmentPurpose', 'maintenanceSurcharge', 'taxDeduction', 'amenityFee', 'utilities', 'buildingUnits', 'buildingStaff', 'storage', 'schoolDistrict', 'keys', 'managementContacts', 'buildingNotes'];
+    const b2 = (await as('helper', `insert into public.buildings (key, label, market) values ('NYC|28 second', '28 Second', 'NYC') returning id`)).rows[0].id;
+    const all = {}; KEYS29.forEach(k => { all[k] = rec(k); });
+    check('0028: all 29 building facts are accepted', Object.keys((await sb('matt', 1, all, [], b2)).rows[0].r.facts).sort(), KEYS29.slice().sort());
+    // read and write rules
+    for (const t of ['buildings', 'building_changes']) {
+      check('0028: ' + t + ' are read by every member', await each(['matt', 'helper', 'team', 'karl', 'adminu', 'mktg', 'teamrole'], async w => (await as(w, 'select count(*)::int n from public.' + t)).rows[0].n > 0), [true, true, true, true, true, true, true]);
+      check('0028: ' + t + ' are hidden from a stranger and anon', [(await as('stranger', 'select count(*)::int n from public.' + t)).rows[0].n, (await as('anon', 'select count(*)::int n from public.' + t)).rows[0].n], [0, 0]);
+    }
+    const ins = who => msg(who, `insert into public.building_changes (building_id, field, new_value) values ($1, 'x', '1')`, [b.id]);
+    check('0028: only the owner and the helper add a log row directly', [await ins('matt'), await ins('helper')].concat(await each(['adminu', 'karl', 'team', 'mktg', 'teamrole', 'stranger'], async w => (await ins(w)) !== null)), [null, null, true, true, true, true, true, true]);
+    check('0028: nobody edits or deletes a log row', [(await as('matt', `update public.building_changes set note = 'x'`)).affectedRows, (await as('matt', 'delete from public.building_changes')).affectedRows, (await as('helper', 'delete from public.building_changes')).affectedRows], [0, 0, 0]);
+    check('0028: an admin and an ops manager still cannot write buildings directly', [(await as('adminu', `update public.buildings set label = 'x'`)).affectedRows, (await as('karl', `update public.buildings set facts = '{}'`)).affectedRows], [0, 0]);
+    const tmpB = (await db.query(`insert into public.buildings (key) values ('NYC|28 gone') returning id`)).rows[0].id;
+    await sb('matt', 1, { gifting: rec('a') }, [{ field: 'gifting', new_value: 'a' }], tmpB);
+    await db.query('delete from public.buildings where id = $1', [tmpB]);
+    check('0028: a deleted building takes its log with it', (await db.query('select count(*)::int n from public.building_changes where building_id = $1', [tmpB])).rows[0].n, 0);
+
+    // running 0028 again changes nothing
+    const snap = async () => JSON.stringify([(await db.query(`select md5(string_agg(p.proname || p.prosrc, '|' order by p.proname, p.oid::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows[0].h,
+      (await db.query(`select count(*)::int n from pg_policies where schemaname = 'public'`)).rows[0].n, (await db.query('select count(*)::int n from pg_trigger where not tgisinternal')).rows[0].n,
+      (await db.query('select id, version, facts from public.buildings order by key')).rows, (await db.query('select count(*)::int n from public.building_changes')).rows[0].n]);
+    const s0 = await snap();
+    await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8'));
+    check('0028: running it a third time changes nothing (functions, policies, triggers, data)', await snap(), s0);
+
+    /* ---- the way back: supabase/undo/0028_undo.sql (never in supabase/migrations/) ---- */
+    const UNDO = path.join(__dirname, '..', 'supabase', 'undo', '0028_undo.sql');
+    check('0028: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+    const norm = x => x.replace(/\r/g, '').replace(/\s+/g, ' ').trim();
+    const bodyOf = (file, name) => { const src = fs.readFileSync(file, 'utf8'); const i = src.indexOf('create or replace function public.' + name + '('); const a = src.indexOf('$$', i), z = src.indexOf('$$', a + 2); return i < 0 ? null : norm(src.slice(a + 2, z)); };
+    const live = async name => norm((await db.query(`select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [name])).rows[0].prosrc);
+    const SRC = [['may_edit_facts', '0020_people_logins.sql'], ['guard_property_facts', '0014_facts_lock.sql'], ['guard_pitch_facts', '0014_facts_lock.sql'],
+      ['save_job', '0021_team_edits_asana.sql'], ['asana_field_of', '0021_team_edits_asana.sql'], ['queue_asana_write', '0021_team_edits_asana.sql']];
+    const differ = [];
+    for (const [fn, f] of SRC) if (await live(fn) === bodyOf(path.join(DIR, f), fn)) differ.push(fn);
+    check('0028: every function it replaces now differs from its 0014/0020/0021 body', differ, []);
+    // a fact held by Asana, a library-only row, and an Asana-linked row for the old behaviour
+    const uHeld = await addRow('28-undo-held', feedCore('price', 'Asana', 100));
+    const uLib = await addRow('28-undo-lib', { zip: '1' });
+    const uAsana = await addRow('28-undo-asana', { price: 1 }, 'gid28undo');
+    const undoSql = fs.readFileSync(UNDO, 'utf8');
+    let undoErr = null;
+    try { await db.exec(undoSql); } catch (e) { undoErr = e.message; }
+    check('0028: the undo applies', undoErr, null);
+    const back = [];
+    for (const [fn, f] of SRC) if (await live(fn) !== bodyOf(path.join(DIR, f), fn)) back.push(fn);
+    check('0028: after the undo each function is exactly its 0014/0020/0021 body again', back, []);
+    check('0028: after the undo a marketing and a team member edit the facts again', [await setCore('mktg', uLib.id, { zip: '2' }), await setCore('teamrole', uLib.id, { zip: '3' }),
+      (await as('mktg', 'select public.may_edit_facts() r')).rows[0].r], [null, null, true]);
+    check('0028: after the undo the owner saves a held price, through save_job and directly', [await sj28('matt', uHeld.id, feedCore('price', 'Asana', 150)), await setCore('matt', uHeld.id, feedCore('price', 'Asana', 160))], [null, null]);
+    check('0028: after the undo asana_field_of(price) is the Current Price field again, and agentIds is not written', [await af('price'), await af('agentIds')], ['💵 Current Price', null]);
+    check('0028: after the undo a price edit queues a row and an agents change does not', [await sj28('matt', uAsana.id, { price: 2 }, [{ field: 'price', new_value: 2 }]),
+      await sj28('matt', uAsana.id, { price: 2, agentIds: IDS1 }, [{ field: 'agentIds', new_value: IDS1 }]), (await writes(uAsana.id)).map(w => w.field)], [null, null, ['price']]);
+    check('0028: after the undo the guard says Only Marketing again', [/Only Marketing can change a listing/.test(await live('guard_property_facts')), /Only the owner/.test(await live('guard_property_facts'))], [true, false]);
+    check('0028: after the undo may_edit_pitch_facts, fact_same, save_building, building_changes and buildings.version are gone', [
+      (await db.query(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('may_edit_pitch_facts', 'fact_same', 'fact_empty', 'fact_num', 'fact_entry_counts', 'save_building')`)).rows[0].n,
+      (await db.query(`select count(*)::int n from information_schema.tables where table_name = 'building_changes'`)).rows[0].n,
+      (await db.query(`select count(*)::int n from information_schema.columns where table_name = 'buildings' and column_name = 'version'`)).rows[0].n], [0, 0, 0]);
+    check('0028: after the undo a marketing pitch write still works, and the three triggers are in place', [await msg('mktg', 'update public.pitches set core = $2::jsonb where id = $1', [pit, '{"price":11}']), (await db.query(`select count(*)::int n from pg_trigger where tgname in ('properties_facts', 'pitches_facts', 'queue_asana_write')`)).rows[0].n], [null, 3]);
+    let again = null;
+    try { await db.exec(undoSql); } catch (e) { again = e.message; }
+    check('0028: the undo is safe to run twice', again, null);
+    let redo = null;
+    try { await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8')); } catch (e) { redo = e.message; }
+    check('0028: 0028 applies again after the undo', redo, null);
+    check('0028: ...and its rules are back', [await setCore('mktg', uLib.id, { zip: '4' }), await af('price'), await sj28('matt', uHeld.id, Object.assign(feedCore('price', 'Asana', 160), { price: 170 })),
+      (await as('mktg', 'select public.may_edit_pitch_facts() r')).rows[0].r], [MSG_ROLE, null, MSG_RO, true]);
+  }
+
   /* ---------- the switch: the shared account stops ---------- */
   await db.query(`update public.members set active = false where role = 'shared'`);
   check('shared account switched off', (await as('team', 'select count(*)::int n from public.properties')).rows[0].n, 0);
-  check('matt unaffected', (await as('matt', 'select count(*)::int n from public.properties')).rows[0].n, UPTO >= '0027' ? 11 : UPTO >= '0021' ? 10 : UPTO >= '0020' ? 9 : UPTO >= '0017' ? 8 : UPTO >= '0012' ? 7 : UPTO >= '0009' ? 6 : UPTO >= '0007' ? 5 : 3);
+  check('matt unaffected', (await as('matt', 'select count(*)::int n from public.properties')).rows[0].n, UPTO >= '0028' ? 10 + added28 : UPTO >= '0027' ? 11 : UPTO >= '0021' ? 10 : UPTO >= '0020' ? 9 : UPTO >= '0017' ? 8 : UPTO >= '0012' ? 7 : UPTO >= '0009' ? 6 : UPTO >= '0007' ? 5 : 3);
 
   /* ---------- run before the accounts exist: refuse rather than lock everyone out ---------- */
   if (fresh.length) {

@@ -461,8 +461,33 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   const tooled = P('9000000000054');
   tooled.core.price = 875000;          // a showsheet save
   await applyRun({ client: db, run: await read(world()), now: NOW });
-  check('a tool edit holds over Asana\'s unchanged value', [P('9000000000054').core.price, P('9000000000054').core.facts.price.source, P('9000000000054').core.facts.price.bySource.Asana],
-    [875000, 'Matt', 880000]);
+  check('a tool edit to a read-only fact does not hold over Asana\'s value', [P('9000000000054').core.price, P('9000000000054').core.facts.price.source, P('9000000000054').core.facts.price.bySource.Asana, P('9000000000054').core.facts.price.bySource.form, 'Matt' in P('9000000000054').core.facts.price.bySource],
+    [880000, 'Asana', 880000, 875000, false]);
+  // 3b. a library-only fact (a doc record, then a tool's bare correction) then Asana's value arrives: Asana shows, no Matt entry anywhere
+  {
+    const lib = P('9000000000054');
+    lib.core.facts.description = { value: 'From the doc.', source: 'doc', bySource: { doc: 'From the doc.' } };
+    lib.core.description = 'Corrected in a tool.';
+    await applyRun({ client: db, run: await read(world()), now: NOW });
+    const w2 = world();
+    setField(find(w2, '9000000000054'), 'Listing Copy', { display_value: 'Asana\'s words.', text_value: 'Asana\'s words.' });
+    find(w2, '9000000000054').modified_at = LATER;
+    await applyRun({ client: db, run: await read(w2), now: NOW });
+    const d2 = P('9000000000054').core.facts.description;
+    check('then Asana\'s value shows, with no Matt entry anywhere', [d2 && d2.value, d2 && d2.source, d2 && 'Matt' in d2.bySource, d2 && d2.bySource.form], ['Asana\'s words.', 'Asana', false, 'Corrected in a tool.']);
+  }
+  // 3c. a drifted half baths (a tool wrote 1 over an Asana 0) is a form entry, not Matt
+  {
+    const hbp = P('9000000000054');
+    hbp.core.facts.halfBaths = { value: 0, source: 'Asana', bySource: { Asana: 0 } };
+    hbp.core.halfBaths = 1;
+    const w3 = world();
+    setField(find(w3, '9000000000054'), 'ℹ️ Property Stats', { display_value: '2 beds, 1 bath, 0 half baths', text_value: '2 beds, 1 bath, 0 half baths' });
+    find(w3, '9000000000054').modified_at = LATER;
+    await applyRun({ client: db, run: await read(w3), now: NOW });
+    const h1 = P('9000000000054').core.facts.halfBaths;
+    check('a drifted half baths adopts as form, no Matt entry', [h1.source, h1.bySource.form, 'Matt' in h1.bySource], ['Asana', 1, false]);
+  }
 
   // 4. a won pitch links the free job already at its address instead of making a second one
   const db11 = fakeDb({ dev_projects: [DEVROW] });
@@ -941,6 +966,24 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   check('PD a repeat listing takes the folder of the newest deal that has one, the facts of the newest', [new29.drive_folder, new29.folder_state, new29.core.beds,
     asanaNotes(dPD, new29.id).filter(c => c.field === 'drive_folder').map(c => c.new_value)],
     ['GVC - New Jersey/Resale/Brielle/12 Elm St', 'linked', 5, ['GVC - New Jersey/Resale/Brielle/12 Elm St']]);
+
+  // a place in a building: the building's facts are read from the building, never copied onto the new deal; a place with no building copies them
+  {
+    const REC = { value: 'No pets', source: 'Matt', bySource: { Matt: 'No pets' } };
+    const UNIT = { address: '401 E89', unit: '2A', beds: 3, petPolicy: 'No pets', facts: { petPolicy: REC } };
+    const dB = pdDb({ places: [placeRow('pl-b1', UNIT, 'NYC', { building_id: 'b-1' })], buildings: [{ id: 'b-1', key: 'NYC|401 e89', label: '401 E89', facts: {} }],
+      properties: [deal('p-b1', 'g-b1old', UNIT, { market: 'NYC', stage: 'Archived', place_id: 'pl-b1', created_at: '2025-06-01T00:00:00Z' })] });
+    await pdApply(dB, [pdTask('g-b1', '401 E89 - 2A', 'Active', NYCX)]);
+    const nb = pdJob(dB, 'g-b1');
+    check('PD a repeat unit in a building copies its place facts but not the building\'s', [nb.place_id, nb.core.beds, nb.core.petPolicy, nb.core.facts && nb.core.facts.petPolicy,
+      asanaNotes(dB, nb.id).filter(c => c.note === 'From the earlier deal at this place').map(c => c.field)], ['pl-b1', 3, undefined, undefined, ['beds']]);
+    const NJU = { address: '12 Elm St', city: 'Brielle', beds: 3, petPolicy: 'No pets', facts: { petPolicy: REC } };
+    const dN = pdDb({ places: [placeRow('pl-n1', NJU, 'NJ')], properties: [deal('p-n1', 'g-n1old', NJU, { stage: 'Archived', place_id: 'pl-n1', created_at: '2025-06-01T00:00:00Z' })] });
+    await pdApply(dN, [pdTask('g-n1', '12 Elm St, Brielle', 'Active')]);
+    const nn = pdJob(dN, 'g-n1');
+    check('PD a repeat listing at a place with no building still inherits a board rule, and logs it', [nn.core.petPolicy, nn.core.facts && nn.core.facts.petPolicy,
+      asanaNotes(dN, nn.id).filter(c => c.note === 'From the earlier deal at this place').map(c => c.field).sort()], ['No pets', REC, ['beds', 'petPolicy']]);
+  }
 
   // M29 skips a job on the house's place: a repeat listing at a single-house development is no "listed twice"
   const OAK = { address: '25 Oak Ln', city: 'Rumson' };

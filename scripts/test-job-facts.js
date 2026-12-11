@@ -55,8 +55,10 @@ check('DE first value replaces Matt', [r.facts.price.value, r.facts.price.source
 /* adoptEdit: a value changed outside the helper (a tool save) becomes Matt's (D78, D79) */
 f = F.applyFact({}, 'price', 'Asana', 880000).facts;
 r = F.adoptEdit(f, 'price', 875000);
-check('edit over a record is Matt\'s', [r.price.value, r.price.source, r.price.bySource], [875000, 'Matt', { Asana: 880000, Matt: 875000 }]);
-check('then Asana\'s unchanged value does not take it', F.applyFact(r, 'price', 'Asana', 880000).facts.price.value, 875000);
+check('edit over a read-only fact is a form entry; Asana\'s value still shows', [r.price.value, r.price.source, r.price.bySource], [880000, 'Asana', { Asana: 880000, form: 875000 }]);
+check('then Asana\'s value still shows', [F.applyFact(r, 'price', 'Asana', 880000).facts.price.value, 'Matt' in F.applyFact(r, 'price', 'Asana', 880000).facts.price.bySource], [880000, false]);
+const fy = F.applyFact({}, 'yearBuilt', 'Asana', 1990).facts;
+check('edit over a record is Matt\'s (any fact outside the read-only seven)', [F.adoptEdit(fy, 'yearBuilt', 1991).yearBuilt.value, F.adoptEdit(fy, 'yearBuilt', 1991).yearBuilt.source, F.adoptEdit(fy, 'yearBuilt', 1991).yearBuilt.bySource], [1991, 'Matt', { Asana: 1990, Matt: 1991 }]);
 check('no record: legacy by default', F.adoptEdit({}, 'sqft', 900).sqft, { value: 900, source: 'legacy', bySource: { legacy: 900 } });
 check('no record: the given source', F.adoptEdit({}, 'sqft', 900, 'DE').sqft.source, 'DE');
 check('same value: unchanged', F.adoptEdit(f, 'price', 880000), f);
@@ -65,7 +67,7 @@ check('empty value: unchanged', F.adoptEdit(f, 'price', null), f);
 const fde = F.applyFact({}, 'price', 'DE', 2250000).facts;
 check('numeric string equal to the number: unchanged', F.adoptEdit(fde, 'price', '2250000'), fde);
 check('numeric string with commas: unchanged', F.adoptEdit(fde, 'price', '2,250,000'), fde);
-check('a different figure as text is still an edit', F.adoptEdit(fde, 'price', '2200000').price.source, 'Matt');
+check('a different figure as text is still an edit (a form entry for a read-only fact)', [F.adoptEdit(fde, 'price', '2200000').price.source, F.adoptEdit(fde, 'price', '2200000').price.bySource.form], ['DE', '2200000']);
 check('text that is not a number still compares as text', F.adoptEdit(F.applyFact({}, 'zip', 'Asana', '07030').facts, 'zip', '7030').zip.source, 'Matt');
 
 /* ranks below */
@@ -106,7 +108,7 @@ check('sale shows price, not rent', [names(coop).includes('price'), names(coop).
 check('core list has original price and MLS board', ['originalPrice', 'mlsBoard'].every(n => F.FIELDS.find(x => x.name === n && x.tier === 'core')), true);
 check('extras are tiered', F.FIELDS.filter(x => x.tier === 'extra').map(x => x.name).includes('ceilingHeight'), true);
 check('baths is its own kind', F.FIELDS.find(x => x.name === 'baths').kind, 'baths');
-check('BADGE', F.BADGE, { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'form', doc: 'doc', legacy: 'earlier tool' });
+check('BADGE', F.BADGE, { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'form', doc: 'doc', legacy: 'earlier tool', Building: 'Building' });
 check('no dashes in labels', F.FIELDS.some(x => /[–—]/.test(x.label)), false);
 
 /* shown */
@@ -175,6 +177,122 @@ check('parse text trims', pv('text', '  12L '), { ok: true, value: '12L' });
 check('parse long keeps lines', pv('long', 'One.\nTwo.'), { ok: true, value: 'One.\nTwo.' });
 check('parse error copy has no dashes', /[–—]/.test(pv('baths', 'x').error + pv('number', 'x').error), false);
 
+
+/* ============ stage 5, task 3: the read-only list, the building, adoptEdit for the seven, homeOf, factSame ============ */
+const BF29 = F.FIELDS.filter(x => x.group).map(x => x.name);
+check('READONLY is exactly the seven', F.READONLY, ['price', 'originalPrice', 'beds', 'baths', 'halfBaths', 'sqft', 'description']);
+check('rent is not read-only', F.READONLY.includes('rent'), false);
+check('BUILDING_FACTS is the 29 grouped fields, in FIELDS order', [F.BUILDING_FACTS.length, F.BUILDING_FACTS], [29, BF29]);
+check('the six per-deal money fields are not building facts', ['maintenance', 'commonCharges', 'taxesMonthly', 'maxFinancing', 'flipTax', 'assessments'].some(n => F.BUILDING_FACTS.includes(n)), false);
+check('no building fact carries markets, types or rental', F.FIELDS.filter(x => x.group).some(x => x.markets || x.types || x.rental !== undefined), false);
+check('BADGE has Building', F.BADGE.Building, 'Building');
+
+/* deBlank: the third argument (detected by arguments.length) */
+check('deBlank: two arguments, half baths 0 is not blank', F.deBlank('halfBaths', 0), false);
+check('deBlank: half baths 0 is blank when Elliman baths is blank, absent or 0',
+  [F.deBlank('halfBaths', 0, 0), F.deBlank('halfBaths', 0, null), F.deBlank('halfBaths', 0, undefined), F.deBlank('halfBaths', 0, '0')], [true, true, true, true]);
+check('deBlank: half baths 0 stays when Elliman baths is 2; 1 always stays',
+  [F.deBlank('halfBaths', 0, 2), F.deBlank('halfBaths', 1, 0), F.deBlank('halfBaths', null, 0)], [false, false, false]);
+check('deBlank: the third argument changes nothing for other fields', [F.deBlank('sqft', 0, 5), F.deBlank('baths', 0, null), F.deBlank('beds', 0, 0)], [true, true, false]);
+
+/* shown: building facts */
+const bRow = (facts) => ({ market: 'NYC', kind: 'sale', core: { propertyType: 'Co-op' }, building: { facts } });
+const brec = (v) => ({ value: v, source: 'Matt', bySource: { Matt: v } });
+let bs = F.shown({}, bRow({ petPolicy: brec('Cats only'), buildingUnits: brec(40) }));
+check('building fact shows on a unit with none of its own', [get(bs, 'petPolicy').value, get(bs, 'petPolicy').source, get(bs, 'petPolicy').badge, get(bs, 'petPolicy').fromBuilding, get(bs, 'buildingUnits').value], ['Cats only', 'Building', 'Building', true, 40]);
+bs = F.shown({ petPolicy: 'No pets', facts: { petPolicy: brec('No pets') } }, bRow({ petPolicy: brec('Cats only') }));
+check('a unit\'s own value is the override and names the building\'s', [get(bs, 'petPolicy').value, get(bs, 'petPolicy').source, get(bs, 'petPolicy').override, get(bs, 'petPolicy').fromBuilding, get(bs, 'petPolicy').others],
+  ['No pets', 'Matt', true, undefined, [{ source: 'Building', badge: 'Building', value: 'Cats only' }]]);
+bs = F.shown({ petPolicy: 'No pets' }, bRow({ petPolicy: brec('Cats only') }));
+check('a core value with no record also overrides', [get(bs, 'petPolicy').value, get(bs, 'petPolicy').override], ['No pets', true]);
+bs = F.shown({}, bRow({ petPolicy: brec('Cats only') }));
+check('a building fact is not the unit\'s Matt value (no warn)', get(bs, 'petPolicy').warn, undefined);
+check('no row.building behaves as today', [get(F.shown({}, njHouse), 'petPolicy').value, get(F.shown({}, njHouse), 'petPolicy').fromBuilding, get(F.shown({}, njHouse), 'petPolicy').override], [null, undefined, undefined]);
+check('an NJ row with no building shows none; a townhouse with one shows them',
+  [get(F.shown({}, njHouse), 'petPolicy').value, get(F.shown({}, { market: 'NYC', kind: 'sale', core: { propertyType: 'Townhouse' }, building: { facts: { petPolicy: brec('Yes') } } }), 'petPolicy').value], [null, 'Yes']);
+check('a building never feeds a non-building fact', get(F.shown({}, bRow({ price: brec(5) })), 'price').value, null);
+check('an empty building value shows nothing', [get(F.shown({}, bRow({ petPolicy: brec('') })), 'petPolicy').value, get(F.shown({}, bRow({ petPolicy: null })), 'petPolicy').value], [null, null]);
+
+/* shown: readonly / firstHand */
+const ro = (core, row) => F.shown(core, row || coop);
+const withRec = (name, ...pairs) => { let ff = {}; pairs.forEach(([s, v]) => { ff = F.applyFact(ff, name, s, v).facts; }); return ff; };
+F.READONLY.forEach(n => {
+  if (n === 'halfBaths') return;
+  const lib = get(ro({ facts: withRec(n, ['form', 1]) }), n);
+  check('library-only ' + n + ': editable, first hand', [lib.readonly, lib.firstHand], [false, true]);
+  const noRec = get(ro({}), n);
+  check('no record ' + n + ': editable', [noRec.readonly, noRec.firstHand], [false, true]);
+  const viaAsana = get(ro({ facts: withRec(n, ['form', 1], ['Asana', 2]) }), n);
+  check('an Asana value makes ' + n + ' read-only', [viaAsana.readonly, viaAsana.firstHand], [true, false]);
+  const viaDE = get(ro({ facts: withRec(n, ['DE', 3]) }), n);
+  check('an Elliman value makes ' + n + ' read-only', [viaDE.readonly, viaDE.firstHand], [true, false]);
+});
+check('non-listed fields carry no readonly flag', ['rent', 'zip', 'maintenance'].map(n => get(F.shown({}, { market: 'NYC', kind: 'rental', core: {} }), n) && get(F.shown({}, { market: 'NYC', kind: 'rental', core: {} }), n).readonly), [undefined, undefined, undefined]);
+check('Elliman 0 sq ft and 0 baths do not make them read-only', [get(ro({ facts: withRec('sqft', ['DE', 0]) }), 'sqft').readonly, get(ro({ facts: withRec('baths', ['DE', 0]) }), 'baths').readonly], [false, false]);
+check('Elliman 0 beds (a studio) does', get(ro({ facts: withRec('beds', ['DE', 0]) }), 'beds').readonly, true);
+check('an empty Asana entry does not', get(ro({ facts: { price: { value: 1, source: 'form', bySource: { form: 1, Asana: '' } } } }), 'price').readonly, false);
+const halfRow = (baths0, half0) => {
+  let ff = {};
+  if (baths0 !== undefined) ff = F.applyFact(ff, 'baths', 'DE', baths0).facts;
+  if (half0 !== undefined) ff = F.applyFact(ff, 'halfBaths', 'DE', half0).facts;
+  return get(ro({ facts: ff }), 'halfBaths');
+};
+check('half baths: Elliman baths 0 and half 0 is library-only', [halfRow(0, 0).readonly, halfRow(0, 0).firstHand], [false, true]);
+check('half baths: Elliman baths 2 and half 0 is read-only', halfRow(2, 0).readonly, true);
+check('half baths: Elliman baths 0 and half 1 is read-only', halfRow(0, 1).readonly, true);
+check('half baths: follows an Asana baths value', get(ro({ facts: withRec('baths', ['Asana', 2]) }), 'halfBaths').readonly, true);
+check('half baths: nothing at all is library-only', get(ro({}), 'halfBaths').readonly, false);
+check('half baths: Elliman half 0 on baths 0 is never shown', halfRow(0, 0).value, null);
+
+/* shownValue */
+check('shownValue: a DE-0 sq ft record with a form entry gives the form value', F.shownValue({ facts: withRec('sqft', ['DE', 0], ['form', 1500]), sqft: 1500 }, coop, 'sqft'), 1500);
+check('shownValue: an Elliman record', F.shownValue({ facts: withRec('price', ['DE', 2250000]) }, coop, 'price'), 2250000);
+check('shownValue: nothing', F.shownValue({}, coop, 'price'), null);
+check('shownValue: core value, no record (legacy)', F.shownValue({ price: 99 }, coop, 'price'), 99);
+check('shownValue: a rental still answers for price from its record', F.shownValue({ facts: withRec('price', ['Asana', 5]) }, { market: 'NYC', kind: 'rental', core: {} }, 'price'), 5);
+check('shownValue: DE 0 only gives null', F.shownValue({ facts: withRec('sqft', ['DE', 0]) }, coop, 'sqft'), null);
+
+/* adoptEdit for the seven: form, never Matt */
+f = F.applyFact({}, 'price', 'Asana', 880000).facts;
+r = F.adoptEdit(f, 'price', 875000);
+check('read-only: a tool edit is kept as form, Asana still shows', [r.price.value, r.price.source, r.price.bySource], [880000, 'Asana', { Asana: 880000, form: 875000 }]);
+check('read-only: Asana\'s unchanged value still shows, no Matt entry', F.applyFact(r, 'price', 'Asana', 880000).facts.price, { value: 880000, source: 'Asana', bySource: { Asana: 880000, form: 875000 } });
+check('read-only: the same edit again changes nothing', F.adoptEdit(r, 'price', 875000), r);
+check('read-only: text over an Elliman record is a form entry', [F.adoptEdit(fde, 'price', '2200000').price.source, F.adoptEdit(fde, 'price', '2200000').price.bySource.form], ['DE', '2200000']);
+check('read-only: no record keeps noRecordSource', [F.adoptEdit({}, 'sqft', 900, 'form').sqft.source, F.adoptEdit({}, 'sqft', 900).sqft.source], ['form', 'legacy']);
+check('read-only: drifted half baths adopts as form, not Matt', (() => { const o = F.adoptEdit(withRec('halfBaths', ['DE', 0]), 'halfBaths', 1); return [o.halfBaths.bySource.Matt, o.halfBaths.bySource.form, o.halfBaths.source]; })(), [undefined, 1, 'DE']);
+check('read-only: a form entry shows when nothing outranks it', (() => { const o = F.adoptEdit(withRec('sqft', ['legacy', 800]), 'sqft', 1500); return [o.sqft.value, o.sqft.source]; })(), [1500, 'form']);
+check('read-only: against a DE-0 record a form edit shows', F.shownValue({ facts: F.adoptEdit(withRec('sqft', ['DE', 0]), 'sqft', 1500) }, coop, 'sqft'), 1500);
+f = F.adoptEdit(withRec('sqft', ['doc', 900]), 'sqft', 1500);
+f = F.applyFact(f, 'sqft', 'Asana', 1400).facts;
+check('library-only then an Asana value: Asana shows, no Matt anywhere', [f.sqft.value, f.sqft.source, 'Matt' in f.sqft.bySource], [1400, 'Asana', false]);
+check('other fields keep Matt: yearBuilt', F.adoptEdit(F.applyFact({}, 'yearBuilt', 'Asana', 1990).facts, 'yearBuilt', 1991).yearBuilt.source, 'Matt');
+check('sameValue untouched: "" is still an edit over null (via adoptEdit on zip)', F.adoptEdit(F.applyFact({}, 'zip', 'Asana', '07030').facts, 'zip', '07031').zip.source, 'Matt');
+
+/* homeOf */
+const linked = { de_listing_id: '123' }, unlinked = { de_listing_id: null };
+check('homeOf: description and original price are Asana, linked or not', ['description', 'originalPrice'].map(n => [F.homeOf(n, linked), F.homeOf(n, unlinked)]), [['Asana', 'Asana'], ['Asana', 'Asana']]);
+check('homeOf: the Elliman five follow the link', ['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => [F.homeOf(n, linked), F.homeOf(n, unlinked), F.homeOf(n, {}), F.homeOf(n)]),
+  Array(5).fill(['Elliman', 'Asana', 'Asana', 'Asana']));
+
+/* factSame: the shared table (SQL fact_same is tested on the same pairs) */
+const SAME = [['', null], [undefined, null], ['  ', null], ['', '  '], [2, '2'], ['2', '2.0'], [2250000, '2,250,000'], ['2,250,000', '2250000'], ['', 0], [0, ''], ['  ', 0], [null, null], ['abc', 'abc'], [['a'], ['a']]];
+const DIFF = [[null, 0], [undefined, 0], [2250000, '2,250,001'], ['', 5], ['abc', 5], ['abc', 'abd'], ['a', null], [['a'], ['b']]];
+SAME.forEach(p => check('factSame same: ' + JSON.stringify(p), F.factSame(p[0], p[1]), true));
+DIFF.forEach(p => check('factSame different: ' + JSON.stringify(p), F.factSame(p[0], p[1]), false));
+
+/* the same 40 pairs scripts/test-migrations.js runs through SQL fact_same */
+const PAIRS = [
+  [undefined, undefined, true], [null, undefined, true], ['', null, true], ['   ', undefined, true], ['', '  ', true], ['\t', null, true],
+  [2250000, '2,250,000', true], [2250000, '$2,250,000', true], ['2', 2, true], ['2.0', 2, true], [' 2 ', 2, true], [2250000, 2250000, true],
+  [2250000, 2250001, false], ['2,250,001', 2250000, false], ['abc', 2250000, false], ['', 2250000, false], [undefined, 2250000, false], [null, 2250000, false],
+  ['', 0, true], ['   ', 0, true], [0, '', true], [undefined, 0, false], [null, 0, false], [0, 0, true], ['0', 0, true],
+  ['abc', 'abc', true], ['abc', 'abd', false], ['', 'abc', false], [' Hello', 'Hello', false], [['a'], ['a'], true], [['a'], ['b'], false],
+  [true, true, true], [true, false, false],
+  ['', '0', true], ['', '0.0', true], ['0', '', true], [null, '0', false], ['0', '0.0', true], ['   ', '0', true], [undefined, '0', false]
+];
+PAIRS.forEach(p => check('factSame shared pair ' + JSON.stringify(p.slice(0, 2)), F.factSame(p[0], p[1]), p[2]));
+check('shared table has 40 pairs', PAIRS.length, 40);
 
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');

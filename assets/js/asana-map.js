@@ -50,6 +50,9 @@
          → ask; 'past:Name' / 'other:Name' → others [{ initials, name, past }].
          The assignee's name is used only when there are no initials (NYC tasks
          are mostly assigned to the operations manager, not the agent).
+     pointPersonOf(ids, initials, roster, currentText?) → 'JG/KC' | { error }   stage 5: what the workspace writes to
+         the Point Person (lead first; unmappable initials Asana holds are kept, past: ones dropped)
+     samePointPerson(currentText, ids, initials, roster) → bool   the text already says these ids: same set, same lead
      checklistOf(subtasks)  → [{ block, steps: [{ name, done, doneOn, who }] }]
          blocks 'prep' | 'price change' | 'contract' | 'post-closing', by the
          rule-added subtask names (listings survey §3), in subtask order; a step
@@ -339,6 +342,51 @@
     return { ids: ids, ask: ask, others: others };
   }
 
+  /* ---------- the Point Person the workspace writes (stage 5, decision 39) ---------- */
+  var PP_FIELD = '🧑‍💼 Point Person';
+  function ppParts(text) { return String(text == null ? '' : text).split(/[\/,&+\s]+/).filter(Boolean); }
+  function ppKey(table, ini) { return ini in table ? ini : (ini.toUpperCase() in table ? ini.toUpperCase() : null); }
+
+  /* roster ids → "JG/KC": the lead first, the order kept, each person's first initials in the table.
+     currentText (what Asana holds now) keeps the initials the roster cannot place (other:, ambiguous,
+     unknown), after the written people in the order Asana had them; a past: person is dropped.
+     → the string, or { error } (a plain sentence naming the person). */
+  function pointPersonOf(ids, initials, roster, currentText) {
+    var table = initials || {}, people = roster || [], out = [], kept = [];
+    var list = Array.isArray(ids) ? ids : [];
+    for (var i = 0; i < list.length; i++) {
+      var id = list[i], person = null;
+      people.forEach(function (p) { if (p.id === id) person = p; });
+      var ini = null;
+      Object.keys(table).forEach(function (k) { if (ini === null && table[k] === id) ini = k; });
+      if (ini === null || (people.length && !person)) {
+        return { error: (person ? person.name : id) + ' has no Asana initials yet. Ask Matt to add them.' };
+      }
+      if (out.indexOf(ini) === -1) out.push(ini);
+    }
+    ppParts(currentText).forEach(function (ini) {
+      var key = ppKey(table, ini), v = key === null ? undefined : table[key];
+      if (typeof v === 'string' && /^past:/.test(v)) return;
+      if (typeof v === 'string' && !/^other:/.test(v)) return;   // a roster person: the written list replaces them
+      if (kept.indexOf(ini) === -1) kept.push(ini);
+    });
+    var all = out.concat(kept.filter(function (k) { return out.indexOf(k) === -1; }));
+    if (!all.length) return { error: 'There are no agents to send.' };
+    return all.join('/');
+  }
+
+  /* does Asana's Point Person text already say these ids: the same people AND the same lead, with no
+     initials the roster cannot place or that left (past:)? An empty text is never a match, and the
+     task's assignee never stands in (so agentsOf's fallback is not used). */
+  function samePointPerson(currentText, ids, initials, roster) {
+    if (!ppParts(currentText).length || !Array.isArray(ids) || !ids.length) return false;
+    var a = agentsOf({ fields: { '🧑‍💼 Point Person': currentText } }, initials, roster);
+    if (a.ask.length || a.others.length || a.ids.length !== ids.length) return false;
+    if (a.ids[0] !== ids[0]) return false;
+    var x = a.ids.slice().sort(), y = ids.slice().sort();
+    return JSON.stringify(x) === JSON.stringify(y);
+  }
+
   /* ---------- checklist (listings survey §3) ---------- */
   var BLOCK_RULES = [
     ['price change', /price change email|^change in results/],
@@ -557,7 +605,7 @@
       construction: { done: done, total: build.length } };
   }
 
-  return { stageOf: stageOf, isGvcListing: isGvcListing, ownPurchase: ownPurchase, factsOf: factsOf, datesOf: datesOf, agentsOf: agentsOf,
+  return { stageOf: stageOf, isGvcListing: isGvcListing, ownPurchase: ownPurchase, factsOf: factsOf, datesOf: datesOf, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
     checklistOf: checklistOf, devHints: devHints, batchDays: batchDays, milestoneOf: milestoneOf, familyOf: familyOf,
     localDay: localDay, offMarketMove: offMarketMove, MILESTONES: MILESTONES, FAMILY_RULES: FAMILY_RULES };
 });

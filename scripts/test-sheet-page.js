@@ -26,7 +26,7 @@ function rowsFor(over) {
   over = over || {};
   const T = {
     properties: [
-      { id: 'p1', slug: '100-example-st-4a', label: 'x', kind: 'sale', market: 'NYC', stage: 'Live', version: 7,
+      { id: 'p1', slug: '100-example-st-4a', label: 'x', kind: 'sale', market: 'NYC', stage: 'Live', version: 7, de_listing_id: 'L-9001',
         core: { address: '100 Example St', unit: '4A', neighborhood: 'Testville', propertyType: 'Condo', price: 4500000, beds: 3, baths: 2,
           commonCharges: 2100, taxesMonthly: 1900, agentIds: ['john-gasdaska'],
           buildingFeatures: ['Pre-war', 'Full-time doorman'], interiorFeatures: ['South exposure', 'Wood floors'],
@@ -38,6 +38,11 @@ function rowsFor(over) {
         de: { listingUrl: 'https://www.elliman.com/new-york-city/100-example-st/4a/9001' },
         drive_folder: 'GVC - New York/Building Information/100 Example St/4A', folder_state: 'linked',
         photo_hero: null, photo_order: [] },
+      /* a listing only the library holds (form entries, no Elliman or Asana value): its price, beds and baths stay editable (decision 42) */
+      { id: 'p2', slug: '5-library-ln', label: 'y', kind: 'sale', market: 'NYC', stage: 'Prep', version: 3,
+        core: { address: '5 Library Ln', unit: '2B', neighborhood: 'Testville', propertyType: 'Condo', price: 1200000, beds: 2, baths: 1, agentIds: ['john-gasdaska'],
+          facts: { price: rec(1200000, 'form'), beds: rec(2, 'form'), baths: rec(1, 'form') } },
+        folder_state: 'unlinked', photo_hero: null, photo_order: [] },
       { id: 'p9', slug: 'evil', label: 'e', kind: 'sale', market: 'FL', stage: 'Prep', version: 1,
         core: { address: '<img src=x onerror="window.__xss=1">', unit: '"><b>', propertyType: 'Condo',
           facts: { headline: rec('<script>window.__xss=3</script>', 'Matt') } }, folder_state: 'unlinked' }
@@ -186,13 +191,21 @@ const typeIn = async (page, field, value) => {
   check('job mode: a file there but no record', (await text(p, '#jobBar')).includes('Made before the workspace kept track'), true);
 
   // a fact typed on the sheet saves to the job (S4), with the typo tick
-  await typeIn(p, 'price', '$4.2M');
-  check('fact edit: says it saves to the job', (await text(p, '[data-jf="price"]')).includes('yours, saves to the job'), true);
+  // decision 42: the facts Elliman holds are the job's: disabled, each with where to change it
+  check('job mode: price, beds and baths are locked, each with its line', await p.evaluate(() => ['price', 'beds', 'baths'].map(k => {
+    const i = document.querySelector('[data-field="' + k + '"]'), l = i.closest('.field').querySelector('[data-fact-lock]');
+    return [i.disabled, l ? l.textContent : null];
+  })), [[true, 'Price comes from Elliman. Change it there first; the sheet shows the job\'s value.'], [true, 'Beds comes from Elliman. Change it there first; the sheet shows the job\'s value.'],
+    [true, 'Baths comes from Elliman. Change it there first; the sheet shows the job\'s value.']]);
+  check('job mode: the facts block says where, per fact; the other facts stay editable', [await text(p, '[data-lock-line="price"]'), await p.evaluate(() => ['commonCharges', 'taxesMonthly'].map(k => document.querySelector('[data-field="' + k + '"]').disabled))],
+    ['Read only here: change it in Elliman first.', [false, false]]);
+  await typeIn(p, 'commonCharges', '$2,300');
+  check('fact edit: says it saves to the job', (await text(p, '[data-jf="commonCharges"]')).includes('yours, saves to the job'), true);
   await p.click('#btnSaveSheet');
   await p.waitForTimeout(600);
   check('Save sheet: one save_job', t.saves.length, 1);
-  check('Save sheet: the price change', (t.saves[0] || {}).p_changes, [{ field: 'price', old_value: 4500000, new_value: 4200000, note: 'on the Showsheet', no_rebuild: false }]);
-  check('Save sheet: as Matt\'s value', [(t.saves[0] || {}).p_version, ((t.saves[0] || {}).p_set || {}).core.facts.price.source], [7, 'Matt']);
+  check('Save sheet: the common charges change', (t.saves[0] || {}).p_changes, [{ field: 'commonCharges', old_value: 2200, new_value: 2300, note: 'on the Showsheet', no_rebuild: false }]);
+  check('Save sheet: as Matt\'s value', [(t.saves[0] || {}).p_version, ((t.saves[0] || {}).p_set || {}).core.facts.commonCharges.source], [7, 'Matt']);
   check('Save sheet: then one draft save_piece', [t.pieces.length, (t.pieces[0] || {}).p_built_from, (t.pieces[0] || {}).p_output, (t.pieces[0] || {}).p_version], [1, null, null, null]);
   check('Save sheet: no image data stored, paths kept', [JSON.stringify((t.pieces[0] || {}).p_state).includes('data:'), ((t.pieces[0] || {}).p_state.photos || []).map(x => x.path)],
     [false, ['Photos/Edited/01.jpg', 'Photos/Edited/02.jpg', 'Photos/Edited/03.jpg']]);
@@ -200,30 +213,51 @@ const typeIn = async (page, field, value) => {
   check('Save sheet: said so', (await text(p, '#jobMsg')).includes('Saved'), true);
   const savedLists = (((t.pieces[0] || {}).p_state) || {}).listsFrom || null;
   check('Save sheet: keeps the lists its wording came from', Object.keys(savedLists || {}).sort(), ['buildingFeatures', 'interiorFeatures']);
-  await typeIn(p, 'beds', '4');
-  await p.check('[data-typo="beds"]');
+  await typeIn(p, 'taxesMonthly', '$2,000');
+  await p.check('[data-typo="taxesMonthly"]');
   await p.click('#btnSaveSheet');
   await p.waitForTimeout(600);
-  check('Only a typo', ((t.saves[1] || {}).p_changes || []).map(c => [c.field, c.no_rebuild]), [['beds', true]]);
+  check('Only a typo', ((t.saves[1] || {}).p_changes || []).map(c => [c.field, c.no_rebuild]), [['taxesMonthly', true]]);
   check('second draft uses the saved version', (t.pieces[1] || {}).p_version, 1);
   check('job mode: no page errors after saves', t.errors, []);
   await t.ctx.close();
 
+  // a listing only the library holds: its price, beds and baths are editable and save as form entries, never Matt's
+  t = await open(browser, { path: '/tools/showsheet/?listing=5-library-ln' });
+  check('library-only: price, beds and baths are editable, no lock line', await t.page.evaluate(() => [['price', 'beds', 'baths'].map(k => document.querySelector('[data-field="' + k + '"]').disabled), !!document.querySelector('[data-fact-lock]')]), [[false, false, false], false]);
+  await typeIn(t.page, 'price', '$1.3M');
+  await typeIn(t.page, 'beds', '3');
+  await t.page.click('#btnSaveSheet');
+  await t.page.waitForTimeout(600);
+  const lsv = t.saves[0] || {};
+  check('library-only: price and beds save to the job as form entries', [(lsv.p_changes || []).map(c => [c.field, c.new_value]), lsv.p_set && [lsv.p_set.core.price, lsv.p_set.core.facts.price.source, lsv.p_set.core.facts.beds.source, 'Matt' in lsv.p_set.core.facts.price.bySource]],
+    [[['price', 1300000], ['beds', 3]], [1300000, 'form', 'form', false]]);
+  await t.ctx.close();
+  // decision 43: admin and ops see the facts locked, never save them from the sheet; marketing and team ask
+  for (const role of ['admin', 'ops', 'marketing', 'team']) {
+    t = await open(browser, { members: [{ name: 'X', initials: 'X', role }] });
+    const adm = role === 'admin' || role === 'ops';
+    check('roles: ' + role + ' — the facts are locked with the right line, no Save sheet', [await text(t.page, '[data-facts-locked]'), !!(await t.page.$('#btnSaveSheet')), await t.page.evaluate(() => window.GVC_SHEETMODE.canFacts)],
+      [(adm ? 'Change facts on the job page.' : 'Ask Jonathan or your ops manager to change these.') + ' Lists come from the job page.', false, adm]);
+    check('roles: ' + role + ' never calls save_job from the sheet', [await t.page.evaluate(() => window.GVC_SHEETMODE.saveSheet()), t.saves.length], [false, 0]);
+    await t.ctx.close();
+  }
+
   // a weird value is refused with a sentence, nothing saved
   t = await open(browser, {});
-  await typeIn(t.page, 'price', 'Call for price');
+  await typeIn(t.page, 'commonCharges', 'Call for price');
   await t.page.click('#btnSaveSheet');
   await t.page.waitForTimeout(400);
-  check('weird price refused', [await text(t.page, '#jobMsg'), t.saves.length, t.pieces.length], ['Type a number, like 2250000 or $2.25M.', 0, 0]);
+  check('weird figure refused', [await text(t.page, '#jobMsg'), t.saves.length, t.pieces.length], ['Type a number, like 2250000 or $2.25M.', 0, 0]);
   await t.ctx.close();
 
   // conflict: the job reloads, the sheet keeps its typing
   t = await open(browser, { conflict: true });
-  await typeIn(t.page, 'price', '4100000');
+  await typeIn(t.page, 'commonCharges', '2100');
   await t.page.click('#btnSaveSheet');
   await t.page.waitForTimeout(600);
-  check('conflict: sentence, nothing else saved, typing kept', [await text(t.page, '#jobMsg'), t.pieces.length, (await st(t.page)).price],
-    ['This job changed a moment ago. Reloaded; try again.', 0, '4100000']);
+  check('conflict: sentence, nothing else saved, typing kept', [await text(t.page, '#jobMsg'), t.pieces.length, (await st(t.page)).commonCharges],
+    ['This job changed a moment ago. Reloaded; try again.', 0, '2100']);
   check('conflict: the job was reloaded', await t.page.evaluate(() => window.GVC_SHEETMODE.row.version), 8);
   await t.ctx.close();
 
@@ -300,7 +334,7 @@ const typeIn = async (page, field, value) => {
   const savePdf = async t => { await t.page.click('#btnSavePdf'); await t.page.waitForTimeout(600); };
   t = await open(browser, {});
   p = t.page;
-  await typeIn(p, 'price', '4200000');
+  await typeIn(p, 'commonCharges', '2400');
   const pc = await payload(t);
   check('PDF: what the helper\'s page prints has exactly the two photos, inline', [pc.why, (pc.state.photos || []).length, (pc.state.photos || []).every(x => /^data:image\//.test(x.src)), pc.state.heroIndex, pc.state.secondaryIndex, pc.paper],
     [undefined, 2, true, 0, 1, 'a5']);
@@ -310,7 +344,7 @@ const typeIn = async (page, field, value) => {
   check('PDF: what is kept has no pictures', JSON.stringify(pc.storable).includes('data:'), false);
   await savePdf(t);
   check('PDF: the fact edit saved first, then the sheet', [t.saves.length, ((t.saves[0] || {}).p_changes || []).map(c => c.field), t.pieces.length, (t.pieces[0] || {}).p_built_from, (t.pieces[0] || {}).p_table],
-    [1, ['price'], 1, null, 'properties']);
+    [1, ['commonCharges'], 1, null, 'properties']);
   check('PDF: then one request for the helper, which is told to start; never a PDF from here', [t.asks.map(a => [a.tool, a.property_id]), t.helper.filter(h => h.path === '/pieces/run').length, t.helper.filter(h => h.path === '/piece').length, await t.printed()],
     [[['showsheet', 'p1']], 1, 0, 0]);
   check('PDF: the bar follows it', (await text(p, '#jobBar')).includes('Waiting for the helper'), true);
@@ -326,10 +360,10 @@ const typeIn = async (page, field, value) => {
 
   // conflict before the request: nothing asked, the typing kept
   t = await open(browser, { conflict: true });
-  await typeIn(t.page, 'price', '4100000');
+  await typeIn(t.page, 'commonCharges', '2100');
   await savePdf(t);
-  check('conflict before the PDF', [t.asks.length, t.pieces.length, await text(t.page, '#jobMsg'), (await st(t.page)).price],
-    [0, 0, 'This job changed a moment ago. Reloaded; try again.', '4100000']);
+  check('conflict before the PDF', [t.asks.length, t.pieces.length, await text(t.page, '#jobMsg'), (await st(t.page)).commonCharges],
+    [0, 0, 'This job changed a moment ago. Reloaded; try again.', '2100']);
   await t.ctx.close();
 
   // the helper isn't on this computer: the request waits for it; no print, nothing marked made
@@ -438,7 +472,7 @@ const typeIn = async (page, field, value) => {
 
   // the sheet's own fact save, then the request
   t = await open(browser, {});
-  await t.page.evaluate(() => { window.__test.state.price = '$4,200,000'; });
+  await t.page.evaluate(() => { window.__test.state.commonCharges = '$2,400'; });
   await savePdf(t);
   check('own save then PDF: goes through', [t.saves.length, t.asks.length, t.pieces.length], [1, 1, 1]);
   await t.ctx.close();

@@ -14,7 +14,7 @@
                                                       ("Wall" and "Wall Township" are one town)
      GVC_PLACES.samePlace(a, b)                     → confirms a key match
      GVC_PLACES.placeFacts()                        → the facts that belong to the place, not the deal
-     GVC_PLACES.inherit(prevCore, newCore)          → a new deal's core, place facts filled in
+     GVC_PLACES.inherit(prevCore, newCore, opt)     → a new deal's core, place facts filled in (opt.building: skip the building's facts)
      GVC_PLACES.ellimanOnly(row)                    → a development's unit made from Elliman with no Asana task
                                                       (dev_project_id, no asana_gid: decision 72)
      GVC_PLACES.lostPitch(row)                      → archived, pitched and never listed: a pitch we didn't win
@@ -127,11 +127,14 @@
 
   /* a new deal takes the place's facts from its newest earlier deal where it has none of its own,
      with each fact's record so it doesn't read as "earlier tool"; the earlier deal is left alone */
-  function inherit(prevCore, newCore) {
+  function inherit(prevCore, newCore, opt) {
     var out = {}, k;
     for (k in newCore) out[k] = newCore[k];
     prevCore = prevCore || {};
+    // a place in a building: the building's facts are read from the building, never copied onto a new unit
+    var inBuilding = opt && opt.building ? facts().BUILDING_FACTS : [];
     placeFacts().forEach(function (name) {
+      if (inBuilding.indexOf(name) !== -1) return;
       if (!blank(out[name]) || blank(prevCore[name])) return;
       out[name] = prevCore[name];
       var rec = prevCore.facts && prevCore.facts[name];

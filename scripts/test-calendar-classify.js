@@ -37,12 +37,12 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
 (async () => {
   /* ---------- makeAsk ---------- */
   check('no key, no ask', C.makeAsk({}), null);
-  check('default model', C.DEFAULT_MODEL, 'claude-haiku-5-5');
+  check('default model', C.DEFAULT_MODEL, 'claude-sonnet-5-5');
   {
     let body = null, opts = null;
     const ask = C.makeAsk({ anthropicKey: 'sk-test' }, { create: async (b, o) => { body = b; opts = o; return { content: [{ type: 'text', text: '{"a":1}' }] }; } });
     check('ask returns the JSON', await ask('hi', { type: 'object' }), { a: 1 });
-    check('default model is used', body.model, 'claude-haiku-5-5');
+    check('default model is used', body.model, 'claude-sonnet-5-5');
     check('per-call timeout is 8 seconds', opts.timeout, 8000);
     const ask2 = C.makeAsk({ anthropicKey: 'sk-test' }, { model: 'claude-sonnet-5-5', create: async b => { body = b; return { content: [{ type: 'text', text: '{}' }] }; } });
     await ask2('hi', {});

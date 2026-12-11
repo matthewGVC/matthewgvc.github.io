@@ -176,6 +176,53 @@ check('assignee when no Point Person', M.agentsOf(task({ assignee: 'James Huber'
 check('assignee not on roster → nothing', M.agentsOf(task({ assignee: 'GVC', fields: {} }), INIT, ROSTER), { ids: [], ask: [], others: [] });
 check('duplicates dropped', M.agentsOf(task({ fields: { '🧑‍💼 Point Person': 'TJ/TV' } }), INIT, ROSTER).ids, ['tj-verdiglione']);
 
+/* ---------- pointPersonOf / samePointPerson (stage 5, decision 39) ---------- */
+const PP = '🧑‍💼 Point Person';
+const ppTask = text => ({ fields: { [PP]: text } });
+check('PP: lead first, order kept', M.pointPersonOf(['john-gasdaska', 'katie-cook'], INIT, ROSTER), 'JG/KC');
+check('PP: reversed lead', M.pointPersonOf(['katie-cook', 'john-gasdaska'], INIT, ROSTER), 'KC/JG');
+check('PP: first key of the table wins (TJ, not TV)', M.pointPersonOf(['tj-verdiglione'], INIT, ROSTER), 'TJ');
+check('PP: no initials names the person', M.pointPersonOf(['karen-conlon'], INIT, ROSTER), { error: 'Karen Conlon has no Asana initials yet. Ask Matt to add them.' });
+check('PP: unknown id is an error naming it', (r => typeof r.error)(M.pointPersonOf(['nobody-here'], INIT, ROSTER)), 'string');
+check('PP: nothing to write is an error', typeof M.pointPersonOf([], INIT, ROSTER).error, 'string');
+check('PP: round trip', M.agentsOf(ppTask(M.pointPersonOf(['katie-cook', 'tj-verdiglione', 'john-gasdaska'], INIT, ROSTER)), INIT, ROSTER).ids, ['katie-cook', 'tj-verdiglione', 'john-gasdaska']);
+check('PP: a past person is dropped, an ambiguous one kept', M.pointPersonOf(['katie-cook'], INIT, ROSTER, 'JG/JW/CB'), 'KC/CB');
+check('PP: an other person is kept', M.pointPersonOf(['katie-cook'], INIT, ROSTER, 'KC/AL'), 'KC/AL');
+check('PP: unknown initials are kept', M.pointPersonOf(['john-gasdaska'], INIT, ROSTER, 'JG/XX'), 'JG/XX');
+check('PP: only a past person is dropped', M.pointPersonOf(['john-gasdaska'], INIT, ROSTER, 'JG/JW'), 'JG');
+check('PP: a made-up table', M.pointPersonOf(['a', 'b'], { AA: 'a', BB: 'b', B2: 'b' }, [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]), 'AA/BB');
+check('PP: every roster person with initials round-trips', ROSTER.filter(p => Object.keys(INIT).some(k => INIT[k] === p.id))
+  .every(p => M.agentsOf(ppTask(M.pointPersonOf([p.id], INIT, ROSTER)), INIT, ROSTER).ids[0] === p.id), true);
+const same = (t, ids) => M.samePointPerson(t, ids, INIT, ROSTER);
+check('same: JG/KC', same('JG/KC', ['john-gasdaska', 'katie-cook']), true);
+check('same: tail in another order', same('JG/TJ/KC', ['john-gasdaska', 'tj-verdiglione', 'katie-cook']), true);
+check('same: a different lead is not', same('KC/JG', ['john-gasdaska', 'katie-cook']), false);
+check('same: a different set is not', same('JG/KC', ['john-gasdaska']), false);
+check('same: JW, CB, AL or unknown initials are not', ['JG/JW', 'JG/CB', 'JG/AL', 'JG/XX'].map(t => same(t, ['john-gasdaska'])), [false, false, false, false]);
+check('same: empty or missing text is never a match', [same('', ['john-gasdaska']), same(null, ['john-gasdaska']), same(undefined, ['john-gasdaska'])], [false, false, false]);
+check('same: an assignee does not stand in for the Point Person', M.samePointPerson(null, ['james-huber'], INIT, ROSTER), false);
+
+/* ---------- "not editable in Asana" (decision 40): none of the 29 building facts moves to or from Asana ---------- */
+{
+  const JF = require('../assets/js/job-facts.js');
+  const BF = JF.BUILDING_FACTS;
+  check('the 29 building facts are known', BF.length, 29);
+  // every Asana field name factsOf reads, made into a task so we see which keys come out
+  const all = {};
+  ['💵 Current Price', '💵 Original Price', 'ℹ️ INT SF', 'ℹ️ Acreage', 'ℹ️ Property Type', '📍 City/Hood', '📍 State', '📍 Zip', '📍 County', '📍 MLS',
+    'Listing Copy', 'Google Maps Link', '🛜 Elliman Link', '🛜 Google Drive Link', 'Sale/Rent'].forEach(k => { all[k] = '5'; });
+  all['ℹ️ Property Stats'] = ['🛏️ 3 Bedrooms', '🚿 2 Full Baths', '🧼 1 Half Bath', '6 Rooms', '↕️ 2 Levels'];
+  const read = Object.keys(M.factsOf(task({ fields: all })));
+  check('factsOf reads none of the 29', read.filter(k => BF.indexOf(k) !== -1), []);
+  const mig = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0028_sync_source_of_truth.sql'), 'utf8');
+  const fn = mig.slice(mig.indexOf('function public.asana_field_of'));
+  const body = fn.slice(0, fn.indexOf('$$;', fn.indexOf('$$ ') + 3) + 3);
+  const written = [...body.matchAll(/when '([A-Za-z]+)'/g)].map(m => m[1]);
+  check('asana_field_of writes some fields', written.length > 0, true);
+  check('asana_field_of writes none of the 29', written.filter(k => BF.indexOf(k) !== -1), []);
+  check('the 29 hold none of the seven read-only facts', BF.filter(k => JF.READONLY.indexOf(k) !== -1), []);
+}
+
 /* ---------- checklistOf ---------- */
 const sub = (name, done, extra) => Object.assign({ gid: String(++gidSeq), name, completed: !!done,
   completedAt: done ? done : null, assignee: 'Agent A' }, extra || {});

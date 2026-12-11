@@ -40,26 +40,83 @@ function fakeDb(rows) {
       hit.forEach(r => Object.assign(r, patch)); log.push([m.id, patch.status]); return hit;
     } };
 }
-const TASK = { gid: 't1', custom_fields: [{ gid: 'cf1', name: '💵 Current Price', resource_subtype: 'number' }, { gid: 'cf2', name: 'Listing Copy', resource_subtype: 'text' }] };
-(async () => {
+const PPF = '🧑‍💼 Point Person';
+const TASK = { gid: 't1', custom_fields: [{ gid: 'cf1', name: '💵 Current Price', resource_subtype: 'number' }, { gid: 'cf2', name: 'Listing Copy', resource_subtype: 'text' },
+  { gid: 'cf3', name: '📍 Zip', resource_subtype: 'text' }, { gid: 'cf4', name: PPF, resource_subtype: 'text', text_value: null }] };
+const roster = require('../helper/roster.js');
+const ROS = { roster: roster.roster(), initials: roster.rosterInitials() };
+function runner(taskFor) {
   const calls = [];
   const fetch = async (url, init) => {
-    calls.push({ method: init.method, url: url.replace('https://app.asana.com/api/1.0', ''), body: init.body ? JSON.parse(init.body) : null, auth: init.headers.authorization });
+    const c = { method: init.method, url: url.replace('https://app.asana.com/api/1.0', ''), body: init.body ? JSON.parse(init.body) : null, auth: init.headers.authorization };
+    calls.push(c);
     if (/\/tasks\/gone/.test(url)) return { ok: false, status: 404 };
-    return { ok: true, status: 200, json: async () => ({ data: init.method === 'GET' ? TASK : {} }) };
+    return { ok: true, status: 200, json: async () => ({ data: init.method === 'GET' ? taskFor(url) : {} }) };
   };
+  return { calls, fetch };
+}
+const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => f.name === PPF ? Object.assign({}, f, { text_value: text }) : f) });
+(async () => {
+  const { calls, fetch } = runner(() => TASK);
   const db = fakeDb([
-    { id: 'w1', status: 'waiting', task_gid: 't1', field: 'price', asana_field: '💵 Current Price', value: 2250000 },
-    { id: 'w2', status: 'waiting', task_gid: 'gone', field: 'price', asana_field: '💵 Current Price', value: 1 },
-    { id: 'w3', status: 'waiting', task_gid: 't1', field: 'zip', asana_field: '📍 Zip', value: '07730' },
+    { id: 'w1', status: 'waiting', task_gid: 't1', field: 'zip', asana_field: '📍 Zip', value: '07730' },
+    { id: 'w2', status: 'waiting', task_gid: 'gone', field: 'zip', asana_field: '📍 Zip', value: '07731' },
+    { id: 'w3', status: 'waiting', task_gid: 't1', field: 'price', asana_field: '💵 Current Price', value: 2250000 },
     { id: 'w4', status: 'waiting', task_gid: 't1', field: 'stage', asana_field: 'Listing Status', value: 'Sold' },
-    { id: 'w5', status: 'done', task_gid: 't1', field: 'price', asana_field: '💵 Current Price', value: 9 }]);
-  const r = await AW.writeWaiting({ db, cfg: { asanaToken: 'tok' }, fetch });
-  check('one written, three failed, the finished one left alone', [r, db.rows.map(x => x.status)], [{ done: 1, failed: 3 }, ['done', 'failed', 'failed', 'failed', 'done']]);
-  check('the write: the field on the task, with the token', calls.filter(c => c.method === 'PUT'), [{ method: 'PUT', url: '/tasks/t1', body: { data: { custom_fields: { cf1: 2250000 } } }, auth: 'Bearer tok' }]);
-  check('the reasons are plain', db.rows.slice(1, 4).map(x => x.error), ['The Asana task is gone', 'The Asana task has no 📍 Zip field.', 'The workspace doesn\'t write Asana\'s Listing Status.']);
-  check('a field outside the list never reaches Asana', calls.some(c => /Listing Status/.test(JSON.stringify(c))), false);
+    { id: 'w5', status: 'done', task_gid: 't1', field: 'zip', asana_field: '📍 Zip', value: '99999' },
+    { id: 'w6', status: 'waiting', task_gid: 't1', field: 'sqft', asana_field: 'ℹ️ INT SF', value: 1800 },
+    { id: 'w7', status: 'waiting', task_gid: 't1', field: 'description', asana_field: 'Listing Copy', value: 'Bright' },
+    { id: 'w8', status: 'waiting', task_gid: 't1', field: 'originalPrice', asana_field: '💵 Original Price', value: 1 }]);
+  const r = await AW.writeWaiting({ db, cfg: { asanaToken: 'tok' }, fetch, roster: ROS.roster, initials: ROS.initials });
+  check('one written, the rest failed, the finished one left alone', [r, db.rows.map(x => x.status)], [{ done: 1, failed: 6 }, ['done', 'failed', 'failed', 'failed', 'done', 'failed', 'failed', 'failed']]);
+  check('the write: the field on the task, with the token', calls.filter(c => c.method === 'PUT'), [{ method: 'PUT', url: '/tasks/t1', body: { data: { custom_fields: { cf3: '07730' } } }, auth: 'Bearer tok' }]);
+  check('the reasons are plain', db.rows.slice(1, 4).map(x => x.error), ['The Asana task is gone', 'The workspace doesn\'t write Asana\'s 💵 Current Price.', 'The workspace doesn\'t write Asana\'s Listing Status.']);
+  check('price, sq ft, original price and description are refused', [db.rows[5].error, db.rows[6].error, db.rows[7].error],
+    ['The workspace doesn\'t write Asana\'s ℹ️ INT SF.', 'The workspace doesn\'t write Asana\'s Listing Copy.', 'The workspace doesn\'t write Asana\'s 💵 Original Price.']);
+  check('a field outside the list never reaches Asana', calls.some(c => /Listing Status|INT SF|Current Price/.test(JSON.stringify(c.body)) && c.method === 'PUT'), false);
   check('no token: nothing is asked', await AW.writeWaiting({ db: fakeDb([{ id: 'x', status: 'waiting' }]), cfg: {}, fetch: () => { throw new Error('asked'); } }), { done: 0, failed: 0 });
+
+  /* the writer asks for the field's text, or it could never see the Point Person */
+  check('the read asks for text_value', calls.filter(c => c.method === 'GET').every(c => /custom_fields\.text_value/.test(c.url) && /custom_fields\.display_value/.test(c.url)), true);
+
+  /* agents: the Point Person */
+  async function agentsRun(current, ids, extra) {
+    const x = runner(() => withPP(current));
+    const d = fakeDb([Object.assign({ id: 'a1', status: 'waiting', task_gid: 't1', field: 'agentIds', asana_field: PPF, value: ids }, extra || {})]);
+    const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: x.fetch, roster: ROS.roster, initials: ROS.initials });
+    return { res, row: d.rows[0], puts: x.calls.filter(c => c.method === 'PUT'), gets: x.calls.filter(c => c.method === 'GET') };
+  }
+  const put = v => [{ method: 'PUT', url: '/tasks/t1', body: { data: { custom_fields: { cf4: v } } }, auth: 'Bearer tok' }];
+  let a = await agentsRun(null, ['john-gasdaska', 'katie-cook']);
+  check('agents: a waiting row sets the Point Person to the initials', [a.res, a.puts], [{ done: 1, failed: 0 }, put('JG/KC')]);
+  check('agents: the field is read first', a.gets.length, 1);
+  a = await agentsRun(null, ['karen-conlon']);
+  check('agents: an unknown id fails with the plain sentence, no PUT', [a.row.status, a.row.error, a.puts.length], ['failed', 'Karen Conlon has no Asana initials yet. Ask Matt to add them.', 0]);
+  a = await agentsRun('JG/KC', ['john-gasdaska', 'katie-cook']);
+  check('agents: already the same set and lead: done without a PUT', [a.row.status, a.puts.length], ['done', 0]);
+  a = await agentsRun('JG/TJ/KC', ['john-gasdaska', 'katie-cook', 'tj-verdiglione']);
+  check('agents: only the tail differs: done without a PUT', [a.row.status, a.puts.length], ['done', 0]);
+  a = await agentsRun('KC/JG', ['john-gasdaska', 'katie-cook']);
+  check('agents: a lead change with the same people is written', [a.row.status, a.puts], ['done', put('JG/KC')]);
+  a = await agentsRun('JG/JW', ['john-gasdaska']);
+  check('agents: a departed person is dropped', a.puts, put('JG'));
+  a = await agentsRun('KC/CB', ['katie-cook']);
+  check('agents: an initial the roster cannot place is kept (an identical rewrite)', a.puts, put('KC/CB'));
+  a = await agentsRun('JG/JW/CB', ['katie-cook']);
+  check('agents: the keep-and-drop rule reads the field text', a.puts, put('KC/CB'));
+  a = await agentsRun('', ['katie-cook']);
+  check('agents: a field never filled gets the roster initials alone', a.puts, put('KC'));
+  a = await agentsRun(null, ['katie-cook']);
+  check('agents: no text at all, the same', a.puts, put('KC'));
+  const x2 = runner(() => ({ gid: 't1', custom_fields: [{ gid: 'cf4', name: PPF, resource_subtype: 'text', display_value: 'JG/JW/CB' }] }));
+  const d2 = fakeDb([{ id: 'a2', status: 'waiting', task_gid: 't1', field: 'agentIds', asana_field: PPF, value: ['katie-cook'] }]);
+  await AW.writeWaiting({ db: d2, cfg: { asanaToken: 'tok' }, fetch: x2.fetch, roster: ROS.roster, initials: ROS.initials });
+  check('agents: display_value stands in when text_value is absent', x2.calls.filter(c => c.method === 'PUT').map(c => c.body.data.custom_fields.cf4), ['KC/CB']);
+  // the writer loads the roster itself when the caller gives none
+  const x3 = runner(() => withPP(null));
+  const d3 = fakeDb([{ id: 'a3', status: 'waiting', task_gid: 't1', field: 'agentIds', asana_field: PPF, value: ['john-gasdaska'] }]);
+  await AW.writeWaiting({ db: d3, cfg: { asanaToken: 'tok' }, fetch: x3.fetch });
+  check('agents: the roster loads by itself', x3.calls.filter(c => c.method === 'PUT').length, 1);
 
   /* the writer is the only helper file that changes Asana */
   const dir = path.join(__dirname, '..', 'helper');
@@ -68,7 +125,11 @@ const TASK = { gid: 't1', custom_fields: [{ gid: 'cf1', name: '💵 Current Pric
     return /app\.asana\.com/.test(src) && /\b(PUT|POST|PATCH|DELETE)\b/.test(src);
   });
   check('only asana-write.js writes to Asana', writers, ['asana-write.js']);
-  check('the list matches 0021\'s', AW.FIELDS.every(f => fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0021_team_edits_asana.sql'), 'utf8').includes("'" + f + "'")), true);
+  const m28 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0028_sync_source_of_truth.sql'), 'utf8');
+  const fnb = m28.slice(m28.indexOf('function public.asana_field_of')); const fnBody = fnb.slice(0, fnb.indexOf('$$;', fnb.indexOf('$$ ') + 3));
+  const inMig = [...fnBody.matchAll(/then '([^']+)'/g)].map(m => m[1]);
+  check('the list matches 0028\'s asana_field_of', [AW.FIELDS.slice().sort(), AW.FIELDS.every(f => inMig.includes(f))], [inMig.slice().sort(), true]);
+  check('the list has the Point Person and none of the four read-only fields', [AW.FIELDS.includes(PPF), ['💵 Current Price', '💵 Original Price', 'ℹ️ INT SF', 'Listing Copy'].some(f => AW.FIELDS.includes(f))], [true, false]);
 
   console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);

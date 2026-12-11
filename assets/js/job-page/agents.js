@@ -9,7 +9,13 @@
    the Point Person's initials) with Confirm and Change. Change lists the
    job market's agents with a search box, "Show everyone" for the rest;
    ↑ / ↓ reorder, × removes. Saving writes core.agentIds and
-   core.agentsConfirmed = { from: Asana's suggestion then, on, by }.
+   core.agentsConfirmed = { from: the list saved, on, by } (stage 5: so Asana's Point Person, which the
+   workspace now writes, agrees with `from` once read back and M11 stays quiet). Owner, admin and ops
+   change agents (ctx.canAgents); the lead is the first. Under the card, one line from the newest
+   asana_writes row for field agentIds (ctx.agentWrite): "Waiting to go to Asana", "Sent to Asana's
+   Point Person <day>", or "Asana didn't take it: …" with Try again. The "Asana's Point Person now
+   suggests" note is held while that write waits, failed, or landed under 5 minutes ago, and compares
+   the people and the lead, not the order after the lead.
    An id no longer on the roster shows as "Unknown agent (id)" with ×.
    ============================================================ */
 (function (global) {
@@ -19,7 +25,22 @@
 
   var agent = function (id) { return global.GVC_AGENT ? global.GVC_AGENT(id) : null; };
   var nameOf = function (id) { var a = agent(id); return a ? a.name : 'Unknown agent (' + id + ')'; };
-  var same = function (a, b) { return JSON.stringify(a || []) === JSON.stringify(b || []); };
+  /* the same people and the same lead (the first id); the order after the lead is not a difference (it is what samePointPerson, asana-map.js, skips a write for) */
+  var same = function (a, b) {
+    a = a || []; b = b || [];
+    return a.length === b.length && a[0] === b[0] && JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort());
+  };
+  var WAIT_MS = 5 * 60 * 1000;   // after a write lands, the next Asana read takes about a minute: the "now suggests" note waits this long
+
+  /* the newest agents write to Asana's Point Person (asana_writes, field agentIds): { state: 'waiting'|'done'|'failed', ... } or null */
+  function writeOf(ctx) {
+    var w = ctx.agentWrite;
+    if (!w || ctx.kind === 'pitch' || ctx.kind === 'dev') return null;
+    if (w.status === 'waiting' || w.status === 'working') return { state: 'waiting' };
+    if (w.status === 'failed') return { state: 'failed', error: w.error || 'No reason was given.' };
+    if (w.status === 'done') return { state: 'done', at: w.done_at };
+    return null;
+  }
 
   /* why some of the Point Person's initials were not suggested (CB, past members, unknown) */
   function whyNot(point) {
@@ -46,7 +67,7 @@
       btn = '<span class="ab"><button class="b sm" type="button" data-up="' + i + '" aria-label="Move ' + esc(nameOf(id)) + ' up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
         '<button class="b sm" type="button" data-down="' + i + '" aria-label="Move ' + esc(nameOf(id)) + ' down"' + (i === ui.list.length - 1 ? ' disabled' : '') + '>↓</button>' +
         '<button class="b sm" type="button" data-rm="' + i + '" aria-label="Remove ' + esc(nameOf(id)) + '">×</button></span>';
-    } else if (!a && ctx.canEdit) {
+    } else if (!a && ctx.canAgents) {
       btn = '<span class="ab"><button class="b sm" type="button" data-drop="' + esc(id) + '" aria-label="Remove ' + esc(nameOf(id)) + '">×</button></span>';
     }
     return '<li class="agent" data-id="' + esc(id) + '">' + pic + '<div class="aw">' + who + '</div>' + btn + '</li>';
@@ -74,7 +95,10 @@
     } else if (ids.length) {
       body = '<ol class="agents">' + ids.map(function (id, i) { return person(id, i, ctx, false); }).join('') + '</ol>';
       if (conf && conf.on) body += '<p class="soft as">Confirmed ' + esc(ctx.W.fmtDay(conf.on)) + (conf.by ? ' by ' + esc(conf.by) : '') + '.</p>';
-      if (conf && sug.length && !same(conf.from, sug)) {
+      var wr = writeOf(ctx);
+      // our own write: no "ask the team" note while it waits, failed, or has just landed (the next Asana read follows within about a minute)
+      var fresh = wr && wr.state === 'done' && wr.at && Date.now() - Date.parse(wr.at) < WAIT_MS;
+      if (conf && sug.length && !same(conf.from, sug) && !(wr && (wr.state !== 'done' || fresh))) {
         body += '<p class="aw-n" role="note">' + ctx.I('alert') + esc('Asana\'s Point Person now suggests ' + sug.map(nameOf).join(', ') + '. The confirmed agents stay; if they are right, ask the team to update the Point Person in Asana.') + '</p>';
       }
     } else if (sug.length) {
@@ -82,14 +106,20 @@
     } else {
       body = '<p class="soft">No agents yet' + (point ? '. Asana\'s Point Person is ' + esc(point) : '') + '.</p>';
     }
+    var wl = !ui && ids.length ? writeOf(ctx) : null;
+    if (wl) {
+      body += '<p class="soft as" id="agWrite" data-state="' + wl.state + '">' + esc(wl.state === 'waiting' ? 'Waiting to go to Asana' :
+        wl.state === 'done' ? 'Sent to Asana\'s Point Person' + (wl.at ? ' ' + ctx.W.fmtDay(wl.at) : '') : 'Asana didn\'t take it: ' + wl.error) + '</p>';
+    }
     var why = !ids.length && !ui ? whyNot(point) : [];
     if (why.length) body += '<ul class="awhy">' + why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>';
     var mm = (ctx.job.match || []).filter(function (m) { return m.code === 'M11'; });
     if (mm.length) body += '<ul class="mm">' + mm.map(function (m) { return '<li><span class="code">M11</span><span>' + esc(m.text) + '</span></li>'; }).join('') + '</ul>';
     var acts = '';
-    if (ctx.canEdit && !ui) {
+    if (ctx.canAgents && !ui) {
       acts = (!ids.length && sug.length ? '<button class="b primary sm" type="button" id="agConfirm">Confirm</button>' : '') +
-        '<button class="b sm" type="button" id="agChange">' + (ids.length || sug.length ? 'Change' : 'Add') + '</button>';
+        '<button class="b sm" type="button" id="agChange">' + (ids.length || sug.length ? 'Change' : 'Add') + '</button>' +
+        (wl && wl.state === 'failed' ? '<button class="b sm" type="button" id="agRetry">Try again</button>' : '');
     }
     return '<div class="card" id="agentsCard"' + (ids.length || ui ? ' data-open' : '') + '><div class="card-h"><div><h2>Agents</h2></div></div>' +
       body + (acts ? '<div class="fbtn">' + acts + '</div>' : '') + '<p class="fmsg" id="agMsg" role="alert">' + esc((ui && ui.msg) || '') + '</p></div>';
@@ -106,7 +136,8 @@
       var core = JP.clone(core0);
       var before = core.agentIds || [];
       core.agentIds = list;
-      core.agentsConfirmed = { from: (core.suggestedAgentIds || []).slice(), on: ctx.W.today(), by: (ctx.me && ctx.me.name) || 'Matt' };
+      // from = the list being written, so once Asana's Point Person says it too (our own write, read back) M11 stays quiet
+      core.agentsConfirmed = { from: list.slice(), on: ctx.W.today(), by: (ctx.me && ctx.me.name) || 'Matt' };
       return JP.save(ctx.table, r, { core: core }, [{ field: 'agentIds', old_value: before, new_value: list }])
         .then(function () { ui = null; return JP.reload(); }, function (e) {
           if (ui) ui.msg = e.message;
@@ -116,6 +147,7 @@
           if (m) m.textContent = e.message;
         });
     };
+    on('#agRetry', function () { save((core0.agentIds || []).slice()); });
     on('#agConfirm', function () { save((core0.suggestedAgentIds || []).slice()); });
     on('#agChange', function () { ui = { list: (core0.agentIds && core0.agentIds.length ? core0.agentIds : core0.suggestedAgentIds || []).slice(), search: '', all: false, msg: '' }; redraw(); });
     host.querySelectorAll('[data-drop]').forEach(function (b) {

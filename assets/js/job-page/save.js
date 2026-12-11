@@ -7,8 +7,10 @@
        When someone (or the helper) saved the job first, the page reloads
        and the promise rejects with "This job changed a moment ago.
        Reloaded; try again." (err.conflict = true).
+     GVC_JP.saveBuilding(building, set, changes) → Promise: save_building (0028), the same conflict sentence
      GVC_JP.reload   set by the page: reloads the row and its changes.
-     GVC_JP.canEdit  set by the page: true for the owner account (D87).
+     GVC_JP.canEdit  set by the page: true for the owner account (D87): stage, photos, folder.
+     GVC_JP.canFacts / canAgents  set by the page: owner, admin and ops (decision 43).
      GVC_JP.CONFLICT the conflict sentence.
      GVC_JP.clone(x) a deep copy of plain JSON.
    ============================================================ */
@@ -32,7 +34,27 @@
         err.conflict = true;
         return Promise.resolve(JP.reload ? JP.reload() : null).then(function () { throw err; }, function () { throw err; });
       }
-      if (/not allowed/.test(msg)) throw new Error('Only the owner account can change this job. You can still add a note.');
+      if (/not allowed/.test(msg)) throw new Error('Only the owner, admins and ops managers can change this job. You can still add a note.');
+      throw e;
+    });
+  };
+
+  /* a building's facts (stage 5, migration 0028 save_building): set = { factName: value | null }, changes = building_changes rows
+     ({ field, old_value, new_value, note }); building = the row's building { id, version }. A stale version reloads the page and
+     rejects with the same conflict sentence as a job (err.conflict). */
+  JP.NOT_ALLOWED_BUILDING = 'Only the owner, admins and ops managers can change a building\'s facts.';
+  JP.saveBuilding = function (building, set, changes) {
+    var body = { p_id: building.id, p_version: building.version, p_set: set || {}, p_changes: changes || [] };
+    return global.GVC_PROPS.call('/rest/v1/rpc/save_building', { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
+      return Array.isArray(r) ? r[0] : r;
+    }, function (e) {
+      var msg = String((e && e.message) || '');
+      if (/conflict/.test(msg)) {
+        var err = new Error(CONFLICT);
+        err.conflict = true;
+        return Promise.resolve(JP.reload ? JP.reload() : null).then(function () { throw err; }, function () { throw err; });
+      }
+      if (/not allowed/.test(msg)) throw new Error(JP.NOT_ALLOWED_BUILDING);
       throw e;
     });
   };

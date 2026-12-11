@@ -18,8 +18,8 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var VERSION = 3;
-  var EDITORS = ['owner', 'admin', 'marketing', 'ops', 'team'];
+  var VERSION = 4;
+  var EDITORS = ['owner', 'admin', 'ops'];   // who edits a job's facts and agents (stage 5, decision 43)
 
   var STEPS = {
     overview: [
@@ -35,8 +35,8 @@
     job: [
       { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job on one card: whether it is made and up to date, and its buttons to make, open or share it.' },
       { id: 'stages', target: '.steps-wrap', title: 'Where it stands', text: 'The job\'s stages, with the date each one happened.' },
-      { id: 'facts', target: '#factsHost', title: 'The facts', roles: EDITORS, text: 'Click a value to change it. The change goes to Asana too, in your name.' },
-      { id: 'factsRead', target: '#factsHost', title: 'The facts', roles: ['shared'], text: 'Price, size and the rest, from Asana, Elliman and the team.' },
+      { id: 'facts', target: '#factsHost', title: 'The facts', roles: EDITORS, text: 'Click a value to change it. Only the zip, the lot size and the agents go on to Asana; building facts change for every unit in the building.' },
+      { id: 'factsRead', target: '#factsHost', title: 'The facts', roles: ['marketing', 'team', 'shared'], text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
       { id: 'notes', target: '#logHost', title: 'Notes', text: 'Add a note for the team. Every change made here is listed below it.' }
     ],
     // a development's page: a step whose card this development doesn't have is skipped

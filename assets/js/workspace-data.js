@@ -581,6 +581,10 @@
     if (c.field === 'price' && c.old_value != null && c.new_value != null) return 'Price ' + money(c.old_value) + ' → ' + money(c.new_value);
     if (c.field === 'closePrice') return 'Closed at ' + money(c.new_value);
     if (c.field === 'history') return c.note || 'From past listings';
+    // stage 5: the facts moved up to a building, and hand values cleared from read-only facts (helper/facts-home.js): the note says it
+    if (c.field === 'buildingFacts' || c.field === 'readonly-clear') return c.note || (c.field === 'buildingFacts' ? 'Facts now held by the building' : 'Hand-typed values cleared');
+    // a building's own log line (building_changes, 0028): "Building: Pets set to No"
+    if (c.building_id) return 'Building: ' + changeTitle(Object.assign({}, c, { building_id: null, source: 'Matt' }), nameOf);
     if (c.field === 'folder_state' && c.new_value === 'broken') return 'Folder moved or renamed';
     if (c.field === 'drive_folder') return 'Folder linked';
     if (c.field === 'match' || c.field === 'milestones' || c.field === 'milestone_hints') return c.note || 'Changed';

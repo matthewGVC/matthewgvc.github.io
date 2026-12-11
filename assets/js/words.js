@@ -12,6 +12,10 @@
      GVC_WORDS.tidy(root)     → rewrite the shown text and hover titles under
                                 root, and keep doing it as the page redraws
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
+     GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
+                                role (stage 5, decision 43): "Only the owner, admins and ops managers can change this."
+     GVC_WORDS.refused(msg)   → true when a database message is such a refusal ('not allowed', the guard's
+                                "Only the owner, admins and ops managers…", a 42501 or an RLS refusal)
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -54,6 +58,12 @@
   }
   function check(code) { return CHECK[code] || code; }
 
+  var REFUSED = 'Only the owner, admins and ops managers can change this.';
+  function refused(msg) {
+    var m = msg && msg.message !== undefined ? String(msg.message) + ' ' + String(msg.status || '') : String(msg == null ? '' : msg);
+    return /not allowed|Only the owner, admins and ops managers|row-level security|42501|permission denied|\b403\b/i.test(m);
+  }
+
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1 };
   function tidyNode(root) {
     if (!root || !root.ownerDocument && root.nodeType !== 9) return;
@@ -90,5 +100,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { plain: plain, check: check, tidy: tidy, BANNED: BANNED, CHECK: CHECK };
+  return { plain: plain, check: check, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
 });

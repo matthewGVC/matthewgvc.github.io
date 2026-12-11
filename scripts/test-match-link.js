@@ -93,6 +93,20 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
   check('link DE: another job holds the DE id: said so, nothing else written', [err && err.message, api.calls.length],
     ['Another job is already linked to this DE listing. Reload the page to see it.', 1]);
 
+  /* decision 43: a role the database refuses gets one plain sentence, never the database's own words */
+  for (const [what, e] of [['the guard\'s sentence', httpError(400, 'Only the owner, admins and ops managers can change a listing\'s details.')],
+    ['not allowed', httpError(400, 'not allowed')], ['a row-level refusal', httpError(403, 'new row violates row-level security policy for table "properties"')]]) {
+    api = fakeApi([['PATCH', '/rest/v1/properties', e]]);
+    err = null;
+    try { await L.linkTo(api, ROWS[0], DE); } catch (x) { err = x; }
+    check('link DE: refused for the role (' + what + '): the plain sentence, nothing else written', [err && err.message, api.calls.length],
+      ['Only the owner, admins and ops managers can change this.', 1]);
+  }
+  api = fakeApi([['PATCH', '/rest/v1/properties', httpError(500, 'connection lost')]]);
+  err = null;
+  try { await L.linkTo(api, ROWS[0], DE); } catch (x) { err = x; }
+  check('link DE: any other failure keeps its own words', err && err.message, 'connection lost');
+
   api = fakeApi([['PATCH', '/rest/v1/properties', [{ id: 'p1' }]], ['POST', '/rest/v1/changes', httpError(500, 'connection lost')]]);
   err = null;
   try { await L.linkTo(api, ROWS[0], DE); } catch (e) { err = e; }

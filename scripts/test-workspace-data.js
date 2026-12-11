@@ -151,6 +151,18 @@ check('recent', W.recentChanges(changes, jobs, 2).map(r => [r.job, r.title, r.wh
 
 /* ---------- change-log words (Slice 3, S19) ---------- */
 const nm = id => ({ 'katie-cook': 'Katie Cook', 'john-gasdaska': 'John Gasdaska' })[id] || null;
+check('changeTitle: stage 5 lines (facts moved to a building, hand values cleared, a building\'s own change)', [
+  W.changeTitle({ field: 'buildingFacts', note: '3 facts now held by 100 Example St', source: 'Helper' }),
+  W.changeTitle({ field: 'readonly-clear', note: '1 hand-typed value cleared', source: 'Helper' }),
+  W.changeTitle({ field: 'buildingFacts', source: 'Helper' }),
+  W.changeTitle({ building_id: 'b1', field: 'petPolicy', old_value: null, new_value: 'No pets', source: 'Building' }),
+  W.changeTitle({ building_id: 'b1', field: 'petPolicy', old_value: 'No pets', new_value: 'Cats only' }),
+  W.changeTitle({ building_id: 'b1', field: 'storage', new_value: 'Cage 12' })
+].map(x => x), [
+  '3 facts now held by 100 Example St', '1 hand-typed value cleared', 'Facts now held by the building',
+  'Building: Pets set to No pets', 'Building: Pets No pets → Cats only', 'Building: Storage changed'
+]);
+check('changeTitle: those lines never say helper or DE', [W.changeTitle({ field: 'buildingFacts', source: 'Helper' }), W.changeTitle({ building_id: 'b1', field: 'keys', new_value: 'x' })].some(t => /helper|\bDE\b/i.test(t)), false);
 check('changeTitle: words for each kind of change', [
   W.changeTitle({ field: 'agentIds', old_value: [], new_value: ['john-gasdaska', 'katie-cook'] }, nm),
   W.changeTitle({ field: 'agentIds', new_value: ['gone-id'] }, nm),

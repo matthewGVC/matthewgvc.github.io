@@ -29,12 +29,21 @@ function rowsFor() {
   return {
     properties: [
       { id: 'p1', slug: '100-example-st-4a', label: '100 Example St 4A', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 7,
-        core: { address: '100 Example St', unit: '4A', neighborhood: 'Testville', propertyType: 'Co-op', price: 2400000, beds: 4, sqft: 1500,
+        // stage 5: price, beds, baths, half baths, sq ft, original price and description are read-only here (Elliman and Asana hold them);
+        // zip and rooms are editable and hold a Matt value over Asana's, with a doc value as a third source
+        core: { address: '100 Example St', unit: '4A', neighborhood: 'Testville', propertyType: 'Co-op', price: 2250000, beds: 3, baths: 3, halfBaths: 1, sqft: 1500,
+          originalPrice: 2500000, description: 'Bright corner home', zip: '10001', rooms: 6,
           suggestedAgentIds: ['john-gasdaska', 'katie-cook'],
           facts: {
-            price: { value: 2400000, source: 'Matt', bySource: { DE: 2250000, Matt: 2400000, Asana: 2300000 } },
-            beds: { value: 4, source: 'Matt', bySource: { Asana: 3, Matt: 4 } },
-            sqft: { value: 1500, source: 'Asana', bySource: { Asana: 1500 } }
+            price: { value: 2250000, source: 'DE', bySource: { DE: 2250000, Asana: 2300000 } },
+            beds: { value: 3, source: 'Asana', bySource: { Asana: 3 } },
+            baths: { value: 3, source: 'DE', bySource: { DE: 3 } },
+            halfBaths: { value: 1, source: 'DE', bySource: { DE: 1 } },
+            sqft: { value: 1500, source: 'Asana', bySource: { Asana: 1500 } },
+            originalPrice: { value: 2500000, source: 'Asana', bySource: { Asana: 2500000 } },
+            description: { value: 'Bright corner home', source: 'Asana', bySource: { Asana: 'Bright corner home' } },
+            zip: { value: '10001', source: 'Matt', bySource: { Asana: '10002', Matt: '10001', doc: '10003' } },
+            rooms: { value: 6, source: 'Matt', bySource: { Asana: 5, Matt: 6, doc: 7 } }
           } },
         de: { price: 2250000, beds: 4, baths: 3 }, de_listing_id: '9001', drive_folder: 'GVC - New York/Building Information/100 Example St/4A', folder_state: 'linked',
         asana_gid: '1201', asana: { gid: '1201', permalink: 'https://app.asana.com/0/1/1201', status: 'Active', stageFromStatus: 'Live', pointPerson: 'JG/KC/CB', checklist: [
@@ -55,8 +64,29 @@ function rowsFor() {
       { id: 'p3', slug: 'evil', label: 'e', kind: 'sale', market: 'FL', stage: 'Prep', stage_source: 'seed', version: 1,
         core: { address: '<img src=x onerror="window.__xss=1">', unit: '"><b>', agentIds: ['<img src=y onerror="window.__xss=2">'],
           facts: { headline: { value: '<script>window.__xss=3</script>', source: 'Matt', bySource: { Matt: '<script>window.__xss=3</script>' } } } },
-        folder_state: 'linked', drive_folder: 'q' }
+        folder_state: 'linked', drive_folder: 'q' },
+      // a library-only listing: no Elliman link, no Asana task; its baths come from the details doc only
+      { id: 'p4', slug: '30-first-ave-2c', label: '30 First Ave 2C', kind: 'sale', market: 'NYC', stage: 'Prep', stage_source: 'Matt', version: 4,
+        core: { address: '30 First Ave', unit: '2C', baths: 2, facts: { baths: { value: 2, source: 'doc', bySource: { doc: 2 } } } }, folder_state: 'unlinked' },
+      // a unit in a building that holds facts: it holds none of its own (inherits by reading), another overrides one
+      { id: 'p5', slug: '40-sample-blvd-3a', label: '40 Sample Blvd 3A', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 2, place_id: 'pl5',
+        core: { address: '40 Sample Blvd', unit: '3A', propertyType: 'Condo' }, folder_state: 'unlinked' },
+      { id: 'p6', slug: '40-sample-blvd-9c', label: '40 Sample Blvd 9C', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 5, place_id: 'pl5',
+        core: { address: '40 Sample Blvd', unit: '9C', propertyType: 'Condo', petPolicy: 'Cats only',
+          facts: { petPolicy: { value: 'Cats only', source: 'Matt', bySource: { Matt: 'Cats only' } } } }, folder_state: 'unlinked' },
+      // an NJ house: its place has no building; an NYC townhouse whose place does
+      { id: 'p7', slug: '5-shore-rd', label: '5 Shore Rd', kind: 'sale', market: 'NJ', stage: 'Live', stage_source: 'Asana', version: 1, place_id: 'pl7',
+        core: { address: '5 Shore Rd', propertyType: 'Single family' }, folder_state: 'unlinked' },
+      { id: 'p8', slug: '12-row-st', label: '12 Row St', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1, place_id: 'pl8',
+        core: { address: '12 Row St', propertyType: 'Townhouse' }, folder_state: 'unlinked' }
     ],
+    places: [
+      { id: 'pl5', building_id: 'b1', buildings: { id: 'b1', key: '40 sample blvd', label: '40 Sample Blvd', version: 3, facts: { petPolicy: 'No pets', storage: 'Cage in the basement' } } },
+      { id: 'pl7', building_id: null, buildings: null },
+      { id: 'pl8', building_id: 'b2', buildings: { id: 'b2', key: '12 row st', label: '12 Row St', version: 1, facts: {} } }
+    ],
+    building_changes: [{ id: 'bc1', building_id: 'b1', at: iso(NOW - 5 * 864e5), field: 'petPolicy', old_value: null, new_value: 'No pets', asked_by: 'Ops Manager' }],
+    asana_writes: [],
     pitches: [{ id: 'q1', slug: '90-pitch-st-11b', label: '90 Pitch St 11B', market: 'NYC', pitched_on: '2026-08-04', outcome: 'open', version: 3,
       asana_gid: '1301', core: { address: '90 Pitch St', unit: '11B', suggestedAgentIds: ['elyse-gutman'] }, folder_state: 'linked', drive_folder: 'z' }],
     dev_projects: [{ id: 'd1', slug: '619-example-ave', label: '619 Example Ave', market: 'NJ', version: 4, folder_state: 'linked', drive_folder: 'v', asana_project_gid: '1300',
@@ -156,7 +186,7 @@ async function open(browser, opts) {
   const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 } } : {});
   if (opts.drive) await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
-  const errors = [], saves = [], writes = [];
+  const errors = [], saves = [], writes = [], bsaves = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
@@ -177,9 +207,17 @@ async function open(browser, opts) {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]) });
     if (table === 'documents' && opts.documentsFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'column documents.built_from does not exist' }) });
+    if (table === 'save_building') {
+      const body = JSON.parse(r.request().postData() || '{}');
+      bsaves.push(body);
+      if (opts.buildingNotAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
+      if (opts.buildingConflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: body.p_id, version: 99 }) });
+    }
     if (table === 'save_job') {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
+      if (opts.notAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
       if (opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
       const row = (T[body.p_table] || []).find(x => x.id === body.p_id) || {};
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, body.p_set, { version: row.version + 1 })) });
@@ -206,7 +244,7 @@ async function open(browser, opts) {
   await page.addInitScript(() => { window.__jobPollMs = 100; });
   await page.goto(BASE + opts.path, { waitUntil: 'networkidle' });
   await page.waitForTimeout(300);
-  return { page, errors, saves, writes, ctx, T };
+  return { page, errors, saves, bsaves, writes, ctx, T };
 }
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const settle = page => page.waitForTimeout(400);
@@ -223,60 +261,58 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: LISTING });
   p = t.page;
   check('facts: no page errors', t.errors, []);
-  check('facts: warning sign, DE says', await text(p, 'tr[data-fact="price"] .fw'), 'DE says $2,250,000');
-  check('facts: the other source on a quiet line', await text(p, 'tr[data-fact="price"] .fo'), 'Asana says $2,300,000');
-  check('facts: badges', [await text(p, 'tr[data-fact="price"] .chip'), await text(p, 'tr[data-fact="sqft"] .chip')], ['Team', 'Asana']);
-  check('facts: the tile shows the job\'s price with its warning', [(await text(p, '.facts')).includes('$2,400,000'), (await text(p, '.facts')).includes('DE says $2,250,000')], [true, true]);
-  check('facts: extras closed with a count', [await p.$eval('details.fx', d => d.open), (await text(p, 'details.fx summary'))], [false, 'Extras · 0 filled']);
+  check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002');
+  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'doc says 10003');
+  check('facts: badges', [await text(p, 'tr[data-fact="zip"] .chip'), await text(p, 'tr[data-fact="sqft"] .chip'), await text(p, 'tr[data-fact="price"] .chip')], ['Team', 'Asana', 'DE']);
+  check('facts: the tile shows the price the job now shows, with no says-warning', [(await text(p, '.facts')).includes('$2,250,000'), (await text(p, '.facts')).includes(' says ')], [true, false]);
+  check('facts: extras closed with a count', [await p.$eval('details.fx', d => d.open), (await text(p, 'details.fx summary'))], [false, 'Extras · 1 filled']);
   check('facts: address and unit cannot be edited on a linked deal', [await p.$$eval('[data-edit="address"], [data-edit="unit"]', e => e.length),
     await p.$$eval('tr[data-fact="address"] a, tr[data-fact="unit"] a', as => as.map(x => [x.textContent.trim(), x.getAttribute('href'), x.target, x.rel]))],
     [0, [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener']]]);
-  check('facts: other facts still edit', await p.$$eval('tr[data-fact="price"] [data-edit]', e => e.length), 1);
-  await p.click('tr[data-fact="price"] [data-edit]');
-  check('facts: DE-held field says so', (await text(p, '.fed')).includes('DE has this. Yours holds until DE\'s own value changes'), true);
-  await p.fill('#fIn', 'lots');
-  await p.click('#fSave');
-  check('facts: a weird value is refused with a sentence', [await text(p, '#fMsg'), t.saves.length], ['Type a number, like 2250000 or $2.25M.', 0]);
-  await p.fill('#fIn', '$2.1M');
+  // the seven read-only facts: Elliman or Asana holds them, so nobody edits them here; each says where to change it
+  check('read-only: no editor for any of the seven when Elliman or Asana holds a value', await p.$$eval('[data-edit="price"], [data-edit="sqft"], [data-edit="beds"], [data-edit="baths"], [data-edit="halfBaths"], [data-edit="originalPrice"], [data-edit="description"]', e => e.length), 0);
+  check('read-only: a linked deal says Change it in Elliman first for price, beds, baths, half baths and sq ft', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
+    Array(5).fill('Change it in Elliman first'));
+  check('read-only: original price and description say Change it in Asana, with the task\'s link', await p.$$eval('tr[data-fact="originalPrice"] [data-home] a, tr[data-fact="description"] [data-home] a', as => as.map(x => [x.textContent.trim(), x.getAttribute('href'), x.target])),
+    [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank']]);
+  check('facts: zip, lot size, rent and the others still edit', await p.$$eval('tr[data-fact="zip"] [data-edit], tr[data-fact="neighborhood"] [data-edit]', e => e.length), 2);
+  await p.click('tr[data-fact="zip"] [data-edit]');
+  await p.fill('#fIn', '10005');
   await p.click('#fSave');
   await settle(p);
   check('facts: one save_job call', t.saves.length, 1);
   s = t.saves[0] || {};
-  check('facts: price save', [s.p_table, s.p_id, s.p_version, s.p_set && s.p_set.core.price, s.p_set && s.p_set.core.facts.price.source, s.p_set && s.p_set.core.facts.price.bySource.DE],
-    ['properties', 'p1', 7, 2100000, 'Matt', 2250000]);
-  check('facts: one change, the price', (s.p_changes || []).map(c => [c.field, c.old_value, c.new_value, c.no_rebuild]), [['price', 2400000, 2100000, false]]);
+  check('facts: zip save', [s.p_table, s.p_id, s.p_version, s.p_set && s.p_set.core.zip, s.p_set && s.p_set.core.facts.zip.source, s.p_set && s.p_set.core.facts.zip.bySource.Asana],
+    ['properties', 'p1', 7, '10005', 'Matt', '10002']);
+  check('facts: one change, the zip', (s.p_changes || []).map(c => [c.field, c.old_value, c.new_value, c.no_rebuild]), [['zip', '10001', '10005', false]]);
   check('facts: only core is sent', Object.keys(s.p_set || {}), ['core']);
   check('facts: editor closed after the save', await p.$$eval('#fIn', e => e.length), 0);
-  // typo tick
-  await p.click('tr[data-fact="sqft"] [data-edit]');
-  await p.fill('#fIn', '1,550');
+  // rooms (an extra, a number): a weird value is refused, then the typo tick
+  await p.click('details.fx summary');
+  await p.click('tr[data-fact="rooms"] [data-edit]');
+  await p.fill('#fIn', 'lots');
+  await p.click('#fSave');
+  check('facts: a weird value is refused with a sentence', [await text(p, '#fMsg'), t.saves.length], ['Type a number, like 2 or 1200.', 1]);
+  await p.fill('#fIn', '8');
   await p.check('#fTypo');
   await p.click('#fSave');
   await settle(p);
   s = t.saves[1] || {};
-  check('facts: Only a typo', (s.p_changes || []).map(c => [c.field, c.new_value, c.no_rebuild]), [['sqft', 1550, true]]);
-  // baths: 3.5 is 3 baths and 1 half
-  await p.click('tr[data-fact="baths"] [data-edit]');
-  await p.fill('#fIn', '3.5');
-  await p.click('#fSave');
-  await settle(p);
-  s = t.saves[2] || {};
-  check('facts: 3.5 baths saves baths and half baths', (s.p_changes || []).map(c => [c.field, c.new_value]), [['baths', 3], ['halfBaths', 1]]);
-  check('facts: half baths kept as Matt\'s too', s.p_set && [s.p_set.core.baths, s.p_set.core.halfBaths, s.p_set.core.facts.halfBaths.source], [3, 1, 'Matt']);
-  // Clear: Matt's beds dropped, Asana's back
-  await p.click('tr[data-fact="beds"] [data-edit]');
+  check('facts: Only a typo', (s.p_changes || []).map(c => [c.field, c.new_value, c.no_rebuild]), [['rooms', 8, true]]);
+  // Clear: Matt's zip dropped, Asana's back
+  await p.click('tr[data-fact="zip"] [data-edit]');
   await p.click('#fClear');
   await settle(p);
-  s = t.saves[3] || {};
-  check('facts: Clear sends Asana\'s value back', s.p_set && [s.p_set.core.beds, s.p_set.core.facts.beds.source, 'Matt' in s.p_set.core.facts.beds.bySource], [3, 'Asana', false]);
-  check('facts: Clear logged', (s.p_changes || []).map(c => [c.field, c.old_value, c.new_value, c.note]), [['beds', 4, 3, 'Cleared; back to Asana\'s value.']]);
+  s = t.saves[2] || {};
+  check('facts: Clear sends Asana\'s value back', s.p_set && [s.p_set.core.zip, s.p_set.core.facts.zip.source, 'Matt' in s.p_set.core.facts.zip.bySource], ['10002', 'Asana', false]);
+  check('facts: Clear logged', (s.p_changes || []).map(c => [c.field, c.old_value, c.new_value, c.note]), [['zip', '10001', '10002', 'Cleared; back to Asana\'s value.']]);
   // empty text means Clear
-  await p.click('tr[data-fact="beds"] [data-edit]');
+  await p.click('tr[data-fact="zip"] [data-edit]');
   await p.fill('#fIn', '');
   await p.click('#fSave');
   await settle(p);
-  s = t.saves[4] || {};
-  check('facts: empty text is Clear', s.p_set && s.p_set.core.beds, 3);
+  s = t.saves[3] || {};
+  check('facts: empty text is Clear', s.p_set && s.p_set.core.zip, '10002');
   // change log words
   check('log: worded by changeTitle, newest first', await p.$$eval('#changeLog li > div', els => els.map(e => e.childNodes[0].textContent)),
     ['Agents: Katie Cook', 'Katie says the price drops Friday', 'Beds 3 → 4']);
@@ -286,7 +322,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await p.selectOption('#noteWho', 'Katie Cook');
   await p.click('#noteAdd');
   await settle(p);
-  s = t.saves[5] || {};
+  s = t.saves[4] || {};
   check('note: a change with no field', [s.p_table, JSON.stringify(s.p_set), (s.p_changes || []).map(c => [c.field, c.note, c.asked_by])],
     ['properties', '{}', [[null, 'Katie says the price drops Friday', 'Katie Cook']]]);
   // the header (tune-ups 3): Link Google Drive / Asana / DE, green Relink once linked; no Copy button; Archive is back (Matt, 10-30)
@@ -300,12 +336,12 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   /* conflict keeps the typed value */
   t = await open(browser, { path: LISTING, conflict: true });
   p = t.page;
-  await p.click('tr[data-fact="price"] [data-edit]');
-  await p.fill('#fIn', '$2.1M');
+  await p.click('tr[data-fact="zip"] [data-edit]');
+  await p.fill('#fIn', '10009');
   await p.click('#fSave');
   await settle(p);
   check('conflict keeps the typed value', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)],
-    ['This job changed a moment ago. Reloaded; try again.', '$2.1M']);
+    ['This job changed a moment ago. Reloaded; try again.', '10009']);
   check('conflict: the job was read again', t.saves.length, 1);
   await t.ctx.close();
 
@@ -346,8 +382,8 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   /* ---------- a teammate: read-only, note box ---------- */
   t = await open(browser, { path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
   p = t.page;
-  // a teammate signed in as themselves edits the facts (0020, 0021); the rest stays the owner's
-  check('team: edits the facts, nothing else', [await p.$$eval('[data-edit]', e => e.length) > 0, await p.$$eval('#agConfirm, #agChange, #archive, [data-drop]', e => e.length)], [true, 0]);
+  // stage 5 (decision 43): the team and marketing read the facts and the agents; only owner, admin and ops edit
+  check('team: reads the facts, nothing else', [await p.$$eval('[data-edit]', e => e.length) > 0, await p.$$eval('#agConfirm, #agChange, #archive, [data-drop], [data-usebuilding]', e => e.length)], [false, 0]);
   check('team: note box present', await p.$$eval('#noteText', e => e.length), 1);
   await p.fill('#noteText', 'Seller asked about Friday');
   await p.click('#noteAdd');
@@ -358,6 +394,178 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: LISTING, members: [] });
   check('not on the team: no note box, no edits', await t.page.$$eval('#noteText, [data-edit], #agConfirm', e => e.length), 0);
   await t.ctx.close();
+
+  /* ---------- stage 5: roles, library-only facts, buildings, refusals ---------- */
+  // who edits (decision 43): owner, admin and ops; marketing, team and the shared sign-in read, with no Edit, Change or Add anywhere
+  for (const [role, edits] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['team', false], ['shared', false]]) {
+    t = await open(browser, { path: LISTING, members: [{ name: 'Someone', initials: 'S', role }] });
+    check('roles ' + role + ': fact values ' + (edits ? 'are buttons' : 'are not buttons') + ', the Agents card ' + (edits ? 'offers Confirm and Change' : 'offers nothing'),
+      [await t.page.$$eval('[data-edit]', e => e.length > 0), await t.page.$$eval('#agConfirm, #agChange', e => e.length > 0)], [edits, edits]);
+    check('roles ' + role + ': the seven read-only facts are never buttons', await t.page.$$eval('[data-edit="price"], [data-edit="sqft"], [data-edit="beds"], [data-edit="baths"], [data-edit="halfBaths"]', e => e.length), 0);
+    await t.ctx.close();
+  }
+  // the tour: each role gets the right one of the two Facts steps
+  for (const [role, id] of [['owner', 'facts'], ['admin', 'facts'], ['ops', 'facts'], ['marketing', 'factsRead'], ['team', 'factsRead'], ['shared', 'factsRead']]) {
+    t = await open(browser, { path: LISTING, members: [{ name: 'Someone', initials: 'S', role }] });
+    check('tour: ' + role + ' gets ' + id, await t.page.evaluate(r => GVC_WALK.STEPS.job.filter(s => !s.roles || s.roles.indexOf(r) !== -1).map(s => s.id).filter(x => /^facts/.test(x)), role), [id]);
+    check('tour: ' + role + ' finds every step on the page', await t.page.evaluate(r => GVC_WALK.missing('job', { role: r }), role), []);
+    await t.ctx.close();
+  }
+  // the database says no: a plain sentence
+  t = await open(browser, { path: LISTING, notAllowed: true });
+  await t.page.click('tr[data-fact="zip"] [data-edit]');
+  await t.page.fill('#fIn', '10005');
+  await t.page.click('#fSave');
+  await settle(t.page);
+  check('save: a refusal for the role says the three roles, not "owner account"', await text(t.page, '#fMsg'), 'Only the owner, admins and ops managers can change this job. You can still add a note.');
+  await t.ctx.close();
+
+  // a library-only listing: nothing from Elliman or Asana, so the editor opens, saved as a form entry, never Matt's
+  t = await open(browser, { path: '/workspace/job/?listing=30-first-ave-2c' });
+  p = t.page;
+  check('library-only: price and baths have an editor, the line says why, and no read-only line',
+    [await p.$$eval('tr[data-fact="baths"] [data-edit], tr[data-fact="price"] [data-edit], tr[data-fact="description"] [data-edit]', e => e.length), await text(p, 'tr[data-fact="price"] [data-firsthand]'), await p.$$eval('[data-home]', e => e.length)],
+    [3, 'Typed here until Elliman or Asana has it', 0]);
+  await p.click('tr[data-fact="baths"] [data-edit]');
+  await p.fill('#fIn', '3.5');
+  await p.click('#fSave');
+  await settle(p);
+  s = t.saves[0] || {};
+  check('library-only: 3.5 baths saves baths 3 and half baths 1 as form entries', [(s.p_changes || []).map(c => [c.field, c.new_value]), s.p_set && [s.p_set.core.baths, s.p_set.core.halfBaths, s.p_set.core.facts.baths.source, s.p_set.core.facts.halfBaths.source]],
+    [[['baths', 3], ['halfBaths', 1]], [3, 1, 'form', 'form']]);
+  await p.click('tr[data-fact="price"] [data-edit]');
+  await p.fill('#fIn', '$2.1M');
+  await p.click('#fSave');
+  await settle(p);
+  s = t.saves[1] || {};
+  check('library-only: a price saves as a form entry, not Matt\'s', s.p_set && [s.p_set.core.price, s.p_set.core.facts.price.source, JSON.stringify(s.p_set.core.facts.price.bySource)], [2100000, 'form', '{"form":2100000}']);
+  await t.ctx.close();
+
+  // buildings: a unit in a building shows the building's facts (nothing copied onto the unit), with the Building chip
+  t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a' });
+  p = t.page;
+  await p.click('details[data-group="rules"] summary');
+  check('building: the unit shows the building\'s value with the Building chip', [await text(p, 'tr[data-fact="petPolicy"] .fv'), await text(p, 'tr[data-fact="petPolicy"] .chip')], ['No pets', 'Building']);
+  await p.click('tr[data-fact="petPolicy"] [data-edit]');
+  check('building: the editor has the two buttons', await p.$$eval('.fed .fbtn button', bs => bs.map(b => b.textContent.trim())), ['Save for the whole building', 'Only this unit', 'Cancel']);
+  await p.fill('#fIn', 'Dogs ok');
+  await p.click('#fSaveBuilding');
+  await settle(p);
+  check('building: the whole building saves through save_building with its version and a log row, and no save_job', [t.saves.length, t.bsaves.length, t.bsaves[0] && [t.bsaves[0].p_id, t.bsaves[0].p_version, t.bsaves[0].p_set, t.bsaves[0].p_changes.map(c => [c.field, c.old_value, c.new_value])]],
+    [0, 1, ['b1', 3, { petPolicy: 'Dogs ok' }, [['petPolicy', 'No pets', 'Dogs ok']]]]);
+  await p.click('details[data-group="rules"] summary');
+  await p.click('tr[data-fact="petPolicy"] [data-edit]');
+  await p.fill('#fIn', 'Birds only');
+  await p.click('#fSave');
+  await settle(p);
+  s = t.saves[0] || {};
+  check('building: Only this unit saves the unit\'s own value as Matt\'s, and nothing to the building', [t.saves.length, t.bsaves.length, s.p_set && [s.p_set.core.petPolicy, s.p_set.core.facts.petPolicy.source]], [1, 1, ['Birds only', 'Matt']]);
+  check('building: the building\'s own log line reads Building: and has the Building word', [(await text(p, '#changeLog')).includes('Building: Pets set to No pets'), (await text(p, '#changeLog')).includes('Building')], [true, true]);
+  check('building: no page errors', t.errors, []);
+  await t.ctx.close();
+  // a unit that holds its own value overrides the building's: the line and the way back
+  t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-9c' });
+  p = t.page;
+  await p.click('details[data-group="rules"] summary');
+  check('building: an override says so and offers Use the building\'s', [await text(p, 'tr[data-fact="petPolicy"] [data-override]'), await text(p, 'tr[data-fact="petPolicy"] [data-usebuilding]')], ['Overrides the building\'s No pets', 'Use the building\'s']);
+  await p.click('tr[data-fact="petPolicy"] [data-usebuilding]');
+  await settle(p);
+  s = t.saves[0] || {};
+  check('building: Use the building\'s drops the unit\'s own value (core and record) and logs it', [s.p_set && 'petPolicy' in s.p_set.core, s.p_set && s.p_set.core.facts && 'petPolicy' in s.p_set.core.facts, (s.p_changes || []).map(c => [c.field, c.old_value, c.new_value])],
+    [false, false, [['petPolicy', 'Cats only', null]]]);
+  await t.ctx.close();
+  // a stale building version, and a refusal
+  t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a', buildingConflict: true });
+  p = t.page;
+  await p.click('details[data-group="rules"] summary');
+  await p.click('tr[data-fact="petPolicy"] [data-edit]');
+  await p.fill('#fIn', 'Dogs ok');
+  await p.click('#fSaveBuilding');
+  await settle(p);
+  check('building: a stale version shows the job conflict sentence and keeps what was typed', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)], ['This job changed a moment ago. Reloaded; try again.', 'Dogs ok']);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a', buildingNotAllowed: true });
+  p = t.page;
+  await p.click('details[data-group="rules"] summary');
+  await p.click('tr[data-fact="petPolicy"] [data-edit]');
+  await p.fill('#fIn', 'Dogs ok');
+  await p.click('#fSaveBuilding');
+  await settle(p);
+  check('building: a refusal is plain', await text(p, '#fMsg'), 'Only the owner, admins and ops managers can change a building\'s facts.');
+  await t.ctx.close();
+  // marketing: the building's facts show, nothing to edit
+  t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a', members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] });
+  await t.page.click('details[data-group="rules"] summary');
+  check('building: marketing reads it, with no button', [await text(t.page, 'tr[data-fact="petPolicy"] .fv'), await t.page.$$eval('[data-edit], #fSaveBuilding, [data-usebuilding]', e => e.length)], ['No pets', 0]);
+  await t.ctx.close();
+  // no building on the row: an NJ house shows no building controls; an NYC townhouse whose place is in a building does
+  t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
+  p = t.page;
+  await p.click('details[data-group="building"] summary');
+  await p.click('tr[data-fact="storage"] [data-edit]');
+  check('building: an NJ unit has no building controls, just Save', [await p.$$eval('.fed .fbtn button', bs => bs.map(b => b.textContent.trim())), await text(p, 'tr[data-fact="storage"] .chip')], [['Save', 'Cancel'], null]);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?listing=12-row-st' });
+  p = t.page;
+  await p.click('details[data-group="building"] summary');
+  await p.click('tr[data-fact="storage"] [data-edit]');
+  check('building: an NYC townhouse in a building has them', await p.$$eval('.fed .fbtn button', bs => bs.map(b => b.textContent.trim())), ['Save for the whole building', 'Only this unit', 'Cancel']);
+  await t.ctx.close();
+
+  /* ---------- stage 5: the agents card writes to Asana's Point Person ---------- */
+  {
+    const RW = (rows, over) => {
+      const R = rowsFor(), d = R.properties[1];
+      d.core = Object.assign({ address: '20 Sample Ave', unit: '7B', agentIds: ['katie-cook', 'tj-verdiglione'], suggestedAgentIds: ['katie-cook', 'john-gasdaska'],
+        agentsConfirmed: { from: ['katie-cook', 'tj-verdiglione'], on: '2026-09-01', by: 'Matt Bloomfield' } }, over || {});
+      R.asana_writes = rows;
+      return R;
+    };
+    const wr = (status, over) => Object.assign({ id: 'w' + Math.random(), property_id: 'p2', field: 'agentIds', status, asked_at: iso(NOW - 3600e3), done_at: iso(NOW - 3000e3), error: null }, over || {});
+    const P2 = '/workspace/job/?listing=20-sample-ave-7b';
+    const card = async (R, members) => { const x = await open(browser, { rows: R, path: P2, members }); const out = { note: await x.page.$$eval('#agentsCard .aw-n', e => e.length), line: await text(x.page, '#agWrite'), retry: await x.page.$$eval('#agRetry', e => e.length), x }; return out; };
+    let c = await card(RW([]));
+    check('agents: no write yet: the note says Asana suggests something else, no status line', [c.note, c.line], [1, null]);
+    await c.x.ctx.close();
+    c = await card(RW([wr('waiting')]));
+    check('agents: a waiting write: the status line, no "ask the team" note', [c.note, c.line], [0, 'Waiting to go to Asana']);
+    await c.x.ctx.close();
+    c = await card(RW([wr('done', { done_at: iso(NOW - 60e3) })]));
+    check('agents: written a minute ago: sent, and the note held while Asana\'s read-back lands', [c.note, (c.line || '').startsWith('Sent to Asana\'s Point Person ')], [0, true]);
+    await c.x.ctx.close();
+    c = await card(RW([wr('done', { done_at: iso(NOW - 3600e3) })]));
+    check('agents: written an hour ago and Asana says something else: the note shows (a later change in Asana)', [c.note, (c.line || '').startsWith('Sent to Asana\'s Point Person ')], [1, true]);
+    await c.x.ctx.close();
+    c = await card(RW([wr('failed', { error: 'Karen Conlon has no Asana initials yet. Ask Matt to add them.' })]));
+    check('agents: a failed write reads the failure line and offers Try again, no note', [c.note, c.line, c.retry], [0, 'Asana didn\'t take it: Karen Conlon has no Asana initials yet. Ask Matt to add them.', 1]);
+    await c.x.page.click('#agRetry');
+    await settle(c.x.page);
+    check('agents: Try again saves the same list again (which queues a new row)', c.x.saves.map(x => [x.p_set.core.agentIds, x.p_set.core.agentsConfirmed.from]), [[['katie-cook', 'tj-verdiglione'], ['katie-cook', 'tj-verdiglione']]]);
+    await c.x.ctx.close();
+    c = await card(RW([wr('done', { done_at: iso(NOW - 3600e3) }), { id: 'wz', property_id: 'p2', field: 'zip', status: 'failed', asked_at: iso(NOW - 60e3), error: 'x' }]));
+    check('agents: a newer zip row never replaces the agents line', [c.line && c.line.startsWith('Sent to Asana'), c.retry], [true, 0]);
+    await c.x.ctx.close();
+    c = await card(RW([wr('waiting')]), [{ name: 'Sydney', initials: 'S', role: 'marketing' }]);
+    check('agents: marketing sees the line and no Try again, Change or Add', [c.line, await c.x.page.$$eval('#agChange, #agRetry, #agConfirm', e => e.length)], ['Waiting to go to Asana', 0]);
+    await c.x.ctx.close();
+    // the card compares the people and the lead, not the order after the lead
+    const SAME = ['john-gasdaska', 'tj-verdiglione', 'katie-cook'];
+    for (const [name, from, sug, notes] of [['same people and lead, tail in another order', SAME, ['john-gasdaska', 'katie-cook', 'tj-verdiglione'], 0],
+      ['a different lead', ['john-gasdaska', 'katie-cook'], ['katie-cook', 'john-gasdaska'], 1], ['a different set', ['john-gasdaska', 'katie-cook'], ['john-gasdaska', 'tj-verdiglione'], 1]]) {
+      c = await card(RW([], { agentIds: from, agentsConfirmed: { from, on: '2026-09-01', by: 'M' }, suggestedAgentIds: sug }));
+      check('agents: ' + name + ': ' + (notes ? 'the note shows' : 'no note'), c.note, notes);
+      await c.x.ctx.close();
+    }
+    // a save records `from` as the list being written, so Asana's Point Person, once it says the same, raises no M11
+    t = await open(browser, { rows: RW([]), path: P2 });
+    await t.page.click('#agChange');
+    await t.page.click('#agentsCard [data-down="0"]');
+    await t.page.click('#agSave');
+    await settle(t.page);
+    s = t.saves[0] || {};
+    check('agents: a save writes from = the saved list', s.p_set && [s.p_set.core.agentIds, s.p_set.core.agentsConfirmed.from], [['tj-verdiglione', 'katie-cook'], ['tj-verdiglione', 'katie-cook']]);
+    await t.ctx.close();
+  }
 
   /* ---------- pitch ---------- */
   t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
@@ -836,8 +1044,8 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await p2.click('#fpMake');
   const dd = d => { const x = new Date(d), q = n => String(n).padStart(2, '0'); return x.getFullYear() + '-' + q(x.getMonth() + 1) + '-' + q(x.getDate()); };
   check('prompt: the textarea holds the exact text', await p2.$eval('#fpText', e => e.value), [
-    'Make the floorplan for 100 Example St 4A (NYC, sale, 4 bed).', '',
-    'Address: 100 Example St, 4A', 'Facts: {"beds":4}',
+    'Make the floorplan for 100 Example St 4A (NYC, sale, 3 bed / 3 bath, 1 half bath).', '',
+    'Address: 100 Example St, 4A', 'Facts: {"beds":3,"baths":3,"half":1}',
     'Floorplan folder: G:\\Shared drives\\GVC - New York\\Building Information\\100 Example St\\4A\\Floorplan',
     'References in Design\\:',
     '- cubicasa.png (modified ' + dd('2026-10-20T10:00:00.000Z') + ')', '- architect.pdf (modified ' + dd('2026-10-22T10:00:00.000Z') + ')',
@@ -878,8 +1086,9 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('doc: the record', s.p_set && [s.p_set.details_doc.file, s.p_set.details_doc.size, s.p_set.details_doc.modified, s.p_set.details_doc.found, !!s.p_set.details_doc.readAt],
     ['100 Example St 4A details.docx', 1234, '2026-10-10T10:00:00.000Z', ['address', 'unit', 'price', 'maintenance'], true]);
   check('doc: values at source doc, under the others', [dc.facts && dc.facts.maintenance, dc.facts && dc.facts.price.value, dc.facts && dc.facts.price.bySource.doc, dc.maintenance],
-    [{ value: 1900, source: 'doc', bySource: { doc: 1900 } }, 2400000, 2350000, 1900]);
+    [{ value: 1900, source: 'doc', bySource: { doc: 1900 } }, 2250000, 2350000, 1900]);
   check('doc: change rows only for what now shows', (s.p_changes || []).map(c => c.field), ['maintenance']);
+  check('doc: an Elliman price stays shown, the doc\'s kept under it, no Matt entry', [dc.facts.price.source, dc.facts.price.bySource.Matt === undefined, dc.price], ['DE', true, 2250000]);
   check('no paperwork name on the page', /Jane Client|Offer from/.test(await allText(p)), false);
   check('drive cards: no page errors', t.errors, []);
   await t.ctx.close();
@@ -1098,7 +1307,14 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     p = t.page;
     check('tune-up: every log line in plain words with its value', await p.$$eval('#changeLog li > div', els => els.map(e => e.childNodes[0].textContent)),
       ['Sq ft is blank on DE', 'MLS number set to 123456', 'DE stage moved to In contract', 'Exclusive date set to 27 May', 'Sale or rental set to Sale', 'Linked to Asana']);
-    check('tune-up: DE\'s 0 sq ft is Not set in the tile and the facts list', [await text(p, '.facts > div:nth-child(3)'), await text(p, 'tr[data-fact="sqft"] td')], ['Sq ftNot set', 'Not set']);
+    check('tune-up: DE\'s 0 sq ft is Not set in the tile and the facts list', [await text(p, '.facts > div:nth-child(3)'), await text(p, 'tr[data-fact="sqft"] .fe')], ['Sq ftNot set', 'Not set']);
+    check('tune-up: DE\'s 0 sq ft is library-only: the line says so', await text(p, 'tr[data-fact="sqft"] [data-firsthand]'), 'Typed here until Elliman or Asana has it');
+    await p.click('tr[data-fact="sqft"] [data-edit]');
+    await p.fill('#fIn', '1,550');
+    await p.click('#fSave');
+    await settle(p);
+    s = t.saves[0] || {};
+    check('tune-up: a sq ft typed over DE\'s 0 shows (core) as a form entry while the record keeps the 0', s.p_set && [s.p_set.core.sqft, s.p_set.core.facts.sqft.source, s.p_set.core.facts.sqft.value, s.p_set.core.facts.sqft.bySource.form], [1550, 'DE', 0, 1550]);
     check('tune-up: no neighborhood shows the city under City', await text(p, '.facts > div:nth-child(5)'), 'CityPoint Pleasant Beach');
     check('tune-up: kit video from the scan is the film, not its sidecar', [(await text(p, '#kitCard [data-kit="video"]')).includes('Updated 5 Oct'), /xmp|14 Oct/.test(await text(p, '#kitCard [data-kit="video"]'))], [true, false]);
     check('tune-up: US spelling only', /neighbour/i.test(await p.evaluate(() => document.body.innerText)), false);
@@ -1124,7 +1340,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 
     const RA = rowsFor();
     delete RA.properties[0].scan.pieces.showsheet;
-    RA.documents = [v2('brochure', RA.properties[0], { facts: { price: 2250000 } }), v2('postcard-listed', RA.properties[0])];
+    RA.documents = [v2('brochure', RA.properties[0], { facts: { price: 2100000 } }), v2('postcard-listed', RA.properties[0])];
     t = await open(browser, { rows: RA, path: LISTING });
     let p = t.page;
     check('kit: one card, every piece with the track rows, the seller package after the postcards', await p.$$eval('#kitCard .kr', e => e.map(x => x.dataset.kit)),
@@ -1325,7 +1541,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 
     // stale on price, owner
     const RS = rowsFor();
-    RS.documents = [docFor(RS.properties[0], { facts: { price: 2250000 } })];
+    RS.documents = [docFor(RS.properties[0], { facts: { price: 2100000 } })];
     t = await open(browser, { rows: RS, path: LISTING });
     p = t.page;
     check('kit stale: Out of date, Update (the helper), no Open sheet, header Update showsheet', await sheetBits(p),
@@ -1402,7 +1618,8 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   /* ---------- phone, hostile text, dashes ---------- */
   t = await open(browser, { path: LISTING, phone: true });
   p = t.page;
-  await p.click('tr[data-fact="description"] [data-edit]');
+  await p.click('details.fx summary');
+  await p.click('tr[data-fact="headline"] [data-edit]');
   await p.click('#agChange');
   check('375 px: no element wider than the viewport', await p.evaluate(() => {
     const W = document.documentElement.clientWidth, out = [];

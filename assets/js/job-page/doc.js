@@ -10,7 +10,9 @@
    file changed since the last read (name, size, date: GVC_DOC.changed), and
    at most once per page visit; Read details doc reads it again regardless.
    Its values come in at source 'doc' (GVC_FACTS.applyFact), so they only
-   fill gaps under DE, Matt and Asana. One save_job call writes core, the
+   fill gaps under DE, Matt and Asana (stage 5: for price, original price, beds, baths, half baths,
+   sq ft and the description it never adopts a drifted core value as Matt's, and an Elliman or Asana
+   value stays what the job shows; the doc's own value is kept under it). One save_job call writes core, the
    details_doc record { file, size, modified, readAt, found, mismatch } and a
    change row for each fact whose shown value moved. Owner only (D87).
    A doc never renames the job: when its address is another place
@@ -66,11 +68,13 @@
         }
         Object.keys(found).forEach(function (name) {
           var before = core[name] === undefined ? null : core[name];
-          facts = F.adoptEdit(facts, name, core[name]);
+          var ro = F.READONLY.indexOf(name) !== -1;   // stage 5: the seven read-only facts never become a Matt value, and an Elliman or Asana value stays shown
+          if (!ro) facts = F.adoptEdit(facts, name, core[name]);
           var res = F.applyFact(facts, name, 'doc', found[name]);
           facts = res.facts;
           if (!res.changed) return;
-          core[name] = facts[name].value;
+          core[name] = ro ? F.shownValue(Object.assign({}, core, { facts: facts }), r, name) : facts[name].value;
+          if (core[name] === null) { if (before === null) return; delete core[name]; }
           // a log line only when the value shown moved (not when only its source did)
           if (JSON.stringify(before) !== JSON.stringify(core[name])) changes.push({ field: name, old_value: before, new_value: core[name], note: 'From the details doc.' });
         });

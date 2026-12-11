@@ -2,12 +2,20 @@
    ASANA WRITE — the one place the helper changes Asana (overhaul step 5;
    D77 lifted by Matt, 11-03: "Yes. Remove rule D77").
 
-   A fact changed in the workspace (a job page's Facts card, anyone on the
-   team) is queued in asana_writes by the database (migration 0021). Every
-   minute the helper takes the waiting rows, oldest first, and sets that
-   field on the listing's Asana task, then marks each done or failed with a
-   plain sentence. It writes only the fields in FIELDS (0021's
-   asana_field_of); the reading client (helper/asana/) stays GET-only.
+   A fact changed in the workspace (a job page's Facts card, anyone who may
+   edit facts) is queued in asana_writes by the database (migration 0021,
+   narrowed by 0028). Every minute the helper takes the waiting rows, oldest
+   first, and sets that field on the listing's Asana task, then marks each
+   done or failed with a plain sentence. It writes only the fields in FIELDS
+   (0028's asana_field_of); the reading client (helper/asana/) stays GET-only.
+
+   Stage 5 (0028): price, original price, sq ft and the description are
+   read-only in the workspace, so they are no longer written; the agents are:
+   an `agentIds` row (a list of roster ids) sets Asana's 🧑‍💼 Point Person to
+   the initials, lead first (asana-map.js pointPersonOf). The field's current
+   text is read first (text_value): initials the roster cannot place are kept,
+   a departed person's are dropped, and a write is skipped (the row marked
+   done) when Asana already says the same people with the same lead.
 
      await writeWaiting({ db, cfg, fetch }) → { done, failed }
      asanaCall({ token, fetch })  → (method, path, body) → data: the request, shared with
@@ -22,9 +30,11 @@
 
 const BASE = 'https://app.asana.com/api/1.0';
 // the Asana fields the workspace may write: the same list as 0021's asana_field_of
-const FIELDS = ['💵 Current Price', '💵 Original Price', 'ℹ️ INT SF', 'ℹ️ Acreage', '📍 Zip', '📍 County',
-  'Listing Copy', 'Google Maps Link', '🛜 Elliman Link'];
+const FIELDS = ['ℹ️ Acreage', '📍 Zip', '📍 County', 'Google Maps Link', '🛜 Elliman Link', '🧑‍💼 Point Person'];
+const POINT_PERSON = '🧑‍💼 Point Person';
 const BATCH = 20;
+const MAP = require('../assets/js/asana-map.js');
+const ROSTER = require('./roster.js');
 
 /* the value as Asana takes it, by the field's type */
 function valueFor(field, value) {
@@ -85,10 +95,22 @@ async function writeWaiting(o) {
     if (!took || !took.length) continue;
     try {
       if (FIELDS.indexOf(w.asana_field) === -1) throw new Error('The workspace doesn\'t write Asana\'s ' + w.asana_field + '.');
-      const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,custom_fields.enum_options.enabled');
+      const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.text_value,custom_fields.display_value');
       const field = (task.custom_fields || []).find(f => f.name === w.asana_field);
       if (!field) throw new Error('The Asana task has no ' + w.asana_field + ' field.');
-      await call('PUT', '/tasks/' + encodeURIComponent(w.task_gid), { data: { custom_fields: { [field.gid]: valueFor(field, w.value) } } });
+      let value = w.value;
+      if (w.field === 'agentIds') {
+        const ids = Array.isArray(value) ? value : [], current = field.text_value != null ? field.text_value : field.display_value;
+        const initials = o.initials || ROSTER.rosterInitials(), people = o.roster || ROSTER.roster();
+        if (MAP.samePointPerson(current, ids, initials, people)) {   // Asana already says it: nothing to write
+          await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
+          done++; continue;
+        }
+        const pp = MAP.pointPersonOf(ids, initials, people, current);
+        if (pp && pp.error) throw new Error(pp.error);
+        value = pp;
+      }
+      await call('PUT', '/tasks/' + encodeURIComponent(w.task_gid), { data: { custom_fields: { [field.gid]: valueFor(field, value) } } });
       await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
       done++;
     } catch (e) {
@@ -99,4 +121,4 @@ async function writeWaiting(o) {
   return { done, failed };
 }
 
-module.exports = { writeWaiting, asanaCall, valueFor, FIELDS };
+module.exports = { writeWaiting, asanaCall, valueFor, FIELDS, POINT_PERSON };

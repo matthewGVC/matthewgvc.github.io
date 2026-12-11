@@ -56,7 +56,7 @@
     if (ident) return ident;
     ident = P.whoAmI().catch(function () { return {}; }).then(function (me) {
       me = me || {};
-      // invites is the owner's to read, so the database answers for the member (my_roster_id, migration 0031);
+      // invites is the owner's to read, so the database answers for the member (my_roster_id, migration 0032);
       // the roles that may always add feedback need no roster id
       var roster = ADDERS.indexOf(me.role) !== -1 ? Promise.resolve(null)
         : P.call('/rest/v1/rpc/my_roster_id', { method: 'POST', body: '{}' }).then(function (r) { return typeof r === 'string' ? r : null; }, function () { return null; });

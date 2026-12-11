@@ -249,8 +249,16 @@
       '<div class="cal-what"><button class="cal-t" type="button" data-tog aria-expanded="' + on + '"><span class="cal-ttl" data-words="raw">' + esc(e.title) + '</span></button>' +
       '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Cancelled</span>' : '') + '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>' + where +
       (e.location ? '<span class="cal-loc" data-words="raw">' + esc(e.location) + '</span>' : '') + '</div></div>' +
-      '<div class="cal-side">' + agents + '<button class="cal-n" type="button" data-tog aria-expanded="' + on + '" aria-label="Feedback: ' + count + '"><i class="ph ph-chat-text" aria-hidden="true"></i>' + count + '</button></div></div>' +
+      '<div class="cal-side">' + agents + '<button class="cal-n' + (count ? '' : ' zero') + '" type="button" data-tog aria-expanded="' + on + '" aria-label="Feedback: ' + count + '"><i class="ph ph-chat-text" aria-hidden="true"></i>' + (count || '') + '</button></div></div>' +
       '<div class="cal-more"' + (on ? '' : ' hidden') + '>' + (on ? GVC_CAL.detailHtml(who, e, mine, d) : '') + '</div></li>';
+  }
+  // a day's head: Today and Tomorrow are named, the rest by weekday; the date is the big figure
+  function dayHead(k, zone) {
+    var p = k.split('-'), at = Date.UTC(+p[0], +p[1] - 1, +p[2]);
+    var fmt = function (o) { return new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'UTC' }, o)).format(at); };
+    var now = Date.now(), name = k === dayKeyAt(now, zone) ? 'Today' : k === dayKeyAt(now + 864e5, zone) ? 'Tomorrow' : '';
+    return '<h3 class="cal-dh' + (name === 'Today' ? ' today' : '') + '"><span class="cal-dow">' + esc(name || fmt({ weekday: 'long' })) + '</span> <span class="cal-dom">' + esc(fmt({ day: 'numeric' })) +
+      '</span> <span class="cal-mon">' + esc((name ? fmt({ weekday: 'long' }) + ', ' : '') + fmt({ month: 'long' })) + '</span></h3>';
   }
   function dayBlocks(list, desc) {
     var days = [], by = {};
@@ -258,7 +266,7 @@
     days.sort(); if (desc) days.reverse();
     return days.map(function (k) {
       var rows = by[k].slice().sort(function (a, b) { return desc ? (a.starts_at < b.starts_at ? 1 : -1) : (a.starts_at < b.starts_at ? -1 : 1); });
-      return '<section class="cal-day"><h3>' + esc(dayWords(k)) + '</h3><ul class="cal-list">' + rows.map(rowHtml).join('') + '</ul></section>';
+      return '<section class="cal-day">' + dayHead(k, zoneOf(rows[0])) + '<ul class="cal-list">' + rows.map(rowHtml).join('') + '</ul></section>';
     }).join('');
   }
 
@@ -275,7 +283,14 @@
     $('pastDays').innerHTML = earlierDays ? (past.length ? '<h2 class="cal-eh">Earlier</h2>' + dayBlocks(past, true) : '<p class="soft cal-none">Nothing earlier in these ' + earlierDays + ' days.</p>') : '';
     $('removedCard').hidden = !removed.length;
     $('removedList').innerHTML = GVC_CAL.removedHtml(removed);
-    $('lead').textContent = 'Showings, open houses and other work dates, with the feedback the team adds. Times are in each market\'s own zone.';
+    // what an agent wants first: how much is on today, and how much more this week
+    var todayN = 0, weekN = 0;
+    up.forEach(function (e) {
+      if (e.cancelled) return;
+      var z = zoneOf(e), a = Date.parse(dayKey(e)), b = Date.parse(today[z]), d = Math.round((a - b) / 864e5);
+      if (d === 0) todayN++; else if (d > 0 && d < 7) weekN++;
+    });
+    $('lead').textContent = (todayN ? todayN + (todayN === 1 ? ' date' : ' dates') + ' today' : 'Nothing on today') + (weekN ? ', and ' + weekN + ' more this week.' : '.');
   }
 
   /* ---------- clicks ---------- */

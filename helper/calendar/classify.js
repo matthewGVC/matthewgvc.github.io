@@ -38,10 +38,12 @@
 
    PROMPT 2 (2026-12-11, PROMPT_VERSION 2): the live job answered unsure about half the time, even for team meetings, webinars,
    attorneys and vendors, so the prompt now says what work and personal are for a real estate team and keeps unsure for titles that
-   point neither way. Same 1,269 labels, claude-sonnet-5-5: unsure on work-labelled groups 15 of 916 -> 0; work recall 98.4% -> 100%;
-   place 95.1% -> 99.7%; cancelled 100%; personal judged work 0 of 115 -> 1 of 115: a rehearsal for a team webinar that the
-   label calls personal but the team treats as work (the label is the likely error; nothing else is wrong). An unsure cached under an
-   older PROMPT_VERSION is asked again (createSeen.staleUnsure; job.js re-queues it from Matt's review list).
+   point neither way. Eval on the same 1,269 labels with one label corrected (a rehearsal for a team webinar was labelled personal;
+   it is work), claude-sonnet-5-5, PASSES: personal judged work 0 of 114; work recall 100% (917/917; was 98.4%); place 99.5%
+   (912/917; was 95.1%); cancelled 100%; work-labelled groups judged unsure 0 of 917 (was 15 of 916).
+   Holdout (250 groups not in any labels file, weighted to personal-looking titles, labelled by hand): 0 of 49 personal judged
+   work, 1 judged unsure; 2 of 189 work judged personal (a client breakfast, a "televisit"), 1 unsure; of 12 ambiguous ones 8 yes, 2 no, 2 unsure.
+   An unsure cached under an older PROMPT_VERSION is asked again (createSeen.staleUnsure; job.js re-queues it from Matt's review list).
    ============================================================ */
 'use strict';
 

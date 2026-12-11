@@ -53,7 +53,9 @@
     /* M25 is retired (2026-12-11, Matt's pick B): kept so a stored old line still has its name; the code is never reused */
     M26: 'Zip code',
     M27: 'Exclusive ending', M28: 'Closed, task open', M29: 'Listed twice', M30: 'Name rule',
-    M31: 'Property Type', M32: 'Folder name'
+    M31: 'Property Type', M32: 'Folder name',
+    /* M40 (stage 10): a calendar showing no listing is tied to; it belongs to no job, so match-check.js never writes it */
+    M40: 'Unlinked showing'
   };
 
   // a calendar event's kind in the team's words (stage 10); the filter on the Calendar page names them in the plural

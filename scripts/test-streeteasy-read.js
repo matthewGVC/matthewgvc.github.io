@@ -48,6 +48,7 @@ check('page with no listing data is unreadable, never called a robot check', SE.
 
 /* classify: the HTTP side */
 check('403 is a bot check', SE.classify({ status: 403 }).blocked, '403/429');
+check('a 403 carrying the challenge page is a challenge', SE.classify({ status: 403, html: page('challenge.html') }).blocked, 'challenge');
 check('429 is a bot check', SE.classify({ status: 429 }).blocked, '403/429');
 check('404 is gone', SE.classify({ status: 404 }), { gone: true });
 check('a 5xx could not load (no stop)', SE.classify({ status: 503 }), { couldNotLoad: 'HTTP 503' });

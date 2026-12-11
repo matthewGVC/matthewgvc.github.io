@@ -118,7 +118,11 @@ function parse(html) {
 function classify(r) {
   const status = r && r.status;
   if (r && r.error) return { couldNotLoad: String(r.error).slice(0, 200) };
-  if (status === 403 || status === 429) return { blocked: '403/429', httpStatus: status };
+  if (status === 403 || status === 429) {
+    // StreetEasy serves its "Press & Hold" page with a 403: name it as the challenge it is
+    const p = parse(r && r.html);
+    return p.blocked === 'challenge' ? Object.assign(p, { httpStatus: status }) : { blocked: '403/429', httpStatus: status };
+  }
   if (status === 404 || status === 410) return { gone: true };
   if (status >= 500) return { couldNotLoad: 'HTTP ' + status };
   const p = parse(r && r.html);

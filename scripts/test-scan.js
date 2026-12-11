@@ -83,7 +83,7 @@ function file(root, rel, date) {
       { id: 'c', slug: 'c', version: 1, stage: 'Prep', stage_source: 'Matt', drive_folder: 'NY/GONE', folder_state: 'linked' },
       { id: 'd', slug: 'd', version: 1, stage: null, drive_folder: null, folder_state: 'unlinked' }
     ],
-    pitches: [], changes: [], sync_runs: [],
+    pitches: [], changes: [], sync_runs: [], places: [], folder_requests: [],
     dev_projects: [
       { id: 'dv', version: 1, drive_folder: 'NJ/Dev', folder_state: 'linked' },
       { id: 'dx', version: 1, drive_folder: 'NJ/Old', folder_state: 'linked', archived_at: '2026-10-01T00:00:00Z' }
@@ -170,7 +170,7 @@ function file(root, rel, date) {
       { id: 'u1', slug: 'u1', version: 1, stage: 'Live', side: 'buy', market: 'NYC', core: { address: '100 Example St', unit: '4A' }, drive_folder: null, folder_state: 'unlinked' },
       { id: 'e1', slug: 'e1', version: 1, stage: 'Live', market: 'NJ', dev_project_id: 'dev1', asana_gid: null, core: { address: '610 Agnes Ave', unit: 'B' }, drive_folder: null, folder_state: 'unlinked' }
     ],
-    pitches: [], changes: [], sync_runs: [], dev_projects: []
+    pitches: [], changes: [], sync_runs: [], places: [], folder_requests: [], dev_projects: []
   };
   let writes2 = 0;
   const db2 = {
@@ -232,7 +232,7 @@ function file(root, rel, date) {
       nj('a9', { core: { address: '5 Lead Rd' }, stage: 'Pitch' }),                     // a Pitch deal, a purchase, an Elliman-only unit: never asked
       nj('a10', { core: { address: '6 Bought Rd' }, side: 'buy' }),
       nj('a11', { core: { address: '7 Unit Rd', unit: 'B' }, dev_project_id: 'dev1', asana_gid: null })
-    ], pitches: [], changes: [], sync_runs: [], dev_projects: [] };
+    ], pitches: [], changes: [], sync_runs: [], places: [], folder_requests: [], dev_projects: [] };
     const dbA = {
       ready: () => true,
       select: async t => JSON.parse(JSON.stringify(TA[t])),
@@ -334,7 +334,7 @@ function file(root, rel, date) {
   const T3 = { properties: [
     { id: 'p', slug: 'p', version: 1, stage: 'Live', market: 'NYC', drive_folder: JF, folder_state: 'linked',
       scan: { candidate: 'GVC - New York/Somewhere', candidateAt: '2026-10-01T02:00:00Z', weeks: { old: 1 } } }
-  ], pitches: [], changes: [], sync_runs: [], dev_projects: [] };
+  ], pitches: [], changes: [], sync_runs: [], places: [], folder_requests: [], dev_projects: [] };
   const db3 = {
     ready: () => true,
     select: async t => JSON.parse(JSON.stringify(T3[t])),

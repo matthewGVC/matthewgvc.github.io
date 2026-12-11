@@ -165,6 +165,10 @@ route('POST', '/piece', require('./piece.js').pieceRoute({
    at the next 15-second round (piece-build.js). The request itself is in the database already. */
 route('POST', '/pieces/run', () => require('./piece-build.js').poke());
 
+/* 0033: a folder asked for on this desktop starts now instead of at the next 15-second round (folder-make.js).
+   Its own route, beside /pieces/run and not inside the /piece block above. */
+route('POST', '/folders/run', () => require('./folder-make.js').poke());
+
 /* A piece opened from a job on this desktop reads its photos and plans through the helper, so the
    browser never needs Drive connected (0017). Only a job folder under Shared drives with no paperwork
    in its path; the tree is the nightly scan's (names, sizes, dates of allowed files only), and a file

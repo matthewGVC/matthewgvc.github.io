@@ -137,5 +137,8 @@ if (require.main === module) {
   // 0017: the job pieces asked for on the job page, made here (piece-build.js)
   try { console.log(require('./piece-build.js').startBuilder(cfg) ? 'Piece requests on: every 15 seconds.' : 'No helper account yet: piece requests off.'); }
   catch (e) { console.log('Piece requests failed to start: ' + e.message); }
+  // 0033: the property folders asked for on the job page, the Add a property page, the Errors page or by the scan (folder-make.js)
+  try { console.log(require('./folder-make.js').startMaker(cfg) ? 'Folder requests on: every 15 seconds.' : 'No helper account yet: folder requests off.'); }
+  catch (e) { console.log('Folder requests failed to start: ' + e.message); }
   startServer(cfg).then(() => console.log('GVC helper listening on http://127.0.0.1:' + cfg.port));
 }

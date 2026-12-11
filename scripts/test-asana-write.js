@@ -131,6 +131,46 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
   check('the list matches 0028\'s asana_field_of', [AW.FIELDS.slice().sort(), AW.FIELDS.every(f => inMig.includes(f))], [inMig.slice().sort(), true]);
   check('the list has the Point Person and none of the four read-only fields', [AW.FIELDS.includes(PPF), ['💵 Current Price', '💵 Original Price', 'ℹ️ INT SF', 'Listing Copy'].some(f => AW.FIELDS.includes(f))], [true, false]);
 
+  /* ---------- stage 9: the folder step (writeFolderStep), with a fake call that fails on any comment ---------- */
+  {
+    const DF = '🛜 Google Drive Link', URL = 'https://drive.google.com/drive/folders/abc1234567890';
+    const fake = o => {
+      const calls = [];
+      const call = async (method, p, body) => {
+        calls.push([method, p.split('?')[0], body]);
+        if (/\/stories/.test(p)) throw new Error('a comment was attempted');
+        if (method === 'GET' && p === '/users/me') return { gid: 'me' };
+        if (method === 'GET' && /\/subtasks/.test(p)) return o.noSub ? [] : [{ gid: 'sub1', name: 'Create New Folder in Teams Files', completed: !!o.subDone, assignee: o.subAssignee || null, followers: o.subFollowers || [] }];
+        if (method === 'GET' && p.indexOf('/tasks/sub1') === 0) return { gid: 'sub1', assignee: o.subAssignee || null, followers: o.subFollowers || [] };
+        if (method === 'GET') return { gid: 't1', assignee: o.parentAssignee || null, followers: o.parentFollowers || [], custom_fields: [{ gid: 'cfD', name: DF, resource_subtype: 'text', text_value: o.filled || '' }] };
+        return {};
+      };
+      return { call, calls };
+    };
+    const puts = f => f.calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]);
+    let f = fake({}), r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: false });
+    check('folder step: a blank Drive Link is filled with the link', [r.wrote, puts(f)[0]], [true, ['/tasks/t1', { data: { custom_fields: { cfD: URL } } }]]);
+    check('folder step: tick:false never ticks; the open subtask is reported', [r.ticked, r.stepOpen, puts(f).length, f.calls.some(c => c[1] === '/users/me')], [false, true, 1, false]);
+    f = fake({ filled: 'https://old' }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: false });
+    check('folder step: an already filled Drive Link is left alone', [r.wrote, puts(f).length], [false, 0]);
+    f = fake({ subFollowers: [{ gid: 'me' }], parentAssignee: { gid: 'me' } }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: true });
+    check('folder step: a subtask with only the helper\'s own account on it is ticked (quiet)', [r.ticked, r.stepOpen, puts(f).map(x => x[0])], [true, false, ['/tasks/t1', '/tasks/sub1']]);
+    f = fake({ subFollowers: [{ gid: 'someone' }] }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: true });
+    check('folder step: another follower on the subtask: left open, and says so', [r.ticked, r.stepOpen, /still open/.test(r.notes.join(' ')), puts(f).map(x => x[0])], [false, true, true, ['/tasks/t1']]);
+    f = fake({ subAssignee: { gid: 'someone' } }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: true });
+    check('folder step: another assignee on the subtask: left open', [r.ticked, r.stepOpen], [false, true]);
+    f = fake({ parentFollowers: [{ gid: 'someone' }] }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: true });
+    check('folder step: the subtask is clear but the parent task has another follower: left open, and says so', [r.ticked, r.stepOpen, /still open/.test(r.notes.join(' '))], [false, true, true]);
+    f = fake({ noSub: true }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: true });
+    check('folder step: no such subtask, nothing to tick and no open-step note', [r.ticked, r.stepOpen], [false, false]);
+    f = fake({}); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: null, tick: false });
+    check('folder step: no link yet, the field is not written', [r.wrote, puts(f).length], [false, 0]);
+    check('folder step: no task gid, nothing is called', [await AW.writeFolderStep(f.call, { url: URL, tick: true }), f.calls.length], [null, 2]);
+    check('folder step: no call ever posts a comment (the fake throws on /stories)', [].concat(f.calls).some(c => /stories/.test(c[1])), false);
+    check('folderCaller: none without a token', [AW.folderCaller({}), typeof AW.folderCaller({ asanaToken: 't' })], [null, 'function']);
+    check('the queue\'s FIELDS list is unchanged (the Drive Link is written outside it on purpose)', AW.FIELDS.includes(DF), false);
+  }
+
   console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);
 })();

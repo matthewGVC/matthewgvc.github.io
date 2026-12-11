@@ -60,29 +60,14 @@ const CK = require('./backfill/check.js');
 const WHERE = require('../assets/js/place-folder.js');
 const { driveLink } = require('./drive-link.js');
 const PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'];   // match-check.js's, M18 (D88)
-// a deal that has no folder of its own to find: a Pitch deal, our own purchase, an Elliman-only unit
-const noFolder = r => r.stage === 'Pitch' || r.side === 'buy' || GP.ellimanOnly(r);
+// where a folder would go and what is already there (stage 9): shared with the folder maker, which never requires this file.
+// noFolder (a Pitch deal, our own purchase, an Elliman-only unit), AI_RETRY_DAYS, driveLister and the NYC unit depth test live there.
+const FW = require('./folder-where.js');
+const { noFolder, AI_RETRY_DAYS, driveLister } = FW;
+const FR = require('../assets/js/folder-request.js');
 const NYC_ROOT = WHERE.NYC_ROOT;
 const AI = require('./folder-ai.js');
-const AI_RETRY_DAYS = 7;
 const CAND_KEYS = ['candidate', 'candidateAt', 'candidateBy', 'candidateWhy', 'candidateAiAt'];
-
-/* folder names under the Drive root, as GVC_DRIVE.list gives them; read once per run */
-function driveLister(root) {
-  const memo = new Map();
-  return { list(p) {
-    if (!memo.has(p)) {
-      let v = null;
-      try {
-        v = fs.readdirSync(path.join(root, ...p.split('/')), { withFileTypes: true })
-          .filter(e => !e.name.startsWith('.')).map(e => ({ kind: e.isDirectory() ? 'directory' : 'file', name: e.name }));
-      } catch (e) { v = null; }
-      memo.set(p, v);
-    }
-    const v = memo.get(p);
-    return v ? Promise.resolve(v) : Promise.reject(new Error('Not on Drive: ' + p));
-  } };
-}
 
 /* the folders inside a job folder, two levels down, as relative paths: where an old name can sit
    (Photos/Edited, Marketing/Showsheet). Names only; paperwork and dot folders are never listed or opened. */
@@ -112,9 +97,7 @@ function folderRuleOf(r, devs, driveRoot) {
 /* the likely folder of a job with none linked, or null */
 async function candidateFor(D, row) {
   const paths = await LINK.suggest(D, ADDR, 'properties', row);
-  const unit = String((row.core || {}).unit || '').trim();
-  const nycUnit = row.market === 'NYC' && unit;
-  const hit = paths.find(p => !nycUnit || p.split('/').length === NYC_ROOT.split('/').length + 2);
+  const hit = paths.find(p => FW.depthOk(row, p));   // an NYC unit needs its unit folder; a building alone is not a candidate
   return hit || null;
 }
 
@@ -306,6 +289,77 @@ function devScan(abs) {
   return { folderUrl: driveLink(abs, true), groups, looseTop };
 }
 
+/* Decision 25 (stage 9): for a deal with no folder, where one would go. Stores scan.wouldGo = { path, why, certain,
+   type, address, unit, town } for a deal in Prep to In contract that isn't on a development and has no candidate; the
+   Errors page's M35 reads it and its Make it queues the same request. When it is certain (the parent folder is there
+   under the exact rule name, nothing like it is on Drive and the AI pass has looked), the folder is queued as the helper,
+   "Workspace". It runs with or without the AI (it reads the AI's stored stamp), on a fresh read of the rows (the M18 loop
+   above bumped versions), and visits every deal so a stored answer that no longer holds is removed. A failed read of
+   places or folder_requests (anything but a 404, the table not made yet) skips the whole pass for the night. */
+async function wouldGoPass(a) {
+  const { client, D, now, say, out } = a;
+  let places = [], reqs = [];
+  for (const [table, set] of [['places', v => { places = v; }], ['folder_requests', v => { reqs = v; }]]) {
+    try { set(await client.select(table)); } catch (e) {
+      if (e.status === 404) continue;   // not made yet: empty
+      say('Folder would go here: ' + table + ' could not be read (' + e.message + '); nothing checked or queued tonight.');
+      return;
+    }
+  }
+  const placeBy = new Map(places.map(p => [p.id, p]));
+  const failed = new Set(reqs.filter(r => r.status === 'failed' && r.property_id).map(r => r.property_id));
+  const open = new Set(reqs.filter(r => (r.status === 'waiting' || r.status === 'working') && r.property_id).map(r => r.property_id));
+  const rows = await client.select('properties');
+  for (const x of rows) {
+    const unlinked = !x.drive_folder || x.folder_state === 'unlinked';
+    const sc = x.scan || {}, had = sc.wouldGo || null;
+    let w = null, next = null;
+    if (unlinked) {
+      try { w = await FW.wouldGoFor(x, placeBy.get(x.place_id) || null, D, now, { log: say }); } catch (e) { continue; }
+      if (w.eligible && !sc.candidate && w.path) next = { path: w.path, why: w.why, certain: w.certain, type: w.type, address: w.address, unit: w.unit, town: w.town };
+    }
+    if (!next && !had) continue;
+    if (next) out.wouldGo = (out.wouldGo || 0) + 1;
+    if (JSON.stringify(next) !== JSON.stringify(had)) {   // only when it changed: no version bump every night
+      const scan = Object.assign({}, sc);
+      if (next) scan.wouldGo = next; else delete scan.wouldGo;
+      try { await client.update('properties', { id: x.id }, { scan }, { version: x.version }); } catch (e) { if (e.name !== 'ConflictError') throw e; }
+    }
+    if (next && next.certain && !failed.has(x.id) && !open.has(x.id)) {
+      try {
+        await client.insert('folder_requests', Object.assign(FR.rowOf({ market: x.market, type: next.type, address: next.address, unit: next.unit, town: next.town, propertyId: x.id }), { asked_name: 'Workspace' }));
+        out.queued = (out.queued || 0) + 1;
+      } catch (e) {
+        if (e.status !== 409) say('Folder would go here: ' + (x.label || x.id) + ' could not be queued (' + e.message + ').');   // 409: one is already open
+      }
+    }
+  }
+}
+
+/* The go-live check (node helper/scan.js --would-go): which deals decision 25 would queue today. Read-only: it reads the
+   rows, places and the drive and writes, queues and logs nothing (no sync run, no scan patch). Every unlinked deal is
+   examined, eligible or not; the market roots and the NJ town list are always read, so a count of zero means the drive wasn't. */
+async function wouldGoReport(o) {
+  const { client, D } = o, now = o.now || new Date();
+  let places = [];
+  try { places = await client.select('places'); } catch (e) { if (e.status !== 404) throw e; }
+  const placeBy = new Map(places.map(p => [p.id, p]));
+  const rows = await client.select('properties');
+  const names = async p => { try { return (await D.list(p)).filter(x => x.kind === 'directory').length; } catch (e) { return 0; } };
+  const roots = { NYC: await names(NYC_ROOT), NJ: await names(WHERE.NJ_RESALE), NJrentals: await names(WHERE.NJ_RENTALS), FL: await names(WHERE.FL_RESALE) };
+  const rep = { examined: 0, eligible: 0, certain: [], m35: 0, roots, read: 'read ' + roots.NYC + ' NYC buildings, ' + roots.NJ + ' NJ towns' };
+  for (const x of rows) {
+    if (!(!x.drive_folder || x.folder_state === 'unlinked')) continue;
+    rep.examined++;
+    const w = await FW.wouldGoFor(x, placeBy.get(x.place_id) || null, D, now);
+    if (!w.eligible) continue;
+    rep.eligible++;
+    if (!(x.scan && x.scan.candidate) && w.path) rep.m35++;
+    if (w.certain) rep.certain.push({ label: x.label || x.id, path: w.path, type: w.type });
+  }
+  return rep;
+}
+
 async function scanAll(o) {
   const { client } = o;
   const now = o.now || new Date();
@@ -364,6 +418,7 @@ async function scanAll(o) {
         await client.update(table, { id: r.id }, { scan: next }, { version: r.version });
       } catch (e) { if (e.name !== 'ConflictError') throw e; }
     }
+    await wouldGoPass({ client, D, now, say, out });
     if (!o.ask) continue;
     // the AI pass: staged jobs the matching couldn't place (D123); read again, the loop above moved versions
     const fresh = await client.select(table);
@@ -402,12 +457,23 @@ async function scanAll(o) {
   return out;
 }
 
-module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister, folderRuleOf, insideFolders };
+module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister, folderRuleOf, insideFolders, wouldGoReport };
 
 if (require.main === module) {
   const { loadConfig } = require('./config.js');
   const cfg = loadConfig(), client = require('./supabase.js').createClient(cfg);
   if (!client.ready()) { console.log('No helper account yet.'); process.exit(1); }
+  if (process.argv.includes('--would-go')) {
+    // the go-live check: read-only; lists what decision 25 would queue today
+    const driveRoot = 'G:\\Shared drives';
+    if (!fs.existsSync(driveRoot)) { console.log('Google Drive isn\'t mounted (no ' + driveRoot + '), so nothing was read.'); process.exit(1); }
+    wouldGoReport({ client, D: driveLister(driveRoot) }).then(r => {
+      console.log('Examined ' + r.examined + ' deals with no folder linked (' + r.eligible + ' in Prep to In contract); ' + r.read + '.');
+      console.log(r.certain.length + ' certain (a folder would be queued): ' + (r.certain.map(c => c.label + ' -> ' + c.path).join('; ') || 'none') + '. ' + r.m35 + ' would show as Folder would go here on the Errors page.');
+      if (!r.roots.NYC || !r.roots.NJ) console.log('A market root listed no folders: the drive may not have been read. Stop and check.');
+    }, e => { console.log('Would-go check failed: ' + e.message); process.exit(1); });
+    return;
+  }
   scanAll({ client, driveRoot: 'G:\\Shared drives', ask: AI.makeAsk(cfg) }).then(o => console.log('Scanned ' + o.scanned + ', ' + o.broken + ' broken.'),
     e => { console.log('Scan failed: ' + e.message); process.exit(1); });
 }

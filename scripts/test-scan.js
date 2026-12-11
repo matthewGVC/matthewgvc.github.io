@@ -431,6 +431,133 @@ function file(root, rel, date) {
   check('folderRule: a development unit has no folder: want null, no renames', rule('r4'), { want: null, renames: [] });
   check('folderRule: a deal with no Asana task gets none', rule('r5'), undefined);
 
+  /* ---------- stage 9, decision 25: where a folder would go (scan.wouldGo), the queue, and --would-go ---------- */
+  {
+    const FW = require('../helper/folder-where.js'), { wouldGoReport } = require('../helper/scan.js');
+    const NJR = 'GVC - New Jersey/1. Residential Sales/1. Resale', NJRENT = 'GVC - New Jersey/Rentals', NYB9 = 'GVC - New York/Building Information';
+    const w9 = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-wgo-'));
+    ['/Colts Neck/1 Seed Ln', '/Wall/2 Seed Ln'].forEach(d => fs.mkdirSync(path.join(w9, ...(NJR + d).split('/')), { recursive: true }));
+    fs.mkdirSync(path.join(w9, ...(NJR + '/Colts Neck/19 Colt\'s Gait Ln').split('/')), { recursive: true });
+    fs.mkdirSync(path.join(w9, ...(NJRENT + '/9 Seed Rd').split('/')), { recursive: true });
+    fs.mkdirSync(path.join(w9, ...(NYB9 + '/100 Example St/4A').split('/')), { recursive: true });
+    fs.mkdirSync(path.join(w9, ...'GVC - Florida/Resale'.split('/')), { recursive: true });
+    fs.mkdirSync(path.join(w9, 'LINKED/Place'), { recursive: true });
+    const NOW = new Date('2026-12-11T02:00:00Z'), FRESH = '2026-12-10T02:00:00Z', STALE = '2026-12-02T02:00:00Z';
+    const deal = (id, o) => Object.assign({ id, slug: id, label: id, version: 1, stage: 'Live', kind: 'sale', side: 'list', market: 'NJ', drive_folder: null, folder_state: 'unlinked', asana_gid: 'g-' + id, place_id: null,
+      core: {}, asana: { fields: {} }, scan: { candidateAiAt: FRESH } }, o);
+    const nj = (id, address, town, o) => deal(id, Object.assign({ label: address, core: { address, city: town }, asana: { fields: { '📍 City/Hood': town } } }, o || {}));
+    const mkRows = () => [
+      nj('c1', '45 Clover Hill Ln', 'Colts Neck'),                                                              // certain
+      nj('t1', '5 Brielle Way', 'Brielle'),                                                                      // no town folder
+      nj('a1', '46 Clover Hill Ln', 'Colts Neck', { scan: {} }),                                                 // the AI hasn't looked
+      nj('a2', '47 Clover Hill Ln', 'Colts Neck', { scan: { candidateAiAt: STALE } }),                           // looked 9 days ago
+      nj('p1', '19 Colts Gait Ln', 'Colts Neck'),                                                                // an apostrophe-different folder is on the drive
+      nj('r1', '84 Diane Dr (Rental)', null, { kind: 'rental', market: 'NJ', asana: { fields: {} } }),           // NJ rental: Rentals lists a folder: certain
+      deal('y1', { market: 'NYC', label: '100 Example St - 6C', core: { address: '100 Example St', unit: '6C' } }),   // NYC unit in an existing building: certain
+      deal('y2', { market: 'NYC', label: '700 New Bldg Ave - 2A', core: { address: '700 New Bldg Ave', unit: '2A' } }),   // a new building
+      deal('f1', { market: 'FL', label: '9 Palm Way', core: { address: '9 Palm Way' } }),                       // Florida's Resale folder lists nothing
+      nj('s1', '60 Sold Ln', 'Colts Neck', { stage: 'Sold' }),
+      nj('q1', '61 Pitch Ln', 'Colts Neck', { stage: 'Pitch' }),
+      nj('b1', '62 Buy Ln', 'Colts Neck', { side: 'buy' }),
+      nj('d1', '63 Dev Ln', 'Colts Neck', { dev_project_id: 'dv1' }),
+      nj('g1', '64 Guess Ln', 'Colts Neck', { scan: { candidate: NJR + '/Wall/2 Seed Ln', candidateBy: 'ai', candidateAt: FRESH, candidateAiAt: FRESH } }),   // an AI guess stands: M18, not M35
+      nj('x1', '65 Failed Ln', 'Colts Neck'),                                                                    // a failed request is already there
+      nj('k1', '66 Clash Ln', 'Colts Neck'),                                                                     // the insert answers 409
+      nj('e1', '67 Exact Ln', 'Colts Neck', { scan: { candidateAiAt: FRESH } }),
+      // a stored answer that no longer holds: each is removed
+      nj('z1', '70 Stale Ln', 'Colts Neck', { stage: 'Sold', scan: { candidateAiAt: FRESH, wouldGo: { path: 'x', why: null, certain: true, type: 'resale', address: '70 Stale Ln', unit: null, town: 'Colts Neck' } } }),
+      nj('z2', '71 Stale Ln', 'Colts Neck', { stage: 'Pitch', scan: { wouldGo: { path: 'x', certain: false } } }),
+      nj('z3', '72 Stale Ln', 'Colts Neck', { dev_project_id: 'dv1', scan: { wouldGo: { path: 'x', certain: false } } }),
+      nj('z4', '73 Stale Ln', 'Colts Neck', { drive_folder: 'LINKED/Place', folder_state: 'linked', scan: { wouldGo: { path: 'x', certain: false } } }),
+      nj('z5', '1 Seed Ln', 'Colts Neck', { scan: { candidateAiAt: FRESH, wouldGo: { path: 'x', certain: true } } }),   // a folder with its address is on the drive: a candidate now
+      nj('z6', '74 Stale Ln', 'Colts Neck', { stage: 'Off market', scan: { wouldGo: { path: 'x', certain: false } } })
+    ];
+    fs.mkdirSync(path.join(w9, ...(NJR + '/Colts Neck/67 Exact Ln').split('/')), { recursive: true });
+    const clone = o => JSON.parse(JSON.stringify(o));
+    const mkDb = (T, hooks) => {
+      hooks = hooks || {};
+      const d = { ready: () => true, updates: [], inserts: [],
+        select: async t => {
+          if (hooks.fail && hooks.fail[t]) throw Object.assign(new Error('boom'), { status: hooks.fail[t] });
+          if (t === 'folder_requests' && hooks.noRequests) throw Object.assign(new Error('missing'), { status: 404 });
+          return clone(T[t] || []);
+        },
+        insert: async (t, rows) => {
+          if (hooks.deny) throw new Error('insert refused: ' + t);
+          if (t === 'folder_requests' && hooks.clash && [].concat(rows).some(r => r.address === hooks.clash)) throw Object.assign(new Error('duplicate'), { status: 409 });
+          if (t === 'folder_requests' && hooks.insertError && [].concat(rows).some(r => r.address === hooks.insertError)) throw Object.assign(new Error('server broke'), { status: 500 });
+          d.inserts.push([t, rows]);
+          return [].concat(rows).map((r, i) => { const x = Object.assign({ id: t + (T[t] || []).length + i }, t === 'folder_requests' ? { status: 'waiting' } : {}, r); (T[t] = T[t] || []).push(x); return x; });
+        },
+        update: async (t, m, patch) => { if (hooks.deny) throw new Error('update refused: ' + t); d.updates.push([t, m.id]); const r = T[t].find(x => x.id === m.id); Object.assign(r, patch); return [r]; },
+        remove: async () => { throw new Error('delete refused'); }
+      };
+      return d;
+    };
+    const tables = rows => ({ properties: rows, pitches: [], changes: [], sync_runs: [], dev_projects: [], places: [], folder_requests: [{ id: 'fr-old', property_id: 'x1', status: 'failed', message: 'There\'s already a folder here' }] });
+    const T9 = tables(mkRows()), log9 = [], db9 = mkDb(T9, { clash: '66 Clash Ln' });
+    const out9 = await scanAll({ client: db9, driveRoot: w9, now: NOW, log: m => log9.push(m) });
+    const wg = id => (T9.properties.find(x => x.id === id).scan || {}).wouldGo;
+    const row9 = id => T9.properties.find(x => x.id === id);
+    check('wouldGo: a certain NJ resale (the town folder is there, nothing like it, the AI looked)', [wg('c1').certain, wg('c1').path, wg('c1').type, wg('c1').address, wg('c1').town], [true, NJR + '/Colts Neck/45 Clover Hill Ln', 'resale', '45 Clover Hill Ln', 'Colts Neck']);
+    check('wouldGo: certain deals are queued as "Workspace", with the same strings the page would send', T9.folder_requests.filter(r => r.id !== 'fr-old').map(r => [r.property_id, r.asked_name, r.market, r.type, r.address, r.unit, r.town]).sort(),
+      [['c1', 'Workspace', 'NJ', 'resale', '45 Clover Hill Ln', null, 'Colts Neck'], ['r1', 'Workspace', 'NJ', 'rental', '84 Diane Dr', null, null], ['y1', 'Workspace', 'NYC', 'resale', '100 Example St', '6C', null]].sort());
+    check('wouldGo: an NJ rental is certain when Rentals lists a folder; no town', [wg('r1').certain, wg('r1').path], [true, NJRENT + '/84 Diane Dr']);
+    check('wouldGo: an NYC unit in an existing building is certain', [wg('y1').certain, wg('y1').path], [true, NYB9 + '/100 Example St/6C']);
+    check('not certain: no town folder', [wg('t1').certain, /no Brielle folder/.test(wg('t1').why), wg('t1').path], [false, true, NJR + '/Brielle/5 Brielle Way']);
+    check('not certain: the AI hasn\'t looked yet (a newly staged deal is never certain on its first night)', [wg('a1').certain, /hasn.t looked/.test(wg('a1').why)], [false, true]);
+    check('not certain: the AI looked more than 7 days ago (aged out for one night)', [wg('a2').certain, /hasn.t looked/.test(wg('a2').why)], [false, true]);
+    check('not certain: "19 Colts Gait Ln" with "19 Colt\'s Gait Ln" on the drive (the shared check)', [wg('p1').certain, /looks like this one/.test(wg('p1').why), (row9('p1').scan || {}).candidate || null], [false, true, null]);
+    check('not certain: a new NYC building', [wg('y2').certain, /new building/.test(wg('y2').why)], [false, true]);
+    check('not certain: Florida\'s Resale folder lists nothing (half synced)', [wg('f1').certain, /empty/.test(wg('f1').why)], [false, true]);
+    ['s1', 'q1', 'b1', 'd1'].forEach(id => check('no wouldGo for ' + id + ' (not live, a pitch, our own purchase, a development unit: M6 stays), whatever the AI stamp', wg(id), undefined));
+    check('no wouldGo after an AI guess: the guess stands (M18)', [wg('g1'), row9('g1').scan.candidate], [undefined, NJR + '/Wall/2 Seed Ln']);
+    check('a failed request already there: wouldGo is stored, nothing is queued', [wg('x1').certain, T9.folder_requests.some(r => r.property_id === 'x1' && r.status !== 'failed')], [true, false]);
+    check('a 409 from the queue insert is caught, and the rest still queue', [wg('k1').certain, T9.folder_requests.some(r => r.property_id === 'k1'), out9.queued], [true, false, 3]);
+    check('an exact folder already on the drive is a candidate (M18), never wouldGo', [wg('e1'), (row9('e1').scan || {}).candidate], [undefined, NJR + '/Colts Neck/67 Exact Ln']);
+    ['z1', 'z2', 'z3', 'z4', 'z5', 'z6'].forEach(id => check('the pass deletes a stored wouldGo that no longer holds: ' + id, wg(id), undefined));
+    check('the pass keeps the rest of a deal\'s scan when it removes wouldGo', row9('z1').scan.candidateAiAt, FRESH);
+    // unchanged answers are not written again (no version bump every night)
+    const upd0 = db9.updates.filter(u => u[0] === 'properties' && ['c1', 't1', 'p1', 'y2'].indexOf(u[1]) !== -1).length;
+    await scanAll({ client: db9, driveRoot: w9, now: NOW, log: () => {} });
+    check('a second night with nothing changed writes nothing to those deals', db9.updates.filter(u => u[0] === 'properties' && ['c1', 't1', 'p1', 'y2'].indexOf(u[1]) !== -1).length, upd0);
+    check('and queues no second request for a deal already open', T9.folder_requests.filter(r => r.property_id === 'c1').length, 1);
+
+    // a failed read of places (not a 404) skips the whole pass for the night; stored answers stay
+    const T10 = tables(mkRows()); T10.properties.find(x => x.id === 'z1').scan.wouldGo = { path: 'kept', certain: false };
+    const log10 = [], db10 = mkDb(T10, { fail: { places: 500 } });
+    await scanAll({ client: db10, driveRoot: w9, now: NOW, log: m => log10.push(m) });
+    check('places unreadable (a 500): nothing queued, nothing stored or removed, logged', [T10.folder_requests.length, T10.properties.find(x => x.id === 'c1').scan.wouldGo, T10.properties.find(x => x.id === 'z1').scan.wouldGo.path, log10.some(l => /places could not be read/.test(l))], [1, undefined, 'kept', true]);
+    const T11 = tables(mkRows()), db11 = mkDb(T11, { fail: { folder_requests: 500 } });
+    await scanAll({ client: db11, driveRoot: w9, now: NOW, log: () => {} });
+    check('folder_requests unreadable (a 500): nothing queued either', [T11.folder_requests.length, T11.properties.find(x => x.id === 'c1').scan.wouldGo], [1, undefined]);
+    const T12 = tables(mkRows()), db12 = mkDb(T12, { noRequests: true });
+    await scanAll({ client: db12, driveRoot: w9, now: NOW, log: () => {} });
+    check('a 404 on folder_requests (before the migration) is empty: it still works out where folders would go', [T12.properties.find(x => x.id === 'c1').scan.wouldGo.certain], [true]);
+    const T13 = tables(mkRows()), db13 = mkDb(T13, { insertError: '66 Clash Ln' });
+    await scanAll({ client: db13, driveRoot: w9, now: NOW, log: () => {} });
+    check('any other insert error is caught, so one failure never stops the nightly scan', T13.properties.find(x => x.id === 'c1').scan.wouldGo.certain, true);
+
+    // --would-go: read-only, whatever the rows
+    const T14 = tables(mkRows()), db14 = mkDb(T14, { deny: true });
+    const rep = await wouldGoReport({ client: db14, D: FW.driveLister(w9), now: NOW });
+    check('--would-go lists the certain deals and writes nothing (a client that fails on any insert, update or delete)', [rep.certain.map(c => c.label).sort(), db14.inserts.length, db14.updates.length], [['100 Example St - 6C', '45 Clover Hill Ln', '65 Failed Ln', '66 Clash Ln', '84 Diane Dr (Rental)'], 0, 0]);
+    check('--would-go never lists a Sold, Pitch, own-purchase or development deal, even with a fresh stamp', ['60 Sold Ln', '61 Pitch Ln', '62 Buy Ln', '63 Dev Ln'].some(l => rep.certain.some(c => c.label === l)), false);
+    check('--would-go reads the market roots and says how many it read', [rep.roots.NYC, rep.roots.NJ, rep.read], [1, 2, 'read 1 NYC buildings, 2 NJ towns']);
+    check('--would-go counts every unlinked deal as examined, and the Errors lines that would show', [rep.examined, rep.eligible > 0, rep.m35 > 0], [rep.examined, true, true]);
+    check('wouldGoFor: an old-shape market (no folder flags) is never certain, and is logged', await (async () => {
+      const logs = [], old = { get: c => { const m = require('../assets/js/markets.js').get(c); return m && Object.assign({}, m, { buildingFolders: undefined }); } };
+      const r = await FW.wouldGoFor(mkRows()[0], null, FW.driveLister(w9), NOW, { markets: old, log: m => logs.push(m) });
+      return [r.certain, logs.length];
+    })(), [false, 1]);
+    for (const st of ['Sold', 'Rented', 'Off market']) {
+      const r = await FW.wouldGoFor(Object.assign(mkRows()[0], { stage: st }), null, FW.driveLister(w9), NOW);
+      check('wouldGoFor: a ' + st + ' deal is never certain or eligible', [r.certain, r.eligible], [false, false]);
+    }
+    check('wouldGoFor: a deal on a development place is not eligible either', (await FW.wouldGoFor(mkRows()[0], { dev_project_id: 'dv1' }, FW.driveLister(w9), NOW)).eligible, false);
+    check('--would-go leaves the drive as it was', fs.readdirSync(path.join(w9, 'LINKED')), ['Place']);
+  }
+
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');
     failures.forEach(f => console.log('  FAIL ' + f));

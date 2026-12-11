@@ -456,9 +456,45 @@
      not be removed at all, and the dialog never mentioned it. */
   /* The merge itself, kept separate so it can be tested without a network:
      the keys the tool owns replace, everything else is left standing. */
+  /* The facts module (job-facts.js), read when a core is merged or saved, never at load: five pages load this
+     file without it and never save a core (tools/todo, tools/new-development, workspace/jobs, workspace/new-dev,
+     workspace/tools). Node takes it by require, a page from window.GVC_FACTS (loaded before this file on the
+     brochure, the seller package and the showsheet). */
+  function factsModule() {
+    if (typeof module === 'object' && module.exports && typeof require === 'function') {
+      try { return require('./job-facts.js'); } catch (e) { return null; }
+    }
+    return global.GVC_FACTS || null;
+  }
+  var NO_FACTS = 'This page is missing part of the property library, so nothing was saved. Reload the page and try again.';
+
+  /* Decision 43: a tool never writes the agents of a listing that already exists; the job page's Agents card
+     is the one place (it queues the change to Asana). A tool still reads and prints them. */
+  var NOT_FROM_TOOLS = ['agentIds', 'agentsConfirmed'];
+
+  /* Decision 42: price, original price, beds, baths, half baths, sq ft and the description come from Elliman
+     and Asana. A value the tool sends that is the same value (GVC_FACTS.factSame: '' for null, '2' for 2,
+     '2,250,000' for 2250000) leaves the stored one standing. A different one is sent as it is: the database
+     refuses it with a plain sentence while an Elliman or Asana value exists, and takes it while none does
+     (a library-only fact), where it is kept as a form-ranked entry beside core.<fact>, never a Matt entry, so
+     the helper's next sync finds no drift and a feed value that arrives outranks it. */
   function mergeCore(current, incoming) {
-    var merged = Object.assign({}, current || {});
-    Object.keys(incoming || {}).forEach(function (k) { merged[k] = incoming[k]; });
+    var F = factsModule();
+    var merged = Object.assign({}, current || {}), facts = null;
+    Object.keys(incoming || {}).forEach(function (k) {
+      if (NOT_FROM_TOOLS.indexOf(k) !== -1) return;
+      var v = incoming[k];
+      if (F && F.READONLY.indexOf(k) !== -1) {
+        if (F.factSame(merged[k], v)) return;
+        var seen = F.shown(merged, {}).filter(function (x) { return x.name === k; })[0];
+        if (!(seen && seen.readonly)) {
+          facts = facts || Object.assign({}, merged.facts || {});
+          if (F.factSame(v, null)) delete facts[k]; else facts = F.applyFact(facts, k, 'form', v).facts;
+        }
+      }
+      merged[k] = v;
+    });
+    if (facts) merged.facts = facts;
     return merged;
   }
 
@@ -475,6 +511,8 @@
 
   function saveCore(id, core) {
     core = core || {};
+    // the read-only facts need the facts module; without it nothing is sent, never the check skipped
+    if (!factsModule()) return Promise.reject(new Error(NO_FACTS));
     return rest('/properties?id=eq.' + id + '&select=core,asana_gid,dev_project_id').then(function (rows) {
       var row = rows[0] || {};
       var merged = mergeCore(row.core || {}, core);
@@ -530,27 +568,6 @@
     return rest('/properties?id=eq.' + id, {
       method: 'PATCH', body: JSON.stringify({ status: status })
     });
-  }
-
-  /* A property's name is normally built from its address, and saveCore
-     rebuilds it every time a builder saves facts. A name typed on the
-     Properties page is therefore also kept in core.displayLabel, which
-     saveCore honours — otherwise the next save would undo the rename.
-
-     The slug is left alone on purpose: the address is the property's
-     identity, and duplicate detection matches on it. Renaming changes
-     what the library calls a property, never which property it is. */
-  function rename(id, name) {
-    var clean = String(name || '').trim();
-    if (!clean) return Promise.reject(new Error('A property needs a name.'));
-    return rest('/properties?id=eq.' + id + '&select=core').then(function (rows) {
-      var core = Object.assign({}, (rows[0] && rows[0].core) || {});
-      core.displayLabel = clean;
-      return rest('/properties?id=eq.' + id, {
-        method: 'PATCH', prefer: 'return=representation',
-        body: JSON.stringify({ core: core, label: clean })
-      });
-    }).then(function (out) { return out && out[0]; });
   }
 
   /* ---------------- documents ---------------- */
@@ -838,7 +855,7 @@
     list: list, load: load, create: create, findByAddress: findByAddress,
     saveCore: saveCore, saveLabel: saveLabel, mergeCore: mergeCore, saveDoc: saveDoc, saveDocument: saveDocument,
     hydrate: hydrate, retokenize: retokenize, docSavedAt: docSavedAt,
-    setStatus: setStatus, rename: rename, changesAgainst: changesAgainst,
+    setStatus: setStatus, changesAgainst: changesAgainst,
     putPhoto: putPhoto, photoUrls: photoUrls, removePhoto: removePhoto,
     stripPhotos: stripPhotos,
     slugOf: slugOf, slugOfCore: slugOfCore, labelOf: labelOf,

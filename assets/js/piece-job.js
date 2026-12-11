@@ -13,6 +13,10 @@
        since ctx.previous (the last build's built_from, or the lists a draft
        was laid from); otherwise the piece's own wording stays.
      GVC_PIECEJOB.factEdits(tool, state, row) → { edits: [{ field, from, to }], errors }
+       Price, original price, beds, baths, half baths, sq ft and the description come from Elliman and Asana
+       (decision 42): while the job holds a value for one, typing a change gives an error that says where to
+       change it (keyed on the job field), never an edit. A fact only the library holds stays editable.
+     GVC_PIECEJOB.lockedKeys(tool, row) → [{ key, field, home, message }]  the piece's inputs to lock
      GVC_PIECEJOB.applyEdits(tool, row, edits, { noRebuild }) → { set: { core }, changes }
      GVC_PIECEJOB.builtFrom(tool, state, row, ctx) → the v2 snapshot (plan §10)
      GVC_PIECEJOB.photosFor(tool, row, editedPaths) → [paths] | null (unknown)
@@ -255,19 +259,38 @@
       }
       var t = text(state[key]).trim(), w = text(shown[key]).trim();
       if (!t || t === w) return;
-      var p = parse(kind, t);
-      if (!p.ok) { if (!p.soft) errors.push({ field: field, error: p.error }); return; }
+      // the refusal is keyed on the job field (the brochure's price key is the job's rent on a rental)
+      var p = parse(kind, t), lk = S.lockOf(row, field);
+      if (!p.ok) { if (lk) errors.push({ field: field, error: lk.message }); else if (!p.soft) errors.push({ field: field, error: p.error }); return; }
       var cur = v(row, field);
       if (field === 'baths') {
-        if (!S.same(cur, p.value)) edits.push({ field: 'baths', from: cur, to: p.value });
+        var be = [];
+        if (!S.same(cur, p.value)) be.push({ field: 'baths', from: cur, to: p.value });
         var h = v(row, 'halfBaths'), hn = p.halfBaths || null;
-        if (!S.same(h, hn) && !(h === null && hn === null) && !(numOf(h) === 0 && hn === null)) edits.push({ field: 'halfBaths', from: h, to: hn });
+        if (!S.same(h, hn) && !(h === null && hn === null) && !(numOf(h) === 0 && hn === null)) be.push({ field: 'halfBaths', from: h, to: hn });
+        // baths and half baths come from Elliman and Asana (decision 42): the piece cannot change them
+        var bl = be.length && (S.lockOf(row, 'baths') || S.lockOf(row, 'halfBaths'));
+        if (bl) { errors.push({ field: 'baths', error: bl.message }); return; }
+        be.forEach(function (x) { edits.push(x); });
         return;
       }
       if (S.same(cur, p.value)) return;
+      if (lk) { errors.push({ field: field, error: lk.message }); return; }
       edits.push({ field: field, from: cur, to: p.value });
     });
     return { edits: edits, errors: errors };
+  }
+
+  /* the piece's inputs the job holds Elliman or Asana values for (decision 42): [{ key, field, home, message }],
+     decided on the job field, so a rental brochure's price key (the job's rent) is never in it */
+  function lockedKeys(tool, row) {
+    var out = [];
+    EDITABLE(tool, row).forEach(function (e) {
+      if (e[2] === 'pitch') return;
+      var lk = e[1] === 'baths' ? (S.lockOf(row, 'baths') || S.lockOf(row, 'halfBaths')) : S.lockOf(row, e[1]);
+      if (lk) out.push({ key: e[0], field: e[1], home: lk.home, message: lk.message });
+    });
+    return out;
   }
 
   function applyEdits(tool, row, edits, opts) {
@@ -368,7 +391,7 @@
   }
 
   return {
-    TOOLS: TOOLS, FIELDS: FIELDS, value: value, fill: fill, factEdits: factEdits, applyEdits: applyEdits, builtFrom: builtFrom,
+    TOOLS: TOOLS, FIELDS: FIELDS, value: value, fill: fill, factEdits: factEdits, lockedKeys: lockedKeys, applyEdits: applyEdits, builtFrom: builtFrom,
     photosFor: photosFor, pickFloorplans: pickFloorplans, planSets: planSets, pitchPhotos: pitchPhotos, mapAddresses: mapAddresses,
     label: function (t) { return LABEL[t] || t; }, note: function (t) { return NOTE[t]; }, maxAgents: function (t) { return MAX_AGENTS[t] || 0; },
     agents: agents, joinUnit: joinUnit, PITCH_FACTS: PITCH_FACTS, LINKED: LINKED, linkOf: linkOf

@@ -12,6 +12,8 @@
      GVC_SHEETJOB.factEdits(state, row) → { edits: [{ field, from, to }], errors: [{ field, error }] }
        What the sheet now says differently from the job, in job values
        (money as numbers, baths whole + halfBaths). Address and unit never.
+       The job's Elliman and Asana facts (price, beds, baths, sq ft) are never edited from the sheet: a change
+       gives an error naming where to change it (lockOf / lockedKeys); a fact only the library holds stays editable.
      GVC_SHEETJOB.applyEdits(row, edits, { noRebuild }) → { set: { core }, changes }
        The save_job arguments for those edits (Matt's values, logged
        "on the Showsheet", ticked "Only a typo" where asked).
@@ -208,16 +210,22 @@
       if (printed.indexOf(field) === -1 && field !== 'neighborhood' && field !== 'city') return;
       var now = text(at(state, key)).trim(), was = text(at(shown, key)).trim();
       if (!now || now === was) return;
-      var p = parse(kind, now);
-      if (!p.ok) { if (!p.soft) errors.push({ field: field, error: p.error }); return; }
+      var p = parse(kind, now), lk = lockOf(row, field);
+      if (!p.ok) { if (lk) errors.push({ field: field, error: lk.message }); else if (!p.soft) errors.push({ field: field, error: p.error }); return; }
       var cur = valueOf(row, field);
       if (field === 'baths') {
-        if (!same(cur, p.value)) edits.push({ field: 'baths', from: cur, to: p.value });
+        var be = [];
+        if (!same(cur, p.value)) be.push({ field: 'baths', from: cur, to: p.value });
         var h = valueOf(row, 'halfBaths'), hn = p.halfBaths || null;
-        if (!same(h, hn) && !(h === null && hn === null) && !(numOf(h) === 0 && hn === null)) edits.push({ field: 'halfBaths', from: h, to: hn });
+        if (!same(h, hn) && !(h === null && hn === null) && !(numOf(h) === 0 && hn === null)) be.push({ field: 'halfBaths', from: h, to: hn });
+        // a locked baths or half baths: the sheet cannot change it (decision 42)
+        var bl = be.length && (lockOf(row, 'baths') || lockOf(row, 'halfBaths'));
+        if (bl) { errors.push({ field: 'baths', error: bl.message }); return; }
+        be.forEach(function (x) { edits.push(x); });
         return;
       }
       if (same(cur, p.value)) return;
+      if (lk) { errors.push({ field: field, error: lk.message }); return; }
       edits.push({ field: field, from: cur, to: p.value });
     });
     return { edits: edits, errors: errors };
@@ -318,7 +326,34 @@
     return best;
   }
 
-  return { marketKey: marketKey, ownershipOf: ownershipOf, valueOf: valueOf, listingUrlOf: listingUrlOf, agentsOf: agentsOf,
+  /* decision 42: price, original price, beds, baths, half baths, sq ft and the description come from
+     Elliman and Asana. lockOf(row, field) → { field, home, label, message } while the job holds an Elliman
+     or Asana value for the fact (home: 'Elliman' or 'Asana', GVC_FACTS.homeOf), else null: a fact only the
+     library holds stays the listing's own. A sheet shows the job's value and never edits it. */
+  function lockOf(row, field) {
+    if (F.READONLY.indexOf(field) === -1) return null;
+    var core = (row && row.core) || {};
+    // kind 'sale' so price and original price are looked at on a rental too (a card can print a rental's price)
+    var hit = F.shown(core, Object.assign({}, row, { core: core, kind: 'sale' })).filter(function (x) { return x.name === field; })[0];
+    if (!hit || !hit.readonly) return null;
+    var home = F.homeOf(field, row);
+    return { field: field, home: home, label: hit.label,
+      message: hit.label + ' comes from ' + home + '. Change it there first; the sheet shows the job\'s value.' };
+  }
+
+  /* the sheet's inputs a job holds Elliman or Asana values for: [{ key, field, home, message }] (the key is the
+     sheet's own: the input to disable, the line to show beside it) */
+  function lockedKeys(row) {
+    var out = [];
+    EDITABLE(row).forEach(function (e) {
+      var f = e[1] || placeField(row);
+      var lk = f === 'baths' ? (lockOf(row, 'baths') || lockOf(row, 'halfBaths')) : lockOf(row, f);
+      if (lk) out.push({ key: e[0], field: f, home: lk.home, message: lk.message });
+    });
+    return out;
+  }
+
+  return { marketKey: marketKey, ownershipOf: ownershipOf, valueOf: valueOf, lockOf: lockOf, lockedKeys: lockedKeys, listingUrlOf: listingUrlOf, agentsOf: agentsOf,
            FIELDS: FIELDS, fill: fill, factEdits: factEdits, applyEdits: applyEdits, builtFrom: builtFrom,
            photosOf: photosOf, pickFloorplan: pickFloorplan, planFiles: planFiles, alternateFiles: alternateFiles, planPlace: planPlace, versionOf: versionOf,
            renderOfFile: renderOfFile, same: same };

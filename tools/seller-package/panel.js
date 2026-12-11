@@ -304,8 +304,9 @@ document.addEventListener('DOMContentLoaded', () => {
       Object.assign(state, {
         address: GVC_PROPS.joinUnit(u.address, u.unit),
         city: core.city || '', state: core.state || '',
-        zip: core.zip || '', beds: core.beds || '', baths: core.baths || '',
-        sqft: core.sqft || '', ptype: core.propertyType || '', year: core.yearBuilt || '',
+        // beds, baths and sq ft keep a 0 (a studio's beds): only null and absent become ''
+        zip: core.zip || '', beds: core.beds != null ? core.beds : '', baths: core.baths != null ? core.baths : '',
+        sqft: core.sqft != null ? core.sqft : '', ptype: core.propertyType || '', year: core.yearBuilt || '',
         taxes: core.taxesMonthly || '', cc: core.commonCharges || '',
         blurb: core.description || ''
       });

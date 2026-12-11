@@ -70,8 +70,10 @@ const LIBRARY = {
     /* assigned, not merged: a field this property does not carry has to go
        blank, or the last listing's maintenance and taxes quietly print on
        the next one's sheet */
-    ['price','beds','baths','ownership','listingUrl','maintenance','commonCharges','taxesMonthly']
+    ['ownership','listingUrl','maintenance','commonCharges','taxesMonthly']
       .forEach(k => { state[k] = core[k] || ''; });
+    // price, beds and baths keep a 0 (a studio's beds): only null and absent become ''
+    ['price','beds','baths'].forEach(k => { state[k] = core[k] != null ? core[k] : ''; });
     state.positioning = core.description || '';
     state.building.builtYear = core.yearBuilt || '';
     // the other builders read the shared feature list; a showsheet started on

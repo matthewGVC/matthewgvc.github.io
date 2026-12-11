@@ -178,7 +178,7 @@
 
   <details class="ed-sec">
     <summary>Agents <span class="hint">1&ndash;4, in order</span></summary>
-    <div class="sec-in"><div id="agentPick"></div></div>
+    <div class="sec-in"><p class="hint" style="margin:0 0 8px;font-size:12px;opacity:.8" data-agents-note>Agents are changed on the job page. Picking here only changes what this piece prints.</p><div id="agentPick"></div></div>
   </details>
 
   <details class="ed-sec" id="textSec">
@@ -248,6 +248,7 @@
 <script src="../../assets/js/legal.js"></script>
 <script src="../../assets/js/unsaved.js"></script>
 <script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/job-facts.js"></script>
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/property-bar.js"></script>
 <script src="../../assets/js/roster.js"></script>
@@ -264,7 +265,7 @@
 /* job mode's own files, only when the sheet was opened from a job: the shared piece mode
    (assets/js/piece-mode.js, as the other pieces use it) and the sheet's adapter, job-mode.js */
 if (new URLSearchParams(location.search).has('listing')) {
-  ['../../assets/js/drive-rules.js', '../../assets/js/drive-web.js', '../../assets/js/drive.js', '../../assets/js/folder-health.js', '../../assets/js/job-facts.js',
+  ['../../assets/js/drive-rules.js', '../../assets/js/drive-web.js', '../../assets/js/drive.js', '../../assets/js/folder-health.js',
    '../../assets/js/sheet-job.js', '../../assets/js/piece-job.js', '../../assets/js/piece-stale.js', '../../assets/js/workspace-shell.js',
    '../../assets/js/piece-mode.js', 'job-mode.js']
     .reduce((ready, src) => ready.then(() => new Promise((ok, fail) => {

@@ -96,7 +96,8 @@
    listing, drawn live from the job's facts (GVC_FACTS.shown), so it is never out of date and nothing is
    saved. Opened from the job page's Facts card (?listing=<slug>) or picked here. Team only: it prints
    the keys and the managing agent's contacts. Empty facts are left off unless "Print the empty lines".
-   window.__render(job) draws a given job with no network (tests). */
+   A unit in a building also shows the building's facts (job.building, read from its place: the unit's own value
+   overrides). window.__render(job) draws a given job, building and all, with no network (tests). */
 const F = window.GVC_FACTS, P = window.GVC_PROPS;
 const SECTIONS = [
   { title: 'The apartment', names: ['price', 'rent', 'beds', 'baths', 'sqft', 'exteriorSqft', 'outdoorSpace', 'rooms', 'layoutType', 'floor', 'exposures', 'views', 'ceilingHeight'] },
@@ -174,9 +175,17 @@ function draw() { if (builder) builder.rebuild(); }
 function load(slug) {
   if (!slug) { state.job = null; draw(); return Promise.resolve(); }
   state.msg = 'Loading…'; state.job = null; draw();
-  return P.call('/rest/v1/properties?slug=eq.' + encodeURIComponent(slug) + '&select=slug,label,market,kind,stage,core')
+  return P.call('/rest/v1/properties?slug=eq.' + encodeURIComponent(slug) + '&select=slug,label,market,kind,stage,place_id,core')
     .then(rows => {
-      state.job = rows && rows[0] ? rows[0] : null;
+      const job = rows && rows[0] ? rows[0] : null;
+      if (!job || !job.place_id) return job;
+      // a unit's building holds its facts for every unit in it (stage 5): job.building = { id, key, label, facts, version },
+      // which GVC_FACTS.shown reads (the unit's own value overrides). No building, or one that can't be read: the unit's facts alone.
+      return P.call('/rest/v1/places?id=eq.' + encodeURIComponent(job.place_id) + '&select=buildings(id,key,label,facts,version)')
+        .then(pl => { const b = pl && pl[0] && pl[0].buildings; if (b && typeof b === 'object') job.building = b; return job; }, () => job);
+    })
+    .then(job => {
+      state.job = job;
       state.msg = state.job ? '' : 'That listing isn\'t in the workspace.';
       const a = $('jobLink');
       a.hidden = !state.job;

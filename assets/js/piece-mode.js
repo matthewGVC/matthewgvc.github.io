@@ -67,10 +67,11 @@
   var MONEY = ['price', 'rent', 'maintenance', 'commonCharges', 'taxesMonthly', 'closePrice', 'priceLow', 'priceMid', 'priceHigh'];
   var LABELS = { rent: 'Rent per month', city: 'Town', closePrice: 'Closing price', comps: 'Comps', priceLow: 'Low price', priceMid: 'Recommended price',
     priceHigh: 'High price', recBand: 'Recommended band', mapAddresses: 'Mapped addresses', features: 'Features', description: 'Description' };
+  var FACT_WRITERS = ['owner', 'admin', 'ops'];   // the roles save_job lets change a job's facts (0028); the sheet's own save is still the owner's
   var ASKERS = ['owner', 'admin', 'marketing'];   // making pieces is marketing's: agents use them (Matt, 11-02; 0019)
   var HELPER_MAKES = ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'seller', 'signage'];
 
-  var M = global.GVC_PIECEMODE = { ready: false, row: null, doc: null, mapDoc: null, me: null, canEdit: false, canAsk: false, busy: false,
+  var M = global.GVC_PIECEMODE = { ready: false, row: null, doc: null, mapDoc: null, me: null, canEdit: false, canFacts: false, canAsk: false, busy: false,
     noRebuild: {}, redone: [], request: null, source: null };
   var A = null, RU = null, ID = null, q = new URLSearchParams(location.search), rebuild = q.get('rebuild') === '1';
   var kind = q.has('pitch') ? 'pitch' : 'listing', slug = q.get(kind) || '';
@@ -319,6 +320,31 @@
     var f = F.fieldsFor(M.row).filter(function (x) { return x.name === name; })[0] || F.FIELDS.filter(function (x) { return x.name === name; })[0];
     return LABELS[name] && (!f || name === 'rent' || name === 'city') ? LABELS[name] : (f ? f.label : (LABELS[name] || name));
   }
+  /* the sheet's inputs for facts Elliman or Asana hold (decision 42): the job's value, disabled, with the line that
+     says where to change it. The tool's own panel keeps its inputs; a draw may rebuild a row, so this runs after each. */
+  function lockedKeys() {
+    if (!M.row) return [];
+    try {
+      if (RU.lockedKeys) return RU.lockedKeys(M.row);
+      return A.rules ? SJ.lockedKeys(M.row) : J.lockedKeys(A.tool, M.row);
+    } catch (e) { return []; }
+  }
+  function lockReadonly() {
+    var root = (A && A.panel && $(A.panel)) || document.body;
+    $$('[data-fact-lock]', root).forEach(function (n) { n.remove(); });
+    lockedKeys().forEach(function (l) {
+      var cap = l.key.charAt(0).toUpperCase() + l.key.slice(1);
+      var inp = $('[data-field="' + l.key + '"], [data-f="' + l.key + '"], #f' + cap, root);
+      if (!inp) return;
+      inp.disabled = true;
+      inp.title = l.message;
+      var line = document.createElement('div');
+      line.className = 'jfl'; line.setAttribute('data-fact-lock', l.key); line.style.cssText = 'font-size:11.5px;opacity:.75;margin-top:3px';
+      line.textContent = l.message;
+      (inp.closest('.field') || inp.parentNode).appendChild(line);
+    });
+  }
+  M.lockReadonly = lockReadonly;
   function drawFacts() {
     var host = el('facts'), r = M.row, core = r.core || {};
     var shown = {};
@@ -333,6 +359,8 @@
       var v = n === 'baths' && RU.value(r, 'halfBaths') > 0 ? String(x.value) + '.5' : shownValue(n, x.value);
       var out = '<div class="jf" data-jf="' + esc(n) + '"><span class="jl">' + esc(labelOf(n)) + '</span><span class="jv">' + esc(x.value === null || x.value === undefined ? 'Not set' : v) + '</span>' +
         (x.badge ? '<span class="chip">' + esc(x.badge) + '</span>' : '');
+      var lk = J.PITCH_FACTS.indexOf(n) === -1 ? SJ.lockOf(r, n) : null;
+      if (lk) out += '<div class="jfl" data-lock-line="' + esc(n) + '">Read only here: change it in ' + esc(lk.home) + (lk.home === 'Elliman' ? ' first' : '') + '.</div>';
       if (x.warn) out += '<div class="jfw">' + esc((x.warn.source || 'DE') + ' says ' + shownValue(n, x.warn.value)) + '</div>';
       (x.others || []).forEach(function (o) {
         if (x.warn && o.source === x.warn.source) return;
@@ -350,7 +378,9 @@
     }).join('');
     var words = A.photoWords || ('Photos' + (A.plans ? ', floorplans' : '') + (A.map ? ' and the map' : ''));
     host.innerHTML = '<h3>Facts from the ' + NOUN + '</h3>' + rows + lists +
-      '<p class="note">Change a fact in the sections below and it saves to the ' + NOUN + ' when you save. Lists come from the ' + NOUN + ' page.</p>' +
+      (M.canEdit && M.canFacts
+        ? '<p class="note">Change a fact in the sections below and it saves to the ' + NOUN + ' when you save. Lists come from the ' + NOUN + ' page.</p>'
+        : '<p class="note" data-facts-locked>' + (M.canFacts ? 'Change facts on the ' + NOUN + ' page.' : 'Ask Jonathan or your ops manager to change these.') + ' Lists come from the ' + NOUN + ' page.</p>') +
       '<p class="note" style="margin-top:12px">' + esc(words) + ' come from the ' + NOUN + '\'s Drive folder. ' +
       '<a href="' + esc(jobHref()) + '">' + (kind === 'pitch' ? 'Open the pitch page' : 'Change picks on the job page') + '</a>.</p><div id="' + ID.photoMsg + '" role="status"></div>' +
       (A.factsExtra || '');
@@ -358,6 +388,7 @@
     $$('#' + ID.facts + ' [data-typo]').forEach(function (b) { b.addEventListener('change', function () { M.noRebuild[b.dataset.typo] = b.checked; }); });
     photoNote();
     if (A.afterFacts) A.afterFacts();
+    lockReadonly();
   }
   var lastPhotoHtml = '';
   function photoNote() { var m = el('photoMsg'); if (m) m.innerHTML = lastPhotoHtml; wireConnect(); }
@@ -382,6 +413,7 @@
     M.redone = r.redone || [];
     if (A.afterLay) A.afterLay(M.canEdit);
     lockForTeam();
+    lockReadonly();
   }
   /* a teammate sees the piece read-only; run after every draw, since a draw rebuilds rows */
   function lockForTeam() {
@@ -411,6 +443,7 @@
         M.doc = all.filter(function (d) { return d.tool === A.tool; })[0] || null;
         M.mapDoc = A.map ? all.filter(function (d) { return d.tool === 'pitch-map'; })[0] || null : null;
         M.canEdit = M.me.role === 'owner';
+        M.canFacts = FACT_WRITERS.indexOf(M.me.role) !== -1;
         M.canAsk = ASKERS.indexOf(M.me.role) !== -1;
         M.request = r[2];
         lay();
@@ -575,8 +608,12 @@
     return d;
   }
   function saveFacts() {
+    // only the roles that may change a job's facts, and only through Save sheet (the owner's)
+    if (!(M.canEdit && M.canFacts)) return Promise.resolve(M.row);
     var fe = RU.factEdits(A.state(), M.row);
     if (fe.errors.length) return Promise.reject(new Error(fe.errors[0].error));
+    // belt and braces behind the guard (0028): a fact Elliman or Asana holds is never sent
+    fe.edits = fe.edits.filter(function (e) { return !SJ.lockOf(M.row, e.field); });
     if (!fe.edits.length) return Promise.resolve(M.row);
     var nr = Object.assign({}, M.noRebuild);
     if (nr.baths) nr.halfBaths = true;
@@ -588,7 +625,7 @@
     }, function (e) {
       var msg = String((e && e.message) || '');
       if (/conflict/.test(msg)) return reloadRow().then(function () { throw new Error(CONFLICT); }, function () { throw new Error(CONFLICT); });
-      if (/not allowed/.test(msg)) throw new Error('Only the owner account can change this ' + NOUN + '.');
+      if (/not allowed/.test(msg)) throw new Error('Only the owner, admins and ops managers can change this ' + NOUN + '\'s details.');
       throw e;
     });
   }
@@ -730,6 +767,8 @@
     ID = Object.assign({ bar: 'pieceBar', facts: 'pieceFacts', msg: 'pieceMsg', photoMsg: 'piecePhotoMsg', save: 'btnPieceSave', pdf: 'btnPiecePdf',
       state: 'pieceState', banner: 'pieceBanner', reconnect: 'pieceReconnect', pdfWhy: 'piecePdfWhy' }, A.ids || {});
     hosts();
+    // the standalone pages' "agents are changed on the job page" note says the same thing the locked picker does
+    $$('[data-agents-note]').forEach(function (n) { n.hidden = true; });
     if (A.owners.indexOf(kind) === -1) {
       fail('<div class="jb-t">' + esc(A.label) + ' isn\'t made from a ' + NOUN + '.</div><div class="jb-s"><a href="../../workspace/">Back to the overview</a></div>');
       M.ready = true;

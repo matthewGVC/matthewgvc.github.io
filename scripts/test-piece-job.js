@@ -26,6 +26,12 @@ function job(over) {
   core.facts = facts;
   return Object.assign({ id: 'p1', slug: 'x', kind: 'sale', market: 'NYC', version: 3, core, de: {} }, over.row || {});
 }
+/* a job whose facts only the library holds: form entries, no Elliman or Asana value (decision 42: editable) */
+function libJob(over) {
+  const j = job(over);
+  Object.keys(j.core.facts).forEach(k => { j.core.facts[k] = { value: j.core[k], source: 'form', bySource: { form: j.core[k] } }; });
+  return j;
+}
 const pitch = over => Object.assign({ id: 'q1', slug: '12-sample-ln', label: '12 Sample Ln', market: 'NJ', version: 2,
   core: Object.assign({ address: '12 Sample Ln', city: 'Testville', state: 'NJ', zip: '07000' }, (over || {}).core || {}) }, (over || {}).row || {});
 
@@ -87,10 +93,40 @@ check('seller fill on a pitch with no comps empties them', [sp.address, sp.comps
 /* ---------- factEdits / applyEdits ---------- */
 const filled = J.fill('brochure', {}, nycCondo, {}).state;
 check('brochure: nothing changed, no edits', J.factEdits('brochure', filled, nycCondo), { edits: [], errors: [] });
-check('brochure: price typed', J.factEdits('brochure', Object.assign({}, filled, { price: '$2.1M' }), nycCondo).edits, [{ field: 'price', from: 2250000, to: 2100000 }]);
-check('brochure: baths with a half', J.factEdits('brochure', Object.assign({}, filled, { baths: '2.5' }), nycCondo).edits, [{ field: 'halfBaths', from: null, to: 1 }]);
+const linked = Object.assign({}, nycCondo, { de_listing_id: 'L-1' });
+const askElliman = n => n + ' comes from Elliman. Change it there first; the sheet shows the job\'s value.';
+const askAsana = n => n + ' comes from Asana. Change it there first; the sheet shows the job\'s value.';
+const typed = (tool, st, row, o) => J.factEdits(tool, Object.assign({}, st, o), row);
+let r1 = typed('brochure', filled, linked, { price: '$2.1M' });
+check('brochure: price typed on an Elliman-linked job is an error, never an edit', [r1.edits, r1.errors], [[], [{ field: 'price', error: askElliman('Price') }]]);
+check('brochure: price typed on a job with no Elliman link says Asana', typed('brochure', filled, nycCondo, { price: '$2.1M' }).errors, [{ field: 'price', error: askAsana('Price') }]);
+check('brochure: beds, sq ft typed (Elliman-linked)', [typed('brochure', filled, linked, { beds: '3' }).errors, typed('brochure', filled, linked, { sqft: '1,200' }).errors],
+  [[{ field: 'beds', error: askElliman('Beds') }], [{ field: 'sqft', error: askElliman('Sq ft') }]]);
+r1 = typed('brochure', filled, linked, { baths: '2.5' });
+check('brochure: baths with a half on a locked job is an error on baths', [r1.edits, r1.errors], [[], [{ field: 'baths', error: askElliman('Baths') }]]);
+check('brochure: a locked price typed as words says where to change it', typed('brochure', filled, linked, { price: 'Call for price' }).errors, [{ field: 'price', error: askElliman('Price') }]);
+check('brochure: the same price retyped in other words is neither', typed('brochure', filled, linked, { price: '$2.25M' }), { edits: [], errors: [] });
+check('brochure: description (blurb) is always Asana\'s, linked or not', [typed('brochure', filled, linked, { blurb: 'New words.' }).errors, typed('seller', J.fill('seller', {}, linked, {}).state, linked, { blurb: 'X' }).errors],
+  [[{ field: 'description', error: askAsana('Description') }], [{ field: 'description', error: askAsana('Description') }]]);
+const rentJob = job({ row: { kind: 'rental' }, facts: { rent: 9500, beds: 1, baths: 1 } });
+const rentFilled = J.fill('brochure', {}, rentJob, {}).state;
+check('brochure: a rental\'s price key is the job\'s rent, editable: an edit, no error', typed('brochure', rentFilled, rentJob, { price: '9,800' }), { edits: [{ field: 'rent', from: 9500, to: 9800 }], errors: [] });
+check('brochure: the same key on a sale is the locked price', typed('brochure', filled, linked, { price: '2,100,000' }).edits, []);
+// a library-only job (no Elliman or Asana value): the parse coverage stays here
+const lib = libJob({ facts: { price: 2250000, beds: 2, baths: 2, sqft: 1100, description: 'Sunny.' } });
+const libFilled = J.fill('brochure', {}, lib, {}).state;
+check('library-only brochure: price typed ($2.1M)', typed('brochure', libFilled, lib, { price: '$2.1M' }), { edits: [{ field: 'price', from: 2250000, to: 2100000 }], errors: [] });
+check('library-only brochure: price typed (2,200,000)', typed('brochure', libFilled, lib, { price: '2,200,000' }).edits, [{ field: 'price', from: 2250000, to: 2200000 }]);
+check('library-only brochure: baths with a half', typed('brochure', libFilled, lib, { baths: '2.5' }).edits, [{ field: 'halfBaths', from: null, to: 1 }]);
+check('library-only brochure: baths 3.5 splits', typed('brochure', libFilled, lib, { baths: '3.5' }).edits, [{ field: 'baths', from: 2, to: 3 }, { field: 'halfBaths', from: null, to: 1 }]);
+const libHalf = libJob({ facts: { price: 1, baths: 2, halfBaths: 1 } });
+check('library-only brochure: a half bath removed', typed('brochure', J.fill('brochure', {}, libHalf, {}).state, libHalf, { baths: '2' }).edits, [{ field: 'halfBaths', from: 1, to: null }]);
+check('library-only brochure: description typed', typed('brochure', libFilled, lib, { blurb: 'New words.' }).edits, [{ field: 'description', from: 'Sunny.', to: 'New words.' }]);
+check('library-only brochure: words are refused with the parse error', typed('brochure', libFilled, lib, { price: 'Call for price' }).errors.length, 1);
+check('a fact with an Asana entry only is locked and says Asana', typed('brochure', J.fill('brochure', {}, (() => { const j = job({ facts: { price: 5 } }); j.core.facts.price = { value: 5, source: 'Asana', bySource: { Asana: 5 } }; return j; })(), {}).state,
+  (() => { const j = job({ facts: { price: 5 } }); j.core.facts.price = { value: 5, source: 'Asana', bySource: { Asana: 5 } }; j.de_listing_id = 'L'; return j; })(), { price: '6' }).errors[0].error, askElliman('Price'));
+check('the other printed facts still produce edits (parking, city, state, zip)', typed('brochure', filled, linked, { parking: 'Garage', city: 'Albany', state: 'NJ', zip: '07001' }).edits.map(e => e.field), ['parking', 'city', 'state', 'zip']);
 check('brochure: a price that is words is refused', J.factEdits('brochure', Object.assign({}, filled, { price: 'Call for price' }), nycCondo).errors.length, 1);
-check('brochure: description typed', J.factEdits('brochure', Object.assign({}, filled, { blurb: 'New words.' }), nycCondo).edits, [{ field: 'description', from: 'Sunny.', to: 'New words.' }]);
 check('brochure: features wording is the piece\'s own', J.factEdits('brochure', Object.assign({}, filled, { features: 'Other' }), nycCondo).edits, []);
 check('brochure: empty field leaves the job', J.factEdits('brochure', Object.assign({}, filled, { sqft: '' }), nycCondo).edits, []);
 const ap = J.applyEdits('brochure', nycCondo, [{ field: 'price', from: 2250000, to: 2100000 }], { noRebuild: { price: true } });
@@ -109,7 +145,9 @@ const yb2 = J.applyEdits('seller', job({ facts: { yearBuilt: 1990 } }), [{ field
 check('applyEdits: yearBuilt over a record is Matt', [yb2.set.core.yearBuilt, yb2.set.core.facts.yearBuilt.source], [1950, 'Matt']);
 
 const pfill = J.fill('postcard-listed', {}, nycCondo, {}).state;
-check('postcard-listed: price typed', J.factEdits('postcard-listed', Object.assign({}, pfill, { price: '2,200,000' }), nycCondo).edits, [{ field: 'price', from: 2250000, to: 2200000 }]);
+check('postcard-listed: price typed on a locked job is the error, not an edit', [J.factEdits('postcard-listed', Object.assign({}, pfill, { price: '2,200,000' }), linked).edits, J.factEdits('postcard-listed', Object.assign({}, pfill, { price: '2,200,000' }), linked).errors],
+  [[], [{ field: 'price', error: askElliman('Price') }]]);
+check('postcard-listed: price typed on a library-only job is an edit', J.factEdits('postcard-listed', Object.assign({}, J.fill('postcard-listed', {}, lib, {}).state, { price: '2,200,000' }), lib).edits, [{ field: 'price', from: 2250000, to: 2200000 }]);
 check('postcard-listed: town is the card\'s own', J.factEdits('postcard-listed', Object.assign({}, pfill, { town: 'UWS' }), nycCondo).edits, []);
 check('postcard-sold: nothing goes back to the job', J.factEdits('postcard-sold', Object.assign({}, pfill, { price: '1' }), nycCondo).edits, []);
 

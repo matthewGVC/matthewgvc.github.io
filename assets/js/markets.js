@@ -12,6 +12,7 @@
      GVC_MARKETS.signage(code)    → does a sale use yard signs here
      GVC_MARKETS.houses(code)     → are listings houses (HOA, the house sheet)
      GVC_MARKETS.deck(code)       → the Seller Package wording: 'nyc' or 'nj'
+     GVC_MARKETS.hasStreetEasy(code) → do jobs here carry a StreetEasy link (New York City only)
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -23,14 +24,14 @@
   var LIST = [
     { code: 'NYC', state: 'NY', name: 'New York', drive: 'GVC - New York',
       // listings are co-op and condo units; no yard signs
-      signage: false, houses: false, deck: 'nyc',
+      signage: false, houses: false, deck: 'nyc', streeteasy: true,
       mls: ['REBNY RLS'] },
     { code: 'NJ', state: 'NJ', name: 'New Jersey', drive: 'GVC - New Jersey',
-      signage: true, houses: true, deck: 'nj',
+      signage: true, houses: true, deck: 'nj', streeteasy: false,
       mls: [] },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
       // Florida decks take New Jersey's wording (D100)
-      signage: true, houses: true, deck: 'nj',
+      signage: true, houses: true, deck: 'nj', streeteasy: false,
       mls: ['BeachesMLS', 'Miami MLS', 'Stellar MLS'] }
   ];
   var BY = {}, BY_STATE = {};
@@ -44,7 +45,7 @@
     LIST: LIST, CODES: LIST.map(function (m) { return m.code; }),
     get: get, byState: byState,
     name: function (code) { var m = get(code); return m ? m.name : ''; },
-    signage: flag('signage'), houses: flag('houses'),
+    signage: flag('signage'), houses: flag('houses'), hasStreetEasy: flag('streeteasy'),
     deck: function (code) { var m = get(code); return m ? m.deck : null; }
   };
 });

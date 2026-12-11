@@ -1638,7 +1638,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('hostile row stays inert', [await p.evaluate(() => window.__xss || null), (await text(p, '#factsCard')).includes('<script>'), (await text(p, '#agentsCard')).includes('Unknown agent (<img'), t.errors], [null, true, true, []]);
   await t.ctx.close();
 
-  /* ---------- the StreetEasy link (stage 11, 0029): New York City listings only ---------- */
+  /* ---------- the StreetEasy link (stage 11, 0030): New York City listings only ---------- */
   {
     const SE1 = 'https://streeteasy.com/building/100-example-street-new_york/4a';
     const RS = () => { const x = rowsFor(); x.streeteasy = [{ property_id: 'p1', url: SE1, set_by: 'Ayuen', set_at: '2026-12-11T10:00:00Z' }]; return x; };

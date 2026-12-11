@@ -1,5 +1,5 @@
 -- ============================================================
--- 0029 — STREETEASY LINKS (stage 11; decision 55 as Matt left it, 2026-12-11)
+-- 0030 — STREETEASY LINKS (stage 11; decision 55 as Matt left it, 2026-12-11)
 --
 --   streeteasy   one StreetEasy link per New York City job: property_id, url, who set it and when.
 --                The page offers it on NYC listings only (GVC_MARKETS.hasStreetEasy); this table
@@ -12,7 +12,7 @@
 --   sanctioned read (an API or feed) would add its columns here, in its own migration.
 --
 -- Matt, 12-11. Needs 0028. Safe to run more than once. Back up first (node helper/backup.js).
--- The way back is supabase/undo/0029_undo.sql (owner SQL, never a script).
+-- The way back is supabase/undo/0030_undo.sql (owner SQL, never a script).
 -- ============================================================
 
 create table if not exists public.streeteasy (
@@ -21,7 +21,7 @@ create table if not exists public.streeteasy (
   set_by       text,
   set_at       timestamptz not null default now()
 );
-comment on table public.streeteasy is 'A New York City job''s StreetEasy link (0029). Link only: nothing reads StreetEasy (its robot check, 2026-12-11).';
+comment on table public.streeteasy is 'A New York City job''s StreetEasy link (0030). Link only: nothing reads StreetEasy (its robot check, 2026-12-11).';
 
 alter table public.streeteasy enable row level security;
 

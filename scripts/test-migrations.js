@@ -107,7 +107,7 @@ const USERS = {
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
   check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], ['changes', 'de_listings'], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], UPTO >= '0029' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -1084,7 +1084,10 @@ const USERS = {
       (await db.query(`select count(*)::int n from pg_policies where schemaname = 'public'`)).rows[0].n, (await db.query('select count(*)::int n from pg_trigger where not tgisinternal')).rows[0].n,
       (await db.query('select id, version, facts from public.buildings order by key')).rows, (await db.query('select count(*)::int n from public.building_changes')).rows[0].n]);
     const s0 = await snap();
+    const F29 = path.join(DIR, '0029_guard_tighten.sql');
+    const reapply29 = async () => { if (UPTO >= '0029' && fs.existsSync(F29)) await db.exec(fs.readFileSync(F29, 'utf8')); };   // 0028's bodies would replace 0029's
     await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8'));
+    await reapply29();
     check('0028: running it a third time changes nothing (functions, policies, triggers, data)', await snap(), s0);
 
     /* ---- the way back: supabase/undo/0028_undo.sql (never in supabase/migrations/) ---- */
@@ -1129,38 +1132,114 @@ const USERS = {
     check('0028: 0028 applies again after the undo', redo, null);
     check('0028: ...and its rules are back', [await setCore('mktg', uLib.id, { zip: '4' }), await af('price'), await sj28('matt', uHeld.id, Object.assign(feedCore('price', 'Asana', 160), { price: 170 })),
       (await as('mktg', 'select public.may_edit_pitch_facts() r')).rows[0].r], [MSG_ROLE, null, MSG_RO, true]);
+
+    /* ---------- 0029: who may queue an Asana write, and the tightened guard ---------- */
+    if (UPTO >= '0029') {
+      await reapply29();   // the 0028 checks above ended on 0028's bodies
+      const MSG_RO29 = MSG_RO;
+
+      // queue_asana_write: only an owner, admin, ops manager or the shared sign-in's change row queues
+      const q29 = await addRow('29-queue', { price: 1 }, 'gid29q');
+      const ins29 = (who, field, val) => msg(who, `insert into public.changes (property_id, field, new_value, source, user_id, asked_by) values ($1, $2, $3::jsonb, 'Matt', auth.uid(), 'x')`, [q29.id, field, JSON.stringify(val)]);
+      const waiting = async () => (await writes(q29.id)).map(w => w.field).sort();
+      for (const who of NOTROLE) {
+        check('0029: ' + who + ' inserting a changes row directly (zip, agentIds, county) queues nothing', [await ins29(who, 'zip', '10001'), await ins29(who, 'agentIds', ['john-gasdaska']), await ins29(who, 'county', 'Kings'), await waiting()], [null, null, null, []]);
+      }
+      check('0029: the owner, an admin, an ops manager and the shared sign-in inserting directly still queue', [await ins29('matt', 'zip', '10001'), await waiting(), await ins29('adminu', 'county', 'Kings'), await ins29('karl', 'mapsUrl', 'u'), await ins29('team', 'listingUrl', 'u2'), await waiting()],
+        [null, ['zip'], null, null, null, ['county', 'listingUrl', 'mapsUrl', 'zip']]);
+      check('0029: SQL run with nobody signed in (a change row with no user_id) still queues', [await sup(`insert into public.changes (property_id, field, new_value, source) values ($1, 'agentIds', '["katie-cook"]', 'Matt')`, [q29.id]), await waiting()],
+        [null, ['agentIds', 'county', 'listingUrl', 'mapsUrl', 'zip']]);
+      const q29b = await addRow('29-queue-sj', { price: 1 }, 'gid29r');
+      check('0029: the owner, an admin and an ops manager still queue through save_job', [await sj28('matt', q29b.id, { zip: '1' }, [{ field: 'zip', new_value: '1' }]), await sj28('adminu', q29b.id, { zip: '2', county: 'a' }, [{ field: 'county', new_value: 'a' }]),
+        await sj28('karl', q29b.id, { zip: '3', lotSize: 'b' }, [{ field: 'lotSize', new_value: 'b' }]), (await writes(q29b.id)).map(w => w.field).sort()], [null, null, null, ['county', 'lotSize', 'zip']]);
+      check('0029: a marketing or team member through save_job (notes only) queues nothing', [await msg('mktg', 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)', ['properties', q29b.id, 99, '{}', JSON.stringify([{ note: 'hi' }])]), (await writes(q29b.id)).length], [null, 3]);
+
+      // (d) exact entries: Elliman's 0 may not become '' (or back), nor the key go missing, nor appear
+      const by = (k, v, b) => ({ [k]: v, facts: { [k]: { value: v, source: 'DE', bySource: b } } });
+      for (const who of ['matt', 'karl']) {
+        const z0 = await addRow('29-zero-' + who, by('beds', 0, { DE: 0 })), z1 = await addRow('29-blank-' + who, by('beds', '', { DE: '' }));
+        check('0029: ' + who + ": Elliman's 0 to '' and '' to 0 are refused, so is dropping the entry", [
+          await setCore(who, z0.id, by('beds', 0, { DE: '' })), await sj28(who, z0.id, by('beds', 0, { DE: '' })), await setCore(who, z1.id, by('beds', '', { DE: 0 })), await setCore(who, z0.id, by('beds', 0, {}))], [MSG_RO29, MSG_RO29, MSG_RO29, MSG_RO29]);
+        check('0029: ' + who + ': the refusals left the entries alone', [(await coreOf(z0.id)).facts.beds.bySource, (await coreOf(z1.id)).facts.beds.bySource], [{ DE: 0 }, { DE: '' }]);
+        check('0029: ' + who + ": the same entries re-sent are not a change; '' beside 0 in the core value still is the same value", [await setCore(who, z0.id, by('beds', '', { DE: 0 })), await setCore(who, z1.id, by('beds', '', { DE: '' }))], [null, null]);
+      }
+      check('0029: the helper may still write the entries', await setCore('helper', (await addRow('29-helper', by('beds', 0, { DE: 0 }))).id, by('beds', 0, { DE: '' })), null);
+      check('0029: a key missing on both sides is equal (an unrelated save passes)', await sj28('karl', (await addRow('29-nokey', { zip: '1' })).id, { zip: '2' }), null);
+
+      // (b) a half baths that follows baths: Elliman and Asana hold none for it, so its target is the old record's own entry
+      const hbCore = (val, half, bathsBy) => ({ halfBaths: val, baths: 2, facts: { baths: { value: 2, source: 'Asana', bySource: bathsBy || { DE: 0, Asana: 2 } }, halfBaths: { value: val, source: 'form', bySource: half } } });
+      for (const who of ['matt', 'karl']) {
+        const h = await addRow('29-half-' + who, hbCore(1, { DE: 0, form: 1 }));
+        check('0029: ' + who + ": a forged form entry can't become the target of a half baths change (feed-backed through baths)", [
+          await setCore(who, h.id, hbCore(3, { DE: 0, form: 3 })), await sj28(who, h.id, hbCore(3, { DE: 0, form: 3 })), await setCore(who, h.id, hbCore(3, { DE: 0, form: 1, doc: 3 })), await setCore(who, h.id, hbCore(3, { DE: 0, form: 1, legacy: 3 }))], [MSG_RO29, MSG_RO29, MSG_RO29, MSG_RO29]);
+        const h2 = await addRow('29-half-none-' + who, hbCore(1, { DE: 0 }));
+        check('0029: ' + who + ": with no form, doc or legacy entry in the old record, a half baths change to a forged one is refused", await setCore(who, h2.id, hbCore(3, { DE: 0, form: 3 })), MSG_RO29);
+        const h3 = await addRow('29-half-old-' + who, hbCore(5, { DE: 0, form: 1 }));
+        check('0029: ' + who + ": the old record's own highest-ranked entry is the one allowed (doc outranks nothing above form)", [await setCore(who, h3.id, hbCore(1, { DE: 0, form: 1 })), (await coreOf(h3.id)).halfBaths], [null, 1]);
+        const h4 = await addRow('29-half-rank-' + who, hbCore(7, { DE: 0, form: 1, doc: 2 }));
+        check('0029: ' + who + ': form outranks doc in the old record', [await setCore(who, h4.id, hbCore(2, { DE: 0, form: 1, doc: 2 })), await setCore(who, h4.id, hbCore(1, { DE: 0, form: 1, doc: 2 }))], [MSG_RO29, null]);
+      }
+      // Clear: the Matt entry on a half baths comes off and the value goes back to the entry below it
+      const hc = await addRow('29-half-clear', hbCore(7, { DE: 0, form: 1, Matt: 7 }));
+      check('0029: Clear on a half baths (the Matt entry removed, the value back to the form entry) passes', [await sj28('karl', hc.id, hbCore(1, { DE: 0, form: 1 })), (await coreOf(hc.id)).halfBaths], [null, 1]);
+      // a Clear on a fact the feed holds still goes back to the feed's value, and only to it
+      const pc = await addRow('29-price-clear', { price: 5, facts: { price: { value: 5, source: 'Matt', bySource: { DE: 100, form: 50, Matt: 5 } } } });
+      check('0029: Clear on a held price: back to Elliman passes, to the form entry is refused', [await sj28('matt', pc.id, by('price', 50, { DE: 100, form: 50 })), await sj28('matt', pc.id, by('price', 100, { DE: 100, form: 50 }))], [MSG_RO29, null]);
+
+      // the undo: supabase/undo/0029_undo.sql puts 0028's two functions back exactly
+      const UNDO29 = path.join(__dirname, '..', 'supabase', 'undo', '0029_undo.sql');
+      check('0029: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+      const f28 = path.join(DIR, '0028_sync_source_of_truth.sql');
+      const S29 = ['guard_property_facts', 'queue_asana_write'];
+      const d29 = []; for (const fn of S29) if (await live(fn) === bodyOf(f28, fn)) d29.push(fn);
+      check('0029: both functions it replaces now differ from their 0028 bodies', d29, []);
+      const undo29 = fs.readFileSync(UNDO29, 'utf8');
+      let u29 = null; try { await db.exec(undo29); } catch (e) { u29 = e.message; }
+      check('0029: the undo applies', u29, null);
+      const b29 = []; for (const fn of S29) if (await live(fn) !== bodyOf(f28, fn)) b29.push(fn);
+      check('0029: after the undo each function is exactly its 0028 body again', b29, []);
+      check('0029: after the undo the old behaviour is back (a marketing insert queues; Elliman 0 to blank passes)', [await ins29('mktg', 'zip', '10005'), (await writes(q29.id, 'zip')).length,
+        await setCore('matt', (await addRow('29-undo-z', by('beds', 0, { DE: 0 }))).id, by('beds', 0, { DE: '' }))], [null, 1, null]);
+      let u29b = null; try { await db.exec(undo29); } catch (e) { u29b = e.message; }
+      check('0029: the undo is safe to run twice', u29b, null);
+      await reapply29();
+      const s29 = await snap();
+      await reapply29();
+      check('0029: running it again changes nothing (functions, policies, triggers)', await snap(), s29);
+      check('0029: ...and its rules are back', [await ins29('mktg', 'agentIds', ['x']), (await writes(q29.id, 'agentIds')).length], [null, 1]);
+    }
   }
 
-  /* ---------- 0029: a New York City job's StreetEasy link (stage 11) ---------- */
-  if (UPTO >= '0029') {
+  /* ---------- 0030: a New York City job's StreetEasy link (stage 11) ---------- */
+  if (UPTO >= '0030') {
     // an ops manager of its own (the 0020 roles), and a fresh job with no history, removed at the end
     id.seops = (await db.query(`insert into auth.users (email) values ('seops@gvcrealestateteam.com') returning id`)).rows[0].id;
     await db.query(`insert into public.members (user_id, name, initials, role) values ($1, 'SE Ops', 'SO', 'ops')`, [id.seops]);
     const sp = (await db.query(`insert into public.properties (slug, label, core) values ('29-example-st-1a', '29 Example St, 1A', '{}') returning id`)).rows[0].id;
     const URL1 = 'https://streeteasy.com/building/29-example-street-new_york/1a', URL2 = 'https://streeteasy.com/building/29-example-street-new_york/1a-2';
     const add = (who, url) => fails(who, `insert into public.streeteasy (property_id, url, set_by) values ($1, $2, 'x')`, [sp, url]);
-    check('0029: plain team members and strangers add no link', [await add('teamrole', URL1), await add('stranger', URL1)], [true, true]);
-    check('0029: a link must be a StreetEasy page', await add('matt', 'https://example.com/1a'), true);
-    check('0029: the owner adds a link', await add('matt', URL1), false);
-    check('0029: every member reads it', [(await as('teamrole', 'select url from public.streeteasy where property_id = $1', [sp])).rows, (await as('stranger', 'select url from public.streeteasy where property_id = $1', [sp])).rows],
+    check('0030: plain team members and strangers add no link', [await add('teamrole', URL1), await add('stranger', URL1)], [true, true]);
+    check('0030: a link must be a StreetEasy page', await add('matt', 'https://example.com/1a'), true);
+    check('0030: the owner adds a link', await add('matt', URL1), false);
+    check('0030: every member reads it', [(await as('teamrole', 'select url from public.streeteasy where property_id = $1', [sp])).rows, (await as('stranger', 'select url from public.streeteasy where property_id = $1', [sp])).rows],
       [[{ url: URL1 }], []]);
     const upd = (who, url) => as(who, `update public.streeteasy set url = $2, set_by = 'y', set_at = now() where property_id = $1 returning url`, [sp, url]).then(r => r.rows.length);
-    check('0029: an ops manager changes it; plain team cannot', [await upd('seops', URL2), await upd('teamrole', URL1)], [1, 0]);
-    check('0029: the shared sign-in may too (may_edit_facts allows it; the page shows it no edit button)', await upd('team', URL1), 1);
-    check('0029: an upsert on the job (the page\'s save) changes the link',
+    check('0030: an ops manager changes it; plain team cannot', [await upd('seops', URL2), await upd('teamrole', URL1)], [1, 0]);
+    check('0030: the shared sign-in may too (may_edit_facts allows it; the page shows it no edit button)', await upd('team', URL1), 1);
+    check('0030: an upsert on the job (the page\'s save) changes the link',
       await as('seops', `insert into public.streeteasy (property_id, url, set_by) values ($1, $2, 'z') on conflict (property_id) do update set url = excluded.url, set_by = excluded.set_by returning url, set_by`, [sp, URL2]).then(r => r.rows), [{ url: URL2, set_by: 'z' }]);
     const del = who => as(who, 'delete from public.streeteasy where property_id = $1 returning property_id', [sp]).then(r => r.rows.length);
-    check('0029: plain team cannot remove it; an ops manager can', [await del('teamrole'), await del('seops')], [0, 1]);
+    check('0030: plain team cannot remove it; an ops manager can', [await del('teamrole'), await del('seops')], [0, 1]);
     await db.query(`insert into public.streeteasy (property_id, url) values ($1, $2)`, [sp, URL1]);
     await db.query('delete from public.properties where id = $1', [sp]);
-    check('0029: deleting the job deletes its link', (await db.query('select count(*)::int n from public.streeteasy where property_id = $1', [sp])).rows[0].n, 0);
-    const undo29 = fs.readFileSync(path.join(DIR, '..', 'undo', '0029_undo.sql'), 'utf8');
-    let u29 = null;
-    try { await db.exec(undo29); await db.exec(undo29); } catch (e) { u29 = e.message; }
-    check('0029: the undo drops the table and is safe twice', [u29, (await db.query(`select count(*)::int n from information_schema.tables where table_name = 'streeteasy'`)).rows[0].n], [null, 0]);
-    let r29 = null;
-    try { await db.exec(fs.readFileSync(path.join(DIR, '0029_streeteasy_links.sql'), 'utf8')); } catch (e) { r29 = e.message; }
-    check('0029: applies again after the undo', r29, null);
+    check('0030: deleting the job deletes its link', (await db.query('select count(*)::int n from public.streeteasy where property_id = $1', [sp])).rows[0].n, 0);
+    const undo30 = fs.readFileSync(path.join(DIR, '..', 'undo', '0030_undo.sql'), 'utf8');
+    let u30 = null;
+    try { await db.exec(undo30); await db.exec(undo30); } catch (e) { u30 = e.message; }
+    check('0030: the undo drops the table and is safe twice', [u30, (await db.query(`select count(*)::int n from information_schema.tables where table_name = 'streeteasy'`)).rows[0].n], [null, 0]);
+    let r30 = null;
+    try { await db.exec(fs.readFileSync(path.join(DIR, '0030_streeteasy_links.sql'), 'utf8')); } catch (e) { r30 = e.message; }
+    check('0030: applies again after the undo', r30, null);
     await db.query('delete from public.members where user_id = $1', [id.seops]);
   }
 

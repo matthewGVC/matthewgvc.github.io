@@ -231,6 +231,19 @@ const logTo = a => m => a.push(m);
   check('a write error: ok false, a plain sentence, no throw', [bad2.ok, typeof bad2.error, logs.length > 0], [false, 'string', true]);
   check('the failure reaches the runner as an abort, so /health shows it without stopping other jobs', typeof bad2.aborted, 'string');
 
+  /* ---------- a cell that would run as a formula in Excel ---------- */
+  const cell = v => B.csv(['H'], [[v]]).split('\r\n')[1];
+  check('text starting with = + - @ tab or CR gets a leading quote mark, inside the quotes',
+    ['=SUM(A1)', '+1 call', '-cmd', '@x', '\tx', '\rx'].map(cell), ['"\'=SUM(A1)"', '"\'+1 call"', '"\'-cmd"', '"\'@x"', '"\'\tx"', '"\'\rx"']);
+  check('a plain number, even a negative or decimal one, is left alone', ['-5', '-0.5', '12', 5, -3, '-.5'].map(cell), ['"-5"', '"-0.5"', '"12"', '"5"', '"-3"', '"-.5"']);
+  check('text that only looks like a number is quoted; ordinary text, an inner quote mark and blank are unchanged', ['-5 units', '-', '5=5', 'a=b', 'say "hi"', ''].map(cell), ['"\'-5 units"', '"\'-"', '"5=5"', '"a=b"', '"say ""hi"""', '""']);
+  check('a header cell is made safe; the END row is not touched', B.csv(['=H'], []).split('\r\n').slice(0, 2), ['\uFEFF"\'=H"', 'END,0']);
+  const rootF = tmp();
+  await B.run({ client: fakeDb({ buildings: [{ id: 'f1', key: 'f test', label: 'F Test', market: 'NYC', facts: { petPolicy: rec('=HYPERLINK("http://x","y")'), buildingUnits: rec(-5) } }], places: [{ id: 'pf', market: 'NYC', building_id: 'f1' }], properties: [deal({ id: 'df', label: '@home', slug: 'home', place_id: 'pf' })] }), outRoot: rootF, now: NOW, log: logTo([]) });
+  const nf = readCsv(path.join(rootF, '2026-12-12', 'NYC buildings.csv')), nu = readCsv(path.join(rootF, '2026-12-12', 'NYC units.csv'));
+  check('in a real file: a formula in a building fact is defused, a negative number is not, a deal label starting with @ is defused',
+    [nf.rows[1].includes('\'=HYPERLINK("http://x","y")'), nf.rows[1].includes('-5'), nu.rows.slice(1, -1).some(r => r.includes("'@home"))], [true, true, true]);
+
   /* ---------- the file says what a restore is ---------- */
   check('the source says what a restore is and that stage 7 adds the seller table', [/Excel/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')),
     /supabase-nightly/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')), /stage 7/i.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8'))], [true, true, true]);

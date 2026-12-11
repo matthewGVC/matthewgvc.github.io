@@ -347,7 +347,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         kind === 'listing' && row.place_id ? rest('/places?id=eq.' + encodeURIComponent(row.place_id) + '&select=building_id,buildings(id,key,label,facts,version)').catch(function () { return []; }) : Promise.resolve([]),
         // the newest agents write to Asana's Point Person (0021, 0028); unreadable means none
         kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=eq.agentIds&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([]),
-        // its StreetEasy link (stage 11, 0029), New York City listings only; a failed read is null, never "no link"
+        // its StreetEasy link (stage 11, 0030), New York City listings only; a failed read is null, never "no link"
         seOn(row) ? rest('/streeteasy?property_id=eq.' + encodeURIComponent(row.id) + '&select=url,set_by,set_at').catch(function () { return null; }) : Promise.resolve(null)
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;

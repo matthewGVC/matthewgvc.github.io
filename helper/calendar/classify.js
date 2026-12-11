@@ -35,12 +35,20 @@
      claude-haiku-5-5   1 of 115 | 99.2% (909/916) | 99.0% (907/916) | 100% (396/396)  misses: a personal lunch judged work
    Haiku judged a lunch with one named person as work; the bar allows none. Sonnet's place misses are all
    "none" where the event names a building but not the unit. Rerun the eval after changing the prompt or the model.
+
+   PROMPT 2 (2026-12-11, PROMPT_VERSION 2): the live job answered unsure about half the time, even for team meetings, webinars,
+   attorneys and vendors, so the prompt now says what work and personal are for a real estate team and keeps unsure for titles that
+   point neither way. Same 1,269 labels, claude-sonnet-5-5: unsure on work-labelled groups 15 of 916 -> 0; work recall 98.4% -> 100%;
+   place 95.1% -> 99.7%; cancelled 100%; personal judged work 0 of 115 -> 1 of 115: a rehearsal for a team webinar that the
+   label calls personal but the team treats as work (the label is the likely error; nothing else is wrong). An unsure cached under an
+   older PROMPT_VERSION is asked again (createSeen.staleUnsure; job.js re-queues it from Matt's review list).
    ============================================================ */
 'use strict';
 
 const fs = require('fs'), path = require('path');
 
 const DEFAULT_MODEL = 'claude-sonnet-5-5';   // picked on real events, 2026-12-11 (see MODEL PICK in the header)
+const PROMPT_VERSION = 2;   // bump when the prompt changes enough that an old "unsure" should be asked again
 const TIMEOUT_MS = 8000;
 const KINDS = ['listing_showing', 'buyer_showing', 'open_house', 'other_work'];
 const MAX_LINE = 500;
@@ -99,7 +107,7 @@ const CANCELLED = /cancell?ed/i;
 
 function schemaFor(group, candidates) {
   const props = {
-    work: { type: 'string', enum: ['yes', 'no', 'unsure'], description: 'yes if this is real estate work (a showing, open house, tour, inspection, meeting about a listing or client); no if it is personal; unsure if you cannot tell.' },
+    work: { type: 'string', enum: ['yes', 'no', 'unsure'], description: 'yes if this is work for a real estate team (showings, open houses, closings, inspections, walkthroughs, listing appointments, meetings about the team\'s business, vendors at a property, clients or prospects); no if it is the person\'s own life; unsure only if the title genuinely points neither way.' },
     kind: { type: 'string', enum: KINDS, description: 'listing_showing: a showing of one of our own listings. buyer_showing: we take a buyer to see someone else\'s place. open_house. other_work: anything else that is work.' },
     cancelled: { type: 'boolean', description: 'True if the title says the event was cancelled.' },
     place: { type: 'integer', description: 'The number of the one candidate place the event is at, or -1 if none is clearly it.' },
@@ -116,9 +124,23 @@ function promptFor(group, candidates) {
     return 'Copy ' + (i + 1) + ':\n  Title: ' + v.title + '\n  Start: ' + v.start + '\n  End: ' + v.end + '\n  Location: ' + v.location;
   });
   const places = (candidates || []).map((p, i) => i + ': ' + (p.label || '') + (p.address ? ' (' + p.address + ')' : ''));
-  let s = 'A real estate team keeps one shared calendar. Decide whether the calendar event below is work for the team ' +
-    '(a showing, an open house, a client tour, an inspection, a listing meeting) or personal (a dentist visit, a birthday, ' +
-    'a school pickup, anything not about a property or client). If you cannot tell, answer unsure; never guess work.\n\n' +
+  let s = 'This is the calendar of one agent on a real estate team (residential sales, rentals and new developments). ' +
+    'Decide whether the event below is work or personal.\n\n' +
+    'These are WORK: showings, open houses, tours, closings, inspections, appraisals and walkthroughs; listing appointments; ' +
+    'meetings about the team\'s business (the team, marketing, content, social media, a development or building project, ' +
+    'webinars and presentations, attorneys, due diligence, reviews, trainings, planning); a vendor or contractor at a property ' +
+    '(a landscaper, photographer, stager, cleaner, mover, repair); and meetings with clients, prospects, buyers, sellers, ' +
+    'other agents or lenders, including "meet with <name>" or a call with a person about a deal (but a meal is not a meeting: see below). ' +
+    'A title that names a building, ' +
+    'a street address or a development is nearly always work.\n\n' +
+    'These are PERSONAL: the person\'s own life: health (doctor, dentist, therapy), family and kids (school, pickup, birthdays), ' +
+    'meals (breakfast, lunch, dinner, drinks, coffee) with a named person, even a colleague, client or contact, unless the title also says ' +
+    'a business purpose such as a work session, a review, or a property; pickups, drop-offs, deliveries and errands (even when a person or company is named) unless the title ' +
+    'names a property address or a listing; parties, socials and other social events; travel and vacations; the gym; and personal appointments ' +
+    'or notes to oneself (a reminder to ask, call or tell someone something) that name no property, client or project.\n\n' +
+    'Answer unsure ONLY when the title genuinely points neither way, for example "Busy", "Hold", a bare first name, a single word with no ' +
+    'context, or an event that is equally likely a business gathering or a social one (a "lunch and learn"). If the title fits one of the work kinds above, answer yes; if it fits a personal one, answer no. Do not answer unsure just because ' +
+    'you cannot be certain: pick the likelier side. But a personal event must never be called work.\n\n' +
     'The event' + (copies.length > 1 ? ' (the same event copied onto several calendars)' : '') + ':\n' + copies.join('\n') + '\n\n';
   if (group && group.sameStart) s += 'These copies start together but may be different events: say in sameEvent whether they are one event.\n\n';
   s += places.length
@@ -212,13 +234,20 @@ function createSeen(cfg, o) {
       const ans = data.answers[key];
       return Object.assign({}, e, { work: e.work === 'unsure' && ans ? (ans === 'work' ? 'yes' : 'no') : e.work, answered: ans || null });
     },
+    /* an unsure answer given under an older prompt, that Matt has not answered since */
+    staleUnsure(key) {
+      const e = data.groups[key];
+      return !!e && e.work === 'unsure' && (e.v || 0) < PROMPT_VERSION && !data.answers[key];
+    },
     fresh(group) {
       const e = data.groups[group.key];
       if (!e) return false;
+      /* an unsure answer given under an older prompt is asked again, unless Matt has since answered it */
+      if (this.staleUnsure(group.key)) return false;
       return (group.copies || []).every(c => !updatedOf(c) || updatedOf(c) <= e.changedAt);
     },
     record(group, work) {
-      data.groups[group.key] = { changedAt: changedAtOf(group), work, at: clock() };
+      data.groups[group.key] = { changedAt: changedAtOf(group), work, at: clock(), v: PROMPT_VERSION };
       (group.copies || []).forEach(c => {
         const e = eventOf(c), cal = c.calendar || '';
         if (e.id) data.copies[cal + '/' + e.id] = { key: group.key, work };
@@ -254,4 +283,4 @@ function createSeen(cfg, o) {
   };
 }
 
-module.exports = { makeAsk, verdict, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, TIMEOUT_MS, KINDS };
+module.exports = { makeAsk, verdict, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, PROMPT_VERSION, TIMEOUT_MS, KINDS };

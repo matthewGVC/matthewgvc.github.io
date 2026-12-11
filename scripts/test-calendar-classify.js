@@ -138,6 +138,21 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('and can be personal', seen.get('s2').work, 'no');
     /* a copy deleted in Google; siblings join the group's index; an answer written while a run held the object survives its save */
     check('dropCopy: the key, and the group stays while a copy is left', [seen.dropCopy('A', 'a1'), seen.get('s1') !== null, seen.copyIndex()['A/a1']], ['s1', true, undefined]);
+    {
+      /* prompt version: an unsure under an older prompt is not fresh; work and personal stay fresh */
+      const hv = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-seenv-'));
+      const sv = C.createSeen({ home: hv });
+      const gu = grp('pv1', [copy('A', ev('pv1', { updated: '2026-11-20T10:00:00Z' }))]), gw = grp('pv2', [copy('A', ev('pv2', { updated: '2026-11-20T10:00:00Z' }))]);
+      sv.record(gu, 'unsure'); sv.record(gw, 'yes'); sv.save();
+      check('prompt version: a new unsure is fresh', C.createSeen({ home: hv }).fresh(gu), true);
+      const d = JSON.parse(fs.readFileSync(path.join(hv, 'calendar-seen.json'), 'utf8'));
+      delete d.groups.pv1.v; delete d.groups.pv2.v; fs.writeFileSync(path.join(hv, 'calendar-seen.json'), JSON.stringify(d));
+      const s2 = C.createSeen({ home: hv });
+      check('prompt version: an old unsure is asked again', s2.fresh(gu), false);
+      check('prompt version: an old work answer stays cached', s2.fresh(gw), true);
+      s2.answer('pv1', 'work');
+      check("prompt version: an old unsure Matt answered stays cached", s2.fresh(gu), true);
+    }
     seen.dropCopy('B', 'b1');
     check('dropCopy: the last copy takes the group with it', seen.get('s1'), null);
     seen.record(Object.assign(grp('s3', [copy('A', ev('a3'))]), { siblings: [{ calendar: 'B', eventId: 'b3' }] }), 'yes');

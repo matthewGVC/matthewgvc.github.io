@@ -63,7 +63,7 @@
         return global.GVC_CAL.identity().then(function (w) { who = w; draw(host, ctx, events, fbs, who); });
       });
     }
-    // a deal without the calendar tables (migration 0030 not run) or without a reading role simply has no card
+    // a deal without the calendar tables (migration 0031 not run) or without a reading role simply has no card
     read().catch(function () { host.innerHTML = ''; });
     global.GVC_CAL.wire(host, function () { return read().catch(function () { /* the old card stays */ }); });
   }

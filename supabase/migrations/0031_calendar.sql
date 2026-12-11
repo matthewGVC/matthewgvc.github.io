@@ -1,5 +1,5 @@
 -- ============================================================
--- 0030 — THE CALENDAR, READ-ONLY (stage 10, docs/superpowers/plans/2026-12-11-stage-10-calendar.md; D143)
+-- 0031 — THE CALENDAR, READ-ONLY (stage 10, docs/superpowers/plans/2026-12-11-stage-10-calendar.md; D143)
 --
 --   calendar_events    the work events the helper reads from the info@ Google calendars (showings, open
 --                      houses, other work dates). One row per event (copies of one showing are one row).
@@ -16,7 +16,7 @@
 --   link_showing()     owner, admin, ops link an unmatched showing to a deal; its feedback follows.
 --   move_feedback()    the helper's store step moves an event's feedback to the event's deal.
 --
--- Needs 0029. Safe to run more than once. Back up first (helper/backup.js).
+-- Needs 0030. Safe to run more than once. Back up first (helper/backup.js).
 -- The number is provisional: the stage 10 branch takes the next free one when it is rebased.
 -- ============================================================
 
@@ -65,7 +65,7 @@ create table if not exists public.calendar_events (
   read_at         timestamptz not null default now()
 );
 comment on table public.calendar_events is
-  'Work events read from the info@ Google calendars (0030). Written only by the helper; personal events never reach it. event_key is set once and never changed.';
+  'Work events read from the info@ Google calendars (0031). Written only by the helper; personal events never reach it. event_key is set once and never changed.';
 comment on column public.calendar_events.copies is '[{ calendar, eventId }]: the calendar names and Google event ids of the copies read as this one event.';
 comment on column public.calendar_events.notes_feedback is '[{ text, at }]: showing-feedback lines from the event notes, filtered by the helper.';
 create index if not exists calendar_events_starts_idx   on public.calendar_events (starts_at);
@@ -83,7 +83,7 @@ create table if not exists public.showing_feedback (
   created_at   timestamptz not null default now()
 );
 comment on table public.showing_feedback is
-  'Showing feedback typed in the workspace (0030, D143: never written to Google). event_key is not a foreign key, so feedback outlives a removed event. Added only through add_feedback().';
+  'Showing feedback typed in the workspace (0031, D143: never written to Google). event_key is not a foreign key, so feedback outlives a removed event. Added only through add_feedback().';
 create index if not exists showing_feedback_event_idx    on public.showing_feedback (event_key);
 create index if not exists showing_feedback_property_idx on public.showing_feedback (property_id);
 

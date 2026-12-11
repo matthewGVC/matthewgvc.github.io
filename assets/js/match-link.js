@@ -33,7 +33,7 @@
          the same candidates and search as open(). event = { rows (properties rows), nameOf, market, location,
          what }; the location is the team's own typing, so the line that shows it is data-words="raw".
          onPick(row) → Promise does the saving (linkShowing below); a rejection's message shows in the picker.
-     linkShowing(api, eventId, row) → Promise   the link_showing RPC (migration 0030): the showing takes the deal,
+     linkShowing(api, eventId, row) → Promise   the link_showing RPC (migration 0031): the showing takes the deal,
          its feedback follows; a refusal for the person's role says words.js's one plain sentence.
      openForJob({ row, type: 'asana'|'de', name }) → Promise<boolean>  the other way
          round, from a job page's Link Asana / Link DE (tune-ups 3): the job's

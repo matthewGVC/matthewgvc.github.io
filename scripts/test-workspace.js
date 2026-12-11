@@ -637,7 +637,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('showings: none at all, nothing drawn and "Nothing to fix" as before', [await t.page.$$eval('#showings', e => e.length), (await text(t.page, '#groups')), (await text(t.page, '#lead'))], [0, 'Nothing to fix', 'No errors on jobs']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: showRows(), missing: ['calendar_events'] });
-  check('showings: before migration 0030 the page loads without the section', [await t.page.$$eval('#showings', e => e.length), (await text(t.page, '#lead')).startsWith('4 errors on jobs'), t.errors], [0, true, []]);
+  check('showings: before migration 0031 the page loads without the section', [await t.page.$$eval('#showings', e => e.length), (await text(t.page, '#lead')).startsWith('4 errors on jobs'), t.errors], [0, true, []]);
   await t.ctx.close();
 
   /* who gets the button: the owner, admins and ops managers (the database says the same) */

@@ -133,7 +133,7 @@
       rest('/match_claims?select=*').catch(function () { return null; }),
       rest('/sync_runs?select=started_at&ok=is.true&order=started_at.desc&limit=1').catch(function () { return []; }),
       P.whoAmI().catch(function () { return {}; }),
-      // showings the calendar couldn't match (stage 10, M40): never the title, so it is not even read; null before migration 0030
+      // showings the calendar couldn't match (stage 10, M40): never the title, so it is not even read; null before migration 0031
       rest('/calendar_events?select=id,starts_at,all_day,location,market,agent_ids&property_id=is.null&kind=in.(listing_showing,open_house)&starts_at=gte.' +
         encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString()) + '&order=starts_at.asc&limit=500').catch(function () { return null; })
     ]).then(function (r) {

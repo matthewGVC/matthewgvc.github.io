@@ -294,9 +294,10 @@ const placeId = x => 'P:' + x.prop.place_id;
   const t = (gid, name, f) => ({ gid, name, kind: 'listing', market: 'NJ', fields: full(f), property_id: null });
   const tasks = [t('t1', '12 Test Road', { 'Deal Side': 'List Side' }), t('t2', '14 Test Road', { 'Deal Side': 'Landlord', 'Sale/Rent': 'For Rent' }),
     t('t3', '16 Test Road', { 'Deal Side': null }), t('t4', '18 Test Road', { 'Deal Side': 'Buy Side' }), t('t5', '20 Test Road', { 'Deal Side': 'Tenant' }),
-    t('t6', '22 Test Road', { 'Deal Side': 'Direct' }), t('t7', '24 Test Road', { 'Deal Side': 'List Side', 'Sale/Rent': 'For Sale or Rent' })];
+    t('t6', '22 Test Road', { 'Deal Side': 'Direct' }), t('t7', '24 Test Road', { 'Deal Side': 'List Side', 'Sale/Rent': 'For Sale or Rent' }),
+    t('t10', '26 Test Road', { 'Deal Side': 'Both Sides' })];
   const res = plan(input({ tasks }));
-  check('T: rows by Deal Side', res.rows.filter(r => r.kind === 'task').map(r => r.id), ['T:t1', 'T:t2', 'T:t3', 'T:t7']);
+  check('T: rows by Deal Side', res.rows.filter(r => r.kind === 'task').map(r => r.id), ['T:t1', 'T:t10', 'T:t2', 'T:t3', 'T:t6', 'T:t7']);   // Direct and Both Sides are ours (decision 46, Matt 2026-12-11)
   check('List Side: renamed', opsOf(rowOf(res, 'T:t1'), 'asana-name')[0].to, '12 Test Rd');
   check('Landlord is a rental', opsOf(rowOf(res, 'T:t2'), 'asana-name')[0].to, '14 Test Rd (Rental)');
   check('blank: a question-only row', [rowOf(res, 'T:t3').questions, rowOf(res, 'T:t3').ops], [['List side or buy side?'], []]);

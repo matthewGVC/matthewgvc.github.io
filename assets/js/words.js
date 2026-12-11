@@ -60,8 +60,9 @@
 
   var REFUSED = 'Only the owner, admins and ops managers can change this.';
   function refused(msg) {
-    var m = msg && msg.message !== undefined ? String(msg.message) + ' ' + String(msg.status || '') : String(msg == null ? '' : msg);
-    return /not allowed|Only the owner, admins and ops managers|row-level security|42501|permission denied|\b403\b/i.test(m);
+    if (msg && typeof msg === 'object' && (msg.status === 403 || msg.code === '42501')) return true;
+    var m = msg && msg.message !== undefined ? String(msg.message) : String(msg == null ? '' : msg);
+    return /not allowed|Only the owner, admins and ops managers|row-level security|42501|permission denied/i.test(m);
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1 };

@@ -281,17 +281,18 @@ const DIFF = [[null, 0], [undefined, 0], [2250000, '2,250,001'], ['', 5], ['abc'
 SAME.forEach(p => check('factSame same: ' + JSON.stringify(p), F.factSame(p[0], p[1]), true));
 DIFF.forEach(p => check('factSame different: ' + JSON.stringify(p), F.factSame(p[0], p[1]), false));
 
-/* the same 33 pairs scripts/test-migrations.js runs through SQL fact_same */
+/* the same 40 pairs scripts/test-migrations.js runs through SQL fact_same */
 const PAIRS = [
   [undefined, undefined, true], [null, undefined, true], ['', null, true], ['   ', undefined, true], ['', '  ', true], ['\t', null, true],
   [2250000, '2,250,000', true], [2250000, '$2,250,000', true], ['2', 2, true], ['2.0', 2, true], [' 2 ', 2, true], [2250000, 2250000, true],
   [2250000, 2250001, false], ['2,250,001', 2250000, false], ['abc', 2250000, false], ['', 2250000, false], [undefined, 2250000, false], [null, 2250000, false],
   ['', 0, true], ['   ', 0, true], [0, '', true], [undefined, 0, false], [null, 0, false], [0, 0, true], ['0', 0, true],
   ['abc', 'abc', true], ['abc', 'abd', false], ['', 'abc', false], [' Hello', 'Hello', false], [['a'], ['a'], true], [['a'], ['b'], false],
-  [true, true, true], [true, false, false]
+  [true, true, true], [true, false, false],
+  ['', '0', true], ['', '0.0', true], ['0', '', true], [null, '0', false], ['0', '0.0', true], ['   ', '0', true], [undefined, '0', false]
 ];
 PAIRS.forEach(p => check('factSame shared pair ' + JSON.stringify(p.slice(0, 2)), F.factSame(p[0], p[1]), p[2]));
-check('shared table has 33 pairs', PAIRS.length, 33);
+check('shared table has 40 pairs', PAIRS.length, 40);
 
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');

@@ -853,7 +853,8 @@ const USERS = {
       [2250000, 2250001, false], ['2,250,001', 2250000, false], ['abc', 2250000, false], ['', 2250000, false], [undefined, 2250000, false], [null, 2250000, false],
       ['', 0, true], ['   ', 0, true], [0, '', true], [undefined, 0, false], [null, 0, false], [0, 0, true], ['0', 0, true],
       ['abc', 'abc', true], ['abc', 'abd', false], ['', 'abc', false], [' Hello', 'Hello', false], [['a'], ['a'], true], [['a'], ['b'], false],
-      [true, true, true], [true, false, false]
+      [true, true, true], [true, false, false],
+      ['', '0', true], ['', '0.0', true], ['0', '', true], [null, '0', false], ['0', '0.0', true], ['   ', '0', true], [undefined, '0', false]
     ];
     const js = x => x === undefined ? null : JSON.stringify(x);
     const pairBad = [];
@@ -891,6 +892,25 @@ const USERS = {
       check(tag + '...and nothing is left of the Matt entry', [(await coreOf(cleared.id))[k], (await coreOf(cleared.id)).facts[k].bySource.Matt === undefined], [v1, true]);
     }
 
+    // the feeds' own entries: forging bySource.DE beside core.<fact>, or deleting them, is refused; the helper may
+    for (const who of ['matt', 'karl']) {
+      for (const k of Object.keys(RO)) {
+        const [v1, v2] = RO[k];
+        const fr = await addRow('28-forge-' + who + '-' + k, feedCore(k, 'DE', v1));
+        const forged = { [k]: v2, facts: { [k]: { value: v2, source: 'DE', bySource: { DE: v2 } } } };
+        const forgedAsana = { [k]: v2, facts: { [k]: { value: v2, source: 'DE', bySource: { DE: v1, Asana: v2 } } } };
+        const wiped = { [k]: v2, facts: { [k]: { value: v2, source: 'form', bySource: { form: v2 } } } };
+        const wipedBare = { [k]: v2 };
+        check('0028: ' + k + ': ' + who + ' cannot forge bySource.DE or Asana, or delete them, to change it', [
+          await sj28(who, fr.id, forged), await setCore(who, fr.id, forged), await setCore(who, fr.id, forgedAsana), await sj28(who, fr.id, wiped), await setCore(who, fr.id, wiped), await setCore(who, fr.id, wipedBare)], [MSG_RO, MSG_RO, MSG_RO, MSG_RO, MSG_RO, MSG_RO]);
+        check('0028: ' + k + ': the refusals left Elliman\'s entry alone', (await coreOf(fr.id)).facts[k].bySource, { DE: v1 });
+      }
+    }
+    const hrow = await addRow('28-helper-by', feedCore('price', 'DE', 2000000));
+    check('0028: the helper may still change bySource (the Elliman and Asana syncs)', [
+      await setCore('helper', hrow.id, { price: 2100000, facts: { price: { value: 2100000, source: 'DE', bySource: { DE: 2100000, Asana: 2050000 } } } }),
+      await setCore('helper', hrow.id, { price: 2100000, facts: { price: { value: 2100000, source: 'Asana', bySource: { Asana: 2100000 } } } })], [null, null]);
+
     // the highest-ranked non-Matt entry is the one to follow: a doc or form value never replaces Elliman's or Asana's
     const RK = () => ({ price: 2000000, facts: { price: { value: 2000000, source: 'Asana', bySource: { Asana: 2000000, form: 2100000, doc: 2200000 } } } });
     const rank = await addRow('28-rank', Object.assign(RK(), { price: 5 }));
@@ -901,10 +921,10 @@ const USERS = {
     check('0028: Elliman outranks Asana', [await setCore('matt', deAsana.id, DA(1400000)), await setCore('matt', deAsana.id, DA(1500000))], [MSG_RO, null]);
     const docOnly = await addRow('28-doc', { price: 1 });
     const DOC = (p, by) => ({ price: p, facts: { price: { value: p, source: 'doc', bySource: by } } });
-    check('0028: a details-doc value passes while no Elliman or Asana value exists, then never again', [
+    check('0028: a details-doc value passes while no Elliman or Asana value exists, then never again (an Asana entry added by a caller is refused too)', [
       await sj28('karl', docOnly.id, DOC(2250000, { doc: 2250000 })),
       await sj28('karl', docOnly.id, DOC(2260000, { doc: 2260000, Asana: 2300000 })),
-      await sj28('karl', docOnly.id, DOC(2300000, { doc: 2250000, Asana: 2300000 }))], [null, MSG_RO, null]);
+      await sj28('karl', docOnly.id, DOC(2300000, { doc: 2250000, Asana: 2300000 }))], [null, MSG_RO, MSG_RO]);
 
     // Elliman's zero for sq ft and baths is "not known": the next entry down counts; beds 0 is a studio
     for (const k of ['sqft', 'baths']) {

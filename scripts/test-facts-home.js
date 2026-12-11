@@ -31,6 +31,9 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-fh-'));
 /* ---------- an in-memory database with the helper client's shape ----------
    properties bump their version on every update (the stamp trigger); buildings do not (0025), so the
    tool must set the version itself, as the real table needs. */
+/* Postgres jsonb hands an object back with its keys sorted shorter-first, then alphabetically */
+const jsonb = x => Array.isArray(x) ? x.map(jsonb) : x && typeof x === 'object'
+  ? Object.keys(x).sort((p, q) => p.length - q.length || (p < q ? -1 : 1)).reduce((r, k) => { r[k] = jsonb(x[k]); return r; }, {}) : x;
 class ConflictError extends Error { constructor(t) { super('conflict ' + t); this.name = 'ConflictError'; } }
 const TBL = ['properties', 'places', 'buildings', 'changes', 'building_changes', 'asana_writes'];
 function fakeDb(seed, o) {
@@ -42,7 +45,7 @@ function fakeDb(seed, o) {
   const db = {
     T, writes: [], failUpdate: null,
     ready: () => true,
-    select: async (t, m) => T[t].filter(r => matches(r, m)).map(copy),
+    select: async (t, m) => T[t].filter(r => matches(r, m)).map(r => o && o.jsonb ? jsonb(r) : copy(r)),
     insert: async (t, rows) => {
       if (o && o.readOnly) throw new Error('a read-only run wrote: insert ' + t);
       db.writes.push(['insert', t]);
@@ -159,8 +162,8 @@ const SEVEN = F.READONLY;
   check('building already holds a value: a deal with the same value loses its copy, a different one stays as an override, nothing is a question',
     [moveOf(cedar, 'gifting').already, moveOf(cedar, 'gifting').deals.map(d => d.slug), cedar.questions], [true, ['cedar-5e'], []]);
   check('moves: keys moves from the one deal that holds it', moveOf(cedar, 'keys').deals.map(d => d.slug), ['cedar-5e']);
-  check('skipped: a deal with no place and a deal whose place has no building are listed with the reason; NJ and a quiet deal are not',
-    plan.skipped.map(s => s.slug + ':' + s.reason).sort(), ['loose-no-bldg:its place has no building', 'loose-no-place:it has no place']);
+  check('skipped: a deal with no place and a deal whose place has no building (an NJ one too: decided from the row) are listed with the reason; a quiet deal is not',
+    plan.skipped.map(s => s.slug + ':' + s.reason).sort(), ['loose-no-bldg:its place has no building', 'loose-no-place:it has no place', 'nj-pine:its place has no building']);
   check('no building holding nothing and no deal in it appears', plan.buildings.some(b => b.id === 'b-empty'), false);
 
   /* read-only hand values */
@@ -284,6 +287,35 @@ const SEVEN = F.READONLY;
   gdb.failUpdate = null;
   const gun = await FH.undo({ db: gdb, logFile: gapply.logFile, out: tmp(), now: NOW, helperUp: noHelper, say() {} });
   check('undo: only what the log says was done is put back', [gun.failed, gdb.T.properties.map(p => canon(p.core)).join() === fakeDb(seed()).T.properties.map(p => canon(p.core)).join()], [[], true]);
+
+  // the real database reorders jsonb keys: undo must still recognise what it wrote
+  const jdb = fakeDb(seed(), { jsonb: true });
+  const jplan = (await FH.dryRun({ db: jdb, out: tmp(), now: NOW, say() {} })).plan;
+  const japply = await FH.applyPlan({ db: jdb, plan: jplan, out: tmp(), now: NOW, helperUp: noHelper, say() {} });
+  const jun = await FH.undo({ db: jdb, logFile: japply.logFile, out: tmp(), now: NOW, helperUp: noHelper, say() {} });
+  check('undo: buildings come back empty even when the database returns keys reordered', [jun.failed, jdb.T.buildings.map(b => Object.keys(b.facts))], [[], [[], [], ['gifting'], []]]);
+  check('undo: deals are back exactly with reordered keys too', before.T.properties.map(p => canon(jdb.T.properties.find(q => q.slug === p.slug).core)), before.T.properties.map(p => canon(p.core)));
+
+  // a deal key edited after the apply stays, and is said; the untouched key still goes back
+  const kdb = fakeDb(seed());
+  const kplan = (await FH.dryRun({ db: kdb, out: tmp(), now: NOW, say() {} })).plan;
+  const kapply = await FH.applyPlan({ db: kdb, plan: kplan, out: tmp(), now: NOW, helperUp: noHelper, say() {} });
+  const kd = kdb.T.properties.find(p => p.slug === 'alder-1a');
+  kd.core.petPolicy = 'Edited since'; kd.core.facts.petPolicy = { value: 'Edited since', source: 'Matt', bySource: { Matt: 'Edited since' } };
+  const kmsg = [];
+  const kun = await FH.undo({ db: kdb, logFile: kapply.logFile, out: tmp(), now: NOW, helperUp: noHelper, say: m => kmsg.push(m) });
+  const kd2 = kdb.T.properties.find(p => p.slug === 'alder-1a');
+  check('undo: a deal key edited since is kept and said; its other moved keys still go back',
+    [kd2.core.petPolicy, kmsg.some(m => /petPolicy.*alder-1a|alder-1a.*petPolicy/.test(m)), kd2.core.boardInterview, kun.failed], ['Edited since', true, 'Yes', []]);
+
+  // a building is decided from the row, not the market: a null-market unit in a building moves; one with no building is skipped
+  const nseed = seed();
+  nseed.properties.push(deal('nomarket-in', null, 'pl-a2', { address: '1 Alder', petPolicy: 'Cats only', facts: { petPolicy: rec('Cats only', 'legacy') } }));
+  nseed.properties.push(deal('nomarket-out', null, 'pl-nb', { address: '9 Loose', storage: 'Cage 9', facts: { storage: rec('Cage 9', 'form') } }));
+  const nplan = (await FH.dryRun({ db: fakeDb(nseed, { readOnly: true }), out: tmp(), now: NOW, say() {} })).plan;
+  const nAlder = nplan.buildings.find(b => b.id === 'b-alder');
+  check('null market: a unit with a building is moved up', nAlder.moves.find(m => m.fact === 'petPolicy').deals.map(d => d.slug).sort(), ['alder-1a', 'nomarket-in']);
+  check('null market: a unit with no building is listed under skipped', nplan.skipped.some(s => s.slug === 'nomarket-out' && s.reason === 'its place has no building'), true);
 
   /* ================= decision 40: not editable in Asana ================= */
   const factsOfSrc = MAP.factsOf.toString();

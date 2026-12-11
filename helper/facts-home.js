@@ -11,18 +11,18 @@
          refuses if it no longer matches the plan (run the dry run again). Writes
          <out>/facts-home-log-<date>-<time>.jsonl with every old value.
      node helper/facts-home.js --undo <log.jsonl> [--out <dir>]
-         helper stopped. Puts back every key the apply changed on each deal, and removes from each
+         helper stopped. Puts back each key the apply changed on a deal, unless the deal has been edited since (said), and removes from each
          building only the facts the apply put there (one the page has changed since stays, and is
          said). Writes <out>/facts-home-undo-<date>-<time>.jsonl.
 
-   MOVES. For each building (a deal's place has a building_id; NYC deals only: NJ and FL never have
-   one and are never touched), each of the 29 GVC_FACTS.BUILDING_FACTS held by exactly one deal, or by
+   MOVES. For each building (a deal's place has a building_id; decided from the row, never the market:
+   NJ and FL places have none, so those deals are never touched), each of the 29 GVC_FACTS.BUILDING_FACTS held by exactly one deal, or by
    several deals with the same value, goes to buildings.facts[name]: the deal's own fact record kept,
    with movedFrom (the deal slugs) and movedOn (the date). The identical copies leave the deals
    (core[name] and core.facts[name]), so the building is the one home. Several deals with different
    values: nothing moves for that fact, it is a question and the deals keep theirs (they are then
    overrides). A building that already holds a value: a deal with the same value loses its copy, a
-   different one stays as an override. An empty value is ignored. An NYC deal with a fact but no place,
+   different one stays as an override. An empty value is ignored. A deal with a fact but no place,
    or a place with no building, is skipped and listed.
 
    READ-ONLY HAND VALUES. Every Matt entry on one of the seven GVC_FACTS.READONLY facts is cleared (any
@@ -48,6 +48,8 @@ const NOTE_UNDO = 'Put back by the facts-home undo';
 const BACK_UP = 'Back up first (node helper/backup.js) and keep the helper stopped while this runs.';
 const nowOf = o => new Date(o && o.now ? (typeof o.now === 'function' ? o.now() : o.now) : Date.now());
 const copy = x => JSON.parse(JSON.stringify(x));
+/* a stringify that ignores key order: Postgres jsonb hands objects back with their keys reordered */
+const canon = x => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, key) => { o[key] = v[key]; return o; }, {}) : v);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o || {}, k);
 
 /* ---------------- values ---------------- */
@@ -58,7 +60,7 @@ function hasVal(v) {
   if (Array.isArray(v)) return v.length > 0;
   return true;
 }
-function sameVal(a, b) { return F.factSame(a, b) || JSON.stringify(a) === JSON.stringify(b); }
+function sameVal(a, b) { return F.factSame(a, b) || canon(a) === canon(b); }
 function valueOfBuildingFact(r) { return r && typeof r === 'object' && !Array.isArray(r) && 'value' in r ? r.value : r; }
 
 /* what a deal holds for one fact: { value, rec } or null (an empty value is nothing) */
@@ -92,8 +94,7 @@ function buildPlan(input) {
     });
     if (facts.length) clears.push({ id: p.id, slug: p.slug, label: p.label || p.slug, market: p.market || null, version: p.version, facts });
 
-    // building facts: NYC deals only
-    if (p.market !== 'NYC') return;
+    // building facts: decided from the row (the deal's place's building), never from the market
     const held = F.BUILDING_FACTS.filter(n => heldOf(core, n));
     if (!held.length) return;
     const place = p.place_id ? placeOf.get(String(p.place_id)) : null;
@@ -158,10 +159,10 @@ function clearOne(core, row, k) {
 function signature(plan) {
   const lines = [];
   plan.buildings.forEach(b => {
-    b.moves.forEach(m => lines.push(['move', b.id, b.version, m.fact, m.already ? 'already' : JSON.stringify(m.record && m.record.value), m.deals.map(d => d.id + '@' + d.version).sort().join(',')].join('|')));
-    b.questions.forEach(q => lines.push(['question', b.id, q.fact, JSON.stringify(q.values)].join('|')));
+    b.moves.forEach(m => lines.push(['move', b.id, b.version, m.fact, m.already ? 'already' : canon(m.record && m.record.value), m.deals.map(d => d.id + '@' + d.version).sort().join(',')].join('|')));
+    b.questions.forEach(q => lines.push(['question', b.id, q.fact, canon(q.values)].join('|')));
   });
-  plan.clears.forEach(c => c.facts.forEach(f => lines.push(['clear', c.id, c.version, f.fact, JSON.stringify(f.was), JSON.stringify(f.shownAfter), f.nothingBehind].join('|'))));
+  plan.clears.forEach(c => c.facts.forEach(f => lines.push(['clear', c.id, c.version, f.fact, canon(f.was), canon(f.shownAfter), f.nothingBehind].join('|'))));
   return lines.sort();
 }
 
@@ -268,6 +269,9 @@ function applyToCore(core, moves, doClear, row) {
       if (!r.nothingBehind) c[k] = r.shownAfter;
     });
   }
+  Object.keys(keys).forEach(k => {
+    keys[k].after = { core: own(c, k) ? { had: true, value: copy(c[k]) } : { had: false }, rec: c.facts && own(c.facts, k) ? { had: true, value: copy(c.facts[k]) } : { had: false } };
+  });
   return { core: c, keys };
 }
 
@@ -369,15 +373,26 @@ async function undo(o) {
       const p = rows[0];
       if (!p) throw new Error('the deal is gone');
       const core = copy(p.core || {});
+      const held = (has, v) => { const x = { had: has }; if (has) x.value = v; return canon(x); };
+      const restored = [];
       Object.keys(l.keys).forEach(k => {
         const w = l.keys[k];
+        if (w.after) {
+          const nowCore = held(own(core, k), core[k]), nowRec = held(!!core.facts && own(core.facts, k), core.facts && core.facts[k]);
+          if (nowCore !== canon(w.after.core) || nowRec !== canon(w.after.rec)) {
+            say('Kept ' + k + ' on ' + (l.slug || p.slug) + ': it was changed after the move, so the undo leaves it.');
+            return;
+          }
+        }
         if (w.core.had) core[k] = copy(w.core.value); else delete core[k];
         if (w.rec.had) { core.facts = core.facts || {}; core.facts[k] = copy(w.rec.value); }
         else if (core.facts) delete core.facts[k];
+        restored.push(k);
       });
+      if (!restored.length) { log({ op: 'deal', state: 'done', id: p.id, slug: l.slug, keys: [] }); continue; }
       await db.update('properties', { id: p.id }, { core }, { version: p.version });
-      await db.insert('changes', [{ property_id: p.id, at: now.toISOString(), field: 'buildingFacts', old_value: null, new_value: Object.keys(l.keys), note: NOTE_UNDO, source: 'Helper' }]);
-      log({ op: 'deal', state: 'done', id: p.id, slug: l.slug, keys: Object.keys(l.keys) });
+      await db.insert('changes', [{ property_id: p.id, at: now.toISOString(), field: 'buildingFacts', old_value: null, new_value: restored, note: NOTE_UNDO, source: 'Helper' }]);
+      log({ op: 'deal', state: 'done', id: p.id, slug: l.slug, keys: restored });
       result.restored.deals++;
     } catch (e) {
       log({ op: 'deal', state: 'failed', id: l.id, slug: l.slug, error: e.message });
@@ -393,7 +408,7 @@ async function undo(o) {
       const facts = Object.assign({}, b.facts || {});
       const removed = [];
       l.set.forEach(x => {
-        if (JSON.stringify(facts[x.fact]) === JSON.stringify(x.record)) { delete facts[x.fact]; removed.push(x.fact); }
+        if (canon(facts[x.fact]) === canon(x.record)) { delete facts[x.fact]; removed.push(x.fact); }
         else say('Kept ' + x.fact + ' on ' + (l.label || l.key) + ': it was changed after the move, so the undo leaves it.');
       });
       if (removed.length) {

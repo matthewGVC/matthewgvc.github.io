@@ -86,8 +86,9 @@ language sql immutable as $f$
   select case
     when public.fact_empty(a) and public.fact_empty(b) then true
     -- '' (or whitespace) beside the number 0: a studio's beds that a tool round-tripped as ''
-    when jsonb_typeof(a) = 'string' and public.fact_empty(a) and jsonb_typeof(b) = 'number' and public.fact_num(b) = 0 then true
-    when jsonb_typeof(b) = 'string' and public.fact_empty(b) and jsonb_typeof(a) = 'number' and public.fact_num(a) = 0 then true
+    -- (the zero may be the number or numeric text: '' against '0' is the same, as in JS)
+    when jsonb_typeof(a) = 'string' and public.fact_empty(a) and public.fact_num(b) = 0 then true
+    when jsonb_typeof(b) = 'string' and public.fact_empty(b) and public.fact_num(a) = 0 then true
     when public.fact_num(a) is not null and public.fact_num(b) is not null then public.fact_num(a) = public.fact_num(b)
     else coalesce(a = b, false)
   end
@@ -142,6 +143,12 @@ begin
 
       -- (a) a Matt entry may not be added or changed (removing one, a Clear, is allowed)
       if not public.fact_empty(nby -> 'Matt') and not public.fact_same(nby -> 'Matt', oby -> 'Matt') then
+        raise exception 'Price, beds, baths, size and the description come from Elliman and Asana and can''t be changed here.' using errcode = '42501';
+      end if;
+
+      -- (d) the Elliman and Asana entries are the feeds' own: only the helper writes them. Without this a
+      -- caller could forge bySource.DE beside core.<fact>, or delete both so the fact looks library-only.
+      if not public.fact_same(nby -> 'DE', oby -> 'DE') or not public.fact_same(nby -> 'Asana', oby -> 'Asana') then
         raise exception 'Price, beds, baths, size and the description come from Elliman and Asana and can''t be changed here.' using errcode = '42501';
       end if;
 

@@ -136,6 +136,14 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   check('no token with timeMin: read again without it', [gNo.log.some(l => l.timeMin), gNo.log.some(l => !l.timeMin), r6.state.sync['NYC - All']], [true, true, 'T-x']);
   check('and events older than 12 months are dropped by the code', r6.changed.map(c => c.event.id).sort(), ['a', 'f']);
 
+  /* Google's status blocks are never queued: only default, fromGmail or no eventType are events */
+  const types = ['workingLocation', 'outOfOffice', 'focusTime', 'birthday'];
+  const specT = { list: [entry('id-nyc', 'NYC - All')], cals: { 'id-nyc': { events: [ev('t-none', 'No type', 1), ev('t-def', 'Default', 1, { eventType: 'default' }), ev('t-gm', 'Gmail', 1, { eventType: 'fromGmail' })]
+    .concat(types.map((t, i) => ev('t-' + i, 'Block ' + i, 1, { eventType: t }))) } } };
+  const rT = await readChanges({ cal: fake(specT), state: null, now: NOW });
+  check('eventType: only default, fromGmail and untyped are queued', rT.changed.map(c => c.event.id).sort(), ['t-def', 't-gm', 't-none']);
+  check('eventType: a full read does not list the status blocks', rT.full['NYC - All'].sort(), ['t-def', 't-gm', 't-none']);
+
   /* the local queue: references only, saved with the tokens */
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-calread-'));
   check('no files yet: empty state', [loadState(home), loadPending(home)], [{ sync: {}, read: [], skip: [] }, []]);

@@ -22,15 +22,24 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 
-const IDS = ['nyc-unit', 'nj-resale', 'fl-resale', 'rental', 'single-build', 'multi-build', 'development'];
-check('seven cards in order', G.CARDS.map(c => c.id), IDS);
-check('every card has a title, a place for the name, a layout type and examples',
-  G.CARDS.map(c => !!(c.title && c.asanaWhere && RULES.layout(c.type) && c.examples.length)), IDS.map(() => true));
-check('examples per card', G.CARDS.map(c => c.examples.length), [1, 1, 1, 2, 1, 1, 1]);
-check('layout types', G.CARDS.map(c => c.type), ['resale', 'resale', 'resale', 'rental', 'sfh', 'sfh', 'newdev']);
+const IDS = ['nyc-unit', 'nj-resale', 'fl-resale', 'rental', 'single-build', 'multi-build', 'development', 'showing'];
+check('eight cards in order (the seven places, then the showing card)', G.CARDS.map(c => c.id), IDS);
+const PLACES = G.CARDS.filter(c => !c.plain);
+check('every place card has a title, a place for the name, a layout type and examples',
+  PLACES.map(c => !!(c.title && c.asanaWhere && RULES.layout(c.type) && c.examples.length)), PLACES.map(() => true));
+check('examples per card', G.CARDS.map(c => c.examples.length), [1, 1, 1, 2, 1, 1, 1, 2]);
+check('layout types', PLACES.map(c => c.type), ['resale', 'resale', 'resale', 'rental', 'sfh', 'sfh', 'newdev']);
+
+/* the showing card (stage 10, decision 68): words only, no folders */
+const SH = G.CARDS.find(c => c.id === 'showing');
+check('showing card: a card of words, no folder layout', [SH.plain, SH.type, SH.title], [true, null, 'Showings on the calendar']);
+check('showing card: the title pattern, Location, CANCELED in front, old events never edited',
+  [/initials, " - Showing - ", the other agent's name, and their firm/.test(SH.rules[0]), /Location is our place's name/.test(SH.rules[1]), /CANCELED in front/.test(SH.rules[2]), /never edited/.test(SH.rules[3])], [true, true, true, true]);
+check('showing card: its examples follow the pattern, and the second is the cancelled one', SH.examples.map(e => /^(CANCELED )?[A-Z]{2} - Showing - .+ \(.+\)$/.test(e.name)), [true, true]);
+check('showing card: Location is a place name the NYC card writes', SH.examples.map(e => e.where), Array(2).fill(G.CARDS[0].examples[0].name));
 
 /* the guide can't show a name the rule rejects */
-G.CARDS.forEach(c => c.examples.forEach(e => {
+PLACES.forEach(c => c.examples.forEach(e => {
   const r = NAME.ruleName(e.name, { market: e.market, cityHood: e.cityHood || '', rental: !!e.rental, devHouse: !!e.devHouse });
   check(c.id + ': "' + e.name + '" passes the naming rule', [r.sure, r.name], [true, e.name]);
 }));
@@ -66,7 +75,7 @@ check('tree length = every folder and child', G.tree('resale').length, RULES.lay
 
 /* the rule lines */
 check('rule lines name the property types (decision 17)', G.PROPERTY_TYPES, ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family']);
-const all = G.CARDS.map(c => c.rules.join(' ')).join(' ');
+const all = PLACES.map(c => c.rules.join(' ')).join(' ');
 check('rules mention combined units and the starter folders', [/18\/19E/.test(all), /Photos\/1 Raw/.test(all), /Selects/.test(all)], [true, true, true]);
 check('no card carries a banned word', /\b(DE|helper)\b/.test(JSON.stringify(G.CARDS)), false);
 
@@ -110,7 +119,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('signed out: gate, no cards, no reads', [await visible(t.page, '#gate'), await t.page.$$eval('.gcard', n => n.length), t.reads, t.errors], [true, 0, [], []]);
   await t.ctx.close();
 
-  /* signed in: seven cards */
+  /* signed in: eight cards */
   t = await open(browser);
   check('cards render, in order', await t.page.$$eval('.gcard', n => n.map(e => e.id)), IDS);
   check('no gate, no page errors', [await visible(t.page, '#gate'), t.errors], [false, []]);
@@ -118,7 +127,8 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   const body = await t.page.$eval('body', e => e.innerText);
   const bad = ['DE', 'helper', 'Helper'].filter(w => new RegExp('\\b' + w + '\\b').test(body));
   check('banned words absent from the page', bad, []);
-  check('each card shows a tree and an example path', await t.page.$$eval('.gcard', n => n.map(e => !!(e.querySelector('.gtree') && e.querySelector('.gpath')))), IDS.map(() => true));
+  check('each place card shows a tree and an example path; the showing card has examples and no tree', await t.page.$$eval('.gcard', n => n.map(e => !!(e.querySelector('.gtree') && e.querySelector('.gpath')))), IDS.map(id => id !== 'showing'));
+  check('the showing card draws its two examples with a Location line each', await t.page.$$eval('#showing .gex .gpath', n => n.map(e => e.textContent)), ['Location: 400 E59 - 3H', 'Location: 400 E59 - 3H']);
   check('the footer has the link, first', await t.page.$$eval('.foot-links a', n => n.map(a => a.textContent)[0]), 'How we name and file');
   check('scrolled to the top without a hash', await t.page.evaluate(() => window.scrollY), 0);
   await t.ctx.close();

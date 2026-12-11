@@ -64,7 +64,9 @@ const isRealEvent = e => !e.eventType || REAL_TYPES.indexOf(e.eventType) !== -1;
 function emptyState() { return { sync: {}, read: [], skip: [] }; }
 function cleanState(s) {
   s = s || {};
-  return { sync: Object.assign({}, s.sync), read: (s.read || []).slice(), skip: (s.skip || []).slice() };
+  const out = { sync: Object.assign({}, s.sync), read: (s.read || []).slice(), skip: (s.skip || []).slice() };
+  if (s.tidied) out.tidied = s.tidied;   // the one-time tidy of stored rows has run (job.js); kept through every save
+  return out;
 }
 
 /* every page of a full read from timeMin; the token is the last page's */

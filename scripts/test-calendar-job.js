@@ -68,7 +68,7 @@ function fakeGoogle(list) {
 
 /* ---------- a stub database ---------- */
 function stubDb(seed) {
-  const T = Object.assign({ calendar_events: [], places: [], properties: [], members: [] }, seed || {});
+  const T = Object.assign({ calendar_events: [], places: [], properties: [], members: [], showing_feedback: [] }, seed || {});
   const sent = [];   // everything the job sent, as text
   let id = 0;
   return {
@@ -126,6 +126,72 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const runner = createRunner({ jobs: { calendar: async () => r }, last: {} });
     await runner.tick(new Date());
     check('the runner records it as a failed run (so /health shows it)', runner.lastRuns().calendar.ok, false);
+  }
+
+  /* ----- the one-time tidy of rows already stored (duplicates, tagged titles) ----- */
+  {
+    const { PEOPLE } = require('../helper/calendar/calendars.js');
+    const tag = Object.keys(PEOPLE)[0];
+    const MEET = 'https://meet.google.com/abc-defg-hij';
+    const h = freshHome('tidy'), c = cfgFor(h);
+    const R = (key, title, loc, ids, extra) => Object.assign({ event_key: key, copies: ids.map(i => ({ calendar: 'NYC - All', eventId: i })), title, location: loc, starts_at: iso(60), ends_at: iso(90), all_day: false,
+      kind: 'other_work', cancelled: false, market: 'NYC', agent_ids: [], notes_feedback: [], changed_at: '2026-12-01T00:00:00.000Z', place_id: null, property_id: null, match_source: null, matched_by: null }, extra || {});
+    const at = (min, extra) => Object.assign({ starts_at: iso(min), ends_at: iso(min + 30) }, extra || {});
+    const d = stubDb({
+      places: [PLACE], properties: [DEAL],
+      calendar_events: [
+        /* A: one meeting twice; the later row has the link and an agent */
+        R('a-2', 'Walkthrough', '575 Madison ; ' + MEET, ['a2'], at(100, { agent_ids: ['r1'], place_id: 'pl1', property_id: 'pr1', match_source: 'claude', matched_by: 'claude' })),
+        R('a-1', '[DE] Walkthrough [' + tag + ']', '575 Madison ', ['a1'], at(100)),
+        /* B: a duplicate pair where the later key has feedback: it survives */
+        R('b-1', 'Review call', 'https://url.us.m.mimecastprotect.com/s/Zx9?domain=meet.google.com', ['b1'], at(200)),
+        R('b-2', 'Review call [tasks]', MEET, ['b2'], at(200)),
+        /* C: two rows with feedback: both stay */
+        R('c-1', 'Signing', '12 Test St', ['c1'], at(300)),
+        R('c-2', 'Signing', '12 Test St ; ' + MEET, ['c2'], at(300)),
+        /* D: only a tag; E, F: same time and title, two different streets; G: tags the team typed */
+        R('d-1', 'Open house [EXTERNAL]', '', ['d1'], at(400)),
+        R('e-1', 'Showing', '12 Test St, 4A', ['e1'], at(500)),
+        R('e-2', 'Showing', '99 Other Ave', ['e2'], at(500)),
+        R('g-1', '[Hold] Canceled: Walkthrough [DE]', '', ['g1'], at(600))
+      ],
+      showing_feedback: [{ event_key: 'b-2' }, { event_key: 'c-1' }, { event_key: 'c-2' }]
+    });
+    /* the seen cache already knows the rows' copies, by their old keys */
+    fs.writeFileSync(path.join(h, 'calendar-seen.json'), JSON.stringify({ groups: { 'a-1': { changedAt: '', work: 'yes', at: 'x', v: 2 }, 'a-2': { changedAt: '', work: 'yes', at: 'x', v: 2 }, 'b-1': { changedAt: '', work: 'yes', at: 'x', v: 2 } },
+      copies: { 'NYC - All/a1': { key: 'a-1', work: 'yes' }, 'NYC - All/a2': { key: 'a-2', work: 'yes' }, 'NYC - All/b1': { key: 'b-1', work: 'yes' } }, answers: {} }));
+    const lines = [], gg = fakeGoogle(NYC_LIST);
+    /* a waiting removal keeps the job from reading Google (an empty read would count every stored copy as deleted) */
+    const hold = () => fs.writeFileSync(path.join(h, 'calendar-pending.json'), JSON.stringify([{ calendar: 'NYC - All', eventId: 'nope', removed: true }]));
+    const go = () => { hold(); return runCalendar({ cfg: c, client: d, cal: gg, ask: stubAsk([]), log: m => lines.push(m) }); };
+    await go();
+    const T = () => d.T.calendar_events, by = k => T().find(r => r.event_key === k);
+    check('tidy: duplicates merged, the row with feedback kept, two with feedback left, different streets apart', T().map(r => r.event_key).sort(), ['a-1', 'b-2', 'c-1', 'c-2', 'd-1', 'e-1', 'e-2', 'g-1']);
+    check('tidy: the earliest key kept, copies and agents joined, link taken from the row that had it', [by('a-1').copies.map(x => x.eventId), by('a-1').agent_ids, by('a-1').place_id, by('a-1').property_id, by('a-1').match_source], [['a1', 'a2'], ['r1'], 'pl1', 'pr1', 'claude']);
+    check('tidy: the feedback row keeps its key and takes the copies', [by('b-2').copies.map(x => x.eventId), by('b-2').title], [['b2', 'b1'], 'Review call']);
+    check('tidy: titles lose the sync tags, keep what the team typed and Canceled', [by('a-1').title, by('d-1').title, by('g-1').title], ['Walkthrough', 'Open house', '[Hold] Canceled: Walkthrough']);
+    check('tidy: a moved deal moves the survivor\'s feedback with it only when the survivor has some', d.rpcs.map(x => x.args.p_event_key), ['a-1']);
+    const seenNow = JSON.parse(fs.readFileSync(path.join(h, 'calendar-seen.json'), 'utf8'));
+    check('tidy: the seen cache points every merged copy at the survivor, so none returns as a new row', [seenNow.copies['NYC - All/a1'].key, seenNow.copies['NYC - All/a2'].key, seenNow.copies['NYC - All/b1'].key, seenNow.groups['a-2'], seenNow.groups['b-1']], ['a-1', 'a-1', 'b-2', undefined, undefined]);
+    check('tidy: one plain line with the counts, no titles', lines.filter(l => /tidied/.test(l)), ['calendar: tidied stored events: 2 duplicate rows merged into others, 4 titles cleaned, 1 sets left apart because two had notes, 8 rows now']);
+    check('tidy: the marker is saved in the calendar state', loadState(h).tidied, 'join-copies-1');
+    /* once: a new duplicate stored later is not touched by a later run */
+    d.T.calendar_events.push(R('h-1', 'Late call', '', ['h1'], at(700)), R('h-2', 'Late call [tasks]', MEET, ['h2'], at(700)));
+    lines.length = 0;
+    await go();
+    check('tidy: it runs once (a later run leaves new rows and says nothing about it)', [T().length, by('h-2').title, lines.filter(l => /tidied/.test(l)).length], [10, 'Late call [tasks]', 0]);
+    check('tidy: the marker stays', loadState(h).tidied, 'join-copies-1');
+  }
+
+  /* a tidy that cannot read the notes does nothing and tries again */
+  {
+    const h = freshHome('tidy-nofb'), c = cfgFor(h);
+    const d = stubDb({ calendar_events: [{ event_key: 'x-1', copies: [{ calendar: 'NYC - All', eventId: 'x1' }], title: 'Walkthrough [tasks]', location: '', starts_at: iso(60), ends_at: iso(90), all_day: false, agent_ids: [], notes_feedback: [] }] });
+    delete d.T.showing_feedback;
+    const lines = [];
+    fs.writeFileSync(path.join(h, 'calendar-pending.json'), JSON.stringify([{ calendar: 'NYC - All', eventId: 'nope', removed: true }]));
+    await runCalendar({ cfg: c, client: d, cal: fakeGoogle(NYC_LIST), ask: stubAsk([]), log: m => lines.push(m) });
+    check('tidy: notes unreadable: no row touched, no marker, a plain line', [d.T.calendar_events[0].title, loadState(h).tidied || null, lines.some(l => /one-time tidy.*waits/.test(l))], ['Walkthrough [tasks]', null, true]);
   }
 
   /* ----- end to end: two copies of one showing, one personal event ----- */

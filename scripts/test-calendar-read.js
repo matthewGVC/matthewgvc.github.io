@@ -11,7 +11,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const { PEOPLE, SKIP, known, skipped, eventMarket } = require('../helper/calendar/calendars.js');
 const { readChanges, saveRead, loadState, loadPending, savePending, saveState, orderPending, dropUnstarted } = require('../helper/calendar/read.js');
-const { group, instanceKey, stripTitle } = require('../helper/calendar/copies.js');
+const { group, instanceKey, stripTitle, locationsFit, locTokens, cleanTitle, planTidy } = require('../helper/calendar/copies.js');
 const dry = require('../helper/calendar/dry-read.js');
 const { roster } = require('../helper/roster.js');
 
@@ -159,6 +159,9 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   check('a later change to the same event replaces its entry', loadPending(home).filter(p => p.eventId === 'q1'), [{ calendar: 'NYC - All', eventId: 'q1', updated: '2026-12-02T00:00:00Z', start: '2026-12-12T12:00:00.000Z' }]);
   savePending(home, []); saveState(home, { sync: {}, read: ['X'], skip: [] });
   check('state round-trips', [loadPending(home), loadState(home).read], [[], ['X']]);
+  saveState(home, { sync: {}, read: [], skip: [], tidied: 'v1' });
+  check('the tidy marker survives a save, a load and a read of the calendars', [loadState(home).tidied, (await readChanges({ cal: fake(specNo), state: loadState(home), now: NOW })).state.tidied], ['v1', 'v1']);
+  saveState(home, { sync: {}, read: ['X'], skip: [] });
 
   /* ----- start times, nearest-first order, old refs without a start ----- */
   {
@@ -231,6 +234,61 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   check('titles that strip to nothing never group by title (three groups, each asked about)', [gs.length, gs.every(g => g.sameStart)], [3, true]);
   gs = group([{ calendar: 'A', event: mk('e4', '[DE]') }, { calendar: 'B', event: mk('e5', '[DE]', { iCalUID: 'uid-e4@x' }) }], {});
   check('an empty title still groups by the instance key', gs.length, 1);
+
+  /* the real shapes of one meeting stored twice: the copies' location strings differ, the meeting does not */
+  const MEET = 'https://meet.google.com/abc-defg-hij', MIME = 'https://url.us.m.mimecastprotect.com/s/Zx9Yw8Vv7U?domain=meet.google.com';
+  gs = group([{ calendar: 'A', event: mk('j1', 'Walkthrough', { location: '575 Madison ' }) }, { calendar: 'B', event: mk('j2', '[DE] Walkthrough', { location: '575 Madison ; ' + MEET }) }], {});
+  check('shape 1: a street, and the street plus a meeting link: one group', gs.length, 1);
+  gs = group([{ calendar: 'A', event: mk('j3', 'Walkthrough', { location: '12 Test St, New York, NY 10022, USA' }) }, { calendar: 'B', event: mk('j4', 'Walkthrough [tasks]', { location: '12 Test St, New York, NY 10022, USA; ' + MIME }) }], {});
+  check('shape 2: an address, and the same address plus a rewritten link: one group', gs.length, 1);
+  gs = group([{ calendar: 'A', event: mk('j5', 'Check-in call', { location: MEET }) }, { calendar: 'B', event: mk('j6', 'Check-in call', { location: MIME }) }], {});
+  check('shape 3: a meeting link and the mail filter\'s rewrite of it: one group', gs.length, 1);
+  gs = group([{ calendar: 'A', event: mk('j7', 'Walkthrough', { location: '575 Madison Ave\nNew York, NY' }) }, { calendar: 'B', event: mk('j8', 'Walkthrough', { location: '575 madison' }) }], {});
+  check('a street in two lines fits the short form of it', gs.length, 1);
+  gs = group([{ calendar: 'A', event: mk('j9', 'Walkthrough', { location: '12 Test St, Apt 4A' }) }, { calendar: 'B', event: mk('j10', 'Walkthrough', { location: '12 Test St, Apt 5B; ' + MEET }) }], {});
+  check('two units of one building stay apart', gs.length, 2);
+  gs = group([{ calendar: 'A', event: mk('j11', 'Showing', { location: '12 Test St, New York, NY 10022, USA' }) }, { calendar: 'B', event: mk('j12', 'Showing', { location: '99 Other Ave, New York, NY 10022, USA; ' + MEET }) }], {});
+  check('two different streets at one time stay apart', gs.length, 2);
+  gs = group([{ calendar: 'A', event: mk('j13', 'Showing', { location: '12 Test St' }) }, { calendar: 'B', event: mk('j14', 'Showing', { location: '112 Test St' }) }], {});
+  check('12 Test St is not inside 112 Test St (whole words only)', gs.length, 2);
+  gs = group([{ calendar: 'A', event: mk('j15', 'Showing', { location: '12 Test St' }) }, { calendar: 'B', event: mk('j16', 'Showing', { location: MEET }) }, { calendar: 'C', event: mk('j17', 'Showing', { location: '99 Other Ave' }) }], {});
+  check('an online copy cannot bridge two different streets', gs.map(g => g.copies.length).sort(), [1, 2]);
+  check('locations: links, USA and case come off; street words stay', [locTokens('  575 MADISON ; ' + MEET), locTokens('1 A St, New York, NY, USA'), locTokens(MIME), locTokens('Zoom'), locTokens('')], [['575', 'madison'], ['1', 'a', 'st', 'new', 'york', 'ny'], [], [], []]);
+  check('locationsFit: blank, online only, one inside the other', [locationsFit('', '12 Test St'), locationsFit(MEET, MIME), locationsFit(MEET, '12 Test St'), locationsFit('12 Test St', '12 Test St, Apt 4A, New York'), locationsFit('12 Test St, 4A', '12 Test St, 5B')], [true, true, true, true, false]);
+
+  /* tags the calendar sync adds come off the stored title; the team's own words stay */
+  const names = Object.keys(PEOPLE);
+  check('cleanTitle: [DE], calendar names, [tasks], [EXTERNAL] come off', [
+    cleanTitle('[DE] Walkthrough [' + names[0] + '] [' + names[1] + ']'), cleanTitle('Walkthrough [tasks]'), cleanTitle('Walkthrough [EXTERNAL]'), cleanTitle('[de] Walkthrough [DE - ' + names[10].split(' - ')[1] + ']')],
+    ['Walkthrough', 'Walkthrough', 'Walkthrough', 'Walkthrough']);
+  check('cleanTitle: the team\'s own brackets and Canceled stay; an untagged title is returned as it is', [
+    cleanTitle('[Hold] Walkthrough [DE]'), cleanTitle('Canceled: Walkthrough [DE]'), cleanTitle('CANCELLED Walkthrough [tasks]'), cleanTitle('  Plain   title '), cleanTitle('[DE]')],
+    ['[Hold] Walkthrough', 'Canceled: Walkthrough', 'CANCELLED Walkthrough', '  Plain   title ', '[DE]']);
+  gs = group([{ calendar: 'A', event: mk('t1', '[DE] Walkthrough [' + names[0] + '] [' + names[1] + ']') }, { calendar: 'B', event: mk('t2', 'Walkthrough [tasks]') }, { calendar: 'C', event: mk('t3', '[DE] Walkthrough') }], {});
+  check('the group title comes from the copy with the fewest tags, cleaned', [gs.length, gs[0].title], [1, 'Walkthrough']);
+
+  /* the one-time tidy of stored rows (job.js tidyStored): what planTidy decides */
+  const trow = (key, title, loc, copies, extra) => Object.assign({ event_key: key, copies, title, location: loc, starts_at: T, ends_at: E, all_day: false, kind: 'other_work', cancelled: false, market: 'NYC',
+    agent_ids: [], notes_feedback: [], changed_at: '2026-12-01T00:00:00.000Z', place_id: null, property_id: null, match_source: null, matched_by: null }, extra || {});
+  const cp = (...ids) => ids.map(i => ({ calendar: 'A', eventId: i }));
+  let plan = planTidy([
+    trow('k2', 'Walkthrough', '575 Madison ; ' + MEET, cp('b'), { agent_ids: ['a2'], place_id: 'pl1', property_id: 'pr1', match_source: 'claude', matched_by: 'claude', notes_feedback: [{ text: 'n1', at: 'x' }] }),
+    trow('k1', '[DE] Walkthrough [' + names[0] + ']', '575 Madison ', cp('a'), { agent_ids: ['a1'] }),
+    trow('k9', 'Walkthrough', '99 Other Ave', cp('z'))], new Set());
+  check('tidy: two rows of one meeting become one: earliest key, copies and agents joined, link and title taken', plan.ops.map(o => [o.key, o.absorbed, o.patch.copies, o.patch.agent_ids, o.patch.place_id, o.patch.property_id, o.patch.match_source, o.patch.title, o.refs]),
+    [['k1', ['k2'], [{ calendar: 'A', eventId: 'a' }, { calendar: 'A', eventId: 'b' }], ['a1', 'a2'], 'pl1', 'pr1', 'claude', 'Walkthrough', ['A/a', 'A/b']]]);
+  check('tidy: the other street is left alone', plan.ops.some(o => o.key === 'k9' || o.absorbed.indexOf('k9') !== -1), false);
+  plan = planTidy([trow('k1', 'Walkthrough', '575 Madison', cp('a')), trow('k2', 'Walkthrough', MEET, cp('b'))], new Set(['k2']));
+  check('tidy: the row with feedback is the survivor, though its key is later', plan.ops.map(o => [o.key, o.absorbed]), [['k2', ['k1']]]);
+  plan = planTidy([trow('k1', 'Walkthrough', '575 Madison', cp('a')), trow('k2', 'Walkthrough', MEET, cp('b'))], new Set(['k1', 'k2']));
+  check('tidy: two rows with feedback are both left, and counted', [plan.ops.length, plan.conflicts], [0, 1]);
+  plan = planTidy([trow('k1', 'Walkthrough [tasks]', '575 Madison', cp('a')), trow('k2', 'Other [EXTERNAL]', '', cp('b'))], new Set());
+  check('tidy: rows that join nothing only get their titles cleaned', plan.ops.map(o => [o.key, o.absorbed, o.patch]), [['k1', [], { title: 'Walkthrough' }], ['k2', [], { title: 'Other' }]]);
+  plan = planTidy([trow('k1', 'Walkthrough', '575 Madison', cp('a')), trow('k2', 'Walkthrough', '', cp('b'), { match_source: 'person', place_id: 'pl9' }), trow('k3', 'Walkthrough', '575 Madison', cp('c'), { place_id: 'pl1', match_source: 'claude' })], new Set());
+  check('tidy: a person\'s link beats a claude one', [plan.ops[0].patch.place_id, plan.ops[0].patch.match_source], ['pl9', 'person']);
+  plan = planTidy([trow('k1', 'Walkthrough', '575 Madison', cp('a')), trow('k2', 'Different', '575 Madison', cp('b')), trow('k3', 'Walkthrough', '575 Madison', cp('a'), { starts_at: '2026-12-13T15:00:00-05:00', ends_at: '2026-12-13T15:30:00-05:00' })], new Set());
+  check('tidy: another title, or another day, never merges (a copy in two rows does)', plan.ops.map(o => [o.key, o.absorbed]), [['k1', ['k3']]]);
+  check('tidy: nothing to do, nothing planned', planTidy([trow('k1', 'Walkthrough', '575 Madison', cp('a'))], new Set()), { ops: [], conflicts: 0 });
 
   /* known: a changed copy finds its unchanged siblings */
   const row = { event_key: 'old-key#1', copies: [{ calendar: 'NYC - All', eventId: 'r1' }, { calendar: 'GVC - Master', eventId: 'r2' }], title: 'Showing 12 Test St', starts_at: '2026-12-12T20:00:00Z', ends_at: '2026-12-12T20:30:00Z', all_day: false };

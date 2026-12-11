@@ -27,12 +27,18 @@
    Copies deleted in Google are removed; a row goes when every copy is gone. After a full read, stored
    copies on that calendar the read didn't return count as deleted too.
 
+   The first run after copies.js learned to join copies by place fits (TIDY) tidies the rows already stored,
+   once (tidyStored): rows the rule would have joined become one (a row with feedback survives; two with feedback are
+   left apart and counted), the seen cache's copies point at the survivor, and every row's title loses the sync's tags.
+   It writes only through the helper's own store and never touches Google. The marker is set when it finishes;
+   if the budget runs out or a write fails it carries on at the next run (every step can be done again safely).
+
    Reads Google only through the client it is handed (read-only); this file names no Google address.
    ============================================================ */
 'use strict';
 
-const { readChanges, saveRead, loadState, loadPending, savePending, orderPending, dropUnstarted, YEAR } = require('./read.js');
-const { group: groupCopies } = require('./copies.js');
+const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, dropUnstarted, YEAR } = require('./read.js');
+const { group: groupCopies, planTidy } = require('./copies.js');
 const C = require('./classify.js');
 const M = require('./match.js');
 const Cal = require('./calendars.js');
@@ -42,6 +48,7 @@ const { roster, rosterInitials } = require('../roster.js');
 const MARKETS = require('../../assets/js/markets.js');
 
 const BUDGET_MS = 10000;
+const TIDY = 'join-copies-1';   // the marker in calendar-sync.json that the one-time tidy of stored rows has finished
 const CHUNK = 48;           // refs taken from the queue each round (extended to keep one start's copies together, up to CHUNK_MAX)
 const CHUNK_MAX = 72;
 const FETCH_PARALLEL = 6;   // events fetched from Google at once
@@ -215,9 +222,36 @@ async function runCalendar(o) {
     return writes;
   }
 
+  /* ---------- the one-time tidy of stored rows ---------- */
+  async function tidyStored() {
+    if (loadState(home).tidied === TIDY) return;
+    let fb;
+    try { fb = new Set((await client.select('showing_feedback', {}, 'event_key')).map(r => r.event_key)); }
+    catch (e) { log('calendar: the one-time tidy of stored events waits: the notes could not be read (' + String(e && e.message || e).slice(0, 80) + ')'); return; }
+    const before = store.rows().length;
+    const plan = planTidy(store.rows(), fb);
+    const t = { merged: 0, retitled: 0 };
+    let finished = true;
+    for (const op of plan.ops) {
+      if (over()) { finished = false; break; }
+      try { await store.merge(op); }
+      catch (e) { finished = false; log('calendar: the one-time tidy of stored events stopped and will go on next run (' + String(e && e.message || e).slice(0, 80) + ')'); break; }
+      op.absorbed.forEach(k => { seen.rekey(k, op.key, op.refs); Review.drop(home, k); });
+      if (!op.absorbed.length) seen.rekey(op.key, op.key, op.refs);
+      t.merged += op.absorbed.length;
+      if (op.patch.title !== undefined) t.retitled++;
+    }
+    seen.save();
+    if (finished) { const s = loadState(home); s.tidied = TIDY; saveState(home, s); }
+    if (t.merged || t.retitled || plan.conflicts || !finished)
+      log('calendar: tidied stored events: ' + t.merged + ' duplicate rows merged into others, ' + t.retitled + ' titles cleaned, ' +
+        plan.conflicts + ' sets left apart because two had notes, ' + (before - t.merged) + ' rows now' + (finished ? '' : ' (not finished, goes on next run)'));
+  }
+
   /* ---------- the run ---------- */
   try {
     await store.load();
+    await tidyStored();
 
     const dropped = dropUnstarted(home);
     if (dropped) log('calendar: the waiting list held ' + dropped + ' events saved without their start times, so it was cleared and the next read is a full one');

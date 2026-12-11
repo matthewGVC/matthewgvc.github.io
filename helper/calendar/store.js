@@ -17,11 +17,16 @@
      await store.remove(key)                  → deletes a row (a group judged personal or unsure,
                                                 or every copy deleted in Google). Its feedback stays.
      await store.setCopies(key, copies)       → a copy deleted, others left
+     await store.merge(op)                    → one step of the one-time tidy (copies.js planTidy): the survivor is
+                                                patched first, then the rows it absorbed are deleted. A changed deal moves the
+                                                survivor's feedback with it. A row with feedback is only ever a survivor.
      buildRow({ group, verdict, place, deal, notes, existing, market, tz })
                                               → the row to write, or the pieces of it (see below)
      zonedMidnight('YYYY-MM-DD', tz)           local midnight of a day in a time zone, as an ISO string
    ============================================================ */
 'use strict';
+
+const { cleanTitle, fewestTags } = require('./copies.js');
 
 const NEW_YORK = 'America/New_York';
 
@@ -58,7 +63,7 @@ function buildRow(o) {
   const g = o.group, v = o.verdict, tz = o.tz || NEW_YORK;
   const copies = g.copies.map(eventOf);
   const first = copies.find(e => e.start) || copies[0];
-  const plain = g.copies.find(c => !/\[[^\]]*\]/.test(eventOf(c).summary || '')) || g.copies[0];
+  const plain = fewestTags(g.copies, c => eventOf(c).summary || '');
   const ends = copies.find(e => e.end) || {};
   const loc = (copies.find(e => e.location && String(e.location).trim()) || {}).location || null;
   const changed = copies.map(e => e.updated).filter(Boolean).sort().pop() || new Date().toISOString();
@@ -68,7 +73,7 @@ function buildRow(o) {
   const row = {
     event_key: g.key,
     copies: Object.keys(refs).map(k => refs[k]),
-    title: String(eventOf(plain).summary || g.title || ''),
+    title: cleanTitle(String(eventOf(plain).summary || g.title || '')),
     location: loc ? String(loc) : null,
     starts_at: at(first.start, tz),
     ends_at: at(ends.end, tz),
@@ -120,6 +125,20 @@ function createStore(client) {
       if (!old) return false;
       await client.remove('calendar_events', { event_key: key });
       rows.splice(rows.indexOf(old), 1);
+      return true;
+    },
+
+    async merge(op) {
+      const old = find(op.key);
+      if (!old) return false;
+      if (Object.keys(op.patch).length) {
+        const out = await client.update('calendar_events', { event_key: op.key }, op.patch);
+        const saved = (out && out[0]) || Object.assign({}, old, op.patch);
+        rows[rows.indexOf(old)] = saved;
+        const was = old.property_id || null, now = saved.property_id || null;
+        if (now && now !== was) await client.rpc('move_feedback', { p_event_key: op.key, p_property: now });
+      }
+      for (const k of op.absorbed) await this.remove(k);
       return true;
     },
 

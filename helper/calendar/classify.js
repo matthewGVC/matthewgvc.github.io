@@ -267,6 +267,16 @@ function createSeen(cfg, o) {
       if (!Object.keys(data.copies).some(r => data.copies[r].key === hit.key)) delete data.groups[hit.key];
       return hit.key;
     },
+    /* two stored rows became one (store.merge): the absorbed key's copies, answer and group now belong to the survivor.
+       refs: every copy the survivor holds, so none is left pointing at a key that no longer exists */
+    rekey(from, to, refs) {
+      if (from !== to) {
+        if (data.groups[from]) { if (!data.groups[to]) data.groups[to] = data.groups[from]; delete data.groups[from]; }
+        if (data.answers[from]) { if (!data.answers[to]) data.answers[to] = data.answers[from]; delete data.answers[from]; }
+        Object.keys(data.copies).forEach(r => { if (data.copies[r].key === from) data.copies[r] = Object.assign({}, data.copies[r], { key: to }); });
+      }
+      (refs || []).forEach(r => { const e = data.copies[r]; data.copies[r] = { key: to, work: (e && e.work) || 'yes' }; });
+    },
     hasCopies(key) { return Object.keys(data.copies).some(r => data.copies[r].key === key); },
     /* '<calendar>/<eventId>' → { key, work }, for copies.js's `known` */
     copyIndex() { return data.copies; },

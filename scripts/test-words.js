@@ -21,6 +21,7 @@ check('a check by name', [W.check('M3'), W.check('M28'), W.check('roster')], ['P
 check('M30 has a short name', W.check('M30'), 'Name rule');
 check('M31 and M32 have short names', [W.check('M31'), W.check('M32')], ['Property Type', 'Folder name']);
 check('every check has a name', Array.from({ length: 32 }, (_, i) => 'M' + (i + 1)).filter(c => !W.CHECK[c]), []);
+check('M25 is retired but keeps its name for stored lines', W.check('M25'), 'Not on Elliman');
 check('markets', [MK.CODES, MK.byState('ny').code, MK.signage('NYC'), MK.signage('NJ'), MK.houses('FL'), MK.deck('FL'), MK.name('NJ'), MK.get('XX')],
   [['NYC', 'NJ', 'FL'], 'NYC', false, true, true, 'nj', 'New Jersey', null]);
 console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

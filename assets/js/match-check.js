@@ -36,7 +36,7 @@
        since   'YYYY-MM-DD' when known (M1's status change, M8's file), else null
                (merge() fills in the day it was first found)
      A listing's list also carries .waiting = { key: 'YYYY-MM-DD' }: the M1 /
-     M2:live / M23 / M25 mismatches still inside their grace that have no status
+     M23 mismatches still inside their grace that have no status
      date, by the day they were first found (tune-up B1); merge() stores it.
 
      checkDeListing(row) → M2 item | null    a de_listings row: GVC-listed on DE,
@@ -54,14 +54,18 @@
          "not on the roster"; a DE profile link is expected of agents only (Sales Agents,
          Partners, or a licensed title), not of staff such as Karen Conlon (Matt, 10-30)
 
+   M3, M4 and M22 are the Elliman-against-Asana lines (decision 42): Elliman is the
+   public record, so when they disagree Asana lags and gets the fix (fixAt 'Asana').
+   Nothing is copied or written. M2 has two halves: "Asana task gone" and "On DE, not
+   in Asana"; a Live deal missing from Elliman raises nothing (2026-12-11).
    M3 compares DE with Asana's Current Price only (never the Original Price
    fallback), and is skipped when the job's kind and Asana's Sale/Rent
    disagree (a linking problem, not a price one). M11 fires only when Asana
    names an agent who is not among the confirmed ones (a subset is fine).
 
-   Grace periods (globals): Asana ahead of DE 14 days (M1, M2's Live-not-on-DE),
+   Grace periods (globals): Asana ahead of DE 14 days (M1),
    milestone overdue 14 days (M12), file on Drive 7 days (M8), dates 3 days (M5).
-   M1 and M2:live count their grace from Asana's status date; with none (the
+   M1 counts its grace from Asana's status date; with none (the
    first runs after go-live), from the day the mismatch was first found.
    M5 compares closing dates only: DE publishes no listing date (its feeds have
    closeDate and nothing else, checked 2026-10-21), so there is no listed half.
@@ -83,8 +87,7 @@
      M19  Probably the same listing: a DE listing at the job's building with no
           job (GVC-listed on DE, or any one when the job has no unit), while the
           job isn't on DE; or, for a job on DE, the same unit as the other kind
-          (sale vs rental). One line naming both; it takes the place of the job's
-          M2 "isn't on DE" and M25 halves until it is dismissed. Key M19:<DE id>.
+          (sale vs rental). One line naming both. Key M19:<DE id>.
      M20  A workspace row with no stage and no Asana link (a starter or library
           row) at a job's address and unit (no unit on one side matches too).
           Key M20:<row id>.
@@ -100,7 +103,8 @@
           first found).
      M24  An AO or CS Date dated on or before the day the listing went back to
           Live, 7 days on: the deal fell through and the date was left.
-     M25  Accepted offer or In contract in Asana, not on DE, after M2's 14 days.
+     M25  Retired 2026-12-11 (Matt's pick B): a deal kept off Elliman is often on
+          purpose (waiting to list, pulled for timing, a private sale). Never reused.
      M26  Asana's Zip vs DE's (the DE snapshot's zip, else the one in DE's
           listing link).
      M27  Live and the exclusive ends within the next 14 days (M9 once passed).
@@ -363,10 +367,8 @@
     var aFacts = a ? MAP.factsOf({ fields: f }) : {};
     var msOn = function (k) { return ms[k] && !ms[k].planned ? ms[k].on : null; };
     var deStage = job.de_stage || null;
-    var onDe = !!(job.de_listing_id || deStage);
-    /* M19 first: while it stands (not dismissed), it is the job's "not on DE" line */
-    var same = sameListing(job, ctx.deListings, stage), dismissed = prev.dismissed || {};
-    var claimed = same.some(function (m) { var x = dismissed[m.key]; return !(x && eq(x.values, m.values)); });
+    /* M19 is listed first */
+    var same = sameListing(job, ctx.deListings, stage);
     same.forEach(function (m) { add('M19', m.key, m.text, m.values, 'Matt'); });
     /* a grace from a date, else from the day first found (tune-up B1) */
     var graced = function (code, key, sinceDay, grace, textSince, textNoDate, values, fixAt) {
@@ -395,23 +397,6 @@
           if (days(f1, now) > GRACE_AHEAD) add('M1', 'M1', 'Asana says ' + stage + '; DE still says ' + deStage + '.', vals, 'DE', f1);
           else out.waiting.M1 = f1;
         }
-      }
-      /* M2: Live in Asana, not on DE (Asana ahead, same grace) */
-      if (stage === 'Live' && !onDe && !de && !claimed) {
-        var live = a.statusSince || msOn('listedOn');
-        if (live) {
-          if (days(live, now) > GRACE_AHEAD) add('M2', 'M2:live', 'Asana says Live since ' + fmtDay(live, now) + '; the listing isn\'t on DE.', { stage: 'Live' }, 'DE', live);
-        } else {
-          var f2 = firstFound('M2:live');
-          if (days(f2, now) > GRACE_AHEAD) add('M2', 'M2:live', 'Asana says Live; the listing isn\'t on DE.', { stage: 'Live' }, 'DE', f2);
-          else out.waiting['M2:live'] = f2;
-        }
-      }
-      /* M25: at Accepted offer or in contract, not on DE (M2's rule and grace, carried on) */
-      if (DEAL.indexOf(stage) !== -1 && !onDe && !de && !claimed) {
-        var s25 = a.statusSince || msOn(STAGE_DATE[stage]);
-        graced('M25', 'M25', s25, GRACE_AHEAD, 'Asana says ' + stage + ' since ' + (s25 ? fmtDay(s25, now) : '') + '; the listing isn\'t on DE.',
-          'Asana says ' + stage + '; the listing isn\'t on DE.', { stage: stage }, 'DE');
       }
       /* M23: no date for the stage the job is at, 7 days from the status change */
       if (STAGE_FIELD[stage] && empty(f[STAGE_FIELD[stage][0]])) {
@@ -787,7 +772,7 @@
   /* ---------- the key: what each code means, in Matt's words (the Match page shows it) ---------- */
   var KEY = {
     M1: 'Asana and DE disagree on the stage. When Asana is ahead, it waits 14 days first.',
-    M2: 'The listing is in one place but not the other: Live in Asana but not on DE, on DE but not in Asana, or the Asana task is gone.',
+    M2: 'The listing is in one place but not the other: on Elliman but not in Asana, or the Asana task is gone.',
     M3: 'The price on DE differs from Asana\'s Current Price.',
     M4: 'Beds, baths or square feet differ between DE and Asana.',
     M5: 'The closing date in Asana and on DE are more than 3 days apart.',
@@ -810,7 +795,6 @@
     M22: 'Asana\'s original price doesn\'t match DE\'s price history.',
     M23: 'The job is at this stage but Asana has no date for it.',
     M24: 'The deal fell through but the accepted offer or contract date is still in Asana. Clear it.',
-    M25: 'Asana has an accepted offer or contract, but the listing isn\'t on DE.',
     M26: 'Asana\'s zip code disagrees with DE\'s.',
     M27: 'The exclusive ends within two weeks. Extend it in Asana if the listing carries on.',
     M28: 'The listing is Sold or Rented but its Asana task is still open. Tick it done once the team confirms the deal is finished.',

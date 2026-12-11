@@ -58,6 +58,8 @@
     signage: flag('signage'), houses: flag('houses'), hasStreetEasy: flag('streeteasy'),
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
-    PITCHES: 'GVC - Marketing/02 - Assets/Pitches'
+    PITCHES: 'GVC - Marketing/02 - Assets/Pitches',
+    timeZone: function (code) { var m = get(code); return m ? m.timeZone : 'America/New_York'; },
+    zoneLabel: function (code) { var m = get(code); return m ? m.zoneLabel : 'ET'; }
   };
 });

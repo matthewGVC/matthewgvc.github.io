@@ -16,9 +16,9 @@
      calendarName(entry)→ the name the person sees (their own rename first)
      eventMarket({ placeMarket, copyCalendars, agentIds }) → the event's market, or null
 
-   PEOPLE is incomplete on purpose: the dry read (helper/calendar/dry-read.js) lists
-   every calendar name info@ has, and PEOPLE is completed from that list. Until
-   then a calendar not named here is not read; its name goes to Matt's review list.
+   PEOPLE was completed from the dry read of 2026-12-11 (helper/calendar/dry-read.js lists
+   every calendar name info@ has). A calendar named in neither PEOPLE nor SKIP is not
+   read; its name goes to Matt's review list.
    Only roster ids go in; the tests check each against the roster.
    ============================================================ */
 'use strict';
@@ -34,12 +34,37 @@ const PEOPLE = {
   'NYC - Gary':   { market: 'NYC', rosterId: 'gary-kasparov' },
   'GVC - John':   { market: null,  rosterId: 'john-gasdaska' },
   'DE - John':    { market: null,  rosterId: 'john-gasdaska' },
-  'NJ - James':   { market: 'NJ',  rosterId: 'james-huber' }
+  'NJ - James':   { market: 'NJ',  rosterId: 'james-huber' },
+  'DE - Katie':   { market: 'NYC', rosterId: 'katie-cook' },
+  'NYC - Ayuen':  { market: 'NYC', rosterId: 'ayuen-gai' },
+  'DE - Ayuen':   { market: 'NYC', rosterId: 'ayuen-gai' },
+  'DE - Gary':    { market: 'NYC', rosterId: 'gary-kasparov' },
+  'NYC - Nicole': { market: 'NYC', rosterId: 'nicole-sobol' },
+  'DE - Nicole S':{ market: 'NYC', rosterId: 'nicole-sobol' },
+  'DE - James':   { market: 'NJ', rosterId: 'james-huber' },
+  'NJ - George':  { market: 'NJ', rosterId: 'george-putykewycz' },
+  'NJ - Marli':   { market: 'NJ', rosterId: 'marli-silver' },
+  'DE - Marli':   { market: 'NJ', rosterId: 'marli-silver' },
+  'FL - Nicole':  { market: 'FL', rosterId: 'nicole-melveney' },
+  'DE - Nicole':  { market: 'FL', rosterId: 'nicole-melveney' },
+  'FL - Karl':    { market: 'FL', rosterId: 'karl-brisard' },
+  'DE - Karl':    { market: 'FL', rosterId: 'karl-brisard' },
+  'GVC - TJ':     { market: null, rosterId: 'tj-verdiglione' },
+  'DE - TJ':      { market: null, rosterId: 'tj-verdiglione' },
+  'GVC - Jonathan':{ market: null, rosterId: 'jonathan-conlon' },
+  'DE - Jonathan':{ market: null, rosterId: 'jonathan-conlon' },
+  'GVC - Karen':  { market: null, rosterId: 'karen-conlon' }
 };
 
-/* Colorado isn't one of our markets */
+/* Colorado isn't one of our markets; the rest aren't on the roster or hold no events */
 const SKIP = {
-  names: ['CO - All'],
+  names: [
+    'CO - All', 'CO - Sydney', 'CO - Matthew', 'CO - Ilin',   /* Colorado */
+    'Time Off & Holidays', 'NYC - Historic',                  /* not work dates; empty */
+    'DE - Jessica',    /* Jessica Wolf, a past team member (roster: past) */
+    'DE - Alexandra',  /* Alexandra Lynch, inactive for us, not on the roster */
+    'GVC - Eric'       /* not on the roster */
+  ],
   /* Google's own calendars: holidays, birthdays, contacts, week numbers */
   idPatterns: [/#holiday@group\.v\.calendar\.google\.com$/i, /^addressbook#contacts@group\.v\.calendar\.google\.com$/i, /#weeknum@group\.v\.calendar\.google\.com$/i]
 };

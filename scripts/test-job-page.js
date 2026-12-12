@@ -1964,6 +1964,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     t = await open(browser, { rows: RT, path: LISTING, drive: {} });
     p = t.page;
     await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'));
+    check('tiles desktop: the icon and name share a line with the dots (centred), and a short tile is not stretched', await p.evaluate(() => [getComputedStyle(document.querySelector('#kitCard .kt .kt-top')).alignItems, getComputedStyle(document.querySelector('#kitBody > .kit')).alignItems]), ['center', 'start']);
     check('tiles grid: more than one across, never more than four', await p.$$eval('#kitBody > .kit > .kt', ts => { const y = ts[0].offsetTop; const n = ts.filter(x => x.offsetTop === y).length; return n >= 2 && n <= 4; }), true);
     await t.ctx.close();
     t = await open(browser, { path: LISTING, drive: {}, phone: true });
@@ -1979,12 +1980,36 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       check('tiles ' + w + ' px: the dots are hidden, the actions are in a row', await p.evaluate(() => [[...document.querySelectorAll('#kitCard .kt .more')].filter(e => e.getClientRects().length).length,
         [...document.querySelectorAll('#kitCard [data-kit="showsheet"] .kt-menu .b')].filter(e => e.getClientRects().length).length > 0]), [0, true]);
     }
+    // stage 9 review: the phone action row is a 2-column grid of 44 px buttons; a long list spans both columns; "Copy link" fits
+    for (const w of [320, 375]) {
+      await p.setViewportSize({ width: w, height: 900 });
+      await p.waitForTimeout(150);
+      check('tiles ' + w + ' px: the action row is a two-column grid', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt .kt-menu')].filter(m => m.getClientRects().length).map(m => {
+        const cs = getComputedStyle(m); return [cs.display, cs.gridTemplateColumns.split(' ').length]; }).filter(x => x[0] !== 'grid' || x[1] !== 2)), []);
+      check('tiles ' + w + ' px: "Copy link" stays on one line and says what it copies', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt [data-copy], #kitCard .kt [data-piece-copy], #kitCard .kt [data-copy-dir]')]
+        .filter(e => e.getClientRects().length).map(e => [e.textContent.trim(), /^Copy the .+Drive link$/.test(e.getAttribute('aria-label') || ''), e.getBoundingClientRect().height < 60]).filter(x => x[0] !== 'Copy link' || !x[1] || !x[2])), []);
+    }
+    check('tiles: no tile or button says "Copy Drive link" any more', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt .b')].filter(e => /Copy Drive link/.test(e.textContent)).length), 0);
     await p.setViewportSize({ width: 375, height: 812 });
     await p.waitForTimeout(150);
     check('tiles 375 px: the status word is visible, Make or Update and Open or Copy show with no hover, Edit does not',
       await p.evaluate(() => { const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length).length; const k = '#kitCard [data-kit="showsheet"] ';
         return [vis(k + '[data-piece-state]') > 0, vis(k + '[data-copy], ' + k + '[data-open], ' + k + '[data-piece-get]') > 0, vis('#kitCard a[data-piece]')]; }), [true, true, 0]);
     check('tiles 375 px: no sideways scroll on the page', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
+    await t.ctx.close();
+    // a floorplan with two levels has four buttons: its tile spans both phone columns; a short one stays in one
+    t = await open(browser, { path: LISTING, drive: { web: true }, phone: true });
+    p = t.page;
+    await p.waitForSelector('#kitCard [data-kit="floorplan"] [data-level]', { state: 'attached' });
+    for (const w of [320, 375]) {
+      await p.setViewportSize({ width: w, height: 900 });
+      await p.waitForTimeout(150);
+      check('tiles ' + w + ' px: a floorplan with levels spans both columns, a one-button tile does not, no sideways scroll', await p.evaluate(() => {
+        const body = document.getElementById('kitBody'), W = body.clientWidth, tiles = [...document.querySelectorAll('#kitCard .kt')];
+        const fp = document.querySelector('#kitCard [data-kit="floorplan"]'), small = tiles.find(k => k.querySelectorAll('.kt-menu .b').length <= 2 && !k.classList.contains('kt-wide'));
+        return [fp.classList.contains('kt-wide'), fp.getBoundingClientRect().width > W * 0.9, !!small && small.getBoundingClientRect().width < W * 0.6, body.scrollWidth <= body.clientWidth,
+          [...fp.querySelectorAll('.kt-menu .b')].every(b => b.getBoundingClientRect().height >= 43.5)]; }), [true, true, true, true, true]);
+    }
     await t.ctx.close();
   }
 
@@ -2146,12 +2171,22 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('folder: the path the rule wants, with the starter folders', await text(p, '#fmkPath'), 'This makes GVC - New York/Building Information/30 First Ave/2C' + STARTERS);
     check('folder: a Prep deal is not asked Sale or Rental; the button is on', [await p.$('#fmkType'), await p.$eval('#fmkGo', b => [b.disabled, b.textContent.trim()])], [null, [false, 'Make its folder']]);
     check('folder: no page errors', t.errors, []);
+    await t.ctx.close();
+    // a deal with no market never shows Make its folder (the insert would be refused with a raw database error)
+    const noMk = rowsFor(); noMk.properties.find(x => x.slug === '30-first-ave-2c').market = null;
+    t = await open(browser, { path: FOLD, rows: noMk });
+    p = t.page;
+    await p.waitForTimeout(400);
+    check('folder: a deal with no market is not offered Make its folder', [await fbtn(p), await p.$('#folderMake .fmk-form')], [null, null]);
+    await t.ctx.close();
+    t = await open(browser, { path: FOLD });
+    p = t.page;
     // asking: the row, waiting, then working, then made (the page reads the deal again and shows the folder)
     await p.click('#fmkGo');
     await p.waitForSelector('[data-fstate="waiting"]');
     check('folder: the request is the row the shared helper builds, with the deal\'s id', t.writes.filter(w => /^POST folder_requests/.test(w)).map(w => JSON.parse(w.slice('POST folder_requests '.length))),
       [{ market: 'NYC', type: 'resale', address: '30 First Ave', unit: '2C', town: null, property_id: 'p4' }]);
-    check('folder: waiting reads in plain words and the form is gone', [await text(p, '[data-fstate]'), await fbtn(p)], ['Waiting for Matt\'s desktop', null]);
+    check('folder: waiting reads in plain words and the form is gone', [await text(p, '[data-fstate]'), await fbtn(p)], ['Waiting to be made', null]);
     t.T.folder_requests[0].status = 'working';
     await p.waitForSelector('[data-fstate="working"]');
     check('folder: working follows the request', await text(p, '[data-fstate]'), 'Making the folder');
@@ -2184,7 +2219,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     p = t.page;
     t.T.folder_requests = [{ id: 'fq0', property_id: 'p4', status: 'waiting', asked_at: iso(NOW), message: null, result: {} }];   // asked from another tab after this page loaded
     await p.click('#fmkGo'); await p.waitForSelector('[data-fstate="waiting"]');
-    check('folder: a 409 shows the open request and says it was already asked', [await text(p, '[data-fstate]'), await p.$eval('#folderMake .fmsg', e => e.textContent), t.T.folder_requests.length], ['Waiting for Matt\'s desktop', 'This folder was already asked for. Here is where it stands.', 1]);
+    check('folder: a 409 shows the open request and says it was already asked', [await text(p, '[data-fstate]'), await p.$eval('#folderMake .fnote', e => [e.textContent, e.getAttribute('role')]), await p.$('#folderMake .fmsg'), t.T.folder_requests.length], ['Waiting to be made', ['This folder was already asked for. Here is where it stands.', 'status'], null, 1]);
     await t.ctx.close();
 
     // a finished request on a linked deal: the Drive link isn't ready yet, Asana's step is open; three days on, only the folder

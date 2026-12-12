@@ -72,7 +72,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     return m >= 0 && w >= 0 && m < w && w < own;
   }), true);
   check('the form is up, the gate is not', [await visible(p, '#form'), await visible(p, '#gate')], [true, false]);
-  check('a new page starts with no market chosen and Make it off', [await pressed(p, '[data-mkt="NYC"]'), await p.$eval('#apGo', b => b.disabled)], ['false', true]);
+  check('a new page starts with no market chosen and Make the folder off', [await pressed(p, '[data-mkt="NYC"]'), await p.$eval('#apGo', b => [b.disabled, b.textContent.trim()])], ['false', [true, 'Make the folder']]);
   check('the path box asks for a market first', await text(p, '#apPath'), 'Pick a market.');
 
   /* ---------- the preview for each market ---------- */
@@ -117,7 +117,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await p.click('#apGo');
   await p.waitForSelector('#apState');
   check('the request is the row the shared helper builds (spaces tidied, resale, no property)', t.writes, [{ market: 'NYC', type: 'resale', address: '153 E57', unit: '8F', town: null }]);
-  check('waiting reads in plain words, no form, no Open folder', [await text(p, '#apState'), await p.$('#apGo'), await p.$('#apOpen')], ['Waiting for Matt\'s desktop: 153 E57 - 8F', null, null]);
+  check('waiting reads in plain words, no form, no Open folder', [await text(p, '#apState'), await p.$('#apGo'), await p.$('#apOpen')], ['Waiting to be made: 153 E57 - 8F', null, null]);
   t.T.folder_requests[0].status = 'working';
   await p.waitForFunction(() => /Making the folder/.test(document.getElementById('apState').textContent));
   check('working follows the request', await text(p, '#apState'), 'Making the folder: 153 E57 - 8F');
@@ -139,7 +139,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await p.click('[data-mkt="FL"]'); await p.fill('#apAddress', '5 Palm Way');
   await p.click('#apGo');
   await p.waitForSelector('#apState');
-  check('asking again for a place already open shows that request, and says so (409)', [await text(p, '#apState'), (await text(p, '#apCopied')), t.writes.length], ['Waiting for Matt\'s desktop: 5 Palm Way', 'This folder was already asked for. Here is where it stands.', 1]);
+  check('asking again for a place already open shows that request, and says so (409)', [await text(p, '#apState'), (await text(p, '#apCopied')), t.writes.length], ['Waiting to be made: 5 Palm Way', 'This folder was already asked for. Here is where it stands.', 1]);
   Object.assign(t.T.folder_requests[0], { status: 'done', result: { path: 'GVC - Florida/Resale/5 Palm Way', url: null, asana: null } });
   await p.waitForFunction(() => /^Made/.test(document.getElementById('apState').textContent));
   check('made with no link yet: the sentence, and neither Open folder nor Copy Drive link', [await p.$$eval('[data-note]', e => e.map(x => x.textContent)), await p.$('#apOpen'), await p.$('#apCopy')], [['The Drive link isn\'t ready yet.'], null, null]);

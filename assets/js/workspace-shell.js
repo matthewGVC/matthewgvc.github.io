@@ -434,7 +434,7 @@
     var me = doc.getElementById('wsMe');
     /* nothing decided within 6 s (or a throw before the gate): show the page, as when nobody is signed in */
     function failOpen() { body.classList.add('who-ready'); showMain(true); }
-    if (pageKey) setTimeout(function () { if (!body.classList.contains('who-ready')) failOpen(); }, 6000);
+    if (pageKey) setTimeout(function () { if (!body.classList.contains('who-ready')) failOpen(); }, 20000);   // longer than the slowest real answer (an 8 s refresh, then the members read's retries)
     function paintMe() {
       var av = doc.getElementById('wsMeAv');
       if (!P || !P.signedIn()) { av.textContent = '·'; me.title = 'Not signed in'; me.setAttribute('data-name', 'Not signed in'); applyWho(null); return; }

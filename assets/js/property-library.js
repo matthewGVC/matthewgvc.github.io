@@ -65,8 +65,13 @@
     };
     if (ctl) opts.signal = ctl.signal;
     return fetch(CFG.url + '/auth/v1/' + path, opts).then(function (r) {
-      return r.json().then(function (j) { if (timer) clearTimeout(timer); return { ok: r.ok, body: j }; });
-    }, function (e) { if (timer) clearTimeout(timer); throw e; });
+      return r.json().then(function (j) { if (timer) clearTimeout(timer); return { ok: r.ok, body: j }; },
+        function (e) { if (timer) clearTimeout(timer); throw e; });
+    }, function (e) {
+      if (timer) clearTimeout(timer);
+      // a timeout reads as plain words, never the browser's "signal is aborted"
+      throw e && e.name === 'AbortError' ? new Error('Couldn\'t reach sign-in. Try again.') : e;
+    });
   }
 
   /* signIn(email, password): a person's own account (workspace v2, D3).

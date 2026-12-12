@@ -189,11 +189,13 @@ async function search(t, q) {
   await go(t, 'tools');
   check('whoAmI success handler throws: who-ready, main visible', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility)], [true, 'visible']);
   await t.ctx.close();
-  // a page that never decides (members read never answers): main shows after the ~6 s safety timeout
+  // a page that never decides (members read never answers): main stays hidden while whoAmI may still answer, then shows after the ~20 s safety timeout
   t = await open(browser, { who: 'katie', hold: new Promise(() => {}) });
-  await go(t, 'overview').catch(() => {});
-  await t.page.waitForTimeout(7000);
-  check('nothing decided within 6 s: who-ready, main visible', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility)], [true, 'visible']);
+  await t.page.goto(BASE + '/workspace/_fixture/index.html?page=overview', { waitUntil: 'domcontentloaded' });   // not networkidle: the held read never settles, and the clock matters here
+  await t.page.waitForTimeout(8000);
+  check('still deciding at 8 s: main not shown yet (no flash on a slow line)', await t.page.$eval('main', m => getComputedStyle(m).visibility), 'hidden');
+  await t.page.waitForTimeout(13000);
+  check('nothing decided within 20 s: who-ready, main visible', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility)], [true, 'visible']);
   await t.ctx.close();
   // a page with no data-page is never gated
   t = await open(browser, { who: 'katie' });

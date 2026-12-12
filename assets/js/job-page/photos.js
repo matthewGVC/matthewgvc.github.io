@@ -172,11 +172,13 @@
     else if (m === 'scan') {
       var c = ((((ctx.row.scan || {}).health || {}).counts || {}).photos) || {};
       var n = c.usable != null ? +c.usable || 0 : +c.edited || 0;   // the usable photos (GVC_HEALTH); an older scan: edited
-      body = (ctx.row.scan && ctx.row.scan.scannedAt ? '<p class="soft" style="font-size:13px">' + n + ' finished photos in the folder.</p>' : '');
+      body = (ctx.row.scan && ctx.row.scan.scannedAt ? '<p class="soft" style="font-size:13px">' + n + ' finished photos in the folder.</p>' : '') +
+        '<p class="soft" style="font-size:13px" data-connect-drive>Connect Drive to see the photos.</p>';   // Drive isn't connected here: the person connects it themselves
     } else body = '<p class="soft">Link the job\'s Drive folder to see its photos.</p>';
     // Watermark folds into the photo step (D16): staged photos are marked there, then saved back to the folder
     return '<div class="card" id="photosCard"><div class="card-h"><div><h2>Photos</h2></div>' +
-      '<a class="b sm" id="phWatermark" href="../../tools/watermark/" target="_blank" rel="noopener" title="Mark staged photos as Virtually Staged or Renovated">Watermark</a></div>' +
+      // the Watermark tool is Matt's alone (tools sit behind his sign-in), so only the owner is offered the link
+      (ctx.canEdit ? '<a class="b sm" id="phWatermark" href="../../tools/watermark/" target="_blank" rel="noopener" title="Mark staged photos as Virtually Staged or Renovated">Watermark</a>' : '') + '</div>' +
       '<div id="phBody">' + body + '</div><div id="phPicks">' + picksHtml(ctx) + '</div></div>';
   }
 

@@ -23,7 +23,6 @@
      GVC_PLACES.group(jobs, allRows)                → one row per place for the Overview and Resell
      GVC_PLACES.shown(all, passing, allRows)        → the rows to draw: each place a passing deal is on, with all its deals
      GVC_PLACES.dealWord(job)                       → a row's chip for another deal on it: 'Rental · Live'
-     GVC_PLACES.errors(row)                         → the row's errors: its live deals' and its lead's
 
    The key finds candidates and samePlace confirms ("12 Elm St" and "12 Elm
    Ave" share a key, but are two places). The address and unit are passed
@@ -210,12 +209,7 @@
   var DEAL_WORD = { listing: 'Sale', rental: 'Rental', purchase: 'Purchase' };
   function dealWord(d) { return DEAL_WORD[d.type] ? DEAL_WORD[d.type] + ' · ' + (d.phase || d.stage) : d.phase || d.stage; }
 
-  function errors(row) {
-    var deals = row.live.indexOf(row.lead) === -1 ? [row.lead].concat(row.live) : row.live;
-    return deals.reduce(function (n, d) { return n + (d.mismatches || 0); }, 0);
-  }
-
   return { splitTrailing: splitTrailing, cleanStreet: cleanStreet, streetKey: streetKey, placeKey: placeKey, samePlace: samePlace,
     buildingKey: buildingKey, sameTown: sameTown, placeFacts: placeFacts, inherit: inherit, ellimanOnly: ellimanOnly, lostPitch: lostPitch,
-    LIVE: LIVE, lead: lead, group: group, shown: shown, dealWord: dealWord, errors: errors };
+    LIVE: LIVE, lead: lead, group: group, shown: shown, dealWord: dealWord };
 });

@@ -194,7 +194,7 @@
   function scheduleHtml(ctx) {
     var esc = ctx.esc, j = ctx.job, today = ctx.W.today();
     var head = '<div class="card-h"><div><h2>Schedule</h2><p>Each phase with its trades, from the 🚧 Asana project. Every date is a tentative target.</p></div>' +
-      (j.asanaUrl && !ctx.sfh ? '<a class="b sm" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open in Asana</a>' : '') + '</div>';
+      (j.asanaUrl && !ctx.sfh && !ctx.slim ? '<a class="b sm" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open in Asana</a>' : '') + '</div>';
     if (!ctx.row.schedule) return '<div class="card" id="schedCard" data-open>' + head + '<p class="soft">' + (ctx.row.asana_project_gid ? 'The next Asana read brings the schedule in.' : 'Link the development\'s 🚧 Asana project to see its schedule.') + '</p></div>';
     var items = B.workItems(ctx.row.schedule);
     // a single house: every phase, no search; "Show late" is the one filter (Needs attention may still open "soon",

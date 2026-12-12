@@ -8,7 +8,6 @@
        GVC_CAL.dayKey(ev)      → "2026-12-11", the event's day in that zone
        GVC_CAL.identity()      → Promise<{ me, rosterId, uid }>: who is signed in, their roster id, their user id
        GVC_CAL.loadFeedback(q) → the showing_feedback rows for a query ('' = all, newest last; at most the newest 2000)
-       GVC_CAL.dealsOf(ids)    → Promise<{ id: { id, slug, label, agentIds } }>
        GVC_CAL.canAdd(who, ev, deal) / canRemove(who, fb)
        GVC_CAL.detailHtml(who, ev, lines)   → an event's feedback and its add box
        GVC_CAL.wire(host, done)             → the add and remove buttons inside host; done() redraws after a change
@@ -21,7 +20,10 @@
 
    What the team typed (a title, a location, a feedback line) is drawn inside data-words="raw", so
    words.js never rewrites it ("[DE - John]" stays as written). The page's own words go through words.js.
-   Needs: markets.js, words.js, supabase-config.js, property-library.js, roster.js, workspace-shell.js.
+   Who sees what (stage 8): the page builds the jobs (GVC_WS.buildJobs) and asks GVC_SEES.eventInScope for each event with its deal's job;
+   an event tied to a deal that isn't found is hidden. Feedback follows the events that show, and "Removed from the calendar" is for
+   every-state views only.
+   Needs: markets.js, words.js, supabase-config.js, property-library.js, roster.js, who-sees.js, places.js, workspace-data.js, workspace-shell.js.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -72,20 +74,12 @@
       // newest first from the database, so a long history drops its oldest rows, never its newest; the page wants oldest first
       .then(function (r) { return (r || []).slice().reverse(); }, function () { return []; });
   }
-  function dealsOf(ids) {
-    var out = {}, uniq = ids.filter(function (x, i) { return x && ids.indexOf(x) === i; }), jobs = [];
-    for (var i = 0; i < uniq.length; i += 40) {
-      jobs.push(P.call('/rest/v1/properties?select=id,slug,label,agentIds:core->agentIds&id=in.(' + uniq.slice(i, i + 40).join(',') + ')')
-        .then(function (rows) { (rows || []).forEach(function (p) { out[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: p.agentIds || (p.core && p.core.agentIds) || [] }; }); },
-          function () { /* a deal that can't be read just shows no link */ }));
-    }
-    return Promise.all(jobs).then(function () { return out; });
-  }
 
   /* ---------- who may add or remove ---------- */
   var ADDERS = ['owner', 'admin', 'ops'];   // add_feedback(): these, and the showing's own agents
   function canAdd(who, ev, deal) {
     if (!who || !who.me || !who.me.role) return false;
+    if (who.me.role === 'shared') return false;   // read-only (Q17)
     if (ADDERS.indexOf(who.me.role) !== -1) return true;
     var id = who.rosterId;
     return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(deal && (deal.agentIds || []).indexOf(id) !== -1));
@@ -143,7 +137,7 @@
     return rows.map(function (fb) { return '<li><span class="cal-fbt" data-words="raw">' + esc(fb.text) + '</span><small>' + esc(fb.by_initials) + ' · ' + esc(shortDay(fb.created_at)) + '</small></li>'; }).join('');
   }
 
-  global.GVC_CAL = { when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback, dealsOf: dealsOf,
+  global.GVC_CAL = { when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback,
     canAdd: canAdd, canRemove: canRemove, detailHtml: detailHtml, wire: wire, removedHtml: removedHtml, shortDay: shortDay };
 
   /* ============================================================
@@ -157,6 +151,7 @@
   var EV_PAGE = 1000;
   var f = { market: '', agent: '', kind: '' };
   var earlierDays = 0, events = [], deals = {}, fbs = [], removed = [], who = null, open = {}, started = false;
+  var S = null, jobsById = {}, unbuilt = {};
 
   var shell = global.GVC_SHELL.mount({ noDrive: true });
 
@@ -169,10 +164,18 @@
     if ($('gateBtn')) $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) location.reload(); }); });
   }
 
+  /* market buttons (My call 2): every-state views "All · NYC · NJ · FL"; James "Both · NJ · FL"; one state, none, and the shared sign-in none */
+  function marketCodes() {
+    if (!S || S.view === 'shared') return null;
+    if (S.markets === null) return { codes: [''].concat(MK.CODES), all: 'All' };
+    if (S.markets.length > 1) return { codes: [''].concat(S.markets), all: 'Both' };
+    return null;
+  }
   function marketTabs() {
-    var codes = [''].concat(MK.CODES);
-    $('mkt').innerHTML = codes.map(function (c) {
-      return '<button type="button" aria-pressed="' + (c === f.market) + '" data-v="' + c + '">' + (c || 'All') + '</button>';
+    var t = marketCodes();
+    $('mkt').hidden = !t;
+    $('mkt').innerHTML = !t ? '' : t.codes.map(function (c) {
+      return '<button type="button" aria-pressed="' + (c === f.market) + '" data-v="' + c + '">' + (c || t.all) + '</button>';
     }).join('');
   }
   function kindTabs() {
@@ -208,23 +211,74 @@
     return Promise.all(jobs).then(function () { return cand.filter(function (x) { return !here[x.event_key]; }); });
   }
 
+  /* the jobs, built as the Overview builds them, so every deal an event can be tied to has its market, stage and development (archived ones too:
+     an event on a closed deal is hidden for an agent by inList, and stays for people who see archived work) */
+  var PROP_COLS = 'id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,asana_gid,asana,milestones,match,version,place_id,side,created_at';
+  function readJobs() {
+    return Promise.all([
+      P.call('/rest/v1/properties?select=' + PROP_COLS + '&stage=not.is.null'),
+      P.call('/rest/v1/pitches?select=*'),
+      P.call('/rest/v1/dev_projects?select=*'),
+      // properties with no stage aren't built into jobs (they aren't on the Overview): read apart, so an event tied to one isn't lost
+      P.call('/rest/v1/properties?select=id,slug,label,core&stage=is.null').catch(function () { return []; })
+    ]).then(function (r) {
+      var props = r[0] || [], today = global.GVC_WS.today(new Date());
+      jobsById = {}; deals = {}; unbuilt = {};
+      global.GVC_WS.buildJobs({ properties: props, pitches: r[1] || [], devProjects: r[2] || [] }, today, { archived: true }).forEach(function (j) {
+        jobsById[j.id] = j;
+        // a one-house development folds its house listing into the development's job: the house's own id finds that job too
+        // (the house is the development's unit: found as a unit, so it is listed only in the house's own state, Q1/Q4 + Q34)
+        if (j.house && j.house.id) {
+          var hp = props.filter(function (p) { return p.id === j.house.id; })[0];
+          jobsById[j.house.id] = Object.assign({}, j, { devProjectId: j.devProjectId || j.id, market: (hp && hp.market) || j.market });
+        }
+      });
+      props.concat(r[3] || []).forEach(function (p) { deals[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: (p.core && p.core.agentIds) || [] }; });
+      (r[3] || []).forEach(function (p) { if (!jobsById[p.id]) unbuilt[p.id] = true; });
+    });
+  }
+  /* an event shows when GVC_SEES says so: tied to a deal, that deal's job must pass inList; a tied event whose job isn't found is hidden,
+     except one tied to a property with no stage (never built into a job): the every-state views (owner, admin, marketing) keep those, narrow views don't */
+  function scoped(rows) {
+    return rows.filter(function (e) {
+      var job = e.property_id ? jobsById[e.property_id] : null;
+      if (e.property_id && !job && unbuilt[e.property_id] && (S.view === 'owner' || S.view === 'full')) return true;
+      return S.eventInScope(e, job);
+    });
+  }
+  /* feedback follows the events that show (never one on a hidden event); the removed-date section only in every-state views */
+  function shape(allFbs, shown) {
+    var keys = {};
+    shown.forEach(function (e) { keys[e.event_key] = 1; });
+    fbs = allFbs.filter(function (x) { return keys[x.event_key]; });
+    return S.markets === null ? readRemoved(allFbs).catch(function () { return []; }) : Promise.resolve([]);
+  }
+
   function read() {
     return Promise.all([readEvents(), GVC_CAL.loadFeedback(''), GVC_CAL.identity()]).then(function (r) {
-      events = r[0]; fbs = r[1]; who = r[2];
-      var m = who.me && who.me.market;
-      if (!started) { started = true; if (m && MK.CODES.indexOf(m) !== -1) f.market = m; marketTabs(); }
-      return Promise.all([
-        GVC_CAL.dealsOf(events.map(function (e) { return e.property_id; })),
-        readRemoved(fbs).catch(function () { return []; })
-      ]);
-    }).then(function (r) {
-      deals = r[0]; removed = r[1];
+      who = r[2];
+      S = global.GVC_SEES.of(who.me);
+      return readJobs().then(function () {
+        events = scoped(r[0]);
+        return shape(r[1], events);
+      });
+    }).then(function (rem) {
+      removed = rem;
+      if (!started) {
+        started = true;
+        var t = marketCodes(), m = who.me && who.me.market;
+        // the owner opens on their own market, as the Overview does; admin and marketing open on All, James (two states) on "Both",
+        // and a one-state ops manager has no tabs
+        if (t && S.view === 'owner' && m && MK.CODES.indexOf(m) !== -1) f.market = m;
+      }
       $('gate').hidden = true; $('board').hidden = false;
       paint();
       reviewLink();
     });
   }
-  function reload() { return readEvents().then(function (e) { events = e; return GVC_CAL.loadFeedback(''); }).then(function (x) { fbs = x; return readRemoved(fbs).catch(function () { return []; }); }).then(function (r) { removed = r; paint(); }); }
+  function reload() {
+    return readEvents().then(function (e) { events = scoped(e); return GVC_CAL.loadFeedback(''); }).then(function (x) { return shape(x, events); }).then(function (r) { removed = r; paint(); });
+  }
 
   function peopleOptions() {
     var seen = {};
@@ -316,7 +370,7 @@
     box.innerHTML = on && ev ? GVC_CAL.detailHtml(who, ev, fbs.filter(function (x) { return x.event_key === key; }), d) : '';
   });
   // the add and remove buttons live inside the rows, which are redrawn after each change
-  function again() { return GVC_CAL.loadFeedback('').then(function (x) { fbs = x; return readRemoved(fbs).catch(function () { return []; }); }).then(function (r) { removed = r; paint(); }); }
+  function again() { return GVC_CAL.loadFeedback('').then(function (x) { return shape(x, events); }).then(function (r) { removed = r; paint(); }); }
   GVC_CAL.wire($('board'), again);
 
   /* ---------- Matt's list of events to check (owner only, through his computer) ---------- */

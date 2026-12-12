@@ -32,6 +32,8 @@ const slugs = process.argv[2]
 
 const ARCHIVED = ['new-development'];
 const NO_TILE = ['map-studio'];
+/* the printed Cheat Sheet stays the team's, outside Matt's tool gate (Matt, Q26 "A. Cheat sheet is seperate") */
+const UNGATED = ['cheat-sheet'];
 
 /* pinned = an exact x.y.z version in the URL */
 const PINNED = /[@/]v?\d+\.\d+\.\d+/;
@@ -54,6 +56,10 @@ ${slug}  (archived, skipped)`); continue; }
   const has = re => re.test(html);
 
   /* ---- head ---- */
+  /* Matt's tool gate: supabase-config.js then tool-gate.js are the first two elements of <head> */
+  if (!UNGATED.includes(slug) && !/^\s*<script src="(\.\.\/)+assets\/js\/supabase-config\.js"><\/script>\s*<script src="(\.\.\/)+assets\/js\/tool-gate\.js"><\/script>/.test(head)) fail.push('first two lines of <head> must be supabase-config.js then tool-gate.js (Matt\'s tool gate)');
+  /* a second load of supabase-config.js would redeclare GVC_SUPABASE (and re-run the gate's setup) */
+  if ((html.match(/<script[^>]+supabase-config\.js/g) || []).length > 1) fail.push('supabase-config.js is loaded more than once');
   if (!has(/<html lang="en">/)) fail.push('<html lang="en"> missing');
   if (!/<meta charset="UTF-8"\s*\/?>/i.test(head)) fail.push('<meta charset="UTF-8"> missing');
   if (!/name="viewport" content="width=device-width, initial-scale=1(\.0)?[",]/.test(head)) fail.push('standard viewport meta missing');
@@ -135,6 +141,18 @@ ${slug}  (archived, skipped)`); continue; }
   console.log(`\n${slug}${fail.length + warn.length ? '' : '  ok'}`);
   fail.forEach(m => console.log('  FAIL ' + m));
   warn.forEach(m => console.log('  warn ' + m));
+}
+
+/* tools/index.html (the tools folder's own page) carries the same gate */
+if (!process.argv[2]) {
+  const idxHtml = read('tools/index.html').replace(/<!--[\s\S]*?-->/g, '');
+  const idxHead = (idxHtml.match(/<head>([\s\S]*?)<\/head>/i) || [, ''])[1];
+  const bad = [];
+  if (!/^\s*<script src="(\.\.\/)+assets\/js\/supabase-config\.js"><\/script>\s*<script src="(\.\.\/)+assets\/js\/tool-gate\.js"><\/script>/.test(idxHead)) bad.push('first two lines of <head> must be supabase-config.js then tool-gate.js');
+  if ((idxHtml.match(/<script[^>]+supabase-config\.js/g) || []).length > 1) bad.push('supabase-config.js is loaded more than once');
+  failures += bad.length;
+  console.log(`\ntools/index.html${bad.length ? '' : '  ok'}`);
+  bad.forEach(m => console.log('  FAIL ' + m));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall tools follow the conventions');

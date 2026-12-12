@@ -1,0 +1,222 @@
+/* ============================================================
+   Regression tests for assets/js/who-sees.js (stage 8, who sees what).
+   Plain Node:  node scripts/test-who-sees.js
+   One case per row and column of the plan's rule table.
+   ============================================================ */
+'use strict';
+
+const { of } = require('../assets/js/who-sees.js');
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+const roster = [
+  { id: 'katie-cook', name: 'Katie Cook', market: 'NYC' }, { id: 'john-gasdaska', name: 'John Gasdaska', market: '' },
+  { id: 'marli-silver', name: 'Marli Silver', market: 'NJ' }, { id: 'nicole-melveney', name: 'Nicole Melveney', market: 'FL' },
+  { id: 'ayuen-gai', name: 'Ayuen Gai', market: 'NYC' }, { id: 'james-huber', name: 'James Huber', market: 'NJ' },
+  { id: 'karl-brisard', name: 'Karl Brisard', market: 'FL' }
+];
+const P = {
+  matt: of({ name: 'Matt Bloomfield', role: 'owner' }, { roster }),
+  jonathan: of({ name: 'Jonathan Conlon', role: 'admin', market: 'NYC' }, { roster }),
+  sydney: of({ name: 'Sydney', role: 'marketing' }, { roster }),
+  ayuen: of({ name: 'Ayuen Gai', role: 'ops', market: 'NYC' }, { roster }),
+  james: of({ name: 'James Huber', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }, { roster }),
+  karl: of({ name: 'Karl Brisard', role: 'ops', market: 'FL' }, { roster }),
+  katie: of({ name: 'Katie Cook', role: 'team', market: 'NYC' }, { roster }),
+  john: of({ name: 'John Gasdaska', role: 'team', market: 'NYC' }, { roster }),
+  marli: of({ name: 'Marli Silver', role: 'team', market: 'NJ' }, { roster }),
+  nicole: of({ name: 'Nicole Melveney', role: 'team', market: 'FL' }, { roster }),
+  shared: of({ name: 'GVC Team', role: 'shared' }, { roster }),
+  nomarket: of({ name: 'Karen Conlon', role: 'team' }, { roster }),
+  nullRole: of({ name: 'x@y.com', role: null }, { roster }),
+  helper: of({ name: 'Helper', role: 'helper', market: 'NYC' }, { roster }),
+  unknown: of(null, { roster })
+};
+
+// sample built jobs, with the fields buildJobs really sets
+const job = (o) => Object.assign({ agentIds: [], suggestedAgentIds: [], closed: false, devProjectId: null }, o);
+const njListing = job({ id: 'a', type: 'listing', market: 'NJ', stage: 'Live', agentIds: ['marli-silver'] });
+const flDev = job({ id: 'd', type: 'development', market: 'FL', stage: 'Listed units', archived: false });
+const nycOff = job({ id: 'o', type: 'listing', market: 'NYC', stage: 'Off market', closed: true, agentIds: ['katie-cook'] });
+const nycUnitOfFl = job({ id: 'u1', type: 'listing', market: 'NYC', stage: 'Live', devProjectId: 'd', agentIds: ['katie-cook'] });
+const flUnitSold = job({ id: 'u2', type: 'listing', market: 'FL', stage: 'Sold', closed: true, devProjectId: 'd' });
+const flUnitLive = job({ id: 'u3', type: 'listing', market: 'FL', stage: 'Live', devProjectId: 'd' });
+const nycSold = job({ id: 's', type: 'listing', market: 'NYC', stage: 'Sold', closed: true, agentIds: ['katie-cook'] });
+const notWon = job({ id: 'n', type: 'pitch', market: 'NYC', stage: 'Not won', outcome: 'not won', agentIds: ['katie-cook'] });
+const nycLive = job({ id: 'l', type: 'listing', market: 'NYC', stage: 'In contract', agentIds: ['katie-cook'] });
+const nycPitchSuggested = job({ id: 'p', type: 'pitch', market: 'NYC', stage: 'Pitch', suggestedAgentIds: ['katie-cook'] });
+const archivedDev = job({ id: 'ad', type: 'development', market: 'FL', stage: 'Archived', archived: true });
+const nycArchived = job({ id: 'ar', type: 'listing', market: 'NYC', stage: 'Archived', agentIds: ['katie-cook'] });
+const all = [njListing, flDev, nycOff, nycUnitOfFl, flUnitSold, flUnitLive, nycSold, notWon, nycLive, nycPitchSuggested, archivedDev, nycArchived];
+const ids = (who, fn) => all.filter(j => P[who][fn](j)).map(j => j.id);
+
+// views
+check('view: owner', P.matt.view, 'owner');
+check('view: admin', P.jonathan.view, 'full');
+check('view: marketing', P.sydney.view, 'full');
+check('view: ops', P.ayuen.view, 'ops');
+check('view: team', P.katie.view, 'agent');
+check('view: shared', P.shared.view, 'shared');
+check('view: null role', P.nullRole.view, 'none');
+check('view: helper role', P.helper.view, 'none');
+check('view: no who at all', P.unknown.view, 'none');
+
+// markets
+check('markets: owner all', P.matt.markets, null);
+check('markets: admin all, even with a market on its row', P.jonathan.markets, null);
+check('markets: marketing all', P.sydney.markets, null);
+check('markets: shared all', P.shared.markets, null);
+check('markets: Ayuen NYC', P.ayuen.markets, ['NYC']);
+check('markets: James NJ and FL', P.james.markets, ['NJ', 'FL']);
+check('markets: Karl FL', P.karl.markets, ['FL']);
+check('markets: agent own state', P.marli.markets, ['NJ']);
+check('markets: team with no market is never widened', P.nomarket.markets, []);
+check('markets: null role', P.nullRole.markets, []);
+check('markets: helper', P.helper.markets, []);
+
+// side panel
+const TABS = ['overview', 'resell', 'newdev', 'calendar', 'cheat', 'match'];
+check('nav: owner', P.matt.nav, TABS.concat('tools'));
+check('nav: admin has no Tools', P.jonathan.nav, TABS);
+check('nav: marketing has no Tools', P.sydney.nav, TABS);
+check('nav: Ayuen (NYC) has the Cheat Sheet', P.ayuen.nav, TABS);
+check('nav: James (NJ, FL) has no Cheat Sheet', P.james.nav, ['overview', 'resell', 'newdev', 'calendar', 'match']);
+check('nav: Karl (FL) has no Cheat Sheet', P.karl.nav, ['overview', 'resell', 'newdev', 'calendar', 'match']);
+check('nav: Katie (NYC agent)', P.katie.nav, ['overview', 'calendar', 'cheat', 'match']);
+check('nav: John (NYC agent)', P.john.nav, ['overview', 'calendar', 'cheat', 'match']);
+check('nav: Marli (NJ agent) has no Cheat Sheet', P.marli.nav, ['overview', 'calendar', 'match']);
+check('nav: Nicole M. (FL agent)', P.nicole.nav, ['overview', 'calendar', 'match']);
+check('nav: shared is Overview and Calendar', P.shared.nav, ['overview', 'calendar']);
+check('nav: agent with no market has no Cheat Sheet', P.nomarket.nav, ['overview', 'calendar', 'match']);
+check('nav: null role empty', P.nullRole.nav, []);
+check('nav: helper empty', P.helper.nav, []);
+
+// pages
+check('pages: ops include guide and job', [P.ayuen.pageAllowed('guide'), P.ayuen.pageAllowed('job')], [true, true]);
+check('pages: owner, admin, marketing have guide', [P.matt, P.jonathan, P.sydney].map(w => w.pageAllowed('guide')), [true, true, true]);
+check('pages: agent has no guide, resell, newdev, tools', ['guide', 'resell', 'newdev', 'tools'].map(k => P.katie.pageAllowed(k)), [false, false, false, false]);
+check('pages: agent has the job page', P.katie.pageAllowed('job'), true);
+check('pages: shared has job, no guide or errors', ['job', 'guide', 'match'].map(k => P.shared.pageAllowed(k)), [true, false, false]);
+check('pages: Tools only for the owner', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared].map(w => w.pageAllowed('tools')), [true, false, false, false, false, false]);
+check('pages: Cheat Sheet page follows nav', [P.marli.pageAllowed('cheat'), P.katie.pageAllowed('cheat')], [false, true]);
+check('pages: null role nothing', ['overview', 'job', 'guide'].map(k => P.nullRole.pageAllowed(k)), [false, false, false]);
+
+// syncs, tools, make, archived, errors, budgets: owner-only and the rest
+const flag = (k) => Object.keys(P).filter(n => !!P[n][k]);
+check('syncs: Matt alone', flag('syncs'), ['matt']);
+check('tools: Matt alone', flag('tools'), ['matt']);
+check('make: Matt alone', flag('make'), ['matt']);
+check('archived: owner, admin, marketing, ops', flag('archived'), ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'karl']);
+check('budgets: owner, admin, ops (not marketing, agents, shared)', flag('budgets'), ['matt', 'jonathan', 'ayuen', 'james', 'karl']);
+check('errors: per view', ['matt', 'jonathan', 'sydney', 'ayuen', 'katie', 'shared', 'nullRole'].map(n => P[n].errors), ['all', 'all', 'all', 'markets', 'mine', 'none', 'none']);
+
+// isMine
+check('isMine: listed agent', P.katie.isMine(nycLive), true);
+check('isMine: suggested agent on a pitch', P.katie.isMine(nycPitchSuggested), true);
+check('isMine: someone else\'s', P.katie.isMine(njListing), false);
+check('isMine: agent the roster does not match has nothing', of({ name: 'Nobody', role: 'team', market: 'NYC' }, { roster }).isMine(nycLive), false);
+check('isMine: shared has nothing', P.shared.isMine(nycLive), false);
+
+// inScope (page access) and inList (lists), per person
+check('inScope: Matt every job', ids('matt', 'inScope'), all.map(j => j.id));
+check('inList: Matt every job', ids('matt', 'inList'), all.map(j => j.id));
+check('inScope: Jonathan every job', ids('jonathan', 'inScope'), all.map(j => j.id));
+check('inScope: Sydney every job', ids('sydney', 'inScope'), all.map(j => j.id));
+check('inList: Ayuen own state, sold too, no FL unit; FL development row yes',
+  ids('ayuen', 'inList'), ['d', 'o', 'u1', 's', 'n', 'l', 'p', 'ad', 'ar']);
+check('inScope: Ayuen also opens the FL units', ids('ayuen', 'inScope'), ['d', 'o', 'u1', 'u2', 'u3', 's', 'n', 'l', 'p', 'ad', 'ar']);
+check('inList: James sees NJ and FL, not NYC (the NYC unit of an FL development is not listed)',
+  ids('james', 'inList'), ['a', 'd', 'u2', 'u3', 'ad']);
+check('inScope: James opens every unit of a development, not NYC standalone', ids('james', 'inScope'), ['a', 'd', 'u1', 'u2', 'u3', 'ad']);
+check('inList: Karl FL only plus the development', ids('karl', 'inList'), ['d', 'u2', 'u3', 'ad']);
+check('inList: Katie live NYC, the FL development row, her own-state unit of it, no FL unit',
+  ids('katie', 'inList'), ['d', 'u1', 'l', 'p']);
+check('inScope: Katie opens the NYC unit of a development whatever its stage and the live FL ones too', ids('katie', 'inScope'), ['d', 'u1', 'u2', 'u3', 'l', 'p']);
+check('inList: Katie\'s list has the FL development row but none of its FL units',
+  all.filter(j => P.katie.inList(j) && j.devProjectId && j.market === 'FL').map(j => j.id), []);
+check('inScope: a sold unit opens for an agent', P.katie.inScope(flUnitSold), true);
+check('inList: a sold unit is not listed for an agent', P.katie.inList(flUnitSold), false);
+check('inList: a sold unit in own state is not listed for Katie', P.katie.inList(job({ type: 'listing', market: 'NYC', stage: 'Sold', closed: true, devProjectId: 'd' })), false);
+check('inScope: sold standalone NYC listing is false for an agent', P.katie.inScope(nycSold), false);
+check('inList: sold standalone NYC listing is false for an agent', P.katie.inList(nycSold), false);
+check('inList: Off market hidden from an agent', P.katie.inList(nycOff), false);
+check('inList: Archived hidden from an agent', P.katie.inList(nycArchived), false);
+check('inList: Not won hidden from an agent', P.katie.inList(notWon), false);
+check('inList: a pitch an agent is only suggested on still lists', P.katie.inList(nycPitchSuggested), true);
+check('inList: an archived development is hidden from an agent', P.katie.inList(archivedDev), false);
+check('inList: Marli sees her NJ listing and the FL development only', ids('marli', 'inList'), ['a', 'd']);
+check('inList: Nicole sees the FL development and its live unit; not the sold unit', ids('nicole', 'inList'), ['d', 'u3']);
+check('inList: John same as Katie', ids('john', 'inList'), ids('katie', 'inList'));
+check('inList: shared sees every state, live only, no sold unit, no NYC-unit exclusion',
+  ids('shared', 'inList'), ['a', 'd', 'u1', 'u3', 'l', 'p']);
+check('inScope: shared opens a sold unit, not a sold standalone', [P.shared.inScope(flUnitSold), P.shared.inScope(nycSold)], [true, false]);
+check('inList: no-market team member sees only developments and their live units are not listed', ids('nomarket', 'inList'), ['d']);
+check('inScope: no-market team member opens development, any unit', ids('nomarket', 'inScope'), ['d', 'u1', 'u2', 'u3']);
+check('inScope/inList: null role nothing', [ids('nullRole', 'inScope'), ids('nullRole', 'inList')], [[], []]);
+check('inScope/inList: helper nothing', [ids('helper', 'inScope'), ids('helper', 'inList')], [[], []]);
+check('inList: no job is false', [P.matt.inList(null), P.katie.inScope(undefined)], [false, false]);
+
+// events
+const evSoldUnit = { id: 'e1', property_id: 'u2', market: 'FL' };
+const evNjUntied = { id: 'e2', market: 'NJ', kind: 'other_work' };
+const evNoMarket = { id: 'e3', market: null, kind: 'other_work' };
+const evMissing = { id: 'e4', property_id: 'gone', market: 'NJ' };
+check('event: sold unit false for agent and shared', [P.katie.eventInScope(evSoldUnit, flUnitSold), P.shared.eventInScope(evSoldUnit, flUnitSold)], [false, false]);
+check('event: sold unit true for owner and for FL ops', [P.matt.eventInScope(evSoldUnit, flUnitSold), P.karl.eventInScope(evSoldUnit, flUnitSold)], [true, true]);
+check('event: tied to a live NYC deal for Katie', P.katie.eventInScope({ property_id: 'l' }, nycLive), true);
+check('event: tied to an NJ listing is hidden from Katie', P.katie.eventInScope({ property_id: 'a' }, njListing), false);
+check('event: untied with a market follows markets (NJ)', [P.matt, P.marli, P.katie, P.james, P.ayuen, P.shared].map(w => w.eventInScope(evNjUntied, null)), [true, true, false, true, false, true]);
+check('event: untied with no market only in every-state views', [P.matt, P.jonathan, P.sydney, P.shared, P.ayuen, P.james, P.katie, P.nomarket].map(w => w.eventInScope(evNoMarket, null)), [true, true, true, true, false, false, false, false]);
+check('event: tied to a deal that is not found is hidden', [P.matt.eventInScope(evMissing, undefined), P.marli.eventInScope(evMissing, undefined)], [false, false]);
+check('event: null role nothing', P.nullRole.eventInScope(evNjUntied, null), false);
+
+// Errors lines
+const line = (o) => Object.assign({ id: 'x' }, o);
+check('errors: a line on another agent\'s job is hidden from an agent', [P.katie.errorInScope(line({}), njListing), P.marli.errorInScope(line({}), njListing)], [false, true]);
+check('errors: own live job shows for the agent', P.katie.errorInScope(line({}), nycLive), true);
+check('errors: a pitch the agent is suggested on shows', P.katie.errorInScope(line({}), nycPitchSuggested), true);
+check('errors: a sold unit\'s line is false for agent and shared', [P.katie.errorInScope(line({}), flUnitSold), P.shared.errorInScope(line({}), flUnitSold)], [false, false]);
+check('errors: ops see every line in their state', [P.ayuen.errorInScope(line({}), nycLive), P.ayuen.errorInScope(line({}), njListing), P.james.errorInScope(line({}), njListing)], [true, false, true]);
+check('errors: owner, admin, marketing see all', [P.matt, P.jonathan, P.sydney].map(w => w.errorInScope(line({}), njListing)), [true, true, true]);
+check('errors: shared and null role none', [P.shared.errorInScope(line({}), nycLive), P.nullRole.errorInScope(line({}), nycLive)], [false, false]);
+check('errors: loose line (no job) for owner', P.matt.errorInScope(line({ market: 'NJ' }), null), true);
+check('errors: loose line only with the ops person\'s market', [P.james.errorInScope(line({ market: 'NJ' }), null), P.ayuen.errorInScope(line({ market: 'NJ' }), null), P.ayuen.errorInScope(line({}), null)], [true, false, false]);
+check('errors: roster drift only in every-state views', [P.matt.errorInScope(line({ drift: true }), null), P.ayuen.errorInScope(line({ drift: true, market: 'NYC' }), null)], [true, false]);
+check('errors: loose line never for an agent', P.katie.errorInScope(line({ market: 'NYC' }), null), false);
+
+// Errors for another state's development (open question to Matt, built as option A): ops need the job's own market
+check('errors: ops see a development line only when its market is theirs (Ayuen NYC: no FL development; Karl FL: yes)',
+  [P.ayuen.errorInScope(line({}), flDev), P.karl.errorInScope(line({}), flDev), P.james.errorInScope(line({}), flDev)], [false, true, true]);
+check('errors: ops, a unit of a development: only in the unit\'s own state',
+  [P.ayuen.errorInScope(line({}), flUnitLive), P.karl.errorInScope(line({}), flUnitLive), P.ayuen.errorInScope(line({}), nycUnitOfFl), P.karl.errorInScope(line({}), nycUnitOfFl)], [false, true, true, false]);
+check('errors: owner, admin, marketing still see another state\'s development; an agent still needs isMine',
+  [P.matt, P.jonathan, P.sydney, P.katie].map(w => w.errorInScope(line({}), flDev)), [true, true, true, false]);
+check('errors: an agent\'s own unit of a development is unchanged', P.katie.errorInScope(line({}), nycUnitOfFl), true);
+
+// a won pitch is not live work: opened by link it is closed to agents and shared, whatever its listing's stage
+const wonPitch = job({ id: 'w', type: 'pitch', market: 'NYC', stage: 'Pitch', outcome: 'won', agentIds: ['katie-cook'] });
+const wonById = job({ id: 'w2', type: 'pitch', market: 'NYC', stage: 'Pitch', won_property_id: 'l', agentIds: ['katie-cook'] });
+check('won pitch: not live', [require('../assets/js/who-sees.js').isLive(wonPitch), require('../assets/js/who-sees.js').isLive(wonById), require('../assets/js/who-sees.js').isLive(nycPitchSuggested)], [false, false, true]);
+check('won pitch: inScope false for an agent and shared, true for owner and ops',
+  [P.katie.inScope(wonPitch), P.shared.inScope(wonPitch), P.matt.inScope(wonPitch), P.ayuen.inScope(wonPitch), P.katie.inScope(wonById)], [false, false, true, true, false]);
+check('won pitch: not listed for an agent', P.katie.inList(wonPitch), false);
+// a won pitch whose listing isn't staged: still not live for agents and shared, listed for owner and ops
+const wonUnstaged = job({ id: 'w3', type: 'pitch', market: 'NYC', stage: null, outcome: 'won', won_property_id: 'l9', agentIds: ['katie-cook'] });
+check('won pitch, listing not staged: not live; listed for owner and ops only',
+  [require('../assets/js/who-sees.js').isLive(wonUnstaged), P.katie.inList(wonUnstaged), P.shared.inList(wonUnstaged), P.matt.inList(wonUnstaged), P.ayuen.inList(wonUnstaged)], [false, false, false, true, true]);
+
+// suggestedAgentIds alone does not make a job "mine" for the wrong person
+check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested), false);
+
+if (failures.length) {
+  console.error('FAIL ' + failures.length + ' of ' + (pass + failures.length));
+  failures.forEach(f => console.error('  - ' + f));
+  process.exit(1);
+}
+console.log('OK ' + pass + ' checks');

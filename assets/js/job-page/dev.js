@@ -41,7 +41,7 @@
     return '<div class="card" id="msCard"><div class="card-h"><div><h2>Milestones</h2><p>Confirmed by Matt.' +
       (keys === SALE_KEYS ? ' The sale only; the build is in the Schedule.' : '') +
       (ctx.canEdit ? ' Tick one by hand with the day it happened.' : '') + '</p></div>' +
-      (j.asanaUrl && !ctx.sfh ? '<a class="b sm" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Open in Asana</a>' : '') + '</div>' +
+      (j.asanaUrl && !ctx.sfh && !ctx.slim ? '<a class="b sm" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Open in Asana</a>' : '') + '</div>' +
       '<div class="dates" id="devNext" style="margin:0 0 10px">' + (nx.join('') || '<span>No next milestone yet.</span>') + '</div>' +
       (j.construction ? '<div class="cons" style="margin-bottom:12px"><i style="width:' + (j.construction.done / j.construction.total * 100) + '%"></i></div>' : '') +
       '<p class="fmsg" id="msMsg" role="alert">' + esc((ticking && ticking.msg) || '') + '</p>' +

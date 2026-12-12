@@ -239,6 +239,7 @@ const typeIn = async (page, field, value) => {
     const adm = role === 'admin' || role === 'ops';
     check('roles: ' + role + ' — the facts are locked with the right line, no Save sheet', [await text(t.page, '[data-facts-locked]'), !!(await t.page.$('#btnSaveSheet')), await t.page.evaluate(() => window.GVC_SHEETMODE.canFacts)],
       [(adm ? 'Change facts on the job page.' : 'Ask Jonathan or your ops manager to change these.') + ' Lists come from the job page.', false, adm]);
+    check('roles: ' + role + ' — no Make PDF and no Ask Matt (making is Matt\'s alone)', [!!(await t.page.$('#btnSavePdf')), /Make PDF|Ask Matt/.test(await text(t.page, '#jobBar'))], [false, false]);
     check('roles: ' + role + ' never calls save_job from the sheet', [await t.page.evaluate(() => window.GVC_SHEETMODE.saveSheet()), t.saves.length], [false, 0]);
     await t.ctx.close();
   }
@@ -431,15 +432,15 @@ const typeIn = async (page, field, value) => {
   check('Print: nothing recorded, nothing asked', [t.pieces.length, t.asks.length], [0, 0]);
   await t.ctx.close();
 
-  // the team's shared account: making pieces is marketing's (Matt, 11-02), so no Make PDF and no Save sheet
+  // the team's shared account: making pieces is Matt's alone, so no Make PDF and no Save sheet
   t = await open(browser, { members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
-  check('shared: no Make PDF, no Save sheet (making is for marketing)', [await t.page.$('#btnSavePdf'), await t.page.$('#btnSaveSheet')], [null, null]);
+  check('shared: no Make PDF, no Save sheet (making is Matt\'s alone)', [await t.page.$('#btnSavePdf'), await t.page.$('#btnSaveSheet')], [null, null]);
   await t.ctx.close();
 
   // team role: read-only
   t = await open(browser, { members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
   check('team: no save buttons', [await t.page.$('#btnSaveSheet'), await t.page.$('#btnSavePdf')], [null, null]);
-  check('team: Get PDF or Ask Matt, never a dead end', /Get PDF|Ask Matt/.test(await text(t.page, '#jobBar')), true);
+  check('team: no Make PDF and no Ask Matt (making is Matt\'s alone)', /Make PDF|Ask Matt/.test(await text(t.page, '#jobBar')), false);
   check('team: fields read-only, print stays', [await t.page.$eval('[data-field="price"]', e => e.readOnly || e.disabled), !!(await t.page.$('#btnPrint'))], [true, true]);
   await t.ctx.close();
 

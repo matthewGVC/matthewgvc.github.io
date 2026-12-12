@@ -53,8 +53,10 @@
 .cs-qa .lbl{color:var(--gvc-text-2)}
 .cs-qa .v{font:700 17px/1.3 var(--gvc-font-body);overflow-wrap:anywhere;white-space:pre-line}
 .cs-qa .v.num{font:400 30px/1.1 var(--gvc-font-display)}
-.cs-qa.none .v{font-weight:500;color:var(--gvc-text-2)}
-.cs-qa.none{background:transparent;box-shadow:inset 0 0 0 1px var(--gvc-line)}
+/* "Not on file" steps back so the real answers stand out: no card, a dashed hairline, small light type (still AA: muted is 4.5:1) */
+.cs-qa.none .v{font-size:14px;font-weight:400;color:var(--gvc-muted)}
+.cs-qa.none .lbl{color:var(--gvc-muted)}
+.cs-qa.none{background:transparent;box-shadow:none;outline:1px dashed var(--gvc-line-strong);outline-offset:-1px}
 .cs-pied{font:600 16px/1.4 var(--gvc-font-body);background:var(--gvc-accent-soft);border-radius:var(--r-m);padding:12px 16px;border-left:4px solid var(--gvc-accent)}
 .cs-pied::before{content:"Pied-à-terre";display:block;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:4px}
 /* the seller and attorney: screen only, never printed (decision 53); a calm strip, because it is not what a call asks for */
@@ -91,7 +93,7 @@
 @media print{ .cs-sellers{display:none !important} .cs-find,.cs-ff,.cs-quick{display:none !important} }
 </style>
 </head>
-<body data-nav="cheat" data-root="../" data-walk="cheat">
+<body data-nav="cheat" data-page="cheat" data-root="../" data-walk="cheat">
 <main class="wrap">
   <div class="page-h">
     <div>
@@ -115,12 +117,14 @@
 <script src="../../assets/js/supabase-config.js"></script>
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
 <script src="../../assets/js/drive-rules.js"></script>
 <script src="../../assets/js/drive-web.js"></script>
 <script src="../../assets/js/drive.js"></script>
 <script src="../../assets/js/job-facts.js"></script>
 <script src="../../assets/js/cheat-sheet.js"></script>
 <script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/places.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script src="../../assets/js/walkthrough.js"></script>
 <script>
@@ -132,6 +136,10 @@
   var P = window.GVC_PROPS, C = window.GVC_CHEAT, MK = window.GVC_MARKETS, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   var EDITORS = ['owner', 'admin', 'ops'];   // who edits a job's facts and seller lines (decision 43)
   var state = { rows: [], q: '', closed: false, active: 0, shown: [], slug: '', job: null, sellers: undefined, me: null, token: 0 };
+  var W = window.GVC_WS, S = null;   // S: what this person sees (GVC_SEES, who-sees.js), asked once whoAmI() has answered
+  // what GVC_WS.buildJobs reads of a listing, so the scope rules are asked of a built job, never a raw row
+  var COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
+  function jobsOf(rows) { return W.buildJobs({ properties: rows, pitches: [], devProjects: [] }, W.today(new Date()), { archived: true }); }
   var shell = GVC_SHELL.mount({ noDrive: true });
 
   function rest(path) { return P.call('/rest/v1' + path); }
@@ -275,9 +283,12 @@
     state.job = null; state.sellers = undefined;
     if (!slug) { $('csFind').classList.remove('is-open'); $('csMain').innerHTML = '<div class="card empty cs-hello"><b>Pick a listing</b>Search for an address or a unit, then choose it from the list. The sheet opens on the answers you are asked for most:<ul><li>maintenance or common charges</li><li>flip tax and max financing</li><li>pets and trust purchases</li><li>the managing agent</li></ul></div>'; return Promise.resolve(); }
     say('Loading…', '');
-    return rest('/properties?slug=eq.' + encodeURIComponent(slug) + '&select=id,slug,label,market,kind,stage,place_id,core').then(function (rows) {
+    return rest('/properties?slug=eq.' + encodeURIComponent(slug) + '&select=' + COLS).then(function (rows) {
       var job = rows && rows[0];
       if (!job) return null;
+      // a listing out of this person's scope (another state, or closed for an agent) gets the one line, and nothing else is read
+      var built = jobsOf([job])[0];
+      if (!built || !S.inScope(built)) return { outOfScope: true };
       if (!MK.cheatSheet(job.market) || !job.place_id) return job;
       // a unit's building holds its facts for every unit in it (stage 5): job.building = { id, key, label, facts, version }
       return rest('/places?id=eq.' + encodeURIComponent(job.place_id) + '&select=buildings(id,key,label,facts,version)').then(function (pl) {
@@ -286,9 +297,10 @@
     }).then(function (job) {
       if (token !== state.token) return;
       if (!job) { say('That listing isn\'t in the workspace', 'Check the address, or pick one from the list.'); return; }
+      if (job.outOfScope) { say('This listing isn\'t in your market.', ''); return; }
       if (!MK.cheatSheet(job.market)) { say('The Cheat Sheet is for New York listings.', 'Open this one on its job page instead.'); return; }
       state.job = job; $('csFind').classList.add('is-open');
-      if (C.CLOSED.indexOf(job.stage) !== -1 && !state.closed) { state.closed = true; $('csClosed').checked = true; paintList(); }
+      if (S.archived && C.CLOSED.indexOf(job.stage) !== -1 && !state.closed) { state.closed = true; $('csClosed').checked = true; paintList(); }
       var needs = state.me && state.me.role !== 'shared';
       // the seller lines: every personal sign-in reads them, the shared password never does (nothing is fetched for it)
       return (needs ? rest('/deal_sellers?property_id=eq.' + encodeURIComponent(job.id) + '&select=sellers,attorney_name,attorney_firm,attorney_phone,attorney_email,version,updated_at')
@@ -306,10 +318,18 @@
   GVC_SHELL.onTeam().then(function (ok) {
     if (ok === null) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
     if (!ok) return gate('Not on the team list', GVC_SHELL.NOT_ON_TEAM);
-    return P.whoAmI().then(function (me) { state.me = me; }).then(function () {
-      return rest('/properties?select=id,slug,label,kind,market,stage,core&stage=not.is.null');
+    return P.whoAmI().then(function (me) {
+      state.me = me; S = GVC_SEES.of(me);
+      if (!S.pageAllowed('cheat')) return null;   // the shell shows its own line; nothing is read for a page that isn't theirs
+      // the agent's view never has "Include sold and archived" (live deals only, on every page)
+      $('csClosedL').hidden = !S.archived;
+      return rest('/properties?select=' + COLS + '&stage=not.is.null').then(function (rows) { return rows || []; });
     }).then(function (rows) {
-      state.rows = rows || [];
+      if (!rows) return;
+      // the list: built jobs that pass inList (Q2/Q3: another state's deals, and an agent's closed ones, never appear)
+      var keep = {};
+      jobsOf(rows).forEach(function (j) { if (S.inList(j)) keep[j.id] = 1; });
+      state.rows = rows.filter(function (r) { return keep[r.id]; });
       $('gate').hidden = true; $('board').hidden = false;
       paintList();
       var slug = new URLSearchParams(location.search).get('listing') || '';

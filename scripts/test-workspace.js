@@ -8,6 +8,7 @@
 
 const { chromium } = require('playwright');
 const SJ = require('../assets/js/sheet-job.js');
+const WHO_SEES = require('../assets/js/who-sees.js');
 const BASE = process.env.BASE || 'http://localhost:8080';
 
 let pass = 0;
@@ -179,9 +180,15 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   }
   {
     const tt = await open(browser, { members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
-    const tl = (await text(tt.page, '#tlist')) || '';
-    check('team sign-in: workspace flags only, no personal tasks', [tl.includes('20 Sample Ave 7B: Link the Drive folder'), tl.includes('Florida office signage'),
-      await visible(tt.page, '#addTask'), await visible(tt.page, '#waitCard')], [true, false, false, false]);
+    // stage 8: the shared sign-in's Overview is the jobs list only: no Tasks or Waiting cards, no counts, no sync cards, every state's live deals, each row marked with its state
+    check('team sign-in: no Tasks card, no personal tasks, nothing of Matt\'s read', [await tt.page.$eval('#tasks', e => e.hidden), await tt.page.$eval('#waitCard', e => e.hidden), await tt.page.$eval('#addTask', e => e.closest('#tasks').hidden),
+      ((await text(tt.page, '#tlist')) || '').includes('Florida office signage'), tt.reads.includes('GET todos')], [true, true, true, false, false]);
+    check('team sign-in: the jobs list only (no counts, view, type, archive, chart, sync cards, market buttons)', await tt.page.evaluate(() => ['stats', 'view', 'typ', 'archL', 'chartWrap', 'side', 'asCard', 'deCard', 'mkt', 'mineL'].filter(id => !document.getElementById(id).hidden)), []);
+    check('team sign-in: search and the stage filter stay', [await visible(tt.page, '#wsSearch'), await visible(tt.page, '#stg')], [true, true]);
+    check('team sign-in: every state\'s live deals (no Prep-less FL pitch is hidden, the development shows), each row marked with its state', await tt.page.$$eval('.pj', els => els.map(e => e.querySelector('h3').childNodes[0].textContent.trim() + ' | ' + e.querySelector('.sub').textContent.split(' · ')[0]).sort()),
+      ['100 Example St 4A | NYC', '12 Sample Lane | NJ', '20 Sample Ave 7B | NYC', '619 Example Ave | NJ', '<img src=x onerror="window.__xss=1"> | FL', '90 Pitch St 11B | NYC'].sort());
+    check('team sign-in: no sync badges, no error count, no "fix this" notes, no error link in the header', [await tt.page.$$eval('.pj-sync', e => e.length), await tt.page.$$eval('.pj .r.warn', e => e.length), (await tt.page.$$eval('.pj .prog span:first-child', els => els.map(e => e.textContent)).then(a => a.join('|'))).includes('Drive folder'), await tt.page.$('#mmTotal')], [0, 0, false, null]);
+    check('team sign-in: the side panel is Overview and Calendar', await tt.page.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Calendar']);
     await tt.ctx.close();
   }
   check('waiting on others', (await text(p, '#wait')).includes('Real headshot for an agent'), true);
@@ -479,13 +486,14 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
   /* decision 43, by role: Link to a job is the owner's, admins' and ops managers' (canLink); Mark fixed, Undo and Unclaim keep their roles (canFix);
      Not ours and Ignore are drawn for everyone */
-  for (const [role, link, fix] of [['owner', true, true], ['admin', true, true], ['ops', true, false], ['marketing', false, true], ['team', false, false]]) {
+  // stage 8: ops (given NYC) see only the NYC loose line (old: every loose line, with a market-less ops and team member); an agent sees no loose line at all (old: Not ours and Ignore)
+  for (const [role, link, fix, aside] of [['owner', true, true, ['Not ours', 'Ignore']], ['admin', true, true, ['Not ours', 'Ignore']], ['ops', true, false, ['Ignore']], ['marketing', false, true, ['Not ours', 'Ignore']], ['team', false, false, []]]) {
     t = await open(browser, { path: '/workspace/match/', rows: handRows({ match_claims: [
-      { owner_table: 'properties', owner_id: 'p1', key: 'M3', claimed_name: 'Matt Bloomfield', claimed_at: iso(NOW - 864e5) }] }), members: [{ name: 'Someone', initials: 'S', role }] });
-    check('errors, ' + role + ': Link to a job ' + (link ? 'shown' : 'not shown') + ', Mark fixed ' + (fix ? 'shown' : 'not shown') + ', Not ours and Ignore shown',
+      { owner_table: 'properties', owner_id: 'p1', key: 'M3', claimed_name: 'Matt Bloomfield', claimed_at: iso(NOW - 864e5) }] }), members: [{ name: 'Someone', initials: 'S', role, market: 'NYC' }] });
+    check('errors, ' + role + ': Link to a job ' + (link ? 'shown' : 'not shown') + ', Mark fixed ' + (fix ? 'shown' : 'not shown') + ', ' + (aside.length ? aside.join(' and ') : 'no loose line'),
       [await t.page.$$eval('button[data-link]', e => e.length > 0), await t.page.$$eval('button[data-fix]', e => e.length > 0),
         await t.page.$$eval('.mline[data-key="M2:de:9201"] button[data-aside], .mline[data-key="link:1600"] button[data-aside]', els => els.map(e => e.textContent.trim()))],
-      [link, fix, ['Not ours', 'Ignore']]);
+      [link, fix, aside]);
     await t.ctx.close();
   }
   t = await open(browser, { path: '/workspace/match/', rows: handRows(), refusePatch: true });
@@ -562,7 +570,13 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
-  check('phone: the seven tabs sit in one row and none is cut off (Cheat Sheet reads "Cheat")', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[4].querySelector('.nx').offsetWidth, r.every(x => x.width >= 44 && x.height >= 44)]; }), [7, 1, true, true, 0, true]);
+  check('phone: the seven tabs sit in one row and none is cut off (Cheat Sheet shows whole, on two lines)', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[4].innerText.replace(/\s+/g, ' ').trim(), r.every(x => x.width >= 44 && x.height >= 44)]; }), [7, 1, true, true, 'Cheat Sheet', true]);
+  await spp.setViewportSize({ width: 390, height: 844 });
+  await spp.goto(BASE + '/workspace/', { waitUntil: 'domcontentloaded' });
+  await spp.waitForSelector('.nav a'); await spp.waitForTimeout(1500);
+  require('fs').mkdirSync(require('path').join(__dirname, '..', 'exports'), { recursive: true });
+  await spp.screenshot({ path: require('path').join(__dirname, '..', 'exports', 'stage8-review-after-phone-overview.png') });
+  await spp.setViewportSize({ width: 375, height: 812 });
   await spp.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   check('match: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
   /* the job page at 375 px: every stage in view, the M7 paste link wraps inside its card */
@@ -643,11 +657,38 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await t.ctx.close();
 
   /* who gets the button: the owner, admins and ops managers (the database says the same) */
-  for (const [role, button] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['team', false]]) {
-    t = await open(browser, { path: '/workspace/match/', rows: showRows(), members: [{ name: 'Someone', initials: 'S', role }] });
-    check('showings, ' + role + ': Link to a listing ' + (button ? 'shown' : 'not shown') + ', the lines still show', [await t.page.$$eval('#showings button[data-showlink]', e => e.length), (await shownLines(t.page)).length], [button ? 3 : 0, 3]);
+  // stage 8: ops see their own state's showings only (NYC: the one), an agent no section at all (old: a market-less ops and team member saw all 3)
+  for (const [role, market, button, lines] of [['owner', null, true, 3], ['admin', null, true, 3], ['ops', 'NYC', true, 1], ['marketing', null, false, 3], ['team', 'NYC', false, 0]]) {
+    t = await open(browser, { path: '/workspace/match/', rows: showRows(), members: [{ name: 'Someone', initials: 'S', role, market }] });
+    check('showings, ' + role + ': Link to a listing ' + (button ? 'shown' : 'not shown') + ', ' + (lines ? lines + ' line(s) show' : 'no section'), [await t.page.$$eval('#showings button[data-showlink]', e => e.length), (await shownLines(t.page)).length], [button ? lines : 0, lines]);
     await t.ctx.close();
   }
+
+  /* who sees which Errors lines (stage 8): ops their states, an agent only the jobs they are on, the shared sign-in nothing */
+  const whoErr = async (member) => {
+    const R = handRows({ calendar_events: SHOWS }); R.properties[0].core.agentIds = ['elyse-gutman'];
+    for (const id of ['p3', 'p4']) R.properties.find(x => x.id === id).match = { list: [{ code: 'M7', key: 'M7:drive', text: 'Asana\'s Drive Link is empty.', values: { field: 'Drive Link' }, fixAt: 'Asana', who: [], since: '2026-10-14' }], dismissed: {} };
+    const x = await open(browser, { path: '/workspace/match/', rows: R, members: [member] });
+    const o = await x.page.evaluate(() => ({
+      jobs: [...document.querySelectorAll('#groups section[data-kind="job"] h2')].map(h => h.textContent.trim()).sort(),
+      kinds: [...document.querySelectorAll('#groups section')].map(s => s.dataset.kind),
+      loose: [...document.querySelectorAll('#groups section[data-kind="loose"] .mline')].map(l => l.dataset.key),
+      roster: document.querySelectorAll('#groups section[data-kind="roster"]').length,
+      showings: [...document.querySelectorAll('#showings .mline')].map(l => l.dataset.show),
+      mkt: [document.getElementById('mkt').hidden, getComputedStyle(document.getElementById('mkt')).display, [...document.querySelectorAll('#mkt button')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none').map(b => b.textContent)],
+      lead: document.getElementById('lead').textContent, count: (document.querySelector('.nav a[data-nav="match"]') || { getAttribute: () => null }).getAttribute('data-count') }));
+    o.errors = x.errors; await x.ctx.close(); return o;
+  };
+  let we = await whoErr({ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' });
+  check('errors, owner: every state, loose, roster and all showings; four market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['100 Example St 4A', '12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202', 'link:1600'], 1, ['e1', 'e2', 'e3'], [false, 'flex', ['All', 'NYC', 'NJ', 'FL']], []]);
+  we = await whoErr({ name: 'Ayuen', initials: 'AY', role: 'ops', market: 'NYC' });
+  check('errors, Ayuen (NYC ops): NYC lines only, no NJ or FL job, only the NYC loose line, no roster drift, one showing, no market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt[0], we.errors], [['100 Example St 4A'], ['link:1600'], 0, ['e1'], true, []]);
+  we = await whoErr({ name: 'James', initials: 'JA', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] });
+  check('errors, James (NJ and FL ops): NJ and FL, never NYC; no roster drift; "Both", NJ, FL', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202'], 0, ['e3'], [false, 'flex', ['Both', 'NJ', 'FL']], []]);
+  we = await whoErr({ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' });
+  check('errors, an agent: only the lines on the jobs they are on; no loose, roster or showings section, no market buttons, the count follows', [we.jobs, we.kinds, we.loose, we.roster, we.showings, we.mkt[0], we.errors, we.count, we.lead.includes('not linked')], [['100 Example St 4A'], ['job'], [], 0, [], true, [], '3', false]);
+  we = await whoErr({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' });
+  check('errors, an agent on no listed job: nothing to fix', [we.jobs, we.kinds, we.showings, we.count], [[], [], [], null]);
 
   /* the picker: this market's listing deals only; the pick calls link_showing */
   t = await open(browser, { path: '/workspace/match/', rows: showRows() });
@@ -901,12 +942,16 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       check('M35 certain, request ' + status + ': "being made for you" only while it is true', /being made for you/.test(l35.text), status === 'waiting' || status === 'working');
       await tf.ctx.close();
     }
-    for (const role of ['marketing', 'team', 'admin']) {
+    for (const role of ['marketing', 'admin']) {
       tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Someone', initials: 'SO', role }] });
       check('M35: no Make it for ' + role, [!!(await line35(tf.page)), (await line35(tf.page) || {}).make], [true, false]);
       await tf.ctx.close();
     }
-    tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Ops Person', initials: 'OP', role: 'ops' }] });
+    // stage 8: an agent not on the job sees no M35 line at all (old: the line, without Make it)
+    tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Someone', initials: 'SO', role: 'team', market: 'NYC' }] });
+    check('M35: an agent not on the job sees no line', await line35(tf.page), null);
+    await tf.ctx.close();
+    tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Ops Person', initials: 'OP', role: 'ops', market: 'NYC' }] });
     check('M35: Make it for ops', (await line35(tf.page) || {}).make, true);
     await tf.ctx.close();
     // before migration 0033 the page still loads, the line shows, and there is no button to press
@@ -1061,8 +1106,8 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('errors: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: CL(), members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
-  check('errors: the shared login sees who is on it, but no buttons', [(await lineOf('M3'))[1], (await lineOf('M3'))[2], (await lineOf('M12:g7'))[2]],
-    ['Matt Bloomfield is on it', ['Dismiss'], ['Dismiss']]);
+  // stage 8: the shared sign-in has no Errors page (old: it saw who is on it, with a Dismiss button)
+  check('errors: the shared login is refused the page, no lines drawn', [await visible(t.page, '#board'), await t.page.$$eval('.mline', e => e.length), await text(t.page, '.ws-refuse')], [false, 0, 'This page isn\'t part of your workspace.Go to the Overview']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: CL(), members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] });
   check('errors: the marketing team may claim', (await lineOf('M12:g7'))[2], ["I'm on it", 'Dismiss']);
@@ -1138,7 +1183,11 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
     t = await open(browser, { rows: PL(), members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
     const mineRow = await rowsNamed(t.page, '404 Place Ave 5C');
-    check('only my jobs keeps the row when my deal is the rental', [await t.page.$eval('#mine', e => e.checked), mineRow.length, mineRow[0] && mineRow[0].chips], [true, 1, ['In contract', 'Rental · Live']]);
+    // stage 8: an agent has no "Only my jobs" box; their own jobs sort first, and the place stays on one row when only the rental is theirs
+    check('an agent\'s place keeps one row when my deal is the rental, and counts only my errors', [await t.page.$eval('#mineL', e => e.hidden), mineRow.length, mineRow[0] && mineRow[0].chips, mineRow[0] && mineRow[0].right], [true, 1, ['In contract', 'Rental · Live'], '2 errors']);
+    check('an agent\'s Overview lists their own job first, a thin rule, then the rest of the state', await t.page.evaluate(() => [document.querySelector('#jobs .pipe > :first-child').querySelector('h3').childNodes[0].textContent.trim(),
+      document.querySelectorAll('#jobs .own-end').length, document.querySelector('#jobs .own-end').previousElementSibling.getAttribute('href')]), ['404 Place Ave 5C', 1, 'job/?listing=404-sale']);
+    check('an agent: the place\'s sold past deal and other states\' deals are not listed or counted', [/past deal/.test(mineRow[0] ? mineRow[0].sub : ''), (await rowsNamed(t.page, '90 Lead St')).length, (await rowsNamed(t.page, '12 Sample Lane')).length], [false, 0, 0]);
     await t.ctx.close();
 
     t = await open(browser, { rows: PL(), path: '/workspace/jobs/' });
@@ -1236,25 +1285,69 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     await t.ctx.close();
   }
 
+  /* stage 8: Resell and New Dev are scoped for ops, the sync badges and New Dev's Linked column are Matt's alone */
+  {
+    const rowNames = async pg => (await pg.$$eval('#rows tr .nm a', els => els.map(a => a.textContent.trim()))).sort();
+    let tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
+    check('Resell, ops in Florida: Florida\'s jobs only, no market buttons, no sync badges', [await rowNames(tr.page), await tr.page.$eval('#mkt', e => e.hidden), await tr.page.$$eval('.pj-sync', e => e.length)], [['<img src=x onerror="window.__xss=1">'], true, 0]);
+    check('Resell, ops in Florida: no Errors count: the only line is on the NJ development, and an ops manager sees a development\'s lines only when its own state is theirs', await tr.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
+    await tr.ctx.close();
+    tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'James Fitzgerald', initials: 'JF', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
+    check('Resell, James: NJ and FL, Both · NJ · FL', [await rowNames(tr.page), await tr.page.$$eval('#mkt button', b => b.map(x => x.textContent))], [['12 Sample Lane', '<img src=x onerror="window.__xss=1">'].sort(), ['Both', 'NJ', 'FL']]);
+    await tr.ctx.close();
+    tr = await open(browser, { path: '/workspace/new-dev/', members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
+    check('New Dev, ops in Florida: every state\'s developments (the exception), no Linked column, no sync badges, no market buttons', [await rowNames(tr.page), await tr.page.$$eval('#heads th', e => e.map(x => x.textContent.trim()).includes('Linked')), await tr.page.$eval('#mkt', e => e.hidden)], [['619 Example Ave'], false, true]);
+    await tr.ctx.close();
+    tr = await open(browser, { path: '/workspace/new-dev/', members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
+    check('New Dev, admin: every development, no Linked column', [await rowNames(tr.page), await tr.page.$$eval('#heads th', e => e.map(x => x.textContent.trim()).includes('Linked'))], [['619 Example Ave'], false]);
+    await tr.ctx.close();
+    tr = await open(browser, { path: '/workspace/new-dev/' });
+    check('New Dev, owner: the Linked column is there, with All · NYC · NJ · FL', [await tr.page.$$eval('#heads th', e => e.map(x => x.textContent.trim()).includes('Linked')), await tr.page.$$eval('#mkt button', b => b.map(x => x.textContent))], [true, ['All', 'NYC', 'NJ', 'FL']]);
+    await tr.ctx.close();
+    tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
+    check('Resell, admin: every state\'s jobs, no sync badges', [(await rowNames(tr.page)).length, await tr.page.$$eval('.pj-sync', e => e.length)], [5, 0]);
+    await tr.ctx.close();
+    tr = await open(browser, { path: '/workspace/jobs/' });
+    check('Resell, owner: sync badges drawn', (await tr.page.$$eval('.pj-sync', e => e.length)) > 0, true);
+    await tr.ctx.close();
+  }
+
   /* overhaul 8: each person's home, and the first-day tour */
   {
     const RH = rowsFor(); RH.properties[0].core.agentIds = ['katie-cook'];
     t = await open(browser, { rows: RH, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
-    check('agent home: their market, only their jobs', [await t.page.$eval('#mkt [aria-pressed="true"]', e => e.dataset.v), await t.page.$eval('#mine', e => e.checked),
-      await t.page.$$eval('.pj h3', els => els.map(e => e.childNodes[0].textContent.trim()))], ['NYC', true, ['100 Example St 4A']]);
-    await t.page.uncheck('#mine');
-    check('agent home: untick to see the whole team', (await t.page.$$eval('.pj h3', els => els.length)) > 1, true);
+    const agentRows = await t.page.$$eval('.pj h3', els => els.map(e => e.childNodes[0].textContent.trim()));
+    check('agent home: no market buttons, the state in the title, no "Only my jobs" box', [await t.page.$eval('#mkt', e => e.hidden), await t.page.$eval('h1', e => e.textContent), await t.page.title(), await t.page.$eval('#mineL', e => e.hidden)],
+      [true, 'Overview · NYC', 'Overview · NYC · GVC Workspace', true]);
+    // the hidden attribute must hide whatever display the part's own CSS sets (.seg, .grid3, .health, #mineL ...): the computed style, not only the attribute
+    check('agent home: every part left out is really not drawn (computed display none)', await t.page.evaluate(() => ['mkt', 'view', 'typ', 'stats', 'asCard', 'deCard', 'archL', 'mineL', 'chartWrap'].filter(id => { const e = document.getElementById(id); return !e || !e.hidden || getComputedStyle(e).display !== 'none'; })), []);
+    check('agent home: the sync parts and Sync now are hidden and not drawn; the main area is drawn', await t.page.evaluate(() => [...['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)), ...document.querySelectorAll('.sync-row')].filter(e => getComputedStyle(e).display !== 'none').length + ':' + getComputedStyle(document.querySelector('main')).display), '0:block');
+    check('agent home: their own job first, then the NYC live deals and the other state\'s development (not its listings)', [agentRows[0], agentRows.slice(1).sort()], ['100 Example St 4A', ['20 Sample Ave 7B', '619 Example Ave', '90 Pitch St 11B']]);
+    check('agent home: a thin rule after their own job, the jobs list only', [await t.page.$$eval('#jobs .own-end', e => e.length), await t.page.evaluate(() => ['stats', 'view', 'typ', 'archL', 'chartWrap', 'side', 'tasks', 'asCard', 'deCard'].filter(id => !document.getElementById(id).hidden))], [1, []]);
+    check('agent home: the header error link counts only their own listing\'s lines', [await text(t.page, '#mmTotal'), await text(t.page, '#lead')], ['3 errors', '4 jobs · 3 errors']);
+    await t.ctx.close();
+    {
+      // another state's development shows as its own row (the exception); its units (listings of it) do not
+      const RU = rowsFor(); RU.properties.push({ id: 'pu1', slug: '619-unit-2a', label: '619 Unit 2A', kind: 'sale', market: 'NJ', stage: 'Live', stage_source: 'seed', version: 1, dev_project_id: 'd1', core: { address: '619 Example Ave', unit: '2A' }, folder_state: 'linked', drive_folder: 'u' });
+      const tu = await open(browser, { rows: RU, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
+      const names = await tu.page.$$eval('.pj h3', els => els.map(e => e.childNodes[0].textContent.trim()));
+      check('an NYC agent sees the NJ development\'s row and none of its units', [names.includes('619 Example Ave'), names.some(n => /619 Unit|Example Ave 2A|2A/.test(n) && n !== '619 Example Ave')], [true, false]);
+      await tu.page.fill('#wsSearch', '2A');
+      check('an NYC agent searching a unit of another state\'s development finds nothing', await tu.page.$$eval('.pj h3', els => els.map(e => e.childNodes[0].textContent.trim())), []);
+      await tu.ctx.close();
+    }
+    t = await open(browser, { rows: RH, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
     check('tour: every step of the Overview tour is on the page', await t.page.evaluate(() => GVC_WALK.missing('overview', { role: 'team' })), []);
     check('tour: not by itself under a test browser', await t.page.$('.walk'), null);
     await t.page.evaluate(() => GVC_WALK.start('overview', { role: 'team' }));
     check('tour: numbered, with a pointer', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk-n', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)],
-      ['Step 1 of 8', '1', 'Your market']);
+      ['Step 1 of 5', '1', 'Your listings first']);
     await t.page.click('.walk [data-w=next]');
-    check('tour: Next moves on', await t.page.$eval('.walk-of', e => e.textContent), 'Step 2 of 8');
+    check('tour: Next moves on', await t.page.$eval('.walk-of', e => e.textContent), 'Step 2 of 5');
     await t.page.click('.walk [data-w=skip]');
     check('tour: Skip closes it and it stays seen', [await t.page.$('.walk'), await t.page.evaluate(() => localStorage.getItem('gvc.walk.overview'))], [null, String(await t.page.evaluate(() => GVC_WALK.VERSION))]);
     await t.page.click('#wsMe');
-    check('tour: Show me around is in the account menu', await t.page.$$eval('#wsMenu button', b => b.map(x => x.textContent)), ['Show me around', 'Sign out']);
+    check('tour: Show me around is in the account menu', await t.page.$$eval('#wsMenu button', b => b.map(x => x.textContent)), ['Show me around', 'Connect Drive', 'Sign out']);   // stage 8 (call 4): for everyone but Matt the Drive button lives in the account menu
     await t.page.click('#wsMenu button');
     check('tour: …and starts it again', !!(await t.page.$('.walk')), true);
     // offering it counts as seen at once: leaving mid-tour (open a job, reload) must not bring it back each visit
@@ -1266,7 +1359,28 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('tour: not again after leaving mid-tour', await t.page.evaluate(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); return GVC_WALK.offer('overview', { role: 'team' }); }), false);
     await t.ctx.close();
     t = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
-    check('ops home: their market, the whole team (not only theirs)', [await t.page.$eval('#mkt [aria-pressed="true"]', e => e.dataset.v), await t.page.$eval('#mine', e => e.checked)], ['FL', false]);
+    check('ops home (one state): no market buttons, the state in the title, the whole state (not only theirs)', [await t.page.$eval('#mkt', e => e.hidden), await t.page.$eval('h1', e => e.textContent), await t.page.$eval('#mine', e => e.checked)], [true, 'Overview · FL', false]);
+    check('ops home (one state): their state\'s deals and every state\'s developments, nothing of another state\'s listings', (await t.page.$$eval('.pj h3', els => els.map(e => e.childNodes[0].textContent.trim()))).sort(), ['619 Example Ave', '<img src=x onerror="window.__xss=1">']);
+    check('ops home (one state): the counts, the Tasks card and the error link stay; no sync cards, badges or fix notes about syncs', [await visible(t.page, '#stats'), await visible(t.page, '#tasks'), await t.page.$eval('#asCard', e => e.hidden), await t.page.$eval('#deCard', e => e.hidden), await t.page.$$eval('.pj-sync', e => e.length)], [true, true, true, true, 0]);
+    await t.ctx.close();
+    // James covers New Jersey and Florida: Both · NJ · FL, never New York
+    t = await open(browser, { members: [{ name: 'James Fitzgerald', initials: 'JF', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
+    check('ops, two states (James): Both · NJ · FL, starting on Both', [await t.page.$$eval('#mkt button', b => b.map(x => x.textContent)), await t.page.$eval('#mkt [aria-pressed="true"]', e => e.dataset.v), await t.page.$eval('h1', e => e.textContent)], [['Both', 'NJ', 'FL'], '', 'Overview']);
+    check('ops, two states (James): NJ and FL deals and the development, not New York', (await t.page.$$eval('.pj h3', els => els.map(e => e.childNodes[0].textContent.trim()))).sort(), ['12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">']);
+    await t.page.click('#mkt [data-v="FL"]');
+    check('ops, two states (James): FL narrows to Florida\'s', (await t.page.$$eval('.pj h3', els => els.map(e => e.childNodes[0].textContent.trim()))), ['<img src=x onerror="window.__xss=1">']);
+    check('ops, two states (James): the Errors count beside the nav is NJ and FL lines only (the development\'s one)', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '1');
+    await t.ctx.close();
+    t = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
+    check('ops, Florida (Karl): only Florida, one state, no buttons', [await t.page.$eval('#mkt', e => e.hidden), (await t.page.$$eval('.pj h3', els => els.length))], [true, 2]);
+    await t.ctx.close();
+    // admin: everything, but no sync badges or cards (Matt's alone)
+    t = await open(browser, { members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
+    check('admin: All · NYC · NJ · FL, every state\'s jobs, the Tasks card, the counts', [await t.page.$$eval('#mkt button', b => b.map(x => x.textContent)), await t.page.$$eval('.pj h3', e => e.length), await visible(t.page, '#tasks'), await visible(t.page, '#stats')], [['All', 'NYC', 'NJ', 'FL'], 6, true, true]);
+    check('admin: no sync badges, no sync cards, the error counts as before', [await t.page.$$eval('.pj-sync', e => e.length), await t.page.$eval('#asCard', e => e.hidden), await t.page.$eval('#deCard', e => e.hidden), await text(t.page, '#mmTotal')], [0, true, true, '4 errors']);
+    await t.ctx.close();
+    t = await open(browser, {});
+    check('owner: the sync badges and both sync cards are drawn', [(await t.page.$$eval('.pj-sync', e => e.length)) > 0, await t.page.$eval('#asCard', e => e.hidden), await t.page.$eval('#deCard', e => e.hidden), await t.page.$$eval('#mkt button', b => b.map(x => x.textContent))], [true, false, false, ['All', 'NYC', 'NJ', 'FL']]);
     await t.ctx.close();
     t = await open(browser, {});
     check('owner home: every market, no "only mine" (not on the roster)', [await t.page.$eval('#mkt [aria-pressed="true"]', e => e.dataset.v), await t.page.$eval('#mineL', e => e.hidden)], ['', true]);
@@ -1277,7 +1391,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   {
     t = await open(browser, { members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
     check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
-      ['/workspace/cheat-sheet/', 7, 'Cheat Sheet', '1']);
+      ['/workspace/cheat-sheet/', 4, 'Cheat Sheet', '1']);
+    // an agent's side panel is whatever GVC_SEES says: Overview, Calendar, Cheat Sheet (NYC) and Errors
+    check('John: the side panel is Overview, Calendar, Cheat Sheet, Errors, the order GVC_SEES gives', [await t.page.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await t.page.$$eval('.nav a', as => as.map(a => a.dataset.nav))],
+      [['Overview', 'Calendar', 'Cheat Sheet', 'Errors'], WHO_SEES.of({ name: 'John Gasdaska', role: 'team', market: 'NYC' }, { roster: [{ id: 'john-gasdaska', name: 'John Gasdaska' }] }).nav]);
     await t.page.click('.nav a[data-nav="overview"]');
     await t.page.waitForSelector('#stats', { state: 'attached' });
     check('John: the Overview link opens the Overview and he stays there', [new URL(t.page.url()).pathname, await t.page.$('#jobs') !== null], ['/workspace/', true]);
@@ -1292,11 +1409,42 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     await t.page.waitForSelector('#stats', { state: 'attached' });
     await t.page.waitForTimeout(500);
     check('John: Cheat Sheet first, then the Overview link: he stays on the Overview', [new URL(t.page.url()).pathname, await t.page.$('#jobs') !== null], ['/workspace/', true]);
+    // (stage 8: his old check of the footer Tasks link from Resell is gone: an agent has no Tasks card and Resell is not in his workspace)
+    await t.page.goto(BASE + '/workspace/new-dev/', { waitUntil: 'networkidle' });
+    await t.page.waitForTimeout(300);
+    check('John: New Dev is not part of his workspace (the page says so, its list stays hidden)', [await t.page.$eval('main', e => e.hidden), (await text(t.page, 'body')).includes('This page isn\'t part of your workspace.')], [true, true]);
+    // review fix: Resell (workspace/jobs/) is gated too, and John's own check of it is back
     await t.page.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
-    await t.page.click('.foot-links a[href$="#tasks"]');
-    await t.page.waitForTimeout(800);
-    check('John: the footer Tasks link also stays on the Overview', new URL(t.page.url()).pathname, '/workspace/');
+    await t.page.waitForTimeout(300);
+    check('John: Resell is not part of his workspace (the page says so, its list stays hidden)', [await t.page.$eval('main', e => e.hidden), (await text(t.page, 'body')).includes('This page isn\'t part of your workspace.'), await t.page.evaluate(() => document.body.dataset.page)], [true, true, 'resell']);
     await t.ctx.close();
+    /* review fixes (stage 8): the narrow Overviews don't read what they hide; the Guide link isn't drawn for an agent on Errors */
+    const NOREADS = ['GET todos', 'GET sync_runs', 'GET sync_state'];
+    for (const [label, m] of [['agent', { name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }], ['shared sign-in', { name: 'GVC Team', initials: 'GT', role: 'shared' }]]) {
+      const tn = await open(browser, { members: [m] });
+      check('Overview, ' + label + ': no to-do, sync-run or sync-state reads (it hides what they hold)', NOREADS.map(r => tn.reads.filter(x => x === r).length), [0, 0, 0]);
+      check('Overview, ' + label + ': the footer has no Tasks or Guide link', await tn.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).length), 0);
+      await tn.ctx.close();
+    }
+    {
+      const to = await open(browser, { members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
+      check('Overview, owner: still reads to-dos and both sync runs, and has the Tasks and Guide links', [NOREADS.map(r => to.reads.filter(x => x === r).length > 0), await to.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot))], [[true, true, true], ['guide', 'tasks']]);
+      // the tour: the shared sign-in's calendar step doesn't promise feedback; the agent's own-first step doesn't mention a line that may not be drawn
+      check('tour wording: the shared sign-in gets a read-only calendar step; "the thin line" is gone; VERSION stays 7', await to.page.evaluate(() => {
+        const st = GVC_WALK.STEPS.overview, one = id => st.filter(x => x.id === id)[0];
+        return [one('calendarRead').text, one('calendarRead').roles, /feedback/.test(one('calendar').text) && one('calendar').roles.indexOf('shared') === -1, st.some(x => /thin line/.test(x.text)), GVC_WALK.VERSION];
+      }), ['Our showings, open houses and other work dates, by market and agent. Open a row to read it.', ['shared'], true, false, 7]);
+      await to.ctx.close();
+      const tm = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
+      check('Overview, ops: Tasks and Guide links in the footer (the Overview draws Tasks), no sync reads', [await tm.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), tm.reads.filter(x => x === 'GET sync_runs' || x === 'GET sync_state').length], [['guide', 'tasks'], 0]);
+      await tm.ctx.close();
+      const tg = await open(browser, { path: '/workspace/match/', members: [{ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }] });
+      check('Errors, agent: no link to the Guide anywhere on the page', await tg.page.$$eval('a[href*="guide/"]', as => as.filter(a => !a.hidden && a.offsetParent !== null).length), 0);
+      await tg.ctx.close();
+      const tq = await open(browser, { path: '/workspace/match/' });
+      check('Errors, owner: the Guide link is there', await tq.page.$eval('#guideLink', a => !a.hidden && a.offsetParent !== null), true);
+      await tq.ctx.close();
+    }
     for (const m of [{ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }, { name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'NYC' }, { name: 'Ada Min', initials: 'AM', role: 'admin' }]) {
       t = await open(browser, { members: [m] });
       check(m.role + ' (' + m.name + '): stays on the Overview', [new URL(t.page.url()).pathname, await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))], ['/workspace/', null]);

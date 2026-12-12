@@ -22,7 +22,7 @@ uses it standalone. The Buyer Package does not use it.
 | `photos` | The property bar's photo shelf. The files live in the private `property-photos` bucket; pages render them through short-lived signed URLs. | 0001 |
 | `developments` | The archived New Development tool's documents (`data`, stored verbatim). | 0002 |
 | `todos` | Matt's to-do list behind `tools/todo/`, owner only (0008). | 0003 |
-| `members` | Who may sign in, and their role: `owner`, `admin`, `marketing`, `ops`, `team`, `helper`, `shared`; and their market. | 0004, 0011, 0020 |
+| `members` | Who may sign in, and their role: `owner`, `admin`, `marketing`, `ops`, `team`, `helper`, `shared`; and their market. `markets` (0034) is the list of states they work: null = no own state set (every state for owner, admin and marketing by role; no deals for ops or team). | 0004, 0011, 0020, 0034 |
 | `pitches` | Seller pitches, linked to their Asana task; the outcome follows Asana (D55). Dormant: new Leads are Pitch deals (0025). | 0005 |
 | `dev_projects` | Developments: milestones, the 🚧 Asana link and hints, the schedule (0015), `archived_at` (0018), the nightly folder `scan` (0023), `house_listing_id` for a development that is one house (0024). | 0005 |
 | `places` | An apartment or house: one row each, with its clean address, town, market, building and development. A deal is a `properties` row with `place_id`. Only the helper writes it (0025). | 0025 |
@@ -37,6 +37,7 @@ uses it standalone. The Buyer Package does not use it.
 | `calendar_events` | Work events read from the team's Google calendars (showings, open houses, other work), one row per event, with its kind, market, agents and the listing it belongs to. Read-only toward Google (D143). Written only by the desktop sync; read by the team's personal sign-ins and the shared sign-in. | 0032 |
 | `showing_feedback` | Feedback lines the team types on a calendar date, kept in the workspace and never written back to Google. Added only through `add_feedback`; a line is removed by its writer or the owner. | 0032 |
 | `folder_requests` | Asks for the desktop helper to make a property's Drive folder by the rule: market, type, address, unit, town, the deal (`property_id`), status (waiting, working, done, failed), who asked and what was made. The helper works the waiting rows oldest first; one open ask per place. Rows are kept as the record. Added by the owner, ops and the helper only (`may_ask_folder`); read by every role; only the helper updates; only the owner deletes a finished row. Backed up nightly. | 0033 |
+| `screen_logins` | The office TV logins: one Supabase account each (`tv@gvcrealestateteam.com`) with no `members` row, listed by email only when it is confirmed, has no Google sign-in and is not a member. Row security on, no policy, no grant: only `tv_board()` reads it; changed by SQL only. `tv_board(market)` is the one thing a TV login (or the owner) can read, built key by key from an allow-list (asking prices only, never a closing or contract price, a seller, a note or a link). | 0034 |
 | `de_listings` | What the DE sync knows about each DE listing, incl. the GVC-listed check. | 0005 |
 | `asana_tasks` | The helper's read-only cache of Asana tasks (allowlisted fields only, D49). | 0006 |
 | `asana_people` | The allowlisted 👋 People fields (D71): roster drift and M16. | 0006 |
@@ -70,6 +71,7 @@ account, `team@gvcrealestateteam.com`, is a member with role `shared` so the sta
 - Admin, marketing, ops and team change a listing's facts through `save_job`; each fact Asana has a field for
   is queued in `asana_writes` (0021). The shared account only reads facts.
 - To-dos: Matt reads and writes, the helper reads for the backup (0008).
+- The shared account is read-only from 0034: it is out of `may_edit_facts`, `may_edit_pitch_facts`, `may_read_budgets` and `queue_asana_write`, and every "members write ..." policy, the change log insert and the feedback delete carry `member_role() <> 'shared'`. Re-running 0020, 0028 or 0029 on its own puts `shared` back in those lists: re-run 0034 after any of them. `supabase/undo/0034_undo.sql` is the way back.
 
 ## Managing it
 

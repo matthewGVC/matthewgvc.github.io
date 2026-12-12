@@ -11,7 +11,7 @@
                                       (the helper, 0017: [data-build], ctx.canAsk, the newest
                                       request's state in [data-build-state]), Open and Copy Drive
                                       link (the helper's PDF, else the file the track found),
-                                      Edit (the owner's: it opens the piece's own tool), "Ask Matt" otherwise.
+                                      Edit (the owner's: it opens the piece's own tool); nothing else for anyone else.
                                       A tile shows the piece's name, its one status word and its
                                       lines; its name opens the file when there is one, and its
                                       actions sit behind a "..." button (a disclosure menu), or in a
@@ -129,7 +129,7 @@
      Make / Rebuild on a piece asks the helper (a piece_requests row, through the page's
      [data-build] handler); the piece's own page stays one click away as Open. Only the owner
      (ctx.canAsk: Matt, 2026-12-11) sees Make, Update and Edit, on any device; everyone else sees
-     the status, Open and Copy Drive link, or "Ask Matt". The map is still made in Map Studio.
+     the status, Open and Copy Drive link. The map is still made in Map Studio.
      The tile says where the newest request is: waiting for the helper, being made, or why it couldn't. */
   var HELPER_MAKES = ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'seller', 'signage'];
   function requestOf(ctx, tool) {
@@ -168,7 +168,7 @@
      Each piece made from the job: the Showsheet, the Brochure, the Postcards (Just Listed and
      Just Sold), the Seller Package and its Map (a pitch's Seller and Map on its own page), and
      the Signage. Same words and buttons for each: Not made yet / Up to date / Out of date /
-     Not tracked; Make / Open / Rebuild. A teammate sees Get PDF or Ask Matt, never Make. */
+     Not tracked; Make / Open / Rebuild. A teammate sees the status, Open and Copy link, never Make. */
   var TOOLS_OF = { brochure: ['brochure'], postcard: ['postcard-listed', 'postcard-sold'], signage: ['signage'] };
   var NAME = { brochure: 'brochure', 'postcard-listed': 'Just Listed postcard', 'postcard-sold': 'Just Sold postcard', seller: 'seller package', 'pitch-map': 'map',
     signage: 'sign' };
@@ -235,7 +235,7 @@
     var esc = ctx.esc, doc = docOf(ctx, tool), out = (doc && doc.output) || null, name = NAME[tool] || tool;
     var head = name.charAt(0).toUpperCase() + name.slice(1);
     if (tool === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') {
-      return { lines: '<div class="d" data-piece-line="' + esc(tool) + '">' + esc(head) + ': once the job is sold</div>', act: '', ask: '', url: null, at: 0, linked: false, made: false };
+      return { lines: '<div class="d" data-piece-line="' + esc(tool) + '">' + esc(head) + ': once the job is sold</div>', act: '', url: null, at: 0, linked: false, made: false };
     }
     var word = WORD[s.state] || [s.state, ''];
     var prefix = TOOLS_OF.postcard.indexOf(tool) !== -1 || tool === 'pitch-map' ? esc(head) + ': ' : '';
@@ -259,20 +259,20 @@
     if (HELPER_MAKES.indexOf(tool) !== -1) {
       // 0017: the helper makes it (one click, anyone who may ask); the piece's own page is where its wording changes
       var b = buildBits(ctx, tool, s, doc, tool === 'showsheet' ? '' : name);
-      var ask = !ctx.canAsk && !get ? '<span class="soft" data-piece-ask="' + esc(tool) + '">Ask Matt</span>' : '';
+      // no "Ask Matt": making is Matt's alone, so everyone else just sees the piece's status (stage 8)
       // the showsheet's generator is Claude's to run (Matt 11-02): its row opens the sheet itself, never the tool
       // its own page, where the wording changes: Edit, for whoever may make it (no View: a tool opens for the owner only)
       var open = tool === 'showsheet' || !ctx.canAsk ? '' : '<a class="b sm ghost" data-piece="' + esc(tool) + '" href="' +
         esc(pieceHref(ctx, tool, s.state === 'stale')) + '">' + esc('Edit ' + name) + '</a>';
-      return { lines: lines + b.line, act: b.btn + get + open, ask: ask, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1 };
+      return { lines: lines + b.line, act: b.btn + get + open, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1 };
     }
     // the map: made by a person in Map Studio; a teammate gets the file or asks Matt
     var flags = { linked: !!get, made: lines.indexOf('data-piece-made') !== -1, url: got && get ? got : null, at: at };
-    if (!ctx.canEdit) return Object.assign({ lines: lines, act: get, ask: get ? '' : '<span class="soft" data-piece-ask="' + esc(tool) + '">Ask Matt</span>' }, flags);
+    if (!ctx.canEdit) return Object.assign({ lines: lines, act: get }, flags);
     var a, verb = tool === 'pitch-map' ? 'Make the map' : 'Make ' + name;
     a = s.state === 'fresh' || s.state === 'untracked' ? ['Edit ' + (tool === 'pitch-map' ? 'map' : name), false, 'ghost']
       : s.state === 'stale' ? ['Update ' + name, true, 'primary'] : [verb, false, 'primary'];
-    return Object.assign({ lines: lines, act: get + '<a class="b sm ' + a[2] + '" data-piece="' + esc(tool) + '" href="' + esc(pieceHref(ctx, tool, a[1])) + '">' + esc(a[0]) + '</a>', ask: '' }, flags);
+    return Object.assign({ lines: lines, act: get + '<a class="b sm ' + a[2] + '" data-piece="' + esc(tool) + '" href="' + esc(pieceHref(ctx, tool, a[1])) + '">' + esc(a[0]) + '</a>' }, flags);
   }
   /* every piece of the job with its judgement, for the header's Rebuild n stale */
   function judgeAll(ctx, pieces, live) {
@@ -291,7 +291,7 @@
      here and the file opens through the page, or plain text when there is nothing to open.
      The actions (Make / Update, Open, Copy Drive link, Open folder, Edit, a floorplan's levels)
      sit behind a "..." disclosure button on desktop and in a row under the tile on a phone; a
-     tile with no action draws no "..." at all. "Ask Matt" is a line of the tile, not an action. */
+     tile with no action draws no "..." at all. */
   var MORE = '\u22EF';
   function mainControl(ctx, icon, title, m) {
     var esc = ctx.esc, inner = '<span class="ic">' + ctx.I(icon) + '</span><span class="nm">' + esc(title) + '</span>';
@@ -323,15 +323,15 @@
 
   /* one tile of a pitch's Pieces card: its pieces' lines and actions, nothing when none applies */
   function pitchRow(ctx, key, title, tools) {
-    var lines = '', acts = '', ask = '', any = false, bits = [];
+    var lines = '', acts = '', any = false, bits = [];
     tools.forEach(function (t) {
       var s = judgeTool(ctx, t, {}, false);
       if (!s) return;
       var b = pieceBits(ctx, t, s, '');
-      lines += b.lines; acts += b.act; ask += b.ask || ''; any = true; bits.push(b);
+      lines += b.lines; acts += b.act; any = true; bits.push(b);
     });
     if (!any) return '';
-    return tile(ctx, { key: key, pitch: true, title: title, main: newerPdf(bits), body: lines + ask, acts: acts });
+    return tile(ctx, { key: key, pitch: true, title: title, main: newerPdf(bits), body: lines, acts: acts });
   }
   /* a pitch's Pieces card: its Seller Package and Map (a listing's pieces are rows of its Marketing card) */
   function piecesHtml(ctx) {
@@ -472,7 +472,7 @@
      track found when the helper's record has no Drive link of its own. done: every tool made and
      up to date (the Just Sold postcard only once the job is sold). */
   function pieceRow(ctx, key, title, tools, pieces, live, x) {
-    var esc = ctx.esc, lines = '', acts = '', ask = '', any = false, done = true, linked = false, made = false, cur = x ? current[key] : null, bits = [];
+    var esc = ctx.esc, lines = '', acts = '', any = false, done = true, linked = false, made = false, cur = x ? current[key] : null, bits = [];
     var older = x ? olderWords(x.older) : '';
     tools.forEach(function (t, i) {
       var s = judgeTool(ctx, t, pieces, live);
@@ -480,7 +480,7 @@
       // a file on Drive the workspace never recorded (made before it kept track) is not "Not made yet"
       if (s.state === 'none' && cur && t !== 'postcard-sold') s = { state: 'untracked', changes: [] };
       var b = pieceBits(ctx, t, s, made ? '' : older);
-      lines += b.lines; acts += b.act; ask += b.ask || ''; any = true; bits.push(b);
+      lines += b.lines; acts += b.act; any = true; bits.push(b);
       if (b.linked) linked = true;
       if (b.made) made = true;
       if (!(t === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') && s.state !== 'fresh' && s.state !== 'untracked') done = false;
@@ -497,7 +497,7 @@
     if (main && main.open === null) main = { open: key };
     return { done: done, html: tile(ctx, { key: key, title: title, cls: cls, main: main, acts: acts,
       body: lines + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
-        (x && x.mismatch ? '<div class="d kmm"><span class="code">' + esc(x.mismatch.code) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') + ask }) };
+        (x && x.mismatch ? '<div class="d kmm"><span class="code">' + esc(x.mismatch.code) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
   }
 
   /* a row with no piece made from the job (floorplan, photos, video): the track's state, its file's
@@ -583,7 +583,7 @@
     var note = m === 'none' ? 'Link the job\'s Drive folder to see its files.' : m === 'checking' ? 'Checking Drive…' : m === 'live' ? 'Reading the folder…' : '';
     return '<div class="card" id="kitCard"><div class="card-h"><div><h2>Marketing materials</h2><p>Each piece: made or not, up to date or not, and its files.</p></div>' +
       '<span class="chip" id="kitCount">' + x.done + ' of ' + x.of + ' done</span></div>' +
-      (note ? '<p class="soft" data-reading>' + note + '</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
+      (note ? '<p class="soft" data-reading>' + note + '</p>' : '') + (m === 'scan' ? '<p class="soft" data-connect-drive>Connect Drive to open these files.</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
       '<p class="soft" id="kitMsg" role="status" style="font-size:13px;margin-top:8px">' + ctx.esc(JP.drive.msgs.kit || '') + '</p>' + (inner || '') + '</div>';
   }
 

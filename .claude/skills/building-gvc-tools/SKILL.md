@@ -67,6 +67,7 @@ that check-tools flags for it.
 
 - [ ] `tools/<slug>/index.html` (add `<slug>.js` / `.css` beside it only past ~800 lines of script)
 - [ ] Head, body and script order exactly as `templates.md`
+- [ ] `supabase-config.js` then `tool-gate.js` are the first two elements of `<head>` (synchronous; `../` on `tools/index.html`); every tool is Matt's alone, and `check-tools.js` fails a page without them. Don't load `supabase-config.js` again later. Only `tools/cheat-sheet` is exempt
 - [ ] `panel-collapse.js` **and** `field-labels.js` after the tool script (any side panel / any form control)
 - [ ] `unsaved.js`: `GVC_UNSAVED.watch()` after first render; `touch()` after drags, crops, and other changes that don't fire an input event
 - [ ] Listed on the Tools page (`workspace/tools/index.html`), in the right section. Exempt: Map Studio (opened from a job), the redirect stubs (`tools/cma`, `tools/properties`) and archived tools (`ARCHIVED` in `check-tools.js`)

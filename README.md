@@ -17,7 +17,11 @@ Static site, no build step. GSAP via CDN on the tool pages that animate.
 **Errors** (where Drive, Asana and DE disagree, `workspace/match/`) and **Tools** (`workspace/tools/`,
 the list of the tools below, all but Map Studio, which opens from a job). A job's own page is `workspace/job/?listing=` / `?pitch=` / `?dev=`.
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin, marketing,
-ops, team); the team's old shared password still works until everyone is in. The desktop helper in `helper/`
+ops, team); the team's old shared password still works until everyone is in, read-only. Who sees what is one file,
+`assets/js/who-sees.js` (agents their own state's live deals, ops their state(s), every state's developments; Tools,
+Make and the syncs Matt's alone; every tool opens only for Matt's sign-in, `assets/js/tool-gate.js`, except the printed
+Cheat Sheet). Each office's TV opens `workspace/tv/?NYC` (or NJ, FL) on its own login, which reads only `tv_board`.
+The desktop helper in `helper/`
 (see its README) syncs Elliman and Asana, writes the team's fact edits back to Asana, and writes PDFs into the
 job's Drive folder.
 

@@ -84,7 +84,7 @@
     if (!ctx.row || SKIP[ctx.row.slug]) return '';
     return '<div class="card" id="finCard"><div class="card-h"><div><h2>Finishes</h2><p>The finishes and specs that come with the homes, from the finish sheet on Drive.</p></div></div>' +
       tbcHtml(ctx) + '<div id="finBody"><p class="soft">' + (ctx.drive === 'connected' ? 'Reading Drive…' :
-        'Sign in with Google on your GVC email to see the finish sheet.') + '</p></div></div>';
+        'Connect Drive to see the finish sheet.') + '</p></div></div>';
   }
 
   function wire(host, ctx) {

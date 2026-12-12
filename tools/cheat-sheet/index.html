@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="../../assets/css/pitch.css">
 <link rel="stylesheet" href="../../assets/css/panel-collapse.css">
 <style>
+  [hidden]{display:none!important}   /* parts a view doesn't get (stage 8): the hidden attribute must win over .cs-check's flex */
 /* the printed page: navy ink on white, one accent; --cs-scale shrinks the type when a full job runs long */
 .cs{--cs-scale:1;position:absolute;inset:0;padding:.5in .55in .45in;display:flex;flex-direction:column;color:var(--navy);font:400 calc(8.6pt * var(--cs-scale))/1.38 var(--body);}
 .cs-head{display:flex;justify-content:space-between;align-items:flex-end;gap:.3in;border-bottom:1.2pt solid var(--navy);padding-bottom:.12in;}
@@ -42,7 +43,7 @@
 .cs-check{display:flex;gap:8px;align-items:center;font:400 12px var(--sans);color:var(--ink);margin-top:10px;}
 </style>
 </head>
-<body data-root="../../" data-nav="tools" data-foot="none">
+<body data-root="../../" data-nav="tools" data-page="cheat" data-foot="none">
 <main>
 <h1 class="visually-hidden">Listing Cheat Sheet</h1>
 
@@ -88,11 +89,15 @@
 <script src="../../assets/js/builder.js"></script>
 <script src="../../assets/js/unsaved.js"></script>
 <script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
 <script src="../../assets/js/job-facts.js"></script>
 <script src="../../assets/js/cheat-sheet.js"></script>
 <script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
 <script src="../../assets/js/supabase-config.js"></script>
 <script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/places.js"></script>
 <script>
 'use strict';
 /* LISTING CHEAT SHEET (11-04, from Ayuen's Notion "CheatSheets"): one Letter page for the agents on a
@@ -100,12 +105,18 @@
    saved. Opened from the job page's Facts card (?listing=<slug>) or picked here. Team only: it prints
    the keys and the managing agent's contacts. Empty facts are left off unless "Print the empty lines".
    A unit in a building also shows the building's facts (job.building, read from its place: the unit's own value
-   overrides). window.__render(job) draws a given job, building and all, with no network (tests). */
+   overrides). window.__render(job) draws a given job, building and all, with no network (tests).
+   Who sees what (stage 8): it opens only for a view whose side panel has the Cheat Sheet (GVC_SEES); the list is the built jobs that pass
+   inList, and a listing opened by link must pass inScope, else "This listing isn't in your market.". It is not behind the tool gate (Q26). */
 const P = window.GVC_PROPS;
 const C = window.GVC_CHEAT, MK = window.GVC_MARKETS;
 const KEY = 'gvc.cheat-sheet.blanks';
-const state = { job: null, closed: false, blanks: (() => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } })(), msg: '' };
-let builder = null;
+const state = { job: null, closed: false, refused: false, blanks: (() => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } })(), msg: '' };
+let builder = null, S = null;
+const W = window.GVC_WS;
+// what GVC_WS.buildJobs reads of a listing, so the scope rules are asked of a built job, never a raw row
+const COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
+const jobsOf = rows => W.buildJobs({ properties: rows, pitches: [], devProjects: [] }, W.today(new Date()), { archived: true });
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -115,6 +126,9 @@ function agentsOf(core) {
 }
 
 function sheet(job) {
+  if (state.refused) {
+    return '<div class="cs"><div class="cs-empty"><b>This page isn\'t part of your workspace.</b><a href="../../workspace/">Go to the Overview</a></div></div>';
+  }
   if (!job) {
     return '<div class="cs"><div class="cs-empty"><b>Pick a listing</b>' + esc(state.msg || 'Choose one in the panel, or open the cheat sheet from a job\'s Facts card.') + '</div></div>';
   }
@@ -159,9 +173,11 @@ function draw() { if (builder) builder.rebuild(); }
 function load(slug) {
   if (!slug) { state.job = null; draw(); return Promise.resolve(); }
   state.msg = 'Loading…'; state.job = null; draw();
-  return P.call('/rest/v1/properties?slug=eq.' + encodeURIComponent(slug) + '&select=slug,label,market,kind,stage,place_id,core')
+  return P.call('/rest/v1/properties?slug=eq.' + encodeURIComponent(slug) + '&select=' + COLS)
     .then(rows => {
       const job = rows && rows[0] ? rows[0] : null;
+      // out of this person's scope (another state, or closed for an agent): one line, and nothing more is read
+      if (job) { const built = jobsOf([job])[0]; if (!built || !S.inScope(built)) return { outOfScope: true }; }
       if (!job || !job.place_id) return job;
       // a unit's building holds its facts for every unit in it (stage 5): job.building = { id, key, label, facts, version },
       // which GVC_FACTS.shown reads (the unit's own value overrides). No building, or one that can't be read: the unit's facts alone.
@@ -170,8 +186,9 @@ function load(slug) {
     })
     .then(job => {
       // the sheet is for New York listings (GVC_MARKETS.cheatSheet): any other market's address gets a plain sentence
-      state.job = job && MK.cheatSheet(job.market) ? job : null;
-      state.msg = !job ? 'That listing isn\'t in the workspace.' : state.job ? '' : 'The Cheat Sheet is for New York listings.';
+      const out = !!(job && job.outOfScope);
+      state.job = job && !out && MK.cheatSheet(job.market) ? job : null;
+      state.msg = !job ? 'That listing isn\'t in the workspace.' : out ? 'This listing isn\'t in your market.' : state.job ? '' : 'The Cheat Sheet is for New York listings.';
       const a = $('jobLink');
       a.hidden = !state.job;
       if (state.job) a.href = '../../workspace/job/?listing=' + encodeURIComponent(slug);
@@ -186,11 +203,14 @@ function paintPicker(current) {
     '<option value="' + esc(r.slug) + '"' + (r.slug === current ? ' selected' : '') + '>' + esc(r.label || r.slug) + '</option>').join('');
 }
 function fillPicker(current) {
-  return P.call('/rest/v1/properties?select=slug,label,market,stage&stage=not.is.null&order=label').then(rows => {
-    allRows = rows || [];
+  return P.call('/rest/v1/properties?select=' + COLS + '&stage=not.is.null&order=label').then(rows => {
+    // the list: built jobs that pass inList (another state's deals, and an agent's closed ones, never appear)
+    const keep = {};
+    jobsOf(rows || []).forEach(j => { if (S.inList(j)) keep[j.id] = 1; });
+    allRows = (rows || []).filter(r => keep[r.id]);
     // a sold or archived listing opened by its address turns the switch on so it can be found in the list
     const hit = allRows.find(r => r.slug === current);
-    if (hit && C.CLOSED.indexOf(hit.stage) !== -1) { state.closed = true; $('closed').checked = true; }
+    if (S.archived && hit && C.CLOSED.indexOf(hit.stage) !== -1) { state.closed = true; $('closed').checked = true; }
     paintPicker(current);
   });
 }
@@ -218,7 +238,16 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   const slug = new URLSearchParams(location.search).get('listing') || '';
   if (window.__noNetwork) return;
-  const start = () => Promise.all([fillPicker(slug), load(slug)]);
+  const start = () => P.whoAmI().then(me => {
+    S = GVC_SEES.of(me);
+    if (!S.pageAllowed('cheat')) {   // not a page of theirs: nothing is read
+      state.refused = true; $('pick').disabled = true; $('closed').closest('label').hidden = true; $('blanks').closest('label').hidden = true; draw();
+      return;
+    }
+    // the agent's view has no "Include sold and archived" (live deals only)
+    $('closed').closest('label').hidden = !S.archived;
+    return Promise.all([fillPicker(slug), load(slug)]);
+  });
   if (P.signedIn()) start().catch(e => { state.msg = e.message; draw(); });
   else {
     state.msg = 'Sign in to see the team\'s listings.'; draw();

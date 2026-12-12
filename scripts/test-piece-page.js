@@ -345,7 +345,7 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
 
   // the team sees it read-only
   o = await open(browser, { path: BRO, members: [{ name: 'Team', initials: 'T', role: 'team' }] });
-  check('brochure: team read-only, Get PDF or Ask Matt', [!!(await o.page.$('#btnPiecePdf')), /Read only/.test(await text(o.page, '#pieceBar')), /Get PDF|Ask Matt/.test(await text(o.page, '#pieceBar'))], [false, true, true]);
+  check('brochure: team read-only, no Make PDF and no Ask Matt (making is Matt\'s alone)', [!!(await o.page.$('#btnPiecePdf')), /Read only/.test(await text(o.page, '#pieceBar')), /Make PDF|Ask Matt/.test(await text(o.page, '#pieceBar'))], [false, true, false]);
   await o.ctx.close();
   // decision 43: who may change a job's facts (owner, admin, ops); marketing and team read
   const lockedLine = async o2 => (await o2.page.$eval('[data-facts-locked]', e => e.textContent).catch(() => null)) || '';
@@ -361,7 +361,7 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   for (const role of ['marketing', 'team']) {
     o = await open(browser, { path: BRO, members: [{ name: 'M', initials: 'M', role }] });
     check('roles: ' + role + ' sees it locked with "Ask Jonathan or your ops manager to change these"', [/^Ask Jonathan or your ops manager to change these\./.test(await lockedLine(o)), !!(await o.page.$('#btnPieceSave')), await o.page.evaluate(() => GVC_PIECEMODE.canFacts)], [true, false, false]);
-    check('roles: ' + role + ' — Make PDF stays marketing\'s (team has Get PDF or Ask Matt)', [!!(await o.page.$('#btnPiecePdf'))], [role === 'marketing']);
+    check('roles: ' + role + ' — no Make PDF and no Ask Matt (making is Matt\'s alone)', [!!(await o.page.$('#btnPiecePdf')), /Make PDF|Ask Matt/.test(await text(o.page, '#pieceBar'))], [false, false]);
     check('roles: ' + role + ' never calls save_job from the piece', [await o.page.evaluate(() => GVC_PIECEMODE.saveSheet()), o.saves.length], [false, 0]);
     await o.ctx.close();
   }

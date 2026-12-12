@@ -5,7 +5,9 @@
    with a chip for each other live deal and its past deals counted. A place
    shows when any of its deals passes the filters. Our own purchases stay off.
    New Dev's developments have no place, so each is its own row.
-   Needs: property-library.js, roster.js, workspace-data.js, places.js, workspace-shell.js.
+   Scope (stage 8): jobs are built, then cut with GVC_SEES' inList; the sync badges and New Dev's
+   Linked column are Matt's alone; the Errors count is the lines this person sees.
+   Needs: property-library.js, roster.js, who-sees.js, workspace-data.js, places.js, workspace-shell.js.
    ============================================================ */
 (function () {
   'use strict';
@@ -15,15 +17,17 @@
   // a property that belongs to a development (its own sale listing) is new dev, not resell (Matt, 10-29);
   // our own purchases (side 'buy') are on neither
   var mine = function (j) { return DEV ? j.type === 'development' : j.type !== 'development' && !j.devProjectId && j.side !== 'buy'; };
-  var f = { market: '', type: '', q: '' }, data = null, agentsOf = {}, postsBy = {};
+  var f = { market: '', type: '', q: '' }, data = null, agentsOf = {}, postsBy = {}, S = null;   // S: what this person sees (GVC_SEES.of(whoAmI()))
   /* column sorting: no column chosen = last activity, newest first */
   var sort = { key: null, dir: 1 };
   // [key, heading, classes, no sort]; hide-900 / hide-1180 drop a column on a narrow window (the design's own rule)
-  var COLS = DEV ? [['name', 'Development', ''], ['market', 'Market', 'hide-900'], ['stage', 'Stage', ''], ['ms', 'Milestones', ''], ['next', 'Next', ''],
+  var colsAll = DEV ? [['name', 'Development', ''], ['market', 'Market', 'hide-900'], ['stage', 'Stage', ''], ['ms', 'Milestones', ''], ['next', 'Next', ''],
     ['build', 'Build', 'hide-1180'], ['linked', 'Linked', '', true]]
     : [['name', 'Job', ''], ['type', 'Type', 'hide-900'], ['market', 'Market', 'hide-900'], ['stage', 'Stage', ''], ['price', 'Price', 'r'], ['agents', 'Agents', ''],
     // each listing's social posts from Asana's Social Media project (posted, and how many are coming)
     ['posts', 'Posts', 'r hide-1180'], ['de', 'DE status', 'r']];
+  // the Linked column is the sync badges: Matt's alone
+  function cols() { return colsAll.filter(function (c) { return c[0] !== 'linked' || (S && S.syncs); }); }
   var TYPE_WORD = { listing: 'Sale', rental: 'Rental', pitch: 'Pitch', development: 'Development' };
   var num = function (s) { var n = Number(String(s || '').replace(/[^0-9.]/g, '')); return s && !isNaN(n) ? n : null; };
   var SORT_BY = {
@@ -40,13 +44,13 @@
     build: function (j) { return j.construction ? j.construction.done / j.construction.total : null; }
   };
   function heads() {
-    $('heads').innerHTML = COLS.map(function (c) {
+    $('heads').innerHTML = cols().map(function (c) {
       var on = sort.key === c[0], arrow = on ? (sort.dir === 1 ? ' ↑' : ' ↓') : ' ↕';
       if (c[3]) return '<th' + (c[2] ? ' class="' + c[2] + '"' : '') + '>' + c[1] + '</th>';
       return '<th' + (c[2] ? ' class="' + c[2] + '"' : '') + (on ? ' aria-sort="' + (sort.dir === 1 ? 'ascending' : 'descending') + '"' : '') + '>' +
         '<button type="button" class="sortb" data-sort="' + c[0] + '">' + c[1] + '<span class="arr" aria-hidden="true">' + arrow + '</span></button></th>';
     }).join('');
-    $('sortedBy').textContent = sort.key ? 'Sorted by ' + COLS.filter(function (c) { return c[0] === sort.key; })[0][1].toLowerCase() : 'Sorted by last activity';
+    $('sortedBy').textContent = sort.key ? 'Sorted by ' + colsAll.filter(function (c) { return c[0] === sort.key; })[0][1].toLowerCase() : 'Sorted by last activity';
   }
   heads();
   $('heads').addEventListener('click', function (e) {
@@ -68,13 +72,16 @@
     $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
   }
   function load() {
+    if (!window.GVC_SEES) return Promise.resolve(gate('The jobs couldn\'t load', 'This page is missing its who-sees script.'));
     return Promise.all([
+      P.whoAmI().then(function (w) { return GVC_SEES.of(w); }, function () { return GVC_SEES.of(null); }),
       rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
       rest('/pitches?select=*'), rest('/dev_projects?select=*'),
       rest('/changes?select=id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,note,source&order=at.desc&limit=2000'),
       // unreadable (0012 not run yet) means no counts, never a broken list; New Dev has no Posts column
       DEV ? Promise.resolve([]) : rest('/asana_tasks?kind=eq.post&property_id=not.is.null&select=property_id,dev_project_id,completed_at,due_on,fields').catch(function () { return []; })
     ]).then(function (r) {
+      S = r[0]; r = r.slice(1); visCache = null;
       data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [] };
       var byJob = {};
       (r[4] || []).forEach(function (x) { var id = DEV ? x.dev_project_id : x.property_id; if (id) (byJob[id] = byJob[id] || []).push(x); });
@@ -83,13 +90,33 @@
       (data.properties).forEach(function (p) {
         agentsOf[p.id] = ((p.core || {}).agentIds || []).map(function (id) { var a = window.GVC_AGENT && GVC_AGENT(id); return a ? a.name : null; }).filter(Boolean);
       });
+      paintMarkets(); heads();
       $('gate').hidden = true; $('board').hidden = false; render();
-      // the count beside Errors in the side panel: every market's job errors, as the Errors page counts them
-      shell.setErrors(W.overviewStats(W.buildJobs(data, today)).mismatches);
+      // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
+      shell.setErrors(built().reduce(function (n, j) { return n + errN(j); }, 0));
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) gate('The workspace tables aren\'t set up yet', 'Migrations 0004 and 0005 haven\'t been applied to the database yet.');
       else gate('The jobs couldn\'t load', e.message);
     });
+  }
+  // scope is applied to built jobs, never to raw rows
+  function built(opts) { return W.buildJobs(data, today, opts).filter(S.inList); }
+  function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
+  // the past deals a place counts are only those this person may list
+  var visCache = null;
+  function visibleRows() {
+    if (visCache) return visCache;
+    var ok = {}; built({ archived: true }).forEach(function (j) { ok[j.id] = true; });
+    return (visCache = data.properties.filter(function (r) { return ok[r.id]; }));
+  }
+  // market buttons: every state = All · NYC · NJ · FL; two states = Both · each; one state = none
+  function paintMarkets() {
+    var mk = S.markets, all = ['NYC', 'NJ', 'FL'], btns = null;
+    if (mk === null) btns = [['', 'All']].concat(all.map(function (m) { return [m, m]; }));
+    else if (mk.length > 1) btns = [['', mk.length === 2 ? 'Both' : 'All']].concat(all.filter(function (m) { return mk.indexOf(m) !== -1; }).map(function (m) { return [m, m]; }));
+    if (!btns || !btns.some(function (b) { return b[0] === f.market; })) f.market = '';
+    $('mkt').innerHTML = btns ? btns.map(function (b) { return '<button type="button" aria-pressed="' + (b[0] === f.market) + '" data-v="' + b[0] + '">' + b[1] + '</button>'; }).join('') : '';
+    $('mkt').hidden = !btns;
   }
   function postsCell(p) {
     if (!p || (!p.posted.length && !p.coming.length)) return '<span class="soft">0</span>';
@@ -97,7 +124,7 @@
   }
   // one cell: its column's classes, and its heading as data-label (a phone shows it before the value)
   function td(key, html, cls) {
-    var c = COLS.filter(function (x) { return x[0] === key; })[0];
+    var c = colsAll.filter(function (x) { return x[0] === key; })[0];
     var k = [cls || '', c[2]].join(' ').trim(), label = window.GVC_WORDS ? GVC_WORDS.plain(c[1]) : c[1];   // an attribute: words.js's tidy never sees it
     return '<td' + (k ? ' class="' + k + '"' : '') + ' data-label="' + esc(label) + '">' + html + '</td>';
   }
@@ -113,16 +140,16 @@
       td('market', esc(j.market)) + '<td class="stg" data-label="Stage">' + stageCell(j) + '</td>' +
       td('ms', esc(j.progress.done + ' of ' + j.progress.total)) + td('next', nx) +
       td('build', j.construction ? esc(j.construction.done + ' of ' + j.construction.total) : '<span class="soft">Not set</span>') +
-      td('linked', window.GVC_SYNCB(j.sync)) + '</tr>';
+      (S.syncs ? td('linked', window.GVC_SYNCB(j.sync)) : '') + '</tr>';
   }
-  function rows(all, js) { return GVC_PLACES.shown(all, js, data.properties); }
+  function rows(all, js) { return GVC_PLACES.shown(all, js, visibleRows()); }
   function pass(j) {
     var hay = (j.name + ' ' + (j.place || '') + ' ' + (agentsOf[j.id] || []).join(' ')).toLowerCase();
     return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) && (!f.q || hay.indexOf(f.q) !== -1);
   }
   function render() {
     // live deals only: a closed one (Sold, Rented, Off market) is under the Overview's Show archived
-    var all = W.buildJobs(data, today).filter(mine).filter(function (j) { return !j.closed; });
+    var all = built().filter(mine).filter(function (j) { return !j.closed; });
     // built once, then updated in place so a keyboard user keeps focus on the button they pressed
     if (TYPES.length && !$('typ').children.length) $('typ').innerHTML = TYPES.map(function (t) { return '<button type="button" data-v="' + t[0] + '">' + t[1] + '<span class="n"></span></button>'; }).join('');
     TYPES.forEach(function (t, i) {
@@ -145,14 +172,14 @@
       var j = g.lead, past = g.history ? ' · ' + g.history + ' past deal' + (g.history === 1 ? '' : 's') : '';
       var more = g.live.filter(function (d) { return d !== j; }).map(function (d) { return ' <span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
       var ag = agentsOf[j.id] || [];
-      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc((j.place || (j.folder ? j.folder.split('/').slice(-2).join(' / ') : 'No folder linked')) + past) + '</small><div class="pj-sync">' + window.GVC_SYNCB(j.sync) + '</div></td>' +
+      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc((j.place || (j.folder ? j.folder.split('/').slice(-2).join(' / ') : 'No folder linked')) + past) + '</small>' + (S.syncs ? '<div class="pj-sync">' + window.GVC_SYNCB(j.sync) + '</div>' : '') + '</td>' +
         td('type', esc(TYPE_WORD[j.type])) + td('market', esc(j.market)) +
         '<td class="stg" data-label="Stage">' + stageCell(j, more) + '</td>' +
         td('price', j.price ? esc(j.price) : '<span class="soft">Not set</span>', 'price') +
         td('agents', (j.agentIds || []).length ? window.GVC_FACES(j.agentIds) : ag.length ? '<span class="soft">' + esc(ag.join(', ')) + ' (from Asana)</span>' : '<span class="soft">Not set</span>') +
         td('posts', j.type === 'pitch' ? '' : postsCell(postsBy[j.id]), 'posts') +
         td('de', W.deLabel(j.deStatus) || j.type !== 'pitch' ? '<span class="chip">' + esc(W.deLabel(j.deStatus) || 'Not on DE') + '</span>' : '') + '</tr>';
-    }).join('') : '<tr><td colspan="' + COLS.length + '" class="empty">' + (all.length ? 'Nothing matches these filters.' : (DEV ? 'No developments yet.' : 'No jobs yet.')) + '</td></tr>';
+    }).join('') : '<tr><td colspan="' + cols().length + '" class="empty">' + (all.length ? 'Nothing matches these filters.' : (DEV ? 'No developments yet.' : 'No jobs yet.')) + '</td></tr>';
     $('count').textContent = rs.length + ' of ' + rows(all, all).length + ' jobs';
     var tl = W.taskFlags(all);
     $('n2').innerHTML = tl.length ? tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('') : '<li class="soft">Everything is linked.</li>';

@@ -25,14 +25,15 @@ function check(name, got, want) {
 const rec = (value, source) => ({ value, source, bySource: { [source]: value } });
 const building = { id: 'b-1', key: 'example-tower', label: '1 Example Tower', version: 2,
   facts: { petPolicy: { value: 'Cats and small dogs', source: 'Matt' }, keys: { value: 'Keys with the doorman', source: 'Matt' }, buildingUnits: { value: 120, source: 'Matt' }, utilities: { value: 'Heat included', source: 'Matt' } } };
-const unit = over => Object.assign({ slug: '1-example-tower-4a', label: '1 Example Tower, Residence 4A', market: 'NYC', kind: 'sale', stage: 'Live',
+const unit = over => Object.assign({ id: 'p-unit', slug: '1-example-tower-4a', label: '1 Example Tower, Residence 4A', market: 'NYC', kind: 'sale', stage: 'Live',
   core: { address: '1 Example Tower', unit: '4A', price: 2250000, beds: 2, baths: 2, propertyType: 'Co-op', facts: { price: rec(2250000, 'DE'), beds: rec(2, 'DE'), baths: rec(2, 'DE') } } }, over || {});
 
 const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
 
 (async () => {
   const browser = await chromium.launch();
-  const open = async (init) => {
+  const OWNER = [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: 'NYC' }];
+  const open = async (init, members) => {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
     const page = await ctx.newPage();
     const errors = [], reqs = [];
@@ -40,6 +41,8 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
     page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) reqs.push(decodeURIComponent(r.url().split('/rest/v1/')[1])); });
     await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
     if (init) await init(page);
+    // stage 8: the printed sheet asks who is signed in (GVC_SEES), so every stub answers for the members table (registered last, so it wins)
+    await page.route('**/rest/v1/members*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(members || OWNER) }));
     return { ctx, page, errors, reqs };
   };
 
@@ -158,6 +161,9 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
 
   // a deal_sellers row in the network stub: the tool never asks for it, and none of its text reaches the page
   const asked = [];
+  const row = (id, label, market, stage) => ({ id, slug: id, label, kind: 'sale', market, stage, core: {} });
+  const PICK_ROWS = [row('a-live', 'A Live Deal', 'NYC', 'Live'), row('b-prep', 'B Prep Deal', 'NYC', 'Prep'), row('c-sold', 'C Sold Deal', 'NYC', 'Sold'),
+    row('d-nj', 'D NJ Deal', 'NJ', 'Live'), row('e-pitch', 'E Pitch', 'NYC', 'Pitch'), row('f-arch', 'F Archived Deal', 'NYC', 'Archived')];
   t = await open(async page => {
     await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
     await page.route('**/rest/v1/**', r => {
@@ -166,8 +172,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
       const json = b => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
       if (table === 'deal_sellers') return json([{ property_id: 'p1', sellers: 'Pat Example', attorney_name: 'Alex Lawyer', attorney_phone: '212-555-0100', attorney_email: 'alex@example.com' }]);
       if (table === 'properties' && u.searchParams.get('slug')) return json([Object.assign({ id: 'p1' }, unit({ place_id: 'pl-1' }))]);
-      if (table === 'properties') return json([{ slug: 'a-live', label: 'A Live Deal', market: 'NYC', stage: 'Live' }, { slug: 'b-prep', label: 'B Prep Deal', market: 'NYC', stage: 'Prep' }, { slug: 'c-sold', label: 'C Sold Deal', market: 'NYC', stage: 'Sold' },
-        { slug: 'd-nj', label: 'D NJ Deal', market: 'NJ', stage: 'Live' }, { slug: 'e-pitch', label: 'E Pitch', market: 'NYC', stage: 'Pitch' }, { slug: 'f-arch', label: 'F Archived Deal', market: 'NYC', stage: 'Archived' }]);
+      if (table === 'properties') return json(PICK_ROWS);
       if (table === 'places') return json([{ buildings: building }]);
       return json([]);
     });
@@ -194,6 +199,48 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   await t.page.waitForTimeout(400);
   check('a non-NYC address: "The Cheat Sheet is for New York listings."', [(await t.page.$eval('.cs-empty', e => e.textContent)).includes('The Cheat Sheet is for New York listings.'), await t.page.$$eval('.cs-sec', e => e.length)], [true, 0]);
   await t.ctx.close();
+
+  /* ---------- stage 8: who may open the printed sheet (not behind the tool gate, but behind the rules) ---------- */
+  const scopedOpen = async (members, slug, listingRow) => {
+    const seen = [];
+    const x = await open(async page => {
+      await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
+      await page.route('**/rest/v1/**', r => {
+        const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+        seen.push(table);
+        const json = b => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+        if (table === 'properties' && u.searchParams.get('slug')) { const hit = PICK_ROWS.concat([listingRow]).filter(Boolean).filter(r2 => 'eq.' + r2.slug === u.searchParams.get('slug')); return json(hit); }
+        if (table === 'properties') return json(PICK_ROWS);
+        return json([]);
+      });
+    }, members);
+    await x.page.goto(BASE + '/tools/cheat-sheet/' + (slug ? '?listing=' + slug : ''), { waitUntil: 'networkidle' });
+    await x.page.waitForTimeout(500);
+    x.seen = seen;
+    x.pickNames = () => x.page.$$eval('#pick option', os => os.map(o => o.textContent));
+    x.cs = () => x.page.$eval('.cs-empty', e => e.textContent).catch(() => null);
+    return x;
+  };
+  const AGENT = [{ name: 'Nina York', initials: 'NY', role: 'team', market: 'NYC' }];
+  const NYC_SOLD = row('c-sold', 'C Sold Deal', 'NYC', 'Sold');
+  t = await scopedOpen(AGENT, '');
+  check('a NYC agent: the picker is the live NYC deals, and "Include sold and archived" is not drawn', [await t.pickNames(), await t.page.$eval('#closed', e => e.closest('label').hidden + ':' + getComputedStyle(e.closest('label')).display)], [['Pick a listing', 'A Live Deal', 'B Prep Deal'], 'true:none']);   // the computed display too: .cs-check sets display:flex
+  await t.ctx.close();
+  t = await scopedOpen(AGENT, 'c-sold');
+  check('a NYC agent opening a sold listing by link: the one line, and the switch stays off', [(await t.cs()).includes('This listing isn\'t in your market.'), await t.page.$$eval('.cs-sec', e => e.length), await t.page.isChecked('#closed')], [true, 0, false]);
+  await t.ctx.close();
+  t = await scopedOpen(AGENT, 'd-nj');
+  check('a NYC agent opening a New Jersey listing by link: the one line', [(await t.cs()).includes('This listing isn\'t in your market.'), await t.page.$$eval('.cs-sec', e => e.length)], [true, 0]);
+  await t.ctx.close();
+  t = await scopedOpen([{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }], 'c-sold');
+  check('NYC ops: the switch is drawn, a sold listing opens by link and turns it on', [await t.page.$eval('#closed', e => e.closest('label').hidden + ':' + getComputedStyle(e.closest('label')).display), (await t.page.$eval('.cs h2', e => e.textContent)), await t.page.isChecked('#closed')], ['false:flex', 'C Sold Deal', true]);
+  await t.ctx.close();
+  for (const [label, members] of [['an NJ agent', [{ name: 'Nina Jersey', initials: 'NJ', role: 'team', market: 'NJ' }]], ['James (NJ and FL)', [{ name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }]],
+    ['the shared sign-in', [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }]]]) {
+    t = await scopedOpen(members, 'a-live');
+    check(label + ': the printed Cheat Sheet is not part of their workspace; nothing is listed or read', [(await t.cs()).includes('This page isn\'t part of your workspace.'), t.seen.filter(x => x === 'properties' || x === 'places'), await t.page.$eval('#pick', e => e.disabled)], [true, [], true]);
+    await t.ctx.close();
+  }
 
   await browser.close();
   console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));

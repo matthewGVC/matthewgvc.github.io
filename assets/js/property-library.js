@@ -55,12 +55,23 @@
     return session;
   }
 
-  function auth(path, body) {
-    return fetch(CFG.url + '/auth/v1/' + path, {
+  function auth(path, body, timeoutMs) {
+    var ctl = timeoutMs && typeof global.AbortController === 'function' ? new global.AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs) : null;   // a refresh that never answers must not hold the session lock forever
+    var opts = {
       method: 'POST',
       headers: { apikey: CFG.publishableKey, 'content-type': 'application/json' },
       body: JSON.stringify(body)
-    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); });
+    };
+    if (ctl) opts.signal = ctl.signal;
+    return fetch(CFG.url + '/auth/v1/' + path, opts).then(function (r) {
+      return r.json().then(function (j) { if (timer) clearTimeout(timer); return { ok: r.ok, body: j }; },
+        function (e) { if (timer) clearTimeout(timer); throw e; });
+    }, function (e) {
+      if (timer) clearTimeout(timer);
+      // a timeout reads as plain words, never the browser's "signal is aborted"
+      throw e && e.name === 'AbortError' ? new Error('Couldn\'t reach sign-in. Try again.') : e;
+    });
   }
 
   /* signIn(email, password): a person's own account (workspace v2, D3).
@@ -131,8 +142,8 @@
       }).then(function (r) { return r.json(); });
     }).then(function (u) {
       var fallback = { email: u.email, name: u.email, initials: (String(u.email || '').split('@')[0].replace(/[^a-z]/gi, '').slice(0, 2) || '?').toUpperCase(), role: null };
-      var read = function () { return rest('/members?user_id=eq.' + encodeURIComponent(u.id) + '&select=name,initials,role,market'); };
-      var asWho = function (m) { return { email: u.email, name: m.name, initials: m.initials, role: m.role, market: m.market || null }; };
+      var read = function () { return rest('/members?user_id=eq.' + encodeURIComponent(u.id) + '&select=name,initials,role,market,markets'); };
+      var asWho = function (m) { return { email: u.email, name: m.name, initials: m.initials, role: m.role, market: m.market || null, markets: m.markets && m.markets.length ? m.markets : null }; };
       return read()
         .then(function (rows) {
           if (rows && rows[0]) return asWho(rows[0]);
@@ -203,14 +214,28 @@
     if (!session) loadSession();
     if (!session) return Promise.reject(new Error('Sign in to use the property library.'));
     if (Date.now() < session.expires_at) return Promise.resolve(session);
-    return auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token })
-      .then(function (r) {
-        if (!r.ok || !r.body.access_token) {
-          keepSession(null);
-          throw new Error('You were signed out. Sign in again.');
-        }
-        return keepSession(r.body);
-      });
+    /* The refresh token rotates, so two spends of it (another tab, or
+       tool-gate.js) would sign the person out. One Web Lock covers every
+       refresh; inside it, a session another tab already renewed is used as is. */
+    return locked(function () {
+      loadSession();
+      if (!session) throw new Error('You were signed out. Sign in again.');
+      if (Date.now() < session.expires_at) return session;
+      return auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token }, 8000)
+        .then(function (r) {
+          if (!r.ok || !r.body.access_token) {
+            keepSession(null);
+            throw new Error('You were signed out. Sign in again.');
+          }
+          return keepSession(r.body);
+        });
+    });
+  }
+
+  function locked(fn) {
+    var L = global.navigator && global.navigator.locks;
+    if (L && typeof L.request === 'function') return L.request('gvc-session-refresh', fn);
+    return new Promise(function (res) { res(fn()); });
   }
 
   /* ---------------- one place that talks to the API ---------------- */

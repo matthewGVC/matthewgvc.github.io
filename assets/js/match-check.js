@@ -139,7 +139,7 @@
      M35  Folder would go here (stage 9, decision 25): a deal in Prep, Live, Accepted offer or In contract
           with no folder linked and no folder found, whose scan.wouldGo (helper/scan.js, from folder-where.js)
           says where the standard would put one. Takes M6's place. A deal on a development, a Pitch, and any deal
-          past In contract never gets it (M6 stays). Its Make it queues a folder_requests row (owner and ops).
+          past In contract never gets it (M6 stays). Its Make its folder queues a folder_requests row (owner and ops).
           Values { path, type, address, unit, town, why, certain, stage }. fixAt Drive.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
@@ -543,7 +543,7 @@
         } else add('M18', 'M18', 'A folder for this job is on Drive at ' + cand + '; link it.', { candidate: cand, stage: stage }, 'Matt', null, { help: cardOf(job, a) });
       } else if ((!job.drive_folder || job.folder_state === 'unlinked') && wouldGoOf(job, scan, stage)) {
         var wg = wouldGoOf(job, scan, stage);
-        add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make it.'),
+        add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make its folder.'),
           { path: wg.path, type: wg.type || null, address: wg.address || null, unit: wg.unit || null, town: wg.town || null, why: wg.why || null, certain: !!wg.certain, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (!job.drive_folder || job.folder_state === 'unlinked') {
         add('M6', 'M6', 'No Drive folder is linked, and the job is ' + stagePhrase(stage) + '.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
@@ -853,7 +853,7 @@
     M28: 'The listing is Sold or Rented but its Asana task is still open. Tick it done once the team confirms the deal is finished.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
-    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make it asks Matt\'s desktop to make it (owner and ops managers).',
+    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine.',
     M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',

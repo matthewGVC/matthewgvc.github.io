@@ -44,6 +44,8 @@
 .mline .dz .inp{flex:1;min-width:0}
 .mline .msg{font-size:13px;color:var(--danger);margin-top:4px}
 .mline .msg:empty{display:none}
+.mline .mnote{font-size:13px;color:var(--ink-soft);margin-top:4px}
+.mline .mnote:empty{display:none}
 /* who is dealing with it (0011): claimed, fixed and waiting for a sync, or still wrong */
 .mline .claim{font:700 12px var(--gvc-font-label);border-radius:999px;padding:2px 8px;background:var(--paper-2);color:var(--ink)}
 .mline .claim.still{background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
@@ -209,26 +211,27 @@
       meta.push('<button class="lnk do" type="button" data-claim>I\'m on it</button>');
     }
     // M35: where its folder request stands, and Make it for the owner and ops managers
-    var note = '';
+    var note = '', info = '', itText = it.text;
     if (it.code === 'M35' && it.id && data.folders) {
       var rq = data.folders[it.id] || null, st = rq && rq.status, res = (rq && rq.result) || {};
       if (st === 'waiting' || st === 'working') meta.unshift('<span class="claim">' + esc(FR.STATES[st]) + '</span>');
       else if (st === 'done') {
         meta.unshift('<span class="claim">' + esc(FR.STATES.done) + '</span>');
-        note = [rq.message, res.url ? '' : 'The Drive link isn\'t ready yet.', res.asana && res.asana.stepOpen ? 'Asana\'s folder step is still open: tick it when you like.' : ''].filter(Boolean).join(' ');
+        info = [rq.message, res.url ? '' : 'The Drive link isn\'t ready yet.', res.asana && res.asana.stepOpen ? 'Asana\'s folder step is still open: tick it when you like.' : ''].filter(Boolean).join(' ');
+        itText = itText.replace(' It is being made for you.', '');
       } else {
-        if (st === 'failed') { meta.unshift('<span class="claim still">' + esc(FR.STATES.failed) + '</span>'); note = rq.message || ''; }
-        if (data.canFolder) meta.push('<button class="lnk do" type="button" data-make>Make it</button>');
+        if (st === 'failed') { meta.unshift('<span class="claim still">' + esc(FR.STATES.failed) + '</span>'); note = rq.message || ''; itText = itText.replace(' It is being made for you.', ''); }
+        if (data.canFolder) meta.push('<button class="lnk do" type="button" data-make>Make its folder</button>');
       }
     }
     if (it.id) meta.push('<button class="lnk" type="button" data-dismiss>Dismiss</button>');
     // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
     if (it.link && L) meta.push((data.canLink ? '<button class="lnk" type="button" data-link>Link to a job</button>' : '') + '<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
     return '<li class="mline' + (waiting ? ' waiting' : '') + '" data-key="' + esc(it.key) + '" data-id="' + esc(it.id || '') + '" data-table="' + esc(it.table || '') + '"><span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span><div>' +
-      (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(it.text) +
+      (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) +
       (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') +
       (it.id ? '<div class="dz" hidden><input class="inp reason" maxlength="200" placeholder="One line: why this is fine" aria-label="Reason for dismissing">' +
-      '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="msg" role="alert">' + esc(note) + '</p></div></li>';
+      '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="mnote" role="status">' + esc(info) + '</p><p class="msg" role="alert">' + esc(note) + '</p></div></li>';
   }
 
   var MKT_KEY = 'gvc.errors.market', market = '';
@@ -269,11 +272,11 @@
      Only the owner and ops managers see the button; the database refuses anyone else. */
   function makeFolder(li) {
     if (busy || !FR) return;
-    var msg = li.querySelector('.msg'), id = li.dataset.id;
+    var msg = li.querySelector('.msg'), id = li.dataset.id, nt = li.querySelector('.mnote');
     var row = data.properties.filter(function (x) { return x.id === id; })[0];
     var item = row && ((row.match || {}).list || []).filter(function (m) { return (m.key || m.code) === 'M35'; })[0], v = (item && item.values) || {};
     if (!row || !v.address) { msg.textContent = 'This line has changed since the page loaded. Reload the page.'; return; }
-    busy = true; msg.textContent = 'Saving…';
+    busy = true; msg.textContent = ''; nt.textContent = 'Saving…';
     li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
     P.call('/rest/v1/folder_requests', { method: 'POST', prefer: 'return=minimal',
       body: JSON.stringify(FR.rowOf({ market: row.market, type: v.type, address: v.address, unit: v.unit, town: v.town, propertyId: row.id })) })

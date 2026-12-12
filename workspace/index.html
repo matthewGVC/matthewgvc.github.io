@@ -69,6 +69,7 @@
 .dep > .ph{color:var(--gvc-attention);font-size:17px;margin-top:1px}
 .dep small{display:block;font-size:12px;color:var(--ink-soft);margin-top:2px}
 .chart svg{width:100%;height:120px;display:block}
+.own-end{height:0;border-top:2px solid var(--gvc-line-strong);margin:0 16px}   /* after the last of an agent's own jobs */
 .addt{display:flex;gap:8px;margin-top:12px}
 .addt .inp{flex:1}
 .todo-i .bx{cursor:pointer;background:none;padding:0}
@@ -76,7 +77,7 @@
 @media (max-width:720px){ .tl-row,.tl-ax{grid-template-columns:110px 1fr} .tl-wrap{overflow-x:auto} .tl{min-width:640px} }
 </style>
 </head>
-<body data-nav="overview" data-root="./" data-walk="overview">
+<body data-nav="overview" data-page="overview" data-root="./" data-walk="overview">
 <main class="wrap">
   <div class="page-h">
     <div>
@@ -107,18 +108,18 @@
           <label class="search" style="min-width:220px;flex:1"><span id="si"></span><input id="wsSearch" placeholder="Search address, unit" aria-label="Search jobs"></label>
           <select class="inp" id="stg" aria-label="Stage"><option value="">All stages</option></select>
           <select class="inp" id="srt" aria-label="Sort jobs"><option value="last">Last activity</option><option value="name">Name, A to Z</option><option value="price">Price, high to low</option><option value="stage">Stage, Prep to Sold</option></select>
-          <label class="soft" style="font-size:13px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="arch"> Show archived</label>
+          <label class="soft" id="archL" style="font-size:13px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="arch"> Show archived</label>
           <label class="soft" id="mineL" hidden style="font-size:13px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mine"> Only my jobs</label>
         </div>
         <div id="jobs"></div>
         <div id="archived"></div>
-        <div class="chart">
+        <div class="chart" id="chartWrap">
           <div class="card-h" style="margin:22px 0 4px"><div><h2 style="font-size:18px">Folder activity</h2></div><span class="mono soft" style="font-size:11px" id="range"></span></div>
           <div id="chart"></div>
         </div>
       </section>
 
-      <aside class="stack">
+      <aside class="stack" id="side">
         <section class="card" id="tasks" aria-labelledby="tasks-h">
           <div class="card-h"><div><h2 id="tasks-h">Tasks</h2></div><span class="chip made" id="tcount"></span></div>
           <p id="tmsg" role="alert" style="color:var(--danger);font-size:13px;margin:0 0 6px"></p>
@@ -150,6 +151,7 @@
 <script src="../assets/js/drive-web.js"></script>
 <script src="../assets/js/drive.js"></script>
 <script src="../assets/js/roster.js"></script>
+<script src="../assets/js/who-sees.js"></script>
 <script src="../assets/js/job-facts.js"></script>
 <script src="../assets/js/sheet-job.js"></script>
 <script src="../assets/js/piece-job.js"></script>
@@ -165,7 +167,7 @@
   'use strict';
   var P = window.GVC_PROPS, W = window.GVC_WS, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   var f = { market: '', type: '', view: 'list', q: '', archived: false, stage: '', sort: 'last' };
-  var data = null, shell = null;
+  var data = null, shell = null, S = null;   // S: what this person sees (GVC_SEES.of(whoAmI()))
   var TODAY = new Date(), today = W.today(TODAY);
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -201,7 +203,7 @@
   function read() {
     // personal to-dos are only read for the owner's own sign-in, never for the team's shared one
     var personal = false;
-    var mine = P.whoAmI().then(function (w) { who = w; personal = !!(w && w.role === 'owner'); return personal; }, function () { return false; });
+    var mine = P.whoAmI().then(function (w) { who = w; S = GVC_SEES.of(w); personal = S.view === 'owner'; return personal; }, function () { S = GVC_SEES.of(null); return false; });
     return Promise.all([
       rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
       rest('/pitches?select=*'),
@@ -225,9 +227,9 @@
       rest('/piece_requests?status=in.(waiting,working)&select=property_id,tool,status').then(function (rows) { return rows || []; }, function () { return []; })
     ]).then(function (r) {
       data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], lastDe: (r[4] || [])[0] || null, todos: r[5] || [], lastAsana: (r[6] || [])[0] || null, asanaState: r[7] || null, personal: personal, documents: r[8] || [], stageMoves: r[9] || [], requests: r[10] || [] };
-      try { home(); render(); tasks(); health(); } catch (e) { return gate('The overview couldn\'t load', e.message); }
-      // the count beside Errors in the side panel: every market's job errors, as the Errors page counts them
-      shell.setErrors(W.overviewStats(W.buildJobs(data, today)).mismatches);
+      try { applyView(); home(); render(); tasks(); health(); } catch (e) { return gate('The overview couldn\'t load', e.message); }
+      // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
+      shell.setErrors(built().reduce(function (n, j) { return n + errN(j); }, 0));
       $('gate').hidden = true; $('board').hidden = false;
       if (window.GVC_WALK && !redirected) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);   // not on the way to someone's own home (its tour is offered there)
     }, function (e) {
@@ -251,11 +253,46 @@
         if (!window.sessionStorage.getItem('gvc.home.done')) { window.sessionStorage.setItem('gvc.home.done', '1'); redirected = true; window.location.replace(away); return; }
       } catch (e) { /* no session storage: the Overview, as for everyone */ }
     }
-    if (me) { f.myId = me.id; $('mineL').hidden = false; if (who.role === 'team') { f.mine = true; $('mine').checked = true; } }
-    if (who.market && !f.market) {
-      f.market = who.market;
-      $('mkt').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.v === who.market); });
-    }
+    // an agent's own jobs come first in the list (a sort, not a filter), so only the other views keep "Only my jobs"
+    if (me && !narrow()) { f.myId = me.id; $('mineL').hidden = false; }
+    // the person's states are already the scope (GVC_SEES), so nobody starts on a filtered market: a person with one state has no buttons, James starts on Both
+  }
+
+  /* ---------- who sees what (stage 8) ---------- */
+  function narrow() { return S.view === 'agent' || S.view === 'shared'; }   // the jobs list only
+  function detail() { return S.view === 'owner' || S.view === 'full' || S.view === 'ops'; }   // the counts, tasks and the rest
+  // scope is applied to built jobs, never to raw rows
+  function built(opts) { return W.buildJobs(data, today, opts).filter(S.inList); }
+  // one job's error lines this person may see (an agent: only on their own jobs)
+  function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
+  function errsOf(g) {
+    var deals = g.live.indexOf(g.lead) === -1 ? [g.lead].concat(g.live) : g.live;
+    return deals.reduce(function (n, d) { return n + errN(d); }, 0);
+  }
+  function isOwnRow(g) { return g.live.concat([g.lead]).some(S.isMine); }
+  // the past deals a place counts are only those this person may list
+  function visibleRows() {
+    var ok = {}; built({ archived: true }).forEach(function (j) { ok[j.id] = true; });
+    return data.properties.filter(function (r) { return ok[r.id]; });
+  }
+  var MKTS = ['NYC', 'NJ', 'FL'];
+  function applyView() {
+    var n = narrow(), mk = S.markets;
+    var hide = function (id, yes) { $(id).hidden = !!yes; };
+    hide('stats', n); hide('view', n); hide('typ', n); hide('archL', !S.archived); hide('chartWrap', n);
+    hide('tasks', n); hide('waitCard', n); hide('side', n);
+    hide('asCard', !S.syncs); hide('deCard', !S.syncs);
+    // market buttons: every state = All · NYC · NJ · FL; two states = Both · each; one state or the shared sign-in = none, the state is in the title
+    var btns = null;
+    if (S.view === 'owner' || S.view === 'full') btns = [['', 'All']].concat(MKTS.map(function (m) { return [m, m]; }));
+    else if (S.view === 'ops' && mk && mk.length > 1) btns = [['', mk.length === 2 ? 'Both' : 'All']].concat(MKTS.filter(function (m) { return mk.indexOf(m) !== -1; }).map(function (m) { return [m, m]; }));
+    if (btns && !btns.some(function (b) { return b[0] === f.market; })) f.market = '';
+    if (!btns) f.market = '';
+    $('mkt').innerHTML = btns ? btns.map(function (b) { return '<button type="button" aria-pressed="' + (b[0] === f.market) + '" data-v="' + b[0] + '">' + b[1] + '</button>'; }).join('') : '';
+    $('mkt').hidden = !btns;
+    var one = (S.view === 'ops' || S.view === 'agent') && mk && mk.length === 1 ? mk[0] : '';
+    document.querySelector('h1').textContent = 'Overview' + (one ? ' · ' + one : '');
+    document.title = 'Overview' + (one ? ' · ' + one : '') + ' · GVC Workspace';
   }
 
   // our own purchases never show; a development's own house listing shows on its development,
@@ -268,30 +305,32 @@
       (!f.stage || j.stage === f.stage) && (!f.q || (j.name + ' ' + (j.place || '')).toLowerCase().indexOf(f.q) !== -1);
   }
   /* the live jobs: a closed deal (Sold, Rented, Off market) or an Archived one is under Show archived, never here */
-  function jobsNow() { return W.buildJobs(data, today).filter(keep).filter(function (j) { return !j.closed; }); }
+  function jobsNow() { return built().filter(keep).filter(function (j) { return !j.closed; }); }
   /* the archived deals, one row each: closed ones and the stage Archived, our own purchases and a development's house left off as everywhere here */
-  function archivedNow() { return W.buildJobs(data, today, { archived: true }).filter(keep).filter(W.isArchived); }
+  function archivedNow() { return built({ archived: true }).filter(keep).filter(W.isArchived); }
 
   function stats(js, all) {
     var s = W.overviewStats(js), n = Math.max(1, s.total);
-    // the error total is every job with its errors, closed deals too (as before Show archived was a list of its own)
-    s.mismatches = W.overviewStats(all).mismatches;
+    // the error total is every job with its errors that this person sees, closed deals too (as before Show archived was a list of its own)
+    s.mismatches = all.reduce(function (c, j) { return c + errN(j); }, 0);
     var card = function (t, ic, v, small, w, c) {
       return '<div class="card stat"><div class="top-l">' + t + I(ic) + '</div><div class="v">' + v + '<small>' + esc(small) + '</small></div><div class="bar"><i class="' + (c || '') + '" style="width:' + w + '%"></i></div></div>';
     };
     // rentals count too, and the captions say so (overhaul 6)
     var rent = function (st) { var k = js.filter(function (j) { return j.type === 'rental' && j.stage === st; }).length; return k ? ', ' + k + ' rental' + (k === 1 ? '' : 's') : ''; };
-    $('stats').innerHTML = card('Live', 'arrow', s.live, 'on the market' + rent('Live'), s.live / n * 100) +
+    if (detail()) $('stats').innerHTML = card('Live', 'arrow', s.live, 'on the market' + rent('Live'), s.live / n * 100) +
       card('In contract', 'file', s.contract, 'contract or lease signed' + rent('In contract'), s.contract / n * 100, 'c') +
       card('To link', 'link', s.toLink, 'folder or DE match missing', s.toLink / n * 100);
     $('lead').innerHTML = esc(s.total + ' job' + (s.total === 1 ? '' : 's') + (f.market ? ' in ' + f.market : '')) +
-      (s.mismatches ? ' · <a class="link" id="mmTotal" href="match/">' + s.mismatches + ' error' + (s.mismatches === 1 ? '' : 's') + '</a>' : '');
+      (s.mismatches && S.pageAllowed('match') ? ' · <a class="link" id="mmTotal" href="match/">' + s.mismatches + ' error' + (s.mismatches === 1 ? '' : 's') + '</a>' : '');
   }
 
   function note(j) {
-    if (j.flags.some(function (x) { return x.k === 'relink'; })) return 'The linked folder moved or was renamed. Relink it.';
-    if (j.flags.some(function (x) { return x.k === 'link'; })) return 'No Drive folder linked yet.';
-    if (j.flags.some(function (x) { return x.k === 'de'; })) return 'Not matched to a DE listing yet.';
+    // the "fix this" lines are error lines: only where this person sees that job's errors
+    var fix = S.errorInScope({ k: 'note' }, j);
+    if (fix && j.flags.some(function (x) { return x.k === 'relink'; })) return 'The linked folder moved or was renamed. Relink it.';
+    if (fix && j.flags.some(function (x) { return x.k === 'link'; })) return 'No Drive folder linked yet.';
+    if (fix && j.flags.some(function (x) { return x.k === 'de'; })) return 'Not matched to a DE listing yet.';
     if (j.type === 'pitch') return j.pitchedOn ? 'Pitched ' + W.fmtDay(j.pitchedOn) + '.' : 'Lead, no pitch date yet.';
     if (j.stage === 'Off market') {
       var om = (j.dates || []).filter(function (d) { return d.key === 'offMarketOn'; })[0];
@@ -305,11 +344,11 @@
     return j.last ? 'Last activity ' + W.fmtDay(j.last) + '.' : 'No activity recorded yet.';
   }
 
-  function list(rs) {
+  function list(rs, own) {
     if (!rs.length) return '<div class="empty"><b>No jobs here</b>' + (data.properties.length + data.pitches.length + data.devProjects.length
       ? 'Nothing matches these filters.' : 'The database is ready but empty. Jobs arrive from the seed and the first DE sync.') + '</div>';
-    return '<div class="pipe">' + rs.map(function (g) {
-      var j = g.lead, errs = GVC_PLACES.errors(g);
+    return '<div class="pipe">' + rs.map(function (g, i) {
+      var j = g.lead, errs = errsOf(g);
       var right = errs ? '<span class="r warn">' + I('alert') + esc(errs + ' error' + (errs === 1 ? '' : 's')) + '</span>'
         : '<span class="r">' + I('clock') + (j.last ? 'Last ' + esc(W.fmtDay(j.last)) : 'No dates') + '</span>';
       var meta = [j.market];
@@ -330,8 +369,9 @@
       }
       var stale = (j.stale || []).length ? ' <span class="chip stale stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' stale: ' + x.words.join(', '); }).join('; ')) + '">stale</span>' : '';
       var ic = j.type === 'development' ? 'buildings' : j.type === 'pitch' ? 'handshake' : j.type === 'rental' ? 'key' : 'house-line';
-      return '<a class="pj" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + ic + '" aria-hidden="true"></i></span><div class="pj-h"><div><h3>' + esc(j.name) + ' <span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + more + stale + '</h3><div class="sub">' + esc(meta.filter(Boolean).join(' · ')) + '</div><div class="pj-sync">' + window.GVC_SYNCB(j.sync) + '</div></div>' + right + '</div>' +
-        '<div class="prog"><span>' + esc(note(j)) + '</span><span>' + Math.max(0, j.stageIdx + 1) + ' of ' + j.steps.length + '</span></div><div class="track">' + segs + '</div>' + dates + dev + '</a>';
+      return '<a class="pj" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + ic + '" aria-hidden="true"></i></span><div class="pj-h"><div><h3>' + esc(j.name) + ' <span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + more + stale + '</h3><div class="sub">' + esc(meta.filter(Boolean).join(' · ')) + '</div>' + (S.syncs ? '<div class="pj-sync">' + window.GVC_SYNCB(j.sync) + '</div>' : '') + '</div>' + right + '</div>' +
+        '<div class="prog"><span>' + esc(note(j)) + '</span><span>' + Math.max(0, j.stageIdx + 1) + ' of ' + j.steps.length + '</span></div><div class="track">' + segs + '</div>' + dates + dev + '</a>' +
+        (own && i === own - 1 && own < rs.length ? '<div class="own-end" role="separator" aria-label="The rest of the team\'s jobs"></div>' : '');
     }).join('') + '</div>';
   }
 
@@ -389,10 +429,13 @@
     stageOptions();
     // the numbers and the chart count deals; the list and timeline are one row per place (GVC_PLACES.shown), on its lead deal
     var deals = jobsNow(), js = deals.filter(pass), by = SORTS[f.sort] || byLast;
-    var rs = GVC_PLACES.shown(deals, js, data.properties).sort(function (a, b) { return by(a.lead, b.lead); }), leads = rs.map(function (g) { return g.lead; });
+    var rs = GVC_PLACES.shown(deals, js, visibleRows()).sort(function (a, b) { return by(a.lead, b.lead); }), leads = rs.map(function (g) { return g.lead; });
+    // an agent's own jobs first, under any sort order (the order inside each part is kept)
+    var own = 0;
+    if (S.view === 'agent') { var mineRs = rs.filter(isOwnRow); own = mineRs.length; rs = mineRs.concat(rs.filter(function (g) { return !isOwnRow(g); })); leads = rs.map(function (g) { return g.lead; }); }
     // the error total counts every job that passes the filters, closed deals too: today's meaning, not jobsNow's
-    stats(js, W.buildJobs(data, today).filter(keep).filter(pass)); chart(js);
-    $('jobs').innerHTML = f.view === 'list' ? list(rs) : timeline(leads);
+    stats(js, built().filter(keep).filter(pass)); if (!narrow()) chart(js);
+    $('jobs').innerHTML = f.view === 'list' ? list(rs, own) : timeline(leads);
     $('archived').innerHTML = f.archived ? archivedList(archivedNow().filter(pass)) : '';
   }
 
@@ -416,10 +459,11 @@
   }
 
   function tasks() {
+    if (!detail()) return;   // an agent's and the shared sign-in's Overview is the jobs list only
     // every line but the marketing ones is built from live jobs: a closed deal's folder and Elliman links are the Errors page's business.
     // An archived deal (closed, a hand archive, an Elliman-only sale) still earns its open marketing work (decision 28)
-    var live = W.buildJobs(data, today).filter(function (j) { return !j.closed; });
-    var archivedJobs = W.buildJobs(data, today, { archived: true, requests: data.requests }).filter(keep).filter(W.isArchived);
+    var live = built().filter(function (j) { return !j.closed; });
+    var archivedJobs = built({ archived: true, requests: data.requests }).filter(keep).filter(W.isArchived);
     var flags = W.taskFlags(live).concat(W.archivedWork(archivedJobs, today)).map(function (t) {
       return '<div class="todo-i"><span class="dm"></span><div><a href="' + esc(t.href) + '">' + esc(t.job) + '</a>: ' + esc(t.text) + '<div class="meta"><span class="chip">' + esc(t.market) + '</span>Flagged by the workspace</div></div></div>';
     });
@@ -467,7 +511,7 @@
   seg('mkt', 'market'); seg('typ', 'type'); seg('view', 'view');
   $('wsSearch').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (data) render(); });
   $('arch').addEventListener('change', function () { f.archived = this.checked; if (data) render(); });
-  $('mine').addEventListener('change', function () { f.mine = this.checked; if (data) render(); });
+  $('mine').addEventListener('change', function () { if (!S || narrow()) return; f.mine = this.checked; if (data) render(); });
   $('stg').addEventListener('change', function () { f.stage = this.value; if (data) render(); });
   $('srt').addEventListener('change', function () { f.sort = this.value; if (data) render(); });
   $('tlist').addEventListener('click', function (e) {

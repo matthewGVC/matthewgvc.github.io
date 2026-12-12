@@ -143,11 +143,14 @@ function fakeGoogle(state) {
 (async () => {
   const fixed = () => new Date(2026, 11, 11, 22, 30, 15);
   const state = {}, g = fakeGoogle(state), logs = [];
-  const db = { select: async (table) => ({ properties: data.properties, documents: data.documents, piece_requests: data.requests, dev_projects: [] })[table] };
+  // the fake returns only the columns asked for, as Supabase does, so a column the judge needs can't be left out unseen
+  const only = (rows, cols) => cols === '*' ? rows : rows.map(r => { const o = {}; cols.split(',').forEach(c => { if (c in r) o[c] = r[c]; }); return o; });
+  const db = { select: async (table, filter, cols) => only(({ properties: data.properties, documents: data.documents, piece_requests: data.requests, dev_projects: [] })[table], cols || '*') };
   const door = SH.createTabsDoor({ home }, { fetch: g.fetch, now: () => 1000 });
   const r = await L.run({ db, door, now: fixed, out: outDir, kit, log: m => logs.push(m) });
   check('the CSV has a dated, to-the-second name', path.basename(r.file), 'launch-cleanup-2026-12-11-223015.csv');
   check('the CSV holds the rows', fs.readFileSync(r.file, 'utf8').split('\r\n').filter(Boolean).length, rows.length + 1);
+  check('the run judges each piece as the fixtures do (every column the judge needs is read)', fs.readFileSync(r.file, 'utf8').split('\r\n').filter(Boolean).slice(1).map(l => l.split(',')[4].replace(/"/g, '')).sort(), rows.map(x => x.state).sort());
   check('the Sheet is titled with the date and minute', g.calls.filter(c => c.method === 'POST' && c.body && c.body.properties)[0].body.properties.title, 'Launch cleanup 2026-12-11 22:30');
   check('the Sheet has a tab per market, Unknown market and Totals', g.calls.filter(c => c.body && c.body.sheets)[0].body.sheets.map(s => s.properties.title), ['NYC', 'NJ', 'FL', 'Unknown market', 'Totals']);
   check('the Sheet read back equals the CSV', r.check, { ok: true, problems: [] });

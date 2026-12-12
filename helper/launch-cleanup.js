@@ -187,7 +187,7 @@ function checkSheet(back, rows) {
 /* ---------- reading, and the run ---------- */
 async function readAll(db) {
   const properties = await db.select('properties', null, '*');
-  const documents = (await db.select('documents', null, 'property_id,tool,built_at,output')).filter(d => d.property_id);
+  const documents = (await db.select('documents', null, 'property_id,tool,built_at,built_from,output')).filter(d => d.property_id);
   const requests = await db.select('piece_requests', { status: 'done' }, 'property_id,tool,status,result');
   const devs = await db.select('dev_projects', null, 'id,house_listing_id');
   return { properties, documents, requests, devs };

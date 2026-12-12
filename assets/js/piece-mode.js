@@ -68,7 +68,7 @@
   var LABELS = { rent: 'Rent per month', city: 'Town', closePrice: 'Closing price', comps: 'Comps', priceLow: 'Low price', priceMid: 'Recommended price',
     priceHigh: 'High price', recBand: 'Recommended band', mapAddresses: 'Mapped addresses', features: 'Features', description: 'Description' };
   var FACT_WRITERS = ['owner', 'admin', 'ops'];   // the roles save_job lets change a job's facts (0028); the sheet's own save is still the owner's
-  var ASKERS = ['owner', 'admin', 'marketing'];   // making pieces is marketing's: agents use them (Matt, 11-02; 0019)
+  var ASKERS = ['owner'];   // making pieces is Matt's alone (stage 8: Q11/12)
   var HELPER_MAKES = ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'seller', 'signage'];
 
   var M = global.GVC_PIECEMODE = { ready: false, row: null, doc: null, mapDoc: null, me: null, canEdit: false, canFacts: false, canAsk: false, busy: false,
@@ -283,10 +283,10 @@
         (why ? '<span class="jb-why" id="' + ID.pdfWhy + '">' + esc(why) + '</span>' : '') + '</div>';
       if (!M.canEdit) html += '<div class="jb-n">Read only: only the owner account saves this ' + esc(lower()) + '\'s wording. Make PDF asks the helper to make it as last saved.</div>';
     } else {
-      // someone who may not ask the helper gets the PDF from Drive, or Matt: never a dead end
+      // someone who may not make pieces (Make is Matt's alone) gets the PDF from Drive when there is one
       var pdf = M.doc && M.doc.output, got = pdf && /^https:\/\/drive\.google\.com\//.test(String(pdf.url || '')) ? pdf.url : null;
       if (got) html += '<div class="jb-b"><a class="btn sm" data-get href="' + esc(got) + '" target="_blank" rel="noopener">Get PDF</a></div>';
-      html += '<div class="jb-n">Read only: only the owner account saves this ' + esc(lower()) + '.' + (got ? '' : ' Ask Matt for the PDF.') + ' Print still works.</div>';
+      html += '<div class="jb-n">Read only: only the owner account saves this ' + esc(lower()) + '. Print still works.</div>';
     }
     var rw = requestWords();
     if (rw) html += '<div class="jb-r" data-request="' + esc(M.request.status) + '">' + esc(rw) + '</div>';

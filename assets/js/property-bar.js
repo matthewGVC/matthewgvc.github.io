@@ -200,7 +200,7 @@
        Marketing and team read: their save skips the facts write and the create, and still saves the document.
        When the members read fails (whoAmI comes back checkFailed, or throws) the bar does not guess: it chains
        the core write as before and the database decides, so a network blip never drops an owner's facts. */
-    var FACT_WRITERS = ['owner', 'admin', 'ops', 'shared'];
+    var FACT_WRITERS = ['owner', 'admin', 'ops'];
     function mayWriteFacts() {
       return Promise.resolve().then(function () { return P.whoAmI(); }).then(function (who) {
         return !!who && (!!who.checkFailed || FACT_WRITERS.indexOf(who.role) !== -1);

@@ -32,6 +32,8 @@ const slugs = process.argv[2]
 
 const ARCHIVED = ['new-development'];
 const NO_TILE = ['map-studio'];
+/* the printed Cheat Sheet stays outside Matt's tool gate (another stage owns it) */
+const UNGATED = ['cheat-sheet'];
 
 /* pinned = an exact x.y.z version in the URL */
 const PINNED = /[@/]v?\d+\.\d+\.\d+/;
@@ -54,6 +56,8 @@ ${slug}  (archived, skipped)`); continue; }
   const has = re => re.test(html);
 
   /* ---- head ---- */
+  /* Matt's tool gate: supabase-config.js then tool-gate.js are the first two elements of <head> */
+  if (!UNGATED.includes(slug) && !/^\s*<script src="(\.\.\/)+assets\/js\/supabase-config\.js"><\/script>\s*<script src="(\.\.\/)+assets\/js\/tool-gate\.js"><\/script>/.test(head)) fail.push('first two lines of <head> must be supabase-config.js then tool-gate.js (Matt\'s tool gate)');
   if (!has(/<html lang="en">/)) fail.push('<html lang="en"> missing');
   if (!/<meta charset="UTF-8"\s*\/?>/i.test(head)) fail.push('<meta charset="UTF-8"> missing');
   if (!/name="viewport" content="width=device-width, initial-scale=1(\.0)?[",]/.test(head)) fail.push('standard viewport meta missing');

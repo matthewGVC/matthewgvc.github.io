@@ -79,8 +79,8 @@ const save = async t => { await t.page.click('.plib-save'); await t.page.waitFor
   const browser = await chromium.launch();
   let t;
 
-  /* ---------- the roles of may_edit_facts(): owner, admin, ops, shared chain core then document ---------- */
-  for (const role of ['owner', 'admin', 'ops', 'shared']) {
+  /* ---------- the roles of may_edit_facts(): owner, admin, ops chain core then document ---------- */
+  for (const role of ['owner', 'admin', 'ops']) {
     t = await open(browser, { role });
     await load(t);
     check(role + ': a studio\'s 0 loads as 0', await t.page.evaluate(() => window.__test.state.beds), 0);
@@ -92,8 +92,8 @@ const save = async t => { await t.page.click('.plib-save'); await t.page.waitFor
     await t.ctx.close();
   }
 
-  /* ---------- marketing and team: the facts write is skipped, the document still saves ---------- */
-  for (const role of ['marketing', 'team']) {
+  /* ---------- marketing, team and shared (read-only since stage 8): the facts write is skipped, the document still saves ---------- */
+  for (const role of ['marketing', 'team', 'shared']) {
     t = await open(browser, { role });
     await load(t);
     await t.page.evaluate(() => { window.__test.state.maintenance = '$5,000'; window.__test.state.price = '1,400,000'; });

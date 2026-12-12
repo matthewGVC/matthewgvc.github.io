@@ -405,7 +405,7 @@
         deStatus: p.de_status || de.status || null, deId: p.de_listing_id || null, listingUrl: core.listingUrl || de.listingUrl || null,
         folder: p.drive_folder || null, folderState: p.folder_state, pitchedOn: pitchedOn,
         steps: steps, stageIdx: steps.indexOf(p.stage === 'Rented' && steps.indexOf('Rented') === -1 ? 'Sold' : p.stage), done: done, bars: bars, ticks: ticks,
-        dates: datesOf(p.milestones, today), match: match, mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
+        dates: datesOf(p.milestones, today), match: match, mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
         activity: (p.scan && p.scan.weeks) || {}, flags: flags, last: dates.length ? dates[dates.length - 1] : null,
         href: 'job/?listing=' + encodeURIComponent(p.slug), version: p.version,
         closed: CLOSED.indexOf(p.stage) !== -1, archivedWhy: isArchived(p) ? archivedWhy(p, closedOn, movedOn) : null,
@@ -425,7 +425,7 @@
         chip: 'pre', price: '', rooms: '', place: '', folder: q.drive_folder || null, folderState: q.folder_state,
         pitchedOn: q.pitched_on, steps: stepsOf('sale', 'Pitch'), stageIdx: 0, done: { Pitch: q.pitched_on }, outcome: q.outcome,
         dates: q.pitched_on ? [{ key: 'pitchedOn', label: q.pitched_on > today ? 'Pitch' : 'Pitched', on: q.pitched_on, planned: q.pitched_on > today }] : [],
-        match: [], mismatches: 0, asanaUrl: asanaUrlOf({ asana_gid: q.asana_gid }), agents: [], stale: staleOf(q, sheets).stale, stalePieces: staleOf(q, sheets).stalePieces,
+        match: [], mismatches: 0, asanaUrl: asanaUrlOf({ asana_gid: q.asana_gid }), agents: [], agentIds: ((q.core || {}).agentIds || []).slice(), suggestedAgentIds: ((q.core || {}).suggestedAgentIds || []).slice(), stale: staleOf(q, sheets).stale, stalePieces: staleOf(q, sheets).stalePieces,
         bars: q.pitched_on ? [{ s: 'pitch', from: q.pitched_on, to: null }] : [], ticks: [], activity: (q.scan && q.scan.weeks) || {},
         flags: flags, last: dates.length ? dates[dates.length - 1] : null, href: 'job/?pitch=' + encodeURIComponent(q.slug), version: q.version
       });

@@ -61,7 +61,7 @@ const P = require('../assets/js/property-library.js');
   check('wrong password says why', err, 'Invalid login credentials');
 
   await P.signIn('matt@example.com', 'right');
-  check('who am I', await P.whoAmI(), { email: 'matt@example.com', name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null });
+  check('who am I', await P.whoAmI(), { email: 'matt@example.com', name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null, markets: null });
   membersReply = [];
   P.signOut(); await P.signIn('matt@example.com', 'right');
   check('not a member yet', await P.whoAmI(), { email: 'matt@example.com', name: 'matt@example.com', initials: 'MA', role: null });
@@ -87,7 +87,7 @@ const P = require('../assets/js/property-library.js');
   global.fetch = ((orig) => (url, o) => /auth\/v1\/user/.test(url) ? reply(200, { id: 'u-3', email: 'karl@gvcrealestateteam.com' }) : orig(url, o))(global.fetch);
   membersReply = []; claimReply = { r: { role: 'ops' }, after: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] };
   P.signOut(); await P.signIn('karl@gvcrealestateteam.com', 'right');
-  check('first sign-in: claimed, then the member is read', await P.whoAmI(), { email: 'karl@gvcrealestateteam.com', name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' });
+  check('first sign-in: claimed, then the member is read', await P.whoAmI(), { email: 'karl@gvcrealestateteam.com', name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL', markets: null });
   membersReply = []; claimReply = { r: null };
   P.signOut(); await P.signIn('karl@gvcrealestateteam.com', 'right');
   check('not on the invite list: not a member', (await P.whoAmI()).role, null);

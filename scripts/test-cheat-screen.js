@@ -159,12 +159,47 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   await t.ctx.close();
 
   for (const [label, member] of [['marketing', { name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }],
-    ['an NJ-market team member', { name: 'Nina Jersey', initials: 'NJ', role: 'team', market: 'NJ' }], ['an FL ops manager', { name: 'Fran Florida', initials: 'FF', role: 'ops', market: 'FL' }],
+    ['a NYC team member', { name: 'Nina York', initials: 'NY', role: 'team', market: 'NYC' }],
     ['admin', { name: 'Ada Min', initials: 'AM', role: 'admin' }]]) {
     t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [member] });
     check(label + ': sees the seller lines', [(await text(t.page, '#csSellers') || '').includes('Pat Example'), (await text(t.page, '#csSellers') || '').includes('Alex Lawyer')], [true, true]);
     await t.ctx.close();
   }
+
+  /* stage 8: the Cheat Sheet is in the side panel of the owner, admin, marketing, NYC ops and NYC agents only (Q29, Q8). Anyone else who opens it by link
+     (an NJ or FL agent or ops manager, James, the shared sign-in) gets the shell's refusal; nothing is read and no sheet or seller line is drawn. */
+  const REFUSAL = 'This page isn\'t part of your workspace.';
+  for (const [label, member] of [['an NJ-market team member', { name: 'Nina Jersey', initials: 'NJ', role: 'team', market: 'NJ' }], ['an FL ops manager', { name: 'Fran Florida', initials: 'FF', role: 'ops', market: 'FL' }],
+    ['James (NJ and FL)', { name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }]]) {
+    t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [member] });
+    check(label + ': opening a NYC listing by link is refused; no sheet, no seller lines, no seller request',
+      [await t.page.$eval('main', e => e.hidden), ((await text(t.page, '.ws-refuse')) || '').startsWith(REFUSAL), await t.page.isVisible('#csSellers'), t.reads.some(r => /deal_sellers|properties/.test(r)), TEXT_SELLER.test(await bodyText(t.page))], [true, true, false, false, false]);
+    check(label + ': no Cheat Sheet in the menu', await t.page.$$eval('.nav a', as => as.some(a => a.textContent.trim() === 'Cheat Sheet')), false);
+    await t.ctx.close();
+  }
+
+  /* an agent: live deals in their own state only, no sold-and-archived switch, a closed or other-state listing by link gets the one line */
+  const AGENT = [{ name: 'Nina York', initials: 'NY', role: 'team', market: 'NYC' }];
+  t = await open({ members: AGENT });
+  check('a NYC agent: the list is the live NYC deals, and the "Include sold and archived" switch is not drawn', [await names(t.page), await t.page.$eval('#csClosedL', e => e.hidden)], [['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1'], true]);
+  check('a NYC agent: the list says "live now"', await text(t.page, '#csCount'), '3 listings, live now');
+  await t.ctx.close();
+  for (const [label, slug] of [['a sold NYC listing', '3-closed-plaza-5'], ['an archived NYC listing', '4-archived-lane-1'], ['a New Jersey listing', '12-sample-lane']]) {
+    t = await open({ path: '/workspace/cheat-sheet/?listing=' + slug, members: AGENT });
+    check('a NYC agent opening ' + label + ' by link: the one line, no sheet, no seller request, the switch never turned on',
+      [await text(t.page, '#csMain'), await t.page.$('#csSecs'), t.reads.some(r => /deal_sellers/.test(r)), await t.page.isChecked('#csClosed')], ['This listing isn\'t in your market.', null, false, false]);
+    await t.ctx.close();
+  }
+  t = await open({ path: '/workspace/cheat-sheet/?listing=2-sample-court-2b', members: AGENT });
+  check('a NYC agent opens a live NYC listing by link', await text(t.page, '.cs-head h2'), '2 Sample Court #2B');
+  await t.ctx.close();
+  // ops (NYC) see their whole state, sold and archived too, and a sold listing by link opens
+  t = await open({ path: '/workspace/cheat-sheet/?listing=3-closed-plaza-5', members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
+  check('NYC ops: the switch is drawn, and a sold listing opens from a link with the switch turned on', [await t.page.$eval('#csClosedL', e => e.hidden), await text(t.page, '.cs-head h2'), await t.page.isChecked('#csClosed')], [false, '3 Closed Plaza #5', true]);
+  await t.ctx.close();
+  t = await open({ path: '/workspace/cheat-sheet/?listing=3-closed-plaza-5', members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NJ' }] });
+  check('NJ ops: refused too (no NYC, no Cheat Sheet)', ((await text(t.page, '.ws-refuse')) || '').startsWith(REFUSAL), true);
+  await t.ctx.close();
 
   // no seller on file: ops is offered the job page's seller card, marketing is not
   t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', noSeller: true, members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
@@ -177,8 +212,8 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
 
   // the shared password: no block, and not one request for the seller table
   t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
-  check('shared: the facts show, the seller block is not drawn, and no request names the seller table',
-    [(await text(t.page, '.cs-head h2')), await t.page.$('#csSellers'), t.reads.some(r => /deal_sellers/.test(r)), TEXT_SELLER.test(await bodyText(t.page))], ['1 Example Tower #4A', null, false, false]);
+  check('shared: the Cheat Sheet is not part of its workspace (refused); no sheet, no seller block, and no request names the seller table',
+    [((await text(t.page, '.ws-refuse')) || '').startsWith('This page isn\'t part of your workspace.'), await t.page.$('#csSellers'), t.reads.some(r => /deal_sellers/.test(r)), TEXT_SELLER.test(await bodyText(t.page))], [true, null, false, false]);
   await t.ctx.close();
 
   /* ---------- a listing that is not in New York, and one that is not there ---------- */
@@ -197,15 +232,14 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('owner: every step of the Cheat Sheet tour has its target', await t.page.evaluate(() => GVC_WALK.missing('cheat', { role: 'owner' })), []);
   await t.ctx.close();
   t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
-  check('shared: its tour skips the seller step, and every other target is there', [await t.page.evaluate(() => GVC_WALK.missing('cheat', { role: 'shared' })),
-    await t.page.evaluate(() => GVC_WALK.STEPS.cheat.filter(s => !s.roles || s.roles.indexOf('shared') !== -1).map(s => s.id))], [[], ['search', 'closed', 'jobLink', 'print']]);
+  check('shared: refused, so no tour is offered', await t.page.evaluate(() => window.__offers), []);
   await t.ctx.close();
 
   /* review fix: the tour is offered once with no listing open (John lands here with none), and once with one */
   t = await open({ members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
   await t.page.waitForTimeout(700);
   check('no listing: the Cheat Sheet tour is offered, once', await t.page.evaluate(() => window.__offers), ['cheat']);
-  check('no listing: the steps drawn are the search and the sold switch, first', await t.page.evaluate(() => GVC_WALK.STEPS.cheat.map(s => s.id).filter(id => GVC_WALK.missing('cheat', { role: 'team' }).indexOf(id) === -1)), ['search', 'closed']);
+  check('no listing, an agent: the only step drawn is the search (the sold switch is not drawn for an agent)', await t.page.evaluate(() => GVC_WALK.STEPS.cheat.map(s => s.id).filter(id => GVC_WALK.missing('cheat', { role: 'team' }).indexOf(id) === -1)), ['search']);
   await t.page.fill('#csSearch', '4a');
   await t.page.press('#csSearch', 'Enter');
   await t.page.waitForSelector('#csSecs');

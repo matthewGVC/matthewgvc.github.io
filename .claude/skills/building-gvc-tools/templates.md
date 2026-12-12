@@ -9,6 +9,8 @@ Paths assume `tools/<slug>/index.html`.
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/tool-gate.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><Name> · GVC Workspace</title>

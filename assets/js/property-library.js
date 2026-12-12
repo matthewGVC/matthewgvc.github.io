@@ -131,8 +131,8 @@
       }).then(function (r) { return r.json(); });
     }).then(function (u) {
       var fallback = { email: u.email, name: u.email, initials: (String(u.email || '').split('@')[0].replace(/[^a-z]/gi, '').slice(0, 2) || '?').toUpperCase(), role: null };
-      var read = function () { return rest('/members?user_id=eq.' + encodeURIComponent(u.id) + '&select=name,initials,role,market'); };
-      var asWho = function (m) { return { email: u.email, name: m.name, initials: m.initials, role: m.role, market: m.market || null }; };
+      var read = function () { return rest('/members?user_id=eq.' + encodeURIComponent(u.id) + '&select=name,initials,role,market,markets'); };
+      var asWho = function (m) { return { email: u.email, name: m.name, initials: m.initials, role: m.role, market: m.market || null, markets: m.markets && m.markets.length ? m.markets : null }; };
       return read()
         .then(function (rows) {
           if (rows && rows[0]) return asWho(rows[0]);

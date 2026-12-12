@@ -7,7 +7,13 @@
    a top bar with the nav as a tab bar along the bottom. The footer keeps
    Listing rules and Tasks. Icons: Phosphor (assets/vendor/phosphor).
 
-     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-root="./ or ../">
+     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-page="overview|resell|newdev|calendar|cheat|match|tools|job|guide" data-root="./ or ../">
+                                Stage 8 (who sees what): the nav is drawn empty, then from GVC_SEES.of(whoAmI()).nav;
+                                mount() hides <main> until whoAmI resolves and, when data-page isn't in the person's
+                                pages, leaves it hidden and puts "This page isn't part of your workspace." beside it
+                                (a page with no data-page is never gated; no role, a failed check or nobody signed in
+                                shows <main> so the page's own Sign in or "not on the team" card appears).
+                                shell.paintMe() redraws the nav and re-runs the gate.
      const shell = GVC_SHELL.mount({ onSynced, onDrive, noDrive })   after the page's markup
                                 noDrive: the page never needs Drive (Errors, Tools): the
                                 Drive row still shows its state, but no read-only banner
@@ -116,12 +122,10 @@
     top.className = 'top';
     top.innerHTML = '<a class="brand" href="' + root + '"><img src="' + root + '../assets/logos/monogram.svg" alt=""><span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span></a>' +
       '<button class="search-btn" type="button" id="wsSearchBtn" title="Search every job (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search every job</span><kbd>Ctrl K</kbd><span class="sr">Search jobs</span></button>' +
-      '<nav class="nav" aria-label="Main">' + NAV.map(function (n) {
-        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>';   // "Cheat" alone on the phone's six-tab bar
-      }).join('') + '</nav>' +
+      '<nav class="nav" aria-label="Main"></nav>' +   // drawn by drawNav() once whoAmI says who is here
       // the sync rows; on the rail and the phone they fold behind one button with the worst state's dot
-      '<button class="sync-mini" type="button" id="wsSyncMini" aria-expanded="false" aria-controls="wsSyncBox" title="Sync">' + ph('cloud') + '<span class="dot"></span><span class="sync-mini-l">Sync</span></button>' +
-      '<div class="side-sync" id="wsSyncBox"><div class="side-label">Sync</div>' +
+      '<button class="sync-mini" type="button" id="wsSyncMini" aria-expanded="false" aria-controls="wsSyncBox" title="Sync" hidden>' + ph('cloud') + '<span class="dot"></span><span class="sync-mini-l">Sync</span></button>' +
+      '<div class="side-sync" id="wsSyncBox" hidden><div class="side-label">Sync</div>' +
       // the DE and Asana sync rows, the last sync on hover (Matt, 10-23); ids kept from the footer days
       '<div class="sync-row">' + ph('storefront') + '<span class="nm"><b>Elliman</b><span class="pill-ok off" id="wsFootSync" title="DE sync status loading">DE…</span></span></div>' +
       '<div class="sync-row">' + ph('check-square') + '<span class="nm"><b>Asana</b><span class="pill-ok off" id="wsFootAsana" title="Asana sync status loading">Asana…</span></span></div>' +
@@ -139,6 +143,43 @@
     foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + 'guide/">How we name and file</a><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + '#tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com">Ask Matt</a></nav>' +
       '<span>The GVC Team · Douglas Elliman</span>';
     body.appendChild(foot);
+
+    /* ---------- who is here: the nav, the sync rows and the page gate (stage 8) ---------- */
+    var navEl = top.querySelector('.nav'), pageKey = body.dataset.page || '', refuse = null, sees = null;
+    var allIds = NAV.map(function (n) { return n[0]; });
+    function drawNav(ids) {
+      var list = (ids || []).map(function (id) { return NAV.filter(function (n) { return n[0] === id; })[0]; }).filter(Boolean);
+      navEl.innerHTML = list.map(function (n) {
+        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>';   // "Cheat" alone on the phone's tab bar
+      }).join('');
+      navEl.style.gridTemplateColumns = list.length ? 'repeat(' + list.length + ',1fr)' : '';   // the phone bar divides its width by the tabs it has
+      paintErrors(errCount);
+    }
+    // the main area stays hidden until we know who is here
+    function showMain(on) { if (!main) return; main.hidden = !on; main.style.display = on ? '' : 'none'; }
+    if (pageKey) showMain(false);
+    function gate() {
+      if (!main || !pageKey) return;
+      if (refuse) { refuse.remove(); refuse = null; }
+      if (!sees || sees.view === 'none' || sees.pageAllowed(pageKey)) { showMain(true); return; }
+      showMain(false);
+      refuse = doc.createElement('div'); refuse.className = 'wrap ws-refuse'; refuse.setAttribute('role', 'status');
+      refuse.innerHTML = '<p>This page isn\'t part of your workspace.</p><p><a href="' + root + '">Go to the Overview</a></p>';
+      main.after(refuse);
+    }
+    var syncParts = [];
+    function showSyncs(on) {
+      syncParts.forEach(function (el) { el.hidden = !on; el.style.display = on ? '' : 'none'; });   // the inline display until workspace.css has a global [hidden] rule
+    }
+    function applyWho(w) {
+      var ok = !!(w && !w.checkFailed && w.role);
+      sees = ok && global.GVC_SEES ? global.GVC_SEES.of(w) : null;
+      var fallback = ok && !global.GVC_SEES;   // a page that hasn't loaded who-sees.js keeps today's whole nav
+      errUser(ok ? w : null);
+      drawNav(sees ? sees.nav : fallback ? allIds : []);
+      showSyncs(sees ? sees.syncs : fallback);
+      gate();
+    }
 
     /* the sync rows behind one button (rail and phone) */
     var mini = doc.getElementById('wsSyncMini'), syncBox = doc.getElementById('wsSyncBox');
@@ -173,13 +214,22 @@
     }
 
     /* the Errors count beside the nav item: the Errors page sets it, other pages show the last one seen */
-    var ERR_KEY = 'gvc.ws.errors';
+    var ERR_KEY = 'gvc.ws.errors', errCount = 0, errKey = null, errSet = false;
     function paintErrors(n) {
-      var a = top.querySelector('.nav a[data-nav="match"]');
+      var a = navEl.querySelector('a[data-nav="match"]');
+      if (!a) return;
       if (n > 0) { a.setAttribute('data-count', n > 99 ? '99+' : String(n)); a.setAttribute('aria-label', 'Errors, ' + n + ' to fix'); }
       else { a.removeAttribute('data-count'); a.removeAttribute('aria-label'); }
     }
-    try { paintErrors(+global.localStorage.getItem(ERR_KEY) || 0); } catch (e) { /* no storage */ }
+    // the count is kept for the person signed in, so one person's count never shows for the next
+    function errUser(w) {
+      errKey = w ? ERR_KEY + '.' + String(w.email || w.name || '').toLowerCase() : null;
+      try {
+        if (!errKey) { if (!errSet) errCount = 0; }
+        else if (errSet) global.localStorage.setItem(errKey, String(errCount));
+        else errCount = +global.localStorage.getItem(errKey) || 0;
+      } catch (e) { /* no storage */ }
+    }
 
     /* Ctrl K (or Cmd K) opens the search from anywhere */
     doc.addEventListener('keydown', function (e) {
@@ -194,7 +244,8 @@
     var shell = { readOnly: true };
     shell.setErrors = function (n) {
       n = Math.max(0, parseInt(n, 10) || 0);
-      try { global.localStorage.setItem(ERR_KEY, String(n)); } catch (e) { /* no storage */ }
+      errCount = n; errSet = true;
+      try { if (errKey) global.localStorage.setItem(errKey, String(n)); } catch (e) { /* no storage */ }
       paintErrors(n);
     };
     // the team's plain words on everything this page shows, now and as it redraws (words.js)
@@ -202,7 +253,9 @@
 
     /* ---------- Drive ---------- */
     var pill = doc.getElementById('wsDrive');
+    var driveNow = null;
     function paintDrive(s) {
+      driveNow = s;
       var l = DRIVE_LABEL[s] || DRIVE_LABEL.error;
       pill.textContent = l[0]; pill.className = 'pill-ok' + (l[1] ? ' ' + l[1] : '');
       paintMini();
@@ -242,6 +295,8 @@
 
     /* ---------- sync now ---------- */
     var syncBtn = doc.getElementById('wsSync'), syncText = 'DE sync status loading', unpaired = false;
+    // sync rows, Sync now and the sync button are Matt's alone: they stay in the page, hidden, so what reads them keeps working
+    syncParts = [mini, syncBox, syncBtn].concat([].slice.call(syncBox.querySelectorAll('.sync-row')));
     // the helper only runs on a desktop PC; a phone or Safari (no folder API) doesn't even ask, so no
     // "local network" prompt there
     function checkHelper() {
@@ -301,18 +356,27 @@
       if (!P || !P.signedIn()) return Promise.resolve([]);
       var ask = function (path) { return P.call('/rest/v1' + path).then(function (r) { return r || []; }, function () { return []; }); };
       searchRows = Promise.all([
-        ask('/properties?select=id,slug,label,kind,market,stage,core&stage=not.is.null'),
-        ask('/pitches?select=slug,label,market,outcome'),
-        ask('/dev_projects?select=slug,label,market,archived_at,house_listing_id')
+        P.whoAmI().then(function (w) { return w; }, function () { return null; }),
+        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source&stage=not.is.null'),
+        ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
+        ask('/dev_projects?select=id,slug,label,market,archived_at,house_listing_id,milestones,size_band')
       ]).then(function (r) {
-        var out = [], house = {};
-        // a development that is one house (D141) is found by the house's address too, and shows once
-        r[2].forEach(function (x) { if (x.house_listing_id) house[x.house_listing_id] = x; });
-        r[0].forEach(function (x) { var c = x.core || {}; if (house[x.id]) { house[x.id].hay = [c.address, c.city, c.town].join(' '); return; } out.push({ name: x.label || c.address || 'Untitled listing', meta: [x.market, x.kind === 'rental' ? 'Rental' : '', x.stage], href: 'job/?listing=' + encodeURIComponent(x.slug), hay: [x.label, c.address, c.unit, c.city, c.town, x.market, x.stage].join(' ') }); });
-        r[1].forEach(function (x) { out.push({ name: x.label || 'Pitch', meta: [x.market, 'Pitch'], href: 'job/?pitch=' + encodeURIComponent(x.slug), hay: [x.label, x.market, 'pitch'].join(' ') }); });
-        r[2].forEach(function (x) { out.push({ name: x.label || 'Development', meta: [x.market, 'Development', x.archived_at ? 'Archived' : ''], href: 'job/?dev=' + encodeURIComponent(x.slug), hay: [x.label, x.market, 'development', x.hay || ''].join(' ') }); });
-        out.forEach(function (o) { o.hay = o.hay.toLowerCase(); });
-        return out;
+        var W = global.GVC_WS, who = r[0];
+        if (!W || !who || who.checkFailed || !who.role) return [];
+        var S = global.GVC_SEES ? global.GVC_SEES.of(who) : null;
+        var raw = {}; r[1].forEach(function (x) { raw[x.id] = x; });
+        // every row goes through buildJobs, then only what this person may list is offered (a sold unit or another state's listing never is)
+        var jobs = W.buildJobs({ properties: r[1], pitches: r[2], devProjects: r[3] }, W.today(new Date()), { archived: true })
+          .filter(function (j) { return !S || S.inList(j); });
+        return jobs.map(function (j) {
+          var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {};
+          var o = { href: j.href };
+          if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : '']; o.hay = [j.name, j.market, 'development', c.address, c.city, c.town].join(' '); }
+          else if (j.type === 'pitch') { o.name = j.name || 'Pitch'; o.meta = [j.market, 'Pitch']; o.hay = [j.name, j.market, 'pitch'].join(' '); }
+          else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', j.stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, j.stage].join(' '); }
+          o.hay = o.hay.toLowerCase();
+          return o;
+        });
       });
       return searchRows;
     }
@@ -362,7 +426,7 @@
     var me = doc.getElementById('wsMe');
     function paintMe() {
       var av = doc.getElementById('wsMeAv');
-      if (!P || !P.signedIn()) { av.textContent = '·'; me.title = 'Not signed in'; me.setAttribute('data-name', 'Not signed in'); return; }
+      if (!P || !P.signedIn()) { av.textContent = '·'; me.title = 'Not signed in'; me.setAttribute('data-name', 'Not signed in'); applyWho(null); return; }
       P.whoAmI().then(function (w) {
         av.textContent = w.initials; me.title = 'Signed in as ' + w.name; me.setAttribute('aria-label', 'Account: ' + w.name); shell.me = w;
         // the name and role beside the initials (drawn by CSS, so the button's text stays the initials)
@@ -372,7 +436,8 @@
           if (nav !== 'overview' && rp && homeOf(rp.id)) global.sessionStorage.setItem('gvc.home.done', '1');
         } catch (e) { /* no session storage or roster: nothing to record */ }
         me.setAttribute('data-name', w.name || ''); me.setAttribute('data-role', w.role ? w.role.charAt(0).toUpperCase() + w.role.slice(1) : '');
-      }, function () { av.textContent = '?'; });
+        applyWho(w);
+      }, function () { av.textContent = '?'; applyWho(null); });
     }
     me.setAttribute('aria-haspopup', 'true'); me.setAttribute('aria-expanded', 'false');
     function closeMenu(refocus) {
@@ -400,6 +465,14 @@
         var t = doc.createElement('button'); t.type = 'button'; t.textContent = 'Show me around';
         t.addEventListener('click', function () { closeMenu(false); global.GVC_WALK.start(walkPage, shell.me); });
         m.appendChild(t);
+      }
+      // everyone but Matt connects Drive here: their side panel has no sync rows (call 4)
+      if (sees && sees.view !== 'none' && !sees.syncs) {
+        var dv = doc.createElement('button'); dv.type = 'button'; dv.id = 'wsMenuDrive';
+        dv.textContent = (DRIVE_LABEL[driveNow] || DRIVE_LABEL['not-connected'])[0];
+        if (driveNow === 'connected') dv.disabled = true;
+        dv.addEventListener('click', function () { closeMenu(false); driveClick(); });
+        m.appendChild(dv);
       }
       m.appendChild(b); top.appendChild(m);
       me.setAttribute('aria-expanded', 'true');

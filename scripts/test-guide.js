@@ -100,7 +100,7 @@ async function open(browser, o) {
   await page.route('**/rest/v1/**', r => {
     const table = new URL(r.request().url()).pathname.split('/').pop();
     reads.push(table);
-    const body = table === 'members' ? [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] : [];
+    const body = table === 'members' ? [{ name: 'Matt Bloomfield', initials: 'MB', role: o.role || 'owner', market: 'NYC' }] : [];
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
@@ -132,6 +132,18 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('the footer has the link, first', await t.page.$$eval('.foot-links a', n => n.map(a => a.textContent)[0]), 'How we name and file');
   check('scrolled to the top without a hash', await t.page.evaluate(() => window.scrollY), 0);
   await t.ctx.close();
+
+  /* stage 8: the Guide is for the owner, admin, marketing and ops (Matt: agents and the shared sign-in "shouldn't need to"); anyone else gets the shell's refusal (the page's main stays hidden) */
+  for (const role of ['team', 'shared']) {
+    t = await open(browser, { role });
+    check(role + ': the Guide is refused; its main stays hidden', [await t.page.$eval('main', e => e.hidden), ((await t.page.$eval('.ws-refuse', e => e.textContent).catch(() => '')) || '').startsWith('This page isn\'t part of your workspace.')], [true, true]);
+    await t.ctx.close();
+  }
+  for (const role of ['admin', 'marketing', 'ops']) {
+    t = await open(browser, { role });
+    check(role + ': opens the Guide', await t.page.$$eval('.gcard', n => n.length), IDS.length);
+    await t.ctx.close();
+  }
 
   /* a card by its hash: after the cards draw, it scrolls into view and is marked */
   t = await open(browser, { path: '/workspace/guide/#nj-resale' });

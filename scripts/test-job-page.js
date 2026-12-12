@@ -252,6 +252,16 @@ async function open(browser, opts) {
         T.piece_requests.unshift(Object.assign({ id: 'req' + T.piece_requests.length, status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield' }, body));
         return r.fulfill({ status: 201, contentType: 'application/json', body: '' });
       }
+      if (table === 'folder_requests') {   // 0033: Make its folder; an open ask for the same job is refused (one open ask per place)
+        const body = JSON.parse(r.request().postData() || '{}');
+        T.folder_requests = T.folder_requests || [];
+        if (T.folder_requests.some(x => x.property_id === body.property_id && /waiting|working/.test(x.status))) {
+          return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: '23505', message: 'duplicate key' }) });
+        }
+        const row = Object.assign({ id: 'fq' + (T.folder_requests.length + 1), status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield', message: null, result: {} }, body);
+        T.folder_requests.unshift(row);
+        return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify([row]) });
+      }
       return r.fulfill({ status: 201, contentType: 'application/json', body: table === 'dev_budgets' ? '[' + r.request().postData() + ']' : '[]' });
     }
     const eqs = [...u.searchParams].filter(([, v]) => /^eq\./.test(v)).map(([k, v]) => [k, v.slice(3)]);
@@ -266,6 +276,7 @@ async function open(browser, opts) {
   if (!opts.noSettle) await page.waitForTimeout(300);
   return { page, errors, saves, bsaves, ssaves, reads, writes, ctx, T };
 }
+const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const settle = page => page.waitForTimeout(400);
 /* a tile's actions sit behind its "..." button: open it (a phone shows them in a row, so there it does nothing).
@@ -2112,6 +2123,148 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     for (const [what, path, rows] of notHere) {
       t = await open(browser, Object.assign({ path }, rows ? { rows } : { rows: RS() }));
       check('StreetEasy: none on ' + what, await seBtns(t.page), []);
+      await t.ctx.close();
+    }
+  }
+
+
+  /* ---------- Make its folder (stage 9, Task 4): owner and ops, a deal with no folder, the request followed ---------- */
+  {
+    const FOLD = '/workspace/job/?listing=30-first-ave-2c';
+    const fcard = p => text(p, '#folderMake');
+    const fbtn = p => p.$('#fmkGo');
+    const STARTERS = ', with Photos, Photos/1 Raw and Floorplan inside.';
+    // the role gate
+    for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+      t = await open(browser, { path: FOLD, members: [{ name: 'Some One', initials: 'SO', role }] });
+      check('folder: ' + role + (may ? ' sees Make its folder' : ' does not'), !!(await fbtn(t.page)), may);
+      await t.ctx.close();
+    }
+    // the wanted path first, and a Live or Prep deal is not asked Sale or Rental
+    t = await open(browser, { path: FOLD });
+    p = t.page;
+    check('folder: the path the rule wants, with the starter folders', await text(p, '#fmkPath'), 'This makes GVC - New York/Building Information/30 First Ave/2C' + STARTERS);
+    check('folder: a Prep deal is not asked Sale or Rental; the button is on', [await p.$('#fmkType'), await p.$eval('#fmkGo', b => [b.disabled, b.textContent.trim()])], [null, [false, 'Make its folder']]);
+    check('folder: no page errors', t.errors, []);
+    // asking: the row, waiting, then working, then made (the page reads the deal again and shows the folder)
+    await p.click('#fmkGo');
+    await p.waitForSelector('[data-fstate="waiting"]');
+    check('folder: the request is the row the shared helper builds, with the deal\'s id', t.writes.filter(w => /^POST folder_requests/.test(w)).map(w => JSON.parse(w.slice('POST folder_requests '.length))),
+      [{ market: 'NYC', type: 'resale', address: '30 First Ave', unit: '2C', town: null, property_id: 'p4' }]);
+    check('folder: waiting reads in plain words and the form is gone', [await text(p, '[data-fstate]'), await fbtn(p)], ['Waiting for Matt\'s desktop', null]);
+    t.T.folder_requests[0].status = 'working';
+    await p.waitForSelector('[data-fstate="working"]');
+    check('folder: working follows the request', await text(p, '[data-fstate]'), 'Making the folder');
+    Object.assign(t.T.folder_requests[0], { status: 'done', message: 'Made it.', finished_at: new Date().toISOString(), result: { path: 'GVC - New York/Building Information/30 First Ave/2C', url: 'https://drive.google.com/drive/folders/NEW4', asana: { stepOpen: true } } });
+    Object.assign(t.T.properties.find(x => x.id === 'p4'), { drive_folder: 'GVC - New York/Building Information/30 First Ave/2C', folder_state: 'linked' });
+    await p.waitForSelector('#folderCard [data-copy-folder]');
+    await p.waitForTimeout(300);
+    check('folder: made, the page shows the folder: Open folder is on, Copy Drive link is on the card', [await p.$eval('#open', b => b.disabled), await p.$$eval('#folderCard [data-copy-folder]', e => e.map(x => x.textContent.trim()))], [false, ['Copy Drive link']]);
+    check('folder: made, its note and Asana\'s open step stay on the card; the link is there so no "isn\'t ready"', await p.$$eval('#folderMake [data-fnote]', e => e.map(x => x.textContent)),
+      ['Made it.', 'Asana\'s folder step is still open: tick it when you like.']);
+    check('folder: Make its folder is gone once the folder is linked', await fbtn(p), null);
+    await t.ctx.close();
+
+    // a failure: its message, the form back for another try
+    t = await open(browser, { path: FOLD });
+    p = t.page;
+    await p.click('#fmkGo'); await p.waitForSelector('[data-fstate="waiting"]');
+    Object.assign(t.T.folder_requests[0], { status: 'failed', message: 'There\'s already a folder here: GVC - New York/Building Information/30 First Ave/2C. Nothing was made.' });
+    await p.waitForSelector('[data-fstate="failed"]');
+    check('folder: not made shows why and offers Make its folder again', [await text(p, '[data-fstate]'), await text(p, '#folderMake [data-fnote]'), !!(await fbtn(p))],
+      ['Not made', 'There\'s already a folder here: GVC - New York/Building Information/30 First Ave/2C. Nothing was made.', true]);
+    await t.ctx.close();
+
+    // already asked (another person, or another tab): shown, never a second row; and the 409 path
+    t = await open(browser, { path: FOLD, rows: Object.assign(rowsFor(), { folder_requests: [{ id: 'fq0', property_id: 'p4', status: 'working', asked_at: iso(NOW - 6e4), message: null, result: {} }] }), noSettle: true });
+    await t.page.waitForSelector('[data-fstate]');
+    check('folder: a request already open is shown on load, no form', [await text(t.page, '[data-fstate]'), await fbtn(t.page)], ['Making the folder', null]);
+    await t.ctx.close();
+    t = await open(browser, { path: FOLD });
+    p = t.page;
+    t.T.folder_requests = [{ id: 'fq0', property_id: 'p4', status: 'waiting', asked_at: iso(NOW), message: null, result: {} }];   // asked from another tab after this page loaded
+    await p.click('#fmkGo'); await p.waitForSelector('[data-fstate="waiting"]');
+    check('folder: a 409 shows the open request and says it was already asked', [await text(p, '[data-fstate]'), await p.$eval('#folderMake .fmsg', e => e.textContent), t.T.folder_requests.length], ['Waiting for Matt\'s desktop', 'This folder was already asked for. Here is where it stands.', 1]);
+    await t.ctx.close();
+
+    // a finished request on a linked deal: the Drive link isn't ready yet, Asana's step is open; three days on, only the folder
+    const withReq = (finished, result) => Object.assign(rowsFor(), { folder_requests: [{ id: 'fq5', property_id: 'p1', status: 'done', asked_at: iso(finished - 6e4), finished_at: iso(finished), message: null, result }] });
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null, asana: { stepOpen: true } }) });
+    check('folder: made with no link yet says so, and Asana\'s step is open', await t.page.$$eval('#folderMake [data-fnote]', e => e.map(x => x.textContent)), ['The Drive link isn\'t ready yet.', 'Asana\'s folder step is still open: tick it when you like.']);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 10 * 864e5, { path: 'x', url: null, asana: { stepOpen: true } }) });
+    check('folder: a request finished ten days ago leaves no notes', await t.page.$('#folderMake [data-fnote], #folderMake [data-fstate]'), null);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null, asana: { stepOpen: true } }), members: [{ name: 'Katie', initials: 'KC', role: 'team' }] });
+    check('folder: a teammate who cannot make folders sees none of it', await t.page.$('#folderMake'), null);
+    await t.ctx.close();
+
+    // Pitch stage: always asks Sale or Rental, preselected from the deal's kind; Live never asks
+    const pitchRows = kind => { const R = rowsFor(); Object.assign(R.properties.find(x => x.id === 'p4'), { stage: 'Pitch', kind }); return R; };
+    t = await open(browser, { path: FOLD, rows: pitchRows('sale') });
+    p = t.page;
+    check('folder: a Pitch-stage sale asks Sale or Rental, Sale chosen', [await p.$$eval('#fmkType button', b => b.map(x => x.textContent + ':' + x.getAttribute('aria-pressed')))], [['Sale:true', 'Rental:false']]);
+    await p.click('[data-ftype="rental"]');
+    check('folder: choosing Rental moves the choice and keeps the building path', [await pressed(p, '[data-ftype="rental"]'), await text(p, '#fmkPath')], ['true', 'This makes GVC - New York/Building Information/30 First Ave/2C' + STARTERS]);
+    await p.click('#fmkGo'); await p.waitForSelector('[data-fstate="waiting"]');
+    check('folder: the request carries the type the person chose', t.writes.filter(w => /^POST folder_requests/.test(w)).map(w => JSON.parse(w.slice('POST folder_requests '.length)).type), ['rental']);
+    await t.ctx.close();
+    t = await open(browser, { path: FOLD, rows: pitchRows('rental') });
+    check('folder: a Pitch-stage rental has Rental chosen', await t.page.$$eval('#fmkType button', b => b.map(x => x.textContent + ':' + x.getAttribute('aria-pressed'))), ['Sale:false', 'Rental:true']);
+    await t.ctx.close();
+    t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a' });
+    check('folder: a Live deal does not ask', [await t.page.$('#fmkType'), !!(await fbtn(t.page))], [null, true]);
+    await t.ctx.close();
+
+    // NJ: a sale needs a town (from Asana's City/Hood when it is there); a rental does not
+    t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
+    p = t.page;
+    check('folder: an NJ sale with no town asks for one and the button waits', [!!(await p.$('#fmkTown')), await p.$eval('#fmkGo', b => b.disabled), await text(p, '#fmkPath')], [true, true, 'This market files a sale under its town: type the town.']);
+    await p.fill('#fmkTown', 'Colts Neck');
+    check('folder: with the town, the path and the button', [await text(p, '#fmkPath'), await p.$eval('#fmkGo', b => b.disabled)], ['This makes GVC - New Jersey/1. Residential Sales/1. Resale/Colts Neck/5 Shore Rd' + STARTERS, false]);
+    await p.click('#fmkGo'); await p.waitForSelector('[data-fstate="waiting"]');
+    check('folder: the NJ request carries the town', t.writes.filter(w => /^POST folder_requests/.test(w)).map(w => JSON.parse(w.slice('POST folder_requests '.length)).town), ['Colts Neck']);
+    await t.ctx.close();
+    const njRows = () => { const R = rowsFor(); Object.assign(R.properties.find(x => x.id === 'p7'), { asana: { fields: { '📍 City/Hood': 'Red Bank' } } }); return R; };
+    t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: njRows() });
+    check('folder: the town is filled from Asana\'s City/Hood', [await t.page.inputValue('#fmkTown'), await text(t.page, '#fmkPath')], ['Red Bank', 'This makes GVC - New Jersey/1. Residential Sales/1. Resale/Red Bank/5 Shore Rd' + STARTERS]);
+    await t.ctx.close();
+    const njRent = () => { const R = rowsFor(); Object.assign(R.properties.find(x => x.id === 'p7'), { kind: 'rental' }); return R; };
+    t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: njRent() });
+    check('folder: an NJ rental needs no town', [await t.page.$('#fmkTown'), await text(t.page, '#fmkPath')], [null, 'This makes GVC - New Jersey/Rentals/5 Shore Rd' + STARTERS]);
+    await t.ctx.close();
+
+    // never: a linked deal, a pitch, a development, a development's one house
+    t = await open(browser, { path: LISTING });
+    check('folder: a deal with its folder linked has no button', await fbtn(t.page), null);
+    await t.ctx.close();
+    t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
+    check('folder: a pitch has no button', await fbtn(t.page), null);
+    await t.ctx.close();
+    t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
+    check('folder: a development has no folder card', await t.page.$('#folderCard'), null);
+    await t.ctx.close();
+    const houseRows = () => { const R = rowsFor(); R.dev_projects[0].house_listing_id = 'p4'; Object.assign(R.properties.find(x => x.id === 'p4'), { dev_project_id: 'd1' }); return R; };
+    t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', rows: houseRows() });
+    check('folder: a development\'s one house has no button', [!!(await t.page.$('#folderCard')), await fbtn(t.page)], [true, null]);
+    await t.ctx.close();
+    t = await open(browser, { path: FOLD, rows: (() => { const R = rowsFor(); Object.assign(R.properties.find(x => x.id === 'p4'), { dev_project_id: 'd1' }); return R; })() });
+    check('folder: a house of a development opened by its own address has no button', await fbtn(t.page), null);
+    await t.ctx.close();
+
+    // 375 px
+    t = await open(browser, { path: FOLD, rows: pitchRows('sale'), phone: true });
+    p = t.page;
+    check('folder 375 px: no sideways scroll and nothing wider than the screen', await p.evaluate(() => { const W = document.documentElement.clientWidth, out = [];
+      document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5)) out.push(e.tagName + '.' + e.className); }); return [document.documentElement.scrollWidth <= 376, out]; }), [true, []]);
+    check('folder 375 px: every control in the card is 44 px or more', await p.evaluate(() => [...document.querySelectorAll('#folderMake button, #folderMake input')].filter(e => e.getClientRects().length)
+      .map(e => { const r = e.getBoundingClientRect(); return [r.width >= 43.5 && r.height >= 43.5, e.id || e.textContent.trim()]; }).filter(x => !x[0])), []);
+    if (process.env.SHOTS) { await p.locator('#folderCard').scrollIntoViewIfNeeded(); await p.locator('#folderCard').screenshot({ path: process.env.SHOTS + '/job-folder-card-375.png' }); }
+    await t.ctx.close();
+    if (process.env.SHOTS) {
+      t = await open(browser, { path: FOLD, rows: pitchRows('sale') });
+      await t.page.setViewportSize({ width: 1280, height: 900 });
+      await t.page.locator('#folderCard').screenshot({ path: process.env.SHOTS + '/job-folder-card.png' });
       await t.ctx.close();
     }
   }

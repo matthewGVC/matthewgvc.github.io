@@ -1,0 +1,56 @@
+/* ============================================================
+   FOLDER ASK: the browser side of asking Matt's desktop to make a property's Drive folder, shared by the job
+   page's Make its folder and the Add a property to Drive page (stage 9; the Errors page's Make it does the same
+   by itself). Words match the Errors page's M35 line.
+
+     GVC_FOLDER_ASK.send(row)        → Promise<{ req, joined }>: queues the folder_requests row (GVC_FOLDER_REQUEST.rowOf);
+                                       a 409 means one is already open for the place, so it is found and shown (joined: true)
+     GVC_FOLDER_ASK.find(o)          → Promise<request | null>, the newest for { propertyId } or { market, address, unit }
+     GVC_FOLDER_ASK.get(id)          → Promise<request | null>
+     GVC_FOLDER_ASK.open(req)        → true while waiting or working
+     GVC_FOLDER_ASK.stateWord(req)   → "Waiting for Matt's desktop" · "Making the folder" · "Made" · "Not made"
+     GVC_FOLDER_ASK.notes(req)       → the sentences under a finished request (its message, "The Drive link isn't ready yet.",
+                                       "Asana's folder step is still open: tick it when you like.")
+   Needs property-library.js (GVC_PROPS) and folder-request.js. A table that isn't there yet (migration 0033) reads as no request.
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var FR = function () { return global.GVC_FOLDER_REQUEST; }, P = function () { return global.GVC_PROPS; };
+  var NO_LINK = 'The Drive link isn\'t ready yet.', STEP = 'Asana\'s folder step is still open: tick it when you like.';
+
+  function open(req) { return !!req && (req.status === 'waiting' || req.status === 'working'); }
+  function stateWord(req) { return req ? FR().STATES[req.status] || '' : ''; }
+  function notes(req) {
+    if (!req) return [];
+    var res = req.result || {};
+    if (req.status === 'failed') return [req.message || 'The folder wasn\'t made.'];
+    if (req.status !== 'done') return [];
+    return [req.message, res.url ? '' : NO_LINK, res.asana && res.asana.stepOpen ? STEP : ''].filter(Boolean);
+  }
+  function get(id) {
+    return P().call('/rest/v1/folder_requests?id=eq.' + encodeURIComponent(id) + '&select=*&limit=1').then(function (r) { return (r && r[0]) || null; }, function () { return null; });
+  }
+  function find(o) {
+    if (o.propertyId) {
+      return P().call('/rest/v1/folder_requests?property_id=eq.' + encodeURIComponent(o.propertyId) + '&select=*&order=asked_at.desc&limit=1')
+        .then(function (r) { return (r && r[0]) || null; }, function () { return null; });
+    }
+    var tidy = FR().tidy, a = tidy(o.address).toLowerCase(), u = tidy(o.unit).toLowerCase();
+    return P().call('/rest/v1/folder_requests?market=eq.' + encodeURIComponent(o.market) + '&select=*&order=asked_at.desc&limit=40').then(function (r) {
+      return (r || []).filter(function (x) { return tidy(x.address).toLowerCase() === a && tidy(x.unit).toLowerCase() === u; })[0] || null;
+    }, function () { return null; });
+  }
+  function send(o) {
+    var row = FR().rowOf(o);
+    return P().call('/rest/v1/folder_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) }).then(function (r) {
+      var made = r && r[0];
+      return made ? { req: made, joined: false } : find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit }).then(function (q) { return { req: q, joined: false }; });
+    }, function (e) {
+      // one open ask per place: show where that one stands
+      if (e && e.status === 409) return find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit }).then(function (q) { return { req: q, joined: true }; });
+      if (e && (e.status === 401 || e.status === 403 || /row-level security|permission/i.test(e.message || ''))) throw new Error('Only the owner and ops managers can make a folder.');
+      throw e;
+    });
+  }
+  global.GVC_FOLDER_ASK = { send: send, find: find, get: get, open: open, stateWord: stateWord, notes: notes, NO_LINK: NO_LINK, STEP: STEP };
+})(window);

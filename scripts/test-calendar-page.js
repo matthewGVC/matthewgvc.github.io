@@ -77,7 +77,7 @@ async function open(browser, opts) {
   const page = await ctx.newPage();
   const errors = [], adds = [], removes = [], helperCalls = [], T = opts.rows || rowsFor();
   page.on('pageerror', e => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
+  if (!opts.signedOut) await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));
   await page.addInitScript(() => { try { localStorage.setItem('gvc.helper.pair', 'abc'); } catch (e) { /* nothing */ } });
   await page.route('**/rest/v1/**', r => {
@@ -262,6 +262,14 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   check('nothing left to check', await text(p, '#reviewList'), 'Nothing left to check.');
   check('no page errors', t.errors, []);
   await t.ctx.close();
+  /* ---------- signed out: a sign-in card, and the lead stops saying Loading ---------- */
+  {
+    const so = await open(browser, { signedOut: true });
+    check('signed out: the card asks to sign in, with a button', [await text(so.page, '#gate b'), await so.page.$$eval('#gateBtn', e => e.length)], ['Sign in to open the Calendar', 1]);
+    check('signed out: the lead no longer says Loading', /Loading/.test(await text(so.page, '#lead')), false);
+    check('signed out: no page errors', so.errors, []);
+    await so.ctx.close();
+  }
 
   /* ---------- long lists: the newest feedback is kept, every page of events is read ---------- */
   {

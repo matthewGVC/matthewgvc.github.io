@@ -1,6 +1,5 @@
 -- ============================================================
--- 0099 — WHO SEES WHAT (stage 8; docs/superpowers/plans/2026-12-11-stage-8-who-sees-what.md)
--- (0099 is a placeholder: the real number is taken at the rebase, just before go-live.)
+-- 0034 — WHO SEES WHAT (stage 8; docs/superpowers/plans/2026-12-11-stage-8-who-sees-what.md)
 --
 -- In plain words. Each person sees their own part of the workspace; the pages decide that (assets/js/
 -- who-sees.js). The database changes in this stage are only these, every one of them Matt's answer:
@@ -52,8 +51,8 @@ alter table public.members add constraint members_markets_check
 alter table public.invites drop constraint if exists invites_markets_check;
 alter table public.invites add constraint invites_markets_check
   check (markets is null or (cardinality(markets) > 0 and markets <@ array['NYC', 'NJ', 'FL']));
-comment on column public.members.markets is 'The states this person works (0099). null = no own state set: every state for owner, admin and marketing (by role), no deals for ops or team. market is the first of these.';
-comment on column public.invites.markets is 'The states this invite will work (0099); claim_member() copies it to the member.';
+comment on column public.members.markets is 'The states this person works (0034). null = no own state set: every state for owner, admin and marketing (by role), no deals for ops or team. market is the first of these.';
+comment on column public.invites.markets is 'The states this invite will work (0034); claim_member() copies it to the member.';
 
 -- James Huber covers NJ and FL (Matt). By his invite email or his name, before the general fill so a re-run
 -- (markets no longer null) leaves it alone.
@@ -281,7 +280,7 @@ create table if not exists public.screen_logins (
   label   text
 );
 comment on table public.screen_logins is
-  'The office TV logins (0099): accounts with no members row that may call tv_board() and nothing else. Seeded by email, only for a confirmed email account; changed by SQL only.';
+  'The office TV logins (0034): accounts with no members row that may call tv_board() and nothing else. Seeded by email, only for a confirmed email account; changed by SQL only.';
 alter table public.screen_logins enable row level security;
 -- no policy and no grant: only tv_board() (security definer) reads it
 revoke all on public.screen_logins from anon, authenticated;

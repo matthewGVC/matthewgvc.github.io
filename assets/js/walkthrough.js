@@ -18,18 +18,20 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var VERSION = 6;
+  var VERSION = 7;
   var EDITORS = ['owner', 'admin', 'ops'];   // who edits a job's facts and agents (stage 5, decision 43)
 
   var STEPS = {
     overview: [
-      { id: 'market', target: '#mkt', title: 'Your market', text: 'You start on your own market. Tap All to see every market.' },
-      { id: 'counts', target: '#stats', title: 'The counts', text: 'On the market, in contract, and jobs still missing a Drive folder or an Elliman match.' },
-      { id: 'mine', target: '#mineL', title: 'Only my jobs', text: 'Ticked, the list shows the listings you are an agent on. Untick it to see the whole team.' },
-      { id: 'jobs', target: '#jobs', title: 'Every job', text: 'Click a job to open its page: its facts, dates, marketing and notes.' },
+      // optional: drawn only for some people (market buttons: every-state views and James; counts: not agents or the shared sign-in); missing() skips them
+      { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
+      { id: 'counts', target: '#stats', optional: true, title: 'The counts', text: 'On the market, in contract, and jobs still missing a Drive folder or an Elliman match.' },
+      { id: 'ownFirst', target: '#jobs', roles: ['team'], title: 'Your listings first', text: 'The listings you are an agent on come first, above the thin line. Click one to open its page.' },
+      { id: 'jobs', target: '#jobs', roles: ['owner', 'admin', 'marketing', 'ops', 'shared'], title: 'Every job', text: 'Click a job to open its page: its facts, dates, marketing and notes.' },
       { id: 'search', target: '#wsSearch', title: 'Find a job', text: 'Type an address or a unit.' },
       { id: 'calendar', target: '.nav a[href$="calendar/"]', title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read or add showing feedback.' },
-      { id: 'errors', target: '.nav a[href$="match/"]', title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
+      { id: 'errors', target: '.nav a[href$="match/"]', roles: ['owner', 'admin', 'marketing', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
+      { id: 'errorsOwn', target: '.nav a[href$="match/"]', roles: ['team'], title: 'Errors', text: 'Problems on your own listings: where Asana, Drive and Elliman disagree, and what to fix.' },
       { id: 'account', target: '#wsMe', title: 'Your account', text: 'Sign out here. "Show me around" brings this tour back.' }
     ],
     // a listing's page, in page order, top to bottom
@@ -44,7 +46,7 @@
     // the screen Cheat Sheet (stage 7): a step whose target isn't drawn (no listing picked yet, no seller block for the shared sign-in) is skipped
     cheat: [
       { id: 'search', target: '#csSearch', title: 'Find a listing', text: 'Type an address or a unit, then press Enter to open the first match, or pick one from the list.' },
-      { id: 'closed', target: '#csClosedL', title: 'Sold and archived', text: 'The list shows New York listings that are live now. Tick this to include the sold and archived ones.' },
+      { id: 'closed', target: '#csClosedL', roles: ['owner', 'admin', 'marketing', 'ops'], title: 'Sold and archived', text: 'The list shows New York listings that are live now. Tick this to include the sold and archived ones.' },
       { id: 'sellers', target: '#csSellers', title: 'Seller and attorney', roles: ['owner', 'admin', 'marketing', 'ops', 'team'], text: 'Who is selling and who their attorney is. For the team to read on screen only: it is never printed.' },
       { id: 'jobLink', target: '#csJobLink', title: 'Change a fact', text: 'This page only reads. To change a fact, open the listing\'s job page.' },
       { id: 'print', target: '#csPrint', title: 'Print', text: 'Opens the one-page printed sheet for this listing.' }
@@ -70,7 +72,7 @@
   }
   function shown(el) { return !!(el && !el.hidden && el.getClientRects().length); }
   function missing(page, who) {
-    return forWho(page, who).filter(function (s) { return !shown(doc.querySelector(s.target)); }).map(function (s) { return s.id; });
+    return forWho(page, who).filter(function (s) { return !s.optional && !shown(doc.querySelector(s.target)); }).map(function (s) { return s.id; });
   }
 
   var layer = null;

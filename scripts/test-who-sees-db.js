@@ -214,6 +214,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('may_ask_piece: owner true; admin, marketing, ops, team, shared, helper false', [await mp('matt'), await mp('adminu'), await mp('mktg'), await mp('karlu'), await mp('katieu'), await mp('team'), await mp('helper')],
     [true, false, false, false, false, false, false]);
   check('may_ask_piece: a non-member false', await mp('stranger'), false);
+  const mf = async (who) => (await as(who, 'select public.may_ask_folder() r')).rows[0].r;
+  check('may_ask_folder (0033): the shared sign-in, team and a non-member false', [await mf('team'), await mf('katieu'), await mf('stranger')], [false, false, false]);
   const pr = (who) => as(who, `insert into public.piece_requests (property_id, tool, status) values ($1, 'showsheet', 'waiting')`, [ap.live]);
   check('a piece request: refused to admin, marketing and shared; the owner may add one', [await fails('adminu', `insert into public.piece_requests (property_id, tool) values ($1, 'showsheet')`, [ap.live]),
     await fails('mktg', `insert into public.piece_requests (property_id, tool) values ($1, 'showsheet')`, [ap.live]), await fails('team', `insert into public.piece_requests (property_id, tool) values ($1, 'showsheet')`, [ap.live]),
@@ -407,7 +409,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     ['asana_people', 'asana_tasks', 'changes', 'de_listings', 'dev_projects', 'developments', 'documents', 'floorplans', 'objects', 'photos', 'pitches', 'properties', 'showing_feedback', 'sync_runs']);
   const otherWrites = writes.filter(p => memberWrites.indexOf(p) === -1);
   check('audit: every other write policy names a role the shared sign-in is not in', otherWrites.filter(p => /member_role\(\) <> 'shared'/.test(p.q + p.w) === false &&
-    !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_edit_facts|can_fix_errors|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);
+    !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_ask_folder|may_edit_facts|can_fix_errors|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);
   const fns = (await sup(`select p.proname, pg_get_function_identity_arguments(p.oid) args, p.prosecdef sd, p.prorettype::regtype::text ret,
       has_function_privilege('authenticated', p.oid, 'execute') auth_x, has_function_privilege('anon', p.oid, 'execute') anon_x
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f' order by 1, 2`)).rows;

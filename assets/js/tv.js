@@ -196,11 +196,12 @@
 
   function fits(el) { return el.scrollHeight <= el.clientHeight + 1; }
 
-  /* shrink the type (never below its clamp floor), then, if a column is still too long, show "and N more" */
+  /* set the type as large as the screen allows (a thin board grows, never past 1.5), down to a floor of 0.8 so it
+   still reads from across the office; if a column is still too long, show "and N more" instead of shrinking */
   function fit() {
     var tv = $('tv'), cols = [].slice.call($('board').querySelectorAll('.cards'));
     cols.forEach(function (c) { [].forEach.call(c.querySelectorAll('.card'), function (k) { k.hidden = false; }); c.querySelector('.more').hidden = true; });
-    var scales = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.54], ok = false;
+    var scales = [1.5, 1.4, 1.3, 1.2, 1.1, 1, 0.92, 0.86, 0.8], ok = false;
     for (var i = 0; i < scales.length && !ok; i++) {
       tv.style.setProperty('--s', scales[i]);
       ok = cols.every(fits);
@@ -235,9 +236,11 @@
       $('time').textContent = t;
       $('day').textContent = longDay(now);
     }
-    var stale = $('stale');
+    var stale = $('stale'), was = stale.hidden;
     if (offline && updatedAt) { stale.textContent = 'Last updated ' + clock(updatedAt); stale.hidden = false; }
     else stale.hidden = true;
+    // the line changes the header's height, so the board has a different room: fit again
+    if (was !== stale.hidden) refit();
   }
 
   function tick() {

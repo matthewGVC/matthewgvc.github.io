@@ -53,8 +53,10 @@
 .cs-qa .lbl{color:var(--gvc-text-2)}
 .cs-qa .v{font:700 17px/1.3 var(--gvc-font-body);overflow-wrap:anywhere;white-space:pre-line}
 .cs-qa .v.num{font:400 30px/1.1 var(--gvc-font-display)}
-.cs-qa.none .v{font-weight:500;color:var(--gvc-text-2)}
-.cs-qa.none{background:transparent;box-shadow:inset 0 0 0 1px var(--gvc-line)}
+/* "Not on file" steps back so the real answers stand out: no card, a dashed hairline, small light type (still AA: muted is 4.5:1) */
+.cs-qa.none .v{font-size:14px;font-weight:400;color:var(--gvc-muted)}
+.cs-qa.none .lbl{color:var(--gvc-muted)}
+.cs-qa.none{background:transparent;box-shadow:none;outline:1px dashed var(--gvc-line-strong);outline-offset:-1px}
 .cs-pied{font:600 16px/1.4 var(--gvc-font-body);background:var(--gvc-accent-soft);border-radius:var(--r-m);padding:12px 16px;border-left:4px solid var(--gvc-accent)}
 .cs-pied::before{content:"Pied-à-terre";display:block;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:4px}
 /* the seller and attorney: screen only, never printed (decision 53); a calm strip, because it is not what a call asks for */

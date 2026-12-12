@@ -401,8 +401,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--gvc-page);border-top:1px solid var(--gvc-line)}
   .nav a{flex-direction:column;gap:2px;padding:4px 0;border-radius:0;font:700 11px/1.2 var(--gvc-font-label);color:var(--gvc-muted);min-height:48px;justify-content:center}
-  .nav a > span{display:block}
-  .nav a .nx{display:none}   /* seven tabs on a phone (about 55px each at 390px): "Cheat Sheet" reads "Cheat" */
+  .nav a > span{display:block;text-align:center;max-width:100%}   /* seven tabs on a phone (about 55px each at 390px): "Cheat Sheet" wraps to two lines rather than being cut to "Cheat" */
   .nav a .ph{font-size:24px}
   .nav a:hover{background:none}
   .nav a[aria-current="page"]{background:none;box-shadow:none;color:var(--gvc-link)}

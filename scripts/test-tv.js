@@ -196,6 +196,7 @@ async function measure(page) {
     check(tag + ': no console errors', page.errs, []);
     await page.reload(); await boardUp(page);
     await page.screenshot({ path: path.join(OUT, 'stage8-tv-' + tag + '.png') });
+    if (w === 1920) await page.screenshot({ path: path.join(OUT, 'stage8-review-after-tv-normal.png') });
     await page.context().close();
   }
 
@@ -214,6 +215,17 @@ async function measure(page) {
       if (c.more) check(tag + ': "and N more" matches the cards left out (' + c.title + ')', c.more, 'and ' + (c.all - c.shown) + ' more');
       else check(tag + ': (' + c.title + ') all shown', c.shown, 16);
     });
+    if (w === 1920) {
+      const sz = await page.evaluate(() => {
+        const px = (sel) => Math.min(...[...document.querySelectorAll(sel)].filter((e) => !e.closest('.card').hidden).map((e) => parseFloat(getComputedStyle(e).fontSize)));
+        return { cn: px('.cn'), cm: px('.cm, .cm b') };
+      });
+      ok(tag + ': the type floor is held (not shrunk below 0.8)', m.s >= 0.8, 's=' + m.s);
+      ok(tag + ': smallest address text is at least 18px', sz.cn >= 18, JSON.stringify(sz));
+      ok(tag + ': smallest agent and price text is at least 14px', sz.cm >= 14, JSON.stringify(sz));
+      await page.screenshot({ path: path.join(OUT, 'stage8-review-after-tv-crowded.png') });
+      console.log('80 deals at 1920x1080: s=' + m.s + ' address ' + sz.cn.toFixed(1) + 'px, agent/price ' + sz.cm.toFixed(1) + 'px');
+    }
     if (w === 1280) {
       ok(tag + ': smallest screen shrank to the floor and says "and N more"', m.s < 1 && m.cols.some((c) => /^and \d+ more$/.test(c.more)), JSON.stringify(m.cols.map((c) => c.more)) + ' s=' + m.s);
     }

@@ -144,6 +144,8 @@ async function search(t, q) {
     await go(t, 'overview');
     const bar = await t.page.$eval('.nav', n => ({ inline: n.style.gridTemplateColumns, cols: [].map.call(n.querySelectorAll('a'), a => { const r = a.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }) }));
     check(who + ': phone bar: no inline grid, ' + NAVS[who].length + ' tabs in one row, each >= 44px', [bar.inline, bar.cols.length, new Set(bar.cols.map(c => c[1])).size, bar.cols.every(c => c[2] >= 44)], ['', NAVS[who].length, 1, true]);
+    const labels = await t.page.$$eval('.nav a', as => as.map(a => { const sp = a.querySelector(':scope > span'), r = a.getBoundingClientRect(); return { title: a.title, shown: sp.innerText.replace(/\s+/g, ' ').trim(), fits: sp.scrollWidth <= sp.clientWidth && a.scrollWidth <= a.clientWidth, h: Math.round(r.height) }; }));
+    check(who + ': phone bar: no tab label is cut off (the whole name shows, scrollWidth <= clientWidth), each tab >= 44px tall', labels.filter(l => l.shown !== l.title || !l.fits || l.h < 44), []);
     await t.ctx.close();
   }
 

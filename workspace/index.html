@@ -320,7 +320,7 @@
     var rent = function (st) { var k = js.filter(function (j) { return j.type === 'rental' && j.stage === st; }).length; return k ? ', ' + k + ' rental' + (k === 1 ? '' : 's') : ''; };
     if (detail()) $('stats').innerHTML = card('Live', 'arrow', s.live, 'on the market' + rent('Live'), s.live / n * 100) +
       card('In contract', 'file', s.contract, 'contract or lease signed' + rent('In contract'), s.contract / n * 100, 'c') +
-      card('To link', 'link', s.toLink, 'folder or DE match missing', s.toLink / n * 100);
+      card('To link', 'link', s.toLink, 'folder or Elliman match missing', s.toLink / n * 100);
     $('lead').innerHTML = esc(s.total + ' job' + (s.total === 1 ? '' : 's') + (f.market ? ' in ' + f.market : '')) +
       (s.mismatches && S.pageAllowed('match') ? ' · <a class="link" id="mmTotal" href="match/">' + s.mismatches + ' error' + (s.mismatches === 1 ? '' : 's') + '</a>' : '');
   }

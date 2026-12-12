@@ -160,9 +160,13 @@
 
   var shell = global.GVC_SHELL.mount({ noDrive: true });
 
-  function gate(title, text) {
+  // signed out, not on the team or not loading: one card in place of the board, and a lead that doesn't say "Loading"
+  function gate(title, text, button) {
     $('board').hidden = true; $('gate').hidden = false;
-    $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + '</div>';
+    $('lead').textContent = 'Showings, open houses and team dates from the team\'s calendars.';
+    $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) +
+      (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
+    if ($('gateBtn')) $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) location.reload(); }); });
   }
 
   function marketTabs() {
@@ -370,6 +374,7 @@
   });
 
   /* ---------- go ---------- */
+  if (!P.signedIn()) { gate('Sign in to open the Calendar', 'Use your team account.', 'Sign in'); return; }
   GVC_SHELL.onTeam().then(function (ok) {
     if (ok === null) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
     if (!ok) return gate('Not on the team list', GVC_SHELL.NOT_ON_TEAM);

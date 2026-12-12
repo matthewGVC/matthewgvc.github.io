@@ -2,7 +2,7 @@
 -- 0033 — FOLDER REQUESTS: the desktop helper makes a property's Drive folder by the rule
 --         (stage 9, docs/superpowers/plans/2026-12-11-stage-9-tiles-folders-cleanup.md; decisions 21-26)
 --
---   *** 0033 is a placeholder number. The real number is taken at rebase, when stage 9 goes live. ***
+--   Run 2026-12-12 at stage 9's go-live (0033 confirmed free on main 17ec278).
 --
 --   folder_requests    one row per "make this property's folder" ask: the job page's Make its folder,
 --                      the Add a property page, an Errors line (M35), or the nightly scan when the

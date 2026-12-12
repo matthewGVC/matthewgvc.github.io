@@ -105,8 +105,8 @@ open asks for one place are refused.
 - **The launch cleanup counter:** `node helper/launch-cleanup.js [--out <dir>] [--no-sheet]` (decision 61). Read only: it
   reads the database and writes a CSV to `exports\` and a new Sheet in Matt's Drive. See the main README.
 
-Run migration 0033 before starting this code (until then the helper waits quietly; its number is a placeholder until
-stage 9 goes live). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
+Run migration 0033 before starting this code (run 2026-12-12; until it runs the helper waits
+quietly). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
 `test-launch-cleanup.js`.
 
 ## Install (once per PC)

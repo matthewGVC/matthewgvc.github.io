@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <style>
-/* the one card: what the rule wants, the fields that decide it, then Make it */
+/* the one card: what the rule wants, the fields that decide it, then Make the folder */
 .ap{max-width:640px}
 .ap-form{display:grid;gap:18px}
 .ap-row{display:grid;gap:6px;justify-items:start}
@@ -95,7 +95,7 @@
       '<p class="ap-hint">Write the address as Asana does. Leave the unit blank for a house or a whole building.</p>' +
       (needTown ? '<label class="ap-row"><span class="lbl">Town</span><input class="inp" id="apTown" maxlength="80" autocomplete="off" value="' + esc(f.town) + '"></label>' : '') +
       '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(w.path ? w.text : w.why) + '</p></div>' +
-      '<div><button class="b primary" type="button" id="apGo"' + (w.path ? '' : ' disabled') + '>' + GVC_ICON('folder') + 'Make it</button></div>' +
+      '<div><button class="b primary" type="button" id="apGo"' + (w.path ? '' : ' disabled') + '>' + GVC_ICON('folder') + 'Make the folder</button></div>' +
       '<p class="ap-err" id="apErr" role="alert">' + esc(err) + '</p></div>';
   }
   function statusHtml() {

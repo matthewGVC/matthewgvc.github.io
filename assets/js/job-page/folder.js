@@ -176,7 +176,7 @@
   }
 
   /* ---------- Make its folder ---------- */
-  var mk = { pid: null, seed: null, req: null, type: null, town: '', busy: false, msg: '', timer: null };
+  var mk = { pid: null, seed: null, req: null, type: null, town: '', busy: false, msg: '', note: '', timer: null };
 
   function dealTown(row) {
     var f = (row.asana && row.asana.fields) || {};
@@ -185,11 +185,11 @@
   /* may this card offer it: a sale or rental deal of its own (never a development or one of its houses), no folder linked */
   function canMake(ctx) {
     var r = ctx.row;
-    return !!(ctx.canFolder && ctx.kind === 'listing' && !ctx.dev && !r.dev_project_id && mode(ctx) === 'none');
+    return !!(ctx.canFolder && ctx.kind === 'listing' && !ctx.dev && !r.dev_project_id && r.market && mode(ctx) === 'none');
   }
   function seed(ctx) {
     var r = ctx.row;
-    if (mk.pid !== r.id) { mk = { pid: r.id, seed: null, req: null, type: null, town: dealTown(r), busy: false, msg: '', timer: mk.timer }; }
+    if (mk.pid !== r.id) { mk = { pid: r.id, seed: null, req: null, type: null, town: dealTown(r), busy: false, msg: '', note: '', timer: mk.timer }; }
     if (mk.seed !== ctx.folderReq) { mk.seed = ctx.folderReq; mk.req = ctx.folderReq || null; }
     if (!mk.type) mk.type = r.kind === 'rental' ? 'rental' : 'resale';
   }
@@ -224,6 +224,7 @@
         '<div><button class="b primary" type="button" id="fmkGo"' + (w.path && !mk.busy ? '' : ' disabled') + '>' + ctx.I('folder') + 'Make its folder</button></div>';
       out += '</div>';
     }
+    if (mk.note) out += '<p class="fnote" role="status">' + esc(mk.note) + '</p>';
     if (mk.msg) out += '<p class="fmsg" role="alert">' + esc(mk.msg) + '</p>';
     return out;
   }
@@ -257,15 +258,15 @@
     var ask = global.GVC_FOLDER_ASK;
     box.addEventListener('click', function (e) {
       var t = e.target.closest('[data-ftype]');
-      if (t) { mk.type = t.dataset.ftype; mk.msg = ''; paintMake(host, ctx); var again = box.querySelector('[data-ftype="' + mk.type + '"]'); if (again) again.focus(); return; }
+      if (t) { mk.type = t.dataset.ftype; mk.msg = ''; mk.note = ''; paintMake(host, ctx); var again = box.querySelector('[data-ftype="' + mk.type + '"]'); if (again) again.focus(); return; }
       var go = e.target.closest('#fmkGo');
       if (!go || go.disabled || mk.busy) return;
       var r = ctx.row, c = r.core || {}, w = wanted(ctx);
       if (!w.path) return;
-      mk.busy = true; mk.msg = ''; paintMake(host, ctx);
+      mk.busy = true; mk.msg = ''; mk.note = ''; paintMake(host, ctx);
       ask.send({ market: r.market, type: mk.type, address: c.address || r.label, unit: c.unit, town: mk.town, propertyId: r.id }).then(function (x) {
         mk.busy = false; mk.req = x.req;
-        if (x.joined) mk.msg = 'This folder was already asked for. Here is where it stands.';
+        if (x.joined) mk.note = 'This folder was already asked for. Here is where it stands.';
         paintMake(host, ctx); poll(host, ctx);
       }, function (er) {
         mk.busy = false; mk.msg = er.message || 'The request didn\'t go through.'; paintMake(host, ctx);

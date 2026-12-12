@@ -35,7 +35,7 @@
     return row;
   }
 
-  var STATES = { waiting: 'Waiting for Matt\'s desktop', working: 'Making the folder', done: 'Made', failed: 'Not made' };
+  var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
   return { FOLDER_MAKERS: FOLDER_MAKERS, mayMake: mayMake, tidy: tidy, rowOf: rowOf, STATES: STATES };
 });

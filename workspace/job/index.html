@@ -74,6 +74,19 @@
 .fbtn{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .fmsg{font-size:13px;color:var(--danger);margin-top:6px;min-height:1.2em}
 .fmsg:empty{min-height:0;margin:0}
+.fnote{font-size:13px;color:var(--ink-soft);margin-top:6px}
+/* Make its folder (folder.js): the path the rule wants, then one button; owner and ops only */
+.fmk{display:grid;gap:10px;margin-top:12px}
+.fmk:empty{display:none;margin:0}
+.fmk-form{display:grid;gap:12px}
+.fmk-ask{display:grid;gap:6px;justify-items:start}
+.fmk-ask .inp{width:100%;max-width:320px}
+.fmk-path{font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--ink);background:var(--paper-2);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere}
+.fmk-state{font-size:14px;color:var(--ink)}
+.fmk-state.bad{color:var(--danger)}
+.fmk-note{font-size:13px;color:var(--ink-soft)}
+.fmk .b,.fmk .seg button,.fmk .inp{min-height:44px}
+.fmk .b{height:44px}
 /* a development's Finishes card (finishes.js): the sheet in Drive's viewer, and what is still to be confirmed */
 .fin-view{display:block;width:100%;height:640px;margin-top:12px;border:1px solid var(--rule);border-radius:12px;background:var(--paper)}
 .fin-tbc{background:var(--gvc-status-late-bg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line);border-radius:12px;padding:12px 16px;margin-bottom:12px}
@@ -145,6 +158,33 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .kr .d{font-size:13px;color:var(--ink-soft);margin-top:2px}
 .kr .kmm{color:var(--danger)}
 .kr .a{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+/* the Marketing materials tiles (stage 9, decision 60): one small tile per piece, never more than four across.
+   The name opens the file; the actions sit behind a "..." button (a row under the tile on a phone). */
+#kitBody > .kit, #piecesCard .kit{display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(max(150px,calc((100% - 36px) / 4 - .5px)),1fr))}
+#kitBody,#piecesCard .kit{outline:none}
+.kt{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px 10px 12px;border-radius:12px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--rule);overflow-wrap:anywhere}
+.kt.stale{box-shadow:inset 0 0 0 1px var(--warn-rule)}
+.kt .kt-top{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.kt .main{display:flex;align-items:center;gap:10px;min-width:0;flex:1;padding:0;border:0;background:none;color:var(--ink);font:600 15px/1.25 var(--sans-body);text-align:left;text-decoration:none}
+.kt a.main,.kt button.main{cursor:pointer}
+.kt a.main:hover .nm,.kt button.main:hover .nm{text-decoration:underline;text-underline-offset:3px}
+.kt .ic{flex:none;width:30px;height:30px;border-radius:8px;background:var(--gvc-surface-2);color:var(--gvc-text-2);display:flex;align-items:center;justify-content:center}
+.kt .ic .ph{font-size:17px}
+.kt.stale .ic{background:var(--gvc-status-late-bg);color:var(--gvc-status-late-fg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line)}
+.kt.none .ic{background:transparent;box-shadow:inset 0 0 0 1px var(--gvc-line-strong)}
+.kt .more{flex:none;border:0;border-radius:10px;background:none;color:var(--ink-soft);font:700 20px/1 var(--sans-body);cursor:pointer}
+.kt .more:hover,.kt.open .more{background:var(--paper-2);color:var(--ink)}
+.kt .kt-body{min-width:0}
+.kt .d{font-size:13px;color:var(--ink-soft);margin-top:4px}
+.kt .kmm{color:var(--danger)}
+.kt .chip{white-space:normal;height:auto;min-height:22px;padding-block:3px}
+.kt .b,.kt .b.sm,.kt .more,.kt a.main,.kt button.main{min-height:44px;min-width:44px;height:auto;white-space:normal}
+.kt .b{padding-block:8px}
+.kt .main:focus-visible,.kt .more:focus-visible,.kt .kt-menu .b:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+.kt .kt-menu{display:none}
+.kt.open .kt-menu{display:flex;flex-direction:column;align-items:stretch;gap:6px;position:absolute;z-index:30;top:50px;right:8px;min-width:200px;max-width:min(300px,calc(100vw - 32px));
+  padding:8px;border-radius:12px;background:var(--paper);box-shadow:var(--shadow-2),inset 0 0 0 1px var(--rule)}
+.kt .kt-menu .b{justify-content:flex-start;text-align:left}
 .code{font-family:var(--mono);font-size:11px}
 .fpm{display:grid;grid-template-columns:110px repeat(3,minmax(0,1fr));gap:10px;align-items:center}
 .fpm .h{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
@@ -200,6 +240,17 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .kr button.link{background:none;border:0;padding:0;cursor:pointer}
 /* a phone hides the ways into a piece's own page; the helper's one-click buttons stay: any device may ask (0017) */
 @media (max-width:600px){ a#rebuildStale, a[data-piece]{display:none} }
+/* phone: two tiles across, the status shown, the actions in a row under the tile (no "..."); the 640px .kr rules above don't apply to .kt */
+@media (max-width:600px){
+  #kitBody > .kit, #piecesCard .kit{grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}
+  .kt .more{display:none}
+  .kt .kt-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px}
+  .kt .kt-menu .b{justify-content:center;text-align:center;padding-inline:6px;font-size:13px;overflow-wrap:normal;line-height:1.2}
+  .kt .kt-menu .b svg,.kt .kt-menu .b .ph{display:none}
+  .kt .kt-menu .b:last-child:nth-child(odd){grid-column:1/-1}
+  .kt .kt-menu [data-level]{grid-column:1/-1}
+  .kt.kt-wide{grid-column:1/-1}
+}
 /* phone: the stages wrap into rows of three so every one stays in view (no hidden scroll) */
 @media (max-width:640px){ .steps{min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:18px} .step::before{display:none} }
 /* the seller and attorney are never printed, not even by Ctrl+P on this page (stage 7, decision 53) */
@@ -254,6 +305,11 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 <script src="../../assets/js/details-doc.js"></script>
 <script src="../../assets/js/folder-health.js"></script>
 <script src="../../assets/js/kit-track.js"></script>
+<script src="../../assets/js/naming.js"></script>
+<script src="../../assets/js/place-folder.js"></script>
+<script src="../../assets/js/folder-request.js"></script>
+<script src="../../assets/js/folder-preview.js"></script>
+<script src="../../assets/js/folder-ask.js"></script>
 <script src="../../assets/js/job-page/folder.js"></script>
 <script src="../../assets/js/job-page/kit.js"></script>
 <script src="../../assets/js/floorplan-prompt.js"></script>
@@ -353,7 +409,9 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         // the newest agents write to Asana's Point Person (0021, 0028); unreadable means none
         kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=eq.agentIds&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([]),
         // its StreetEasy link (stage 11, 0030), New York City listings only; a failed read is null, never "no link"
-        seOn(row) ? rest('/streeteasy?property_id=eq.' + encodeURIComponent(row.id) + '&select=url,set_by,set_at').catch(function () { return null; }) : Promise.resolve(null)
+        seOn(row) ? rest('/streeteasy?property_id=eq.' + encodeURIComponent(row.id) + '&select=url,set_by,set_at').catch(function () { return null; }) : Promise.resolve(null),
+        // Make its folder (stage 9, 0033): the newest folder request for this deal; unreadable (0033 not run yet) means none
+        kind === 'listing' ? rest('/folder_requests?property_id=eq.' + encodeURIComponent(row.id) + '&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
         row.building = bld;   // decided from the row: a unit shows building facts only when its place is in a building
@@ -364,6 +422,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         state.streeteasy = seOn(row) && r[16] ? (r[16][0] || null) : undefined;
         state.changes = (r[0] || []).concat(r[10] || [], (bc || []).map(function (c) { return Object.assign({}, c, { source: 'Building' }); })).sort(function (a, b) { return a.at > b.at ? -1 : a.at < b.at ? 1 : 0; });
         state.me = r[3];
+        state.folderReq = (r[17] || [])[0] || null;
         state.docs = r[4] || [];
         state.posts = (r[5] || []).concat(r[11] || []);
         state.budget = (r[6] || [])[0] || (r[12] || [])[0] || null;
@@ -385,6 +444,8 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         JP.canFacts = EDITORS.indexOf(state.me.role) !== -1;
         JP.canAgents = CAN_AGENTS.indexOf(state.me.role) !== -1;
         JP.canAsk = ASKERS.indexOf(state.me.role) !== -1;
+        // making a property's folder is the owner's and ops managers' (Matt, 2026-12-11), through the shared role list
+        JP.canFolder = !!(window.GVC_FOLDER_REQUEST && GVC_FOLDER_REQUEST.mayMake(state.me.role));
         var data = { properties: [], pitches: [], devProjects: [], changes: state.changes };
         if (kind === 'listing') { data.properties = [row]; data.pitches = r[1] || []; }
         if (kind === 'pitch') data.pitches = [Object.assign({}, row, { won_property_id: null })];   // show the pitch itself even when won
@@ -412,7 +473,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
   JP.redraw = function () { if (state.row) render(); };
 
   function ctx() {
-    return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, drive: state.drive, W: W, I: I, esc: esc,
+    return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, canFolder: JP.canFolder, folderReq: state.folderReq, dev: state.dev, drive: state.drive, W: W, I: I, esc: esc,
       doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, onSheet: paintRebuild };
   }
   // the development's own cards on a development that is one house (D141); sfh: the cards draw the
@@ -426,7 +487,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
      makes them (at once when it runs on this computer, else when it next runs). Asking again for a
      piece already waiting joins that request. The page follows the requests and reloads once the
      helper has finished one, so the row shows the file it made. */
-  var ASKERS = ['owner', 'admin', 'marketing'];   // making pieces is marketing's: agents use them (Matt, 11-02; 0019)
+  var ASKERS = ['owner'];   // making pieces is Matt's alone (Matt, 2026-12-11 22:08 UTC); anyone else sees the status, Open and Copy Drive link
   var EDITORS = ['owner', 'admin', 'ops'];   // who edits the facts (decision 43, 0028)
   var CAN_AGENTS = ['owner', 'admin', 'ops'];   // who changes the agents (the same roles; they go on to Asana's Point Person)
   function requestsOf(row) {
@@ -584,6 +645,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
   function gPath() { return JP.drive.gPath(state.row); }
 
   function render() {
+    JP.kit.remember();   // the marketing tiles are redrawn below: focus goes back to the tile that held it
     var r = state.row, j = state.job, c = ctx();
     document.title = j.name + ' · GVC Workspace';
     var dv = state.dev, dc = dv ? devCtx() : null;

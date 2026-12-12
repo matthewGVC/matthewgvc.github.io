@@ -46,6 +46,7 @@ const PAGES = [
   ['Cheat Sheet',     '/tools/cheat-sheet/'],
   ['Workspace',       '/workspace/'],
   ['Workspace jobs',  '/workspace/jobs/'],
+  ['Workspace add place', '/workspace/add-place/'],
   ['Workspace new dev', '/workspace/new-dev/'],
   ['Workspace calendar', '/workspace/calendar/'],
   ['Workspace job',   '/workspace/job/?listing=none'],

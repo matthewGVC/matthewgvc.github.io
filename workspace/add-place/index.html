@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Add a property to Drive · GVC Workspace</title>
+<meta name="description" content="Make the Drive folder for a building or property that has no job yet.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+<style>
+/* the one card: what the rule wants, the fields that decide it, then Make the folder */
+.ap{max-width:640px}
+.ap-form{display:grid;gap:18px}
+.ap-row{display:grid;gap:6px;justify-items:start}
+.ap-row .inp{width:100%}
+.ap-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,160px);gap:12px}
+.ap-hint{font-size:13px;color:var(--ink-soft);margin:0}
+.ap-path{font-family:var(--gvc-font-mono);font-size:12px;line-height:1.55;color:var(--ink);background:var(--paper-2);border-radius:10px;padding:12px;overflow-wrap:anywhere;min-height:44px}
+.ap-path.soft{font-family:var(--gvc-font-body);font-size:14px;color:var(--ink-soft)}
+.ap-state{font-size:15px;color:var(--ink);margin:0}
+.ap-state.bad{color:var(--danger)}
+.ap-note{font-size:14px;color:var(--ink-soft);margin:6px 0 0}
+.ap-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.ap .b,.ap .seg button,.ap .inp{min-height:44px}
+.ap .b{height:44px}
+.ap .seg{display:inline-flex}
+.ap .seg button{padding:0 18px}
+.ap-err{font-size:13px;color:var(--danger);margin:0;min-height:1.2em}
+.ap-err:empty{min-height:0}
+@media (max-width:640px){ .ap-two{grid-template-columns:minmax(0,1fr)} .ap .seg{display:flex;width:100%} .ap .seg button{flex:1 1 auto} }
+</style>
+</head>
+<body data-nav="resell" data-root="../">
+<main class="wrap ap">
+  <div class="page-h">
+    <div>
+      <h1>Add a property to Drive</h1>
+      <p>For a building or property with no job yet. This makes its folder on the shared drive by the filing rule. <a href="../guide/">How we name and file</a></p>
+    </div>
+  </div>
+  <div id="gate" hidden></div>
+  <section class="card" id="form" hidden aria-label="Add a property to Drive"></section>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/places.js"></script>
+<script src="../../assets/js/address-aliases.js"></script>
+<script src="../../assets/js/naming.js"></script>
+<script src="../../assets/js/place-folder.js"></script>
+<script src="../../assets/js/folder-request.js"></script>
+<script src="../../assets/js/folder-preview.js"></script>
+<script src="../../assets/js/folder-ask.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script defer src="../../assets/js/ws-collapse.js"></script>
+<script>
+(function () {
+  'use strict';
+  var P = window.GVC_PROPS, MK = window.GVC_MARKETS, FR = window.GVC_FOLDER_REQUEST, FP = window.GVC_FOLDER_PREVIEW, ASK = window.GVC_FOLDER_ASK;
+  var esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
+  var shell = GVC_SHELL.mount({ noDrive: true });
+  // what the person has typed, and the request it made (kept across a redraw)
+  var f = { market: '', type: 'resale', address: '', unit: '', town: '' }, req = null, busy = false, err = '', copied = '', timer = null;
+
+  function gate(title, text, button) {
+    $('form').hidden = true; $('gate').hidden = false;
+    $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
+  }
+  function plan() { return FP.of(f); }
+
+  function formHtml() {
+    var w = plan(), needTown = FP.townRequired(f.market, f.type);
+    return '<div class="ap-form">' +
+      '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
+        MK.CODES.map(function (c) { return '<button type="button" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>' +
+      '<div class="ap-row"><span class="lbl" id="apTypeL">It is a</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
+        '<button type="button" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>' +
+      '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="For example 153 E57" value="' + esc(f.address) + '"></label>' +
+        '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="For example 8F" value="' + esc(f.unit) + '"></label></div>' +
+      '<p class="ap-hint">Write the address as Asana does. Leave the unit blank for a house or a whole building.</p>' +
+      (needTown ? '<label class="ap-row"><span class="lbl">Town</span><input class="inp" id="apTown" maxlength="80" autocomplete="off" value="' + esc(f.town) + '"></label>' : '') +
+      '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(w.path ? w.text : w.why) + '</p></div>' +
+      '<div><button class="b primary" type="button" id="apGo"' + (w.path ? '' : ' disabled') + '>' + GVC_ICON('folder') + 'Make the folder</button></div>' +
+      '<p class="ap-err" id="apErr" role="alert">' + esc(err) + '</p></div>';
+  }
+  function statusHtml() {
+    var res = req.result || {}, url = res.url, notes = ASK.notes(req), out = '';
+    out += '<p class="ap-state' + (req.status === 'failed' ? ' bad' : '') + '" id="apState" data-state="' + esc(req.status) + '" role="status"><b>' + esc(ASK.stateWord(req)) + '</b>: ' + esc(req.address + (req.unit ? ' - ' + req.unit : '')) + '</p>';
+    notes.forEach(function (n) { out += '<p class="ap-note" data-note>' + esc(n) + '</p>'; });
+    if (req.status === 'done' && res.path) out += '<p class="ap-path" style="margin-top:12px">' + esc(res.path) + '</p>';
+    out += '<div class="ap-acts">';
+    if (req.status === 'done' && url) {
+      out += '<a class="b primary" id="apOpen" href="' + esc(P.asMe ? P.asMe(url) : url) + '" target="_blank" rel="noopener">' + GVC_ICON('arrow') + 'Open folder</a>' +
+        '<button class="b" type="button" id="apCopy">' + GVC_ICON('link') + 'Copy Drive link</button>';
+    }
+    if (!ASK.open(req)) out += '<button class="b' + (req.status === 'done' && url ? ' ghost' : ' primary') + '" type="button" id="apAgain">' + (req.status === 'failed' ? 'Try again' : 'Add another') + '</button>';
+    out += '</div><p class="ap-note" id="apCopied" role="status">' + esc(copied) + '</p>';
+    return out;
+  }
+  function paint() {
+    var box = $('form'), keep = document.activeElement && document.activeElement.id;
+    box.innerHTML = req ? statusHtml() : formHtml();
+    var again = keep && $(keep);
+    if (again && again.focus) again.focus();
+  }
+
+  function follow() {
+    if (timer) clearInterval(timer);
+    timer = null;
+    if (!req || !ASK.open(req)) return;
+    var id = req.id;
+    timer = setInterval(function () {
+      ASK.get(id).then(function (q) {
+        if (!q || !req || req.id !== id) return;
+        var was = req.status; req = q;
+        if (!ASK.open(q)) { clearInterval(timer); timer = null; paint(); }
+        else if (was !== q.status) paint();
+      });
+    }, window.__jobPollMs || 3000);
+  }
+
+  function wire() {
+    var box = $('form');
+    box.addEventListener('click', function (e) {
+      var m = e.target.closest('[data-mkt]'), t = e.target.closest('[data-type]');
+      if (m) { f.market = m.dataset.mkt; err = ''; paint(); return; }
+      if (t) { f.type = t.dataset.type; err = ''; paint(); return; }
+      if (e.target.closest('#apAgain')) { var failed = req && req.status === 'failed'; req = null; copied = ''; if (!failed) f.address = f.unit = f.town = ''; paint(); return; }
+      if (e.target.closest('#apCopy')) {
+        var u = (req.result || {}).url;
+        (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { copied = 'Copied the Drive link.'; }, function () { copied = u; }).then(function () { var c = $('apCopied'); if (c) c.textContent = copied; });
+        return;
+      }
+      var go = e.target.closest('#apGo');
+      if (!go || go.disabled || busy) return;
+      var w = plan();
+      if (!w.path) return;
+      busy = true; err = ''; go.disabled = true;
+      ASK.send({ market: f.market, type: f.type, address: f.address, unit: f.unit, town: f.town }).then(function (x) {
+        busy = false; req = x.req;
+        if (!req) { err = 'It was asked for, but the page can\'t find it. Reload the page.'; }
+        else if (x.joined) copied = 'This folder was already asked for. Here is where it stands.';
+        paint(); follow();
+      }, function (er) { busy = false; err = er.message || 'The request didn\'t go through.'; paint(); });
+    });
+    box.addEventListener('input', function (e) {
+      var k = { apAddress: 'address', apUnit: 'unit', apTown: 'town' }[e.target.id];
+      if (!k) return;
+      f[k] = e.target.value;
+      var w = plan(), p = $('apPath'), g = $('apGo');
+      if (p) { p.textContent = w.path ? w.text : w.why; p.classList.toggle('soft', !w.path); }
+      if (g) g.disabled = !w.path;
+      // Town shows or hides only with the market and type, never while typing, so focus stays put
+    });
+  }
+
+  var wired = false;
+  function show(me) {
+    if (!FR.mayMake(me.role)) return gate('Adding a property is for the owner and ops managers', 'Ask Matt or the ops manager to add it.');
+    if (!f.market && me.market && MK.get(me.market)) f.market = me.market;
+    $('gate').hidden = true; $('form').hidden = false;
+    paint();
+    if (!wired) { wired = true; wire(); }
+  }
+  function load() {
+    return P.whoAmI().then(function (me) {
+      if (me && me.checkFailed) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
+      show(me || { role: null });
+    }, function () { gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK); });
+  }
+
+  if (P.signedIn()) load();
+  else {
+    gate('Sign in', 'For the GVC team.', 'Sign in');
+    $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } }); });
+  }
+})();
+</script>
+</body>
+</html>

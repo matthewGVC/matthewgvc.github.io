@@ -16,6 +16,12 @@
      GVC_JP.drive.copy(text, ok, el) copies, saying so in el
      GVC_JP.folder.html(ctx) / wire(host, ctx)   the card
 
+   Make its folder (stage 9, owner and ops only): a deal with no folder linked shows the path the rule wants and
+   asks Matt's desktop to make it (GVC_FOLDER_ASK, the folder_requests table), then follows the request every 3 s:
+   waiting, making, made (the page reloads and the card shows the folder), or not made (with why, and a new try).
+   A Pitch-stage deal always asks Sale or Rental first (its kind is only the default); any other deal uses its kind.
+   Developments and their houses never get it (decision 21).
+
    The tree shows readable folders only (two levels open), each with its
    file count and newest date, never a file's name (Matt, 11-03); loose top files as a count; paperwork as one
    greyed "Docs\ · never read" line. No paperwork name is ever shown.
@@ -169,20 +175,129 @@
     return out;
   }
 
+  /* ---------- Make its folder ---------- */
+  var mk = { pid: null, seed: null, req: null, type: null, town: '', busy: false, msg: '', note: '', timer: null };
+
+  function dealTown(row) {
+    var f = (row.asana && row.asana.fields) || {};
+    return String(f['📍 City/Hood'] || (row.core && row.core.city) || '').replace(/\s+/g, ' ').trim();
+  }
+  /* may this card offer it: a sale or rental deal of its own (never a development or one of its houses), no folder linked */
+  function canMake(ctx) {
+    var r = ctx.row;
+    return !!(ctx.canFolder && ctx.kind === 'listing' && !ctx.dev && !r.dev_project_id && r.market && mode(ctx) === 'none');
+  }
+  function seed(ctx) {
+    var r = ctx.row;
+    if (mk.pid !== r.id) { mk = { pid: r.id, seed: null, req: null, type: null, town: dealTown(r), busy: false, msg: '', note: '', timer: mk.timer }; }
+    if (mk.seed !== ctx.folderReq) { mk.seed = ctx.folderReq; mk.req = ctx.folderReq || null; }
+    if (!mk.type) mk.type = r.kind === 'rental' ? 'rental' : 'resale';
+  }
+  // a finished request's notes stay on the card for three days, then the folder just stands as it is
+  function recent(req) { var t = Date.parse(req.finished_at); return isNaN(t) || Date.now() - t < 3 * 864e5; }
+  function pitchStage(r) { return r.stage === 'Pitch'; }
+  function wanted(ctx) {
+    var r = ctx.row, c = r.core || {};
+    // the name is the rule's, made from the deal's address and unit (the desktop reads the Asana label, which the same rule writes)
+    return global.GVC_FOLDER_PREVIEW.of(c.address ? { market: r.market, type: mk.type, address: c.address, unit: c.unit, town: mk.town }
+      : { market: r.market, type: mk.type, name: r.label, address: r.label, town: mk.town });
+  }
+  function makeHtml(ctx) {
+    var esc = ctx.esc, r = ctx.row, ask = global.GVC_FOLDER_ASK, req = mk.req, out = '';
+    var live = ask.open(req);
+    if (req && (live || req.status === 'failed' || (req.status === 'done' && recent(req)))) {
+      out += '<p class="fmk-state' + (req.status === 'failed' ? ' bad' : '') + '" data-fstate="' + esc(req.status) + '" role="status"><b>' + esc(ask.stateWord(req)) + '</b></p>';
+      ask.notes(req).forEach(function (n) { out += '<p class="fmk-note" data-fnote>' + esc(n) + '</p>'; });
+    }
+    if (canMake(ctx) && !live && !(req && req.status === 'done' && recent(req))) {
+      var w = wanted(ctx);
+      out += '<div class="fmk-form">';
+      if (pitchStage(r)) {
+        out += '<div class="fmk-ask"><span class="lbl" id="fmkTypeL">This pitch is a</span><div class="seg" role="group" aria-labelledby="fmkTypeL" id="fmkType">' +
+          '<button type="button" data-ftype="resale" aria-pressed="' + (mk.type === 'resale') + '">Sale</button>' +
+          '<button type="button" data-ftype="rental" aria-pressed="' + (mk.type === 'rental') + '">Rental</button></div></div>';
+      }
+      if (global.GVC_FOLDER_PREVIEW.townRequired(r.market, mk.type)) {
+        out += '<label class="fmk-ask"><span class="lbl">Town</span><input class="inp" id="fmkTown" maxlength="80" autocomplete="off" value="' + esc(mk.town) + '"></label>';
+      }
+      out += '<p class="fmk-path" id="fmkPath">' + esc(w.path ? w.text : w.why) + '</p>' +
+        '<div><button class="b primary" type="button" id="fmkGo"' + (w.path && !mk.busy ? '' : ' disabled') + '>' + ctx.I('folder') + 'Make its folder</button></div>';
+      out += '</div>';
+    }
+    if (mk.note) out += '<p class="fnote" role="status">' + esc(mk.note) + '</p>';
+    if (mk.msg) out += '<p class="fmsg" role="alert">' + esc(mk.msg) + '</p>';
+    return out;
+  }
+  function paintMake(host, ctx) {
+    var box = host.querySelector('#folderMake');
+    if (box) box.innerHTML = makeHtml(ctx);
+  }
+  function poll(host, ctx) {
+    var ask = global.GVC_FOLDER_ASK;
+    if (!ask.open(mk.req)) return;
+    if (mk.timer && mk.host === host) return;
+    if (mk.timer) clearInterval(mk.timer);   // a redraw gave the card a new host
+    var pid = mk.pid;
+    mk.host = host;
+    mk.timer = setInterval(function () {
+      if (mk.pid !== pid || !host.isConnected) { clearInterval(mk.timer); mk.timer = null; return; }
+      ask.find({ propertyId: pid }).then(function (q) {
+        if (!q || mk.pid !== pid) return;
+        var was = mk.req && mk.req.status;
+        mk.req = q;
+        if (ask.open(q)) { if (was !== q.status) paintMake(host, ctx); return; }
+        clearInterval(mk.timer); mk.timer = null;
+        if (q.status === 'done' && JP.reload) JP.reload();   // the deal now has its folder: the page reads it again
+        else paintMake(host, ctx);
+      });
+    }, global.__jobPollMs || 3000);
+  }
+  function wireMake(host, ctx) {
+    var box = host.querySelector('#folderMake');
+    if (!box) return;
+    var ask = global.GVC_FOLDER_ASK;
+    box.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-ftype]');
+      if (t) { mk.type = t.dataset.ftype; mk.msg = ''; mk.note = ''; paintMake(host, ctx); var again = box.querySelector('[data-ftype="' + mk.type + '"]'); if (again) again.focus(); return; }
+      var go = e.target.closest('#fmkGo');
+      if (!go || go.disabled || mk.busy) return;
+      var r = ctx.row, c = r.core || {}, w = wanted(ctx);
+      if (!w.path) return;
+      mk.busy = true; mk.msg = ''; mk.note = ''; paintMake(host, ctx);
+      ask.send({ market: r.market, type: mk.type, address: c.address || r.label, unit: c.unit, town: mk.town, propertyId: r.id }).then(function (x) {
+        mk.busy = false; mk.req = x.req;
+        if (x.joined) mk.note = 'This folder was already asked for. Here is where it stands.';
+        paintMake(host, ctx); poll(host, ctx);
+      }, function (er) {
+        mk.busy = false; mk.msg = er.message || 'The request didn\'t go through.'; paintMake(host, ctx);
+      });
+    });
+    box.addEventListener('input', function (e) {
+      if (e.target.id !== 'fmkTown') return;
+      mk.town = e.target.value;
+      var w = wanted(ctx), p = box.querySelector('#fmkPath'), g = box.querySelector('#fmkGo');
+      if (p) p.textContent = w.path ? w.text : w.why;
+      if (g) g.disabled = !w.path || mk.busy;
+    });
+    poll(host, ctx);
+  }
+
   function html(ctx) {
     var r = ctx.row, m = mode(ctx), esc = ctx.esc;
     var body;
+    if (ctx.canFolder && ctx.kind === 'listing') seed(ctx);
     if (m === 'none') body = '<p class="soft">' + (r.drive_folder ? 'The folder link is broken.' + (ctx.canEdit ? ' Relink it from the top of the page.' : '') : 'No Drive folder linked yet.') + '</p>';
     else if (m === 'scan') body = scanBody(ctx);
     else body = '<p class="soft" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
     return '<div class="card" id="folderCard"><div class="card-h"><div><h2>Folder</h2></div>' +
       (r.drive_folder ? '<button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button>' : '') + '</div>' +
       (r.drive_folder ? '<div class="path">' + esc(gPath(r)) + '</div>' : '') + mismatchLines(ctx) +
-      '<div id="folderBody">' + body + '</div><p class="soft" id="folderMsg" role="status" style="font-size:13px;margin-top:8px">' + esc(msgs.folder || '') + '</p></div>';
+      '<div id="folderBody">' + body + '</div>' + (ctx.canFolder && ctx.kind === 'listing' ? '<div class="fmk" id="folderMake">' + makeHtml(ctx) + '</div>' : '') + '<p class="soft" id="folderMsg" role="status" style="font-size:13px;margin-top:8px">' + esc(msgs.folder || '') + '</p></div>';
   }
 
   function wire(host, ctx) {
     var msg = host.querySelector('#folderMsg');
+    if (ctx.canFolder && ctx.kind === 'listing') wireMake(host, ctx);
     host.querySelectorAll('[data-copy-folder]').forEach(function (b) {
       b.addEventListener('click', function () { copyLink(ctx.row, null, null, msg).then(function () { msgs.folder = msg.textContent; }); });
     });

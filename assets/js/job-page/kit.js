@@ -1,7 +1,7 @@
 /* ============================================================
    JOB PAGE: the Marketing materials card (spec §2.7, S12, S16, D60, D74; one card, Matt 11-03).
 
-     GVC_JP.kit.html(ctx, inner)      the card: one row per piece, near the top of the page.
+     GVC_JP.kit.html(ctx, inner)      the card: one small tile per piece, near the top of the page.
                                       Floorplan, Photos and Video: the file found on Drive
                                       against Asana's step (the track). Showsheet, Brochure,
                                       Postcard, Seller Package (with its map) and Signage:
@@ -11,7 +11,11 @@
                                       (the helper, 0017: [data-build], ctx.canAsk, the newest
                                       request's state in [data-build-state]), Open and Copy Drive
                                       link (the helper's PDF, else the file the track found),
-                                      Edit (View for one who may not ask), "Ask Matt" otherwise.
+                                      Edit (the owner's: it opens the piece's own tool), "Ask Matt" otherwise.
+                                      A tile shows the piece's name, its one status word and its
+                                      lines; its name opens the file when there is one, and its
+                                      actions sit behind a "..." button (a disclosure menu), or in a
+                                      row under the tile on a phone.
                                       The header counts the rows that are done. inner: the
                                       floorplans, photos and posts sections below the rows.
      GVC_JP.kit.piecesHtml(ctx)       a pitch's Pieces card (Seller Package and Map)
@@ -123,10 +127,10 @@
 
   /* ---------- 0017: the helper makes a piece from one click (overturns D89, D91) ----------
      Make / Rebuild on a piece asks the helper (a piece_requests row, through the page's
-     [data-build] handler); the piece's own page stays one click away as Open. Anyone who may
-     ask (ctx.canAsk: owner, admin, marketing, the team account) sees the button, on any device;
-     the map is still made in Map Studio. The row says where the newest request is: waiting for
-     the helper, being made, or why it couldn't. */
+     [data-build] handler); the piece's own page stays one click away as Open. Only the owner
+     (ctx.canAsk: Matt, 2026-12-11) sees Make, Update and Edit, on any device; everyone else sees
+     the status, Open and Copy Drive link, or "Ask Matt". The map is still made in Map Studio.
+     The tile says where the newest request is: waiting for the helper, being made, or why it couldn't. */
   var HELPER_MAKES = ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'seller', 'signage'];
   function requestOf(ctx, tool) {
     return (ctx.requests || []).filter(function (r) { return r && r.tool === tool; })
@@ -231,7 +235,7 @@
     var esc = ctx.esc, doc = docOf(ctx, tool), out = (doc && doc.output) || null, name = NAME[tool] || tool;
     var head = name.charAt(0).toUpperCase() + name.slice(1);
     if (tool === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') {
-      return { lines: '<div class="d" data-piece-line="' + esc(tool) + '">' + esc(head) + ': once the job is sold</div>', act: '', linked: false, made: false };
+      return { lines: '<div class="d" data-piece-line="' + esc(tool) + '">' + esc(head) + ': once the job is sold</div>', act: '', ask: '', url: null, at: 0, linked: false, made: false };
     }
     var word = WORD[s.state] || [s.state, ''];
     var prefix = TOOLS_OF.postcard.indexOf(tool) !== -1 || tool === 'pitch-map' ? esc(head) + ': ' : '';
@@ -239,6 +243,7 @@
     var why = reasonOf(s);
     if (why) lines += '<div class="d" data-piece-why="' + esc(tool) + '">' + esc(why) + '</div>';
     var got = DRIVE_LINK.test(String((out && out.url) || '')) ? out.url : null;   // the PDF in Drive, if the helper wrote one
+    var at = Date.parse((doc && doc.built_at) || (out && out.madeAt) || 0) || 0;   // the same date buildBits reads
     if (out && (s.state === 'fresh' || s.state === 'stale')) {
       var when = JP.drive.day(out.madeAt || doc.built_at);
       var made = ['Made' + (when ? ' ' + esc(when) : '')];
@@ -250,24 +255,24 @@
     // the made PDF: Open and Copy Drive link, the same two buttons as the Marketing track's files, for everyone
     var get = got && (s.state === 'fresh' || s.state === 'stale') && out.via !== 'print'
       ? '<a class="b sm ghost" data-piece-get="' + esc(tool) + '" href="' + esc(got) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open</a>' +
-        '<button class="b sm ghost" type="button" data-piece-copy="' + esc(tool) + '">' + ctx.I('copy') + 'Copy Drive link</button>' : '';
+        '<button class="b sm ghost" type="button" data-piece-copy="' + esc(tool) + '" aria-label="Copy the ' + esc(name || tool) + '\'s Drive link">' + ctx.I('copy') + 'Copy link</button>' : '';
     if (HELPER_MAKES.indexOf(tool) !== -1) {
       // 0017: the helper makes it (one click, anyone who may ask); the piece's own page is where its wording changes
       var b = buildBits(ctx, tool, s, doc, tool === 'showsheet' ? '' : name);
       var ask = !ctx.canAsk && !get ? '<span class="soft" data-piece-ask="' + esc(tool) + '">Ask Matt</span>' : '';
       // the showsheet's generator is Claude's to run (Matt 11-02): its row opens the sheet itself, never the tool
-      // its own page, where the wording changes: Edit for whoever may make it, View for everyone else
-      var open = tool === 'showsheet' ? '' : '<a class="b sm ghost" data-piece="' + esc(tool) + '" href="' +
-        esc(pieceHref(ctx, tool, s.state === 'stale' && ctx.canAsk)) + '">' + esc((ctx.canAsk ? 'Edit ' : 'View ') + name) + '</a>';
-      return { lines: lines + b.line, act: b.btn + get + ask + open, linked: !!get, made: lines.indexOf('data-piece-made') !== -1 };
+      // its own page, where the wording changes: Edit, for whoever may make it (no View: a tool opens for the owner only)
+      var open = tool === 'showsheet' || !ctx.canAsk ? '' : '<a class="b sm ghost" data-piece="' + esc(tool) + '" href="' +
+        esc(pieceHref(ctx, tool, s.state === 'stale')) + '">' + esc('Edit ' + name) + '</a>';
+      return { lines: lines + b.line, act: b.btn + get + open, ask: ask, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1 };
     }
     // the map: made by a person in Map Studio; a teammate gets the file or asks Matt
-    var flags = { linked: !!get, made: lines.indexOf('data-piece-made') !== -1 };
-    if (!ctx.canEdit) return Object.assign({ lines: lines, act: get || '<span class="soft" data-piece-ask="' + esc(tool) + '">Ask Matt</span>' }, flags);
+    var flags = { linked: !!get, made: lines.indexOf('data-piece-made') !== -1, url: got && get ? got : null, at: at };
+    if (!ctx.canEdit) return Object.assign({ lines: lines, act: get, ask: get ? '' : '<span class="soft" data-piece-ask="' + esc(tool) + '">Ask Matt</span>' }, flags);
     var a, verb = tool === 'pitch-map' ? 'Make the map' : 'Make ' + name;
     a = s.state === 'fresh' || s.state === 'untracked' ? ['Edit ' + (tool === 'pitch-map' ? 'map' : name), false, 'ghost']
       : s.state === 'stale' ? ['Update ' + name, true, 'primary'] : [verb, false, 'primary'];
-    return Object.assign({ lines: lines, act: get + '<a class="b sm ' + a[2] + '" data-piece="' + esc(tool) + '" href="' + esc(pieceHref(ctx, tool, a[1])) + '">' + esc(a[0]) + '</a>' }, flags);
+    return Object.assign({ lines: lines, act: get + '<a class="b sm ' + a[2] + '" data-piece="' + esc(tool) + '" href="' + esc(pieceHref(ctx, tool, a[1])) + '">' + esc(a[0]) + '</a>', ask: '' }, flags);
   }
   /* every piece of the job with its judgement, for the header's Rebuild n stale */
   function judgeAll(ctx, pieces, live) {
@@ -279,18 +284,54 @@
     if (ctx.row.market !== 'NYC' && ctx.row.kind !== 'rental') add('signage');   // no signs in New York; the For Sale sign isn't for a rental
     return out;
   }
-  /* one row of a pitch's Pieces card: its pieces' lines and actions, nothing when none applies */
+  /* ---------- the tiles (stage 9, decision 60) ----------
+     One tile per piece: a main control (the icon and the name), its lines, and its actions.
+     The main control is a real link or button, never a click on a div: an <a> with a Drive link
+     (it passes the same DRIVE_LINK guard as Open), a <button data-tile-open> when Drive is live
+     here and the file opens through the page, or plain text when there is nothing to open.
+     The actions (Make / Update, Open, Copy Drive link, Open folder, Edit, a floorplan's levels)
+     sit behind a "..." disclosure button on desktop and in a row under the tile on a phone; a
+     tile with no action draws no "..." at all. "Ask Matt" is a line of the tile, not an action. */
+  var MORE = '\u22EF';
+  function mainControl(ctx, icon, title, m) {
+    var esc = ctx.esc, inner = '<span class="ic">' + ctx.I(icon) + '</span><span class="nm">' + esc(title) + '</span>';
+    if (m && m.href && DRIVE_LINK.test(m.href)) return '<a class="main" href="' + esc(m.href) + '" target="_blank" rel="noopener">' + inner + '</a>';
+    if (m && m.open) return '<button class="main" type="button" data-tile-open="' + esc(m.open) + '">' + inner + '</button>';
+    return '<span class="main">' + inner + '</span>';
+  }
+  function tile(ctx, o) {
+    var esc = ctx.esc, id = (o.pitch ? 'kt-menu-pitch-' : 'kt-menu-') + o.key, acts = String(o.acts || '');
+    // a long action list (a floorplan with two or more levels) spans both phone columns
+    var wide = (acts.match(/<(?:button|a) class="b /g) || []).length >= 4 ? ' kt-wide' : '';
+    return '<div class="kt' + (o.cls || '') + wide + '" data-kit="' + esc(o.key) + '"><div class="kt-top">' + mainControl(ctx, o.icon || 'file', o.title, o.main) +
+      (acts ? '<button class="more" type="button" aria-expanded="false" aria-controls="' + esc(id) + '" aria-label="More actions for ' + esc(o.title) + '">' + MORE + '</button>' : '') +
+      '</div><div class="kt-body">' + o.body + '</div>' + (acts ? '<div class="kt-menu" id="' + esc(id) + '">' + acts + '</div>' : '') + '</div>';
+  }
+  /* the file a piece's main control opens when the helper wrote no PDF: the found file, live (a button
+     that reads it through the page) or from the scan (its Drive link) */
+  function fileMain(cur, live) {
+    if (!cur) return null;
+    if (live && cur.path) return { open: null };
+    return cur.url && DRIVE_LINK.test(cur.url) ? { href: cur.url } : null;
+  }
+  // the newer made PDF of a piece's tools (one tool, or the postcards and the Seller Package's two)
+  function newerPdf(list) {
+    var best = null;
+    list.forEach(function (b) { if (b.url && (!best || b.at > best.at)) best = b; });
+    return best ? { href: best.url } : null;
+  }
+
+  /* one tile of a pitch's Pieces card: its pieces' lines and actions, nothing when none applies */
   function pitchRow(ctx, key, title, tools) {
-    var lines = '', acts = '', any = false;
+    var lines = '', acts = '', ask = '', any = false, bits = [];
     tools.forEach(function (t) {
       var s = judgeTool(ctx, t, {}, false);
       if (!s) return;
       var b = pieceBits(ctx, t, s, '');
-      lines += b.lines; acts += b.act; any = true;
+      lines += b.lines; acts += b.act; ask += b.ask || ''; any = true; bits.push(b);
     });
     if (!any) return '';
-    return '<div class="kr" data-kit="' + ctx.esc(key) + '"><span class="ic">' + ctx.I('file') + '</span><div><div class="t">' + ctx.esc(title) + '</div>' +
-      lines + '</div><div class="a">' + acts + '</div></div>';
+    return tile(ctx, { key: key, pitch: true, title: title, main: newerPdf(bits), body: lines + ask, acts: acts });
   }
   /* a pitch's Pieces card: its Seller Package and Map (a listing's pieces are rows of its Marketing card) */
   function piecesHtml(ctx) {
@@ -298,12 +339,13 @@
     var rows = pitchRow(ctx, 'seller', 'Seller Package', ['seller']) + pitchRow(ctx, 'pitch-map', 'Map', ['pitch-map']);
     if (!rows) return '';
     return '<div class="card" id="piecesCard"><div class="card-h"><div><h2>Marketing materials</h2><p>Made from this pitch: its facts and comps. One status each.</p></div></div>' +
-      '<div class="kit">' + rows + '</div></div>';
+      '<div class="kit" tabindex="-1">' + rows + '</div></div>';
   }
   /* the Copy Drive link buttons of the pieces the helper made (the rows are repainted, so this runs after each paint) */
   function wirePieces(ctx, host) {
     host = host || document.getElementById('piecesHost');
     if (!host) return;
+    bindDocument();
     host.querySelectorAll('[data-piece-copy]').forEach(function (b) {
       b.addEventListener('click', function () {
         var doc = docOf(ctx, b.dataset.pieceCopy), url = doc && doc.output && doc.output.url;
@@ -312,6 +354,89 @@
           .then(function () { say('Drive link copied.'); }, function () { say(url); });
       });
     });
+    restoreFocus(host);
+  }
+
+  /* ---------- the "..." menus and focus (one set of listeners on the document, bound once) ----------
+     A disclosure, not an ARIA menu: the button holds aria-expanded, its list is the tile's own
+     .kt-menu. Esc, a click outside, tabbing out and a redraw close it. A redraw of the card (the
+     live Drive read, the request poll's render()) remembers which tile held focus and gives it
+     back to the same tile afterwards: its "...", else its main control, else the card. */
+  var bound = false, pending = null;
+  function closeMenus(except) {
+    if (typeof document === 'undefined') return;
+    [].forEach.call(document.querySelectorAll('.kt.open'), function (t) {
+      if (t === except) return;
+      t.classList.remove('open');
+      var m = t.querySelector('.more');
+      if (m) m.setAttribute('aria-expanded', 'false');
+    });
+  }
+  function focusMore(t) {
+    var m = t && t.querySelector('.more');
+    if (m && m.getClientRects().length) m.focus({ preventScroll: true });
+  }
+  function bindDocument() {
+    if (bound || typeof document === 'undefined') return;
+    bound = true;
+    document.addEventListener('click', function (e) {
+      var tg = e.target, el = tg && tg.closest ? tg : null;
+      if (!el) return;
+      var more = el.closest('.kt .more');
+      if (more) {
+        var t = more.closest('.kt'), was = t.classList.contains('open');
+        closeMenus(t);
+        t.classList.toggle('open', !was);
+        more.setAttribute('aria-expanded', was ? 'false' : 'true');
+        return;
+      }
+      [].forEach.call(document.querySelectorAll('.kt.open'), function (t) {
+        var menu = t.querySelector('.kt-menu');
+        if (menu && menu.contains(el)) {
+          if (!el.closest('a, button')) return;   // the text of a floorplan level: the menu stays
+          closeMenus(); focusMore(t);             // a menu closes after any item in it is clicked
+        } else closeMenus();
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var t = document.querySelector('.kt.open');
+      if (!t) return;
+      closeMenus(); focusMore(t);
+    });
+    // tabbing out closes it: focus lands outside the tile, or back on the "..." from the menu's first item (Shift+Tab).
+    // focusin, not focusout: Mac Safari and Firefox don't focus a clicked button
+    document.addEventListener('focusin', function (e) {
+      [].forEach.call(document.querySelectorAll('.kt.open'), function (t) {
+        var menu = t.querySelector('.kt-menu');
+        if (!t.contains(e.target) || (e.target.classList && e.target.classList.contains('more') && menu && menu.contains(e.relatedTarget))) closeMenus();
+      });
+    });
+  }
+  /* before a card is redrawn: where did focus sit (only inside a tile card, so another card never loses it) */
+  function remember() {
+    pending = null;
+    if (typeof document === 'undefined') return;
+    var a = document.activeElement, root = a && a.closest ? a.closest('#kitBody, #piecesHost') : null;
+    if (!root) return;
+    var t = a.closest('.kt');
+    pending = { root: root.id, key: t ? t.dataset.kit : null, kind: !t ? 'root' : a.classList.contains('more') || a.closest('.kt-menu') ? 'more' : 'main' };
+  }
+  function restoreFocus(root) {
+    if (typeof document === 'undefined') return;
+    closeMenus();
+    var p = pending;
+    if (!p || !root || root.id !== p.root) return;
+    pending = null;
+    var t = null;
+    [].forEach.call(root.querySelectorAll('.kt'), function (x) { if (x.dataset.kit === p.key) t = x; });
+    var el = null;
+    if (t) {
+      var more = t.querySelector('.more'), main = t.querySelector('a.main, button.main');
+      el = p.kind === 'main' ? (main || more) : (more || main);
+    }
+    if (!el) el = root.id === 'kitBody' ? root : root.querySelector('.kit') || root;
+    if (el.focus) el.focus({ preventScroll: true });
   }
   /* ---------- the Marketing card: one row per piece (Matt, 11-03) ----------
      Each row holds everything about its piece: its status (Done, Not made yet, Out of date and
@@ -336,7 +461,7 @@
     if (!cur) return '';
     if (live && cur.path) out += '<button class="b sm ghost" type="button" data-open="' + esc(key) + '">' + ctx.I('arrow') + 'Open</button>';
     else if (cur.url && DRIVE_LINK.test(cur.url)) out += '<a class="b sm ghost" href="' + esc(cur.url) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open</a>';
-    return out + '<button class="b sm ghost" type="button" data-copy="' + esc(key) + '">' + ctx.I('copy') + 'Copy Drive link</button>';
+    return out + '<button class="b sm ghost" type="button" data-copy="' + esc(key) + '" aria-label="Copy the file\'s Drive link">' + ctx.I('copy') + 'Copy link</button>';
   }
   function stepLine(ctx, x) {
     var esc = ctx.esc, D = JP.drive;
@@ -347,7 +472,7 @@
      track found when the helper's record has no Drive link of its own. done: every tool made and
      up to date (the Just Sold postcard only once the job is sold). */
   function pieceRow(ctx, key, title, tools, pieces, live, x) {
-    var esc = ctx.esc, lines = '', acts = '', any = false, done = true, linked = false, made = false, cur = x ? current[key] : null;
+    var esc = ctx.esc, lines = '', acts = '', ask = '', any = false, done = true, linked = false, made = false, cur = x ? current[key] : null, bits = [];
     var older = x ? olderWords(x.older) : '';
     tools.forEach(function (t, i) {
       var s = judgeTool(ctx, t, pieces, live);
@@ -355,7 +480,7 @@
       // a file on Drive the workspace never recorded (made before it kept track) is not "Not made yet"
       if (s.state === 'none' && cur && t !== 'postcard-sold') s = { state: 'untracked', changes: [] };
       var b = pieceBits(ctx, t, s, made ? '' : older);
-      lines += b.lines; acts += b.act; any = true;
+      lines += b.lines; acts += b.act; ask += b.ask || ''; any = true; bits.push(b);
       if (b.linked) linked = true;
       if (b.made) made = true;
       if (!(t === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') && s.state !== 'fresh' && s.state !== 'untracked') done = false;
@@ -367,10 +492,12 @@
     }
     var step = x ? stepLine(ctx, x) : '';
     var cls = (x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')) || lines.indexOf('chip stale') !== -1 ? ' stale' : '';
-    return { done: done, html: '<div class="kr' + cls + '" data-kit="' + esc(key) + '"><span class="ic">' + ctx.I('file') + '</span><div><div class="t">' + esc(title) + '</div>' +
-      lines + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
-      (x && x.mismatch ? '<div class="d kmm"><span class="code">' + esc(x.mismatch.code) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') +
-      '</div><div class="a">' + acts + '</div></div>' };
+    // the main control: the newer made PDF of the tools; else the found file the helper has no PDF beside
+    var main = newerPdf(bits) || (cur && !linked ? fileMain(cur, live) : null);
+    if (main && main.open === null) main = { open: key };
+    return { done: done, html: tile(ctx, { key: key, title: title, cls: cls, main: main, acts: acts,
+      body: lines + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
+        (x && x.mismatch ? '<div class="d kmm"><span class="code">' + esc(x.mismatch.code) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') + ask }) };
   }
 
   /* a row with no piece made from the job (floorplan, photos, video): the track's state, its file's
@@ -407,21 +534,23 @@
           (l.modified ? ' · ' + esc(D.day(l.modified)) : '') + '</span>' +
           (live ? '<button class="b sm ghost" type="button" data-open="floorplan:' + i + '">Open</button>'
             : l.url && DRIVE_LINK.test(l.url) ? '<a class="b sm ghost" href="' + esc(l.url) + '" target="_blank" rel="noopener">Open</a>' : '') +
-          '<button class="b sm ghost" type="button" data-copy="floorplan:' + i + '">' + I('copy') + 'Copy Drive link</button></div>';
+          '<button class="b sm ghost" type="button" data-copy="floorplan:' + i + '" aria-label="Copy the ' + esc(l.label || 'Plan ' + (i + 1)) + '\'s Drive link">' + I('copy') + 'Copy link</button></div>';
       });
     }
     var acts = '';
     if (cur && x.key === 'photos' && ctx.row.drive_folder) {
       acts += '<button class="b sm ghost" type="button" data-open-dir>' + I('folder') + 'Open folder</button>' +
-        '<button class="b sm ghost" type="button" data-copy-dir>' + I('copy') + 'Copy Drive link</button>';
+        '<button class="b sm ghost" type="button" data-copy-dir aria-label="Copy the photos folder\'s Drive link">' + I('copy') + 'Copy link</button>';
     } else if (cur && !levels.length) acts += fileActs(ctx, x.key, cur, live);
     var step = stepLine(ctx, x);
     var cls = x.state === 'notStarted' || x.state === 'notUsed' ? ' none' : (x.state === 'fileOpen' || x.state === 'tickedNoFile') ? ' stale' : '';
-    return { done: x.state === 'done', html: '<div class="kr' + cls + '" data-kit="' + esc(x.key) + '"><span class="ic">' + I(ICON[x.key] || 'file') + '</span><div>' +
-      '<div class="t">' + esc(x.label) + ' <span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></div>' +
-      (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + lv + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
-      (x.mismatch ? '<div class="d kmm"><span class="code">' + esc(x.mismatch.code) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') +
-      '</div><div class="a">' + acts + '</div></div>' };
+    // the main control: the photos folder, or the one file (several plans: the menu lists each level)
+    var main = !cur || levels.length ? null : x.key === 'photos' && ctx.row.drive_folder ? { open: 'photos' } : fileMain(cur, live);
+    if (main && main.open === null) main = { open: x.key };
+    return { done: x.state === 'done', html: tile(ctx, { key: x.key, title: x.label, icon: ICON[x.key] || 'file', cls: cls, main: main, acts: lv + acts,
+      body: '<div class="d kt-st"><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></div>' +
+        (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
+        (x.mismatch ? '<div class="d kmm"><span class="code">' + esc(x.mismatch.code) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
   }
 
   function rowsHtml(pieces, ctx, live) {
@@ -454,12 +583,13 @@
     var note = m === 'none' ? 'Link the job\'s Drive folder to see its files.' : m === 'checking' ? 'Checking Drive…' : m === 'live' ? 'Reading the folder…' : '';
     return '<div class="card" id="kitCard"><div class="card-h"><div><h2>Marketing materials</h2><p>Each piece: made or not, up to date or not, and its files.</p></div>' +
       '<span class="chip" id="kitCount">' + x.done + ' of ' + x.of + ' done</span></div>' +
-      (note ? '<p class="soft" data-reading>' + note + '</p>' : '') + '<div id="kitBody">' + x.html + '</div>' +
+      (note ? '<p class="soft" data-reading>' + note + '</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
       '<p class="soft" id="kitMsg" role="status" style="font-size:13px;margin-top:8px">' + ctx.esc(JP.drive.msgs.kit || '') + '</p>' + (inner || '') + '</div>';
   }
 
   function wire(host, ctx) {
     var r = ctx.row, msg = host.querySelector('#kitMsg'), body = host.querySelector('#kitBody');
+    bindDocument();
     var count = function (x) { var c = host.querySelector('#kitCount'); if (c) c.textContent = x.done + ' of ' + x.of + ' done'; };
     /* not a type that opens inline: the stored Drive link, else File Explorer */
     var elsewhere = function (cur) {
@@ -471,6 +601,24 @@
       if (stored) { global.open(asMe(stored), '_blank', 'noopener'); say(''); }
       else say('Open it from the folder in File Explorer.');
     };
+    /* the one routine behind the menu's Open and the tile's main control (a button when Drive is live here) */
+    var openCur = function (key) {
+      var cur = current[key];
+      if (!cur || !cur.path) return;
+      // Drive through Google knows the file's own page: open that, never a downloaded copy
+      if (DRIVE_LINK.test(cur.url || '')) { global.open(asMe(cur.url), '_blank', 'noopener'); say(''); return; }
+      // a blob: URL runs with this site's origin, so only types that can't run script open inline
+      if (!SAFE_EXT.test(cur.name)) { elsewhere(cur); return; }
+      say('Opening the file…');
+      JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, cur.path, { timeoutMs: JP.drive.ms() })).then(function (f) {
+        if (f.type && !SAFE_TYPE.test(f.type)) { elsewhere(cur); return; }
+        var typed = f.type ? f : new global.Blob([f], { type: TYPE_OF[(/\.([a-z0-9]+)$/i.exec(cur.name) || [])[1].toLowerCase()] });
+        var u = global.URL.createObjectURL(typed);
+        global.open(u, '_blank', 'noopener');
+        global.setTimeout(function () { global.URL.revokeObjectURL(u); }, 60000);   // the new tab has it by then
+        say('');
+      }, function (e) { say(e.timeout ? JP.drive.FAIL : e.message); });
+    };
     var hook = function () {
       wirePieces(ctx, body);
       body.querySelectorAll('[data-copy]').forEach(function (b) {
@@ -480,43 +628,29 @@
         });
       });
       var dir = function () { return { drive_folder: r.drive_folder + '/' + photosDir(current.photos) }; };
-      body.querySelectorAll('[data-open-dir]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          var u = dirUrl(lastTree, photosDir(current.photos));
-          if (u) { global.open(asMe(u), '_blank', 'noopener'); say(''); return; }
-          JP.drive.openWeb(dir(), say);
-        });
-      });
+      var openDir = function () {
+        var u = dirUrl(lastTree, photosDir(current.photos));
+        if (u) { global.open(asMe(u), '_blank', 'noopener'); say(''); return; }
+        JP.drive.openWeb(dir(), say);
+      };
+      body.querySelectorAll('[data-open-dir]').forEach(function (b) { b.addEventListener('click', openDir); });
       body.querySelectorAll('[data-copy-dir]').forEach(function (b) {
         b.addEventListener('click', function () {
           JP.drive.copyLink(dir(), null, dirUrl(lastTree, photosDir(current.photos)), msg).then(function () { JP.drive.msgs.kit = msg.textContent; });
         });
       });
-      body.querySelectorAll('[data-open]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          var cur = current[b.dataset.open];
-          if (!cur || !cur.path) return;
-          // Drive through Google knows the file's own page: open that, never a downloaded copy
-          if (DRIVE_LINK.test(cur.url || '')) { global.open(asMe(cur.url), '_blank', 'noopener'); say(''); return; }
-          // a blob: URL runs with this site's origin, so only types that can't run script open inline
-          if (!SAFE_EXT.test(cur.name)) { elsewhere(cur); return; }
-          say('Opening the file…');
-          JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, cur.path, { timeoutMs: JP.drive.ms() })).then(function (f) {
-            if (f.type && !SAFE_TYPE.test(f.type)) { elsewhere(cur); return; }
-            var typed = f.type ? f : new global.Blob([f], { type: TYPE_OF[(/\.([a-z0-9]+)$/i.exec(cur.name) || [])[1].toLowerCase()] });
-            var u = global.URL.createObjectURL(typed);
-            global.open(u, '_blank', 'noopener');
-            global.setTimeout(function () { global.URL.revokeObjectURL(u); }, 60000);   // the new tab has it by then
-            say('');
-          }, function (e) { say(e.timeout ? JP.drive.FAIL : e.message); });
-        });
+      body.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { openCur(b.dataset.open); }); });
+      body.querySelectorAll('[data-tile-open]').forEach(function (b) {
+        b.addEventListener('click', function () { if (b.dataset.tileOpen === 'photos') openDir(); else openCur(b.dataset.tileOpen); });
       });
+      restoreFocus(body);
     };
     hook();
     if (JP.drive.mode(ctx) !== 'live') return;
     JP.drive.folder(ctx).then(function (x) {
       lastTree = x.tree;
       var out = rowsHtml(x.health.pieces, ctx, true);
+      remember();   // an open menu closes with the redraw; focus goes back to the same tile
       body.innerHTML = out.html;
       var reading = host.querySelector('[data-reading]');
       if (reading) reading.remove();
@@ -531,5 +665,5 @@
 
   /* a piece's name in plain words, for the header's Update button */
   function nameOf(tool) { return tool === 'showsheet' ? 'showsheet' : NAME[tool] || tool; }
-  JP.kit = { nameOf: nameOf, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest };
+  JP.kit = { nameOf: nameOf, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, soldYet: soldYet };
 })(window);

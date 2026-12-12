@@ -202,8 +202,16 @@ Every job folder follows one standard, by job type (resale, rental, sfh, newdev)
 `node scripts/job-folders.js <type> "<job folder>"` (add `--apply` to create what's missing). It only creates
 folders; it never moves, renames or deletes anything.
 
+### Adding a property to Drive
+A job with no folder gets **Make its folder** on its page; a building or property with no deal yet goes through
+**Add a property to Drive** (`workspace/add-place/`, linked from Resell). Both, and the Errors page's **Folder would go
+here** line (M35, from the nightly scan's decision-25 pass), add a `folder_requests` row (migration 0033). Only Matt and
+ops may ask; Matt's desktop helper (`helper/folder-make.js`) makes the folder and its starter folders by the rule and
+only ever makes folders, and its quiet Asana step stays off until `%USERPROFILE%\.gvc-helper\folder-asana.json` turns it on.
+`node helper/scan.js --would-go` shows what the scan would ask for and changes nothing. Details: `helper/README.md`.
+
 ### Making a job's pieces through the desktop helper
-Make or Update on a job page's Marketing materials card queues a row in `piece_requests` (migration 0017). Matt's desktop
+Make or Update on a job page's Marketing materials card (small tiles: the name opens the file, the other buttons sit behind a three-dots menu, or in a row under the tile on a phone; the owner alone sees Make) queues a row in `piece_requests` (migration 0017). Matt's desktop
 helper claims it, lays the piece out and saves the PDF into the job's Drive folder. The list of
 pieces it can make is `helper/pieces.js`; the layout is `helper/piece-build.js` and `helper/pdf/lay.js`.
 Nothing is rebuilt by itself.
@@ -223,7 +231,7 @@ match. A new agent also needs a headshot at `assets/agents/<id>.png` (the roster
 ### Sign-in, roles and Asana
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin,
 marketing, ops, team). A fact changed on a job page also goes to that listing's Asana task through
-the desktop helper (`helper/asana-write.js`, migration 0021). Making pieces stays marketing's and admin's.
+the desktop helper (`helper/asana-write.js`, migration 0021). Making pieces is the owner's alone; folders are the owner's and ops'.
 
 ### The first-day tour — keep it current
 `assets/js/walkthrough.js` holds the numbered tour for the Overview and a listing's page, and each

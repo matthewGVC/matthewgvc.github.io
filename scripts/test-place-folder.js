@@ -31,6 +31,13 @@ check('folders NYC', MK.folders('NYC'), { resale: 'GVC - New York/Building Infor
 check('folders NJ', MK.folders('NJ'), { resale: NJ, rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' });
 check('folders FL', MK.folders('FL'), { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' });
 check('folders unknown', MK.folders('XX'), null);
+// stage 9: the two folder-rule flags the folder maker and the scan read instead of testing the market code
+check('needsTownFolder: NJ only (placeFolder applies it to resale; an NJ rental has no town)', MK.CODES.map(c => MK.get(c).needsTownFolder), [false, true, false]);
+check('buildingFolders: NYC only', MK.CODES.map(c => MK.get(c).buildingFolders), [true, false, false]);
+check('every market states both flags as booleans', MK.LIST.every(m => typeof m.needsTownFolder === 'boolean' && typeof m.buildingFolders === 'boolean'), true);
+check('the flags agree with placeFolder: NJ resale needs a town, NJ rental does not, NYC puts a unit in its building',
+  [W.placeFolder({ market: 'NJ', type: 'resale', name: '5 Main St' }).path, W.placeFolder({ market: 'NJ', type: 'rental', name: '5 Main St (Rental)' }).path, W.placeFolder({ market: 'NYC', type: 'resale', name: '5 Main St - 2A' }).path],
+  [null, 'GVC - New Jersey/Rentals/5 Main St', NY + '/5 Main St/2A']);
 check('pitches root', MK.PITCHES, 'GVC - Marketing/02 - Assets/Pitches');
 check('guideCard', MK.CODES.map(c => MK.get(c).guideCard), ['nyc-unit', 'nj-resale', 'fl-resale']);
 check('constants read from folders()', [W.NYC_ROOT, W.NJ_RESALE, W.NJ_RENTALS, W.FL_RESALE], [MK.folders('NYC').resale, MK.folders('NJ').resale, MK.folders('NJ').rental, MK.folders('FL').resale]);

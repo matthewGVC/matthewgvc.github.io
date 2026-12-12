@@ -15,6 +15,8 @@
      GVC_MARKETS.timeZone(code)   → the market's time zone: the Calendar shows each event in its own market's ('America/New_York' for all three today)
      GVC_MARKETS.zoneLabel(code)  → how the page writes that zone: 'ET'
      GVC_MARKETS.folders(code)    → the market's Drive roots { resale, rental, newdev } (newdev null in NYC), or null
+     GVC_MARKETS.get(code).needsTownFolder → a resale is filed under its town's folder (NJ; placeFolder applies it to resale only)
+     GVC_MARKETS.get(code).buildingFolders → a building folder holds each unit's folder (NYC)
      GVC_MARKETS.PITCHES          → the Drive folder pitches live in
      GVC_MARKETS.get(code).guideCard → the "How we name and file" card a resale or unit there links to
      GVC_MARKETS.hasStreetEasy(code) → do jobs here carry a StreetEasy link (New York City only)
@@ -33,16 +35,21 @@
     { code: 'NYC', state: 'NY', name: 'New York', drive: 'GVC - New York',
       // listings are co-op and condo units; no yard signs
       signage: false, houses: false, deck: 'nyc', streeteasy: true, cheatSheet: true, guideCard: 'nyc-unit',
+      // the folder rule: a building folder holds each unit's folder; no town folder
+      needsTownFolder: false, buildingFolders: true,
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
       mls: ['REBNY RLS'], timeZone: 'America/New_York', zoneLabel: 'ET' },
     { code: 'NJ', state: 'NJ', name: 'New Jersey', drive: 'GVC - New Jersey',
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, guideCard: 'nj-resale',
+      // a resale is filed under its town's folder (a rental goes under Rentals with no town)
+      needsTownFolder: true, buildingFolders: false,
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
       // Florida decks take New Jersey's wording (D100)
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, guideCard: 'fl-resale',
+      needsTownFolder: false, buildingFolders: false,
       // a rental is filed under Resale
       folders: { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' },
       mls: ['BeachesMLS', 'Miami MLS', 'Stellar MLS'], timeZone: 'America/New_York', zoneLabel: 'ET' }

@@ -82,6 +82,57 @@ function asanaCall(o) {
   };
 }
 
+/* ---------- the folder step (stage 9, helper/folder-make.js) ----------
+   When the helper has made a job's Drive folder it may do two small things on the job's Asana task, only while
+   folder-make.js's own switch lets it (%USERPROFILE%\.gvc-helper\folder-asana.json; it ships off; this file never
+   sees `on` or `only`):
+     1. fill the "🛜 Google Drive Link" field with the folder's link when that field is blank. This field is written
+        HERE ON PURPOSE, outside FIELDS (the queue's list, 0021's asana_field_of): a custom field change makes no Inbox
+        notification, and the folder step is not a fact someone edited in the workspace.
+     2. tick "Create New Folder in Teams Files" (only when `tick` is true), and only when that subtask is open and
+        nobody but the account the helper writes as is on the subtask or on its parent task: completing a task can
+        notify the followers of both, so the tick is quiet by construction. Otherwise the subtask is left open.
+   It never comments, assigns or follows: no story is ever posted.
+     writeFolderStep(call, { taskGid, url, tick }) → { wrote, ticked, stepOpen, notes } (null with no task gid)
+     folderCaller(cfg) → the helper's Asana call for folder-make.js (null with no token), wrapping asanaCall */
+const DRIVE_FIELD = '🛜 Google Drive Link';
+const FOLDER_STEP = /create new folder in teams files/i;
+
+function folderCaller(cfg, fetch) {
+  const token = cfg && cfg.asanaToken;
+  return token ? asanaCall({ token, fetch }) : null;
+}
+
+async function writeFolderStep(call, o) {
+  o = o || {};
+  if (!o.taskGid || typeof call !== 'function') return null;
+  const gid = encodeURIComponent(o.taskGid);
+  const out = { wrote: false, ticked: false, stepOpen: false, notes: [] };
+  const task = await call('GET', '/tasks/' + gid + '?opt_fields=assignee.gid,followers.gid,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.text_value,custom_fields.display_value');
+  if (o.url) {
+    const field = (task.custom_fields || []).find(f => f.name === DRIVE_FIELD);
+    if (!field) out.notes.push('The Asana task has no ' + DRIVE_FIELD + ' field.');
+    else if (String(field.text_value != null ? field.text_value : field.display_value || '').trim()) out.notes.push('Asana\'s Drive Link already has a value; left as it is.');
+    else {
+      await call('PUT', '/tasks/' + gid, { data: { custom_fields: { [field.gid]: valueFor(field, o.url) } } });
+      out.wrote = true;
+    }
+  } else out.notes.push('No Drive link yet, so Asana\'s Drive Link was not filled.');
+
+  const subs = await call('GET', '/tasks/' + gid + '/subtasks?opt_fields=name,completed,assignee.gid,followers.gid');
+  const sub = (subs || []).find(t => FOLDER_STEP.test(String(t.name || '')) && !t.completed);
+  if (!sub) return out;
+  out.stepOpen = true;
+  if (!o.tick) { out.notes.push('Asana\'s folder step is still open: tick it when you like.'); return out; }
+  const me = await call('GET', '/users/me');
+  const onlyMe = t => [t.assignee && t.assignee.gid].concat((t.followers || []).map(f => f.gid)).filter(Boolean).every(g => g === me.gid);
+  const full = Object.assign({}, sub, (await call('GET', '/tasks/' + encodeURIComponent(sub.gid) + '?opt_fields=assignee.gid,followers.gid')) || {});
+  if (!onlyMe(full) || !onlyMe(task)) { out.notes.push('Asana\'s folder step is still open: someone else follows it or its task, so ticking it could notify them. Tick it when you like.'); return out; }
+  await call('PUT', '/tasks/' + encodeURIComponent(sub.gid), { data: { completed: true } });
+  out.ticked = true; out.stepOpen = false;
+  return out;
+}
+
 async function writeWaiting(o) {
   const db = o.db, token = o.cfg && o.cfg.asanaToken;
   if (!token) return { done: 0, failed: 0 };
@@ -121,4 +172,4 @@ async function writeWaiting(o) {
   return { done, failed };
 }
 
-module.exports = { writeWaiting, asanaCall, valueFor, FIELDS, POINT_PERSON };
+module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS, POINT_PERSON };

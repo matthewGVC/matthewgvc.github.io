@@ -167,9 +167,15 @@
   });
   $('wsSearch').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (data) render(); });
 
-  if (P.signedIn()) load();
+  // Add a property to Drive: the owner's and ops managers' (Matt, 2026-12-11), so the link shows for them only
+  function addPlaceLink() {
+    var a = $('addPlace');
+    if (!a || DEV || !window.GVC_FOLDER_REQUEST) return;
+    P.whoAmI().then(function (me) { a.hidden = !(me && GVC_FOLDER_REQUEST.mayMake(me.role)); }, function () { /* no link */ });
+  }
+  if (P.signedIn()) { load(); addPlaceLink(); }
   else {
     gate('Sign in', 'For the GVC team.', 'Sign in');
-    $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } }); });
+    $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); addPlaceLink(); } }); });
   }
 })();

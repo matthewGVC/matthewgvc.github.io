@@ -70,6 +70,45 @@ piece page on this PC read its photos through the helper. Run migration 0017 bef
 code (until then the helper waits quietly). Pages are loaded from `siteBase` (the live site), so
 the matching site code must be on `main`.
 
+## Property folders (stage 9, migration 0033: `folder-make.js`, `folder-where.js`)
+
+A row in `folder_requests` (from the job page's Make its folder, the Add a property to Drive page, the Errors page's
+Make it, or the nightly scan when the answer is certain) asks the helper to make a property's Drive folder. It checks
+every 15 seconds, and at once on `POST /folders/run`; it works through the waiting rows oldest first, one at a time, and a
+row left `working` by a helper that stopped goes back to waiting. Only the owner, ops and the helper may add a row; two
+open asks for one place are refused.
+
+- **What it does:** works out the name and path by the rule, looks for a folder already there, makes the place folder (and
+  a new NYC building folder) and the starter folders (`STARTER` in `assets/js/drive-rules.js`, through
+  `scripts/job-folders.js`), waits up to 3 minutes for Drive's real link (a new folder's id arrives about a minute later),
+  records the place and sets the deal's `drive_folder` link. It uses `mkdir` only: it never renames, moves, deletes or
+  opens paperwork, and never makes a missing market root.
+- **What it refuses** (the row is marked failed with a plain sentence): an address with a slash, colon or `..`; a
+  development or one of its houses; a deal that already has a folder linked; a market whose rule isn't known; Drive not
+  mounted or the market root missing; an NJ resale with no town, or whose town folder isn't there yet; a folder on the
+  way that is a link, not a real folder; an exact folder already there that holds anything but starter folders; a folder
+  that looks like this one (apostrophes and a trailing town ignored), or several that do.
+- **The quiet Asana step** is off until Matt turns it on, in its own small file
+  `%USERPROFILE%\.gvc-helper\folder-asana.json` (never `config.json`):
+  `{ "on": false, "only": [], "tick": false }`. A missing or unreadable file means off. `on` allows every job; `only` lists
+  the Asana task ids allowed while `on` is false. When allowed, the helper fills the task's "Google Drive Link" field
+  if it is blank, and, only when `tick` is true, ticks "Create New Folder in Teams Files" if nobody but the helper's own
+  Asana account follows that subtask or its task. It never comments, assigns or follows, so nothing notifies anyone. A step it
+  doesn't tick is left open and the Errors line says to tick it. Code: `writeFolderStep` in `asana-write.js`.
+- **Decision 25 (the scan):** after its address matching the nightly scan runs `scan.wouldGo` for each unlinked deal in
+  Prep, Live, Accepted offer or In contract that isn't on a development, and stores `{ path, why, certain, ... }` in the
+  deal's `scan` (the Errors page's M35 reads it; the stored answer is removed when it stops holding). It is `certain` only
+  when the parent folder is there under the exact rule name, nothing like it is on Drive, and the AI folder guess has looked
+  within 7 days and found nothing; a certain one is queued as "Workspace". `node helper/scan.js --would-go` is the
+  go-live check: read only, it lists the deals it would queue and how many Errors lines it would show, and stops if a
+  market root lists no folders (Drive probably wasn't read).
+- **The launch cleanup counter:** `node helper/launch-cleanup.js [--out <dir>] [--no-sheet]` (decision 61). Read only: it
+  reads the database and writes a CSV to `exports\` and a new Sheet in Matt's Drive. See the main README.
+
+Run migration 0033 before starting this code (run 2026-12-12; until it runs the helper waits
+quietly). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
+`test-launch-cleanup.js`.
+
 ## Install (once per PC)
 
 ```bash
@@ -183,4 +222,4 @@ next log on). Remove: `powershell -ExecutionPolicy Bypass -File install-task.ps1
 `node scripts/test-asana-map.js`, `node scripts/test-asana-posts.js`, `node scripts/test-helper-db.js`,
 `node scripts/test-name-flow.js`, `node scripts/test-asana-name-fix.js`, `node scripts/test-asana-write.js`, `node scripts/test-facts-backup.js`, `node scripts/test-facts-home.js`,
 `node scripts/test-places-backfill.js`, `node scripts/test-history-import.js`, every `node scripts/test-backfill-*.js`, `node scripts/test-drive-follow.js`, `node scripts/test-pdf-render.js`, `node scripts/test-scan.js`, `node scripts/test-seed.js`,
-`node scripts/test-piece-build.js` (with `BASE=http://localhost:8080` it also lays out and draws real pages).
+`node scripts/test-folder-make.js`, `node scripts/test-launch-cleanup.js`, `node scripts/test-piece-build.js` (with `BASE=http://localhost:8080` it also lays out and draws real pages).

@@ -1,5 +1,5 @@
 /* ============================================================
-   Tests for assets/js/match-check.js — the Match check, M1 to M34
+   Tests for assets/js/match-check.js — the Match check, M1 to M35
    (spec §5, plan §8b), the dismiss rule and roster drift (D71).
    Made-up jobs only.
 
@@ -672,10 +672,28 @@ check('an Elliman-only unit gets no M33, M34 or M21', [code(ellOnly, 'M33').leng
   check('cardOf: no market and no development gives an empty id; no task is fine', [gid(null, 'sale', null, 'x'), gid('XX', 'sale', null, 'x'), M.cardOf({ market: 'NJ' }, null)], ['', '', 'nj-resale']);
 }
 
+/* ---------- M35: Folder would go here (stage 9, decision 25) ---------- */
+{
+  const WG = { path: 'GVC - New Jersey/1. Residential Sales/1. Resale/Colts Neck/45 Clover Hill Ln', why: 'The nightly search hasn\'t looked for an existing folder yet.', certain: false, type: 'resale', address: '45 Clover Hill Ln', unit: null, town: 'Colts Neck' };
+  const wg = (o, w) => M.check(job(Object.assign({ market: 'NJ' }, noFolder, o, { scan: { wouldGo: w === undefined ? WG : w } })), ctx());
+  const l = has(wg({}), 'M35');
+  check('M35: drawn from scan.wouldGo, with the values Make it queues', l.map(m => [m.key, m.fixAt, m.values]), [['M35', 'Drive', { path: WG.path, type: 'resale', address: '45 Clover Hill Ln', unit: null, town: 'Colts Neck', why: WG.why, certain: false, stage: 'Live' }]]);
+  check('M35 takes M6\'s place: never both', [has(wg({}), 'M6').length, has(wg({}), 'M18').length], [0, 0]);
+  check('M35 names the place and what to press, with no em dash', [l[0].text.indexOf(WG.path) !== -1, /Make it/.test(l[0].text), /[–—]/.test(l[0].text), /helper|\bDE\b/.test(l[0].text)], [true, true, false, false]);
+  check('M35 for a certain deal says it is being made', /being made/.test(has(wg({}, Object.assign({}, WG, { certain: true, why: null })), 'M35')[0].text), true);
+  check('M35 links to its guide card', l[0].help, 'nj-resale');
+  check('no wouldGo: M6 stays as it was', [has(wg({}, null), 'M35').length, has(wg({}, null), 'M6').length], [0, 1]);
+  check('M35 only in Prep, Live, Accepted offer and In contract (a stale wouldGo on a Sold deal gives M6)', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'].map(st => [has(wg({ stage: st }), 'M35').length, has(wg({ stage: st }), 'M6').length]),
+    [[1, 0], [1, 0], [1, 0], [1, 0], [0, 1], [0, 1], [0, 1]]);
+  check('no M35 for a Pitch deal or a deal on a development, even with a stale wouldGo', [has(wg({ stage: 'Pitch' }), 'M35').length, has(wg({ dev_project_id: 'd1' }), 'M35').length], [0, 0]);
+  check('no M35 once the deal is linked, or when a candidate was found (M18)', [has(M.check(job({ market: 'NJ', drive_folder: 'x/y', folder_state: 'linked', scan: { wouldGo: WG } }), ctx()), 'M35').length,
+    has(M.check(job(Object.assign({ market: 'NJ' }, noFolder, { scan: { wouldGo: WG, candidate: CAND } })), ctx()), 'M35').length], [0, 0]);
+}
+
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
-const want = []; for (let n = 1; n <= 34; n++) if (n !== 25) want.push('M' + n);
-check('key: one plain line for every code M1 to M34 except the retired M25', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 33, false]);
+const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
+check('key: one plain line for every code M1 to M35 except the retired M25', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 34, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 if (failures.length) {

@@ -19,9 +19,10 @@ check('the emoji', W.plain('from the 🚧 Asana project'), 'from the Asana proje
 check('plain twice is the same', W.plain(W.plain('DE says')), 'Elliman says');
 check('a check by name', [W.check('M3'), W.check('M28'), W.check('roster')], ['Price', 'Closed, task open', 'roster']);
 check('M33 and M34 have short names', [W.check('M33'), W.check('M34')], ['Closing date ahead', 'Contract closing passed']);
+check('M35 has a short name, and no check name mentions the helper or DE', [W.check('M35'), Object.keys(W.CHECK).some(c => /\bhelper\b|\bDE\b/i.test(W.CHECK[c]))], ['New folder', false]);
 check('M30 has a short name', W.check('M30'), 'Name rule');
 check('M31 and M32 have short names', [W.check('M31'), W.check('M32')], ['Property Type', 'Folder name']);
-check('every check has a name', Array.from({ length: 32 }, (_, i) => 'M' + (i + 1)).filter(c => !W.CHECK[c]), []);
+check('every check has a name', Array.from({ length: 35 }, (_, i) => 'M' + (i + 1)).filter(c => !W.CHECK[c]), []);
 check('M25 is retired but keeps its name for stored lines', W.check('M25'), 'Not on Elliman');
 check('a refusal for the person\'s role has one plain sentence', [W.REFUSED, W.refused({ message: 'not allowed' }), W.refused(new Error('Only the owner, admins and ops managers can change a listing\'s details.')),
   W.refused({ message: 'new row violates row-level security policy', status: 403 }), W.refused({ message: 'conflict' }), W.refused(null)],

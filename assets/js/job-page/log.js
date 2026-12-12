@@ -4,7 +4,8 @@
      GVC_JP.log.html(ctx)       → the card's HTML
      GVC_JP.log.wire(host, ctx) → the note box
        ctx.changes  the job's change rows, newest first
-       ctx.me       { name, role } (any team member may add a note)
+       ctx.me       { name, role } (any team member may add a note; the shared sign-in reads only)
+       ctx.slim     an agent or the shared sign-in (stage 8): the card is "Notes", the notes alone, no change history
 
    Each line is worded by GVC_WS.changeTitle (shared with the overview),
    with its note, who asked and "Only a typo". The "What changed, who
@@ -18,7 +19,9 @@
 
   function html(ctx) {
     var W = ctx.W, esc = ctx.esc;
-    var items = (ctx.changes || []).map(function (c) {
+    // a note is a change row with no field (save_job's note branch); the history is every other row
+    var shown = ctx.slim ? (ctx.changes || []).filter(function (c) { return !c.field && !c.building_id && c.note; }) : (ctx.changes || []);
+    var items = shown.map(function (c) {
       var cls = c.source === 'DE' ? 'de' : c.source === 'Matt' ? 'm' : '';
       var t = W.changeTitle(c), small = [];
       if (c.note && c.field && c.note !== t) small.push(c.note);
@@ -28,7 +31,7 @@
         '</div><span class="w">' + esc(W.fmtDay(c.at) + ' · ' + c.source) + '</span></li>';
     });
     var box = '';
-    if (ctx.me && ctx.me.role) {
+    if (ctx.me && ctx.me.role && ctx.me.role !== 'shared') {
       var d = draft || { text: '', asked: '', msg: '' };
       var opts = ['<option value="">Who asked</option>', '<option value="Matt"' + (d.asked === 'Matt' ? ' selected' : '') + '>Matt</option>']
         .concat((global.GVC_ROSTER || []).map(function (a) { return '<option value="' + esc(a.name) + '"' + (d.asked === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }));
@@ -36,13 +39,13 @@
         '<select class="inp" id="noteWho" aria-label="Who asked">' + opts.join('') + '</select>' +
         '<button class="b primary sm" type="button" id="noteAdd">Log</button></div><p class="fmsg" id="noteMsg" role="alert">' + esc(d.msg || '') + '</p>';
     }
-    return '<div class="card" id="logCard"><div class="card-h"><div><h2>Change log</h2></div></div>' + box +
-      (items.length ? '<ul class="log" id="changeLog">' + items.join('') + '</ul>' : '<p class="soft">Nothing logged yet.</p>') + '</div>';
+    return '<div class="card" id="logCard"><div class="card-h"><div><h2>' + (ctx.slim ? 'Notes' : 'Change log') + '</h2></div></div>' + box +
+      (items.length ? '<ul class="log" id="changeLog">' + items.join('') + '</ul>' : '<p class="soft">' + (ctx.slim ? 'No notes yet.' : 'Nothing logged yet.') + '</p>') + '</div>';
   }
 
   function wire(host, ctx) {
-    var add = host.querySelector('#noteAdd');
-    if (!add) return;
+    var add = host && host.querySelector('#noteAdd');
+    if (!add || (ctx && ctx.shared)) return;
     var text = host.querySelector('#noteText'), who = host.querySelector('#noteWho'), msg = host.querySelector('#noteMsg');
     var keep = function () { draft = { text: text.value, asked: who.value, msg: '' }; };
     text.addEventListener('input', keep); who.addEventListener('change', keep);

@@ -224,7 +224,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   const AGENT = [{ name: 'Nina York', initials: 'NY', role: 'team', market: 'NYC' }];
   const NYC_SOLD = row('c-sold', 'C Sold Deal', 'NYC', 'Sold');
   t = await scopedOpen(AGENT, '');
-  check('a NYC agent: the picker is the live NYC deals, and "Include sold and archived" is not drawn', [await t.pickNames(), await t.page.$eval('#closed', e => e.closest('label').hidden)], [['Pick a listing', 'A Live Deal', 'B Prep Deal'], true]);
+  check('a NYC agent: the picker is the live NYC deals, and "Include sold and archived" is not drawn', [await t.pickNames(), await t.page.$eval('#closed', e => e.closest('label').hidden + ':' + getComputedStyle(e.closest('label')).display)], [['Pick a listing', 'A Live Deal', 'B Prep Deal'], 'true:none']);   // the computed display too: .cs-check sets display:flex
   await t.ctx.close();
   t = await scopedOpen(AGENT, 'c-sold');
   check('a NYC agent opening a sold listing by link: the one line, and the switch stays off', [(await t.cs()).includes('This listing isn\'t in your market.'), await t.page.$$eval('.cs-sec', e => e.length), await t.page.isChecked('#closed')], [true, 0, false]);
@@ -233,7 +233,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   check('a NYC agent opening a New Jersey listing by link: the one line', [(await t.cs()).includes('This listing isn\'t in your market.'), await t.page.$$eval('.cs-sec', e => e.length)], [true, 0]);
   await t.ctx.close();
   t = await scopedOpen([{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }], 'c-sold');
-  check('NYC ops: the switch is drawn, a sold listing opens by link and turns it on', [await t.page.$eval('#closed', e => e.closest('label').hidden), (await t.page.$eval('.cs h2', e => e.textContent)), await t.page.isChecked('#closed')], [false, 'C Sold Deal', true]);
+  check('NYC ops: the switch is drawn, a sold listing opens by link and turns it on', [await t.page.$eval('#closed', e => e.closest('label').hidden + ':' + getComputedStyle(e.closest('label')).display), (await t.page.$eval('.cs h2', e => e.textContent)), await t.page.isChecked('#closed')], ['false:flex', 'C Sold Deal', true]);
   await t.ctx.close();
   for (const [label, members] of [['an NJ agent', [{ name: 'Nina Jersey', initials: 'NJ', role: 'team', market: 'NJ' }]], ['James (NJ and FL)', [{ name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }]],
     ['the shared sign-in', [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }]]]) {

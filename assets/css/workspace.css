@@ -8,6 +8,9 @@
    tokens.css keeps its values for the printed tools.
    ============================================================ */
 
+/* the hidden attribute always hides (stage 8: who sees what): no part's own display (flex, grid, inline-flex) may win over it */
+[hidden]{display:none!important}
+
 /* the older token names, as the workspace's own pages use them (inline styles too) */
 :root{
   --paper:var(--gvc-card);            /* card surface */
@@ -394,7 +397,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .me{width:44px;height:44px;padding:0;display:grid;place-items:center}
   .me .av{grid-row:auto}
   .top.sync-open .side-sync{left:8px;right:8px;top:56px !important;width:auto}   /* under the top bar, whatever the rail set */
-  .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(7,1fr);gap:0;
+  .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--gvc-page);border-top:1px solid var(--gvc-line)}
   .nav a{flex-direction:column;gap:2px;padding:4px 0;border-radius:0;font:700 11px/1.2 var(--gvc-font-label);color:var(--gvc-muted);min-height:48px;justify-content:center}
   .nav a > span{display:block}

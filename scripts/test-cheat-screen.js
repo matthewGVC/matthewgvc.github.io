@@ -181,7 +181,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   /* an agent: live deals in their own state only, no sold-and-archived switch, a closed or other-state listing by link gets the one line */
   const AGENT = [{ name: 'Nina York', initials: 'NY', role: 'team', market: 'NYC' }];
   t = await open({ members: AGENT });
-  check('a NYC agent: the list is the live NYC deals, and the "Include sold and archived" switch is not drawn', [await names(t.page), await t.page.$eval('#csClosedL', e => e.hidden)], [['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1'], true]);
+  check('a NYC agent: the list is the live NYC deals, and the "Include sold and archived" switch is not drawn', [await names(t.page), await t.page.$eval('#csClosedL', e => e.hidden + ':' + getComputedStyle(e).display)], [['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1'], 'true:none']);   // the computed display too: .cs-sw sets display
   check('a NYC agent: the list says "live now"', await text(t.page, '#csCount'), '3 listings, live now');
   await t.ctx.close();
   for (const [label, slug] of [['a sold NYC listing', '3-closed-plaza-5'], ['an archived NYC listing', '4-archived-lane-1'], ['a New Jersey listing', '12-sample-lane']]) {
@@ -195,7 +195,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   await t.ctx.close();
   // ops (NYC) see their whole state, sold and archived too, and a sold listing by link opens
   t = await open({ path: '/workspace/cheat-sheet/?listing=3-closed-plaza-5', members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
-  check('NYC ops: the switch is drawn, and a sold listing opens from a link with the switch turned on', [await t.page.$eval('#csClosedL', e => e.hidden), await text(t.page, '.cs-head h2'), await t.page.isChecked('#csClosed')], [false, '3 Closed Plaza #5', true]);
+  check('NYC ops: the switch is drawn, and a sold listing opens from a link with the switch turned on', [await t.page.$eval('#csClosedL', e => e.hidden + ':' + getComputedStyle(e).display), await text(t.page, '.cs-head h2'), await t.page.isChecked('#csClosed')], ['false:flex', '3 Closed Plaza #5', true]);
   await t.ctx.close();
   t = await open({ path: '/workspace/cheat-sheet/?listing=3-closed-plaza-5', members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NJ' }] });
   check('NJ ops: refused too (no NYC, no Cheat Sheet)', ((await text(t.page, '.ws-refuse')) || '').startsWith(REFUSAL), true);
@@ -239,7 +239,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   t = await open({ members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
   await t.page.waitForTimeout(700);
   check('no listing: the Cheat Sheet tour is offered, once', await t.page.evaluate(() => window.__offers), ['cheat']);
-  check('no listing, an agent: the only step drawn is the search (the sold switch is not drawn for an agent)', await t.page.evaluate(() => GVC_WALK.STEPS.cheat.map(s => s.id).filter(id => GVC_WALK.missing('cheat', { role: 'team' }).indexOf(id) === -1)), ['search']);
+  check('no listing, an agent: the only step drawn is the search (the sold switch is not drawn for an agent)', await t.page.evaluate(() => GVC_WALK.STEPS.cheat.filter(s => !s.roles || s.roles.indexOf('team') !== -1).map(s => s.id).filter(id => GVC_WALK.missing('cheat', { role: 'team' }).indexOf(id) === -1)), ['search']);
   await t.page.fill('#csSearch', '4a');
   await t.page.press('#csSearch', 'Enter');
   await t.page.waitForSelector('#csSecs');

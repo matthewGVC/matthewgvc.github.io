@@ -31,6 +31,7 @@
 
   function html(ctx, inside) {
     var esc = ctx.esc, I = ctx.I, s = ctx.row.scan;
+    if (ctx.slim) return '';   // the Drive folder card is not an agent's or the shared sign-in's (stage 8)
     if (!s || !s.scannedAt) return '';
     var groups = s.groups || [];
     var rows = groups.map(function (g) {

@@ -156,7 +156,7 @@
       paintErrors(errCount);
     }
     // the main area stays hidden until we know who is here
-    function showMain(on) { if (!main) return; main.hidden = !on; main.style.display = on ? '' : 'none'; }
+    function showMain(on) { if (!main) return; main.hidden = !on; }
     if (pageKey) showMain(false);
     function gate() {
       if (!main || !pageKey) return;
@@ -169,7 +169,7 @@
     }
     var syncParts = [];
     function showSyncs(on) {
-      syncParts.forEach(function (el) { el.hidden = !on; el.style.display = on ? '' : 'none'; });   // the inline display until workspace.css has a global [hidden] rule
+      syncParts.forEach(function (el) { el.hidden = !on; });
     }
     function applyWho(w) {
       var ok = !!(w && !w.checkFailed && w.role);
@@ -203,7 +203,7 @@
     // the worst of the rows on show, on the button's dot and icon
     function paintMini() {
       var rows = ['wsFootSync', 'wsFootAsana', 'wsDrive'].map(function (id) { return doc.getElementById(id); })
-        .filter(function (el) { return el && !el.hidden && el.style.display !== 'none' && el.textContent; });
+        .filter(function (el) { return el && !el.hidden && el.textContent; });
       var bad = rows.some(function (el) { return el.classList.contains('warn'); });
       var unknown = !bad && rows.some(function (el) { return el.classList.contains('off'); });
       var st = bad ? 'bad' : unknown ? 'off' : 'ok';

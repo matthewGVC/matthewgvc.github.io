@@ -212,7 +212,8 @@ async function open(browser, opts) {
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     reads.push(m + ' ' + table);
-    if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]) });
+    // stage 8: an agent or an ops manager is scoped to their own state, so the stub gives them New York unless a test says otherwise
+    if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]).map(m => (m.role === 'team' || m.role === 'ops') && !m.market && !m.markets ? Object.assign({ market: 'NYC' }, m) : m)) });
     if (table === 'my_roster_id') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rosterId === undefined ? null : opts.rosterId) });
     if (table === 'streeteasy' && m === 'GET' && opts.streeteasyFail) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.streeteasy" does not exist' }) });
     if (table === 'streeteasy' && m !== 'GET' && opts.streeteasyRefused) { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'new row violates row-level security policy for table "streeteasy"' }) }); }
@@ -516,7 +517,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('sellers: a stale version says Someone else changed this. Reload to see it.', (await text(t.page, '#sellersCard')).includes('Someone else changed this. Reload to see it.'), true);
   await t.ctx.close();
 
-  for (const [who, member] of [['marketing', { name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }], ['team', { name: 'Nina Jersey', initials: 'NJ', role: 'team', market: 'NJ' }]]) {
+  for (const [who, member] of [['marketing', { name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }], ['team', { name: 'Nina Newyork', initials: 'NN', role: 'team', market: 'NYC' }]]) {
     t = await open(browser, { path: LISTING, rows: sellerRows(), members: [member] });
     check('sellers: ' + who + ' reads the card, no Edit button, no values in the history', [(await text(t.page, '#sellersCard')).includes('Pat Example'), await t.page.$('#sellersEdit'), (await text(t.page, '#sellersLog')).includes('Old Attorney'), (await text(t.page, '#sellersLog')).includes('Olly Ops')], [true, null, false, true]);
     await t.ctx.close();
@@ -915,8 +916,8 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('tour: every job-page step is on the page (shared sign-in)', await t.page.evaluate(() => GVC_WALK.missing('job', { role: 'shared' })), []);
   // live review 1: the steps run top to bottom, step 1 has no Back, a folded Facts card opens for its step,
   // and a second tour leaves no second resize listener behind
-  check('tour: listing steps in page order', await t.page.evaluate(() => GVC_WALK.STEPS.job.map(s => s.id)), ['kit', 'stages', 'facts', 'sellers', 'factsRead', 'notes']);
-  check('tour: the nav marks Resell on a listing', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'Resell');
+  check('tour: listing steps in page order', await t.page.evaluate(() => GVC_WALK.STEPS.job.map(s => s.id)), ['kit', 'stages', 'facts', 'sellers', 'factsRead', 'notes', 'notesOwn', 'notesRead']);   // stage 8: the notes step has a wording per view
+  check('tour: the shared sign-in has no Resell tab, so the nav marks none on a listing', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()).catch(() => null), null);
   check('tour: no Back on step 1', await t.page.evaluate(() => { GVC_WALK.start('job', { role: 'shared' }); const b = document.querySelector('.walk [data-w=back]'); return getComputedStyle(b).display; }), 'none');
   check('tour: the Facts step opens its card', await t.page.evaluate(() => {
     document.querySelector('.walk [data-w=skip]').click();
@@ -928,7 +929,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   check('tour: a development has its own tour', [await t.page.getAttribute('body', 'data-walk'), await t.page.evaluate(() => GVC_WALK.start('dev', { role: 'owner' }) && document.querySelector('.walk-of').textContent)],
-    ['dev', 'Step 1 of ' + await t.page.evaluate(() => GVC_WALK.STEPS.dev.length - GVC_WALK.missing('dev', { role: 'owner' }).length)]);
+    ['dev', 'Step 1 of ' + await t.page.evaluate(() => GVC_WALK.STEPS.dev.filter(s => !s.roles || s.roles.indexOf('owner') !== -1).length - GVC_WALK.missing('dev', { role: 'owner' }).length)]);   // stage 8: a step per wording of the notes, so count the owner's own
   check('tour: a development\'s tour has its milestones and notes', await t.page.evaluate(() => GVC_WALK.missing('dev', { role: 'owner' }).filter(id => id === 'milestones' || id === 'notes')), []);
   check('tour: the nav marks New Dev on a development', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
   check('tour: no page errors on the development', t.errors, []);
@@ -1008,7 +1009,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     ['https://drive.google.com/file/d/fin1/preview', true, false, ['Open'], []]);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', drive: { state: 'not-connected' } });
-  check('finishes: without Drive, asks for the Google sign-in', [(await text(t.page, '#finBody')).includes('Sign in with Google'), t.errors], [true, []]);
+  check('finishes: without Drive, says Connect Drive (stage 8)', [(await text(t.page, '#finBody')).includes('Connect Drive'), t.errors], [true, []]);
   await t.ctx.close();
   /* overhaul 7b-1: a development's Marketing materials, from the nightly scan of its folder (0023) */
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
@@ -1544,9 +1545,9 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.ctx.close();
     delete R2.piece_requests;   // the next pages open with nothing asked
     t = await open(browser, { rows: R2, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
-    check('kit team: Get PDF or Ask Matt, Open, never makes or rebuilds', [(await acts(t.page, 'brochure')).map(a => a[0]), (await acts(t.page, 'seller')).map(a => a[0]),
+    check('kit team: Open on a made piece, no "Ask Matt" on the others, never makes or rebuilds', [(await acts(t.page, 'brochure')).map(a => a[0]), (await acts(t.page, 'seller')).map(a => a[0]),
       await t.page.$$eval('#kitCard [data-build]', e => e.length), await t.page.$$eval('#rebuildStale', e => e.length)],
-      [['Open'], ['Ask Matt', 'Ask Matt'], 0, 0]);
+      [['Open'], [], 0, 0]);   // old: ['Ask Matt', 'Ask Matt'] for the two unmade pieces (stage 8: Make is Matt's alone, so no label)
     await t.ctx.close();
     // the team's shared account uses the pieces, it doesn't make them (0019, Matt 11-02)
     t = await open(browser, { rows: R2, path: LISTING, members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
@@ -1693,10 +1694,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('kit stale: no page errors', t.errors, []);
     await t.ctx.close();
 
-    // a teammate: Get PDF or Ask Matt, never the generator, Make or Rebuild
-    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct · A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, 'Not made yet', null, [['Ask Matt', null]]]]) {
+    // a teammate: Open on a made PDF and nothing on an unmade one (stage 8: no "Ask Matt"), never the generator, Make or Rebuild
+    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct · A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, 'Not made yet', null, []]]) {
       t = await open(browser, { rows, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
-      check('kit team ' + name + ': Get PDF or Ask Matt, no Open sheet, no Make or Rebuild', await sheetBits(t.page), { state, made, acts, build: [], header: [] });
+      check('kit team ' + name + ': Open or nothing, no "Ask Matt", no Open sheet, no Make or Rebuild', await sheetBits(t.page), { state, made, acts, build: [], header: [] });
       await t.ctx.close();
     }
 
@@ -1839,7 +1840,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('tiles: no page errors (live)', t.errors, []);
     await t.ctx.close();
 
-    /* the teammate view: status, Open and Copy, Ask Matt; no Make, no Edit, no View, no header Update */
+    /* the teammate view: status, Open and Copy; no Ask Matt, no Make, no Edit, no View, no header Update */
     const RT = rowsFor(); RT.documents = [mk('brochure', RT.properties[0]), mk('showsheet', RT.properties[0])]; RT.documents[0].built_from.facts.price = 1;
     for (const role of ['admin', 'marketing', 'team']) {
       t = await open(browser, { rows: RT, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role }] });
@@ -1850,10 +1851,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
         ['https://drive.google.com/file/d/brochure/view', 2]);
       await t.ctx.close();
     }
-    // a teammate's no-file tile: Ask Matt in the body, plain text, and no dots
+    // a teammate's no-file tile: no Ask Matt (stage 8), plain text, and no dots
     t = await open(browser, { rows: RN, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }], drive: { state: 'not-connected' } });
     p = t.page;
-    check('tiles: a non-owner\'s no-file tile: Ask Matt, plain-text name, no dots', [await p.$$eval('#kitCard [data-kit="showsheet"] [data-piece-ask]', e => e.map(x => x.textContent)), (await main(p, 'showsheet')).tag, await more(p, 'showsheet')], [['Ask Matt'], 'SPAN', 0]);
+    check('tiles: a non-owner\'s no-file tile: no Ask Matt, plain-text name, no dots', [await p.$$eval('#kitCard [data-kit="showsheet"] [data-piece-ask]', e => e.map(x => x.textContent)), (await main(p, 'showsheet')).tag, await more(p, 'showsheet')], [[], 'SPAN', 0]);
     await t.ctx.close();
     // the owner's Not-started floorplan tile has nothing to put in a menu either
     const RNP = rowsFor(); delete RNP.properties[0].scan.pieces.floorplan;
@@ -1865,10 +1866,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.page.waitForSelector('#kitCard [data-kit="floorplan"] [data-level]', { state: 'attached' });
     check('tiles: a non-owner\'s multi-level floorplan keeps its dots', await more(t.page, 'floorplan'), 1);
     await t.ctx.close();
-    // no Drive folder: the owner is told, others see Ask Matt
+    // no Drive folder: the owner is told, others see no Ask Matt (stage 8)
     const RNF = rowsFor(); delete RNF.properties[0].drive_folder; RNF.properties[0].folder_state = 'unlinked'; RNF.documents = []; delete RNF.properties[0].scan.pieces.showsheet; delete RNF.properties[0].scan.pieces.floorplan;
     t = await open(browser, { rows: RNF, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
-    check('tiles: no folder, a non-owner\'s tile: Ask Matt, no dots', [await t.page.$$eval('#kitCard [data-kit="brochure"] [data-piece-ask]', e => e.length), await more(t.page, 'brochure')], [1, 0]);
+    check('tiles: no folder, a non-owner\'s tile: no Ask Matt, no dots', [await t.page.$$eval('#kitCard [data-kit="brochure"] [data-piece-ask]', e => e.length), await more(t.page, 'brochure')], [0, 0]);
     await t.ctx.close();
 
     /* hostile record: no main control ever links to the record's javascript: url */
@@ -2300,6 +2301,96 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       t = await open(browser, { path: FOLD, rows: pitchRows('sale') });
       await t.page.setViewportSize({ width: 1280, height: 900 });
       await t.page.locator('#folderCard').screenshot({ path: process.env.SHOTS + '/job-folder-card.png' });
+      await t.ctx.close();
+    }
+  }
+
+  /* ---------- stage 8: who sees what on the job page ---------- */
+  {
+    const WS = () => {
+      const R = rowsFor();
+      R.properties.push(
+        // a unit of a development, sold: it opens for everyone, its sold figures shown (Matt, 2026-12-11: "B")
+        { id: 'p9', slug: 'unit-9-619', label: '619 Example Ave Unit 9', kind: 'sale', market: 'NJ', stage: 'Sold', stage_source: 'Asana', version: 1, dev_project_id: 'd1',
+          core: { address: '619 Example Ave', unit: '9', price: 1150000, closePrice: 1100000 }, folder_state: 'unlinked' },
+        // a sold standalone listing: an agent's page for it is refused
+        { id: 'p10', slug: 'sold-st-1a', label: '1 Sold St 1A', kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', version: 1, core: { address: '1 Sold St', unit: '1A', closePrice: 900000 }, folder_state: 'unlinked' });
+      R.properties.find(x => x.id === 'p1').place_id = 'pl1';
+      R.places.push({ id: 'pl1', building_id: null, buildings: null });
+      R.properties.push({ id: 'p11', slug: '100-example-st-4a-2019', label: '100 Example St 4A', kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', version: 1, place_id: 'pl1',
+        core: { address: '100 Example St', unit: '4A', closePrice: 1900000 }, milestones: { closedOn: { on: '2019-05-01' } }, created_at: '2019-01-01T00:00:00Z' });
+      const d1 = R.dev_projects[0];
+      d1.scan = { scannedAt: iso(NOW - 0.4 * 864e5), groups: [{ name: 'Renderings', count: 3, newest: iso(NOW - 3 * 864e5), url: 'https://drive.google.com/drive/folders/RND1', files: [] }] };
+      R.changes.push({ id: 'c9', dev_project_id: 'd1', at: iso(NOW - 864e5), field: null, note: 'Permit hearing moved', asked_by: 'Matt', source: 'Matt' },
+        { id: 'c10', dev_project_id: 'd1', at: iso(NOW - 2 * 864e5), field: 'milestones', old_value: null, new_value: { agreement: true }, source: 'Matt' });
+      return R;
+    };
+    const M = role => [{ name: 'Some One', initials: 'SO', role }];
+    const CARDS = ['#asanaCard', '#folderCard', '#docCard', '#postsCard', '#dealsCard', '#open', '#asanaLink'];
+    const ALWAYS = ['#factsCard', '.steps-wrap', '#agentsCard', '#kitCard', '#fpCard', '#photosCard', '#logCard'];
+    const has = (page, sels) => page.evaluate(ss => ss.map(s => !!document.querySelector(s)), sels);
+    // the listing page, by view: an agent and the shared sign-in get facts, stages, agents, marketing, showings, sellers and notes
+    for (const [role, full] of [['owner', true], ['admin', true], ['marketing', true], ['ops', true], ['team', false], ['shared', false]]) {
+      t = await open(browser, { path: LISTING, rows: WS(), members: M(role) });
+      p = t.page;
+      check('who sees ' + role + ': the Asana, folder, posts, doc and deals cards and the header\'s Open folder and Open in Asana are ' + (full ? 'drawn' : 'not drawn'), await has(p, CARDS), CARDS.map(() => full));
+      check('who sees ' + role + ': facts, stages, agents, marketing, floorplans, photos and notes are drawn', await has(p, ALWAYS), ALWAYS.map(() => true));
+      check('who sees ' + role + ': no per-job sync badge in the header (Matt\'s alone, on the lists)', await p.$$eval('.pj-sync', e => e.length), 0);
+      check('who sees ' + role + ': the Watermark link is the owner\'s alone', await p.$$eval('#phWatermark', e => e.length), role === 'owner' ? 1 : 0);
+      check('who sees ' + role + ': no "Ask Matt" on a tile, and an Edit link into a tool only for the owner', [(await text(p, '#kitCard')).includes('Ask Matt'), await p.$$eval('a[data-piece]', e => e.length > 0)], [false, role === 'owner']);
+      check('who sees ' + role + ': the tour finds every step', [await p.evaluate(r => GVC_WALK.missing('job', { role: r }), role)], [[]]);
+      check('who sees ' + role + ': no page errors', t.errors, []);
+      const log = await p.$$eval('#changeLog li', e => e.map(x => x.textContent));
+      if (full) check('who sees ' + role + ': the notes card lists the notes and the change history', [log.length > 1, await text(p, '#logCard h2')], [true, 'Change log']);
+      else check('who sees ' + role + ': the notes card lists the notes only, no history', [log.length, log[0] && log[0].includes('Katie says the price drops Friday'), await text(p, '#logCard h2')], [1, true, 'Notes']);
+      check('who sees ' + role + ': the note box ' + (role === 'shared' ? 'is not drawn (read-only)' : 'is drawn'), await p.$$eval('#noteText, #noteAdd', e => e.length), role === 'shared' ? 0 : 2);
+      await t.ctx.close();
+    }
+    // an agent and the shared sign-in: the pitch tile has no Open in Asana, the header has no Open in Asana or Open folder
+    for (const role of ['team', 'shared']) {
+      t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b', rows: WS(), members: M(role) });
+      check('who sees ' + role + ': a pitch page has no Open in Asana and no Open folder', [await t.page.$$eval('a, button', e => e.filter(x => /Open in Asana|Open folder/.test(x.textContent)).length), t.errors], [0, []]);
+      await t.ctx.close();
+    }
+    // the shared sign-in's showings carry no feedback box; an agent on the showing keeps theirs
+    t = await open(browser, { path: LISTING, rows: Object.assign(WS(), { calendar_events: SH().calendar_events, showing_feedback: [] }), members: M('shared') });
+    check('who sees shared: the showings card is there and no date has a feedback box', [await t.page.$$eval('#showingsCard .cal-row', e => e.length) > 0, await t.page.$$eval('#showingsCard [data-fbadd], #showingsCard [data-fbtext]', e => e.length)], [true, 0]);
+    await t.ctx.close();
+    // out of scope by link: one line, a link to the Overview, nothing drawn
+    t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: WS(), members: M('team') });
+    p = t.page;
+    check('scope: a New York agent opening a New Jersey listing by link gets the one line and a link to the Overview', [await text(p, '#outOfScope'), await p.$eval('#outOfScope a', a => a.getAttribute('href')), await p.$$eval('#factsCard, #kitCard, #logCard', e => e.length), (await p.evaluate(() => document.body.innerText)).includes('5 Shore Rd'), t.errors],
+      ['This listing isn\'t in your market.Go to the Overview', '../', 0, false, []]);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: WS(), members: [{ name: 'James', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
+    check('scope: an ops manager on New Jersey and Florida is refused a New York listing', await text(t.page, '#outOfScope'), 'This listing isn\'t in your market.Go to the Overview');
+    await t.ctx.close();
+    t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: WS(), members: [{ name: 'James', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
+    check('scope: ...and opens a New Jersey one in full', [await t.page.$$eval('#outOfScope', e => e.length), await t.page.$$eval('#factsCard', e => e.length)], [0, 1]);
+    await t.ctx.close();
+    // a sold standalone listing: an agent and the shared sign-in are refused; the full views open it
+    for (const [role, ok] of [['team', false], ['shared', false], ['ops', true], ['admin', true]]) {
+      t = await open(browser, { path: '/workspace/job/?listing=sold-st-1a', rows: WS(), members: M(role) });
+      check('scope: ' + role + ' on a sold standalone listing ' + (ok ? 'opens it' : 'is refused'), [await t.page.$$eval('#outOfScope', e => e.length), await t.page.$$eval('#factsCard', e => e.length)], ok ? [0, 1] : [1, 0]);
+      await t.ctx.close();
+    }
+    // a sold unit of a development opens for an agent (another state's too), with the sold figures
+    for (const role of ['team', 'shared']) {
+      t = await open(browser, { path: '/workspace/job/?listing=unit-9-619', rows: WS(), members: M(role) });
+      check('scope: ' + role + ' on a sold unit of a development: the page opens as Sold with its price, the trimmed cards, no errors',
+        [await t.page.$$eval('#outOfScope', e => e.length), (await text(t.page, '.hd h1')).includes('Sold') && (await text(t.page, '.facts')).includes('1,150,000'), (await text(t.page, '.facts')).includes('Sold for') && (await text(t.page, '.facts')).includes('1,100,000'), await has(t.page, ['#asanaCard', '#folderCard', '#kitCard']), t.errors], [0, true, true, [false, false, true], []]);
+      await t.ctx.close();
+    }
+    // a development's page: every unit (sold too), no Asana project link and no Drive-folder card for an agent or the shared sign-in; ops keep both
+    for (const [role, full] of [['owner', true], ['admin', true], ['ops', true], ['team', false], ['shared', false]]) {
+      t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', rows: WS(), members: M(role) });
+      p = t.page;
+      check('dev ' + role + ': the Drive folder card, the Asana link in the header and the posts card are ' + (full ? 'drawn' : 'not drawn'),
+        [await has(p, ['#devFilesCard', '#postsCard']), (await p.$$eval('a', e => e.filter(x => /^(Open in Asana|Asana project)$/.test(x.textContent.trim())).length)) > 0], [[full, full], full]);
+      check('dev ' + role + ': the units (the sold one too), the schedule and the notes are drawn', [(await text(p, '#unitsCard')).includes('1,100,000'), await has(p, ['#schedCard', '#logCard', '#msCard'])], [true, [true, true, true]]);
+      const dlog = await p.$$eval('#changeLog li', e => e.map(x => x.textContent));
+      check('dev ' + role + ': the notes ' + (full ? 'and the history' : 'only, no history'), full ? dlog.length > 1 : [dlog.length, dlog[0].includes('Permit hearing moved')], full ? true : [1, true]);
+      check('dev ' + role + ': the tour finds every step, no page errors', [await p.evaluate(r => GVC_WALK.missing('dev', { role: r }), role), t.errors], [[], []]);
       await t.ctx.close();
     }
   }

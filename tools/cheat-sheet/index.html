@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="../../assets/css/pitch.css">
 <link rel="stylesheet" href="../../assets/css/panel-collapse.css">
 <style>
+  [hidden]{display:none!important}   /* parts a view doesn't get (stage 8): the hidden attribute must win over .cs-check's flex */
 /* the printed page: navy ink on white, one accent; --cs-scale shrinks the type when a full job runs long */
 .cs{--cs-scale:1;position:absolute;inset:0;padding:.5in .55in .45in;display:flex;flex-direction:column;color:var(--navy);font:400 calc(8.6pt * var(--cs-scale))/1.38 var(--body);}
 .cs-head{display:flex;justify-content:space-between;align-items:flex-end;gap:.3in;border-bottom:1.2pt solid var(--navy);padding-bottom:.12in;}

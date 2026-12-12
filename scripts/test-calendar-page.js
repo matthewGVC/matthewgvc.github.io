@@ -341,7 +341,7 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   const scoped = async (members, tab) => {
     const x = await open(browser, { members, rows: scopedRows() });
     if (tab !== undefined && await x.page.$('#mkt button[data-v="' + tab + '"]')) await x.page.click('#mkt button[data-v="' + tab + '"]');
-    const r = { titles: await titles(x.page), tabs: await x.page.$$eval('#mkt button', bs => bs.map(b => [b.textContent, b.getAttribute('aria-pressed')])), mktHidden: await x.page.$eval('#mkt', e => e.hidden),
+    const r = { titles: await titles(x.page), tabs: await x.page.$$eval('#mkt button', bs => bs.map(b => [b.textContent, b.getAttribute('aria-pressed')])), mktHidden: await x.page.$eval('#mkt', e => e.hidden), mktDisplay: await x.page.$eval('#mkt', e => getComputedStyle(e).display),
       removed: await x.page.$eval('#removedCard', e => e.hidden), counts: await x.page.$$eval('.cal-row', rows => rows.map(r => r.getAttribute('data-key') + ':' + (r.querySelector('.cal-n').textContent || '0'))), errors: x.errors, page: x.page, ctx: x.ctx };
     return r;
   };
@@ -355,11 +355,11 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   s = await scoped(as('team'));
   check('agent (NYC): only NYC events on live deals, plus the New York development unit; not the sold deal, not the Florida development\'s unit, no other state',
     s.titles, ['s1', 's5', 's6']);
-  check('agent: no market buttons (one state), none drawn; no removed-date section; feedback only on events that show', [s.tabs, s.mktHidden, s.removed, s.counts], [[], true, true, ['s1:1', 's5:0', 's6:0']]);
+  check('agent: no market buttons (one state), none drawn; no removed-date section; feedback only on events that show', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed, s.counts], [[], 'true:none', true, ['s1:1', 's5:0', 's6:0']]);   // the computed display too: .seg sets display
   await s.ctx.close();
   s = await scoped(as('ops'));
   check('ops (NYC): the state\'s events, the sold deal\'s too; no development unit of another state', s.titles, ['s1', 's3', 's5', 's6']);
-  check('ops (NYC): no market buttons, no removed-date section, the sold deal\'s feedback shows', [s.tabs, s.mktHidden, s.removed, s.counts], [[], true, true, ['s1:1', 's3:1', 's5:0', 's6:0']]);
+  check('ops (NYC): no market buttons, no removed-date section, the sold deal\'s feedback shows', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed, s.counts], [[], 'true:none', true, ['s1:1', 's3:1', 's5:0', 's6:0']]);
   await s.ctx.close();
   s = await scoped(JAMES);
   check('James (NJ and FL): both states, including the Florida development\'s unit; no NYC', s.titles, ['s2', 's4', 's7', 's10']);
@@ -369,7 +369,7 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   await s.ctx.close();
   s = await scoped(as('shared'));
   check('shared sign-in: every state, live deals only (not the sold one)', s.titles, ['s1', 's2', 's4', 's5', 's6', 's7', 's10']);
-  check('shared: no market buttons; the removed-date feedback shows (every-state view)', [s.tabs, s.mktHidden, s.removed], [[], true, false]);
+  check('shared: no market buttons; the removed-date feedback shows (every-state view)', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed], [[], 'true:none', false]);
   await s.page.click('.cal-row[data-key="s1"] .cal-t');
   check('shared: an opened row has its feedback but no add box', [await s.page.$$eval('.cal-row[data-key="s1"] .cal-fbt', e => e.map(x => x.textContent)), await s.page.$$eval('[data-fbadd]', e => e.length)], [['On a live deal'], 0]);
   check('no page errors in any view', s.errors, []);
@@ -431,7 +431,7 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
       s.onload = () => { const st = GVC_WALK.STEPS.overview.filter(x => x.id === 'calendar')[0]; res([!!st, st && !!document.querySelector(st.target), GVC_WALK.VERSION]); };
       document.head.appendChild(s);
     });
-  }), [true, true, 6]);
+  }), [true, true, 7]);   // walkthrough.js VERSION (stage 8 bumped it)
   await t.ctx.close();
 
   await browser.close();

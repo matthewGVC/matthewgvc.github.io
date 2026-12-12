@@ -55,7 +55,7 @@
 .mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 </style>
 </head>
-<body data-nav="match" data-root="../">
+<body data-nav="match" data-page="match" data-root="../">
 <main class="wrap">
   <div class="page-h">
     <div>
@@ -77,6 +77,7 @@
 <script src="../../assets/js/supabase-config.js"></script>
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
 <script src="../../assets/js/asana-map.js"></script>
 <script src="../../assets/js/job-facts.js"></script>
 <script src="../../assets/js/kit-track.js"></script>
@@ -164,6 +165,8 @@
       if (r[6]) { data.claims = {}; r[6].forEach(function (c) { data.claims[c.owner_table + '|' + c.owner_id + '|' + c.key] = c; }); }
       data.lastSync = (r[7] || []).reduce(function (m, x) { return x && x.started_at && Date.parse(x.started_at) > Date.parse(m || 0) ? x.started_at : m; }, '');
       // only the marketing team and admins claim and fix (Matt, 10-23); the database says the same
+      // what this person sees (stage 8): ops their states, an agent their own jobs' lines, nobody else's
+      data.sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE;
       data.canFix = ['owner', 'admin', 'marketing'].indexOf((r[8] || {}).role) !== -1;
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
       data.canLink = ['owner', 'admin', 'ops'].indexOf((r[8] || {}).role) !== -1;
@@ -234,6 +237,7 @@
       '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="mnote" role="status">' + esc(info) + '</p><p class="msg" role="alert">' + esc(note) + '</p></div></li>';
   }
 
+  var GVC_SEES_NONE = { errors: 'none', markets: [], inList: function () { return false; }, errorInScope: function () { return false; }, eventInScope: function () { return false; } };
   var MKT_KEY = 'gvc.errors.market', market = '';
   try { market = localStorage.getItem(MKT_KEY) || ''; } catch (e) { /* no storage */ }
   function paintMarket() { $('mkt').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === market)); }); }
@@ -308,18 +312,35 @@
     var e = ((data.showings || []).filter(function (x) { return x.id === li.dataset.show; }))[0];
     if (!e || busy || !L) return;
     var CAL = window.GVC_CAL;
-    L.openForShowing({ rows: data.properties, nameOf: nameOf, market: e.market, location: e.location,
+    L.openForShowing({ rows: data.properties.filter(function (r) { return data.listIds && data.listIds[r.id]; }), nameOf: nameOf, market: e.market, location: e.location,
       what: (e.location || 'No location') + ' · ' + CAL.dayWords(CAL.dayKey(e)) + ' · ' + CAL.when(e) },
       function (row) { return L.linkShowing(P, e.id, row); }).then(function (ok) { if (ok) load(); });
   }
 
   function render() {
     // Archived jobs are left out, as from the overview's total (tune-up B7)
-    var jobs = W.buildJobs({ properties: data.properties, pitches: [], devProjects: data.devProjects, changes: [] }, today);
+    var S = data.sees, allJobs = W.buildJobs({ properties: data.properties, pitches: [], devProjects: data.devProjects, changes: [] }, today);
     data.names = {};
-    jobs.forEach(function (j) { data.names[j.id] = j.name; });
+    allJobs.forEach(function (j) { data.names[j.id] = j.name; });
+    // the jobs this person's lists may show (ops: their states; an agent: live jobs); the link pickers offer these only
+    var jobs = allJobs.filter(function (j) { return S.inList(j); });
+    data.listIds = {};
+    jobs.forEach(function (j) { data.listIds[j.id] = true; });
+    // an agent sees only the lines on jobs they are on; ops only their states' lines (never from a stored market outside it)
+    var mine = S.errors === 'mine', allowed = S.markets;
+    if (market && allowed && allowed.indexOf(market) === -1) market = '';
+    var many = !mine && (!allowed || allowed.length > 1);
+    $('mkt').hidden = !many;
+    $('mkt').querySelectorAll('button').forEach(function (b) {
+      b.hidden = !!b.dataset.v && !!allowed && allowed.indexOf(b.dataset.v) === -1;
+      if (!b.dataset.v) b.textContent = allowed && allowed.length === 2 ? 'Both' : 'All';
+    });
+    paintMarket();
+    jobs = jobs.filter(function (j) { return S.errorInScope({}, j); });
     var drift = M && window.GVC_ROSTER ? M.rosterDrift(window.GVC_ROSTER, data.people, window.GVC_ROSTER_INACTIVE) : [];
-    var loose = data.loose || [];
+    // lines with no job: loose Elliman and Asana lines carry their market; roster notes are drift (every-state views only)
+    var loose = (data.loose || []).filter(function (l) { return S.errorInScope({ market: l.item.link && l.item.link.market }, null); });
+    drift = drift.filter(function (d) { return S.errorInScope({ drift: true }, null); });
     // the jobs' errors first, the same count as the overview's; then what belongs to no job yet
     var groups = W.matchByJob(jobs, drift, loose), n = W.overviewStats(jobs).mismatches;
     // one market at a time (overhaul 1a): the jobs of that market only; what belongs to no job shows under All
@@ -346,7 +367,7 @@
     Object.keys(left).sort().forEach(function (who, i) { groups.splice(i, 0, { kind: 'left', who: who, items: left[who] }); });
     if (shell.setErrors) shell.setErrors(n);   // the count beside Errors in the side panel
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
-    var shows = (data.showings || []).filter(function (e) { return !market || e.market === market; });
+    var shows = (data.showings || []).filter(function (e) { return !mine && S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
     $('showWrap').innerHTML = showingsHtml(shows);
     $('lead').textContent = (n ? n + ' error' + (n === 1 ? '' : 's') + ' on jobs' : 'No errors on jobs') +
       (loose.length ? ' · ' + loose.length + ' not linked to a job' : '') +
@@ -404,7 +425,7 @@
   function linkLine(li) {
     var it = data.links[li.dataset.key];
     if (!it || busy) return;
-    L.open({ link: it.link, rows: data.properties, nameOf: nameOf, what: it.job }).then(function (ok) { if (ok) load(); });
+    L.open({ link: it.link, rows: data.properties.filter(function (r) { return data.listIds && data.listIds[r.id]; }), nameOf: nameOf, what: it.job }).then(function (ok) { if (ok) load(); });
   }
   function asideLine(li) {
     var it = data.links[li.dataset.key], msg = li.querySelector('.msg');

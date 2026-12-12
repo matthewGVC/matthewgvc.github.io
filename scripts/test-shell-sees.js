@@ -200,7 +200,7 @@ async function search(t, q) {
   /* ---------- the sync rows, Sync now, the sync button; Drive in the account menu ---------- */
   const syncState = page => page.evaluate(() => {
     const els = ['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)).concat([].slice.call(document.querySelectorAll('.sync-row')));
-    return { n: els.length, allHidden: els.every(e => e && e.hidden), noneHidden: els.every(e => e && !e.hidden), present: !!document.getElementById('wsFootSync') && !!document.getElementById('wsFootAsana') && !!document.getElementById('wsDrive') };
+    return { n: els.length, allHidden: els.every(e => e && e.hidden && getComputedStyle(e).display === 'none'), noneHidden: els.every(e => e && !e.hidden), present: !!document.getElementById('wsFootSync') && !!document.getElementById('wsFootAsana') && !!document.getElementById('wsDrive') };
   });
   for (const who of Object.keys(WHO)) {
     t = await open(browser, { who });

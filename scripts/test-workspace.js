@@ -73,15 +73,6 @@ function rowsFor(over) {
   return Object.assign(T, over || {});
 }
 
-// Resell's own page (workspace/jobs/, stage 9's file) gets its who-sees.js line when stage 9 lands; until then the tests add it
-async function withWhoSees(page) {
-  await page.route('**/workspace/jobs/', async r => {
-    const resp = await r.fetch(); let body = await resp.text();
-    if (!/who-sees\.js/.test(body)) body = body.replace(/(<script src="[^"]*roster\.js"><\/script>)/, '$1<script src="../../assets/js/who-sees.js"></script>');
-    r.fulfill({ response: resp, body });
-  });
-}
-
 async function open(browser, opts) {
   const ctx = await browser.newContext();
   await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());   // the job page's Word reader: tests never use the network
@@ -125,7 +116,6 @@ async function open(browser, opts) {
     const body = new URL(r.request().url()).pathname === '/sync' && opts.syncResult ? opts.syncResult : { ok: true, version: '0.1.0', paired: true };
     return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
   });
-  await withWhoSees(page);
   await page.goto(BASE + (opts.path || '/workspace/'), { waitUntil: 'networkidle' });
   await page.waitForTimeout(300);
   return { page, errors, writes, reads, helperCalls, ctx };
@@ -496,13 +486,14 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
   /* decision 43, by role: Link to a job is the owner's, admins' and ops managers' (canLink); Mark fixed, Undo and Unclaim keep their roles (canFix);
      Not ours and Ignore are drawn for everyone */
-  for (const [role, link, fix] of [['owner', true, true], ['admin', true, true], ['ops', true, false], ['marketing', false, true], ['team', false, false]]) {
+  // stage 8: ops (given NYC) see only the NYC loose line (old: every loose line, with a market-less ops and team member); an agent sees no loose line at all (old: Not ours and Ignore)
+  for (const [role, link, fix, aside] of [['owner', true, true, ['Not ours', 'Ignore']], ['admin', true, true, ['Not ours', 'Ignore']], ['ops', true, false, ['Ignore']], ['marketing', false, true, ['Not ours', 'Ignore']], ['team', false, false, []]]) {
     t = await open(browser, { path: '/workspace/match/', rows: handRows({ match_claims: [
-      { owner_table: 'properties', owner_id: 'p1', key: 'M3', claimed_name: 'Matt Bloomfield', claimed_at: iso(NOW - 864e5) }] }), members: [{ name: 'Someone', initials: 'S', role }] });
-    check('errors, ' + role + ': Link to a job ' + (link ? 'shown' : 'not shown') + ', Mark fixed ' + (fix ? 'shown' : 'not shown') + ', Not ours and Ignore shown',
+      { owner_table: 'properties', owner_id: 'p1', key: 'M3', claimed_name: 'Matt Bloomfield', claimed_at: iso(NOW - 864e5) }] }), members: [{ name: 'Someone', initials: 'S', role, market: 'NYC' }] });
+    check('errors, ' + role + ': Link to a job ' + (link ? 'shown' : 'not shown') + ', Mark fixed ' + (fix ? 'shown' : 'not shown') + ', ' + (aside.length ? aside.join(' and ') : 'no loose line'),
       [await t.page.$$eval('button[data-link]', e => e.length > 0), await t.page.$$eval('button[data-fix]', e => e.length > 0),
         await t.page.$$eval('.mline[data-key="M2:de:9201"] button[data-aside], .mline[data-key="link:1600"] button[data-aside]', els => els.map(e => e.textContent.trim()))],
-      [link, fix, ['Not ours', 'Ignore']]);
+      [link, fix, aside]);
     await t.ctx.close();
   }
   t = await open(browser, { path: '/workspace/match/', rows: handRows(), refusePatch: true });
@@ -571,7 +562,6 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   const sphone = await browser.newContext({ viewport: { width: 375, height: 812 } });
   await sphone.route(/mammoth\.browser\.min\.js/, r => r.abort());
   const spp = await sphone.newPage();
-  await withWhoSees(spp);
   await spp.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await spp.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
   const T1 = rowsFor({ members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
@@ -661,11 +651,38 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await t.ctx.close();
 
   /* who gets the button: the owner, admins and ops managers (the database says the same) */
-  for (const [role, button] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['team', false]]) {
-    t = await open(browser, { path: '/workspace/match/', rows: showRows(), members: [{ name: 'Someone', initials: 'S', role }] });
-    check('showings, ' + role + ': Link to a listing ' + (button ? 'shown' : 'not shown') + ', the lines still show', [await t.page.$$eval('#showings button[data-showlink]', e => e.length), (await shownLines(t.page)).length], [button ? 3 : 0, 3]);
+  // stage 8: ops see their own state's showings only (NYC: the one), an agent no section at all (old: a market-less ops and team member saw all 3)
+  for (const [role, market, button, lines] of [['owner', null, true, 3], ['admin', null, true, 3], ['ops', 'NYC', true, 1], ['marketing', null, false, 3], ['team', 'NYC', false, 0]]) {
+    t = await open(browser, { path: '/workspace/match/', rows: showRows(), members: [{ name: 'Someone', initials: 'S', role, market }] });
+    check('showings, ' + role + ': Link to a listing ' + (button ? 'shown' : 'not shown') + ', ' + (lines ? lines + ' line(s) show' : 'no section'), [await t.page.$$eval('#showings button[data-showlink]', e => e.length), (await shownLines(t.page)).length], [button ? lines : 0, lines]);
     await t.ctx.close();
   }
+
+  /* who sees which Errors lines (stage 8): ops their states, an agent only the jobs they are on, the shared sign-in nothing */
+  const whoErr = async (member) => {
+    const R = handRows({ calendar_events: SHOWS }); R.properties[0].core.agentIds = ['elyse-gutman'];
+    for (const id of ['p3', 'p4']) R.properties.find(x => x.id === id).match = { list: [{ code: 'M7', key: 'M7:drive', text: 'Asana\'s Drive Link is empty.', values: { field: 'Drive Link' }, fixAt: 'Asana', who: [], since: '2026-10-14' }], dismissed: {} };
+    const x = await open(browser, { path: '/workspace/match/', rows: R, members: [member] });
+    const o = await x.page.evaluate(() => ({
+      jobs: [...document.querySelectorAll('#groups section[data-kind="job"] h2')].map(h => h.textContent.trim()).sort(),
+      kinds: [...document.querySelectorAll('#groups section')].map(s => s.dataset.kind),
+      loose: [...document.querySelectorAll('#groups section[data-kind="loose"] .mline')].map(l => l.dataset.key),
+      roster: document.querySelectorAll('#groups section[data-kind="roster"]').length,
+      showings: [...document.querySelectorAll('#showings .mline')].map(l => l.dataset.show),
+      mkt: [document.getElementById('mkt').hidden, getComputedStyle(document.getElementById('mkt')).display, [...document.querySelectorAll('#mkt button')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none').map(b => b.textContent)],
+      lead: document.getElementById('lead').textContent, count: (document.querySelector('.nav a[data-nav="match"]') || { getAttribute: () => null }).getAttribute('data-count') }));
+    o.errors = x.errors; await x.ctx.close(); return o;
+  };
+  let we = await whoErr({ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' });
+  check('errors, owner: every state, loose, roster and all showings; four market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['100 Example St 4A', '12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202', 'link:1600'], 1, ['e1', 'e2', 'e3'], [false, 'flex', ['All', 'NYC', 'NJ', 'FL']], []]);
+  we = await whoErr({ name: 'Ayuen', initials: 'AY', role: 'ops', market: 'NYC' });
+  check('errors, Ayuen (NYC ops): NYC lines only, no NJ or FL job, only the NYC loose line, no roster drift, one showing, no market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt[0], we.errors], [['100 Example St 4A', '619 Example Ave'], ['link:1600'], 0, ['e1'], true, []]);
+  we = await whoErr({ name: 'James', initials: 'JA', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] });
+  check('errors, James (NJ and FL ops): NJ and FL, never NYC; no roster drift; "Both", NJ, FL', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202'], 0, ['e3'], [false, 'flex', ['Both', 'NJ', 'FL']], []]);
+  we = await whoErr({ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' });
+  check('errors, an agent: only the lines on the jobs they are on; no loose, roster or showings section, no market buttons, the count follows', [we.jobs, we.kinds, we.loose, we.roster, we.showings, we.mkt[0], we.errors, we.count, we.lead.includes('not linked')], [['100 Example St 4A'], ['job'], [], 0, [], true, [], '3', false]);
+  we = await whoErr({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' });
+  check('errors, an agent on no listed job: nothing to fix', [we.jobs, we.kinds, we.showings, we.count], [[], [], [], null]);
 
   /* the picker: this market's listing deals only; the pick calls link_showing */
   t = await open(browser, { path: '/workspace/match/', rows: showRows() });
@@ -919,12 +936,16 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       check('M35 certain, request ' + status + ': "being made for you" only while it is true', /being made for you/.test(l35.text), status === 'waiting' || status === 'working');
       await tf.ctx.close();
     }
-    for (const role of ['marketing', 'team', 'admin']) {
+    for (const role of ['marketing', 'admin']) {
       tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Someone', initials: 'SO', role }] });
       check('M35: no Make it for ' + role, [!!(await line35(tf.page)), (await line35(tf.page) || {}).make], [true, false]);
       await tf.ctx.close();
     }
-    tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Ops Person', initials: 'OP', role: 'ops' }] });
+    // stage 8: an agent not on the job sees no M35 line at all (old: the line, without Make it)
+    tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Someone', initials: 'SO', role: 'team', market: 'NYC' }] });
+    check('M35: an agent not on the job sees no line', await line35(tf.page), null);
+    await tf.ctx.close();
+    tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Ops Person', initials: 'OP', role: 'ops', market: 'NYC' }] });
     check('M35: Make it for ops', (await line35(tf.page) || {}).make, true);
     await tf.ctx.close();
     // before migration 0033 the page still loads, the line shows, and there is no button to press
@@ -1079,8 +1100,8 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('errors: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: CL(), members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
-  check('errors: the shared login sees who is on it, but no buttons', [(await lineOf('M3'))[1], (await lineOf('M3'))[2], (await lineOf('M12:g7'))[2]],
-    ['Matt Bloomfield is on it', ['Dismiss'], ['Dismiss']]);
+  // stage 8: the shared sign-in has no Errors page (old: it saw who is on it, with a Dismiss button)
+  check('errors: the shared login is refused the page, no lines drawn', [await visible(t.page, '#board'), await t.page.$$eval('.mline', e => e.length), await text(t.page, '.ws-refuse')], [false, 0, 'This page isn\'t part of your workspace.Go to the Overview']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: CL(), members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] });
   check('errors: the marketing team may claim', (await lineOf('M12:g7'))[2], ["I'm on it", 'Dismiss']);
@@ -1292,6 +1313,9 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     const agentRows = await t.page.$$eval('.pj h3', els => els.map(e => e.childNodes[0].textContent.trim()));
     check('agent home: no market buttons, the state in the title, no "Only my jobs" box', [await t.page.$eval('#mkt', e => e.hidden), await t.page.$eval('h1', e => e.textContent), await t.page.title(), await t.page.$eval('#mineL', e => e.hidden)],
       [true, 'Overview · NYC', 'Overview · NYC · GVC Workspace', true]);
+    // the hidden attribute must hide whatever display the part's own CSS sets (.seg, .grid3, .health, #mineL ...): the computed style, not only the attribute
+    check('agent home: every part left out is really not drawn (computed display none)', await t.page.evaluate(() => ['mkt', 'view', 'typ', 'stats', 'asCard', 'deCard', 'archL', 'mineL', 'chartWrap'].filter(id => { const e = document.getElementById(id); return !e || !e.hidden || getComputedStyle(e).display !== 'none'; })), []);
+    check('agent home: the sync parts and Sync now are hidden and not drawn; the main area is drawn', await t.page.evaluate(() => [...['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)), ...document.querySelectorAll('.sync-row')].filter(e => getComputedStyle(e).display !== 'none').length + ':' + getComputedStyle(document.querySelector('main')).display), '0:block');
     check('agent home: their own job first, then the NYC live deals and the other state\'s development (not its listings)', [agentRows[0], agentRows.slice(1).sort()], ['100 Example St 4A', ['20 Sample Ave 7B', '619 Example Ave', '90 Pitch St 11B']]);
     check('agent home: a thin rule after their own job, the jobs list only', [await t.page.$$eval('#jobs .own-end', e => e.length), await t.page.evaluate(() => ['stats', 'view', 'typ', 'archL', 'chartWrap', 'side', 'tasks', 'asCard', 'deCard'].filter(id => !document.getElementById(id).hidden))], [1, []]);
     check('agent home: the header error link counts only their own listing\'s lines', [await text(t.page, '#mmTotal'), await text(t.page, '#lead')], ['3 errors', '4 jobs · 3 errors']);

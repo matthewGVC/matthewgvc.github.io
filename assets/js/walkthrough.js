@@ -41,7 +41,9 @@
       { id: 'facts', target: '#factsHost', title: 'The facts', roles: EDITORS, text: 'Click a value to change it. Only the zip, the lot size and the agents go on to Asana; building facts change for every unit in the building.' },
       { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', roles: EDITORS, text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
       { id: 'factsRead', target: '#factsHost', title: 'The facts', roles: ['marketing', 'team', 'shared'], text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
-      { id: 'notes', target: '#logHost', title: 'Notes', text: 'Add a note for the team. Every change made here is listed below it.' }
+      { id: 'notes', target: '#logHost', title: 'Notes', roles: ['owner', 'admin', 'marketing', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
+      { id: 'notesOwn', target: '#logHost', title: 'Notes', roles: ['team'], text: 'Add a note for the team.' },
+      { id: 'notesRead', target: '#logHost', title: 'Notes', roles: ['shared'], text: 'The team\'s notes on this job.' }
     ],
     // the screen Cheat Sheet (stage 7): a step whose target isn't drawn (no listing picked yet, no seller block for the shared sign-in) is skipped
     cheat: [
@@ -57,7 +59,9 @@
       { id: 'schedule', target: '#schedHost', title: 'Schedule', text: 'The build\'s dates from its schedule, and what is coming up next.' },
       { id: 'budget', target: '#budgetHost', title: 'Budget', text: 'Spent against estimate, line by line, from the budget sheet.' },
       { id: 'milestones', target: '#msHost', title: 'Milestones', text: 'The sales milestones, confirmed by Matt, with the day each one happened.' },
-      { id: 'notes', target: '#logHost', title: 'Notes', text: 'Add a note for the team. Every change made here is listed below it.' }
+      { id: 'notes', target: '#logHost', title: 'Notes', roles: ['owner', 'admin', 'marketing', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
+      { id: 'notesOwn', target: '#logHost', title: 'Notes', roles: ['team'], text: 'Add a note for the team.' },
+      { id: 'notesRead', target: '#logHost', title: 'Notes', roles: ['shared'], text: 'The team\'s notes on this job.' }
     ]
   };
 

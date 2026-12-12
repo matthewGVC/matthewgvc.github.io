@@ -85,7 +85,7 @@
 
   function html(ctx) {
     var m = JP.drive.mode(ctx), body;
-    if (m === 'scan') body = matrix(((ctx.row.scan || {}).pieces || {}).floorplan || [], ctx);
+    if (m === 'scan') body = matrix(((ctx.row.scan || {}).pieces || {}).floorplan || [], ctx) + '<p class="soft" style="font-size:13px" data-connect-drive>Connect Drive to open the floorplans.</p>';
     else if (m === 'none') body = matrix([], ctx);
     else body = '<p class="soft" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
     return '<div class="card" id="fpCard"><div class="card-h"><div><h2>Floorplans</h2></div></div>' +
@@ -102,7 +102,7 @@
       if (!b) return;
       if (m === 'live' && files === null) return;   // still reading
       var list = m === 'live' ? files : m === 'scan' ? (((r.scan || {}).pieces || {}).floorplan || []) : [];
-      b.innerHTML = matrix(list, ctx);
+      b.innerHTML = matrix(list, ctx) + (m === 'scan' ? '<p class="soft" style="font-size:13px" data-connect-drive>Connect Drive to open the floorplans.</p>' : '');
     };
     if (!recorded[r.id]) {
       recorded[r.id] = [];

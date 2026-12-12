@@ -237,8 +237,12 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('shared pitch write and dev project write: refused', [await refused('team', `update public.pitches set label = 'x' where id = $1`, [pitchNj]), await refused('team', `update public.dev_projects set label = 'x' where id = $1`, [devNj])], [true, true]);
   check('shared insert into changes (a note) refused; the owner may', [await fails('team', `insert into public.changes (property_id, note, source) values ($1, 'hi', 'Matt')`, [ap.live]),
     await fails('matt', `insert into public.changes (property_id, note, source) values ($1, 'hi', 'Matt')`, [ap.live])], [true, false]);
-  check('shared save_job (a note) refused: it runs through the changes policy', await fails('team', 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)',
-    ['properties', ap.live, 1, '{}', JSON.stringify([{ note: 'hi' }])]), true);
+  // the live version first (a stale one would be refused for that reason alone), and the owner's same call as the control
+  const liveVer = (await sup('select version from public.properties where id = $1', [ap.live])).rows[0].version;
+  const noteCall = ['select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)', ['properties', ap.live, liveVer, '{}', JSON.stringify([{ note: 'hi' }])]];
+  const sharedNote = await as('team', noteCall[0], noteCall[1]).then(() => 'ran', (e) => e.message);
+  check('shared save_job (a note) refused for the changes policy, not for anything else; the owner\'s identical call succeeds',
+    [/row-level security/i.test(sharedNote), await fails('matt', noteCall[0], noteCall[1])], [true, false]);
   check('shared insert into sync_runs, asana_tasks, asana_people, documents, developments, pitches, photos: refused', [
     await fails('team', `insert into public.sync_runs (kind) values ('de')`),
     await fails('team', `insert into public.asana_tasks (gid, project_gid, kind) values ('t2', 'p', 'listing')`),
@@ -290,14 +294,33 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
 
   /* ---------- a signed-in non-member reads nothing ---------- */
   const tables = (await sup(`select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`)).rows.map(r => r.table_name);
+  // a row in every table nobody has filled yet, so "0 rows" below means refused, not empty
+  const bId = (await sup(`insert into public.buildings (key, label, market) values ('seed-b', 'Seed Building', 'NJ') returning id`)).rows[0].id;
+  await sup(`insert into public.building_changes (building_id, field, note) values ($1, 'x', 'n')`, [bId]);
+  await sup(`insert into public.places (slug, key, address, market, building_id) values ('seed-place', 'seed-place', '1 Seed St', 'NJ', $1)`, [bId]);
+  await sup(`insert into public.de_listings (de_listing_id, feed, kind, raw) values ('seed-de', 'featured', 'sale', '{}')`);
+  await sup(`insert into public.deal_seller_changes (property_id, field, new_value) values ($1, 'sellers', 'x')`, [ap.nyc]);
+  await sup(`insert into public.floorplans (property_id, version, layout) values ($1, 1, 'current')`, [ap.live]);
+  await sup(`insert into public.folder_requests (market, type, address) values ('NJ', 'resale', '1 Seed St')`);
+  await sup(`insert into public.google_tokens (user_id, refresh_token) values ($1, 'seed-token')`, [id.stranger]);
+  await sup(`insert into public.match_claims (owner_table, owner_id, key) values ('properties', $1, 'M1')`, [ap.live]);
+  await sup(`insert into public.streeteasy (property_id, url) values ($1, 'https://streeteasy.com/seed')`, [ap.nyc]);
+  await sup(`insert into public.sync_state (kind, checked_at, ok) values ('seed', now(), true)`);
+  await sup(`insert into public.todos (body) values ('seed')`);
+  const rowCount = {};
+  for (const t of tables) rowCount[t] = (await sup('select count(*)::int n from public.' + t)).rows[0].n;
+  check('every public table has at least one row before the sweep (so 0 rows means refused)', tables.filter(t => rowCount[t] === 0), []);
   const strangerReads = {}, tvReads = {};
   for (const t of tables) { strangerReads[t] = await n('stranger', 'public.' + t); tvReads[t] = await n('tv', 'public.' + t); }
   const leaked = (m) => Object.keys(m).filter(t => m[t] !== 0 && m[t] !== 'denied');
   check('a signed-in non-member reads 0 rows from every public table (or is denied)', leaked(strangerReads), []);
   check('the TV login reads 0 rows from every public table (or is denied)', leaked(tvReads), []);
   check('a non-member and the TV login read no storage.objects row', [await n('stranger', 'storage.objects'), await n('tv', 'storage.objects')], [0, 0]);
-  check('control: the owner reads the seeded tables the others were refused (so 0 means refused, not empty)',
-    (await Promise.all(['properties', 'pitches', 'dev_projects', 'changes', 'members', 'invites', 'calendar_events', 'deal_sellers', 'dev_budgets', 'documents', 'asana_tasks', 'sync_runs'].map(t => n('matt', 'public.' + t)))).every(x => x > 0), true);
+  // the owner reads every table with a row in it, except the two nobody signed in can read at all (a token store and the TV logins)
+  const closedToAll = ['google_tokens', 'screen_logins'];
+  const ownerReads = {}; for (const t of tables) ownerReads[t] = await n('matt', 'public.' + t);
+  check('control: the owner reads more than 0 rows from every table the others were refused (so 0 means refused, not empty)', tables.filter(t => closedToAll.indexOf(t) === -1 && !(ownerReads[t] > 0)), []);
+  check('control: the two tables closed to everyone are denied to the owner too', closedToAll.map(t => ownerReads[t]), ['denied', 'denied']);
   check('screen_logins is closed to every signed-in role and to anon (permission denied, not 0 rows)', await Promise.all(['matt', 'helper', 'team', 'adminu', 'stranger', 'tv', 'anon'].map(w => n(w, 'public.screen_logins'))), Array(7).fill('denied'));
   check('screen_logins cannot be written by anyone signed in', await Promise.all(['matt', 'tv', 'stranger'].map(w => fails(w, `insert into public.screen_logins (user_id) values ($1)`, [id.stranger]))), [true, true, true]);
   check('anon reads no table row', (await Promise.all(tables.map(t => n('anon', 'public.' + t)))).filter(x => x !== 0 && x !== 'denied'), []);
@@ -373,6 +396,33 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('tv_board: the NYC board has the NYC open house, an event whose own market says NYC but whose deal is NJ stays off it', bd.NYC.events.map(e => e.place), ['NYC St']);
   check('tv_board: the board does not change what a TV login can read directly (still nothing)', [await n('tv', 'public.properties'), await n('tv', 'public.deal_sellers'), await n('tv', 'public.dev_budgets'), await n('tv', 'public.calendar_events'), await n('tv', 'public.members'), await n('tv', 'public.invites')], [0, 0, 0, 0, 0, 0]);
 
+  /* ---------- tv_board: a picked key holding an object or a list leaks nothing ---------- */
+  // every picked key carries an object (or a list of objects) with a marker inside it; only text and numbers may pass
+  const LK = 'LEAKMARK';
+  const trap = () => ({ value: 1, bySource: { secret: LK }, note: LK });
+  const trapCore = {}; for (const k of ['address', 'unit', 'city', 'town', 'neighborhood', 'price', 'beds', 'baths']) trapCore[k] = trap();
+  trapCore.agentIds = [{ id: LK }, 'real-agent', [LK], 7, null]; trapCore.suggestedAgentIds = { a: LK };
+  const trapDe = {}; for (const k of ['price', 'beds', 'baths', 'status']) trapDe[k] = [trap()];
+  const trapMs = {}; for (const k of MS_KEYS) trapMs[k] = { on: { x: LK }, planned: LK, source: LK };
+  const okId = (await sup(`insert into public.properties (slug, label, market, stage, core, de, milestones) values ('trap-1', 'Trap One', 'FL', 'Live', $1, $2, $3) returning id`,
+    [JSON.stringify(trapCore), JSON.stringify(trapDe), JSON.stringify(trapMs)])).rows[0].id;
+  const oddId = (await sup(`insert into public.properties (slug, label, market, stage, core, de, milestones) values ('trap-2', 'Trap Two', 'FL', 'Prep', $1, null, $2) returning id`,
+    [JSON.stringify({ address: '2 Odd St', price: 250000, agentIds: 'LEAKMARK', suggestedAgentIds: ['a-1', 'a-2'], beds: true }),
+     JSON.stringify({ contractOn: LK + ' text', ccOn: { on: '2027-01-05', planned: true, extra: LK }, closedOn: { on: LK, planned: 'no' }, listedOn: 12345, pitchedOn: ['2026-01-01'], acceptedOfferOn: '2026-12-09T10:00:00Z' })])).rows[0].id;
+  const trapBoard = await board('tv', 'FL');
+  const trapText = JSON.stringify(trapBoard);
+  const trapOne = trapBoard.properties.find(r => r.id === okId), trapTwo = trapBoard.properties.find(r => r.id === oddId);
+  check('tv_board: nothing seeded under a picked key (an object, a list of objects) reaches the board', [trapText.indexOf(LK), violations(trapBoard)], [-1, []]);
+  check('tv_board: a picked core or Elliman value is text or a number, never an object, a list or a flag',
+    trapBoard.properties.every(r => [r.core, r.de].every(o => Object.keys(o).every(k => ['agentIds', 'suggestedAgentIds'].indexOf(k) !== -1 || ['string', 'number'].indexOf(typeof o[k]) !== -1))), true);
+  check('tv_board: an object under every picked key is simply left out (agents keep their text ids only)', [trapOne.core, trapOne.de, trapOne.milestones], [{ agentIds: ['real-agent'] }, {}, {}]);
+  check('tv_board: a milestone keeps only a date as text or {on: a date, planned: true or false}; text that is not a date, numbers and lists are dropped',
+    canon(trapTwo.milestones), canon({ ccOn: { on: '2027-01-05', planned: true }, acceptedOfferOn: '2026-12-09T10:00:00Z' }));
+  check('tv_board: real values still pass (text, a number, a list of text ids); a non-list agents value and a flag are dropped',
+    [trapTwo.core.address, trapTwo.core.price, trapTwo.core.suggestedAgentIds, trapTwo.core.agentIds === undefined, trapTwo.core.beds === undefined], ['2 Odd St', 250000, ['a-1', 'a-2'], true, true]);
+  check('tv_board: the helper functions are not callable by anyone signed in or by anon', await Promise.all(['tv', 'matt', 'anon'].map(w => fails(w, "select public.tv_scalar('1'::jsonb)"))), [true, true, true]);
+  await sup(`delete from public.properties where id in ($1, $2)`, [okId, oddId]);
+
   /* ---------- the TV seed ---------- */
   const seeded = async () => (await sup('select count(*)::int n from public.screen_logins')).rows[0].n;
   await sup('delete from public.screen_logins');
@@ -386,17 +436,31 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`delete from auth.identities where user_id = $1 and provider = 'google'`, [id.tv]);
   await rerun();
   check('the seed lists a confirmed email-and-password account (and again on a rerun)', [await seeded(), (await rerun(), await seeded())], [1, 1]);
+  await sup('delete from public.screen_logins');
+  await sup(`insert into public.members (user_id, name, initials, role, market, email) values ($1, 'Tv Person', 'TP', 'team', 'NYC', $2)`, [id.tv, 'tv@' + D]);
+  await rerun();
+  check('the seed skips a confirmed email account that already has a members row (a person, not a screen)', await seeded(), 0);
+  await sup('delete from public.members where user_id = $1', [id.tv]);
+  await rerun();
+  check('and lists it again once it is not a member', await seeded(), 1);
   await sup('delete from auth.users where id = $1', [id.tv]);
   check('deleting the account removes its screen_logins row; the seed is quietly skipped when the account is absent', [await seeded(), await rerun().then(() => true, () => false), await seeded()], [0, true, 0]);
   await user('tv', 'tv@' + D, { provider: 'email' });
   await rerun();
   check('and when Matt makes it later, running the seed again lists it, and it can call tv_board', [await seeded(), await fails('tv', "select public.tv_board('FL')")], [1, false]);
   // the stand-alone seed file Matt runs, in the Claude workspace's exports folder, is the same statement
-  const exp = path.join(__dirname, '..', '..', 'GVC Workspace', 'exports', 'stage8-tv-seed-2026-12-11.sql');
+  const exp = path.join(__dirname, '..', '..', 'GVC Workspace', 'exports', 'stage8-tv-seed-2026-12-12.sql');
   if (fs.existsSync(exp)) {
     await sup('delete from public.screen_logins');
     await db.exec(fs.readFileSync(exp, 'utf8'));
     check('the stand-alone seed file lists the same account, and holds no password', [await seeded(), /password\s*=|crypt\(|secret/i.test(fs.readFileSync(exp, 'utf8').replace(/--.*$/gm, ''))], [1, false]);
+    await sup(`insert into public.members (user_id, name, initials, role, market, email) values ($1, 'Tv Person', 'TP', 'team', 'NYC', $2)`, [id.tv, 'tv@' + D]);
+    await sup('delete from public.screen_logins');
+    await db.exec(fs.readFileSync(exp, 'utf8'));
+    check('the stand-alone seed file also skips an account that is a member', await seeded(), 0);
+    await sup('delete from public.members where user_id = $1', [id.tv]);
+    await sup('delete from public.screen_logins');
+    await db.exec(fs.readFileSync(exp, 'utf8'));
   }
 
   /* ---------- the audit ---------- */

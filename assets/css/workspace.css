@@ -10,6 +10,7 @@
 
 /* the hidden attribute always hides (stage 8: who sees what): no part's own display (flex, grid, inline-flex) may win over it */
 [hidden]{display:none!important}
+body[data-page]:not(.who-ready) main{visibility:hidden}   /* nothing flashes before whoAmI says who is here; the shell adds who-ready on every path */
 
 /* the older token names, as the workspace's own pages use them (inline styles too) */
 :root{

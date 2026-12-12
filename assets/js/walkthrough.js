@@ -26,10 +26,11 @@
       // optional: drawn only for some people (market buttons: every-state views and James; counts: not agents or the shared sign-in); missing() skips them
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
       { id: 'counts', target: '#stats', optional: true, title: 'The counts', text: 'On the market, in contract, and jobs still missing a Drive folder or an Elliman match.' },
-      { id: 'ownFirst', target: '#jobs', roles: ['team'], title: 'Your listings first', text: 'The listings you are an agent on come first, above the thin line. Click one to open its page.' },
+      { id: 'ownFirst', target: '#jobs', roles: ['team'], title: 'Your listings first', text: 'The listings you are an agent on come first. Click one to open its page.' },
       { id: 'jobs', target: '#jobs', roles: ['owner', 'admin', 'marketing', 'ops', 'shared'], title: 'Every job', text: 'Click a job to open its page: its facts, dates, marketing and notes.' },
       { id: 'search', target: '#wsSearch', title: 'Find a job', text: 'Type an address or a unit.' },
-      { id: 'calendar', target: '.nav a[href$="calendar/"]', title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read or add showing feedback.' },
+      { id: 'calendar', target: '.nav a[href$="calendar/"]', roles: ['owner', 'admin', 'marketing', 'ops', 'team'], title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read or add showing feedback.' },
+      { id: 'calendarRead', target: '.nav a[href$="calendar/"]', roles: ['shared'], title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read it.' },
       { id: 'errors', target: '.nav a[href$="match/"]', roles: ['owner', 'admin', 'marketing', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
       { id: 'errorsOwn', target: '.nav a[href$="match/"]', roles: ['team'], title: 'Errors', text: 'Problems on your own listings: where Asana, Drive and Elliman disagree, and what to fix.' },
       { id: 'account', target: '#wsMe', title: 'Your account', text: 'Sign out here. "Show me around" brings this tour back.' }

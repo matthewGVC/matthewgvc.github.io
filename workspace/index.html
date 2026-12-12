@@ -209,11 +209,11 @@
       rest('/pitches?select=*'),
       rest('/dev_projects?select=*'),
       rest('/changes?select=id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,note,source&order=at.desc&limit=2000'),
-      rest('/sync_runs?select=kind,started_at,ok,errors&kind=eq.de&order=started_at.desc&limit=1'),
+      mine.then(function () { return S.syncs ? rest('/sync_runs?select=kind,started_at,ok,errors&kind=eq.de&order=started_at.desc&limit=1') : []; }),   // only the owner's Overview has the sync cards
       mine.then(function (yes) { return yes ? rest('/todos?select=id,section,body,done,position&done=eq.false&order=position.asc') : []; }),
-      rest('/sync_runs?select=kind,started_at,ok,errors&kind=eq.asana&order=started_at.desc&limit=1'),
+      mine.then(function () { return S.syncs ? rest('/sync_runs?select=kind,started_at,ok,errors&kind=eq.asana&order=started_at.desc&limit=1') : []; }),
       // the one-minute check's row (0026); unreadable before then, which keeps today's words
-      rest('/sync_state?select=kind,checked_at,ok,detail&kind=eq.asana-events&limit=1').then(function (rows) { return (rows || [])[0] || null; }, function () { return null; }),
+      mine.then(function () { return S.syncs ? rest('/sync_state?select=kind,checked_at,ok,detail&kind=eq.asana-events&limit=1') : []; }).then(function (rows) { return (rows || [])[0] || null; }, function () { return null; }),
       // the pieces' records, for the stale mark; unreadable (0009 not run yet) means no marks, never a broken board
       // a pitch's pieces since 0010 (Slice 5); before it the column isn't there, so ask without it
       rest('/documents?select=property_id,pitch_id,tool,built_from,output').catch(function () { return rest('/documents?select=property_id,tool,built_from,output'); }).catch(function () { return []; }),

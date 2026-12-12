@@ -61,7 +61,7 @@
     <div>
       <h1>Errors</h1>
       <p id="lead">Loading the mismatches…</p>
-      <a id="guideLink" class="link" href="../guide/">How we name and file</a>
+      <a id="guideLink" class="link" href="../guide/" hidden>How we name and file</a>
     </div>
     <div class="seg mkt" role="group" aria-label="Market" id="mkt">
       <button type="button" aria-pressed="true" data-v="">All</button><button type="button" aria-pressed="false" data-v="NYC">NYC</button><button type="button" aria-pressed="false" data-v="NJ">NJ</button><button type="button" aria-pressed="false" data-v="FL">FL</button>
@@ -167,6 +167,7 @@
       // only the marketing team and admins claim and fix (Matt, 10-23); the database says the same
       // what this person sees (stage 8): ops their states, an agent their own jobs' lines, nobody else's
       data.sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE;
+      $('guideLink').hidden = !guideOk();   // the Guide is only linked where this person may open it
       data.canFix = ['owner', 'admin', 'marketing'].indexOf((r[8] || {}).role) !== -1;
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
       data.canLink = ['owner', 'admin', 'ops'].indexOf((r[8] || {}).role) !== -1;
@@ -193,7 +194,7 @@
     var fixUrl = fix === 'Asana' ? it.asanaUrl : fix === 'DE' ? it.deUrl : null;
     if (fix !== 'Roster') meta.push((fixUrl ? ext(fix === 'Asana' ? 'asana fix' : 'de fix', fixUrl, WHERE[fix])
       : '<span class="fix">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>') + (it.who && it.who.length ? '<span>' + esc(it.who.join(', ')) + '</span>' : ''));
-    if (it.help != null) meta.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
+    if (it.help != null && guideOk()) meta.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
     if (it.since) meta.push('<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>');
     if (it.asanaUrl && fix !== 'Roster' && fix !== 'Asana') meta.push(ext('asana', it.asanaUrl, 'Open in Asana'));
     if (it.deUrl && fix !== 'DE') meta.push(ext('de', it.deUrl, 'Open on DE'));
@@ -237,6 +238,7 @@
       '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="mnote" role="status">' + esc(info) + '</p><p class="msg" role="alert">' + esc(note) + '</p></div></li>';
   }
 
+  function guideOk() { return !!(data && data.sees && data.sees.pageAllowed && data.sees.pageAllowed('guide')); }
   var GVC_SEES_NONE = { errors: 'none', markets: [], inList: function () { return false; }, errorInScope: function () { return false; }, eventInScope: function () { return false; } };
   var MKT_KEY = 'gvc.errors.market', market = '';
   try { market = localStorage.getItem(MKT_KEY) || ''; } catch (e) { /* no storage */ }
@@ -306,7 +308,7 @@
         (me ? '<button class="lnk do" type="button" data-showlink>Link to a listing</button>' : '') + '</div><p class="msg" role="alert"></p></div></li>';
     }).join('');
     return '<section class="card mg" id="showings" data-kind="showings" data-collapse="off"><div class="card-h"><div><h2>Showings we couldn\'t match</h2>' +
-      '<p>Showings on the calendar that no listing is tied to yet. <a class="link" href="../guide/#showing">How we write showings on the calendar</a></p></div><span class="chip made">' + shows.length + '</span></div><ul class="mm">' + lines + '</ul></section>';
+      '<p>Showings on the calendar that no listing is tied to yet.' + (guideOk() ? ' <a class="link" href="../guide/#showing">How we write showings on the calendar</a>' : '') + '</p></div><span class="chip made">' + shows.length + '</span></div><ul class="mm">' + lines + '</ul></section>';
   }
   function showLink(li) {
     var e = ((data.showings || []).filter(function (x) { return x.id === li.dataset.show; }))[0];

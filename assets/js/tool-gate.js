@@ -7,7 +7,8 @@
 
    It hides the page, asks who is signed in (the workspace session in
    localStorage, same origin) and shows the page only for an active owner.
-   Anyone else, nobody, or any network trouble gets "This tool is Matt's."
+   Anyone else, or nobody, gets "This tool is Matt's."; a network problem, a
+   timeout or a server error gets "Couldn't check your sign-in." and a Reload button
 
    This is a light gate, not a security boundary: the files stay public on
    GitHub Pages and the data stays behind row level security. Automated
@@ -39,34 +40,59 @@
   hider.textContent = 'html{visibility:hidden}';
   (doc.head || doc.documentElement).appendChild(hider);
 
+  var FETCH_MS = 8000;
+
   function show() {
     state = 'open';
     if (hider.parentNode) hider.parentNode.removeChild(hider);
   }
 
-  function refuse(why) {
-    state = 'refused';
+  /* The refusal and the "couldn't check" line are one full-screen layer,
+     #gvc-gate. A permanent rule hides everything else in <body>, so a tool
+     script that keeps running (chrome.js prepending its masthead, a dialog,
+     a toast) can't show anything behind or beside it. */
+  function cover(newState, message, button, why) {
+    state = newState;
     if (why) { try { console.warn('tool gate: ' + why); } catch (e) { /* none */ } }
+    var rule = doc.createElement('style');
+    rule.id = 'gvc-gate-rule';
+    rule.textContent = 'body>*:not(#gvc-gate){display:none!important}';
+    (doc.head || doc.documentElement).appendChild(rule);
     function draw() {
-      var b = doc.body;
-      b.textContent = '';
-      b.setAttribute('style', 'margin:0;min-height:100vh;display:flex;flex-direction:column;' +
-        'align-items:center;justify-content:center;gap:14px;background:#fff;color:#0e1b2c;' +
-        'font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center');
+      var old = doc.getElementById('gvc-gate');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var g = doc.createElement('div');
+      g.id = 'gvc-gate';
+      g.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483647;' +
+        'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;' +
+        'background:#fff;color:#0e1b2c;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center');
       var p = doc.createElement('p');
       p.style.margin = '0';
-      p.textContent = "This tool is Matt's.";
-      var a = doc.createElement('a');
-      a.href = home;
-      a.textContent = 'Go to the workspace';
-      a.style.color = '#0e1b2c';
-      b.appendChild(p);
-      b.appendChild(a);
+      p.textContent = message;
+      g.appendChild(p);
+      if (button) {
+        var btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Reload';
+        btn.setAttribute('style', 'font:inherit;padding:8px 18px;border:1px solid #0e1b2c;background:#fff;color:#0e1b2c;cursor:pointer');
+        btn.addEventListener('click', function () { global.location.reload(); });
+        g.appendChild(btn);
+      } else {
+        var a = doc.createElement('a');
+        a.href = home;
+        a.textContent = 'Go to the workspace';
+        a.style.color = '#0e1b2c';
+        g.appendChild(a);
+      }
+      doc.body.appendChild(g);
       if (hider.parentNode) hider.parentNode.removeChild(hider);
     }
     if (doc.body) draw();
     else doc.addEventListener('DOMContentLoaded', draw);
   }
+
+  function refuse(why) { cover('refused', "This tool is Matt's.", false, why); }
+  function unsure(why) { cover('error', "Couldn't check your sign-in.", true, why); }
 
   function keepSession(s) {
     var kept = {
@@ -78,24 +104,61 @@
     return kept;
   }
 
-  function json(r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
+  function stored() {
+    var s = null;
+    try { s = JSON.parse(global.localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { s = null; }
+    return s;
+  }
+
+  /* A fetch that gives up after FETCH_MS. A network error, a timeout and a
+     5xx are "trouble" (err.trouble), not an answer; a 4xx is an answer. */
+  function ask(url, opts) {
+    var ctl = typeof global.AbortController === 'function' ? new global.AbortController() : null;
+    var timer = null;
+    opts = opts || {};
+    if (ctl) { opts.signal = ctl.signal; timer = setTimeout(function () { ctl.abort(); }, FETCH_MS); }
+    return fetch(url, opts).then(function (r) {
+      if (timer) clearTimeout(timer);
+      if (!r.ok) {
+        var e = new Error('HTTP ' + r.status);
+        e.trouble = r.status >= 500;
+        throw e;
+      }
+      return r.json();
+    }, function (err) {
+      if (timer) clearTimeout(timer);
+      var e = new Error(err && err.name === 'AbortError' ? 'timed out' : ((err && err.message) || 'network error'));
+      e.trouble = true;
+      throw e;
+    });
+  }
+
+  /* one refresh at a time across tabs and scripts (property-library.js asks
+     for the same lock): the refresh token rotates, so two spends of it would
+     sign the person out */
+  function locked(fn) {
+    var L = global.navigator && global.navigator.locks;
+    if (L && typeof L.request === 'function') return L.request('gvc-session-refresh', fn);
+    return fn();
   }
 
   function sessionNow() {
-    var s = null;
-    try { s = JSON.parse(global.localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { s = null; }
+    var s = stored();
     if (!s || !s.access_token) return Promise.reject(new Error('nobody signed in'));
     if (Date.now() < s.expires_at) return Promise.resolve(s);
-    if (!s.refresh_token) return Promise.reject(new Error('no refresh token'));
-    return fetch(CFG.url + '/auth/v1/token?grant_type=refresh_token', {
-      method: 'POST',
-      headers: { apikey: CFG.publishableKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ refresh_token: s.refresh_token })
-    }).then(json).then(function (j) {
-      if (!j || !j.access_token) throw new Error('refresh gave no session');
-      return keepSession(j);
+    return locked(function () {
+      var n = stored();
+      if (!n || !n.access_token) throw new Error('nobody signed in');
+      if (Date.now() < n.expires_at) return n;
+      if (!n.refresh_token) throw new Error('no refresh token');
+      return ask(CFG.url + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { apikey: CFG.publishableKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ refresh_token: n.refresh_token })
+      }).then(function (j) {
+        if (!j || !j.access_token) throw new Error('refresh gave no session');
+        return keepSession(j);
+      });
     });
   }
 
@@ -106,14 +169,16 @@
   try {
     if (!CFG || !CFG.url) { refuse('no supabase config'); return; }
     sessionNow().then(function (s) {
-      return fetch(CFG.url + '/auth/v1/user', { headers: headers(s) }).then(json).then(function (u) {
+      return ask(CFG.url + '/auth/v1/user', { headers: headers(s) }).then(function (u) {
         if (!u || !u.id) throw new Error('no user');
-        return fetch(CFG.url + '/rest/v1/members?select=role&user_id=eq.' + encodeURIComponent(u.id) +
-          '&active=eq.true', { headers: headers(s) }).then(json);
+        return ask(CFG.url + '/rest/v1/members?select=role&user_id=eq.' + encodeURIComponent(u.id) +
+          '&active=eq.true', { headers: headers(s) });
       });
     }).then(function (rows) {
       var owner = Array.isArray(rows) && rows.some(function (r) { return r && r.role === 'owner'; });
       if (owner) show(); else refuse('');
-    }).then(null, function (err) { refuse(err && err.message); });
-  } catch (e) { refuse(e && e.message); }
+    }).then(null, function (err) {
+      if (err && err.trouble) unsure(err.message); else refuse(err && err.message);
+    });
+  } catch (e) { unsure(e && e.message); }
 })(window);

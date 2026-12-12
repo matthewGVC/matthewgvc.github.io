@@ -5,8 +5,10 @@
 
      - the nav: drawn empty until whoAmI resolves, then each view's own tabs (owner with Tools; admin and
        marketing without; Ayuen NYC with Cheat Sheet; Karl FL, James NJ+FL, an FL agent without; an NYC
-       agent: Overview, Calendar, Errors, Cheat Sheet; shared: Overview, Calendar); the phone bar's grid
-       is repeat(n,1fr) for its n tabs
+       agent: Overview, Calendar, Errors, Cheat Sheet; shared: Overview, Calendar); the phone bar lays out
+       its n tabs side by side, each at least 44px wide (the CSS does it; no inline grid)
+     - the footer: How we name and file only where the Guide is allowed, Tasks only where the Overview draws them
+     - nothing flashes before whoAmI resolves: main is invisible until body.who-ready, which every path sets
      - the page gate: a page not allowed shows the one line and main stays hidden with its contents intact;
        no role, a failed check or nobody signed in shows main
      - the sync rows, Sync now and the sync button: in the page, hidden, for everyone but the owner;
@@ -78,6 +80,7 @@ async function open(browser, o) {
   if (!o.noSession) await page.addInitScript(() => { if (!localStorage.getItem('gvc.props.session')) localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })); });
   await page.route('**/workspace/_fixture/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: fixture(new URL(r.request().url()).searchParams.get('page')) }));
   await page.route('**/auth/v1/user', r => {
+    if (o.authFail) return r.abort();
     const w = o.state ? WHO[o.state.who] : WHO[o.who];
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u-' + ((w && w.name) || 'none'), email: (((w && w.name) || 'nobody').split(' ')[0].toLowerCase()) + '@example.com' }) });
   });
@@ -135,7 +138,8 @@ async function search(t, q) {
     await t.ctx.close();
     t = await open(browser, { who, viewport: { width: 390, height: 800 } });
     await go(t, 'overview');
-    check(who + ': phone bar grid is repeat(n,1fr)', await t.page.$eval('.nav', n => n.style.gridTemplateColumns.replace(/\s+/g, '')), 'repeat(' + NAVS[who].length + ',1fr)');
+    const bar = await t.page.$eval('.nav', n => ({ inline: n.style.gridTemplateColumns, cols: [].map.call(n.querySelectorAll('a'), a => { const r = a.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }) }));
+    check(who + ': phone bar: no inline grid, ' + NAVS[who].length + ' tabs in one row, each >= 44px', [bar.inline, bar.cols.length, new Set(bar.cols.map(c => c[1])).size, bar.cols.every(c => c[2] >= 44)], ['', NAVS[who].length, 1, true]);
     await t.ctx.close();
   }
 
@@ -145,9 +149,13 @@ async function search(t, q) {
   await t.page.goto(BASE + '/workspace/_fixture/index.html?page=tools', { waitUntil: 'domcontentloaded' });
   await t.page.waitForTimeout(500);
   check('before whoAmI: no tabs, main hidden, sync hidden', [(await navIds(t.page)).length, (await mainState(t.page)).shown, await t.page.$eval('#wsSyncBox', e => e.hidden)], [0, false, true]);
+  check('before whoAmI: main is invisible (no flash), body not who-ready', [await t.page.$eval('main', m => getComputedStyle(m).visibility), await t.page.evaluate(() => document.body.classList.contains('who-ready'))], ['hidden', false]);
+  // the CSS rule alone (the script's own hidden attribute taken away) still keeps it invisible
+  check('before whoAmI: the CSS keeps main invisible without the hidden attribute', await t.page.evaluate(() => { const m = document.querySelector('main'); m.hidden = false; const v = getComputedStyle(m).visibility; m.hidden = true; return v; }), 'hidden');
   release();
   await t.page.waitForFunction(() => document.querySelectorAll('.nav a').length > 0);
   check('after whoAmI: the owner\'s tabs, main shown, sync shown', [(await navIds(t.page)).length, (await mainState(t.page)).shown, await t.page.$eval('#wsSyncBox', e => e.hidden)], [7, true, false]);
+  check('after whoAmI: main visible, body who-ready', [await t.page.$eval('main', m => getComputedStyle(m).visibility), await t.page.evaluate(() => document.body.classList.contains('who-ready'))], ['visible', true]);
   await t.ctx.close();
 
   /* ---------- the page gate ---------- */
@@ -164,8 +172,14 @@ async function search(t, q) {
     const m = await mainState(t.page);
     check(who + ' on ' + page + ': ' + (ok ? 'allowed' : 'refused, main hidden, contents intact'), [m.shown, m.hidden, m.content, await refusal(t.page)], ok ? [true, false, 'Page contents', null] : [false, true, 'Page contents', REFUSAL]);
     check(who + ' on ' + page + ': no page errors', t.log.errors, []);
+    check(who + ' on ' + page + ': who-ready either way', await t.page.evaluate(() => document.body.classList.contains('who-ready')), true);
     await t.ctx.close();
   }
+  // whoAmI itself rejected (the sign-in check errors out): the page must not stay blank
+  t = await open(browser, { who: 'katie', authFail: true });
+  await go(t, 'tools');
+  check('whoAmI rejected: who-ready, main visible, no refusal', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility), await refusal(t.page)], [true, 'visible', null]);
+  await t.ctx.close();
   // a page with no data-page is never gated
   t = await open(browser, { who: 'katie' });
   await go(t, '');
@@ -176,16 +190,19 @@ async function search(t, q) {
   await go(t, 'tools');
   check('no role: main shown, no refusal, no tabs', [(await mainState(t.page)).shown, await refusal(t.page), await navIds(t.page)], [true, null, []]);
   check('no role: no page errors', t.log.errors, []);
+  check('no role: who-ready, main visible', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility)], [true, 'visible']);
   await t.ctx.close();
   t = await open(browser, { who: 'katie', membersFail: true });
   await go(t, 'tools');
   check('checkFailed: main shown, no refusal', [(await mainState(t.page)).shown, await refusal(t.page)], [true, null]);
   check('checkFailed: no page errors', t.log.errors, []);
+  check('checkFailed: who-ready, main visible', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility)], [true, 'visible']);
   await t.ctx.close();
   t = await open(browser, { who: 'katie', noSession: true });
   await go(t, 'tools');
   check('signed out: main shown, no refusal', [(await mainState(t.page)).shown, await refusal(t.page)], [true, null]);
   check('signed out: no page errors', t.log.errors, []);
+  check('signed out: who-ready, main visible', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility)], [true, 'visible']);
   await t.ctx.close();
   // paintMe (a page's own Sign in succeeded, no reload) draws the nav and re-runs the gate
   const state = { who: 'katie' };
@@ -195,6 +212,20 @@ async function search(t, q) {
   await t.page.evaluate(() => { localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })); window.shell.paintMe(); });
   await t.page.waitForFunction(() => !!document.querySelector('.ws-refuse'));
   check('paintMe after sign-in: the gate refuses Tools for an agent and the nav is hers', [(await mainState(t.page)).shown, await refusal(t.page), await navIds(t.page)], [false, REFUSAL, NAVS.katie]);
+  await t.ctx.close();
+
+  /* ---------- the footer: Guide and Tasks only where they lead somewhere ---------- */
+  const FOOT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };
+  for (const who of Object.keys(WHO)) {
+    t = await open(browser, { who });
+    await go(t, 'overview');
+    const f = await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => [a.dataset.foot, a.hidden, getComputedStyle(a).display === 'none']));
+    check(who + ': footer ' + (FOOT[who] ? 'has' : 'has no') + ' Guide and Tasks links', f, [['guide', !FOOT[who], !FOOT[who]], ['tasks', !FOOT[who], !FOOT[who]]]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { who: null });
+  await go(t, 'overview');
+  check('no role: footer has no Guide or Tasks link', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true]);
   await t.ctx.close();
 
   /* ---------- the sync rows, Sync now, the sync button; Drive in the account menu ---------- */

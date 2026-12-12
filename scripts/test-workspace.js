@@ -676,7 +676,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   let we = await whoErr({ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' });
   check('errors, owner: every state, loose, roster and all showings; four market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['100 Example St 4A', '12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202', 'link:1600'], 1, ['e1', 'e2', 'e3'], [false, 'flex', ['All', 'NYC', 'NJ', 'FL']], []]);
   we = await whoErr({ name: 'Ayuen', initials: 'AY', role: 'ops', market: 'NYC' });
-  check('errors, Ayuen (NYC ops): NYC lines only, no NJ or FL job, only the NYC loose line, no roster drift, one showing, no market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt[0], we.errors], [['100 Example St 4A', '619 Example Ave'], ['link:1600'], 0, ['e1'], true, []]);
+  check('errors, Ayuen (NYC ops): NYC lines only, no NJ or FL job, only the NYC loose line, no roster drift, one showing, no market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt[0], we.errors], [['100 Example St 4A'], ['link:1600'], 0, ['e1'], true, []]);
   we = await whoErr({ name: 'James', initials: 'JA', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] });
   check('errors, James (NJ and FL ops): NJ and FL, never NYC; no roster drift; "Both", NJ, FL', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202'], 0, ['e3'], [false, 'flex', ['Both', 'NJ', 'FL']], []]);
   we = await whoErr({ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' });
@@ -1284,7 +1284,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     const rowNames = async pg => (await pg.$$eval('#rows tr .nm a', els => els.map(a => a.textContent.trim()))).sort();
     let tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
     check('Resell, ops in Florida: Florida\'s jobs only, no market buttons, no sync badges', [await rowNames(tr.page), await tr.page.$eval('#mkt', e => e.hidden), await tr.page.$$eval('.pj-sync', e => e.length)], [['<img src=x onerror="window.__xss=1">'], true, 0]);
-    check('Resell, ops in Florida: the Errors count beside the nav is the lines on jobs they list (Florida\'s, and the one development\'s: developments are the exception)', await tr.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '1');
+    check('Resell, ops in Florida: no Errors count: the only line is on the NJ development, and an ops manager sees a development\'s lines only when its own state is theirs', await tr.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
     await tr.ctx.close();
     tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'James Fitzgerald', initials: 'JF', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
     check('Resell, James: NJ and FL, Both · NJ · FL', [await rowNames(tr.page), await tr.page.$$eval('#mkt button', b => b.map(x => x.textContent))], [['12 Sample Lane', '<img src=x onerror="window.__xss=1">'].sort(), ['Both', 'NJ', 'FL']]);
@@ -1407,7 +1407,38 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     await t.page.goto(BASE + '/workspace/new-dev/', { waitUntil: 'networkidle' });
     await t.page.waitForTimeout(300);
     check('John: New Dev is not part of his workspace (the page says so, its list stays hidden)', [await t.page.$eval('main', e => e.hidden), (await text(t.page, 'body')).includes('This page isn\'t part of your workspace.')], [true, true]);
+    // review fix: Resell (workspace/jobs/) is gated too, and John's own check of it is back
+    await t.page.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
+    await t.page.waitForTimeout(300);
+    check('John: Resell is not part of his workspace (the page says so, its list stays hidden)', [await t.page.$eval('main', e => e.hidden), (await text(t.page, 'body')).includes('This page isn\'t part of your workspace.'), await t.page.evaluate(() => document.body.dataset.page)], [true, true, 'resell']);
     await t.ctx.close();
+    /* review fixes (stage 8): the narrow Overviews don't read what they hide; the Guide link isn't drawn for an agent on Errors */
+    const NOREADS = ['GET todos', 'GET sync_runs', 'GET sync_state'];
+    for (const [label, m] of [['agent', { name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }], ['shared sign-in', { name: 'GVC Team', initials: 'GT', role: 'shared' }]]) {
+      const tn = await open(browser, { members: [m] });
+      check('Overview, ' + label + ': no to-do, sync-run or sync-state reads (it hides what they hold)', NOREADS.map(r => tn.reads.filter(x => x === r).length), [0, 0, 0]);
+      check('Overview, ' + label + ': the footer has no Tasks or Guide link', await tn.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).length), 0);
+      await tn.ctx.close();
+    }
+    {
+      const to = await open(browser, { members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
+      check('Overview, owner: still reads to-dos and both sync runs, and has the Tasks and Guide links', [NOREADS.map(r => to.reads.filter(x => x === r).length > 0), await to.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot))], [[true, true, true], ['guide', 'tasks']]);
+      // the tour: the shared sign-in's calendar step doesn't promise feedback; the agent's own-first step doesn't mention a line that may not be drawn
+      check('tour wording: the shared sign-in gets a read-only calendar step; "the thin line" is gone; VERSION stays 7', await to.page.evaluate(() => {
+        const st = GVC_WALK.STEPS.overview, one = id => st.filter(x => x.id === id)[0];
+        return [one('calendarRead').text, one('calendarRead').roles, /feedback/.test(one('calendar').text) && one('calendar').roles.indexOf('shared') === -1, st.some(x => /thin line/.test(x.text)), GVC_WALK.VERSION];
+      }), ['Our showings, open houses and other work dates, by market and agent. Open a row to read it.', ['shared'], true, false, 7]);
+      await to.ctx.close();
+      const tm = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
+      check('Overview, ops: Tasks and Guide links in the footer (the Overview draws Tasks), no sync reads', [await tm.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), tm.reads.filter(x => x === 'GET sync_runs' || x === 'GET sync_state').length], [['guide', 'tasks'], 0]);
+      await tm.ctx.close();
+      const tg = await open(browser, { path: '/workspace/match/', members: [{ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }] });
+      check('Errors, agent: no link to the Guide anywhere on the page', await tg.page.$$eval('a[href*="guide/"]', as => as.filter(a => !a.hidden && a.offsetParent !== null).length), 0);
+      await tg.ctx.close();
+      const tq = await open(browser, { path: '/workspace/match/' });
+      check('Errors, owner: the Guide link is there', await tq.page.$eval('#guideLink', a => !a.hidden && a.offsetParent !== null), true);
+      await tq.ctx.close();
+    }
     for (const m of [{ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }, { name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'NYC' }, { name: 'Ada Min', initials: 'AM', role: 'admin' }]) {
       t = await open(browser, { members: [m] });
       check(m.role + ' (' + m.name + '): stays on the Overview', [new URL(t.page.url()).pathname, await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))], ['/workspace/', null]);

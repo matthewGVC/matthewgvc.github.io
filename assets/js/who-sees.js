@@ -31,9 +31,13 @@
 
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }
 
-  /* a development's own job is live unless archived; a listing or pitch unless closed, Archived, Off market or Not won */
+  /* a development's own job is live unless archived; a listing or pitch unless closed, Archived, Off market or Not won.
+     A pitch that was won has become its listing (buildJobs gives it outcome 'won'): opened by link it is not live work,
+     whatever its listing's stage, so an agent's or the shared view never reaches it that way. */
   function isLive(job) {
-    return !!job && !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
+    if (!job) return false;
+    if (job.outcome === 'won' || job.wonPropertyId || job.won_property_id) return false;
+    return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 
   function marketsOf(who, view) {
@@ -111,9 +115,19 @@
 
     var errors = view === 'owner' || view === 'full' ? 'all' : view === 'ops' ? 'markets' : view === 'agent' ? 'mine' : 'none';
 
+    /* OPEN QUESTION FOR MATT (asked 2026-12-12): does an ops manager see Errors lines for ANOTHER state's development
+       (or one of its units)? Built as option A: no, an ops manager sees such a line only when that job's own market is
+       one of theirs (Ayuen NYC: no FL development lines; Karl FL: yes). To flip it to "yes", set this to false. */
+    var OPS_ERRORS_NEED_OWN_STATE_FOR_DEVELOPMENTS = true;
+
     function errorInScope(line, job) {
       if (errors === 'none' || !line) return false;
-      if (job) return inList(job) && (errors !== 'mine' || isMine(job));
+      if (job) {
+        if (!inList(job)) return false;
+        if (errors === 'mine') return isMine(job);
+        if (errors === 'markets' && OPS_ERRORS_NEED_OWN_STATE_FOR_DEVELOPMENTS && exception(job) && !marketOk(job.market)) return false;
+        return true;
+      }
       if (errors === 'all') return true;
       if (errors === 'mine') return false;
       if (line.drift || line.kind === 'drift') return false;   // roster drift: every-state views only

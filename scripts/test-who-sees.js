@@ -190,6 +190,23 @@ check('errors: loose line only with the ops person\'s market', [P.james.errorInS
 check('errors: roster drift only in every-state views', [P.matt.errorInScope(line({ drift: true }), null), P.ayuen.errorInScope(line({ drift: true, market: 'NYC' }), null)], [true, false]);
 check('errors: loose line never for an agent', P.katie.errorInScope(line({ market: 'NYC' }), null), false);
 
+// Errors for another state's development (open question to Matt, built as option A): ops need the job's own market
+check('errors: ops see a development line only when its market is theirs (Ayuen NYC: no FL development; Karl FL: yes)',
+  [P.ayuen.errorInScope(line({}), flDev), P.karl.errorInScope(line({}), flDev), P.james.errorInScope(line({}), flDev)], [false, true, true]);
+check('errors: ops, a unit of a development: only in the unit\'s own state',
+  [P.ayuen.errorInScope(line({}), flUnitLive), P.karl.errorInScope(line({}), flUnitLive), P.ayuen.errorInScope(line({}), nycUnitOfFl), P.karl.errorInScope(line({}), nycUnitOfFl)], [false, true, true, false]);
+check('errors: owner, admin, marketing still see another state\'s development; an agent still needs isMine',
+  [P.matt, P.jonathan, P.sydney, P.katie].map(w => w.errorInScope(line({}), flDev)), [true, true, true, false]);
+check('errors: an agent\'s own unit of a development is unchanged', P.katie.errorInScope(line({}), nycUnitOfFl), true);
+
+// a won pitch is not live work: opened by link it is closed to agents and shared, whatever its listing's stage
+const wonPitch = job({ id: 'w', type: 'pitch', market: 'NYC', stage: 'Pitch', outcome: 'won', agentIds: ['katie-cook'] });
+const wonById = job({ id: 'w2', type: 'pitch', market: 'NYC', stage: 'Pitch', won_property_id: 'l', agentIds: ['katie-cook'] });
+check('won pitch: not live', [require('../assets/js/who-sees.js').isLive(wonPitch), require('../assets/js/who-sees.js').isLive(wonById), require('../assets/js/who-sees.js').isLive(nycPitchSuggested)], [false, false, true]);
+check('won pitch: inScope false for an agent and shared, true for owner and ops',
+  [P.katie.inScope(wonPitch), P.shared.inScope(wonPitch), P.matt.inScope(wonPitch), P.ayuen.inScope(wonPitch), P.katie.inScope(wonById)], [false, false, true, true, false]);
+check('won pitch: not listed for an agent', P.katie.inList(wonPitch), false);
+
 // suggestedAgentIds alone does not make a job "mine" for the wrong person
 check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested), false);
 

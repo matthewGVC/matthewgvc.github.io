@@ -203,14 +203,28 @@
     if (!session) loadSession();
     if (!session) return Promise.reject(new Error('Sign in to use the property library.'));
     if (Date.now() < session.expires_at) return Promise.resolve(session);
-    return auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token })
-      .then(function (r) {
-        if (!r.ok || !r.body.access_token) {
-          keepSession(null);
-          throw new Error('You were signed out. Sign in again.');
-        }
-        return keepSession(r.body);
-      });
+    /* The refresh token rotates, so two spends of it (another tab, or
+       tool-gate.js) would sign the person out. One Web Lock covers every
+       refresh; inside it, a session another tab already renewed is used as is. */
+    return locked(function () {
+      loadSession();
+      if (!session) throw new Error('You were signed out. Sign in again.');
+      if (Date.now() < session.expires_at) return session;
+      return auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token })
+        .then(function (r) {
+          if (!r.ok || !r.body.access_token) {
+            keepSession(null);
+            throw new Error('You were signed out. Sign in again.');
+          }
+          return keepSession(r.body);
+        });
+    });
+  }
+
+  function locked(fn) {
+    var L = global.navigator && global.navigator.locks;
+    if (L && typeof L.request === 'function') return L.request('gvc-session-refresh', fn);
+    return new Promise(function (res) { res(fn()); });
   }
 
   /* ---------------- one place that talks to the API ---------------- */

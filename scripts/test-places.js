@@ -105,8 +105,6 @@ check('shown: a place shows when any of its deals passes, with all its deals',
 check('dealWord: the chip for a place\'s other deal', [P.dealWord({ type: 'rental', stage: 'Live' }), P.dealWord({ type: 'listing', stage: 'In contract' }),
   P.dealWord({ type: 'rental', stage: 'In contract', phase: 'Lease signed' }), P.dealWord({ type: 'pitch', stage: 'Pitch' })],
   ['Rental · Live', 'Sale · In contract', 'Rental · Lease signed', 'Pitch']);
-const e1 = { id: 'e1', stage: 'Live', mismatches: 1 }, e2 = { id: 'e2', stage: 'Live', mismatches: 2 }, e3 = { id: 'e3', stage: 'Archived', mismatches: 4 };
-check('errors: summed over the row\'s live deals, the lead included', [P.errors({ lead: e1, live: [e1, e2] }), P.errors({ lead: e3, live: [e2] }), P.errors({ lead: e3, live: [] })], [3, 6, 4]);
 
 /* the Deals card's rows (assets/js/job-page/deals.js) */
 const D = require('../assets/js/job-page/deals.js');

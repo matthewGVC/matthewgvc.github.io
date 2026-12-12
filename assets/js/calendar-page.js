@@ -8,7 +8,6 @@
        GVC_CAL.dayKey(ev)      → "2026-12-11", the event's day in that zone
        GVC_CAL.identity()      → Promise<{ me, rosterId, uid }>: who is signed in, their roster id, their user id
        GVC_CAL.loadFeedback(q) → the showing_feedback rows for a query ('' = all, newest last; at most the newest 2000)
-       GVC_CAL.dealsOf(ids)    → Promise<{ id: { id, slug, label, agentIds } }>
        GVC_CAL.canAdd(who, ev, deal) / canRemove(who, fb)
        GVC_CAL.detailHtml(who, ev, lines)   → an event's feedback and its add box
        GVC_CAL.wire(host, done)             → the add and remove buttons inside host; done() redraws after a change
@@ -75,15 +74,6 @@
       // newest first from the database, so a long history drops its oldest rows, never its newest; the page wants oldest first
       .then(function (r) { return (r || []).slice().reverse(); }, function () { return []; });
   }
-  function dealsOf(ids) {
-    var out = {}, uniq = ids.filter(function (x, i) { return x && ids.indexOf(x) === i; }), jobs = [];
-    for (var i = 0; i < uniq.length; i += 40) {
-      jobs.push(P.call('/rest/v1/properties?select=id,slug,label,agentIds:core->agentIds&id=in.(' + uniq.slice(i, i + 40).join(',') + ')')
-        .then(function (rows) { (rows || []).forEach(function (p) { out[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: p.agentIds || (p.core && p.core.agentIds) || [] }; }); },
-          function () { /* a deal that can't be read just shows no link */ }));
-    }
-    return Promise.all(jobs).then(function () { return out; });
-  }
 
   /* ---------- who may add or remove ---------- */
   var ADDERS = ['owner', 'admin', 'ops'];   // add_feedback(): these, and the showing's own agents
@@ -147,7 +137,7 @@
     return rows.map(function (fb) { return '<li><span class="cal-fbt" data-words="raw">' + esc(fb.text) + '</span><small>' + esc(fb.by_initials) + ' · ' + esc(shortDay(fb.created_at)) + '</small></li>'; }).join('');
   }
 
-  global.GVC_CAL = { when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback, dealsOf: dealsOf,
+  global.GVC_CAL = { when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback,
     canAdd: canAdd, canRemove: canRemove, detailHtml: detailHtml, wire: wire, removedHtml: removedHtml, shortDay: shortDay };
 
   /* ============================================================
@@ -161,7 +151,7 @@
   var EV_PAGE = 1000;
   var f = { market: '', agent: '', kind: '' };
   var earlierDays = 0, events = [], deals = {}, fbs = [], removed = [], who = null, open = {}, started = false;
-  var S = null, jobsById = {};
+  var S = null, jobsById = {}, unbuilt = {};
 
   var shell = global.GVC_SHELL.mount({ noDrive: true });
 
@@ -228,17 +218,29 @@
     return Promise.all([
       P.call('/rest/v1/properties?select=' + PROP_COLS + '&stage=not.is.null'),
       P.call('/rest/v1/pitches?select=*'),
-      P.call('/rest/v1/dev_projects?select=*')
+      P.call('/rest/v1/dev_projects?select=*'),
+      // properties with no stage aren't built into jobs (they aren't on the Overview): read apart, so an event tied to one isn't lost
+      P.call('/rest/v1/properties?select=id,slug,label,core&stage=is.null').catch(function () { return []; })
     ]).then(function (r) {
       var props = r[0] || [], today = global.GVC_WS.today(new Date());
-      jobsById = {}; deals = {};
-      global.GVC_WS.buildJobs({ properties: props, pitches: r[1] || [], devProjects: r[2] || [] }, today, { archived: true }).forEach(function (j) { jobsById[j.id] = j; });
-      props.forEach(function (p) { deals[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: (p.core && p.core.agentIds) || [] }; });
+      jobsById = {}; deals = {}; unbuilt = {};
+      global.GVC_WS.buildJobs({ properties: props, pitches: r[1] || [], devProjects: r[2] || [] }, today, { archived: true }).forEach(function (j) {
+        jobsById[j.id] = j;
+        // a one-house development folds its house listing into the development's job: the house's own id finds that job too
+        if (j.house && j.house.id) jobsById[j.house.id] = j;
+      });
+      props.concat(r[3] || []).forEach(function (p) { deals[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: (p.core && p.core.agentIds) || [] }; });
+      (r[3] || []).forEach(function (p) { if (!jobsById[p.id]) unbuilt[p.id] = true; });
     });
   }
-  /* an event shows when GVC_SEES says so: tied to a deal, that deal's job must pass inList; a tied event whose job isn't found is hidden */
+  /* an event shows when GVC_SEES says so: tied to a deal, that deal's job must pass inList; a tied event whose job isn't found is hidden,
+     except one tied to a property with no stage (never built into a job): the every-state views (owner, admin, marketing) keep those, narrow views don't */
   function scoped(rows) {
-    return rows.filter(function (e) { return S.eventInScope(e, e.property_id ? jobsById[e.property_id] : null); });
+    return rows.filter(function (e) {
+      var job = e.property_id ? jobsById[e.property_id] : null;
+      if (e.property_id && !job && unbuilt[e.property_id] && (S.view === 'owner' || S.view === 'full')) return true;
+      return S.eventInScope(e, job);
+    });
   }
   /* feedback follows the events that show (never one on a hidden event); the removed-date section only in every-state views */
   function shape(allFbs, shown) {
@@ -261,8 +263,9 @@
       if (!started) {
         started = true;
         var t = marketCodes(), m = who.me && who.me.market;
-        // a person's own market is the first tab, unless they have two states (James opens on "Both")
-        if (t && S.markets === null && m && MK.CODES.indexOf(m) !== -1) f.market = m;
+        // the owner opens on their own market, as the Overview does; admin and marketing open on All, James (two states) on "Both",
+        // and a one-state ops manager has no tabs
+        if (t && S.view === 'owner' && m && MK.CODES.indexOf(m) !== -1) f.market = m;
       }
       $('gate').hidden = true; $('board').hidden = false;
       paint();

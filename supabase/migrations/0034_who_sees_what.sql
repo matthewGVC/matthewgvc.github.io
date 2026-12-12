@@ -28,16 +28,20 @@
 --   screen_logins     the office TV logins: one Supabase account each (tv@gvcrealestateteam.com), with NO
 --                     members row, so no table's read policy admits it. RLS on, no policy, no grant to
 --                     anon or authenticated: only tv_board() (security definer) reads it. Filled by email,
---                     only where the account's email is confirmed and it has no Google (or other
---                     non-email) sign-in; skipped, like 0004's seed, if the account doesn't exist yet.
---                     The same seed alone, for after Matt makes the account: exports/stage8-tv-seed-2026-12-11.sql.
+--                     only where the account's email is confirmed, it has no Google (or other non-email)
+--                     sign-in and it is not already a member; skipped, like 0004's seed, if the account
+--                     doesn't exist yet. The same seed alone, for after Matt makes the account:
+--                     exports/stage8-tv-seed-2026-12-12.sql.
 --   tv_board(market)  the only thing a TV login can read. Callable by a screen_logins account or an active
 --                     owner (so Matt can preview), for NYC, NJ or FL, and returns {properties, pitches,
 --                     devProjects, events} built key by key from an allow-list: public asking prices only,
 --                     never a closing or contract price, a seller, a note, a title, a Drive name or a link.
 --                     A development's units never appear as listings (the development is one row).
+--                     Every picked jsonb value is also checked for its kind (tv_scalar, tv_strings, tv_date,
+--                     below), so an object or list stored under a picked key can never carry anything out.
 --
--- Needs 0032. Safe to run more than once (the markets fill only touches rows that are still empty, so a
+-- Needs 0032. Re-running 0020, 0028 or 0029 alone puts 'shared' back in the lists above: run this again after
+-- any of them. Safe to run more than once (the markets fill only touches rows that are still empty, so a
 -- re-run never overwrites James's {NJ,FL}). Back up first (node helper/backup.js).
 -- ============================================================
 
@@ -286,14 +290,45 @@ alter table public.screen_logins enable row level security;
 revoke all on public.screen_logins from anon, authenticated;
 
 -- By email, so this file holds no ids. An account that doesn't exist yet is skipped (run this again, or
--- exports/stage8-tv-seed-2026-12-11.sql, after Matt makes it). Only a confirmed email-and-password account counts:
+-- exports/stage8-tv-seed-2026-12-12.sql, after Matt makes it). Only a confirmed email-and-password account counts:
 -- an unconfirmed one anyone could have signed up, and a Google (or other) sign-in is a person, not a screen.
+-- An account that already has a members row is a person too, and is never listed as a screen.
 insert into public.screen_logins (user_id, label)
 select u.id, 'TV' from auth.users u
  where lower(u.email) = 'tv@gvcrealestateteam.com'
    and u.email_confirmed_at is not null
    and not exists (select 1 from auth.identities i where i.user_id = u.id and i.provider <> 'email')
+   and not exists (select 1 from public.members m where m.user_id = u.id)
 on conflict (user_id) do nothing;
+
+-- ---------- the kind of each picked value ----------
+-- A key being on the list is not enough: a jsonb under a picked key can be an object or a list that carries more
+-- than the page reads (core.price could hold {value, bySource}). These let a value through only as the kind the
+-- page reads, and drop it otherwise. Used by tv_board alone; nobody signed in can run them.
+create or replace function public.tv_scalar(j jsonb) returns jsonb
+language sql immutable set search_path = public as $$
+  select case when jsonb_typeof(j) in ('string', 'number') then j end
+$$;
+-- a list, kept only as its text elements (the agents' ids)
+create or replace function public.tv_strings(j jsonb) returns jsonb
+language sql immutable set search_path = public as $$
+  select case when jsonb_typeof(j) = 'array'
+              then (select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements(j) as e where jsonb_typeof(e) = 'string') end
+$$;
+-- a deal date: a date as text, or {on: a date as text, planned: true or false (or a date as text)}; nothing else survives
+create or replace function public.tv_date(j jsonb) returns jsonb
+language sql immutable set search_path = public as $$
+  select case jsonb_typeof(j)
+    when 'string' then case when (j #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' then j end
+    when 'object' then nullif(jsonb_strip_nulls(jsonb_build_object(
+      'on', case when jsonb_typeof(j -> 'on') = 'string' and (j ->> 'on') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' then j -> 'on' end,
+      'planned', case when jsonb_typeof(j -> 'planned') = 'boolean'
+                        or (jsonb_typeof(j -> 'planned') = 'string' and (j ->> 'planned') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}') then j -> 'planned' end)), '{}'::jsonb)
+  end
+$$;
+revoke execute on function public.tv_scalar(jsonb) from public, anon, authenticated;
+revoke execute on function public.tv_strings(jsonb) from public, anon, authenticated;
+revoke execute on function public.tv_date(jsonb) from public, anon, authenticated;
 
 -- ---------- tv_board: the one thing a TV login reads ----------
 -- Every jsonb below is built by picking keys, never by removing them, so a field added to a table later never
@@ -323,19 +358,19 @@ begin
       'side', p.side, 'dev_project_id', p.dev_project_id, 'place_id', p.place_id, 'asana_gid', p.asana_gid,
       'match', null, 'scan', null, 'drive_folder', null, 'folder_state', null, 'asana', null, 'de_listing_id', null,
       'core', jsonb_strip_nulls(jsonb_build_object(
-        'address', p.core -> 'address', 'unit', p.core -> 'unit', 'city', p.core -> 'city', 'town', p.core -> 'town',
-        'neighborhood', p.core -> 'neighborhood', 'agentIds', p.core -> 'agentIds', 'suggestedAgentIds', p.core -> 'suggestedAgentIds',
-        'price', p.core -> 'price', 'beds', p.core -> 'beds', 'baths', p.core -> 'baths')),
+        'address', public.tv_scalar(p.core -> 'address'), 'unit', public.tv_scalar(p.core -> 'unit'),
+        'city', public.tv_scalar(p.core -> 'city'), 'town', public.tv_scalar(p.core -> 'town'),
+        'neighborhood', public.tv_scalar(p.core -> 'neighborhood'),
+        'agentIds', public.tv_strings(p.core -> 'agentIds'), 'suggestedAgentIds', public.tv_strings(p.core -> 'suggestedAgentIds'),
+        'price', public.tv_scalar(p.core -> 'price'), 'beds', public.tv_scalar(p.core -> 'beds'), 'baths', public.tv_scalar(p.core -> 'baths'))),
       'de', jsonb_strip_nulls(jsonb_build_object(
-        'price', p.de -> 'price', 'beds', p.de -> 'beds', 'baths', p.de -> 'baths', 'status', p.de -> 'status')),
+        'price', public.tv_scalar(p.de -> 'price'), 'beds', public.tv_scalar(p.de -> 'beds'), 'baths', public.tv_scalar(p.de -> 'baths'),
+        'status', public.tv_scalar(p.de -> 'status'))),
       -- each deal date as {on, planned} (or the bare date string an older row keeps), for the keys the page reads
       'milestones', (
-        select coalesce(jsonb_object_agg(k, case jsonb_typeof(p.milestones -> k)
-                 when 'string' then p.milestones -> k
-                 else jsonb_strip_nulls(jsonb_build_object('on', p.milestones -> k -> 'on', 'planned', p.milestones -> k -> 'planned')) end),
-               '{}'::jsonb)
+        select coalesce(jsonb_object_agg(k, public.tv_date(p.milestones -> k)), '{}'::jsonb)
           from unnest(array['pitchedOn', 'listedOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn']) as k
-         where jsonb_typeof(p.milestones -> k) in ('string', 'object'))
+         where public.tv_date(p.milestones -> k) is not null)
     ) order by p.label, p.id), '[]'::jsonb)
     into v_props
     from public.properties p

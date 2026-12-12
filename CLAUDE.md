@@ -182,7 +182,8 @@ python -m http.server 8080        # if Python is installed (most common)
 npx serve -l 8080                 # if Node.js is installed
 ```
 Then open **http://localhost:8080** in the browser (it opens the workspace; the workspace pages
-need a team sign-in, the tools under `tools/` don't). For the showsheet specifically, open
+need a team sign-in, and the tools under `tools/` open only for Matt's sign-in: a teammate previewing a tool
+locally signs in as Matt or runs it through Playwright, which the gate lets through). For the showsheet specifically, open
 **http://localhost:8080/tools/showsheet/**, open the **"Listing files"** section in the left
 panel, and drop the three sample files from `tools/showsheet/sample/` — `listing.docx`,
 `hero.jpg` and `floorplan.jpg` — onto its three drop zones (Word document, Photos, Floorplan) to
@@ -232,6 +233,9 @@ match. A new agent also needs a headshot at `assets/agents/<id>.png` (the roster
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin,
 marketing, ops, team). A fact changed on a job page also goes to that listing's Asana task through
 the desktop helper (`helper/asana-write.js`, migration 0021). Making pieces is the owner's alone; folders are the owner's and ops'.
+Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never a role test of its own; each workspace page
+has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` then `tool-gate.js` first in its head
+(`check-tools.js` checks it). The shared password is read-only (migration 0034), and the office TV login reads only `tv_board`.
 
 ### The first-day tour — keep it current
 `assets/js/walkthrough.js` holds the numbered tour for the Overview and a listing's page, and each

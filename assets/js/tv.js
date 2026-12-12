@@ -11,7 +11,8 @@
    It draws only name, lead agent, asking price, place and dates. Nothing else the board
    returns is read, so nothing else can reach the screen. Re-reads every 5 minutes, redraws
    only when something changed, and keeps the last board (with "Last updated") when the
-   connection is lost. Nothing on it is clickable once it is running.
+   connection is lost. Nothing on it is clickable once it is running (a login that cannot show the board
+   gets one Sign in button, and only then).
    ============================================================ */
 (function () {
   'use strict';
@@ -35,6 +36,8 @@
   var board = null;           // the last tv_board answer
   var updatedAt = null;       // when it was read
   var offline = false;
+  var denied = false;         // signed in, but not as a TV login: the board refuses it
+  var timer = null;           // the one pending re-read; there is never more than one
   var lastSig = '';
 
   /* ---------------- the market, from the link ---------------- */
@@ -74,18 +77,31 @@
   function read() {
     return P.call('/rest/v1/rpc/tv_board', { method: 'POST', body: JSON.stringify({ p_market: market }) }).then(function (b) {
       if (!b || typeof b !== 'object') throw new Error('The board came back empty.');
-      board = b; updatedAt = new Date(); offline = false;
+      board = b; updatedAt = new Date(); offline = false; denied = false;
     });
   }
 
+  /* the database says this account may not read the board (a 403, Postgres 42501) */
+  function refused(err) { return !!err && (err.status === 403 || /not allowed|permission denied|42501/i.test(String(err.message || ''))); }
+
+  function again(ms) { clearTimeout(timer); timer = setTimeout(load, ms); }
+
   function load() {
+    clearTimeout(timer);
     return read().catch(function (err) {
+      if (refused(err)) { denied = true; return; }
       // signed out (the refresh failed): ask once more; any other trouble keeps the board that is up
       if (!P.signedIn()) return P.askSignIn('Sign in with the office login to show the board.').then(function (ok) { if (ok) return read(); offline = true; });
       offline = true;
-    }).catch(function () { offline = true; }).then(function () {
-      if (!board) { say('Waiting for the connection'); setTimeout(load, 30000); return; }
-      render();
+    }).catch(function (err) { if (refused(err)) denied = true; else offline = true; }).then(function () {
+      if (denied) {
+        // no retry: it would be refused again. The one button signs out and asks for the office login.
+        board = null; lastSig = '';
+        say("This sign-in can't show the board.", 'Sign in', function () { P.signOut(); go(); });
+        return;
+      }
+      if (!board) { say('Waiting for the connection'); again(30000); return; }
+      render(); again(REFRESH_MS);
     });
   }
 
@@ -126,7 +142,7 @@
   }
 
   /* what is coming in the next 14 days: open houses (place and time only) and the deals' own dates */
-  function datesOf(today) {
+  function datesOf(today, byId) {
     var end = addDays(today, 13), out = [];
     (board.events || []).forEach(function (e) {
       if (!e || !e.starts_at) return;
@@ -140,22 +156,20 @@
         var v = ms[k], on = typeof v === 'string' ? v : v && v.on;
         on = on ? String(on).slice(0, 10) : '';
         if (!on || on < today || on > end) return;
-        if (name === null) { var j = jobsByRow()[p.id]; name = j ? j.name : (p.label || ''); }
+        if (name === null) { var j = byId[p.id]; name = j ? j.name : (p.label || ''); }
         if (!name) return;
         out.push({ key: on, at: '', what: name, kind: DATE_KEYS[k] });
       });
     });
     return out.sort(function (a, b) { return a.key < b.key ? -1 : a.key > b.key ? 1 : a.at < b.at ? -1 : a.at > b.at ? 1 : a.what.localeCompare(b.what); });
   }
-  var byRow = {};
-  function jobsByRow() { return byRow; }
 
   function render() {
     if (!board) return;
     var now = new Date(), today = dayKey(now);
     var jobs = jobsOf(today);
-    byRow = {}; jobs.forEach(function (j) { byRow[j.id] = j; });
-    var cols = columnsOf(jobs), devs = devsOf(jobs), dates = datesOf(today);
+    var byId = {}; jobs.forEach(function (j) { byId[j.id] = j; });
+    var cols = columnsOf(jobs), devs = devsOf(jobs), dates = datesOf(today, byId);
 
     var html = cols.map(function (c) { return colHtml(c.def.cls, c.def.stage, c.jobs, c.def.none, false); }).join('');
     if (devs.length) html += colHtml('s-dev', 'Developments', devs, '', true);
@@ -167,7 +181,7 @@
     var n = cols.length + (devs.length ? 1 : 0);
     var sig = html + '|' + strip + '|' + n;
     var draw = sig !== lastSig;
-    $('say').hidden = true; $('tv').hidden = false;
+    $('say').hidden = true; $('tv').hidden = false; $('tv').classList.remove('quiet');
     if (draw) {
       lastSig = sig;
       $('board').style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
@@ -207,6 +221,10 @@
     }
   }
 
+  /* the type is fitted on the fallback font's metrics until the web fonts arrive: fit again when they do */
+  function refit() { if (!$('tv').hidden && $('board').querySelector('.col')) fit(); }
+  function refitSoon() { refit(); requestAnimationFrame(function () { requestAnimationFrame(refit); }); }
+
   /* ---------------- the clock and the "Last updated" line ---------------- */
 
   var shownTime = '';
@@ -244,16 +262,23 @@
     $('state').textContent = M.name(market);
     document.title = M.name(market) + ' · GVC office board';
     hint();
+    // before the first board: the state and the clock on a quiet screen, not a blank one
+    $('tv').classList.add('quiet'); $('tv').hidden = false; paintClock(true);
     setInterval(tick, 1000);
+    if (document.fonts) {
+      if (document.fonts.ready) document.fonts.ready.then(refitSoon);
+      if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refitSoon);
+    }
     var resizeT = null;
     window.addEventListener('resize', function () { clearTimeout(resizeT); resizeT = setTimeout(function () { if (!$('tv').hidden) fit(); }, 150); });
-    var go = function () {
-      P.askSignIn('Sign in with the office login to show the board.').then(function (ok) {
-        if (!ok) { say('Sign in to show the board', 'Sign in', go); return; }
-        load().then(function () { setInterval(load, REFRESH_MS); });
-      });
-    };
     go();
+  }
+
+  function go() {
+    P.askSignIn('Sign in with the office login to show the board.').then(function (ok) {
+      if (!ok) { say('Sign in to show the board', 'Sign in', go); return; }
+      load();
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

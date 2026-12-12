@@ -97,13 +97,16 @@ async function newPage(browser, st, opts) {
       localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 'stub', refresh_token: 'stub', expires_at: Date.now() + 36e5 }));
     });
   }
-  await page.route(SUPA + '/**', (route) => {
+  await page.route(SUPA + '/**', async (route) => {
     const req = route.request(), url = req.url();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     if (/\/rest\/v1\/rpc\/tv_board/.test(url)) {
       st.calls++;
       st.lastBody = req.postData();
+      if (st.gate) await st.gate;
       if (st.fail) return route.abort('failed');
+      // a signed-in account that is not a TV login: PostgREST answers 403 with Postgres's 42501
+      if (st.refuse) return route.fulfill({ status: 403, headers: Object.assign({ 'content-type': 'application/json' }, CORS), body: JSON.stringify({ code: '42501', message: 'Not allowed.' }) });
       return route.fulfill({ status: 200, headers: Object.assign({ 'content-type': 'application/json' }, CORS), body: JSON.stringify(st.board) });
     }
     st.other.push(url);
@@ -243,6 +246,92 @@ async function measure(page) {
     const back = await measure(page);
     check('back online: the new board is drawn without the line', back.cols.map((c) => c.shown), [2, 0, 2, 1, 2, 1]);
     check('network test: no console errors', page.errs, []);
+    await page.context().close();
+  }
+
+  /* ---- the type is fitted again when a web font arrives late ---- */
+  {
+    const st = fresh(bigBoard(80));
+    const page = await newPage(browser, st, { size: { width: 1280, height: 720 } });
+    await page.goto(BASE + '/workspace/tv/?NYC');
+    await boardUp(page);
+    const fitted = await measure(page);
+    ok('late fonts: the crowded board fits to begin with', fitted.bad.length === 0 && fitted.s < 1, fitted.bad.join('; ') + ' s=' + fitted.s);
+    // as if the first fit had run on the fallback font: the sizes back at 100% and every card shown again
+    await page.evaluate(() => {
+      document.getElementById('tv').style.setProperty('--s', '1');
+      document.querySelectorAll('.card').forEach((k) => { k.hidden = false; });
+      document.querySelectorAll('.more').forEach((m) => { m.hidden = true; });
+    });
+    const broken = await measure(page);
+    ok('late fonts: (set-up) the board is cut off until it is fitted again', broken.bad.length > 0, 'nothing was cut off');
+    await page.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+    await page.waitForTimeout(200);
+    const refit = await measure(page);
+    check('late fonts: a late font load fits the board again', [refit.bad, refit.s < 1], [[], true]);
+    check('late fonts: no console errors', page.errs, []);
+    await page.context().close();
+  }
+
+  /* ---- before the first board: the state and the clock, not a blank page ---- */
+  {
+    const st = fresh(board());
+    let release; st.gate = new Promise((r) => { release = r; });
+    const page = await newPage(browser, st);
+    await page.goto(BASE + '/workspace/tv/?NYC');
+    await page.waitForSelector('#tv.quiet:not([hidden])');
+    await page.waitForFunction(() => document.getElementById('time').textContent.trim() !== '');
+    check('quiet: the state name and the clock show', [await page.locator('#state').innerText(), /^\d{1,2}:\d{2} [AP]M$/.test(await page.locator('#time').innerText())], ['New York', true]);
+    check('quiet: no board and no dates strip are drawn, nothing is clickable', [await page.locator('#board').isVisible(), await page.locator('#strip').isVisible(), await page.locator('#tv a, #tv button, #say button').count()], [false, false, 0]);
+    release();
+    await boardUp(page);
+    check('quiet: the board replaces it', [await page.locator('#tv.quiet').count(), await page.locator('#board').isVisible()], [0, true]);
+    check('quiet: no console errors', page.errs, []);
+    await page.context().close();
+  }
+
+  /* ---- signed in, but not as a TV login: say so, no retry loop ---- */
+  {
+    const st = fresh(board()); st.refuse = true; st.quiet = true;
+    const page = await newPage(browser, st);
+    await page.clock.install({ time: new Date() });
+    await page.goto(BASE + '/workspace/tv/?NYC');
+    await page.waitForSelector('#say:not([hidden]) button');
+    const sayText = (await page.locator('#say').innerText()).replace(/\s+/g, ' ').trim();
+    check('refused: says what is wrong, with one Sign in button', [sayText, await page.locator('#say button').count(), await page.locator('#say button').innerText()], ["This sign-in can't show the board. SIGN IN", 1, 'SIGN IN']);
+    ok('refused: it is not "Waiting for the connection"', !/Waiting/.test(sayText), sayText);
+    check('refused: the board is not shown, nothing else is clickable', [await page.locator('#tv').isVisible(), await page.locator('#tv a, #tv button').count()], [false, 0]);
+    const calls = st.calls;
+    for (let i = 0; i < 3; i++) { await page.clock.fastForward(5 * 60 * 1000 + 31000); await page.waitForTimeout(250); }
+    check('refused: the retry loop stopped (no more reads in 15 minutes)', st.calls, calls);
+    await page.locator('#say button').click();
+    await page.waitForSelector('dialog.gvc-signin[open]');
+    check('refused: the Sign in button signs out and asks for the office login', [await page.locator('dialog.gvc-signin').count(), await page.evaluate(() => !!localStorage.getItem('gvc.props.session'))], [1, false]);
+    check('refused: no console errors', page.errs, []);
+    await page.context().close();
+  }
+
+  /* ---- no connection at the start: one retry chain, never stacked ---- */
+  {
+    const st = fresh(board()); st.fail = true; st.quiet = true;
+    const page = await newPage(browser, st);
+    await page.clock.install({ time: new Date() });
+    await page.goto(BASE + '/workspace/tv/?NYC');
+    await page.waitForFunction(() => /Waiting for the connection/.test(document.getElementById('say').innerText));
+    const per = [];
+    for (let i = 0; i < 4; i++) {
+      const before = st.calls;
+      await page.clock.fastForward(i === 0 ? 5 * 60 * 1000 + 1000 : 31000);
+      await page.waitForTimeout(300);
+      per.push(st.calls - before);
+    }
+    check('waiting: each wait brings exactly one read (no second retry chain after five minutes)', per, [1, 1, 1, 1]);
+    check('waiting: no button while it waits', await page.locator('#say button').count(), 0);
+    st.fail = false;
+    await page.clock.fastForward(31000);
+    await boardUp(page);
+    check('waiting: the board comes up when the connection returns', await page.locator('#tv').isVisible(), true);
+    check('waiting: no console errors', page.errs, []);
     await page.context().close();
   }
 

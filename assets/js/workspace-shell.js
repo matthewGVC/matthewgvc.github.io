@@ -140,7 +140,7 @@
 
     var foot = doc.createElement('footer');
     foot.className = 'foot';
-    foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + 'guide/">How we name and file</a><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + '#tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com">Ask Matt</a></nav>' +
+    foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + 'guide/" data-foot="guide">How we name and file</a><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + '#tasks" data-foot="tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com">Ask Matt</a></nav>' +
       '<span>The GVC Team · Douglas Elliman</span>';
     body.appendChild(foot);
 
@@ -152,13 +152,21 @@
       navEl.innerHTML = list.map(function (n) {
         return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>';   // "Cheat" alone on the phone's tab bar
       }).join('');
-      navEl.style.gridTemplateColumns = list.length ? 'repeat(' + list.length + ',1fr)' : '';   // the phone bar divides its width by the tabs it has
       paintErrors(errCount);
     }
     // the main area stays hidden until we know who is here
     function showMain(on) { if (!main) return; main.hidden = !on; }
     if (pageKey) showMain(false);
+    // the footer's Guide and Tasks links go only where they lead somewhere: Guide where the person may open it, Tasks where the Overview draws it
+    function footLinks() {
+      var g = foot.querySelector('[data-foot="guide"]'), t = foot.querySelector('[data-foot="tasks"]');
+      var fallback = !global.GVC_SEES && !!(shell && shell.me);   // who-sees.js not loaded: today's links
+      g.hidden = !(fallback || (sees && sees.pageAllowed('guide')));
+      t.hidden = !(fallback || (sees && (sees.view === 'owner' || sees.view === 'full' || sees.view === 'ops')));
+    }
     function gate() {
+      body.classList.add('who-ready');   // whoAmI has been decided one way or another: the page may show (or the refusal stands)
+      footLinks();
       if (!main || !pageKey) return;
       if (refuse) { refuse.remove(); refuse = null; }
       if (!sees || sees.view === 'none' || sees.pageAllowed(pageKey)) { showMain(true); return; }
@@ -482,7 +490,9 @@
     paintMe();
 
     /* the DE sync status for the footer, on every page */
-    if (P && P.signedIn() && global.GVC_WS) {
+    // only a person whose side panel has the sync rows (the owner) reads them: nobody else's page asks for what it hides
+    if (P && P.signedIn() && global.GVC_WS) P.whoAmI().then(function (w) { return global.GVC_SEES ? !!(w && !w.checkFailed && global.GVC_SEES.of(w).syncs) : true; }, function () { return false; }).then(function (yes) {
+      if (!yes) return;
       P.call('/rest/v1/sync_runs?select=kind,started_at,ok,errors&kind=eq.de&order=started_at.desc&limit=1')
         .then(function (rows) { shell.setSync(global.GVC_WS.syncHealth((rows || [])[0] || null, new Date())); },
           function () { shell.setSync({ state: 'never', text: 'DE sync status unknown' }); });
@@ -492,7 +502,7 @@
       Promise.all([asanaRun, asanaState])
         .then(function (r) { shell.setAsana(global.GVC_WS.asanaStatus(r[1], (r[0] || [])[0] || null, new Date())); },
           function () { shell.setAsana({ state: 'never', text: 'Asana sync status unknown' }); });
-    } else { shell.setSync({ state: 'never', text: 'Sign in to see the DE sync' }); shell.setAsana({ state: 'never', text: '' }); }
+    }); else { shell.setSync({ state: 'never', text: 'Sign in to see the DE sync' }); shell.setAsana({ state: 'never', text: '' }); }
     return shell;
   }
 

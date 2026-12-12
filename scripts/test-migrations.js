@@ -1814,6 +1814,14 @@ const UNCONFIRMED = ['tvfake'];
     await db.query('delete from auth.users where id = $1', [gtv]);
   }
 
+  /* ---------- the end of the full run: 0034's refusals still stand after every migration ran (and re-ran) ---------- */
+  if (S8) {
+    const sharedIn = async (fn) => (await as('team', 'select public.' + fn + '() r')).rows[0].r;
+    const bodyHas = async (fn) => /'shared'/.test((await db.query(`select string_agg(p.prosrc, '|') s from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn])).rows[0].s);
+    check('0034: at the end of the full run may_edit_facts, may_read_budgets and queue_asana_write still refuse the shared sign-in (re-running 0020, 0028 or 0029 alone would put it back)',
+      [await sharedIn('may_edit_facts'), await sharedIn('may_read_budgets'), await bodyHas('queue_asana_write')], [false, false, false]);
+  }
+
   /* ---------- the switch: the shared account stops ---------- */
   await db.query(`update public.members set active = false where role = 'shared'`);
   check('shared account switched off', (await as('team', 'select count(*)::int n from public.properties')).rows[0].n, 0);

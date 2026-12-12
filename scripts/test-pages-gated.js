@@ -1,0 +1,92 @@
+/* ============================================================
+   Every workspace page is gated by who-sees (stage 8 review fix: Resell had no data-page, so it was never gated).
+
+     (a) static: every workspace/<page>/index.html and workspace/index.html has a data-page the rules know
+         (GVC_SEES.of(owner).pages); workspace/add-place/ (stage 9's own rules) and workspace/tv/ (its own page) are exempt
+     (b) browser, the real pages: an agent and the shared sign-in opening Resell, New Dev, Tools and the Guide
+         get the refusal line and a hidden <main>; an agent opening Errors is let in; the owner is let in everywhere
+
+     BASE=http://localhost:8091 node scripts/test-pages-gated.js
+   ============================================================ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+const BASE = process.env.BASE || 'http://localhost:8080';
+const ROOT = path.join(__dirname, '..');
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+/* ---------- (a) static ---------- */
+const SEES = require('../assets/js/who-sees.js');
+const KNOWN = SEES.of({ name: 'Matt Bloomfield', role: 'owner' }).pages;
+const EXEMPT = ['add-place', 'tv'];
+const files = [path.join('workspace', 'index.html')].concat(
+  fs.readdirSync(path.join(ROOT, 'workspace'), { withFileTypes: true })
+    .filter(d => d.isDirectory() && EXEMPT.indexOf(d.name) === -1 && fs.existsSync(path.join(ROOT, 'workspace', d.name, 'index.html')))
+    .map(d => path.join('workspace', d.name, 'index.html')));
+for (const f of files) {
+  const html = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const m = /<body\b[^>]*\sdata-page="([^"]*)"/.exec(html);
+  check(f + ': has a data-page the who-sees rules know', [!!m, m ? KNOWN.indexOf(m[1]) !== -1 : false], [true, true]);
+}
+check('the pages checked include Resell and the Overview', [files.indexOf(path.join('workspace', 'jobs', 'index.html')) !== -1, files.indexOf(path.join('workspace', 'index.html')) !== -1], [true, true]);
+
+/* ---------- (b) browser ---------- */
+const WHO = {
+  agent: { name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' },
+  shared: { name: 'GVC Team', initials: 'GT', role: 'shared' },
+  owner: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }
+};
+const REFUSAL = 'This page isn\'t part of your workspace. Go to the Overview';
+
+async function openPage(browser, who, p) {
+  const ctx = await browser.newContext();
+  await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());
+  const page = await ctx.newPage();
+  await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
+  await page.addInitScript(() => { delete window.showDirectoryPicker; });
+  await page.route('**/rest/v1/**', r => {
+    const table = new URL(r.request().url()).pathname.split('/').pop();
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [WHO[who]] : []) });
+  });
+  await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
+  await page.route('http://localhost:47610/**', r => r.abort());
+  await page.goto(BASE + p, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(400);
+  return { ctx, page };
+}
+const state = page => page.evaluate(() => ({
+  hidden: document.querySelector('main').hidden,
+  refusal: (document.querySelector('.ws-refuse') || {}).innerText ? document.querySelector('.ws-refuse').innerText.replace(/\s+/g, ' ').trim() : null
+}));
+
+(async () => {
+  const browser = await chromium.launch();
+  const PAGES = ['/workspace/jobs/', '/workspace/new-dev/', '/workspace/tools/', '/workspace/guide/'];
+  for (const who of ['agent', 'shared']) {
+    for (const p of PAGES) {
+      const t = await openPage(browser, who, p);
+      check(who + ' on ' + p + ': refused, main hidden', await state(t.page), { hidden: true, refusal: REFUSAL });
+      await t.ctx.close();
+    }
+  }
+  let t = await openPage(browser, 'agent', '/workspace/match/');
+  check('agent on /workspace/match/: allowed', await state(t.page), { hidden: false, refusal: null });
+  await t.ctx.close();
+  for (const p of PAGES.concat(['/workspace/match/', '/workspace/calendar/', '/workspace/cheat-sheet/', '/workspace/'])) {
+    t = await openPage(browser, 'owner', p);
+    check('owner on ' + p + ': allowed', await state(t.page), { hidden: false, refusal: null });
+    await t.ctx.close();
+  }
+  await browser.close();
+  if (failures.length) { console.log(failures.length + ' FAILED, ' + pass + ' passed\n\n' + failures.join('\n\n')); process.exit(1); }
+  console.log(pass + ' passed');
+})().catch(e => { console.error(e); process.exit(1); });

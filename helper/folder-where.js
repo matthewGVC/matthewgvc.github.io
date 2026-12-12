@@ -205,7 +205,7 @@ async function wouldGoFor(row, place, D, now, opts) {
   const type = o.type === 'rental' ? 'rental' : 'resale';
   const core = row.core || {}, split = GP.splitTrailing(core.address || row.label);
   const unit = tidy(core.unit) || tidy(split.unit) || null, address = tidy(NAME.baseName(split.street)) || null;   // no "(Rental)": the address as the page would send it
-  const info = (why, plan, certain) => ({ eligible: true, certain: !!certain, why, path: (plan && plan.path) || null, type, address, unit, town: (plan && plan.town) || null });
+  const info = (why, plan, certain) => ({ eligible: true, certain: !!certain, why, path: (plan && plan.path) || null, type, address, unit, town: (plan && plan.town) || null, market: o.market || null });
   const m = mk.get(o.market);
   if (!flagsOk(m)) { if (opts.log) opts.log('Folder rule: ' + (o.market || 'no market') + ' has no needsTownFolder / buildingFolders flags, so ' + (row.label || row.id) + ' is not certain.'); return info('The folder rule for this market isn\'t known here.', null, false); }
   let plan;

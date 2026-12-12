@@ -313,10 +313,15 @@ async function wouldGoPass(a) {
   for (const x of rows) {
     const unlinked = !x.drive_folder || x.folder_state === 'unlinked';
     const sc = x.scan || {}, had = sc.wouldGo || null;
-    let w = null, next = null;
+    let w = null, next = null, market = null;
     if (unlinked) {
       try { w = await FW.wouldGoFor(x, placeBy.get(x.place_id) || null, D, now, { log: say }); } catch (e) { continue; }
-      if (w.eligible && !sc.candidate && w.path) next = { path: w.path, why: w.why, certain: w.certain, type: w.type, address: w.address, unit: w.unit, town: w.town };
+      if (w.eligible && !sc.candidate && w.path) {
+        next = { path: w.path, why: w.why, certain: w.certain, type: w.type, address: w.address, unit: w.unit, town: w.town };
+        // the table's check wants a market: a deal without one is never certain, so it is never queued (the Errors line still shows)
+        market = w.market || x.market || null;
+        if (!market && next.certain) { next.certain = false; next.why = 'This job has no market yet, so the folder can\'t be made for it.'; }
+      }
     }
     if (!next && !had) continue;
     if (next) out.wouldGo = (out.wouldGo || 0) + 1;
@@ -327,7 +332,7 @@ async function wouldGoPass(a) {
     }
     if (next && next.certain && !failed.has(x.id) && !open.has(x.id)) {
       try {
-        await client.insert('folder_requests', Object.assign(FR.rowOf({ market: x.market, type: next.type, address: next.address, unit: next.unit, town: next.town, propertyId: x.id }), { asked_name: 'Workspace' }));
+        await client.insert('folder_requests', Object.assign(FR.rowOf({ market: market, type: next.type, address: next.address, unit: next.unit, town: next.town, propertyId: x.id }), { asked_name: 'Workspace' }));
         out.queued = (out.queued || 0) + 1;
       } catch (e) {
         if (e.status !== 409) say('Folder would go here: ' + (x.label || x.id) + ' could not be queued (' + e.message + ').');   // 409: one is already open

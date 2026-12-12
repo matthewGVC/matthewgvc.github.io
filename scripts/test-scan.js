@@ -555,6 +555,16 @@ function file(root, rel, date) {
       check('wouldGoFor: a ' + st + ' deal is never certain or eligible', [r.certain, r.eligible], [false, false]);
     }
     check('wouldGoFor: a deal on a development place is not eligible either', (await FW.wouldGoFor(mkRows()[0], { dev_project_id: 'dv1' }, FW.driveLister(w9), NOW)).eligible, false);
+    // a live deal with no market is never queued (the table's check wants one) and never counted certain
+    {
+      const Tn = tables([nj('m1', '45 Clover Hill Ln', 'Colts Neck', { market: null }), nj('m2', '46 Clover Hill Ln', 'Colts Neck', { market: null, scan: { candidateAiAt: FRESH } })]);
+      // the rule can't name a path for a deal with no market today; make it do so, to hold the queue's own guard
+      const real = FW.wouldGoFor;
+      FW.wouldGoFor = async () => ({ eligible: true, certain: true, why: null, path: NJR + '/Colts Neck/45 Clover Hill Ln', type: 'resale', address: '45 Clover Hill Ln', unit: null, town: 'Colts Neck' });
+      let dbn, outn;
+      try { dbn = mkDb(Tn); outn = await scanAll({ client: dbn, driveRoot: w9, now: NOW, log: () => {} }); } finally { FW.wouldGoFor = real; }
+      check('wouldGo: a deal with no market is never queued, and no stored answer says certain', [dbn.inserts.filter(i => i[0] === 'folder_requests').length, Tn.properties.some(r => (r.scan || {}).wouldGo && r.scan.wouldGo.certain), outn.queued || 0], [0, false, 0]);
+    }
     check('--would-go leaves the drive as it was', fs.readdirSync(path.join(w9, 'LINKED')), ['Place']);
   }
 

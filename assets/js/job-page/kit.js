@@ -255,7 +255,7 @@
     // the made PDF: Open and Copy Drive link, the same two buttons as the Marketing track's files, for everyone
     var get = got && (s.state === 'fresh' || s.state === 'stale') && out.via !== 'print'
       ? '<a class="b sm ghost" data-piece-get="' + esc(tool) + '" href="' + esc(got) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open</a>' +
-        '<button class="b sm ghost" type="button" data-piece-copy="' + esc(tool) + '">' + ctx.I('copy') + 'Copy Drive link</button>' : '';
+        '<button class="b sm ghost" type="button" data-piece-copy="' + esc(tool) + '" aria-label="Copy the ' + esc(name || tool) + '\'s Drive link">' + ctx.I('copy') + 'Copy link</button>' : '';
     if (HELPER_MAKES.indexOf(tool) !== -1) {
       // 0017: the helper makes it (one click, anyone who may ask); the piece's own page is where its wording changes
       var b = buildBits(ctx, tool, s, doc, tool === 'showsheet' ? '' : name);
@@ -301,7 +301,9 @@
   }
   function tile(ctx, o) {
     var esc = ctx.esc, id = (o.pitch ? 'kt-menu-pitch-' : 'kt-menu-') + o.key, acts = String(o.acts || '');
-    return '<div class="kt' + (o.cls || '') + '" data-kit="' + esc(o.key) + '"><div class="kt-top">' + mainControl(ctx, o.icon || 'file', o.title, o.main) +
+    // a long action list (a floorplan with two or more levels) spans both phone columns
+    var wide = (acts.match(/<(?:button|a) class="b /g) || []).length >= 4 ? ' kt-wide' : '';
+    return '<div class="kt' + (o.cls || '') + wide + '" data-kit="' + esc(o.key) + '"><div class="kt-top">' + mainControl(ctx, o.icon || 'file', o.title, o.main) +
       (acts ? '<button class="more" type="button" aria-expanded="false" aria-controls="' + esc(id) + '" aria-label="More actions for ' + esc(o.title) + '">' + MORE + '</button>' : '') +
       '</div><div class="kt-body">' + o.body + '</div>' + (acts ? '<div class="kt-menu" id="' + esc(id) + '">' + acts + '</div>' : '') + '</div>';
   }
@@ -459,7 +461,7 @@
     if (!cur) return '';
     if (live && cur.path) out += '<button class="b sm ghost" type="button" data-open="' + esc(key) + '">' + ctx.I('arrow') + 'Open</button>';
     else if (cur.url && DRIVE_LINK.test(cur.url)) out += '<a class="b sm ghost" href="' + esc(cur.url) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open</a>';
-    return out + '<button class="b sm ghost" type="button" data-copy="' + esc(key) + '">' + ctx.I('copy') + 'Copy Drive link</button>';
+    return out + '<button class="b sm ghost" type="button" data-copy="' + esc(key) + '" aria-label="Copy the file\'s Drive link">' + ctx.I('copy') + 'Copy link</button>';
   }
   function stepLine(ctx, x) {
     var esc = ctx.esc, D = JP.drive;
@@ -532,13 +534,13 @@
           (l.modified ? ' · ' + esc(D.day(l.modified)) : '') + '</span>' +
           (live ? '<button class="b sm ghost" type="button" data-open="floorplan:' + i + '">Open</button>'
             : l.url && DRIVE_LINK.test(l.url) ? '<a class="b sm ghost" href="' + esc(l.url) + '" target="_blank" rel="noopener">Open</a>' : '') +
-          '<button class="b sm ghost" type="button" data-copy="floorplan:' + i + '">' + I('copy') + 'Copy Drive link</button></div>';
+          '<button class="b sm ghost" type="button" data-copy="floorplan:' + i + '" aria-label="Copy the ' + esc(l.label || 'Plan ' + (i + 1)) + '\'s Drive link">' + I('copy') + 'Copy link</button></div>';
       });
     }
     var acts = '';
     if (cur && x.key === 'photos' && ctx.row.drive_folder) {
       acts += '<button class="b sm ghost" type="button" data-open-dir>' + I('folder') + 'Open folder</button>' +
-        '<button class="b sm ghost" type="button" data-copy-dir>' + I('copy') + 'Copy Drive link</button>';
+        '<button class="b sm ghost" type="button" data-copy-dir aria-label="Copy the photos folder\'s Drive link">' + I('copy') + 'Copy link</button>';
     } else if (cur && !levels.length) acts += fileActs(ctx, x.key, cur, live);
     var step = stepLine(ctx, x);
     var cls = x.state === 'notStarted' || x.state === 'notUsed' ? ' none' : (x.state === 'fileOpen' || x.state === 'tickedNoFile') ? ' stale' : '';

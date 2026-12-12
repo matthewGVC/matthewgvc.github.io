@@ -22,6 +22,7 @@ const { PGlite } = require('@electric-sql/pglite');
 
 const DIR = path.join(__dirname, '..', 'supabase', 'migrations');
 const UPTO = process.env.MIGRATIONS_UPTO || '9999';
+const S8 = UPTO >= '0034';   // stage 8: the shared sign-in is read-only, Make is the owner's, screen_logins exists
 
 let pass = 0;
 let added28 = 0;   // properties rows the 0028 cases insert (the closing row count)
@@ -35,7 +36,7 @@ function check(name, got, want) {
 const STUBS = `
   create role anon nologin; create role authenticated nologin;
   create schema auth;
-  create table auth.users (id uuid primary key default gen_random_uuid(), email text unique);
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, email_confirmed_at timestamptz);
   create table auth.identities (user_id uuid references auth.users(id), provider text, email text);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -52,15 +53,19 @@ const STUBS = `
 
 const USERS = {
   matt: 'matthew@gvcrealestateteam.com', helper: 'helper@gvcrealestateteam.com',
-  team: 'team@gvcrealestateteam.com', stranger: 'someone@example.com'
+  team: 'team@gvcrealestateteam.com', stranger: 'someone@example.com',
+  // 0034's TV seed: a confirmed account is seeded; an unconfirmed one with the same email (any case) must be skipped
+  tv: 'tv@gvcrealestateteam.com', tvfake: 'TV@gvcrealestateteam.com'
 };
+// the accounts below stay unconfirmed (an email nobody has clicked); every other test user is confirmed
+const UNCONFIRMED = ['tvfake'];
 
 (async () => {
   const db = new PGlite();
   await db.exec(STUBS);
   const id = {};
   for (const k of Object.keys(USERS)) {
-    id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [USERS[k]])).rows[0].id;
+    id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, $2) returning id', [USERS[k], UNCONFIRMED.indexOf(k) === -1 ? new Date().toISOString() : null])).rows[0].id;
   }
 
   const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
@@ -110,11 +115,16 @@ const USERS = {
   async function fails(who, sql, params) {
     try { await as(who, sql, params); return false; } catch (e) { return true; }
   }
+  // a write that changed nothing: refused outright, or row level security filtered every row (an update or delete
+  // the policy hides touches no row and raises no error, so `fails` alone would call it a success)
+  async function refused(who, sql, params) {
+    try { const r = await as(who, sql, params); return !(r.affectedRows > 0) && !(r.rows && r.rows.length > 0); } catch (e) { return true; }
+  }
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
   check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -177,7 +187,7 @@ const USERS = {
 
   /* an account that wrote things can still be removed later */
   const tmp = (await db.query(`insert into auth.users (email) values ('temp@example.com') returning id`)).rows[0].id;
-  await db.query(`insert into public.members (user_id, name, initials, role) values ($1, 'Temp', 'T', 'shared')`, [tmp]);
+  await db.query(`insert into public.members (user_id, name, initials, role) values ($1, 'Temp', 'T', 'ops')`, [tmp]);   // 0034: the shared sign-in can't write, so the writer is an ops manager
   id.temp = tmp;
   await as('temp', `insert into public.pitches (slug, label) values ('temp-pitch', 'Temp pitch')`);
   await db.query("select set_config('request.jwt.claim.sub', '', false)");   // as the dashboard does it: nobody signed in
@@ -349,6 +359,12 @@ const USERS = {
         ['no_rebuild', [{ note: 'x', no_rebuild: true }]]])
         check(who + ': note rows only, refused: ' + what, await sjErr(who, 'properties', pid, v, {}, rows), 'not allowed');
       check(who + ': refusals wrote nothing', [await count('property_id = $1', pid), await ver('properties', pid)], [n0, v]);
+      if (S8 && who === 'team') {
+        // 0034: the shared sign-in is the harness's 'team' user: its note goes through the changes insert policy, which refuses it
+        check('0034: the shared sign-in\'s note is refused (it is read-only)', !!(await sjErr(who, 'properties', pid, 1, {}, [{ note: 'x' }])), true);
+        check('0034: ...and no note row is written in its name', (await db.query(`select count(*)::int n from public.changes where property_id = $1 and note = 'x' and user_id = $2`, [pid, id[who]])).rows[0].n, 0);
+        continue;
+      }
       check(who + ': note with a stale version ok', await sjErr(who, 'properties', pid, 1, {}, [{ note: 'x' }]), null);
       check(who + ': note row written in their name', (await db.query(`select source, user_id from public.changes where property_id = $1 and note = 'x' and user_id = $2`, [pid, id[who]])).rows, [{ source: 'Matt', user_id: id[who] }]);
     }
@@ -427,13 +443,14 @@ const USERS = {
     // the record columns are the owner's alone, even through a direct write (the rule lets members write documents)
     const recBefore = canon(await doc(prop));
     for (const who of ['teamrole', 'team', 'helper']) {
-      check(who + ': direct built_from write refused', await fails(who, `update public.documents set built_from = '{"facts":{}}' where property_id = $1 and tool = 'showsheet'`, [prop]), true);
-      check(who + ': direct output write refused', await fails(who, `update public.documents set output = '{"path":"x.pdf"}', outputs = '[{"path":"x.pdf"}]' where property_id = $1 and tool = 'showsheet'`, [prop]), true);
-      check(who + ': direct built_by write refused', await fails(who, `update public.documents set built_by = null, built_at = null where property_id = $1 and tool = 'showsheet'`, [prop]), true);
+      check(who + ': direct built_from write refused', await refused(who, `update public.documents set built_from = '{"facts":{}}' where property_id = $1 and tool = 'showsheet'`, [prop]), true);
+      check(who + ': direct output write refused', await refused(who, `update public.documents set output = '{"path":"x.pdf"}', outputs = '[{"path":"x.pdf"}]' where property_id = $1 and tool = 'showsheet'`, [prop]), true);
+      check(who + ': direct built_by write refused', await refused(who, `update public.documents set built_by = null, built_at = null where property_id = $1 and tool = 'showsheet'`, [prop]), true);
       check(who + ': a new row carrying a record refused', await fails(who, `insert into public.documents (property_id, tool, built_from) values ($1, 'brochure', '{}')`, [prop]), true);
     }
     check('refused direct writes changed nothing', canon(await doc(prop)), recBefore);
-    check("the team's sheet save (state only) still works", await fails('team', `update public.documents set state = '{"team":1}', saved_at = now() where property_id = $1 and tool = 'showsheet'`, [prop]), false);
+    if (S8) check("0034: the shared sign-in's sheet save (state only) changes no row", (await as('team', `update public.documents set state = '{"team":1}', saved_at = now() where property_id = $1 and tool = 'showsheet' returning tool`, [prop])).rows.length, 0);
+    else check("the team's sheet save (state only) still works", await fails('team', `update public.documents set state = '{"team":1}', saved_at = now() where property_id = $1 and tool = 'showsheet'`, [prop]), false);
     check('the owner may still write a record directly', await fails('matt', `update public.documents set built_at = built_at where property_id = $1 and tool = 'showsheet'`, [prop]), false);
 
     // only the owner (D87)
@@ -475,13 +492,14 @@ const USERS = {
     check('documents: pitch_id added, property_id may be empty', dc, [{ column_name: 'pitch_id', is_nullable: 'YES' }, { column_name: 'property_id', is_nullable: 'YES' }]);
     // the old tools save with an upsert on (property_id, tool): it must still find its row
     const n0 = (await db.query('select count(*)::int n from public.documents where property_id = $1', [prop])).rows[0].n;
-    await as('team', `insert into public.documents (property_id, tool, state) values ($1, 'showsheet', '{"upsert":1}')
+    if (S8) check("0034: the shared sign-in's upsert is refused", await fails('team', `insert into public.documents (property_id, tool, state) values ($1, 'showsheet', '{"upsert":1}') on conflict (property_id, tool) do update set state = excluded.state`, [prop]), true);
+    await as(S8 ? 'matt' : 'team', `insert into public.documents (property_id, tool, state) values ($1, 'showsheet', '{"upsert":1}')
                       on conflict (property_id, tool) do update set state = excluded.state`, [prop]);
     check("the old tools' upsert still updates its row", [(await db.query('select count(*)::int n from public.documents where property_id = $1', [prop])).rows[0].n,
       (await db.query(`select state from public.documents where property_id = $1 and tool = 'showsheet'`, [prop])).rows[0].state], [n0, { upsert: 1 }]);
     check('a row with no owner refused', await fails('matt', `insert into public.documents (tool) values ('seller')`), true);
     check('a row with two owners refused', await fails('matt', `insert into public.documents (property_id, pitch_id, tool) values ($1, $2, 'seller')`, [prop, pitch]), true);
-    check('a pitch may own a piece directly (state only, as the old tools save)', await fails('team', `insert into public.documents (pitch_id, tool, state) values ($1, 'brochure', '{}')`, [pitch]), false);
+    check('a pitch may own a piece directly (state only, as the old tools save)', await fails(S8 ? 'matt' : 'team', `insert into public.documents (pitch_id, tool, state) values ($1, 'brochure', '{}')`, [pitch]), false);
     check('one piece per pitch and name', await fails('matt', `insert into public.documents (pitch_id, tool) values ($1, 'brochure')`, [pitch]), true);
     check('a listing and a pitch may each have a seller pitch', await fails('matt', `insert into public.documents (property_id, tool) values ($1, 'seller')`, [prop]), false);
     check('a pitch piece with no property saves (the touch rule skips it)', await fails('matt', `update public.documents set state = '{"t":2}' where pitch_id = $1 and tool = 'brochure'`, [pitch]), false);
@@ -523,7 +541,7 @@ const USERS = {
     await as('matt', 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)', ['pitches', pitch, await pver(), JSON.stringify({ core: { address: '12 Sample Ln', beds: 6 } }),
       JSON.stringify([{ field: 'beds', old_value: 5, new_value: 6 }])]);
     check('a real change on a pitch leaves it', (await pdoc(pitch)).built_from.facts.beds, 5);
-    check('the record columns stay the owner\'s on a pitch piece', await fails('team', `update public.documents set built_from = '{}' where pitch_id = $1 and tool = 'seller'`, [pitch]), true);
+    check('the record columns stay the owner\'s on a pitch piece', await refused('team', `update public.documents set built_from = '{}' where pitch_id = $1 and tool = 'seller'`, [pitch]), true);
     // a pitch that goes away takes its pieces with it (nothing else points at them)
     const gone = (await db.query(`insert into public.pitches (slug, label) values ('gone-pitch', 'Gone') returning id`)).rows[0].id;
     await db.query(`insert into public.documents (pitch_id, tool) values ($1, 'seller')`, [gone]);
@@ -555,15 +573,17 @@ const USERS = {
     const fp = (await db.query(`insert into public.properties (slug, label, drive_folder) values ('12-folder-st', '12 Folder St', 'GVC/NYC/12 Folder St') returning id`)).rows[0].id;
     check('0012: SQL with no sign-in still sets a folder', (await db.query('select drive_folder from public.properties where id = $1', [fp])).rows[0].drive_folder, 'GVC/NYC/12 Folder St');
     const folderErr = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
-    check('0012: the shared team account can\'t repoint a job\'s folder', await folderErr('team', `update public.properties set drive_folder = 'GVC/Other' where id = $1`, [fp]), (UPTO >= '0013' ? 'Only Marketing can link a Drive Folder.' : 'Only Matt can link a Drive folder.'));
+    // 0034: the shared sign-in's updates change no row at all, so there is no folder message to raise
+    check('0012: the shared team account can\'t repoint a job\'s folder', S8 ? await refused('team', `update public.properties set drive_folder = 'GVC/Other' where id = $1`, [fp]) : await folderErr('team', `update public.properties set drive_folder = 'GVC/Other' where id = $1`, [fp]), S8 ? true : (UPTO >= '0013' ? 'Only Marketing can link a Drive Folder.' : 'Only Matt can link a Drive folder.'));
     check('0012: a plain team member can\'t either', await folderErr('teamrole', `update public.properties set drive_folder = 'GVC/Other' where id = $1`, [fp]), (UPTO >= '0013' ? 'Only Marketing can link a Drive Folder.' : 'Only Matt can link a Drive folder.'));
-    check('0012: nor clear it', await folderErr('team', `update public.properties set drive_folder = null where id = $1`, [fp]), (UPTO >= '0013' ? 'Only Marketing can link a Drive Folder.' : 'Only Matt can link a Drive folder.'));
+    check('0012: nor clear it', S8 ? await refused('team', `update public.properties set drive_folder = null where id = $1`, [fp]) : await folderErr('team', `update public.properties set drive_folder = null where id = $1`, [fp]), S8 ? true : (UPTO >= '0013' ? 'Only Marketing can link a Drive Folder.' : 'Only Matt can link a Drive folder.'));
     check('0012: nor make a job with one', await folderErr('team', `insert into public.properties (slug, label, drive_folder) values ('13-folder-st', '13 Folder St', 'GVC/Other')`), (UPTO >= '0013' ? 'Only Marketing can link a Drive Folder.' : 'Only Matt can link a Drive folder.'));
     check('0012: nor on a pitch or a development', [
       await folderErr('team', `insert into public.pitches (slug, label, drive_folder) values ('p-12', 'P 12', 'GVC/Other')`),
       await folderErr('team', `insert into public.dev_projects (slug, label, drive_folder) values ('d-12', 'D 12', 'GVC/Other')`)],
       [(UPTO >= '0013' ? 'Only Marketing can link a Drive Folder.' : 'Only Matt can link a Drive folder.'), (UPTO >= '0013' ? 'Only Marketing can link a Drive Folder.' : 'Only Matt can link a Drive folder.')]);
-    check('0012: the team still saves the rest of the row', await folderErr('team', `update public.properties set folder_state = 'broken' where id = $1`, [fp]), null);
+    if (S8) check('0034: the shared sign-in no longer saves the rest of the row either', await refused('team', `update public.properties set folder_state = 'broken' where id = $1`, [fp]), true);
+    else check('0012: the team still saves the rest of the row', await folderErr('team', `update public.properties set folder_state = 'broken' where id = $1`, [fp]), null);
     check('0012: Matt links it', await folderErr('matt', `update public.properties set drive_folder = 'GVC/NYC/12 Folder St B', folder_state = 'linked' where id = $1`, [fp]), null);
     check('0012: the helper links it (scan)', await folderErr('helper', `update public.properties set drive_folder = 'GVC/NYC/12 Folder St' where id = $1`, [fp]), null);
     check('0012: the helper makes a pitch with a folder', await folderErr('helper', `insert into public.pitches (slug, label, drive_folder) values ('p-12h', 'P 12h', 'GVC/Pitches/P 12h')`), null);
@@ -588,7 +608,8 @@ const USERS = {
         await folderErr('teamrole', `insert into public.properties (slug, label) values ('14-facts-st', '14 Facts St')`),
         await folderErr('teamrole', `insert into public.pitches (slug, label) values ('p-14', 'P 14')`)], [L14, L14, L14, L14, UPTO >= '0028' ? null : L14]);
       check('0014: a plain team member still saves the rest of the row', await folderErr('teamrole', `update public.properties set folder_state = 'linked' where id = $1`, [fp]), null);
-      check('0014: the shared sign-in still saves facts (standalone tools)', await folderErr('team', `update public.properties set core = '{"price": 2}', label = '12 Folder St' where id = $1`, [fp]), null);
+      if (S8) check('0034: the shared sign-in no longer saves facts (read-only; the update changes no row)', (await as('team', `update public.properties set core = '{"price": 2}', label = '12 Folder St' where id = $1 returning id`, [fp])).rows.length, 0);
+      else check('0014: the shared sign-in still saves facts (standalone tools)', await folderErr('team', `update public.properties set core = '{"price": 2}', label = '12 Folder St' where id = $1`, [fp]), null);
       check('0014: Matt and the helper still save facts', [
         await folderErr('matt', `update public.properties set core = '{"price": 3}' where id = $1`, [fp]),
         await folderErr('helper', `update public.properties set core = '{"price": 4}' where id = $1`, [fp])], [null, null]);
@@ -608,7 +629,7 @@ const USERS = {
     check('0015: Matt links a budget sheet', await fails('matt', 'insert into public.dev_budgets (dev_project_id, sheet_id) values ($1, $2)', [dev, sheet]), false);
     check('0015: not a sheet id', await fails('matt', `update public.dev_budgets set sheet_id = 'https://example.com' where dev_project_id = $1`, [dev]), true);
     check('0015: the helper stores the budget', (await as('helper', `update public.dev_budgets set budget = '{"lines":[]}', synced_at = now() where dev_project_id = $1 returning version`, [dev])).rows[0].version, 2);
-    check('0016: the shared team account reads the budget (0015: none)', (await as('team', 'select count(*)::int n from public.dev_budgets')).rows[0].n, UPTO >= '0016' ? 1 : 0);
+    check(S8 ? '0034: the shared team account no longer reads the budget' : '0016: the shared team account reads the budget (0015: none)', (await as('team', 'select count(*)::int n from public.dev_budgets')).rows[0].n, UPTO >= '0016' && !S8 ? 1 : 0);
     check('0016: but never writes it', (await as('team', `update public.dev_budgets set error = 'x' returning 1`)).rows.length, 0);
     check('0015: a plain team member sees none', (await as('teamrole', 'select count(*)::int n from public.dev_budgets')).rows[0].n, 0);
     check('0015: nor writes one', (await as('teamrole', `update public.dev_budgets set error = 'x' returning 1`)).rows.length, 0);
@@ -663,7 +684,7 @@ const USERS = {
     check('0017: the rebuild is recorded, the older file\'s move kept', [d2.version, d2.outputs.length, d2.outputs[1].archived.to], [2, 2, 'Marketing/Showsheet/Archive/x.pdf']);
     check('0017: the helper fails one with a reason', (await as('helper', `update public.piece_requests set status = 'failed', message = 'No photos' where id = $1 returning status`, [brochureReq])).rows, [{ status: 'failed' }]);
     check('0017: the helper clears finished asks', (await as('helper', `delete from public.piece_requests where property_id = $1 and status in ('done', 'failed') returning id`, [pr])).rows.length, 3);
-    check('0017: the record columns are still not the team\'s', await fails('team', `update public.documents set built_from = '{}' where property_id = $1 and tool = 'showsheet'`, [pr]), true);
+    check('0017: the record columns are still not the team\'s', await refused('team', `update public.documents set built_from = '{}' where property_id = $1 and tool = 'showsheet'`, [pr]), true);
     check('0017: nor the helper\'s outside save_piece_build', await fails('helper', `update public.documents set built_from = '{}' where property_id = $1 and tool = 'showsheet'`, [pr]), true);
     check('0017: anon reads no asks', (await as('anon', 'select * from public.piece_requests')).rows.length, 0);
     check('0017: the change log still refuses a made-up source', await fails('matt', `insert into public.changes (property_id, field, source) values ($1, 'x', 'Robot')`, [pr]), true);
@@ -807,16 +828,17 @@ const USERS = {
     const coreOf = async rid => (await db.query('select core from public.properties where id = $1', [rid])).rows[0].core;
     const writes = async (rid, field) => (await db.query('select field, asana_field, value, status from public.asana_writes where property_id = $1' + (field ? ' and field = $2' : '') + ' order by asked_at, id', field ? [rid, field] : [rid])).rows;
     const OWNERISH = ['matt', 'adminu', 'karl'];          // owner, admin, ops: save_job and direct writes
-    const DIRECT = OWNERISH.concat(['team']);             // plus the shared sign-in, which may only write directly
+    // 0034: the harness's 'team' user IS the shared sign-in, and it is read-only now (refused-writes check below)
+    const DIRECT = S8 ? OWNERISH : OWNERISH.concat(['team']);   // before 0034 the shared sign-in could also write directly
     const NOTROLE = ['mktg', 'teamrole'];                 // marketing and team: read only
     const each = async (list, fn) => { const out = []; for (const x of list) out.push(await fn(x)); return out; };   // one at a time: the session's claim is shared
 
     /* ---- who may write ---- */
-    check('0028: may_edit_facts is true for owner, admin, ops, helper, shared; false for marketing and team',
-      await each(['matt', 'adminu', 'karl', 'helper', 'team', 'mktg', 'teamrole'], async w => (await as(w, 'select public.may_edit_facts() r')).rows[0].r), [true, true, true, true, true, false, false]);
+    check(S8 ? '0034: may_edit_facts is true for owner, admin, ops, helper; false for shared, marketing and team' : '0028: may_edit_facts is true for owner, admin, ops, helper, shared; false for marketing and team',
+      await each(['matt', 'adminu', 'karl', 'helper', 'team', 'mktg', 'teamrole'], async w => (await as(w, 'select public.may_edit_facts() r')).rows[0].r), [true, true, true, true, !S8, false, false]);
     check('0028: SQL with nobody signed in may still edit', (await db.query('select public.may_edit_facts() r')).rows[0].r, true);
-    check("0028: may_edit_pitch_facts keeps 0020's roles (marketing and team too)",
-      await each(['matt', 'adminu', 'karl', 'helper', 'team', 'mktg', 'teamrole'], async w => (await as(w, 'select public.may_edit_pitch_facts() r')).rows[0].r), [true, true, true, true, true, true, true]);
+    check(S8 ? "0034: may_edit_pitch_facts is 0020's roles less the shared sign-in (marketing and team still write)" : "0028: may_edit_pitch_facts keeps 0020's roles (marketing and team too)",
+      await each(['matt', 'adminu', 'karl', 'helper', 'team', 'mktg', 'teamrole'], async w => (await as(w, 'select public.may_edit_pitch_facts() r')).rows[0].r), [true, true, true, true, !S8, true, true]);
     check('0028: a stranger edits neither', await each(['may_edit_facts', 'may_edit_pitch_facts'], async f => (await as('stranger', 'select public.' + f + '() r')).rows[0].r), [false, false]);
 
     const roleRow = await addRow('28-role', { price: 100, zip: '10001' });
@@ -835,13 +857,25 @@ const USERS = {
     }
     check('0028: nothing was changed by the refusals', (await coreOf(roleRow.id)).price, 100);
     for (const who of DIRECT) check('0028: ' + who + ' writes a fact directly', await setCore(who, roleRow.id, { price: 100, zip: '10010' }), null);
+    if (S8) check('0034: the shared sign-in writes no fact, and no row, label or new listing, directly', [
+      await refused('team', 'update public.properties set core = $2::jsonb where id = $1 returning id', [roleRow.id, JSON.stringify({ price: 100, zip: '10099' })]),
+      await refused('team', `update public.properties set label = 'Elsewhere' where id = $1 returning id`, [roleRow.id]),
+      await refused('team', `insert into public.properties (slug, label, core) values ('28-ins-shared', 'x', '{"price":1}')`),
+      await refused('team', 'delete from public.properties where id = $1 returning id', [roleRow.id]),
+      (await coreOf(roleRow.id)).zip], [true, true, true, true, '10010']);
     check('0028: SQL with nobody signed in writes a fact', await sup(`update public.properties set core = '{"price":100}' where id = $1`, [roleRow.id]), null);
 
     /* ---- pitches keep their writers ---- */
     const pit = (await db.query(`insert into public.pitches (slug, label, core) values ('28-pitch', '28 Pitch', '{"price":1}') returning id`)).rows[0].id;
-    for (const who of ['mktg', 'teamrole', 'matt', 'adminu', 'karl', 'helper', 'team']) {
+    for (const who of ['mktg', 'teamrole', 'matt', 'adminu', 'karl', 'helper'].concat(S8 ? [] : ['team'])) {
       check('0028: ' + who + ' still writes a pitch directly', await msg(who, 'update public.pitches set core = $2::jsonb where id = $1', [pit, JSON.stringify({ price: 5, beds: 2 })]), null);
     }
+    if (S8) check('0034: the shared sign-in writes, adds and deletes no pitch, and deletes no development project', [
+      await refused('team', 'update public.pitches set core = $2::jsonb where id = $1 returning id', [pit, JSON.stringify({ price: 11 })]),
+      await refused('team', `insert into public.pitches (slug, label) values ('28-p-shared', 'P')`),
+      await refused('team', 'delete from public.pitches where id = $1 returning id', [pit]),
+      await refused('team', `delete from public.dev_projects returning id`),
+      (await db.query('select core from public.pitches where id = $1', [pit])).rows[0].core.price], [true, true, true, true, 5]);
     check("0028: a pitch's price and beds are not read-only", [
       await msg('mktg', 'update public.pitches set core = $2::jsonb where id = $1', [pit, JSON.stringify({ price: 9, beds: 4, facts: { price: { value: 5, source: 'DE', bySource: { DE: 5 } } } })]),
       await msg('teamrole', 'update public.pitches set core = $2::jsonb where id = $1', [pit, JSON.stringify({ price: 10, beds: 5, facts: { price: { value: 5, source: 'DE', bySource: { DE: 5, Matt: 10 } } } })])], [null, null]);
@@ -948,7 +982,7 @@ const USERS = {
     const hb = (b, h, bBy, hBy) => ({ baths: b, halfBaths: h, facts: { baths: { value: b, source: 'DE', bySource: bBy }, halfBaths: { value: h, source: 'DE', bySource: hBy } } });
     const hbNew = hb(2, 1, { DE: 0, form: 2 }, { DE: 0, form: 1 });
     const hbA = await addRow('28-hb-a', hb(0, 0, { DE: 0 }, { DE: 0 })), hbB = await addRow('28-hb-b', hb(0, 0, { DE: 0 }, { DE: 0 }));
-    check('0028: Elliman baths 0 and half baths 0: baths 2 and half baths 1 are accepted (owner through save_job, shared directly)', [await sj28('matt', hbA.id, hbNew), await setCore('team', hbB.id, hbNew)], [null, null]);
+    check('0028: Elliman baths 0 and half baths 0: baths 2 and half baths 1 are accepted (owner through save_job, shared directly)', [await sj28('matt', hbA.id, hbNew), await setCore(S8 ? 'karl' : 'team', hbB.id, hbNew)], [null, null]);
     const hbC = await addRow('28-hb-c', hb(2, 0, { DE: 2 }, { DE: 0 }));
     check('0028: Elliman baths 2 and half baths 0: half baths 1 is refused', await sj28('matt', hbC.id, hb(2, 1, { DE: 2 }, { DE: 0 })), MSG_RO);
     const hbD = await addRow('28-hb-d', hb(0, 1, { DE: 0 }, { DE: 1 }));
@@ -957,8 +991,9 @@ const USERS = {
     // rent is not read-only; it does not go to Asana
     const rentRow = await addRow('28-rent', { rent: 3000, price: 1 }, 'gid28rent');
     for (const who of OWNERISH) check('0028: ' + who + ' changes the rent through save_job', await sj28(who, rentRow.id, { rent: 3100 + OWNERISH.indexOf(who), price: 1 }, [{ field: 'rent', old_value: 3000, new_value: 3100 }]), null);
-    check('0028: the shared sign-in changes the rent directly, marketing and team may not', [await setCore('team', rentRow.id, { rent: 3500, price: 1 }),
-      await setCore('mktg', rentRow.id, { rent: 3600, price: 1 }), await setCore('teamrole', rentRow.id, { rent: 3600, price: 1 })], [null, MSG_ROLE, MSG_ROLE]);
+    check(S8 ? '0034: the shared sign-in, marketing and team may not change the rent directly (the shared sign-in changes no row)' : '0028: the shared sign-in changes the rent directly, marketing and team may not',
+      [S8 ? await refused('team', 'update public.properties set core = $2::jsonb where id = $1 returning id', [rentRow.id, JSON.stringify({ rent: 3500, price: 1 })]) : await setCore('team', rentRow.id, { rent: 3500, price: 1 }),
+      await setCore('mktg', rentRow.id, { rent: 3600, price: 1 }), await setCore('teamrole', rentRow.id, { rent: 3600, price: 1 })], [S8 ? true : null, MSG_ROLE, MSG_ROLE]);
     check('0028: a rent change queues nothing for Asana', await writes(rentRow.id), []);
 
     // library-only: no Elliman or Asana value for the fact, so a correction passes until a feed value arrives
@@ -970,7 +1005,7 @@ const USERS = {
       const direct = [], viaJob = [];
       for (const who of DIRECT) direct.push(await setCore(who, lo.id, { [k]: alt(k, ++i) }));
       for (const who of OWNERISH) viaJob.push(await sj28(who, lo.id, { [k]: alt(k, ++i) }));
-      check(tag + 'owner, admin, ops and shared correct it directly; owner, admin and ops through save_job', [direct, viaJob], [[null, null, null, null], [null, null, null]]);
+      check(tag + (S8 ? 'owner, admin and ops correct it directly and through save_job' : 'owner, admin, ops and shared correct it directly; owner, admin and ops through save_job'), [direct, viaJob], [S8 ? [null, null, null] : [null, null, null, null], [null, null, null]]);
       const form = { [k]: alt(k, 50), facts: { [k]: { value: alt(k, 50), source: 'form', bySource: { form: alt(k, 50) } } } };
       const withMattEntry = { [k]: alt(k, 50), facts: { [k]: { value: alt(k, 50), source: 'Matt', bySource: { form: alt(k, 50), Matt: alt(k, 50) } } } };
       check(tag + 'a form entry with the same value passes; a Matt entry is refused', [await sj28('matt', lo.id, form), await sj28('matt', lo.id, withMattEntry)], [null, MSG_RO]);
@@ -1106,10 +1141,13 @@ const USERS = {
       (await db.query('select id, version, facts from public.buildings order by key')).rows, (await db.query('select count(*)::int n from public.building_changes')).rows[0].n]);
     const s0 = await snap();
     const F29 = path.join(DIR, '0029_guard_tighten.sql');
-    const reapply29 = async () => { if (UPTO >= '0029' && fs.existsSync(F29)) await db.exec(fs.readFileSync(F29, 'utf8')); };   // 0028's bodies would replace 0029's
+    // 0028's and 0029's files put back may_edit_facts, may_read_budgets and queue_asana_write with the shared sign-in in them:
+    // 0034 goes on top again (it is safe to run twice), as a fresh run would
+    const reapply34 = async () => { if (S8) await db.exec(fs.readFileSync(path.join(DIR, '0034_who_sees_what.sql'), 'utf8')); };
+    const reapply29 = async () => { if (UPTO >= '0029' && fs.existsSync(F29)) await db.exec(fs.readFileSync(F29, 'utf8')); await reapply34(); };   // 0028's bodies would replace 0029's
     await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8'));
     // 0028's file puts back its 29-key save_building: put 0031's longer one back on top, as a fresh run would
-    const reapply31 = async () => { if (UPTO >= '0031') await db.exec(fs.readFileSync(path.join(DIR, '0031_nyc_cheat_sheet.sql'), 'utf8')); };
+    const reapply31 = async () => { if (UPTO >= '0031') await db.exec(fs.readFileSync(path.join(DIR, '0031_nyc_cheat_sheet.sql'), 'utf8')); await reapply34(); };
     await reapply29();
     await reapply31();
     check('0028: running it a third time changes nothing (functions, policies, triggers, data)', await snap(), s0);
@@ -1172,10 +1210,23 @@ const USERS = {
       for (const who of NOTROLE) {
         check('0029: ' + who + ' inserting a changes row directly (zip, agentIds, county) queues nothing', [await ins29(who, 'zip', '10001'), await ins29(who, 'agentIds', ['john-gasdaska']), await ins29(who, 'county', 'Kings'), await waiting()], [null, null, null, []]);
       }
+      if (S8) {
+        check('0034: the owner, an admin and an ops manager inserting directly still queue', [await ins29('matt', 'zip', '10001'), await waiting(), await ins29('adminu', 'county', 'Kings'), await ins29('karl', 'mapsUrl', 'u'), await waiting()],
+          [null, ['zip'], null, null, ['county', 'mapsUrl', 'zip']]);
+        // the changes policy refuses the shared sign-in itself, so its row goes in as the superuser with shared's user_id:
+        // queue_asana_write must not queue it (0034 took 'shared' out of its list)
+        check('0034: the shared sign-in is refused a changes insert, and its row (inserted as superuser with its user_id) queues nothing', [
+          (await ins29('team', 'listingUrl', 'u2')) !== null,
+          await sup(`insert into public.changes (property_id, field, new_value, source, user_id, asked_by) values ($1, 'listingUrl', '"u2"', 'Matt', $2, 'x')`, [q29.id, id.team]),
+          await waiting()], [true, null, ['county', 'mapsUrl', 'zip']]);
+        check('0034: SQL run with nobody signed in (a change row with no user_id) still queues', [await sup(`insert into public.changes (property_id, field, new_value, source) values ($1, 'agentIds', '["katie-cook"]', 'Matt')`, [q29.id]), await waiting()],
+          [null, ['agentIds', 'county', 'mapsUrl', 'zip']]);
+      } else {
       check('0029: the owner, an admin, an ops manager and the shared sign-in inserting directly still queue', [await ins29('matt', 'zip', '10001'), await waiting(), await ins29('adminu', 'county', 'Kings'), await ins29('karl', 'mapsUrl', 'u'), await ins29('team', 'listingUrl', 'u2'), await waiting()],
         [null, ['zip'], null, null, null, ['county', 'listingUrl', 'mapsUrl', 'zip']]);
       check('0029: SQL run with nobody signed in (a change row with no user_id) still queues', [await sup(`insert into public.changes (property_id, field, new_value, source) values ($1, 'agentIds', '["katie-cook"]', 'Matt')`, [q29.id]), await waiting()],
         [null, ['agentIds', 'county', 'listingUrl', 'mapsUrl', 'zip']]);
+      }
       const q29b = await addRow('29-queue-sj', { price: 1 }, 'gid29r');
       check('0029: the owner, an admin and an ops manager still queue through save_job', [await sj28('matt', q29b.id, { zip: '1' }, [{ field: 'zip', new_value: '1' }]), await sj28('adminu', q29b.id, { zip: '2', county: 'a' }, [{ field: 'county', new_value: 'a' }]),
         await sj28('karl', q29b.id, { zip: '3', lotSize: 'b' }, [{ field: 'lotSize', new_value: 'b' }]), (await writes(q29b.id)).map(w => w.field).sort()], [null, null, null, ['county', 'lotSize', 'zip']]);
@@ -1245,14 +1296,14 @@ const USERS = {
     const sp = (await db.query(`insert into public.properties (slug, label, core) values ('29-example-st-1a', '29 Example St, 1A', '{}') returning id`)).rows[0].id;
     const URL1 = 'https://streeteasy.com/building/29-example-street-new_york/1a', URL2 = 'https://streeteasy.com/building/29-example-street-new_york/1a-2';
     const add = (who, url) => fails(who, `insert into public.streeteasy (property_id, url, set_by) values ($1, $2, 'x')`, [sp, url]);
-    check('0030: plain team members and strangers add no link', [await add('teamrole', URL1), await add('stranger', URL1)], [true, true]);
+    check(S8 ? '0034: plain team members, strangers and the shared sign-in add no link' : '0030: plain team members and strangers add no link', [await add('teamrole', URL1), await add('stranger', URL1)].concat(S8 ? [await add('team', URL1)] : []), S8 ? [true, true, true] : [true, true]);
     check('0030: a link must be a StreetEasy page', await add('matt', 'https://example.com/1a'), true);
     check('0030: the owner adds a link', await add('matt', URL1), false);
     check('0030: every member reads it', [(await as('teamrole', 'select url from public.streeteasy where property_id = $1', [sp])).rows, (await as('stranger', 'select url from public.streeteasy where property_id = $1', [sp])).rows],
       [[{ url: URL1 }], []]);
     const upd = (who, url) => as(who, `update public.streeteasy set url = $2, set_by = 'y', set_at = now() where property_id = $1 returning url`, [sp, url]).then(r => r.rows.length);
     check('0030: an ops manager changes it; plain team cannot', [await upd('seops', URL2), await upd('teamrole', URL1)], [1, 0]);
-    check('0030: the shared sign-in may too (may_edit_facts allows it; the page shows it no edit button)', await upd('team', URL1), 1);
+    check(S8 ? '0034: the shared sign-in may not change it (it left may_edit_facts)' : '0030: the shared sign-in may too (may_edit_facts allows it; the page shows it no edit button)', await upd('team', URL1), S8 ? 0 : 1);
     check('0030: an upsert on the job (the page\'s save) changes the link',
       await as('seops', `insert into public.streeteasy (property_id, url, set_by) values ($1, $2, 'z') on conflict (property_id) do update set url = excluded.url, set_by = excluded.set_by returning url, set_by`, [sp, URL2]).then(r => r.rows), [{ url: URL2, set_by: 'z' }]);
     const del = who => as(who, 'delete from public.streeteasy where property_id = $1 returning property_id', [sp]).then(r => r.rows.length);
@@ -1588,6 +1639,179 @@ const USERS = {
       await db.query('delete from public.properties where id = $1', [p]); added28--;
       return (await db.query(`select property_id from public.folder_requests where address = '33 Gone St'`)).rows;
     })(), [{ property_id: null }]);
+  }
+
+  /* ---------- 0034: who sees what (the shared sign-in is read-only, Make is the owner's, the TV logins) ---------- */
+  if (S8) {
+    const each34 = async (list, fn) => { const out = []; for (const x of list) out.push(await fn(x)); return out; };
+    const q1 = async (who, sql, params) => (await as(who, sql, params)).rows[0].r;
+    const msg34 = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const sup34 = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.message; } };   // SQL with nobody signed in
+    const cnt34 = async (sql, params) => (await db.query(sql, params)).rows[0].n;
+    const ROLES34 = ['matt', 'adminu', 'karl', 'helper', 'team', 'mktg', 'teamrole'];   // 'team' is the shared sign-in; 'teamrole' a plain team member
+
+    /* the role lists */
+    check('0034: may_ask_piece is the owner only (not admin, marketing, ops, the helper, the shared sign-in or a team member)',
+      await each34(ROLES34, w => q1(w, 'select public.may_ask_piece() r')), [true, false, false, false, false, false, false]);
+    check('0034: may_read_budgets is owner, admin, ops and helper; not shared, marketing or team',
+      await each34(ROLES34, w => q1(w, 'select public.may_read_budgets() r')), [true, true, true, true, false, false, false]);
+    check('0034: a stranger may not ask for a piece, and anon cannot call it', [await q1('stranger', 'select public.may_ask_piece() r'), await fails('anon', 'select public.may_ask_piece()')], [false, true]);
+
+    /* markets */
+    check("0034: James Huber's invite is NJ and FL", (await db.query(`select markets from public.invites where email = 'james@gvcrealestateteam.com'`)).rows, [{ markets: ['NJ', 'FL'] }]);
+    check("0034: a claimed ops member gets the invite's state as a list; owner, admin and marketing invites stay null", [
+      (await db.query('select markets from public.members where user_id = $1', [id.karl])).rows[0].markets,
+      await cnt34(`select count(*)::int n from public.invites where role in ('owner', 'admin', 'marketing') and markets is not null`)], [['FL'], 0]);
+    check('0034: an empty or unknown state list is refused, on members and on invites', [
+      (await sup34(`update public.invites set markets = '{}' where email = 'james@gvcrealestateteam.com'`)) !== null,
+      (await sup34(`update public.invites set markets = array['CT'] where email = 'james@gvcrealestateteam.com'`)) !== null,
+      (await sup34(`update public.members set markets = '{}' where user_id = $1`, [id.karl])) !== null], [true, true, true]);
+
+    /* the shared sign-in's writes, table by table (reads are untouched: the shared sign-in still reads properties) */
+    const delP = (await db.query(`insert into public.properties (slug, label, core) values ('34-shared-del', '34 Shared Del', '{}') returning id`)).rows[0].id;
+    const delQ = (await db.query(`insert into public.pitches (slug, label) values ('34-shared-del-p', '34 Shared Del P') returning id`)).rows[0].id;
+    const devN = await cnt34('select count(*)::int n from public.dev_projects');
+    check('0034: the shared sign-in deletes no property, pitch or development project (every row is still there)', [
+      await refused('team', 'delete from public.properties where id = $1 returning id', [delP]),
+      await refused('team', 'delete from public.pitches where id = $1 returning id', [delQ]),
+      await refused('team', 'delete from public.dev_projects returning id'),
+      await cnt34('select count(*)::int n from public.properties where id = $1', [delP]),
+      await cnt34('select count(*)::int n from public.pitches where id = $1', [delQ]),
+      await cnt34('select count(*)::int n from public.dev_projects')], [true, true, true, 1, 1, devN]);
+    const chN = await cnt34('select count(*)::int n from public.changes'), runN = await cnt34('select count(*)::int n from public.sync_runs'), atN = await cnt34('select count(*)::int n from public.asana_tasks');
+    check('0034: the shared sign-in inserts nothing into changes, sync_runs or asana_tasks', [
+      await refused('team', `insert into public.changes (property_id, note, source, user_id) values ($1, 'shared note', 'Matt', auth.uid())`, [delP]),
+      await refused('team', `insert into public.sync_runs (kind) values ('de')`),
+      await refused('team', `insert into public.asana_tasks (gid, project_gid, kind) values ('shared34', 'pr34', 'listing')`),
+      await cnt34('select count(*)::int n from public.changes'), await cnt34('select count(*)::int n from public.sync_runs'), await cnt34('select count(*)::int n from public.asana_tasks')],
+      [true, true, true, chN, runN, atN]);
+    check('0034: the same inserts work for the people who should make them (the owner a note, the helper a run and a task)', [
+      await msg34('matt', `insert into public.changes (property_id, note, source, user_id) values ($1, 'owner note', 'Matt', auth.uid())`, [delP]),
+      await msg34('helper', `insert into public.sync_runs (kind) values ('de')`),
+      await msg34('helper', `insert into public.asana_tasks (gid, project_gid, kind) values ('helper34', 'pr34', 'listing')`)], [null, null, null]);
+
+    /* showing feedback: add_feedback and the delete policy refuse the shared sign-in by name */
+    const fbProp = (await db.query(`insert into public.properties (slug, label, core) values ('34-feedback', '34 Feedback', '{}') returning id`)).rows[0].id;
+    await db.query(`insert into public.calendar_events (event_key, title, starts_at, kind, changed_at, property_id, market) values ('tv34#fb', 'Showing', now() + interval '1 day', 'listing_showing', now(), $1, 'NYC')`, [fbProp]);
+    await db.query(`insert into public.showing_feedback (event_key, property_id, text, by_initials, by_user) values ('tv34#fb', $1, 'Liked it.', 'MB', $2)`, [fbProp, id.matt]);
+    check('0034: add_feedback names the shared sign-in and refuses it; the owner still adds', [
+      await msg34('team', `select public.add_feedback('tv34#fb', 'shared says')`), (await msg34('matt', `select public.add_feedback('tv34#fb', 'owner says')`))], [
+      'The shared sign-in is read-only: sign in as yourself to add feedback.', null]);
+    check('0034: the shared sign-in deletes no feedback; the owner does', [
+      await refused('team', `delete from public.showing_feedback where event_key = 'tv34#fb' returning id`),
+      await cnt34(`select count(*)::int n from public.showing_feedback where event_key = 'tv34#fb' and text = 'shared says'`),
+      await cnt34(`select count(*)::int n from public.showing_feedback where event_key = 'tv34#fb'`),
+      (await as('matt', `delete from public.showing_feedback where event_key = 'tv34#fb' returning id`)).rows.length], [true, 0, 2, 2]);
+
+    /* screen_logins: seeded by email, only for a confirmed email account */
+    const sl = async () => (await db.query('select user_id, label from public.screen_logins order by label')).rows;
+    check('0034: the confirmed TV account is in screen_logins; the unconfirmed look-alike is skipped', await sl(), [{ user_id: id.tv, label: 'TV' }]);
+    // a confirmed account that signs in with Google is a person, not a screen: skipped even with the right email
+    const gtv = (await db.query(`insert into auth.users (email, email_confirmed_at) values ('Tv@gvcrealestateteam.com', now()) returning id`)).rows[0].id;
+    await db.query(`insert into auth.identities (user_id, provider, email) values ($1, 'google', 'Tv@gvcrealestateteam.com')`, [gtv]);
+    await db.exec(fs.readFileSync(path.join(DIR, '0034_who_sees_what.sql'), 'utf8'));   // the migration run again: the seed is safe twice
+    check('0034: a confirmed account with a Google sign-in is skipped, and a re-run adds nothing', await sl(), [{ user_id: id.tv, label: 'TV' }]);
+    check('0034: the TV account has no members row', await cnt34('select count(*)::int n from public.members where user_id = $1', [id.tv]), 0);
+    check('0034: nobody reads or writes screen_logins from the API (RLS on, no policy, no grant): owner, helper, the TV account itself, a stranger and anon are all refused', await each34(['matt', 'helper', 'tv', 'stranger', 'anon'], async w => [
+      await fails(w, 'select * from public.screen_logins'), await fails(w, `insert into public.screen_logins (user_id, label) values (gen_random_uuid(), 'x')`)]),
+      Array(5).fill([true, true]));
+    check('0034: screen_logins has row level security and no policy', [(await db.query(`select relrowsecurity r from pg_class where relname = 'screen_logins'`)).rows[0].r,
+      await cnt34(`select count(*)::int n from pg_policies where tablename = 'screen_logins'`)], [true, 0]);
+
+    /* the TV account and a stranger read nothing: every public table (screen_logins is permission denied, not 0 rows) and storage.objects */
+    await db.query(`insert into storage.buckets (id, name, public) values ('property-photos', 'property-photos', false) on conflict (id) do nothing`);
+    await db.query(`insert into storage.objects (bucket_id, name) values ('property-photos', 'tv34/x.jpg')`);
+    for (const who of ['stranger', 'tv']) {
+      const seen = {};
+      // a table with no grant for the API at all (google_tokens, screen_logins) answers "permission denied": nothing read either
+      for (const t of tables) seen[t] = await as(who, 'select count(*)::int n from public.' + t).then(r => r.rows[0].n, () => 'denied');
+      check('0034: ' + who + ' reads 0 rows from every public table, and screen_logins is permission denied', Object.keys(seen).filter(t => seen[t] !== (t === 'screen_logins' ? 'denied' : 0) && seen[t] !== (t === 'google_tokens' ? 'denied' : 0)), []);
+      check('0034: ' + who + ' reads no storage object', (await as(who, 'select count(*)::int n from storage.objects')).rows[0].n, 0);
+    }
+    check('0034: the TV account may not call the people-only functions or write anything', [
+      await q1('tv', 'select public.may_edit_facts() r'), await q1('tv', 'select public.may_read_budgets() r'), await q1('tv', 'select public.may_ask_piece() r'),
+      await refused('tv', `insert into public.pitches (slug, label) values ('tv-pitch', 'x')`), await refused('tv', `insert into public.changes (note, source, user_id) values ('x', 'Matt', auth.uid())`)], [false, false, false, true, true]);
+
+    /* tv_board: who may call it */
+    check('0034: the TV account and the owner call tv_board', [await msg34('tv', `select public.tv_board('NJ')`), await msg34('matt', `select public.tv_board('FL')`)], [null, null]);
+    check('0034: tv_board refuses admin, ops, marketing, a team member, the shared sign-in, the helper, a stranger and anon', await each34(['adminu', 'karl', 'mktg', 'teamrole', 'team', 'helper', 'stranger', 'anon'], async w => (await msg34(w, `select public.tv_board('NJ')`)) !== null), Array(8).fill(true));
+    check('0034: tv_board refuses an inactive owner and a market that is not NYC, NJ or FL', [
+      await (async () => { await db.query(`update public.members set active = false where role = 'owner'`); const m = await msg34('matt', `select public.tv_board('NJ')`); await db.query(`update public.members set active = true where role = 'owner'`); return m !== null; })(),
+      await msg34('tv', `select public.tv_board('CT')`), await msg34('tv', 'select public.tv_board(null)')], [true, 'The market must be NYC, NJ or FL.', 'The market must be NYC, NJ or FL.']);
+    check('0034: tv_board is security definer, revoked from anon and public, granted to authenticated', [(await db.query(`select prosecdef d, has_function_privilege('anon', 'public.tv_board(text)', 'execute') a, has_function_privilege('authenticated', 'public.tv_board(text)', 'execute') u from pg_proc where proname = 'tv_board'`)).rows[0]], [{ d: true, a: false, u: true }]);
+
+    /* tv_board: what it returns */
+    const dayOut = n => new Date(Date.now() + n * 86400000).toISOString();
+    const ins34 = async (slug, label, cols) => (await db.query(`insert into public.properties (slug, label, market, stage, side, dev_project_id, core, de, milestones, drive_folder, asana) values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11::jsonb) returning id`,
+      [slug, label, cols.market || 'NJ', cols.stage || 'Live', cols.side || 'list', cols.dev || null, JSON.stringify(cols.core || {}), JSON.stringify(cols.de || {}), JSON.stringify(cols.milestones || {}), cols.drive || null, cols.asana ? JSON.stringify(cols.asana) : null])).rows[0].id;
+    const SECRET = { sellers: 'Pat Seller', sellerAttorney: 'Lee Lawyer', notes: 'private note', closePrice: 1190000, contractPrice: 1200000, listingUrl: 'https://example.com/secret', facts: { price: { value: 1250000, source: 'DE', bySource: { DE: 1250000, Matt: 1 } } } };
+    const prep = await ins34('34-tv-prep', '1 Prep Lane', { stage: 'Prep', asana: { gid: 'g-secret' }, drive: 'GVC/NJ/Secret Folder', core: Object.assign({ address: '1 Prep Lane', town: 'Fair Haven', price: 1250000, beds: 3, baths: 2, agentIds: ['elyse-gutman'] }, SECRET),
+      de: { price: 1260000, status: 'Active', closePrice: 1195000, mlsNotes: 'secret' },
+      milestones: { pitchedOn: '2026-01-02', listedOn: { on: '2026-02-01', planned: '2026-01-30', note: 'secret' }, contractOn: { on: dayOut(3).slice(0, 10) }, ccOn: { planned: dayOut(5).slice(0, 10) }, shootOn: { on: '2026-03-03' }, closedOn: 12 } });
+    const live = await ins34('34-tv-live', '2 Live Lane', { stage: 'Live', core: Object.assign({ address: '2 Live Lane', price: 900000 }, SECRET) });
+    const nyc = await ins34('34-tv-nyc', '3 NYC Lane', { market: 'NYC', core: { address: '3 NYC Lane', price: 1 } });
+    const sold = await ins34('34-tv-offmarket', '4 Off Lane', { stage: 'Off market', core: { address: '4 Off Lane' } });
+    const buy = await ins34('34-tv-buy', '5 Buy Lane', { side: 'buy', core: { address: '5 Buy Lane' } });
+    const devId = (await db.query(`insert into public.dev_projects (slug, label, market, milestones, size_band) values ('34-tv-dev', '34 Tower', 'NJ', $1::jsonb, 'medium') returning id`,
+      [JSON.stringify({ agreement: { done: true, on: '2026-01-01', note: 'secret' }, renders: { done: false }, mystery: { done: true } })])).rows[0].id;
+    await db.query(`insert into public.dev_projects (slug, label, market, archived_at) values ('34-tv-dev-old', '34 Old Tower', 'NJ', now())`);
+    const unit = await ins34('34-tv-unit', '6 Tower Unit', { dev: devId, core: { address: '6 Tower' } });
+    await db.query(`insert into public.pitches (slug, label, market, outcome, pitched_on, core) values ('34-tv-pitch', '7 Pitch Lane', 'NJ', 'open', '2026-04-01', '{"sellers":"Pat Seller"}'), ('34-tv-won', '8 Won Lane', 'NJ', 'won', '2026-04-01', '{}'), ('34-tv-pitch-nyc', '9 Pitch Ave', 'NYC', 'open', '2026-04-01', '{}')`);
+    const ev34 = (key, kind, when, prop, mkt, extra) => db.query(`insert into public.calendar_events (event_key, title, location, starts_at, kind, cancelled, market, property_id, agent_ids, notes_feedback, changed_at) values ($1, 'Secret title', 'Secret location', $2, $3, $4, $5, $6, '{elyse-gutman}', '[{"text":"secret"}]', now())`,
+      [key, when, kind, !!extra, mkt, prop]);
+    await ev34('tv34#oh-null', 'open_house', dayOut(2), live, null);          // an open house on an NJ deal whose own event market is null: shows on the NJ board
+    await ev34('tv34#oh-nyc-tag', 'open_house', dayOut(2), nyc, 'NJ');          // tagged NJ but its deal is NYC: not on the NJ board
+    await ev34('tv34#oh-cancelled', 'open_house', dayOut(2), live, 'NJ', true);
+    await ev34('tv34#showing', 'listing_showing', dayOut(2), live, 'NJ');
+    await ev34('tv34#oh-late', 'open_house', dayOut(20), live, 'NJ');
+    await ev34('tv34#oh-gone', 'open_house', dayOut(-3), live, 'NJ');
+    await ev34('tv34#oh-unit', 'open_house', dayOut(2), unit, 'NJ');
+    await ev34('tv34#oh-buy', 'open_house', dayOut(2), buy, 'NJ');
+    await ev34('tv34#oh-off', 'open_house', dayOut(2), sold, 'NJ');
+
+    const board = (await as('tv', `select public.tv_board('NJ') r`)).rows[0].r;
+    const bySlug = s => board.properties.find(p => p.slug === s);
+    const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => (o[k] = sorted(v[k]), o), {}) : v;   // jsonb keeps its own key or}));
+    check('0034: the NJ board lists the Prep and Live listings only (not NYC, Off market, buy side, a development unit)', board.properties.filter(p => /^34-tv/.test(p.slug)).map(p => p.slug), ['34-tv-prep', '34-tv-live']);
+    check('0034: a Prep row returns its asking price (core and Elliman)', [bySlug('34-tv-prep').core.price, bySlug('34-tv-prep').de.price, bySlug('34-tv-prep').stage], [1250000, 1260000, 'Prep']);
+    check('0034: nothing returns closePrice, contractPrice, a seller, a note, a link or a Drive name', ['closePrice', 'contractPrice', 'Pat Seller', 'Lee Lawyer', 'private note', 'example.com/secret', 'Secret Folder', 'g-secret', 'bySource', 'mlsNotes', 'secret'].filter(k => JSON.stringify(board).indexOf(k) !== -1), []);
+    check('0034: the columns that name a job are kept; match, scan, Drive and Asana fields come back null', [bySlug('34-tv-prep').asana_gid, ['match', 'scan', 'drive_folder', 'folder_state', 'asana', 'de_listing_id'].map(k => bySlug('34-tv-prep')[k])], [null, Array(6).fill(null)]);
+    check('0034: a string milestone survives; an object keeps only on and planned; other keys and non-date values are dropped', sorted(bySlug('34-tv-prep').milestones), sorted({
+      pitchedOn: '2026-01-02', listedOn: { on: '2026-02-01', planned: '2026-01-30' }, contractOn: { on: dayOut(3).slice(0, 10) }, ccOn: { planned: dayOut(5).slice(0, 10) } }));
+    check('0034: open pitches of the state only (not won, not another state)', board.pitches.filter(p => /^34-tv/.test(p.slug)).map(p => [p.slug, p.outcome, p.version, p.folder_state, p.drive_folder]), [['34-tv-pitch', 'open', null, null, null]]);
+    check('0034: a development is one row, not archived, with done flags only for the known milestones', board.devProjects.filter(d => /^34-/.test(d.slug)).map(d => [d.slug, d.size_band, sorted(d.milestones)]), [['34-tv-dev', 'medium', { agreement: { done: true }, renders: { done: false } }]]);
+    check('0034: an open house with a null event market on an NJ deal shows on the NJ board, as place and time only; cancelled, showings, other days, units, buy side and other states do not', board.events.map(e => Object.keys(e).sort().join(',') + ' ' + e.place), ['all_day,place,starts_at 2 Live Lane']);
+    // every key at every depth is on the allow-list (arrays collapse to [], so a key picked in a list is checked once)
+    const paths = (v, pre) => {
+      if (Array.isArray(v)) return [].concat(...v.map(x => paths(x, pre + '[]')), v.length ? [] : [pre + '[]']);
+      if (v && typeof v === 'object') return [].concat(...Object.keys(v).map(k => [pre + '.' + k].concat(paths(v[k], pre + '.' + k))));
+      return [];
+    };
+    const MS = ['pitchedOn', 'listedOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn'];
+    const ALLOW = ['properties', 'pitches', 'devProjects', 'events', 'properties[]', 'pitches[]', 'devProjects[]', 'events[]']
+      .concat(['id', 'slug', 'label', 'kind', 'market', 'stage', 'side', 'dev_project_id', 'place_id', 'asana_gid', 'match', 'scan', 'drive_folder', 'folder_state', 'asana', 'de_listing_id', 'core', 'de', 'milestones'].map(k => 'properties[].' + k))
+      .concat(['address', 'unit', 'city', 'town', 'neighborhood', 'agentIds', 'agentIds[]', 'suggestedAgentIds', 'suggestedAgentIds[]', 'price', 'beds', 'baths'].map(k => 'properties[].core.' + k))
+      .concat(['price', 'beds', 'baths', 'status'].map(k => 'properties[].de.' + k))
+      .concat([].concat(...MS.map(k => ['properties[].milestones.' + k, 'properties[].milestones.' + k + '.on', 'properties[].milestones.' + k + '.planned'])))
+      .concat(['id', 'slug', 'label', 'market', 'outcome', 'pitched_on', 'version', 'folder_state', 'drive_folder'].map(k => 'pitches[].' + k))
+      .concat(['id', 'slug', 'label', 'market', 'archived_at', 'size_band', 'milestones'].map(k => 'devProjects[].' + k))
+      .concat([].concat(...['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits', 'construction', 'tco', 'contractsSales', 'closedOut'].map(k => ['devProjects[].milestones.' + k, 'devProjects[].milestones.' + k + '.done'])))
+      .concat(['starts_at', 'all_day', 'place'].map(k => 'events[].' + k));
+    const got = []; for (const m of ['NYC', 'NJ', 'FL']) for (const who of ['tv', 'matt']) got.push(...paths((await as(who, `select public.tv_board('${m}') r`)).rows[0].r, '').map(x => x.slice(1)));
+    check('0034: every key tv_board returns, at every depth, is on the allow-list (NYC, NJ and FL, for the TV account and the owner)', [...new Set(got)].filter(k => ALLOW.indexOf(k) === -1), []);
+    check('0034: NYC and FL boards hold only their own state', [(await as('tv', `select public.tv_board('NYC') r`)).rows[0].r.properties.filter(p => /^34-tv/.test(p.slug)).map(p => p.slug), (await as('tv', `select public.tv_board('FL') r`)).rows[0].r.properties.filter(p => /^34-tv/.test(p.slug)).length], [['34-tv-nyc'], 0]);
+
+    // clean up: the closing row counts and the properties count below are those of the migrations' own rows
+    await db.query(`delete from public.showing_feedback where event_key like 'tv34#%'`);
+    await db.query(`delete from public.calendar_events where event_key like 'tv34#%'`);
+    await db.query(`delete from public.pitches where slug like '34-%'`);
+    await db.query(`delete from public.asana_tasks where gid in ('helper34')`);
+    await db.query(`delete from public.changes where property_id = $1`, [delP]);
+    await db.query(`delete from public.properties where slug like '34-%'`);
+    await db.query(`delete from public.dev_projects where slug like '34-%'`);
+    await db.query(`delete from storage.objects where name = 'tv34/x.jpg'`);
+    await db.query('delete from auth.identities where user_id = $1', [gtv]);
+    await db.query('delete from auth.users where id = $1', [gtv]);
   }
 
   /* ---------- the switch: the shared account stops ---------- */

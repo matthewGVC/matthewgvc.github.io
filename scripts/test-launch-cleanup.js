@@ -112,6 +112,7 @@ check('the check fails when a total is off', L.checkSheet(bad2, rows).ok, false)
 const csv = L.toCsv(rows);
 check('the CSV has a heading line and one line per row', csv.split('\r\n').filter(Boolean).length, rows.length + 1);
 check('a cell that starts with = is made safe', L.toCsv([{ job: '=1+1', market: 'NJ', stage: 'Live', piece: 'x', state: 'Done', date: '', link: '', notes: '' }]).indexOf('"\'=1+1"') !== -1, true);
+['-1+1', '+1', '@x', '\tx', '\rx'].forEach(v => check('a cell that starts with ' + JSON.stringify(v[0]) + ' is made safe', L.toCsv([{ job: v, market: 'NJ', stage: 'Live', piece: 'x', state: 'Done', date: '', link: '', notes: '' }]).indexOf("'" + v) !== -1, true));
 check('no price field or figure reaches the output (the word "price" in a change note is not a figure)', [csv, JSON.stringify(rows), JSON.stringify(tabs)].map(s => /2250000|2300000|1987654/i.test(s)), [false, false, false]);
 check('no row carries more than the eight columns', rows.every(r => Object.keys(r).sort().join() === 'date,job,link,market,notes,piece,stage,state'), true);
 check('no em dash in the new words', /—/.test(JSON.stringify(tabs.Totals) + L.FLOOR_NOTE), false);

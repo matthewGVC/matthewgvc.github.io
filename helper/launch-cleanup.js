@@ -147,7 +147,7 @@ function totalsOf(rows) {
 }
 const cells = r => [r.job, r.market, r.stage, r.piece, r.state, r.date, r.link, r.notes];
 // a cell starting with = + @ would run as a formula in Excel
-const safe = v => /^[=+@]/.test(String(v)) ? "'" + v : String(v == null ? '' : v);
+const safe = v => /^[=+\-@\t\r]/.test(String(v)) ? "'" + v : String(v == null ? '' : v);
 function toCsv(rows) {
   const q = v => '"' + safe(v).replace(/"/g, '""') + '"';
   return '\ufeff' + [HEAD].concat(rows.map(cells)).map(r => r.map(q).join(',')).join('\r\n') + '\r\n';

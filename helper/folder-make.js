@@ -115,7 +115,7 @@ function createMaker(o) {
   async function make(req) {
     const D = FW.driveLister(root);   // a fresh lister for each request: its memo would go stale after our own mkdir
     // ---- the columns the person (or the scan) sent: never a path
-    if (/[\\/]/.test(req.address || '') || /\.\./.test([req.address, req.unit, req.town].join(' ')) || /[\\:]/.test([req.unit, req.town].join(' ')))
+    if (/[\\/]/.test(req.address || '') || /\.\./.test([req.address, req.unit, req.town].join(' ')) || /[\\/:]/.test([req.unit, req.town].join(' ')))
       throw fail('That address has a slash, a colon or ".." in it, which can\'t go in a folder name. Make this folder by hand.');
     if (req.type !== 'resale' && req.type !== 'rental') throw fail('Only a resale or a rental folder is made here.');
 

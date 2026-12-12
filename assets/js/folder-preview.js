@@ -44,7 +44,7 @@
     var out = { name: name, path: null, needsTown: false, why: '', text: '' };
     if (!o.market || !MK.get(o.market)) { out.why = 'Pick a market.'; return out; }
     if (!address) { out.why = 'Type the street address.'; return out; }
-    if (/[\\/:<>|*?"]/.test(address) || /[\\:<>|*?"]/.test(name) || /\.\./.test(address + unit + town) || /[\\:<>|*?"]/.test(unit + town) || /\//.test(town)) {
+    if (/[\\/:<>|*?"]/.test(address) || /[\\:<>|*?"]/.test(name) || /\.\./.test(address + unit + town) || /[\\/:<>|*?"]/.test(unit + town)) {
       out.why = 'That has a character a folder name can\'t hold (a slash, colon or ".."). Make this one by hand.'; return out;
     }
     if (townRequired(o.market, type) && !town) { out.needsTown = true; out.why = 'This market files a sale under its town: type the town.'; return out; }

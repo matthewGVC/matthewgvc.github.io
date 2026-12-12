@@ -82,13 +82,14 @@ function scopedRows() {
     prop('q4', { market: 'FL', dev_project_id: 'dv1' }),                      // a Florida development's unit
     prop('q6', { dev_project_id: 'dv2' }),                                    // a New York development's unit, live
     prop('q7', { stage: null }),                                              // no stage: never built into a job (not on the Overview)
-    prop('q8')                                                                // the house of a one-house development (dv3): folds into dv3's job
+    prop('q8'),                                                               // the house of a one-house development (dv3): folds into dv3's job
+    prop('q9', { market: 'FL' })                                              // the house of a Florida one-house development (dv4)
   ];
-  rows.dev_projects = [{ id: 'dv3', slug: 'one-house', label: 'One House', market: 'NYC', milestones: {}, folder_state: 'unlinked', house_listing_id: 'q8' },{ id: 'dv1', slug: 'fl-tower', label: 'FL Tower', market: 'FL', milestones: {}, folder_state: 'unlinked' }, { id: 'dv2', slug: 'ny-tower', label: 'NY Tower', market: 'NYC', milestones: {}, folder_state: 'unlinked' }];
+  rows.dev_projects = [{ id: 'dv3', slug: 'one-house', label: 'One House', market: 'NYC', milestones: {}, folder_state: 'unlinked', house_listing_id: 'q8' }, { id: 'dv4', slug: 'fl-one-house', label: 'FL One House', market: 'FL', milestones: {}, folder_state: 'unlinked', house_listing_id: 'q9' }, { id: 'dv1', slug: 'fl-tower', label: 'FL Tower', market: 'FL', milestones: {}, folder_state: 'unlinked' }, { id: 'dv2', slug: 'ny-tower', label: 'NY Tower', market: 'NYC', milestones: {}, folder_state: 'unlinked' }];
   rows.calendar_events = [
     ev('s1', 1, { property_id: 'q1' }), ev('s2', 2, { property_id: 'q2', market: 'NJ' }), ev('s3', 3, { property_id: 'q3' }), ev('s4', 4, { property_id: 'q4', market: 'FL' }),
     ev('s5', 5, { property_id: 'q6' }), ev('s6', 6, { kind: 'other_work' }), ev('s7', 7, { kind: 'other_work', market: 'NJ' }), ev('s9', 8, { property_id: 'ghost' }),
-    ev('s10', 9, { kind: 'other_work', market: 'FL' }), ev('s11', 10, { property_id: 'q7' }), ev('s12', 11, { property_id: 'q8', kind: 'open_house' })
+    ev('s10', 9, { kind: 'other_work', market: 'FL' }), ev('s11', 10, { property_id: 'q7' }), ev('s12', 11, { property_id: 'q8', kind: 'open_house' }), ev('s13', 12, { property_id: 'q9', kind: 'open_house', market: 'FL' })
   ];
   rows.showing_feedback = [
     { id: 'sf1', event_key: 's1', property_id: 'q1', text: 'On a live deal', by_initials: 'KC', by_user: 'x', created_at: iso(NOW - 3600e3) },
@@ -350,16 +351,16 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     return r;
   };
   let s = await scoped(OWNER, '');
-  check('owner, All: every state, closed deals too; an event tied to a deal that is not found is hidden', s.titles, ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's10', 's11', 's12']);
+  check('owner, All: every state, closed deals too; an event tied to a deal that is not found is hidden', s.titles, ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's10', 's11', 's12', 's13']);
   check('owner: the market buttons are All, NYC, NJ, FL; the removed-date feedback shows', [s.tabs.map(x => x[0]), s.removed], [['All', 'NYC', 'NJ', 'FL'], false]);
   await s.ctx.close();
   s = await scoped(as('admin'), '');
-  check('admin: the same as the owner', s.titles, ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's10', 's11', 's12']);
+  check('admin: the same as the owner', s.titles, ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's10', 's11', 's12', 's13']);
   await s.ctx.close();
   /* admin and marketing open on All, not on the market of their member row; the owner opens on his own */
   for (const role of ['admin', 'marketing']) {
     s = await scoped(as(role));
-    check(role + ': opens on All (pressed), every state\'s dates show', [s.tabs, s.titles.length], [[['All', 'true'], ['NYC', 'false'], ['NJ', 'false'], ['FL', 'false']], 10]);
+    check(role + ': opens on All (pressed), every state\'s dates show', [s.tabs, s.titles.length], [[['All', 'true'], ['NYC', 'false'], ['NJ', 'false'], ['FL', 'false']], 11]);
     await s.ctx.close();
   }
   s = await scoped(OWNER);
@@ -375,13 +376,22 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   check('ops (NYC): no market buttons, no removed-date section, the sold deal\'s feedback shows', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed, s.counts], [[], 'true:none', true, ['s1:1', 's3:1', 's5:0', 's6:0', 's12:0']]);
   await s.ctx.close();
   s = await scoped(JAMES);
-  check('James (NJ and FL): both states, including the Florida development\'s unit; no NYC', s.titles, ['s2', 's4', 's7', 's10', 's12']);
+  check('James (NJ and FL): both states, including the Florida development\'s unit; no NYC', s.titles, ['s2', 's4', 's7', 's10', 's13']);
   check('James: the buttons are Both, NJ, FL and he opens on Both; no removed-date section', [s.tabs, s.removed], [[['Both', 'true'], ['NJ', 'false'], ['FL', 'false']], true]);
   await s.page.click('#mkt button[data-v="FL"]');
-  check('James: the FL button shows Florida alone', await titles(s.page), ['s4', 's10']);
+  check('James: the FL button shows Florida alone', await titles(s.page), ['s4', 's10', 's13']);
   await s.ctx.close();
+  /* a one-house development's house is the development's unit: its open house shows only where the house's own state is the person's (s13: Florida) */
+  s = await scoped([{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }]);
+  check('ops (FL): the Florida one-house development\'s open house shows; the New York one\'s does not', [s.titles.includes('s13'), s.titles.includes('s12')], [true, false]);
+  await s.ctx.close();
+  for (const role of ['team', 'ops']) {
+    s = await scoped(as(role));
+    check('NYC ' + role + ' does not see the Florida one-house development\'s open house', s.titles.includes('s13'), false);
+    await s.ctx.close();
+  }
   s = await scoped(as('shared'));
-  check('shared sign-in: every state, live deals only (not the sold one)', s.titles, ['s1', 's2', 's4', 's5', 's6', 's7', 's10', 's12']);
+  check('shared sign-in: every state, live deals only (not the sold one)', s.titles, ['s1', 's2', 's4', 's5', 's6', 's7', 's10', 's12', 's13']);
   check('shared: no market buttons; the removed-date feedback shows (every-state view)', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed], [[], 'true:none', false]);
   await s.page.click('.cal-row[data-key="s1"] .cal-t');
   check('shared: an opened row has its feedback but no add box', [await s.page.$$eval('.cal-row[data-key="s1"] .cal-fbt', e => e.map(x => x.textContent)), await s.page.$$eval('[data-fbadd]', e => e.length)], [['On a live deal'], 0]);

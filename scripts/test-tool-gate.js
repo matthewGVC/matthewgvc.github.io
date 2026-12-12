@@ -63,6 +63,7 @@ async function run(browser, opts) {
       if (opts.hang) return;
       if (opts.offline) return r.abort('internetdisconnected');
       if (opts.members5xx) return json(503, { message: 'down' });
+      if (opts.membersStatus) return json(opts.membersStatus, { message: 'x' });
       /* the database's read policy answers every member with every row; the
          gate must filter by its own uid, so this stub honours the filter
          only if it is there, and otherwise leaks Matt's owner row */
@@ -152,6 +153,29 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
     check('offline: could not check, Reload button', [r.state, r.text, r.reload, r.visibility], ['error', TROUBLE, true, 'visible']);
     r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', hang: true, waitMs: 12000 });
     check('no answer for 8 s: could not check, page not hidden forever', [r.state, r.text, r.reload, r.visibility], ['error', TROUBLE, true, 'visible']);
+    for (const code of [408, 425, 429]) {
+      r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', membersStatus: code });
+      check(code + ': trouble ("could not check"), not a refusal', [r.state, r.text], ['error', TROUBLE]);
+    }
+    r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', membersStatus: 403 });
+    check('403 stays a refusal', r.state, 'refused');
+    /* another tab holds the refresh lock for ever: the whole check gives up after ~15 s */
+    r = await run(browser, { session: STALE, members: MEMBERS, waitMs: 20000,
+      init: () => { navigator.locks.request('gvc-session-refresh', () => new Promise(() => {})); } });
+    check('lock held for ever: could not check, page not hidden', [r.state, r.text, r.visibility], ['error', TROUBLE, 'visible']);
+    /* no Web Locks: a synchronous throw (no refresh token) is "nobody signed in", a refusal, not "couldn't check" */
+    r = await run(browser, { session: { access_token: 'OLD-AT', expires_at: Date.now() - 1000 }, members: MEMBERS,
+      init: () => { Object.defineProperty(navigator, 'locks', { value: undefined }); } });
+    check('no navigator.locks, nothing to refresh with: refusal', [r.state, r.text], ['refused', REFUSAL]);
+    /* the property library's own refresh gives up after ~8 s rather than holding the lock for ever */
+    r = await run(browser, { webdriver: true, session: STALE, slowRefresh: 60000, page: PAGE.replace('<script src="../../assets/js/tool-gate.js">', '<script src="../../assets/js/property-library.js"></script><script src="../../assets/js/tool-gate.js">'),
+      waitMs: 500,
+      onPage: async (page, calls) => {
+        await page.waitForFunction(() => window.GVC_PROPS, null, { timeout: 5000 });
+        const t0 = Date.now();
+        const res = await page.evaluate(() => window.GVC_PROPS.accessToken().then(() => 'ok', e => 'ERR'));
+        check('library refresh that never answers is cut off at ~8 s', [res, Date.now() - t0 < 12000, Date.now() - t0 >= 7000], ['ERR', true, true]);
+      } });
     r = await run(browser, { session: STALE, members: MEMBERS, refresh: '5xx' });
     check('refresh hits a 5xx: could not check', [r.state, r.text], ['error', TROUBLE]);
     check('refresh 4xx stays a real refusal', (await run(browser, { session: STALE, members: MEMBERS, refresh: 'fail' })).state, 'refused');

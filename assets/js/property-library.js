@@ -55,12 +55,18 @@
     return session;
   }
 
-  function auth(path, body) {
-    return fetch(CFG.url + '/auth/v1/' + path, {
+  function auth(path, body, timeoutMs) {
+    var ctl = timeoutMs && typeof global.AbortController === 'function' ? new global.AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs) : null;   // a refresh that never answers must not hold the session lock forever
+    var opts = {
       method: 'POST',
       headers: { apikey: CFG.publishableKey, 'content-type': 'application/json' },
       body: JSON.stringify(body)
-    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); });
+    };
+    if (ctl) opts.signal = ctl.signal;
+    return fetch(CFG.url + '/auth/v1/' + path, opts).then(function (r) {
+      return r.json().then(function (j) { if (timer) clearTimeout(timer); return { ok: r.ok, body: j }; });
+    }, function (e) { if (timer) clearTimeout(timer); throw e; });
   }
 
   /* signIn(email, password): a person's own account (workspace v2, D3).
@@ -210,7 +216,7 @@
       loadSession();
       if (!session) throw new Error('You were signed out. Sign in again.');
       if (Date.now() < session.expires_at) return session;
-      return auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token })
+      return auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token }, 8000)
         .then(function (r) {
           if (!r.ok || !r.body.access_token) {
             keepSession(null);

@@ -77,6 +77,10 @@ async function open(browser, o) {
   const log = { errors: [] };
   page.on('pageerror', e => log.errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION|47610|net::/.test(m.text())) log.errors.push(m.text()); });
+  if (o.whoThrows) await page.addInitScript(() => {
+    Object.defineProperty(window, 'GVC_SEES', { configurable: true, get() { return undefined; },
+      set(v) { v.of = function () { throw new Error('boom'); }; Object.defineProperty(window, 'GVC_SEES', { value: v, writable: true, configurable: true }); } });
+  });
   if (!o.noSession) await page.addInitScript(() => { if (!localStorage.getItem('gvc.props.session')) localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })); });
   await page.route('**/workspace/_fixture/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: fixture(new URL(r.request().url()).searchParams.get('page')) }));
   await page.route('**/auth/v1/user', r => {
@@ -179,6 +183,17 @@ async function search(t, q) {
   t = await open(browser, { who: 'katie', authFail: true });
   await go(t, 'tools');
   check('whoAmI rejected: who-ready, main visible, no refusal', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility), await refusal(t.page)], [true, 'visible', null]);
+  await t.ctx.close();
+  // a whoAmI answer that makes the success handler throw (GVC_SEES.of throws): the page still shows
+  t = await open(browser, { who: 'katie', whoThrows: true });
+  await go(t, 'tools');
+  check('whoAmI success handler throws: who-ready, main visible', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility)], [true, 'visible']);
+  await t.ctx.close();
+  // a page that never decides (members read never answers): main shows after the ~6 s safety timeout
+  t = await open(browser, { who: 'katie', hold: new Promise(() => {}) });
+  await go(t, 'overview').catch(() => {});
+  await t.page.waitForTimeout(7000);
+  check('nothing decided within 6 s: who-ready, main visible', [await t.page.evaluate(() => document.body.classList.contains('who-ready')), await t.page.$eval('main', m => getComputedStyle(m).visibility)], [true, 'visible']);
   await t.ctx.close();
   // a page with no data-page is never gated
   t = await open(browser, { who: 'katie' });

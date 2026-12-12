@@ -227,7 +227,11 @@
       global.GVC_WS.buildJobs({ properties: props, pitches: r[1] || [], devProjects: r[2] || [] }, today, { archived: true }).forEach(function (j) {
         jobsById[j.id] = j;
         // a one-house development folds its house listing into the development's job: the house's own id finds that job too
-        if (j.house && j.house.id) jobsById[j.house.id] = j;
+        // (the house is the development's unit: found as a unit, so it is listed only in the house's own state, Q1/Q4 + Q34)
+        if (j.house && j.house.id) {
+          var hp = props.filter(function (p) { return p.id === j.house.id; })[0];
+          jobsById[j.house.id] = Object.assign({}, j, { devProjectId: j.devProjectId || j.id, market: (hp && hp.market) || j.market });
+        }
       });
       props.concat(r[3] || []).forEach(function (p) { deals[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: (p.core && p.core.agentIds) || [] }; });
       (r[3] || []).forEach(function (p) { if (!jobsById[p.id]) unbuilt[p.id] = true; });

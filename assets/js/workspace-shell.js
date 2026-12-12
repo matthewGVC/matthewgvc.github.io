@@ -432,10 +432,14 @@
 
     /* ---------- who is signed in ---------- */
     var me = doc.getElementById('wsMe');
+    /* nothing decided within 6 s (or a throw before the gate): show the page, as when nobody is signed in */
+    function failOpen() { body.classList.add('who-ready'); showMain(true); }
+    if (pageKey) setTimeout(function () { if (!body.classList.contains('who-ready')) failOpen(); }, 6000);
     function paintMe() {
       var av = doc.getElementById('wsMeAv');
       if (!P || !P.signedIn()) { av.textContent = '·'; me.title = 'Not signed in'; me.setAttribute('data-name', 'Not signed in'); applyWho(null); return; }
       P.whoAmI().then(function (w) {
+        try {
         av.textContent = w.initials; me.title = 'Signed in as ' + w.name; me.setAttribute('aria-label', 'Account: ' + w.name); shell.me = w;
         // the name and role beside the initials (drawn by CSS, so the button's text stays the initials)
         // a person with a home of their own has had their redirect once they open any page but the Overview: the Overview then stays the Overview
@@ -445,6 +449,7 @@
         } catch (e) { /* no session storage or roster: nothing to record */ }
         me.setAttribute('data-name', w.name || ''); me.setAttribute('data-role', w.role ? w.role.charAt(0).toUpperCase() + w.role.slice(1) : '');
         applyWho(w);
+        } catch (e) { try { applyWho(null); } catch (e2) { failOpen(); } }   // anything thrown on the way: the page's own card, never a page hidden for ever
       }, function () { av.textContent = '?'; applyWho(null); });
     }
     me.setAttribute('aria-haspopup', 'true'); me.setAttribute('aria-expanded', 'false');

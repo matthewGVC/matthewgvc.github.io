@@ -41,6 +41,7 @@
   (doc.head || doc.documentElement).appendChild(hider);
 
   var FETCH_MS = 8000;
+  var GATE_MS = 15000;
 
   function show() {
     state = 'open';
@@ -121,7 +122,7 @@
       if (timer) clearTimeout(timer);
       if (!r.ok) {
         var e = new Error('HTTP ' + r.status);
-        e.trouble = r.status >= 500;
+        e.trouble = r.status >= 500 || r.status === 408 || r.status === 425 || r.status === 429;
         throw e;
       }
       return r.json();
@@ -139,7 +140,7 @@
   function locked(fn) {
     var L = global.navigator && global.navigator.locks;
     if (L && typeof L.request === 'function') return L.request('gvc-session-refresh', fn);
-    return fn();
+    try { return Promise.resolve(fn()); } catch (e) { return Promise.reject(e); }
   }
 
   function sessionNow() {
@@ -168,6 +169,9 @@
 
   try {
     if (!CFG || !CFG.url) { refuse('no supabase config'); return; }
+    /* the whole check gives up after GATE_MS (a refresh holding the lock, a hung answer): "couldn't check", never a page hidden for ever */
+    var decided = false;
+    var overall = setTimeout(function () { if (!decided && state === 'checking') { decided = true; unsure('the check took too long'); } }, GATE_MS);
     sessionNow().then(function (s) {
       return ask(CFG.url + '/auth/v1/user', { headers: headers(s) }).then(function (u) {
         if (!u || !u.id) throw new Error('no user');
@@ -175,9 +179,13 @@
           '&active=eq.true', { headers: headers(s) });
       });
     }).then(function (rows) {
+      if (decided) return;
+      decided = true; clearTimeout(overall);
       var owner = Array.isArray(rows) && rows.some(function (r) { return r && r.role === 'owner'; });
       if (owner) show(); else refuse('');
     }).then(null, function (err) {
+      if (decided) return;
+      decided = true; clearTimeout(overall);
       if (err && err.trouble) unsure(err.message); else refuse(err && err.message);
     });
   } catch (e) { unsure(e && e.message); }

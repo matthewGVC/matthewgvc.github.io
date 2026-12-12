@@ -206,6 +206,10 @@ check('won pitch: not live', [require('../assets/js/who-sees.js').isLive(wonPitc
 check('won pitch: inScope false for an agent and shared, true for owner and ops',
   [P.katie.inScope(wonPitch), P.shared.inScope(wonPitch), P.matt.inScope(wonPitch), P.ayuen.inScope(wonPitch), P.katie.inScope(wonById)], [false, false, true, true, false]);
 check('won pitch: not listed for an agent', P.katie.inList(wonPitch), false);
+// a won pitch whose listing isn't staged: still not live for agents and shared, listed for owner and ops
+const wonUnstaged = job({ id: 'w3', type: 'pitch', market: 'NYC', stage: null, outcome: 'won', won_property_id: 'l9', agentIds: ['katie-cook'] });
+check('won pitch, listing not staged: not live; listed for owner and ops only',
+  [require('../assets/js/who-sees.js').isLive(wonUnstaged), P.katie.inList(wonUnstaged), P.shared.inList(wonUnstaged), P.matt.inList(wonUnstaged), P.ayuen.inList(wonUnstaged)], [false, false, false, true, true]);
 
 // suggestedAgentIds alone does not make a job "mine" for the wrong person
 check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested), false);

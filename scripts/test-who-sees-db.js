@@ -408,7 +408,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     [JSON.stringify(trapCore), JSON.stringify(trapDe), JSON.stringify(trapMs)])).rows[0].id;
   const oddId = (await sup(`insert into public.properties (slug, label, market, stage, core, de, milestones) values ('trap-2', 'Trap Two', 'FL', 'Prep', $1, null, $2) returning id`,
     [JSON.stringify({ address: '2 Odd St', price: 250000, agentIds: 'LEAKMARK', suggestedAgentIds: ['a-1', 'a-2'], beds: true }),
-     JSON.stringify({ contractOn: LK + ' text', ccOn: { on: '2027-01-05', planned: true, extra: LK }, closedOn: { on: LK, planned: 'no' }, listedOn: 12345, pitchedOn: ['2026-01-01'], acceptedOfferOn: '2026-12-09T10:00:00Z' })])).rows[0].id;
+     JSON.stringify({ contractOn: '2026-12-01 ' + LK, ccOn: { on: '2027-01-05', planned: true, extra: LK }, closedOn: { on: '2026-12-01 ' + LK, planned: '2026-12-02 ' + LK }, listedOn: 12345, pitchedOn: ['2026-01-01'], acceptedOfferOn: '2026-12-09T10:00:00Z' })])).rows[0].id;
   const trapBoard = await board('tv', 'FL');
   const trapText = JSON.stringify(trapBoard);
   const trapOne = trapBoard.properties.find(r => r.id === okId), trapTwo = trapBoard.properties.find(r => r.id === oddId);

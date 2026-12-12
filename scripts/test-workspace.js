@@ -1173,7 +1173,8 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('stage 4: no page errors', t.errors, []);
     await t.ctx.close();
     // decision 28: open marketing work on an archived deal stays on the to-do list
-    const dayAgo = n => iso(NOW - n * 864e5).slice(0, 10);
+    // local days, as the page counts them (a UTC day is a day ahead each evening in New York)
+    const dayAgo = n => { const d = new Date(NOW); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const tdl = await (async () => {
       const mk = (id, closedAgo, over) => deal(id, Object.assign({ place_id: 'pl' + id, stage: 'Sold', core: { address: id.toUpperCase() + ' Todo Rd' }, milestones: { closedOn: { on: dayAgo(closedAgo), planned: false } } }, over));
       const rows = rowsFor({ properties: base.properties.concat([mk('t1', 20), mk('t2', 91), mk('t3', 30, { kind: 'rental', stage: 'Rented' }), mk('t4', 400)]),

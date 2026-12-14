@@ -228,6 +228,8 @@ function validate(plan) {
       if (/\bMASTER\b/.test(r.name)) warnings.push(R + ': write PRIMARY, never MASTER');
       if (/\b(TOILET|BATHROOM|POWDER ROOM|WC)\b/.test(r.name.replace(/\n/g, ' '))) warnings.push(R + ': a bathroom is BATH if it has a shower or tub, POWDER if not');
       if (/\bCLOSETS?\b/.test(r.name)) warnings.push(R + ': write CL, never CLOSET (Matt, 10-27)');
+      /* an appliance is a small label on its own box, never a room (Jonathan, 12-11) */
+      if (/^(FR|FRIDGE|REFRIGERATOR|WINE FRIDGE|WINE COOLER)$/.test(r.name.replace(/\s+/g, ' ').trim())) warnings.push(R + ': an appliance is not a room: a refrigerator is a REF label, a wine fridge a WF label on its own box');
       if (r.size !== null && r.size !== undefined && !SIZE_RE.test(r.size)) errors.push(R + ': size must look like 12\'0" x 20\'3" (or 13\' x 24\', as printed)');
       if (!isPt(r.at)) errors.push(R + ': at must be [x, y]');
       if (r.allAt !== undefined && !isPt(r.allAt)) errors.push(R + ': allAt must be [x, y]');
@@ -252,6 +254,12 @@ function validate(plan) {
       if (t.allAt !== undefined && !isPt(t.allAt)) errors.push(T + ': allAt must be [x, y]');
       if (t.allScale !== undefined && !(t.allScale > 0.3 && t.allScale <= 1)) errors.push(T + ': allScale must be above 0.3, at most 1');
       if (t.rot !== undefined && ![0, 90, -90].includes(t.rot)) errors.push(T + ': rot must be 90 or -90 (or left out)');
+      /* the standard appliance labels (Jonathan's notes on 200 E57 8K v3, 12-11) */
+      if (typeof t.text === 'string') {
+        const word = t.text.replace(/\s+/g, ' ').trim().toUpperCase();
+        if (/^(FR|FRIDGE|REFRIGERATOR)$/.test(word)) warnings.push(T + ' "' + t.text + '": a refrigerator is REF, never FR (Jonathan, 12-11)');
+        if (/^(WINE FRIDGE|WINE COOLER)$/.test(word)) warnings.push(T + ' "' + t.text + '": a wine fridge is WF, on its own box sized to the unit, placed where the listing photos show it');
+      }
       if (t.box !== undefined) {
         if (!Array.isArray(t.box) || t.box.length !== 4 || !t.box.every(Number.isFinite)) errors.push(T + ': box must be [x0, y0, x1, y1]');
         else if (typeof t.text === 'string') {

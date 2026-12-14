@@ -128,6 +128,9 @@ wall above, 90 a wall to the right, 180 below, 270 to the left.
   their back sits on the wall, so a box measured a little shallow never squashes them.
 - **Laundry and utility:** `washer`, `dryer`, `washer-dryer` (one stacked unit), `water-heater`,
   `dishwasher`. Put their labels (W, D, W/D, WH, DW) in `labels`.
+- **Walk-in closets** (Jonathan, 12-11): on each wall that hangs clothes, a solid shelf-edge line about
+  12 in off the wall (`lines`, `"w": 0.5`, no dash), with the dashed rod about 6 in off, between it and
+  the wall. A dashed rod alone doesn't read at print size. A deeper shelf is a `counter` its own depth.
 - **Fireplaces are not a fixed symbol.** Every fireplace is traced from its own source: the chimney
   mass as `solids`, the firebox and hearth as `lines` (or the `fireplace` fixture only when its shape
   matches the source). The style sheet's fireplace is an example, not the rule. A mass the source
@@ -202,7 +205,8 @@ wall above, 90 a wall to the right, 180 below, 270 to the left.
 `{ "text": "CL", "at": [x, y] }`: the small 7.2 pt words, such as CL, W/D, REF, DW, FP, UP, DN,
 BUILT-IN and LAUNDRY. Place each one inside its space, clear of walls and fixtures.
 `"rot": 90` or `-90` runs one upright, turned about its centre, for a word too long for a narrow box
-(WINE FRIDGE in a tall cabinet). `"box": [x0, y0, x1, y1]`, the space it sits in, is optional: given, the
+(a standard word in a narrow box: REF, WF, DW, W/D, WH, CL, FP, UP, DN; never FR or WINE FRIDGE). A wine
+fridge is its own counter box with WF; the rest of the cabinet run stays a plain counter. `"box": [x0, y0, x1, y1]`, the space it sits in, is optional: given, the
 validator warns when the label doesn't fit it, measured turned as it is drawn.
 `"backing": true` puts a white box behind one, as on a room, where it can only sit over linework (a
 void's crossed lines, a patterned terrace).

@@ -9,6 +9,16 @@ scripts are not lessons: they live in the code and its tests.
 overruled by a later one were taken out. Since 11-03 the maker counts `lines` in a floor's size, so linework
 past the walls no longer needs a `floor` area under it.)
 
+## 2026-12-14: 200 E57 8K v4 (Jonathan's notes on v3)
+
+- **FR came from the run's own prompt** though REF was the standard. A prompt's wording never overrides the
+  standard labels; the validator now warns on FR, FRIDGE and REFRIGERATOR.
+- **WINE FRIDGE ran over the whole foyer cabinet** though the photo (DSC03593-Edit.jpg) shows a 24 in column
+  between the glass niche and the bar. Size and place appliances from the Photos folder; the validator now
+  warns on WINE FRIDGE and WINE COOLER.
+- **6 in dashed rods alone didn't read** in the walk-in closets. Each hanging wall gets a solid shelf line
+  about 12 in off, with the dashed rod between it and the wall.
+
 ## 2026-12-02: 200 E57 8K (the first Cubicasa SVG; asked for by name, no Make Floorplan prompt)
 
 - **The first reference was the old GVC converter's copy** (labels on `data-gvc="text-bg"` boxes). Cubicasa's own

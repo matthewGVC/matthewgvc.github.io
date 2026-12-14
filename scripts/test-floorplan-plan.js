@@ -114,6 +114,16 @@ p = clone(studio); p.compassLevel = 3; check('compassLevel must name a level', h
   check('the fit is checked on the label as turned: level it is warned, upright it fits', [fits({}), fits({ rot: 90 }), fits({ rot: -90 })], [false, true, true]);
 }
 
+/* the standard appliance labels (Jonathan's notes on 200 E57 8K v3, 12-11) */
+{
+  const withLabel = (text) => { const q = clone(studio); q.north = 0; q.levels[0].labels = [{ text, at: [100, 100] }]; return validate(q).warnings; };
+  check('a refrigerator labelled FR warns: it is REF, never FR', withLabel('FR').some((w) => /a refrigerator is REF, never FR/.test(w)), true);
+  check('a WINE FRIDGE label warns: it is WF on its own box', withLabel('WINE FRIDGE').some((w) => /a wine fridge is WF/.test(w)), true);
+  check('REF, WF and W/D raise no warning', ['REF', 'WF', 'W/D'].map((t) => withLabel(t)), [[], [], []]);
+  const asRoom = clone(studio); asRoom.north = 0; asRoom.levels[0].rooms[0].name = 'WINE FRIDGE';
+  check('…and an appliance named as a room warns', validate(asRoom).warnings.some((w) => /an appliance is not a room/.test(w)), true);
+}
+
 if (failures.length) {
   console.log(failures.join('\n'));
   console.log(pass + ' passed, ' + failures.length + ' FAILED');

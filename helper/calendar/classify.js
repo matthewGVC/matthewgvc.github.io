@@ -57,6 +57,8 @@ const MAX_LINE = 500;
 
 /* ---------- the model ---------- */
 
+const unusable = message => Object.assign(new Error(message), { unusable: true });
+
 function makeAsk(cfg, o) {
   if (!cfg || !cfg.anthropicKey) return null;
   o = o || {};
@@ -82,12 +84,15 @@ function makeAsk(cfg, o) {
           max_tokens: 1500,
           output_config: { effort: 'low', format: { type: 'json_schema', schema } },
           messages: [{ role: 'user', content: prompt }]
-        }, { signal: ctl.signal, timeout: timeoutMs, maxRetries: 0 }),
+        }, { signal: ctl.signal, timeout: timeoutMs + 1000, maxRetries: 0 }),   // the SDK's own timer is the later one, so ours ("in time") is the one that fires
         timeout
       ]);
-      if (res.stop_reason === 'refusal') throw new Error('the model declined');
+      /* an answer that can't be used (declined, cut off, or not the JSON asked for) is marked `unusable`:
+         asking again would give the same, so the job files the event as unsure instead of failing the run */
+      if (res.stop_reason === 'refusal') throw unusable('the model declined');
+      if (res.stop_reason === 'max_tokens') throw unusable('the model\'s answer was cut off');
       const text = (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-      return JSON.parse(text);
+      try { return JSON.parse(text); } catch (e) { throw unusable('the model\'s answer could not be read'); }
     } finally { clearTimeout(timer); }
   };
 }

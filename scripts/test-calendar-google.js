@@ -82,6 +82,19 @@ const json = (status, body) => ({ ok: status >= 200 && status < 300, status, jso
   check('timeMax is never set', calReqs.some(r => new URL(r.url).searchParams.has('timeMax')), false);
   check('calendar ids are encoded', calReqs.some(r => r.url.indexOf('/calendars/a%40x/events') !== -1), true);
 
+  /* a deleted event answers 404 or 410: both mean "gone" (null), never an error that keeps its ref in the queue */
+  for (const code of [404, 410]) {
+    const c = createCalendar(cfg, { fetch: async url => url === 'https://oauth2.googleapis.com/token' ? json(200, { access_token: 'x', expires_in: 3600 }) : json(code, { error: { code } }) });
+    check('a ' + code + ' on one event means it is gone', await c.event('a@x', 'e9'), null);
+  }
+  /* two reads at once share one token refresh */
+  {
+    let posts = 0;
+    const c = createCalendar(cfg, { fetch: async url => { if (url === 'https://oauth2.googleapis.com/token') { posts++; await new Promise(r => setTimeout(r, 20)); return json(200, { access_token: 'x', expires_in: 3600 }); } return json(200, { items: [] }); } });
+    await Promise.all([c.calendars(), c.calendars(), c.calendars()]);
+    check('reads started together refresh the sign-in once', posts, 1);
+  }
+
   /* the client refuses a write even if code asked for one */
   const bad = createCalendar(cfg, { fetch: async () => { throw new Error('should not be sent'); } });
   check('plain errors for an expired sign-in', await createCalendar(cfg, { fetch: async () => json(400, {}) }).calendars().then(() => 'no error', e => e.message),

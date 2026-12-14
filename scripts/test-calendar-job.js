@@ -70,11 +70,14 @@ function fakeGoogle(list) {
 function stubDb(seed) {
   const T = Object.assign({ calendar_events: [], places: [], properties: [], members: [], showing_feedback: [] }, seed || {});
   const sent = [];   // everything the job sent, as text
+  const wheres = [];   // each select's extra filters (null when it had none)
   let id = 0;
+  /* the one extra filter the job uses: '<column>=gt.<ISO time>' (supabase.js opts.where) */
+  const fits = (r, o) => ((o && o.where) || []).every(w => { const m = /^(\w+)=gt\.(.+)$/.exec(w); if (!m) throw new Error('unknown filter ' + w); return Date.parse(r[m[1]]) > Date.parse(m[2]); });
   return {
-    T, sent, rpcs: [],
+    T, sent, rpcs: [], wheres,
     ready: () => true,
-    select: async (t, match) => T[t].filter(r => Object.keys(match || {}).every(k => String(r[k]) === String(match[k]))).map(r => Object.assign({}, r)),
+    select: async (t, match, cols, o) => { wheres.push((o && o.where) || null); return T[t].filter(r => Object.keys(match || {}).every(k => String(r[k]) === String(match[k])) && fits(r, o)).map(r => Object.assign({}, r)); },
     upsert: async (t, row, on) => {
       sent.push(JSON.stringify(row));
       const old = T[t].find(r => r[on] === row[on]);
@@ -87,9 +90,10 @@ function stubDb(seed) {
       const rows = T[t].filter(r => Object.keys(match).every(k => r[k] === match[k]));
       rows.forEach(r => Object.assign(r, patch)); return rows.map(r => Object.assign({}, r));
     },
-    remove: async (t, match) => {
+    remove: async (t, match, o) => {
       sent.push(JSON.stringify(match));
-      const gone = T[t].filter(r => Object.keys(match).every(k => r[k] === match[k]));
+      if (!Object.keys(match || {}).length && !(o && o.where && o.where.length)) throw new Error('The helper never deletes a whole table.');
+      const gone = T[t].filter(r => Object.keys(match).every(k => r[k] === match[k]) && fits(r, o));
       T[t] = T[t].filter(r => gone.indexOf(r) === -1); return gone;
     },
     rpc: async function (name, args) { sent.push(JSON.stringify(args)); this.rpcs.push({ name, args }); return null; }
@@ -610,6 +614,95 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const nt2 = await post('/calendar/review/answer', paired, { key: 'x', work: true });
     check('answer: paired, no token: 403', nt2.status, 403);
     srv.close();
+  }
+
+  /* ----- nothing more than 12 months ahead is worked or stored (the 2026-12-12 stall) ----- */
+  {
+    const DAY = 1440, FAR = 500 * DAY, NEAR = 60;
+    const h = freshHome('horizon'), c = cfgFor(h);
+    const g = fakeGoogle(NYC_LIST);
+    g.put('c-all', mk('near', 'Showing 12 Test St', NEAR));
+    g.put('c-all', mk('far1', 'Team meeting', FAR));
+    g.put('c-all', mk('far2', 'Team meeting', FAR + 7 * DAY));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    const asked = [], lines = [];
+    let r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), log: m => lines.push(m) });
+    check('far ahead: only the near event is asked about and stored', [r.asked, r.work, d.T.calendar_events.length], [1, 1, 1]);
+    check('far ahead: the two far ones stay in the queue, held, and are not counted as waiting', [r.waiting, loadPending(h).length], [0, 2]);
+    check('far ahead: the log says how many are held', /waiting 0, held for later \(more than 12 months ahead\) 2$/.test(lines[lines.length - 1]), true);
+    const { workable, heldBack, orderPending } = require('../helper/calendar/read.js');
+    check('far ahead: workable() and orderPending() leave them out', [workable(loadPending(h), NOW).length, orderPending(loadPending(h), NOW).length], [0, 0]);
+    check('far ahead: a removal is never held back', heldBack({ calendar: 'x', eventId: 'y', removed: true, start: iso(FAR) }, NOW), false);
+    /* with only held refs left, Google is still read (a change must not wait behind them) */
+    g.put('c-all', mk('near2', 'Showing 12 Test St again', NEAR + 60));
+    asked.length = 0;
+    r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), log: () => {} });
+    check('far ahead: Google is read again although held refs remain', [r.read, r.asked, d.T.calendar_events.length], [1, 1, 2]);
+    /* time passes: the first far one comes inside 12 months and is worked then */
+    asked.length = 0;
+    r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), now: NOW + 140 * DAY * 60000, log: () => {} });
+    check('far ahead: once inside 12 months it is asked about and stored', [r.asked, d.T.calendar_events.some(x => (x.copies || []).some(k => k.eventId === 'far1')), loadPending(h).length], [1, true, 1]);
+    check('the runner only counts workable refs as queued', require('../helper/runner.js').calendarQueued({ home: h })(), false);
+  }
+
+  /* ----- the one-time clear-out of rows already stored more than 12 months ahead ----- */
+  {
+    const DAY = 1440;
+    const h = freshHome('clearout'), c = cfgFor(h);
+    const row = (key, min, ids) => ({ event_key: key, copies: ids.map(i => ({ calendar: 'NYC - All', eventId: i })), title: 'Team meeting', location: '', starts_at: iso(min), ends_at: iso(min + 30), all_day: false,
+      kind: 'other_work', cancelled: false, market: 'NYC', agent_ids: [], notes_feedback: [], changed_at: '2026-12-01T00:00:00.000Z', place_id: null, property_id: null, match_source: null, matched_by: null });
+    const d = stubDb({ calendar_events: [row('kNear', 600, ['n1']), row('kFar1', 500 * DAY, ['f1', 'f1b']), row('kFar2', 3000 * DAY, ['f2'])] });
+    const seen = createSeen(c);
+    ['kNear', 'kFar1', 'kFar2'].forEach(k => seen.record({ key: k, copies: [] }, 'yes'));
+    seen.save();
+    fs.writeFileSync(path.join(h, 'calendar-sync.json'), JSON.stringify({ sync: { 'NYC - All': 'T0', 'GVC - Master': 'T0' }, read: [], skip: [], tidied: 'join-copies-2' }));
+    const lines = [];
+    let r = await runCalendar({ cfg: c, client: d, cal: fakeGoogle(NYC_LIST), ask: stubAsk([]), log: m => lines.push(m) });
+    check('clear-out: the far rows are deleted, the near one stays', d.T.calendar_events.map(x => x.event_key), ['kNear']);
+    check('clear-out: their copies are back in the queue, held, with the row\'s start', loadPending(h).map(p => [p.eventId, p.start === iso(p.eventId === 'f2' ? 3000 * DAY : 500 * DAY)]), [['f1', true], ['f1b', true], ['f2', true]]);
+    const after = createSeen(c);
+    check('clear-out: their cached answers are forgotten (so they are asked again in their time), the near one\'s is kept', [!!after.get('kFar1'), !!after.get('kFar2'), !!after.get('kNear')], [false, false, true]);
+    check('clear-out: the marker is set and the log says it once', [loadState(h).horizon, lines.filter(l => /2 stored events more than 12 months ahead were taken out/.test(l)).length], ['ahead-12-months', 1]);
+    check('clear-out: the rows were asked for with a filter, never the whole table first', JSON.stringify(d.wheres[0]).indexOf('starts_at=gt.') !== -1, true);
+    const before = d.wheres.length;
+    r = await runCalendar({ cfg: c, client: d, cal: fakeGoogle(NYC_LIST), ask: stubAsk([]), log: () => {} });
+    check('clear-out: it runs once', d.wheres.slice(before).some(w => w), false);
+  }
+
+  /* ----- an answer Claude can't give doesn't stop the queue ----- */
+  {
+    const h = freshHome('unusable'), c = cfgFor(h);
+    const g = fakeGoogle(NYC_LIST);
+    g.put('c-all', mk('u1', 'Showing 12 Test St', 60));
+    g.put('c-all', mk('u2', 'Dentist', 200));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    const bad = async (prompt, schema) => { if (/12 Test St/.test(prompt)) throw Object.assign(new Error('the model declined'), { unusable: true }); return stubAsk([])(prompt, schema); };
+    const r = await runCalendar({ cfg: c, client: d, cal: g, ask: bad, log: () => {} });
+    check('unusable answer: that event goes to Matt\'s list as unsure, the other is judged, nothing waits', [r.unsure, r.personal, r.waiting, Review.load(h).items.length], [1, 1, 0, 1]);
+    /* unusable notes: the event is still stored, without feedback lines */
+    const h2 = freshHome('unusable-notes'), g2 = fakeGoogle(NYC_LIST);
+    g2.put('c-all', mk('u3', 'Showing 12 Test St', 60, { description: 'They loved the light.' }));
+    const d2 = stubDb({ places: [PLACE], properties: [DEAL] });
+    const badNotes = async (prompt, schema) => { if (schema.properties.lines) throw Object.assign(new Error('cut off'), { unusable: true }); return stubAsk([])(prompt, schema); };
+    const r2 = await runCalendar({ cfg: cfgFor(h2), client: d2, cal: g2, ask: badNotes, log: () => {} });
+    check('unusable notes: stored as work with no feedback lines', [r2.work, r2.waiting, (d2.T.calendar_events[0] || {}).notes_feedback], [1, 0, []]);
+  }
+
+  /* ----- getting ready slower than the budget is said, not silent ----- */
+  {
+    const h = freshHome('slowstart'), c = cfgFor(h);
+    const g = fakeGoogle(NYC_LIST);
+    g.put('c-all', mk('s1', 'Showing 12 Test St', 60));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk([]), budgetMs: 1000000, log: () => {} });   // fills the store
+    g.put('c-all', mk('s2', 'Showing 12 Test St later', 120));
+    await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk([]), budgetMs: 1000000, log: () => {} });
+    g.put('c-all', mk('s3', 'Another showing 12 Test St', 180));
+    let t = 0; const slow = Object.assign({}, d, { select: async function () { t += 20000; return d.select.apply(d, arguments); } });
+    const lines = [];
+    const r = await runCalendar({ cfg: c, client: slow, cal: g, ask: stubAsk([]), clock: () => t, log: m => lines.push(m) });
+    check('slow start: the log says how long reading the stored events took', lines.some(l => /reading the stored events took \d+ seconds/.test(l)), true);
+    check('slow start: the run still works (2026-12-12: it never did, and said nothing)', [r.read, r.asked], [1, 1]);
   }
 
   /* ---------- no Google anywhere in the new files ---------- */

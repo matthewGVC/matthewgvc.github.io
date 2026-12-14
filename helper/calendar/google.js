@@ -48,8 +48,14 @@ function createCalendar(cfg, opts) {
     catch (e) { throw plain(e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'Google didn\'t answer in time' : 'Google couldn\'t be reached'); }
   }
 
-  async function signIn() {
-    if (token && token.until > clock() + 60000) return token.value;
+  /* one refresh at a time: the first chunk's parallel fetches share it */
+  let signingIn = null;
+  function signIn() {
+    if (token && token.until > clock() + 60000) return Promise.resolve(token.value);
+    if (!signingIn) signingIn = refresh().finally(() => { signingIn = null; });
+    return signingIn;
+  }
+  async function refresh() {
     const a = JSON.parse(fs.readFileSync(calendarFile(cfg), 'utf8'));
     const r = await call(TOKEN_URL, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'refresh_token', client_id: a.client_id, client_secret: a.client_secret, refresh_token: a.refresh_token }).toString() });
@@ -94,7 +100,8 @@ function createCalendar(cfg, opts) {
   }
 
   async function event(calendarId, eventId) {
-    return get(API + 'calendars/' + encodeURIComponent(calendarId) + '/events/' + encodeURIComponent(eventId), 'that event', false, true);
+    // a deleted event answers 404 or 410 ("Resource has been deleted"): both mean it is gone
+    return get(API + 'calendars/' + encodeURIComponent(calendarId) + '/events/' + encodeURIComponent(eventId), 'that event', true, true);
   }
 
   return { ready, calendars, events, event };

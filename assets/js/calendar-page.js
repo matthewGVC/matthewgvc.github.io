@@ -9,7 +9,7 @@
        GVC_CAL.identity()      → Promise<{ me, rosterId, uid }>: who is signed in, their roster id, their user id
        GVC_CAL.loadFeedback(q) → the showing_feedback rows for a query ('' = all, newest last; at most the newest 2000)
        GVC_CAL.canAdd(who, ev, deal) / canRemove(who, fb)
-       GVC_CAL.detailHtml(who, ev, lines)   → an event's feedback and its add box
+       GVC_CAL.detailHtml(who, ev, lines, deal)   → an event's feedback and its add box
        GVC_CAL.wire(host, done)             → the add and remove buttons inside host; done() redraws after a change
        GVC_CAL.removedHtml(rows)            → the feedback of events no longer on the calendar
 
@@ -185,7 +185,10 @@
 
   function readEvents() {
     var since = new Date(Date.now() - 36 * 3600e3 - earlierDays * 864e5).toISOString();
-    var base = '/rest/v1/calendar_events?select=' + EV_COLS + '&starts_at=gte.' + encodeURIComponent(since) + '&order=starts_at.asc,id.asc&limit=' + EV_PAGE;
+    /* never past 12 months ahead: the desktop helper stores nothing later (helper/calendar/read.js AHEAD), and an
+       open end once made this page read thousands of rows of repeating meetings dated years away */
+    var until = new Date(Date.now() + 366 * 864e5).toISOString();
+    var base = '/rest/v1/calendar_events?select=' + EV_COLS + '&starts_at=gte.' + encodeURIComponent(since) + '&starts_at=lte.' + encodeURIComponent(until) + '&order=starts_at.asc,id.asc&limit=' + EV_PAGE;
     // one request returns at most EV_PAGE rows: keep asking, the next page each time, until a short page comes back (as helper/supabase.js does)
     var rows = [];
     function next(offset) {
@@ -376,8 +379,9 @@
   /* ---------- Matt's list of events to check (owner only, through his computer) ---------- */
   var review = { items: [], cals: [] };
   function itemList(r) {
-    review.items = (r && (r.items || r.events)) || (Array.isArray(r) ? r : []);
-    review.cals = ((r && (r.calendars || r.newCalendars)) || []).map(function (c) { return typeof c === 'string' ? c : (c.name || c.calendar || ''); }).filter(Boolean);
+    // the one shape helper/calendar/review.js list() sends: { ok, items: [{ key, title, start, location, ... }], calendars: [name, ...] }
+    review.items = (r && r.items) || [];
+    review.cals = ((r && r.calendars) || []).filter(Boolean);
   }
   function reviewCount() { return review.items.length + review.cals.length; }
   function askReview(path, body) {
@@ -403,7 +407,7 @@
     btn.hidden = !n && $('reviewCard').hidden;
     btn.textContent = n + ' calendar event' + (n === 1 ? '' : 's') + ' to check';
     var cards = review.items.map(function (it, i) {
-      var start = it.start || it.startsAt || it.starts_at || '';
+      var start = it.start || '';
       return '<li><div class="cal-rv"><span class="cal-ttl" data-words="raw">' + esc(it.title) + '</span>' +
         '<small data-words="raw">' + esc([start ? new Date(start).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '', it.location].filter(Boolean).join(' · ')) + '</small></div>' +
         '<div class="cal-rvb"><button class="b sm primary" type="button" data-rv="work" data-i="' + i + '">Work</button><button class="b sm" type="button" data-rv="personal" data-i="' + i + '">Personal</button></div></li>';

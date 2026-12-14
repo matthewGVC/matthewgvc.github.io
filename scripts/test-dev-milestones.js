@@ -66,6 +66,12 @@ const ssdg = { landClosed: { done: true, on: '2026-03-17', approx: true, evidenc
 let r = M.merge({}, 'SSDG', ssdg);
 check('merge: adds a new entry with source and auto', [r.milestones.landClosed.source, r.milestones.landClosed.auto], ['SSDG', true]);
 check('merge: reports the change', r.changed.map(c => c.key), ['landClosed']);
+check('asana: a loose task never ticks a milestone; a project task does', Object.keys(M.asanaEntries([{ key: 'floorplans', date: '2026-04-21', rule: 'loose', source: 'Asana: Hyper-links not working on floorplans', asanaGid: 'l1' }, { key: 'renders', date: '2026-06-03', rule: 'task', source: 'Asana: Complete 3D Renderings', asanaGid: 't1' }], [], false).entries), ['renders']);
+{
+  // a loose entry written before this rule goes on the next Asana run
+  const had = { floorplans: { done: true, on: '2026-04-21', source: 'Asana', auto: true, evidence: 'l1', asanaGid: 'l1' } };
+  check('asana: an earlier loose tick is taken back on the next run', M.merge(had, 'Asana', {}).milestones.floorplans, undefined);
+}
 {
   // a milestone confirmed before 2026-12 (no auto, maybe no source) is Matt's word: no pass changes or removes it
   const legacy = { renders: { done: true, on: '2026-03-02', asanaGid: 'g7', confirmedBy: 'Matt Bloomfield', confirmedAt: '2026-03-03T00:00:00Z' } };

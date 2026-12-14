@@ -94,6 +94,9 @@ function missingOf(projects, listingTasks) {
   return projects.some(p => p.kind === 'listings' && p.error) ? null : allow.missingKept(listingTasks);
 }
 
+/* a loose task's needles come from a linked development's label: no need to read its schedule, match or scan */
+const DEV_COLS = 'id,label,asana_project_gid';
+
 async function dryRun(opts) {
   const o = opts || {};
   const cfg = o.cfg || require('./config.js').loadConfig();
@@ -106,7 +109,7 @@ async function dryRun(opts) {
   if (o.record && !o.looseNames) {
     try {
       const client = o.client || require('./supabase.js').createClient(cfg);
-      if (client.ready()) looseNames = looseNeedles((await client.select('dev_projects')).filter(d => d.asana_project_gid));
+      if (client.ready()) looseNames = looseNeedles((await client.select('dev_projects', null, DEV_COLS)).filter(d => d.asana_project_gid));
     } catch (e) { looseNames = []; }
   }
 
@@ -178,7 +181,7 @@ async function syncOnce(o) {
       .filter(r => r.finished_at && r.totals);
     const lastOpen = {};
     fulls.reverse().forEach(r => Object.assign(lastOpen, r.totals.open || {}));
-    const linked = (await client.select('dev_projects')).filter(d => d.asana_project_gid);
+    const linked = (await client.select('dev_projects', null, DEV_COLS)).filter(d => d.asana_project_gid);   // the needles need only these (egress: the whole row is ~340 KB)
     const full = !!(o.full || o.plan || !last);
     // since is only for the modified_since query; a full read asks for (and details) every task
     run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked) });

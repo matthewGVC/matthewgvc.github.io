@@ -390,6 +390,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   let db6 = fakeDb();
   out = await syncNow({ cfg, client: db6, fetch: replayFetch(FIX, world()), now: NOW });
   check('no plan yet: the run stops and says how to start', [db6.T.sync_runs[0].ok, /link plan/.test(JSON.stringify(db6.T.sync_runs[0].errors)), db6.T.properties.length], [false, true, 0]);
+  check('the plain read asks dev_projects only for what the needles need (egress)', db6.calls.filter(c => c.t === 'dev_projects').map(c => c.cols || '*'), ['id,label,asana_project_gid', '*', 'id,label']);   // the second is the write's own read: it needs the whole row
 
   let refused = null;
   try { await syncNow({ cfg, fixturesDir: FIX }); } catch (e) { refused = e.message; }

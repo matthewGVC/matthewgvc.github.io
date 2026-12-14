@@ -494,7 +494,7 @@
     });
     // a development that is one house (D141): the house listing folds into it, so the job shows once
     (rows.devProjects || []).forEach(function (d) {
-      if (!d.house_listing_id) return;
+      if (!d.house_listing_id || !isLiveDev(d)) return;   // a possible return or a finished one: its house listing stays its own job, so the lists that leave the development out still show the house
       var dj = jobs.filter(function (j) { return j.type === 'development' && j.id === d.id; })[0];
       var hi = -1; jobs.forEach(function (j, i) { if (j.id === d.house_listing_id && j.type !== 'development') hi = i; });
       if (!dj || hi === -1) return;

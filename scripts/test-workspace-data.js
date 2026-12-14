@@ -554,6 +554,8 @@ check('one house: the house brings its price, agents and errors', [oneHouse[0].p
 check('one house: its error line stays on the listing row', W.matchByJob(oneHouse, []).map(g => g.items.map(i => [i.job, i.table, i.id])), [[['366 North 3rd Street', 'properties', 'h1']]]);
 check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id: 'h2', slug: 'x', label: 'X', kind: 'sale', market: 'NJ', stage: 'Prep', dev_project_id: 'd2', core: { address: '610 Agnes Ave' } }],
   pitches: [], devProjects: [{ id: 'd2', slug: '610-agnes', label: '610 Agnes', market: 'NJ', milestones: {} }], changes: [] }, TODAY).length, 2);
+check('a one-house development that is a possible return keeps its house as its own job (the lists leave the development out, not the house)', W.buildJobs({ properties: [{ id: 'h3', slug: 'y', label: 'Y', kind: 'sale', market: 'NJ', stage: 'Live', dev_project_id: 'd3', core: { address: '1 Shore Rd' } }],
+  pitches: [], devProjects: [{ id: 'd3', slug: '1-shore', label: '1 Shore', market: 'NJ', status: 'dormant', milestones: {}, house_listing_id: 'h3' }], changes: [] }, TODAY).map(j => j.type).sort(), ['development', 'listing']);
 
 /* places and deals: a deal knows its place, a Lead is a deal at Pitch, and our own purchases stay off the lists */
 {

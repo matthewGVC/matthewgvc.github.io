@@ -190,9 +190,9 @@ check('errors: loose line only with the ops person\'s market', [P.james.errorInS
 check('errors: roster drift only in every-state views', [P.matt.errorInScope(line({ drift: true }), null), P.ayuen.errorInScope(line({ drift: true, market: 'NYC' }), null)], [true, false]);
 check('errors: loose line never for an agent', P.katie.errorInScope(line({ market: 'NYC' }), null), false);
 
-// Errors for another state's development (open question to Matt, built as option A): ops need the job's own market
-check('errors: ops see a development line only when its market is theirs (Ayuen NYC: no FL development; Karl FL: yes)',
-  [P.ayuen.errorInScope(line({}), flDev), P.karl.errorInScope(line({}), flDev), P.james.errorInScope(line({}), flDev)], [false, true, true]);
+// Errors for another state's development: ops see every state's development lines (Matt, 2026-12-14)
+check('errors: ops see every state\'s development lines (Ayuen NYC, Karl FL, James NJ+FL all see the FL development)',
+  [P.ayuen.errorInScope(line({}), flDev), P.karl.errorInScope(line({}), flDev), P.james.errorInScope(line({}), flDev)], [true, true, true]);
 check('errors: ops, a unit of a development: only in the unit\'s own state',
   [P.ayuen.errorInScope(line({}), flUnitLive), P.karl.errorInScope(line({}), flUnitLive), P.ayuen.errorInScope(line({}), nycUnitOfFl), P.karl.errorInScope(line({}), nycUnitOfFl)], [false, true, true, false]);
 check('errors: owner, admin, marketing still see another state\'s development; an agent still needs isMine',

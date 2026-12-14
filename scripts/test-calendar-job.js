@@ -669,6 +669,59 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('clear-out: it runs once', d.wheres.slice(before).some(w => w), false);
   }
 
+  /* ----- only the last 3 months are judged (Matt, 2026-12-14): older waiting events leave the list unjudged ----- */
+  {
+    const DAY = 1440;
+    const h = freshHome('threemonths'), c = cfgFor(h);
+    const g = fakeGoogle(NYC_LIST);
+    g.put('c-all', mk('recent', 'Showing 12 Test St', -30 * DAY));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    fs.writeFileSync(path.join(h, 'calendar-sync.json'), JSON.stringify({ sync: { 'NYC - All': 'T0', 'GVC - Master': 'T0' }, read: [], skip: [], tidied: 'join-copies-2', horizon: 'ahead-12-months' }));
+    fs.writeFileSync(path.join(h, 'calendar-pending.json'), JSON.stringify([
+      { calendar: 'NYC - All', eventId: 'recent', updated: null, start: iso(-30 * DAY) },
+      { calendar: 'NYC - All', eventId: 'old1', updated: null, start: iso(-120 * DAY) },
+      { calendar: 'NYC - All', eventId: 'old2', updated: null, start: iso(-300 * DAY) },
+      { calendar: 'NYC - All', eventId: 'gone', removed: true }]));
+    const asked = [], lines = [];
+    const r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), log: m => lines.push(m) });
+    check('3 months: the two older ones leave the list unjudged, the recent one is judged, the removal is kept and worked', [r.asked, r.waiting, lines.some(l => /2 waiting events started more than 3 months ago/.test(l))], [1, 0, true]);
+    check('3 months: BACK is 92 days', require('../helper/calendar/read.js').BACK, 92 * 86400000);
+  }
+
+  /* ----- one helper process reads the stored rows and the places once, not every minute (database traffic, 2026-12-14) ----- */
+  {
+    const h = freshHome('memo'), c = cfgFor(h);
+    const g = fakeGoogle(NYC_LIST);
+    g.put('c-all', mk('m1', 'Showing 12 Test St', 60));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    const reads = {};
+    const counted = Object.assign({}, d, { select: function (t) { reads[t] = (reads[t] || 0) + 1; return d.select.apply(d, arguments); } });
+    const memo = {};
+    let t = 1000;
+    const run = (extra) => runCalendar(Object.assign({ cfg: c, client: counted, cal: g, ask: stubAsk([]), memo, clock: () => t, budgetMs: 1e9, log: () => {} }, extra || {}));
+    await run();
+    reads.calendar_events = 1;   // the first run also asked once, with a filter, for rows more than 12 months ahead (the one-time clear-out)
+    g.put('c-all', mk('m2', 'Showing 12 Test St again', 120));
+    t += 60000; const r2 = await run();
+    g.put('c-all', mk('m3', 'A third showing 12 Test St', 180));
+    t += 60000; const r3 = await run();
+    check('memo: three runs, the stored rows read once and the places once, and every event still stored', [reads.calendar_events, reads.places, r2.work + r3.work, d.T.calendar_events.length], [1, 1, 2, 3]);
+    t += 61 * 60000; g.put('c-all', mk('m4', 'Fourth showing 12 Test St', 240)); await run();
+    check('memo: the places are read again after an hour, the stored rows not yet', [reads.calendar_events, reads.places], [1, 2]);
+    t += 24 * 3600000; await run();
+    check('memo: the stored rows are read again after a day', reads.calendar_events, 2);
+    /* a failed run: the rows are read again next time */
+    const broken = Object.assign({}, counted, { upsert: async () => { throw new Error('down'); }, insert: async () => { throw new Error('down'); } });
+    g.put('c-all', mk('m5', 'Fifth showing 12 Test St', 300));
+    t += 60000; await runCalendar({ cfg: c, client: counted, cal: { calendars: async () => { throw new Error('Google is down'); }, ready: () => true }, ask: stubAsk([]), memo, clock: () => t, budgetMs: 1e9, log: () => {} }).catch(() => {});
+    t += 60000; await run();
+    check('memo: after a run that failed, the stored rows are read again', reads.calendar_events, 3);
+    /* without a memo (tests, one-off runs) every run reads, as before */
+    const before = reads.calendar_events;
+    await runCalendar({ cfg: c, client: counted, cal: g, ask: stubAsk([]), log: () => {} });
+    check('memo: a run given none reads the stored rows itself', reads.calendar_events, before + 1);
+  }
+
   /* ----- an answer Claude can't give doesn't stop the queue ----- */
   {
     const h = freshHome('unusable'), c = cfgFor(h);

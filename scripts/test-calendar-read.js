@@ -90,9 +90,9 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   const g = fake(spec);
   const r1 = await readChanges({ cal: g, state: null, now: NOW });
   check('full read: paged, all pages, window applied', r1.changed.map(c => c.calendar + '/' + c.event.id).sort(), ['NYC - All/a', 'NYC - All/b', 'NYC - All/c', 'NYC - All/far', 'NYC - Katie/k']);
-  check('events older than 12 months are not kept', r1.changed.some(c => c.event.id === 'old'), false);
+  check('events older than 3 months are not kept', r1.changed.some(c => c.event.id === 'old'), false);
   check('events far ahead are kept', r1.changed.some(c => c.event.id === 'far'), true);
-  check('a full read sends timeMin 12 months back and never timeMax', [g.log[0].timeMin, 'timeMax' in g.log[0]], [new Date(NOW - 365 * 86400000).toISOString(), false]);
+  check('a full read sends timeMin 3 months back and never timeMax', [g.log[0].timeMin, 'timeMax' in g.log[0]], [new Date(NOW - 92 * 86400000).toISOString(), false]);
   check('it paged', g.log.filter(l => l.id === 'id-nyc').map(l => l.pageToken || null), [null, '2', '4']);
   check('CO - All, holidays and the unknown calendar were never read', g.log.some(l => ['id-co', 'id-hol', 'id-new'].indexOf(l.id) !== -1), false);
   check('the unknown one is only named', r1.unknown, ['Pat - Personal']);
@@ -134,7 +134,7 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   const gNo = fake(specNo);
   const r6 = await readChanges({ cal: gNo, state: null, now: NOW });
   check('no token with timeMin: read again without it', [gNo.log.some(l => l.timeMin), gNo.log.some(l => !l.timeMin), r6.state.sync['NYC - All']], [true, true, 'T-x']);
-  check('and events older than 12 months are dropped by the code', r6.changed.map(c => c.event.id).sort(), ['a', 'f']);
+  check('and events older than 3 months are dropped by the code', r6.changed.map(c => c.event.id).sort(), ['a', 'f']);
 
   /* Google's status blocks are never queued: only default, fromGmail or no eventType are events */
   const types = ['workingLocation', 'outOfOffice', 'focusTime', 'birthday'];

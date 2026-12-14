@@ -48,7 +48,7 @@
    ============================================================ */
 'use strict';
 
-const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, dropUnstarted, YEAR, AHEAD } = require('./read.js');
+const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, dropUnstarted, dropOld, AHEAD, BACK } = require('./read.js');
 const { group: groupCopies, planTidy } = require('./copies.js');
 const C = require('./classify.js');
 const M = require('./match.js');
@@ -59,6 +59,12 @@ const { roster, rosterInitials } = require('../roster.js');
 const MARKETS = require('../../assets/js/markets.js');
 
 const BUDGET_MS = 10000;
+/* What one helper process keeps between runs (o.memo, an object the runner holds): the stored rows and the
+   places. Reading every stored row and every place on each one-minute run cost about 11 GB of database
+   traffic a day (2026-12-14) on a plan that allows 5 GB a month. The helper is the only writer of
+   calendar_events and the store keeps its own rows current as it writes, so they are read when the helper
+   starts, once a day after that, and again after any run that failed. Places are read at most once an hour. */
+const STORE_MS = 24 * 3600 * 1000, PLACES_MS = 3600 * 1000;
 const TIDY = 'join-copies-2';   // the marker in calendar-sync.json that the one-time tidy of stored rows has finished (2: the end time no longer keeps copies apart)
 const HORIZON = 'ahead-12-months';   // the marker that rows stored more than 12 months ahead have been cleared out (tidyHorizon)
 const CHUNK = 48;           // refs taken from the queue each round (extended to keep one start's copies together, up to CHUNK_MAX)
@@ -113,7 +119,8 @@ async function runCalendar(o) {
   const counts = { read: 0, asked: 0, work: 0, personal: 0, unsure: 0, removed: 0, waiting: 0 };
   const log = o.log || (m => console.log(m));
 
-  const store = Store.createStore(client);
+  const memo = o.memo || {};
+  const store = memo.store || (memo.store = Store.createStore(client));
   const seen = C.createSeen(cfg);
   const rosterIds = new Set(roster().map(p => p.id));
   const initials = rosterInitials();
@@ -126,7 +133,15 @@ async function runCalendar(o) {
     if (!calIds) calIds = cal.calendars().then(list => { const m = {}; list.forEach(e => { m[Cal.calendarName(e)] = e.id; }); return m; });
     return (await calIds)[name] || null;
   };
-  const getPlaces = async () => places || (places = client.select('places', {}, 'id,address,town,label,market,key'));
+  const getPlaces = async () => {
+    if (places) return places;
+    if (!memo.places || clock() - memo.placesAt >= PLACES_MS) {
+      memo.placesAt = clock();
+      memo.places = client.select('places', {}, 'id,address,town,label,market,key');
+      memo.places.catch(() => { memo.places = null; });
+    }
+    return (places = memo.places);
+  };
   const dealsOf = async id => {
     if (!dealCache.has(id)) dealCache.set(id, client.select('properties', { place_id: id }, 'id,place_id,side,stage,milestones,core,created_at'));
     return dealCache.get(id);
@@ -283,6 +298,7 @@ async function runCalendar(o) {
     try { far = await client.select('calendar_events', {}, 'event_key,copies,starts_at', { where }); }
     catch (e) { log('calendar: the clear-out of events stored more than 12 months ahead waits: they could not be read (' + String(e && e.message || e).slice(0, 80) + ')'); return; }
     if (far.length) {
+      memo.stale = true;   // rows are about to be deleted behind the store's back
       const q = loadPending(home), have = new Set(q.map(p => p.calendar + '/' + p.eventId));
       far.forEach(r => {
         (r.copies || []).forEach(c => {
@@ -303,7 +319,7 @@ async function runCalendar(o) {
   /* ---------- the run ---------- */
   try {
     await tidyHorizon();
-    await store.load();
+    if (memo.stale || memo.loadedAt == null || clock() - memo.loadedAt >= STORE_MS) { await store.load(); memo.loadedAt = clock(); memo.stale = false; }
     const ready = clock() - started;
     if (ready >= budget) log('calendar: reading the stored events took ' + Math.round(ready / 1000) + ' seconds, longer than a whole run is meant to; the run carries on');
     started = clock();   // the limit is on new work, and it starts here
@@ -311,6 +327,9 @@ async function runCalendar(o) {
 
     const dropped = dropUnstarted(home);
     if (dropped) log('calendar: the waiting list held ' + dropped + ' events saved without their start times, so it was cleared and the next read is a full one');
+
+    const old = dropOld(home, nowMs());
+    if (old) log('calendar: ' + old + ' waiting events started more than 3 months ago, so they were taken off the list unjudged');
 
     /* unsure answers given under an older prompt go back on the queue (their copies come from Matt's review list,
        which holds each one's start), so they are asked again under the new one */
@@ -337,7 +356,7 @@ async function runCalendar(o) {
       Object.keys(r.full).forEach(name => {
         const got = new Set(r.full[name]);
         store.rows().forEach(row => {
-          if (Date.parse(row.ends_at || row.starts_at) < now - YEAR) return;
+          if (Date.parse(row.ends_at || row.starts_at) < now - BACK) return;   // a full read doesn't go back that far
           (row.copies || []).forEach(c => { if (c.calendar === name && !got.has(c.eventId) && !r.removed.some(x => x.calendar === name && x.eventId === c.eventId)) r.removed.push({ calendar: name, eventId: c.eventId }); });
         });
       });
@@ -413,6 +432,9 @@ async function runCalendar(o) {
       flush();
       if (slow) break;
     }
+  } catch (e) {
+    memo.stale = true;   // after a failed run the stored rows are read again
+    throw e;
   } finally {
     try { flush(); } catch (e) { /* the run's own error is the one to report */ }
   }

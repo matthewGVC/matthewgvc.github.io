@@ -19,11 +19,12 @@
    Which calendars: those in calendars.js PEOPLE, or on state.read; never one on
    SKIP, on state.skip, or of Google's holiday/birthday kinds. An unknown one is only listed.
 
-   How: an incremental read from the stored sync token; else a full read from 12 months
-   back (timeMin, and no timeMax, so nothing booked far ahead is lost and the token stays
-   valid). A 410 drops the token and reads in full again. If a full read's last page has no
-   sync token, it is read again without timeMin and events older than 12 months are dropped
-   here. Events older than 12 months are never kept.
+   How: an incremental read from the stored sync token; else a full read from 3 months
+   back (BACK; Matt, 2026-12-14: "Only the last 3 months") with timeMin and no timeMax, so the
+   token stays valid. A 410 drops the token and reads in full again. If a full read's last page
+   has no sync token, it is read again without timeMin and older events are dropped here.
+   Events that started more than 3 months ago are never queued, and dropOld() takes out of the
+   queue any that were queued under the old 12-month rule. Rows already stored stay.
 
    Nothing is lost between runs: saveRead() appends what was read to a local queue
    (calendar-pending.json: references only: calendar, event id, Google's `updated`, and the
@@ -47,6 +48,7 @@
      orderPending(refs, now)                        a copy of the queue's workable part, nearest-first
      workable(refs, now) / heldBack(ref, now)       the refs to work now / is this one more than 12 months ahead
      dropUnstarted(home)                            → how many old refs it dropped (0 when none)
+     dropOld(home, now)                             → how many refs older than 3 months it took out of the queue
      readFull(cal, calendarId, { now })             one calendar in full → { items, token } (the dry read uses it)
    ============================================================ */
 'use strict';
@@ -55,6 +57,7 @@ const fs = require('fs'), path = require('path');
 const { known, skipped, calendarName } = require('./calendars.js');
 
 const YEAR = 365 * 24 * 3600 * 1000;
+const BACK = 92 * 24 * 3600 * 1000;   // how far back events are read and judged: 3 months
 const SYNC_FILE = 'calendar-sync.json', PENDING_FILE = 'calendar-pending.json';
 
 const endOf = e => Date.parse((e.end && (e.end.dateTime || e.end.date)) || (e.start && (e.start.dateTime || e.start.date)) || '');
@@ -92,7 +95,7 @@ async function readPages(cal, calendarId, timeMin) {
 
 async function readFull(cal, calendarId, o) {
   const now = (o && o.now) || Date.now();
-  const cutoff = now - YEAR;
+  const cutoff = now - BACK;
   let r = await readPages(cal, calendarId, new Date(cutoff).toISOString());
   if (!r.token) r = await readPages(cal, calendarId, null);
   return { items: r.items.filter(e => !tooOld(e, cutoff)), token: r.token };
@@ -112,7 +115,7 @@ async function readIncremental(cal, calendarId, syncToken) {
 }
 
 async function readChanges(o) {
-  const cal = o.cal, now = o.now || Date.now(), cutoff = now - YEAR;
+  const cal = o.cal, now = o.now || Date.now(), cutoff = now - BACK;
   const state = cleanState(o.state);
   const out = { changed: [], removed: [], state, unknown: [], full: {} };
   const list = await cal.calendars();
@@ -185,6 +188,15 @@ function orderPending(refs, now) {
   return gone.concat(keyed.map(k => k.r));
 }
 
+/* refs whose event started more than 3 months ago leave the queue unjudged (removals stay) → how many left */
+function dropOld(home, now) {
+  now = now || Date.now();
+  const p = loadPending(home);
+  const keep = p.filter(x => { if (x.removed) return true; const v = Date.parse(x.start); return !Number.isFinite(v) || v >= now - BACK; });
+  if (keep.length !== p.length) savePending(home, keep);
+  return p.length - keep.length;
+}
+
 /* refs saved before start times were kept: dropped, with the sync tokens, so the next read is a full one that
    re-queues everything with its start. Removals stay. State is cleared first, so a crash between the two
    writes only does this again. */
@@ -218,4 +230,4 @@ function saveRead(home, r) {
   return merged;
 }
 
-module.exports = { readChanges, readFull, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, SYNC_FILE, PENDING_FILE, YEAR, AHEAD };
+module.exports = { readChanges, readFull, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, SYNC_FILE, PENDING_FILE, YEAR, AHEAD, BACK };

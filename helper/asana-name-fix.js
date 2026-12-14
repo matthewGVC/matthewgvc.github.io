@@ -122,17 +122,26 @@ const failedOn = new Map();
 const skippedOn = new Map();
 const dayOf = d => { const x = new Date(d); return x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate(); };
 
+/* It runs beside the edits to Asana, every minute, and reads every listing's facts to plan. With nothing to
+   fix that read was about 0.9 GB of database traffic a day (2026-12-14), so after a run that finds nothing
+   due it rests for QUIET_MS before reading again. */
+const QUIET_MS = 15 * 60 * 1000;
+let quietUntil = 0;
+const wake = () => { quietUntil = 0; };
+
 async function fixNames(o) {
   const cfg = (o && o.cfg) || {}, db = o.db;
   const out = { done: 0, failed: 0, skipped: 0 };
   if (cfg.asanaNameFix !== true || !cfg.asanaToken) return out;
   const now = o.now ? new Date(o.now) : new Date(), today = dayOf(now);
+  if (now.getTime() < quietUntil) return out;
   const call = asanaCall({ token: cfg.asanaToken, fetch: o.fetch });
   const props = await db.select('properties', null, COLS);
   const rowOf = new Map(props.filter(p => p && p.asana_gid).map(p => [String(p.asana_gid), p]));
   const plan = planFixes(props, { skip: cfg.nameFixSkip });
   const held = f => { const s = skippedOn.get(f.gid); return s && s.day === today && s.from === norm(f.from); };
   const due = plan.fixes.filter(f => failedOn.get(f.gid) !== today && !held(f)).slice(0, PER_RUN);
+  if (!due.length) quietUntil = now.getTime() + (o.quietMs == null ? QUIET_MS : o.quietMs);
   const skip = f => { skippedOn.set(f.gid, { day: today, from: norm(f.from) }); out.skipped++; };
   const log = (f, newValue, note) => db.insert('changes', [{ property_id: f.propertyId, field: 'asana name', old_value: f.from,
     new_value: newValue, note, source: 'Helper', at: now.toISOString() }]).catch(() => {});
@@ -252,4 +261,4 @@ if (require.main === module) {
   }, e => { console.log('Dry run failed: ' + e.message); process.exit(1); });
 }
 
-module.exports = { planFixes, fixNames, dryRun, norm };
+module.exports = { planFixes, fixNames, dryRun, norm, wake, QUIET_MS };

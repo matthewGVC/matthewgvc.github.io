@@ -150,7 +150,8 @@ function calendarJobs(cfg, client, opts) {
   const cal = createCalendar(cfg, { fetch: opts && opts.fetch });
   if (!cal.ready()) return {};
   const { makeAsk } = require('./calendar/classify.js');
-  return { calendar: () => require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg) }) };
+  const memo = {};   // the stored rows and the places, kept between runs (job.js STORE_MS)
+  return { calendar: () => require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg), memo }) };
 }
 
 /* does the calendar's local queue hold anything? (it decides between the 5-minute and the 55-second cadence) */

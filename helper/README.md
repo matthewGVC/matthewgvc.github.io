@@ -204,8 +204,8 @@ exit ends it). Run it from the main repo folder.
   the read and skip lists), `calendar-pending.json` (the queue), `calendar-seen.json` (Claude's verdicts, no titles)
   and `calendar-review.json` (the events Claude wasn't sure about, with titles; Matt's PC only). Matt's review list is
   read through `POST /calendar/review` and answered through `POST /calendar/review/answer`; both need the page's
-  Supabase token in the body and answer only the active owner (403 otherwise). **Nothing more than 12 months ahead is
-  worked or stored**: a repeating meeting comes from Google as one event per date for decades, so those wait in the
+  Supabase token in the body and answer only the active owner (403 otherwise). **Only the last 3 months and the next 12 are
+  worked or stored** (events that started earlier are never judged; rows already stored stay): a repeating meeting comes from Google as one event per date for decades, so those wait in the
   queue (the log says "held for later") and are judged when their date comes inside 12 months. An answer Claude can't
   give (declined, cut off) files the event on Matt's review list instead of being asked again. The 10 seconds start
   once the stored rows are read; if that read alone takes longer, the log says so and the run carries on. `node scripts/test-calendar-job.js`

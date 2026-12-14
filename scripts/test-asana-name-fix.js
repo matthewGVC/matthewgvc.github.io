@@ -138,6 +138,8 @@ const NOW = new Date('2026-11-06T15:00:00Z');
   check('planFixes: a row with no Asana task is not', NF.planFixes([deal('200 E 57 - 17A', { row: { asana_gid: null } })]), { fixes: [], left: [] });
 
   /* ---------- fixNames ---------- */
+  /* each case below starts awake: the rest after an idle run is tested on its own at the end */
+  { const real = NF.fixNames; NF.fixNames = o => { NF.wake(); return real(o); }; NF.fixNamesAsIs = real; }
   {
     const fa = fakeAsana({ a1: task('200 E 57 - 17A') });
     const db = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'a1' })] });
@@ -429,6 +431,22 @@ const NOW = new Date('2026-11-06T15:00:00Z');
   }
 
   failures.forEach(f => console.log('FAIL ' + f));
+  /* with nothing to fix it rests 15 minutes before reading every listing again (database traffic, 2026-12-14) */
+  {
+    NF.wake();
+    let reads = 0;
+    const db = { select: async () => { reads++; return []; }, insert: async () => [] };
+    const cfgOn = { asanaNameFix: true, asanaToken: 'tok' }, f = async () => { throw new Error('no Asana call expected'); };
+    const T0 = Date.parse('2026-12-14T10:00:00Z');
+    await NF.fixNamesAsIs({ db, cfg: cfgOn, fetch: f, now: T0 });
+    await NF.fixNamesAsIs({ db, cfg: cfgOn, fetch: f, now: T0 + 60000 });
+    await NF.fixNamesAsIs({ db, cfg: cfgOn, fetch: f, now: T0 + 14 * 60000 });
+    check('idle: after a run with nothing due the listings are not read again for 15 minutes', reads, 1);
+    await NF.fixNamesAsIs({ db, cfg: cfgOn, fetch: f, now: T0 + 16 * 60000 });
+    check('idle: then they are read again', reads, 2);
+    NF.wake();
+  }
+
   console.log(pass + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.log('FAIL (threw) ' + (e && e.stack || e)); process.exit(1); });

@@ -223,13 +223,34 @@ async function walk(page, name, each) {
   return seen;
 }
 
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/n ... n/n), each running the
+   sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
+   number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
+const SHARDS = 7;
+/* section:      0    1    2   3    4   5  6   7   8   9 10 11   (seconds alone, 2026-12-14; section 4 steps 111 minutes of
+                 109  268  44  49  191  26  1  58  23  40  0  0    clock a second at a time and can't be split) */
+const PART_OF = [5, 0, 6, 6, 1, 6, 6, 7, 7, 7, 6, 6];
+/* 0 above: the section is split by screen size, one shard for each of the three sizes */
+const SIZE_OF = { 1: [2, 3, 4] };
+const mySize = (n, i) => !SHARD || SIZE_OF[n][i] === +SHARD[1];
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+let partAt = 0, partNow = -1;
+function part(n) {
+  if (process.env.PART_TIMES && partNow >= 0) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  partAt = Date.now(); partNow = n;
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  if (PART_OF[n] === 0) return !SHARD || SIZE_OF[n].includes(+SHARD[1]);
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
+
 (async () => {
   const browser = await chromium.launch();
   fs.mkdirSync(OUT, { recursive: true });
   const fresh = (b) => ({ board: b, calls: 0, other: [], fail: false, quiet: false });
   const sizes = [[1280, 720], [1920, 1080], [3840, 2160]];
 
-  /* ---- the reel, scene by scene, at three sizes ---- */
+  /* ---------- the reel, scene by scene, at three sizes ---------- */
+  if (part(0)) {
   for (const [w, h] of sizes) {
     const st = fresh(board());
     const page = await newPage(browser, st, { size: { width: w, height: h } });
@@ -284,9 +305,12 @@ async function walk(page, name, each) {
     }
     await page.context().close();
   }
+  }
 
-  /* ---- 80 deals: pages of nine, names fitted or ended in an ellipsis; and the wall never fills up ---- */
-  for (const [w, h] of sizes) {
+  /* ---------- 80 deals: pages of nine, names fitted or ended in an ellipsis; and the wall never fills up ---------- */
+  if (part(1)) {
+  for (const [si, [w, h]] of sizes.entries()) {
+    if (!mySize(1, si)) continue;
     const st = fresh(bigBoard(80));
     const page = await newPage(browser, st, { size: { width: w, height: h } });
     await page.goto(BASE + '/workspace/tv/?NYC');
@@ -305,8 +329,10 @@ async function walk(page, name, each) {
     check(tag + ': no console errors', page.errs, []);
     await page.context().close();
   }
+  }
 
-  /* ---- New Jersey's shape (no units, no photos, towns) at the smallest size; the empty board ---- */
+  /* ---------- New Jersey's shape (no units, no photos, towns) at the smallest size; the empty board ---------- */
+  if (part(2)) {
   {
     const st = fresh(njBoard());
     const page = await newPage(browser, st, { size: { width: 1280, height: 720 } });
@@ -339,8 +365,10 @@ async function walk(page, name, each) {
     check('empty: no console errors', page.errs, []);
     await page.context().close();
   }
+  }
 
-  /* ---- photos that fail, never answer, are too small, or are not https ---- */
+  /* ---------- photos that fail, never answer, are too small, or are not https ---------- */
+  if (part(3)) {
   {
     const b = board();
     b.properties.find((p) => p.id === 'p3').de.cover = PH('bad-3');
@@ -357,8 +385,10 @@ async function walk(page, name, each) {
     check('a failed photo is not asked for again within the hour', st.photos.filter((u) => /bad-3/.test(u)).length, 1);
     await page.context().close();
   }
+  }
 
-  /* ---- reading: every ten minutes, one at a time, never while hidden ---- */
+  /* ---------- reading: every ten minutes, one at a time, never while hidden ---------- */
+  if (part(4)) {
   {
     const st = fresh(board());
     const page = await newPage(browser, st);
@@ -380,8 +410,10 @@ async function walk(page, name, each) {
     check('reading: no console errors', page.errs, []);
     await page.context().close();
   }
+  }
 
-  /* ---- a refresh with the network down keeps the reel ---- */
+  /* ---------- a refresh with the network down keeps the reel ---------- */
+  if (part(5)) {
   {
     const st = fresh(board());
     const page = await newPage(browser, st);
@@ -407,8 +439,10 @@ async function walk(page, name, each) {
     check('network test: no console errors', page.errs, []);
     await page.context().close();
   }
+  }
 
-  /* ---- before the first board: the state, the clock and soft bars, not a blank page ---- */
+  /* ---------- before the first board: the state, the clock and soft bars, not a blank page ---------- */
+  if (part(6)) {
   {
     const st = fresh(board());
     let release; st.gate = new Promise((r) => { release = r; });
@@ -425,8 +459,10 @@ async function walk(page, name, each) {
     check('loading: no console errors', page.errs, []);
     await page.context().close();
   }
+  }
 
-  /* ---- signed in, but not as a TV login: say so, no retry loop ---- */
+  /* ---------- signed in, but not as a TV login: say so, no retry loop ---------- */
+  if (part(7)) {
   {
     const st = fresh(board()); st.refuse = true; st.quiet = true;
     const page = await newPage(browser, st);
@@ -445,8 +481,10 @@ async function walk(page, name, each) {
     check('refused: no console errors', page.errs, []);
     await page.context().close();
   }
+  }
 
-  /* ---- no connection at the start: one retry chain, never stacked ---- */
+  /* ---------- no connection at the start: one retry chain, never stacked ---------- */
+  if (part(8)) {
   {
     const st = fresh(board()); st.fail = true; st.quiet = true;
     const page = await newPage(browser, st);
@@ -467,8 +505,10 @@ async function walk(page, name, each) {
     check('waiting: no console errors', page.errs, []);
     await page.context().close();
   }
+  }
 
-  /* ---- motion on: one whole pass of the real animations, for errors only ---- */
+  /* ---------- motion on: one whole pass of the real animations, for errors only ---------- */
+  if (part(9)) {
   {
     const st = fresh(board());
     const page = await newPage(browser, st, { motion: true, size: { width: 1280, height: 720 } });
@@ -479,8 +519,10 @@ async function walk(page, name, each) {
     ok('motion on: two passes run through every kind of scene without an error', ['overview', 'chapter', 'page', 'poster', 'devs', 'dates'].every((k) => kinds.indexOf(k) !== -1) && page.errs.length === 0, kinds.join(',') + ' ' + page.errs.join('; '));
     await page.context().close();
   }
+  }
 
-  /* ---- wrong or missing market: one line ---- */
+  /* ---------- wrong or missing market: one line ---------- */
+  if (part(10)) {
   for (const q of ['', '?', '?XX', '?market=ZZ']) {
     const st = fresh(board());
     const page = await newPage(browser, st);
@@ -491,8 +533,10 @@ async function walk(page, name, each) {
     check('link "' + q + '": no console errors', page.errs, []);
     await page.context().close();
   }
+  }
 
-  /* ---- signed out: the sign-in box, once ---- */
+  /* ---------- signed out: the sign-in box, once ---------- */
+  if (part(11)) {
   {
     const st = fresh(board());
     const page = await newPage(browser, st, { signedOut: true });
@@ -502,7 +546,9 @@ async function walk(page, name, each) {
     check('signed out: nothing read yet', st.calls, 0);
     await page.context().close();
   }
+  }
 
+  if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   await browser.close();
   if (failures.length) {
     console.log(failures.map((f) => '  FAIL ' + f).join('\n'));

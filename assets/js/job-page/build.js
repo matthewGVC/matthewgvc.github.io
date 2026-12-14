@@ -143,7 +143,9 @@
     m.setUTCDate(1);
     for (m.setUTCMonth(m.getUTCMonth() + 1); m.getTime() < t1; m.setUTCMonth(m.getUTCMonth() + 1)) {
       var mo = m.getUTCMonth(), iso = m.toISOString().slice(0, 10);
-      ticks.push('<span class="g-mo" style="left:' + at(iso) + '">' + MON[mo] + '</span>');
+      // a long schedule names its quarters (or half-years), so no two month names ever touch
+      var nMo = span / (30.44 * 864e5), every = nMo > 30 ? 6 : nMo > 12 ? 3 : 1;
+      if (mo % every === 0) ticks.push('<span class="g-mo" style="left:' + at(iso) + '">' + MON[mo] + '</span>');
       if (mo === 0) {
         years.push('<span class="g-yr" style="left:' + at(iso) + '">' + m.getUTCFullYear() + '</span>');
         janAt.push((Date.parse(iso) - t0) / span * 100);
@@ -228,7 +230,7 @@
     return '<form class="blink" id="budgetLink"><label for="budgetSheet">Pro-forma sheet link</label><div><input class="inp" id="budgetSheet" type="text" inputmode="url" autocomplete="off" required placeholder="https://docs.google.com/spreadsheets/d/…"' +
       ' value="' + ctx.esc(again ? 'https://docs.google.com/spreadsheets/d/' + ctx.budget.sheet_id + '/edit' : '') + '">' +
       '<button class="b primary sm" type="submit">' + (again ? 'Save' : 'Link sheet') + '</button>' + (again ? '<button class="b sm" type="button" id="budgetCancel">Cancel</button>' : '') + '</div>' +
-      '<p class="soft">The helper reads it signed in as Matt, so the sheet must open in Matt\'s Google account. Only the Hard Costs table and the Expense_Tracker tab are kept.</p>' +
+      '<p class="soft">The sheet must open in Matt\'s Google account. Only its Hard Costs table and its expense tab are read.</p>' +
       '<p class="fmsg" id="budgetMsg" role="alert"></p></form>';
   }
 

@@ -52,6 +52,7 @@
 .mline.waiting{opacity:.62}
 .mline .lnk.do{font-weight:600}
 .mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
+@media (max-width:720px){ .mline .meta{gap:0 16px} .mline .lnk,.mline .meta .fix{min-height:40px;display:inline-flex;align-items:center} }   /* phone: each action is a full tap */
 .mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 </style>
 </head>
@@ -195,6 +196,12 @@
 
   /* the order inside a job: a closing that has gone by, then the stage and the price, then the rest as they came */
   var FIRST = { M34: 0, M1: 1, M3: 2 };
+  /* an agent reads what is wrong, not which Asana field holds it: the field names and who fixes it are the editors' */
+  function plain(t) {
+    return String(t || '').replace(/\s*\((?:its )?(?:CC|CS|AO) Date(?: field)?\)/g, '')
+      .replace(/ If it closed, fill in Closing Date; if not, put the new date in CC Date\./, ' If it closed or the date moved, tell your ops manager.')
+      .replace(/ Matt fixes it in Asana\./, '').replace(/\bpropertyType\b/g, 'property type');
+  }
   function rank(it) { return it.code in FIRST ? FIRST[it.code] : 9; }
   function byRank(a, b) { return rank(a) - rank(b); }
   var told = {};   // an agent's page explains each check once, on the first line that carries it
@@ -242,8 +249,8 @@
     if (it.id) meta.push('<button class="lnk" type="button" data-dismiss>Dismiss</button>');
     // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
     var what = '';
-    if (mine && KEY[it.code] && !told[it.code]) {
-      told[it.code] = 1;
+    if (mine && KEY[it.code]) {
+      itText = plain(itText);
       meta.push('<button class="lnk" type="button" data-what aria-expanded="false">What is this?</button>');
       what = '<p class="what" hidden>' + esc(KEY[it.code]) + '</p>';
     }
@@ -411,8 +418,9 @@
       (shows.length ? ' · ' + shows.length + ' showing' + (shows.length === 1 ? '' : 's') + ' not linked' : '');
     // a job with a closing that has gone by comes first; inside a job, that line, then stage and price
     groups.forEach(function (g) { if (g.kind === 'job') g.items = g.items.slice().sort(byRank); });
-    var late = function (g) { return g.kind === 'job' && g.items.some(function (it) { return it.code === 'M34'; }) ? 0 : 1; };
-    groups = groups.map(function (g, i) { return [g, i]; }).sort(function (a, b) { return (a[0].kind === 'job' && b[0].kind === 'job' ? late(a[0]) - late(b[0]) : 0) || a[1] - b[1]; }).map(function (x) { return x[0]; });
+    // the late closings lead the page, before a person who has left and every other job
+    var late = function (g) { return g.kind === 'job' && g.items.some(function (it) { return it.code === 'M34'; }) ? 0 : g.kind === 'left' ? 1 : g.kind === 'job' ? 2 : 3; };
+    groups = groups.map(function (g, i) { return [g, i]; }).sort(function (a, b) { return late(a[0]) - late(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
     told = {};
     $('groups').removeAttribute('aria-busy');
     if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on jobs' : '') + '</b></div>'; return; }
@@ -524,7 +532,7 @@
     if (e.key === 'Enter' && e.target.classList.contains('reason')) { e.preventDefault(); dismiss(e.target.closest('.mline')); }
   });
 
-  if (P.signedIn()) { $('board').hidden = false; $('key').hidden = true; if (window.GVC_SKEL) GVC_SKEL.show($('groups'), 'mline', 5); load(); }
+  if (P.signedIn()) { $('board').hidden = false; $('key').hidden = true; if (window.GVC_SKEL) GVC_SKEL.show($('groups'), 'card', 3); load(); }
   else {
     gate('Sign in', 'For the GVC team.', 'Sign in');
     $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } }); });

@@ -26,6 +26,9 @@
 .ov-g{display:flex;align-items:baseline;gap:8px;margin:20px 0 4px;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
 .ov-g span{font-weight:600;letter-spacing:0;color:var(--gvc-text-2)}
 .ov-g:first-child{margin-top:8px}
+.ov-rest{margin-top:16px;border-top:1px solid var(--gvc-line)}
+.ov-rest > summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;font:600 14px var(--gvc-font-body);color:var(--gvc-text)}
+.ov-rest > summary span{font-weight:500;color:var(--gvc-text-2)}
 .pipe{display:flex;flex-direction:column;margin:0 -16px}
 .pj{position:relative;display:grid;grid-template-columns:34px minmax(0,1.35fr) minmax(0,1.2fr) minmax(0,.9fr) 60px 34px;column-gap:12px;align-items:center;min-height:60px;padding:10px 16px;color:var(--gvc-text);text-decoration:none}
 .pj + .pj::before{content:"";position:absolute;top:0;left:62px;right:0;border-top:1px solid var(--gvc-line)}
@@ -48,6 +51,9 @@
 #mmTotal{margin-left:4px}
 /* Coming up: late first and red, then the next two weeks, one line each */
 .up-i{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;padding:10px 0;color:var(--gvc-text);text-decoration:none;font-size:14px;line-height:1.35}
+.up-h{margin:12px 0 0;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.up-h:first-child{margin-top:0}
+.up-h.late{color:var(--gvc-status-error-fg)}
 .up-i + .up-i,.up-team,.up-more{border-top:1px solid var(--gvc-line)}
 a.up-i:hover .up-n{text-decoration:underline}
 .up-d{font:600 12.5px/1.5 var(--gvc-font-label);color:var(--gvc-text-2);white-space:nowrap}
@@ -302,8 +308,9 @@ a.up-i:hover .up-n{text-decoration:underline}
   // as on Resell and New Dev (overhaul 1f)
   function keep(j) { return j.side !== 'buy' && !j.devProjectId; }
   function inMarket(j) { return !f.market || j.market === f.market; }
-  function pass(j) {
-    if (!keep(j) || !inMarket(j)) return false;
+  function pass(j) { return keep(j) && passes(j); }
+  function passes(j) {
+    if (!inMarket(j)) return false;
     if (f.mine && f.myId && !S.isMine(j)) return false;   // the same test as an agent's "Your deals" (who-sees.js isMine: agents and Asana's suggested agents)
     return !f.q || (j.name + ' ' + (j.place || '')).toLowerCase().indexOf(f.q) !== -1;
   }
@@ -400,10 +407,15 @@ a.up-i:hover .up-n{text-decoration:underline}
       h += section('Your deals', rs.filter(isOwnRow).sort(lead(byRank)), 'own');
       rest = rs.filter(function (g) { return !isOwnRow(g); });
     }
+    var others = '';
     GROUPS.concat([['other', 'Other']]).forEach(function (G) {
-      h += section(G[1], rest.filter(function (g) { return groupOf(g.lead) === G[0]; }).sort(lead(byRank)), G[0]);
+      // a person who sees one market still sees every market's developments: the heading says so
+      var title = G[0] === 'dev' && S.markets && rest.some(function (g) { return groupOf(g.lead) === 'dev' && S.markets.indexOf(g.lead.market) === -1; }) ? 'Developments, every market' : G[1];
+      others += section(title, rest.filter(function (g) { return groupOf(g.lead) === G[0]; }).sort(lead(byRank)), G[0]);
     });
-    return h;
+    // an agent opens on their own deals; the rest of the market is one tap below, and a search always looks through all of it
+    if (S.view === 'agent' && h && others && !f.q) return h + '<details class="ov-rest" id="restBox"' + (restOpen ? ' open' : '') + '><summary>Everyone else\'s jobs <span>' + rest.length + '</span></summary>' + others + '</details>';
+    return h + others;
   }
 
   /* ---------- Coming up ---------- */
@@ -425,7 +437,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     (data.showings || []).forEach(function (e) {
       var j = e.property_id && byId[e.property_id], on = W.day(e.starts_at);
       var at = W.fmtWhen(e.starts_at).split(', ')[1] || '', word = KIND_WORD[e.kind] || 'Showing';
-      soon.push({ when: W.fmtWeekday(on), sort: on + ' ' + new Date(e.starts_at).toISOString(), name: j ? j.name : word, label: (j ? word : 'On the Calendar') + (at ? ', ' + at : ''), href: j ? j.href : 'calendar/', late: false });
+      soon.push({ when: W.fmtWeekday(on), sort: on + ' ' + new Date(e.starts_at).toISOString(), name: j ? j.name : word, label: (j ? word : 'Not linked to a listing') + (at ? ', ' + at : ''), href: j ? j.href : 'calendar/', late: false });
     });
     soon.sort(function (a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });
     lines = lines.concat(soon);
@@ -439,7 +451,10 @@ a.up-i:hover .up-n{text-decoration:underline}
         : devs.length === 1 ? '<a class="up-i late" href="' + esc(devs[0].href) + '"><span class="up-d">Overdue</span><span><span class="up-n">' + word + '</span><span class="up-l">' + esc(devs[0].next.label) + '</span></span></a>'
         : '<details class="up-devs"><summary>' + word + '</summary>' + devs.map(function (d) { return '<a href="' + esc(d.href) + '">' + esc(d.name) + '</a>'; }).join('') + '</details>';
     }
-    h += lines.map(upLine).join('');
+    // what has gone by is set apart from what is ahead
+    var nLate = lines.filter(function (x) { return x.late; }).length + (devs.length ? 1 : 0);
+    if (nLate && soon.length) h = '<h3 class="up-h late">Late</h3>' + h;
+    h += lines.map(function (x, i) { return (nLate && soon.length && !x.late && (i === 0 || lines[i - 1].late) ? '<h3 class="up-h">Next two weeks</h3>' : '') + upLine(x, i); }).join('');
     if (lines.length > 8) h += '<button class="up-more m8" type="button">' + (lines.length - 8) + ' more</button>';
     if (lines.length > 3) h += '<button class="up-more m3" type="button">' + (lines.length - 3) + ' more</button>';
     if (!lines.length && !devs.length) h += '<p class="up-empty">Nothing dated in the next two weeks.</p>';
@@ -459,7 +474,8 @@ a.up-i:hover .up-n{text-decoration:underline}
     var deals = jobsNow(), js = deals.filter(pass);
     var rs = GVC_PLACES.shown(deals, js, visibleRows());
     // the error total counts every job that passes the filters, closed deals too
-    lead(js, built().filter(keep).filter(pass));
+    // the same jobs the count beside Errors adds up (every job this person sees, a development's units too), through the page's filters
+    lead(js, built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).filter(passes));
     $('jobs').innerHTML = list(rs);
     $('archived').innerHTML = f.archived ? archivedList(archivedNow().filter(pass)) : '';
     upcoming(deals.filter(inMarket));
@@ -520,6 +536,8 @@ a.up-i:hover .up-n{text-decoration:underline}
   $('arch').addEventListener('change', function () { f.archived = this.checked; if (data) render(); });
   $('mine').addEventListener('change', function () { if (!S || narrow()) return; f.mine = this.checked; if (data) render(); });
   $('srt').addEventListener('change', function () { f.sort = this.value; if (data) render(); });
+  var restOpen = false;
+  $('jobs').addEventListener('toggle', function (e) { if (e.target.id === 'restBox') restOpen = e.target.open; }, true);
   $('up').addEventListener('click', function (e) { if (e.target.closest('.up-more')) this.classList.add('all'); });
   $('tlist').addEventListener('click', function (e) {
     var b = e.target.closest('[data-done]'); if (!b) return;

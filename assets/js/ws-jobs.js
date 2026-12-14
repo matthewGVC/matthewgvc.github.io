@@ -131,7 +131,8 @@
   /* the owner's one mark on a row: only what is wrong (a link that is missing or broken), never a tick for what is fine */
   function warnOf(j) {
     if (j.type === 'pitch') return '';   // a pitch has no folder or Elliman listing to link yet
-    var bad = (j.sync || []).filter(function (b) { return b.ok === false; });
+    // the Elliman column already says "Not on Elliman": the line under the name keeps to the folder and Asana
+    var bad = (j.sync || []).filter(function (b) { return b.ok === false && b.src !== 'Elliman' && b.src !== 'DE'; });
     return bad.length ? '<small class="nm-w">' + esc(bad.map(function (b) { return b.src + ': ' + b.why; }).join(' · ')) + '</small>' : '';
   }
   function render() {

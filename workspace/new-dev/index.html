@@ -54,7 +54,8 @@
   var P = window.GVC_PROPS, shell = GVC_SHELL.mount({}), gate = document.getElementById('gate'), board = document.getElementById('board');
   function load() {
     gate.hidden = true; board.hidden = false;
-    GVC_NEWDEV.mount(board).then(function (r) { shell.setErrors(r.errors); }, function () { /* the board says what went wrong */ });
+    // the count beside Errors stays the whole workspace's (the shell keeps it): this page never swaps in the developments' own
+    GVC_NEWDEV.mount(board).catch(function () { /* the board says what went wrong */ });
   }
   if (P.signedIn()) load();
   else {

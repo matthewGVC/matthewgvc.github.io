@@ -68,6 +68,7 @@
 .ft .fe{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px;overflow-wrap:anywhere;max-width:100%}
 .ft .fe:hover{text-decoration-color:var(--gvc-link)}
 .fo{font-size:12.5px;color:var(--ink-soft);margin-top:3px}
+.fw[data-home],.fw.hint{color:var(--gvc-text-2)}   /* where a fact is changed is a hint, not a warning */
 .fw{font-size:12.5px;color:var(--danger);margin-top:3px;display:flex;gap:6px;align-items:center}
 .fw .ph,.aw-n .ph{font-size:14px;flex-shrink:0}
 .fed{margin-top:8px}
@@ -113,8 +114,8 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 /* on a phone the menu opens in the page, under its button, so it can never run off the screen */
 @media (max-width:640px){ .more[open]{flex-basis:100%} .more-pop{position:static;margin-top:6px;padding:0;min-width:0;box-shadow:none;max-width:22rem} }
 /* every date of the deal, under its stages */
-.sd{list-style:none;margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 24px}
-.sd li{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--gvc-text-2)}
+.sd{list-style:none;margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 24px}
+.sd li{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--gvc-text-2)}
 .sd .v{color:var(--gvc-text);font-weight:600;white-space:nowrap}
 .sd li.ahead .k::after{content:" (planned)"}
 #nextTile.late .k,#nextTile.late .v{color:var(--gvc-status-error-fg)}
@@ -256,6 +257,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 .kr button.link{background:none;border:0;padding:0;cursor:pointer}
 /* a phone hides the ways into a piece's own page; the helper's one-click buttons stay: any device may ask (0017) */
 @media (max-width:600px){ a#rebuildStale, a[data-piece]{display:none} }
+@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:8px;padding-right:8px} #ovCard .ov-g{grid-template-columns:1fr} }
 /* phone: two tiles across, the status shown, the actions in a row under the tile (no "..."); the 640px .kr rules above don't apply to .kt */
 @media (max-width:600px){
   #kitBody > .kit, #piecesCard .kit{grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}

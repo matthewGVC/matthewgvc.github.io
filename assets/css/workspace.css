@@ -124,7 +124,15 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .menu button[aria-current="true"]{background:var(--gvc-accent-soft)}
 .menu{max-height:calc(100vh - 96px);overflow:auto}
 /* the owner viewing as a teammate: one quiet line above the page */
-.viewas{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin:0 0 16px;padding:10px 16px;border-radius:var(--r-m);background:var(--gvc-accent-soft);color:var(--gvc-text);font-size:13px;font-weight:600}
+.viewas{position:sticky;top:8px;z-index:40;display:flex;align-items:center;gap:8px 16px;margin:0 0 16px;padding:8px 8px 8px 16px;border-radius:var(--r-m);background:var(--gvc-accent-soft);box-shadow:inset 0 0 0 1px var(--gvc-line);color:var(--gvc-text);font-size:13px;font-weight:500}
+.viewas > span{flex:1;min-width:0}
+.viewas .b{min-height:40px;flex-shrink:0;background:var(--gvc-card);box-shadow:inset 0 0 0 1px var(--control-line)}
+@media (max-width:640px){ .viewas .viewas-x{display:none} }
+/* before the page knows who is here it shows one pulsing line, and the footer stays at the foot */
+body[data-page]:not(.who-ready) main{min-height:80vh}
+body[data-page]:not(.who-ready) main::before{content:"";visibility:visible;display:block;height:16px;width:min(320px,60%);margin:8px 0;border-radius:6px;background:var(--gvc-line);animation:ws-wait 1.6s ease-in-out infinite}
+@keyframes ws-wait{0%,100%{opacity:.55}50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){ body[data-page]:not(.who-ready) main::before{animation:none;opacity:.75} }
 @media print{ .viewas{display:none} }
 .sbox{position:fixed;top:16px;left:calc(var(--side-w) + 24px);z-index:120;width:min(520px,calc(100vw - var(--side-w) - 48px));background:var(--gvc-card);border-radius:18px;padding:12px;box-shadow:var(--shadow-3);border:1px solid var(--gvc-line)}
 .sbox input{width:100%;font:500 15px var(--gvc-font-body);height:40px;padding:0 12px;border:0;border-radius:10px;background:var(--gvc-surface-2);color:var(--gvc-text);box-shadow:inset 0 0 0 1px var(--control-line);outline:0}
@@ -433,6 +441,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 .cal-meet[open] > summary::after{transform:rotate(-135deg)}
 .cal-meet > summary .cal-ph{margin:0}
 #later{margin-top:16px}
+main #lead{min-height:1.5em}   /* the line under a page's heading keeps its room while the page reads */
 a.cal-loc{color:var(--gvc-link)}
 .cal-earlier{margin-top:24px;padding-top:16px;border-top:1px solid var(--rule);display:grid;gap:16px;justify-items:start}
 .cal-earlier #pastDays{justify-self:stretch}

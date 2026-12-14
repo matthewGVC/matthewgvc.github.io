@@ -1110,7 +1110,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('New Dev: the six phases, the headline and the footer', [await t.page.$$eval('.nd-row .nd-seg b', bs => bs.map(b => b.textContent)), await t.page.$eval('#ndHead', e => e.textContent.length > 0), await t.page.$eval('#ndFoot', e => e.textContent)],
     [['Land & plans', 'Design', 'Launch', 'Selling', 'Build', 'Done'], true, '1 development']);
   check('New Dev: its Errors line counted', await t.page.$eval('.nd-row .nd-err', e => e.textContent), '1 error');
-  check('New Dev: the side panel\'s Errors count', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '1');
+  check('New Dev: the page never swaps its own count in beside Errors (the shell keeps the whole workspace\'s)', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
   check('New Dev: the tab is current', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
   check('New Dev: no page errors', t.errors, []);
   await t.ctx.close();
@@ -1589,7 +1589,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       whats: [...document.querySelectorAll('#groups .mline')].filter(l => l.querySelector('button[data-what]')).map(l => l.querySelector('.code').getAttribute('title').split(':')[0]).sort(),
       lines: [...document.querySelectorAll('#groups .mline .code')].map(e => e.getAttribute('title').split(':')[0]).sort(), hidden: [...document.querySelectorAll('#groups p.what')].every(p => p.hidden), notes: document.querySelectorAll('#groups p.what').length }));
     check('errors, agent: no "Asana names" line under a job and no people\'s names on the lines', [ag.names, ag.who], [0, 0]);
-    check('errors, agent: "What is this?" is on the first line of each check only (M3 is on two jobs and has it once)', [ag.whats, ag.lines.filter(c => c === 'M3').length, ag.notes, ag.hidden], [['M1', 'M3', 'M34', 'M5', 'M7'], 2, 5, true]);
+    check('errors, agent: "What is this?" is on every line (the same actions on each)', [ag.whats.length === ag.lines.length, ag.lines.filter(c => c === 'M3').length, ag.notes === ag.lines.length, ag.hidden], [true, 2, true, true]);
     const b0 = '#groups .mline:has(button[data-what])';
     const meaning = await te.page.$eval(b0 + ' .code', e => e.getAttribute('title').split(': ').slice(1).join(': '));
     check('errors, agent: the button reads What is this?, says it is collapsed, and the meaning is hidden', [await text(te.page, b0 + ' button[data-what]'), await te.page.$eval(b0 + ' button[data-what]', b => b.getAttribute('aria-expanded')), await visible(te.page, b0 + ' p.what')], ['What is this?', 'false', false]);

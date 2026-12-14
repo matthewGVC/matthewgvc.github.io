@@ -1755,7 +1755,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.ctx.close();
 
     // a teammate: Open on a made PDF and nothing on an unmade one (stage 8: no "Ask Matt"), never the generator, Make or Rebuild
-    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct · A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, 'Not made yet', null, []]]) {
+    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct · A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, null, null, []]]) {   // an unmade piece has no tile for an agent: it is named on the Not made yet line (stage 11b)
       t = await open(browser, { rows, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
       check('kit team ' + name + ': Open or nothing, no "Ask Matt", no Open sheet, no Make or Rebuild', await sheetBits(t.page), { state, made, acts, build: [], header: [] });
       await t.ctx.close();
@@ -1914,7 +1914,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     // a teammate's no-file tile: no Ask Matt (stage 8), plain text, and no dots
     t = await open(browser, { rows: RN, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }], drive: { state: 'not-connected' } });
     p = t.page;
-    check('tiles: a non-owner\'s no-file tile: no Ask Matt, plain-text name, no dots', [await p.$$eval('#kitCard [data-kit="showsheet"] [data-piece-ask]', e => e.map(x => x.textContent)), (await main(p, 'showsheet')).tag, await more(p, 'showsheet')], [[], 'SPAN', 0]);
+    check('tiles: an agent gets no tile for a piece with no file, only its name on the Not made yet line; no Ask Matt', [await p.$$eval('#kitCard [data-piece-ask]', e => e.length), await p.$$eval('#kitCard [data-kit="showsheet"]', e => e.length), /^Not made yet: .*Showsheet/.test(await p.$eval('#kitUnmade', e => e.textContent))], [0, 0, true]);
     await t.ctx.close();
     // the owner's Not-started floorplan tile has nothing to put in a menu either
     const RNP = rowsFor(); delete RNP.properties[0].scan.pieces.floorplan;
@@ -2571,6 +2571,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       check('dates, ' + label + ': the next-date tile is the nearest date ahead (today counts), labelled Next, not late', await tileOf(p), [['', 'Next', noYear(DAYS[2]), 'Board package']]);
       check('dates, ' + label + ': the tile sits in the top tiles; the date list is under them and above the Marketing materials card', await p.evaluate(() => {
         const n = document.getElementById('nextTile'), top = document.getElementById('topHost'), st = document.getElementById('stagesCard'), k = document.getElementById('kitCard');
+        if (!top || !st || !k) return ['missing', !!top, !!st, !!k];
         return [!!n && top.contains(n), !!(top.compareDocumentPosition(st) & Node.DOCUMENT_POSITION_FOLLOWING), !!(st.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING)]; }), [true, true, true]);
       check('dates, ' + label + ': no page errors', t.errors, []);
       await t.ctx.close();
@@ -2681,7 +2682,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
         t = await seen(who, rk); p = t.page;
         check('marketing tiles, ' + label + ': no "Asana: ..." step line and no mismatch line', [await p.$$eval('#kitCard [data-step]', e => e.length), await p.$$eval('#kitCard .kmm', e => e.length), (await text(p, '#kitCard')).includes('Asana:')], [0, 0, false]);
-        check('marketing tiles, ' + label + ': no stale border that came only from the Asana step, and the tiles are still all there', [await p.$$eval('#kitCard .kt.stale', e => e.length), await p.$$eval('#kitCard .kt', e => e.length)], [0, 7]);
+        check('marketing tiles, ' + label + ': no stale border that came only from the Asana step; a tile for each piece that exists and one line naming the rest', [await p.$$eval('#kitCard .kt.stale', e => e.length), await p.$$eval('#kitCard .kt', e => e.length), /^Not made yet: /.test(await p.$eval('#kitUnmade', e => e.textContent))], [0, 2, true]);
         await t.ctx.close();
       }
     }

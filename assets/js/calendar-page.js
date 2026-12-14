@@ -342,6 +342,7 @@
     });
   }
 
+  var ownFirst = false;
   function peopleOptions() {
     var seen = {};
     events.forEach(function (e) { if (!e.cancelled) (e.agent_ids || []).forEach(function (a) { seen[a] = 1; }); });
@@ -349,6 +350,12 @@
       .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
     var sel = $('agent');
     sel.innerHTML = '<option value="">All agents</option>' + list.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>'; }).join('');
+    // an agent with showings of their own opens on them; "All agents" is one pick away
+    if (!ownFirst && who && S && S.view === 'agent') {
+      ownFirst = true;
+      var id = who.rosterId;
+      if (id && events.some(function (e) { return !e.cancelled && !isMeeting(e) && (e.agent_ids || []).indexOf(id) !== -1; })) f.agent = id;
+    }
     if (!seen[f.agent]) f.agent = '';
     sel.value = f.agent;
   }
@@ -378,7 +385,7 @@
       '<div class="cal-main"><div class="cal-time">' + esc(when(e)) + '</div>' +
       '<div class="cal-what"><button class="cal-t" type="button" data-tog aria-expanded="' + on + '"><span class="cal-ttl" data-words="raw">' + esc(e.title) + '</span></button>' +
       '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Cancelled</span>' : '') + (isMeeting(e) ? '' : '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>') + where +
-      locHtml(e) + '</div></div>' +
+      (d && !GVC_CAL.joinLabel(e.location) ? '' : locHtml(e)) + '</div></div>' +   // a linked listing already says where; only a meeting link adds to it
       '<div class="cal-side">' + agents + '<button class="cal-n' + (count ? '' : ' zero') + '" type="button" data-tog aria-expanded="' + on + '" aria-label="Feedback: ' + count + '"><i class="ph ph-chat-text" aria-hidden="true"></i>' + (count || '') + '</button></div></div>' +
       '<div class="cal-more"' + (on ? '' : ' hidden') + '>' + (on ? GVC_CAL.detailHtml(who, e, mine, d) : '') + '</div></li>';
   }

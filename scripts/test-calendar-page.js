@@ -232,8 +232,8 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     await titles(p), ['JG - Showing Client: Smith', 'KC - Showing - 100 Example St 4A [DE - John]', 'Open house - 100 Example St', 'Hostile <img src=x onerror="window.__xss=1"> title']);
   check('times are in Eastern, with the zone', await p.$$eval('.cal-time', els => els.map(e => e.textContent)), ['11:00 AM ET', '2:30 PM ET', 'All day', '10:00 AM ET']);
   check('days are headings in the market\'s zone, one per day', await p.$$eval('.cal-day h3', els => els.length), 3);
-  check('a title is shown exactly as written, [DE - John] and all; a stored line the same',
-    [await text(p, '.cal-row[data-key="k1"] .cal-ttl'), await text(p, '.cal-row[data-key="k1"] .cal-loc')], ['KC - Showing - 100 Example St 4A [DE - John]', '100 Example, 4A']);
+  check('a title is shown exactly as written, [DE - John] and all; a row linked to its listing does not repeat the address beside the link',
+    [await text(p, '.cal-row[data-key="k1"] .cal-ttl'), await p.$$eval('.cal-row[data-key="k1"] .cal-loc', e => e.length), await p.$$eval('.cal-row[data-key="k1"] a.cal-place', e => e.length)], ['KC - Showing - 100 Example St 4A [DE - John]', 0, 1]);
   check('the page\'s own words never say DE or helper (what the team typed is left out)', await p.evaluate(() => {
     const c = document.body.cloneNode(true); c.querySelectorAll('[data-words="raw"]').forEach(e => e.remove());
     return GVC_WORDS.BANNED.filter(b => b.test(c.innerText || c.textContent)).map(String);
@@ -515,6 +515,8 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   check('a team member with no roster id: no box', (await boxes(as('team'), null))[0], []);
   check('marketing (not on it) and the shared sign-in: no box', [(await boxes(as('marketing'), null))[0], (await boxes(as('shared'), null))[0]], [[], []]);
   t = await open(browser, { members: as('team'), rosterId: 'john-gasdaska' });
+  check('an agent with a showing of his own opens on his own', await t.page.$eval('#agent', s => s.value), 'john-gasdaska');
+  await t.page.selectOption('#agent', '');
   await t.page.click('.cal-row[data-key="k2"] .cal-t');
   await t.page.click('.cal-row[data-key="k1"] .cal-t');
   check('Remove is the writer\'s own line only: f2 is his (u1), the line on k1 is somebody else\'s',
@@ -532,8 +534,8 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   {
     t = await open(browser, { members: OWNER, rows: richRows() });
     p = t.page;
-    check('the board runs in order: its heading, the showings and open houses, Meetings, Show two more weeks, Earlier',
-      await p.$$eval('#calBoard > *', els => els.map(e => e.id)), ['shows-h', 'days', 'meetBox', 'later', 'earlierBox']);
+    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier',
+      await p.$$eval('#calBoard > *', els => els.map(e => e.id)), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox']);
     check('the first part\'s heading', await text(p, '#shows-h'), 'Showings and open houses');
     check('the first part holds only showings, buyer-side showings and open houses, day by day', await inDays(p), ['R1 showing', 'R2 buyer showing', 'R3 open house', 'R4 showing']);
     check('rows in the first part keep their kind chip', await p.$$eval('#days .chip.made', els => els.map(e => e.textContent)), ['Showing', 'Buyer-side showing', 'Open house', 'Showing']);

@@ -127,9 +127,9 @@
       '<button class="sync-mini" type="button" id="wsSyncMini" aria-expanded="false" aria-controls="wsSyncBox" title="Sync" hidden>' + ph('cloud') + '<span class="dot"></span><span class="sync-mini-l">Sync</span></button>' +
       '<div class="side-sync" id="wsSyncBox" hidden><div class="side-label">Sync</div>' +
       // the DE and Asana sync rows, the last sync on hover (Matt, 10-23); ids kept from the footer days
-      '<div class="sync-row">' + ph('storefront') + '<span class="nm"><b>Elliman</b><span class="pill-ok off" id="wsFootSync" title="DE sync status loading">DE…</span></span></div>' +
-      '<div class="sync-row">' + ph('check-square') + '<span class="nm"><b>Asana</b><span class="pill-ok off" id="wsFootAsana" title="Asana sync status loading">Asana…</span></span></div>' +
-      '<div class="sync-row" id="wsDriveRow">' + ph('google-drive-logo') + '<span class="nm"><b>Drive</b><button class="pill-ok off" type="button" id="wsDrive">Drive…</button></span></div>' +
+      '<div class="sync-row">' + ph('storefront') + '<span class="nm"><b>Elliman</b><span class="pill-ok off" id="wsFootSync" title="Elliman sync status loading">Checking</span></span></div>' +
+      '<div class="sync-row">' + ph('check-square') + '<span class="nm"><b>Asana</b><span class="pill-ok off" id="wsFootAsana" title="Asana sync status loading">Checking</span></span></div>' +
+      '<div class="sync-row" id="wsDriveRow">' + ph('google-drive-logo') + '<span class="nm"><b>Drive</b><button class="pill-ok off" type="button" id="wsDrive">Checking</button></span></div>' +
       '<button class="side-btn" type="button" id="wsSync" title="Sync now: Asana, then DE">' + ph('arrows-clockwise') + '<span id="wsSyncL">Sync now</span></button></div>' +
       '<div class="side-foot"><button class="me" type="button" id="wsMe" title="Signed in" aria-haspopup="true"><span class="av" id="wsMeAv">·</span></button></div>';
     body.insertBefore(top, skip.nextSibling);
@@ -172,7 +172,7 @@
       if (!sees || sees.view === 'none' || sees.pageAllowed(pageKey)) { showMain(true); return; }
       showMain(false);
       refuse = doc.createElement('div'); refuse.className = 'wrap ws-refuse'; refuse.setAttribute('role', 'status');
-      refuse.innerHTML = '<p>This page isn\'t part of your workspace.</p><p><a href="' + root + '">Go to the Overview</a></p>';
+      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
       main.after(refuse);
     }
     var syncParts = [];
@@ -529,8 +529,8 @@
       var old = doc.getElementById('viewAsBar'); if (old) old.remove();
       if (!w || !w.preview || !main) return;
       var bar = doc.createElement('div'); bar.id = 'viewAsBar'; bar.className = 'viewas'; bar.setAttribute('role', 'status');
-      var t = doc.createElement('span'); t.textContent = 'Viewing as ' + w.name + ' (' + w.previewNote + '). Anything you save is still saved as you.';
-      var back = doc.createElement('button'); back.type = 'button'; back.className = 'b sm'; back.id = 'viewAsBack'; back.textContent = 'Back to my view';
+      var t = doc.createElement('span'); t.innerHTML = 'Viewing as <b>' + esc(w.name) + '</b> (' + esc(w.previewNote) + ')<span class="viewas-x">. Anything you save is still saved as you.</span>';
+      var back = doc.createElement('button'); back.type = 'button'; back.className = 'b sm'; back.id = 'viewAsBack'; back.innerHTML = 'Back<span class="viewas-x"> to my view</span>';
       back.addEventListener('click', function () { viewAs(''); global.location.reload(); });
       bar.append(t, back);
       main.insertBefore(bar, main.firstChild);

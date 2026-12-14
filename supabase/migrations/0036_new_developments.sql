@@ -214,15 +214,16 @@ begin
       'id', d.id, 'slug', d.slug, 'label', d.label, 'market', d.market, 'archived_at', d.archived_at, 'size_band', d.size_band,
       'status', d.status,
       'milestones', (
-        select coalesce(jsonb_object_agg(k, jsonb_build_object(
-                 'done', (d.milestones -> k -> 'done') = 'true'::jsonb,
-                 'off', (d.milestones -> k -> 'off') = 'true'::jsonb,
-                 'inProgress', (d.milestones -> k -> 'inProgress') = 'true'::jsonb)), '{}'::jsonb)
+        -- done as 0034 gives it; off and inProgress only when true, so an ordinary entry is still { done }
+        select coalesce(jsonb_object_agg(k, jsonb_build_object('done', (d.milestones -> k -> 'done') = 'true'::jsonb)
+                 || jsonb_strip_nulls(jsonb_build_object(
+                      'off', case when (d.milestones -> k -> 'off') = 'true'::jsonb then true end,
+                      'inProgress', case when (d.milestones -> k -> 'inProgress') = 'true'::jsonb then true end))), '{}'::jsonb)
           from unnest(array['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding',
                             'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits',
                             'construction', 'tco', 'contractsSales', 'closedOut']) as k
          where jsonb_typeof(d.milestones -> k) = 'object'),
-      'facts', jsonb_build_object('kind', case when d.facts ->> 'kind' in ('sfh', 'multi') then d.facts ->> 'kind' end),
+      'facts', jsonb_strip_nulls(jsonb_build_object('kind', case when d.facts ->> 'kind' in ('sfh', 'multi') then d.facts ->> 'kind' end)),
       'overview', jsonb_build_object('units', (
         select coalesce(jsonb_object_agg(k, d.overview -> 'units' -> k), '{}'::jsonb)
           from unnest(array['total', 'seen', 'contract', 'sold']) as k

@@ -1487,10 +1487,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       const to = await open(browser, { members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
       check('Overview, owner: still reads to-dos and both sync runs, and has the Tasks and Guide links', [NOREADS.map(r => to.reads.filter(x => x === r).length > 0), await to.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot))], [[true, true, true], ['guide', 'tasks']]);
       // the tour: the shared sign-in's calendar step doesn't promise feedback; the agent's own-first step doesn't mention a line that may not be drawn
-      check('tour wording: the shared sign-in gets a read-only calendar step; "the thin line" is gone; VERSION stays 7', await to.page.evaluate(() => {
+      check('tour wording: the shared sign-in gets a read-only calendar step; "the thin line" is gone; VERSION 8 (new developments)', await to.page.evaluate(() => {
         const st = GVC_WALK.STEPS.overview, one = id => st.filter(x => x.id === id)[0];
         return [one('calendarRead').text, one('calendarRead').views, /feedback/.test(one('calendar').text) && one('calendar').views.indexOf('shared') === -1, st.some(x => /thin line/.test(x.text)), GVC_WALK.VERSION];
-      }), ['Our showings, open houses and other work dates, by market and agent. Open a row to read it.', ['shared'], true, false, 7]);
+      }), ['Our showings, open houses and other work dates, by market and agent. Open a row to read it.', ['shared'], true, false, 8]);
       await to.ctx.close();
       const tm = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
       check('Overview, ops: Tasks and Guide links in the footer (the Overview draws Tasks), no sync reads', [await tm.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), tm.reads.filter(x => x === 'GET sync_runs' || x === 'GET sync_state').length], [['guide', 'tasks'], 0]);

@@ -345,7 +345,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const MS_KEYS = ['pitchedOn', 'listedOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn'];
   const DEV_MS = ['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits', 'construction', 'tco', 'contractsSales', 'closedOut'];
   const PITCH_KEYS = ['id', 'slug', 'label', 'market', 'outcome', 'pitched_on', 'version', 'folder_state', 'drive_folder'];
-  const DEVP_KEYS = ['id', 'slug', 'label', 'market', 'archived_at', 'size_band', 'milestones'];
+  const DEVP_KEYS = ['id', 'slug', 'label', 'market', 'archived_at', 'size_band', 'milestones', 'status', 'facts', 'overview'];   // 0036: status, kind, unit counts
   const EV_KEYS = ['starts_at', 'all_day', 'place'];
   // every key at every depth, against its own list; anything else is a violation, named by its path
   function violations(b) {
@@ -363,7 +363,10 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     (b.devProjects || []).forEach((r, i) => {
       const p = 'devProjects[' + i + ']';
       keysIn(r, DEVP_KEYS, p); keysIn(r.milestones, DEV_MS, p + '.milestones');
-      Object.keys(r.milestones || {}).forEach(k => keysIn(r.milestones[k], ['done'], p + '.milestones.' + k));
+      Object.keys(r.milestones || {}).forEach(k => keysIn(r.milestones[k], ['done', 'off', 'inProgress'], p + '.milestones.' + k));
+      if (r.facts !== undefined) keysIn(r.facts, ['kind'], p + '.facts');
+      if (r.overview !== undefined) { keysIn(r.overview, ['units'], p + '.overview'); keysIn(r.overview.units, ['total', 'seen', 'contract', 'sold'], p + '.overview.units'); Object.keys((r.overview || {}).units || {}).forEach(k => { if (typeof r.overview.units[k] !== 'number') bad.push(p + '.overview.units.' + k + ' type'); }); }
+      if (r.status !== undefined && typeof r.status !== 'string') bad.push(p + '.status type');
     });
     (b.events || []).forEach((r, i) => keysIn(r, EV_KEYS, 'events[' + i + ']'));
     return bad;
@@ -375,7 +378,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('tv_board: every key at every depth is on the allow-list (NYC, NJ, FL, and for the owner)', [violations(bd.NYC), violations(bd.NJ), violations(bd.FL), violations(await board('matt', 'NJ'))], [[], [], [], []]);
   check('tv_board: the same answer for the TV login and the owner', await board('matt', 'NJ'), bd.NJ);
   const text = JSON.stringify(bd);
-  check('tv_board: no closePrice or contractPrice, no seller, note, folder, link or secret text anywhere', [/closePrice/i.test(text), /contractPrice/i.test(text), /seller/i.test(text), text.indexOf(SECRET) !== -1, /listingUrl|permalink|openHouses|bySource|facts|notes/.test(text), /850000|870000|777777/.test(text)],
+  // 0036: a development's kind is its one fact on the board
+  check('tv_board: no closePrice or contractPrice, no seller, note, folder, link or secret text anywhere', [/closePrice/i.test(text), /contractPrice/i.test(text), /seller/i.test(text), text.indexOf(SECRET) !== -1, /listingUrl|permalink|openHouses|bySource|facts|notes/.test(text.replace(/"facts":\{("kind":"(sfh|multi)")?\}/g, '')), /850000|870000|777777/.test(text)],
     [false, false, false, false, false, false]);
   const byslug = {}; bd.NJ.properties.forEach(r => { byslug[r.slug] = r; });
   check('tv_board NJ: the listings and the Pitch-stage lead of the state, not a sold one, our own purchase, another state or a development unit',

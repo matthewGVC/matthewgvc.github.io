@@ -53,6 +53,7 @@
 
 const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, dropUnstarted, dropOld, AHEAD, BACK } = require('./read.js');
 const { group: groupCopies, planTidy } = require('./copies.js');
+const Usage = require('../usage.js');
 const crypto = require('crypto');
 const C = require('./classify.js');
 const M = require('./match.js');
@@ -117,7 +118,23 @@ async function runCalendar(o) {
   let started = clock();
   const over = () => clock() - started >= budget;
   const nowMs = () => o.now || Date.now();
-  const ask = limited(ASK_PARALLEL, o.ask);
+  /* Every question to Claude is paid and goes through the helper's guard (helper/usage.js): a daily limit shared
+     by every job, and no more questions until tomorrow once Claude's side says no (no credit, a bad key). A question
+     that fails any other way but slow or unusable (Claude down, the network) is not asked again this run. Either
+     way the events stay queued, the log says why once, and the run ends as a normal one. */
+  const usage = o.usage || Usage.createUsage(home, { claudeADay: o.asksADay, now: nowMs });
+  let stopped = null;   // why no more questions go out this run
+  const guarded = usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar');
+  const ask = async (prompt, schema) => {
+    if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
+    try { return await guarded(prompt, schema); }
+    catch (e) {
+      if (e && e.stopAsking) { stopped = e.message; throw e; }
+      if (!e || e.unusable || /in time/.test(e.message || '')) throw e;
+      stopped = 'Claude could not be asked (' + String(e.message || e).slice(0, 80).replace(/\s+/g, ' ') + '); the events wait for the next run';
+      throw Object.assign(new Error(stopped), { stopAsking: true });
+    }
+  };
   const locked = serial();
   const counts = { read: 0, asked: 0, series: 0, work: 0, personal: 0, unsure: 0, removed: 0, waiting: 0 };
   const log = o.log || (m => console.log(m));
@@ -465,7 +482,7 @@ async function runCalendar(o) {
           try {
             writes = cluster.length === 1 && !cluster[0].sameStart ? [await decide(cluster[0])].filter(Boolean) : await decideCluster(cluster);
           } catch (e) {
-            if (/in time/.test(e.message || '')) { slow = true; return; }   // Claude was slow: the group stays queued
+            if (/in time/.test(e.message || '') || (e && e.stopAsking)) { slow = true; return; }   // Claude was slow, down, or today's limit is used: the group stays queued
             throw e;
           }
           await locked(async () => { for (const w of writes) await w(); });
@@ -482,6 +499,7 @@ async function runCalendar(o) {
     try { flush(); } catch (e) { /* the run's own error is the one to report */ }
   }
 
+  if (stopped) log('calendar: ' + stopped);
   const left = loadPending(home), now = nowMs();
   counts.waiting = workable(left, now).length;
   const later = left.length - counts.waiting;

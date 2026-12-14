@@ -92,7 +92,7 @@ function handle(cfg) {
       // unpaired: liveness only; the account and run details only for a paired browser
       const paired = req.headers['x-gvc-pair'] === cfg.pairCode;
       const body = { ok: true, version: VERSION, paired };
-      if (paired) { body.account = !!(cfg.helperEmail && cfg.helperPassword); body.lastRuns = runner ? runner.lastRuns() : {}; body.asana = healthAsana(cfg, runner); }
+      if (paired) { body.account = !!(cfg.helperEmail && cfg.helperPassword); body.lastRuns = runner ? runner.lastRuns() : {}; body.asana = healthAsana(cfg, runner); body.usage = runner && runner.usage ? runner.usage() : null; }
       return send(res, 200, body, origin);
     }
 

@@ -208,6 +208,7 @@ exit ends it). Run it from the main repo folder.
   A repeating meeting comes from Google as one event per date for decades: later dates wait in the queue (the log says
   "held for later") until they are within 60 days, and Claude is asked about a repeating meeting once, not once per date.
   An answer Claude can't give (declined, cut off) files the event on Matt's review list instead of being asked again.
+  Every question to Claude goes through the helper's guard (`helper/usage.js`, below).
   To keep database traffic down, the stored rows are read when the helper starts, once a day and after a failed run,
   not on every run, and the places at most once an hour; Google is asked only for what changed (sync tokens). `node scripts/test-calendar-job.js`
   (with `test-calendar-read.js`, `test-calendar-classify.js` and `test-calendar-google.js`) checks it.
@@ -228,3 +229,19 @@ next log on). Remove: `powershell -ExecutionPolicy Bypass -File install-task.ps1
 `node scripts/test-name-flow.js`, `node scripts/test-asana-name-fix.js`, `node scripts/test-asana-write.js`, `node scripts/test-facts-backup.js`, `node scripts/test-facts-home.js`,
 `node scripts/test-places-backfill.js`, `node scripts/test-history-import.js`, every `node scripts/test-backfill-*.js`, `node scripts/test-drive-follow.js`, `node scripts/test-pdf-render.js`, `node scripts/test-scan.js`,
 `node scripts/test-folder-make.js`, `node scripts/test-launch-cleanup.js`, `node scripts/test-piece-build.js` (with `BASE=http://localhost:8080` it also lays out and draws real pages).
+
+## What costs money: the guard (`helper/usage.js`)
+
+On 2026-12-12 the calendar job asked Claude about 15,000 questions in a day and read its whole table every minute. The
+Claude account ran out of credit and the database went over its monthly traffic allowance. Matt (2026-12-14): "never again".
+
+- **Every paid question to Claude, from any job, goes through `usage.guard(ask, job)`.** All jobs together stop at
+  **300 questions a day** (`CLAUDE_A_DAY`); the rest wait for tomorrow.
+- **A "no" from Claude's side (any 4xx: no credit, a bad key) stops every job's questions until the next day.** Nothing
+  asks again in a loop. Anything else that fails (Claude down, the network) stops that run's questions only.
+- **Once a day the log gets one line**: `usage on <day>: N questions to Claude of 300 allowed (calendar a, folders b),
+  about M database rows read`. `/health` (paired) shows today's count under `usage`. The count is in
+  `usage.json` in the helper's home (counts only).
+- **The rule for new work:** a job that calls a paid service, or reads a table that can grow past a few thousand rows,
+  needs a cap in code and a cost estimate in its plan (questions a day, rows read a day) before it is built. A job that
+  runs each minute never reads a whole table: it asks for what changed, or rests when there is nothing to do.

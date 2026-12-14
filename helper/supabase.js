@@ -92,12 +92,15 @@ function createClient(cfg, opts) {
      in a different order per page and a long read could skip or repeat rows */
   const KEY = { members: 'user_id', de_listings: 'de_listing_id', documents: 'property_id,pitch_id,tool', asana_tasks: 'gid', asana_people: 'gid',
     dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind' };
+  let rowsRead = 0;   // rows this client has read with select(), for the daily usage line (helper/usage.js)
   async function select(table, match, cols, opts) {
     const o = opts || {}, key = KEY[table] || 'id';
     const order = 'order=' + (o.order ? o.order + ',' + key : key);
     if (o.limit) {
       const r = await request('GET', '/rest/v1/' + table + '?' + query(match, ['select=' + (cols || '*'), order, 'limit=' + o.limit], o.where));
-      return r.json();
+      const got = await r.json();
+      rowsRead += Array.isArray(got) ? got.length : 0;
+      return got;
     }
     const rows = [];
     for (let offset = 0; ; offset += 1000) {
@@ -105,6 +108,7 @@ function createClient(cfg, opts) {
         'limit=1000', 'offset=' + offset], o.where));
       const page = await r.json();
       rows.push.apply(rows, page);
+      rowsRead += page.length;
       if (page.length < 1000) return rows;
     }
   }
@@ -168,7 +172,7 @@ function createClient(cfg, opts) {
     return Array.isArray(out) ? out[0] : out;
   }
 
-  return { ready, select, insert, upsert, update, remove, count, listBucket, download, rpc };
+  return { ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, rpc };
 }
 
 module.exports = { createClient, ConflictError };

@@ -531,7 +531,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const ask = stubAsk(q, { tick: () => { t += 150; } });
     let runs = 0, tail = null;
     for (; runs < 100; runs++) {
-      tail = await runCalendar({ cfg: c, client: d, cal: gg, ask, clock: () => t, log: () => {} });
+      tail = await runCalendar({ cfg: c, client: d, cal: gg, ask, asksADay: 1e6, clock: () => t, log: () => {} });
       t += 60000;
       if (!tail.waiting && !loadPending(h).length && runs > 0) break;
     }
@@ -549,7 +549,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const q2 = [];
     let t2 = 0;
     const crash = await runCalendar({ cfg: c2, client: d2, cal: gg2, ask: stubAsk(q2, { tick: () => { t2 += 100; }, fail: 21 }), clock: () => t2, log: () => {} }).then(() => null, e => e.message);
-    check('a Claude failure mid-queue is reported', crash, 'boom');
+    check('a Claude failure mid-queue ends the run quietly (the log says why; the events wait)', crash, null);
     const left = loadPending(h2).length;
     check('what was done left the queue; the rest waits', left > 0 && left < 60, true);
     let more = 0;
@@ -584,7 +584,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     await noJob.tick(t0);
     check('runner tick: no calendar job, never run', noJob.lastRuns().calendar, undefined);
     const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');
-    check('startRunner wires the job to google-calendar.json', /calendar: !!o\.jobs\.calendar/.test(src) && /\.\.\.calendarJobs\(cfg, client\)/.test(src), true);
+    check('startRunner wires the job to google-calendar.json', /calendar: !!o\.jobs\.calendar/.test(src) && /\.\.\.calendarJobs\(cfg, client, usage\)/.test(src), true);
     const R = require('../helper/runner.js');
     check('the job exists only once google-calendar.json does', [Object.keys(R.calendarJobs({ home: freshHome('nofile') }, {})), Object.keys((() => { const hh = freshHome('hasfile'); fs.writeFileSync(path.join(hh, 'google-calendar.json'), '{}'); return R.calendarJobs({ home: hh }, {}); })())], [[], ['calendar']]);
   }
@@ -738,6 +738,37 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     asked.length = 0;
     r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), budgetMs: 1e9, log: () => {} });
     check('series: a new date of a known repeating meeting is not asked about', [r.asked, r.series, r.work], [0, 1, 1]);
+  }
+
+  /* ----- paid questions: a daily limit, and no hammering when Claude can't be asked (out of credit, 2026-12-12) ----- */
+  {
+    const h = freshHome('credit'), c = cfgFor(h);
+    const g = fakeGoogle(NYC_LIST);
+    for (let i = 0; i < 12; i++) g.put('c-all', mk('c' + i, 'Showing ' + i + ' at 12 Test St', 60 + i * 30));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    let calls = 0; const lines = [];
+    const broke = async () => { calls++; throw Object.assign(new Error('Your credit balance is too low to access the Anthropic API'), { status: 400 }); };
+    let r = await runCalendar({ cfg: c, client: d, cal: g, ask: broke, budgetMs: 1e9, log: m => lines.push(m) });
+    check('no credit: the run ends as a normal run, at most 4 questions went out (one round), every event still waits', [calls <= 4 && calls >= 1, r.work, r.waiting], [true, 0, 12]);
+    check('no credit: the log says why, in one line, before the counts', lines.filter(l => /Claude turned the question down \(400 Your credit balance.*nothing asks again until tomorrow/.test(l)).length, 1);
+    calls = 0;
+    r = await runCalendar({ cfg: c, client: d, cal: g, ask: broke, budgetMs: 1e9, log: () => {} });
+    check('no credit: later runs that day ask nothing at all', [calls, r.waiting], [0, 12]);
+    /* credit is back: the same events are judged */
+    const asked = [];
+    r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), budgetMs: 1e9, now: NOW + 86400000, log: () => {} });
+    check('no credit: the next day, with Claude answering again, the waiting events are judged', [r.work, r.waiting], [12, 0]);
+    /* the daily limit */
+    const h2 = freshHome('cap'), g2 = fakeGoogle(NYC_LIST), d2 = stubDb({ places: [PLACE], properties: [DEAL] }), lines2 = [];
+    for (let i = 0; i < 12; i++) g2.put('c-all', mk('k' + i, 'Showing ' + i + ' at 12 Test St', 60 + i * 30));
+    const asked2 = [];
+    let r2 = await runCalendar({ cfg: cfgFor(h2), client: d2, cal: g2, ask: stubAsk(asked2), asksADay: 5, budgetMs: 1e9, log: m => lines2.push(m) });
+    check('limit: 5 questions a day, the rest wait, and the log says so', [asked2.length, r2.work, r2.waiting, lines2.some(l => /today's limit of 5 questions to Claude is used/.test(l))], [5, 5, 7, true]);
+    r2 = await runCalendar({ cfg: cfgFor(h2), client: d2, cal: g2, ask: stubAsk(asked2), asksADay: 5, budgetMs: 1e9, log: () => {} });
+    check('limit: a later run the same day asks nothing more', [asked2.length, r2.waiting], [5, 7]);
+    r2 = await runCalendar({ cfg: cfgFor(h2), client: d2, cal: g2, ask: stubAsk(asked2), asksADay: 5, budgetMs: 1e9, now: NOW + 86400000, log: () => {} });
+    check('limit: the next day it carries on', [asked2.length, r2.waiting], [10, 2]);
+    check('limit: 300 a day across every job unless told otherwise', require('../helper/usage.js').CLAUDE_A_DAY, 300);
   }
 
   /* ----- an answer Claude can't give doesn't stop the queue ----- */

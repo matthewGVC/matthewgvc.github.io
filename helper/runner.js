@@ -71,6 +71,7 @@ function createRunner(o) {
     busy = true;
     try {
       const at = now || new Date();
+      if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
       for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, weekly: !!o.jobs.weekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
@@ -85,6 +86,7 @@ function createRunner(o) {
     tick,
     poll,
     lastRuns: () => JSON.parse(JSON.stringify(results)),
+    usage: () => (o.usage ? o.usage() : null),
     start: () => {
       tick(); timer = setInterval(() => tick(), 60000);
       if (o.pollWaiting) pollTimer = setInterval(() => poll(), o.pollEvery || POLL_EVERY_MS);
@@ -143,14 +145,15 @@ function budgetJobs(cfg, client) {
   return sheets.ready() ? { budget: () => require('./budget-sync.js').syncNow({ cfg, client, sheets }) } : {};
 }
 
-/* the calendar job (stage 10), only once the helper holds the calendar sign-in (D143); it is budgeted to 10 seconds a run */
-function calendarJobs(cfg, client, opts) {
+/* the calendar job (stage 10), only once the helper holds the calendar sign-in (D143); it runs once an hour, 60 seconds at most;
+   usage is the helper's guard on paid questions (usage.js), opts.fetch a test's stand-in for Google */
+function calendarJobs(cfg, client, usage, opts) {
   const { createCalendar } = require('./calendar/google.js');
   const cal = createCalendar(cfg, { fetch: opts && opts.fetch });
   if (!cal.ready()) return {};
   const { makeAsk } = require('./calendar/classify.js');
   const memo = {};   // the stored rows and the places, kept between runs (job.js STORE_MS)
-  return { calendar: () => require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg), memo }) };
+  return { calendar: () => require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg), memo, usage }) };
 }
 
 /* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true */
@@ -210,6 +213,8 @@ async function startRunner(cfg) {
   try {
     last = lastFromRuns(await readLastRuns(client));
   } catch (e) { /* table not there yet: everything is due */ }
+  /* the guard on paid questions to Claude and the daily usage line (helper/usage.js) */
+  const usage = require('./usage.js').createUsage(cfg.home);
   const exportsDir = path.join(__dirname, '..', 'exports');
   const backedUp = lastBackup(exportsDir);
   if (backedUp) last.backup = backedUp;
@@ -217,16 +222,18 @@ async function startRunner(cfg) {
   if (sent) last.weekly = sent;
   const runner = createRunner({
     last,
+    usage: () => usage.status(),
+    onTick: () => usage.tick(client.rowsRead(), m => console.log(m)),
     pollWaiting: asanaWritePoll(cfg, client) || undefined,
     jobs: {
       de: () => require('./de-sync.js').syncNow({ cfg, client }),
       ...asanaJobs(cfg, client),
       ...budgetJobs(cfg, client),
-      ...calendarJobs(cfg, client),
+      ...calendarJobs(cfg, client, usage),
       ...weeklyJobs(cfg, client),
       ...driveFollowJobs(cfg, client),
       factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
-      scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: require('./folder-ai.js').makeAsk(cfg) }),
+      scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: usage.guard(require('./folder-ai.js').makeAsk(cfg), 'folders') }),
       backup: async () => {
         await require('./backup.js').backup({ client, outDir: nightlyDir(exportsDir) });
         const old = fs.readdirSync(exportsDir).filter(f => /^supabase-nightly-\d{4}-\d{2}-\d{2}$/.test(f)).sort().reverse().slice(NIGHTLY_KEEP);

@@ -436,7 +436,10 @@ async function scanAll(o) {
       let g;
       try {
         g = await AI.guess({ ask: o.ask, row: r, paths: await AI.folderNames(D, r, { taken }) });
-      } catch (e) { say('AI folder guess: ' + name + ': failed (' + e.message + '); asked again next night.'); continue; }
+      } catch (e) {
+        if (e && e.stopAsking) { say('AI folder guesses stopped: ' + e.message); break; }   // the helper's guard on paid questions (usage.js)
+        say('AI folder guess: ' + name + ': failed (' + e.message + '); asked again next night.'); continue;
+      }
       out.aiAsked++;
       if (g) out.aiGuesses++;
       say('AI folder guess: ' + name + ' -> ' + (g ? g.path : 'none'));

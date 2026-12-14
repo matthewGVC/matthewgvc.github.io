@@ -1,0 +1,46 @@
+/* node scripts/test-usage.js: the helper's guard on paid questions to Claude and the daily usage line (helper/usage.js) */
+const fs = require('fs'), os = require('os'), path = require('path');
+const { createUsage, CLAUDE_A_DAY } = require('../helper/usage.js');
+let pass = 0, fail = 0;
+const check = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else { fail++; console.log(name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got)); } };
+const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
+(async () => {
+  const D1 = new Date(2026, 11, 14, 9, 0).getTime(), DAY = 86400000;
+  {
+    const h = home(); let now = D1, calls = 0;
+    const u = createUsage(h, { claudeADay: 3, now: () => now });
+    const cal = u.guard(async () => { calls++; return 'a'; }, 'calendar'), fol = u.guard(async () => { calls++; return 'b'; }, 'folders');
+    await cal(); await fol(); await cal();
+    const e = await fol().then(() => null, x => x);
+    check('the limit is shared by every job: the 4th question of the day is refused, unasked', [calls, e && e.stopAsking, /today's limit of 3 questions/.test(e && e.message)], [3, true, true]);
+    check('status says so', [u.status().claude, u.status().jobs, !!u.status().blocked], [3, { calendar: 2, folders: 1 }, true]);
+    check('a helper restart the same day keeps the count', createUsage(h, { claudeADay: 3, now: () => now }).status().claude, 3);
+    const lines = [];
+    u.tick(1200, m => lines.push(m)); u.tick(1500, m => lines.push(m));
+    check('rows read are added up; no line during the day', [u.status().rows, lines.length], [1500, 0]);
+    now = D1 + DAY;
+    u.tick(1600, m => lines.push(m));
+    check('a new day: one line for yesterday, and the count starts again', [lines.length, /^usage on 2026-12-14: 3 questions to Claude of 3 allowed \(calendar 2, folders 1\), about 1500 database rows read; questions were stopped: today's limit/.test(lines[0]), u.status().claude, u.status().rows, u.status().blocked], [1, true, 0, 100, null]);
+    check('and questions go out again', await cal(), 'a');
+  }
+  {
+    const h = home(); let now = D1, calls = 0;
+    const u = createUsage(h, { now: () => now });
+    const broke = u.guard(async () => { calls++; throw Object.assign(new Error('Your credit balance is too low'), { status: 400 }); }, 'calendar');
+    const other = u.guard(async () => { calls++; return 1; }, 'folders');
+    const e1 = await broke().then(() => null, x => x);
+    const e2 = await other().then(() => null, x => x), e3 = await broke().then(() => null, x => x);
+    check('a 4xx from Claude stops every job until tomorrow: one call went out, no more', [calls, e1.stopAsking, e2.stopAsking, e3.stopAsking, /400 Your credit balance/.test(e1.message)], [1, true, true, true, true]);
+    check('a restart does not lift it', await createUsage(h, { now: () => now }).guard(async () => 1, 'x')().then(() => 'asked', x => x.stopAsking), true);
+    now = D1 + DAY;
+    check('the next day it asks again', await other(), 1);
+    const flaky = u.guard(async () => { throw Object.assign(new Error('overloaded'), { status: 529 }); }, 'calendar');
+    const e4 = await flaky().then(() => null, x => x);
+    check('a 5xx is passed on and blocks nothing', [!!e4.stopAsking, u.status().blocked], [false, null]);
+    check('no ask, no guard (a helper with no key)', u.guard(null, 'x'), null);
+    check('300 a day unless told otherwise', [CLAUDE_A_DAY, u.status().limit], [300, 300]);
+    check('the file holds counts only', Object.keys(JSON.parse(fs.readFileSync(path.join(h, 'usage.json'), 'utf8'))).sort(), ['blocked', 'claude', 'day', 'jobs', 'rows']);
+  }
+  console.log(fail ? fail + ' FAILED, ' + pass + ' passed' : 'usage: all ' + pass + ' checks passed');
+  process.exit(fail ? 1 : 0);
+})();

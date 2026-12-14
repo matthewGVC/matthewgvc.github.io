@@ -715,7 +715,9 @@ const lost = st => job({ market: 'NYC', stage: 'Off market', de_stage: null, de_
     fields: Object.assign({}, job().asana.fields, { 'ℹ️ Property Type': [] }) } });
 check('Graveyard: no M30, M31 or M32 on a lost listing', ['M30', 'M31', 'M32'].map(c => has(M.check(lost(), ctx()), c).length), [0, 0, 0]);
 check('TOTM: the same listing taken off to relist keeps M30, M31 and M32', ['M30', 'M31', 'M32'].map(c => has(M.check(lost('TOTM'), ctx()), c).length), [1, 1, 1]);
-check('M31: Condop is one of the types', m31(['Condop']).length, 0);
+check('M31: Cond-op (Asana\'s spelling) is one of the types', m31(['Cond-op']).length, 0);
+check('M31: Condop spelt without the hyphen counts too', m31(['Condop', 'Residential']).length, 0);
+check('M17: Matt typed Condop, Asana says Cond-op: nothing', has(M.check(job(mf('propertyType', 'Condop', { Asana: 'Cond-op' })), ctx()), 'M17').length, 0);
 check('M17: Matt typed Condop, Asana says Co-op: nothing (401 E89)', has(M.check(job(mf('propertyType', 'Condop', { Asana: 'Co-op' })), ctx()), 'M17').length, 0);
 check('M17: Matt typed Condo, Asana says Co-op: the line', has(M.check(job(mf('propertyType', 'Condo', { Asana: 'Co-op' })), ctx()), 'M17').map(m => m.key), ['M17:propertyType']);
 const nicole = o => Object.assign({ de_listing_id: '900070', feed: 'featured', kind: 'rental', gvc_listed: true, property_id: null, courtesy: 'Douglas Elliman: Nicole Sobol', raw: {} }, o || {});

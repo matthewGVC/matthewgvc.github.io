@@ -167,7 +167,7 @@
 
   var GRACE_AHEAD = 14, GRACE_OVERDUE = 14, GRACE_FILE = 7, DATE_SLACK = 3;
   var GRACE_CLOSING = 7, GRACE_CC = 3, STUCK = { 'In contract': 120, 'Accepted offer': 60 }, GRACE_STAGE_DATE = 7, GRACE_FELL_BACK = 7, EXCL_SOON = 14, PRICE_SLACK = 0.01;
-  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Condop', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN, and Condop (a co-op with condo rules, Ayuen 2026-12-14)
+  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN, and Cond-op, Asana's spelling of a condop (a co-op with condo rules, Ayuen 2026-12-14; Matt added the option the same day)
   /* Ayuen's Asana rules (meeting of 2026-12-14): a lost listing goes to Graveyard and needs nothing more done;
      a home offered for both sale and rent is one Asana task, a sale, until the owner settles on renting;
      Nicole Sobol's rentals are never put in Asana (only her sales are) */
@@ -680,7 +680,7 @@
 
       /* M31: Property Type is exactly one of the eight (stage 3, decision 17; Condop added 2026-12-14) */
       var ptRaw = f['ℹ️ Property Type'];
-      var ptHave = (Array.isArray(ptRaw) ? ptRaw : empty(ptRaw) ? [] : [ptRaw]).map(function (v) { return String(v).replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+      var ptHave = (Array.isArray(ptRaw) ? ptRaw : empty(ptRaw) ? [] : [ptRaw]).map(function (v) { var t = String(v).replace(/\s+/g, ' ').trim(); return /^cond-?op$/i.test(t) ? 'Cond-op' : t; }).filter(Boolean);
       var ptSeven = ptHave.filter(function (v) { return PROPERTY_TYPES.indexOf(v) !== -1; });
       if (a.gid && !a.gone && !graveyard(a) && ptSeven.length !== 1) {
         add('M31', 'M31:' + a.gid, ptSeven.length ? "Asana's Property Type has more than one of the types (" + ptSeven.join(', ') + '). Matt picks the one.'
@@ -715,8 +715,8 @@
 
       /* M16: the Point Person has left the team (initials table, or People's Past Team Members), only while the deal
          is being worked: a closed or lost deal needs no one to hand it to (Ayuen, 2026-12-14) */
-      var past = {}, worked = M35_STAGES.indexOf(stage) !== -1;
-      (ctx.people || []).forEach(function (p) { if (p && p.past) past[personKey(p.name)] = true; });
+      var pastTeam = {}, worked = M35_STAGES.indexOf(stage) !== -1;
+      (ctx.people || []).forEach(function (p) { if (p && p.past) pastTeam[personKey(p.name)] = true; });
       var pp = String(a.pointPerson || '').split(/[\/,&+\s]+/).filter(Boolean);
       if (worked) ag.others.filter(function (o) { return o.past; }).forEach(function (o) {
         add('M16', 'M16:' + String(o.initials).toUpperCase(), 'Asana\'s Point Person ' + o.initials + ' is ' + o.name + ', who has left the team.', { initials: o.initials, name: o.name }, 'Asana');
@@ -725,7 +725,7 @@
       if (worked) pp.forEach(function (ini) {
         var id = initials[ini] !== undefined ? initials[ini] : initials[ini.toUpperCase()];
         var p = typeof id === 'string' && who.byId[id];
-        if (p && past[personKey(p.name)]) {
+        if (p && pastTeam[personKey(p.name)]) {
           add('M16', 'M16:' + ini.toUpperCase(), 'Asana\'s Point Person ' + ini + ' is ' + p.name + ', who has left the team.', { initials: ini, name: p.name }, 'Asana');
         }
       });
@@ -881,7 +881,7 @@
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
-    M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Condop, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
+    M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
     M29: 'A listing and a development are at the same address, so one job shows twice. A single-family new development is one job: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };

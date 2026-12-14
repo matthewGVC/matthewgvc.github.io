@@ -1,0 +1,195 @@
+/* ============================================================
+   DEVELOPMENT MILESTONES — filled in from the evidence, and the six phases a development moves through
+   (new developments, 2026-12; plan docs/superpowers/plans/2026-12-14-0500-new-dev.md, "Definitions").
+
+   Matt, 2026-12-14: milestones fill in automatically, each with where it came from, and he can untick one
+   that's wrong. Three sources feed dev_projects.milestones, each in its own helper pass:
+     Asana     the 🚧 project's ticks, house and land rows (asana-map.js devHints) → fromHints, batchPassed
+     Elliman   the development's units on Elliman (helper/dev-overview.js)        → fromElliman
+     SSDG      the South Street folder names (helper/dev-ssdg.js)                  → its own entries
+   and merge() puts one source's entries into the stored milestones by these rules:
+     - an entry Matt ticked (source 'Matt') or turned down (off) is never changed;
+     - a firm date beats an approximate one; at equal accuracy Asana beats Elliman beats SSDG;
+     - a pass adds or upgrades where it wins, removes its OWN entry when its evidence has gone,
+       and never touches another source's entry.
+
+   An entry:  { done, on, approx?, source, auto: true, evidence, asanaGid? }
+              { done: false, inProgress: true, seen, source, auto: true, evidence }   (no `on`)
+              { done: true, on, source: 'Matt', confirmedBy, confirmedAt }            (ticked by hand)
+              { done: false, off: true, by, at }                                     (turned down)
+
+     GVC_DEVMS.merge(current, source, entries)       → { milestones, changed: [{ key, was, now }] }
+     GVC_DEVMS.fromHints(hints)                      → Asana entries (hints already past the dismissed filter)
+     GVC_DEVMS.batchPassed(early, proof)             → { entries, passedGids }
+     GVC_DEVMS.asanaEntries(hints, early, proof)     → { entries, passedGids }: both, the better per key
+     GVC_DEVMS.fromElliman(units)                    → listedUnits / contractsSales entries
+     GVC_DEVMS.phases(row)                           → [{ key, name, state: 'done'|'progress'|'not', keys }]
+     GVC_DEVMS.currentPhase(row)                     → index 0-5, or -1 when nothing is known
+     GVC_DEVMS.stageWord(row)                        → 'Selling', 'Not tracked yet', …
+     GVC_DEVMS.nextOf(tasks, mapped, earlyGids)      → { key, name, dueOn } | null (earlyGids: early ticks not trusted)
+   row = { slug, milestones, facts: { kind }, overview: { units } } (a full row or tv_board's reduced one).
+
+   Loads in the browser (window.GVC_DEVMS) and in Node. It requires nothing at load time.
+   ============================================================ */
+(function (global, factory) {
+  'use strict';
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else global.GVC_DEVMS = api;
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
+
+  var PHASES = [
+    { key: 'land', name: 'Land & plans', keys: ['agreement', 'landClosed', 'architecturals', 'permits'] },
+    { key: 'design', name: 'Design', keys: ['renders', 'finishes', 'floorplans', 'branding'] },
+    { key: 'launch', name: 'Launch', keys: ['listingAgreement', 'websiteLive', 'launchEvent', 'showingAssets'] },
+    { key: 'selling', name: 'Selling', keys: ['listedUnits', 'contractsSales'] },
+    { key: 'build', name: 'Build', keys: ['groundbreaking', 'construction', 'tco'] },
+    { key: 'done', name: 'Done', keys: ['closedOut'] }
+  ];
+  // keys that don't hold a phase open, by kind of development
+  var OPTIONAL = {
+    sfh: ['agreement', 'branding', 'websiteLive', 'launchEvent', 'showingAssets'],
+    multi: ['landClosed', 'architecturals', 'permits', 'launchEvent']
+  };
+  // a unit seen on Elliman proves these happened, and nothing else (Casa sells before it builds)
+  var PROOF_KEYS = ['agreement', 'renders', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'showingAssets', 'listedUnits'];
+  var RANK = { Asana: 3, Elliman: 2, SSDG: 1 };
+
+  var clone = function (x) { return x == null ? x : JSON.parse(JSON.stringify(x)); };
+  // equal whatever the key order (stored jsonb comes back sorted)
+  function canon(x) {
+    if (x == null || typeof x !== 'object') return JSON.stringify(x == null ? null : x);
+    if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';
+    return '{' + Object.keys(x).sort().map(function (k) { return JSON.stringify(k) + ':' + canon(x[k]); }).join(',') + '}';
+  }
+  var same = function (a, b) { return canon(a) === canon(b); };
+  var locked = function (e) { return !!e && (e.source === 'Matt' || !!e.off); };
+
+  // how good an entry is: firm and done > approximate and done > in progress
+  function grade(e) { return !e ? 0 : e.done ? (e.approx ? 2 : 3) : e.inProgress ? 1 : 0; }
+  // does a beat b? (b is another source's entry)
+  function beats(a, b) {
+    var ga = grade(a), gb = grade(b);
+    if (ga !== gb) return ga > gb;
+    return (RANK[a.source] || 0) > (RANK[b.source] || 0);
+  }
+
+  function merge(current, source, entries) {
+    var out = clone(current || {}) || {}, changed = [], add = entries || {};
+    var keys = {};
+    Object.keys(out).forEach(function (k) { keys[k] = true; });
+    Object.keys(add).forEach(function (k) { keys[k] = true; });
+    Object.keys(keys).forEach(function (k) {
+      var cur = out[k], e = add[k];
+      if (locked(cur)) return;
+      if (!e) {
+        // this source's own entry whose evidence has gone
+        if (cur && cur.auto && cur.source === source) { changed.push({ key: k, was: cur, now: null }); delete out[k]; }
+        return;
+      }
+      var next = Object.assign({}, e, { source: source, auto: true });
+      if (!cur || cur.source === source || !cur.auto || beats(next, cur)) {
+        if (!same(cur, next)) { changed.push({ key: k, was: cur || null, now: next }); out[k] = next; }
+      }
+    });
+    return { milestones: out, changed: changed };
+  }
+
+  function better(a, b) {   // within one source: firm beats approximate, then the earlier day
+    if (!b) return a; if (!a) return b;
+    if (!!a.approx !== !!b.approx) return a.approx ? b : a;
+    return a.on <= b.on ? a : b;
+  }
+
+  function fromHints(hints) {
+    var out = {};
+    (hints || []).forEach(function (h) {
+      if (!h || !h.key || !h.date) return;
+      var e = { done: true, on: h.date, source: 'Asana', auto: true, evidence: h.asanaGid || null, asanaGid: h.asanaGid || null };
+      if (h.approx) e.approx = true;
+      if (h.source) e.note = h.source;
+      out[h.key] = better(e, out[h.key]);
+    });
+    return out;
+  }
+
+  function batchPassed(early, proof) {
+    var entries = {}, passedGids = [];
+    if (!proof) return { entries: entries, passedGids: passedGids };
+    (early || []).forEach(function (t) {
+      if (!t || !t.key || PROOF_KEYS.indexOf(t.key) === -1 || !t.tickedOn) return;
+      passedGids.push(t.gid);
+      var e = { done: true, on: t.tickedOn, approx: true, rule: 'batch-passed', source: 'Asana', auto: true, evidence: t.gid, asanaGid: t.gid };
+      if (t.name) e.note = t.name;
+      entries[t.key] = better(e, entries[t.key]);
+    });
+    return { entries: entries, passedGids: passedGids };
+  }
+
+  function asanaEntries(hints, early, proof) {
+    var a = fromHints(hints), b = batchPassed(early, proof), out = {};
+    Object.keys(a).concat(Object.keys(b.entries)).forEach(function (k) { out[k] = better(a[k], b.entries[k]); });
+    return { entries: out, passedGids: b.passedGids };
+  }
+
+  function fromElliman(units) {
+    var u = units || {}, out = {};
+    if (u.listedOn) out.listedUnits = { done: true, on: u.listedOn, approx: true, source: 'Elliman', auto: true, evidence: 'elliman:units' };
+    if (u.contractOn) out.contractsSales = { done: true, on: u.contractOn, approx: true, source: 'Elliman', auto: true, evidence: 'elliman:units' };
+    return out;
+  }
+
+  function kindOf(row) { var k = row && row.facts && row.facts.kind; return k === 'sfh' ? 'sfh' : 'multi'; }
+  var isDone = function (e) { return !!(e && e.done && !e.off); };
+  var started = function (e) { return !!(e && !e.off && (e.done || e.inProgress)); };
+
+  function phases(row) {
+    var ms = (row && row.milestones) || {}, opt = OPTIONAL[kindOf(row)];
+    var u = (row && row.overview && row.overview.units) || {};
+    var total = +u.total || 0, gone = (+u.contract || 0) + (+u.sold || 0);
+    return PHASES.map(function (p) {
+      var req = p.keys.filter(function (k) { return opt.indexOf(k) === -1; });
+      var done, prog = p.keys.some(function (k) { return started(ms[k]); });
+      if (p.key === 'selling') {
+        done = total > 0 ? total - gone <= 0 : isDone(ms.contractsSales);
+        prog = prog || gone > 0;
+      } else {
+        done = req.length ? req.every(function (k) { return isDone(ms[k]); }) : p.keys.some(function (k) { return isDone(ms[k]); });
+      }
+      return { key: p.key, name: p.name, state: done ? 'done' : prog ? 'progress' : 'not', keys: p.keys.slice() };
+    });
+  }
+
+  function anyEntry(row) {
+    var ms = (row && row.milestones) || {};
+    return Object.keys(ms).some(function (k) { return started(ms[k]); });
+  }
+
+  function currentPhase(row) {
+    if (!anyEntry(row)) return -1;
+    if (isDone(((row && row.milestones) || {}).closedOut)) return PHASES.length - 1;
+    var ps = phases(row);
+    for (var i = 0; i < ps.length; i++) if (ps[i].state !== 'done') return i;
+    return PHASES.length - 1;
+  }
+
+  function stageWord(row) { var i = currentPhase(row); return i < 0 ? 'Not tracked yet' : PHASES[i].name; }
+
+  // asana-map's next. earlyGids = the early batch ticks still NOT trusted (res.early minus the passed gids):
+  // those count as open; every other ticked task is done
+  function nextOf(tasks, mapped, earlyGids) {
+    var early = {}, next = null, m = mapped || {};
+    (earlyGids || []).forEach(function (g) { early[g] = true; });
+    (tasks || []).forEach(function (t) {
+      if ((t.completed && !early[t.gid]) || !m[t.gid] || !t.dueOn) return;
+      var due = String(t.dueOn).slice(0, 10);
+      if (!next || due < next.dueOn) next = { key: m[t.gid], name: t.name, dueOn: due };
+    });
+    return next;
+  }
+
+  return { PHASES: PHASES, OPTIONAL: OPTIONAL, PROOF_KEYS: PROOF_KEYS, merge: merge, fromHints: fromHints, batchPassed: batchPassed,
+    asanaEntries: asanaEntries, fromElliman: fromElliman, phases: phases, currentPhase: currentPhase, stageWord: stageWord,
+    nextOf: nextOf, kindOf: kindOf };
+});

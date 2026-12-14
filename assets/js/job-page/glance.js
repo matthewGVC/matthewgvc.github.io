@@ -9,7 +9,7 @@
      Past target    how many work items are past their target and not done
      Final outlook  spent + still planned against the budget (only when this
                     sign-in can read the budget: owner, admin, ops)
-     Units left     units not sold or in contract (ctx.units, Elliman or its houses)
+     Units left     units not sold or in contract: the nightly overview.units, else ctx.units (Elliman or its houses)
    The page's CSS shows it under 700px only; a computer has the full overview.
    ============================================================ */
 (function (global) {
@@ -38,8 +38,9 @@
       var t = B.totals(b, false), outlook = t.actual + t.planned, past = outlook - t.estimate;
       rows.push(row('Final cost outlook', W.money(outlook), Math.abs(past) < 1 ? 'on the budget' : W.money(Math.abs(past)) + (past > 0 ? ' over the budget' : ' under the budget'), past >= 1));
     }
-    var units = ctx.units || [];
-    if (units.length) {
+    var units = ctx.units || [], ou = ((ctx.row || {}).overview || {}).units;
+    if (ou && ou.total > 0) rows.push(row('Units left', (ou.left != null ? ou.left : Math.max(0, ou.total - (ou.sold || 0) - (ou.contract || 0))) + ' of ' + ou.total, 'not sold or in contract'));
+    else if (units.length) {
       var left = units.filter(function (u) { return GONE.indexOf(u.word) === -1; }).length;
       rows.push(row('Units left', left + ' of ' + units.length, 'not sold or in contract'));
     }

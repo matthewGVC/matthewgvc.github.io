@@ -525,7 +525,7 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
       s.onload = () => { const st = GVC_WALK.STEPS.overview.filter(x => x.id === 'calendar')[0]; res([!!st, st && !!document.querySelector(st.target), GVC_WALK.VERSION]); };
       document.head.appendChild(s);
     });
-  }), [true, true, 7]);   // walkthrough.js VERSION (stage 8 bumped it)
+  }), [true, true, 8]);   // walkthrough.js VERSION (new developments bumped it)
   await t.ctx.close();
 
   await browser.close();

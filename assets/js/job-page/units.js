@@ -7,7 +7,11 @@
                                       properties with its dev_project_id, archived ones and our own
                                       purchase of the land (side 'buy') left out
      GVC_JP.units.html(ctx)         → the Units card ('' when there are none); ctx.unitsFrom says
-                                      where they came from ('elliman' or 'workspace')
+                                      where they came from ('elliman' or 'workspace'). Its count line is
+                                      the helper's nightly overview.units when there is one (N of TOTAL
+                                      sold, in contract and left, and how many aren't on Elliman), else
+                                      the rows' own count
+     GVC_JP.units.line(ov)          → that count line from overview.units, '' without a total
 
    Elliman's site is the source (Matt, 11-03): Casa Avenida and Le Reve list
    their units there one by one. The page reads them from de_listings, which
@@ -47,16 +51,27 @@
     }).sort(sortUnits);
   }
 
+  /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 not on Elliman." */
+  function line(u) {
+    if (!u || !(u.total > 0)) return '';
+    var parts = [];
+    if (u.sold) parts.push(u.sold + ' sold');
+    if (u.contract) parts.push(u.contract + ' in contract');
+    parts.push((u.left != null ? u.left : Math.max(0, u.total - (u.sold || 0) - (u.contract || 0))) + ' left');
+    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (u.offElliman ? ' ' + u.offElliman + ' not on Elliman.' : '');
+  }
+
   function money(n) { return n ? '$' + Number(n).toLocaleString('en-US') : ''; }
 
   function html(ctx) {
-    var esc = ctx.esc, I = ctx.I, units = ctx.units || [];
-    if (!units.length) return '';
+    var esc = ctx.esc, I = ctx.I, units = ctx.units || [], counted = line(((ctx.row || {}).overview || {}).units);
+    if (!units.length && !counted) return '';
+    if (!units.length) return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2><p>' + esc(counted) + ' None listed on Elliman yet.</p></div></div></div>';
     var count = {}; units.forEach(function (u) { count[u.word] = (count[u.word] || 0) + 1; });
-    var line = Object.keys(count).sort(function (a, b) { return (ORDER[a] == null ? 3 : ORDER[a]) - (ORDER[b] == null ? 3 : ORDER[b]); })
+    var rowLine = Object.keys(count).sort(function (a, b) { return (ORDER[a] == null ? 3 : ORDER[a]) - (ORDER[b] == null ? 3 : ORDER[b]); })
       .map(function (w) { return count[w] + ' ' + w.toLowerCase(); }).join(' · ');
     var from = ctx.unitsFrom === 'workspace' ? 'From its listings here; each opens its page.' : 'As listed on Elliman, read each morning.';
-    return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2><p>' + esc(line) + '. ' + from + '</p></div></div>' +
+    return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2><p>' + esc(counted || rowLine + '.') + ' ' + from + '</p></div></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Unit</th><th>Beds / baths</th><th class="r">Size</th><th class="r">Price</th><th>Status</th><th></th></tr></thead><tbody>' +
       units.map(function (u) {
         var baths = (u.baths || 0) + (u.halfBaths ? ' + ' + u.halfBaths + ' half' : '');
@@ -68,5 +83,5 @@
       }).join('') + '</tbody></table></div></div>';
   }
 
-  JP.units = { of: of, houses: houses, html: html };
+  JP.units = { of: of, houses: houses, html: html, line: line };
 })(typeof window !== 'undefined' ? window : globalThis);

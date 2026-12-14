@@ -728,13 +728,43 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await p.click('[data-untick="agreement"]');
   await settle(p);
   s = t.saves[1] || {};
-  check('dev: untick', [s.p_set && 'agreement' in s.p_set.milestones, s.p_set && !!s.p_set.milestones.landClosed, (s.p_changes || []).map(c => [c.field, c.new_value, c.note])],
-    [false, true, [['milestones', null, 'Agreement unticked.']]]);
+  check('dev: untick turns it down (no source fills it again)', [s.p_set && s.p_set.milestones.agreement && [s.p_set.milestones.agreement.done, s.p_set.milestones.agreement.off, s.p_set.milestones.agreement.by], s.p_set && !!s.p_set.milestones.landClosed, (s.p_changes || []).map(c => [c.field, c.new_value && c.new_value.off, c.note])],
+    [[false, true, 'Matt Bloomfield'], true, [['milestones', true, 'Agreement turned down.']]]);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
   check('dev: no ticks for a teammate', await t.page.$$eval('[data-tick], [data-untick]', e => e.length), 0);
+  check('dev: a teammate sees no Turned down line', (await text(t.page, '#msCard')).includes('Turned down'), false);
   check('archive: no button for a teammate', await t.page.$('#archive'), null);
   await t.ctx.close();
+
+  /* ---------- new developments (2026-12): where each milestone came from, the Facts card, the nightly unit count ---------- */
+  {
+    const RN = rowsFor(), dn = RN.dev_projects[0];
+    Object.assign(dn.milestones, {
+      renders: { done: true, on: '2026-03-01', approx: true, source: 'Elliman', auto: true },
+      architecturals: { done: false, inProgress: true, seen: '2026-04-02', source: 'SSDG', auto: true },
+      permits: { done: false, off: true, by: 'Matt Bloomfield', at: '2026-05-01T12:00:00Z' },
+      floorplans: { done: true, on: '2026-03-05', source: 'Asana', asanaGid: 'g9', auto: true } });
+    dn.facts = { town: 'Brielle', units: 6, completion: 'Q4 2027', kind: 'multi', source: 'fact-sheet', checkedOn: ymd(NOW - 5 * 864e5) };
+    dn.overview = { units: { total: 6, seen: 4, listed: 4, contract: 1, sold: 2, offElliman: 2, left: 3, approx: true } };
+    t = await open(browser, { rows: RN, path: '/workspace/job/?dev=619-example-ave' });
+    p = t.page;
+    const said = k => text(p, 'li[data-ms="' + k + '"]');
+    check('new dev: each milestone says where it came from', [(await said('renders')).includes('From Elliman'), (await said('renders')).includes('about'), (await said('floorplans')).includes('From Asana'),
+      (await said('architecturals')).includes('From the South Street folder'), (await said('architecturals')).includes('in progress since'), (await said('agreement')).includes('Ticked by')], [true, true, true, true, true, true]);
+    check('new dev: an in-progress milestone is no planned date', (await said('architecturals')).includes('(planned)'), false);
+    check('new dev: the owner sees Turned down, with Restore', [(await said('permits')).includes('Turned down by Matt Bloomfield'), !!(await p.$('[data-restore="permits"]'))], [true, true]);
+    check('new dev: the subtitle names the three sources', (await text(p, '#msCard .card-h p')).startsWith('Filled in from Asana, the South Street folders and Elliman.'), true);
+    check('new dev: the Facts card sits above the Units card', await p.evaluate(() => { const f = document.getElementById('devFactsHost'), u = document.getElementById('unitsCard'); return !!f && (!u || !!(f.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING)); }), true);
+    check('new dev: the Facts card shows the town and completion', [(await text(p, '#devFactsHost')).includes('Brielle'), (await text(p, '#devFactsHost')).includes('Q4 2027')], [true, true]);
+    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard')).includes('6 units: 2 sold, 1 in contract, 3 left. 2 not on Elliman.'), true);
+    await p.click('[data-restore="permits"]');
+    await settle(p);
+    const rs = t.saves[0] || {};
+    check('new dev: Restore clears the turned-down entry', [rs.p_set && 'permits' in rs.p_set.milestones, (rs.p_changes || []).map(c => c.note)], [false, ['Permits / zoning: the sources may fill it again.']]);
+    check('new dev: no page errors', t.errors, []);
+    await t.ctx.close();
+  }
   /* ---------- archive: a development by archived_at (0018), a listing by its stage; a click asks first ---------- */
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;
@@ -791,7 +821,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('build: no Next milestone card', await p.$('#nextCard'), null);
   check('build: remaining, and what is still planned on open lines', await p.$$eval('#ovCard .ov-t:nth-child(3) .s', e => e.map(s => s.textContent)),
     ['over the budget', '$4,000 still planned on open lines']);
-  check('build: the header names the phase the build is in', await text(p, 'h1 .chip'), 'Construction');
+  check('build: the header names the development\'s phase, and the build step in its hover', [await text(p, 'h1 .chip'), /^Now: Construction/.test(await p.$eval('h1 .chip', e => e.title))], ['Design', true]);
   check('build: the sheet total that is off', (await text(p, '#attnCard')).includes('The sheet says $60,000 spent; its lines add up to $58,500.'), true);
   check('build: past target and over estimate', [(await text(p, '#attnCard .at-d')).includes('Roofing'), (await text(p, '#attnCard')).includes('$12,500 over (31.3%)')], [true, true]);
   check('build: opens on construction, trades under their phase', [await p.$$eval('.g-row', e => e.length), await text(p, '.sched-n'),
@@ -855,13 +885,13 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('one house: the development page draws the house', [(await text(t.page, 'h1')).startsWith('619 Example Ave'), !!(await t.page.$('#factsHost')),
     !!(await t.page.$('#agentsHost')), !!(await t.page.$('#asanaCard')), !!(await t.page.$('#kitCard')),
     await t.page.$$eval('#msList li', e => e.length), await t.page.$('#unitsCard'), (await text(t.page, '#crumb')).startsWith('New Dev'), t.errors],
-    [true, true, true, true, true, 5, null, true, []]);
+    [true, true, true, true, true, 9, null, true, []]);
   await t.ctx.close();
   // the single-house cut: the sale's milestones, no Stages, one Asana and one budget link, a short schedule, payments as a line
   R1H.properties[0].asana.section = 'Active Listings';
   t = await open(browser, { rows: R1H, path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;
-  check('one house: only the sale milestones', await p.$$eval('#msList li', e => e.map(l => l.dataset.ms)), ['listingAgreement', 'showingAssets', 'listedUnits', 'contractsSales', 'closedOut']);
+  check('one house: the land, the house and the sale milestones (the build is the Schedule\'s)', await p.$$eval('#msList li', e => e.map(l => l.dataset.ms)), ['landClosed', 'architecturals', 'permits', 'finishes', 'listingAgreement', 'showingAssets', 'listedUnits', 'contractsSales', 'closedOut']);
   check('one house: no Stages bar, no Section line, no suggestions card', [await p.$$eval('.steps-wrap', e => e.length), (await text(p, '#asanaCard')).includes('Section:'), await p.$$eval('#hintsCard, #hints', e => e.length)], [0, false, 0]);
   check('one house: Open in Asana only in the header', [await p.$$eval('a', e => e.filter(a => /Open in Asana/.test(a.textContent)).map(a => a.id)), await p.$$eval('#asanaCard a.b, #msCard a.b, #schedCard .card-h a', e => e.length)], [['asanaLink'], 0]);
   check('one house: one budget sheet button, in the header', [await p.$$eval('.acts a', e => e.filter(a => /Budget sheet/.test(a.textContent)).length), await p.$$eval('#budgetCard .card-h a', e => e.length)], [1, 0]);
@@ -948,7 +978,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   check('tour: a development has its own tour', [await t.page.getAttribute('body', 'data-walk'), await t.page.evaluate(() => GVC_WALK.start('dev', { role: 'owner' }) && document.querySelector('.walk-of').textContent)],
     ['dev', 'Step 1 of ' + await t.page.evaluate(() => GVC_WALK.steps('dev', { role: 'owner' }).length - GVC_WALK.missing('dev', { role: 'owner' }).length)]);   // stage 8: a step per wording of the notes, so count the owner's own
-  check('tour: a development\'s tour has its milestones and notes', await t.page.evaluate(() => GVC_WALK.missing('dev', { role: 'owner' }).filter(id => id === 'milestones' || id === 'notes')), []);
+  check('tour: a development\'s tour has its facts, milestones and notes', await t.page.evaluate(() => [GVC_WALK.steps('dev', { role: 'owner' }).some(s => s.id === 'facts'), GVC_WALK.missing('dev', { role: 'owner' }).filter(id => id === 'facts' || id === 'milestones' || id === 'notes')]), [true, []]);
   check('tour: the nav marks New Dev on a development', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
   check('tour: no page errors on the development', t.errors, []);
   await t.ctx.close();

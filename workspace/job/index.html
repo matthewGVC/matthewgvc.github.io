@@ -17,6 +17,8 @@
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <link rel="stylesheet" href="../../assets/css/job-dev.css">
+<link rel="stylesheet" href="../../assets/css/skeleton.css">
+<link rel="stylesheet" href="../../assets/css/new-dev.css">
 <style>
 .hd{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin:10px 0 24px}
 .hd > div{min-width:0}
@@ -288,7 +290,9 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 <script src="../../assets/js/job-page/log.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
 <script src="../../assets/js/job-page/showings.js"></script>
+<script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/job-page/dev.js"></script>
+<script src="../../assets/js/job-page/dev-facts.js"></script>
 <script src="../../assets/js/job-page/units.js"></script>
 <script src="../../assets/js/job-page/deals.js"></script>
 <script src="../../assets/js/job-page/devfiles.js"></script>
@@ -342,7 +346,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
   var shell = GVC_SHELL.mount({ onDrive: function (s) { var was = state.drive; state.drive = s; if (state.row && s !== was) render(); } });
 
   function rest(path) { return P.call('/rest/v1' + path); }
-  function page(html) { $('page').innerHTML = html; }
+  function page(html) { if (window.GVC_SKEL) GVC_SKEL.done($('page')); $('page').innerHTML = html; }
   // why GVC_SEES refused the page: no usable sign-in (view 'none'), a state that isn't the person's, or a listing that isn't live (closed, archived, a pitch or still in prep) that only
   // the owner, admins and ops managers open (who-sees.js: an agent and the shared sign-in see live deals only)
   function scopeReason(see, job) {
@@ -494,12 +498,13 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 
   function ctx() {
     return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, folderReq: state.folderReq, dev: state.dev, drive: state.drive, W: W, I: I, esc: esc,
-      doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, onSheet: paintRebuild };
+      doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, onSheet: paintRebuild,
+      currentRow: function () { return state.row; } };
   }
   // the development's own cards on a development that is one house (D141); sfh: the cards draw the
   // single-house cut (the sale milestones, one Asana and one budget link, no payments table)
   function devCtx() {
-    return Object.assign(ctx(), { kind: 'dev', table: 'dev_projects', row: state.dev, job: state.devJob, units: [], sfh: true });
+    return Object.assign(ctx(), { kind: 'dev', table: 'dev_projects', row: state.dev, job: state.devJob, units: [], sfh: true, currentRow: function () { return state.dev; } });
   }
 
   /* ---------- 0017: the helper makes the pieces (overturns D89, D91) ----------
@@ -714,15 +719,17 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     if (sellersCard) left.push('<div id="sellersHost">' + sellersCard + '</div>');
     if (kind === 'dev') left.push('<div id="msHost">' + JP.dev.html(c) + '</div>');
     if (dv) left.unshift('<div id="msHost">' + JP.dev.html(dc) + '</div>');
+    var dvFacts = dv ? JP.devFacts.html(dc) : '';
+    if (dvFacts) left.unshift('<div id="devFactsHost">' + dvFacts + '</div>');
     (kind === 'dev' ? right : left).push((kind === 'dev' && !JP.slim ? JP.posts.html(c) : '') + '<div id="logHost">' + JP.log.html(c) + '</div>');
     if (kind !== 'dev') right.push('<div id="agentsHost">' + JP.agents.html(c) + '</div>');
     if (kind === 'listing') right.push('<div id="showingsHost"></div>');   // the card draws itself once the calendar is read (stage 10)
     if (kind === 'listing' && !JP.slim) left.push('<div id="docHost">' + JP.doc.html(c) + '</div>');   // left, under the log: the columns balance
     if (kind !== 'dev' && !JP.slim) right.push('<div id="folderHost">' + JP.folder.html(c) + '</div>');
     if (kind === 'listing' && !JP.slim) right.push(asanaCard());
-    // a development shows the phase its build is in (Asana's schedule), else its milestone stage
-    var phase = (kind === 'dev' || dv) && window.GVC_DEVBUILD.currentPhase((dv || r).schedule);
-    var stage = isArchived() ? '<span class="chip">Archived</span>' : phase ? (phase.section ? '<span class="chip" title="Now: ' + esc(phase.name) + '">' + esc(window.GVC_DEVBUILD.sectionLabel(phase.section)) + '</span>' : '<span class="chip">' + esc(phase.name) + '</span>') : '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind)) + '</span>';
+    // a development shows its phase (dev-milestones.js stage word); the step its build is on (Asana's schedule) is the hover
+    var dj = kind === 'dev' ? j : dv ? state.devJob : null;
+    var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + esc(dj.stage) + '</span>' : '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind)) + '</span>';
     page('<div class="hd"><div><h1>' + esc(j.name) + ' ' + stage + '</h1><div class="sub">' + sub.join(' · ') + '</div>' + 
       // the folder's path itself isn't shown (Open folder and the Drive links reach it); only a problem with it is; an agent has no folder tools
       (JP.slim ? '' : !r.drive_folder ? '<div class="path" style="margin-top:8px">No Drive folder linked yet</div>' : r.folder_state === 'broken' ? '<div class="path" style="margin-top:8px"><span class="chip stale">Drive folder moved or renamed</span></div>' : '') +
@@ -734,13 +741,14 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         '<div class="mt-sub" id="photosHost">' + JP.photos.html(c) + '</div>' + (JP.slim ? '' : '<div class="mt-sub" id="postsHost">' + JP.posts.html(c) + '</div>') +
         (dv && !JP.slim ? '<div class="mt-sub">' + JP.devFiles.html(dc, true) + '</div>' : '')) + '</div>' : '') +
       (kind === 'pitch' ? '<div id="piecesHost">' + JP.kit.piecesHtml(c) + '</div>' : '') +
-      (kind === 'dev' ? JP.glance.html(c) + JP.units.html(c) + JP.devFiles.html(c) + '<div id="finHost">' + JP.finishes.html(c) + '</div>' + '<div id="buildHost">' + JP.build.html(c) + '</div>' : '') +
+      (kind === 'dev' ? JP.glance.html(c) + '<div id="devFactsHost">' + JP.devFacts.html(c) + '</div>' + JP.units.html(c) + JP.devFiles.html(c) + '<div id="finHost">' + JP.finishes.html(c) + '</div>' + '<div id="buildHost">' + JP.build.html(c) + '</div>' : '') +
       (dv ? JP.glance.html(dc) + '<div id="finHost">' + JP.finishes.html(dc) + '</div>' + '<div id="buildHost">' + JP.build.html(dc) + '</div>' : '') + steps() +
       '<div class="' + (right.length ? 'two' : 'one') + '"><div class="stack">' + left.join('') + '</div><div class="stack">' + right.join('') + '</div></div>');
     if (kind === 'listing' || kind === 'pitch') paintRebuild(JP.kit.judgeAll(c, (r.scan && r.scan.pieces) || {}, false));
     if ($('piecesHost')) JP.kit.wirePieces(c);
     if (kind === 'dev') { JP.dev.wire($('msHost'), c); JP.build.wire($('buildHost'), c); }
     if (dv) { JP.dev.wire($('msHost'), dc); JP.build.wire($('buildHost'), dc); }
+    if ($('devFactsHost')) JP.devFacts.wire($('devFactsHost'), dv ? dc : c);
     if ($('finHost')) JP.finishes.wire($('finHost'), dv ? dc : c);
     if ($('factsHost')) JP.facts.wire($('factsHost'), c);
     if ($('sellersHost')) JP.sellers.wire($('sellersHost'), Object.assign({}, c, { dev: dv }));
@@ -842,7 +850,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     return I(was ? 'restore' : 'archive') + (asking ? (was ? 'Confirm restore?' : 'Confirm archive?') : (was ? 'Restore' : 'Archive'));
   }
 
-  if (P.signedIn()) load();
+  if (P.signedIn()) { if (window.GVC_SKEL) GVC_SKEL.show($('page'), 'card', 3); load(); }
   else {
     page('<div class="card empty" style="margin-top:20px"><b>Sign in</b>This page is for the GVC team.<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">Sign in</button></div></div>');
     $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } }); });

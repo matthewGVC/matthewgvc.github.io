@@ -126,7 +126,7 @@ const NO_PLAN = 'No link plan applied yet: run node helper/asana-sync.js --plan,
 
 /* equal as JSON whatever the keys' order: Postgres gives jsonb back with its keys in its own order, so a plain
    stringify called every unchanged row changed and rewrote it each run (egress, 2026-12-14) */
-const sorted = x => Array.isArray(x) ? x.map(sorted) : (x && typeof x === 'object')
+const sorted = x => Array.isArray(x) ? x.map(sorted) : (x && typeof x.toJSON === 'function') ? x.toJSON() : (x && typeof x === 'object')
   ? Object.keys(x).sort().reduce((o, k) => { if (x[k] !== undefined) o[k] = sorted(x[k]); return o; }, {}) : x;
 const eq = (a, b) => JSON.stringify(sorted(a === undefined ? null : a)) === JSON.stringify(sorted(b === undefined ? null : b));
 const clone = x => (x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)));

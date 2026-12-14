@@ -269,7 +269,7 @@ async function walk(page, name, each) {
       ok('no unit price either', !/5,555,555/.test(text));
       ok('plain words: no "DE" and no "helper"', !/\bDE\b/.test(text) && !/helper/i.test(text));
       ok('dates: the open house, place and time only', /33 Greene Street[\s\S]*Open house · \d{1,2}:\d{2} [AP]M/.test(dates.sceneText), dates.sceneText);
-      ok('dates: contract signing, contract closing and closing, by deal name', /Contract signing/.test(dates.sceneText) && /Contract closing/.test(dates.sceneText) && /\nClosing/.test(dates.sceneText) && /66 Spring Street/.test(dates.sceneText), dates.sceneText);
+      ok('dates: contract signing and contract closing by deal name, and no Closing Date ahead', /Contract signing/.test(dates.sceneText) && /Contract closing/.test(dates.sceneText) && !/\nClosing/.test(dates.sceneText) && /66 Spring Street/.test(dates.sceneText), dates.sceneText);
       ok('dates: nothing past 14 days or already gone', !/Far Away|77 Broome/.test(dates.sceneText), dates.sceneText);
       check('state name in the footer', await page.locator('#state').innerText(), 'NEW YORK');
       const t = await page.locator('#time').innerText();
@@ -458,7 +458,7 @@ async function walk(page, name, each) {
       await run(page, i === 0 ? 10 * MIN + 1000 : 31000);
       per.push(st.calls - before);
     }
-    ok('waiting: one read every 30 seconds, one chain (20 in the first ten minutes, then one a wait)', per[0] >= 19 && per[0] <= 21 && per.slice(1).every((n) => n === 1), per.join(','));
+    ok('waiting: one read every 30 seconds, one chain (20 in the first ten minutes, then one a wait)', per[0] >= 19 && per[0] <= 21 && per.slice(1).every((n) => n === 1 || n === 2) && per.reduce((x, y) => x + y, 0) >= 22 && per.reduce((x, y) => x + y, 0) <= 24, per.join(','));   // an answer can land just after a window closes and count in the next; a second chain would double them all
     check('waiting: no button while it waits', await page.locator('#say button').count(), 0);
     st.fail = false;
     await run(page, 31000);

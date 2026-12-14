@@ -40,6 +40,7 @@
   var inNode = typeof module === 'object' && module.exports && typeof require === 'function';
   function addr() { return inNode ? require('./address-aliases.js') : global.GVC_ADDR; }
   function places() { return inNode ? require('./places.js') : global.GVC_PLACES; }
+  function mk() { return inNode ? require('./markets.js') : global.GVC_MARKETS; }   // what differs by market (markets.js)
 
   var TYPE_SHORT = {
     street: 'St', avenue: 'Ave', road: 'Rd', lane: 'Ln', drive: 'Dr', place: 'Pl', court: 'Ct', boulevard: 'Blvd',
@@ -178,14 +179,14 @@
 
     var words = streetText.split(/\s+/), number = words.shift();
     if (!words.length) return no('the street has no name');
-    var st = market === 'NYC' ? nycStreet(words) : genericStreet(words);
+    var st = mk().nycStreets(market) ? nycStreet(words) : genericStreet(words);
     if (st.why) return no(st.why);
     var street = number + ' ' + st.text;
 
     // the town or hood must agree with City/Hood
     var hood = tidy(ctx.cityHood);
     if (town) {
-      if (market === 'NYC' && (!hood || townKey(town) !== townKey(hood))) return no('the name says ' + town + ' after the street, which is not the City/Hood');
+      if (mk().hoodAfterStreet(market) && (!hood || townKey(town) !== townKey(hood))) return no('the name says ' + town + ' after the street, which is not the City/Hood');
       if (hood && townKey(town) !== townKey(hood)) return no('the name says ' + town + ', City/Hood says ' + hood);
     }
 

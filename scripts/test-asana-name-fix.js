@@ -87,6 +87,7 @@ const task = (name, hood, o) => {
   return t;
 };
 const ON = { asanaToken: 'tok', asanaNameFix: true };
+const ONC = Object.assign({}, ON, { asanaNameFixComment: true });   // the comment is opt-in: ON posts none
 const NOW = new Date('2026-11-06T15:00:00Z');
 
 (async () => {
@@ -148,12 +149,17 @@ const NOW = new Date('2026-11-06T15:00:00Z');
   {
     const fa = fakeAsana({ f1: task('512 Laurel Rd, Oakton') });
     const db = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 'f1', row: { market: 'NJ' } })] });
-    const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    const r = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
     check('fixNames: renames, fills City/Hood, comments, logs (result)', r, { done: 1, failed: 0, skipped: 0 });
     check('fixNames: the calls, in order', fa.calls.map(c => [c.method, c.path.split('?')[0], c.body]), [
       ['GET', '/tasks/f1', null],
       ['PUT', '/tasks/f1', { data: { name: '512 Laurel Rd', custom_fields: { cfHood: 'Oakton' } } }],
       ['POST', '/tasks/f1/stories', { data: { text: 'Renamed to "512 Laurel Rd" to match the GVC naming rule; Oakton moved to City/Hood.' } }]]);
+    // by default no comment is posted (a story emails the task's followers; bulk work notifies no one): the rename and the change row stand
+    const faQ = fakeAsana({ f1: task('512 Laurel Rd, Oakton') });
+    const dbQ = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 'f1', row: { market: 'NJ' } })] });
+    const rQ = await NF.fixNames({ db: dbQ, cfg: ON, fetch: faQ.fetch, now: NOW });
+    check('fixNames: by default no comment is posted', [rQ, faQ.calls.map(c => c.method + ' ' + c.path.split('?')[0]), dbQ.T.changes.length], [{ done: 1, failed: 0, skipped: 0 }, ['GET /tasks/f1', 'PUT /tasks/f1'], 1]);
     check('fixNames: the GET asks for the name and the fields', decodeURIComponent(fa.calls[0].path.split('opt_fields=')[1]),
       'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.display_value');
     check('fixNames: the token goes in the header', fa.calls.every(c => c.auth === 'Bearer tok'), true);
@@ -165,7 +171,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
   {
     const fa = fakeAsana({ f2: task('512 Laurel Rd, Oakton', 'Oakton') });
     const db = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 'f2', row: { market: 'NJ' } })] });
-    const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    const r = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
     const put = fa.calls.find(c => c.method === 'PUT');
     check('fixNames: a City/Hood already filled is not written', [r.done, put && put.body, fa.calls.find(c => c.method === 'POST').body.data.text],
       [1, { data: { name: '512 Laurel Rd' } }, 'Renamed to "512 Laurel Rd" to match the GVC naming rule.']);
@@ -219,7 +225,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     // the live deal beside it is unchanged: still a comment, still a Zip fill
     const fa = fakeAsana({ h3: task('200 E 57 - 17A') });
     const db = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'h3', row: { core: { zip: '10022' } } })] });
-    await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
     check('fixNames: a live deal\'s fix is unchanged: Zip filled and a story', [fa.calls.map(c => c.method), fa.calls[1].body.data.custom_fields], [['GET', 'PUT', 'POST'], { cfZip: '10022' }]);
   }
   {
@@ -228,7 +234,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const fa = fakeAsana(tasks);
     const db = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'g1' }), deal('512 Laurel Rd, Oakton', { gid: 'g2', row: { market: 'NJ' } }),
       deal('106 CPS - 8A', { gid: 'g3', row: { kind: 'rental' } }), deal('10 Elm Street - 2, Oakton', { gid: 'g4', row: { market: 'NJ' } })] });
-    await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
     const writes = fa.calls.filter(c => c.method !== 'GET');
     check('fixNames: only name, City/Hood, Zip and one comment are ever sent', [
       writes.every(c => (c.method === 'PUT' && /^\/tasks\/g\d$/.test(c.path)) || (c.method === 'POST' && /^\/tasks\/g\d\/stories$/.test(c.path))),
@@ -294,16 +300,16 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     for (let i = 1; i <= 21; i++) { tasks['q' + i] = task(i + '0 E 58 - ' + (i === 21 ? '1A' : '9Z')); rows.push(deal(i + '0 E 58 - 1A', { gid: 'q' + i })); }
     const fa = fakeAsana(tasks);
     const db = fakeDb({ properties: rows });
-    const first = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    const first = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
     const n = fa.calls.length;
-    const second = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: new Date('2026-11-06T16:00:00Z') });
+    const second = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: new Date('2026-11-06T16:00:00Z') });
     check("fixNames: 20 remembered skips don't starve a 21st fix", [first.skipped, second, fa.calls.slice(n).map(c => c.method + ' ' + c.path.split('?')[0])],
       [20, { done: 1, failed: 0, skipped: 0 }, ['GET /tasks/q21', 'PUT /tasks/q21', 'POST /tasks/q21/stories']]);
   }
   {
     const fa = fakeAsana({ t1: task('512 Laurel Rd, Oakton') });
     const db = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 't1', hood: 'Oakton', row: { market: 'NJ' } })] });
-    const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    const r = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
     check("fixNames: City/Hood cleared since the snapshot is filled with the name's town", [r.done, fa.calls.filter(c => c.method !== 'GET').map(c => c.body.data)],
       [1, [{ name: '512 Laurel Rd', custom_fields: { cfHood: 'Oakton' } }, { text: 'Renamed to "512 Laurel Rd" to match the GVC naming rule; Oakton moved to City/Hood.' }]]);
   }
@@ -313,7 +319,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const fa = fakeAsana({ n1: task('200 E 57 - 17A') });
     const db = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'n1', row: { core: { neighborhood: 'Lenox Hill', zip: '10021' } } })] });
     const plan = NF.planFixes(db.T.properties);
-    const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    const r = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
     check("an NYC rename fills an empty City/Hood from the job's neighbourhood", [plan.fixes[0].fill, r.done, fa.calls.filter(c => c.method !== 'GET').map(c => c.body.data)],
       [{ hood: 'Lenox Hill', zip: '10021' }, 1, [{ name: '200 E57 - 17A', custom_fields: { cfHood: 'Lenox Hill', cfZip: '10021' } },
         { text: 'Renamed to "200 E57 - 17A" to match the GVC naming rule; City/Hood set to Lenox Hill; Zip set to 10021.' }]]);
@@ -327,7 +333,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
   {
     const fa = fakeAsana({ n3: task('91 Juniper rd') });
     const db = fakeDb({ properties: [deal('91 Juniper rd', { gid: 'n3', row: { market: 'NJ', core: { city: 'Oakton', neighborhood: 'Ignored' } } })] });
-    const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
+    const r = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
     check("an NJ rename fills an empty City/Hood from the job's town", [r.done, fa.calls.find(c => c.method === 'PUT').body.data, fa.calls.find(c => c.method === 'POST').body.data.text],
       [1, { name: '91 Juniper Rd', custom_fields: { cfHood: 'Oakton' } }, 'Renamed to "91 Juniper Rd" to match the GVC naming rule; City/Hood set to Oakton.']);
   }
@@ -349,7 +355,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     // filled on the live task since the snapshot: still left alone
     const fb = fakeAsana({ n8: task('200 E 57 - 17A', 'Midtown', { zip: '10019' }) });
     const db2 = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'n8', row: { core: { neighborhood: 'Lenox Hill', zip: '10021' } } })] });
-    await NF.fixNames({ db: db2, cfg: ON, fetch: fb.fetch, now: NOW });
+    await NF.fixNames({ db: db2, cfg: ONC, fetch: fb.fetch, now: NOW });
     check('a field filled since the snapshot is never overwritten', [fb.calls.find(c => c.method === 'PUT').body.data, fb.calls.find(c => c.method === 'POST').body.data.text],
       [{ name: '200 E57 - 17A' }, 'Renamed to "200 E57 - 17A" to match the GVC naming rule.']);
   }

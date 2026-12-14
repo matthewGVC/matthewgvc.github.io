@@ -75,8 +75,8 @@
   }
 
   /* signIn(email, password): a person's own account (workspace v2, D3).
-     signIn(password), or an empty email: the shared team account, as before,
-     so nothing changes for anyone until the team account is switched off. */
+     signIn(password), or an empty email: the shared team account. Since migration 0034
+     that sign-in is read-only: it can look at jobs but never save one. */
   function signIn(email, password) {
     if (password === undefined) { password = email; email = ''; }
     email = String(email || '').trim() || CFG.teamEmail;

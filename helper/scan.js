@@ -368,7 +368,7 @@ async function wouldGoReport(o) {
 async function scanAll(o) {
   const { client } = o;
   const now = o.now || new Date();
-  const since = new Date(now.getTime() - 400 * 864e5).toISOString().slice(0, 10);   // the overview shows six months
+  const since = new Date(now.getTime() - 400 * 864e5).toISOString().slice(0, 10);   // files older than this (a little over a year) are left out of the weekly counts
   const run = (await client.insert('sync_runs', { kind: 'scan', started_at: now.toISOString() }))[0];
   const out = { scanned: 0, broken: 0, candidates: 0, aiAsked: 0, aiGuesses: 0 };
   const say = o.log || (m => console.log(m));
@@ -462,7 +462,7 @@ async function scanAll(o) {
   return out;
 }
 
-module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister, folderRuleOf, insideFolders, wouldGoReport };
+module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister, wouldGoReport };
 
 if (require.main === module) {
   const { loadConfig } = require('./config.js');

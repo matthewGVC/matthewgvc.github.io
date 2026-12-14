@@ -118,7 +118,7 @@
     var only = [];
     steps.forEach(function (s) {
       var n = low(s);
-      if (STEPS.advertising.test(n) || (input.market === 'NYC' && STEPS.neverFile.test(n)))
+      if (STEPS.advertising.test(n) || (MK.listedEmailNoFile(input.market) && STEPS.neverFile.test(n)))
         only.push({ name: s.name, done: !!s.done, doneOn: s.doneOn || null });
     });
     return { rows: rows, checklistOnly: only };

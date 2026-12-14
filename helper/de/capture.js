@@ -115,4 +115,4 @@ function fromFixtures(dir) {
   return out;
 }
 
-module.exports = { captureFeeds, fromFixtures, FEEDS, feedUrl };
+module.exports = { captureFeeds, fromFixtures, FEEDS };

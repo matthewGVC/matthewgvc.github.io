@@ -561,6 +561,15 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
     await new Promise(res => srv.close(res));
     check('the helper check sees a port answering, and one that is not', [up, await CLI.helperAnswering(port)], [true, false]);
     check('every --out defaults to the main checkout exports', CLI.MAIN_EXPORTS, 'C:\\Users\\Matthew Bloomdield\\Desktop\\Claude\\GVC Workspace\\exports');
+    // check reads the database only: a PC with the helper's account but no Asana token can still run it
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-backfill-home-')), was = process.env.GVC_HELPER_HOME;
+    fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ pairCode: '000000', helperEmail: 'h@example.test', helperPassword: 'x' }));
+    process.env.GVC_HELPER_HOME = home;
+    try {
+      const noTokenFor = f => { try { f(); return null; } catch (e) { return /No Asana token/.test(e.message) ? 'no token' : e.message; } };
+      check('check builds only the database door (no Asana token needed)', noTokenFor(() => CLI.realDeps({ check: true })), null);
+      check('plan, run and undo still need the Asana token', noTokenFor(() => CLI.realDeps()), 'no token');
+    } finally { if (was === undefined) delete process.env.GVC_HELPER_HOME; else process.env.GVC_HELPER_HOME = was; }
     check('a task market comes from its listing project', CLI.marketOfProjects({ NYC: 'a', FL: 'b' }, [{ market: 'NJ', asana: { projectGid: 'c' } }]).get('c'), 'NJ');
   }
 

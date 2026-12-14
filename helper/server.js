@@ -11,7 +11,7 @@
    "private network" preflight is answered so the https site may call it.
 
      node helper/server.js          start (Task Scheduler does this at log on)
-     route('POST', '/pdf', fn)      routes: fn(body, cfg) → Promise<{ok, …}>
+     route('POST', '/job-tree', fn)  routes: fn(body, cfg) → Promise<{ok, …}>
      route('POST', '/piece', fn, { maxBody: 40 MB })   a bigger body for one route (default 1 MB)
 
    Errors go back as {ok: false, error: '<plain sentence>'}.
@@ -124,15 +124,34 @@ function startServer(cfg) {
   });
 }
 
-module.exports = { startServer, route, readBody, healthAsana, VERSION };
+/* The start-up line: the daily jobs that are really switched on (runner.js's startRunner wires them).
+   on = { budget, calendar, mail }: whether the Google budget sign-in, the calendar sign-in and the mail sign-in exist. */
+function dailyJobsLine(cfg, on) {
+  on = on || {};
+  const jobs = ['DE 7:00', 'scan 2:00', 'backup 2:30', 'facts backup 2:45'], off = [];
+  if (cfg.asanaToken) jobs.push('Asana every 30 minutes (full 3:00, People 3:15)', 'edits to Asana every minute');
+  else off.push('Asana off until its token is in the config');
+  if (on.budget) jobs.push('the budget read hourly');
+  if (on.calendar) jobs.push('the calendar read every 5 minutes');
+  if (cfg.driveFollowsNames === true) jobs.push('Drive following Asana renames every minute');
+  if (on.mail) jobs.push('the Sunday email 18:00');
+  else off.push('the Sunday email off until node helper/mail/sign-in.js');
+  return 'Daily jobs on: ' + jobs.join(', ') + off.map(x => '; ' + x).join('') + '.';
+}
+
+module.exports = { startServer, route, healthAsana, dailyJobsLine, VERSION };
 
 if (require.main === module) {
   require('./routes.js');
   const cfg = loadConfig();
   require('./runner.js').startRunner(cfg).then(r => {
     runner = r;
-    console.log(r ? 'Daily jobs on: DE 7:00, scan 2:00, backup 2:30' + (cfg.asanaToken ? ', Asana every 30 minutes (full 3:00, People 3:15), edits to Asana every minute' : '; Asana off until its token is in the config') +
-      (require('./mail/gmail.js').createMail(cfg).ready() ? ', the Sunday email 18:00.' : '; the Sunday email off until node helper/mail/sign-in.js.') : 'No helper account yet: daily jobs off.');
+    const ready = f => { try { return !!f(); } catch (e) { return false; } };
+    console.log(r ? dailyJobsLine(cfg, {
+      budget: ready(() => require('./budget/sheets.js').createSheets(cfg).ready()),
+      calendar: ready(() => require('./calendar/google.js').createCalendar(cfg).ready()),
+      mail: ready(() => require('./mail/gmail.js').createMail(cfg).ready())
+    }) : 'No helper account yet: daily jobs off.');
   }, e => console.log('Daily jobs failed to start: ' + e.message));
   // 0017: the job pieces asked for on the job page, made here (piece-build.js)
   try { console.log(require('./piece-build.js').startBuilder(cfg) ? 'Piece requests on: every 15 seconds.' : 'No helper account yet: piece requests off.'); }

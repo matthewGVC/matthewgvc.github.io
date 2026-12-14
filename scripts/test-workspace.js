@@ -229,6 +229,30 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('header search: says so when nothing matches', await text(p, '#wsSearchRes'), 'No job matches that.');
   await p.keyboard.press('Escape');
   check('header search: Escape closes it', await p.$('#wsSearchPop'), null);
+  /* a failed read is not an empty list: the first read fails, the next search asks again and finds the job */
+  {
+    const ts = await open(browser, {});
+    let nth = 0;
+    await ts.page.route(/\/rest\/v1\/properties\?select=id,slug,label,kind,market,stage,core,dev_project_id/, r => ++nth === 1 ? r.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"boom"}' }) : r.fallback());
+    await ts.page.click('#wsSearchBtn');
+    await ts.page.fill('#wsSearchGlobal', 'sample');
+    await ts.page.waitForFunction(() => /couldn't load/.test((document.getElementById('wsSearchRes') || {}).textContent || ''));
+    check('header search: a failed read says so, not "No job matches that"', await text(ts.page, '#wsSearchRes'), 'The search couldn\'t load. Try again.');
+    await ts.page.fill('#wsSearchGlobal', 'sample ave');
+    await ts.page.waitForSelector('#wsSearchRes a');
+    check('header search: the failure was not kept, the next search finds the job', [nth, await ts.page.$$eval('#wsSearchRes a', els => els.map(e => e.getAttribute('href')))], [2, ['./job/?listing=20-sample-ave-7b']]);
+    await ts.ctx.close();
+  }
+  /* "Only my jobs" is the same test as the own-first sort (GVC_SEES isMine): a listing Asana only suggests me for is mine too */
+  {
+    const RM = rowsFor(); RM.properties[0].core.suggestedAgentIds = ['katie-cook']; RM.properties[1].core.agentIds = ['katie-cook'];
+    const tm = await open(browser, { rows: RM, members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] });
+    const before = await tm.page.$$eval('.pj h3', els => els.length);
+    await tm.page.check('#mine');
+    const mine = await tm.page.$$eval('.pj', els => els.map(e => e.getAttribute('href')));
+    check('only my jobs: agent and Asana-suggested listings both count', [before > mine.length, mine.sort()], [true, [RM.properties[0], RM.properties[1]].map(r => 'job/?listing=' + r.slug).sort()]);
+    await tm.ctx.close();
+  }
   await p.evaluate(() => { window.__marker = 1; });
   await Promise.all([p.waitForNavigation({ waitUntil: 'networkidle' }), p.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))]);
   check('a page restored from history reloads itself', await p.evaluate(() => window.__marker), undefined);
@@ -297,7 +321,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
   /* before the migrations; and an empty database */
   t = await open(browser, { missing: ['pitches'] });
-  check('tables missing: plain message', (await text(t.page, '#gate')).includes('aren\'t set up yet'), true);
+  check('tables missing: plain message, no migration numbers', [(await text(t.page, '#gate')).includes('database isn\'t set up yetAsk Matt.'), /migration|\b000\d\b/i.test(await text(t.page, '#gate'))], [true, false]);
   await t.ctx.close();
   t = await open(browser, { rows: rowsFor({ properties: [], pitches: [], dev_projects: [], changes: [], todos: [] }) });
   check('empty database', [(await text(t.page, '#jobs')).includes('ready but empty'), await p.evaluate(() => 1).catch(() => 1), t.errors], [true, 1, []]);

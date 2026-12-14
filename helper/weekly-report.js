@@ -201,7 +201,7 @@ async function readRows(db) {
   return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents };
 }
 
-// every market in one email for now; an ops manager's one-market edition waits on their logins (overhaul step 4b)
+// every market in one email for now; per-market editions are stage 13
 async function sendWeekly(o) {
   const to = [].concat(o.cfg.weeklyTo || MATT);
   const r = build(await readRows(o.client), { today: o.today || W.today() });

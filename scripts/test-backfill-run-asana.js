@@ -63,7 +63,7 @@ const taskOf = (name, extra) => ({ name, custom_fields: [text('fh', '📍 City/H
   /* asana-name */
   {
     const A = fakeAsana({ t1: taskOf('1 sample road'), t2: taskOf('Someone renamed it') }, {});
-    const r = await AB.applyAsana({ op: 'asana-name', gid: 't1', from: '1 sample road', to: '1 Sample Rd', town: 'Testville' }, { call: A.call });
+    const r = await AB.applyAsana({ op: 'asana-name', gid: 't1', from: '1 sample road', to: '1 Sample Rd', town: 'Testville' }, { call: A.call, story: true });
     check('asana-name renames, fills an empty City/Hood, says so once', [r.done, A.tasks.t1.name, A.tasks.t1.custom_fields[0].display_value, A.tasks.t1.stories],
       [true, '1 Sample Rd', 'Testville', ['Renamed to "1 Sample Rd" to match the GVC naming rule; Testville moved to City/Hood.']]);
     check('asana-name keeps what undo needs', [r.before, r.after], [{ gid: 't1', name: '1 sample road', cityHood: null }, { name: '1 Sample Rd', cityHood: 'Testville' }]);
@@ -91,7 +91,7 @@ const taskOf = (name, extra) => ({ name, custom_fields: [text('fh', '📍 City/H
   /* asana-field */
   {
     const A = fakeAsana({ t1: taskOf('1 Sample Rd'), t2: { name: 'x', custom_fields: [] } }, {});
-    const z = await AB.applyAsana({ op: 'asana-field', gid: 't1', field: '📍 Zip', value: '00001' }, { call: A.call });
+    const z = await AB.applyAsana({ op: 'asana-field', gid: 't1', field: '📍 Zip', value: '00001' }, { call: A.call, story: true });
     check('asana-field finds 📍 Zip Code as 📍 Zip and writes the empty field', [z.done, A.tasks.t1.custom_fields[1].display_value, z.before, z.after],
       [true, '00001', { gid: 't1', field: '📍 Zip', value: null }, { value: '00001' }]);
     check('asana-field tells the task once, by itself', A.tasks.t1.stories, ['Filled Zip (00001) for the GVC review.']);
@@ -156,6 +156,11 @@ const taskOf = (name, extra) => ({ name, custom_fields: [text('fh', '📍 City/H
     check('the allow-list goes through the aliases (📍 Zip Code is 📍 Zip)', z.done, true);
     const r = await AB.applyAsana({ op: 'asana-name', gid: 't1', from: '1 Sample Rd', to: '1 Sample Road' }, { call: A.call, story: false });
     check('story false: the rename sends no comment', [r.done, A.tasks.t1.stories || []], [true, []]);
+    // a comment emails every follower, so a call that doesn't ask for one sends none
+    const Q = fakeAsana({ t1: taskOf('5 sample road') }, {});
+    const q1 = await AB.applyAsana({ op: 'asana-name', gid: 't1', from: '5 sample road', to: '5 Sample Rd', town: 'Testville' }, { call: Q.call });
+    const q2 = await AB.applyAsana({ op: 'asana-field', gid: 't1', field: '📍 Zip', value: '00005' }, { call: Q.call });
+    check('no story option: neither the rename nor the field fill sends a comment', [q1.done, q2.done, Q.tasks.t1.stories || []], [true, true, []]);
   }
 
   check('asanaCaller needs the token', (() => { try { AB.asanaCaller({}); return null; } catch (e) { return e.message; } })(), 'No Asana token yet: add asanaToken to the helper\'s config.');

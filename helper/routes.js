@@ -2,10 +2,10 @@
    HELPER ROUTES — what the workspace can ask the helper to do.
 
      POST /de/dry-run   {}                        → the dry-run report (writes nothing)
+     POST /de/sync      {}                        → one Elliman read and write (joins one already running)
      POST /asana/sync   {}                        → one Asana read (joins one already running)
      POST /sync         {}                        → Asana, then DE: {asana:{...}, de:{...}}
-     POST /pdf          {tool, inputs, paper, outDir}
-                                                  → {ok, path, pages}
+     POST /open-folder  {folder}                  → opens the job's folder in File Explorer
      POST /drive-link   {folder, file?}           → {url} (the real Google Drive link; paperwork refused)
      POST /piece        {propertyId, tool, state, paper}
                                                   → the showsheet PDF written into the job's
@@ -13,6 +13,7 @@
                                                     (Map Studio's map; pieces from a job now go
                                                     through the queue below)
      POST /pieces/run   {}                        → the waiting piece requests start now (0017)
+     POST /folders/run  {}                        → the waiting folder requests start now (0033)
      POST /job-tree     {folder}                  → {tree}: the job folder as the scan reads it
      POST /job-file     {folder, file}            → {name, type, modified, data (base64)}: one
                                                     picture under Floorplan, Photos or Marketing
@@ -21,25 +22,13 @@
                                                 calendars (owner only: the page's Supabase token is checked, 403 otherwise)
      POST /calendar/review/answer  {token, key, work} or {token, calendar, read}   → {ok}
 
-   /pdf in Slice 0 accepts only the repo's sample files as inputs, and
-   writes only inside the configured output roots (helper/pdf/guard.js).
    ============================================================ */
 'use strict';
 
 const fs = require('fs'), path = require('path');
 const { route } = require('./server.js');
-const { insideRoots } = require('./pdf/guard.js');
-const { savePdf } = require('./pdf/name.js');
-
-const SAMPLES = path.join(__dirname, '..', 'tools', 'showsheet', 'sample');
-// the Slice 0 test route draws the Showsheet only; its file prefix comes from the one table
-const PIECE = { showsheet: require('./pieces.js').PIECES.showsheet.prefix };
 
 function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
-function today() {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
 
 route('POST', '/de/dry-run', () => require('./de-sync.js').dryRun({}));
 
@@ -82,22 +71,6 @@ function syncRoute(o) {
 const asanaOne = asanaSyncRoute(() => require('./asana-sync.js').syncNow({}));
 route('POST', '/asana/sync', asanaOne);
 route('POST', '/sync', syncRoute({ asana: asanaOne, de: () => deSync() }));
-
-route('POST', '/pdf', async (body, cfg) => {
-  if (!PIECE[body.tool]) throw fail(400, 'The helper can\'t make a ' + body.tool + ' yet.');
-  if (!insideRoots(body.outDir, cfg.outputRoots)) throw fail(403, 'That folder is outside the places the helper may write to.');
-  const inputs = body.inputs || {};
-  for (const k of Object.keys(inputs)) {
-    const p = path.resolve(String(inputs[k]));
-    if (path.dirname(p).toLowerCase() !== SAMPLES.toLowerCase() || !fs.existsSync(p)) {
-      throw fail(403, 'In this test the helper only reads the Showsheet sample files.');
-    }
-  }
-  const { renderPiece } = require('./pdf/render.js');
-  const r = await renderPiece({ tool: body.tool, inputs, paper: body.paper || 'a5', siteBase: cfg.siteBase });
-  const file = await savePdf(r.pdf, body.outDir, PIECE[body.tool], r.label, today());
-  return { ok: true, path: file, pages: r.pages };
-});
 
 /* "Open folder" on a job page: opens the job's folder in File Explorer.
    Only a folder that exists under G:\Shared drives; launched without a shell. */

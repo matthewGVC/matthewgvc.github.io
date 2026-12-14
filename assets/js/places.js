@@ -48,6 +48,7 @@
   var inNode = typeof module === 'object' && module.exports && typeof require === 'function';
   function addr() { return inNode ? require('./address-aliases.js') : global.GVC_ADDR; }
   function facts() { return inNode ? require('./job-facts.js') : global.GVC_FACTS; }
+  function mk() { return inNode ? require('./markets.js') : global.GVC_MARKETS; }   // what differs by market (markets.js)
 
   /* a street type left off one side must not make two places ("929 Park") */
   var TYPE_WORDS = /\s(?:avenue|ave|road|rd|lane|ln|place|pl|drive|dr|court|ct|boulevard|blvd|way|terrace|ter|circle|cir|parkway|pkwy|square|sq|plaza|highway|hwy)$/;
@@ -100,9 +101,9 @@
     return addr().sameStreet(cleanStreet(a.address), cleanStreet(b.address)) && sameTown(a.town, b.town);
   }
 
-  /* NYC buildings hold facts for every unit; NJ and FL keep them on the place */
+  /* NYC buildings hold facts for every unit; NJ and FL keep them on the place (markets.js buildings()) */
   function buildingKey(core, market) {
-    var street = market === 'NYC' ? streetKey((core || {}).address) : '';
+    var street = mk().buildings(market) ? streetKey((core || {}).address) : '';
     return street ? market + '|' + street : '';
   }
 

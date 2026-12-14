@@ -21,6 +21,9 @@
      await db.download('property-photos', path) → Buffer
      await db.rpc('save_piece_build', { p_request, … })  → the function's answer (its first row)
      await db.remove('piece_requests', { id })          → the rows deleted (never without a match)
+     await db.select('calendar_events', {}, 'event_key', { where: ['starts_at=gt.2027-12-13T00:00:00.000Z'] })
+     await db.remove('calendar_events', {}, { where: ['starts_at=gt.2027-12-13T00:00:00.000Z'] })
+         → where: extra filters that aren't "equals", each '<column>=<gt|gte|lt|lte>.<value>'
 
    Errors carry .status (404 = the table doesn't exist yet).
    ============================================================ */
@@ -72,35 +75,34 @@ function createClient(cfg, opts) {
     return r;
   }
 
-  function query(match, extra) {
+  function query(match, extra, where) {
     const q = Object.keys(match || {}).map(k => encodeURIComponent(k) + '=eq.' + encodeURIComponent(match[k]));
-    return q.concat(extra || []).join('&');
+    return q.concat(filters(where), extra || []).join('&');
+  }
+  /* opts.where: comparisons only, so a typo can never widen a read or a delete into something else */
+  function filters(where) {
+    return (where || []).map(w => {
+      const m = /^([a-z_][a-z0-9_]*)=(gt|gte|lt|lte)\.(.+)$/.exec(String(w));
+      if (!m) throw new Error('Not a filter the helper knows: ' + w);
+      return m[1] + '=' + m[2] + '.' + encodeURIComponent(m[3]);
+    });
   }
 
   /* pages are read in key order: without an order, Postgres may hand rows back
      in a different order per page and a long read could skip or repeat rows */
   const KEY = { members: 'user_id', de_listings: 'de_listing_id', documents: 'property_id,pitch_id,tool', asana_tasks: 'gid', asana_people: 'gid',
-    dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id' };
+    dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind' };
   async function select(table, match, cols, opts) {
-    try { return await selectBy(table, match, cols, opts); }
-    catch (e) {
-      // before migration 0010 documents has no pitch_id: read in the Slice 4 order and keep to it
-      if (table !== 'documents' || e.status !== 400 || !/pitch_id/.test(e.message) || KEY.documents === 'property_id,tool') throw e;
-      KEY.documents = 'property_id,tool';
-      return selectBy(table, match, cols, opts);
-    }
-  }
-  async function selectBy(table, match, cols, opts) {
     const o = opts || {}, key = KEY[table] || 'id';
     const order = 'order=' + (o.order ? o.order + ',' + key : key);
     if (o.limit) {
-      const r = await request('GET', '/rest/v1/' + table + '?' + query(match, ['select=' + (cols || '*'), order, 'limit=' + o.limit]));
+      const r = await request('GET', '/rest/v1/' + table + '?' + query(match, ['select=' + (cols || '*'), order, 'limit=' + o.limit], o.where));
       return r.json();
     }
     const rows = [];
     for (let offset = 0; ; offset += 1000) {
       const r = await request('GET', '/rest/v1/' + table + '?' + query(match, ['select=' + (cols || '*'), order,
-        'limit=1000', 'offset=' + offset]));
+        'limit=1000', 'offset=' + offset], o.where));
       const page = await r.json();
       rows.push.apply(rows, page);
       if (page.length < 1000) return rows;
@@ -152,9 +154,10 @@ function createClient(cfg, opts) {
   }
 
   /* rows matching every key (0017: finished piece requests the helper clears) */
-  async function remove(table, match) {
-    if (!match || !Object.keys(match).length) throw new Error('The helper never deletes a whole table.');
-    const r = await request('DELETE', '/rest/v1/' + table + '?' + query(match), undefined, { prefer: 'return=representation' });
+  async function remove(table, match, opts) {
+    const where = (opts && opts.where) || [];
+    if (!Object.keys(match || {}).length && !where.length) throw new Error('The helper never deletes a whole table.');
+    const r = await request('DELETE', '/rest/v1/' + table + '?' + query(match, [], where), undefined, { prefer: 'return=representation' });
     return r.json();
   }
 

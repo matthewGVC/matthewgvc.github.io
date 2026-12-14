@@ -20,6 +20,16 @@
      GVC_MARKETS.PITCHES          → the Drive folder pitches live in
      GVC_MARKETS.get(code).guideCard → the "How we name and file" card a resale or unit there links to
      GVC_MARKETS.hasStreetEasy(code) → do jobs here carry a StreetEasy link (New York City only)
+     GVC_MARKETS.DEFAULT          → 'NYC': the market a job with no market is treated as (every page and helper agrees on one)
+     GVC_MARKETS.orDefault(code)  → the code if it is a market, else DEFAULT
+     GVC_MARKETS.key(code)        → the market's lower-case key the sheets store ('nyc', 'nj', 'fl'); DEFAULT's if unknown
+     GVC_MARKETS.buildings(code)  → are listings units in buildings: a building folder holds each unit's folder, and a building holds
+                                    the facts every unit shares (NYC; same fact as get(code).buildingFolders)
+     GVC_MARKETS.nycStreets(code) → are street names written the New York way ("East 89th Street": numbered streets, avenues) (NYC)
+     GVC_MARKETS.hoodAfterStreet(code) → a name's part after the street must be the City/Hood (NYC); elsewhere it may be any town
+     GVC_MARKETS.coopMaintenance(code) → co-op sheets show one monthly maintenance (taxes inside), not common charges + taxes (NYC)
+     GVC_MARKETS.listedEmailNoFile(code) → the Just Listed email is built in DE StudioPro and leaves no file, so its Asana step is checklist-only (NYC, D74)
+     GVC_MARKETS.devHousesOnResale(code) → a resale house may sit in a development's folder, so folder suggestions look there too (NJ)
      GVC_MARKETS.cheatSheet(code) → does the market have the Cheat Sheet (its facts, the seller
                                     lines, the pied-a-terre figure); true for NYC only. The database
                                     asks the same question in cheat_sheet_market() (0031): change both.
@@ -37,6 +47,8 @@
       signage: false, houses: false, deck: 'nyc', streeteasy: true, cheatSheet: true, guideCard: 'nyc-unit',
       // the folder rule: a building folder holds each unit's folder; no town folder
       needsTownFolder: false, buildingFolders: true,
+      // street names the New York way; the name's town must be the hood; co-ops show maintenance; the Just Listed email leaves no file
+      nycStreets: true, hoodAfterStreet: true, coopMaintenance: true, listedEmailNoFile: true, devHousesOnResale: false,
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
       mls: ['REBNY RLS'], timeZone: 'America/New_York', zoneLabel: 'ET' },
@@ -44,16 +56,19 @@
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, guideCard: 'nj-resale',
       // a resale is filed under its town's folder (a rental goes under Rentals with no town)
       needsTownFolder: true, buildingFolders: false,
+      nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: true,
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
       // Florida decks take New Jersey's wording (D100)
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, guideCard: 'fl-resale',
       needsTownFolder: false, buildingFolders: false,
+      nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: false,
       // a rental is filed under Resale
       folders: { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' },
       mls: ['BeachesMLS', 'Miami MLS', 'Stellar MLS'], timeZone: 'America/New_York', zoneLabel: 'ET' }
   ];
+  var DEFAULT = 'NYC';   // a job with no market is a New York one (reported 2026-12-13: a row with no market is not flagged)
   var BY = {}, BY_STATE = {};
   LIST.forEach(function (m) { BY[m.code] = m; BY_STATE[m.state] = m; });
 
@@ -66,6 +81,11 @@
     get: get, byState: byState,
     name: function (code) { var m = get(code); return m ? m.name : ''; },
     signage: flag('signage'), houses: flag('houses'), hasStreetEasy: flag('streeteasy'), cheatSheet: flag('cheatSheet'),
+    DEFAULT: DEFAULT,
+    orDefault: function (code) { return BY[code] ? code : DEFAULT; },
+    key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
+    buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
+    coopMaintenance: flag('coopMaintenance'), listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'),
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

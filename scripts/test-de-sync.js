@@ -122,6 +122,20 @@ function copyWith(file, edit) {
   r = await dryRun({ fixturesDir: SYN, outDir: tmp(), driveRoot: path.join(tmp(), 'no-such-drive') });
   check('unmounted Drive aborts', [r.ok, /Drive/.test(r.aborted || '')], [false, true]);
 
+  /* the real sync (7:00, Sync now) never looks at Drive: a missing Drive can't abort the write */
+  {
+    const deApply = require('../helper/de/apply.js'), devUnits = require('../helper/dev-units.js'), { syncNow } = require('../helper/de-sync.js');
+    const realApply = deApply.applyRun, realUnits = devUnits.syncDevUnits;
+    let seen = null;
+    deApply.applyRun = async o => { seen = o.report; return { changes: 0, created: 0, errors: [] }; };
+    devUnits.syncDevUnits = async () => {};
+    try {
+      const s = await syncNow({ fixturesDir: SYN, client: { ready: () => true }, cfg: {}, outDir: tmp(), driveRoot: path.join(tmp(), 'no-such-drive'),
+        courtesy: async () => null, pageFacts: async () => null });
+      check('sync with no Drive still reads and writes', [s.report.ok, !!seen && seen.ok, (seen && seen.live.length > 0)], [true, true, true]);
+    } finally { deApply.applyRun = realApply; devUnits.syncDevUnits = realUnits; }
+  }
+
   out = tmp();
   fs.writeFileSync(path.join(out, 'de-dry-run-2026-01-01.json'), JSON.stringify({ ok: true, source: 'DE', date: '2026-01-01',
     live: [{ id: '900006', status: 'Active', stage: 'Live', priceChangePercent: 0 }] }));

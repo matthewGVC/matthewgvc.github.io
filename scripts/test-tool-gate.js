@@ -1,7 +1,7 @@
 /* ============================================================
    Browser tests for assets/js/tool-gate.js: every tool is Matt's alone.
-   A minimal fixture page (served by request interception, so no tool page
-   has to carry the gate yet) loads supabase-config.js then tool-gate.js
+   A minimal fixture page (served by request interception; every tool page now
+   carries the gate, except the printed Cheat Sheet) loads supabase-config.js then tool-gate.js
    from the site; Supabase is stubbed with made-up users.
 
      BASE=http://localhost:8091 node scripts/test-tool-gate.js

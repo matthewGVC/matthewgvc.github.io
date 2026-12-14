@@ -6,6 +6,7 @@
      await m.runAll()     works through every waiting request, oldest first, one at a time
      m.poke()             starts runAll now (POST /folders/run)
      await m.recover()    a request left 'working' by a helper that stopped goes back to waiting
+                          (runAll also takes back one left 'working' for more than 10 minutes)
      m.start(ms)          recover, then runAll every ms (15 s)
      startMaker(cfg)      the real one, once the helper has its account
 
@@ -25,8 +26,6 @@
 const fs = require('fs'), path = require('path');
 const FW = require('./folder-where.js');
 const WHERE = require('../assets/js/place-folder.js');
-const N = require('../assets/js/naming.js');
-const ADDR = require('../assets/js/address-aliases.js');
 const RULES = require('../assets/js/drive-rules.js');
 const MK = require('../assets/js/markets.js');
 const FR = require('../assets/js/folder-request.js');
@@ -37,6 +36,8 @@ const JOBF = require('../scripts/job-folders.js');
 const EVERY_MS = 15 * 1000;
 // a new folder's real Drive id comes about a minute after it is made: wait for it (piece-build.js does the same)
 const LINK_MS = 3 * 60 * 1000;
+// a request 'working' longer than this was left by a helper that stopped: runAll takes it back
+const STUCK_MS = 10 * 60 * 1000;
 const DEV_MSG = 'Developments and their houses are made by hand.';
 
 const fail = msg => Object.assign(new Error(msg), { status: 409 });
@@ -93,8 +94,13 @@ function createMaker(o) {
     const rows = await db.update('folder_requests', { id: req.id, status: 'waiting' }, { status: 'working', started_at: now().toISOString() });
     return rows.length ? rows[0] : null;
   }
+  /* a status write is tried twice: a row whose status write is lost stays 'working' until the helper restarts */
+  async function setStatus(req, patch) {
+    try { return await db.update('folder_requests', { id: req.id }, patch); }
+    catch (e) { return db.update('folder_requests', { id: req.id }, patch); }
+  }
   async function failed(req, msg) {
-    try { await db.update('folder_requests', { id: req.id }, { status: 'failed', finished_at: now().toISOString(), message: String(msg || 'It stopped.').slice(0, 500) }); }
+    try { await setStatus(req, { status: 'failed', finished_at: now().toISOString(), message: String(msg || 'It stopped.').slice(0, 500) }); }
     catch (e) { log('folder request ' + req.id + ' could not be marked failed: ' + e.message); }
   }
 
@@ -249,16 +255,30 @@ function createMaker(o) {
     if (!req) return null;
     const mine = await claim(req);
     if (!mine) return { skipped: req.id };
-    try {
-      const r = await make(mine);
-      await db.update('folder_requests', { id: mine.id }, { status: 'done', finished_at: now().toISOString(), message: r.notes.join(' ') || null,
-        result: { path: r.path, url: r.url, place_id: r.place_id, asana: r.asana } });
-      log('made folder ' + r.path);
-      return { done: mine.id, path: r.path };
-    } catch (e) {
+    let r;
+    try { r = await make(mine); }
+    catch (e) {
       log('folder request ' + mine.id + ' failed: ' + e.message);
       await failed(mine, e.message);
       return { failed: mine.id, message: e.message };
+    }
+    // the folder exists now: a lost 'done' write must never turn into 'failed' (the row is taken back after 10 minutes and finishes)
+    try {
+      await setStatus(mine, { status: 'done', finished_at: now().toISOString(), message: r.notes.join(' ') || null,
+        result: { path: r.path, url: r.url, place_id: r.place_id, asana: r.asana } });
+    } catch (e) { log('folder request ' + mine.id + ': the folder ' + r.path + ' exists, but its done mark could not be written: ' + e.message); }
+    log('made folder ' + r.path);
+    return { done: mine.id, path: r.path };
+  }
+
+  /* a request left 'working' for more than 10 minutes (a helper that stopped, or a lost status write) goes back to waiting;
+     started_at is set when a request is claimed (0033). The folder, if it was made, is adopted on the retry. */
+  async function reclaim() {
+    const cutoff = now().getTime() - STUCK_MS;
+    const rows = await db.select('folder_requests', { status: 'working' }, '*');
+    for (const r of rows) {
+      const at = Date.parse(r.started_at);
+      if (Number.isFinite(at) && at < cutoff) await db.update('folder_requests', { id: r.id, status: 'working' }, { status: 'waiting', started_at: null });
     }
   }
 
@@ -267,6 +287,7 @@ function createMaker(o) {
     running = (async () => {
       const results = [];
       try {
+        await reclaim();
         do {
           again = false;
           for (let i = 0; i < 20; i++) {
@@ -319,4 +340,4 @@ function poke() {
   return current.poke();
 }
 
-module.exports = { createMaker, startMaker, poke, readSwitch, unsafeSegment, EVERY_MS, LINK_MS };
+module.exports = { createMaker, startMaker, poke, readSwitch, EVERY_MS, LINK_MS };

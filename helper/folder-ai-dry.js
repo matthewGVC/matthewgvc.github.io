@@ -42,4 +42,4 @@ async function main(argv) {
   }
 }
 
-main(process.argv.slice(2)).catch(e => { console.log('Dry run failed: ' + e.message); process.exit(1); });
+if (require.main === module) main(process.argv.slice(2)).catch(e => { console.log('Dry run failed: ' + e.message); process.exit(1); });

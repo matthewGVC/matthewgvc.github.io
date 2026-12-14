@@ -19,7 +19,11 @@ const fs = require('fs'), path = require('path');
 
 const TABLES = ['properties', 'documents', 'photos', 'developments', 'todos', 'members', 'pitches',
   'dev_projects', 'dev_budgets', 'changes', 'floorplans', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people',
-  'places', 'buildings', 'building_changes', 'streeteasy', 'deal_sellers', 'deal_seller_changes', 'calendar_events', 'showing_feedback', 'folder_requests'];
+  'places', 'buildings', 'building_changes', 'streeteasy', 'deal_sellers', 'deal_seller_changes', 'calendar_events', 'showing_feedback', 'folder_requests',
+  'match_claims', 'piece_requests', 'asana_writes', 'sync_state'];
+// Not here, on purpose: invites, google_tokens and screen_logins. No signed-in account may read google_tokens or
+// screen_logins (all access revoked), and only the owner reads invites, so the helper's account cannot select them. scripts/test-helper-db.js fails when a
+// table a migration creates is neither in TABLES nor on its exclude list.
 const BUCKET = 'property-photos';
 
 const README = [
@@ -80,7 +84,7 @@ async function backup(o) {
   return manifest;
 }
 
-module.exports = { backup, TABLES, BUCKET };
+module.exports = { backup, TABLES };
 
 if (require.main === module) {
   const { loadConfig } = require('./config.js');

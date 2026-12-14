@@ -15,8 +15,11 @@
    0017 (overturns D89, D91; docs/piece-helper-design.md): the desktop helper
    makes every PDF. Make PDF saves the sheet, then adds a piece request that the
    helper works through (at once when it runs on this desktop, else when it
-   next starts); the bar follows the request. Owner, admin, marketing and the
-   team account may ask. Print is a plain print and never records anything.
+   next starts); the bar follows the request. Since migration 0034 (2026-12-12) only
+   the owner may ask, and every tool page is gated to the owner by tool-gate.js; the
+   non-owner branches below (the "Read only" lines, lockForTeam, the canFacts false
+   branch) only matter if that gate is ever opened to more roles. Print is a plain
+   print and never records anything.
    Photos come from the browser's own Drive when it is connected, else through
    the helper on this desktop (POST /job-tree, /job-file), else Connect Drive.
    With window.__helperBuild (the helper's hidden browser, helper/pdf/lay.js)
@@ -67,7 +70,7 @@
   var MONEY = ['price', 'rent', 'maintenance', 'commonCharges', 'taxesMonthly', 'closePrice', 'priceLow', 'priceMid', 'priceHigh'];
   var LABELS = { rent: 'Rent per month', city: 'Town', closePrice: 'Closing price', comps: 'Comps', priceLow: 'Low price', priceMid: 'Recommended price',
     priceHigh: 'High price', recBand: 'Recommended band', mapAddresses: 'Mapped addresses', features: 'Features', description: 'Description' };
-  var FACT_WRITERS = ['owner', 'admin', 'ops'];   // the roles save_job lets change a job's facts (0028); the sheet's own save is still the owner's
+  var FACT_WRITERS = ['owner', 'admin', 'ops'];   // the roles save_job lets change a job's facts (0034: owner, admin, ops); the sheet's own save is still the owner's
   var ASKERS = ['owner'];   // making pieces is Matt's alone (stage 8: Q11/12)
   var HELPER_MAKES = ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'seller', 'signage'];
 

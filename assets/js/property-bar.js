@@ -1,7 +1,7 @@
 /* ============================================================
    PROPERTY BAR — load and save a property, identically in all three tools
    that bind a document to one: the Showsheet, the Brochure and the Seller
-   Pitch & CMA. The Buyer Package has no property to bind to.
+   Pitch (the CMA tool is retired; tools/cma is a redirect stub). The Buyer Package has no property to bind to.
 
    A tool mounts it at the top of its editor panel and hands over four small
    functions: how to read its facts, how to fill its form from them, how to
@@ -196,7 +196,7 @@
       return JSON.stringify(v);
     }
 
-    /* Decision 43: owner, admin and ops write a listing's facts (and shared, the roles of may_edit_facts()).
+    /* Decision 43: owner, admin and ops write a listing's facts (the roles of may_edit_facts(), migration 0034; the shared sign-in is read-only).
        Marketing and team read: their save skips the facts write and the create, and still saves the document.
        When the members read fails (whoAmI comes back checkFailed, or throws) the bar does not guess: it chains
        the core write as before and the database decides, so a network blip never drops an owner's facts. */

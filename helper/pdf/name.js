@@ -1,9 +1,9 @@
 /* ============================================================
    PDF NAMES — how a finished piece is named in its folder (plan §9).
 
-     outputName('Showsheet', '1050 Park Ave 13C', '2026-10-19', existingNames)
+     outputName('Showsheet', '1050 Park Ave 13C', '2026-10-19', existingNames, ext?)
        → 'Showsheet - 1050 Park Ave 13C - 2026-10-19.pdf', then ' (2)', ' (3)'…
-     await savePdf(buffer, dir, piece, label, date) → full path written
+     await savePdf(buffer, dir, piece, label, date, ext) → full path written   (ext 'pdf', or 'png' for the map)
 
    Nothing is ever overwritten: the file is created with the "fail if it
    exists" flag, and a clash (two saves in the same second) moves on to the

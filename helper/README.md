@@ -1,7 +1,7 @@
 # GVC helper
 
 A small program that runs on Matt's desktop PC and does the jobs a browser can't
-(`docs/workspace-plan.md` §4): it reads Douglas Elliman's team page for listing statuses,
+(`docs/workspace-plan.md` §4, on Matt's machine only; `docs/` is not in git): it reads Douglas Elliman's team page for listing statuses,
 it saves finished PDFs straight into Drive folders, it makes a job's pieces on request, and it
 runs the daily jobs below. The workspace reaches it at `http://127.0.0.1:47610`. It answers only
 the live workspace's address (and the local preview at `http://localhost:8080`), and only from a
@@ -11,8 +11,8 @@ top of `helper/routes.js`.
 ## Daily jobs (`schedule.js`, `runner.js`)
 
 DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's folder into
-`dev_projects.scan`, 0023), Supabase backup 2:30 (all tables, to `exports/supabase-nightly-<date>/`,
-newest 14 kept), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
+`dev_projects.scan`, 0023), Supabase backup 2:30 (every table the helper can read, to `exports/supabase-nightly-<date>/`,
+newest 14 kept; `invites`, `google_tokens` and `screen_logins` are left out because the helper's login can't read them), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
 3:15, the team's fact edits written to Asana each minute (below), and the one-minute sync (below). With the Google sign-in: the
 development budgets every hour. With the calendar sign-in (`google-calendar.json`): the calendar read every 5 minutes, each minute while its queue holds work (below). With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
 requests run only once the helper account (`helperEmail`, `helperPassword`) is in the config;
@@ -74,7 +74,7 @@ the matching site code must be on `main`.
 
 A row in `folder_requests` (from the job page's Make its folder, the Add a property to Drive page, the Errors page's
 Make it, or the nightly scan when the answer is certain) asks the helper to make a property's Drive folder. It checks
-every 15 seconds, and at once on `POST /folders/run`; it works through the waiting rows oldest first, one at a time, and a
+every 15 seconds (a request is picked up within 15 seconds; the page doesn't call `POST /folders/run`, which would start it at once); it works through the waiting rows oldest first, one at a time, and a
 row left `working` by a helper that stopped goes back to waiting. Only the owner, ops and the helper may add a row; two
 open asks for one place are refused.
 
@@ -105,8 +105,7 @@ open asks for one place are refused.
 - **The launch cleanup counter:** `node helper/launch-cleanup.js [--out <dir>] [--no-sheet]` (decision 61). Read only: it
   reads the database and writes a CSV to `exports\` and a new Sheet in Matt's Drive. See the main README.
 
-Run migration 0033 before starting this code (run 2026-12-12; until it runs the helper waits
-quietly). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
+Migration 0033 has run (2026-12-12). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
 `test-launch-cleanup.js`.
 
 ## Install (once per PC)
@@ -127,7 +126,7 @@ exit ends it). Run it from the main repo folder.
 
 ## Where its files live
 
-- Settings (`config.json`: `asanaToken`, `helperEmail`, `helperPassword`, `anthropicKey`, `asanaNameFix`, `nameFixSkip`), pairing code, caches:
+- Settings (`config.json`: `asanaToken`, `helperEmail`, `helperPassword`, `anthropicKey`, `asanaNameFix`, `asanaNameFixComment`, `nameFixSkip`, `driveFollowsNames`, `weeklyTo`, `mailFrom`, `googleAuthFile`, `googleMailFile`, `googleCalendarFile`, `calendarAccount`), pairing code, caches:
   `%USERPROFILE%\.gvc-helper\` (never in this repo). Not under
   AppData: Windows gives the Claude desktop app its own private copy of AppData.
 - Log: `%USERPROFILE%\.gvc-helper\helper.log`.
@@ -136,7 +135,7 @@ exit ends it). Run it from the main repo folder.
   `asana_writes`; `asana-write.js` writes it to the listing's Asana field (the runner looks for a
   waiting one every 15 seconds, decision 39), only the fields in its list, and marks it done or failed.
   A job's agents go to the `🧑‍💼 Point Person` text field as initials (`asana-map.js`); only an
-  owner's, admin's, ops manager's or the shared sign-in's edit is queued (migration 0029). It
+  owner's, admin's or ops manager's edit is queued (0029; 0034 dropped the shared sign-in). It
   writes field values only: it never assigns, comments or completes, so it notifies no one.
 - Facts backup (stage 5, decisions 40-41; `facts-backup.js`): every night at 2:45, one dated folder
   `exports\facts-backup\<YYYY-MM-DD>\` of CSV files per market (buildings, units or houses, and for NYC `sellers.csv`: the sellers and their
@@ -150,12 +149,13 @@ exit ends it). Run it from the main repo folder.
   `"asanaNameFix": true`. When on, the same one-minute job renames up to 20 tasks a run to the
   naming rule, fills an empty `📍 City/Hood` (the name's town, else the job's hood or town) and an empty `📍 Zip`
   (from the job) as part of a rename only, never over a filled field, and adds one comment
-  saying so; each rename is a `changes` row (source Helper). A name the rule isn't sure of is never
+  saying so only when the config also says `"asanaNameFixComment": true` (default off: a comment emails every follower); each rename is a `changes` row (source Helper). A name the rule isn't sure of is never
   touched (Errors M30); gids in `nameFixSkip` are ones Matt said no to. It stays off by default:
   Matt turns it on only after reading the dry run below. Read first:
   `node helper/asana-name-fix.js --dry-run [--out <dir>]` writes `exports/asana-name-fix-<date>.md`
   (renames, names left for Matt, what the workspace will show) and writes nothing else.
-  Nothing else in the helper changes Asana (`scripts/test-asana-allow.js` and
+  Asana is changed only by three files: `asana-write.js` (the team's edits, and the folder step),
+  `asana-name-fix.js` and `asana-backfill.js` (the backfill) (`scripts/test-asana-allow.js` and
   `scripts/test-asana-write.js` check it).
 - Asana reads: `node helper/asana-sync.js --plan` writes the first link plan,
   `exports/asana-link-plan-<date>.md`, for Matt to tick; `--apply-plan <that file>` makes the jobs;
@@ -185,7 +185,7 @@ exit ends it). Run it from the main repo folder.
   `exports/places-backfill-<date>.md` and `.json`, and changes nothing; `--apply <that .json>` applies it and
   skips what is already done. `--out <folder>` points the plan at the main checkout's `exports\`.
   `node scripts/test-places-backfill.js` checks both.
-- The folder, name and path backfill (`node helper/backfill.js`, one time, stage 3): `plan` reads the drives, the database and Asana (reads only) and writes a review Sheet plus `backfill-plan-<date>-<time>.md`/`.json` and the drive snapshot it planned from (`drive-snapshot-<date>-<time>.json`); Matt ticks the rows he wants; `plan --sheet <id>` plans again into that same Sheet, keeping Matt's ticks and corrections; `run --sheet <id>` does only the ticked rows whose fresh plan still matches the Sheet (`run --sheet <id> --rows P:…,B:…` runs only those ticked rows) (a row that changed since is skipped as "Changed since the Sheet; run plan again"); `undo <log> --sheet <id>` reverses every `done` line of that run's log and unticks the rows; `check` reads the database only and lists every deal whose Asana name, folder or folder names still differ from the standard (0 after a full run). `run` and `undo` refuse unless the helper is stopped and `G:\Shared drives` is there. The one-time Google sign-in is `node helper/backfill/sign-in.js [client.json]`: it asks for the single `drive.file` permission (only Sheets this tool makes) and saves `%USERPROFILE%\.gvc-helper\google-backfill.json`. Every log, plan and "before" copy of the Sheet goes to the main checkout's `exports\` (`backfill-log-<date>-<time>.jsonl`), never a worktree's. It moves folders only inside one shared drive, never a file on its own, and never deal paperwork. Migration 0027 gives it its one way to rewrite a piece's stored paths. Back up first with `node helper/backup.js`. Tests: `scripts/test-backfill-*.js`.
+- The folder, name and path backfill (`node helper/backfill.js`, one time, stage 3): `plan` reads the drives, the database and Asana (reads only) and writes a review Sheet plus `backfill-plan-<date>-<time>.md`/`.json` and the drive snapshot it planned from (`drive-snapshot-<date>-<time>.json`); Matt ticks the rows he wants; `plan --sheet <id>` plans again into that same Sheet, keeping Matt's ticks and corrections; `run --sheet <id>` does only the ticked rows whose fresh plan still matches the Sheet (`run --sheet <id> --rows P:…,B:…` runs only those ticked rows) (a row that changed since is skipped as "Changed since the Sheet; run plan again"); `undo <log> --sheet <id>` reverses every `done` line of that run's log and unticks the rows; `check` reads the database only and lists every deal whose Asana name, folder or folder names still differ from the standard (0 after a full run). `run` and `undo` refuse unless the helper is stopped and `G:\Shared drives` is there. The one-time Google sign-in is `node helper/backfill/sign-in.js [client.json]`: it asks for the single `drive.file` permission (only Sheets this tool makes) and saves `%USERPROFILE%\.gvc-helper\google-backfill.json`. Every log, plan and "before" copy of the Sheet goes to the main checkout's `exports\` (`backfill-log-<date>-<time>.jsonl`), never a worktree's. It works only inside one shared drive: it renames and moves folders, and a merge moves each child of the source folder into the target, loose files included (never a junk file, deal paperwork, or a name the target already has), then removes the source folder if it is left empty. It never touches deal paperwork. Migration 0027 gives it its one way to rewrite a piece's stored paths. Back up first with `node helper/backup.js`. Tests: `scripts/test-backfill-*.js`.
 - The past listings (`node helper/history-import.js`, one time, stage 4, decision 31): the past list-side Asana tasks that never became deals come in as archived deals (closing date, beds, baths, type, Elliman's close price only where Elliman has one; `core.history`, so Errors, flags and the Just Sold to-do line skip them). The default is a dry run: it reads the database, `G:\Shared drives` and, for an Off market task's created date only, Asana (read only), and writes `history-import-plan-<date>-<time>.md`/`.json` to the main checkout's `exports\` (Matt ticks the .md; question rows can't be ticked). `--apply <plan.md>` imports only the ticked lines and refuses with nothing ticked or while the helper runs: back up first (`node helper/backup.js`) and stop the helper; it writes `history-import-log-<date>-<time>.jsonl`. `--undo-sql <log>` writes `history-import-undo-<date>-<time>.sql` for the owner to run in the Supabase SQL editor (the helper's login can't delete a deal). It writes nothing to Asana or Drive. Tests: `scripts/test-history-import.js`.
 - The new job-folder standard the backfill brings jobs to (`assets/js/drive-rules.js`): the pieces sit flat at the top of the job folder (`<job>\Showsheet\`, `Brochure`, `Open House`, `Postcard`, `Signage`, `Pitch`, `Video`, `Floorplan`, `Docs`), with no `Marketing` layer, and `Photos` holds the numbered stages `1 Raw`, `2 Edits`, `3 PS`, `4 Virtual Staged`, `5 Finals`, `6 Selects` (`Print` and `Web` stay). The usable photos are `5 Finals` when it has photos, else `2 Edits`, with `6 Selects` listed first.
 - Edits to a task already known with no deal are not read each minute: the events sync (`asana-events.js`) holds them and reads them together every 15 minutes (`PLAIN_EVERY`), and the sync's detail line shows "N waiting for the 15-minute read". A task with a deal is still read within the minute.
@@ -198,13 +198,17 @@ exit ends it). Run it from the main repo folder.
   Claude decides which events are work; only work events go to `calendar_events`. Sign in once with
   `node helper/calendar/sign-in.js <client.json>` (as info@); it saves `google-calendar.json`. The job
   (`helper/calendar/job.js`) runs inside the runner's tick every 5 minutes, or each minute while
-  `calendar-pending.json` (references only) holds work, and **stops starting new work after 10 seconds**, so the
+  `calendar-pending.json` (references only) holds work it can do now, and **stops starting new work after 10 seconds**, so the
   first full read takes many runs. Without `anthropicKey` it aborts ("No Anthropic key in the helper config"; /health
   shows it). It logs counts only, never titles. Files in the helper's home: `calendar-sync.json` (sync tokens, and
   the read and skip lists), `calendar-pending.json` (the queue), `calendar-seen.json` (Claude's verdicts, no titles)
   and `calendar-review.json` (the events Claude wasn't sure about, with titles; Matt's PC only). Matt's review list is
   read through `POST /calendar/review` and answered through `POST /calendar/review/answer`; both need the page's
-  Supabase token in the body and answer only the active owner (403 otherwise). `node scripts/test-calendar-job.js`
+  Supabase token in the body and answer only the active owner (403 otherwise). **Nothing more than 12 months ahead is
+  worked or stored**: a repeating meeting comes from Google as one event per date for decades, so those wait in the
+  queue (the log says "held for later") and are judged when their date comes inside 12 months. An answer Claude can't
+  give (declined, cut off) files the event on Matt's review list instead of being asked again. The 10 seconds start
+  once the stored rows are read; if that read alone takes longer, the log says so and the run carries on. `node scripts/test-calendar-job.js`
   (with `test-calendar-read.js`, `test-calendar-classify.js` and `test-calendar-google.js`) checks it.
 - Real DE recordings: `helper/fixtures/recorded/` (gitignored). The repo's tests use the
   made-up `helper/fixtures/synthetic/`.
@@ -221,5 +225,5 @@ next log on). Remove: `powershell -ExecutionPolicy Bypass -File install-task.ps1
 `node scripts/test-asana-allow.js`, `node scripts/test-asana-sync.js`, `node scripts/test-asana-events.js`, `node scripts/test-budget.js`, `node scripts/test-calendar-job.js`,
 `node scripts/test-asana-map.js`, `node scripts/test-asana-posts.js`, `node scripts/test-helper-db.js`,
 `node scripts/test-name-flow.js`, `node scripts/test-asana-name-fix.js`, `node scripts/test-asana-write.js`, `node scripts/test-facts-backup.js`, `node scripts/test-facts-home.js`,
-`node scripts/test-places-backfill.js`, `node scripts/test-history-import.js`, every `node scripts/test-backfill-*.js`, `node scripts/test-drive-follow.js`, `node scripts/test-pdf-render.js`, `node scripts/test-scan.js`, `node scripts/test-seed.js`,
+`node scripts/test-places-backfill.js`, `node scripts/test-history-import.js`, every `node scripts/test-backfill-*.js`, `node scripts/test-drive-follow.js`, `node scripts/test-pdf-render.js`, `node scripts/test-scan.js`,
 `node scripts/test-folder-make.js`, `node scripts/test-launch-cleanup.js`, `node scripts/test-piece-build.js` (with `BASE=http://localhost:8080` it also lays out and draws real pages).

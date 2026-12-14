@@ -54,7 +54,7 @@ const ADDR = require('../../assets/js/address-aliases.js');
 const { driveLink } = require('../drive-link.js');
 
 const DRIVE_ROOT = 'G:\\Shared drives';
-const MAIN_EXPORTS = 'C:\\Users\\Matthew Bloomdield\\Desktop\\Claude\\GVC Workspace\\exports';
+const { MAIN_EXPORTS } = require('../config.js');   // the main checkout's exports, even from a worktree
 
 /* place: levels whose folders are places (the address test); bare: levels whose folders are towns or developments */
 const ROOTS = [

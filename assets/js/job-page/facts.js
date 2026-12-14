@@ -21,7 +21,7 @@
 
    Each fact: its value, its source badge, the other sources' different
    values on a quiet line, and the warning sign while Matt's value differs
-   from DE's (else Asana's). The owner clicks a value to edit it inline:
+   from DE's (else Asana's). Owner, admin and ops click a value to edit it inline:
    Save keeps it as Matt's (GVC_FACTS.applyFact), Clear drops Matt's value
    (the next source shows), empty text means Clear. "Only a typo"
    marks the change-log row. What was typed survives a conflict reload.
@@ -154,8 +154,10 @@
         JP.save(table, r, { core: core }, [{ field: name, old_value: before === undefined ? null : before, new_value: null, note: 'Back to the building\'s value.' }])
           .then(function () { return JP.reload(); }, function (e) {
             host.querySelectorAll('button').forEach(function (x) { x.disabled = false; });
-            var m = global.document.getElementById('fMsg'); if (m) m.textContent = e.message;
-            host.querySelector('#factsCard').insertAdjacentHTML('beforeend', e.conflict ? '' : '<p class="fmsg" role="alert">' + ctx.esc(e.message) + '</p>');
+            // the message once: in the card's own line when it has one, else a new line at its foot
+            var m = global.document.getElementById('fMsg');
+            if (m) m.textContent = e.message;
+            else if (!e.conflict) host.querySelector('#factsCard').insertAdjacentHTML('beforeend', '<p class="fmsg" role="alert">' + ctx.esc(e.message) + '</p>');
           });
       });
     });

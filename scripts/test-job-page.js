@@ -437,6 +437,17 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('not on the team: no note box, no edits', await t.page.$$eval('#noteText, [data-edit], #agConfirm', e => e.length), 0);
   await t.ctx.close();
 
+  /* the team never sees a bare Errors code (M3, M6, M11): a mismatch shows its short name, the code only in the hover */
+  {
+    const RM = rowsFor();
+    RM.properties[0].match = { list: [{ code: 'M3', key: 'M3', text: 'The price differs.' }, { code: 'M6', key: 'M6', text: 'No folder is linked.' }, { code: 'M11', key: 'M11', text: 'The agents differ.' }], dismissed: {} };
+    t = await open(browser, { rows: RM, path: LISTING });
+    const seen = await t.page.evaluate(() => document.body.innerText);
+    check('no Errors code shows on a job page with mismatches', seen.match(/\bM\d{1,2}\b/g), null);
+    check('the mismatch lines (the Asana card and the agents and folder cards) show the check\'s short name, the code in the hover', await t.page.$$eval('.code', els => els.map(e => e.textContent + '|' + e.title).sort()), ['Agents|M11', 'Agents|M11', 'Folder|M6', 'Folder|M6', 'Price|M3']);
+    await t.ctx.close();
+  }
+
   /* ---------- stage 5: roles, library-only facts, buildings, refusals ---------- */
   // who edits (decision 43): owner, admin and ops; marketing, team and the shared sign-in read, with no Edit, Change or Add anywhere
   for (const [role, edits] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['team', false], ['shared', false]]) {
@@ -459,7 +470,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await t.page.fill('#fIn', '10005');
   await t.page.click('#fSave');
   await settle(t.page);
-  check('save: a refusal for the role says the three roles, not "owner account"', await text(t.page, '#fMsg'), 'Only the owner, admins and ops managers can change this job. You can still add a note.');
+  check('save: a refusal for the role says the three roles, not "owner account"', await text(t.page, '#fMsg'), 'Only the owner, admins and ops managers can change this.');
   await t.ctx.close();
 
   // a library-only listing: nothing from Elliman or Asana, so the editor opens, saved as a form entry, never Matt's
@@ -2360,10 +2371,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: WS(), members: M('team') });
     p = t.page;
     check('scope: a New York agent opening a New Jersey listing by link gets the one line and a link to the Overview', [await text(p, '#outOfScope'), await p.$eval('#outOfScope a', a => a.getAttribute('href')), await p.$$eval('#factsCard, #kitCard, #logCard', e => e.length), (await p.evaluate(() => document.body.innerText)).includes('5 Shore Rd'), t.errors],
-      ['This listing isn\'t in your market.Go to the Overview', '../', 0, false, []]);
+      ['This listing isn\'t in your state.Go to the Overview', '../', 0, false, []]);
     await t.ctx.close();
     t = await open(browser, { path: LISTING, rows: WS(), members: [{ name: 'James', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
-    check('scope: an ops manager on New Jersey and Florida is refused a New York listing', await text(t.page, '#outOfScope'), 'This listing isn\'t in your market.Go to the Overview');
+    check('scope: an ops manager on New Jersey and Florida is refused a New York listing', await text(t.page, '#outOfScope'), 'This listing isn\'t in your state.Go to the Overview');
     await t.ctx.close();
     t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: WS(), members: [{ name: 'James', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
     check('scope: ...and opens a New Jersey one in full', [await t.page.$$eval('#outOfScope', e => e.length), await t.page.$$eval('#factsCard', e => e.length)], [0, 1]);

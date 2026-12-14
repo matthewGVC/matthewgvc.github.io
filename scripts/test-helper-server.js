@@ -203,6 +203,19 @@ function req(method, p, headers, body) {
   check('no token: the runner never calls an Asana job', ranB, ['de']);
   check('no token: nothing Asana in the last runs', Object.keys(noTok.lastRuns()).filter(k => /asana|people/.test(k)), []);
 
+  /* a job that finishes without throwing but says it did not finish cleanly is a failure, not a success */
+  const rf = mk({
+    asanaWrite: async () => ({ ok: false, changes: 1, created: 0, errors: [{ what: 'partial', detail: 'NJ listings could not be read' }], report: { ok: true, aborted: null } }),
+    budget: async () => ({ ok: false, errors: [] }),
+    asanaFull: async () => ({ ok: true, report: { ok: false, aborted: 'Asana refused the token' } }),
+    people: async () => ({ ok: true, changes: 0, report: { ok: true, aborted: null } }) }, {});
+  await rf.tick(at('2026-10-20T08:00:00'));
+  const rfr = rf.lastRuns();
+  check('runner: ok false with an error is a failure, with its detail', [rfr.asanaWrite.ok, rfr.asanaWrite.error], [false, 'NJ listings could not be read']);
+  check('runner: ok false with nothing to say is a failure with the plain sentence', [rfr.budget && rfr.budget.ok, rfr.budget && rfr.budget.error], [false, 'The run did not finish cleanly']);
+  check('runner: a report that stopped still fails with its own sentence', [rfr.asanaFull.ok, rfr.asanaFull.error], [false, 'Asana refused the token']);
+  check('runner: a clean result stays a success', rfr.people.ok, true);
+
   /* /health */
   const { healthAsana } = require('../helper/server.js');
   check('health: no token', healthAsana({}, null), 'no token yet');
@@ -309,6 +322,11 @@ function req(method, p, headers, body) {
     fsx.mkdirSync(px.join(tmp, 'supabase-nightly-2026-11-02'));   // unfinished: no manifest
     const was = fsx.statSync(px.join(tmp, 'supabase-nightly-2026-11-01', 'manifest.json')).mtime.getTime();
     check('last backup skips an unfinished folder', (lastBackup(tmp) || new Date(0)).getTime(), was);
+    // the nightly folder is named for the local date, the clock the schedule runs on (an evening catch-up is still that day)
+    const { nightlyDir } = require('../helper/runner.js');
+    const evening = new Date(2026, 11, 12, 22, 30, 0);
+    check('the nightly folder is named for the local date', px.basename(nightlyDir('/x', evening)), 'supabase-nightly-2026-12-12');
+    check('the folder name matches what the last-backup scan and the rotation look for', /^supabase-nightly-\d{4}-\d{2}-\d{2}$/.test(px.basename(nightlyDir('/x', evening))), true);
     fsx.rmSync(tmp, { recursive: true, force: true });
   }
   let n = 0, rel2;
@@ -540,7 +558,7 @@ function req(method, p, headers, body) {
 
   /* review fixes: the name is the job's, a stuck draw is capped, nothing after the write is an error */
   const { safeLabel } = require('../helper/piece.js');
-  check('label: paperwork words and control characters out', safeLabel('12 Contract Ave\u0007 Signed'), '12 Ave');
+  check('label: control characters out; a paperwork word stays in the name (writePiece refuses it instead, test-piece-paths.js)', safeLabel('12 Contract Ave\u0007 Signed'), '12 Contract Ave Signed');
   check('label: at most 80 characters', safeLabel('x'.repeat(200)).length, 80);
   ROWS.p6 = { id: 'p6', drive_folder: 'GVC - Test/6 Example St', label: '6 Example St', market: 'NJ', core: { address: '6 Example St', unit: '2' } };
   fs.mkdirSync(job('6 Example St'));
@@ -700,6 +718,13 @@ function req(method, p, headers, body) {
     (function more() { if (q.destroyed || n++ > 400) return; q.write(chunk, () => setImmediate(more)); })();
   });
   check('an endless body over the limit is cut off', cut === 'still open' ? cut : 'ended', 'ended');
+
+  /* the start-up line names every daily job that is switched on, and only those */
+  const { dailyJobsLine } = require('../helper/server.js');
+  check('daily jobs line: the always-on jobs only', dailyJobsLine({}, {}),
+    'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45; Asana off until its token is in the config; the Sunday email off until node helper/mail/sign-in.js.');
+  check('daily jobs line: everything on', dailyJobsLine({ asanaToken: 't', driveFollowsNames: true }, { budget: true, calendar: true, mail: true }),
+    'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45, Asana every 30 minutes (full 3:00, People 3:15), edits to Asana every minute, the budget read hourly, the calendar read every 5 minutes, Drive following Asana renames every minute, the Sunday email 18:00.');
 
   check('bound to loopback', server.address().address, '127.0.0.1');
   server.close();

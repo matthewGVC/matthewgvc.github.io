@@ -3,15 +3,16 @@
    same way "Save as PDF" in Chrome would.
 
      const { pdf, label, pages } = await renderPiece({
-       tool: 'showsheet',
-       inputs: { docx, photo, floorplan },   // file paths the helper reads itself
-       paper: 'a5' | 'letter',
+       tool: 'showsheet' | 'brochure' | 'postcard-listed' | 'postcard-sold' | 'seller' | 'signage',
+       state: { ... },                       // the piece's state, photos and plans inline (pdf/lay.js makes it)
+       paper: 'a5' | 'letter' | 'half',      // the showsheet's paper toggle; the others carry their own
        siteBase: 'https://matthewgvc.github.io'   // http://localhost:8080 in tests
      });
 
-   Slice 0 knows one tool, the Showsheet, fed the way a person feeds it:
-   the three files dropped into its file inputs. Slice 4 adds { state }: a
-   job's sheet, photos and plans inline, drawn by window.__render.
+   Opens the tool's page in a hidden browser with outside requests blocked (guardRequests),
+   has it draw the given state (window.__render), and prints it to PDF the way "Save as PDF" in
+   Chrome would. Every tool in TOOLS is drawn from a state only. { pdf, label, pages }: label is the
+   address the page shows (the sign has none: piece.js names the file for the job's).
    Nothing here writes a file: name.js does.
    ============================================================ */
 'use strict';
@@ -21,12 +22,10 @@ require('../config.js');   // points Playwright at the helper's own browser
 const TOOLS = {
   showsheet: {
     path: '/tools/showsheet/',
-    inputs: { docx: '#docxFile', photo: '#phFile', floorplan: '#fpFile' },
-    ready: () => typeof state !== 'undefined' && !!state.address,          // eslint-disable-line no-undef
     label: () => [state.address, typeof GVC_PROPS !== 'undefined' ? GVC_PROPS.unitDisplay(state.unit) : state.unit].filter(Boolean).join(' '),  // eslint-disable-line no-undef
     paper: async (page, paper) => { await page.click('#paperSeg button[data-v="' + paper + '"]'); }
   },
-  /* Slice 5: drawn only from a given state, which carries its own paper */
+  /* drawn only from a given state, which carries its own paper */
   brochure: { path: '/tools/brochure/?draw=1', label: () => window.__piece.state.address },
   'postcard-listed': { path: '/tools/postcard/?draw=1', label: () => [window.__piece.state.address, window.__piece.state.unit].filter(Boolean).join(' ') },
   'postcard-sold': { path: '/tools/postcard/?draw=1', label: () => [window.__piece.state.address, window.__piece.state.unit].filter(Boolean).join(' ') },
@@ -55,24 +54,17 @@ async function guardRequests(page, siteBase) {
 async function renderPiece(opts) {
   const tool = Object.prototype.hasOwnProperty.call(TOOLS, opts.tool) ? TOOLS[opts.tool] : null;
   if (!tool) throw Object.assign(new Error('The helper can\'t make a ' + opts.tool + ' yet.'), { status: 400 });
+  if (!opts.state || typeof opts.state !== 'object') throw Object.assign(new Error('The ' + opts.tool + ' is drawn from a state only.'), { status: 400 });
   const { chromium } = require('playwright');
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    if (opts.state) await guardRequests(page, opts.siteBase);
+    await guardRequests(page, opts.siteBase);
     await page.goto(opts.siteBase.replace(/\/$/, '') + tool.path, { waitUntil: 'networkidle', timeout: 90000 });
-    if (opts.state) {
-      const drawn = await page.evaluate(s => window.__render(s).then(() => ({ ok: window.__rendered === true }), e => ({ error: String(e && e.message || e) })), opts.state);
-      if (!drawn.ok) throw new Error('The ' + opts.tool + ' could not be drawn: ' + (drawn.error || 'it never finished'));
-    } else {
-      if (!tool.inputs) throw Object.assign(new Error('The ' + opts.tool + ' is drawn from a job only.'), { status: 400 });
-      for (const k of Object.keys(tool.inputs)) {
-        if (opts.inputs && opts.inputs[k]) await page.setInputFiles(tool.inputs[k], opts.inputs[k]);
-      }
-      await page.waitForFunction(tool.ready, null, { timeout: 30000 });
-    }
+    const drawn = await page.evaluate(s => window.__render(s).then(() => ({ ok: window.__rendered === true }), e => ({ error: String(e && e.message || e) })), opts.state);
+    if (!drawn.ok) throw new Error('The ' + opts.tool + ' could not be drawn: ' + (drawn.error || 'it never finished'));
     if (opts.paper && tool.paper) await tool.paper(page, opts.paper);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(() => Array.from(document.images).every(i => !i.src || (i.complete && i.naturalWidth > 0)), null, { timeout: 30000 });

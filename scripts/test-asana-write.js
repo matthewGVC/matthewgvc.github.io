@@ -76,6 +76,47 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
   check('a field outside the list never reaches Asana', calls.some(c => /Listing Status|INT SF|Current Price/.test(JSON.stringify(c.body)) && c.method === 'PUT'), false);
   check('no token: nothing is asked', await AW.writeWaiting({ db: fakeDb([{ id: 'x', status: 'waiting' }]), cfg: {}, fetch: () => { throw new Error('asked'); } }), { done: 0, failed: 0 });
 
+  /* the field is found the way the reader finds it: a double space after the icon, or "Zip Code" for "Zip" */
+  {
+    const odd = { gid: 't1', custom_fields: [{ gid: 'cfz', name: '📍 Zip Code', resource_subtype: 'text' }, { gid: 'cfa', name: 'ℹ️  Acreage', resource_subtype: 'number' }] };
+    const xo = runner(() => odd);
+    const dOdd = fakeDb([{ id: 'o1', status: 'waiting', task_gid: 't1', field: 'zip', asana_field: '📍 Zip', value: '07730' },
+      { id: 'o2', status: 'waiting', task_gid: 't1', field: 'acreage', asana_field: 'ℹ️ Acreage', value: 2 }]);
+    const ro = await AW.writeWaiting({ db: dOdd, cfg: { asanaToken: 'tok' }, fetch: xo.fetch });
+    check('a field spelled "Zip Code" or with a double space is found and written', [ro, xo.calls.filter(c => c.method === 'PUT').map(c => c.body.data.custom_fields)],
+      [{ done: 2, failed: 0 }, [{ cfz: '07730' }, { cfa: 2 }]]);
+  }
+
+  /* a rate-limit answer (429) is waited out and tried again, up to three times, never a failed edit */
+  {
+    const waits = [];
+    const busy = n => {   // the first n answers are 429
+      const calls = []; let seen = 0;
+      const f = async (url, init) => {
+        calls.push(init.method + ' ' + url.replace('https://app.asana.com/api/1.0', ''));
+        if (seen++ < n) return { ok: false, status: 429, headers: { get: k => ({ 'retry-after': seen === 1 ? '4' : seen === 2 ? '90' : null })[k.toLowerCase()] } };
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: init.method === 'GET' ? TASK : {} }) };
+      };
+      return { calls, fetch: f };
+    };
+    const one = () => fakeDb([{ id: 'r1', status: 'waiting', task_gid: 't1', field: 'zip', asana_field: '📍 Zip', value: '07730' }]);
+    const b1 = busy(2), d1 = one();
+    const r1 = await AW.writeWaiting({ db: d1, cfg: { asanaToken: 'tok' }, fetch: b1.fetch, sleep: ms => { waits.push(ms); return Promise.resolve(); } });
+    check('429: waited (Retry-After, capped at 30 s) and tried again, the edit done', [r1, d1.rows[0].status, waits, b1.calls.length], [{ done: 1, failed: 0 }, 'done', [4000, 30000], 4]);
+    const b2 = busy(99), d2 = one(), waits2 = [];
+    const r2 = await AW.writeWaiting({ db: d2, cfg: { asanaToken: 'tok' }, fetch: b2.fetch, sleep: ms => { waits2.push(ms); return Promise.resolve(); } });
+    check('429 for ever: three retries, then failed in plain words', [r2, b2.calls.length, waits2, d2.rows[0].error], [{ done: 0, failed: 1 }, 4, [4000, 30000, 2000], 'Asana is busy; try again in a few minutes']);
+  }
+
+  /* the status write to 'failed' is tried a second time when it throws, so a row is not left 'working' until a restart */
+  {
+    const d = fakeDb([{ id: 's1', status: 'waiting', task_gid: 'gone', field: 'zip', asana_field: '📍 Zip', value: '07730' }]);
+    const inner = d.update; let failedTries = 0;
+    d.update = async (t, m, patch) => { if (patch.status === 'failed' && failedTries++ === 0) throw new Error('database away'); return inner(t, m, patch); };
+    const rs = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: runner(() => TASK).fetch });
+    check('a failed status write is tried once more', [rs, d.rows[0].status, failedTries], [{ done: 0, failed: 1 }, 'failed', 2]);
+  }
+
   /* the writer asks for the field's text, or it could never see the Point Person */
   check('the read asks for text_value', calls.filter(c => c.method === 'GET').every(c => /custom_fields\.text_value/.test(c.url) && /custom_fields\.display_value/.test(c.url)), true);
 

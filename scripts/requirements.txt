@@ -1,4 +1,5 @@
 numpy
+PyMuPDF
 Pillow
 scikit-image
 scipy

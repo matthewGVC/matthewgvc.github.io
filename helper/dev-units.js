@@ -112,7 +112,7 @@ async function syncDevUnits(client, o) {
       // the row that speaks for the unit: a Sold or Rented one, else the most recently seen
       const rank = (a, b) => seenAt(b.u.d) - seenAt(a.u.d);
       const rep = rows.filter(r => ARCHIVES[r.mapped]).sort(rank)[0] || rows.slice().sort(rank)[0];
-      const mapped = rep.mapped, stage = stageOf(mapped, rep.u.d.last_seen, now), gone = stage === 'Off market' && mapped !== 'Off market';
+      const mapped = rep.mapped, stage = stageOf(mapped, rep.u.d.last_seen, now), gone = stage === 'Off market';
       const dev = devs.find(x => x.slug === at.slug && !x.archived_at);
       const key = A.unitKey(rep.u.d.raw.unit), kind = rep.u.d.kind || 'sale';
       // the unit's deal: one a row is linked to, one made on an earlier run whose last step failed, or a deal of this development at this unit

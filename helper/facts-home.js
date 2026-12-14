@@ -16,7 +16,7 @@
          said). Writes <out>/facts-home-undo-<date>-<time>.jsonl.
 
    MOVES. For each building (a deal's place has a building_id; decided from the row, never the market:
-   NJ and FL places have none, so those deals are never touched), each of the 29 GVC_FACTS.BUILDING_FACTS held by exactly one deal, or by
+   NJ and FL places have none, so those deals are never touched), each of the GVC_FACTS.BUILDING_FACTS held by exactly one deal, or by
    several deals with the same value, goes to buildings.facts[name]: the deal's own fact record kept,
    with movedFrom (the deal slugs) and movedOn (the date). The identical copies leave the deals
    (core[name] and core.facts[name]), so the building is the one home. Several deals with different

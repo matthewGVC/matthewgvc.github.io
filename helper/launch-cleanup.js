@@ -34,7 +34,7 @@
 
 const fs = require('fs'), path = require('path');
 
-const MAIN_EXPORTS = 'C:\\Users\\Matthew Bloomdield\\Desktop\\Claude\\GVC Workspace\\exports';
+const { MAIN_EXPORTS } = require('./config.js');   // the main checkout's exports, even from a worktree
 const LIVE = ['Prep', 'Live', 'Accepted offer', 'In contract'];
 const CLOSED = ['Sold', 'Rented', 'Off market'];
 const MARKETS = ['NYC', 'NJ', 'FL'];
@@ -57,6 +57,7 @@ function loadKit() {
   global.GVC_STALE = require(path.join(root, 'piece-stale.js'));
   global.GVC_DRIVE_RULES = require(path.join(root, 'drive-rules.js'));
   global.GVC_KIT = require(path.join(root, 'kit-track.js'));
+  global.GVC_MARKETS = require(path.join(root, 'markets.js'));   // kit.js asks it whether a market has signs
   global.GVC_JP = global.GVC_JP || { drive: { day: () => '', msgs: {} } };
   require(path.join(root, 'job-page', 'kit.js'));
   return global.GVC_JP.kit;

@@ -41,8 +41,11 @@ function createRunner(o) {
     if (k === 'asanaFull') last.asana = at;
     try {
       const r = await o.jobs[k]();
-      // a job can finish without throwing yet report an abort (a DE run its checks stopped)
-      const stopped = r && ((r.report && r.report.ok === false && r.report.aborted) || r.aborted);
+      // a job can finish without throwing yet say it did not finish: an abort (a DE run its checks stopped), or ok
+      // false (an Asana read that was partial, a budget read where every sheet failed)
+      const notOk = r && (r.ok === false || (r.report && r.report.ok === false));
+      const stopped = r && ((r.report && r.report.ok === false && r.report.aborted) || r.aborted)
+        || (notOk && ((r.report && r.report.aborted) || r.aborted || (r.errors && r.errors[0] && r.errors[0].detail) || 'The run did not finish cleanly'));
       results[k] = stopped ? { at: last[k].toISOString(), ok: false, error: stopped } : { at: last[k].toISOString(), ok: true };
     }
     catch (e) { results[k] = { at: last[k].toISOString(), ok: false, error: e.message }; }
@@ -152,7 +155,7 @@ function calendarJobs(cfg, client, opts) {
 
 /* does the calendar's local queue hold anything? (it decides between the 5-minute and the 55-second cadence) */
 function calendarQueued(cfg) {
-  return () => { try { return require('./calendar/read.js').loadPending(cfg.home || require('./config.js').home()).length > 0; } catch (e) { return false; } };
+  return () => { try { const R = require('./calendar/read.js'); return R.workable(R.loadPending(cfg.home || require('./config.js').home())).length > 0; } catch (e) { return false; } };
 }
 
 /* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true */
@@ -186,6 +189,12 @@ function lastFromRuns(runs) {
   });
   Object.keys(last).forEach(k => { last[k] = new Date(last[k]); });
   return last;
+}
+
+/* tonight's backup folder, named for the local date: the schedule runs on the PC's clock, so a catch-up in the evening
+   is still that day's folder (the UTC date would be tomorrow's, and the 2:30 run would find it already taken) */
+function nightlyDir(exportsDir, now) {
+  return path.join(exportsDir, 'supabase-nightly-' + require('./facts-backup.js').dateOf(now || new Date()));
 }
 
 /* backups aren't in sync_runs: the newest nightly folder with a manifest is the last run */
@@ -225,8 +234,7 @@ async function startRunner(cfg) {
       factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
       scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: require('./folder-ai.js').makeAsk(cfg) }),
       backup: async () => {
-        const date = new Date().toISOString().slice(0, 10);
-        await require('./backup.js').backup({ client, outDir: path.join(exportsDir, 'supabase-nightly-' + date) });
+        await require('./backup.js').backup({ client, outDir: nightlyDir(exportsDir) });
         const old = fs.readdirSync(exportsDir).filter(f => /^supabase-nightly-\d{4}-\d{2}-\d{2}$/.test(f)).sort().reverse().slice(NIGHTLY_KEEP);
         old.forEach(f => fs.rmSync(path.join(exportsDir, f), { recursive: true, force: true }));
       }
@@ -236,4 +244,4 @@ async function startRunner(cfg) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, budgetJobs, calendarJobs, calendarQueued, weeklyJobs, driveFollowJobs, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, calendarQueued, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

@@ -301,7 +301,13 @@ const placeId = x => 'P:' + x.prop.place_id;
   check('List Side: renamed', opsOf(rowOf(res, 'T:t1'), 'asana-name')[0].to, '12 Test Rd');
   check('Landlord is a rental', opsOf(rowOf(res, 'T:t2'), 'asana-name')[0].to, '14 Test Rd (Rental)');
   check('blank: a question-only row', [rowOf(res, 'T:t3').questions, rowOf(res, 'T:t3').ops], [['List side or buy side?'], []]);
-  check('For Sale or Rent is not a rental', opsOf(rowOf(res, 'T:t7'), 'asana-name')[0].to, '24 Test Rd');
+  check('For Sale or Rent with no price is not a rental', opsOf(rowOf(res, 'T:t7'), 'asana-name')[0].to, '24 Test Rd');
+  // the live rule (assets/js/asana-map.js): For Sale or Rent under $100,000 is a monthly rent; Deal Side never decides
+  const live = plan(input({ tasks: [t('t11', '28 Test Road', { 'Deal Side': 'List Side', 'Sale/Rent': 'For Sale or Rent', '💵 Current Price': 17000 }),
+    t('t12', '30 Test Road', { 'Deal Side': 'Landlord', 'Sale/Rent': 'For Sale' }), t('t13', '32 Test Road', { 'Deal Side': 'List Side', 'Sale/Rent': 'For Sale or Rent', '💵 Current Price': 2500000 })] }));
+  check('For Sale or Rent under $100,000 is a rental', opsOf(rowOf(live, 'T:t11'), 'asana-name')[0].to, '28 Test Rd (Rental)');
+  check('Deal Side Landlord alone is not a rental', opsOf(rowOf(live, 'T:t12'), 'asana-name')[0].to, '30 Test Rd');
+  check('For Sale or Rent at a sale price is not a rental', opsOf(rowOf(live, 'T:t13'), 'asana-name')[0].to, '32 Test Rd');
   const res2 = plan(input({ tasks, overrides: { 'T:t3': { type: 'list' } } }));
   check('blank answered list: renamed', opsOf(rowOf(res2, 'T:t3'), 'asana-name')[0].to, '16 Test Rd');
   check('blank answered buy: no row', rowOf(plan(input({ tasks, overrides: { 'T:t3': { type: 'buy' } } })), 'T:t3'), undefined);

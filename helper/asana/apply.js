@@ -579,7 +579,7 @@ async function writeRun(o, sr, out, now) {
      Reported only: nothing is linked or made here. A full read only lists the tasks it read. */
   const holds = new Set(props.map(p => p.asana_gid).concat(pitches.map(p => p.asana_gid)).filter(Boolean));
   const marketOf = new Map();
-  Object.entries(require('../config.js').DEFAULTS.asana.listings || {}).forEach(([m, g]) => marketOf.set(g, m));
+  Object.entries(o.asanaListings || require('../config.js').DEFAULTS.asana.listings || {}).forEach(([m, g]) => marketOf.set(g, m));
   props.forEach(p => { if (p.asana && p.asana.projectGid && p.market) marketOf.set(p.asana.projectGid, p.market); });
   run.listings.forEach(t => { if (t.projectGid && t.market) marketOf.set(t.projectGid, t.market); });
   const known = entries.filter(e => e.kind === 'listing').map(e => ({ e, t: fresh.get(e.gid) || e }))
@@ -619,4 +619,4 @@ async function writeRun(o, sr, out, now) {
   for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_tasks', rows.slice(i, i + 500), 'gid');
 }
 
-module.exports = { applyRun, snapshotOf, NO_PLAN };
+module.exports = { applyRun, snapshotOf };

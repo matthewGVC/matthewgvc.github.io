@@ -1,6 +1,6 @@
 /* ============================================================
-   REGRESSION BASELINE — pictures of every printed tool, to compare
-   against after a shared file changes (docs/workspace-plan.md §11).
+   REGRESSION BASELINE — pictures of the printed tools listed in VARIANTS below, to compare
+   against after a shared file changes (docs/workspace-plan.md §11, on Matt's machine only; `docs/` is not in git).
 
      python -m http.server 8080            (from the repo root)
      node scripts/baseline.js              render → exports/baseline/<date>/ (--force replaces it)
@@ -14,6 +14,10 @@
    0.5%, more than 0.1% of its pixels changed noticeably (a moved line of
    text), or a variant's page count changed. A deliberate design change gets a
    new baseline under a new date, and the commit says so.
+
+   Covers only the tools in VARIANTS (showsheet, brochure, seller-package, buyer-package,
+   postcard, agent-info, destination-guide, new-development, nj-footprint): no signage, nyc-pitch
+   or cheat-sheet, so a pass says nothing about those.
 
    BASE=http://localhost:8094 tests another copy of the site.
    Needs Python with PyMuPDF, numpy and Pillow.

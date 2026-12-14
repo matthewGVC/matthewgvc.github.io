@@ -13,12 +13,16 @@
    Slice 5: the sentences name the piece (words, default 'showsheet'); ext is
    the file type it moves ('pdf', or 'png' for the map).
 
-     archiveOlder({ jobAbs, dir, keep }) → [{ from, to }]
+     archiveOlder({ jobAbs, dir, keep, spec? }) → [{ from, to }]
        Only the current version stays at a piece folder's top (Matt 11-02):
        every other file there older than keep (the file just made), say an
        older hand-made sheet or its Illustrator file, moves into
        <dir>\Archive\ the same way. System files and anything named like
        paperwork stay. Nothing is overwritten or deleted.
+       spec = the piece being made (pieces.js). Two pairs of pieces share a folder
+       (Just Listed / Just Sold postcards; seller package / map): a file named for the
+       other piece ("Just Listed Postcard - …") is that piece's current file and stays.
+       A file named for no piece is tidied as before.
    ============================================================ */
 'use strict';
 
@@ -72,13 +76,24 @@ function archivePrevious(o) {
   return { from: relOf(o.jobAbs, abs), to: relOf(o.jobAbs, target) };
 }
 
+/* the file-name starts ("Just Listed Postcard - ") of the other pieces that share spec's folder */
+function siblingPrefixes(spec) {
+  if (!spec || !spec.folder) return [];
+  const { PIECES } = require('../pieces.js');
+  return Object.keys(PIECES).map(k => PIECES[k])
+    .filter(p => p.prefix !== spec.prefix && p.folder.source === spec.folder.source && p.folder.flags === spec.folder.flags)
+    .map(p => (p.prefix + ' - ').toLowerCase());
+}
+
 function archiveOlder(o) {
   const { isJunk, hasPaperworkWord } = require('../../assets/js/drive-rules.js');
+  const others = siblingPrefixes(o.spec);
   const archive = path.join(o.dir, 'Archive');
   const linked = () => fs.realpathSync(archive).toLowerCase().indexOf(fs.realpathSync(o.dir).toLowerCase() + path.sep) !== 0;
   if (fs.existsSync(archive) && linked()) return [];
   const keep = fs.statSync(o.keep);
-  const older = fs.readdirSync(o.dir, { withFileTypes: true }).filter(d => d.isFile() && !isJunk(d.name) && !hasPaperworkWord(d.name))
+  const older = fs.readdirSync(o.dir, { withFileTypes: true })
+    .filter(d => d.isFile() && !isJunk(d.name) && !hasPaperworkWord(d.name) && !others.some(x => d.name.toLowerCase().indexOf(x) === 0))
     .map(d => path.join(o.dir, d.name))
     .filter(abs => !same(abs, o.keep) && fs.statSync(abs).mtimeMs < keep.mtimeMs);
   if (!older.length) return [];

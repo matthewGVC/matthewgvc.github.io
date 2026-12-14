@@ -171,4 +171,4 @@ function poke() {
   return current.poke();
 }
 
-module.exports = { createBuilder, startBuilder, poke, EVERY_MS, KEEP_DAYS, LINK_MS };
+module.exports = { createBuilder, startBuilder, poke, EVERY_MS, LINK_MS };

@@ -18,7 +18,7 @@
        card     the extra address words that page needs (the Just Sold postcard)
      }
 
-   piece.js, piece-build.js, piece-folder.js, archive.js and routes.js read this one table.
+   piece.js, piece-build.js, piece-folder.js, archive.js, pdf/lay.js and routes.js read this one table.
    ============================================================ */
 'use strict';
 

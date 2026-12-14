@@ -6,8 +6,10 @@
    What it may write, and nothing else: the task's name; its 📍 City/Hood and
    📍 Zip, each only when that field is empty on the live task and only as part
    of a rename (City/Hood from the town the name carried, else the job's hood or
-   town; Zip from the job); one comment (a story) saying what changed, holding
-   only the new name, the town and the zip. A past deal the history import made (core.history, stage 4) is
+   town; Zip from the job); and, only when the config also says "asanaNameFixComment": true
+   (off by default: a comment emails the task's followers), one comment (a story) saying what
+   changed, holding only the new name, the town and the zip. Without it no comment is posted;
+   the changes row records each rename. A past deal the history import made (core.history, stage 4) is
    renamed with no comment and no Zip fill, and City/Hood only when the rename drops a town from the name
    into an empty City/Hood. A field the task lacks, or a value
    Asana refuses, is left out (logged) and never blocks the rename. Never a
@@ -29,7 +31,7 @@
          writes <dir>/asana-name-fix-<date>.md (default exports\): no Asana call, no database write.
 
    Loop safety: the rename reaches the deal through the events feed and the sync (name-flow.js);
-   the next plan then finds the name already the rule and plans nothing. One comment per task.
+   the next plan then finds the name already the rule and plans nothing. At most one comment per task, and none by default.
    Requests go through asana-write.js's asanaCall; the token is in one header, never in a log.
    ============================================================ */
 'use strict';
@@ -39,6 +41,7 @@ const N = require('../assets/js/naming.js');
 const A = require('../assets/js/address-aliases.js');
 const GP = require('../assets/js/places.js');
 const { asanaCall, valueFor } = require('./asana-write.js');
+const { findField } = require('./asana/allow.js');
 
 const HOOD = '📍 City/Hood', ZIP = '📍 Zip';
 const PER_RUN = 20;
@@ -144,7 +147,7 @@ async function fixNames(o) {
       const data = { name: f.to };
       let town = null;
       const said = [], left = [];
-      const field = (task.custom_fields || []).find(x => fieldKey(x.name) === fieldKey(HOOD));
+      const field = findField(task.custom_fields, HOOD);
       if (f.town) {
         if (!field) throw new Error('The Asana task has no ' + HOOD + ' field for ' + f.town + '.');
         if (blank(field.display_value)) { data.custom_fields = { [field.gid]: valueFor(field, f.town) }; town = f.town; }
@@ -165,15 +168,16 @@ async function fixNames(o) {
         catch (e) { left.push(label + ' (' + String(e.message).slice(0, 120) + ')'); }
       };
       const fields = task.custom_fields || [];
-      const zipField = fields.find(x => fieldKey(x.name) === fieldKey(ZIP));
+      const zipField = findField(fields, ZIP);
       if (!f.history && !town && f.fill && f.fill.hood) extra('City/Hood', f.fill.hood, 'City/Hood', field);
       if (!f.history && f.fill && f.fill.zip) extra('Zip', f.fill.zip, 'Zip', zipField);
       await call('PUT', at, { data });
       out.done++;
       let note = NOTE;
       if (left.length) note += '; left out: ' + left.join(', ');
-      // a past deal's rename is quiet: a comment emails every follower of an old task (no comments on bulk writes)
-      if (!f.history) {
+      // no comment unless the config says asanaNameFixComment: true: a comment emails every follower of the task, and automatic
+      // and bulk Asana work notifies no one. A past deal's rename is always quiet. The changes row records the rename.
+      if (!f.history && cfg.asanaNameFixComment === true) {
         const say = (town ? [town + ' moved to City/Hood'] : []).concat(said);
         try {
           await call('POST', at + '/stories', { data: { text: 'Renamed to "' + f.to + '" to match the GVC naming rule' + say.map(s => '; ' + s).join('') + '.' } });

@@ -281,7 +281,7 @@
     if (ctx.kind !== 'listing') return out;
     add('showsheet'); add('brochure');
     if (ctx.row.kind !== 'rental') { add('postcard-listed'); add('postcard-sold'); add('seller'); }
-    if (ctx.row.market !== 'NYC' && ctx.row.kind !== 'rental') add('signage');   // no signs in New York; the For Sale sign isn't for a rental
+    if (global.GVC_MARKETS.signage(ctx.row.market) && ctx.row.kind !== 'rental') add('signage');   // markets.js: no signs in New York; the For Sale sign isn't for a rental
     return out;
   }
   /* ---------- the tiles (stage 9, decision 60) ----------
@@ -497,7 +497,7 @@
     if (main && main.open === null) main = { open: key };
     return { done: done, html: tile(ctx, { key: key, title: title, cls: cls, main: main, acts: acts,
       body: lines + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
-        (x && x.mismatch ? '<div class="d kmm"><span class="code">' + esc(x.mismatch.code) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
+        (x && x.mismatch ? '<div class="d kmm"><span class="code" title="' + esc(x.mismatch.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(x.mismatch.code) : x.mismatch.code)) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
   }
 
   /* a row with no piece made from the job (floorplan, photos, video): the track's state, its file's
@@ -550,7 +550,7 @@
     return { done: x.state === 'done', html: tile(ctx, { key: x.key, title: x.label, icon: ICON[x.key] || 'file', cls: cls, main: main, acts: lv + acts,
       body: '<div class="d kt-st"><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></div>' +
         (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
-        (x.mismatch ? '<div class="d kmm"><span class="code">' + esc(x.mismatch.code) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
+        (x.mismatch ? '<div class="d kmm"><span class="code" title="' + esc(x.mismatch.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(x.mismatch.code) : x.mismatch.code)) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
   }
 
   function rowsHtml(pieces, ctx, live) {

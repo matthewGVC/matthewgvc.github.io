@@ -234,7 +234,8 @@
       if (window.GVC_WALK && !redirected) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);   // not on the way to someone's own home (its tour is offered there)
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
-        gate('The workspace tables aren\'t set up yet', 'Migrations 0004 and 0005 haven\'t been applied to the database. Nothing is lost; the overview fills in once they are.');
+        console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message);
+        gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; the overview fills in once it is.');
       } else gate('The overview couldn\'t load', e.message);
     });
   }
@@ -275,7 +276,7 @@
     var ok = {}; built({ archived: true }).forEach(function (j) { ok[j.id] = true; });
     return data.properties.filter(function (r) { return ok[r.id]; });
   }
-  var MKTS = ['NYC', 'NJ', 'FL'];
+  var MKTS = GVC_MARKETS.CODES;
   function applyView() {
     var n = narrow(), mk = S.markets;
     var hide = function (id, yes) { $(id).hidden = !!yes; };
@@ -300,7 +301,7 @@
   function keep(j) { return j.side !== 'buy' && !(j.devProjectId && f.type !== 'listing'); }
   function pass(j) {
     if (!keep(j)) return false;
-    if (f.mine && f.myId && (j.agentIds || []).indexOf(f.myId) === -1) return false;
+    if (f.mine && f.myId && !S.isMine(j)) return false;   // the same test as the agent's own-first sort (who-sees.js isMine: agents and Asana's suggested agents)
     return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) &&
       (!f.stage || j.stage === f.stage) && (!f.q || (j.name + ' ' + (j.place || '')).toLowerCase().indexOf(f.q) !== -1);
   }

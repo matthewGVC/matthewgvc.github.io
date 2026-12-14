@@ -197,6 +197,7 @@
   /* equal whatever the keys' order (the database hands jsonb back in its own order; egress, 2026-12-14) */
   function sorted(x) {
     if (Array.isArray(x)) return x.map(sorted);
+    if (x && typeof x.toJSON === 'function') return x.toJSON();
     if (!x || typeof x !== 'object') return x;
     return Object.keys(x).sort().reduce(function (o, k) { if (x[k] !== undefined) o[k] = sorted(x[k]); return o; }, {});
   }

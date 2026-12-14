@@ -2,12 +2,14 @@
    WALKTHROUGH — the first-day tour (overhaul step 8).
 
    Numbered steps with a pointer to the thing each one is about. It starts by
-   itself the first time someone opens a page (once per page, per VERSION; it
-   counts as seen as soon as it shows, however it is left), and "Show me around" in the account menu brings it back.
+   itself the first time someone opens a page: once per page, ever (it counts as seen as soon as it shows,
+   however it is left). Skipping one tour turns every page's tour off for that person on that browser, and a
+   new VERSION never brings a tour back by itself (Matt, 2026-12-14: "the tour pops up like 50% of the time but
+   I've skipped it so many times already"). "Show me around" in the account menu always starts it.
 
      GVC_WALK.STEPS[page]        → [{ id, target, title, text, views?, can?, cannot? }]
      GVC_WALK.start(page, who)   → shows the tour now; who = whoAmI() (the person's view and capabilities filter steps)
-     GVC_WALK.offer(page, who)   → starts it only if this person hasn't seen this VERSION
+     GVC_WALK.offer(page, who)   → starts it only if this person has never seen this page's tour and never skipped one
      GVC_WALK.missing(page, who) → ids of steps whose target isn't on the page
      GVC_WALK.steps(page, who)   → the steps this person gets (before the page's own missing targets are skipped)
      GVC_WALK.has(page)          → this page has a tour
@@ -17,8 +19,8 @@
 
    KEEP IT CURRENT: when a page changes, change its steps here in the same
    commit. scripts/test-workspace.js and scripts/test-job-page.js fail when a
-   step's target is gone (missing()). Bump VERSION when the steps change in a
-   way people should see again; everyone then gets the new tour once.
+   step's target is gone (missing()). VERSION is kept with each person's seen mark (which tour they saw);
+   bumping it re-offers nothing.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -72,7 +74,9 @@
 
   var doc = global.document;
   var KEY = function (page) { return 'gvc.walk.' + page; };
-  function seen(page) { try { return +global.localStorage.getItem(KEY(page)) >= VERSION; } catch (e) { return true; } }
+  var OFF = 'gvc.walk.off';   // set by Skip (or Escape): no page offers its tour again
+  function seen(page) { try { return global.localStorage.getItem(OFF) != null || global.localStorage.getItem(KEY(page)) != null; } catch (e) { return true; } }
+  function off() { try { global.localStorage.setItem(OFF, '1'); } catch (e) { /* no storage */ } }
   function mark(page) { try { global.localStorage.setItem(KEY(page), String(VERSION)); } catch (e) { /* no storage */ } }
 
   function forWho(page, who) {
@@ -147,11 +151,12 @@
     }
     layer.addEventListener('click', function (e) {
       var b = e.target.closest('[data-w]'); if (!b) return;
+      if (b.dataset.w === 'skip') off();
       if (b.dataset.w === 'skip' || (b.dataset.w === 'next' && i === steps.length - 1)) return close(page);
       i += b.dataset.w === 'next' ? 1 : -1; paint();
     });
     onKey = function (e) {
-      if (e.key === 'Escape') close(page);
+      if (e.key === 'Escape') { off(); close(page); }
       if (e.key === 'ArrowRight' && i < steps.length - 1) { i++; paint(); }
       if (e.key === 'ArrowLeft' && i > 0) { i--; paint(); }
     };

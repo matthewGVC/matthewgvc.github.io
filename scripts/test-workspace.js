@@ -1403,14 +1403,25 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('tour: Next moves on', await t.page.$eval('.walk-of', e => e.textContent), 'Step 2 of 5');
     await t.page.click('.walk [data-w=skip]');
     check('tour: Skip closes it and it stays seen', [await t.page.$('.walk'), await t.page.evaluate(() => localStorage.getItem('gvc.walk.overview'))], [null, String(await t.page.evaluate(() => GVC_WALK.VERSION))]);
+    // Matt, 2026-12-14: a skipped tour kept coming back. Skip turns every page's tour off, and an older seen mark still counts after a VERSION bump
+    check('tour: after Skip no page offers its tour again (this page, another page, even with the page\'s own mark gone)', await t.page.evaluate(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true });
+      const a = GVC_WALK.offer('overview', { role: 'team' }); localStorage.removeItem('gvc.walk.overview');
+      return [a, GVC_WALK.offer('overview', { role: 'team' }), GVC_WALK.offer('cheat', { role: 'team' }), localStorage.getItem('gvc.walk.off')];
+    }), [false, false, false, '1']);
+    check('tour: a mark from an older version still counts as seen', await t.page.evaluate(() => {
+      localStorage.removeItem('gvc.walk.off'); localStorage.setItem('gvc.walk.overview', '1');
+      const r = GVC_WALK.offer('overview', { role: 'team' }); localStorage.setItem('gvc.walk.overview', String(GVC_WALK.VERSION)); return r;
+    }), false);
     await t.page.click('#wsMe');
     check('tour: Show me around is in the account menu', await t.page.$$eval('#wsMenu button', b => b.map(x => x.textContent)), ['Show me around', 'Connect Drive', 'Sign out']);   // stage 8 (call 4): for everyone but Matt the Drive button lives in the account menu
     await t.page.click('#wsMenu button');
     check('tour: …and starts it again', !!(await t.page.$('.walk')), true);
     // offering it counts as seen at once: leaving mid-tour (open a job, reload) must not bring it back each visit
     await t.page.keyboard.press('Escape');
-    await t.page.evaluate(() => localStorage.removeItem('gvc.walk.overview'));
-    check('tour: offered on a first visit', await t.page.evaluate(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); return GVC_WALK.offer('overview', { role: 'team' }); }), true);
+    check('tour: Escape is a skip too', await t.page.evaluate(() => localStorage.getItem('gvc.walk.off')), '1');
+    await t.page.evaluate(() => { localStorage.removeItem('gvc.walk.overview'); localStorage.removeItem('gvc.walk.off'); });
+    check('tour: offered on a first visit', await t.page.evaluate(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true }); return GVC_WALK.offer('overview', { role: 'team' }); }), true);
     check('tour: seen as soon as it shows, before Skip or Done', await t.page.evaluate(() => localStorage.getItem('gvc.walk.overview')), String(await t.page.evaluate(() => GVC_WALK.VERSION)));
     await t.page.reload(); await t.page.waitForFunction(() => window.GVC_WALK);
     check('tour: not again after leaving mid-tour', await t.page.evaluate(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); return GVC_WALK.offer('overview', { role: 'team' }); }), false);

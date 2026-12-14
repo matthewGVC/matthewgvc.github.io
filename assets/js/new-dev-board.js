@@ -43,7 +43,7 @@
       status: row.archived_at ? 'archived' : j.status, closed: false, phases: M.phases(row),
       town: (row.facts || {}).town || '', unitsWord: unitsWord(row, j.units),
       overdue: open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
-      upcoming: ahead ? { label: String(ahead.label), on: day(ahead.on) } : j.next && j.next.on && !j.next.overdue ? j.next : null
+      upcoming: ahead ? { label: String(ahead.label).trim(), on: day(ahead.on) } : j.next && j.next.on && !j.next.overdue ? j.next : null
     });
   }
 
@@ -111,12 +111,13 @@
     function headline(list) {
       var act = list.filter(function (j) { return j.status === 'active'; });
       if (!act.length) return 'No active developments.';
-      var over = act.reduce(function (n, j) { return n + j.overdue; }, 0);
+      // how many developments have work past its date (not how many Asana tasks: an old project's open tasks would swamp it)
+      var over = act.filter(function (j) { return j.overdue > 0; }).length;
       var withU = act.filter(function (j) { return j.units && +j.units.total > 0; });
       var left = withU.reduce(function (n, j) { return n + (+j.units.left || 0); }, 0);
       var nx = act.filter(function (j) { return j.upcoming; }).sort(function (a, b) { return a.upcoming.on < b.upcoming.on ? -1 : a.upcoming.on > b.upcoming.on ? 1 : 0; })[0];
       var parts = [];
-      parts.push(over ? '<b class="over">' + over + ' overdue</b>' : 'Nothing overdue');
+      parts.push(over ? '<b class="over">Overdue work at ' + over + ' development' + (over === 1 ? '' : 's') + '</b>' : 'Nothing overdue');
       if (withU.length) parts.push(left + ' unit' + (left === 1 ? '' : 's') + ' left across ' + withU.length + ' development' + (withU.length === 1 ? '' : 's'));
       if (nx) parts.push('Next: ' + esc(nx.upcoming.label) + ' at ' + esc(nx.name) + ', ' + esc(fmt(nx.upcoming.on)));
       return parts.join('. ') + '.';
@@ -128,7 +129,7 @@
         var list = shown.filter(function (j) { return j.status === g[0]; }).sort(byNext);
         if (!list.length) return '';
         var ul = '<ul class="nd-rows">' + list.map(rowHtml).join('') + '</ul>';
-        if (g[0] === 'active') return '<section class="card nd-group" data-group="active"><h2 class="sr">Active</h2>' + ul + '</section>';
+        if (g[0] === 'active') return '<section class="card nd-group" data-group="active" data-collapse="off"><h2 class="sr">Active</h2>' + ul + '</section>';
         return '<details class="card nd-group" data-group="' + g[0] + '"><summary>' + esc(g[1]) + ' <span class="n">' + list.length + '</span></summary>' + ul + '</details>';
       }).join('') || '<div class="card empty">' + (jobs.length ? 'Nothing matches these filters.' : 'No developments yet.') + '</div>';
       var n = shown.length;

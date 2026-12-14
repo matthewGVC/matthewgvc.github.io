@@ -107,7 +107,9 @@
   function fromHints(hints) {
     var out = {};
     (hints || []).forEach(function (h) {
-      if (!h || !h.key || !h.date) return;
+      // a loose task (Creative Requests and the like) only names a topic ("Hyper-links not working on floorplans"): it stays
+      // a suggestion on the Errors page and never ticks a milestone by itself (Matt's board, 2026-12-14)
+      if (!h || !h.key || !h.date || h.rule === 'loose') return;
       var e = { done: true, on: h.date, source: 'Asana', auto: true, evidence: h.asanaGid || null, asanaGid: h.asanaGid || null };
       if (h.approx) e.approx = true;
       if (h.source) e.note = h.source;

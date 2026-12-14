@@ -140,8 +140,9 @@ const rowOf = (page, slug) => page.evaluate(s => {
     const south = await rowOf(p, 'south');
     check('308 South: finished, and Done', [south.group, south.segs[5], south.now.split(' · ')[0]], ['finished', 'done', 'Done']);
 
+    check('the Active list is open and visible (a titled card would fold, and this one never does)', await p.evaluate(() => { const g = document.querySelector('.nd-group[data-group="active"]'); return [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100]; }), [false, true]);
     check('headline', await p.evaluate(() => document.getElementById('ndHead').textContent),
-      '1 overdue. 13 units left across 3 developments. Next: Frame at Casa Test, ' + (d => d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()])(new Date(dayOff(20) + 'T12:00:00')) + '.');
+      'Overdue work at 1 development. 13 units left across 3 developments. Next: Frame at Casa Test, ' + (d => d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()])(new Date(dayOff(20) + 'T12:00:00')) + '.');
     check('To link: only active developments ask', await p.evaluate(() => [...document.querySelectorAll('#ndLinkL li')].map(x => x.textContent)), ['Reve TestLink the Drive folder']);
     check('market buttons for the owner', await p.evaluate(() => [...document.querySelectorAll('#ndMkt button')].map(b => b.textContent)), ['All', 'NYC', 'NJ', 'FL']);
     await p.click('#ndMkt button[data-v="FL"]');

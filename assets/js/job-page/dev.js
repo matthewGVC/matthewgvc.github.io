@@ -37,8 +37,10 @@
     var keys = ctx.sfh && r.schedule ? SALE_KEYS : W.DEV_KEYS;
     if (j.next) nx.push('<span class="dmk planned' + (j.next.overdue ? ' over' : '') + '">' + esc('Next: ' + j.next.label + (j.next.on ? ', ' + W.fmtDay(j.next.on) : '') + (j.next.overdue ? ' (overdue)' : '')) + '</span>');
     if (j.construction) nx.push('<span>' + esc('Construction ' + j.construction.done + ' of ' + j.construction.total) + '</span>');
+    // who confirmed the milestones: the names stored on them (confirmedBy), none when nobody is recorded
+    var by = []; keys.forEach(function (k) { var n = (ms[k] || {}).confirmedBy; if (n && by.indexOf(n) === -1) by.push(n); });
     // a single-house development opens Asana from the page header only
-    return '<div class="card" id="msCard"><div class="card-h"><div><h2>Milestones</h2><p>Confirmed by Matt.' +
+    return '<div class="card" id="msCard"><div class="card-h"><div><h2>Milestones</h2><p>' + esc(by.length ? 'Confirmed by ' + by.join(', ') + '.' : 'Confirmed.') +
       (keys === SALE_KEYS ? ' The sale only; the build is in the Schedule.' : '') +
       (ctx.canEdit ? ' Tick one by hand with the day it happened.' : '') + '</p></div>' +
       (j.asanaUrl && !ctx.sfh && !ctx.slim ? '<a class="b sm" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Open in Asana</a>' : '') + '</div>' +
@@ -98,7 +100,7 @@
       if (on > W.today()) { msg.textContent = 'That day hasn\'t come yet. Pick the day it happened.'; return; }
       ticking.on = on;
       var k = ticking.key, prev = (r.milestones || {})[k] || {};
-      var next = Object.assign({}, prev, { done: true, on: on, source: 'Matt', confirmedBy: (ctx.me && ctx.me.name) || 'Matt', confirmedAt: new Date().toISOString() });
+      var next = Object.assign({}, prev, { done: true, on: on, source: 'Matt', confirmedBy: (ctx.me && ctx.me.name) || null, confirmedAt: new Date().toISOString() });
       delete next.approx;   // a day picked by hand is exact; an Asana gid stays so its slips still show
       save(k, next, W.DEV_LABEL[k] + ' ticked by hand: ' + W.fmtDay(on) + '.');
     });

@@ -5,11 +5,15 @@
    itself the first time someone opens a page (once per page, per VERSION; it
    counts as seen as soon as it shows, however it is left), and "Show me around" in the account menu brings it back.
 
-     GVC_WALK.STEPS[page]        → [{ id, target, title, text, roles? }]
-     GVC_WALK.start(page, who)   → shows the tour now; who = whoAmI() (roles filter steps)
+     GVC_WALK.STEPS[page]        → [{ id, target, title, text, views?, can?, cannot? }]
+     GVC_WALK.start(page, who)   → shows the tour now; who = whoAmI() (the person's view and capabilities filter steps)
      GVC_WALK.offer(page, who)   → starts it only if this person hasn't seen this VERSION
      GVC_WALK.missing(page, who) → ids of steps whose target isn't on the page
+     GVC_WALK.steps(page, who)   → the steps this person gets (before the page's own missing targets are skipped)
      GVC_WALK.has(page)          → this page has a tour
+
+   A step with no views, can or cannot is for everyone. views: ['owner','full','ops','agent','shared'] (GVC_SEES.of(who).view);
+   can / cannot: a GVC_SEES capability the person has / lacks. The tour asks who-sees.js; it keeps no role list of its own.
 
    KEEP IT CURRENT: when a page changes, change its steps here in the same
    commit. scripts/test-workspace.js and scripts/test-job-page.js fail when a
@@ -19,38 +23,37 @@
 (function (global) {
   'use strict';
   var VERSION = 7;
-  var EDITORS = ['owner', 'admin', 'ops'];   // who edits a job's facts and agents (stage 5, decision 43)
 
   var STEPS = {
     overview: [
       // optional: drawn only for some people (market buttons: every-state views and James; counts: not agents or the shared sign-in); missing() skips them
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
       { id: 'counts', target: '#stats', optional: true, title: 'The counts', text: 'On the market, in contract, and jobs still missing a Drive folder or an Elliman match.' },
-      { id: 'ownFirst', target: '#jobs', roles: ['team'], title: 'Your listings first', text: 'The listings you are an agent on come first. Click one to open its page.' },
-      { id: 'jobs', target: '#jobs', roles: ['owner', 'admin', 'marketing', 'ops', 'shared'], title: 'Every job', text: 'Click a job to open its page: its facts, dates, marketing and notes.' },
+      { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your listings first', text: 'The listings you are an agent on come first. Click one to open its page.' },
+      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every job', text: 'Click a job to open its page: its facts, dates, marketing and notes.' },
       { id: 'search', target: '#wsSearch', title: 'Find a job', text: 'Type an address or a unit.' },
-      { id: 'calendar', target: '.nav a[href$="calendar/"]', roles: ['owner', 'admin', 'marketing', 'ops', 'team'], title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read or add showing feedback.' },
-      { id: 'calendarRead', target: '.nav a[href$="calendar/"]', roles: ['shared'], title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read it.' },
-      { id: 'errors', target: '.nav a[href$="match/"]', roles: ['owner', 'admin', 'marketing', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
-      { id: 'errorsOwn', target: '.nav a[href$="match/"]', roles: ['team'], title: 'Errors', text: 'Problems on your own listings: where Asana, Drive and Elliman disagree, and what to fix.' },
+      { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read or add showing feedback.' },
+      { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read it.' },
+      { id: 'errors', target: '.nav a[href$="match/"]', views: ['owner', 'full', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
+      { id: 'errorsOwn', target: '.nav a[href$="match/"]', views: ['agent'], title: 'Errors', text: 'Problems on your own listings: where Asana, Drive and Elliman disagree, and what to fix.' },
       { id: 'account', target: '#wsMe', title: 'Your account', text: 'Sign out here. "Show me around" brings this tour back.' }
     ],
     // a listing's page, in page order, top to bottom
     job: [
       { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job as a tile: whether it is made and up to date. Click a tile\'s name to open its file; the three dots on the tile (a row of buttons under it on a phone) hold its other buttons, such as Open and Copy Drive link.' },
       { id: 'stages', target: '.steps-wrap', title: 'Where it stands', text: 'The job\'s stages, with the date each one happened.' },
-      { id: 'facts', target: '#factsHost', title: 'The facts', roles: EDITORS, text: 'Click a value to change it. Only the zip, the lot size and the agents go on to Asana; building facts change for every unit in the building.' },
-      { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', roles: EDITORS, text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
-      { id: 'factsRead', target: '#factsHost', title: 'The facts', roles: ['marketing', 'team', 'shared'], text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
-      { id: 'notes', target: '#logHost', title: 'Notes', roles: ['owner', 'admin', 'marketing', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
-      { id: 'notesOwn', target: '#logHost', title: 'Notes', roles: ['team'], text: 'Add a note for the team.' },
-      { id: 'notesRead', target: '#logHost', title: 'Notes', roles: ['shared'], text: 'The team\'s notes on this job.' }
+      { id: 'facts', target: '#factsHost', title: 'The facts', can: 'editFacts', text: 'Click a value to change it. Only the zip, the lot size and the agents go on to Asana; building facts change for every unit in the building.' },
+      { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', can: 'editSellers', text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
+      { id: 'factsRead', target: '#factsHost', title: 'The facts', cannot: 'editFacts', text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
+      { id: 'notes', target: '#logHost', title: 'Notes', views: ['owner', 'full', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
+      { id: 'notesOwn', target: '#logHost', title: 'Notes', views: ['agent'], text: 'Add a note for the team.' },
+      { id: 'notesRead', target: '#logHost', title: 'Notes', views: ['shared'], text: 'The team\'s notes on this job.' }
     ],
     // the screen Cheat Sheet (stage 7): a step whose target isn't drawn (no listing picked yet, no seller block for the shared sign-in) is skipped
     cheat: [
       { id: 'search', target: '#csSearch', title: 'Find a listing', text: 'Type an address or a unit, then press Enter to open the first match, or pick one from the list.' },
-      { id: 'closed', target: '#csClosedL', roles: ['owner', 'admin', 'marketing', 'ops'], title: 'Sold and archived', text: 'The list shows New York listings that are live now. Tick this to include the sold and archived ones.' },
-      { id: 'sellers', target: '#csSellers', title: 'Seller and attorney', roles: ['owner', 'admin', 'marketing', 'ops', 'team'], text: 'Who is selling and who their attorney is. For the team to read on screen only: it is never printed.' },
+      { id: 'closed', target: '#csClosedL', views: ['owner', 'full', 'ops'], title: 'Sold and archived', text: 'The list shows New York listings that are live now. Tick this to include the sold and archived ones.' },
+      { id: 'sellers', target: '#csSellers', title: 'Seller and attorney', can: 'readSellers', text: 'Who is selling and who their attorney is. For the team to read on screen only: it is never printed.' },
       { id: 'jobLink', target: '#csJobLink', title: 'Change a fact', text: 'This page only reads. To change a fact, open the listing\'s job page.' },
       { id: 'print', target: '#csPrint', title: 'Print', text: 'Opens the one-page printed sheet for this listing.' }
     ],
@@ -60,9 +63,9 @@
       { id: 'schedule', target: '#schedHost', title: 'Schedule', text: 'The build\'s dates from its schedule, and what is coming up next.' },
       { id: 'budget', target: '#budgetHost', title: 'Budget', text: 'Spent against estimate, line by line, from the budget sheet.' },
       { id: 'milestones', target: '#msHost', title: 'Milestones', text: 'The sales milestones, confirmed by Matt, with the day each one happened.' },
-      { id: 'notes', target: '#logHost', title: 'Notes', roles: ['owner', 'admin', 'marketing', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
-      { id: 'notesOwn', target: '#logHost', title: 'Notes', roles: ['team'], text: 'Add a note for the team.' },
-      { id: 'notesRead', target: '#logHost', title: 'Notes', roles: ['shared'], text: 'The team\'s notes on this job.' }
+      { id: 'notes', target: '#logHost', title: 'Notes', views: ['owner', 'full', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
+      { id: 'notesOwn', target: '#logHost', title: 'Notes', views: ['agent'], text: 'Add a note for the team.' },
+      { id: 'notesRead', target: '#logHost', title: 'Notes', views: ['shared'], text: 'The team\'s notes on this job.' }
     ]
   };
 
@@ -72,8 +75,12 @@
   function mark(page) { try { global.localStorage.setItem(KEY(page), String(VERSION)); } catch (e) { /* no storage */ } }
 
   function forWho(page, who) {
-    var role = who && who.role;
-    return (STEPS[page] || []).filter(function (s) { return !s.roles || s.roles.indexOf(role) !== -1; });
+    var S = global.GVC_SEES && who && who.role ? global.GVC_SEES.of(who) : null;
+    return (STEPS[page] || []).filter(function (s) {
+      if (!s.views && !s.can && !s.cannot) return true;
+      if (!S) return false;
+      return (!s.views || s.views.indexOf(S.view) !== -1) && (!s.can || S.can(s.can)) && (!s.cannot || !S.can(s.cannot));
+    });
   }
   function shown(el) { return !!(el && !el.hidden && el.getClientRects().length); }
   function missing(page, who) {
@@ -164,6 +171,6 @@
     return started;
   }
 
-  global.GVC_WALK = { VERSION: VERSION, STEPS: STEPS, start: start, offer: offer, missing: missing,
+  global.GVC_WALK = { VERSION: VERSION, STEPS: STEPS, steps: forWho, start: start, offer: offer, missing: missing,
     has: function (page) { return !!STEPS[page]; } };
 })(window);

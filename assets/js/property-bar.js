@@ -1,7 +1,7 @@
 /* ============================================================
    PROPERTY BAR — load and save a property, identically in all three tools
    that bind a document to one: the Showsheet, the Brochure and the Seller
-   Pitch & CMA. The Buyer Package has no property to bind to.
+   Pitch (the CMA tool was removed on 2026-12-14). The Buyer Package has no property to bind to.
 
    A tool mounts it at the top of its editor panel and hands over four small
    functions: how to read its facts, how to fill its form from them, how to
@@ -196,14 +196,13 @@
       return JSON.stringify(v);
     }
 
-    /* Decision 43: owner, admin and ops write a listing's facts (and shared, the roles of may_edit_facts()).
+    /* Decision 43: owner, admin and ops write a listing's facts (GVC_SEES 'editFacts', who-sees.js; may_edit_facts(), migration 0034; the shared sign-in is read-only).
        Marketing and team read: their save skips the facts write and the create, and still saves the document.
        When the members read fails (whoAmI comes back checkFailed, or throws) the bar does not guess: it chains
        the core write as before and the database decides, so a network blip never drops an owner's facts. */
-    var FACT_WRITERS = ['owner', 'admin', 'ops'];
     function mayWriteFacts() {
       return Promise.resolve().then(function () { return P.whoAmI(); }).then(function (who) {
-        return !!who && (!!who.checkFailed || FACT_WRITERS.indexOf(who.role) !== -1);
+        return !!who && (!!who.checkFailed || GVC_SEES.can(who, 'editFacts'));
       }, function () { return true; });
     }
 
@@ -339,7 +338,7 @@
     else {
       fillPick([]);
       /* signed out, nothing on the bar said where signing in happens: say it */
-      say('Not signed in. Click the dropdown or Save and a sign-in box opens (your email and password, or the team password). You can build and print without signing in.');
+      say('Not signed in. Click the dropdown or Save and a sign-in box opens (your GVC email and password). You can build and print without signing in.');
     }
 
     return { refresh: refresh, property: function () { return current; } };

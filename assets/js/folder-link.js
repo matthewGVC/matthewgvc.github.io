@@ -52,7 +52,7 @@
       var base = n.split(',')[0].replace(/^\d{4}-\d{1,2}-\d{1,2}\s+/, '').split(' - ')[0].trim();
       return A.same(base, au.street) || A.startsWithAddress(base, au.street);
     };
-    if (table === 'properties' && row.market === 'NYC') {
+    if (table === 'properties' && MK.buildings(row.market)) {
       return dirs(NY).then(function (bs) {
         return Promise.all(bs.filter(function (b) { return A.same(b, au.street); }).map(function (b) {
           return dirs(NY + '/' + b).then(function (us) {
@@ -65,7 +65,7 @@
     }
     var places = table === 'pitches' ? PLACES.pitch : table === 'dev_projects' ? PLACES['dev' + row.market] || [] : PLACES[row.market] || [];
     var devPlaces = table === 'properties' ? PLACES['dev' + row.market] || [] : [];
-    if (table === 'properties' && (row.dev_project_id || row.market === 'NJ')) places = places.concat(devPlaces);
+    if (table === 'properties' && (row.dev_project_id || MK.devHousesOnResale(row.market))) places = places.concat(devPlaces);
     return Promise.all(places.map(function (p) {
       return dirs(p).then(function (names) {
         if (p === NJ) {   // NJ resale is filed by town
@@ -93,7 +93,7 @@
     })).then(function () {
       // filed on the wrong drive (3 Crosby Ln, NJ, sits in New York's Building Information): looked for there
       // only when the job's own drive has nothing, and suggested where it is, never moved (Matt, 10-30)
-      if (out.length || table !== 'properties' || row.market === 'NYC') return null;
+      if (out.length || table !== 'properties' || MK.buildings(row.market)) return null;
       return dirs(NY).then(function (bs) { bs.filter(nameMatches).forEach(function (b) { out.push(NY + '/' + b); }); });
     }).then(function () { return out.slice(0, 5); });
   }

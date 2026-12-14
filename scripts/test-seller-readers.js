@@ -20,7 +20,6 @@ const ALLOWED = [
   'supabase/migrations/0031_nyc_cheat_sheet.sql',
   'workspace/cheat-sheet/index.html',
   'assets/js/job-page/sellers.js',
-  'workspace/job/index.html',
   'helper/facts-backup.js',
   'helper/backup.js',
   'helper/supabase.js'          // its read order (KEY), so the helper can read a table that has no id
@@ -62,9 +61,13 @@ check('Markdown files are documentation: none is searched', files.filter(f => /\
 check('the node_modules, docs, exports and supabase/undo folders are not searched', files.filter(f => /^(docs|exports|supabase\/undo)\//.test(f) || /(^|\/)node_modules\//.test(f)), []);
 check('only the allowed files name the seller table or its function', readers.filter(f => !ALLOWED.includes(f)).sort(), []);
 // the files that must never read it, named so a failure above has a plain reason
-for (const f of ['helper/weekly-report.js', 'helper/folder-ai.js', 'tools/cheat-sheet/index.html', 'workspace/errors/index.html', 'workspace/index.html']) {
-  if (fs.existsSync(path.join(ROOT, f))) check(f + ' never names it', readers.includes(f), false);
+for (const f of ['helper/weekly-report.js', 'helper/folder-ai.js', 'tools/cheat-sheet/index.html', 'workspace/match/index.html', 'workspace/index.html', 'workspace/tv/index.html', 'assets/js/tv.js']) {
+  check(f + ' exists (a renamed page must not slip out of this list)', fs.existsSync(path.join(ROOT, f)), true);
+  check(f + ' never names it', readers.includes(f), false);
 }
+// every file on the allowed list must exist, or the list is out of date
+for (const f of ALLOWED) check(f + ' (allowed) exists', fs.existsSync(path.join(ROOT, f)), true);
+check('every allowed file really names the table (the list is exactly the readers)', ALLOWED.filter(f => !readers.includes(f)), []);
 check('the allowed list holds no file twice', ALLOWED.length, new Set(ALLOWED).size);
 
 if (failures.length) {

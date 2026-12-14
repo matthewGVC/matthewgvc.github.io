@@ -183,7 +183,7 @@ async function syncOnce(o) {
     // since is only for the modified_since query; a full read asks for (and details) every task
     run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked) });
   }
-  const res = await applyRun({ client, run, now, plan: o.plan, helperVersion: require('./package.json').version });
+  const res = await applyRun({ client, run, now, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });
   // social posts per job: read whole every run (a few pages); a failure here never fails the sync
   if (o.kind !== 'people' && o.kind !== 'events' && run.ok !== false && cfg.asana && cfg.asana.posts) {
     try {
@@ -215,7 +215,7 @@ async function planNow(opts) {
   return { ok: true, plan, files, report: Object.assign(summary(run), { warnings: run.warnings.concat(warnings) }) };
 }
 
-module.exports = { dryRun, projectsOf, syncNow, planNow };
+module.exports = { dryRun, syncNow };
 
 function done(r) {
   const rep = r.report || {};

@@ -9,7 +9,7 @@
        GVC_CAL.identity()      → Promise<{ me, rosterId, uid }>: who is signed in, their roster id, their user id
        GVC_CAL.loadFeedback(q) → the showing_feedback rows for a query ('' = all, newest last; at most the newest 2000)
        GVC_CAL.canAdd(who, ev, deal) / canRemove(who, fb)
-       GVC_CAL.detailHtml(who, ev, lines)   → an event's feedback and its add box
+       GVC_CAL.detailHtml(who, ev, lines, deal)   → an event's feedback and its add box
        GVC_CAL.wire(host, done)             → the add and remove buttons inside host; done() redraws after a change
        GVC_CAL.removedHtml(rows)            → the feedback of events no longer on the calendar
 
@@ -20,6 +20,9 @@
 
    What the team typed (a title, a location, a feedback line) is drawn inside data-words="raw", so
    words.js never rewrites it ("[DE - John]" stays as written). The page's own words go through words.js.
+   Reads (what the page shows, nothing more): events from 36 hours ago to AHEAD_DAYS ahead in one request (the desktop helper stores
+   nothing later), the earlier 30 days only when asked (up to 3 months), feedback only for the events that show, and the jobs as
+   a short list of columns, all started together.
    Who sees what (stage 8): the page builds the jobs (GVC_WS.buildJobs) and asks GVC_SEES.eventInScope for each event with its deal's job;
    an event tied to a deal that isn't found is hidden. Feedback follows the events that show, and "Removed from the calendar" is for
    every-state views only.
@@ -33,9 +36,17 @@
   /* ---------- time, in the event's own market's zone ---------- */
   function zoneOf(ev) { return MK ? MK.timeZone(ev && ev.market) : 'America/New_York'; }
   function zoneWord(ev) { return MK ? MK.zoneLabel(ev && ev.market) : 'ET'; }
-  function dayKeyAt(ms, zone) { return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); }
+  // one formatter per zone: building an Intl.DateTimeFormat costs far more than using one, and a page draws thousands of times
+  var dayFmt = {}, timeFmt = {};
+  function dayKeyAt(ms, zone) {
+    var f = dayFmt[zone] || (dayFmt[zone] = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }));
+    return f.format(ms);
+  }
   function dayKey(ev) { return dayKeyAt(Date.parse(ev.starts_at), zoneOf(ev)); }
-  function timeOf(iso, zone) { return new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso)); }
+  function timeOf(iso, zone) {
+    var f = timeFmt[zone] || (timeFmt[zone] = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }));
+    return f.format(new Date(iso));
+  }
   function when(ev) {
     if (ev.all_day) return 'All day';
     return timeOf(ev.starts_at, zoneOf(ev)) + ' ' + zoneWord(ev);
@@ -60,7 +71,7 @@
       me = me || {};
       // invites is the owner's to read, so the database answers for the member (my_roster_id, migration 0032);
       // the roles that may always add feedback need no roster id
-      var roster = ADDERS.indexOf(me.role) !== -1 ? Promise.resolve(null)
+      var roster = can(me, 'addFeedback') ? Promise.resolve(null)
         : P.call('/rest/v1/rpc/my_roster_id', { method: 'POST', body: '{}' }).then(function (r) { return typeof r === 'string' ? r : null; }, function () { return null; });
       return Promise.all([roster, userId()]).then(function (r) { return { me: me, rosterId: r[0], uid: r[1] }; });
     });
@@ -76,15 +87,16 @@
   }
 
   /* ---------- who may add or remove ---------- */
-  var ADDERS = ['owner', 'admin', 'ops'];   // add_feedback(): these, and the showing's own agents
+  /* who-sees.js holds the roles (addFeedback, removeFeedback, calendarReview); a showing's own agents add to theirs */
+  function can(me, cap) { return !!(global.GVC_SEES && me && global.GVC_SEES.can(me, cap)); }
   function canAdd(who, ev, deal) {
     if (!who || !who.me || !who.me.role) return false;
     if (who.me.role === 'shared') return false;   // read-only (Q17)
-    if (ADDERS.indexOf(who.me.role) !== -1) return true;
+    if (can(who.me, 'addFeedback')) return true;
     var id = who.rosterId;
     return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(deal && (deal.agentIds || []).indexOf(id) !== -1));
   }
-  function canRemove(who, fb) { return !!who && !!who.me && (who.me.role === 'owner' || (!!who.uid && fb.by_user === who.uid)); }
+  function canRemove(who, fb) { return !!who && !!who.me && (can(who.me, 'removeFeedback') || (!!who.uid && fb.by_user === who.uid)); }
 
   /* ---------- an event's feedback and its add box ---------- */
   function lineHtml(who, fb) {
@@ -148,9 +160,12 @@
   var $ = function (id) { return doc.getElementById(id); };
   var EV_COLS = 'id,event_key,title,location,starts_at,ends_at,all_day,kind,cancelled,market,agent_ids,place_id,property_id,notes_feedback';
   var KIND_GROUP = { listing_showing: 'showing', buyer_showing: 'showing', open_house: 'open', other_work: 'other' };
-  var EV_PAGE = 1000;
+  var EV_PAGE = 1000, KEY_CHUNK = 20;   // 20 keys a request: a key can run past 100 characters, and a request line has a limit
+  var AHEAD_DAYS = 61;                         // how far ahead the first read goes; the calendar stores 60 days, so nothing later exists
+  var EARLIER_STEP = 30, EARLIER_MAX = 90;     // the earlier control: 30 days a press, 3 presses; the calendar keeps about 3 months
   var f = { market: '', agent: '', kind: '' };
-  var earlierDays = 0, events = [], deals = {}, fbs = [], removed = [], who = null, open = {}, started = false;
+  var anchor = Date.now();                     // every window is measured from the moment the page opened, so the slices join exactly
+  var earlierDays = 0, raw = [], events = [], deals = {}, fbs = [], fbBy = {}, removed = [], who = null, open = {}, started = false;
   var S = null, jobsById = {}, unbuilt = {};
 
   var shell = global.GVC_SHELL.mount({ noDrive: true });
@@ -183,10 +198,12 @@
     $('kind').innerHTML = list.map(function (k) { return '<button type="button" aria-pressed="' + (k[0] === f.kind) + '" data-v="' + k[0] + '">' + k[1] + '</button>'; }).join('');
   }
 
-  function readEvents() {
-    var since = new Date(Date.now() - 36 * 3600e3 - earlierDays * 864e5).toISOString();
-    var base = '/rest/v1/calendar_events?select=' + EV_COLS + '&starts_at=gte.' + encodeURIComponent(since) + '&order=starts_at.asc,id.asc&limit=' + EV_PAGE;
-    // one request returns at most EV_PAGE rows: keep asking, the next page each time, until a short page comes back (as helper/supabase.js does)
+  /* the events starting in [from, to), soonest first (starts_at, id keeps the order stable between pages). A window holds a few
+     hundred rows, so one request answers; a full page means ask for the next, as helper/supabase.js does. */
+  function startOf(days) { return new Date(anchor - 36 * 3600e3 - days * 864e5).toISOString(); }
+  function readEvents(from, to) {
+    var base = '/rest/v1/calendar_events?select=' + EV_COLS + '&starts_at=gte.' + encodeURIComponent(from) + '&starts_at=lt.' + encodeURIComponent(to) +
+      '&order=starts_at.asc,id.asc&limit=' + EV_PAGE;
     var rows = [];
     function next(offset) {
       return P.call(base + '&offset=' + offset).then(function (r) {
@@ -195,46 +212,75 @@
         return r.length < EV_PAGE ? rows : next(offset + EV_PAGE);
       });
     }
-    return next(0);
-  }
-  // feedback of the last 90 days on an event that has no deal and no row any more: ask which of those keys still have a row
-  function readRemoved(all) {
-    var cut = Date.now() - 90 * 864e5;
-    var cand = all.filter(function (x) { return !x.property_id && Date.parse(x.created_at) >= cut; });
-    var keys = cand.map(function (x) { return x.event_key; }).filter(function (k, i, a) { return a.indexOf(k) === i; });
-    if (!keys.length) return Promise.resolve([]);
-    var jobs = [], here = {};
-    for (var i = 0; i < keys.length; i += 20) {
-      var q = keys.slice(i, i + 20).map(function (k) { return '"' + k.replace(/"/g, '\\"') + '"'; }).join(',');
-      jobs.push(P.call('/rest/v1/calendar_events?select=event_key&event_key=in.(' + encodeURIComponent(q) + ')').then(function (rows) { (rows || []).forEach(function (r) { here[r.event_key] = 1; }); }));
-    }
-    return Promise.all(jobs).then(function () { return cand.filter(function (x) { return !here[x.event_key]; }); });
+    return next(0).then(function (all) {
+      all.forEach(function (e) { e._day = dayKey(e); });   // the event's day, once: drawing and grouping read it again and again
+      return all;
+    });
   }
 
+  /* feedback comes by event key, in chunks asked together: only the events that show are asked about */
+  function inKeys(keys) {
+    return 'event_key=in.(' + encodeURIComponent(keys.map(function (k) { return '"' + k.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }).join(',')) + ')';
+  }
+  function chunks(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i += KEY_CHUNK) out.push(list.slice(i, i + KEY_CHUNK));
+    return out;
+  }
+  function readFeedbackFor(shown) {
+    var seen = {}, keys = [];
+    shown.forEach(function (e) { if (!seen[e.event_key]) { seen[e.event_key] = 1; keys.push(e.event_key); } });
+    return Promise.all(chunks(keys).map(function (c) { return GVC_CAL.loadFeedback(inKeys(c)); })).then(function (parts) {
+      return [].concat.apply([], parts);
+    });
+  }
+  function setFeedback(rows) {
+    fbs = rows; fbBy = {};
+    rows.forEach(function (x) { (fbBy[x.event_key] = fbBy[x.event_key] || []).push(x); });
+  }
+  // feedback of the last 90 days on an event that has no deal and no row any more: the lines with no deal, then which of their keys still have a row
+  function readRemoved() {
+    var cut = new Date(Date.now() - 90 * 864e5).toISOString();
+    return GVC_CAL.loadFeedback('property_id=is.null&created_at=gte.' + encodeURIComponent(cut)).then(function (cand) {
+      var here = {}, seen = {}, keys = [];
+      cand.forEach(function (x) { if (!seen[x.event_key]) { seen[x.event_key] = 1; keys.push(x.event_key); } });
+      if (!keys.length) return [];
+      return Promise.all(chunks(keys).map(function (c) {
+        return P.call('/rest/v1/calendar_events?select=event_key&' + inKeys(c)).then(function (rows) { (rows || []).forEach(function (r) { here[r.event_key] = 1; }); });
+      })).then(function () { return cand.filter(function (x) { return !here[x.event_key]; }); });
+    });
+  }
+  // the removed-date section is for every-state views only
+  function removedNow() { return S.markets === null ? readRemoved().catch(function () { return []; }) : Promise.resolve([]); }
+
   /* the jobs, built as the Overview builds them, so every deal an event can be tied to has its market, stage and development (archived ones too:
-     an event on a closed deal is hidden for an agent by inList, and stays for people who see archived work) */
-  var PROP_COLS = 'id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,asana_gid,asana,milestones,match,version,place_id,side,created_at';
+     an event on a closed deal is hidden for an agent by inList, and stays for people who see archived work).
+     Only the columns scope and the deal link need: no pitches (an event is tied to a property, never to a pitch), no milestones, scan or Drive state,
+     and from the deal's core only the agents' ids. One read of every property, split here into those with a stage and those without. */
+  var PROP_COLS = 'id,slug,label,kind,market,stage,dev_project_id,agent_ids:core->agentIds';
+  var DEV_COLS = 'id,slug,label,market,archived_at,house_listing_id';
   function readJobs() {
     return Promise.all([
-      P.call('/rest/v1/properties?select=' + PROP_COLS + '&stage=not.is.null'),
-      P.call('/rest/v1/pitches?select=*'),
-      P.call('/rest/v1/dev_projects?select=*'),
-      // properties with no stage aren't built into jobs (they aren't on the Overview): read apart, so an event tied to one isn't lost
-      P.call('/rest/v1/properties?select=id,slug,label,core&stage=is.null').catch(function () { return []; })
+      P.call('/rest/v1/properties?select=' + PROP_COLS),
+      P.call('/rest/v1/dev_projects?select=' + DEV_COLS)
     ]).then(function (r) {
-      var props = r[0] || [], today = global.GVC_WS.today(new Date());
+      var all = r[0] || [], props = all.filter(function (p) { return p.stage; }), byId = {}, today = global.GVC_WS.today(new Date());
       jobsById = {}; deals = {}; unbuilt = {};
-      global.GVC_WS.buildJobs({ properties: props, pitches: r[1] || [], devProjects: r[2] || [] }, today, { archived: true }).forEach(function (j) {
+      all.forEach(function (p) {
+        byId[p.id] = p;
+        deals[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: p.agent_ids || [] };
+      });
+      global.GVC_WS.buildJobs({ properties: props, pitches: [], devProjects: r[1] || [] }, today, { archived: true }).forEach(function (j) {
         jobsById[j.id] = j;
         // a one-house development folds its house listing into the development's job: the house's own id finds that job too
         // (the house is the development's unit: found as a unit, so it is listed only in the house's own state, Q1/Q4 + Q34)
         if (j.house && j.house.id) {
-          var hp = props.filter(function (p) { return p.id === j.house.id; })[0];
+          var hp = byId[j.house.id];
           jobsById[j.house.id] = Object.assign({}, j, { devProjectId: j.devProjectId || j.id, market: (hp && hp.market) || j.market });
         }
       });
-      props.concat(r[3] || []).forEach(function (p) { deals[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: (p.core && p.core.agentIds) || [] }; });
-      (r[3] || []).forEach(function (p) { if (!jobsById[p.id]) unbuilt[p.id] = true; });
+      // properties with no stage aren't built into jobs (they aren't on the Overview): an event tied to one isn't lost
+      all.forEach(function (p) { if (!p.stage && !jobsById[p.id]) unbuilt[p.id] = true; });
     });
   }
   /* an event shows when GVC_SEES says so: tied to a deal, that deal's job must pass inList; a tied event whose job isn't found is hidden,
@@ -246,24 +292,19 @@
       return S.eventInScope(e, job);
     });
   }
-  /* feedback follows the events that show (never one on a hidden event); the removed-date section only in every-state views */
-  function shape(allFbs, shown) {
-    var keys = {};
-    shown.forEach(function (e) { keys[e.event_key] = 1; });
-    fbs = allFbs.filter(function (x) { return keys[x.event_key]; });
-    return S.markets === null ? readRemoved(allFbs).catch(function () { return []; }) : Promise.resolve([]);
-  }
 
+  /* everything starts at once: the events (they need nobody's scope), who is signed in, and, as soon as that is known, the jobs and the
+     removed-date lines. Only the feedback waits, for it asks about the events that show. */
   function read() {
-    return Promise.all([readEvents(), GVC_CAL.loadFeedback(''), GVC_CAL.identity()]).then(function (r) {
-      who = r[2];
-      S = global.GVC_SEES.of(who.me);
-      return readJobs().then(function () {
-        events = scoped(r[0]);
-        return shape(r[1], events);
-      });
-    }).then(function (rem) {
-      removed = rem;
+    var evP = readEvents(startOf(0), new Date(anchor + AHEAD_DAYS * 864e5).toISOString());
+    var idP = GVC_CAL.identity().then(function (w) { who = w; S = global.GVC_SEES.of(w.me); });
+    var jobsP = idP.then(readJobs), remP = idP.then(removedNow);
+    return Promise.all([evP, jobsP, remP]).then(function (r) {
+      raw = r[0]; removed = r[2];
+      events = scoped(raw);
+      return readFeedbackFor(events);
+    }).then(function (x) {
+      setFeedback(x);
       if (!started) {
         started = true;
         var t = marketCodes(), m = who.me && who.me.market;
@@ -276,8 +317,16 @@
       reviewLink();
     });
   }
-  function reload() {
-    return readEvents().then(function (e) { events = scoped(e); return GVC_CAL.loadFeedback(''); }).then(function (x) { return shape(x, events); }).then(function (r) { removed = r; paint(); });
+  // the next slice back, only that slice and its feedback
+  function readEarlier(days) {
+    return readEvents(startOf(days), startOf(days - EARLIER_STEP)).then(function (rows) {
+      var fresh = scoped(rows);
+      return readFeedbackFor(fresh).then(function (x) {
+        raw = raw.concat(rows); events = events.concat(fresh); earlierDays = days;
+        setFeedback(fbs.concat(x));
+        paint();
+      });
+    });
   }
 
   function peopleOptions() {
@@ -298,7 +347,7 @@
   }
 
   function rowHtml(e) {
-    var d = e.property_id && deals[e.property_id], mine = fbs.filter(function (x) { return x.event_key === e.event_key; });
+    var d = e.property_id && deals[e.property_id], mine = fbBy[e.event_key] || [];
     var count = mine.length + (e.notes_feedback || []).length;
     var where = d ? '<a class="cal-place" href="../job/?listing=' + encodeURIComponent(d.slug) + '">' + esc(d.label) + '</a>'
       : e.kind === 'buyer_showing' ? '<span class="cal-place">Buyer-side</span>' : '';
@@ -322,7 +371,7 @@
   }
   function dayBlocks(list, desc) {
     var days = [], by = {};
-    list.forEach(function (e) { var k = dayKey(e); if (!by[k]) { by[k] = []; days.push(k); } by[k].push(e); });
+    list.forEach(function (e) { var k = e._day; if (!by[k]) { by[k] = []; days.push(k); } by[k].push(e); });
     days.sort(); if (desc) days.reverse();
     return days.map(function (k) {
       var rows = by[k].slice().sort(function (a, b) { return desc ? (a.starts_at < b.starts_at ? 1 : -1) : (a.starts_at < b.starts_at ? -1 : 1); });
@@ -333,21 +382,23 @@
   function paint() {
     peopleOptions(); marketTabs(); kindTabs();
     var list = visible(), today = {};
-    var isUp = function (e) { var z = zoneOf(e); today[z] = today[z] || dayKeyAt(Date.now(), z); return dayKey(e) >= today[z]; };
+    var isUp = function (e) { var z = zoneOf(e); today[z] = today[z] || dayKeyAt(Date.now(), z); return e._day >= today[z]; };
     var up = list.filter(isUp), past = list.filter(function (e) { return !isUp(e); });
     var html = up.length ? dayBlocks(up, false) : '<div class="empty cal-empty"><b>No dates in this view.</b></div>';
     $('days').innerHTML = html;
-    var more = $('earlier');
+    var more = $('earlier'), atEnd = earlierDays >= EARLIER_MAX;
     $('earlierBox').hidden = false;
-    more.textContent = earlierDays ? 'Show 30 more days' : 'Show the last 30 days';
-    $('pastDays').innerHTML = earlierDays ? (past.length ? '<h2 class="cal-eh">Earlier</h2>' + dayBlocks(past, true) : '<p class="soft cal-none">Nothing earlier in these ' + earlierDays + ' days.</p>') : '';
+    more.hidden = atEnd;
+    more.textContent = earlierDays ? 'Show ' + EARLIER_STEP + ' more days' : 'Show the last ' + EARLIER_STEP + ' days';
+    $('pastDays').innerHTML = earlierDays ? (past.length ? '<h2 class="cal-eh">Earlier</h2>' + dayBlocks(past, true) : '<p class="soft cal-none">Nothing earlier in these ' + earlierDays + ' days.</p>') +
+      (atEnd ? '<p class="soft cal-none">That\'s as far back as the calendar goes (' + Math.round(EARLIER_MAX / 30) + ' months).</p>' : '') : '';
     $('removedCard').hidden = !removed.length;
     $('removedList').innerHTML = GVC_CAL.removedHtml(removed);
     // what an agent wants first: how much is on today, and how much more this week
     var todayN = 0, weekN = 0;
     up.forEach(function (e) {
       if (e.cancelled) return;
-      var z = zoneOf(e), a = Date.parse(dayKey(e)), b = Date.parse(today[z]), d = Math.round((a - b) / 864e5);
+      var z = zoneOf(e), a = Date.parse(e._day), b = Date.parse(today[z]), d = Math.round((a - b) / 864e5);
       if (d === 0) todayN++; else if (d > 0 && d < 7) weekN++;
     });
     $('lead').textContent = (todayN ? todayN + (todayN === 1 ? ' date' : ' dates') + ' today' : 'Nothing on today') + (weekN ? ', and ' + weekN + ' more this week.' : '.');
@@ -357,7 +408,16 @@
   $('mkt').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { f.market = b.dataset.v; paint(); } });
   $('kind').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { f.kind = b.dataset.v; paint(); } });
   $('agent').addEventListener('change', function () { f.agent = this.value; paint(); });
-  $('earlier').addEventListener('click', function () { earlierDays += 30; this.disabled = true; reload().then(function () { $('earlier').disabled = false; }, function () { $('earlier').disabled = false; }); });
+  $('earlier').addEventListener('click', function () {
+    var btn = this, on = function () { btn.disabled = false; };
+    btn.disabled = true;
+    readEarlier(earlierDays + EARLIER_STEP).then(on, function () {
+      on();
+      var p = document.createElement('p'); p.className = 'soft cal-none'; p.id = 'earlierFail'; p.textContent = 'We couldn\'t load those days. Try again.';
+      var old = $('earlierFail'); if (old) old.remove();
+      $('pastDays').appendChild(p);
+    });
+  });
   $('board').addEventListener('click', function (e) {
     var t = e.target.closest('[data-tog]');
     if (!t) return;
@@ -367,17 +427,20 @@
     var d = ev && ev.property_id && deals[ev.property_id], on = !!open[key], box = li.querySelector('.cal-more');
     li.querySelectorAll('[data-tog]').forEach(function (b) { b.setAttribute('aria-expanded', on); });
     box.hidden = !on;
-    box.innerHTML = on && ev ? GVC_CAL.detailHtml(who, ev, fbs.filter(function (x) { return x.event_key === key; }), d) : '';
+    box.innerHTML = on && ev ? GVC_CAL.detailHtml(who, ev, fbBy[key] || [], d) : '';
   });
   // the add and remove buttons live inside the rows, which are redrawn after each change
-  function again() { return GVC_CAL.loadFeedback('').then(function (x) { return shape(x, events); }).then(function (r) { removed = r; paint(); }); }
+  function again() {
+    return Promise.all([readFeedbackFor(events), removedNow()]).then(function (r) { setFeedback(r[0]); removed = r[1]; paint(); });
+  }
   GVC_CAL.wire($('board'), again);
 
   /* ---------- Matt's list of events to check (owner only, through his computer) ---------- */
   var review = { items: [], cals: [] };
   function itemList(r) {
-    review.items = (r && (r.items || r.events)) || (Array.isArray(r) ? r : []);
-    review.cals = ((r && (r.calendars || r.newCalendars)) || []).map(function (c) { return typeof c === 'string' ? c : (c.name || c.calendar || ''); }).filter(Boolean);
+    // the one shape helper/calendar/review.js list() sends: { ok, items: [{ key, title, start, location, ... }], calendars: [name, ...] }
+    review.items = (r && r.items) || [];
+    review.cals = ((r && r.calendars) || []).filter(Boolean);
   }
   function reviewCount() { return review.items.length + review.cals.length; }
   function askReview(path, body) {
@@ -387,7 +450,7 @@
     var btn = $('reviewBtn');
     btn.hidden = true;
     // pairing alone isn't enough: only the owner's sign-in gets the list, and the helper checks that again itself
-    if (!who || !who.me || who.me.role !== 'owner') return;
+    if (!who || !who.me || !can(who.me, 'calendarReview')) return;
     // the helper runs on a desktop computer only: a phone or Safari doesn't even ask (as the shell's Sync button does)
     if (typeof global.showDirectoryPicker !== 'function') return;
     GVC_SHELL.helper('GET', '/health').then(function (h) {
@@ -403,7 +466,7 @@
     btn.hidden = !n && $('reviewCard').hidden;
     btn.textContent = n + ' calendar event' + (n === 1 ? '' : 's') + ' to check';
     var cards = review.items.map(function (it, i) {
-      var start = it.start || it.startsAt || it.starts_at || '';
+      var start = it.start || '';
       return '<li><div class="cal-rv"><span class="cal-ttl" data-words="raw">' + esc(it.title) + '</span>' +
         '<small data-words="raw">' + esc([start ? new Date(start).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '', it.location].filter(Boolean).join(' · ')) + '</small></div>' +
         '<div class="cal-rvb"><button class="b sm primary" type="button" data-rv="work" data-i="' + i + '">Work</button><button class="b sm" type="button" data-rv="personal" data-i="' + i + '">Personal</button></div></li>';

@@ -39,7 +39,7 @@
 @media (max-width:640px){ .ap-two{grid-template-columns:minmax(0,1fr)} .ap .seg{display:flex;width:100%} .ap .seg button{flex:1 1 auto} }
 </style>
 </head>
-<body data-nav="resell" data-root="../">
+<body data-nav="resell" data-page="add-place" data-root="../">
 <main class="wrap ap">
   <div class="page-h">
     <div>
@@ -51,6 +51,7 @@
   <section class="card" id="form" hidden aria-label="Add a property to Drive"></section>
 </main>
 <script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
 <script src="../../assets/js/words.js"></script>
 <script src="../../assets/js/supabase-config.js"></script>
 <script src="../../assets/js/property-library.js"></script>
@@ -171,7 +172,7 @@
 
   var wired = false;
   function show(me) {
-    if (!FR.mayMake(me.role)) return gate('Adding a property is for the owner and ops managers', 'Ask Matt or the ops manager to add it.');
+    if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner and ops managers', 'Ask Matt or the ops manager to add it.');
     if (!f.market && me.market && MK.get(me.market)) f.market = me.market;
     $('gate').hidden = true; $('form').hidden = false;
     paint();

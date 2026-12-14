@@ -342,16 +342,23 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 
   function rest(path) { return P.call('/rest/v1' + path); }
   function page(html) { $('page').innerHTML = html; }
-  function outOfScope() {
+  // why GVC_SEES refused the page: no usable sign-in (view 'none'), a state that isn't the person's, or a listing that isn't live (closed, archived, a pitch or still in prep) that only
+  // the owner, admins and ops managers open (who-sees.js: an agent and the shared sign-in see live deals only)
+  function scopeReason(see, job) {
+    if (!see || see.view === 'none') return 'We couldn\'t check your sign-in. Reload the page.';
+    if (see.markets && see.markets.indexOf(job.market) === -1) return 'This listing isn\'t in your state.';
+    return 'This listing isn\'t live. Matt and the ops managers open closed and not-yet-live listings.';
+  }
+  function outOfScope(why) {
     document.title = 'GVC Workspace';
     $('crumb').innerHTML = '&nbsp;';
-    page('<div class="card empty" id="outOfScope" style="margin-top:20px"><b>This listing isn\'t in your market.</b><a class="link" href="../">Go to the Overview</a></div>');
+    page('<div class="card empty" id="outOfScope" style="margin-top:20px"><b>' + esc(why) + '</b><a class="link" href="../">Go to the Overview</a></div>');
   }
   function missing() {
     page('<div class="card empty" style="margin-top:20px"><b>No job called "' + esc(slug || '(none)') + '"</b>It may have been renamed or never existed. <a class="link" href="../">Back to the overview</a></div>');
   }
 
-  /* who may edit (D87): the owner account; anyone else on the team may add a note */
+  /* who may edit (D87): the roles that edit facts, agents, folders and notes are GVC_SEES's capabilities (who-sees.js); anyone else may add a note, except the read-only shared sign-in */
   function who() {
     return P.whoAmI().then(function (me) { return me || { role: null }; }, function () { return { role: null }; });
   }
@@ -396,7 +403,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         // its social posts from Asana (0012); unreadable means none
         kind === 'listing' || kind === 'dev' ? rest('/asana_tasks?' + (kind === 'dev' ? 'dev_project_id' : 'property_id') + '=eq.' + encodeURIComponent(row.id) +
           '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
-        // its budget (0015): may_read_budgets() lets owner, admin, ops, the helper and the shared team login read it (0020); anyone else reads none
+        // its budget (0015): may_read_budgets() lets owner, admin, ops and the helper read it (0034 took the shared sign-in out); anyone else reads none
         kind === 'dev' ? rest('/dev_budgets?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=*').catch(function () { return []; }) : Promise.resolve([]),
         // the pieces asked of the helper (0017); unreadable (0017 not run yet) means none
         kind === 'listing' || kind === 'pitch' ? requestsOf(row) : Promise.resolve([]),
@@ -445,15 +452,15 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         // no units on Elliman: the development's own house listings (overhaul 7b-2)
         state.unitsFrom = state.units.length ? 'elliman' : 'workspace';
         if (!state.units.length) state.units = JP.units.houses(state.houses);
-        JP.canEdit = state.me.role === 'owner';
+        // who sees what, and what they may do (stage 8, who-sees.js): an agent and the shared sign-in get the trimmed page (facts, stages, agents, marketing, showings, sellers, notes)
+        state.see = GVC_SEES.of(state.me);
+        JP.canEdit = state.see.can('editJob');
         // the facts and the agents are the owner's, admins' and ops managers' to edit (stage 5, decision 43, 0028); marketing, team and the shared sign-in read
-        JP.canFacts = EDITORS.indexOf(state.me.role) !== -1;
-        JP.canAgents = CAN_AGENTS.indexOf(state.me.role) !== -1;
-        JP.canAsk = ASKERS.indexOf(state.me.role) !== -1;
-        // making a property's folder is the owner's and ops managers' (Matt, 2026-12-11), through the shared role list
-        JP.canFolder = !!(window.GVC_FOLDER_REQUEST && GVC_FOLDER_REQUEST.mayMake(state.me.role));
-        // who sees what (stage 8): an agent and the shared sign-in get the trimmed page (facts, stages, agents, marketing, showings, sellers, notes)
-        state.see = window.GVC_SEES ? GVC_SEES.of(state.me) : null;
+        JP.canFacts = state.see.can('editFacts');
+        JP.canAgents = state.see.can('editAgents');
+        JP.canAsk = state.see.can('makePieces');
+        // making a property's folder is the owner's and ops managers' (Matt, 2026-12-11)
+        JP.canFolder = state.see.can('folders');
         JP.slim = !!state.see && (state.see.view === 'agent' || state.see.view === 'shared');
         JP.shared = !!state.see && state.see.view === 'shared';
         var data = { properties: [], pitches: [], devProjects: [], changes: state.changes };
@@ -468,7 +475,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         state.won = (r[2] || [])[0] || null;
         if (!state.job) return missing();   // a listing with no stage yet
         // a job outside the person's state, or a closed one for an agent (a development's units excepted): one line, its data not drawn
-        if (state.see && !state.see.inScope(state.job)) { state.row = null; state.job = null; state.dev = null; state.devJob = null; return outOfScope(); }
+        if (state.see && !state.see.inScope(state.job)) { var why = scopeReason(state.see, state.job); state.row = null; state.job = null; state.dev = null; state.devJob = null; return outOfScope(why); }
         render();
         follow();
         // the first-day tour, on a listing's page (overhaul 8)
@@ -499,9 +506,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
      makes them (at once when it runs on this computer, else when it next runs). Asking again for a
      piece already waiting joins that request. The page follows the requests and reloads once the
      helper has finished one, so the row shows the file it made. */
-  var ASKERS = ['owner'];   // making pieces is Matt's alone (Matt, 2026-12-11 22:08 UTC); anyone else sees the status, Open and Copy Drive link
-  var EDITORS = ['owner', 'admin', 'ops'];   // who edits the facts (decision 43, 0028)
-  var CAN_AGENTS = ['owner', 'admin', 'ops'];   // who changes the agents (the same roles; they go on to Asana's Point Person)
+  // making pieces is Matt's alone (GVC_SEES 'makePieces'; Matt, 2026-12-11 22:08 UTC); anyone else sees the status, Open and Copy Drive link
   function requestsOf(row) {
     return rest('/piece_requests?' + OWNER + '=eq.' + encodeURIComponent(row.id) + '&select=*&order=asked_at.desc&limit=40').catch(function () { return []; });
   }
@@ -636,7 +641,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
       }).join('') + '</ul></div>';
     }).join('');
     var mm = j.match.length ? '<div class="as-mm"><h3>Mismatches</h3><ul class="mm">' + j.match.map(function (m) {
-      return '<li><span class="code">' + esc(m.code) + '</span><span>' + esc(m.text) + '</span></li>';
+      return '<li><span class="code" title="' + esc(m.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(m.code) : m.code)) + '</span><span>' + esc(m.text) + '</span></li>';
     }).join('') + '</ul><p style="margin-top:8px"><a class="link" href="../match/">See every error</a></p></div>' : '';
     return '<div class="card" id="asanaCard">' + head +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chip ' + esc(W.chipOf(stage)) + '">' + esc(stage) + '</span>' + (a.gone ? '<span class="chip stale">Asana task gone</span>' : '') + '</div>' +

@@ -1,4 +1,4 @@
-# The helper makes pieces from a job (design note, 2026-10-29; checked against the code 2026-11-04; folders updated 2026-11-19)
+# The helper makes pieces from a job (design note, 2026-10-29; checked against the code 2026-12-13; folders updated 2026-11-19)
 
 Overturns D89 (the open sheet is filled in the browser and one press there saves it) and D91 (the
 helper writes the showsheet PDF into the linked folder; without the helper the print dialog still marks it made).
@@ -13,16 +13,20 @@ helper writes the showsheet PDF into the linked folder; without the helper the p
 - It saves the PDF into the job folder under the existing rules: the piece's own folder at the job's top
   (`Showsheet\`, made when first needed), or `Marketing\<piece>\` where only that old folder exists
   (flat standard, 11-16, `docs/folder-standard.md`); never overwriting; its own older
-  file and every other older file at that folder's top to Archive, D124), records the piece as made, logs "<piece> made · Helper, asked by <name>", and
+  file and every other older file at that folder's top to `Archive\` (D124), except a file of the other
+  piece that shares the folder (the Just Listed and Just Sold postcards share `Postcard\`; the seller
+  package and the map share `Pitch\`: each keeps its own current file); records the piece as made, logs "<piece> made · Helper, asked by <name>", and
   marks the request done, or failed with a plain reason.
+- It refuses a job whose folder path holds a paperwork folder (Offers, Contracts...), but a town or street
+  named Deal is a place, as in the Drive scan (`backfill/snapshot.js`), and the file name keeps the full address.
 - Pieces: Showsheet, Brochure, both Postcards, Seller Package, Signage. The map stays in Map Studio.
 
 ## What the workspace does
 - Job page, Marketing materials card (`assets/js/job-page/kit.js`): one click per piece. Not made shows
   **Make**, out of date shows **Update**; the header's "Update n out-of-date pieces" (or "Update showsheet")
   queues them all. The button only shows when the job has a Drive folder linked; the remaining editor link
-  is for the map only (Map Studio). The row then says waiting, making, made, or why it couldn't. Only owner,
-  admin and marketing may ask (D129, migration 0019; 0017 also let the team account), from any device.
+  is for the map only (Map Studio). The row then says waiting, making, made, or why it couldn't. Only the owner
+  may ask (0019 let owner, admin and marketing; 0034 narrowed it to the owner), from any device.
   **Edit** opens the piece itself.
 - Piece page: Save sheet as before. **Make PDF** saves, then asks the helper; it is greyed out with
   the reason when the helper would certainly refuse (no Drive folder linked). On Matt's desktop the

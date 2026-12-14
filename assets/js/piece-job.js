@@ -4,7 +4,7 @@
    spec §3). The Showsheet's own rules stay in sheet-job.js; this file reuses
    its helpers.
 
-     GVC_PIECEJOB.TOOLS                       ['brochure', 'postcard-listed', 'postcard-sold', 'seller', 'pitch-map']
+     GVC_PIECEJOB.TOOLS                       ['brochure', 'postcard-listed', 'postcard-sold', 'seller', 'pitch-map', 'signage']
      GVC_PIECEJOB.FIELDS(tool, row)           the job facts the piece prints (only these can make it stale)
      GVC_PIECEJOB.value(tool, row, name)      a fact as the piece reads it (pitch-map: mapAddresses)
      GVC_PIECEJOB.fill(tool, state, row, ctx) → { state, redone }
@@ -180,7 +180,7 @@
       ['priceLow', 'priceMid', 'priceHigh'].forEach(function (k) { s[k] = text(c[k]); });
       s.recBand = c.recBand ? String(c.recBand) : (s.recBand || 'mid');
       // the deck speaks New York or New Jersey; Florida takes New Jersey's wording (D100)
-      s.market = MK.deck(row.market) || s.market || 'nyc';
+      s.market = MK.deck(row.market) || s.market || MK.key(MK.DEFAULT);
       if (a.ids.length) s.agents = a.ids;
     } else if (tool === 'signage') {
       s.kind = 'for-sale';
@@ -325,7 +325,7 @@
     FIELDS(tool, row).forEach(function (n) { facts[n] = value(tool, row, n); });
     var a = agents(tool, row);
     return Object.assign({
-      v: 2, tool: tool, market: row.market || 'NYC', kind: rental(row) ? 'rental' : 'sale',
+      v: 2, tool: tool, market: row.market || MK.DEFAULT, kind: rental(row) ? 'rental' : 'sale',
       facts: facts, agents: a.ids, agentsConfirmed: a.confirmed, listingUrl: LINKED.indexOf(tool) !== -1 ? linkOf(row) : null,
       photos: ctx.photos || [], plans: ctx.plans || [], map: ctx.map || null,
       print: { paper: state.paper || null, bleed: state.bleed || null }, via: ctx.via || 'helper'

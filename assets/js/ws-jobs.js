@@ -95,7 +95,7 @@
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().reduce(function (n, j) { return n + errN(j); }, 0));
     }, function (e) {
-      if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) gate('The workspace tables aren\'t set up yet', 'Migrations 0004 and 0005 haven\'t been applied to the database yet.');
+      if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) { console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message); gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.'); }
       else gate('The jobs couldn\'t load', e.message);
     });
   }
@@ -111,7 +111,7 @@
   }
   // market buttons: every state = All · NYC · NJ · FL; two states = Both · each; one state = none
   function paintMarkets() {
-    var mk = S.markets, all = ['NYC', 'NJ', 'FL'], btns = null;
+    var mk = S.markets, all = GVC_MARKETS.CODES, btns = null;
     if (mk === null) btns = [['', 'All']].concat(all.map(function (m) { return [m, m]; }));
     else if (mk.length > 1) btns = [['', mk.length === 2 ? 'Both' : 'All']].concat(all.filter(function (m) { return mk.indexOf(m) !== -1; }).map(function (m) { return [m, m]; }));
     if (!btns || !btns.some(function (b) { return b[0] === f.market; })) f.market = '';
@@ -197,8 +197,8 @@
   // Add a property to Drive: the owner's and ops managers' (Matt, 2026-12-11), so the link shows for them only
   function addPlaceLink() {
     var a = $('addPlace');
-    if (!a || DEV || !window.GVC_FOLDER_REQUEST) return;
-    P.whoAmI().then(function (me) { a.hidden = !(me && GVC_FOLDER_REQUEST.mayMake(me.role)); }, function () { /* no link */ });
+    if (!a || DEV || !window.GVC_SEES) return;
+    P.whoAmI().then(function (me) { a.hidden = !(me && GVC_SEES.can(me, 'folders')); }, function () { /* no link */ });
   }
   if (P.signedIn()) { load(); addPlaceLink(); }
   else {

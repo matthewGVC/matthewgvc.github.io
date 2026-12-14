@@ -182,7 +182,7 @@ python -m http.server 8080        # if Python is installed (most common)
 npx serve -l 8080                 # if Node.js is installed
 ```
 Then open **http://localhost:8080** in the browser (it opens the workspace; the workspace pages
-need a team sign-in, and the tools under `tools/` open only for Matt's sign-in: a teammate previewing a tool
+need a team sign-in, and the tools under `tools/` open only for Matt's sign-in, except the printed Cheat Sheet: a teammate previewing a tool
 locally signs in as Matt or runs it through Playwright, which the gate lets through). For the showsheet specifically, open
 **http://localhost:8080/tools/showsheet/**, open the **"Listing files"** section in the left
 panel, and drop the three sample files from `tools/showsheet/sample/` — `listing.docx`,
@@ -219,10 +219,17 @@ Nothing is rebuilt by itself.
 
 ### The calendar (stage 10, read-only)
 The helper reads the info@ Google calendars with `calendar.readonly` only (`helper/calendar/`; nothing is ever written to
-Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs inside the helper's tick, stops new work after
-10 seconds and keeps its queue in the helper's home (`calendar-pending.json`); only work events reach `calendar_events`. Events
+Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs inside the helper's tick once an hour, stops new work after
+60 seconds, stores only events from 3 months back to 60 days ahead, and keeps its queue in the helper's home (`calendar-pending.json`); only work events reach `calendar_events`. Events
 Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, owner-only routes in `helper/routes.js`).
 `node scripts/test-calendar-job.js` checks it.
+
+### Anything that costs money needs a cap
+Every question the helper asks Claude goes through `helper/usage.js` (300 a day across all jobs; a refusal from Claude's
+side stops them until the next day; one usage line a day in the log). A new job that calls a paid service, or reads a table
+that can grow past a few thousand rows, needs a cap in code and a cost estimate in its plan before it is built, and a job
+that runs each minute never reads a whole table (Matt, 2026-12-14, after the calendar job used up the Claude credit and
+the database's traffic allowance). `node scripts/test-usage.js` checks the guard.
 
 ### The team roster
 Agents' names, titles, phones and emails live in `assets/js/roster.js` (bios in `assets/js/bios.js`),
@@ -235,7 +242,7 @@ marketing, ops, team). A fact changed on a job page also goes to that listing's 
 the desktop helper (`helper/asana-write.js`, migration 0021). Making pieces is the owner's alone; folders are the owner's and ops'.
 Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never a role test of its own; each workspace page
 has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` then `tool-gate.js` first in its head
-(`check-tools.js` checks it). The shared password is read-only (migration 0034), and the office TV login reads only `tv_board`.
+(`check-tools.js` checks it). The shared password was switched off on 2026-12-14 (the read-only `shared` role remains, no one can sign in with it), and the office TV login reads only `tv_board`.
 
 ### The first-day tour — keep it current
 `assets/js/walkthrough.js` holds the numbered tour for the Overview and a listing's page, and each

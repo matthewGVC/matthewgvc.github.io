@@ -168,22 +168,46 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   const c2 = createClient(CFG, { fetch: lying });
   check('count mismatch fails', await throwsName(() => backup({ client: c2, outDir: out + '-2', tables: ['todos'] })), 'Error');
 
-  /* Slice 5: documents are read in (property_id, pitch_id, tool) order; before 0010 there is no
-     pitch_id column, so the read falls back to (property_id, tool) and still works */
+  /* documents are read in (property_id, pitch_id, tool) order (the fallback for the time before migration 0010 is gone) */
   {
-    const fk = fakeSupabase({ documents: [{ property_id: 'p1', tool: 'showsheet' }] });
-    const before0010 = (url, opts) => /\/rest\/v1\/documents\?.*order=[^&]*pitch_id/.test(url)
-      ? Promise.resolve({ ok: false, status: 400, headers: { get: () => null }, json: () => Promise.resolve({ message: 'column documents.pitch_id does not exist' }), text: () => Promise.resolve('') })
-      : fk.fetch(url, opts);
-    const c3 = createClient(CFG, { fetch: before0010 });
-    check('documents before 0010: the read still works', (await c3.select('documents', { property_id: 'p1' }, 'tool')).map(d => d.tool), ['showsheet']);
-    check('documents before 0010: asked once with pitch_id, then without', fk.log.filter(l => /documents/.test(l)).map(l => /pitch_id/.test(l)), [false]);
+    const fk = fakeSupabase({ documents: [{ property_id: 'p1', tool: 'showsheet' }], sync_state: [{ kind: 'events' }] });
     const c4 = createClient(CFG, { fetch: fk.fetch });
     await c4.select('documents', { property_id: 'p1' }, 'tool');
     check('documents after 0010: ordered with pitch_id', /order=property_id%2Cpitch_id%2Ctool|order=property_id,pitch_id,tool/.test(fk.log.filter(l => /documents/.test(l)).pop()), true);
+    await c4.select('sync_state');
+    check('sync_state is read in its own key order (kind)', /\/sync_state\?.*order=kind/.test(fk.log.filter(l => /sync_state/.test(l)).pop()), true);
+    const c5 = createClient(CFG, { fetch: (url, opts) => /\/rest\/v1\/documents/.test(url)
+      ? Promise.resolve({ ok: false, status: 400, headers: { get: () => null }, json: () => Promise.resolve({ message: 'column documents.pitch_id does not exist' }), text: () => Promise.resolve('') }) : fk.fetch(url, opts) });
+    check('a 400 on documents is an error now (no fallback)', await throwsName(() => c5.select('documents')), 'Error');
     const other = (url, opts) => /\/rest\/v1\/todos/.test(url)
       ? Promise.resolve({ ok: false, status: 400, headers: { get: () => null }, json: () => Promise.resolve({ message: 'bad' }), text: () => Promise.resolve('') }) : fk.fetch(url, opts);
     check('another table\'s 400 is still an error', await throwsName(() => createClient(CFG, { fetch: other }).select('todos')), 'Error');
+  }
+
+  /* opts.where: comparisons beside the equals match, for a read and for a delete (the calendar's 12-month clear-out) */
+  {
+    const fk = fakeSupabase({ calendar_events: [] });
+    const c6 = createClient(CFG, { fetch: fk.fetch });
+    const W = { where: ['starts_at=gt.2027-12-13T00:00:00.000Z'] };
+    await c6.select('calendar_events', {}, 'event_key', W);
+    check('where: the read carries the comparison', /\/calendar_events\?starts_at=gt\.2027-12-13T00%3A00%3A00\.000Z&select=event_key/.test(fk.log.filter(l => /calendar_events/.test(l)).pop()), true);
+    await c6.remove('calendar_events', {}, W).catch(() => {});
+    check('where: a delete with only a comparison is sent, with that comparison', /DELETE.*\/calendar_events\?starts_at=gt\./.test(fk.log.filter(l => /calendar_events/.test(l)).pop()), true);
+    check('where: a delete with no match and no comparison is still refused', await throwsName(() => c6.remove('calendar_events', {}, { where: [] })), 'Error');
+    check('where: anything but a plain comparison is refused', [await throwsName(() => c6.select('calendar_events', {}, '*', { where: ['or=(a.eq.1)'] })), await throwsName(() => c6.remove('calendar_events', {}, { where: ['starts_at=neq.x'] }))], ['Error', 'Error']);
+  }
+
+  /* every table the migrations create is in the backup, or named here as one the helper cannot read (its policies allow only a person) */
+  {
+    const EXCLUDE = ['invites', 'google_tokens', 'screen_logins'];   // owner-only or server-only: the helper's account cannot select them
+    const dir = path.join(__dirname, '..', 'supabase', 'migrations'), made = new Set();
+    fs.readdirSync(dir).filter(f => f.endsWith('.sql')).forEach(f => {
+      for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/create table(?: if not exists)?\s+public\.([a-z_0-9]+)/gi)) made.add(m[1].toLowerCase());
+    });
+    const missing = [...made].filter(t => TABLES.indexOf(t) === -1 && EXCLUDE.indexOf(t) === -1);
+    check('every table the migrations create is in the backup or on the exclude list', missing, []);
+    check('the exclude list names only tables that exist, none of them backed up', [EXCLUDE.filter(t => !made.has(t)), EXCLUDE.filter(t => TABLES.indexOf(t) !== -1)], [[], []]);
+    check('the backup now holds match_claims, piece_requests, asana_writes and sync_state', ['match_claims', 'piece_requests', 'asana_writes', 'sync_state'].every(t => TABLES.indexOf(t) !== -1), true);
   }
 
   if (failures.length) {

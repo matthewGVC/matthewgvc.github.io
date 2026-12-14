@@ -68,6 +68,7 @@
     </div>
   </div>
   <div id="gate" hidden></div>
+  <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
   <div id="board" hidden><div class="mx"><div><div id="showWrap"></div><div id="groups"></div></div>
     <aside class="card" id="key" data-collapse="off"><h2>What each check means</h2><ul id="keyList"></ul></aside></div>
   </div>
@@ -125,7 +126,7 @@
   }
   function read() {
     return Promise.all([
-      rest('/properties?select=id,slug,label,core,kind,market,side,stage,stage_source,de,de_status,de_listing_id,drive_folder,folder_state,asana_gid,asana,milestones,match,version&stage=not.is.null'),
+      rest('/properties?select=id,slug,label,core,kind,market,side,stage,stage_source,de,de_status,de_listing_id,drive_folder,folder_state,asana_gid,asana,milestones,match,version,dev_project_id,place_id,scan,created_at&stage=not.is.null'),
       rest('/dev_projects?select=*'),
       rest('/asana_people?select=name,section,title,past,de_bio_url,de_profile_url,seen_at'),
       // lines that belong to no job: GVC-listed on DE with no job, and Asana tasks the last sync couldn't link
@@ -168,21 +169,23 @@
       // what this person sees (stage 8): ops their states, an agent their own jobs' lines, nobody else's
       data.sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE;
       $('guideLink').hidden = !guideOk();   // the Guide is only linked where this person may open it
-      data.canFix = ['owner', 'admin', 'marketing'].indexOf((r[8] || {}).role) !== -1;
+      data.canFix = data.sees.can('fixErrors');
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
-      data.canLink = ['owner', 'admin', 'ops'].indexOf((r[8] || {}).role) !== -1;
+      data.canLink = data.sees.can('linkErrors');
       data.showings = r[9] || null;
       // the newest request for each job (newest by asked_at); only the owner and ops managers make a folder (the database says the same)
       data.folders = null;
       if (r[10]) { data.folders = {}; r[10].forEach(function (f) { var o = data.folders[f.property_id]; if (!o || String(f.asked_at) > String(o.asked_at)) data.folders[f.property_id] = f; }); }
-      data.canFolder = !!(FR && data.folders && FR.mayMake((r[8] || {}).role));
+      data.canFolder = !!(FR && data.folders && data.sees.can('folders'));
       data.links = {};
       data.loose.forEach(function (l) { if (l.item.link) data.links[l.item.key] = l.item; });
       render();
       $('gate').hidden = true; $('board').hidden = false;
+      usageNote();
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
-        gate('The Asana tables aren\'t set up yet', 'Migration 0006 hasn\'t been applied to the database. Nothing is lost; this page fills in once it is.');
+        console.warn('Errors page: a table or column it reads is missing, so a database migration (0006 onward) has not been applied.', e.message);
+        gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.');
       } else gate('The Match page couldn\'t load', e.message);
     });
   }
@@ -239,7 +242,7 @@
   }
 
   function guideOk() { return !!(data && data.sees && data.sees.pageAllowed && data.sees.pageAllowed('guide')); }
-  var GVC_SEES_NONE = { errors: 'none', markets: [], inList: function () { return false; }, errorInScope: function () { return false; }, eventInScope: function () { return false; } };
+  var GVC_SEES_NONE = { errors: 'none', markets: [], can: function () { return false; }, inList: function () { return false; }, errorInScope: function () { return false; }, eventInScope: function () { return false; } };
   var MKT_KEY = 'gvc.errors.market', market = '';
   try { market = localStorage.getItem(MKT_KEY) || ''; } catch (e) { /* no storage */ }
   function paintMarket() { $('mkt').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === market)); }); }
@@ -319,6 +322,21 @@
       function (row) { return L.linkShowing(P, e.id, row); }).then(function (ok) { if (ok) load(); });
   }
 
+  /* the owner's one line when the desktop app's questions to Claude were stopped in the last day: the daily limit was
+     reached, or Claude's side turned them down (no credit, a bad key). The helper records it once (helper/usage.js). */
+  function usageNote() {
+    var el = $('usageNote');
+    el.hidden = true;
+    if (!data || !data.sees.can('seeUsage')) return;
+    rest('/sync_runs?select=started_at,ok,errors&kind=eq.usage&order=started_at.desc&limit=1').then(function (rows) {
+      var r = (rows || [])[0];
+      if (!r || r.ok !== false || Date.now() - Date.parse(r.started_at) > 24 * 3600e3) return;
+      var why = String((r.errors && r.errors[0] && r.errors[0].detail) || '').replace(/[.\s]+$/, '');
+      el.textContent = 'The calendar and folder guesses paused: ' + (why || 'questions to Claude were stopped for the day') + '. Nothing is lost. If Claude turned it down, check the Claude credit.';
+      el.hidden = false;
+    }, function () { /* the page works without it */ });
+  }
+
   function render() {
     // Archived jobs are left out, as from the overview's total (tune-up B7)
     var S = data.sees, allJobs = W.buildJobs({ properties: data.properties, pitches: [], devProjects: data.devProjects, changes: [] }, today);
@@ -389,6 +407,7 @@
 
   /* dismiss: a one-line reason, stored on the job's match.dismissed[key] with the values it was dismissed at */
   var busy = false;
+  var NO_SIGN_IN = 'We couldn\'t check your sign-in. Reload the page.';
   function dismiss(li) {
     var reason = li.querySelector('input.reason').value.trim(), msg = li.querySelector('.msg');
     if (!reason) { msg.textContent = 'Write a one-line reason first.'; li.querySelector('input.reason').focus(); return; }
@@ -399,7 +418,11 @@
     if (!item) { msg.textContent = 'This mismatch has changed since the page loaded. Reload the page.'; return; }
     busy = true; msg.textContent = 'Saving…';
     li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-    P.whoAmI().catch(function () { return { name: 'Matt' }; }).then(function (me) {
+    // the dismissal carries the person's own name; when it can't be read it is refused, never credited to someone else
+    P.whoAmI().then(function (me) {
+      if (!me || me.checkFailed || !me.name) throw new Error(NO_SIGN_IN);
+      return me;
+    }, function () { throw new Error(NO_SIGN_IN); }).then(function (me) {
       var match = JSON.parse(JSON.stringify(row.match || {}));
       match.list = match.list || [];
       match.dismissed = match.dismissed || {};

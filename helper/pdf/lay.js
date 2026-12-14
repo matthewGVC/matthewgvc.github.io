@@ -11,8 +11,9 @@
    window.__helperBuild in place of the sign-in and the browser's Drive: the
    job's row and records come from the helper's own read, the folder's tree
    from scan.js, and each photo or plan from readJobFile below, which only
-   ever opens an image under the job's Floorplan\, Photos\ or Marketing\
-   (drive-rules.js), never paperwork, never outside the job folder. The page
+   ever opens an image under the job's Floorplan\, Photos\, Marketing\ or a flat piece folder
+   (Pitch, Showsheet, Brochure, Postcard, Signage, Open House; drive-rules.js), never paperwork,
+   never outside the job folder. The page
    may reach nothing else beyond its own site (render.js guardRequests).
    ============================================================ */
 'use strict';
@@ -98,4 +99,4 @@ async function layPiece(o) {
   }
 }
 
-module.exports = { layPiece, readJobFile, pageUrl, FILE_PATH };
+module.exports = { layPiece, readJobFile, pageUrl };

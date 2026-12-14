@@ -18,7 +18,7 @@
    A tag naming no job but a development (its name as whole words
    in the tag) goes to the development; one naming neither is cached unlinked.
 
-   Every post is cached in asana_tasks as kind 'post' (read-only, D77): name, section,
+   Every post is cached in asana_tasks as kind 'post' (only read here; D77 was lifted 2026-11-03 and edits go through asana-write.js): name, section,
    due_on, completed_at and { tags, format, stage, link } in fields. A post that has left
    the project keeps its row but loses its job, so it stops being counted.
    Writes nothing to Asana; touches no job row.
@@ -114,4 +114,4 @@ async function applyPosts(o) {
   return { linked: rows.filter(r => r.property_id || r.dev_project_id).length, unlinked: [...unlinked].sort(), rows };
 }
 
-module.exports = { readPosts, jobFor, devFor, applyPosts, streetForms, unitsAgree };
+module.exports = { readPosts, jobFor, devFor, applyPosts };

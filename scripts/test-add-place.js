@@ -103,7 +103,8 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   /* ---------- the role gate ---------- */
   for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { member: { name: 'Some One', initials: 'SO', role, market: null } });
-    check('role ' + role + (may ? ' sees the form' : ' sees the gate and no form'), [await visible(t.page, '#form'), await visible(t.page, '#gate')], may ? [true, false] : [false, true]);
+    // the shell refuses the page (data-page add-place, who-sees.js) for anyone who may not ask: main stays hidden and the refusal stands
+    check('role ' + role + (may ? ' sees the form' : ' is refused by the shell, no form'), [await visible(t.page, '#form'), await visible(t.page, '#gate'), await visible(t.page, '.ws-refuse')], may ? [true, false, false] : [false, false, true]);
     await t.ctx.close();
   }
   t = await open(browser, { member: NYC });

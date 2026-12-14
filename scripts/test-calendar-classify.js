@@ -43,7 +43,7 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     const ask = C.makeAsk({ anthropicKey: 'sk-test' }, { create: async (b, o) => { body = b; opts = o; return { content: [{ type: 'text', text: '{"a":1}' }] }; } });
     check('ask returns the JSON', await ask('hi', { type: 'object' }), { a: 1 });
     check('default model is used', body.model, 'claude-sonnet-5-5');
-    check('per-call timeout is 8 seconds', opts.timeout, 8000);
+    check('the SDK\'s own timeout is a second later than ours (8 s), so ours, "in time", is the one that fires', opts.timeout, 9000);
     const ask2 = C.makeAsk({ anthropicKey: 'sk-test' }, { model: 'claude-sonnet-5-5', create: async b => { body = b; return { content: [{ type: 'text', text: '{}' }] }; } });
     await ask2('hi', {});
     check('the model is an argument', body.model, 'claude-sonnet-5-5');
@@ -51,6 +51,12 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     let err = '';
     try { await slow('hi', {}); } catch (e) { err = e.message; }
     check('a slow call times out in plain words', err, "Claude didn't answer in time");
+    /* an answer that can't be used is marked, so the job files the event for Matt instead of asking for ever */
+    const marked = async res => { try { await C.makeAsk({ anthropicKey: 'sk-test' }, { create: async () => res })('hi', {}); return 'no error'; } catch (e) { return e.unusable === true; } };
+    check('declined, cut off or unreadable answers are marked unusable', [await marked({ stop_reason: 'refusal', content: [] }), await marked({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"a":' }] }), await marked({ content: [{ type: 'text', text: 'not json' }] })], [true, true, true]);
+    let plain = null;
+    try { await C.makeAsk({ anthropicKey: 'sk-test' }, { create: async () => { throw new Error('529 overloaded'); } })('hi', {}); } catch (e) { plain = e.unusable === true; }
+    check('a failed call (network, busy) is not marked: it is tried again', plain, false);
   }
 
   /* ---------- the prompt holds only title, times, location and places ---------- */

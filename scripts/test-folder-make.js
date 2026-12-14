@@ -96,7 +96,7 @@ function maker(root, T, o) {
   const logs = [], steps = [];
   const db = fakeDb(T, o.db);
   const m = createMaker({
-    db, driveRoot: root, markets: o.markets, linkMs: o.linkMs || 2000, sleep: async () => {}, log: x => logs.push(x),
+    db, driveRoot: root, markets: o.markets, now: o.now, linkMs: o.linkMs || 2000, sleep: async () => {}, log: x => logs.push(x),
     driveLink: abs => (o.noLink ? null : 'https://drive.google.com/drive/folders/' + 'id' + path.basename(abs).replace(/\W/g, '') + '0123456789'),
     switchFile: o.switchFile || path.join(root, 'no-switch-file.json'),
     call: () => (o.noCall ? null : (() => { throw new Error('the fake call must not be used directly'); })),
@@ -380,6 +380,32 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     request(T4, { market: 'FL', address: '1 First Dr' }); request(T4, { market: 'FL', address: '2 Second Dr' });
     const w4 = maker(root4, T4); guard.on = true; const all = await w4.m.runAll(); guard.on = false;
     check('runAll works through the waiting ones, oldest first', all.map(x => x.path), [FLR + '/1 First Dr', FLR + '/2 Second Dr']);
+    /* a status write that throws: the done write is tried twice and a made folder is never called failed; the failed write is tried twice */
+    {
+      const flaky = (db, status, times) => { const inner = db.update; let n = 0; db.update = async function (t, m, patch) { if (patch.status === status && n++ < times) throw new Error('database away'); return inner.apply(this, arguments); }; return () => n; };
+      const rootD = drive(), TD = baseTables(); const reqD = request(TD, { market: 'FL', address: '5 Once Dr' });
+      const wD = maker(rootD, TD); const nD = flaky(wD.db, 'done', 1);
+      const outD = await wD.m.runOne();
+      check('the done write that throws once is tried again, the request ends done', [TD.folder_requests[0].status, outD.done, nD(), wD.db.calls.some(c => c[2] && c[2].status === 'failed')], ['done', reqD.id, 2, false]);
+      const rootE = drive(), TE = baseTables(); request(TE, { market: 'FL', address: '6 Twice Dr' });
+      const wE = maker(rootE, TE); flaky(wE.db, 'done', 2);
+      const outE = await wE.m.runOne();
+      check('the done write that throws twice: the folder exists, so the request is NOT marked failed, and the log says so',
+        [TE.folder_requests[0].status, !!outE.failed, wE.db.calls.some(c => c[2] && c[2].status === 'failed'), tree(rootE).indexOf(FLR + '/6 Twice Dr/') !== -1, wE.logs.some(l => /exists, but its done mark/.test(l))], ['working', false, false, true, true]);
+      const rootF = drive(), TF = baseTables(); request(TF, { market: 'FL', address: '7 Bad Dr', type: 'sale' });
+      const wF = maker(rootF, TF); const nF = flaky(wF.db, 'failed', 1);
+      await wF.m.runOne();
+      check('the failed write that throws once is tried again', [TF.folder_requests[0].status, nF()], ['failed', 2]);
+    }
+    /* runAll takes back a request left working for more than 10 minutes (a helper that stopped mid-way), and leaves a fresh one alone */
+    {
+      const T5 = baseTables(), root5 = drive(), t0 = new Date('2026-12-12T12:00:00Z');
+      T5.folder_requests.push({ id: 'old', status: 'working', started_at: '2026-12-12T11:40:00Z', asked_at: '2026-12-12T11:39:00Z', market: 'FL', type: 'resale', address: '8 Late Dr', unit: null, town: null, property_id: null });
+      T5.folder_requests.push({ id: 'fresh', status: 'working', started_at: '2026-12-12T11:55:00Z', asked_at: '2026-12-12T11:54:00Z', market: 'FL', type: 'resale', address: '9 Busy Dr', unit: null, town: null, property_id: null });
+      const w5 = maker(root5, T5, { now: () => t0 });
+      guard.on = true; const r5 = await w5.m.runAll(); guard.on = false;
+      check('runAll reclaims a request working for over 10 minutes and leaves a recent one', [r5.map(x => x.done), T5.folder_requests.map(r => r.status)], [['old'], ['done', 'working']]);
+    }
     check('no rename, remove or move ever ran, in any test', forbidden, []);
   }
 
@@ -391,8 +417,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const ny = await FW.existingFolders(D, { market: 'NYC', core: { address: '100 Example St', unit: '5B' } });
     check('existingFolders: an existing NYC building doesn\'t count for a new unit', ny.hits, []);
     check('resolveCI matches case-blind and returns the real spelling', [await FW.resolveCI(D, NJR, ['colts neck', '19 colt\'s gait ln']), await FW.resolveCI(D, NJR, ['Brielle'])], [NJR + '/Colts Neck/19 Colt\'s Gait Ln', null]);
-    check('folder-request: the roles, and the same tidying everywhere', [FR.FOLDER_MAKERS, FR.mayMake('ops'), FR.mayMake('owner'), FR.mayMake('admin'), FR.mayMake('team'), FR.rowOf({ market: 'NYC', type: 'rental', address: '  1  Main   St ', unit: ' 4A ', town: '' })],
-      [['owner', 'ops'], true, true, false, false, { market: 'NYC', type: 'rental', address: '1 Main St', unit: '4A', town: null }]);
+    check('folder-request: the same tidying everywhere (who may ask is who-sees.js, tested by test-who-sees.js)', [FR.rowOf({ market: 'NYC', type: 'rental', address: '  1  Main   St ', unit: ' 4A ', town: '' })],
+      [{ market: 'NYC', type: 'rental', address: '1 Main St', unit: '4A', town: null }]);
   }
 
   /* ---------- load order: neither file needs the other first ---------- */

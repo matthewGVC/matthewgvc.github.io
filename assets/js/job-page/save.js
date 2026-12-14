@@ -34,7 +34,7 @@
         err.conflict = true;
         return Promise.resolve(JP.reload ? JP.reload() : null).then(function () { throw err; }, function () { throw err; });
       }
-      if (/not allowed/.test(msg)) throw new Error('Only the owner, admins and ops managers can change this job. You can still add a note.');
+      if (global.GVC_WORDS ? global.GVC_WORDS.refused(e) : /not allowed/.test(msg)) throw new Error(global.GVC_WORDS ? global.GVC_WORDS.REFUSED : 'Only the owner, admins and ops managers can change this.');   // the one refusal sentence (words.js)
       throw e;
     });
   };

@@ -177,6 +177,11 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   check('helper/backfill has files to scan', bfFiles.length >= 9, true);
   bfFiles.forEach(f => check('no direct Asana in ' + path.basename(f), direct(fs.readFileSync(f, 'utf8')), false));
   check('helper/asana/allow.js shares its aliases and spacing', [allow.ALIASES && allow.ALIASES['📍 Zip Code'], allow.spaced && allow.spaced('ℹ️  Acreage ')], ['📍 Zip', 'ℹ️ Acreage']);
+  /* one field finder for every writer: spaces collapsed, the Zip alias, either spelling on either side */
+  const ff = [{ gid: 'a', name: 'ℹ️  Acreage' }, { gid: 'z', name: '📍 Zip Code' }, { gid: 'h', name: '📍 City/Hood' }];
+  check('findField: a double space after the icon is found', allow.findField && (allow.findField(ff, 'ℹ️ Acreage') || {}).gid, 'a');
+  check('findField: the Zip alias, asked either way', [(allow.findField(ff, '📍 Zip') || {}).gid, (allow.findField(ff, '📍 Zip Code') || {}).gid, (allow.findField([{ gid: 'q', name: '📍 Zip' }], '📍 Zip Code') || {}).gid], ['z', 'z', 'q']);
+  check('findField: case does not matter, a missing field is null', [(allow.findField(ff, '📍 city/hood') || {}).gid, allow.findField(ff, 'Listing Copy'), allow.findField(null, 'x')], ['h', null, null]);
   check('the name fix is not in helper/asana/', fs.existsSync(path.join(helperDir, 'asana', 'asana-name-fix.js')), false);
 
   const mkRes = (body, status, headers) => ({ ok: !status || status < 400, status: status || 200, headers: { get: k => (headers || {})[k.toLowerCase()] || null }, json: async () => body });

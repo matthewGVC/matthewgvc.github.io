@@ -7,8 +7,8 @@
    signed-in session, so an anonymous visitor to this public site reads an
    empty list and nothing else.
 
-   The team password is NOT here and must never be: agents type it once,
-   the browser holds the session. The database password and any service
+   No password is here and none must ever be: everyone signs in with Google on their own
+   GVC email (the old shared team password was switched off on 2026-12-14), and the browser holds the session. The database password and any service
    key stay out of this repo entirely — the repo is public.
    ============================================================ */
 (function (global) {
@@ -17,8 +17,6 @@
   global.GVC_SUPABASE = {
     url: 'https://hoszxrrlfhzbbrzenqvp.supabase.co',
     publishableKey: 'sb_publishable__ZPsjdQMlVWh3q3jbGKCEQ_UCvDnear',
-    /* the single shared account the whole team signs in as */
-    teamEmail: 'team@gvcrealestateteam.com',
     photoBucket: 'property-photos',
     /* photos are downscaled to this on the long edge before upload — well
        past what a Letter page prints at 300dpi, and about 7 MB per

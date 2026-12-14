@@ -17,7 +17,6 @@
          row failing (a network blip) is noted while the rest are stored.
          skip: a Set of row ids that already conflicted in this run (left alone).
        → { stored, errors: [{ what: 'conflict' | 'match', detail, row }] }
-     await latestPeople(client) → asana_people rows from the latest People run
 
    Dismissals (match.dismissed) are kept as they are: the pages write them.
    ============================================================ */
@@ -80,4 +79,4 @@ async function storeMatches(o) {
   return out;
 }
 
-module.exports = { matchUpdate, storeMatches, latestPeople };
+module.exports = { matchUpdate, storeMatches };

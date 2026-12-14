@@ -3,10 +3,8 @@
    share when they ask the desktop helper to make a property's Drive folder
    (stage 9, migration 0033 folder_requests).
 
-     GVC_FOLDER_REQUEST.FOLDER_MAKERS      → ['owner', 'ops']: the roles that may ask (Matt, 2026-12-11:
-                                             "Me and ops, agents shouldn't need it"). The database's
-                                             may_ask_folder() says the same, and also lets the helper in.
-     GVC_FOLDER_REQUEST.mayMake(role)      → true for one of them
+     Who may ask is GVC_SEES.can(who, 'folders') (who-sees.js: owner and ops, Matt, 2026-12-11: "Me and ops,
+     agents shouldn't need it"; the database's may_ask_folder() says the same). Nothing here tests a role.
      GVC_FOLDER_REQUEST.tidy(s)            → the text trimmed, runs of spaces made one
      GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId })
                                            → the folder_requests row to insert, every text tidied the same way
@@ -24,8 +22,6 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
-  var FOLDER_MAKERS = ['owner', 'ops'];
-  function mayMake(role) { return FOLDER_MAKERS.indexOf(role) !== -1; }
   function tidy(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
 
   function rowOf(o) {
@@ -37,5 +33,5 @@
 
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
-  return { FOLDER_MAKERS: FOLDER_MAKERS, mayMake: mayMake, tidy: tidy, rowOf: rowOf, STATES: STATES };
+  return { tidy: tidy, rowOf: rowOf, STATES: STATES };
 });

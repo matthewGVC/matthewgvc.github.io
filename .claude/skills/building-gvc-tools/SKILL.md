@@ -70,7 +70,7 @@ that check-tools flags for it.
 - [ ] `supabase-config.js` then `tool-gate.js` are the first two elements of `<head>` (synchronous; `../` on `tools/index.html`); every tool is Matt's alone, and `check-tools.js` fails a page without them. Don't load `supabase-config.js` again later. Only `tools/cheat-sheet` is exempt
 - [ ] `panel-collapse.js` **and** `field-labels.js` after the tool script (any side panel / any form control)
 - [ ] `unsaved.js`: `GVC_UNSAVED.watch()` after first render; `touch()` after drags, crops, and other changes that don't fire an input event
-- [ ] Listed on the Tools page (`workspace/tools/index.html`), in the right section. Exempt: Map Studio (opened from a job), the redirect stubs (`tools/cma`, `tools/properties`) and archived tools (`ARCHIVED` in `check-tools.js`)
+- [ ] Listed on the Tools page (`workspace/tools/index.html`), in the right section. Exempt: Map Studio (opened from a job; `NO_TILE` in `check-tools.js`)
 - [ ] Test lists: `verify-local.js` `PAGES`, `interact-local.js` `ALL`, and `dnd-local.js` `TOOLS` (`'<slug>': '#fileInputId'`) if photos are dropped
 - [ ] `README.md`: a `## <Name> tool` section, 2–4 lines: what it makes, where its data lives, its test
 
@@ -108,7 +108,7 @@ piece's id (`signage` is the simplest) across `assets/js`, `helper`, `workspace`
 
 The finished file lands in the piece's own folder at the job folder's top (`<job>\<piece>\`, no `Marketing\` layer) as
 `<Piece> - <Address Unit> - <YYYY-MM-DD>.pdf`; a rebuild moves the helper's own older file to
-`Archive\` (`docs/folder-standard.md`). Nothing rebuilds by itself: a changed fact only marks the
+`Archive\` (`docs/folder-standard.md`, on Matt's machine only; `docs/` is not in git). Nothing rebuilds by itself: a changed fact only marks the
 piece stale.
 
 ## 5. Rules that have bitten before
@@ -127,7 +127,7 @@ piece stale.
   the pre-workspace way and is used only by the Showsheet, Brochure and Seller Package
   (`TOOLS` in `property-library.js`). A new tool gets its job data through piece mode, not the bar.
 - **Sign-in:** people sign in with Google (`GVC_PROPS.googleSignIn()`, migration 0020); `GVC_PROPS.signIn(email,
-  password)` remains for the shared team account (an empty email) until it is switched off. Test signed-in
+  password)` remains for a personal email and password and the office TV login (the shared team password was switched off on 2026-12-14; an empty email is refused). Test signed-in
   paths by mocking `GVC_PROPS.call`; never type a password.
 - **Class names:** check `components.css` before naming a class. Watermark once inherited a retired homepage tile's border and padding by reusing its class name.
 - **Other tools' folders:** don't load another tool's files; move shared data to `assets/js/`.
@@ -153,7 +153,7 @@ piece stale.
 
 ```bash
 node scripts/check-tools.js <slug>      # conventions: no FAIL lines; a new tool prints "<slug>  ok" (no warnings either)
-node scripts/verify-local.js            # server on :8080 first (preview_start "gvc-workspace")
+node scripts/verify-local.js            # start the server yourself first: python -m http.server 8080
 node scripts/interact-local.js <slug>
 BROWSER=webkit node scripts/interact-local.js <slug>   # PowerShell: $env:BROWSER='webkit'; node ...
 node scripts/dnd-local.js <slug>        # photo tools only
@@ -175,7 +175,7 @@ printBackground:true})`, then look at the PDF (PyMuPDF render), not the screen.
 Non-print tools: check the mobile preset (375px) and edge inputs (blank, zero, "$1,250,000").
 Print tools: print → Save as PDF in Chromium **and** WebKit, for every paper size and market:
 no half-empty page, nothing past the page edge, fonts embedded. Look at the PDF itself.
-If you touched a shared file, run `node scripts/baseline.js --compare <latest date in exports/baseline>`: the other tools' printed pages must not move.
+If you touched a shared file, run `node scripts/baseline.js --compare <latest date in exports/baseline>`: the printed pages of the tools it covers must not move. The baseline covers only showsheet, brochure, seller-package, buyer-package, postcard, agent-info, destination-guide and nj-footprint. It has no signage, nyc-pitch or cheat-sheet, so a pass says nothing about a tool outside that list: check those by hand (print to PDF and look). `exports/` is not in git, so a teammate has no dated baseline to compare against; make one first (`node scripts/baseline.js` on an untouched `main`).
 Sweep what you touched for dead CSS/ids/files.
 
 A piece's helper code only runs on Matt's desktop after the helper restarts (stop the "GVC Helper"

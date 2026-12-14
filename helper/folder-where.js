@@ -9,7 +9,7 @@
                                          stale after a mkdir, so the maker builds a fresh one per request)
      noFolder(row)                     → a deal with no folder of its own to find: a Pitch deal, our own
                                          purchase, an Elliman-only unit (moved here from scan.js)
-     AI_RETRY_DAYS, LIVE_STAGES        → 7; Prep, Live, Accepted offer, In contract (decision 25's stages)
+     AI_RETRY_DAYS                     → 7 (LIVE_STAGES, inside, is Prep, Live, Accepted offer, In contract: decision 25's stages)
      depthOk(row, path)                → the NYC unit rule: for a unit only a hit at unit depth counts
      await existingFolders(D, row)     → { hits, all, capped }
                                          every LINK.suggest hit (up to 5, folder-link.js), depth-filtered as
@@ -227,4 +227,4 @@ async function wouldGoFor(row, place, D, now, opts) {
   return info(null, plan, true);
 }
 
-module.exports = { driveLister, noFolder, AI_RETRY_DAYS, LIVE_STAGES, depthOk, addrOf, probeRow, existingFolders, resolveCI, planPlace, wouldGoFor, flagsOk, dirsOf, cleanName };
+module.exports = { driveLister, noFolder, AI_RETRY_DAYS, depthOk, addrOf, probeRow, existingFolders, resolveCI, planPlace, wouldGoFor };

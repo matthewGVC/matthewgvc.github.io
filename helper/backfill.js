@@ -40,7 +40,7 @@ const { planBackfill } = require('./backfill/plan.js');
 const AB = require('./asana-backfill.js');
 const CK = require('./backfill/check.js');
 
-const MAIN_EXPORTS = 'C:\\Users\\Matthew Bloomdield\\Desktop\\Claude\\GVC Workspace\\exports';
+const { MAIN_EXPORTS } = require('./config.js');   // the main checkout's exports, even from a worktree
 const DRIVE_ROOT = 'G:\\Shared drives';
 const HELPER_PORT = 47610;
 const UNDONE = 'Undone: tick again';
@@ -230,11 +230,14 @@ const USAGE = [
   'node helper/backfill.js check [--out <dir>]'
 ].join('\n');
 
-function realDeps() {
+/* check reads the database only, so { check: true } builds neither the Asana caller nor the Sheet door
+   (a PC with no Asana token can still run it) */
+function realDeps(o) {
   const { loadConfig, DEFAULTS } = require('./config.js');
   const cfg = loadConfig();
   const db = require('./supabase.js').createClient(cfg);
   if (!db.ready()) throw new Error('The helper has no database sign-in yet.');
+  if (o && o.check) return { deps: { db }, door: null };
   const call = AB.asanaCaller(cfg);
   const listings = (cfg.asana && cfg.asana.listings) || DEFAULTS.asana.listings;
   return { deps: { db, call, listings, snapshot: () => S.snapshot({}) }, door: SH.createSheetDoor(cfg, {}) };
@@ -250,10 +253,10 @@ async function main(argv) {
     return runCommand({ deps: r.deps, door: r.door, sheetId, out, only: rows ? rows.split(',').map(x => x.trim()).filter(Boolean) : null });
   }
   if (cmd === 'undo') { const r = realDeps(); return undoCommand({ deps: r.deps, door: r.door, sheetId, out, logFile: a[0] && !/^--/.test(a[0]) ? a[0] : null }); }
-  if (cmd === 'check') { const r = realDeps(); return checkCommand({ deps: r.deps, out }); }
+  if (cmd === 'check') { const r = realDeps({ check: true }); return checkCommand({ deps: r.deps, out }); }
   throw new Error(USAGE);
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.log(e.message); process.exit(1); });
 
-module.exports = { planCommand, runCommand, undoCommand, checkCommand, gather, marketOfProjects, foundByAddress, helperAnswering, saveSheetBefore, stampOf, MAIN_EXPORTS, UNDONE };
+module.exports = { planCommand, runCommand, undoCommand, checkCommand, gather, marketOfProjects, foundByAddress, helperAnswering, saveSheetBefore, stampOf, realDeps, MAIN_EXPORTS, UNDONE };

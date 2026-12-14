@@ -6,8 +6,10 @@
    What it may write, and nothing else: the task's name; its 📍 City/Hood and
    📍 Zip, each only when that field is empty on the live task and only as part
    of a rename (City/Hood from the town the name carried, else the job's hood or
-   town; Zip from the job); one comment (a story) saying what changed, holding
-   only the new name, the town and the zip. A past deal the history import made (core.history, stage 4) is
+   town; Zip from the job); and, only when the config also says "asanaNameFixComment": true
+   (off by default: a comment emails the task's followers), one comment (a story) saying what
+   changed, holding only the new name, the town and the zip. Without it no comment is posted;
+   the changes row records each rename. A past deal the history import made (core.history, stage 4) is
    renamed with no comment and no Zip fill, and City/Hood only when the rename drops a town from the name
    into an empty City/Hood. A field the task lacks, or a value
    Asana refuses, is left out (logged) and never blocks the rename. Never a
@@ -29,7 +31,7 @@
          writes <dir>/asana-name-fix-<date>.md (default exports\): no Asana call, no database write.
 
    Loop safety: the rename reaches the deal through the events feed and the sync (name-flow.js);
-   the next plan then finds the name already the rule and plans nothing. One comment per task.
+   the next plan then finds the name already the rule and plans nothing. At most one comment per task, and none by default.
    Requests go through asana-write.js's asanaCall; the token is in one header, never in a log.
    ============================================================ */
 'use strict';
@@ -39,6 +41,7 @@ const N = require('../assets/js/naming.js');
 const A = require('../assets/js/address-aliases.js');
 const GP = require('../assets/js/places.js');
 const { asanaCall, valueFor } = require('./asana-write.js');
+const { findField } = require('./asana/allow.js');
 
 const HOOD = '📍 City/Hood', ZIP = '📍 Zip';
 const PER_RUN = 20;
@@ -46,6 +49,17 @@ const NOTE = 'Renamed in Asana by the helper (naming rule)';
 const TASK_FIELDS = 'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,'
   + 'custom_fields.enum_options.enabled,custom_fields.display_value';
 const COLS = 'id,asana_gid,dev_project_id,asana,market,kind,side,stage,place_id,created_at,core';
+/* The each-minute run reads only the parts of core and asana it uses (the whole columns came to about 0.64 MB a read):
+   the columns come back flat and slim() puts them where the rest of this file looks for them. */
+const SLIM_COLS = 'id,asana_gid,dev_project_id,market,kind,side,stage,place_id,created_at,' +
+  'c_neighborhood:core->neighborhood,c_city:core->city,c_zip:core->zip,c_history:core->history,a_name:asana->name,a_fields:asana->fields';
+function slim(r) {
+  if (!r || r.core !== undefined || r.asana !== undefined) return r;   // already a whole row
+  const out = { id: r.id, asana_gid: r.asana_gid, dev_project_id: r.dev_project_id, market: r.market, kind: r.kind, side: r.side, stage: r.stage, place_id: r.place_id, created_at: r.created_at };
+  out.core = { neighborhood: r.c_neighborhood, city: r.c_city, zip: r.c_zip, history: r.c_history };
+  out.asana = r.a_name == null && r.a_fields == null ? null : { name: r.a_name, fields: r.a_fields };
+  return out;
+}
 
 const norm = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 const blank = v => v === undefined || v === null || norm(v) === '';
@@ -119,17 +133,26 @@ const failedOn = new Map();
 const skippedOn = new Map();
 const dayOf = d => { const x = new Date(d); return x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate(); };
 
+/* It runs beside the edits to Asana, every minute, and reads every listing's facts to plan. With nothing to
+   fix that read was about 0.9 GB of database traffic a day (2026-12-14), so after a run that finds nothing
+   due it rests for QUIET_MS before reading again. */
+const QUIET_MS = 15 * 60 * 1000;
+let quietUntil = 0;
+const wake = () => { quietUntil = 0; };
+
 async function fixNames(o) {
   const cfg = (o && o.cfg) || {}, db = o.db;
   const out = { done: 0, failed: 0, skipped: 0 };
   if (cfg.asanaNameFix !== true || !cfg.asanaToken) return out;
   const now = o.now ? new Date(o.now) : new Date(), today = dayOf(now);
+  if (now.getTime() < quietUntil) return out;
   const call = asanaCall({ token: cfg.asanaToken, fetch: o.fetch });
-  const props = await db.select('properties', null, COLS);
+  const props = (await db.select('properties', null, SLIM_COLS)).map(slim);
   const rowOf = new Map(props.filter(p => p && p.asana_gid).map(p => [String(p.asana_gid), p]));
   const plan = planFixes(props, { skip: cfg.nameFixSkip });
   const held = f => { const s = skippedOn.get(f.gid); return s && s.day === today && s.from === norm(f.from); };
   const due = plan.fixes.filter(f => failedOn.get(f.gid) !== today && !held(f)).slice(0, PER_RUN);
+  if (!due.length) quietUntil = now.getTime() + (o.quietMs == null ? QUIET_MS : o.quietMs);
   const skip = f => { skippedOn.set(f.gid, { day: today, from: norm(f.from) }); out.skipped++; };
   const log = (f, newValue, note) => db.insert('changes', [{ property_id: f.propertyId, field: 'asana name', old_value: f.from,
     new_value: newValue, note, source: 'Helper', at: now.toISOString() }]).catch(() => {});
@@ -144,7 +167,7 @@ async function fixNames(o) {
       const data = { name: f.to };
       let town = null;
       const said = [], left = [];
-      const field = (task.custom_fields || []).find(x => fieldKey(x.name) === fieldKey(HOOD));
+      const field = findField(task.custom_fields, HOOD);
       if (f.town) {
         if (!field) throw new Error('The Asana task has no ' + HOOD + ' field for ' + f.town + '.');
         if (blank(field.display_value)) { data.custom_fields = { [field.gid]: valueFor(field, f.town) }; town = f.town; }
@@ -165,15 +188,16 @@ async function fixNames(o) {
         catch (e) { left.push(label + ' (' + String(e.message).slice(0, 120) + ')'); }
       };
       const fields = task.custom_fields || [];
-      const zipField = fields.find(x => fieldKey(x.name) === fieldKey(ZIP));
+      const zipField = findField(fields, ZIP);
       if (!f.history && !town && f.fill && f.fill.hood) extra('City/Hood', f.fill.hood, 'City/Hood', field);
       if (!f.history && f.fill && f.fill.zip) extra('Zip', f.fill.zip, 'Zip', zipField);
       await call('PUT', at, { data });
       out.done++;
       let note = NOTE;
       if (left.length) note += '; left out: ' + left.join(', ');
-      // a past deal's rename is quiet: a comment emails every follower of an old task (no comments on bulk writes)
-      if (!f.history) {
+      // no comment unless the config says asanaNameFixComment: true: a comment emails every follower of the task, and automatic
+      // and bulk Asana work notifies no one. A past deal's rename is always quiet. The changes row records the rename.
+      if (!f.history && cfg.asanaNameFixComment === true) {
         const say = (town ? [town + ' moved to City/Hood'] : []).concat(said);
         try {
           await call('POST', at + '/stories', { data: { text: 'Renamed to "' + f.to + '" to match the GVC naming rule' + say.map(s => '; ' + s).join('') + '.' } });
@@ -248,4 +272,4 @@ if (require.main === module) {
   }, e => { console.log('Dry run failed: ' + e.message); process.exit(1); });
 }
 
-module.exports = { planFixes, fixNames, dryRun, norm };
+module.exports = { planFixes, fixNames, dryRun, norm, wake, slim, QUIET_MS, SLIM_COLS };

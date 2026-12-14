@@ -18,6 +18,7 @@ global.GVC_PIECEJOB = require('../assets/js/piece-job.js');
 global.GVC_STALE = require('../assets/js/piece-stale.js');
 global.GVC_DRIVE_RULES = require('../assets/js/drive-rules.js');
 global.GVC_KIT = require('../assets/js/kit-track.js');
+global.GVC_MARKETS = require('../assets/js/markets.js');   // kit.js asks it whether a market has signs
 global.GVC_JP = { drive: { day: () => '', msgs: {} } };
 require('../assets/js/job-page/kit.js');
 const K = global.GVC_JP.kit;

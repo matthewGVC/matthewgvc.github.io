@@ -3,10 +3,16 @@
 
    Lives in %USERPROFILE%\.gvc-helper\config.json (or $GVC_HELPER_HOME, used by
    tests). Created on first use with a random six-digit pairing code. The
-   repo is public: never copy this file, its pairing code or (from Slice 1)
+   repo is public: never copy this file, its pairing code or
    the helper account's password into it.
 
-     const cfg = loadConfig();   // { home, pairCode, siteBase, teamUrl, outputRoots, port, asana }
+     const cfg = loadConfig();   // { home, pairCode, siteBase, teamUrl, port, asana, supabaseUrl, publishableKey,
+                                 //   asanaToken, asanaNameFix, nameFixSkip, driveFollowsNames, helperEmail,
+                                 //   helperPassword, anthropicKey, mailFrom, weeklyTo }
+                                 // (supabaseUrl and publishableKey come from the site's own supabase-config.js;
+                                 // the rest of the private ones are in the helper's own config.json)
+                                 // googleMailFile (optional): the Sunday email's Google sign-in, default <home>\google-mail.json
+                                 // calendarSeenFile (optional): the calendar read's seen-events file (helper/calendar)
                                  // googleAuthFile (optional): the budget read's Google sign-in,
                                  // default <home>\google-auth.json (helper/budget/sign-in.js, D113)
                                  // googleCalendarFile (optional): the calendar read's Google sign-in,
@@ -22,7 +28,6 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const DEFAULTS = {
   siteBase: 'https://matthewgvc.github.io',
   teamUrl: 'https://www.elliman.com/team/gvc-real-estate-team/226645',
-  outputRoots: ['G:\\My Drive\\GVC Workspace Lab'],
   port: 47610,
   /* the Asana name fix (asana-name-fix.js): off until Matt has read the dry run; nameFixSkip
      holds the task gids he said no to */
@@ -43,6 +48,12 @@ const DEFAULTS = {
     posts: '1209188026768032'          // 💬 Social Media: posts counted per job
   }
 };
+
+/* Where the backfill, the history import, the facts move and the launch cleanup save their files by
+   default: always the MAIN checkout's exports folder, even when the script is run from a worktree, so
+   a run from a worktree doesn't leave its files in a folder that is deleted with it (exports/ is
+   gitignored and stays on Matt's PC). This is deliberate, not the repo's own exports folder. */
+const MAIN_EXPORTS = 'C:\\Users\\Matthew Bloomdield\\Desktop\\Claude\\GVC Workspace\\exports';
 
 /* Not under AppData: Windows gives packaged apps (the Claude desktop app) a
    private copy of AppData, so a pairing code written from there never reached
@@ -88,4 +99,4 @@ function mergeAsana(own) {
     { listings: Object.assign({}, DEFAULTS.asana.listings, o.listings || {}) });
 }
 
-module.exports = { loadConfig, home, DEFAULTS };
+module.exports = { loadConfig, home, DEFAULTS, MAIN_EXPORTS };

@@ -57,6 +57,8 @@ const MAX_LINE = 500;
 
 /* ---------- the model ---------- */
 
+const unusable = message => Object.assign(new Error(message), { unusable: true });
+
 function makeAsk(cfg, o) {
   if (!cfg || !cfg.anthropicKey) return null;
   o = o || {};
@@ -82,12 +84,15 @@ function makeAsk(cfg, o) {
           max_tokens: 1500,
           output_config: { effort: 'low', format: { type: 'json_schema', schema } },
           messages: [{ role: 'user', content: prompt }]
-        }, { signal: ctl.signal, timeout: timeoutMs, maxRetries: 0 }),
+        }, { signal: ctl.signal, timeout: timeoutMs + 1000, maxRetries: 0 }),   // the SDK's own timer is the later one, so ours ("in time") is the one that fires
         timeout
       ]);
-      if (res.stop_reason === 'refusal') throw new Error('the model declined');
+      /* an answer that can't be used (declined, cut off, or not the JSON asked for) is marked `unusable`:
+         asking again would give the same, so the job files the event as unsure instead of failing the run */
+      if (res.stop_reason === 'refusal') throw unusable('the model declined');
+      if (res.stop_reason === 'max_tokens') throw unusable('the model\'s answer was cut off');
       const text = (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-      return JSON.parse(text);
+      try { return JSON.parse(text); } catch (e) { throw unusable('the model\'s answer could not be read'); }
     } finally { clearTimeout(timer); }
   };
 }
@@ -220,10 +225,10 @@ function seenFile(cfg) { return cfg.calendarSeenFile || path.join(cfg.home || ''
 function createSeen(cfg, o) {
   const file = seenFile(cfg);
   const clock = (o && o.now) || (() => new Date().toISOString());
-  let data = { groups: {}, copies: {}, answers: {} };
+  let data = { groups: {}, copies: {}, answers: {}, series: {}, seriesNotes: {} };
   try {
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (d && typeof d === 'object') data = { groups: d.groups || {}, copies: d.copies || {}, answers: d.answers || {} };
+    if (d && typeof d === 'object') data = { groups: d.groups || {}, copies: d.copies || {}, answers: d.answers || {}, series: d.series || {}, seriesNotes: d.seriesNotes || {} };
   } catch (e) { /* none yet, or unreadable: start again */ }
 
   const changedAtOf = group => (group.copies || []).map(updatedOf).filter(Boolean).sort().pop() || '';
@@ -279,6 +284,13 @@ function createSeen(cfg, o) {
     },
     hasCopies(key) { return Object.keys(data.copies).some(r => data.copies[r].key === key); },
     /* '<calendar>/<eventId>' → { key, work }, for copies.js's `known` */
+    /* one answer per repeating meeting (job.js seriesVerdict): { work, kind, cancelled, placeId, agentInitials }, title-free;
+       an answer given under an older prompt is not used */
+    series(key) { const e = data.series[key]; return e && e.v === PROMPT_VERSION ? e : null; },
+    recordSeries(key, v) { data.series[key] = Object.assign({}, v, { v: PROMPT_VERSION, at: clock() }); },
+    /* the notes of a repeating meeting already asked about, by hash (job.js readyWork): the newest 20 per series */
+    notesAsked(key, hash) { return (data.seriesNotes[key] || []).indexOf(hash) !== -1; },
+    recordNotes(key, hash) { const l = (data.seriesNotes[key] || []).filter(h => h !== hash); l.push(hash); data.seriesNotes[key] = l.slice(-20); },
     copyIndex() { return data.copies; },
     answers() { return data.answers; },
     /* Matt's answers are written by the review routes while a run may hold this object: the file's

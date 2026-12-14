@@ -1,7 +1,6 @@
 /* ============================================================
-   Tests for the helper's PDF saving rules (helper/pdf/name.js, guard.js):
-   predictable names, never overwriting, and never writing outside the
-   folders the helper is allowed to write to.
+   Tests for the helper's PDF saving rules (helper/pdf/name.js):
+   predictable names and never overwriting.
 
    Plain Node:  node scripts/test-pdf-name.js
    ============================================================ */
@@ -9,7 +8,6 @@
 
 const fs = require('fs'), os = require('os'), path = require('path');
 const { outputName, savePdf } = require('../helper/pdf/name.js');
-const { insideRoots } = require('../helper/pdf/guard.js');
 
 let pass = 0;
 const failures = [];
@@ -29,16 +27,6 @@ function check(name, got, want) {
   check('no unit, clean spaces', outputName('Brochure', '6 Johnny Dr ', '2026-10-19', []), 'Brochure - 6 Johnny Dr - 2026-10-19.pdf');
   check('illegal chars', outputName('Showsheet', '401 E89 18/19E', '2026-10-19', []), 'Showsheet - 401 E89 18-19E - 2026-10-19.pdf');
   check('more illegal chars', outputName('Showsheet', 'A:B*C?"<>|', '2026-10-19', []), 'Showsheet - A-B-C - 2026-10-19.pdf');
-
-  const ROOTS = ['G:\\My Drive\\GVC Workspace Lab'];
-  check('inside', insideRoots('G:\\My Drive\\GVC Workspace Lab', ROOTS), true);
-  check('inside sub', insideRoots('g:\\my drive\\gvc workspace lab\\a', ROOTS), true);
-  check('forward slashes', insideRoots('G:/My Drive/GVC Workspace Lab/a', ROOTS), true);
-  check('shared drives', insideRoots('G:\\Shared drives\\GVC - New York', ROOTS), false);
-  check('dotdot escape', insideRoots('G:\\My Drive\\GVC Workspace Lab\\..\\..\\Shared drives', ROOTS), false);
-  check('prefix trick', insideRoots('G:\\My Drive\\GVC Workspace Lab2', ROOTS), false);
-  check('relative path', insideRoots('GVC Workspace Lab', ROOTS), false);
-  check('empty', insideRoots('', ROOTS), false);
 
   /* the same-second double save: the second gets (2), the first is untouched */
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-pdf-'));

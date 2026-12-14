@@ -348,7 +348,7 @@ async function runRows(o) {
       return { state: 'done', before, after };
     }
 
-    async function asana(op, i) {
+    async function asana(op) {
       // no comment on the task: Asana emails every follower for each one, so a run of hundreds of rows
       // pinged the whole team (Matt, 12-02). The run log records every change instead.
       const r = await AB.applyAsana(op, { call, story: false });
@@ -368,7 +368,7 @@ async function runRows(o) {
         if (DRIVE_OPS.indexOf(op.op) !== -1) r = await drive(op);
         else if (op.op === 'db-folder') r = await dbFolder(op);
         else if (op.op === 'db-paths') r = await dbPaths(op);
-        else if (/^asana-/.test(op.op)) r = await asana(op, i);
+        else if (/^asana-/.test(op.op)) r = await asana(op);
         else r = { state: 'failed', why: 'Not an operation the run knows: ' + op.op };
       } catch (e) { r = { state: 'failed', why: String((e && e.message) || e).slice(0, 300) }; }
       const line = Object.assign({ row: row.id, op: op.op, state: r.state }, where);
@@ -379,7 +379,6 @@ async function runRows(o) {
       write(line);
       if (r.state === 'failed') { failedWhy = r.why; break; }
     }
-    delete row._filled;
     if (notes.length) out.notes[row.id] = notes;
     if (failedWhy) {
       write({ row: row.id, op: 'row-end', state: 'failed', why: failedWhy });

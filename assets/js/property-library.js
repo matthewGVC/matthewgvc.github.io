@@ -74,12 +74,13 @@
     });
   }
 
-  /* signIn(email, password): a person's own account (workspace v2, D3).
-     signIn(password), or an empty email: the shared team account, as before,
-     so nothing changes for anyone until the team account is switched off. */
+  /* signIn(email, password): a person's own account (workspace v2, D3), or the office TV's own login.
+     The email is required: the old shared team password was switched off on 2026-12-14, so an empty
+     email is refused in plain words and no request is sent. */
   function signIn(email, password) {
-    if (password === undefined) { password = email; email = ''; }
-    email = String(email || '').trim() || CFG.teamEmail;
+    email = String(email || '').trim();
+    if (!email) return Promise.reject(new Error('Enter your email.'));
+    if (!password) return Promise.reject(new Error(password === undefined ? 'Enter your email and password.' : 'Enter your password.'));
     me = null;
     return auth('token?grant_type=password', { email: email, password: password })
       .then(function (r) {
@@ -156,7 +157,7 @@
   }
 
   /* The one sign-in box every tool uses: email + password, in a dialog.
-     Leaving the email empty uses the team password. Resolves true when
+     Both are needed. Resolves true when
      signed in, false when cancelled. The email is remembered on this device. */
   var EMAIL_KEY = 'gvc.signin.email';
   function askSignIn(reason) {
@@ -173,9 +174,9 @@
           '<h2 id="gvcSigninH" style="margin:0;font:400 22px/1.2 var(--serif,Georgia,serif)">Sign in</h2>' +
           '<p class="gvc-signin-why" style="margin:0;color:var(--ink-soft,#4a5a63);font-size:13.5px"></p>' +
           '<button type="button" class="btn gvc-signin-google" style="justify-content:center">Sign in with Google</button>' +
-          '<p style="margin:2px 0 0;color:var(--ink-soft,#4a5a63);font-size:12.5px">Use your @gvcrealestateteam.com account. Or the team password:</p>' +
+          '<p style="margin:2px 0 0;color:var(--ink-soft,#4a5a63);font-size:12.5px">Or use your email and password:</p>' +
           '<label style="display:grid;gap:4px;font-size:13px">Email<input type="email" name="email" autocomplete="username" ' +
-            'placeholder="Leave empty for the team password" style="font:inherit;padding:8px 10px;border:1px solid var(--rule,#c9c4b8);border-radius:6px;background:#fff;color:inherit"></label>' +
+            'placeholder="you@gvcrealestateteam.com" style="font:inherit;padding:8px 10px;border:1px solid var(--rule,#c9c4b8);border-radius:6px;background:#fff;color:inherit"></label>' +
           '<label style="display:grid;gap:4px;font-size:13px">Password<input type="password" name="password" autocomplete="current-password" required ' +
             'style="font:inherit;padding:8px 10px;border:1px solid var(--rule,#c9c4b8);border-radius:6px;background:#fff;color:inherit"></label>' +
           '<p class="gvc-signin-msg" role="alert" style="margin:0;min-height:1.2em;color:var(--danger,#9b2c2c);font-size:13px"></p>' +
@@ -482,7 +483,7 @@
   /* The merge itself, kept separate so it can be tested without a network:
      the keys the tool owns replace, everything else is left standing. */
   /* The facts module (job-facts.js), read when a core is merged or saved, never at load: five pages load this
-     file without it and never save a core (tools/todo, tools/new-development, workspace/jobs, workspace/new-dev,
+     file without it and never save a core (tools/todo, workspace/jobs, workspace/new-dev,
      workspace/tools). Node takes it by require, a page from window.GVC_FACTS (loaded before this file on the
      brochure, the seller package and the showsheet). */
   function factsModule() {

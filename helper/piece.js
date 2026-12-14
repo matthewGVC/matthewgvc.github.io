@@ -25,6 +25,7 @@
 
 const fs = require('fs'), path = require('path');
 const { isPaperworkFolder, hasPaperworkWord } = require('../assets/js/drive-rules.js');
+const { ROOTS, isDealPaperwork } = require('./backfill/snapshot.js');
 const { PIECES } = require('./pieces.js');
 const { pieceDir } = require('./pdf/piece-folder.js');
 const { archivePrevious, archiveOlder } = require('./pdf/archive.js');
@@ -37,13 +38,37 @@ const MAX_PNG = 20 * 1024 * 1024;
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PAPERS = ['a5', 'letter', 'half'];
 
-/* the address part of the file name: the job's own, no control characters, no paperwork
-   words (a file the workspace makes must never look like deal paperwork), at most 80 characters */
+/* the address part of the file name: the job's own, no control characters, at most 80 characters.
+   Paperwork words are not stripped (an address can hold one: "510 Deal Lake Drive"); writePiece
+   checks the finished label with labelAllowed. */
 function safeLabel(s) {
-  // cut first, then strip: a cut can't turn "Offering" into "Offer" after the check
-  return String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
-    .replace(/\b(offers?|contracts?|exclusives?|commissions?|closings?|deals?|leases?|agreements?|signed)\b/gi, ' ')
-    .replace(/\s+/g, ' ').trim();
+  const t = String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (t.length <= 80) return t;
+  // a cut in the middle of a word drops that word, so a cut can't turn "Offering" into "Offer"
+  const cut = t.slice(0, 80);
+  return (t.charAt(80) === ' ' || cut.indexOf(' ') === -1 ? cut : cut.replace(/\s+\S*$/, '')).trim();
+}
+
+/* A label may hold the word Deal or Deals only when the job's own place path (its drive_folder, which
+   jobFolderOf has already passed) carries that word too ("Resale/Deal/510 Deal Lake Drive"): the address is
+   then a place, not a deal. Any other paperwork word, or Deal on a job whose folder has none, is refused. */
+function labelAllowed(label, driveFolder) {
+  if (!hasPaperworkWord(label)) return true;
+  const rest = label.replace(/\bdeals?\b/gi, ' ');
+  return !hasPaperworkWord(rest) && /\bdeals?\b/i.test(String(driveFolder || ''));
+}
+
+/* Is any segment of the job's own place path paperwork? The path (market, section, town, place, unit) is where
+   the job lives, so under a known market (backfill/snapshot.js ROOTS) it is judged as the Drive scan judges it
+   (isDealPaperwork): a town called Deal or a street like "510 Deal Lake Drive" is a place, while a folder named
+   Offers or Contracts, or a town like "Lease" or "Deal Files", is still paperwork. Under no known market every
+   segment is judged strictly, by folder name and by word. */
+function placePaperwork(segs) {
+  const low = segs.map(s => s.toLowerCase());
+  const root = ROOTS.find(r => { const rs = r.path.toLowerCase().split('/'); return rs.length < segs.length && rs.every((x, i) => low[i] === x); });
+  if (!root) return segs.some(s => isPaperworkFolder(s) || hasPaperworkWord(s));
+  const n = root.path.split('/').length;
+  return segs.some((s, i) => isDealPaperwork(s, { isFolder: i >= n, root, level: i - n + 1 }));
 }
 function capped(p, ms, msg) {
   let t;
@@ -70,7 +95,7 @@ function jobFolderOf(row, root, noun) {
   if (!row.drive_folder) throw fail(409, 'This ' + noun + ' has no Drive folder linked.');
   const segs = String(row.drive_folder).split(/[\\/]+/).filter(Boolean);
   if (segs.length < 2 || segs.some(s => /^[.\s]+$/.test(s) || /[:"<>|*?]/.test(s))) throw fail(400, 'The ' + noun + '\'s Drive folder isn\'t a path the helper writes to.');
-  if (segs.some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t write into that folder.');
+  if (placePaperwork(segs)) throw fail(403, 'The workspace doesn\'t write into that folder.');
   const jobAbs = path.resolve(root, ...segs);
   if (jobAbs.indexOf(root + path.sep) !== 0) throw fail(400, 'The ' + noun + '\'s Drive folder isn\'t a path the helper writes to.');
   if (!fs.existsSync(jobAbs) || !fs.statSync(jobAbs).isDirectory()) throw fail(404, 'The ' + noun + '\'s Drive folder isn\'t on this computer.');
@@ -95,7 +120,7 @@ async function writePiece(o) {
   if (rel(dir).split('/').some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t write into that folder.');
   const core = o.row.core || {};
   const label = safeLabel([core.address, core.unit].filter(Boolean).join(' ')) || safeLabel(o.row.label) || safeLabel(o.file.label) || 'Job';
-  if (hasPaperworkWord(label)) throw fail(403, 'The workspace doesn\'t write a file with that name.');
+  if (!labelAllowed(label, o.row.drive_folder)) throw fail(403, 'The workspace doesn\'t write a file with that name.');
   const file = await savePdf(o.file.pdf, dir, spec.prefix, label, o.today(), spec.ext);
   if (!insideJobPiece(file, jobAbs, dir)) throw fail(500, 'The helper wrote somewhere it shouldn\'t have: ' + file);
 
@@ -106,7 +131,7 @@ async function writePiece(o) {
   catch (e) { archived = { left: doc.output && doc.output.path, why: 'older ' + spec.words + ' left in place: it couldn\'t be moved (' + (e.code || e.message) + ')' }; }
   // only the current version stays at the folder's top (Matt 11-02): older hand-made ones go to Archive\ too
   let swept = [];
-  try { swept = archiveOlder({ jobAbs, dir, keep: file }); } catch (e) { swept = []; }
+  try { swept = archiveOlder({ jobAbs, dir, keep: file, spec }); } catch (e) { swept = []; }
   const st = fs.statSync(file);
   // Drive for Desktop gives a new file its real id once the upload lands (until then a stand-in)
   const tries = Math.max(1, Math.ceil((o.linkMs || LINK_MS) / 1000));
@@ -158,4 +183,4 @@ function pieceRoute(o) {
   };
 }
 
-module.exports = { pieceRoute, safeLabel, pngOf, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS, PAPERS };
+module.exports = { pieceRoute, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };

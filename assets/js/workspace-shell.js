@@ -7,7 +7,7 @@
    a top bar with the nav as a tab bar along the bottom. The footer keeps
    Listing rules and Tasks. Icons: Phosphor (assets/vendor/phosphor).
 
-     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-page="overview|resell|newdev|calendar|cheat|match|tools|job|guide" data-root="./ or ../">
+     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-page="overview|resell|newdev|calendar|cheat|match|tools|job|guide|add-place" data-root="./ or ../">
                                 Stage 8 (who sees what): the nav is drawn empty, then from GVC_SEES.of(whoAmI()).nav;
                                 mount() hides <main> until whoAmI resolves and, when data-page isn't in the person's
                                 pages, leaves it hidden and puts "This page isn't part of your workspace." beside it
@@ -362,15 +362,17 @@
     function loadSearchRows() {
       if (searchRows) return searchRows;
       if (!P || !P.signedIn()) return Promise.resolve([]);
-      var ask = function (path) { return P.call('/rest/v1' + path).then(function (r) { return r || []; }, function () { return []; }); };
+      // a read that fails rejects (it is not an empty list), so the failure is never cached: the next search asks again
+      var failed = function () { var none = []; none.failed = true; return none; };
+      var ask = function (path) { return P.call('/rest/v1' + path).then(function (r) { return r || []; }); };
       searchRows = Promise.all([
-        P.whoAmI().then(function (w) { return w; }, function () { return null; }),
+        P.whoAmI(),
         ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source&stage=not.is.null'),
         ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
         ask('/dev_projects?select=id,slug,label,market,archived_at,house_listing_id,milestones,size_band')
       ]).then(function (r) {
         var W = global.GVC_WS, who = r[0];
-        if (!W || !who || who.checkFailed || !who.role) return [];
+        if (!W || !who || who.checkFailed || !who.role) { searchRows = null; return failed(); }
         var S = global.GVC_SEES ? global.GVC_SEES.of(who) : null;
         var raw = {}; r[1].forEach(function (x) { raw[x.id] = x; });
         // every row goes through buildJobs, then only what this person may list is offered (a sold unit or another state's listing never is)
@@ -385,7 +387,7 @@
           o.hay = o.hay.toLowerCase();
           return o;
         });
-      });
+      }).then(null, function () { searchRows = null; return failed(); });
       return searchRows;
     }
     function closeSearch(refocus) {
@@ -401,16 +403,17 @@
       var pop = doc.createElement('div'); pop.className = 'sbox'; pop.id = 'wsSearchPop';
       pop.innerHTML = '<input type="search" id="wsSearchGlobal" placeholder="Search any job: address, unit, town" autocomplete="off" aria-label="Search any job"><div class="sres" id="wsSearchRes" role="listbox"></div>';
       top.appendChild(pop);
-      var input = doc.getElementById('wsSearchGlobal'), res = doc.getElementById('wsSearchRes'), shown = [], active = 0;
+      var input = doc.getElementById('wsSearchGlobal'), res = doc.getElementById('wsSearchRes'), shown = [], active = 0, failedRead = false;
       function paint() {
         res.innerHTML = shown.length ? shown.map(function (o, i) {
           return '<a role="option" href="' + esc(root + o.href) + '"' + (i === active ? ' aria-selected="true"' : '') + '><b>' + esc(o.name) + '</b><small>' + esc(o.meta.filter(Boolean).join(' · ')) + '</small></a>';
-        }).join('') : '<p>' + (input.value.trim() ? 'No job matches that.' : 'Type an address, unit or town.') + '</p>';
+        }).join('') : '<p>' + (failedRead ? 'The search couldn\'t load. Try again.' : input.value.trim() ? 'No job matches that.' : 'Type an address, unit or town.') + '</p>';
       }
       function run() {
         var words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
         if (!words.length) { shown = []; active = 0; paint(); return; }
         loadSearchRows().then(function (rows) {
+          failedRead = !!rows.failed;
           shown = rows.filter(function (o) { return words.every(function (w) { return o.hay.indexOf(w) !== -1; }); }).slice(0, 8);
           active = 0; paint();
         });
@@ -432,7 +435,7 @@
 
     /* ---------- who is signed in ---------- */
     var me = doc.getElementById('wsMe');
-    /* nothing decided within 6 s (or a throw before the gate): show the page, as when nobody is signed in */
+    /* nothing decided within 20 s (or a throw before the gate): show the page, as when nobody is signed in */
     function failOpen() { body.classList.add('who-ready'); showMain(true); }
     if (pageKey) setTimeout(function () { if (!body.classList.contains('who-ready')) failOpen(); }, 20000);   // longer than the slowest real answer (an 8 s refresh, then the members read's retries)
     function paintMe() {

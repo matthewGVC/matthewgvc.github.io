@@ -7,7 +7,8 @@
    What it may write, and nothing else (Global Constraints): a task's name; an empty 📍 City/Hood,
    📍 County or 📍 Zip; ℹ️ Property Type given one of the seven types (its other
    tags, such as Residential or Resale, kept); no comment from a run
-   (Asana emails every follower for each; Matt, 12-02: helper/backfill/run.js passes story false); a development project's description gaining
+   (Asana emails every follower for each; Matt, 12-02: a call sends none unless it passes story true, and
+   helper/backfill/run.js never does); a development project's description gaining
    its address as a first line. Never a price, commission, contract field, date, person or client name.
 
      asanaCaller(cfg, fetch) -> call(method, path, body)   asanaCall with the helper's token
@@ -15,7 +16,7 @@
                                                            Property Type field (found by its spaced name)
      readHoodOptions(call, gid) -> [name]                  the same for its City/Hood field ([] when it isn't a choice field)
      applyAsana(op, { call, story }) -> { done, why?, before?, after?, filled? }
-         story false: no comment (the runner sends each at most once per task per run)
+         story: a comment is sent only when story is true; the default is quiet (Asana emails every follower)
          asana-name             GET; already op.to: skipped; any other name than op.from: failed
                                 ({ failed: true }, so the row stops before its Drive ops); PUT the name (and an
                                 empty City/Hood with op.town); one story 'Renamed to "<to>" to match
@@ -28,8 +29,7 @@
                                 that is already so). before { gid, field, value } (Property Type: its
                                 old option names), after { value } (Property Type: the names written). Only City/Hood, County, Zip
                                 and Property Type are ever written: any other field is refused. The story "Filled <field>
-                                (<value>) for the GVC review." is sent here unless story is false (the
-                                runner then sends one per task with fieldStory).
+                                (<value>) for the GVC review." is sent here only when story is true.
          asana-project-address  GET html_notes; when the first line isn't the address, PUT html_notes
                                 with the address as the first line. before { projectGid, html_notes },
                                 after { html_notes }
@@ -110,7 +110,7 @@ async function applyName(op, call, story) {
   const before = { gid: String(op.gid), name: task.name, cityHood: shown(hood) };
   const after = { name: op.to, cityHood: town || shown(hood) };
   let why;
-  if (story !== false) {
+  if (story === true) {
     try { await call('POST', taskPath(op.gid) + '/stories', { data: { text: 'Renamed to "' + op.to + '" to match the GVC naming rule' + (town ? '; ' + town + ' moved to City/Hood' : '') + '.' } }); }
     catch (e) { why = 'The comment could not be added: ' + e.message; }
   }
@@ -143,7 +143,7 @@ async function applyField(op, call, story) {
   await call('PUT', taskPath(op.gid), { data: { custom_fields: { [f.gid]: isType(op.field) ? typeGids(f, after.value) : valueFor(f, op.value) } } });
   const filled = short(op.field) + ' (' + spaced(op.value) + ')';
   let why;
-  if (story !== false) { try { await fieldStory(call, op.gid, [filled]); } catch (e) { why = 'The comment could not be added: ' + e.message; } }
+  if (story === true) { try { await fieldStory(call, op.gid, [filled]); } catch (e) { why = 'The comment could not be added: ' + e.message; } }
   return { done: true, before, after, filled, why };
 }
 

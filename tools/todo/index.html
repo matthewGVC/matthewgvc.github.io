@@ -65,6 +65,7 @@
 <script src="../../assets/js/chrome.js"></script>
 <script src="../../assets/js/motion.js"></script>
 <script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
 <script>
 'use strict';
 const P = window.GVC_PROPS;
@@ -88,7 +89,7 @@ function load() {
   say('Loading…');
   return P.whoAmI().then(w => {
     if (w && w.checkFailed) { say('Couldn\'t check your account just now. Reload the page to try again.', 'warn'); return false; }
-    if (!w || w.role !== 'owner') { rows = []; render(); say(NOT_YOURS, 'warn'); return false; }
+    if (!w || !GVC_SEES.of(w).tools) { rows = []; render(); say(NOT_YOURS, 'warn'); return false; }
     return true;
   }, () => { say('Couldn\'t check your account just now. Reload the page to try again.', 'warn'); return false; }).then(ok => ok && P.call('/rest/v1/todos?select=*&order=position.asc,created_at.asc').then(r => {
     rows = r || []; render(); say('');

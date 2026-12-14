@@ -30,6 +30,8 @@
     { stage: 'Accepted offer', cls: 's-offer', none: 'No accepted offers' },
     { stage: 'In contract', cls: 's-contract', none: 'Nothing in contract' }
   ];
+  // the board only lists dates still ahead (today to 13 days on), so these are the upcoming-tense words on purpose; the job pages'
+  // workspace-data.js DATE_LABEL says 'Contract signed' / 'Closed' for a date that has passed, and its planned words are different again
   var DATE_KEYS = { contractOn: 'Contract signing', ccOn: 'Contract closing', closedOn: 'Closing' };
 
   var market = null, tz = 'America/New_York';

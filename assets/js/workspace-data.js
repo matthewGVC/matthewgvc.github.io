@@ -110,9 +110,11 @@
 
   /* listing rows (S6); a pitch is its own row type, shown first on a listing's steps */
   var STAGES = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived'];
-  var ORDER = ['Pitch'].concat(STAGES);
   /* closed: the deal ended in Asana or on Elliman. A view, not a stage move: the stage stays as Asana has it */
-  var CLOSED = ['Sold', 'Rented', 'Off market'];
+  var CLOSED = ['Sold', 'Rented', 'Off market'];   // units.js asks isArchived for a house's closed test; its own words and order for Elliman unit statuses stay there on purpose
+  /* the stages where the listing is on Elliman, so it should be matched to its Elliman listing (an accepted offer is still a live
+     listing): the sync badge goes red and the "Match DE" task is raised for the same stages, from this one list */
+  var DE_EXPECTED = ['Live', 'Accepted offer', 'In contract', 'Sold', 'Rented'];
   /* archived: listed only under "Show archived". The stage Archived (Matt's hand archive, a lost pitch, an
      Elliman-only unit sold on Elliman) or a closed deal */
   function isArchived(row) { var s = row && row.stage; return s === 'Archived' || CLOSED.indexOf(s) !== -1; }
@@ -134,7 +136,6 @@
   var PIECE_LABEL = { floorplan: 'Floorplan', showsheet: 'Showsheet', photos: 'Photos', brochure: 'Brochure' };
   var FIX = ['Asana', 'DE', 'Drive', 'Matt'];
   var MK = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./markets.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_MARKETS;   // what differs by market (markets.js)
-  var MARKETS = MK.CODES;
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -383,7 +384,7 @@
       // an imported past deal is a finished record (stage 4, decision 31): no Drive or Elliman flag
       if (p.folder_state === 'unlinked' && !placesApi().ellimanOnly(p) && !atPitch && !buy && !past) flags.push({ t: 'Link folder', k: 'link' });
       if (p.folder_state === 'broken' && !past) flags.push({ t: 'Relink folder', k: 'relink' });
-      if (!p.de_listing_id && !buy && !past && ['Live', 'In contract', 'Sold', 'Rented'].indexOf(p.stage) !== -1) flags.push({ t: 'Match DE', k: 'de' });
+      if (!p.de_listing_id && !buy && !past && DE_EXPECTED.indexOf(p.stage) !== -1) flags.push({ t: 'Match DE', k: 'de' });
       // a Lead's pitch date: { on } from the Asana sync, a bare date from the one-time backfill
       var pm = (p.milestones || {}).pitchedOn, pmOn = typeof pm === 'string' ? pm : pm && pm.on;
       var pitchedOn = (pitch && pitch.pitched_on) || (pmOn ? day(pmOn) : null);
@@ -486,14 +487,13 @@
 
   /* Each job's three sources (Matt, 10-23): true = linked, false = should be and isn't,
      null = not expected yet (DE before a listing goes live; DE for pitches and developments). */
-  var PRE_DE = ['Pitch', 'Prep', 'Not won', 'Archived', 'Off market'];
   function syncOf(j) {
     var listing = j.type === 'listing' || j.type === 'rental';
     return [
       { src: 'Asana', ok: !!j.asanaUrl && !j.asanaGone, why: !j.asanaUrl ? 'No Asana task linked' : j.asanaGone ? 'The Asana task is gone' : 'Linked to its Asana task' },
       { src: 'Drive', ok: j.folderState === 'linked', why: j.folderState === 'linked' ? 'Drive folder linked' : j.folderState === 'broken' ? 'The Drive folder moved or was renamed' : 'No Drive folder linked' },
-      { src: 'DE', ok: !listing || j.side === 'buy' ? null : j.deId ? true : PRE_DE.indexOf(j.stage) !== -1 ? null : false,
-        why: !listing || j.side === 'buy' ? 'Not on DE' : j.deId ? 'Matched to its DE listing' : PRE_DE.indexOf(j.stage) !== -1 ? 'Not on DE yet' : 'Not matched to a DE listing' }
+      { src: 'DE', ok: !listing || j.side === 'buy' ? null : j.deId ? true : DE_EXPECTED.indexOf(j.stage) === -1 ? null : false,
+        why: !listing || j.side === 'buy' ? 'Not on DE' : j.deId ? 'Matched to its DE listing' : DE_EXPECTED.indexOf(j.stage) === -1 ? 'Not on DE yet' : 'Not matched to a DE listing' }
     ];
   }
 
@@ -761,9 +761,9 @@
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending', Sold: 'Sold', Rented: 'Rented' };
   function deLabel(s) { return s ? DE_WORDS[s] || s : ''; }
 
-  return { STAGES: STAGES, DEV: DEV, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
-    buildJobs: buildJobs, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags, activeMatch: activeMatch,
+  return { STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+    buildJobs: buildJobs, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
-    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, fmtWhen: fmtWhen, money: money, readable: readable,
+    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, fmtWhen: fmtWhen, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };
 });

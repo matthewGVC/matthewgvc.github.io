@@ -18,7 +18,7 @@
    done) when Asana already says the same people with the same lead.
 
      await writeWaiting({ db, cfg, fetch }) → { done, failed }
-     asanaCall({ token, fetch })  → (method, path, body) → data: the request, shared with
+     asanaCall({ token, fetch, sleep }) → (method, path, body) → data: the request (a 429 waits and tries again, up to 3 times), shared with
                                     asana-name-fix.js and asana-backfill.js (the only other files that change Asana)
      valueFor(field, value)  → what Asana takes for that field, or throws (tested)
                                (a multi_enum: a name or a list of names → their option gids, each must exist)
@@ -29,12 +29,12 @@
 'use strict';
 
 const BASE = 'https://app.asana.com/api/1.0';
-// the Asana fields the workspace may write: the same list as 0021's asana_field_of
+// the Asana fields the workspace may write: the same list as 0028's asana_field_of
 const FIELDS = ['ℹ️ Acreage', '📍 Zip', '📍 County', 'Google Maps Link', '🛜 Elliman Link', '🧑‍💼 Point Person'];
-const POINT_PERSON = '🧑‍💼 Point Person';
 const BATCH = 20;
 const MAP = require('../assets/js/asana-map.js');
 const ROSTER = require('./roster.js');
+const { findField } = require('./asana/allow.js');
 
 /* the value as Asana takes it, by the field's type */
 function valueFor(field, value) {
@@ -69,12 +69,22 @@ function valueFor(field, value) {
    asanaCall({ token, fetch }) → (method, path, body) → the answer's data */
 function asanaCall(o) {
   const token = o.token, doFetch = o.fetch || globalThis.fetch;
+  const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   return async (method, path, body) => {
     let r;
-    try {
-      r = await doFetch(BASE + path, { method, headers: { authorization: 'Bearer ' + token, accept: 'application/json', 'content-type': 'application/json' },
-        body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) });
-    } catch (e) { throw new Error('Asana couldn\'t be reached'); }
+    // a 429 (Asana's rate limit) waits the Retry-After seconds (2 when Asana doesn't say, never more than 30) and asks again, up to three times,
+    // the way helper/asana/client.js does: one busy moment must not fail a teammate's edit for good
+    for (let tries = 0; ; tries++) {
+      try {
+        r = await doFetch(BASE + path, { method, headers: { authorization: 'Bearer ' + token, accept: 'application/json', 'content-type': 'application/json' },
+          body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) });
+      } catch (e) { throw new Error('Asana couldn\'t be reached'); }
+      if (r.status !== 429) break;
+      if (tries >= 3) throw new Error('Asana is busy; try again in a few minutes');
+      const said = String((r.headers && r.headers.get && r.headers.get('retry-after')) || '').trim();
+      const wait = said === '' ? NaN : Number(said);
+      await sleep(Math.min(Number.isFinite(wait) && wait >= 0 ? wait : 2, 30) * 1000);
+    }
     if (r.status === 401 || r.status === 403) throw new Error('Asana refused the helper\'s token for this task');
     if (r.status === 404) throw new Error('The Asana task is gone');
     if (!r.ok) throw new Error('Asana answered ' + r.status);
@@ -110,7 +120,7 @@ async function writeFolderStep(call, o) {
   const out = { wrote: false, ticked: false, stepOpen: false, notes: [] };
   const task = await call('GET', '/tasks/' + gid + '?opt_fields=assignee.gid,followers.gid,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.text_value,custom_fields.display_value');
   if (o.url) {
-    const field = (task.custom_fields || []).find(f => f.name === DRIVE_FIELD);
+    const field = findField(task.custom_fields, DRIVE_FIELD);
     if (!field) out.notes.push('The Asana task has no ' + DRIVE_FIELD + ' field.');
     else if (String(field.text_value != null ? field.text_value : field.display_value || '').trim()) out.notes.push('Asana\'s Drive Link already has a value; left as it is.');
     else {
@@ -137,7 +147,7 @@ async function writeWaiting(o) {
   const db = o.db, token = o.cfg && o.cfg.asanaToken;
   if (!token) return { done: 0, failed: 0 };
   const now = () => new Date().toISOString();
-  const call = asanaCall({ token, fetch: o.fetch });
+  const call = asanaCall({ token, fetch: o.fetch, sleep: o.sleep });
   const rows = await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH });
   let done = 0, failed = 0;
   for (const w of rows) {
@@ -147,7 +157,7 @@ async function writeWaiting(o) {
     try {
       if (FIELDS.indexOf(w.asana_field) === -1) throw new Error('The workspace doesn\'t write Asana\'s ' + w.asana_field + '.');
       const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.text_value,custom_fields.display_value');
-      const field = (task.custom_fields || []).find(f => f.name === w.asana_field);
+      const field = findField(task.custom_fields, w.asana_field);
       if (!field) throw new Error('The Asana task has no ' + w.asana_field + ' field.');
       let value = w.value;
       if (w.field === 'agentIds') {
@@ -165,11 +175,13 @@ async function writeWaiting(o) {
       await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
       done++;
     } catch (e) {
-      await db.update('asana_writes', { id: w.id }, { status: 'failed', done_at: now(), error: String(e.message).slice(0, 300) }).catch(() => {});
+      // if this status write fails too the row would stay 'working' until the helper restarts: try it once more
+      const patch = { status: 'failed', done_at: now(), error: String(e.message).slice(0, 300) };
+      await db.update('asana_writes', { id: w.id }, patch).catch(() => db.update('asana_writes', { id: w.id }, patch)).catch(() => {});
       failed++;
     }
   }
   return { done, failed };
 }
 
-module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS, POINT_PERSON };
+module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS };

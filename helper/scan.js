@@ -368,7 +368,7 @@ async function wouldGoReport(o) {
 async function scanAll(o) {
   const { client } = o;
   const now = o.now || new Date();
-  const since = new Date(now.getTime() - 400 * 864e5).toISOString().slice(0, 10);   // the overview shows six months
+  const since = new Date(now.getTime() - 400 * 864e5).toISOString().slice(0, 10);   // files older than this (a little over a year) are left out of the weekly counts
   const run = (await client.insert('sync_runs', { kind: 'scan', started_at: now.toISOString() }))[0];
   const out = { scanned: 0, broken: 0, candidates: 0, aiAsked: 0, aiGuesses: 0 };
   const say = o.log || (m => console.log(m));
@@ -436,7 +436,10 @@ async function scanAll(o) {
       let g;
       try {
         g = await AI.guess({ ask: o.ask, row: r, paths: await AI.folderNames(D, r, { taken }) });
-      } catch (e) { say('AI folder guess: ' + name + ': failed (' + e.message + '); asked again next night.'); continue; }
+      } catch (e) {
+        if (e && e.stopAsking) { say('AI folder guesses stopped: ' + e.message); break; }   // the helper's guard on paid questions (usage.js)
+        say('AI folder guess: ' + name + ': failed (' + e.message + '); asked again next night.'); continue;
+      }
       out.aiAsked++;
       if (g) out.aiGuesses++;
       say('AI folder guess: ' + name + ' -> ' + (g ? g.path : 'none'));
@@ -462,7 +465,7 @@ async function scanAll(o) {
   return out;
 }
 
-module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister, folderRuleOf, insideFolders, wouldGoReport };
+module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister, wouldGoReport };
 
 if (require.main === module) {
   const { loadConfig } = require('./config.js');
@@ -479,6 +482,7 @@ if (require.main === module) {
     }, e => { console.log('Would-go check failed: ' + e.message); process.exit(1); });
     return;
   }
-  scanAll({ client, driveRoot: 'G:\\Shared drives', ask: AI.makeAsk(cfg) }).then(o => console.log('Scanned ' + o.scanned + ', ' + o.broken + ' broken.'),
+  // a run by hand counts against the same daily limit as the helper's own questions (usage.js)
+  scanAll({ client, driveRoot: 'G:\\Shared drives', ask: require('./usage.js').createUsage(cfg.home).guard(AI.makeAsk(cfg), 'folders') }).then(o => console.log('Scanned ' + o.scanned + ', ' + o.broken + ' broken.'),
     e => { console.log('Scan failed: ' + e.message); process.exit(1); });
 }

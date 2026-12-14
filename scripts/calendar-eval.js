@@ -26,6 +26,9 @@ const fs = require('fs'), path = require('path');
 const { group } = require('../helper/calendar/copies.js');
 const M = require('../helper/calendar/match.js');
 const C = require('../helper/calendar/classify.js');
+const Cal = require('../helper/calendar/calendars.js');
+/* the agents an event's own calendars name: what job.js passes to candidates() before Claude has answered */
+const agentsOf = g => Array.from(new Set(g.copies.concat(g.siblings || []).map(c => (Cal.known(c.calendar) ? Cal.PEOPLE[c.calendar] : null)).filter(p => p && p.rosterId).map(p => p.rosterId)));
 
 const EXPORTS = path.join(__dirname, '..', 'exports');
 
@@ -83,7 +86,7 @@ async function main() {
   };
   const t0 = Date.now();
   const results = await mapLimit(labels, 5, async l => {
-    const g = byKey[l.key], cands = M.candidates(g, places);
+    const g = byKey[l.key], cands = M.candidates(g, places, { agentIds: agentsOf(g) });   // the same hint the job gives (job.js agentsOf, before a verdict)
     const v = await ask1(g, cands);
     return { l, g, cands, v };
   });

@@ -21,7 +21,8 @@
   var JP = global.GVC_JP = global.GVC_JP || {};
   var WORD = { Active: 'For sale', Pending: 'In contract', 'Under Contract': 'In contract', Sold: 'Sold', Closed: 'Sold' };
   var ORDER = { 'For sale': 0, 'Accepted offer': 1, 'In contract': 1, Sold: 2 };
-  var CLOSED = ['Sold', 'Rented', 'Off market'];
+  // whether a house listing is over is workspace-data.js's own closed test (GVC_WS.isArchived: Sold, Rented, Off market); these two lists are only the
+  // Units card's words and order for Elliman's unit statuses and a house's stage, so they stay here (a unit is not a deal stage)
   // a house listing's stage, in the Units card's words
   var STAGE = { Pitch: 'Not listed yet', Prep: 'Not listed yet', Live: 'For sale', 'Accepted offer': 'Accepted offer', 'In contract': 'In contract',
     Sold: 'Sold', Rented: 'Rented', 'Off market': 'Off market' };
@@ -42,7 +43,7 @@
     return (rows || []).filter(function (r) { return r && r.slug && r.stage !== 'Archived' && r.side !== 'buy'; }).map(function (r) {
       var c = r.core || {};
       return { unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
-        price: c.price, closePrice: c.closePrice, fromAsana: true, over: CLOSED.indexOf(r.stage) !== -1, word: STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
+        price: c.price, closePrice: c.closePrice, fromAsana: true, over: !!(global.GVC_WS && global.GVC_WS.isArchived(r)), word: STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
     }).sort(sortUnits);
   }
 

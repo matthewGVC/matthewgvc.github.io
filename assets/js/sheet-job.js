@@ -62,7 +62,7 @@
   }
   function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
 
-  function marketKey(m) { return ({ NYC: 'nyc', NJ: 'nj', FL: 'fl' })[m] || 'nyc'; }
+  function marketKey(m) { return MK.key(m); }   // 'nyc' | 'nj' | 'fl'; a row with no market is MK.DEFAULT's
   function typeOf(row) {
     var t = row && row.core && row.core.propertyType;
     if (Array.isArray(t)) t = t[0];
@@ -99,15 +99,15 @@
 
   /* the job facts this sheet prints (S15: only these can make it stale) */
   function FIELDS(row, ownership) {
-    var own = ownership || ownershipOf(row) || 'co-op', nyc = !row || row.market !== 'NJ' && row.market !== 'FL';
+    var own = ownership || ownershipOf(row) || 'co-op', mkt = MK.orDefault(row && row.market), coop = MK.coopMaintenance(mkt), house = !!row && MK.houses(row.market);
     var rental = !!(row && row.kind === 'rental');
     var out = [rental ? 'rent' : 'price', 'beds', 'baths', 'halfBaths', placeField(row), 'yearBuilt', 'headline', 'interiorFeatures', 'buildingFeatures'];
     if (!rental) {
       out.push('assessments');
-      if (nyc && own === 'co-op') out.push('maintenance', 'maxFinancing', 'flipTax');
+      if (coop && own === 'co-op') out.push('maintenance', 'maxFinancing', 'flipTax');
       else out.push('commonCharges', 'taxesMonthly');
     }
-    if (!nyc) out.push('sqft', 'lotSize', 'parking');
+    if (house) out.push('sqft', 'lotSize', 'parking');
     return out;
   }
 
@@ -135,11 +135,11 @@
     s.baths = baths === null ? '' : String(baths) + (numOf(half) > 0 && Number.isInteger(numOf(baths)) ? '.5' : '');
     MONEY.forEach(function (n) { var x = v(n); s[n] = x === null ? '' : (numOf(x) !== null ? money(numOf(x)) : String(x)); });
     if (s.kind === 'rental') MONEY.forEach(function (n) { s[n] = ''; });
-    if (s.ownership === 'co-op' && s.market === 'nyc') { s.commonCharges = ''; s.taxesMonthly = ''; }
+    if (s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market))) { s.commonCharges = ''; s.taxesMonthly = ''; }
     else s.maintenance = '';
     var mf = v('maxFinancing');
     // an NYC co-op's line only, as FIELDS says: a condo's max financing (since the cheat sheet, 11-04) stays off the sheet
-    if (!(s.ownership === 'co-op' && s.market === 'nyc')) mf = null;
+    if (!(s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market)))) mf = null;
     s.maxFinancing = mf === null ? '' : (numOf(mf) !== null ? numOf(mf) + '%' : String(mf));
     s.flipTax = text(v('flipTax'));
     s.assessments = text(v('assessments'));
@@ -258,7 +258,7 @@
     FIELDS(row, state.ownership).forEach(function (n) { facts[n] = valueOf(row, n); });
     var ag = agentsOf(row);
     return Object.assign({
-      v: 1, market: row.market || 'NYC', kind: row.kind === 'rental' ? 'rental' : 'sale', ownership: state.ownership || null,
+      v: 1, market: row.market || MK.DEFAULT, kind: row.kind === 'rental' ? 'rental' : 'sale', ownership: state.ownership || null,
       facts: facts, agents: ag.ids, agentsConfirmed: ag.confirmed, listingUrl: listingUrlOf(row),
       photos: ctx.photos || { front: null, back: null }, floorplan: ctx.floorplan || null,
       print: { paper: state.paper || 'a5', bleed: !!state.bleed }, via: ctx.via || 'helper'

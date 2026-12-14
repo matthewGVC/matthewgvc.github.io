@@ -24,6 +24,7 @@
      (projectGid: the project being read, used when Asana sent no memberships)
      missingKept(tasks)          → kept field names no task has at all (a renamed field)
      ALIASES, spaced             a field's one name ("📍 Zip Code" is "📍 Zip"), spaces collapsed
+     findField(fields, name)     the custom field with that name, found the same way (asana-write.js, asana-name-fix.js)
                                  (helper/asana-backfill.js finds a field the same way)
      KEPT_FIELDS, TASK_FIELDS    the names kept; the opt_fields string asked for
      POST_FIELDS                 the opt_fields string for the social posts project
@@ -63,6 +64,14 @@ const STORY_FIELDS = [
   'resource_subtype', 'created_at', 'custom_field.name', 'old_enum_value.name', 'new_enum_value.name',
   'old_dates', 'new_dates', 'old_section.name', 'new_section.name'
 ].join(',');
+
+/* the one custom-field finder: the field of `fields` (a task's custom_fields) called `name`, by its one name
+   (spaces collapsed, "📍 Zip Code" is "📍 Zip", capitals ignored), whichever spelling either side uses; undefined when none */
+function findField(fields, name) {
+  const one = n => (ALIASES[spaced(n)] || spaced(n)).toLowerCase();
+  const want = one(name);
+  return (fields || []).find(f => f && one(f.name) === want);
+}
 
 /* the value of one custom field, however Asana typed it; null when empty */
 function valueOf(cf) {
@@ -221,4 +230,4 @@ function missingKept(tasks) {
 }
 
 module.exports = { keepTask, keepSubtask, keepScheduleTask, keepStory, keepPerson, keepLoose, keepPost, missingKept,
-  KEPT_FIELDS, TASK_FIELDS, STORY_FIELDS, POST_FIELDS, SCHEDULE_FIELDS, SUBTASK_SCHEDULE_FIELDS, ALIASES, spaced };
+  KEPT_FIELDS, TASK_FIELDS, STORY_FIELDS, POST_FIELDS, SCHEDULE_FIELDS, SUBTASK_SCHEDULE_FIELDS, ALIASES, spaced, findField };

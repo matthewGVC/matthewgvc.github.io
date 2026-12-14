@@ -71,18 +71,19 @@ function placeFolder(o) {
     return { path: o.house ? dev + '/House ' + tidy(o.house) : dev, why: null };
   }
   if (!partsOf(o.name)) return no("The name can't be read");
-  if (o.market === 'NYC') {
+  const m = MK.get(o.market), roots = MK.folders(o.market);
+  if (!m) return no('No market');
+  if (m.buildingFolders) {   // a building folder holds each unit's folder (rental and sale alike)
     const b = buildingFolder(o.name), u = unitFolder(o.name);
-    return { path: NYC_ROOT + '/' + b + (u ? '/' + u : ''), why: null };
+    return { path: roots.resale + '/' + b + (u ? '/' + u : ''), why: null };
   }
   const own = N.folderNameOf(o.name);
-  if (o.market === 'NJ') {
-    if (type === 'rental') return { path: NJ_RENTALS + '/' + own, why: null };
+  if (type === 'rental') return { path: roots.rental + '/' + own, why: null };
+  if (m.needsTownFolder) {   // a resale is filed under its town's folder
     if (!tidy(o.town)) return no('No town in City/Hood');
-    return { path: NJ_RESALE + '/' + tidy(o.town) + '/' + own, why: null };
+    return { path: roots.resale + '/' + tidy(o.town) + '/' + own, why: null };
   }
-  if (o.market === 'FL') return { path: FL_RESALE + '/' + own, why: null };
-  return no('No market');
+  return { path: roots.resale + '/' + own, why: null };
 }
 
 return { placeFolder, buildingFolder, unitFolder, NYC_ROOT, NJ_RESALE, NJ_RENTALS, FL_RESALE };

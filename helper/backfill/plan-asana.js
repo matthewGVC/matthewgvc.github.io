@@ -6,8 +6,9 @@
      fieldsOf(task)        the task's fields with names spaced and aliased as helper/asana/allow.js
                            keeps them ("📍 Zip Code" is "📍 Zip"); a key that is absent means the
                            task's project has no such field
-     isRentalTask(task)    Deal Side Landlord, Sale/Rent exactly "For Rent" / "Rent", or a name
-                           ending "(Rental)" ("For Sale or Rent" is not a rental)
+     isRentalTask(task)    the workspace's own rule (assets/js/asana-map.js, through factsOf): a name
+                           ending "(Rental)", Sale/Rent "For Rent" / "Rent", or "For Sale or Rent"
+                           with a price under $100,000 (a monthly rent). Deal Side is never looked at
      names({ tasks, newest, market, devHouse, override, hoodOptions }) -> { base, town, ops, questions }
                            rule 1: the newest list-side task's ruleName (or Matt's name, used as
                            written when ruleName is sure of it), " (Rental)" per task, one
@@ -22,6 +23,7 @@
 'use strict';
 
 const N = require('../../assets/js/naming.js');
+const MAP = require('../../assets/js/asana-map.js');
 const A = require('../../assets/js/address-aliases.js');
 
 const F = { hood: '📍 City/Hood', county: '📍 County', zip: '📍 Zip', type: 'ℹ️ Property Type', side: 'Deal Side',
@@ -46,8 +48,7 @@ function fieldsOf(task) {
 }
 
 function isRentalTask(task) {
-  const f = fieldsOf(task);
-  return spaced(f[F.side]) === 'Landlord' || ['For Rent', 'Rent'].indexOf(spaced(f[F.saleRent])) !== -1 || N.isRental(task && task.name);
+  return MAP.factsOf(task || {}).kind === 'rental';
 }
 
 function names(o) {

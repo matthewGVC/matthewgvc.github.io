@@ -1,7 +1,9 @@
 /* ============================================================
-   DE SYNC — reads Douglas Elliman's team listings and reports what the
-   workspace would do with them. Slice 0 is a DRY RUN: it writes a report
-   and nothing else (no Supabase, no Drive).
+   DE SYNC — reads Douglas Elliman's team listings, checks them and (with
+   --write, Sync now and the 7:00 job) writes what changed into the workspace.
+   The dry run reads and checks the same way and writes only a report (no
+   Supabase); it also matches each live listing to a Drive folder, which the
+   real sync skips, so a missing Drive can't stop a price or status update.
 
      node helper/de-sync.js --dry-run [--record] [--fixtures <dir>]
      node helper/de-sync.js --write         read DE and write the changes (needs the helper account)
@@ -240,10 +242,10 @@ async function courtesyFor(ids, opts) {
   return out;
 }
 
-/* ---------- the real sync (Slice 1): read, check, then write ---------- */
+/* ---------- the real sync: read, check, then write ---------- */
 
-/* Same reading and checks as the dry run, then helper/de/apply.js writes the
-   result. A run the checks abort writes only its sync_runs row. The GVC-listed
+/* Same reading and checks as the dry run (without the Drive folder match), then
+   helper/de/apply.js writes the result. A run the checks abort writes only its sync_runs row. The GVC-listed
    check opens a listing page only for a DE listing it has never seen. After a
    good run, helper/dev-units.js makes and moves the developments' units, so the
    7:00 read, Sync now and --write all do it, one at a time. */
@@ -260,7 +262,8 @@ async function syncOnce(opts) {
   if (opts.fixturesDir && !opts.client) throw new Error('Refusing to write made-up listings (fixtures) into the real database.');
   const client = opts.client || require('./supabase.js').createClient(cfg);
   if (!client.ready()) throw new Error('No helper account yet: add helperEmail and helperPassword to the helper\'s config.');
-  const report = await dryRun(opts);
+  // the folder match only fills the dry-run report; the write never reads it
+  const report = await dryRun(Object.assign({}, opts, { drive: false }));
   let browser = null, page = null;
   const names = opts.courtesy ? null : require('./roster.js').rosterNames();
   const lazyPage = async () => {
@@ -294,7 +297,7 @@ async function syncOnce(opts) {
   }
 }
 
-module.exports = { dryRun, syncNow, courtesyFor, writeReport, addressFolderMatch };
+module.exports = { dryRun, syncNow, addressFolderMatch };
 
 if (require.main === module) {
   const a = process.argv.slice(2), arg = k => { const i = a.indexOf(k); return i === -1 ? null : a[i + 1]; };

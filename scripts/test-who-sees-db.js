@@ -71,8 +71,9 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
   const old = files.filter(f => f.slice(0, 4) <= '0003');
   const fresh = files.filter(f => f.slice(0, 4) > '0003');
-  const beforeNew = fresh.filter(f => f !== NEW_FILE);
   const sqlOf = f => fs.readFileSync(path.join(DIR, f), 'utf8');
+  const beforeNew = fresh.filter(f => f < NEW_FILE), afterNew = fresh.filter(f => f > NEW_FILE);   // later files (the review hardening) build on this one
+  const newAndAfter = async () => { for (const f of [NEW_FILE].concat(afterNew)) await db.exec(sqlOf(f)); };
   async function applyAll(list, round) {
     for (const f of list) {
       try { await db.exec(sqlOf(f)); }
@@ -81,7 +82,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   }
   for (const f of old) await db.exec(sqlOf(f));
   await applyAll(beforeNew, 1);
-  await applyAll([NEW_FILE], 1);
+  await applyAll([NEW_FILE].concat(afterNew), 1);
   await applyAll(fresh, 2);   // everything again, the new one last: must be safe to re-run
 
   // people who existed before the migration, shaped like production: a market, markets still empty. (Added after
@@ -98,7 +99,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await member('karenu', 'karen@' + D, 'team', 'Karen Conlon', null);
   await member('agentu', 'agent99@' + D, 'team', 'Agent Ninety-nine', 'NJ');
 
-  await db.exec(sqlOf(NEW_FILE));   // a third run fills the markets of those existing rows
+  await newAndAfter();   // a third run fills the markets of those existing rows
 
   /* ---------- the harness ---------- */
   let asChain = Promise.resolve();
@@ -121,7 +122,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   }
   const sup = (sql, params) => db.query(sql, params);
   const n = async (who, t) => { try { return (await as(who, 'select count(*)::int n from ' + t)).rows[0].n; } catch (e) { return 'denied'; } };
-  const rerun = () => db.exec(sqlOf(NEW_FILE));
+  const rerun = newAndAfter;
 
   /* ---------- seed rows (as the database owner) ---------- */
   const SECRET = 'SECRET-DO-NOT-SHOW';
@@ -469,8 +470,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const writes = pols.filter(p => ['INSERT', 'UPDATE', 'DELETE', 'ALL'].includes(p.cmd));
   const memberWrites = writes.filter(p => /is_member\(\)/.test(p.q + p.w) || (p.tablename === 'showing_feedback'));
   check('audit: every write policy that admits any member also blocks the shared sign-in', memberWrites.filter(p => !/member_role\(\) <> 'shared'/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname), []);
-  check('audit: the write policies that admit any member are the expected fourteen', memberWrites.map(p => p.tablename).sort(),
-    ['asana_people', 'asana_tasks', 'changes', 'de_listings', 'dev_projects', 'developments', 'documents', 'floorplans', 'objects', 'photos', 'pitches', 'properties', 'showing_feedback', 'sync_runs']);
+  check('audit: the write policies that admit any member are the expected ones (the review hardening split properties, pitches and dev_projects into insert and update, and closed the rest to the owner and the desktop helper)', memberWrites.map(p => p.tablename).sort(),
+    ['changes', 'dev_projects', 'dev_projects', 'objects', 'pitches', 'pitches', 'properties', 'properties', 'showing_feedback']);
   const otherWrites = writes.filter(p => memberWrites.indexOf(p) === -1);
   check('audit: every other write policy names a role the shared sign-in is not in', otherWrites.filter(p => /member_role\(\) <> 'shared'/.test(p.q + p.w) === false &&
     !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_ask_folder|may_edit_facts|can_fix_errors|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);

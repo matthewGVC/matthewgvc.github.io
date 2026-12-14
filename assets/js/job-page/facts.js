@@ -21,7 +21,7 @@
 
    Each fact: its value, its source badge, the other sources' different
    values on a quiet line, and the warning sign while Matt's value differs
-   from DE's (else Asana's). The owner clicks a value to edit it inline:
+   from DE's (else Asana's). Owner, admin and ops click a value to edit it inline:
    Save keeps it as Matt's (GVC_FACTS.applyFact), Clear drops Matt's value
    (the next source shows), empty text means Clear. "Only a typo"
    marks the change-log row. What was typed survives a conflict reload.
@@ -95,7 +95,9 @@
              : '<input class="inp" id="fIn" aria-label="' + esc(f.label) + '" value="' + esc(open.text) + '">') +
         (hint ? '<div class="fo">' + esc(hint) + '</div>' : '') +
         (deHas ? '<div class="fo">DE has this. Yours holds until DE\'s own value changes, with a warning meanwhile.</div>' : '') +
-        '<label class="ftypo"><input type="checkbox" id="fTypo"' + (open.typo ? ' checked' : '') + '> Only a typo: the made pieces stay up to date</label>' +
+        /* the owner's alone: the tick updates the made pieces' records (documents), which only the owner may write (0035);
+           from anyone else the database would save the fact and quietly leave the pieces marked out of date */
+        (ctx.canEdit ? '<label class="ftypo"><input type="checkbox" id="fTypo"' + (open.typo ? ' checked' : '') + '> Only a typo: the made pieces stay up to date</label>' : '') +
         '<div class="fbtn">' + (bld && !f.override ? '<button class="b primary sm" type="button" id="fSaveBuilding">Save for the whole building</button><button class="b sm" type="button" id="fSave">Only this unit</button>'
           : '<button class="b primary sm" type="button" id="fSave">' + (bld ? 'Only this unit' : 'Save') + '</button>') + '<button class="b sm" type="button" id="fCancel">Cancel</button>' +
         (f.source === ownSource(f) && !f.fromBuilding ? '<button class="b sm" type="button" id="fClear">Clear</button>' : '') + '</div>' +
@@ -154,13 +156,15 @@
         JP.save(table, r, { core: core }, [{ field: name, old_value: before === undefined ? null : before, new_value: null, note: 'Back to the building\'s value.' }])
           .then(function () { return JP.reload(); }, function (e) {
             host.querySelectorAll('button').forEach(function (x) { x.disabled = false; });
-            var m = global.document.getElementById('fMsg'); if (m) m.textContent = e.message;
-            host.querySelector('#factsCard').insertAdjacentHTML('beforeend', e.conflict ? '' : '<p class="fmsg" role="alert">' + ctx.esc(e.message) + '</p>');
+            // the message once: in the card's own line when it has one, else a new line at its foot
+            var m = global.document.getElementById('fMsg');
+            if (m) m.textContent = e.message;
+            else if (!e.conflict) host.querySelector('#factsCard').insertAdjacentHTML('beforeend', '<p class="fmsg" role="alert">' + ctx.esc(e.message) + '</p>');
           });
       });
     });
     if (!open || !byName[open.name] || !host.querySelector('#fIn')) return;
-    var f = byName[open.name], inp = host.querySelector('#fIn'), msg = host.querySelector('#fMsg'), typo = host.querySelector('#fTypo');
+    var f = byName[open.name], inp = host.querySelector('#fIn'), msg = host.querySelector('#fMsg'), typo = host.querySelector('#fTypo') || { checked: false, addEventListener: function () {} };
     var keep = function () { open.text = inp.value; open.typo = typo.checked; };
     inp.addEventListener('input', keep); typo.addEventListener('change', keep);
     var busy = function (on) { host.querySelectorAll('.fed button').forEach(function (b) { b.disabled = on; }); };

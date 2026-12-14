@@ -423,6 +423,13 @@ check('stage track: Off market from Asana without any logged move', OJ('om2').do
   const k = W.buildJobs({ properties: [{ id: 'ms1', slug: 'ms1', kind: 'sale', market: 'NJ', stage: 'In contract', core: { address: '5 Date Rd' }, milestones: { contractOn: { on: '2026-04-01', planned: false } } }], pitches: [], devProjects: [], changes: mv }, TODAY)[0];
   check('timeline bars never run backwards when an Asana date is before the previous move', k.bars.map(b => [b.s, b.from, b.to]), [['live', '2026-10-01', '2026-10-01'], ['contract', '2026-10-01', null]]);
 }
+{
+  /* one list of the stages that should be on Elliman: the sync badge goes red and the "Match DE" flag is raised for the same stages (an accepted offer is still a live listing) */
+  const deOf = stage => { const j = W.buildJobs({ properties: [{ id: 'de-' + stage, slug: 'de-' + stage, kind: 'sale', market: 'NJ', stage, core: { address: '9 Match Ln' }, folder_state: 'linked' }], pitches: [], devProjects: [], changes: [] }, TODAY, { archived: true })[0]; return [j.sync.filter(s => s.src === 'DE')[0].ok, j.flags.some(f => f.k === 'de')]; };
+  check('no Elliman link: the badge is red exactly where the Match DE flag is raised',
+    ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived'].map(deOf),
+    [[null, false], [false, true], [false, true], [false, true], [false, true], [false, true], [null, false], [null, false]]);
+}
 check('D88 flags: no folder asks for one; no "Match DE" for an off-market job', [OJ('om1').flags.map(f => f.k), OJ('om2').flags.map(f => f.k)], [['link'], []]);
 const offStats = W.overviewStats(offJobs), baseStats = W.overviewStats(W.buildJobs({ properties: props, pitches, devProjects: devs, changes }, '2026-10-22'));
 check('D88 overview counts: not live, not in contract; counted in the total and To link',

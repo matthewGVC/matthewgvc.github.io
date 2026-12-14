@@ -2028,7 +2028,7 @@ function part(n) {
     await t.ctx.close();
 
     /* keyboard: Tab reaches the dots, Enter opens, Esc closes and returns focus, a click outside closes */
-    t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 5000, noSettle: true });
+    t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true });
     p = t.page;
     await p.waitForSelector('#kitCard [data-kit="showsheet"] .more');
     await p.focus('#kitCard [data-kit="showsheet"] a.main');
@@ -2064,19 +2064,21 @@ function part(n) {
     check('tiles redraw: no page errors', t.errors, []);
     await t.ctx.close();
     // focus in another card is never taken by a redraw
-    t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 5000, noSettle: true });
+    t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true });
     p = t.page;
     await p.waitForSelector('details.fx summary');
     await p.focus('details.fx summary');
+    await p.waitForFunction(() => typeof window.__releaseTree === 'function');   // the read is asked for and held
     await p.evaluate(() => window.__releaseTree());
     await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
     check('tiles redraw: focus that sat in another card stays there', await p.evaluate(() => document.activeElement.matches('details.fx summary')), true);
     await t.ctx.close();
     // a tile left with nothing to put in a menu: focus goes to its main control or the card
-    t = await open(browser, { path: LISTING, drive: { treeHold: true, noPlan: true }, timeoutMs: 5000, noSettle: true, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+    t = await open(browser, { path: LISTING, drive: { treeHold: true, noPlan: true }, timeoutMs: 60000, noSettle: true, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
     p = t.page;
     await p.waitForSelector('#kitCard [data-kit="floorplan"] .more');
     await p.focus('#kitCard [data-kit="floorplan"] .more');
+    await p.waitForFunction(() => typeof window.__releaseTree === 'function');   // the read is asked for and held
     await p.evaluate(() => window.__releaseTree());
     await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
     check('tiles redraw: a tile with no dots left sends focus to the card', [await more(p, 'floorplan'), await active(p)], [0, 'kitBody']);

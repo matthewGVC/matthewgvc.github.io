@@ -32,7 +32,7 @@ const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] :
 const named = argv.filter((a, i) => !a.startsWith('--') && !['--base', '--jobs', '--browsers'].includes(argv[i - 1]));
 const CPUS = os.cpus().length;
 const JOBS = +opt('--jobs', Math.max(2, Math.min(16, CPUS - 2)));
-const BROWSERS = +opt('--browsers', Math.max(1, Math.min(6, Math.floor(CPUS / 4))));
+const BROWSERS = +opt('--browsers', Math.max(1, Math.min(12, Math.floor(CPUS / 3))));   // 12 on Matt's 32-core PC: the whole run in under 3 minutes
 
 function git(args) { return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim(); }
 
@@ -40,9 +40,12 @@ function changedFiles(base) {
   const mb = git(['merge-base', base, 'HEAD']);
   const set = new Set();
   const add = s => s.split('\n').map(x => x.trim()).filter(Boolean).forEach(f => set.add(f.replace(/\\/g, '/')));
-  add(git(['diff', '--name-only', mb]));                          // committed on the branch + uncommitted tracked
+  // committed on the branch + uncommitted tracked; --no-renames lists a rename as its old (deleted) and new names
+  const status = git(['diff', '--name-status', '--no-renames', mb]).split('\n').filter(Boolean).map(l => l.split('\t'));
+  add(status.map(x => x[1]).join('\n'));
   add(git(['ls-files', '--others', '--exclude-standard']));       // new files
-  return [...set].filter(f => !f.startsWith('docs/') && !f.startsWith('exports/'));
+  const deleted = status.filter(x => x[0] === 'D').map(x => x[1].replace(/\\/g, '/'));
+  return { files: [...set].filter(f => !f.startsWith('docs/') && !f.startsWith('exports/')), deleted };
 }
 
 /* ---------- a worktree needs its node_modules linked (scripts\\ and helper\\) ---------- */
@@ -65,11 +68,18 @@ if (named.length) {
   pick = Object.keys(graph.tests);
 } else {
   const base = opt('--base', 'main');
-  const changed = changedFiles(base);
+  const { files: changed, deleted } = changedFiles(base);
   const r = deps.select(graph, changed);
+  // a deleted (or renamed-away) code file is in no test's reach any more, so nothing would pick the tests that used it
+  const gone = deleted.filter(f => /^(assets|workspace|tools|helper|supabase|listing-rules)\/.*\.(js|mjs|html|css|sql|json)$/.test(f));
+  if (gone.length && !r.everything) { r.tests = Object.keys(graph.tests); r.everything = gone[0] + ' was deleted or renamed'; }
   pick = r.tests; why = r.why;
   console.log(changed.length + ' file(s) changed against ' + base + '.');
   if (r.everything) console.log('  ' + r.everything + ' changed, so every test runs.');
+  if (r.scanned.length) {
+    console.log('  Reached only by tests that read the whole repo (no test opens or runs them):');
+    r.scanned.forEach(f => console.log('    ' + f));
+  }
   if (r.uncovered.length) {
     console.log('  Not covered by any test (check these by hand):');
     r.uncovered.forEach(f => console.log('    ' + f));
@@ -104,8 +114,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 function serve(req, res) {
   let p;
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { res.writeHead(400); return res.end(); }
-  const file = path.join(ROOT, p);
-  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  const file = path.join(ROOT, p), rel = path.relative(ROOT, file);
+  if (rel.startsWith('..') || path.isAbsolute(rel) || p.includes('\0')) { res.writeHead(403); return res.end(); }
   fs.stat(file, (err, st) => {
     if (!err && st.isDirectory()) {
       if (!p.endsWith('/')) { const u = new URL(req.url, 'http://x'); res.writeHead(301, { Location: p + '/' + u.search }); return res.end(); }
@@ -128,9 +138,13 @@ function listen() {
     const next = () => {
       const port = ports.pop();
       if (!port) return reject(new Error('No free port in ' + PORTS.join('-')));
-      const srv = http.createServer(serve);
-      srv.once('error', () => next());
-      srv.listen(port, () => resolve({ srv, port }));   // no host: 'localhost' is ::1 first on Windows, and a 127.0.0.1-only server made every request wait
+      // this machine only, on both loopbacks: 'localhost' is ::1 first on Windows, and a 127.0.0.1-only server made every request wait
+      const a = http.createServer(serve), b = http.createServer(serve);
+      a.once('error', () => next());
+      a.listen(port, '::1', () => {
+        b.once('error', () => { a.close(); next(); });
+        b.listen(port, '127.0.0.1', () => resolve({ srv: { close: () => { a.close(); b.close(); } }, port }));
+      });
     };
     next();
   });
@@ -149,6 +163,7 @@ function runOne(job, env) {
       const m = out.match(/(\d+)\s+(?:checks?\s+)?passed/g) || out.match(/\bok (\d+) checks/g) || out.match(/^(\d+) photo placements measured/gm);
       const checks = m ? m.reduce((s, x) => s + parseInt(x.replace(/^\D+/, ""), 10), 0) : null;
       // a part that ends without its count never reached the file's own pass/fail report: count it a failure
+      if (code !== 0) code = code || 1;   // killed by a signal: code is null, still a failure
       if (job.shard && !code && checks == null) { code = 1; out += '\n(this part printed no "N passed" line, so its result was never reported)'; }
       resolve({ name, code, ms: Date.now() - t0, checks, out });
     });

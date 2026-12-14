@@ -133,26 +133,30 @@ function build(ROOT) {
     nodeReach(rel, seen, true);
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     const reach = [...seen].filter(x => !/^(page|script):/.test(x)).concat(EXTRA[name] || []);
-    tests[name] = { reach: new Set(reach), browser: /require\(['"]playwright['"]\)/.test(src) || /chromium/.test(src),
+    tests[name] = { reach: new Set(reach), scans: (EXTRA[name] || []).slice(), browser: /require\(['"]playwright['"]\)/.test(src) || /chromium/.test(src),
       weight: times[name] || src.length / 20 };
   }
   return { tests, EVERYTHING };
 }
 
 function select(graph, changed) {
-  const why = {}, uncovered = [];
+  const why = {}, uncovered = [], scanned = [];
   const ev = changed.find(f => graph.EVERYTHING.includes(f));
-  if (ev) return { tests: Object.keys(graph.tests), why, uncovered, everything: ev };
+  if (ev) return { tests: Object.keys(graph.tests), why, uncovered, scanned, everything: ev };
   for (const f of changed) {
-    let hit = false;
+    let hit = false, real = false;
     for (const [name, t] of Object.entries(graph.tests)) {
       const direct = f === 'scripts/' + name;
       const reached = t.reach.has(f) || [...t.reach].some(r => r.endsWith('/') && f.startsWith(r));
-      if (direct || reached) { (why[name] = why[name] || []).push(f); hit = true; }
+      if (direct || reached) {
+        (why[name] = why[name] || []).push(f); hit = true;
+        // a whole-repo scan (EXTRA) reaching it doesn't count as a test of it
+        if (direct || [...t.reach].some(r => !t.scans.includes(r) && (r === f || (r.endsWith('/') && f.startsWith(r))))) real = true;
+      }
     }
-    if (!hit && /\.(js|mjs|html|css|sql|json)$/.test(f)) uncovered.push(f);
+    if (/\.(js|mjs|html|css|sql|json)$/.test(f)) { if (!hit) uncovered.push(f); else if (!real) scanned.push(f); }
   }
-  return { tests: Object.keys(why), why, uncovered };
+  return { tests: Object.keys(why), why, uncovered, scanned };
 }
 
 module.exports = { build, select };
@@ -167,6 +171,7 @@ if (require.main === module) {
     const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n')
       .filter(f => /^(assets|workspace|tools|helper|supabase)\/.*\.(js|html|css|sql)$/.test(f));
     const r = select(g, files);
-    console.log(r.uncovered.join('\n') + '\n' + r.uncovered.length + ' of ' + files.length + ' code files reached by no test');
+    console.log(r.uncovered.concat(r.scanned.map(f => f + '   (only a whole-repo scan)')).join('\n') + '\n' + r.uncovered.length + ' of ' + files.length +
+      ' code files reached by no test, ' + r.scanned.length + ' only by a whole-repo scan');
   } else for (const f of a) console.log(f + ': ' + (select(g, [f]).tests.join(', ') || 'no test'));
 }

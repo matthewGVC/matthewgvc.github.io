@@ -247,7 +247,7 @@ Claude account ran out of credit and the database went over its monthly traffic 
   `{ "via": "cli", "until": "2026-12-31", "claudeADay": 150 }`, sends the folder guesses through the Claude Code signed in
   on this PC (Matt's GVC subscription) instead of the API key, lowers the daily limit to `claudeADay`, and rests the
   calendar job. On the `until` day it all goes back by itself. Adding or removing the file needs no restart. A "no" from
-  Claude Code (not signed in, or the subscription's own limit) stops the day's questions like any other.
+  Claude Code (not signed in, or the subscription's own limit) stops the day's questions like any other. Claude Code must be signed in with its stored login on this PC (`claude auth status`).
 - **The rule for new work:** a job that calls a paid service, or reads a table that can grow past a few thousand rows,
   needs a cap in code and a cost estimate in its plan (questions a day, rows read a day) before it is built. A job that
   runs each minute never reads a whole table: it asks for what changed, or rests when there is nothing to do.

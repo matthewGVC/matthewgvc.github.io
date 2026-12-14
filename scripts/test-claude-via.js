@@ -52,7 +52,7 @@ const fails = p => p.then(() => null, e => ({ message: e.message, status: e.stat
       [s.args[0], arg('--model'), arg('--json-schema'), arg('--tools'), arg('--setting-sources'), s.args.includes('--strict-mcp-config'), s.args.includes('--no-session-persistence'), arg('--output-format')],
       ['-p', 'haiku', JSON.stringify(SCHEMA), '', '', true, true, 'json']);
     check('a Claude session\'s own settings are not passed on', [s.env.CLAUDE_TEST_LEAK, s.env.ANTHROPIC_TEST_LEAK, typeof s.env.PATH === 'string' || typeof s.env.Path === 'string'], [undefined, undefined, true]);
-    check('it runs from the helper\'s home', s.cwd, 'H');
+    check('it runs from the temp folder, never the helper\'s home', s.cwd, os.tmpdir());
     delete process.env.CLAUDE_TEST_LEAK; delete process.env.ANTHROPIC_TEST_LEAK;
 
     const only = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'success', is_error: false, result: '{"folder":"B"}' }, []) });
@@ -63,6 +63,20 @@ const fails = p => p.then(() => null, e => ({ message: e.message, status: e.stat
     check('a passing error keeps its status', await fails(down('q', SCHEMA)), { message: 'Overloaded', status: 529 });
     const out = Via.cliAsk({ spawn: fakeSpawn('Not logged in. Run /login', []) });
     check('not signed in: a 401', (await fails(out('q', SCHEMA))).status, 401);
+    const out2 = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login' }, []) });
+    check('not signed in, said as a result: a 401', (await fails(out2('q', SCHEMA))).status, 401);
+    const crash = Via.cliAsk({ spawn: fakeSpawn('', []) });
+    check('nothing printed (a crash): this question fails, the day is not stopped', await fails(crash('q', SCHEMA)), { message: 'Claude Code gave no answer (it ended with code 0)', status: null });
+    const retries = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'error_max_structured_output_retries', is_error: true }, []) });
+    check('a one-off failure with no status from Claude: no status', await fails(retries('q', SCHEMA)), { message: 'error_max_structured_output_retries', status: null });
+    const ctx = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'success', is_error: true, result: 'Prompt is over the context limit' }, []) });
+    check('the word limit alone does not stop the day', (await fails(ctx('q', SCHEMA))).status, null);
+    {
+      const hh = home(), uu = createUsage(hh, { now: () => at(2026, 12, 14) });
+      const gg = uu.guard(retries, 'folders');
+      const e1 = await gg('1').then(() => null, e => e), e2 = await gg('2').then(() => null, e => e);
+      check('so the guard lets the next question through', [!!e1.stopAsking, !!e2.stopAsking, uu.status().blocked, uu.status().claude], [false, false, null, 2]);
+    }
     const junk = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'success', is_error: false, result: 'I think folder A' }, []) });
     check('an answer that is not the JSON asked for', await fails(junk('q', SCHEMA)), { message: 'the model\'s answer could not be read', status: null });
     const slowSeen = [];
@@ -120,6 +134,9 @@ const fails = p => p.then(() => null, e => ({ message: e.message, status: e.stat
     if (jobs.calendar) {
       put(h, { via: 'cli', until: '2999-01-01' });
       check('resting: nothing read, nothing asked, no error', [await jobs.calendar(), reads], [null, 0]);
+      fs.unlinkSync(path.join(h, Via.FILE));
+      await jobs.calendar().catch(() => {});
+      check('switch off: the job runs again', reads > 0, true);
     } else check('the calendar job exists with a sign-in file', false, true);
   }
   console.log(fail ? fail + ' FAILED, ' + pass + ' passed' : 'claude via: all ' + pass + ' checks passed');

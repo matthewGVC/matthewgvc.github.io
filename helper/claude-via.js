@@ -18,15 +18,16 @@
    subscription's own limit reached) comes back as a 4xx, so the guard stops the day's questions: no loops.
 
      readVia(home, nowMs?)      → { cli, until, claudeADay }   cli false when the file is absent, off or past
-     cliAsk({ home, model?, timeoutMs?, exe?, spawn? }) → ask(prompt, schema) → the model's JSON
+     cliAsk({ model?, timeoutMs?, exe?, spawn? }) → ask(prompt, schema) → the model's JSON
      route(cfg, apiAsk, o?)     → ask that picks by the switch at each call; null when neither way is set up */
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 const FILE = 'claude-via.json';
 const CLI_A_DAY = 150;
-const TIMEOUT_MS = 90000;
+const TIMEOUT_MS = 45000;
 const SYSTEM = 'Answer the question you are given. Reply only through the structured output.';
 
 const dayOf = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
@@ -65,19 +66,30 @@ function cliAsk(o) {
       let child, out = '', done = false;
       const end = (err, val) => { if (done) return; done = true; clearTimeout(timer); if (err) reject(err); else resolve(val); };
       const timer = setTimeout(() => { try { child && child.kill(); } catch (e) { /* gone already */ } end(failed('Claude didn\'t answer in time')); }, timeoutMs);
-      try { child = spawn(exe, args, { cwd: o.home || undefined, env, windowsHide: true }); }
+      /* run from the temp folder, never the helper's home (its files are not Claude Code's to look at) */
+      try { child = spawn(exe, args, { cwd: os.tmpdir(), env, windowsHide: true }); }
       catch (e) { return end(failed('Claude Code could not be started: ' + e.message, 404)); }
+      if (child.stdout.setEncoding) child.stdout.setEncoding('utf8');
       child.stdout.on('data', d => { out += d; });
       child.stderr.on('data', () => {});
       child.on('error', e => end(failed('Claude Code could not be started: ' + e.message, 404)));
-      child.on('close', () => {
+      child.on('close', code => {
+        /* only a clear "no" gets a 4xx, which stops the day's questions (usage.js): not signed in, the subscription's
+           own limit (it does not pass in a minute), or a 4xx Claude itself gave. Anything else fails this one question. */
+        const signedOut = t => /not logged in|log ?in|invalid api key|unauthori[sz]ed/i.test(t);
         let j;
-        try { j = JSON.parse(out); } catch (e) { return end(failed('Claude Code gave no answer (is it signed in on this PC?)', 401)); }
+        try { j = JSON.parse(out); }
+        catch (e) {
+          return end(signedOut(out) ? failed('Claude Code on this PC is not signed in', 401)
+            : failed('Claude Code gave no answer (it ended with code ' + code + ')'));
+        }
         if (j.is_error || j.subtype !== 'success') {
           const said = String(j.result || j.subtype || 'no answer').replace(/\s+/g, ' ').slice(0, 120);
-          /* the subscription's own limit does not pass in a minute: it stops the day, as no credit does (usage.js) */
           const s = Number(j.api_error_status) || 0;
-          return end(failed(said, s === 429 || /limit/i.test(said) ? 402 : (s >= 400 ? s : 400)));
+          if (s === 429 || /usage limit|limit reached|rate limit/i.test(said)) return end(failed(said, 402));
+          if (s >= 400 && s < 500 && s !== 408 && s !== 409) return end(failed(said, s));
+          if (!s && signedOut(said)) return end(failed(said, 401));
+          return end(failed(said, s >= 500 ? s : undefined));
         }
         if (j.structured_output && typeof j.structured_output === 'object') return end(null, j.structured_output);
         try { end(null, JSON.parse(j.result)); } catch (e) { end(failed('the model\'s answer could not be read')); }

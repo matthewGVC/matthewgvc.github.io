@@ -135,7 +135,25 @@
      back with checkFailed: true, so a page can tell "not on the team list"
      from "couldn't check"; that answer isn't kept, the next ask reads again. */
   var me = null;
-  function whoAmI() {
+  /* "View as" (who-sees.js PREVIEWS): only for the owner, only on a workspace page (never the office TV or a tool), and only
+     while this tab's session says so. The answer is a NEW object with the previewed person's name, role and markets; the
+     owner's own email stays (Drive links open as them), preview: true marks it, and real holds who is truly signed in. */
+  var VIEW_AS = 'gvc.viewas';
+  function viewAs(who) {
+    try {
+      if (!who || who.checkFailed || who.role !== 'owner') return who;
+      var path = String((global.location && global.location.pathname) || '');
+      if (path.indexOf('/workspace/') === -1 || path.indexOf('/workspace/tv/') !== -1) return who;
+      var key = global.sessionStorage.getItem(VIEW_AS);
+      var p = key && ((global.GVC_SEES && global.GVC_SEES.PREVIEWS) || []).filter(function (x) { return x.key === key; })[0];
+      if (!p) return who;
+      return Object.assign({}, p.who, { email: who.email, preview: true, previewKey: p.key, previewNote: p.note, real: { name: who.name, initials: who.initials, role: who.role } });
+    } catch (e) { return who; }
+  }
+  /* the name to stamp on anything saved: the person truly signed in, never the one being viewed as */
+  function realName(w) { return w ? (w.real ? w.real.name : w.name) || null : null; }
+  function whoAmI() { return whoReally().then(viewAs); }
+  function whoReally() {
     if (me) return Promise.resolve(me);
     return fresh().then(function (s) {
       return fetch(CFG.url + '/auth/v1/user', {
@@ -876,7 +894,7 @@
   global.GVC_PROPS = {
     asMe: asMe,
     TOOLS: TOOLS, STATUSES: STATUSES,
-    signIn: signIn, signOut: signOut, signedIn: signedIn, whoAmI: whoAmI, askSignIn: askSignIn, googleSignIn: googleSignIn, takeGoogleReturn: takeGoogleReturn,
+    signIn: signIn, signOut: signOut, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, takeGoogleReturn: takeGoogleReturn,
     drivePass: function () { return fresh().then(function (s) { return driveToken({ action: 'mint' }, s.access_token); }); },
     list: list, load: load, create: create, findByAddress: findByAddress,
     saveCore: saveCore, saveLabel: saveLabel, mergeCore: mergeCore, saveDoc: saveDoc, saveDocument: saveDocument,

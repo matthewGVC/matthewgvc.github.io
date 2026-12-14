@@ -2,12 +2,14 @@
    WALKTHROUGH — the first-day tour (overhaul step 8).
 
    Numbered steps with a pointer to the thing each one is about. It starts by
-   itself the first time someone opens a page (once per page, per VERSION; it
-   counts as seen as soon as it shows, however it is left), and "Show me around" in the account menu brings it back.
+   itself the first time someone opens a page: once per page, ever (it counts as seen as soon as it shows,
+   however it is left). Skipping one tour turns every page's tour off for that person on that browser, and a
+   new VERSION never brings a tour back by itself (Matt, 2026-12-14: "the tour pops up like 50% of the time but
+   I've skipped it so many times already"). "Show me around" in the account menu always starts it.
 
      GVC_WALK.STEPS[page]        → [{ id, target, title, text, views?, can?, cannot? }]
      GVC_WALK.start(page, who)   → shows the tour now; who = whoAmI() (the person's view and capabilities filter steps)
-     GVC_WALK.offer(page, who)   → starts it only if this person hasn't seen this VERSION
+     GVC_WALK.offer(page, who)   → starts it only if this person has never seen this page's tour and never skipped one
      GVC_WALK.missing(page, who) → ids of steps whose target isn't on the page
      GVC_WALK.steps(page, who)   → the steps this person gets (before the page's own missing targets are skipped)
      GVC_WALK.has(page)          → this page has a tour
@@ -17,8 +19,8 @@
 
    KEEP IT CURRENT: when a page changes, change its steps here in the same
    commit. scripts/test-workspace.js and scripts/test-job-page.js fail when a
-   step's target is gone (missing()). Bump VERSION when the steps change in a
-   way people should see again; everyone then gets the new tour once.
+   step's target is gone (missing()). VERSION is kept with each person's seen mark (which tour they saw);
+   bumping it re-offers nothing.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -26,22 +28,22 @@
 
   var STEPS = {
     overview: [
-      // optional: drawn only for some people (market buttons: every-state views and James; counts: not agents or the shared sign-in); missing() skips them
+      // optional: drawn only for some people (market buttons: every-state views and James); missing() skips them
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
-      { id: 'counts', target: '#stats', optional: true, title: 'The counts', text: 'On the market, in contract, and jobs still missing a Drive folder or an Elliman match.' },
-      { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your listings first', text: 'The listings you are an agent on come first. Click one to open its page.' },
-      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every job', text: 'Click a job to open its page: its facts, dates, marketing and notes.' },
+      { id: 'coming', target: '#upCard', title: 'Coming up', text: 'What is late, in red, then every date in the next two weeks. Click a line to open its job.' },
+      { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your deals first', text: 'The deals you are an agent on come first, then the team\'s, by stage. Each line shows the next date. Click one to open its page.' },
+      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every job', text: 'By stage, closest to closing first. Each line shows the next date, and a red mark when something needs fixing. Click one to open its page.' },
       { id: 'search', target: '#wsSearch', title: 'Find a job', text: 'Type an address or a unit.' },
-      { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read or add showing feedback.' },
-      { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Our showings, open houses and other work dates, by market and agent. Open a row to read it.' },
+      { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read or add showing feedback.' },
+      { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read it.' },
       { id: 'errors', target: '.nav a[href$="match/"]', views: ['owner', 'full', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
       { id: 'errorsOwn', target: '.nav a[href$="match/"]', views: ['agent'], title: 'Errors', text: 'Problems on your own listings: where Asana, Drive and Elliman disagree, and what to fix.' },
       { id: 'account', target: '#wsMe', title: 'Your account', text: 'Sign out here. "Show me around" brings this tour back.' }
     ],
     // a listing's page, in page order, top to bottom
     job: [
+      { id: 'stages', target: '#stagesCard', title: 'Where it stands', text: 'The job\'s stages, and under them every date the deal has, done or planned.' },
       { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job as a tile: whether it is made and up to date. Click a tile\'s name to open its file; the three dots on the tile (a row of buttons under it on a phone) hold its other buttons, such as Open and Copy Drive link.' },
-      { id: 'stages', target: '.steps-wrap', title: 'Where it stands', text: 'The job\'s stages, with the date each one happened.' },
       { id: 'facts', target: '#factsHost', title: 'The facts', can: 'editFacts', text: 'Click a value to change it. Only the zip, the lot size and the agents go on to Asana; building facts change for every unit in the building.' },
       { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', can: 'editSellers', text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
       { id: 'factsRead', target: '#factsHost', title: 'The facts', cannot: 'editFacts', text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
@@ -72,7 +74,9 @@
 
   var doc = global.document;
   var KEY = function (page) { return 'gvc.walk.' + page; };
-  function seen(page) { try { return +global.localStorage.getItem(KEY(page)) >= VERSION; } catch (e) { return true; } }
+  var OFF = 'gvc.walk.off';   // set by Skip (or Escape): no page offers its tour again
+  function seen(page) { try { return global.localStorage.getItem(OFF) != null || global.localStorage.getItem(KEY(page)) != null; } catch (e) { return true; } }
+  function off() { try { global.localStorage.setItem(OFF, '1'); } catch (e) { /* no storage */ } }
   function mark(page) { try { global.localStorage.setItem(KEY(page), String(VERSION)); } catch (e) { /* no storage */ } }
 
   function forWho(page, who) {
@@ -147,11 +151,12 @@
     }
     layer.addEventListener('click', function (e) {
       var b = e.target.closest('[data-w]'); if (!b) return;
+      if (b.dataset.w === 'skip') off();
       if (b.dataset.w === 'skip' || (b.dataset.w === 'next' && i === steps.length - 1)) return close(page);
       i += b.dataset.w === 'next' ? 1 : -1; paint();
     });
     onKey = function (e) {
-      if (e.key === 'Escape') close(page);
+      if (e.key === 'Escape') { off(); close(page); }
       if (e.key === 'ArrowRight' && i < steps.length - 1) { i++; paint(); }
       if (e.key === 'ArrowLeft' && i > 0) { i--; paint(); }
     };
@@ -166,7 +171,7 @@
   // It counts as seen the moment it shows: someone who leaves mid-tour (opens a job, reloads, goes back)
   // must not get it again on every visit. "Show me around" still brings it back.
   function offer(page, who) {
-    if (seen(page) || (global.navigator && global.navigator.webdriver) || !who || !who.role) return false;
+    if (seen(page) || (global.navigator && global.navigator.webdriver) || !who || !who.role || who.preview) return false;   // never offered while the owner views as someone
     var started = start(page, who);
     if (started) mark(page);
     return started;

@@ -71,8 +71,9 @@ sale, and the meta line counts its past deals (a lost pitch, never listed, is no
 (so "Only my jobs" keeps it for an agent on the rental); a place whose deals are all archived shows
 only with "Show archived", on its newest deal. A Lead is a deal at stage Pitch and lists as a pitch.
 Our own purchases (`properties.side` 'buy') stay off the lists and the weekly email, and raise no
-Link folder, DE match or archive task (only Relink folder, when its folder link breaks). The Live and
-In contract counts and the folder-activity chart still count deals; a row's error count adds up its live deals'. Tests: `scripts/test-workspace-data.js`, `test-workspace.js`.
+Link folder, DE match or archive task (only Relink folder, when its folder link breaks). A row's error count adds up its live deals'.
+The Overview is one line per place, grouped by stage (an agent's own deals first), each with its one next date (`GVC_WS.keyDate`), under a
+Coming up card of late closings and the next two weeks (`GVC_WS.comingUp`). Tests: `scripts/test-workspace-data.js`, `test-workspace.js`.
 
 **Deals card:** a job's page shows a Deals card under its facts when its place has more than one deal
 (`assets/js/job-page/deals.js`): live deals as links (a sale's rental is one click away), past deals as

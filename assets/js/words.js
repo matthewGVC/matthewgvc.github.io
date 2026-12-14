@@ -41,7 +41,10 @@
     [/the PC that runs the helper/g, 'Matt\'s computer'],
     [/\bthe helper\b/g, 'Matt\'s computer'],
     [/\bThe helper\b/g, 'Matt\'s computer'],
-    [/🚧 ?/g, '']
+    [/🚧 ?/g, ''],
+    // the daily cap's stop line, without the service's own error text
+    [/Claude turned the question down \(\d+: [^)]*credit[^)]*\); nothing asks again until tomorrow/g, 'Claude\'s credit has run out, so its checks are paused until tomorrow'],
+    [/Claude turned the question down \([^)]*\); nothing asks again until tomorrow/g, 'Claude could not answer, so its checks are paused until tomorrow']
   ];
   var BANNED = [/\bDE\b/, /\bhelper\b/i, /🚧/];
 

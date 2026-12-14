@@ -52,7 +52,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
     // count the tour offers (the test browser never shows one: walkthrough.js skips a webdriver)
     await page.addInitScript(() => { window.__offers = []; let w; Object.defineProperty(window, 'GVC_WALK', { configurable: true, get() { return w; }, set(v) { if (v && v.offer) { const o = v.offer; v.offer = function (pg) { window.__offers.push(pg); return o.apply(this, arguments); }; } w = v; } }); });
-    const T = { properties: PROPS, places: [{ id: 'pl-1', buildings: opts.factText ? Object.assign({}, building, { facts: Object.assign({}, building.facts, { petPolicy: rec(opts.factText) }) }) : building }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, opts.seller || SELLER)] };
+    const T = { properties: opts.props || PROPS, places: [{ id: 'pl-1', buildings: opts.factText ? Object.assign({}, building, { facts: Object.assign({}, building.facts, { petPolicy: rec(opts.factText) }) }) : building }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, opts.seller || SELLER)] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
@@ -97,6 +97,136 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   await p.waitForFunction(() => document.querySelector('.cs-head h2') && document.querySelector('.cs-head h2').textContent === '2 Sample Court #2B');
   check('the arrow keys move down the list and Enter opens it', await text(p, '.cs-head h2'), '2 Sample Court #2B');
   check('no page errors (picker)', t.errors, []);
+  await t.ctx.close();
+
+  /* ---------- the list is the page: all of it, the person's own listings first, no filler card ---------- */
+  const mine = ids => PROPS.map(d => ids.indexOf(d.id) === -1 ? d : Object.assign({}, d, { core: Object.assign({}, d.core, { agentIds: ['katie-cook'] }) }));
+  const KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }];
+  /* what #csList draws, in order: [heading text] for a heading, the listing's name for a row; and the slugs of the buttons in that order */
+  const drawn = page => page.$$eval('#csList > li', lis => lis.map(li => li.classList.contains('cs-gh') ? { head: li.textContent, role: li.getAttribute('role') } : { row: li.querySelector('button span').textContent, slug: li.querySelector('button').getAttribute('data-slug') }));
+  const flat = d => d.map(x => x.head || x.row);
+  const opened = page => new URL(page.url()).searchParams.get('listing');
+
+  // an agent who is on some of the listings: her own first under "Your listings", the rest under "All listings", nobody twice
+  t = await open({ members: KATIE, props: mine(['2-sample-court-2b', '9-test-row-1']) });
+  p = t.page;
+  let dr = await drawn(p);
+  check('an agent with listings of her own: "Your listings", hers (in the list\'s own order), "All listings", the rest', flat(dr), ['Your listings', '2 Sample Court #2B', '9 Test Row #1', 'All listings', '1 Example Tower #4A']);
+  check('the headings are list items with no role of their own, so the options are still the only things read as listings', dr.filter(x => x.head).map(x => x.role), ['presentation', 'presentation']);
+  check('no listing appears twice, and every live NYC listing is there', [new Set(dr.filter(x => x.row).map(x => x.slug)).size, dr.filter(x => x.row).length, await p.$$eval('#csList button', b => b.length)], [3, 3, 3]);
+  check('the first thing in the list is a heading, and the buttons are still the options in order drawn', [await p.$eval('#csList', l => l.firstElementChild.className), await names(p)], ['cs-gh', ['2 Sample Court #2B', '9 Test Row #1', '1 Example Tower #4A']]);
+  check('the count says 3 listings, live now', await text(p, '#csCount'), '3 listings, live now');
+  check('with no listing open #csMain is empty and the old "Pick a listing" card is gone', [(await p.$eval('#csMain', e => e.innerHTML)).trim(), await p.$('.cs-hello'), (await bodyText(p)).includes('Pick a listing')], ['', null, false]);
+  check('the list is open (not folded) with no listing chosen', [await p.$eval('#csFind', e => e.classList.contains('is-open')), await p.isVisible('#csList')], [false, true]);
+  // the arrow keys and Enter walk the buttons in the order drawn
+  await p.focus('#csSearch');
+  await p.press('#csSearch', 'Enter');
+  await p.waitForSelector('#csSecs');
+  check('Enter with nothing moved opens the first listing drawn (hers, not the first of the whole list)', opened(p), '2-sample-court-2b');
+  await t.ctx.close();
+  for (const [downs, want, label] of [[1, '9-test-row-1', 'ArrowDown once then Enter opens the second listing drawn (her second)'], [2, '1-example-tower-4a', 'ArrowDown twice then Enter steps over the "All listings" heading to the first of the rest'], [3, '2-sample-court-2b', 'ArrowDown past the last listing wraps to the first drawn']]) {
+    t = await open({ members: KATIE, props: mine(['2-sample-court-2b', '9-test-row-1']) });
+    p = t.page;
+    await p.focus('#csSearch');
+    for (let i = 0; i < downs; i++) await p.press('#csSearch', 'ArrowDown');
+    check(label + ' (the button marked active is that one)', await p.$eval('#csList [data-active]', b => b.getAttribute('data-slug')), want);
+    await p.press('#csSearch', 'Enter');
+    await p.waitForSelector('#csSecs');
+    check(label, opened(p), want);
+    check(label + ': and the old card never shows', [await p.$('.cs-hello'), (await p.$$eval('#csSecs h2', e => e.length)) > 0], [null, true]);
+    await t.ctx.close();
+  }
+  t = await open({ members: KATIE, props: mine(['2-sample-court-2b', '9-test-row-1']) });
+  p = t.page;
+  await p.focus('#csSearch');
+  await p.press('#csSearch', 'ArrowUp');
+  await p.press('#csSearch', 'Enter');
+  await p.waitForSelector('#csSecs');
+  check('ArrowUp from the top goes to the last listing drawn (the one under "All listings")', opened(p), '1-example-tower-4a');
+  await t.ctx.close();
+
+  // a search keeps the same grouping among its matches: one of hers and one that is not
+  t = await open({ members: KATIE, props: mine(['2-sample-court-2b', '9-test-row-1']) });
+  p = t.page;
+  await p.fill('#csSearch', 'ple');
+  dr = await drawn(p);
+  check('a search matching one of hers and one other keeps the grouping: "Your listings", hers, "All listings", the other', flat(dr), ['Your listings', '2 Sample Court #2B', 'All listings', '1 Example Tower #4A']);
+  check('...and the count says 2 listings', await text(p, '#csCount'), '2 listings, live now');
+  await p.press('#csSearch', 'ArrowDown');
+  await p.press('#csSearch', 'Enter');
+  await p.waitForSelector('#csSecs');
+  check('...and ArrowDown, Enter in that search opens the second match drawn (the other one)', opened(p), '1-example-tower-4a');
+  await t.ctx.close();
+  t = await open({ members: KATIE, props: mine(['2-sample-court-2b', '9-test-row-1']) });
+  p = t.page;
+  await p.fill('#csSearch', 'sample');
+  check('a search whose matches are all hers has no headings', flat(await drawn(p)), ['2 Sample Court #2B']);
+  await p.fill('#csSearch', 'example tower');
+  check('a search whose matches are none of hers has no headings', flat(await drawn(p)), ['1 Example Tower #4A']);
+  await p.fill('#csSearch', 'zzzz');
+  check('a search with no match says so, with no heading and no filler card', [await p.$$eval('#csList .cs-gh', e => e.length), await text(p, '#csList'), await p.$('.cs-hello'), (await p.$eval('#csMain', e => e.innerHTML)).trim()], [0, 'No New York listing matches that.', null, '']);
+  await p.fill('#csSearch', 'ple');
+  await p.press('#csSearch', 'Escape');
+  check('Escape clears the search and the grouping comes back whole', flat(await drawn(p)), ['Your listings', '2 Sample Court #2B', '9 Test Row #1', 'All listings', '1 Example Tower #4A']);
+  check('no page errors (grouped list)', t.errors, []);
+  await t.ctx.close();
+
+  // no headings when the person has none of their own, or all of them are theirs
+  for (const [label, o, want] of [
+    ['the owner (on no listing)', {}, ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']],
+    ['an admin (on no listing)', { members: [{ name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }] }, ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']],
+    ['an agent with none of her own', { members: KATIE }, ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']],
+    ['an agent who is on all of them', { members: KATIE, props: mine(PROPS.map(d => d.id)) }, ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']],
+    ['an ops manager (on no listing)', { members: [{ name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC' }] }, ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']]]) {
+    t = await open(o);
+    p = t.page;
+    check(label + ': no headings at all, just the listings in the list\'s own order', [flat(await drawn(p)), await p.$$eval('.cs-gh', e => e.length)], [want, 0]);
+    check(label + ': #csMain is empty and no filler card', [(await p.$eval('#csMain', e => e.innerHTML)).trim(), await p.$('.cs-hello')], ['', null]);
+    await t.ctx.close();
+  }
+  // an owner who is also on a listing (suggested agents count too) gets the headings
+  t = await open({ props: PROPS.map(d => d.id === '9-test-row-1' ? Object.assign({}, d, { core: Object.assign({}, d.core, { agentIds: [], suggestedAgentIds: ['katie-cook'] }) }) : d), members: KATIE });
+  check('an agent whose name is only suggested on a listing: it counts as hers (isMine), so it comes first', flat(await drawn(t.page)), ['Your listings', '9 Test Row #1', 'All listings', '1 Example Tower #4A', '2 Sample Court #2B']);
+  await t.ctx.close();
+
+  // no height limit: every listing is drawn and the list is as tall as its contents (the page scrolls, the list does not)
+  const MANY = PROPS.concat(Array.from({ length: 40 }, (_, i) => deal('many-' + String(i).padStart(2, '0') + '-fill-st', (100 + i) + ' Filler Street #' + (i + 1))));
+  t = await open({ props: MANY });
+  p = t.page;
+  const tall = await p.evaluate(() => { const l = document.getElementById('csList'), cs = getComputedStyle(l); return { buttons: l.querySelectorAll('button').length, maxH: cs.maxHeight, overflowY: cs.overflowY, clipped: l.scrollHeight > l.clientHeight + 1 }; });
+  check('the list has no height limit: all 43 listings are drawn, max-height none, overflow visible, nothing hidden inside a scroll box', [tall.buttons, tall.maxH, tall.overflowY, tall.clipped], [43, 'none', 'visible', false]);
+  check('with the list that long the count says 43 listings', await text(p, '#csCount'), '43 listings, live now');
+  await p.fill('#csSearch', 'ple');
+  await p.press('#csSearch', 'Escape');
+  check('and still no height limit once a search was used and cleared', await p.$eval('#csList', l => getComputedStyle(l).maxHeight), 'none');
+  await t.ctx.close();
+
+  // a listing open: the old card never shows, and the list steps aside as before
+  t = await open({ members: KATIE, props: mine(['2-sample-court-2b']), path: '/workspace/cheat-sheet/?listing=2-sample-court-2b' });
+  p = t.page;
+  check('a listing open: the sheet shows, no filler card, and the list steps aside', [await text(p, '.cs-head h2'), await p.$('.cs-hello'), await p.isHidden('#csList')], ['2 Sample Court #2B', null, true]);
+  await p.click('#csSearch');
+  await p.fill('#csSearch', '');
+  check('...with the sheet open, using the search brings the grouped list back', [await p.isVisible('#csList'), (await drawn(p)).filter(x => x.head).map(x => x.head)], [true, ['Your listings', 'All listings']]);
+  await t.ctx.close();
+  t = await open({ path: '/workspace/cheat-sheet/?listing=nothing-here' });
+  check('a listing that is not there: its own sentence, no filler card', [(await text(t.page, '#csMain')).startsWith('That listing isn\'t in the workspace'), await t.page.$('.cs-hello')], [true, null]);
+  await t.ctx.close();
+
+  // a phone: the grouped list and the headings never scroll the page sideways
+  t = await open({ viewport: { width: 375, height: 800 }, members: KATIE, props: mine(['2-sample-court-2b', '9-test-row-1']) });
+  p = t.page;
+  check('phone 375px, grouped list, no listing open: no sideways scroll', [await p.evaluate(() => document.documentElement.scrollWidth <= 376), flat(await drawn(p)).length], [true, 5]);
+  check('phone 375px: the headings are as wide as the list (one column) and the rows are 44px or more', await p.evaluate(() => {
+    const l = document.getElementById('csList').getBoundingClientRect();
+    return [[...document.querySelectorAll('#csList .cs-gh')].every(h => Math.abs(h.getBoundingClientRect().width - l.width) < 2), [...document.querySelectorAll('#csList button')].every(b => b.getBoundingClientRect().height >= 44)];
+  }), [true, true]);
+  await p.fill('#csSearch', 'ple');
+  check('phone 375px: a search keeps the grouping and there is still no sideways scroll', [await p.evaluate(() => document.documentElement.scrollWidth <= 376), (await drawn(p)).filter(x => x.head).length], [true, 2]);
+  check('phone 375px: no page errors', t.errors, []);
+  await t.ctx.close();
+  t = await open({ viewport: { width: 375, height: 800 }, props: MANY });
+  check('phone 375px, 43 listings: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), true);
   await t.ctx.close();
 
   /* ---------- the sheet for one listing: facts, the building's facts, the pied-a-terre line, the links ---------- */

@@ -60,19 +60,21 @@
       tiles.push(tile('Final cost outlook', W.money(outlook), Math.abs(past) < 1 ? 'on the budget' : W.money(Math.abs(past)) + (past > 0 ? ' over the budget' : ' under the budget'),
         '', past >= 1 ? 'over' : '', W.money(t.actual) + ' spent + ' + W.money(t.planned) + ' still planned'));
     }
-    if (items) {
+    // an agent or the shared sign-in reads what comes next; the counts of work items are the people's who run the build (stage 11b)
+    if (items && !ctx.slim) {
       var done = items.filter(function (x) { return x.completed; }).length;
       tiles.push(tile('Work items', done + ' / ' + items.length, 'done in Asana, all phases', meter(pctOf(done, items.length))));
     }
     if (!b) {
       // the next thing on the real schedule, else the workspace's own milestone (Le Reve read "Construction, overdue"
       // while its schedule had moved on: overhaul 7a)
-      var open = items ? items.filter(function (x) { return !x.completed && x.dueOn; }).sort(function (a, c) { return a.dueOn < c.dueOn ? -1 : a.dueOn > c.dueOn ? 1 : 0; }) : [];
+      // an optional step ("… (if applicable)") is never what's next (as GVC_WS.devJob and the New Dev board)
+      var open = items ? items.filter(function (x) { return !x.completed && x.dueOn && !/\(if applicable\)/i.test(x.name || ''); }).sort(function (a, c) { return a.dueOn < c.dueOn ? -1 : a.dueOn > c.dueOn ? 1 : 0; }) : [];
       if (open.length) {
         var nx = open[0], late = nx.dueOn < W.today();
         tiles.push(tile('Next on the schedule', nx.name, 'Target ' + W.fmtDay(nx.dueOn) + (late ? ', past target' : ''), '', 'word' + (late ? ' over' : '')));
       } else if (j.next) tiles.push(tile('Next milestone', j.next.label, j.next.on ? 'Target ' + W.fmtDay(j.next.on) + (j.next.overdue ? ', overdue' : '') : '', '', 'word' + (j.next.overdue ? ' over' : '')));
-      if (items) {
+      if (items && !ctx.slim) {
         var late = items.filter(function (x) { return B.statusOf(x, W.today()) === 'late'; }).length;
         tiles.push(tile('Past target', String(late), late ? 'work items not done in Asana' : 'nothing late', '', late ? 'over' : ''));
       }
@@ -102,7 +104,7 @@
         '; its lines add up to ' + W.money(a.sheetDiff.sum) + '. This page uses the lines.')], true);
     }
     if (a.missingReceipts) group('Receipts missing', plural(a.missingReceipts, 'payment'), [row(plural(a.missingReceipts, 'payment'), 'No receipt linked on the Expense_Tracker tab.')]);
-    return '<div class="card" id="attnCard" data-open><div class="card-h"><div><h2>Needs attention</h2><p>From Asana\'s schedule' + (b ? ' and the pro-forma' : '') +
+    return '<div class="card" id="attnCard"' + (ctx.slim ? '' : ' data-open') + '><div class="card-h"><div><h2>Needs attention</h2><p>From Asana\'s schedule' + (b ? ' and the pro-forma' : '') +
       '. Open a line to see each item.</p></div></div>' + (groups.join('') || '<p class="soft">Nothing needs attention.</p>') + '</div>';
   }
 
@@ -141,7 +143,9 @@
     m.setUTCDate(1);
     for (m.setUTCMonth(m.getUTCMonth() + 1); m.getTime() < t1; m.setUTCMonth(m.getUTCMonth() + 1)) {
       var mo = m.getUTCMonth(), iso = m.toISOString().slice(0, 10);
-      ticks.push('<span class="g-mo" style="left:' + at(iso) + '">' + MON[mo] + '</span>');
+      // a long schedule names its quarters (or half-years), so no two month names ever touch
+      var nMo = span / (30.44 * 864e5), every = nMo > 30 ? 6 : nMo > 12 ? 3 : 1;
+      if (mo % every === 0) ticks.push('<span class="g-mo" style="left:' + at(iso) + '">' + MON[mo] + '</span>');
       if (mo === 0) {
         years.push('<span class="g-yr" style="left:' + at(iso) + '">' + m.getUTCFullYear() + '</span>');
         janAt.push((Date.parse(iso) - t0) / span * 100);
@@ -206,7 +210,7 @@
     var inSection = items.filter(function (t) { return !view.section || t.section === view.section; });
     var rows = shown(items, today), done = inSection.filter(function (t) { return t.completed; }).length;
     var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
-    return '<div class="card" id="schedCard" data-open>' + head +
+    return '<div class="card" id="schedCard"' + (ctx.slim ? '' : ' data-open') + '>' + head +
       '<p class="sched-n"><b>' + done + '</b> of ' + plural(inSection.length, 'work item') + ' done in Asana' + (view.section ? ', ' + esc(B.sectionLabel(view.section)) + ' phase only' : '') + '</p>' +
       (ctx.sfh ? '<div class="sched-f"><button class="b sm" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button></div>' :
       '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
@@ -226,7 +230,7 @@
     return '<form class="blink" id="budgetLink"><label for="budgetSheet">Pro-forma sheet link</label><div><input class="inp" id="budgetSheet" type="text" inputmode="url" autocomplete="off" required placeholder="https://docs.google.com/spreadsheets/d/…"' +
       ' value="' + ctx.esc(again ? 'https://docs.google.com/spreadsheets/d/' + ctx.budget.sheet_id + '/edit' : '') + '">' +
       '<button class="b primary sm" type="submit">' + (again ? 'Save' : 'Link sheet') + '</button>' + (again ? '<button class="b sm" type="button" id="budgetCancel">Cancel</button>' : '') + '</div>' +
-      '<p class="soft">The helper reads it signed in as Matt, so the sheet must open in Matt\'s Google account. Only the Hard Costs table and the Expense_Tracker tab are kept.</p>' +
+      '<p class="soft">The sheet must open in Matt\'s Google account. Only its Hard Costs table and its expense tab are read.</p>' +
       '<p class="fmsg" id="budgetMsg" role="alert"></p></form>';
   }
 

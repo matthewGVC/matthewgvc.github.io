@@ -57,6 +57,8 @@
     var editing = open && open.name === f.name;
     var v = words(f.kind, f.value, W);
     var shown = v ? '<span class="fv">' + esc(v) + '</span>' : '<span class="soft">Not set</span>';
+    // a reader (an agent, marketing, the shared sign-in) gets the facts that are known and nothing about where they came from (stage 11b)
+    if (!ctx.canFacts) return v ? '<tr data-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td><span class="fv">' + esc(v) + '</span></td></tr>' : '';
     var badge = f.badge ? ' <span class="chip de" data-src="' + esc(f.source) + '">' + esc(f.badge) + '</span>' : '';
     var lines = '';
     if (f.warn) lines += '<div class="fw" role="note">' + I('alert') + esc(f.warn.source + ' says ' + words(f.kind, f.warn.value, W)) + '</div>';
@@ -67,7 +69,7 @@
     // a deal with an Asana task takes its address and unit from the task, so nobody edits them here
     var locked = ctx.row.asana_gid && (f.name === 'address' || f.name === 'unit');
     var link = ((ctx.row.asana || {}).permalink) || '';
-    var inAsana = '<div class="fw" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
+    var inAsana = '<div class="fw hint" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
     if (locked) lines += inAsana;
     // stage 5: Elliman and Asana own these; where a new value starts is GVC_FACTS.homeOf
     if (f.readonly === true) {
@@ -109,6 +111,7 @@
   function section(cls, title, list, ctx) {
     var filled = list.filter(function (f) { return f.value !== null && f.value !== undefined && f.value !== ''; }).length;
     var isOpen = open && list.some(function (f) { return f.name === open.name; });
+    if (!ctx.canFacts && !filled) return '';   // nothing known in this group: a reader has nothing to open
     return '<details class="' + cls + '"' + (isOpen ? ' open' : '') + '><summary>' + ctx.esc(title) + ' · ' + filled + ' filled</summary><table class="ft"><tbody>' +
       list.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table></details>';
   }
@@ -120,8 +123,8 @@
       var mine = list.filter(function (f) { return f.tier !== 'core' && f.group === g.key; });
       return mine.length ? section('fx fg', g.label, mine, ctx).replace('<details ', '<details data-group="' + g.key + '" ') : '';
     }).join('');
-    return '<div class="card" id="factsCard"><div class="card-h"><div><h2>Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a>' : '') + '</div>' +
-      '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' +
+    return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2>Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a>' : '') + '</div>' +
+      ((core.map(function (f) { return row(f, ctx); }).join('')) ? '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' : (section('fx', 'Extras', extra, ctx) || groups ? '' : '<p class="soft" id="noFacts">No facts on file yet.</p>')) +
       section('fx', 'Extras', extra, ctx) + groups + '</div>';
   }
 

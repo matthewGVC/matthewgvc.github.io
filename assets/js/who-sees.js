@@ -29,7 +29,7 @@
                                                  Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
      makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
      folders      owner, ops                     ask the helper for a Drive folder: may_ask_folder() (0033; it also lets the helper in)
-     fixErrors    owner, admin, marketing        claim, fix and dismiss an Errors line: can_fix_errors() (0011)
+     fixErrors    owner, admin, marketing        claim and fix an Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
      addFeedback  owner, admin, ops              add feedback to any showing: add_feedback() (0032); a showing's own agents add to theirs (calendar-page.js)
@@ -185,5 +185,19 @@
     };
   }
 
-  return { of: of, isLive: isLive, can: can, CAPS: CAPS };
+  /* "View as" (stage 11b; Matt, 2026-12-14: "give me a toggle ... to turn off my special view perms so I can see what
+     Jonathan or ops managers would see"). The owner alone may look at the workspace pages as one of these people: the
+     names are the roster's own, so "your deals" are that person's. It changes only what the pages draw. The database
+     still knows the owner, so nothing is read or hidden by it that the owner couldn't see, and anything saved is saved
+     as the owner (GVC_PROPS.realName). GVC_PROPS.whoAmI applies it; the shell's account menu sets it. */
+  var PREVIEWS = [
+    { key: 'admin', label: 'Jonathan Conlon', note: 'admin', who: { name: 'Jonathan Conlon', initials: 'JC', role: 'admin', market: null, markets: null } },
+    { key: 'ops-nyc', label: 'Ayuen Gai', note: 'ops manager, NYC', who: { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] } },
+    { key: 'ops-nj-fl', label: 'James Huber', note: 'ops manager, NJ and FL', who: { name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] } },
+    { key: 'agent-nyc', label: 'Katie Cook', note: 'agent, NYC', who: { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] } },
+    { key: 'agent-nj', label: 'Marli Silver', note: 'agent, NJ', who: { name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ', markets: ['NJ'] } },
+    { key: 'agent-fl', label: 'Nicole Melveney', note: 'agent, FL', who: { name: 'Nicole Melveney', initials: 'NM', role: 'team', market: 'FL', markets: ['FL'] } }
+  ];
+
+  return { of: of, isLive: isLive, can: can, CAPS: CAPS, PREVIEWS: PREVIEWS };
 });

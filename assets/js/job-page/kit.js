@@ -238,9 +238,10 @@
       return { lines: '<div class="d" data-piece-line="' + esc(tool) + '">' + esc(head) + ': once the job is sold</div>', act: '', url: null, at: 0, linked: false, made: false };
     }
     var word = WORD[s.state] || [s.state, ''];
+    if (ctx.slim && s.state === 'untracked') word = ['On Drive', ''];   // an agent reads that the file exists; how it was recorded is the editors'
     var prefix = TOOLS_OF.postcard.indexOf(tool) !== -1 || tool === 'pitch-map' ? esc(head) + ': ' : '';
     var lines = '<div class="d" data-piece-line="' + esc(tool) + '">' + prefix + '<span class="chip ' + word[1] + '" data-piece-state="' + esc(tool) + '">' + esc(word[0]) + '</span></div>';
-    var why = reasonOf(s);
+    var why = ctx.slim && s.state === 'untracked' ? '' : reasonOf(s);
     if (why) lines += '<div class="d" data-piece-why="' + esc(tool) + '">' + esc(why) + '</div>';
     var got = DRIVE_LINK.test(String((out && out.url) || '')) ? out.url : null;   // the PDF in Drive, if the helper wrote one
     var at = Date.parse((doc && doc.built_at) || (out && out.madeAt) || 0) || 0;   // the same date buildBits reads
@@ -465,6 +466,7 @@
   }
   function stepLine(ctx, x) {
     var esc = ctx.esc, D = JP.drive;
+    if (ctx.slim) return '';   // an agent reads what is made and opens it; the Asana step and its mismatch are the editors' (stage 11b)
     if (x.step) return 'Asana: ' + esc(x.step.name) + (x.step.done ? ', ticked' + (x.step.doneOn ? ' ' + esc(D.day(x.step.doneOn)) : '') + (x.step.who ? ' by ' + esc(x.step.who) : '') : ', open');
     return x.file && NO_STEP.indexOf(x.key) !== -1 ? 'No Asana step for this piece' : '';
   }
@@ -491,19 +493,20 @@
       acts += fileActs(ctx, key, cur, live);
     }
     var step = x ? stepLine(ctx, x) : '';
-    var cls = (x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')) || lines.indexOf('chip stale') !== -1 ? ' stale' : '';
+    var cls = (x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')) || lines.indexOf('chip stale') !== -1 ? ' stale' : ''; if (ctx.slim && !(lines.indexOf('chip stale') !== -1)) cls = '';
     // the main control: the newer made PDF of the tools; else the found file the helper has no PDF beside
     var main = newerPdf(bits) || (cur && !linked ? fileMain(cur, live) : null);
     if (main && main.open === null) main = { open: key };
-    return { done: done, html: tile(ctx, { key: key, title: title, cls: cls, main: main, acts: acts,
+    return { done: done, has: !!cur || made, title: title, html: tile(ctx, { key: key, title: title, cls: cls, main: main, acts: acts,
       body: lines + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
-        (x && x.mismatch ? '<div class="d kmm"><span class="code" title="' + esc(x.mismatch.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(x.mismatch.code) : x.mismatch.code)) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
+        (x && x.mismatch && !ctx.slim ? '<div class="d kmm"><span class="code" title="' + esc(x.mismatch.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(x.mismatch.code) : x.mismatch.code)) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
   }
 
   /* a row with no piece made from the job (floorplan, photos, video): the track's state, its file's
      date and count, and its buttons */
   function trackRow(ctx, x, cur, pieces, live) {
     var esc = ctx.esc, I = ctx.I, D = JP.drive, st = STATE[x.state] || [x.state, ''];
+    if (ctx.slim && x.state === 'tracked') st = ['On Drive', ''];
     var when = function (f) { return f && f.modified ? 'Updated ' + D.day(f.modified) : 'On Drive'; };
     var file;
     if (x.key === 'photos' && x.file) {
@@ -543,14 +546,14 @@
         '<button class="b sm ghost" type="button" data-copy-dir aria-label="Copy the photos folder\'s Drive link">' + I('copy') + 'Copy link</button>';
     } else if (cur && !levels.length) acts += fileActs(ctx, x.key, cur, live);
     var step = stepLine(ctx, x);
-    var cls = x.state === 'notStarted' || x.state === 'notUsed' ? ' none' : (x.state === 'fileOpen' || x.state === 'tickedNoFile') ? ' stale' : '';
+    var cls = x.state === 'notStarted' || x.state === 'notUsed' ? ' none' : (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim ? ' stale' : '';
     // the main control: the photos folder, or the one file (several plans: the menu lists each level)
     var main = !cur || levels.length ? null : x.key === 'photos' && ctx.row.drive_folder ? { open: 'photos' } : fileMain(cur, live);
     if (main && main.open === null) main = { open: x.key };
-    return { done: x.state === 'done', html: tile(ctx, { key: x.key, title: x.label, icon: ICON[x.key] || 'file', cls: cls, main: main, acts: lv + acts,
+    return { done: x.state === 'done', has: !!(cur || x.file || x.older), title: x.label, html: tile(ctx, { key: x.key, title: x.label, icon: ICON[x.key] || 'file', cls: cls, main: main, acts: lv + acts,
       body: '<div class="d kt-st"><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></div>' +
         (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
-        (x.mismatch ? '<div class="d kmm"><span class="code" title="' + esc(x.mismatch.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(x.mismatch.code) : x.mismatch.code)) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
+        (x.mismatch && !ctx.slim ? '<div class="d kmm"><span class="code" title="' + esc(x.mismatch.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(x.mismatch.code) : x.mismatch.code)) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
   }
 
   function rowsHtml(pieces, ctx, live) {
@@ -558,7 +561,9 @@
     var t = global.GVC_KIT.track({ kind: r.kind, market: r.market, pieces: pieces, checklist: (r.asana || {}).checklist, match: r.match });
     current = {};
     var out = [], counted = 0, done = 0;
-    var add = function (row, counts) { if (!row) return; out.push(row.html); if (counts) { counted++; if (row.done) done++; } };
+    // an agent sees a tile for each piece that exists and one line naming the rest (stage 11b: less is more)
+    var unmade = [];
+    var add = function (row, counts) { if (!row) return; if (ctx.slim && !row.has) unmade.push(row.title); else out.push(row.html); if (counts) { counted++; if (row.done) done++; } };
     t.rows.forEach(function (x) {
       var cur = newest(pieces[x.key], x.key);
       if (cur) current[x.key] = cur;
@@ -569,7 +574,7 @@
       // the seller package and its map follow the postcards; the track has no file of its own for them
       if (x.key === 'postcard' && pieceTools(ctx, 'seller')) add(pieceRow(ctx, 'seller', 'Seller Package', pieceTools(ctx, 'seller'), pieces, live, null), true);
     });
-    var only = t.checklistOnly.length ? '<div class="ck-block"><h3>Checklist only</h3><ul>' + t.checklistOnly.map(function (s) {
+    var only = ctx.slim ? (unmade.length ? '<p class="soft" id="kitUnmade">Not made yet: ' + esc(unmade.join(', ')) + '.</p>' : '') : t.checklistOnly.length ? '<div class="ck-block"><h3>Checklist only</h3><ul>' + t.checklistOnly.map(function (s) {
       return '<li class="' + (s.done ? 'done' : '') + '"><span class="bx">' + (s.done ? I('check') : '') + '</span>' + esc(s.name) + (s.doneOn ? '<span class="w">' + esc(D.day(s.doneOn)) + '</span>' : '') + '</li>';
     }).join('') + '</ul></div>' : '';
     return { html: '<div class="kit">' + out.join('') + '</div>' + only, done: done, of: counted, all: judgeAll(ctx, pieces, live) };
@@ -581,9 +586,9 @@
     var m = JP.drive.mode(ctx);
     var x = rowsHtml(m === 'none' ? {} : (ctx.row.scan && ctx.row.scan.pieces) || {}, ctx, false);
     var note = m === 'none' ? 'Link the job\'s Drive folder to see its files.' : m === 'checking' ? 'Checking Drive…' : m === 'live' ? 'Reading the folder…' : '';
-    return '<div class="card" id="kitCard"><div class="card-h"><div><h2>Marketing materials</h2><p>Each piece: made or not, up to date or not, and its files.</p></div>' +
+    return '<div class="card" id="kitCard" data-open><div class="card-h"><div><h2>Marketing materials</h2><p>Each piece: made or not, up to date or not, and its files.</p></div>' +
       '<span class="chip" id="kitCount">' + x.done + ' of ' + x.of + ' done</span></div>' +
-      (note ? '<p class="soft" data-reading>' + note + '</p>' : '') + (m === 'scan' ? '<p class="soft" data-connect-drive>Connect Drive to open these files.</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
+      (note ? '<p class="soft' + (m === 'none' ? '' : ' skel-wait') + '" data-reading>' + note + '</p>' : '') + (m === 'scan' ? '<p class="soft"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open these files.</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
       '<p class="soft" id="kitMsg" role="status" style="font-size:13px;margin-top:8px">' + ctx.esc(JP.drive.msgs.kit || '') + '</p>' + (inner || '') + '</div>';
   }
 

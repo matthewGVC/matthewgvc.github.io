@@ -85,9 +85,9 @@
 
   function html(ctx) {
     var m = JP.drive.mode(ctx), body;
-    if (m === 'scan') body = matrix(((ctx.row.scan || {}).pieces || {}).floorplan || [], ctx) + '<p class="soft" style="font-size:13px" data-connect-drive>Connect Drive to open the floorplans.</p>';
+    if (m === 'scan') body = matrix(((ctx.row.scan || {}).pieces || {}).floorplan || [], ctx) + '<p class="soft" style="font-size:13px"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open the floorplans.</p>';
     else if (m === 'none') body = matrix([], ctx);
-    else body = '<p class="soft" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
+    else body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
     return '<div class="card" id="fpCard"><div class="card-h"><div><h2>Floorplans</h2></div></div>' +
       '<div id="fpBody">' + body + '</div>' +
       '<div class="fbtn" style="margin-top:14px"><button class="b primary sm" type="button" id="fpMake">Make Floorplan</button></div>' +
@@ -102,7 +102,7 @@
       if (!b) return;
       if (m === 'live' && files === null) return;   // still reading
       var list = m === 'live' ? files : m === 'scan' ? (((r.scan || {}).pieces || {}).floorplan || []) : [];
-      b.innerHTML = matrix(list, ctx) + (m === 'scan' ? '<p class="soft" style="font-size:13px" data-connect-drive>Connect Drive to open the floorplans.</p>' : '');
+      b.innerHTML = matrix(list, ctx) + (m === 'scan' ? '<p class="soft" style="font-size:13px"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open the floorplans.</p>' : '');
     };
     if (!recorded[r.id]) {
       recorded[r.id] = [];
@@ -120,7 +120,7 @@
     if (mk) mk.addEventListener('click', function () {
       var box = host.querySelector('#fpPrompt'), esc = ctx.esc;
       var live = JP.drive.mode(ctx) === 'live';
-      if (live && files === null) { box.innerHTML = '<p class="soft">Reading the folder…</p>'; return; }
+      if (live && files === null) { box.innerHTML = '<p class="soft skel-wait" data-reading>Reading the folder…</p>'; return; }
       var known = live ? files : (((r.scan || {}).pieces || {}).floorplan || []);
       var res = global.GVC_FPPROMPT.build(r, known, recorded[r.id] || []);
       if (!res.ok) { box.innerHTML = '<p class="fmsg" id="fpReason" role="alert">' + esc(res.reason) + '</p>'; return; }

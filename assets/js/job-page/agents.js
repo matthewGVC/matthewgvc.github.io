@@ -137,7 +137,7 @@
       var before = core.agentIds || [];
       core.agentIds = list;
       // from = the list being written, so once Asana's Point Person says it too (our own write, read back) M11 stays quiet
-      core.agentsConfirmed = { from: list.slice(), on: ctx.W.today(), by: (ctx.me && ctx.me.name) || 'Matt' };
+      core.agentsConfirmed = { from: list.slice(), on: ctx.W.today(), by: global.GVC_PROPS.realName(ctx.me) || 'Matt' };
       return JP.save(ctx.table, r, { core: core }, [{ field: 'agentIds', old_value: before, new_value: list }])
         .then(function () { ui = null; return JP.reload(); }, function (e) {
           if (ui) ui.msg = e.message;

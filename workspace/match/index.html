@@ -16,21 +16,21 @@
 <link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
+<link rel="stylesheet" href="../../assets/css/skeleton.css">
 <style>
 /* one card per property; the codes' meanings beside them, top right (Matt, 10-29) */
-.mx{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
-.mx aside{position:sticky;top:16px}
-.mx aside h2{margin-bottom:12px}
-#keyList{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:13px}
+/* what to fix is the page; the key to the checks is a folded card under it */
+#key{margin-top:24px}
+#keyList{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px 24px;font-size:13px}
+.mline .what{margin:8px 0 0;max-width:62ch;font-size:13px;color:var(--gvc-text-2)}
 #keyList li{display:grid;grid-template-columns:1fr;gap:3px}
 #keyList .code{font-weight:600;color:var(--ink)}
-@media (max-width:1100px){ .mx{grid-template-columns:minmax(0,1fr)} .mx aside{position:static} }   /* the key after the errors: what to fix comes first */
 #groups > * + *{margin-top:16px}
 #showWrap:not(:empty){margin-bottom:16px}   /* showings we couldn't match (M40): drawn on their own, whether or not a job has errors */
 .mline .when{font-size:13px;color:var(--ink-soft)}
 .mg .card-h h2 a{color:var(--ink);text-decoration:none}
 .mg .card-h h2 a:hover{text-decoration:underline;text-underline-offset:3px}
-.mm li.mline{grid-template-columns:8rem minmax(0,1fr)}   /* a fixed chip column: every line's text starts at one edge */
+.mm li.mline{grid-template-columns:10.5rem minmax(0,1fr)}   /* a fixed chip column: every line's text starts at one edge */
 .mline .code{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:720px){ .mm li.mline{grid-template-columns:minmax(0,1fr);row-gap:6px} }   /* phone: the chip above its line */
 .mline .fix{font-weight:600;color:var(--ink)}
@@ -52,6 +52,7 @@
 .mline.waiting{opacity:.62}
 .mline .lnk.do{font-weight:600}
 .mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
+@media (max-width:720px){ .mline .meta{gap:0 16px} .mline .lnk,.mline .meta .fix{min-height:40px;display:inline-flex;align-items:center} }   /* phone: each action is a full tap */
 .mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 </style>
 </head>
@@ -60,7 +61,7 @@
   <div class="page-h">
     <div>
       <h1>Errors</h1>
-      <p id="lead">Loading the mismatches…</p>
+      <p id="lead"></p>
       <a id="guideLink" class="link" href="../guide/" hidden>How we name and file</a>
     </div>
     <div class="seg mkt" role="group" aria-label="Market" id="mkt">
@@ -69,8 +70,8 @@
   </div>
   <div id="gate" hidden></div>
   <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
-  <div id="board" hidden><div class="mx"><div><div id="showWrap"></div><div id="groups"></div></div>
-    <aside class="card" id="key" data-collapse="off"><h2>What each check means</h2><ul id="keyList"></ul></aside></div>
+  <div id="board" hidden><div id="showWrap"></div><div id="groups"></div>
+    <section class="card" id="key" aria-labelledby="key-h"><div class="card-h"><div><h2 id="key-h">What each check means</h2></div></div><ul id="keyList"></ul></section>
   </div>
 </main>
 <script src="../../assets/js/markets.js"></script>
@@ -94,6 +95,7 @@
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/match-link.js"></script>
 <script src="../../assets/js/folder-request.js"></script>
+<script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
 <script defer src="../../assets/js/ws-collapse.js"></script>
@@ -182,7 +184,7 @@
       data.links = {};
       data.loose.forEach(function (l) { if (l.item.link) data.links[l.item.key] = l.item; });
       render();
-      $('gate').hidden = true; $('board').hidden = false;
+      $('gate').hidden = true; $('board').hidden = false; $('key').hidden = false;
       usageNote();
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
@@ -192,13 +194,24 @@
     });
   }
 
+  /* the order inside a job: a closing that has gone by, then the stage and the price, then the rest as they came */
+  var FIRST = { M34: 0, M1: 1, M3: 2 };
+  /* an agent reads what is wrong, not which Asana field holds it: the field names and who fixes it are the editors' */
+  function plain(t) {
+    return String(t || '').replace(/\s*\((?:its )?(?:CC|CS|AO) Date(?: field)?\)/g, '')
+      .replace(/ If it closed, fill in Closing Date; if not, put the new date in CC Date\./, ' If it closed or the date moved, tell your ops manager.')
+      .replace(/ Matt fixes it in Asana\./, '').replace(/\bpropertyType\b/g, 'property type');
+  }
+  function rank(it) { return it.code in FIRST ? FIRST[it.code] : 9; }
+  function byRank(a, b) { return rank(a) - rank(b); }
+  var told = {};   // an agent's page explains each check once, on the first line that carries it
   function line(it, fix, inJob) {
-    var meta = [];
+    var meta = [], mine = data.sees.errors === 'mine';
     // one link per place: "Fix in Asana" is the link itself, not a label beside an "Open in Asana" link (Matt, overhaul 1a)
     var ext = function (cls, url, label) { return '<a class="link ' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; };
     var fixUrl = fix === 'Asana' ? it.asanaUrl : fix === 'DE' ? it.deUrl : null;
     if (fix !== 'Roster') meta.push((fixUrl ? ext(fix === 'Asana' ? 'asana fix' : 'de fix', fixUrl, WHERE[fix])
-      : '<span class="fix">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>') + (it.who && it.who.length ? '<span>' + esc(it.who.join(', ')) + '</span>' : ''));
+      : '<span class="fix">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>') + (it.who && it.who.length && !mine ? '<span>' + esc(it.who.join(', ')) + '</span>' : ''));
     if (it.help != null && guideOk()) meta.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
     if (it.since) meta.push('<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>');
     if (it.asanaUrl && fix !== 'Roster' && fix !== 'Asana') meta.push(ext('asana', it.asanaUrl, 'Open in Asana'));
@@ -235,10 +248,16 @@
     }
     if (it.id) meta.push('<button class="lnk" type="button" data-dismiss>Dismiss</button>');
     // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
+    var what = '';
+    if (mine && KEY[it.code]) {
+      itText = plain(itText);
+      meta.push('<button class="lnk" type="button" data-what aria-expanded="false">What is this?</button>');
+      what = '<p class="what" hidden>' + esc(KEY[it.code]) + '</p>';
+    }
     if (it.link && L) meta.push((data.canLink ? '<button class="lnk" type="button" data-link>Link to a job</button>' : '') + '<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
     return '<li class="mline' + (waiting ? ' waiting' : '') + '" data-key="' + esc(it.key) + '" data-id="' + esc(it.id || '') + '" data-table="' + esc(it.table || '') + '"><span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span><div>' +
       (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) +
-      (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') +
+      (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + what +
       (it.id ? '<div class="dz" hidden><input class="inp reason" maxlength="200" placeholder="One line: why this is fine" aria-label="Reason for dismissing">' +
       '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="mnote" role="status">' + esc(info) + '</p><p class="msg" role="alert">' + esc(note) + '</p></div></li>';
   }
@@ -397,10 +416,17 @@
       (loose.length ? ' · ' + loose.length + ' not linked to a job' : '') +
       (drift.length ? ' · ' + drift.length + ' roster note' + (drift.length === 1 ? '' : 's') : '') +
       (shows.length ? ' · ' + shows.length + ' showing' + (shows.length === 1 ? '' : 's') + ' not linked' : '');
+    // a job with a closing that has gone by comes first; inside a job, that line, then stage and price
+    groups.forEach(function (g) { if (g.kind === 'job') g.items = g.items.slice().sort(byRank); });
+    // the late closings lead the page, before a person who has left and every other job
+    var late = function (g) { return g.kind === 'job' && g.items.some(function (it) { return it.code === 'M34'; }) ? 0 : g.kind === 'left' ? 1 : g.kind === 'job' ? 2 : 3; };
+    groups = groups.map(function (g, i) { return [g, i]; }).sort(function (a, b) { return late(a[0]) - late(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
+    told = {};
+    $('groups').removeAttribute('aria-busy');
     if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on jobs' : '') + '</b></div>'; return; }
     // one card per property (the most errors first), then what belongs to no job, then the roster
     $('groups').innerHTML = groups.map(function (g) {
-      var head = g.kind === 'job' ? '<h2><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h2>' + (g.who.length ? '<p>Asana names ' + esc(g.who.join(', ')) + '</p>' : '')
+      var head = g.kind === 'job' ? '<h2><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h2>' + (g.who.length && !mine ? '<p>Asana names ' + esc(g.who.join(', ')) + '</p>' : '')
         : g.kind === 'left' ? '<h2>' + esc(g.who) + ' has left the team</h2><p>Asana still names them as Point Person on ' + g.items.length + ' job' + (g.items.length === 1 ? '' : 's') + '. Change the Point Person in Asana.</p>'
         : g.kind === 'loose' ? '<h2>Not linked to a job</h2><p>Asana tasks and DE listings the workspace cannot tie to a job yet.</p>'
         : '<h2>Roster</h2><p>Update the roster by hand.</p>';
@@ -430,7 +456,7 @@
       var match = JSON.parse(JSON.stringify(row.match || {}));
       match.list = match.list || [];
       match.dismissed = match.dismissed || {};
-      match.dismissed[key] = { values: item.values === undefined ? null : item.values, reason: reason, by: me.name, at: new Date().toISOString() };
+      match.dismissed[key] = { values: item.values === undefined ? null : item.values, reason: reason, by: P.realName(me), at: new Date().toISOString() };
       return P.call('/rest/v1/' + table + '?id=eq.' + encodeURIComponent(id) + '&version=eq.' + encodeURIComponent(row.version), {
         method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ match: match })
       }).then(function (rows) {
@@ -475,6 +501,7 @@
   });
   $('groups').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-what')) { var w = b.closest('.mline').querySelector('.what'); w.hidden = !w.hidden; b.setAttribute('aria-expanded', String(!w.hidden)); return; }
     if (b.hasAttribute('data-link')) { linkLine(b.closest('.mline')); return; }
     // Not ours / Ignore can't be undone here: the first click asks, the second does it (overhaul 1a)
     if (b.hasAttribute('data-aside')) {
@@ -505,7 +532,7 @@
     if (e.key === 'Enter' && e.target.classList.contains('reason')) { e.preventDefault(); dismiss(e.target.closest('.mline')); }
   });
 
-  if (P.signedIn()) load();
+  if (P.signedIn()) { $('board').hidden = false; $('key').hidden = true; if (window.GVC_SKEL) GVC_SKEL.show($('groups'), 'card', 3); load(); }
   else {
     gate('Sign in', 'For the GVC team.', 'Sign in');
     $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } }); });

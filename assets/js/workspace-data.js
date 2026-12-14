@@ -300,7 +300,8 @@
     }
     var done = function (k) { return !!(ms[k] && ms[k].done && !ms[k].off); };
     var dated = DEV_KEYS.filter(function (k) { return done(k) && ms[k].on; }).map(function (k) { return { d: day(ms[k].on), label: DEV_LABEL[k] }; });
-    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label; });
+    // an optional step ("Demo/Launch Video (if applicable)") is never what's next
+    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\(if applicable\)/i.test(x.label); });
     var next = null;
     if (open.length) next = { key: null, label: String(open[0].label), on: day(open[0].on) };
     else if (nm && nm.key && DEV_LABEL[nm.key] && !done(nm.key)) next = { key: nm.key, label: DEV_LABEL[nm.key], on: nm.dueOn ? day(nm.dueOn) : null };
@@ -784,7 +785,60 @@
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending', Sold: 'Sold', Rented: 'Rented' };
   function deLabel(s) { return s ? DE_WORDS[s] || s : ''; }
 
-  return { STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  /* ---------- the one date a row shows, and what is coming up (stage 11b) ----------
+     keyDate(job, today) → null, or { kind, label, on, text }:
+       'late'  a sale whose contract closing has passed (the job carries the Errors line M34, so this row and the
+               Errors page never disagree), or a development's overdue next step
+       'soon'  the nearest deal date from today on, in its planned wording (today counts as ahead)
+       'next'  a development's next step (on may be null: a step with no date yet)
+       'soft'  nothing to act on: "Pitched 4 Aug", "Lead", "Live since 8 May", "No closing date"
+     An exclusive's end only counts inside 60 days; a past one is an Errors line, never the key date. A Closing Date
+     ahead of today is a data error (M33), never a plan. */
+  var KEY_SKIP = { pitchedOn: 1, closedOn: 1 }, EXCL_DAYS = 60;
+  function addDays(s, n) { var d = new Date(day(s) + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); }
+  function aheadDates(j, today) {
+    return (j.dates || []).filter(function (d) {
+      return d.on >= today && !KEY_SKIP[d.key] && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
+    }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
+  }
+  function keyDate(j, today) {
+    if (!j) return null;
+    var m34 = (j.match || []).filter(function (m) { return m.code === 'M34' && m.values && m.values.ccOn; })[0];
+    if (m34) { var cc = day(m34.values.ccOn); return { kind: 'late', label: 'Contract closing', on: cc, text: 'Contract closing ' + fmtDay(cc) + ', late' }; }
+    if (j.type === 'development') {
+      var n = j.next; if (!n) return null;
+      return { kind: n.overdue ? 'late' : 'next', label: n.label, on: n.on || null, text: 'Next: ' + n.label + (n.on ? ', ' + fmtDay(n.on) : '') + (n.overdue ? ', overdue' : '') };
+    }
+    var a = aheadDates(j, today)[0];
+    if (a) return { kind: 'soon', label: a.label, on: a.on, text: a.label + ' ' + (a.on === today ? 'today' : fmtDay(a.on)) };
+    if (j.type === 'pitch') return { kind: 'soft', label: 'Pitched', on: j.pitchedOn || null, text: j.stage === 'Not won' ? 'Not won' : j.pitchedOn ? 'Pitched ' + fmtDay(j.pitchedOn) : 'Lead' };
+    if (j.stage === 'Accepted offer' || j.stage === 'In contract') return { kind: 'soft', label: '', on: null, text: 'No closing date' };
+    if (j.stage === 'Live') {
+      var l = (j.dates || []).filter(function (d) { return d.key === 'listedOn' && d.on <= today; })[0];
+      if (l) return { kind: 'soft', label: 'Live since', on: l.on, text: 'Live since ' + fmtDay(l.on) };
+    }
+    return null;
+  }
+  /* comingUp(jobs, today, days) → { late: [line], devLate: [job], soon: [line] }, a line = { job, label, on }.
+     late: sales past their contract closing, oldest first. devLate: developments whose next step is overdue (the
+     page says them as one line, so months-old steps aren't a standing red list). soon: every deal date and
+     development step from today through today + days, soonest first. */
+  function comingUp(jobs, today, days) {
+    var end = addDays(today, days == null ? 14 : days), out = { late: [], devLate: [], soon: [] };
+    var byOn = function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : String(a.job.name).localeCompare(String(b.job.name)); };
+    (jobs || []).forEach(function (j) {
+      var k = keyDate(j, today);
+      if (k && k.kind === 'late') { if (j.type === 'development') out.devLate.push(j); else out.late.push({ job: j, label: k.label, on: k.on }); }
+      if (j.type === 'development') { if (k && k.kind === 'next' && k.on && k.on >= today && k.on <= end) out.soon.push({ job: j, label: k.label, on: k.on }); return; }
+      aheadDates(j, today).forEach(function (d) { if (d.on <= end) out.soon.push({ job: j, label: d.label, on: d.on }); });
+    });
+    out.late.sort(byOn); out.soon.sort(byOn);
+    return out;
+  }
+  /* "Thu 17 Dec": a date with its weekday, for the Coming up list */
+  function fmtWeekday(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()]; }
+
+  return { keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, fmtWhen: fmtWhen, money: money,

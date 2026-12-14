@@ -54,7 +54,7 @@
   var ICONS = {
     folder: 'folder', link: 'link', sync: 'arrows-clockwise', search: 'magnifying-glass', file: 'file-text', photo: 'image',
     check: 'check', plus: 'plus', arrow: 'arrow-right', alert: 'warning-circle', clock: 'clock', people: 'users', copy: 'copy',
-    archive: 'archive', restore: 'arrow-counter-clockwise'
+    archive: 'archive', restore: 'arrow-counter-clockwise', more: 'dots-three'
   };
   function icon(n) { return '<i class="ph ph-' + (ICONS[n] || 'circle') + ' i" aria-hidden="true"></i>'; }
   /* a job's Asana / Drive / DE badges (GVC_WS.syncOf): a tick, a cross or a dash */
@@ -127,9 +127,9 @@
       '<button class="sync-mini" type="button" id="wsSyncMini" aria-expanded="false" aria-controls="wsSyncBox" title="Sync" hidden>' + ph('cloud') + '<span class="dot"></span><span class="sync-mini-l">Sync</span></button>' +
       '<div class="side-sync" id="wsSyncBox" hidden><div class="side-label">Sync</div>' +
       // the DE and Asana sync rows, the last sync on hover (Matt, 10-23); ids kept from the footer days
-      '<div class="sync-row">' + ph('storefront') + '<span class="nm"><b>Elliman</b><span class="pill-ok off" id="wsFootSync" title="DE sync status loading">DE…</span></span></div>' +
-      '<div class="sync-row">' + ph('check-square') + '<span class="nm"><b>Asana</b><span class="pill-ok off" id="wsFootAsana" title="Asana sync status loading">Asana…</span></span></div>' +
-      '<div class="sync-row" id="wsDriveRow">' + ph('google-drive-logo') + '<span class="nm"><b>Drive</b><button class="pill-ok off" type="button" id="wsDrive">Drive…</button></span></div>' +
+      '<div class="sync-row">' + ph('storefront') + '<span class="nm"><b>Elliman</b><span class="pill-ok off" id="wsFootSync" title="Elliman sync status loading">Checking</span></span></div>' +
+      '<div class="sync-row">' + ph('check-square') + '<span class="nm"><b>Asana</b><span class="pill-ok off" id="wsFootAsana" title="Asana sync status loading">Checking</span></span></div>' +
+      '<div class="sync-row" id="wsDriveRow">' + ph('google-drive-logo') + '<span class="nm"><b>Drive</b><button class="pill-ok off" type="button" id="wsDrive">Checking</button></span></div>' +
       '<button class="side-btn" type="button" id="wsSync" title="Sync now: Asana, then DE">' + ph('arrows-clockwise') + '<span id="wsSyncL">Sync now</span></button></div>' +
       '<div class="side-foot"><button class="me" type="button" id="wsMe" title="Signed in" aria-haspopup="true"><span class="av" id="wsMeAv">·</span></button></div>';
     body.insertBefore(top, skip.nextSibling);
@@ -172,7 +172,7 @@
       if (!sees || sees.view === 'none' || sees.pageAllowed(pageKey)) { showMain(true); return; }
       showMain(false);
       refuse = doc.createElement('div'); refuse.className = 'wrap ws-refuse'; refuse.setAttribute('role', 'status');
-      refuse.innerHTML = '<p>This page isn\'t part of your workspace.</p><p><a href="' + root + '">Go to the Overview</a></p>';
+      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
       main.after(refuse);
     }
     var syncParts = [];
@@ -231,7 +231,7 @@
     }
     // the count is kept for the person signed in, so one person's count never shows for the next
     function errUser(w) {
-      errKey = w ? ERR_KEY + '.' + String(w.email || w.name || '').toLowerCase() : null;
+      errKey = w && !w.preview ? ERR_KEY + '.' + String(w.email || w.name || '').toLowerCase() : null;   // a previewed person's count is never kept as the owner's
       try {
         if (!errKey) { if (!errSet) errCount = 0; }
         else if (errSet) global.localStorage.setItem(errKey, String(errCount));
@@ -296,6 +296,7 @@
       }).catch(function () { /* sign-in not started */ }).then(refreshDrive);
     }
     pill.addEventListener('click', driveClick);
+    shell.driveClick = driveClick;   // a page's own "Connect Drive" is this same sign-in
     // pages that never need Drive (Errors, Tools): no read-only banner
     if (opts.noDrive) banner.style.display = 'none';
     shell.driveState = refreshDrive;
@@ -337,6 +338,7 @@
       syncBtn.title = 'Syncing Asana, then DE…';
       helper('POST', '/sync').then(function (r) {
         syncBtn.title = shell.lastSync = syncWords(r);
+        shell.refreshSync();   // the pills say the new run
         if (opts.onSynced) opts.onSynced(r);
       }, function (e) { syncBtn.title = e.message; }).then(function () { syncBtn.disabled = false; });
     });
@@ -354,6 +356,12 @@
       el.textContent = h.synced ? h.text : src + l[0];   // "Synced 4 min ago", or today's short label
       el.className = 'pill-ok' + (l[1] ? ' ' + l[1] : '');
       el.title = h.text + (h.why ? '. ' + h.why : '');
+      // a late or failed sync says why in the row itself, not only on hover (the Overview's sync cards went in stage 11b)
+      var why = el.parentNode.querySelector('.sync-why');
+      if (h.why && l[1] === 'warn') {
+        if (!why) { why = doc.createElement('span'); why.className = 'sync-why'; el.parentNode.appendChild(why); }
+        why.textContent = h.why; if (global.GVC_WORDS) global.GVC_WORDS.tidy(why);
+      } else if (why) why.parentNode.removeChild(why);
       paintMini();
     }
 
@@ -452,6 +460,7 @@
           if (nav !== 'overview' && rp && homeOf(rp.id)) global.sessionStorage.setItem('gvc.home.done', '1');
         } catch (e) { /* no session storage or roster: nothing to record */ }
         me.setAttribute('data-name', w.name || ''); me.setAttribute('data-role', w.role ? w.role.charAt(0).toUpperCase() + w.role.slice(1) : '');
+        viewBar(w);
         applyWho(w);
         } catch (e) { try { applyWho(null); } catch (e2) { failOpen(); } }   // anything thrown on the way: the page's own card, never a page hidden for ever
       }, function () { av.textContent = '?'; applyWho(null); });
@@ -468,11 +477,11 @@
     me.addEventListener('click', function () {
       if (doc.getElementById('wsMenu')) { closeMenu(false); return; }
       var m = doc.createElement('div'); m.className = 'menu'; m.id = 'wsMenu';
-      var p = doc.createElement('p'); p.textContent = shell.me ? 'Signed in as ' + shell.me.name : 'Not signed in';
+      var p = doc.createElement('p'); p.textContent = shell.me ? 'Signed in as ' + (P.realName ? P.realName(shell.me) : shell.me.name) : 'Not signed in';
       var b = doc.createElement('button'); b.type = 'button'; b.textContent = P && P.signedIn() ? 'Sign out' : 'Sign in';
       b.addEventListener('click', function () {
         // a tap next to the name mustn't sign anyone out by accident (testers, 10-29)
-        if (P.signedIn()) { if (global.confirm('Sign out of the workspace on this device?')) { P.signOut(); global.location.reload(); } }
+        if (P.signedIn()) { if (global.confirm('Sign out of the workspace on this device?')) { viewAs(''); P.signOut(); global.location.reload(); } }
         else P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) global.location.reload(); });
       });
       m.appendChild(p);
@@ -491,16 +500,49 @@
         dv.addEventListener('click', function () { closeMenu(false); driveClick(); });
         m.appendChild(dv);
       }
+      // View as (who-sees.js PREVIEWS): the owner looks at the workspace as a teammate would see it
+      var real = shell.me && (shell.me.real || shell.me), list = (global.GVC_SEES && global.GVC_SEES.PREVIEWS) || [];
+      if (real && real.role === 'owner' && list.length) {
+        var vh = doc.createElement('p'); vh.className = 'menu-h'; vh.textContent = 'View as';
+        m.appendChild(vh);
+        if (shell.me.preview) m.appendChild(viewBtn('', 'Back to my view', ''));
+        list.forEach(function (x) { m.appendChild(viewBtn(x.key, x.label, x.note)); });
+      }
       m.appendChild(b); top.appendChild(m);
       me.setAttribute('aria-expanded', 'true');
       doc.addEventListener('keydown', onKey); doc.addEventListener('click', onOutside, true);
     });
+    /* View as: kept for this tab only (session storage); a reload draws every page as that person */
+    function viewAs(key) {
+      try { if (key) global.sessionStorage.setItem(P.VIEW_AS, key); else global.sessionStorage.removeItem(P.VIEW_AS); } catch (e) { /* no storage: nothing to set */ }
+    }
+    function viewBtn(key, label, note) {
+      var b = doc.createElement('button'); b.type = 'button'; b.setAttribute('data-viewas', key);
+      b.textContent = label;
+      if (note) { var s = doc.createElement('small'); s.textContent = note; b.appendChild(s); }
+      if (shell.me && shell.me.previewKey === key) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', function () { viewAs(key); global.location.reload(); });
+      return b;
+    }
+    /* the one-line bar while the owner views as someone: who, the way back, and that saving is still the owner's */
+    function viewBar(w) {
+      var old = doc.getElementById('viewAsBar'); if (old) old.remove();
+      if (!w || !w.preview || !main) return;
+      var bar = doc.createElement('div'); bar.id = 'viewAsBar'; bar.className = 'viewas'; bar.setAttribute('role', 'status');
+      var t = doc.createElement('span'); t.innerHTML = 'Viewing as <b>' + esc(w.name) + '</b> (' + esc(w.previewNote) + ')<span class="viewas-x">. Anything you save is still saved as you.</span>';
+      var back = doc.createElement('button'); back.type = 'button'; back.className = 'b sm'; back.id = 'viewAsBack'; back.innerHTML = 'Back<span class="viewas-x"> to my view</span>';
+      back.addEventListener('click', function () { viewAs(''); global.location.reload(); });
+      bar.append(t, back);
+      main.insertBefore(bar, main.firstChild);
+    }
     shell.paintMe = paintMe;
     paintMe();
 
     /* the DE sync status for the footer, on every page */
     // only a person whose side panel has the sync rows (the owner) reads them: nobody else's page asks for what it hides
-    if (P && P.signedIn() && global.GVC_WS) P.whoAmI().then(function (w) { return global.GVC_SEES ? !!(w && !w.checkFailed && global.GVC_SEES.of(w).syncs) : true; }, function () { return false; }).then(function (yes) {
+    shell.refreshSync = function () {
+     if (!(P && P.signedIn() && global.GVC_WS)) return;
+     P.whoAmI().then(function (w) { return global.GVC_SEES ? !!(w && !w.checkFailed && global.GVC_SEES.of(w).syncs) : true; }, function () { return false; }).then(function (yes) {
       if (!yes) return;
       P.call('/rest/v1/sync_runs?select=kind,started_at,ok,errors&kind=eq.de&order=started_at.desc&limit=1')
         .then(function (rows) { shell.setSync(global.GVC_WS.syncHealth((rows || [])[0] || null, new Date())); },
@@ -511,7 +553,10 @@
       Promise.all([asanaRun, asanaState])
         .then(function (r) { shell.setAsana(global.GVC_WS.asanaStatus(r[1], (r[0] || [])[0] || null, new Date())); },
           function () { shell.setAsana({ state: 'never', text: 'Asana sync status unknown' }); });
-    }); else { shell.setSync({ state: 'never', text: 'Sign in to see the DE sync' }); shell.setAsana({ state: 'never', text: '' }); }
+     });
+    };
+    if (P && P.signedIn() && global.GVC_WS) shell.refreshSync();
+    else { shell.setSync({ state: 'never', text: 'Sign in to see the DE sync' }); shell.setAsana({ state: 'never', text: '' }); }
     return shell;
   }
 

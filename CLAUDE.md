@@ -244,12 +244,23 @@ Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never
 has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` then `tool-gate.js` first in its head
 (`check-tools.js` checks it). The shared password was switched off on 2026-12-14 (the read-only `shared` role remains, no one can sign in with it), and the office TV login reads only `tv_board`.
 
+### View as (the owner's preview)
+Matt's account menu has **View as**: the workspace pages drawn as Jonathan, an ops manager or an agent would see them
+(`GVC_SEES.PREVIEWS` in `assets/js/who-sees.js`; `GVC_PROPS.whoAmI()` applies it for the owner only, on workspace pages only,
+for that browser tab only). It changes what is drawn, never what the database allows, so anything that stamps a name on a
+save uses `GVC_PROPS.realName(who)`, never `who.name`.
+
+### One loader
+A page that waits on data shows `GVC_SKEL.show(host, kind, n)` (`assets/js/skeleton.js`, `assets/css/skeleton.css`), never
+the word "Loading" or a spinner; drawing the real rows replaces it (`GVC_SKEL.done(host)` clears an empty host).
+
 ### The first-day tour — keep it current
 `assets/js/walkthrough.js` holds the numbered tour for the Overview and a listing's page, and each
 role's home (an agent opens on their market and their own jobs). **When you move, rename or remove
 something a step points at, change that step in the same commit**: `scripts/test-workspace.js` and
-`scripts/test-job-page.js` fail while a step's target is missing. Bump its `VERSION` when the tour
-changes enough that everyone should see it again.
+`scripts/test-job-page.js` fail while a step's target is missing. A page's tour is offered once ever, and
+Skip turns every page's tour off for good ("Show me around" in the account menu still starts it): bumping `VERSION`
+re-offers nothing.
 
 ### Plain words and the three markets
 The team aren't developers, so the workspace never shows "DE", "helper" or a bare check code.

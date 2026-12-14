@@ -121,13 +121,19 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
   /* signed in: eight cards */
   t = await open(browser);
-  check('cards render, in order', await t.page.$$eval('.gcard', n => n.map(e => e.id)), IDS);
+  check('cards render, in order, after the one card of shared rules', await t.page.$$eval('.gcard', n => n.map(e => e.id)), ['every-job'].concat(IDS));
+  const common = await t.page.$$eval('#every-job .grules li', n => n.map(e => e.textContent));
+  check('the shared rules are said once, on their own card, and on no place card',
+    [common.length, await t.page.$$eval('.gcard:not(#every-job) .grules li', (n, c) => n.filter(e => c.indexOf(e.textContent) !== -1).length, common)], [5, 0]);
+  check('every place card still has rules of its own', await t.page.$$eval('.gcard:not(#every-job)', n => n.filter(e => !e.querySelector('.grules li')).map(e => e.id)), []);
+  check('a card with the same folders as an earlier one links to it instead of repeating them',
+    await t.page.$$eval('.gsame a', n => n.map(a => { const to = document.querySelector(a.getAttribute('href')); return !!(to && to.querySelector('.gtree') && (to.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING)); })).then(h => [h.length > 0, h.every(Boolean)]), [true, true]);
   check('no gate, no page errors', [await visible(t.page, '#gate'), t.errors], [false, []]);
-  check('the Errors tab is lit', await t.page.$$eval('.nav a[aria-current="page"]', n => n.map(a => a.getAttribute('href'))), ['../match/']);
+  check('no tab is lit: the Guide is not the Errors page', await t.page.$$eval('.nav a[aria-current="page"]', n => n.map(a => a.getAttribute('href'))), []);
   const body = await t.page.$eval('body', e => e.innerText);
   const bad = ['DE', 'helper', 'Helper'].filter(w => new RegExp('\\b' + w + '\\b').test(body));
   check('banned words absent from the page', bad, []);
-  check('each place card shows a tree and an example path; the showing card has examples and no tree', await t.page.$$eval('.gcard', n => n.map(e => !!(e.querySelector('.gtree') && e.querySelector('.gpath')))), IDS.map(id => id !== 'showing'));
+  check('each place card shows a tree and an example path; the showing card has examples and no tree', await t.page.$$eval('.gcard:not(#every-job)', n => n.map(e => !!((e.querySelector('.gtree') || e.querySelector('.gsame')) && e.querySelector('.gpath')))), IDS.map(id => id !== 'showing'));
   check('the showing card draws its two examples with a Location line each', await t.page.$$eval('#showing .gex .gpath', n => n.map(e => e.textContent)), ['Location: 400 E59 - 3H', 'Location: 400 E59 - 3H']);
   check('the footer has the link, first', await t.page.$$eval('.foot-links a', n => n.map(a => a.textContent)[0]), 'How we name and file');
   check('scrolled to the top without a hash', await t.page.evaluate(() => window.scrollY), 0);
@@ -141,7 +147,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   }
   for (const role of ['admin', 'marketing', 'ops']) {
     t = await open(browser, { role });
-    check(role + ': opens the Guide', await t.page.$$eval('.gcard', n => n.length), IDS.length);
+    check(role + ': opens the Guide', await t.page.$$eval('.gcard', n => n.length), IDS.length + 1);
     await t.ctx.close();
   }
 

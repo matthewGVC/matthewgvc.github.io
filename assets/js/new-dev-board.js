@@ -37,7 +37,8 @@
     var M = global.GVC_DEVMS, W = global.GVC_WS;
     var j = W.devJob(row, today), ov = row.overview || {};
     if (house) j.match = j.match.concat(W.activeMatch(house.match).map(function (m) { return Object.assign({}, m, { owner: { id: house.id, table: 'properties' } }); }));
-    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label; });
+    // an optional step ("… (if applicable)") is never overdue and never what's next (as GVC_WS.devJob)
+    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\(if applicable\)/i.test(x.label); });
     var ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
     return Object.assign(j, {
       status: row.archived_at ? 'archived' : j.status, closed: false, phases: M.phases(row),

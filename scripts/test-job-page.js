@@ -195,7 +195,7 @@ async function open(browser, opts) {
   const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
-  await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
+  if (!opts.firstVisit) await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them (firstVisit: the page's own defaults)
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
   await page.route(MAMMOTH_URL, r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
@@ -289,6 +289,12 @@ async function openKit(page, key, root) {
   if (!(await more.count()) || !(await more.isVisible())) return;
   if (await more.evaluate(m => m.closest('.kt').classList.contains('open'))) return;
   await more.click();
+}
+/* the header's More menu (stage 11b): open it before clicking what sits inside it (Archive, Relink, Edit StreetEasy link) */
+async function openMore(page) {
+  if (!(await page.$('#moreMenu'))) return false;
+  if (!(await page.$eval('#moreMenu', m => m.open))) await page.click('#moreMenu > summary');
+  return true;
 }
 const LISTING = '/workspace/job/?listing=100-example-st-4a';
 
@@ -773,6 +779,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;
   check('archive: a development offers Archive, with its icon', [await text(p, '#archive'), await p.$$eval('#archive svg, #archive i.ph', e => e.length)], ['Archive', 1]);
+  await openMore(p);
   await p.click('#archive');
   check('archive: the first click only asks', [await text(p, '#archive'), t.saves.length, (await text(p, '#actMsg')).startsWith('Click again to archive')], ['Confirm archive?', 0, true]);
   await p.click('#archive');
@@ -783,6 +790,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await t.ctx.close();
   t = await open(browser, { path: LISTING });
   p = t.page;
+  await openMore(p);
   await p.click('#archive');
   await p.click('#archive');
   await settle(p);
@@ -879,7 +887,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await t.ctx.close();
   t = await open(browser, { rows: RB, path: '/workspace/job/?dev=619-example-ave', members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
   check('build: a teammate sees the schedule, never a budget', [!!(await t.page.$('#schedCard')), await t.page.$('#budgetCard'), (await text(t.page, '#attnCard')).includes('estimate'),
-    await t.page.$$eval('#ovCard .k', e => e.map(k => k.textContent))], [true, null, false, ['Work items', 'Next on the schedule', 'Past target']]);
+    await t.page.$$eval('#ovCard .k', e => e.map(k => k.textContent))], [true, null, false, ['Next on the schedule']]);   // an agent reads what comes next; the work-item and past-target counts are the builders' (build.js, stage 11b)
   await t.ctx.close();
   /* D141: a development that is one house is one page: the house's cards on the development's address */
   const R1H = rowsFor();
@@ -968,7 +976,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('tour: every job-page step is on the page (shared sign-in)', await t.page.evaluate(() => GVC_WALK.missing('job', { role: 'shared' })), []);
   // live review 1: the steps run top to bottom, step 1 has no Back, a folded Facts card opens for its step,
   // and a second tour leaves no second resize listener behind
-  check('tour: listing steps in page order', await t.page.evaluate(() => GVC_WALK.STEPS.job.map(s => s.id)), ['kit', 'stages', 'facts', 'sellers', 'factsRead', 'notes', 'notesOwn', 'notesRead']);   // stage 8: the notes step has a wording per view
+  check('tour: listing steps in page order', await t.page.evaluate(() => GVC_WALK.STEPS.job.map(s => s.id)), ['stages', 'kit', 'facts', 'sellers', 'factsRead', 'notes', 'notesOwn', 'notesRead']);   // stage 8: the notes step has a wording per view
   check('tour: the shared sign-in has no Resell tab, so the nav marks none on a listing', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()).catch(() => null), null);
   check('tour: no Back on step 1', await t.page.evaluate(() => { GVC_WALK.start('job', { role: 'shared' }); const b = document.querySelector('.walk [data-w=back]'); return getComputedStyle(b).display; }), 'none');
   check('tour: the Facts step opens its card', await t.page.evaluate(() => {
@@ -1536,7 +1544,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     let p = t.page;
     check('kit: one card, every piece with the track rows, the seller package after the postcards', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)),
       ['floorplan', 'photos', 'showsheet', 'brochure', 'postcard', 'seller', 'video']);
-    check('kit: the card sits at the top, above the Stages', await p.evaluate(() => { const a = document.getElementById('kitCard'), b = document.querySelector('.steps-wrap'); return !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }), true);
+    check('kit: the Stages and dates card sits above the Marketing materials card (stage 11b)', await p.evaluate(() => { const a = document.getElementById('kitCard'), b = document.getElementById('stagesCard'); return !!a && !!b && (b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }), true);
     check('kit: a piece row has its one status word, no track word beside it', await p.$$eval('#kitCard [data-kit="brochure"] .chip, #kitCard [data-kit="showsheet"] .chip', e => e.length), 2);
     check('kit: one status word per piece', await p.$$eval('#kitCard [data-piece-state]', e => e.map(x => x.dataset.pieceState)),
       ['showsheet', 'brochure', 'postcard-listed', 'seller', 'pitch-map']);
@@ -1747,7 +1755,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.ctx.close();
 
     // a teammate: Open on a made PDF and nothing on an unmade one (stage 8: no "Ask Matt"), never the generator, Make or Rebuild
-    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct · A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, 'Not made yet', null, []]]) {
+    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct · A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, null, null, []]]) {   // an unmade piece has no tile for an agent: it is named on the Not made yet line (stage 11b)
       t = await open(browser, { rows, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
       check('kit team ' + name + ': Open or nothing, no "Ask Matt", no Open sheet, no Make or Rebuild', await sheetBits(t.page), { state, made, acts, build: [], header: [] });
       await t.ctx.close();
@@ -1906,7 +1914,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     // a teammate's no-file tile: no Ask Matt (stage 8), plain text, and no dots
     t = await open(browser, { rows: RN, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }], drive: { state: 'not-connected' } });
     p = t.page;
-    check('tiles: a non-owner\'s no-file tile: no Ask Matt, plain-text name, no dots', [await p.$$eval('#kitCard [data-kit="showsheet"] [data-piece-ask]', e => e.map(x => x.textContent)), (await main(p, 'showsheet')).tag, await more(p, 'showsheet')], [[], 'SPAN', 0]);
+    check('tiles: an agent gets no tile for a piece with no file, only its name on the Not made yet line; no Ask Matt', [await p.$$eval('#kitCard [data-piece-ask]', e => e.length), await p.$$eval('#kitCard [data-kit="showsheet"]', e => e.length), /^Not made yet: .*Showsheet/.test(await p.$eval('#kitUnmade', e => e.textContent))], [0, 0, true]);
     await t.ctx.close();
     // the owner's Not-started floorplan tile has nothing to put in a menu either
     const RNP = rowsFor(); delete RNP.properties[0].scan.pieces.floorplan;
@@ -1976,6 +1984,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await p.keyboard.press('Enter');
     check('tiles redraw: the menu is open before the folder read lands', await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), true);
     await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
+    await p.waitForTimeout(250);   // the redraw and the focus put-back land a moment after the "reading" line goes (slow machines)
     check('tiles redraw: the live read closed the menu, focus is on the dots of the same tile', [await p.$$eval('#kitCard .kt.open', e => e.length), await active(p)], [0, 'showsheet:more']);
     check('tiles redraw: no page errors', t.errors, []);
     await t.ctx.close();
@@ -2074,7 +2083,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await p.click('#agChange');
   check('375 px: no element wider than the viewport', await p.evaluate(() => {
     const W = document.documentElement.clientWidth, out = [];
-    document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5)) out.push(e.tagName + '.' + e.className); });
+    document.querySelectorAll('body *').forEach(e => { if (e.closest('details.more:not([open])')) return; const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5)) out.push(e.tagName + '.' + e.className); });
     return out;
   }), []);
   check('375 px: no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -2178,6 +2187,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.ctx.close();
     // Remove asks first, then deletes the row
     t = await open(browser, { rows: RS(), path: LISTING });
+    await openMore(t.page);
     await t.page.click('#seEdit');
     check('StreetEasy: the field holds the saved link', await t.page.inputValue('#seUrl'), SE1);
     await t.page.click('#seRemove');
@@ -2187,6 +2197,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.ctx.close();
     // a refusal reads as the one plain sentence
     t = await open(browser, { rows: RS(), path: LISTING, streeteasyRefused: true });
+    await openMore(t.page);
     await t.page.click('#seEdit'); await t.page.fill('#seUrl', SE1 + '-b'); await t.page.click('#seSave'); await settle(t.page);
     check('StreetEasy: a refused save says so plainly', await text(t.page, '#actMsg'), 'Only the owner, admins and ops managers can change this.');
     await t.ctx.close();
@@ -2344,7 +2355,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     t = await open(browser, { path: FOLD, rows: pitchRows('sale'), phone: true });
     p = t.page;
     check('folder 375 px: no sideways scroll and nothing wider than the screen', await p.evaluate(() => { const W = document.documentElement.clientWidth, out = [];
-      document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5)) out.push(e.tagName + '.' + e.className); }); return [document.documentElement.scrollWidth <= 376, out]; }), [true, []]);
+      document.querySelectorAll('body *').forEach(e => { if (e.closest('details.more:not([open])')) return; const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5)) out.push(e.tagName + '.' + e.className); }); return [document.documentElement.scrollWidth <= 376, out]; }), [true, []]);
     check('folder 375 px: every control in the card is 44 px or more', await p.evaluate(() => [...document.querySelectorAll('#folderMake button, #folderMake input')].filter(e => e.getClientRects().length)
       .map(e => { const r = e.getBoundingClientRect(); return [r.width >= 43.5 && r.height >= 43.5, e.id || e.textContent.trim()]; }).filter(x => !x[0])), []);
     if (process.env.SHOTS) { await p.locator('#folderCard').scrollIntoViewIfNeeded(); await p.locator('#folderCard').screenshot({ path: process.env.SHOTS + '/job-folder-card-375.png' }); }
@@ -2443,6 +2454,300 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       const dlog = await p.$$eval('#changeLog li', e => e.map(x => x.textContent));
       check('dev ' + role + ': the notes ' + (full ? 'and the history' : 'only, no history'), full ? dlog.length > 1 : [dlog.length, dlog[0].includes('Permit hearing moved')], full ? true : [1, true]);
       check('dev ' + role + ': the tour finds every step, no page errors', [await p.evaluate(r => GVC_WALK.missing('dev', { role: r }), role), t.errors], [[], []]);
+      await t.ctx.close();
+    }
+  }
+
+  /* ---------- stage 11b: the header's More menu, an agent's folder link, the next-date tile, Stages and dates, what a reader sees ---------- */
+  {
+    const OWNER = { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }, OPS = { name: 'Ayuen', initials: 'AY', role: 'ops' };
+    const AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team' }, SHARED = { name: 'Team (shared)', initials: 'GVC', role: 'shared' }, MKT = { name: 'Sydney', initials: 'S', role: 'marketing' };
+    const SEURL = 'https://streeteasy.com/building/100-example-street-new_york/4a';
+    const withSE = () => { const x = rowsFor(); x.streeteasy = [{ property_id: 'p1', url: SEURL, set_by: 'Ayuen', set_at: '2026-12-11T10:00:00Z' }]; return x; };
+    const moreOf = pg => pg.$$eval('#moreMenu .more-pop button', b => b.map(x => x.id));
+    const rowLinks = pg => pg.$$eval('.acts .links .lk', b => b.map(x => [x.id, x.textContent.trim(), x.classList.contains('ok')]));
+    const seen = (who, rows, path, extra) => open(browser, Object.assign({ path: path || LISTING, rows: rows || rowsFor(), members: [who] }, extra || {}));
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const withYear = d => { const [y, m, dd] = d.split('-'); return +dd + ' ' + MONTHS[+m - 1] + ' ' + y; };
+    const noYear = d => withYear(d).replace(/ \d{4}$/, '');
+    const tileOf = pg => pg.$$eval('#nextTile', n => n.map(x => [x.className, x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.querySelector('.s').textContent]));
+
+    /* --- 1. the More menu: who gets what, and that it is not drawn when empty --- */
+    t = await seen(OWNER); p = t.page;
+    check('More, owner: the made links and Archive sit in the menu, in this order', await moreOf(p), ['link', 'linkAsana', 'linkDe', 'archive']);
+    check('More, owner: the summary says More and the menu starts closed', [await text(p, '#moreMenu > summary'), await p.$eval('#moreMenu', m => m.open)], ['More', false]);
+    check('More, owner: every link is made, so there is no row of red links', [await rowLinks(p), await p.$$eval('.acts .links', e => e.length)], [[], 0]);
+    check('More, owner: the made links keep their Relink words and green class', await p.$$eval('#moreMenu .lk', b => b.map(x => [x.id, x.textContent.trim(), x.classList.contains('ok')])),
+      [['link', 'Relink Google Drive', true], ['linkAsana', 'Relink Asana', true], ['linkDe', 'Relink DE', true]]);
+    check('More, owner: with no StreetEasy link saved, "Link StreetEasy" stays in the row, not in the menu', [await text(p, '#seEdit'), await p.$eval('#seEdit', e => !!e.closest('#moreMenu'))], ['Link StreetEasy', false]);
+    check('More, owner: Open folder stays in the row, not in the menu', [await p.$$eval('#moreMenu #open', e => e.length), await p.$$eval('.acts > #open', e => e.length)], [0, 1]);
+    check('More, owner: no page errors', t.errors, []);
+    await t.ctx.close();
+    t = await seen(OWNER, withSE()); p = t.page;
+    check('More, owner with a StreetEasy link saved: "Edit StreetEasy link" joins the menu, before Archive', [await moreOf(p), await text(p, '#seEdit')], [['link', 'linkAsana', 'linkDe', 'seEdit', 'archive'], 'Edit StreetEasy link']);
+    check('More, owner: the StreetEasy listing link stays in the row', await p.$eval('#seLink', a => !a.closest('#moreMenu')), true);
+    await openMore(p);
+    await p.click('#seEdit');
+    check('More, owner: opening the StreetEasy field closes the menu, and the form stays in the row', [await p.$eval('#moreMenu', m => m.open), await p.isVisible('#seForm'), await p.$eval('#seForm', e => !e.closest('#moreMenu'))], [false, true, true]);
+    await t.ctx.close();
+    t = await seen(OWNER, rowsFor(), '/workspace/job/?listing=20-sample-ave-7b'); p = t.page;   // 20 Sample Ave 7B: no folder, no Elliman link, an Asana task, hand-archived
+    check('More, owner, links still to make: they stay in the row as plain (not green) buttons', await rowLinks(p), [['link', 'Link Google Drive', false], ['linkDe', 'Link DE', false]]);
+    check('More, owner: the one made link and Restore are in the menu', [await moreOf(p), await text(p, '#archive')], [['linkAsana', 'archive'], 'Restore']);
+    check('More, owner: a link still to make is drawn differently from a made one (red against green)', await p.evaluate(() => {
+      const col = e => getComputedStyle(e).backgroundColor; return col(document.getElementById('link')) !== col(document.getElementById('linkAsana')); }), true);
+    await t.ctx.close();
+    t = await seen(OPS); p = t.page;
+    check('More, ops (no StreetEasy link): the menu is not drawn, and no link button or Archive is anywhere', [await p.$$eval('#moreMenu', e => e.length), await p.$$eval('#link, #linkAsana, #linkDe, #archive', e => e.length)], [0, 0]);
+    await t.ctx.close();
+    t = await seen(OPS, withSE()); p = t.page;
+    check('More, ops with a StreetEasy link saved: the menu holds only "Edit StreetEasy link"', [await moreOf(p), await text(p, '#seEdit')], [['seEdit'], 'Edit StreetEasy link']);
+    await t.ctx.close();
+    for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in'], [MKT, 'marketing']]) {
+      t = await seen(who, withSE()); p = t.page;
+      check('More, ' + label + ': no menu is drawn (even with a StreetEasy link saved), and no edit button of any kind', [await p.$$eval('#moreMenu', e => e.length), await p.$$eval('#link, #linkAsana, #linkDe, #archive, #seEdit', e => e.length), t.errors], [0, 0, []]);
+      await t.ctx.close();
+    }
+
+    /* --- 2. the menu: closes on a click outside, stays open across Archive's first click --- */
+    t = await seen(OWNER); p = t.page;
+    await p.click('#moreMenu > summary');
+    check('More: a click on the summary opens it, and its buttons are then visible', [await p.$eval('#moreMenu', m => m.open), await p.isVisible('#archive'), await p.isVisible('#link')], [true, true, true]);
+    await p.click('h1');
+    check('More: a click outside it closes it', await p.$eval('#moreMenu', m => m.open), false);
+    await p.click('#moreMenu > summary');
+    await p.click('#archive');
+    check('More: Archive\'s first click only asks, and the menu stays open for the second click', [await text(p, '#archive'), await p.$eval('#moreMenu', m => m.open), t.saves.length], ['Confirm archive?', true, 0]);
+    await p.click('#topHost', { position: { x: 4, y: 4 } });
+    check('More: a click outside closes it again, and nothing was saved', [await p.$eval('#moreMenu', m => m.open), t.saves.length], [false, 0]);
+    await p.focus('#moreMenu > summary');
+    await p.keyboard.press('Enter');
+    check('More: the summary opens from the keyboard (Enter)', await p.$eval('#moreMenu', m => m.open), true);
+    await t.ctx.close();
+
+    /* --- 3. an agent's one folder link --- */
+    const folderRows = url => { const x = rowsFor(); x.properties[0].scan.folderUrl = url; return x; };
+    t = await seen(AGENT); p = t.page;
+    check('folder, agent: one plain "Open folder" link to the folder on Drive, in a new tab, and no button or "No folder" words', [await p.$$eval('a#openFolder', a => a.map(x => [x.textContent.trim(), x.getAttribute('href'), x.target, x.rel])), await p.$$eval('#open, #noFolder', e => e.length)],
+      [[['Open folder', 'https://drive.google.com/drive/folders/FOLDER1', '_blank', 'noopener']], 0]);
+    await t.ctx.close();
+    t = await seen(SHARED); p = t.page;
+    check('folder, shared sign-in: neither the link, nor the button, nor the "No folder linked yet" words', await p.$$eval('#open, #openFolder, #noFolder', e => e.length), 0);
+    await t.ctx.close();
+    for (const url of ['javascript:alert(1)', 'https://evil.example/', 'https://drive.google.com.evil.example/drive/folders/X', 'http://drive.google.com/drive/folders/X', 'data:text/html,hi', '']) {
+      t = await seen(AGENT, folderRows(url)); p = t.page;
+      check('folder, agent: a folder address of "' + url + '" never becomes a link; the page says No folder linked yet', [await p.$$eval('a#openFolder, a[href^="javascript"], a[href*="evil"]', e => e.length), await text(p, '#noFolder'), t.errors], [0, 'No folder linked yet', []]);
+      await t.ctx.close();
+    }
+    {
+      const rn = rowsFor(); delete rn.properties[0].scan;
+      t = await seen(AGENT, rn); p = t.page;
+      check('folder, agent: a job with no scan says No folder linked yet', [await text(p, '#noFolder'), await p.$$eval('#openFolder', e => e.length)], ['No folder linked yet', 0]);
+      await t.ctx.close();
+    }
+    for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops']]) {
+      t = await seen(who); p = t.page;
+      check('folder, ' + label + ': the Open folder button stays (a button, not the agent\'s link), and no "No folder linked yet" words', [await p.$$eval('button#open', e => e.length), await p.$$eval('#openFolder, #noFolder', e => e.length)], [1, 0]);
+      await t.ctx.close();
+    }
+    t = await seen(AGENT, rowsFor(), '/workspace/job/?pitch=90-pitch-st-11b'); p = t.page;
+    check('folder, agent on a pitch: no folder link and no words', await p.$$eval('#openFolder, #noFolder', e => e.length), 0);
+    await t.ctx.close();
+    {
+      const rd = rowsFor(); rd.dev_projects[0].scan = { scannedAt: iso(NOW - 0.4 * 864e5), folderUrl: 'https://drive.google.com/drive/folders/DEVF', groups: [] };
+      t = await seen(AGENT, rd, '/workspace/job/?dev=619-example-ave'); p = t.page;
+      check('folder, agent on a development: the Open folder link to its folder', await p.$$eval('a#openFolder', a => a.map(x => x.getAttribute('href'))), ['https://drive.google.com/drive/folders/DEVF']);
+      await t.ctx.close();
+    }
+
+    /* --- 4. every date of the deal, and the next-date tile --- */
+    const DAYS = [ymd(NOW - 100 * 864e5), ymd(NOW - 40 * 864e5), ymd(NOW), ymd(NOW + 6 * 864e5), ymd(NOW + 40 * 864e5)];
+    const withDates = () => { const x = rowsFor();   // deliberately out of order in the row; the page sorts by day
+      x.properties[0].milestones = { contractOn: { on: DAYS[4] }, listedOn: { on: DAYS[0] }, boardApprovedOn: { on: DAYS[3] }, acceptedOfferOn: { on: DAYS[1] }, boardPackageOn: { on: DAYS[2] } }; return x; };
+    for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
+      t = await seen(who, withDates()); p = t.page;
+      check('dates, ' + label + ': the Stages card is titled "Stages and dates"', await text(p, '#stagesCard h2'), 'Stages and dates');
+      check('dates, ' + label + ': every date, oldest first, with its year; those today or later are marked ahead', await p.$$eval('#stagesCard ul#dealDates.sd > li', l => l.map(x => [x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.classList.contains('ahead')])),
+        [['Listed', withYear(DAYS[0]), false], ['Accepted offer', withYear(DAYS[1]), false], ['Board package', withYear(DAYS[2]), true], ['Board approval', withYear(DAYS[3]), true], ['Contract', withYear(DAYS[4]), true]]);
+      check('dates, ' + label + ': the next-date tile is the nearest date ahead (today counts), labelled Next, not late', await tileOf(p), [['', 'Next', noYear(DAYS[2]), 'Board package']]);
+      check('dates, ' + label + ': the tile sits in the top tiles; the date list is under them and above the Marketing materials card', await p.evaluate(() => {
+        const n = document.getElementById('nextTile'), top = document.getElementById('topHost'), st = document.getElementById('stagesCard'), k = document.getElementById('kitCard');
+        if (!top || !st || !k) return ['missing', !!top, !!st, !!k];
+        return [!!n && top.contains(n), !!(top.compareDocumentPosition(st) & Node.DOCUMENT_POSITION_FOLLOWING), !!(st.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING)]; }), [true, true, true]);
+      check('dates, ' + label + ': no page errors', t.errors, []);
+      await t.ctx.close();
+    }
+    const twoDeals = () => { const x = withDates();   // a place with an earlier sale too, so the Deals card is drawn
+      x.properties[0].place_id = 'pl1'; x.places.push({ id: 'pl1', building_id: null, buildings: null });
+      x.properties.push({ id: 'p11', slug: '100-example-st-4a-2019', label: '100 Example St 4A', kind: 'sale', market: 'NYC', stage: 'Sold', stage_source: 'Asana', version: 1, place_id: 'pl1',
+        core: { address: '100 Example St', unit: '4A', closePrice: 1900000 }, milestones: { closedOn: { on: '2019-05-01' } }, created_at: '2019-01-01T00:00:00Z' }); return x; };
+    t = await seen(OWNER, twoDeals()); p = t.page;
+    check('dates, owner: the Asana card no longer lists dates (no .dates, no .dmk, no "No deal dates in Asana yet.")', [await p.$$eval('#asanaCard .dates, #asanaCard .dmk', e => e.length), (await text(p, '#asanaCard')).includes('No deal dates in Asana yet.')], [0, false]);
+    check('dates, owner: the Stages card is above the Deals card and the Marketing materials card', await p.evaluate(() => { const st = document.getElementById('stagesCard'), d = document.getElementById('dealsCard'), k = document.getElementById('kitCard');
+      return [!!(st.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING), !!(st.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING)]; }), [true, true]);
+    await t.ctx.close();
+    t = await seen(OWNER); p = t.page;
+    check('dates, none on the deal: no date list, no next tile, and the Asana card says nothing about dates', [await p.$$eval('#dealDates, #nextTile', e => e.length), (await text(p, '#asanaCard')).includes('deal dates')], [0, false]);
+    check('dates, none: the Stages card is still drawn with its steps', await p.$$eval('#stagesCard .step', e => e.length > 0), true);
+    await t.ctx.close();
+    {
+      const rp = rowsFor(); rp.properties[0].milestones = { listedOn: { on: DAYS[0] }, acceptedOfferOn: { on: DAYS[1] } };   // past dates only
+      t = await seen(AGENT, rp); p = t.page;
+      check('dates, only past dates: both listed, neither ahead, and no next tile', [await p.$$eval('#dealDates li', l => l.map(x => x.classList.contains('ahead'))), await p.$$eval('#nextTile', e => e.length)], [[false, false], 0]);
+      await t.ctx.close();
+    }
+    {
+      // a closing that has gone by (the Errors page's M34 line): the tile says Late, in red, and beats a date ahead
+      const rl = rowsFor(), CC = ymd(NOW - 10 * 864e5);
+      rl.properties[0].match = { list: [{ code: 'M34', key: 'M34', text: 'The contract closing date has gone by.', values: { ccOn: CC } }], dismissed: {} };
+      rl.properties[0].milestones = { boardApprovedOn: { on: DAYS[3] } };
+      for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
+        t = await seen(who, rl); p = t.page;
+        check('late tile, ' + label + ': a past contract closing beats a date ahead; the tile is class late, labelled Late', await tileOf(p), [['late', 'Late', noYear(CC), 'Contract closing']]);
+        await t.ctx.close();
+      }
+      t = await seen(OWNER, rl); p = t.page;
+      check('late tile: the label is drawn in a different colour from an ordinary tile\'s (the error colour)', await p.evaluate(() => getComputedStyle(document.querySelector('#nextTile .k')).color !== getComputedStyle(document.querySelector('.facts > div:not(#nextTile) .k')).color), true);
+      await t.ctx.close();
+      // none on a one-house development's page, whatever its dates
+      const rh = rowsFor(); rh.dev_projects[0].house_listing_id = 'p1'; rh.properties[0].dev_project_id = 'd1';
+      rh.properties[0].match = rl.properties[0].match; rh.properties[0].milestones = withDates().properties[0].milestones;
+      t = await seen(OWNER, rh, '/workspace/job/?dev=619-example-ave'); p = t.page;
+      check('next tile: none on a one-house development\'s page, even with a late closing and dates ahead (its top tiles are still drawn)', [await p.$$eval('#nextTile', e => e.length), await p.$$eval('.facts', e => e.length > 0), t.errors], [0, true, []]);
+      await t.ctx.close();
+    }
+    t = await seen(OWNER, rowsFor(), '/workspace/job/?dev=619-example-ave'); p = t.page;
+    check('next tile: none on a development', [await p.$$eval('#nextTile', e => e.length), t.errors], [0, []]);
+    await t.ctx.close();
+    t = await seen(OWNER, rowsFor(), '/workspace/job/?pitch=90-pitch-st-11b'); p = t.page;
+    check('next tile: a pitch has none, and no errors', [await p.$$eval('#nextTile', e => e.length), t.errors], [0, []]);
+    await t.ctx.close();
+
+    /* --- 5. the Asana card's Mismatches list: the lines this person's view allows --- */
+    {
+      const rm = rowsFor(); rm.properties[0].match = { list: [{ code: 'M3', key: 'M3', text: 'The price differs.' }, { code: 'M6', key: 'M6', text: 'No folder is linked.' }], dismissed: {} };
+      for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops']]) {
+        t = await seen(who, rm); p = t.page;
+        check('mismatches, ' + label + ': the Asana card lists both lines their view allows', await p.$$eval('#asanaCard .mm li', l => l.length), 2);
+        await t.ctx.close();
+      }
+      for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
+        t = await seen(who, rm); p = t.page;
+        check('mismatches, ' + label + ': no Asana card at all, so no Mismatches list', [await p.$$eval('#asanaCard', e => e.length), await p.$$eval('.as-mm', e => e.length)], [0, 0]);
+        await t.ctx.close();
+      }
+    }
+
+    /* --- 6. the top tiles and the Facts card: a reader sees what is known and nothing about where it came from --- */
+    const sparse = () => { const x = rowsFor(), r = x.properties[0];
+      delete r.core.sqft; delete r.core.facts.sqft; r.de_listing_id = null;
+      /* Matt's price against Elliman's: the tile warns an editor */ r.core.facts.price = { value: 2250000, source: 'Matt', bySource: { Matt: 2250000, DE: 2400000 } }; r.de = { price: 2250000, beds: 4, baths: 3 }; return x; };
+    t = await seen(OWNER, sparse()); p = t.page;
+    const ownerTiles = await text(p, '.facts');
+    check('tiles, owner (an editor): "Not set" tiles, source chips, a "says" warning and "not matched" all still show', [ownerTiles.includes('Not set'), await p.$$eval('.facts .chip', e => e.length) > 0, ownerTiles.includes(' says '), ownerTiles.includes('not matched to DE yet')], [true, true, true, true]);
+    check('facts card, owner (an editor): "Not set" rows, source chips, the "says" lines and "Change it in Asana" all still show', [await p.$$eval('#factsCard tr[data-fact] .soft', e => e.some(x => x.textContent === 'Not set')), await p.$$eval('#factsCard .chip', e => e.length) > 0, await p.$$eval('#factsCard .fw', e => e.length) > 0, (await text(p, '#factsCard')).includes('Change it in Asana')], [true, true, true, true]);
+    await t.ctx.close();
+    t = await seen(OPS, sparse()); p = t.page;
+    check('tiles and facts, ops (an editor): the same as the owner, with "Not set" and chips', [(await text(p, '.facts')).includes('Not set'), await p.$$eval('.facts .chip', e => e.length) > 0, await p.$$eval('#factsCard .chip', e => e.length) > 0], [true, true, true]);
+    await t.ctx.close();
+    for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in'], [MKT, 'marketing']]) {
+      t = await seen(who, sparse()); p = t.page;
+      const tt = await text(p, '.facts'), fc = await text(p, '#factsCard');
+      check('tiles, ' + label + ': no "Not set" tile, no source chip or src line, no "says" warning, no "not matched to Elliman yet"', [tt.includes('Not set'), await p.$$eval('.facts .chip, .facts .src', e => e.length), tt.includes(' says '), /not matched/.test(tt)], [false, 0, false, false]);
+      check('tiles, ' + label + ': the tiles that have a value are still drawn (price, beds and baths)', [tt.includes('$2,250,000'), tt.includes('3 bd')], [true, true]);
+      check('tiles, ' + label + ': a tile with nothing to say (Sq ft) is simply not drawn', await p.$$eval('.facts > div .k', k => k.map(x => x.textContent).includes('Sq ft')), false);
+      check('facts card, ' + label + ': plain label and value only: no "Not set", no source chip, no "says" line, no "Change it in ...", no edit button', [fc.includes('Not set'), await p.$$eval('#factsCard .chip', e => e.length), await p.$$eval('#factsCard .fw, #factsCard .fo', e => e.length), fc.includes('Change it in'), await p.$$eval('#factsCard [data-edit]', e => e.length)], [false, 0, 0, false, 0]);
+      check('facts card, ' + label + ': the facts that have a value are there as label and value (price, zip)', await p.$$eval('#factsCard tr[data-fact="price"], #factsCard tr[data-fact="zip"]', r => r.map(x => [x.querySelector('th').textContent, x.querySelector('td').textContent.trim()]).sort()),
+        [['Price', '$2,250,000'], ['Zip', '10001']]);
+      check('facts card, ' + label + ': a fact with no value has no row (sq ft)', await p.$$eval('#factsCard tr[data-fact="sqft"]', e => e.length), 0);
+      check('facts card, ' + label + ': no empty group: every group shown says "N filled" with N above zero', await p.$$eval('#factsCard details > summary', s => s.map(x => +(x.textContent.match(/(\d+) filled/) || [0, -1])[1]).every(n => n > 0)), true);
+      check('facts card, ' + label + ': there is no "No facts on file yet." line when there are facts, and no page errors', [await p.$$eval('#noFacts', e => e.length), t.errors], [0, []]);
+      await t.ctx.close();
+    }
+    {
+      const rz = rowsFor(); rz.properties[3].core = {};
+      for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
+        t = await seen(who, rz, '/workspace/job/?listing=30-first-ave-2c'); p = t.page;
+        check('facts card, ' + label + ': a job with no facts at all says "No facts on file yet." and draws no table or group', [await text(p, '#noFacts'), await p.$$eval('#factsCard table, #factsCard details', e => e.length), t.errors], ['No facts on file yet.', 0, []]);
+        await t.ctx.close();
+      }
+    }
+
+    /* --- 7. the marketing tiles: an agent or the shared sign-in reads what is made, not the Asana step behind it --- */
+    {
+      const rk = rowsFor(); rk.properties[0].match = { list: [{ code: 'M8', key: 'M8', text: 'The showsheet differs.' }], dismissed: {} };
+      t = await seen(OWNER, rk); p = t.page;
+      check('marketing tiles, owner: the Asana step line shows on a tile', [await p.$$eval('#kitCard [data-step]', e => e.length) > 0, (await text(p, '#kitCard [data-kit="showsheet"] [data-step]')).startsWith('Asana: ')], [true, true]);
+      check('marketing tiles, owner: a piece open in Asana but done on Drive is bordered stale', await p.$$eval('#kitCard .kt.stale', e => e.length) > 0, true);
+      await t.ctx.close();
+      for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
+        t = await seen(who, rk); p = t.page;
+        check('marketing tiles, ' + label + ': no "Asana: ..." step line and no mismatch line', [await p.$$eval('#kitCard [data-step]', e => e.length), await p.$$eval('#kitCard .kmm', e => e.length), (await text(p, '#kitCard')).includes('Asana:')], [0, 0, false]);
+        check('marketing tiles, ' + label + ': no stale border that came only from the Asana step; a tile for each piece that exists and one line naming the rest', [await p.$$eval('#kitCard .kt.stale', e => e.length), await p.$$eval('#kitCard .kt', e => e.length), /^Not made yet: /.test(await p.$eval('#kitUnmade', e => e.textContent))], [0, 2, true]);
+        await t.ctx.close();
+      }
+    }
+
+    /* --- 8. "Connect Drive" is a real button inside the sentence --- */
+    {
+      const hook = pg => pg.evaluate(() => { window.__conn = 0; const c = GVC_DRIVE.connect; GVC_DRIVE.connect = function () { window.__conn++; return c.apply(this, arguments); }; });
+      const conns = async pg => { await pg.waitForTimeout(200); return pg.evaluate(() => window.__conn); };
+      t = await open(browser, { path: LISTING, drive: { state: 'not-connected' } }); p = t.page;
+      await p.waitForFunction(() => document.querySelectorAll('button[data-connect-drive]').length >= 3);
+      check('Connect Drive: a button.linkb[data-connect-drive] in the Marketing, Floorplans and Photos cards, and no paragraph carries the attribute any more', [
+        await p.$$eval('#kitCard button.linkb[data-connect-drive], #fpCard button.linkb[data-connect-drive], #photosCard button.linkb[data-connect-drive]', e => e.length), await p.$$eval('p[data-connect-drive]', e => e.length)], [3, 0]);
+      check('Connect Drive: it reads inside its sentence in each card', [await text(p, '#kitCard p:has(button[data-connect-drive])'), await text(p, '#fpCard p:has(button[data-connect-drive])'), await text(p, '#photosCard p:has(button[data-connect-drive])')],
+        ['Connect Drive to open these files.', 'Connect Drive to open the floorplans.', 'Connect Drive to see the photos.']);
+      check('Connect Drive: a real button (Tab reaches it), with a visible label', await p.$$eval('button[data-connect-drive]', b => b.map(x => [x.tagName, x.type, x.tabIndex >= 0, x.textContent.trim()])), Array(3).fill(['BUTTON', 'button', true, 'Connect Drive']));
+      await hook(p);
+      await p.click('#kitCard button[data-connect-drive]');
+      check('Connect Drive: a click calls the Drive sign-in (the side panel\'s own), once', await conns(p), 1);
+      await p.focus('#fpCard button[data-connect-drive]');
+      check('Connect Drive: the button takes keyboard focus', await p.evaluate(() => !!document.activeElement && document.activeElement.hasAttribute('data-connect-drive')), true);
+      await p.keyboard.press('Enter');
+      check('Connect Drive: Enter on the focused button signs in too', await conns(p), 2);
+      await p.focus('#photosCard button[data-connect-drive]');
+      await p.keyboard.press('Space');
+      check('Connect Drive: Space does too, and nothing threw', [await conns(p), t.errors], [3, []]);
+      await t.ctx.close();
+      t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', drive: { state: 'not-connected' } }); p = t.page;
+      check('Connect Drive: Finishes has the button inside its sentence too', [await p.$$eval('#finCard button.linkb[data-connect-drive]', e => e.length), await text(p, '#finBody')], [1, 'Connect Drive to see the finish sheet.']);
+      await hook(p);
+      await p.click('#finCard button[data-connect-drive]');
+      check('Connect Drive: Finishes\' button signs in', await conns(p), 1);
+      await t.ctx.close();
+      t = await seen(AGENT, rowsFor(), LISTING, { drive: { state: 'not-connected' } }); p = t.page;
+      await p.waitForFunction(() => document.querySelectorAll('button[data-connect-drive]').length >= 1);
+      check('Connect Drive: an agent has the button as well', await p.$$eval('#kitCard > p button[data-connect-drive]', e => e.length), 1);
+      await t.ctx.close();
+    }
+
+    /* --- 9. open on first visit: the Marketing materials and Facts cards (a stored choice still wins) --- */
+    {
+      t = await open(browser, { path: LISTING, firstVisit: true }); p = t.page;
+      const shut = () => p.evaluate(() => ['kitCard', 'factsCard'].map(id => document.getElementById(id).classList.contains('cz-shut')));
+      check('first visit: the Marketing materials and Facts cards carry data-open and are open', [await p.$$eval('#kitCard[data-open], #factsCard[data-open]', e => e.length), await shut()], [2, [false, false]]);
+      await p.click('#factsCard .cz-btn');
+      check('first visit: folding the Facts card shuts it', await shut(), [false, true]);
+      await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+      check('first visit: the folded choice is kept on the next visit, while the other card stays open', await shut(), [false, true]);
+      await t.ctx.close();
+    }
+
+    /* --- 10. on a phone: the order down the page, and nothing scrolls sideways --- */
+    for (const [who, label] of [[OWNER, 'owner'], [AGENT, 'agent']]) {
+      t = await seen(who, withDates(), LISTING, { phone: true }); p = t.page;
+      check('phone, ' + label + ': down the page: header, tiles, Stages and dates, Marketing materials, Facts', await p.evaluate(() => {
+        const tops = ['.hd', '#topHost', '#stagesCard', '#kitCard', '#factsCard'].map(s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().top + scrollY : null; });
+        return tops.every((v, i) => v !== null && (i === 0 || v > tops[i - 1])) ? true : tops; }), true);
+      check('phone, ' + label + ': nothing scrolls sideways, and no date in the list is cut off', [await p.evaluate(() => document.documentElement.scrollWidth <= 376), await p.$$eval('#dealDates li', l => l.every(x => x.scrollWidth <= x.clientWidth + 1))], [true, true]);
+      if (label === 'owner') {
+        await p.click('#moreMenu > summary');
+        check('phone, owner: with the menu open nothing scrolls sideways, and the menu stays inside the screen', await p.evaluate(() => { const r = document.querySelector('.more-pop').getBoundingClientRect(); return [document.documentElement.scrollWidth <= 376, r.left >= 0, r.right <= 376]; }), [true, true, true]);
+        check('phone, owner: the menu\'s buttons are as tall as the header row\'s own buttons', await p.evaluate(() => { const h = document.querySelector('.acts > a.b, .acts > button.b').getBoundingClientRect().height; return [...document.querySelectorAll('.more-pop .b')].map(x => x.getBoundingClientRect().height >= h - 0.5); }), [true, true, true, true]);
+        await p.click('#archive');
+        check('phone, owner: Archive\'s first click keeps the menu open, and still nothing scrolls sideways', [await p.$eval('#moreMenu', m => m.open), await p.evaluate(() => document.documentElement.scrollWidth <= 376)], [true, true]);
+      }
+      check('phone, ' + label + ': no page errors', t.errors, []);
       await t.ctx.close();
     }
   }

@@ -11,7 +11,7 @@
    next. Active developments first (overdue, then by next date); Possible returns and Finished below,
    folded. A development with no milestones says "Not tracked yet", never six empty bars.
    Reads: dev_projects (the columns below), then properties id,match for one-house developments.
-   Needs: property-library.js, who-sees.js, dev-build.js, dev-milestones.js, workspace-data.js, skeleton.js.
+   Needs: property-library.js, who-sees.js, dev-build.js, dev-milestones.js, workspace-data.js (GVC_WS.devJob), skeleton.js.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -30,43 +30,28 @@
     return u.left + ' of ' + u.total + ' left';
   }
 
+  /* the workspace's job for a development (GVC_WS.devJob), with what the board adds: the phases, the house's Errors
+     lines folded in (stamped as the house's own, as buildJobs folds them), the overdue count, the next thing still
+     ahead (the headline's), units in words */
   function devJob(row, house, today) {
     var M = global.GVC_DEVMS, W = global.GVC_WS;
-    var ov = row.overview || {}, u = ov.units || null, facts = row.facts || {}, nm = row.next_milestone || {}, ms = row.milestones || {};
-    var match = W.activeMatch(row.match);
-    if (house) match = match.concat(W.activeMatch(house.match).map(function (m) { return Object.assign({}, m, { owner: { id: house.id, table: 'properties' } }); }));
-    // next: the earliest open work item with a date (Asana's schedule), else the next milestone
-    var open = (ov.open || []).filter(function (x) { return x && x.on; });
-    var next = open[0] ? { label: open[0].label, on: day(open[0].on) } : null;
-    if (!next && nm.key && W.DEV_LABEL[nm.key] && !(ms[nm.key] && ms[nm.key].done)) next = { label: W.DEV_LABEL[nm.key], on: day(nm.dueOn) };
-    if (next) next.overdue = !!(next.on && next.on < today);
-    var overdue = open.length ? open.filter(function (x) { return day(x.on) < today; }).length : next && next.overdue ? 1 : 0;
-    // the first thing still ahead (the headline's next): an open item not yet due, else a next that isn't overdue
+    var j = W.devJob(row, today), ov = row.overview || {};
+    if (house) j.match = j.match.concat(W.activeMatch(house.match).map(function (m) { return Object.assign({}, m, { owner: { id: house.id, table: 'properties' } }); }));
+    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label; });
     var ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
-    var upcoming = ahead ? { label: ahead.label, on: day(ahead.on) } : next && next.on && !next.overdue ? next : null;
-    var cTotal = nm.construction ? Number(nm.construction.total) : 0;
-    var flags = [];
-    var status = row.archived_at ? 'archived' : row.status || 'active';
-    if (status === 'active') {   // only an active development asks to be linked
-      if (row.folder_state === 'unlinked') flags.push({ t: 'Link folder', k: 'link' });
-      if (row.folder_state === 'broken') flags.push({ t: 'Relink folder', k: 'relink' });
-    }
-    return {
-      type: 'development', id: row.id, slug: row.slug, name: row.label || row.slug, market: row.market || '', status: status,
-      archived: !!row.archived_at, closed: false, stage: M.stageWord(row), phase: M.currentPhase(row), phases: M.phases(row),
-      town: facts.town || '', completion: facts.completion || '', units: u, unitsWord: unitsWord(row, u),
-      next: next, upcoming: upcoming, overdue: overdue, construction: cTotal > 0 ? { done: Number(nm.construction.done) || 0, total: cTotal } : null,
-      match: match, flags: flags, href: 'job/?dev=' + encodeURIComponent(row.slug),
-      asanaUrl: row.asana_project_gid && /^\d+$/.test(String(row.asana_project_gid)) ? 'https://app.asana.com/0/' + row.asana_project_gid : null,
-      folderState: row.folder_state, version: row.version
-    };
+    return Object.assign(j, {
+      status: row.archived_at ? 'archived' : j.status, closed: false, phases: M.phases(row),
+      town: (row.facts || {}).town || '', unitsWord: unitsWord(row, j.units),
+      overdue: open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
+      upcoming: ahead ? { label: String(ahead.label), on: day(ahead.on) } : j.next && j.next.on && !j.next.overdue ? j.next : null
+    });
   }
 
   /* the six-segment lifeline; the current segment carries the next step */
   function lifeline(j) {
-    if (j.phase < 0) return '<div class="nd-line nd-none">Not tracked yet</div>';
+    if (j.stageIdx < 0) return '<div class="nd-line nd-none">Not tracked yet</div>';
     var segs = j.phases.map(function (p, i) {
-      var cur = i === j.phase && p.state !== 'done', note = '';
+      var cur = i === j.stageIdx && p.state !== 'done', note = '';
       if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>';
       if (p.key === 'build' && j.construction) note += '<span class="nd-build">' + esc(j.construction.done + ' of ' + j.construction.total) + '</span>';
       var word = p.state === 'done' ? 'done' : p.state === 'progress' ? 'in progress' : 'not started';
@@ -115,7 +100,7 @@
       return '<li class="nd-row" data-slug="' + esc(j.slug) + '">' +
         '<div class="nd-name"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' + (town ? '<small>' + esc(town) + '</small>' : '') +
         (S.syncs && global.GVC_SYNCB ? '<div class="nd-sync">' + global.GVC_SYNCB(W.syncOf(j)) + '</div>' : '') + '</div>' +
-        '<div class="nd-life">' + lifeline(j) + '<p class="nd-now">' + esc(j.phase < 0 ? 'Not tracked yet' : j.stage) +
+        '<div class="nd-life">' + lifeline(j) + '<p class="nd-now">' + esc(j.stage) +
         (j.next ? ' · <span' + (j.next.overdue ? ' class="over"' : '') + '>' + esc(j.next.label) + (j.next.on ? ', ' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') : '') + '</span>' : '') + '</p></div>' +
         '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : '<span class="soft">Units not set</span>') + '</div>' +
         '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) : '') + '</div>' +

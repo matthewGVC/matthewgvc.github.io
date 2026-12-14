@@ -124,7 +124,6 @@
     ['websiteLive', 'Website live'], ['groundbreaking', 'Groundbreaking'], ['launchEvent', 'Launch event'], ['showingAssets', 'Showing assets ready'],
     ['listedUnits', 'Listed units'], ['construction', 'Construction'], ['tco', 'TCO / CO'], ['contractsSales', 'Contracts & sales'], ['closedOut', 'Closed out']];
   var DEV_KEYS = DEV_MS.map(function (m) { return m[0]; });
-  var DEV = DEV_MS.map(function (m) { return m[1]; });
   var DEV_LABEL = {}; DEV_MS.forEach(function (m) { DEV_LABEL[m[0]] = m[1]; });
   /* deal dates (asana-map.js datesOf): [done label, planned label] */
   var DATE_LABEL = {
@@ -280,6 +279,62 @@
     if (typeof module === 'object' && module.exports && typeof require === 'function') return require('./dev-build.js');
     return null;
   }
+  function msApi() {
+    if (global && global.GVC_DEVMS) return global.GVC_DEVMS;
+    if (typeof module === 'object' && module.exports && typeof require === 'function') return require('./dev-milestones.js');
+    return null;
+  }
+  /* a live development: not archived, status active (0036; a row read before 0036 has no status and counts as active) */
+  function isLiveDev(d) { return !!d && !(d.archived_at || d.archived) && (d.status || 'active') === 'active'; }
+
+  /* one development row → its Job (new developments, 2026-12): the stage is its phase (GVC_DEVMS.stageWord), the
+     steps the six phases; next = the earliest open work item (overview.open), else Asana's next milestone, else the
+     first open milestone with a date; units from overview.units. Only an active development asks to be linked. */
+  function devJob(d, today) {
+    var M = msApi(), ms = d.milestones || {}, flags = [], nm = d.next_milestone || null, ov = d.overview || {}, facts = d.facts || {};
+    var status = d.status || 'active';
+    var cur = M ? M.currentPhase(d) : -1;
+    if (status === 'active' && !d.archived_at) {
+      if (d.folder_state === 'unlinked') flags.push({ t: 'Link folder', k: 'link' });
+      if (d.folder_state === 'broken') flags.push({ t: 'Relink folder', k: 'relink' });
+    }
+    var done = function (k) { return !!(ms[k] && ms[k].done && !ms[k].off); };
+    var dated = DEV_KEYS.filter(function (k) { return done(k) && ms[k].on; }).map(function (k) { return { d: day(ms[k].on), label: DEV_LABEL[k] }; });
+    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label; });
+    var next = null;
+    if (open.length) next = { key: null, label: String(open[0].label), on: day(open[0].on) };
+    else if (nm && nm.key && DEV_LABEL[nm.key] && !done(nm.key)) next = { key: nm.key, label: DEV_LABEL[nm.key], on: nm.dueOn ? day(nm.dueOn) : null };
+    else {
+      // an entry in progress (no `on`) or turned down is no planned date
+      var first = DEV_KEYS.filter(function (k) { return ms[k] && ms[k].on && !ms[k].done && !ms[k].off; })
+        .sort(function (a, b) { return ms[a].on < ms[b].on ? -1 : ms[a].on > ms[b].on ? 1 : 0; })[0];
+      if (first) next = { key: first, label: DEV_LABEL[first], on: day(ms[first].on) };
+    }
+    if (next) next.overdue = !!(next.on && next.on < today);
+    var slips = 0;
+    Object.keys((nm && nm.slips) || {}).forEach(function (g) { slips += +(nm.slips[g] && nm.slips[g].count) || 0; });
+    // stored JSON may hold the counts as text: numbers before anything is drawn or divided
+    var cTotal = nm && nm.construction ? Number(nm.construction.total) : 0;
+    var cons = cTotal > 0 ? { done: Number(nm.construction.done) || 0, total: cTotal } : null;
+    var match = activeMatch(d.match);
+    // the build phase Asana's schedule is in goes in the hover (the job page reads schedule; the lists leave it out)
+    var B = buildApi(), ph = B && d.schedule ? B.currentPhase(d.schedule) : null;
+    var phaseNow = ph ? (ph.section ? B.sectionLabel(ph.section) + ': ' + ph.name : ph.name) : null;
+    var phases = M ? M.PHASES.map(function (p) { return p.name; }) : [];
+    return {
+      id: d.id, slug: d.slug, type: 'development', market: d.market || '', name: d.label, status: status,
+      stage: d.archived_at ? 'Archived' : M ? M.stageWord(d) : 'Not tracked yet', phase: null, phaseNow: phaseNow,
+      archived: !!d.archived_at, archivedWhy: d.archived_at ? 'Archived by hand' : null, chip: 'pre', price: '', rooms: '', place: facts.town || d.size_band || '',
+      folder: d.drive_folder || null, folderState: d.folder_state,
+      steps: phases, stageIdx: cur, done: {}, milestones: ms, bars: [], ticks: dated, activity: {}, flags: flags,
+      dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [],
+      asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
+      next: next, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
+      construction: cons, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || '',
+      last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
+    };
+  }
+
   var STALE_LABEL = { showsheet: 'Showsheet', brochure: 'Brochure', 'postcard-listed': 'Just Listed postcard', 'postcard-sold': 'Just Sold postcard',
     seller: 'Seller Package', 'pitch-map': 'Map', signage: 'Signage' };
   /* { stale: words, stalePieces } for one job from its pieces' records. The Showsheet's
@@ -435,39 +490,7 @@
     (rows.devProjects || []).forEach(function (d) {
       // an archived development (0018) only when asked, like an Archived listing
       if (d.archived_at && !archived) return;
-      var ms = d.milestones || {}, idx = -1, flags = [], nm = d.next_milestone || null;
-      DEV_KEYS.forEach(function (k, i) { if (ms[k] && ms[k].done) idx = i; });
-      if (d.folder_state === 'unlinked') flags.push({ t: 'Link folder', k: 'link' });
-      if (d.folder_state === 'broken') flags.push({ t: 'Relink folder', k: 'relink' });
-      var dated = DEV_KEYS.filter(function (k) { return ms[k] && ms[k].on && ms[k].done; }).map(function (k) { return { d: day(ms[k].on), label: DEV_LABEL[k] }; });
-      // next: Asana's earliest open milestone task; else the first open milestone with a date
-      var next = null;
-      if (nm && nm.key && DEV_LABEL[nm.key] && !(ms[nm.key] && ms[nm.key].done)) next = { key: nm.key, label: DEV_LABEL[nm.key], on: nm.dueOn ? day(nm.dueOn) : null };
-      else {
-        var open = DEV_KEYS.filter(function (k) { return ms[k] && ms[k].on && !ms[k].done; })
-          .sort(function (a, b) { return ms[a].on < ms[b].on ? -1 : ms[a].on > ms[b].on ? 1 : 0; })[0];
-        if (open) next = { key: open, label: DEV_LABEL[open], on: day(ms[open].on) };
-      }
-      if (next) next.overdue = !!(next.on && next.on < today);
-      var slips = 0;
-      Object.keys((nm && nm.slips) || {}).forEach(function (g) { slips += +(nm.slips[g] && nm.slips[g].count) || 0; });
-      // stored JSON may hold the counts as text: numbers before anything is drawn or divided
-      var cTotal = nm && nm.construction ? Number(nm.construction.total) : 0;
-      var cons = cTotal > 0 ? { done: Number(nm.construction.done) || 0, total: cTotal } : null;
-      var match = activeMatch(d.match);
-      // what the lists show for a development: the phase its build is in (Asana's schedule), as its page does
-      var B = buildApi(), ph = B && d.schedule ? B.currentPhase(d.schedule) : null;
-      // the chip says the phase in plain words; the Asana task it is on goes in the hover (overhaul 1b)
-      var phase = ph ? (ph.section ? B.sectionLabel(ph.section) : ph.name) : null, phaseNow = ph && ph.section ? ph.name : null;
-      jobs.push({
-        id: d.id, slug: d.slug, type: 'development', market: d.market || '', name: d.label, stage: d.archived_at ? 'Archived' : idx >= 0 ? DEV[idx] : 'No milestones yet', phase: phase, phaseNow: phaseNow,
-        archived: !!d.archived_at, archivedWhy: d.archived_at ? 'Archived by hand' : null, chip: 'pre', price: '', rooms: '', place: d.size_band ? d.size_band : '', folder: d.drive_folder || null, folderState: d.folder_state,
-        steps: DEV, stageIdx: idx, done: {}, milestones: ms, bars: [], ticks: dated, activity: {}, flags: flags,
-        dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [], asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
-        next: next, slips: slips, progress: { done: DEV_KEYS.filter(function (k) { return ms[k] && ms[k].done; }).length, total: DEV_KEYS.length },
-        construction: cons, hints: (d.milestone_hints || []).length,
-        last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
-      });
+      jobs.push(devJob(d, today));
     });
     // a development that is one house (D141): the house listing folds into it, so the job shows once
     (rows.devProjects || []).forEach(function (d) {
@@ -762,7 +785,7 @@
   function deLabel(s) { return s ? DE_WORDS[s] || s : ''; }
 
   return { STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
-    buildJobs: buildJobs, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
+    buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, fmtWhen: fmtWhen, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };

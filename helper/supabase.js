@@ -79,9 +79,11 @@ function createClient(cfg, opts) {
     const q = Object.keys(match || {}).map(k => encodeURIComponent(k) + '=eq.' + encodeURIComponent(match[k]));
     return q.concat(filters(where), extra || []).join('&');
   }
-  /* opts.where: comparisons only, so a typo can never widen a read or a delete into something else */
+  /* opts.where: comparisons, and in.(a,b,…) over plain ids, so a typo can never widen a read or a delete into something else */
   function filters(where) {
     return (where || []).map(w => {
+      const i = /^([a-z_][a-z0-9_]*)=in\.\(([A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)*)\)$/.exec(String(w));
+      if (i) return i[1] + '=in.(' + i[2] + ')';
       const m = /^([a-z_][a-z0-9_]*)=(gt|gte|lt|lte)\.(.+)$/.exec(String(w));
       if (!m) throw new Error('Not a filter the helper knows: ' + w);
       return m[1] + '=' + m[2] + '.' + encodeURIComponent(m[3]);

@@ -291,6 +291,8 @@ async function syncOnce(opts) {
     // a development's units on Elliman become its deals (dev-units.js); never after an aborted read,
     // and a failure there is logged, never the read's
     if (report.ok) await require('./dev-units.js').syncDevUnits(client).catch(e => console.error('dev units: ' + e.message));
+    // then each development's units on Elliman go on its overview, and its listed and contract milestones fill in (new developments, 2026-12)
+    if (report.ok) await require('./dev-overview-store.js').storeUnits(client).catch(e => console.error('dev overview: ' + e.message));
     return Object.assign(out, { report });
   } finally {
     if (browser) await browser.close();

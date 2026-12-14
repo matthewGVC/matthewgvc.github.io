@@ -326,7 +326,26 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   let db3 = fakeDb({ dev_projects: [Object.assign({}, DEVROW, { asana_project_gid: DEV })], asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
   await applyRun({ client: db3, run: await read(world()), now: NOW });
   const hints = db3.T.dev_projects[0].milestone_hints || [];
-  check('land row: Land closed suggested with its Closing date', hints.filter(h => h.key === 'landClosed').map(h => [h.date, h.rule, h.asanaGid]), [['2026-06-30', 'land', '9000000000211']]);
+  // new developments (2026-12): the hint fills the milestone itself, from Asana, and is no longer a suggestion
+  const lc = (db3.T.dev_projects[0].milestones || {}).landClosed || {};
+  check('land row: Land closed filled from Asana with its Closing date', [lc.done, lc.on, lc.source, lc.auto, lc.asanaGid, hints.filter(h => h.key === 'landClosed').length], [true, '2026-06-30', 'Asana', true, '9000000000211', 0]);
+  check('land row: the fill is logged once, in plain words', db3.T.changes.filter(c => c.dev_project_id === 'dev1' && c.field === 'milestones').map(c => [c.source, /^Land closed: Filled from Asana/.test(c.note)]).filter(x => x[1]).length >= 1, true);
+  const nDev = db3.T.changes.length;
+  await applyRun({ client: db3, run: await read(world()), now: NOW });
+  check('land row: a second run changes nothing', [db3.T.changes.length - nDev, ((db3.T.dev_projects[0].milestones || {}).landClosed || {}).on], [0, '2026-06-30']);
+  db3.T.dev_projects[0].milestones.landClosed = { done: false, off: true, by: 'Matt Bloomfield', at: '2026-10-01T00:00:00Z' };
+  await applyRun({ client: db3, run: await read(world()), now: NOW });
+  check('land row: a milestone Matt turned down stays down', db3.T.dev_projects[0].milestones.landClosed.off, true);
+  check('land row: open work stored for the board (none without a schedule)', Array.isArray((db3.T.dev_projects[0].overview || {}).open), true);
+  // a version conflict on a development reads the row again and saves once more, instead of skipping the night
+  {
+    delete db3.T.dev_projects[0].milestones.landClosed;
+    const upd = db3.update; let thrown = 0;
+    db3.update = async (t, m, patch, o) => { if (t === 'dev_projects' && !thrown) { thrown++; db3.T.dev_projects[0].version = (db3.T.dev_projects[0].version || 0) + 1; throw new ConflictError(t); } return upd(t, m, patch, o); };
+    const o2 = await applyRun({ client: db3, run: await read(world()), now: NOW });
+    db3.update = upd;
+    check('conflict on a development: tried once more and saved', [thrown, ((db3.T.dev_projects[0].milestones || {}).landClosed || {}).on, (o2.errors || []).filter(e => e.what === 'conflict' && e.row === db3.T.dev_projects[0].slug).length], [1, '2026-06-30', 0]);
+  }
   // the lot's List Side Lead is a deal at Pitch, and its Active Buy Side our own purchase (a buy deal), on one place
   const lot = gid => db3.T.properties.find(p => p.asana_gid === gid) || {};
   check('30 Lot Rd: the List Side Lead is a Pitch deal, the Active Buy Side a buy deal, on one place',

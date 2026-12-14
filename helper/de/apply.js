@@ -202,6 +202,14 @@ async function writeRows(o, run, out, now) {
       await write(p, patch, changes);
       entry.property_id = p.id;
     } else if (r.feed === 'featured') {
+      // a home offered for both sale and rent is one Asana task, a sale (Ayuen, 2026-12-14): Elliman's rental of
+      // a live sale job's unit belongs to that job, so it is neither "on Elliman, not in Asana" nor a second listing
+      if (r.kind === 'rental' && !cached.property_id) {
+        const twin = props.find(x => x.kind === 'sale' && x.side !== 'buy' && OPEN.indexOf(x.stage) !== -1 && (() => {
+          const u = P.unitOf(x.core); return !!u.unit && A.same(u.address, r.street) && A.unitKey(u.unit) === A.unitKey(r.unit);
+        })());
+        if (twin) entry.property_id = twin.id;
+      }
       // no job: never made here (D54); the GVC check is kept as Match's evidence (M2)
       if (cached.gvc_listed === undefined || cached.gvc_listed === null) {
         const c = await o.courtesy(r);

@@ -66,6 +66,13 @@ const ssdg = { landClosed: { done: true, on: '2026-03-17', approx: true, evidenc
 let r = M.merge({}, 'SSDG', ssdg);
 check('merge: adds a new entry with source and auto', [r.milestones.landClosed.source, r.milestones.landClosed.auto], ['SSDG', true]);
 check('merge: reports the change', r.changed.map(c => c.key), ['landClosed']);
+{
+  // a milestone confirmed before 2026-12 (no auto, maybe no source) is Matt's word: no pass changes or removes it
+  const legacy = { renders: { done: true, on: '2026-03-02', asanaGid: 'g7', confirmedBy: 'Matt Bloomfield', confirmedAt: '2026-03-03T00:00:00Z' } };
+  const a = M.merge(legacy, 'Elliman', { renders: { done: true, on: '2026-01-01', source: 'Elliman', auto: true } });
+  const b = M.merge(legacy, 'Asana', {});
+  check('merge: a legacy confirmed entry is never overwritten or removed', [a.milestones.renders.on, a.changed.length, b.milestones.renders.on, b.changed.length], ['2026-03-02', 0, '2026-03-02', 0]);
+}
 let cur = r.milestones;
 
 r = M.merge(cur, 'Asana', { landClosed: { done: true, on: '2026-03-16', evidence: 'g9', asanaGid: 'g9' } });

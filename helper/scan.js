@@ -502,7 +502,7 @@ async function ssdgPass(o) {
         break;
       } catch (e) {
         if (e.name !== 'ConflictError') throw e;
-        const fresh = i ? null : ((await client.select('dev_projects', { id: d.id })) || [])[0];
+        const fresh = i ? null : ((await client.select('dev_projects', { id: d.id }, 'id,slug,label,status,archived_at,ssdg_folder,milestones,facts,version')) || [])[0];
         if (!fresh) { say('South Street: ' + (d.label || d.slug) + ' changed while it was read; tried again next night.'); break; }
         d = fresh;
       }

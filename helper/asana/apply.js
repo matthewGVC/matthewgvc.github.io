@@ -299,13 +299,13 @@ async function writeRun(o, sr, out, now) {
       const raw = res.hints.filter(h => (turned[h.key] || []).indexOf(h.asanaGid) === -1);
       // early batch ticks count once the development is proven on Elliman (sticky), or Matt ticked its listing by hand
       const lu = (row.milestones || {}).listedUnits;
-      const proof = !!((row.overview || {}).proofSeen) || !!(lu && lu.done && !lu.off && lu.source === 'Matt');
+      const proof = !!((row.overview || {}).proofSeen) || !!(lu && lu.done && !lu.off && (lu.source === 'Matt' || !lu.auto));
       const ae = DEVMS.asanaEntries(raw, res.early, proof);
       const passed = new Set(ae.passedGids);
       const early = (res.early || []).filter(e => !passed.has(e.gid));
       const mg = DEVMS.merge(row.milestones || {}, 'Asana', ae.entries);
       const filled = mg.milestones;
-      const hints = raw.filter(h => !(filled[h.key] && filled[h.key].done));
+      const hints = raw.filter(h => !(filled[h.key] && (filled[h.key].done || filled[h.key].off)));   // a filled or turned-down key is no suggestion
       const next = Object.assign({ key: null, name: null, dueOn: null }, DEVMS.nextOf(tasks, res.mapped, early.map(e => e.gid)) || {},
         { family: res.family, slips: res.slips, construction: res.construction, early });
       const patch = {}, changes = [];

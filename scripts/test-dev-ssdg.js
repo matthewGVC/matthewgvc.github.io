@@ -90,6 +90,8 @@ check('reader: progress photos are construction in progress, seen = newest', o2.
   { done: false, inProgress: true, seen: '2026-11-20', source: 'SSDG', auto: true, evidence: 'ssdg:Progress Photos' });
 
 // missing things merge nothing
+fs.mkdirSync(path.join(root, 'Syncing'), { recursive: true }); fs.mkdirSync(path.join(root, 'Syncing', 'Purchase HUD'));
+check('reader: a project folder with nothing readable yet counts as not there (wipes nothing)', S.readProject('Syncing', { ssdgRoot: root }).exists, false);
 check('reader: missing project folder', S.readProject('Nope', { ssdgRoot: root }).exists, false);
 check('reader: missing root', S.readProject(P, { ssdgRoot: path.join(root, 'not-here') }).exists, false);
 check('reader: no root at all', S.readProject(P, {}).exists, false);

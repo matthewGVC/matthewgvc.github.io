@@ -93,6 +93,8 @@ function readProject(folder, o) {
     // two folders for one key (Architecturals and Floor Plans): the earlier day is when it first happened
     if (!had || had.inProgress || on < had.on) out.entries[m.key] = { done: true, on, approx: true, source: 'SSDG', auto: true, evidence };
   });
+  // a project folder with nothing readable in it (still syncing, or emptied) says nothing: treated as not there, so it wipes nothing
+  if (!Object.keys(out.entries).length && !out.diligence.length && !out.unmapped.length) return NONE();
   out.diligence.sort();
   out.unmapped.sort();
   return out;

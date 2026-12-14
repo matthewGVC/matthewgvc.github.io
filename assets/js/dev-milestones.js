@@ -64,7 +64,9 @@
     return '{' + Object.keys(x).sort().map(function (k) { return JSON.stringify(k) + ':' + canon(x[k]); }).join(',') + '}';
   }
   var same = function (a, b) { return canon(a) === canon(b); };
-  var locked = function (e) { return !!e && (e.source === 'Matt' || !!e.off); };
+  // never changed by a pass: Matt's tick, a turned-down entry, and any entry no pass wrote (no auto: a milestone
+  // confirmed before 2026-12, { done, on, asanaGid?, confirmedBy }, is Matt's word too)
+  var locked = function (e) { return !!e && (e.source === 'Matt' || !!e.off || !e.auto); };
 
   // how good an entry is: firm and done > approximate and done > in progress
   function grade(e) { return !e ? 0 : e.done ? (e.approx ? 2 : 3) : e.inProgress ? 1 : 0; }

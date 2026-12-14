@@ -110,6 +110,20 @@ const FOLDERS = { drive: p => !/Peninsula/.test(p), ssdg: () => true };
   const again = S.plan(await S.read(db.client), FOLDERS);
   check('second run: nothing to change', again.map(s => s.why), []);
 
+  /* ---------- a run stopped half way finishes on the next ---------- */
+  {
+    const h = fakeDb();
+    const st = S.plan(await S.read(h.client), FOLDERS);
+    // only the house's link came off, and 308 South was made but its listing never joined it
+    const upTo = st.findIndex(s => s.why === '401 Brown St house: Elliman link off');
+    const ins = st.find(s => s.op === 'insert' && s.row.slug === '308-south-st');
+    await S.apply(h.client, st.slice(0, upTo + 1).concat([ins]), new Date('2026-12-15T02:00:00Z'));
+    const rest = S.plan(await S.read(h.client), FOLDERS).map(s => s.why);
+    check('half way: the land purchase still gets the link, and 308 South\'s listing still joins it', [rest.includes('401 Brown St land purchase: Elliman link on'), rest.includes('308 South St: its sold listing joins it') || rest.some(w => /its sold listing joins it/.test(w))], [true, true]);
+    await S.apply(h.client, S.plan(await S.read(h.client), FOLDERS), new Date('2026-12-15T02:05:00Z'));
+    check('half way: then everything is in place', [h.T.properties.find(p => p.id === 'p-buy').de_listing_id, !!h.T.properties.find(p => p.id === 'p-308').dev_project_id, S.plan(await S.read(h.client), FOLDERS).length], ['33712583', true, 0]);
+  }
+
   if (failures.length) { console.error('FAIL ' + failures.length + '\n  ' + failures.join('\n  ')); process.exit(1); }
   console.log('ok ' + pass + ' checks');
 })().catch(e => { console.error(e); process.exit(1); });

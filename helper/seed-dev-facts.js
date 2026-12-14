@@ -113,18 +113,23 @@ function plan(state, exists) {
   if (brown) {
     const house = props.find(p => p.id === brown.house_listing_id);
     const buy = props.find(p => p.dev_project_id === brown.id && p.side === 'buy');
-    if (house && house.de_listing_id === LAND_DE) {
-      if (!buy) throw new Error('401 Brown St: no buy-side row to take the Elliman link');
-      step({ op: 'update', table: 'properties', match: { id: house.id }, version: house.version, patch: { de_listing_id: null }, why: '401 Brown St house: Elliman link off' });
-      step({ op: 'update', table: 'properties', match: { id: buy.id }, version: buy.version, patch: { de_listing_id: LAND_DE }, why: '401 Brown St land purchase: Elliman link on' });
-    }
+    // each step stands on its own, so a run stopped half way finishes on the next run
+    if ((house && house.de_listing_id === LAND_DE) && !buy) throw new Error('401 Brown St: no buy-side row to take the Elliman link');
+    if (house && house.de_listing_id === LAND_DE) step({ op: 'update', table: 'properties', match: { id: house.id }, version: house.version, patch: { de_listing_id: null }, why: '401 Brown St house: Elliman link off' });
+    if (buy && buy.de_listing_id !== LAND_DE) step({ op: 'update', table: 'properties', match: { id: buy.id }, version: buy.version, patch: { de_listing_id: LAND_DE }, why: '401 Brown St land purchase: Elliman link on' });
     if (buy && state.landRow && state.landRow.property_id !== buy.id) {
       step({ op: 'update', table: 'de_listings', match: { de_listing_id: LAND_DE }, patch: { property_id: buy.id }, why: 'Elliman ' + LAND_DE + ' to the land purchase' });
     }
   }
 
   NEW_ROWS.forEach(n => {
-    if (bySlug(n.slug)) return;
+    const had = bySlug(n.slug);
+    if (had) {
+      // made on an earlier run whose last step didn't land: its sold listing still joins it
+      const h = n.house && props.find(p => p.slug === n.house && p.side !== 'buy');
+      if (h && !h.dev_project_id) step({ op: 'link-house', table: 'properties', match: { id: h.id }, version: h.version, newSlug: n.slug, devId: had.id, why: n.label + ': its sold listing joins it' });
+      return;
+    }
     const there = exists.drive(n.drive_folder);
     const facts = n.house ? factsFor(n.slug, n.market) : { kind: n.kind };
     const row = { slug: n.slug, label: n.label, market: n.market, status: n.status, facts, drive_folder: n.drive_folder, folder_state: there ? 'linked' : 'unlinked' };
@@ -162,9 +167,9 @@ async function apply(client, steps, now) {
       made[row.slug] = row;
       await client.insert('changes', [change({ dev_project_id: row.id, field: 'created', new_value: s.row.label })]);
     } else if (s.op === 'link-house') {
-      const dev = made[s.newSlug];
-      await client.update('properties', s.match, { dev_project_id: dev.id }, { version: s.version });
-      await client.insert('changes', [change({ property_id: s.match.id, field: 'dev_project_id', new_value: dev.id })]);
+      const devId = s.devId || made[s.newSlug].id;   // a row made on an earlier run, or just now
+      await client.update('properties', s.match, { dev_project_id: devId }, { version: s.version });
+      await client.insert('changes', [change({ property_id: s.match.id, field: 'dev_project_id', new_value: devId })]);
     } else {
       await client.update(s.table, s.match, s.patch, s.version !== undefined ? { version: s.version } : undefined);
       if (s.table !== 'de_listings') {

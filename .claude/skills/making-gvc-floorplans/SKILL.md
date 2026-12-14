@@ -67,6 +67,13 @@ Files beside this one:
   Leave references in `Design/` where Matt put them.
 - **The facts come from the prompt.** Pass its `Facts:` line to the maker as it is. If the prompt
   has none, pass none. Never read beds, baths or a size off the source picture.
+- **Standard labels** (Jonathan, 12-11): REF (never FR); WF on its own box, about 24 in; DW; W/D (W and D
+  when apart); WH; CL; FP; UP; DN. Never invent an abbreviation.
+- **Walk-in closets:** on each side that hangs clothes, a solid thin line about 12 in off the wall (the
+  shelf edge), with the dashed rod between it and the wall. A dashed rod alone doesn't read. If unsure
+  which sides hang, list it in `uncertain` and ask Matt.
+- **Before writing `plan.json`, open the unit's Photos folder** and size and place every appliance and
+  built-in from the photos and the source together.
 
 ## The process
 
@@ -125,6 +132,8 @@ Files beside this one:
    **b. By eye.** Open the Unbranded PNG and the source and compare them:
    - every room in the source is in the drawing, with the same name and the same size;
    - every closet, cabinet, counter and appliance box is outlined;
+   - appliance labels are the standard ones, and each appliance box is the unit's size, where the photos show it;
+   - every walk-in closet has its solid shelf line about 12 in off each hanging wall, readable at print size;
    - curved walls are smooth curves;
    - corners join cleanly, with no gaps;
    - every door, window and opening is on the right wall and swings the right way;

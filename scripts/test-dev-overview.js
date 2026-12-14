@@ -1,0 +1,96 @@
+/* ============================================================
+   Tests for helper/dev-overview.js — a development's units on Elliman and its open work.
+   Fixtures only; reads nothing.
+
+   Plain Node:  node scripts/test-dev-overview.js
+   ============================================================ */
+'use strict';
+
+const O = require('../helper/dev-overview.js');
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+const NOW = '2026-12-14T05:00:00Z';
+const recent = '2026-12-13T05:00:00Z', old = '2026-11-10T05:00:00Z';   // old = 34 days unseen
+const row = (id, pid, unit, status, extra) => Object.assign({ de_listing_id: id, kind: 'sale', property_id: pid, first_seen: '2026-10-20T00:00:00Z',
+  last_seen: recent, gvc_listed: true, ignored: false, status, unit, street: '9 Test Way' }, extra || {});
+
+/* ---------- Le Reve-like: 5 townhomes, 2 for sale, 1 in contract, 2 not on Elliman ---------- */
+const lrHouses = [{ id: 'p1', side: 'list', stage: 'Live' }, { id: 'p2', side: 'list', stage: 'Live' }, { id: 'p3', side: 'list', stage: 'In contract' },
+  { id: 'pb', side: 'buy', stage: 'Archived' }];
+const lrRows = [row(1, 'p1', 'B', 'Active'), row(11, 'p1', 'Unit B', 'Active'), row(2, 'p2', 'C', 'Active'), row(3, 'p3', 'E', 'Pending'),
+  row(9, 'pb', 'A', 'Sold'),                                                       // buy side: never counts
+  row(8, 'p2', 'F', 'Active', { gvc_listed: false }),                              // another broker's: never counts
+  row(7, 'p2', 'G', 'Active', { ignored: true })];
+const lrChanges = [{ property_id: 'p1', new_value: '"Live"', source: 'Asana', at: '2026-10-25T10:00:00Z' },
+  { property_id: 'p3', new_value: 'In contract', source: 'DE', at: '2026-11-30T10:00:00Z' },
+  { property_id: 'pb', new_value: 'Archived', source: 'DE', at: '2026-10-01T10:00:00Z' }];
+const lr = O.unitsOf({ facts: { units: 5 } }, { deRows: lrRows, houses: lrHouses, changes: lrChanges, now: NOW });
+check('Le Reve: counts', [lr.total, lr.seen, lr.listed, lr.contract, lr.sold, lr.offElliman, lr.left], [5, 3, 2, 1, 0, 2, 4]);
+check('Le Reve: listed on = the earliest move to Live', lr.listedOn, '2026-10-20');
+check('Le Reve: contract on = the Elliman change, not the buy-side one', lr.contractOn, '2026-11-30');
+check('Le Reve: approx', lr.approx, true);
+
+/* move to Live beats first_seen when it is earlier */
+const early = O.unitsOf({ facts: { units: 1 } }, { deRows: [row(1, 'p1', 'B', 'Active')], houses: lrHouses,
+  changes: [{ property_id: 'p1', new_value: 'Live', source: 'Asana', at: '2026-09-02T10:00:00Z' }], now: NOW });
+check('listed on: the move to Live', early.listedOn, '2026-09-02');
+
+/* ---------- a unit unseen 31+ days is gone; a sold one never is ---------- */
+const gone = O.unitsOf({ facts: { units: 3 } }, { deRows: [row(1, 'p1', 'B', 'Active', { last_seen: old }),
+  row(2, 'p2', 'C', 'Sold', { last_seen: old }), row(3, 'p3', 'D', 'Active')], houses: lrHouses, changes: [], now: NOW });
+check('gone: unseen unit drops out, sold stays', [gone.seen, gone.listed, gone.sold, gone.offElliman, gone.left], [2, 1, 1, 1, 2]);
+check('gone: no contract change, no contract day', gone.contractOn, null);
+
+/* a Sold row speaks for the unit over a fresher Active one */
+const both = O.unitsOf({ facts: { units: 1 } }, { deRows: [row(1, 'p1', 'B', 'Active'), row(2, 'p1', 'B', 'Sold', { last_seen: old })],
+  houses: lrHouses, changes: [], now: NOW });
+check('a sold row wins the unit', [both.seen, both.listed, both.sold, both.left], [1, 0, 1, 0]);
+
+/* an unknown status is skipped, not thrown */
+const odd = O.unitsOf({ facts: { units: 2 } }, { deRows: [row(1, 'p1', 'B', 'ComingSoon'), row(2, 'p2', 'C', 'Active')], houses: lrHouses, changes: [], now: NOW });
+check('unknown status left alone', [odd.seen, odd.listed], [1, 1]);
+
+/* rental rows never count */
+const rent = O.unitsOf({ facts: { units: 2 } }, { deRows: [row(1, 'p1', 'B', 'Rented', { kind: 'rental' })], houses: lrHouses, changes: [], now: NOW });
+check('rental rows never count', rent.seen, 0);
+
+/* ---------- one-house NJ: no facts.units, total from the house listing ---------- */
+const njHouses = [{ id: 'h1', side: 'list', stage: 'Sold' }, { id: 'h0', side: 'list', stage: 'Archived' }];
+const nj = O.unitsOf({ facts: {} }, { deRows: [row(5, 'h1', null, 'Sold')], houses: njHouses,
+  changes: [{ property_id: 'h1', new_value: 'Archived', source: 'DE', at: '2026-11-02T00:00:00Z' }], now: NOW });
+check('one house: total 1 from the house listing (sold counts, archived not)', [nj.total, nj.sold, nj.left], [1, 1, 0]);
+check('one house: Archived change by Elliman is the contract day', nj.contractOn, '2026-11-02');
+const njNone = O.unitsOf({}, { deRows: [], houses: [{ id: 'h2', side: 'list', stage: 'Off market' }], changes: [], now: NOW });
+check('nothing listed: total 0, left 0, no days', [njNone.total, njNone.left, njNone.listedOn], [0, 0, null]);
+
+/* ---------- Casa-like: 8 townhomes, 4 on Elliman ---------- */
+const casaHouses = [{ id: 'c1', side: 'list', stage: 'Live' }];
+const casaRows = ['1', '2', '3', '4'].map((u, i) => row(20 + i, 'c1', u, 'Active', { first_seen: '2026-10-1' + i + 'T00:00:00Z' }));
+const casa = O.unitsOf({ facts: { units: 8 } }, { deRows: casaRows, houses: casaHouses, changes: [], now: NOW });
+check('Casa: 8 total, 4 seen, 4 off Elliman, 8 left', [casa.total, casa.seen, casa.listed, casa.offElliman, casa.left], [8, 4, 4, 4, 8]);
+check('Casa: listed on = earliest first_seen', casa.listedOn, '2026-10-10');
+
+/* a bad facts.units falls back to the house count */
+check('facts.units not a whole number: house count', O.unitsOf({ facts: { units: 'eight' } }, { houses: casaHouses, now: NOW }).total, 1);
+
+/* ---------- open work ---------- */
+const schedule = { tasks: [
+  { gid: 'a', name: 'Framing', section: 'Build' },
+  { gid: 'a1', parentGid: 'a', name: 'Frame walls', dueOn: '2026-12-20', completed: false },
+  { gid: 'a2', parentGid: 'a', name: 'Frame roof', dueOn: '2026-12-01', completed: false },
+  { gid: 'b', name: 'Permit', dueOn: '2026-11-01', completed: true },
+  { gid: 'c', name: 'Pick tile', completed: false }] };
+check('open: open dated leaves, earliest first', O.openOf(schedule, NOW), [{ label: 'Frame roof', on: '2026-12-01' }, { label: 'Frame walls', on: '2026-12-20' }]);
+check('open: no schedule, none', O.openOf(null, NOW), []);
+const many = { tasks: Array.from({ length: 60 }, (_, i) => ({ gid: 'g' + i, name: 'T' + i, dueOn: '2027-01-' + String(1 + (i % 28)).padStart(2, '0') })) };
+check('open: at most 50', O.openOf(many, NOW).length, 50);
+
+if (failures.length) { console.error('FAIL ' + failures.length + '\n  ' + failures.join('\n  ')); process.exit(1); }
+console.log('ok ' + pass + ' checks');

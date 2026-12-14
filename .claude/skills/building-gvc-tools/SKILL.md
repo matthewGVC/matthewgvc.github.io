@@ -108,7 +108,7 @@ piece's id (`signage` is the simplest) across `assets/js`, `helper`, `workspace`
 
 The finished file lands in the piece's own folder at the job folder's top (`<job>\<piece>\`, no `Marketing\` layer) as
 `<Piece> - <Address Unit> - <YYYY-MM-DD>.pdf`; a rebuild moves the helper's own older file to
-`Archive\` (`docs/folder-standard.md`). Nothing rebuilds by itself: a changed fact only marks the
+`Archive\` (`docs/folder-standard.md`, on Matt's machine only; `docs/` is not in git). Nothing rebuilds by itself: a changed fact only marks the
 piece stale.
 
 ## 5. Rules that have bitten before
@@ -153,7 +153,7 @@ piece stale.
 
 ```bash
 node scripts/check-tools.js <slug>      # conventions: no FAIL lines; a new tool prints "<slug>  ok" (no warnings either)
-node scripts/verify-local.js            # server on :8080 first (preview_start "gvc-workspace")
+node scripts/verify-local.js            # start the server yourself first: python -m http.server 8080
 node scripts/interact-local.js <slug>
 BROWSER=webkit node scripts/interact-local.js <slug>   # PowerShell: $env:BROWSER='webkit'; node ...
 node scripts/dnd-local.js <slug>        # photo tools only
@@ -175,7 +175,7 @@ printBackground:true})`, then look at the PDF (PyMuPDF render), not the screen.
 Non-print tools: check the mobile preset (375px) and edge inputs (blank, zero, "$1,250,000").
 Print tools: print → Save as PDF in Chromium **and** WebKit, for every paper size and market:
 no half-empty page, nothing past the page edge, fonts embedded. Look at the PDF itself.
-If you touched a shared file, run `node scripts/baseline.js --compare <latest date in exports/baseline>`: the other tools' printed pages must not move.
+If you touched a shared file, run `node scripts/baseline.js --compare <latest date in exports/baseline>`: the printed pages of the tools it covers must not move. The baseline covers only showsheet, brochure, seller-package, buyer-package, postcard, agent-info, destination-guide, new-development and nj-footprint. It has no signage, nyc-pitch or cheat-sheet, so a pass says nothing about a tool outside that list: check those by hand (print to PDF and look). `exports/` is not in git, so a teammate has no dated baseline to compare against; make one first (`node scripts/baseline.js` on an untouched `main`).
 Sweep what you touched for dead CSS/ids/files.
 
 A piece's helper code only runs on Matt's desktop after the helper restarts (stop the "GVC Helper"

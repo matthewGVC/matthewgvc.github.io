@@ -13,9 +13,13 @@ Static site, no build step. GSAP via CDN on the tool pages that animate.
 ## Workspace
 
 `/` forwards to `workspace/`. Its menu: **Overview** (every job's stage and milestones), **Resell**
-(listings, rentals and pitches), **New Dev** (developments),
-**Errors** (where Drive, Asana and DE disagree, `workspace/match/`) and **Tools** (`workspace/tools/`,
-the list of the tools below, all but Map Studio, which opens from a job). A job's own page is `workspace/job/?listing=` / `?pitch=` / `?dev=`.
+(listings, rentals and pitches), **New Dev** (developments), **Calendar** (`workspace/calendar/`: showings,
+open houses and other work dates, read from the team's Google calendars, read-only), **Cheat Sheet**
+(`workspace/cheat-sheet/`, NYC only: the read-only screen version of the printed sheet),
+**Errors** (where Drive, Asana and Elliman disagree, `workspace/match/`) and **Tools** (`workspace/tools/`,
+the list of the tools below, all but Map Studio, which opens from a job). Two pages sit outside the menu:
+the office TV board (`workspace/tv/`, below) and the Guide (`workspace/guide/`, "How we name and file",
+linked from the footer). A job's own page is `workspace/job/?listing=` / `?pitch=` / `?dev=`.
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin, marketing,
 ops, team); the team's old shared password still works until everyone is in, read-only. Who sees what is one file,
 `assets/js/who-sees.js` (agents their own state's live deals, ops their state(s), every state's developments; Tools,
@@ -90,7 +94,8 @@ Push to `main`. GitHub Pages serves the repo root.
 
 ## Scripts
 
-Python: `pip install -r scripts/requirements.txt` (the floorplan scripts, film grain, phone mockup).
+Python: `pip install -r scripts/requirements.txt` (the floorplan scripts in `scripts/floorplan/`, film grain,
+phone mockup, and PyMuPDF for `baseline.js`'s page pictures and the floorplan skill's PDF checks).
 Node: plain `node`, except the scripts that open pages, which need Playwright (`cd scripts && npm install`
 once) and the site served on :8080. Every check exits non-zero on a failure.
 
@@ -104,10 +109,12 @@ once) and the site served on :8080. Every check exits non-zero on a failure.
   checkboxes, sliders, awkward text), print each to PDF, and fail on any error.
   `node scripts/interact-local.js brochure` runs one tool. A tool's own "text runs past the page"
   warning is listed, not failed
-- `dnd-local.js` — drag photos around the brochure, Seller Package, buyer package and showsheet with real
+- `dnd-local.js` — drag photos around the brochure, Seller Package, NYC pitch, buyer package and showsheet with real
   mouse events, and fail if a photo ever shows in two places
-- `baseline.js` — print every tool's reference pages to `exports/baseline/<date>/`;
-  `node scripts/baseline.js --compare <date>` fails if any printed page moved
+- `baseline.js` — print the reference pages of showsheet, brochure, seller-package, buyer-package, postcard,
+  agent-info, destination-guide, new-development and nj-footprint to `exports/baseline/<date>/`;
+  `node scripts/baseline.js --compare <date>` fails if any of those moved (it does not cover signage,
+  nyc-pitch or cheat-sheet)
 - `make-floorplan.js` — draw a job's floorplan from its `Floorplan\Design\plan.json` (the
   `making-gvc-floorplans` skill)
 - `helper/launch-cleanup.js` (the launch cleanup counter, above) and `helper/scan.js --would-go` (what decision 25 would ask for today)

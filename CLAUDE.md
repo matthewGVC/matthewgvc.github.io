@@ -182,7 +182,7 @@ python -m http.server 8080        # if Python is installed (most common)
 npx serve -l 8080                 # if Node.js is installed
 ```
 Then open **http://localhost:8080** in the browser (it opens the workspace; the workspace pages
-need a team sign-in, and the tools under `tools/` open only for Matt's sign-in: a teammate previewing a tool
+need a team sign-in, and the tools under `tools/` open only for Matt's sign-in, except the printed Cheat Sheet: a teammate previewing a tool
 locally signs in as Matt or runs it through Playwright, which the gate lets through). For the showsheet specifically, open
 **http://localhost:8080/tools/showsheet/**, open the **"Listing files"** section in the left
 panel, and drop the three sample files from `tools/showsheet/sample/` — `listing.docx`,

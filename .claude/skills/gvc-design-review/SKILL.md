@@ -36,7 +36,7 @@ node scripts/check-tools.js <slug>                                    # tools: n
 
 `diff-lint.js` is a grep, so every hit is a lead. For each one, read the line in context and decide: real defect, intentional (test data, a documented exception), or false positive. Report only the real ones and the ones you could not decide. Legacy hex in untouched lines is out of scope; `check-tools` already warns about it.
 
-Run the tests the repo ships when the change touches what they cover (see `gvc-design-standards/references/print-and-verify.md`): `verify-local.js`, `interact-local.js`, `dnd-local.js` for photo tools, and the `scripts/test-*.js` data tests. Serve the repo first (`python -m http.server 8080`, or `preview_start` with `gvc-workspace`).
+Run the tests the repo ships when the change touches what they cover (see `gvc-design-standards/references/print-and-verify.md`): `verify-local.js`, `interact-local.js`, `dnd-local.js` for photo tools, and the `scripts/test-*.js` data tests. Serve the repo first (`python -m http.server 8080`; the `gvc-workspace` launch.json entry exists on Matt's machine only).
 
 ## Step 3: Look at the output
 

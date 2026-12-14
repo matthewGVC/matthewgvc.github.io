@@ -4,7 +4,7 @@ The office TVs play these loops for hours. Calm beats clever. Each piece must lo
 
 ## Pipeline (summary)
 
-Full detail: `exports/office-screens/source/README.md` (the pieces, the source files, the 3D rules).
+Full detail: `exports/office-screens/source/README.md` (the pieces, the source files, the 3D rules). The scripts named below (`ambient/build.py`, `ambient/seam.js`, `ambient/shoot.js`, `ambient/finish.py`, `checks/`, `shoot4k.js`, `sweep.js`, `overlap.js`, `site_build.py`) are not in this repo: they live with the office-screens source on the Drive, not in this repo, and `exports/` is not in git either.
 
 1. Each renderer is a pure function `RENDER[name](ctx, W, H, p, portrait)` with `p` in [0,1) as loop phase, so frames are deterministic.
 2. Build the page (`ambient/build.py` for the ambient loops, `build.py` from `template.html` for Places), then render through headless Chromium piped to ffmpeg: one continuous H.264 encode per video (High@5.1, CRF 15, 30 fps, yuv420p; the files read as yuvj420p, which is fine). Do not split a video into chunks; each join shows a bump.

@@ -21,7 +21,7 @@ the list of the tools below, all but Map Studio, which opens from a job). Two pa
 the office TV board (`workspace/tv/`, below) and the Guide (`workspace/guide/`, "How we name and file",
 linked from the footer). A job's own page is `workspace/job/?listing=` / `?pitch=` / `?dev=`.
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin, marketing,
-ops, team); the team's old shared password still works until everyone is in, read-only. Who sees what is one file,
+ops, team); the team's old shared password was switched off on 2026-12-14 (its read-only role remains, but no one can sign in with it). Who sees what is one file,
 `assets/js/who-sees.js` (agents their own state's live deals, ops their state(s), every state's developments; Tools,
 Make and the syncs Matt's alone; every tool opens only for Matt's sign-in, `assets/js/tool-gate.js`, except the printed
 Cheat Sheet). Each office's TV opens `workspace/tv/?NYC` (or NJ, FL) on its own login, which reads only `tv_board`.
@@ -112,7 +112,7 @@ once) and the site served on :8080. Every check exits non-zero on a failure.
 - `dnd-local.js` — drag photos around the brochure, Seller Package, NYC pitch, buyer package and showsheet with real
   mouse events, and fail if a photo ever shows in two places
 - `baseline.js` — print the reference pages of showsheet, brochure, seller-package, buyer-package, postcard,
-  agent-info, destination-guide, new-development and nj-footprint to `exports/baseline/<date>/`;
+  agent-info, destination-guide and nj-footprint to `exports/baseline/<date>/`;
   `node scripts/baseline.js --compare <date>` fails if any of those moved (it does not cover signage,
   nyc-pitch or cheat-sheet)
 - `make-floorplan.js` — draw a job's floorplan from its `Floorplan\Design\plan.json` (the
@@ -254,10 +254,8 @@ pages; there is nothing to type and nothing is saved, but the page asks before y
 
 ## Retired pages
 
-`tools/properties/` and `tools/cma/` are redirects only: Properties to the workspace's Resell list (every
-listing is a job now), the CMA to the Seller Package.
-`tools/new-development/` is archived: kept in the repo, off the Tools page and the checks (only `baseline.js` still prints it); developments
-live on the workspace's New Dev page.
+The Properties, CMA and New Development tools were removed on 2026-12-14. Properties is the workspace's Resell list (every
+listing is a job now), the CMA is the Seller Package, and developments live on the workspace's New Dev page.
 
 ## Floorplan Converter tool
 

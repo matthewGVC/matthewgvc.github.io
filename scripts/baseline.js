@@ -16,7 +16,7 @@
    new baseline under a new date, and the commit says so.
 
    Covers only the tools in VARIANTS (showsheet, brochure, seller-package, buyer-package,
-   postcard, agent-info, destination-guide, new-development, nj-footprint): no signage, nyc-pitch
+   postcard, agent-info, destination-guide, nj-footprint): no signage, nyc-pitch
    or cheat-sheet, so a pass says nothing about those.
 
    BASE=http://localhost:8094 tests another copy of the site.
@@ -77,7 +77,6 @@ const VARIANTS = [
   ['postcard', 'sale', click('#kindPick button[data-kind="sale"]')],
   ['agent-info', 'default', null],
   ['destination-guide', 'default', null],
-  ['new-development', 'default', null],
   ['nj-footprint', 'sales', click('#viewSeg button[data-v="sales"]')],
   ['nj-footprint', 'towns', click('#viewSeg button[data-v="towns"]')]
 ];

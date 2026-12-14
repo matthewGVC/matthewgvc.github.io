@@ -24,6 +24,7 @@ function check(name, got, want) {
 }
 
 const NOW = Date.now();
+const DRAW_LIMIT_MS = 2000;   // 5x or more over what a redraw of 3,000 events measures here
 const DAY = 864e5;
 const iso = d => new Date(d).toISOString();
 
@@ -110,7 +111,7 @@ async function open(browser, opts) {
   if (!opts.signedOut) await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));
   await page.addInitScript(() => { try { localStorage.setItem('gvc.helper.pair', 'abc'); } catch (e) { /* nothing */ } });
-  await page.route('**/rest/v1/**', r => {
+  await page.route('**/rest/v1/**', async r => {
     const req = r.request(), u = new URL(req.url()), table = u.pathname.split('/').pop(), m = req.method();
     const json = (body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
     if (table === 'members') return json(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: 'NYC' }]);
@@ -130,12 +131,15 @@ async function open(browser, opts) {
       return r.fulfill({ status: 204, body: '' });
     }
     if (m !== 'GET') return json([], 201);
+    const logged = { table, search: u.search, start: Date.now(), done: 0 };
+    (T.__log = T.__log || []).push(logged);
     let rows = T[table] || [];
     for (const [k, v] of u.searchParams) {
       if (v === 'is.null') rows = rows.filter(x => x[k] == null);
       else if (v === 'not.is.null') rows = rows.filter(x => x[k] != null);
       else if (/^eq\./.test(v)) rows = rows.filter(x => String(x[k]) === v.slice(3));
-      else if (/^gte\./.test(v) && k === 'starts_at') rows = rows.filter(x => Date.parse(x.starts_at) >= Date.parse(v.slice(4)));
+      else if (/^gte\./.test(v) && (k === 'starts_at' || k === 'created_at')) rows = rows.filter(x => Date.parse(x[k]) >= Date.parse(v.slice(4)));
+      else if (/^lte?\./.test(v) && k === 'starts_at') rows = rows.filter(x => Date.parse(x.starts_at) <= Date.parse(v.replace(/^lte?\./, '')) - (/^lt\./.test(v) ? 1 : 0));
       else if (/^in\./.test(v)) {
         const set = v.slice(3).replace(/^\(|\)$/g, '').split(',').map(s => s.replace(/^"|"$/g, '').replace(/\\"/g, '"'));
         rows = rows.filter(x => set.includes(String(x[k])));
@@ -148,7 +152,14 @@ async function open(browser, opts) {
     }
     const off = +(u.searchParams.get('offset') || 0), lim = u.searchParams.get('limit');
     rows = rows.slice(off, lim ? off + +lim : undefined);
-    (T.__asked = T.__asked || []).push([table, ord, lim, off]);
+    (T.__asked = T.__asked || []).push([table, ord, lim, off, u.search]);
+    // a properties read that asks for only the deal's agents (core->agentIds) gets them as agent_ids and no core, as the database answers
+    if (table === 'properties' && /core->agentIds/.test(u.search)) rows = rows.map(x => { const o = Object.assign({}, x, { agent_ids: (x.core || {}).agentIds || null }); delete o.core; return o; });
+    if (table === 'calendar_events' && /starts_at=/.test(u.search)) {
+      T.__maxStart = Math.max(T.__maxStart || 0, ...rows.map(x => Date.parse(x.starts_at)));
+      if (opts.delayEvents) await new Promise(res => setTimeout(res, opts.delayEvents));
+    }
+    logged.done = Date.now();
     json(rows);
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
@@ -303,22 +314,82 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     await so.ctx.close();
   }
 
-  /* ---------- long lists: the newest feedback is kept, every page of events is read ---------- */
+  /* ---------- long lists: the newest feedback is kept, every page of a window is read ---------- */
   {
     const big = rowsFor(), base = big.calendar_events[0];
     for (let i = 0; i < 2100; i++) big.showing_feedback.push({ id: 'bulk' + i, event_key: 'k2', property_id: null, text: 'line ' + i, by_initials: 'MB', by_user: 'someone-else', created_at: iso(NOW - 200 * DAY + i * 6e4) });
     big.showing_feedback.push({ id: 'newest', event_key: 'k2', property_id: null, text: 'the newest line', by_initials: 'MB', by_user: 'someone-else', created_at: iso(NOW) });
-    for (let i = 0; i < 1100; i++) big.calendar_events.push(Object.assign({}, base, { id: 'far' + i, event_key: 'far' + i, title: 'Far ' + i, property_id: null, notes_feedback: [], starts_at: et(10 + i, 10, 0) }));
+    for (let i = 0; i < 1100; i++) big.calendar_events.push(Object.assign({}, base, { id: 'far' + i, event_key: 'far' + i, title: 'Far ' + i, property_id: null, notes_feedback: [], starts_at: iso(NOW + DAY + i * 4e6) }));   // 1100 dates inside the first window
     t = await open(browser, { members: OWNER, rows: big });
     p = t.page;
     await p.click('#mkt button[data-v=""]');
-    const asked = big.__asked.filter(a => a[0] === 'calendar_events' && a[2] === '1000').map(a => a[3]);
-    check('events are read a page at a time, offset 0 then 1000, until a short page', [asked[0], asked[1], asked.length], [0, 1000, 2]);
-    check('the furthest-future events are not cut off', [await p.$$eval('.cal-row', r => r.length), await p.$$eval('.cal-row[data-key="far1099"]', r => r.length)], [1100 + 6 - 0, 1]);
-    check('feedback is asked for newest first, 2000 at most', big.__asked.filter(a => a[0] === 'showing_feedback')[0].slice(1, 3), ['created_at.desc', '2000']);
+    const asked = big.__asked.filter(a => a[0] === 'calendar_events' && /starts_at=/.test(a[4]) && a[2] === '1000').map(a => a[3]);
+    check('a window of more than a page is read a page at a time, offset 0 then 1000, until a short page', [asked[0], asked[1], asked.length], [0, 1000, 2]);
+    check('the last event of the second page is drawn too', [await p.$$eval('.cal-row', r => r.length), await p.$$eval('.cal-row[data-key="far1099"]', r => r.length)], [1100 + 6 - 0, 1]);
+    const fbAsked = big.__asked.filter(a => a[0] === 'showing_feedback' && /event_key=in/.test(a[4]));
+    check('feedback is asked for by event key, newest first, 2000 at most, 50 events a request', [fbAsked.length > 1, fbAsked.every(a => a[1] === 'created_at.desc' && a[2] === '2000')], [true, true]);
     await p.click('.cal-row[data-key="k2"] .cal-t');
     const lines = await p.$$eval('.cal-row[data-key="k2"] .cal-fbt', e => e.map(x => x.textContent));
     check('with over 2000 lines the newest is kept, and the list still reads oldest first, newest last', [lines[lines.length - 1], lines.indexOf('line 2099') > -1, lines.indexOf('line 5') === -1], ['the newest line', true, true]);
+    await t.ctx.close();
+  }
+
+  /* ---------- the page reads only what it shows ---------- */
+  {
+    const far = rowsFor(), base = far.calendar_events[0];
+    for (let i = 0; i < 5000; i++) far.calendar_events.push(Object.assign({}, base, { id: 'ff' + i, event_key: 'ff' + i, title: 'Far future ' + i, property_id: null, notes_feedback: [], starts_at: iso(NOW + (70 + i % 400) * DAY) }));
+    far.calendar_events.push(Object.assign({}, base, { id: 'o100', event_key: 'o100', title: 'GK: Showing 100 days ago', property_id: null, notes_feedback: [], starts_at: et(-100, 13, 0) }));
+    t = await open(browser, { members: OWNER, rows: far, delayEvents: 700 });
+    p = t.page;
+    const evReqs = () => far.__log.filter(x => x.table === 'calendar_events' && /starts_at=/.test(x.search));
+    const win = r => { const b = new URLSearchParams(r.search).getAll('starts_at'); return { gte: b.find(x => /^gte\./.test(x)).slice(4), lt: b.find(x => /^lt\./.test(x)).slice(3) }; };
+    check('first load: ONE events request, however many rows lie far ahead', evReqs().length, 1);
+    const w0 = win(evReqs()[0]);
+    check('the window runs from 36 hours ago to 61 days ahead (within 5 minutes)', [Math.abs(Date.parse(w0.gte) - (NOW - 36 * 3600e3)) < 300e3, Math.abs(Date.parse(w0.lt) - (NOW + 61 * DAY)) < 300e3], [true, true]);
+    check('no row past the window was ever sent', far.__maxStart <= NOW + 62 * DAY, true);
+    await p.click('#mkt button[data-v=""]');
+    check('none of the 5,000 far-future rows is drawn', await p.$$eval('.cal-row', rows => rows.filter(r => /Far future/.test(r.textContent)).length), 0);
+    const jobsAt = far.__log.filter(x => x.table === 'properties')[0], devAt = far.__log.filter(x => x.table === 'dev_projects')[0];
+    check('the jobs were asked for before the events answered (nothing waits on them)', [jobsAt.start < evReqs()[0].done, devAt.start < evReqs()[0].done], [true, true]);
+    check('the jobs read takes no pitches and only the columns scope needs', [far.__log.filter(x => x.table === 'pitches').length, /select=id,slug,label,kind,market,stage,dev_project_id,agent_ids:core->agentIds/.test(decodeURIComponent(jobsAt.search))], [0, true]);
+    // the earlier control: three presses, each asks only for its own slice, then it stops
+    for (let i = 0; i < 3; i++) { await p.click('#earlier'); await p.waitForFunction(n => !document.querySelector('#earlier').disabled || document.querySelector('#earlier').hidden, null, i); await p.waitForTimeout(150); }
+    const all = evReqs(), ws = all.map(win);
+    check('earlier: three presses, three more requests, each one its own 30-day slice joined to the last',
+      [all.length, ws[1].lt === ws[0].gte, ws[2].lt === ws[1].gte, ws[3].lt === ws[2].gte, Math.round((Date.parse(ws[1].lt) - Date.parse(ws[1].gte)) / DAY)], [4, true, true, true, 30]);
+    check('earlier: the last slice ends about 3 months back (36 hours + 90 days)', Math.abs(Date.parse(ws[3].gte) - (NOW - 36 * 3600e3 - 90 * DAY)) < 300e3, true);
+    check('earlier: after 3 months the button is gone and the page says why in plain words',
+      [await p.$eval('#earlier', e => e.hidden), await text(p, '#pastDays .cal-none:last-child')], [true, 'That\'s as far back as the calendar goes (3 months).']);
+    check('earlier: nothing older than the slices is drawn, and the 45-day-old one is', [await p.$$eval('#pastDays .cal-ttl', e => e.map(x => x.textContent)).then(x => [x.includes('GK: Showing 100 days ago'), x.includes('GK: Showing 45 days ago')])], [[false, true]]);
+    check('no page errors', t.errors, []);
+    await t.ctx.close();
+  }
+
+  /* ---------- drawing 3,000 events is quick ---------- */
+  {
+    const many = rowsFor(), base = many.calendar_events[0];
+    for (let i = 0; i < 3000; i++) many.calendar_events.push(Object.assign({}, base, { id: 'm' + i, event_key: 'm' + i, title: 'Many ' + i, property_id: i % 3 ? 'p1' : null, agent_ids: i % 2 ? ['katie-cook', 'john-gasdaska'] : ['james-huber'],
+      kind: ['listing_showing', 'buyer_showing', 'open_house', 'other_work'][i % 4], notes_feedback: [], starts_at: iso(NOW + DAY + i * 1.5e6) }));
+    for (let i = 0; i < 600; i++) many.showing_feedback.push({ id: 'mf' + i, event_key: 'm' + (i * 5), property_id: 'p1', text: 'line ' + i, by_initials: 'KC', by_user: 'x', created_at: iso(NOW - i * 6e4) });
+    t = await open(browser, { members: OWNER, rows: many });
+    p = t.page;
+    await p.click('#mkt button[data-v=""]');
+    // the click runs paint() at once; the words.js watcher and the layout follow, so the time runs until a timer fires after them
+    const ms = await p.evaluate(async () => {
+      const out = [];
+      for (const v of ['showing', 'open', 'other', '']) {
+        const t0 = performance.now();
+        document.querySelector('#kind button[data-v="' + v + '"]').click();
+        const sync = performance.now() - t0;
+        document.body.offsetHeight;   // layout too
+        await new Promise(r => setTimeout(r, 0));
+        out.push([sync, performance.now() - t0]);
+      }
+      return out;
+    });
+    console.log('  [sync paint, to settled] ms per redraw: ' + JSON.stringify(ms.map(x => x.map(Math.round))));
+    check('3,000 events in the window all draw', await p.$$eval('.cal-row', r => r.length), 3006);
+    check('a redraw of 3,000 events, settled, takes well under the limit', Math.max(...ms.map(x => x[1])) < DRAW_LIMIT_MS, true);
     await t.ctx.close();
   }
 

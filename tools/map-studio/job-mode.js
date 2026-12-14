@@ -132,7 +132,7 @@
         rest('/documents?' + OWNER + '=eq.' + encodeURIComponent(row.id) + '&tool=eq.pitch-map&select=*').catch(function () { return []; }),   // before 0010: no record yet
         P.whoAmI().then(null, function () { return { role: null }; })
       ]).then(function (r) {
-        M.row = row; M.doc = (r[0] || [])[0] || null; M.canEdit = (r[1] || {}).role === 'owner';
+        M.row = row; M.doc = (r[0] || [])[0] || null; M.canEdit = GVC_SEES.can(r[1], 'editJob');
         drawBar(); fill();
       });
     });

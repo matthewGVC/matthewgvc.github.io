@@ -10,11 +10,8 @@
    tool must meet; WARN lines are worth fixing but older tools may carry
    them for a reason. Exit code 1 on any FAIL.
 
-   Redirect stubs (a meta refresh, like tools/cma/ and tools/properties/) are
-   skipped, and so are ARCHIVED tools: kept in the repo, but off the Tools
-   page and tests. Every other tool is listed on the workspace's Tools page
-   (workspace/tools/), except NO_TILE: Map Studio opens from a Seller Package's
-   job (D16).
+   Every tool is listed on the workspace's Tools page (workspace/tools/),
+   except NO_TILE: Map Studio opens from a Seller Package's job (D16).
    ============================================================ */
 const fs = require('fs');
 const path = require('path');
@@ -30,7 +27,6 @@ const slugs = process.argv[2]
   ? process.argv[2].split(',')
   : fs.readdirSync(path.join(ROOT, 'tools')).filter(d => fs.existsSync(path.join(ROOT, 'tools', d, 'index.html')));
 
-const ARCHIVED = ['new-development'];
 const NO_TILE = ['map-studio'];
 /* the printed Cheat Sheet stays the team's, outside Matt's tool gate (Matt, Q26 "A. Cheat sheet is seperate") */
 const UNGATED = ['cheat-sheet'];
@@ -46,9 +42,6 @@ for (const slug of slugs) {
   /* comments stripped: several pages carry notes like "do not put a
      fonts.googleapis.com link back", which must not count as the link */
   const html = read(file).replace(/<!--[\s\S]*?-->/g, '');
-  if (/http-equiv=["']refresh/i.test(html)) { console.log(`\n${slug}  (redirect stub, skipped)`); continue; }
-  if (ARCHIVED.includes(slug)) { console.log(`
-${slug}  (archived, skipped)`); continue; }
 
   const fail = [], warn = [];
   const head = (html.match(/<head>([\s\S]*?)<\/head>/i) || [, ''])[1];

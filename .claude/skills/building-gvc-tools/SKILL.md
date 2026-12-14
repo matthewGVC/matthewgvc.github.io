@@ -70,7 +70,7 @@ that check-tools flags for it.
 - [ ] `supabase-config.js` then `tool-gate.js` are the first two elements of `<head>` (synchronous; `../` on `tools/index.html`); every tool is Matt's alone, and `check-tools.js` fails a page without them. Don't load `supabase-config.js` again later. Only `tools/cheat-sheet` is exempt
 - [ ] `panel-collapse.js` **and** `field-labels.js` after the tool script (any side panel / any form control)
 - [ ] `unsaved.js`: `GVC_UNSAVED.watch()` after first render; `touch()` after drags, crops, and other changes that don't fire an input event
-- [ ] Listed on the Tools page (`workspace/tools/index.html`), in the right section. Exempt: Map Studio (opened from a job), the redirect stubs (`tools/cma`, `tools/properties`) and archived tools (`ARCHIVED` in `check-tools.js`)
+- [ ] Listed on the Tools page (`workspace/tools/index.html`), in the right section. Exempt: Map Studio (opened from a job; `NO_TILE` in `check-tools.js`)
 - [ ] Test lists: `verify-local.js` `PAGES`, `interact-local.js` `ALL`, and `dnd-local.js` `TOOLS` (`'<slug>': '#fileInputId'`) if photos are dropped
 - [ ] `README.md`: a `## <Name> tool` section, 2–4 lines: what it makes, where its data lives, its test
 
@@ -175,7 +175,7 @@ printBackground:true})`, then look at the PDF (PyMuPDF render), not the screen.
 Non-print tools: check the mobile preset (375px) and edge inputs (blank, zero, "$1,250,000").
 Print tools: print → Save as PDF in Chromium **and** WebKit, for every paper size and market:
 no half-empty page, nothing past the page edge, fonts embedded. Look at the PDF itself.
-If you touched a shared file, run `node scripts/baseline.js --compare <latest date in exports/baseline>`: the printed pages of the tools it covers must not move. The baseline covers only showsheet, brochure, seller-package, buyer-package, postcard, agent-info, destination-guide, new-development and nj-footprint. It has no signage, nyc-pitch or cheat-sheet, so a pass says nothing about a tool outside that list: check those by hand (print to PDF and look). `exports/` is not in git, so a teammate has no dated baseline to compare against; make one first (`node scripts/baseline.js` on an untouched `main`).
+If you touched a shared file, run `node scripts/baseline.js --compare <latest date in exports/baseline>`: the printed pages of the tools it covers must not move. The baseline covers only showsheet, brochure, seller-package, buyer-package, postcard, agent-info, destination-guide and nj-footprint. It has no signage, nyc-pitch or cheat-sheet, so a pass says nothing about a tool outside that list: check those by hand (print to PDF and look). `exports/` is not in git, so a teammate has no dated baseline to compare against; make one first (`node scripts/baseline.js` on an untouched `main`).
 Sweep what you touched for dead CSS/ids/files.
 
 A piece's helper code only runs on Matt's desktop after the helper restarts (stop the "GVC Helper"

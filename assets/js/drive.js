@@ -47,7 +47,7 @@
   function web() { return WEB() ? WEB().active() : Promise.resolve(false); }
 
   /* 'not-connected' when this person isn't signed in with Google on a GVC email
-     (the shared team password, or signed out): Connect Drive is that sign-in */
+     (signed in another way, or signed out): Connect Drive is that sign-in */
   function state() {
     return web().then(function (on) { return on ? WEB().state() : 'not-connected'; }, function () { return 'error'; });
   }

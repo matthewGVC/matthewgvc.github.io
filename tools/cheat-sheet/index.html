@@ -107,7 +107,7 @@
    A unit in a building also shows the building's facts (job.building, read from its place: the unit's own value
    overrides). window.__render(job) draws a given job, building and all, with no network (tests).
    Who sees what (stage 8): it opens only for a view whose side panel has the Cheat Sheet (GVC_SEES); the list is the built jobs that pass
-   inList, and a listing opened by link must pass inScope, else "This listing isn't in your market.". It is not behind the tool gate (Q26). */
+   inList, and a listing opened by link must pass inScope, else "This listing isn't in your state.". It is not behind the tool gate (Q26). */
 const P = window.GVC_PROPS;
 const C = window.GVC_CHEAT, MK = window.GVC_MARKETS;
 const KEY = 'gvc.cheat-sheet.blanks';
@@ -188,7 +188,7 @@ function load(slug) {
       // the sheet is for New York listings (GVC_MARKETS.cheatSheet): any other market's address gets a plain sentence
       const out = !!(job && job.outOfScope);
       state.job = job && !out && MK.cheatSheet(job.market) ? job : null;
-      state.msg = !job ? 'That listing isn\'t in the workspace.' : out ? 'This listing isn\'t in your market.' : state.job ? '' : 'The Cheat Sheet is for New York listings.';
+      state.msg = !job ? 'That listing isn\'t in the workspace.' : out ? 'This listing isn\'t in your state.' : state.job ? '' : 'The Cheat Sheet is for New York listings.';
       const a = $('jobLink');
       a.hidden = !state.job;
       if (state.job) a.href = '../../workspace/job/?listing=' + encodeURIComponent(slug);

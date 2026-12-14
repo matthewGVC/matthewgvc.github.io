@@ -11,7 +11,7 @@
 
    Two small maps and nothing else: which of this deck's fields are shared
    facts, and how to put its own work back. Everything about saving,
-   loading, photos and the team password lives in the shared module.
+   loading and photos lives in the shared module.
    ============================================================ */
 
 /* the deck's own work — everything that is not a shared fact */

@@ -3,7 +3,7 @@
    assets/js/property-library.js:
 
      signIn(email, password)   a person's own account
-     signIn(password)          the shared team account, as before
+     signIn('', password)      refused: the shared team password was switched off (2026-12-14)
      whoAmI()                  name + initials from the members table
      askSignIn(reason)         the shared dialog every tool uses
 
@@ -28,7 +28,7 @@ let membersReply = [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }];
 function reply(status, body) {
   return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) });
 }
-global.GVC_SUPABASE = { url: URL_, publishableKey: 'pk', teamEmail: 'team@example.com' };
+global.GVC_SUPABASE = { url: URL_, publishableKey: 'pk' };
 const store = {};
 global.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
 global.fetch = (url, opts) => {
@@ -50,12 +50,19 @@ const P = require('../assets/js/property-library.js');
 
 (async () => {
   /* ---------- part 1: the library ---------- */
-  await P.signIn('right');
-  check('one argument = the team account', calls.pop().body.email, 'team@example.com');
+  /* the shared team password is off: no email means no sign-in, a plain sentence, and no request sent */
+  let before = calls.length, refused = null;
+  try { await P.signIn('right'); } catch (e) { refused = e.message; }
+  check('one argument (the old team password) is refused in plain words', refused, 'Enter your email and password.');
+  check('...and no request was sent', calls.length, before);
   await P.signIn('matt@example.com', 'right');
   check('two arguments = that person', calls.pop().body.email, 'matt@example.com');
-  await P.signIn('', 'right');
-  check('empty email = the team account', calls.pop().body.email, 'team@example.com');
+  for (const blank of ['', '   ', null, undefined]) {
+    refused = null; before = calls.length;
+    try { await P.signIn(blank, 'right'); } catch (e) { refused = e.message; }
+    check('empty email ' + JSON.stringify(blank) + ' is refused in plain words', refused, 'Enter your email.');
+    check('...and no request was sent', calls.length, before);
+  }
   let err = null;
   try { await P.signIn('matt@example.com', 'wrong'); } catch (e) { err = e.message; }
   check('wrong password says why', err, 'Invalid login credentials');
@@ -124,6 +131,23 @@ const P = require('../assets/js/property-library.js');
       check('person sign-in sent', seen.slice(-1)[0], 'matt@example.com');
       check('email remembered', await page.evaluate(() => localStorage.getItem('gvc.signin.email')), 'matt@example.com');
     }
+    /* the box no longer offers the team password, and an empty email is refused on screen with no request */
+    const before2 = seen.length;
+    const p4 = await browser.newPage();
+    let sent4 = 0;
+    await p4.route('**/auth/v1/token**', r => { sent4++; r.fulfill({ status: 400, contentType: 'application/json', body: '{}' }); });
+    await p4.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await p4.goto(BASE + '/tools/todo/', { waitUntil: 'networkidle' });
+    await p4.click('#btnSignIn');
+    await p4.locator('dialog.gvc-signin').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+    check('the box does not mention the team password', /team password/i.test(await p4.locator('dialog.gvc-signin').innerText()), false);
+    await p4.fill('dialog.gvc-signin input[type=email]', '');
+    await p4.fill('dialog.gvc-signin input[type=password]', 'anything');
+    await p4.click('dialog.gvc-signin button[type=submit]');
+    await p4.waitForFunction(() => /Enter your email/.test(document.querySelector('dialog.gvc-signin .gvc-signin-msg').textContent));
+    check('an empty email: the dialog stays open with a plain sentence', [await p4.locator('dialog.gvc-signin').isVisible(), await p4.locator('dialog.gvc-signin .gvc-signin-msg').innerText()], [true, 'Enter your email.']);
+    check('an empty email: no sign-in request was sent', [sent4, seen.length - before2], [0, 0]);
+    await p4.close();
     /* 0020: Sign in with Google goes to Supabase's Google door, and back here keeps the session */
     const p3 = await browser.newPage();
     await p3.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));

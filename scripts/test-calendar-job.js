@@ -778,7 +778,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const broke = async () => { calls++; throw Object.assign(new Error('Your credit balance is too low to access the Anthropic API'), { status: 400 }); };
     let r = await runCalendar({ cfg: c, client: d, cal: g, ask: broke, budgetMs: 1e9, log: m => lines.push(m) });
     check('no credit: the run ends as a normal run, at most 4 questions went out (one round), every event still waits', [calls <= 4 && calls >= 1, r.work, r.waiting], [true, 0, 12]);
-    check('no credit: the log says why, in one line, before the counts', lines.filter(l => /Claude turned the question down \(400 Your credit balance.*nothing asks again until tomorrow/.test(l)).length, 1);
+    check('no credit: the log says why, in one line, before the counts', lines.filter(l => /Claude turned the question down \(400: Your credit balance.*nothing asks again until tomorrow/.test(l)).length, 1);
     calls = 0;
     r = await runCalendar({ cfg: c, client: d, cal: g, ask: broke, budgetMs: 1e9, log: () => {} });
     check('no credit: later runs that day ask nothing at all', [calls, r.waiting], [0, 12]);

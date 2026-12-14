@@ -27,6 +27,12 @@ const FILE = 'usage.json';
 
 const dayOf = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
 
+/* Claude's own sentence out of its error (the SDK's message is the status and the raw JSON), cut short */
+function sayOf(e) {
+  const raw = String((e && e.message) || ''), m = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
+  return (m ? m[1].replace(/\\(.)/g, '$1') : raw.replace(/^\d{3}\s+/, '')).replace(/\s+/g, ' ').replace(/[.\s]+$/, '').slice(0, 120);
+}
+
 function createUsage(home, o) {
   o = o || {};
   const file = path.join(home, FILE), now = o.now || Date.now, limit = o.claudeADay || CLAUDE_A_DAY;
@@ -61,7 +67,7 @@ function createUsage(home, o) {
         /* 408, 409 and 429 are passing trouble (a timeout, a clash, too fast): they end that run's questions only */
         if (status >= 400 && status < 500 && [408, 409, 429].indexOf(status) === -1) {
           if (s.blocked) throw stop(s.blocked);   // another question in flight already stopped the day: told once
-          block('Claude turned the question down (' + status + ' ' + String(e.message || '').replace(/\s+/g, ' ').slice(0, 90) + '); nothing asks again until tomorrow');
+          block('Claude turned the question down (' + status + ': ' + sayOf(e) + '); nothing asks again until tomorrow');
           throw stop(s.blocked);
         }
         throw e;

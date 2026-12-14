@@ -33,7 +33,7 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
     const other = u.guard(async () => { calls++; return 1; }, 'folders');
     const e1 = await broke().then(() => null, x => x);
     const e2 = await other().then(() => null, x => x), e3 = await broke().then(() => null, x => x);
-    check('a 4xx from Claude stops every job until tomorrow: one call went out, no more', [calls, e1.stopAsking, e2.stopAsking, e3.stopAsking, /400 Your credit balance/.test(e1.message)], [1, true, true, true, true]);
+    check('a 4xx from Claude stops every job until tomorrow: one call went out, no more', [calls, e1.stopAsking, e2.stopAsking, e3.stopAsking, /400: Your credit balance/.test(e1.message)], [1, true, true, true, true]);
     check('a restart does not lift it', await createUsage(h, { now: () => now }).guard(async () => 1, 'x')().then(() => 'asked', x => x.stopAsking), true);
     now = D1 + DAY;
     check('the next day it asks again', await other(), 1);
@@ -49,6 +49,11 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
       const bad = u3.guard(async () => { await new Promise(r => setTimeout(r, 5)); throw Object.assign(new Error('invalid x-api-key'), { status: 401 }); }, 'calendar');
       await Promise.all([bad(), bad(), bad(), bad()].map(p => p.catch(() => {})));
       check('four questions in flight all turned down: the stop is told once', stops.length, 1);
+    }
+    {
+      const u4 = createUsage(home(), { now: () => D1 });
+      const e = await u4.guard(async () => { throw Object.assign(new Error('400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}'), { status: 400 }); }, 'calendar')().then(() => null, x => x);
+      check('the stop says Claude\'s own sentence, not the raw answer', e.message, 'Claude turned the question down (400: Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits); nothing asks again until tomorrow');
     }
     check('no ask, no guard (a helper with no key)', u.guard(null, 'x'), null);
     check('300 a day unless told otherwise', [CLAUDE_A_DAY, u.status().limit], [300, 300]);

@@ -223,6 +223,17 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   await applyRun({ client: db, run: await read(world()), now: NOW });
   check('a second identical full run writes no changes', db.T.changes.length, before);
 
+  /* Postgres hands jsonb back with its keys in its own order (shortest first), not the order the helper wrote them:
+     an identical run must still write nothing (egress, 2026-12-14: ~2,300 rewrites a day, each returning the whole row) */
+  const reorder = x => Array.isArray(x) ? x.map(reorder) : (x && typeof x === 'object')
+    ? Object.keys(x).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)).reverse().reduce((o, k) => { o[k] = reorder(x[k]); return o; }, {}) : x;
+  ['properties', 'pitches', 'dev_projects'].forEach(t => db.T[t].forEach(r => Object.keys(r).forEach(k => { if (r[k] && typeof r[k] === 'object') r[k] = reorder(r[k]); })));
+  const realUpdate = db.update, patched = [];
+  db.update = async (t, m, patch, o) => { if (t !== 'sync_runs') patched.push(t + ':' + Object.keys(patch).join(',')); return realUpdate(t, m, patch, o); };
+  await applyRun({ client: db, run: await read(world()), now: NOW });
+  db.update = realUpdate;
+  check('an identical full run over jsonb in another key order writes no row', patched, []);
+
   /* ================= incremental run ================= */
   w = world();
   status(find(w, '9000000000041'), 'Accepted Offer/Attorney Review');

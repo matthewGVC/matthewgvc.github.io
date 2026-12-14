@@ -369,9 +369,10 @@
         P.whoAmI(),
         ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source&stage=not.is.null'),
         ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
-        ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts')   // facts: its kind (the phase) and town
+        ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts,units:overview->units')   // facts: its kind and town; the units (not the open work) for the phase
       ]).then(function (r) {
         var W = global.GVC_WS, who = r[0];
+        r[3].forEach(function (d) { d.overview = { units: d.units || null }; delete d.units; });   // the board's phase needs overview.units
         if (!W || !who || who.checkFailed || !who.role) { searchRows = null; return failed(); }
         var S = global.GVC_SEES ? global.GVC_SEES.of(who) : null;
         var raw = {}; r[1].forEach(function (x) { raw[x.id] = x; });

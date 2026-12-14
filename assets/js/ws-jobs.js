@@ -83,7 +83,7 @@
       paintMarkets(); heads();
       $('gate').hidden = true; $('board').hidden = false; render();
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
-      shell.setErrors(built().reduce(function (n, j) { return n + errN(j); }, 0));
+      shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) { console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message); gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.'); }
       else gate('The jobs couldn\'t load', e.message);

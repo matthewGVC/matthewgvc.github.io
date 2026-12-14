@@ -20,7 +20,7 @@
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
-  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return d.getDate() + ' ' + MON[d.getMonth()]; }
+  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MON[d.getMonth()]; }
 
   /* the units in words: "4 of 8 left" for a building, the house's state for a one-house development */
   function unitsWord(row, u) {
@@ -116,8 +116,8 @@
       var parts = [];
       parts.push(over ? '<b class="over">' + over + ' overdue</b>' : 'Nothing overdue');
       if (withU.length) parts.push(left + ' unit' + (left === 1 ? '' : 's') + ' left across ' + withU.length + ' development' + (withU.length === 1 ? '' : 's'));
-      if (nx) parts.push('next: ' + esc(nx.upcoming.label) + ' at ' + esc(nx.name) + ', ' + esc(fmt(nx.upcoming.on)));
-      return parts.join('. ').replace(/\. next/, '. Next') + '.';
+      if (nx) parts.push('Next: ' + esc(nx.upcoming.label) + ' at ' + esc(nx.name) + ', ' + esc(fmt(nx.upcoming.on)));
+      return parts.join('. ') + '.';
     }
     function render() {
       var shown = jobs.filter(function (j) { return (f.archived || !j.archived) && pass(j); });
@@ -155,7 +155,8 @@
       houses = {}; (hs || []).forEach(function (h) { houses[h.id] = h; });
       build(); paintMarkets(); render();
       if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);
-      return { jobs: jobs, errors: jobs.reduce(function (n, j) { return n + errN(j); }, 0) };
+      // the side panel's Errors count, as the Errors page counts: live developments only
+      return { jobs: jobs, errors: jobs.filter(function (j) { return W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0) };
     }, function (e) {
       if (SK) SK.done($('ndList'));
       $('ndList').innerHTML = '<div class="card empty"><b>The developments couldn\'t load</b>' + esc(e && e.message || '') + '</div>';

@@ -231,7 +231,7 @@
       data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], lastDe: (r[4] || [])[0] || null, todos: r[5] || [], lastAsana: (r[6] || [])[0] || null, asanaState: r[7] || null, personal: personal, documents: r[8] || [], stageMoves: r[9] || [], requests: r[10] || [] };
       try { applyView(); home(); render(); tasks(); health(); } catch (e) { return gate('The overview couldn\'t load', e.message); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
-      shell.setErrors(built().reduce(function (n, j) { return n + errN(j); }, 0));
+      shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
       $('gate').hidden = true; $('board').hidden = false;
       if (window.GVC_WALK && !redirected) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);   // not on the way to someone's own home (its tour is offered there)
     }, function (e) {

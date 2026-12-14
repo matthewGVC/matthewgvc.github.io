@@ -608,7 +608,7 @@
     /* M20: a workspace row with no stage at this job's address */
     libraryTwins(job, ctx.library).forEach(function (r) {
       var label = r.label || [P0(r).address, P0(r).unit].filter(Boolean).join(', ');
-      add('M20', 'M20:' + r.id, 'Another workspace row, ' + label + ', is at this address with no stage and no Asana link. Archive it if it is the same home.', { other: r.id, label: label }, 'Matt');
+      add('M20', 'M20:' + r.id, 'Another entry in the workspace, ' + label + ', is at this address with no stage and no Asana link. Archive it if it is the same home.', { other: r.id, label: label }, 'Matt');
     });
 
     /* M29: a development at this address: the same job shows twice */

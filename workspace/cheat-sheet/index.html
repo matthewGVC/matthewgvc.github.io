@@ -168,7 +168,7 @@
     if (state.active >= state.shown.length) state.active = 0;
     $('csList').innerHTML = state.shown.length ? state.shown.map(function (r, i) {
       var gh = heads[i] ? '<li class="cs-gh" role="presentation">' + heads[i] + '</li>' : '';
-      var c = r.core || {}, place = [c.neighborhood, r.stage].filter(Boolean).join(' · ');
+      var c = r.core || {}, place = [c.neighborhood, W.stageWord(r.stage, r.kind)].filter(Boolean).join(' · ');   // a rental's stages in its own words, as on the Overview
       return gh + '<li role="presentation"><button type="button" role="option" data-slug="' + esc(r.slug) + '" aria-selected="' + (r.slug === state.slug || (!state.slug && i === state.active && state.q) ? 'true' : 'false') + '"' + (i === state.active ? ' data-active="1"' : '') + '><span>' + esc(nameOf(r)) + '</span><small>' + esc(place) + '</small></button></li>';
     }).join('') : '<li class="cs-none">' + (state.q ? 'No New York listing matches that.' : 'No New York listings to show.') + '</li>';
     $('csCount').textContent = state.shown.length + ' listing' + (state.shown.length === 1 ? '' : 's') + (state.closed ? ', sold and archived too' : ', live now');
@@ -244,7 +244,7 @@
     var core = job.core || {}, secs = C.sections(job).sort(function (a, b) { return ORDER.indexOf(a.title) - ORDER.indexOf(b.title); }), pied = C.piedText(C.piedATerre(core, job));
     var place = [core.neighborhood, core.city && core.city !== core.neighborhood ? core.city : null].filter(Boolean).join(' · ');
     var team = agentsOf(core).map(function (a) { var ph = a.mobile || a.phone; return '<div><b>' + esc(a.name) + '</b> ' + (ph ? telLink(ph) : '') + '</div>'; }).join('');
-    var chip = job.stage ? '<span class="chip ' + (/contract|accepted/i.test(job.stage) ? 'contract' : job.stage === 'Live' ? 'live' : /sold|rented/i.test(job.stage) ? 'sold' : 'pre') + '">' + esc(job.stage) + '</span>' : '';
+    var chip = job.stage ? '<span class="chip ' + (/contract|accepted/i.test(job.stage) ? 'contract' : job.stage === 'Live' ? 'live' : /sold|rented/i.test(job.stage) ? 'sold' : 'pre') + '">' + esc(W.stageWord(job.stage, job.kind)) + '</span>' : '';
     return '<div class="cs-head"><div><h2>' + esc(nameOf(job)) + '</h2><div class="cs-sub">' + chip + '<span>' + esc([place, job.market].filter(Boolean).join(' · ')) + '</span></div></div>' +
       (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') + '</div>' +
       (secs.length ? quickAnswers(job) : '') +

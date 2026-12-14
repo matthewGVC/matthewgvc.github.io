@@ -166,7 +166,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     let ts = await open(browser, { rows: RS });
     check('overview stale: one documents read, the record columns only', ts.reads.filter(x => / documents$/.test(x)).length, 1);
     check('overview stale: the stale job has the mark', await ts.page.$$eval('a.pj', els => els.filter(a => a.querySelector('.chip.stalemark')).map(a => [a.getAttribute('href'), a.querySelector('.chip.stalemark').textContent.trim(), a.querySelector('.chip.stalemark').getAttribute('title')])),
-      [['job/?listing=100-example-st-residence-4a', 'stale', 'Showsheet stale: price']]);
+      [['job/?listing=100-example-st-residence-4a', 'Piece out of date', 'Showsheet stale: price']]);
     check('overview stale: no page errors', ts.errors, []);
     await ts.ctx.close();
     ts = await open(browser, { rows: RS, missing: ['documents'] });

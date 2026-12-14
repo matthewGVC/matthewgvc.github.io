@@ -588,7 +588,7 @@
     var note = m === 'none' ? 'Link the job\'s Drive folder to see its files.' : m === 'checking' ? 'Checking Drive…' : m === 'live' ? 'Reading the folder…' : '';
     return '<div class="card" id="kitCard" data-open><div class="card-h"><div><h2>Marketing materials</h2>' + (ctx.slim ? '' : '<p>Each piece: made or not, up to date or not, and its files.</p>') + '</div>' +
       // someone who only opens the files gets no tally: their tiles are the pieces that exist, and a count of tracked steps would not match them
-      (ctx.slim ? '' : '<span class="chip" id="kitCount">' + x.done + ' of ' + x.of + ' done</span>') + '</div>' +
+      (ctx.slim ? '' : '<span class="chip" id="kitCount" title="The pieces tracked in Asana or made here">' + x.done + ' of ' + x.of + ' tracked done</span>') + '</div>' +
       (note ? '<p class="soft' + (m === 'none' ? '' : ' skel-wait') + '" data-reading>' + note + '</p>' : '') + (m === 'scan' ? '<p class="soft"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open these files.</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
       '<p class="soft" id="kitMsg" role="status" style="font-size:13px;margin-top:8px">' + ctx.esc(JP.drive.msgs.kit || '') + '</p>' + (inner || '') + '</div>';
   }
@@ -596,7 +596,7 @@
   function wire(host, ctx) {
     var r = ctx.row, msg = host.querySelector('#kitMsg'), body = host.querySelector('#kitBody');
     bindDocument();
-    var count = function (x) { var c = host.querySelector('#kitCount'); if (c) c.textContent = x.done + ' of ' + x.of + ' done'; };
+    var count = function (x) { var c = host.querySelector('#kitCount'); if (c) c.textContent = x.done + ' of ' + x.of + ' tracked done'; };
     /* not a type that opens inline: the stored Drive link, else File Explorer */
     var elsewhere = function (cur) {
       var stored = cur.url && /^https:\/\/drive\.google\.com\//.test(cur.url) ? cur.url : null;

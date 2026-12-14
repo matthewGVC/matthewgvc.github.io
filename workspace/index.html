@@ -30,7 +30,7 @@
 .ov-rest > summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;font:600 14px var(--gvc-font-body);color:var(--gvc-text)}
 .ov-rest > summary span{font-weight:500;color:var(--gvc-text-2)}
 .pipe{display:flex;flex-direction:column;margin:0 -16px}
-.pj{position:relative;display:grid;grid-template-columns:34px minmax(0,1.35fr) minmax(0,1.2fr) minmax(0,.9fr) 60px 34px;column-gap:12px;align-items:center;min-height:60px;padding:10px 16px;color:var(--gvc-text);text-decoration:none}
+.pj{position:relative;display:grid;grid-template-columns:34px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.25fr) 60px 34px;column-gap:12px;align-items:center;min-height:60px;padding:10px 16px;color:var(--gvc-text);text-decoration:none}
 .pj + .pj::before{content:"";position:absolute;top:0;left:62px;right:0;border-top:1px solid var(--gvc-line)}
 .pj:hover{background:var(--gvc-surface-2)}
 .pj:focus-visible{outline-offset:-2px}
@@ -346,7 +346,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     if (j.type === 'development' && j.construction) meta.push(j.construction.done + ' of ' + j.construction.total + ' built');
     // the place's other live deals, each as its own chip
     var more = g ? g.live.filter(function (d) { return d !== j; }).map(function (d) { return '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('') : '';
-    var stale = (j.stale || []).length ? '<span class="chip stale stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' stale: ' + x.words.join(', '); }).join('; ')) + '">stale</span>' : '';
+    var stale = (j.stale || []).length ? '<span class="chip stale stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' stale: ' + x.words.join(', '); }).join('; ')) + '">Piece out of date</span>' : '';
     var quiet = j.stage === 'Not won' || (j.type === 'development' && j.stageIdx < 0 && !j.next);
     return '<a class="pj' + (quiet ? ' quiet' : '') + '" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + iconOf(j) + '" aria-hidden="true"></i></span>' +
       '<span class="pj-n"><b>' + esc(j.name) + '</b><span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + more + stale + '</span>' +

@@ -1189,7 +1189,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('kit: video tracked', (await kit('video')).includes('Tracked only'), true);
   check('kit: the video piece is the film, never its sidecar (tune-up 3)', [/Updated \d+ \w+/.test(await kit('video')), /xmp|desktop\.ini|GVC Video Clips/i.test(await kit('video'))], [true, false]);
   check('kit: checklist only', await p.$$eval('#kitCard .ck-block li', els => els.map(e => e.textContent.replace(/\d+ \w+$/, '').trim())), ['Advertising Spots', 'Send Just Listed Email']);
-  check('kit: count, the seller package counted too', await text(p, '#kitCount'), '3 of 6 done');
+  check('kit: count, the seller package counted too', await text(p, '#kitCount'), '3 of 6 tracked done');
   const links = [];
   await p.route('http://localhost:47610/drive-link', r => { links.push(JSON.parse(r.request().postData())); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"url":"https://drive.google.com/file/d/SS1live/view"}' }); });
   await openKit(p, 'showsheet');
@@ -1954,7 +1954,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.ctx.close();
 
     /* keyboard: Tab reaches the dots, Enter opens, Esc closes and returns focus, a click outside closes */
-    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 1500 }, timeoutMs: 5000, noSettle: true });
+    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 2500 }, timeoutMs: 5000, noSettle: true });
     p = t.page;
     await p.waitForSelector('#kitCard [data-kit="showsheet"] .more');
     await p.focus('#kitCard [data-kit="showsheet"] a.main');

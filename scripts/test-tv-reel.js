@@ -137,12 +137,13 @@ const modelOf = (jobs) => R.model(boardOf(jobs), jobs, '2026-12-14');
 /* developments and dates: one page a pass each */
 {
   const devs = Array.from({ length: 8 }, (_, i) => ({ id: 'd' + i, name: 'Dev ' + i, type: 'development', stage: 'Build', status: 'active' }));
-  const board = { properties: [raw('a', { milestones: { contractOn: '2026-12-15', ccOn: '2026-12-16', closedOn: '2026-12-17' } }), raw('b', { milestones: { contractOn: '2026-12-18', ccOn: '2026-12-19' } })] };
-  const jobs = devs.concat([job('a', 'A St', 'In contract'), job('b', 'B St', 'In contract')]);
+  const board = { properties: [raw('a', { milestones: { contractOn: '2026-12-15', ccOn: '2026-12-16', closedOn: '2026-12-17' } }), raw('b', { milestones: { contractOn: '2026-12-18', ccOn: '2026-12-19' } }), raw('c', { milestones: { ccOn: '2026-12-20' } })] };
+  const jobs = devs.concat([job('a', 'A St', 'In contract'), job('b', 'B St', 'In contract'), job('c', 'C St', 'In contract')]);
   const m = R.model(board, jobs, '2026-12-14'), cur = R.newCursors();
   const a = R.loop(m, cur), b = R.loop(m, cur), c = R.loop(m, cur);
   const pick = (l, k) => l.filter((s) => s.kind === k).map((s) => s.from + '-' + s.to + '/' + s.total);
   check('8 developments: 4 and 4, one page a pass', [pick(a, 'devs'), pick(b, 'devs'), pick(c, 'devs')], [['1-4/8'], ['5-8/8'], ['1-4/8']]);
+  check('a Closing Date ahead is never a date on the board', m.dates.map((d) => d.what).filter((w) => /^Clos/.test(w)), []);
   check('5 dates: 3 and 2, one page a pass', [pick(a, 'dates'), pick(b, 'dates'), pick(c, 'dates')], [['1-3/5'], ['4-5/5'], ['1-3/5']]);
   check('the reel ends with developments, then dates', kinds(a).slice(-2), ['devs', 'dates']);
   check('developments alone still loop after the overview', kinds(R.loop(R.model({}, devs, '2026-12-14'), R.newCursors())), ['overview', 'devs']);

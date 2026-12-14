@@ -21,7 +21,9 @@
   ];
   // the board only lists dates still ahead (today to 13 days on), so these are the upcoming-tense words on purpose; the job pages'
   // workspace-data.js DATE_LABEL says 'Contract signed' / 'Closed' for a date that has passed, and its planned words are different again
-  var DATE_KEYS = { contractOn: 'Contract signing', ccOn: 'Contract closing', closedOn: 'Closing' };
+  // As the Overview's Coming up list has it (workspace-data.js): a Closing Date ahead of today is a data error, never a plan,
+  // so it is not a date to show. That also keeps "Contract closing" from sitting beside a second "Closing".
+  var DATE_KEYS = { contractOn: 'Contract signing', ccOn: 'Contract closing' };
 
   /* how long each scene holds, in milliseconds */
   // Matt, 2026-12-14 15:18 UTC: "let each slide hold for a lot longer (like a minute each)". A stage's title slide is the turn

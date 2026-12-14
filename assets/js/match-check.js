@@ -167,7 +167,12 @@
 
   var GRACE_AHEAD = 14, GRACE_OVERDUE = 14, GRACE_FILE = 7, DATE_SLACK = 3;
   var GRACE_CLOSING = 7, GRACE_CC = 3, STUCK = { 'In contract': 120, 'Accepted offer': 60 }, GRACE_STAGE_DATE = 7, GRACE_FELL_BACK = 7, EXCL_SOON = 14, PRICE_SLACK = 0.01;
-  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN
+  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Condop', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN, and Condop (a co-op with condo rules, Ayuen 2026-12-14)
+  /* Ayuen's Asana rules (meeting of 2026-12-14): a lost listing goes to Graveyard and needs nothing more done;
+     a home offered for both sale and rent is one Asana task, a sale, until the owner settles on renting;
+     Nicole Sobol's rentals are never put in Asana (only her sales are) */
+  var NO_ASANA_RENTALS = ['nicole sobol'];
+  function graveyard(a) { return !!a && /graveyard/i.test(String(a.status || '')); }
   var CLOSED = ['Sold', 'Rented', 'Off market', 'Archived'];
   var DEAL = ['Accepted offer', 'In contract'];
   var STAGE_FIELD = { 'Accepted offer': ['🗓️ AO Date', 'AO Date'], 'In contract': ['🗓️ CS Date', 'CS Date'] };
@@ -308,7 +313,8 @@
       var raw = (r && r.raw) || {};
       if (!r || r.property_id || r.ignored || (r.feed && r.feed !== 'featured') || /^(Sold|Rented)$/.test(raw.status || '')) return false;
       if (r.de_listing_id === job.de_listing_id || !raw.street || !A.sameStreet(raw.street, u.address)) return false;
-      if (onDe) return !!r.gvc_listed && A.unitKey(raw.unit) === mine && !!r.kind && !!kind && r.kind !== kind;   // a sale and a rental of one unit
+      if (mine && kind === 'sale' && r.kind === 'rental' && A.unitKey(raw.unit) === mine) return false;   // offered for sale and rent: one task, a sale (Ayuen, 2026-12-14)
+      if (onDe) return !!r.gvc_listed && A.unitKey(raw.unit) === mine && !!r.kind && !!kind && r.kind !== kind;   // a rental job and Elliman's sale of the unit
       return !!r.gvc_listed || !mine;   // a job with no unit: the DE row at its address even when DE's page check missed it
     }).map(function (r) {
       var raw = r.raw || {}, other = !!(r.kind && kind && r.kind !== kind);
@@ -383,7 +389,7 @@
     // M30 first: a name the rule can't read is checked for every deal with a stage, Pitch and purchases included,
     // except an Elliman-only unit (no Asana task, so no name)
     var past = !!core.history;   // an imported past deal: a finished record, no Errors lines (stage 4, decision 31)
-    if (stage && stage !== 'Archived' && !past && a && !libs().G.ellimanOnly(job)) {
+    if (stage && stage !== 'Archived' && !past && a && !graveyard(a) && !libs().G.ellimanOnly(job)) {
       var NM = libs().N;
       var rn = NM && NM.ruleName(a.name, { market: job.market, cityHood: (a.fields || {})['📍 City/Hood'], rental: job.kind === 'rental', devHouse: !!job.dev_project_id });
       if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: { name: a.name }, fixAt: 'Asana', since: null,
@@ -520,7 +526,10 @@
       if (orig && dp && !kindClash && job.kind !== 'rental' && aKind !== 'rental') {
         var hasPcp = typeof pcp === 'number' && isFinite(pcp);
         var implied = hasPcp ? dp / (1 + pcp / 100) : empty(aCur) ? dp : null;
-        if (implied && Math.abs(implied - orig) / orig > PRICE_SLACK) {
+        // a home taken off and relisted lower starts a new history on Elliman at the cut price; Asana keeping the first,
+        // higher price as its Original while its Current Price matches Elliman is right (225 E79, 347 West Broadway, 2026-12-14)
+        var relistedLower = !empty(aCur) && Number(aCur) === dp && implied < orig;
+        if (implied && !relistedLower && Math.abs(implied - orig) / orig > PRICE_SLACK) {
           implied = Math.round(implied);
           add('M22', 'M22', empty(aCur) && !pcp ? 'Asana\'s Current Price is blank and its Original Price is ' + money(orig) + '; DE says ' + money(implied) + '.'
             : 'Asana\'s Original Price is ' + money(orig) + '; DE\'s price history starts at ' + money(implied) + '.', { asana: orig, de: implied }, 'Asana');
@@ -661,23 +670,27 @@
 
       /* M28: Sold or Rented while the listing task is still open */
       if ((stage === 'Sold' || stage === 'Rented') && !a.completed && !a.gone) {
-        add('M28', 'M28', stage + ' in Asana, but the listing task is still open. Tick it done once the team confirms the deal is finished.',
+        var closed28 = msOn('closedOn');
+        add('M28', 'M28', /post.?closing/i.test(String(a.status || ''))
+          ? (closed28 ? 'Closed on ' + fmtDay(closed28, now) + ' and still Post-Closing in Asana. ' : 'Still Post-Closing in Asana. ')
+            + 'Post-Closing is only for a deal waiting on its commission or a review; once that is in, mark it Complete.'
+          : stage + ' in Asana, but the listing task is still open. Tick it done once the team confirms the deal is finished.',
           { stage: stage, completed: false }, 'Asana');
       }
 
-      /* M31: Property Type is exactly one of the seven (stage 3, decision 17) */
+      /* M31: Property Type is exactly one of the eight (stage 3, decision 17; Condop added 2026-12-14) */
       var ptRaw = f['ℹ️ Property Type'];
       var ptHave = (Array.isArray(ptRaw) ? ptRaw : empty(ptRaw) ? [] : [ptRaw]).map(function (v) { return String(v).replace(/\s+/g, ' ').trim(); }).filter(Boolean);
       var ptSeven = ptHave.filter(function (v) { return PROPERTY_TYPES.indexOf(v) !== -1; });
-      if (a.gid && !a.gone && ptSeven.length !== 1) {
-        add('M31', 'M31:' + a.gid, ptSeven.length ? "Asana's Property Type has more than one of the seven (" + ptSeven.join(', ') + '). Matt picks the one.'
+      if (a.gid && !a.gone && !graveyard(a) && ptSeven.length !== 1) {
+        add('M31', 'M31:' + a.gid, ptSeven.length ? "Asana's Property Type has more than one of the types (" + ptSeven.join(', ') + '). Matt picks the one.'
           : "Asana's Property Type " + (ptHave.length ? 'is ' + ptHave.join(', ') : 'is empty') + ', not one of ' + PROPERTY_TYPES.join(', ') + '. Matt sets it.',
           { have: ptHave }, 'Asana', null, toMatt(true));
       }
 
       /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */
       var rule = scan && scan.folderRule;
-      if (rule && job.drive_folder && job.folder_state !== 'unlinked') {
+      if (rule && job.drive_folder && job.folder_state !== 'unlinked' && !graveyard(a)) {
         var DF = (libs().R && libs().R.DEAL_FOLDER) || /^(19|20)\d{2}\s*[-–]?\s*(sale|rental|purchase)s?$/i;
         var segs = String(job.drive_folder).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/');
         if (segs.length > 1 && DF.test(segs[segs.length - 1])) segs.pop();
@@ -700,15 +713,16 @@
         add('M15', 'M15', 'Asana\'s Est. Listing Date was ' + fmtDay(est, now) + '; the job is still in Prep.', { estListingOn: est }, 'Asana');
       }
 
-      /* M16: the Point Person has left the team (initials table, or People's Past Team Members) */
-      var past = {};
+      /* M16: the Point Person has left the team (initials table, or People's Past Team Members), only while the deal
+         is being worked: a closed or lost deal needs no one to hand it to (Ayuen, 2026-12-14) */
+      var past = {}, worked = M35_STAGES.indexOf(stage) !== -1;
       (ctx.people || []).forEach(function (p) { if (p && p.past) past[personKey(p.name)] = true; });
       var pp = String(a.pointPerson || '').split(/[\/,&+\s]+/).filter(Boolean);
-      ag.others.filter(function (o) { return o.past; }).forEach(function (o) {
+      if (worked) ag.others.filter(function (o) { return o.past; }).forEach(function (o) {
         add('M16', 'M16:' + String(o.initials).toUpperCase(), 'Asana\'s Point Person ' + o.initials + ' is ' + o.name + ', who has left the team.', { initials: o.initials, name: o.name }, 'Asana');
       });
       var initials = ctx.initials || (global && global.GVC_ROSTER_INITIALS) || {};
-      pp.forEach(function (ini) {
+      if (worked) pp.forEach(function (ini) {
         var id = initials[ini] !== undefined ? initials[ini] : initials[ini.toUpperCase()];
         var p = typeof id === 'string' && who.byId[id];
         if (p && past[personKey(p.name)]) {
@@ -720,7 +734,7 @@
     /* M17: Matt's typed value differs from DE's or Asana's (D78), GVC_FACTS's own rule */
     var facts = core.facts || {};
     Object.keys(facts).forEach(function (k) {
-      var w = F.warnOf(facts[k]);
+      var w = F.warnOf(facts[k], k);
       if (!w) return;
       add('M17', 'M17:' + k, 'You typed ' + fmtFact(k, facts[k].value) + ' for ' + (FACT_LABEL[k] || k) + '; ' + w.source + ' says ' + fmtFact(k, w.value) + '.',
         { field: k, matt: facts[k].value, source: w.source, value: w.value }, 'Matt');
@@ -766,8 +780,13 @@
   }
 
   /* M2's other half: GVC-listed on DE, no job (D54; the courtesy line is the evidence) */
+  function noAsanaRental(row) {
+    if (!row || row.kind !== 'rental' || !row.courtesy) return false;
+    var names = String(row.courtesy).replace(/^[^:]*:/, '').split(',').map(function (n) { return n.replace(/\s+/g, ' ').trim().toLowerCase(); }).filter(Boolean);
+    return names.length > 0 && names.every(function (n) { return NO_ASANA_RENTALS.indexOf(n) !== -1; });
+  }
   function checkDeListing(row) {
-    if (!row || !row.gvc_listed || row.property_id) return null;
+    if (!row || !row.gvc_listed || row.property_id || noAsanaRental(row)) return null;
     return { code: 'M2', key: 'M2:de:' + row.de_listing_id, text: 'On DE, not in Asana.',
       values: { deListingId: row.de_listing_id, listingUrl: (row.raw && row.raw.listingUrl) || null, courtesy: row.courtesy || null },
       fixAt: 'Asana', who: [], since: day(row.checked_at) || null };
@@ -846,23 +865,23 @@
     M13: 'The listing task is ticked done in Asana while checklist steps are still open. Also flagged when it was ticked before its due date.',
     M14: 'The Asana section the task sits in contradicts its Listing Status.',
     M15: 'The estimated listing date has passed while the job is still in Prep.',
-    M16: 'The Point Person has left the team.',
+    M16: 'The Point Person has left the team, on a deal still being worked (from Prep to In contract).',
     M17: 'A value you typed differs from DE\'s or Asana\'s.',
     M18: 'A folder for this job\'s address is already on Drive, or, marked AI guess, one the AI thinks is the job\'s. Link it on the job page; nothing on Drive moves.',
-    M19: 'DE has a listing at this building with no job; it is probably this one under another unit or as a rental. Fix the unit in Asana or link it.',
+    M19: 'DE has a listing at this building with no job; it is probably this one under another unit, or a sale of a rental job\'s unit. Fix the unit in Asana or link it. A home offered for both sale and rent is one task, a sale, so Elliman\'s rental of a sale job\'s unit is never a line.',
     M20: 'An old starter or library row is the same home as this job. Archive it.',
     M21: 'The deal has been in contract a long time with no contract closing date, or Asana says it closed but the status is still In contract. Check where it stands.',
-    M22: 'Asana\'s original price doesn\'t match DE\'s price history.',
+    M22: 'Asana\'s original price doesn\'t match DE\'s price history. A home relisted lower starts a new history on DE, so that alone is never a line.',
     M23: 'The job is at this stage but Asana has no date for it.',
     M24: 'The deal fell through but the accepted offer or contract date is still in Asana. Clear it.',
     M26: 'Asana\'s zip code disagrees with DE\'s.',
     M27: 'The exclusive ends within two weeks. Extend it in Asana if the listing carries on.',
-    M28: 'The listing is Sold or Rented but its Asana task is still open. Tick it done once the team confirms the deal is finished.',
+    M28: 'The listing is Sold or Rented but its Asana task is still open. A closed deal is Complete; Post-Closing is only for one waiting on its commission or a review.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
-    M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine.',
+    M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Condop, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
     M29: 'A listing and a development are at the same address, so one job shows twice. A single-family new development is one job: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };

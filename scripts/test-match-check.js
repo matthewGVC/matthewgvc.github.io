@@ -123,7 +123,7 @@ const WORDS = require('../assets/js/words.js');
 check('M3, M4 and M22 name no DE once through words.js', [].concat(
   has(M.check(job({ asana: { fields: Object.assign({}, job().asana.fields, { '💵 Current Price': 2100000, '💵 Original Price': 4295000 }) }, de: { beds: 3, priceChangePercent: 0 } }), ctx()), 'M3'),
   has(M.check(job({ de: { beds: 3 } }), ctx()), 'M4'),
-  has(M.check(job({ asana: { fields: Object.assign({}, job().asana.fields, { '💵 Original Price': 4295000 }) }, de: { priceChangePercent: 0 } }), ctx()), 'M22'))
+  has(M.check(job({ asana: { fields: Object.assign({}, job().asana.fields, { '💵 Original Price': 2000000 }) }, de: { priceChangePercent: 0 } }), ctx()), 'M22'))
   .map(m => [m.code, m.fixAt, /\bDE\b/.test(WORDS.plain(m.text)), /copy|type/i.test(m.text)]), [['M3', 'Asana', false, false], ['M4', 'Asana', false, false], ['M22', 'Asana', false, false]]);
 
 
@@ -415,10 +415,13 @@ check('M19: same building, other unit, the job not on DE: one line naming both',
     { deListingId: '900050', deUnit: '3A', deKind: 'sale', unit: '4A', kind: 'sale' }]]);
 check('M19 adds no M2 line', has(m19, 'M2').length, 0);
 m19 = has(M.check(job(Object.assign({}, offDe, { core: { address: '52 E4', unit: '10FL' } })), ctx({ deListings: [deRow({ kind: 'rental', raw: { street: '52 E 4TH ST', unit: '10', status: 'ActiveUnderContract' } })] })), 'M19');
-check('M19: same unit as a rental while the job is a sale', m19.map(m => m.text),
-  ['DE has 52 E 4th St 10 (rental, Contract signed) with no job; this job is 10FL, a sale. Probably the same listing: check the unit in Asana, or link the DE listing to this job.']);
+check('M19: same unit as a rental while the job is a sale: nothing (offered for both, one task, a sale; Ayuen 2026-12-14)', m19.length, 0);
+m19 = has(M.check(job(Object.assign({}, offDe, { kind: 'rental', core: { address: '52 E4', unit: '10FL' } })), ctx({ deListings: [deRow({ kind: 'sale', raw: { street: '52 E 4TH ST', unit: '10', status: 'Active' } })] })), 'M19');
+check('M19: a rental job and Elliman\'s sale of the unit: still the line', m19.map(m => m.text),
+  ['DE has 52 E 4th St 10 (sale, Active) with no job; this job is 10FL, a rental. Probably the same listing: check the unit in Asana, or link the DE listing to this job.']);
 check('M19: a job on DE and another GVC unit in the building: nothing (two real listings)', has(M.check(job({ kind: 'sale' }), ctx({ deListings: [deRow()] })), 'M19').length, 0);
-check('M19: a job on DE and the same unit on DE as the other kind: the line', has(M.check(job({ kind: 'sale' }), ctx({ deListings: [deRow({ kind: 'rental', raw: { street: '100 EXAMPLE ST', unit: '4A', status: 'Active' } })] })), 'M19').map(m => m.key), ['M19:900050']);
+check('M19: a sale job on DE and its unit on DE as a rental: nothing (555 W59 PHC, 2026-12-14)', has(M.check(job({ kind: 'sale' }), ctx({ deListings: [deRow({ kind: 'rental', raw: { street: '100 EXAMPLE ST', unit: '4A', status: 'Active' } })] })), 'M19').length, 0);
+check('M19: a rental job on DE and its unit on DE as a sale: the line', has(M.check(job({ kind: 'rental' }), ctx({ deListings: [deRow({ kind: 'sale', raw: { street: '100 EXAMPLE ST', unit: '4A', status: 'Active' } })] })), 'M19').map(m => m.key), ['M19:900050']);
 check('M19: another street: nothing', has(M.check(job(offDe), ctx({ deListings: [deRow({ raw: { street: '102 EXAMPLE ST', unit: '3A', status: 'Active' } })] })), 'M19').length, 0);
 check('M19: a DE row already linked, set aside, or sold: nothing', [{ property_id: 'p9' }, { ignored: true }, { feed: 'transactions' }]
   .map(o => has(M.check(job(offDe), ctx({ deListings: [deRow(o)] })), 'M19').length), [0, 0, 0]);
@@ -480,8 +483,10 @@ check('M21: at accepted offer 50 days: nothing', has(M.check(aoLong('2026-08-31'
 const priced = (a, d) => job({ asana: { fields: Object.assign({}, job().asana.fields, a) }, de: d });
 check('M22: Current Price blank: Asana\'s Original vs DE\'s price', has(M.check(priced({ '💵 Current Price': null, '💵 Original Price': 2650000 }, { price: 2695000, priceChangePercent: null }), ctx()), 'M22')
   .map(m => [m.key, m.text, m.fixAt, m.values]), [['M22', 'Asana\'s Current Price is blank and its Original Price is $2.65M; DE says $2.695M.', 'Asana', { asana: 2650000, de: 2695000 }]]);
-check('M22: DE\'s price history implies another original', has(M.check(priced({ '💵 Current Price': 3995000, '💵 Original Price': 4295000 }, { price: 3995000, priceChangePercent: 0 }), ctx()), 'M22')
-  .map(m => [m.text, m.values]), [['Asana\'s Original Price is $4.295M; DE\'s price history starts at $3.995M.', { asana: 4295000, de: 3995000 }]]);
+check('M22: relisted lower, Asana\'s Current matches DE: nothing (347 West Broadway, 225 E79, 2026-12-14)', has(M.check(priced({ '💵 Current Price': 3995000, '💵 Original Price': 4295000 }, { price: 3995000, priceChangePercent: 0 }), ctx()), 'M22').length, 0);
+check('M22: DE\'s history starts above Asana\'s Original: the line (435 E57)', has(M.check(priced({ '💵 Current Price': 2695000, '💵 Original Price': 2650000 }, { price: 2695000, priceChangePercent: 0 }), ctx()), 'M22')
+  .map(m => [m.text, m.values]), [['Asana\'s Original Price is $2.65M; DE\'s price history starts at $2.695M.', { asana: 2650000, de: 2695000 }]]);
+check('M22: DE lower but Asana\'s Current Price lags it: still the line', has(M.check(priced({ '💵 Current Price': 4295000, '💵 Original Price': 4295000 }, { price: 3995000, priceChangePercent: 0 }), ctx()), 'M22').length, 1);
 check('M22: DE\'s implied original matches (within 1%): nothing', has(M.check(priced({ '💵 Current Price': 900000, '💵 Original Price': 1000000 }, { price: 900000, priceChangePercent: -10 }), ctx()), 'M22').length, 0);
 check('M22: 0.5% apart: nothing', has(M.check(priced({ '💵 Current Price': 1000000, '💵 Original Price': 1005000 }, { price: 1000000, priceChangePercent: 0 }), ctx()), 'M22').length, 0);
 check('M22: no change percent on DE and a Current Price (NJ): nothing', has(M.check(priced({ '💵 Original Price': 1300000 }, { price: 2250000, priceChangePercent: null }), ctx()), 'M22').length, 0);
@@ -690,6 +695,33 @@ check('an Elliman-only unit gets no M33, M34 or M21', [code(ellOnly, 'M33').leng
   check('no M35 once the deal is linked, or when a candidate was found (M18)', [has(M.check(job({ market: 'NJ', drive_folder: 'x/y', folder_state: 'linked', scan: { wouldGo: WG } }), ctx()), 'M35').length,
     has(M.check(job(Object.assign({ market: 'NJ' }, noFolder, { scan: { wouldGo: WG, candidate: CAND } })), ctx()), 'M35').length], [0, 0]);
 }
+
+/* ---------- Ayuen's Asana rules (meeting of 2026-12-14) ---------- */
+const postClosing = o => job(Object.assign({ stage: 'Sold', de_stage: 'Sold', asana: { status: 'Post-Closing', section: '🟣 Post-Closing', stageFromStatus: 'Sold', stageFromSection: 'Sold' },
+  milestones: { listedOn: { on: '2026-09-01', planned: false }, closedOn: { on: '2026-10-01', planned: false } } }, o || {}));
+check('M28: Post-Closing names the rule and the closing day', has(M.check(postClosing(), ctx()), 'M28').map(m => [m.text, m.values]),
+  [['Closed on 1 Oct and still Post-Closing in Asana. Post-Closing is only for a deal waiting on its commission or a review; once that is in, mark it Complete.', { stage: 'Sold', completed: false }]]);
+check('M28: Post-Closing with no closing day', has(M.check(postClosing({ milestones: {} }), ctx()), 'M28').map(m => m.text),
+  ['Still Post-Closing in Asana. Post-Closing is only for a deal waiting on its commission or a review; once that is in, mark it Complete.']);
+const pastPP = ctx({ people: [{ name: 'Ann Example', past: true }] });
+check('M16: a closed deal whose Point Person left: nothing', has(M.check(postClosing(), pastPP), 'M16').length, 0);
+check('M16: a lost listing whose Point Person left: nothing', has(M.check(job({ stage: 'Off market', de_stage: null, de_listing_id: null, de: null,
+  asana: { status: 'Graveyard', section: '🪦 Graveyard', stageFromStatus: 'Off market', stageFromSection: 'Off market', pointPerson: 'PX' } }), ctx()), 'M16').length, 0);
+check('M16: in contract with a past Point Person: still the line', has(M.check(job({ stage: 'In contract', de_stage: 'In contract',
+  asana: { status: 'Fully Executed/Board Package', section: '🔵 In Contract', stageFromStatus: 'In contract', stageFromSection: 'In contract', pointPerson: 'PX' } }), ctx()), 'M16').map(m => m.key), ['M16:PX']);
+const lost = st => job({ market: 'NYC', stage: 'Off market', de_stage: null, de_listing_id: null, de: null,
+  scan: Object.assign({}, job().scan, { folderRule: { want: 'GVC - New York/Building Information/Elsewhere', renames: [] } }),
+  asana: { name: '444 Spruce - C609', status: st || 'Graveyard', section: '🪦 Graveyard', stageFromStatus: 'Off market', stageFromSection: 'Off market',
+    fields: Object.assign({}, job().asana.fields, { 'ℹ️ Property Type': [] }) } });
+check('Graveyard: no M30, M31 or M32 on a lost listing', ['M30', 'M31', 'M32'].map(c => has(M.check(lost(), ctx()), c).length), [0, 0, 0]);
+check('TOTM: the same listing taken off to relist keeps M30, M31 and M32', ['M30', 'M31', 'M32'].map(c => has(M.check(lost('TOTM'), ctx()), c).length), [1, 1, 1]);
+check('M31: Condop is one of the types', m31(['Condop']).length, 0);
+check('M17: Matt typed Condop, Asana says Co-op: nothing (401 E89)', has(M.check(job(mf('propertyType', 'Condop', { Asana: 'Co-op' })), ctx()), 'M17').length, 0);
+check('M17: Matt typed Condo, Asana says Co-op: the line', has(M.check(job(mf('propertyType', 'Condo', { Asana: 'Co-op' })), ctx()), 'M17').map(m => m.key), ['M17:propertyType']);
+const nicole = o => Object.assign({ de_listing_id: '900070', feed: 'featured', kind: 'rental', gvc_listed: true, property_id: null, courtesy: 'Douglas Elliman: Nicole Sobol', raw: {} }, o || {});
+check('M2: Nicole Sobol\'s own rental: nothing (her rentals are never in Asana)', M.checkDeListing(nicole()), null);
+check('M2: Nicole Sobol\'s sale: the line', (M.checkDeListing(nicole({ kind: 'sale' })) || {}).code, 'M2');
+check('M2: a rental Nicole shares with the team: the line', (M.checkDeListing(nicole({ courtesy: 'Douglas Elliman: John Gasdaska, Nicole Sobol' })) || {}).code, 'M2');
 
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});

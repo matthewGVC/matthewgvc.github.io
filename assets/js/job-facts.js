@@ -134,7 +134,9 @@
     if (!fact || fact.source !== 'Matt') return undefined;
     var by = fact.bySource || {};
     if (!empty(by.DE) && !deBlank(field, by.DE) && !eq(by.DE, fact.value)) return { source: 'DE', value: by.DE };
-    if (!empty(by.Asana) && !eq(by.Asana, fact.value)) return { source: 'Asana', value: by.Asana };
+    // Asana's Property Type has no Condop yet: a condop is a co-op with condo rules, so Asana's Co-op agrees with it (Ayuen, 2026-12-14)
+    var condop = field === 'propertyType' && String(fact.value) === 'Condop' && /^co-?op$/i.test(String(by.Asana).trim());
+    if (!empty(by.Asana) && !condop && !eq(by.Asana, fact.value)) return { source: 'Asana', value: by.Asana };
     return undefined;
   }
 

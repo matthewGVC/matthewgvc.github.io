@@ -147,6 +147,16 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   check('Elliman ties to the live deal beside an imported past one',
     await tied([at('past', { stage: 'Off market', core: { address: '100 Example St', unit: '4A', history: true } }), at('live', { stage: 'Live' })]), ['live']);
 
+  /* ---------- offered for both sale and rent: Elliman's rental belongs to the sale job (Ayuen, 2026-12-14) ---------- */
+  const twinOf = async (list, extra) => { const d = fakeDb({ properties: list }); await applyRun({ client: d, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {},
+    rows: [row('900088', Object.assign({ kind: 'rental', price: 12000 }, extra))] });
+    const r = d.T.de_listings.find(x => x.de_listing_id === '900088'); return { linked: r.property_id || null, gvc: r.gvc_listed, ids: d.T.properties.map(p => p.de_listing_id || null) }; };
+  check('rental of a live sale job\'s unit: linked to that job, the job keeps its own Elliman id', await twinOf([at('sale', { stage: 'Live', de_listing_id: '900001' })]),
+    { linked: 'sale', gvc: true, ids: ['900001'] });
+  check('rental at another unit: not linked', (await twinOf([at('sale', { stage: 'Live' })], { unit: '9Z' })).linked, null);
+  check('rental of a sold job\'s unit: not linked', (await twinOf([at('sale', { stage: 'Sold' })])).linked, null);
+  check('a purchase is never a twin', (await twinOf([at('buy', { stage: 'Live', side: 'buy' })])).linked, null);
+
   /* ---------- D78: Matt's typed price holds while DE's own price hasn't moved ---------- */
   const mattFacts = { price: { value: 2250000, source: 'Matt', bySource: { DE: 2400000, Matt: 2250000 } } };
   db = fakeDb({ properties: [{ id: 'm1', slug: 'm1', stage: 'Live', de_listing_id: '900001', kind: 'sale', core: { address: '100 Example St', unit: '4A', price: 2250000, facts: mattFacts } }] });

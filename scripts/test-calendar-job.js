@@ -740,6 +740,34 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('series: a new date of a known repeating meeting is not asked about', [r.asked, r.series, r.work], [0, 1, 1]);
   }
 
+  /* ----- review round (2026-12-14): a person's link survives, a moved-out event's old row goes, notes once per series ----- */
+  {
+    const DAY = 1440;
+    const h = freshHome('review'), c = cfgFor(h), memo = {};
+    const g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+    g.put('c-all', mk('lk', 'Showing somewhere', 3 * DAY));
+    g.put('c-all', mk('mv', 'Showing 12 Test St', 4 * DAY, { location: '12 Test St' }));
+    const asked = [];
+    const go = o => runCalendar(Object.assign({ cfg: c, client: d, cal: g, ask: stubAsk(asked), memo, budgetMs: 1e9, log: () => {} }, o || {}));
+    await go();
+    const rowOf = id => d.T.calendar_events.find(x => (x.copies || []).some(k => k.eventId === id));
+    check('review: both stored', [!!rowOf('lk'), !!rowOf('mv')], [true, true]);
+    /* a person links the first one in the workspace (link_showing writes the row directly; the helper's memory doesn't see it) */
+    Object.assign(rowOf('lk'), { match_source: 'person', property_id: DEAL.id, place_id: PLACE.id });
+    g.put('c-all', mk('lk', 'Showing somewhere', 3 * DAY, { updated: new Date(NOW + 60000).toISOString(), description: 'bring keys' }));
+    /* and the second is moved in Google to 70 days ahead */
+    g.put('c-all', mk('mv', 'Showing 12 Test St', 70 * DAY, { location: '12 Test St', updated: new Date(NOW + 60000).toISOString() }));
+    await go(); await go();
+    check('review: the person\'s link is kept when the event is judged again from memory', [rowOf('lk').match_source, rowOf('lk').property_id], ['person', DEAL.id]);
+    check('review: the row under the moved event\'s old date is gone, and its reference waits, held', [!!rowOf('mv'), loadPending(h).some(p => p.eventId === 'mv')], [false, true]);
+    /* notes of a repeating meeting: asked about once */
+    const h2 = freshHome('notes'), g2 = fakeGoogle(NYC_LIST), d2 = stubDb({ places: [PLACE], properties: [DEAL] }), asked2 = [];
+    for (let i = 0; i < 4; i++) g2.put('c-all', mk('n' + i, 'Showing 12 Test St', 60 + i * 7 * DAY, { recurringEventId: 'S-n', location: '12 Test St', description: 'Loved the light.' }));
+    g2.put('c-all', mk('n9', 'Showing 12 Test St', 60 + 28 * DAY, { recurringEventId: 'S-n', location: '12 Test St', description: 'Too small for them.' }));
+    await runCalendar({ cfg: cfgFor(h2), client: d2, cal: g2, ask: stubAsk(asked2), budgetMs: 1e9, log: () => {} });
+    check('review: five dates of one repeating showing: one verdict, and the notes asked about once per different text', [asked2.filter(p => /Title:/.test(p)).length, asked2.filter(p => /^These are the notes/.test(p)).length, d2.T.calendar_events.length], [1, 2, 5]);
+  }
+
   /* ----- paid questions: a daily limit, and no hammering when Claude can't be asked (out of credit, 2026-12-12) ----- */
   {
     const h = freshHome('credit'), c = cfgFor(h);

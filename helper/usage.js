@@ -1,12 +1,13 @@
 /* helper/usage.js: the guard on what costs money (Matt, 2026-12-14: "never again").
-   On 2026-12-12 the calendar job asked Claude some 15,000 questions in a day and read the database
+   On 2026-12-12 the calendar job asked Claude some 25,000 questions in a day and a half and read the database
    table behind it every minute: the Claude account ran out of credit and the database went over its
    monthly traffic allowance. So:
 
    1. Every paid question to Claude, from any helper job, goes through guard(). Together they stop at
       CLAUDE_A_DAY (300) a day; the rest wait for tomorrow.
-   2. An answer of "no" from Claude's side (any 4xx: no credit, a bad key, a refused request) stops every
-      job's questions until the next day. Nothing asks again in a loop.
+   2. An answer of "no" from Claude's side (a 4xx: no credit, a bad key, a refused request; not 408, 409 or
+      429, which pass) stops every job's questions until the next day. Nothing asks again in a loop. To lift a
+      stop sooner (credit was added), delete usage.json in the helper's home and restart the helper.
    3. Once a day the log gets one line: questions asked (by job) and roughly how many database rows were read.
 
    The count lives in <home>\usage.json ({ day, claude, jobs, rows, blocked }), no titles, no secrets.
@@ -57,7 +58,9 @@ function createUsage(home, o) {
       try { return await ask(prompt, schema); }
       catch (e) {
         const status = e && Number(e.status);
-        if (status >= 400 && status < 500) {
+        /* 408, 409 and 429 are passing trouble (a timeout, a clash, too fast): they end that run's questions only */
+        if (status >= 400 && status < 500 && [408, 409, 429].indexOf(status) === -1) {
+          if (s.blocked) throw stop(s.blocked);   // another question in flight already stopped the day: told once
           block('Claude turned the question down (' + status + ' ' + String(e.message || '').replace(/\s+/g, ' ').slice(0, 90) + '); nothing asks again until tomorrow');
           throw stop(s.blocked);
         }

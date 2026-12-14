@@ -232,13 +232,14 @@ next log on). Remove: `powershell -ExecutionPolicy Bypass -File install-task.ps1
 
 ## What costs money: the guard (`helper/usage.js`)
 
-On 2026-12-12 the calendar job asked Claude about 15,000 questions in a day and read its whole table every minute. The
+On 2026-12-12 the calendar job asked Claude about 25,000 questions in a day and a half and read its whole table every minute. The
 Claude account ran out of credit and the database went over its monthly traffic allowance. Matt (2026-12-14): "never again".
 
 - **Every paid question to Claude, from any job, goes through `usage.guard(ask, job)`.** All jobs together stop at
   **300 questions a day** (`CLAUDE_A_DAY`); the rest wait for tomorrow.
 - **A "no" from Claude's side (any 4xx: no credit, a bad key) stops every job's questions until the next day.** Nothing
-  asks again in a loop. Anything else that fails (Claude down, the network) stops that run's questions only.
+  asks again in a loop. (408, 409 and 429 pass: they end that run's questions only.) To lift a stop sooner, after adding
+  credit, delete `usage.json` in the helper's home and restart the helper. Anything else that fails (Claude down, the network) stops that run's questions only.
 - **Once a day the log gets one line**: `usage on <day>: N questions to Claude of 300 allowed (calendar a, folders b),
   about M database rows read`. `/health` (paired) shows today's count under `usage`. The count is in
   `usage.json` in the helper's home (counts only).

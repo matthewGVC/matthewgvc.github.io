@@ -12,7 +12,7 @@
    one job after another with the Asana jobs, so it is bounded: each run stops STARTING new work after 60
    seconds (each event fetched and each Claude call are counted; a read of Google that has already started is
    finished, however long it takes). The limit starts once the stored rows are in hand: on 2026-12-12 reading
-   them alone took longer than the limit of the time (10 seconds), so no run ever started any work and the
+   them alone took longer than the limit then in force (10 seconds), so no run ever started any work and the
    calendar stood still without a word. If that read is ever that slow again the log says so, and the run
    still works. What isn't done stays in <home>\\calendar-pending.json (references only), and the next run
    carries on. Google is asked only for what changed since the last read (sync tokens), and only when the
@@ -51,7 +51,7 @@
    ============================================================ */
 'use strict';
 
-const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, dropUnstarted, dropOld, AHEAD, BACK } = require('./read.js');
+const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, AHEAD, BACK } = require('./read.js');
 const { group: groupCopies, planTidy } = require('./copies.js');
 const Usage = require('../usage.js');
 const crypto = require('crypto');
@@ -209,6 +209,7 @@ async function runCalendar(o) {
     seen.record(g, 'unsure'); Review.addUnsure(home, g); counts.unsure++;
   }
   /* the asking half of work: place, deal and the feedback lines */
+  const notesInRun = new Set();
   async function readyWork(g, v, cands) {
     const place = v.place >= 0 ? cands[v.place] : null;
     const agentIds = agentsOf(g, v);
@@ -218,13 +219,26 @@ async function runCalendar(o) {
     const first = g.copies.map(eventOf).find(e => e.start) || {};
     const day = first.start && first.start.dateTime ? dayIn(first.start.dateTime, tz) : (first.start && first.start.date) || '';
     const deal = place ? M.dealOn(place, await dealsOf(place.id), day) : null;
+    /* a repeating meeting's notes are the same on every date: they are asked about once per series, on the first date
+       (only a hash of the notes is kept); a date whose notes were changed is asked about for itself */
     let notes = [];
-    try { notes = await C.notesFeedback({ ask, group: g }); }
-    catch (e) { if (!e || !e.unusable) throw e; }   // notes Claude couldn't answer about: the event is stored without feedback lines
+    const sKey = seriesOf(g), nHash = sKey ? crypto.createHash('sha1').update(g.copies.map(c => String((eventOf(c) || {}).description || '')).join('\n')).digest('hex').slice(0, 16) : null;
+    if (!(sKey && (seen.notesAsked(sKey, nHash) || notesInRun.has(sKey + nHash)))) {
+      if (sKey) notesInRun.add(sKey + nHash);   // dates judged side by side in this run: the first one asks
+      try { notes = await C.notesFeedback({ ask, group: g }); if (sKey) seen.recordNotes(sKey, nHash); }
+      catch (e) { if (!e || !e.unusable) throw e; }   // notes Claude couldn't answer about: the event is stored without feedback lines
+    }
     return { place, agentIds, market, tz, deal, notes };
   }
   async function judgedWork(g, v, w) {
-    const row = Store.buildRow({ group: g, verdict: v, place: w.place, deal: w.deal, notes: w.notes, existing: store.byKey(g.key), market: w.market, agentIds: w.agentIds, tz: w.tz });
+    /* the stored rows are kept in memory for a day, and a person may have linked this showing to its listing since
+       (link_showing, 0032): the one row is read again so their link is kept, not written over */
+    let existing = store.byKey(g.key);
+    if (existing) {
+      try { const now1 = await client.select('calendar_events', { event_key: g.key }); if (now1 && now1[0]) existing = now1[0]; }
+      catch (e) { /* the copy in memory serves */ }
+    }
+    const row = Store.buildRow({ group: g, verdict: v, place: w.place, deal: w.deal, notes: w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
     await store.upsert(row);
     seen.record(g, 'yes'); Review.drop(home, g.key); counts.work++;
   }
@@ -388,6 +402,16 @@ async function runCalendar(o) {
     const dropped = dropUnstarted(home);
     if (dropped) log('calendar: the waiting list held ' + dropped + ' events saved without their start times, so it was cleared and the next read is a full one');
 
+    /* an event moved in Google to a date outside the window is not worked (held, or dropped as old), so the row stored
+       under its old date would stay on the Calendar page: that row goes now, and the event is judged again if and when
+       its new date comes inside the window */
+    {
+      const t0 = nowMs();
+      for (const p of loadPending(home)) {
+        if (p.removed || !p.start) continue;
+        if ((heldBack(p, t0) || Date.parse(p.start) < t0 - BACK) && store.rowOfCopy(p.calendar, p.eventId)) await removeCopy(p.calendar, p.eventId);
+      }
+    }
     const old = dropOld(home, nowMs());
     if (old) log('calendar: ' + old + ' waiting events started more than 3 months ago, so they were taken off the list unjudged');
 

@@ -40,6 +40,16 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
     const flaky = u.guard(async () => { throw Object.assign(new Error('overloaded'), { status: 529 }); }, 'calendar');
     const e4 = await flaky().then(() => null, x => x);
     check('a 5xx is passed on and blocks nothing', [!!e4.stopAsking, u.status().blocked], [false, null]);
+    const fast = u.guard(async () => { throw Object.assign(new Error('rate limited'), { status: 429 }); }, 'calendar');
+    const e5 = await fast().then(() => null, x => x);
+    check('a 429 passes too: it blocks nothing for the day', [!!e5.stopAsking, u.status().blocked], [false, null]);
+    {
+      const h3 = home(), stops = [];
+      const u3 = createUsage(h3, { now: () => D1, onStop: w => stops.push(w) });
+      const bad = u3.guard(async () => { await new Promise(r => setTimeout(r, 5)); throw Object.assign(new Error('invalid x-api-key'), { status: 401 }); }, 'calendar');
+      await Promise.all([bad(), bad(), bad(), bad()].map(p => p.catch(() => {})));
+      check('four questions in flight all turned down: the stop is told once', stops.length, 1);
+    }
     check('no ask, no guard (a helper with no key)', u.guard(null, 'x'), null);
     check('300 a day unless told otherwise', [CLAUDE_A_DAY, u.status().limit], [300, 300]);
     check('the file holds counts only', Object.keys(JSON.parse(fs.readFileSync(path.join(h, 'usage.json'), 'utf8'))).sort(), ['blocked', 'claude', 'day', 'jobs', 'rows']);

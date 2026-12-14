@@ -447,6 +447,11 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     NF.wake();
   }
 
+  {
+    const flat = { id: 'p1', asana_gid: '9', dev_project_id: null, market: 'NYC', kind: 'sale', side: 'sell', stage: 'Live', place_id: 'pl', created_at: 'x', c_neighborhood: 'Chelsea', c_city: null, c_zip: '10011', c_history: null, a_name: '1 Test St - 1A', a_fields: { f: 1 } };
+    const r = NF.slim(flat);
+    check('slim: the each-minute read asks only for the parts it uses, and they land where the code looks', [/core->neighborhood/.test(NF.SLIM_COLS) && !/(^|,)core(,|$)/.test(NF.SLIM_COLS) && !/(^|,)asana(,|$)/.test(NF.SLIM_COLS), r.core.neighborhood, r.core.zip, r.asana.name, r.asana.fields.f, NF.slim({ id: 'x', core: {}, asana: null }).id, NF.slim(Object.assign({}, flat, { a_name: null, a_fields: null })).asana], [true, 'Chelsea', '10011', '1 Test St - 1A', 1, 'x', null]);
+  }
   console.log(pass + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.log('FAIL (threw) ' + (e && e.stack || e)); process.exit(1); });

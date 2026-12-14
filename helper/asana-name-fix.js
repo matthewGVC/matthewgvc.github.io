@@ -49,6 +49,17 @@ const NOTE = 'Renamed in Asana by the helper (naming rule)';
 const TASK_FIELDS = 'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,'
   + 'custom_fields.enum_options.enabled,custom_fields.display_value';
 const COLS = 'id,asana_gid,dev_project_id,asana,market,kind,side,stage,place_id,created_at,core';
+/* The each-minute run reads only the parts of core and asana it uses (the whole columns came to about 0.64 MB a read):
+   the columns come back flat and slim() puts them where the rest of this file looks for them. */
+const SLIM_COLS = 'id,asana_gid,dev_project_id,market,kind,side,stage,place_id,created_at,' +
+  'c_neighborhood:core->neighborhood,c_city:core->city,c_zip:core->zip,c_history:core->history,a_name:asana->name,a_fields:asana->fields';
+function slim(r) {
+  if (!r || r.core !== undefined || r.asana !== undefined) return r;   // already a whole row
+  const out = { id: r.id, asana_gid: r.asana_gid, dev_project_id: r.dev_project_id, market: r.market, kind: r.kind, side: r.side, stage: r.stage, place_id: r.place_id, created_at: r.created_at };
+  out.core = { neighborhood: r.c_neighborhood, city: r.c_city, zip: r.c_zip, history: r.c_history };
+  out.asana = r.a_name == null && r.a_fields == null ? null : { name: r.a_name, fields: r.a_fields };
+  return out;
+}
 
 const norm = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 const blank = v => v === undefined || v === null || norm(v) === '';
@@ -136,7 +147,7 @@ async function fixNames(o) {
   const now = o.now ? new Date(o.now) : new Date(), today = dayOf(now);
   if (now.getTime() < quietUntil) return out;
   const call = asanaCall({ token: cfg.asanaToken, fetch: o.fetch });
-  const props = await db.select('properties', null, COLS);
+  const props = (await db.select('properties', null, SLIM_COLS)).map(slim);
   const rowOf = new Map(props.filter(p => p && p.asana_gid).map(p => [String(p.asana_gid), p]));
   const plan = planFixes(props, { skip: cfg.nameFixSkip });
   const held = f => { const s = skippedOn.get(f.gid); return s && s.day === today && s.from === norm(f.from); };
@@ -261,4 +272,4 @@ if (require.main === module) {
   }, e => { console.log('Dry run failed: ' + e.message); process.exit(1); });
 }
 
-module.exports = { planFixes, fixNames, dryRun, norm, wake, QUIET_MS };
+module.exports = { planFixes, fixNames, dryRun, norm, wake, slim, QUIET_MS, SLIM_COLS };

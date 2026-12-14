@@ -205,13 +205,30 @@ async function typeIn(page, sel, value) {
 }
 const noData = x => !/data:image/.test(JSON.stringify(x));
 
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/n ... n/n), each running the
+   sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
+   number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
+const SHARDS = 2;
+const PART_OF = [1, 2, 2, 2, 2];
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+let partAt = 0, partNow = -1;
+function part(n) {
+  if (process.env.PART_TIMES && partNow >= 0) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  partAt = Date.now(); partNow = n;
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
+
 (async () => {
   const browser = await chromium.launch();
   const BRO = '/tools/brochure/?listing=100-example-st-4a';
 
+  let o, s;   // set in one section, read in later ones
+  const PCL = '/tools/postcard/?listing=100-example-st-4a';
   /* ---------- the Brochure from a job ---------- */
-  let o = await open(browser, { path: BRO });
-  let s = await pstate(o.page);
+  if (part(0)) {
+  o = await open(browser, { path: BRO });
+  s = await pstate(o.page);
   check('brochure: the bar names the job', /^Brochure for 100 Example St · 4A/.test(await text(o.page, '#pieceBar .jb-t')), true);
   check('brochure: property bar hidden', await o.page.$eval('#propBar', e => getComputedStyle(e).display), 'none');
   check('brochure: facts on the piece', [s.address, s.city, s.state, s.zip, s.price, s.beds, s.sqft, s.blurb, s.agents],
@@ -443,9 +460,10 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   o = await open(browser, { path: '/tools/brochure/?pitch=12-sample-ln-2026-10-01' });
   check('brochure: a pitch address never shows the property bar or reads saved work', await o.page.$eval('#propBar', e => getComputedStyle(e).display), 'none');
   await o.ctx.close();
+  }
 
   /* ---------- the Postcards from a job ---------- */
-  const PCL = '/tools/postcard/?listing=100-example-st-4a';
+  if (part(1)) {
   o = await open(browser, { path: PCL, prefix: 'Just Listed Postcard' });
   await o.page.evaluate(() => localStorage.setItem('gvc.postcard.state', JSON.stringify({ headline: 'From this browser' })));
   s = await pstate(o.page);
@@ -502,8 +520,10 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   o = await open(browser, { path: '/tools/postcard/' });
   check('postcard: standalone has no job mode', await o.page.evaluate(() => !!window.GVC_PIECEMODE), false);
   await o.ctx.close();
+  }
 
   /* ---------- the Seller pitch from a listing and from a pitch ---------- */
+  if (part(2)) {
   o = await open(browser, { path: '/tools/seller-package/?listing=100-example-st-4a', prefix: 'Seller Package' });
   s = await pstate(o.page);
   check('seller on a listing: the bar', /^Seller Package for 100 Example St · 4A/.test(await text(o.page, '#pieceBar .jb-t')), true);
@@ -549,8 +569,10 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   o = await open(browser, { path: '/tools/seller-package/' });
   check('seller: standalone has no job mode', await o.page.evaluate(() => !!window.GVC_PIECEMODE), false);
   await o.ctx.close();
+  }
 
   /* ---------- Map Studio for a pitch ---------- */
+  if (part(3)) {
   const mapPage = async (opts) => {
     const x = await open(browser, Object.assign({ path: '/tools/map-studio/?pitch=12-sample-ln-2026-10-01',
       helperReply: { ok: true, path: 'Marketing/Pitch/Map - 12 Sample Ln - 2026-10-22.png', name: 'Map - 12 Sample Ln - 2026-10-22.png', size: 48, modified: '2026-10-22T15:00:00.000Z', url: null, archived: null } }, opts));
@@ -615,8 +637,10 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   check('map: a comp with its town looks there, not as a unit', await o.page.evaluate(() => window.__mapRecords().map(r => [r.number, r.street, r.unit, r.place])),
     [['12', 'Sample Ln', '', 'Testville, NJ'], ['7', 'Elm St', '', 'Red Bank, NJ']]);
   await o.ctx.close();
+  }
 
   /* ---------- Slice 6: the For Sale sign from a job ---------- */
+  if (part(4)) {
   const SGP = '/tools/signage/?listing=100-example-st-4a';
   o = await open(browser, { path: SGP, prefix: 'For Sale Sign',
     helperReply: { ok: true, path: 'Marketing/Signage/For Sale Sign - 100 Example St 4A - 2026-10-22.pdf', name: 'For Sale Sign - 100 Example St 4A - 2026-10-22.pdf', size: 9, modified: '2026-10-22T15:00:00.000Z', url: null, pages: 1, archived: null } });
@@ -636,7 +660,9 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
   o = await open(browser, { path: '/tools/signage/' });
   check('sign: standalone has no job mode', await o.page.evaluate(() => !!window.GVC_PIECEMODE), false);
   await o.ctx.close();
+  }
 
+  if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   await browser.close();
   console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
   if (failures.length) { console.log('\n  ' + failures.join('\n\n  ') + '\n'); process.exit(1); }

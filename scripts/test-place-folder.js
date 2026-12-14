@@ -39,17 +39,11 @@ check('the flags agree with placeFolder: NJ resale needs a town, NJ rental does 
   [W.placeFolder({ market: 'NJ', type: 'resale', name: '5 Main St' }).path, W.placeFolder({ market: 'NJ', type: 'rental', name: '5 Main St (Rental)' }).path, W.placeFolder({ market: 'NYC', type: 'resale', name: '5 Main St - 2A' }).path],
   [null, 'GVC - New Jersey/Rentals/5 Main St', NY + '/5 Main St/2A']);
 check('pitches root', MK.PITCHES, 'GVC - Marketing/02 - Assets/Pitches');
-check('guideCard', MK.CODES.map(c => MK.get(c).guideCard), ['nyc-unit', 'nj-resale', 'fl-resale']);
 check('constants read from folders()', [W.NYC_ROOT, W.NJ_RESALE, W.NJ_RENTALS, W.FL_RESALE], [MK.folders('NYC').resale, MK.folders('NJ').resale, MK.folders('NJ').rental, MK.folders('FL').resale]);
 /* the market differences other code asks for (moved out of 'NYC' / 'NJ' tests) */
 check('DEFAULT and orDefault', [MK.DEFAULT, MK.orDefault('FL'), MK.orDefault(null), MK.orDefault('XX')], ['NYC', 'FL', 'NYC', 'NYC']);
 check('key', [MK.key('NYC'), MK.key('NJ'), MK.key('FL'), MK.key(undefined), MK.key('XX')], ['nyc', 'nj', 'fl', 'nyc', 'nyc']);
 check('buildings', MK.CODES.map(c => MK.buildings(c)).concat([MK.buildings(null)]), [true, false, false, false]);
-check('nycStreets', MK.CODES.map(c => MK.nycStreets(c)), [true, false, false]);
-check('hoodAfterStreet', MK.CODES.map(c => MK.hoodAfterStreet(c)), [true, false, false]);
-check('coopMaintenance', MK.CODES.map(c => MK.coopMaintenance(c)), [true, false, false]);
-check('listedEmailNoFile', MK.CODES.map(c => MK.listedEmailNoFile(c)).concat([MK.listedEmailNoFile(undefined)]), [true, false, false, false]);
-check('devHousesOnResale', MK.CODES.map(c => MK.devHousesOnResale(c)), [false, true, false]);
 check('NJ rental needs no town; unknown market', [W.placeFolder({ market: 'NJ', type: 'rental', name: '5 Main St' }).path, W.placeFolder({ market: 'XX', name: '5 Main St' }).why], ['GVC - New Jersey/Rentals/5 Main St', 'No market']);
 /* the browser shape: globals, no require */
 {

@@ -118,6 +118,19 @@ const P = require('../assets/js/property-library.js');
     const dlg = page.locator('dialog.gvc-signin');
     await dlg.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
     check('dialog opens instead of a prompt', await dlg.isVisible(), true);
+    /* the box no longer offers the team password, and an empty email is refused on screen with no request; Cancel closes it and the page stays usable */
+    check('the box does not mention the team password', /team password/i.test(await dlg.innerText()), false);
+    const before2 = seen.length;
+    await page.fill('dialog.gvc-signin input[type=email]', '');
+    await page.fill('dialog.gvc-signin input[type=password]', 'anything');
+    await page.click('dialog.gvc-signin button[type=submit]');
+    await page.waitForFunction(() => /Enter your email/.test(document.querySelector('dialog.gvc-signin .gvc-signin-msg').textContent));
+    check('an empty email: the dialog stays open with a plain sentence', [await dlg.isVisible(), await page.locator('dialog.gvc-signin .gvc-signin-msg').innerText()], [true, 'Enter your email.']);
+    check('an empty email: no sign-in request was sent', seen.length - before2, 0);
+    await page.click('dialog.gvc-signin button[value=cancel]');
+    check('cancel closes', await dlg.isVisible(), false);
+    await page.click('#btnSignIn');
+    await dlg.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
     if (await dlg.isVisible()) {
       await page.fill('dialog.gvc-signin input[type=email]', 'matt@example.com');
       await page.fill('dialog.gvc-signin input[type=password]', 'wrong');
@@ -131,23 +144,6 @@ const P = require('../assets/js/property-library.js');
       check('person sign-in sent', seen.slice(-1)[0], 'matt@example.com');
       check('email remembered', await page.evaluate(() => localStorage.getItem('gvc.signin.email')), 'matt@example.com');
     }
-    /* the box no longer offers the team password, and an empty email is refused on screen with no request */
-    const before2 = seen.length;
-    const p4 = await browser.newPage();
-    let sent4 = 0;
-    await p4.route('**/auth/v1/token**', r => { sent4++; r.fulfill({ status: 400, contentType: 'application/json', body: '{}' }); });
-    await p4.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
-    await p4.goto(BASE + '/tools/todo/', { waitUntil: 'networkidle' });
-    await p4.click('#btnSignIn');
-    await p4.locator('dialog.gvc-signin').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
-    check('the box does not mention the team password', /team password/i.test(await p4.locator('dialog.gvc-signin').innerText()), false);
-    await p4.fill('dialog.gvc-signin input[type=email]', '');
-    await p4.fill('dialog.gvc-signin input[type=password]', 'anything');
-    await p4.click('dialog.gvc-signin button[type=submit]');
-    await p4.waitForFunction(() => /Enter your email/.test(document.querySelector('dialog.gvc-signin .gvc-signin-msg').textContent));
-    check('an empty email: the dialog stays open with a plain sentence', [await p4.locator('dialog.gvc-signin').isVisible(), await p4.locator('dialog.gvc-signin .gvc-signin-msg').innerText()], [true, 'Enter your email.']);
-    check('an empty email: no sign-in request was sent', [sent4, seen.length - before2], [0, 0]);
-    await p4.close();
     /* 0020: Sign in with Google goes to Supabase's Google door, and back here keeps the session */
     const p3 = await browser.newPage();
     await p3.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
@@ -169,17 +165,6 @@ const P = require('../assets/js/property-library.js');
       new URL(p3.url()).hash], ['ga', '']);
     check('9b: nothing of Google\'s left in the address or local storage', await p3.evaluate(() => JSON.stringify(localStorage).includes('prt') || location.href.includes('prt')), false);
     await p3.close();
-    /* cancel resolves false and leaves the page usable */
-    const p2 = await browser.newPage();
-    await p2.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
-    await p2.goto(BASE + '/tools/todo/', { waitUntil: 'networkidle' });
-    await p2.click('#btnSignIn');
-    const d2 = p2.locator('dialog.gvc-signin');
-    await d2.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
-    if (await d2.isVisible()) {
-      await p2.click('dialog.gvc-signin button[value=cancel]');
-      check('cancel closes', await d2.isVisible(), false);
-    } else check('cancel closes (dialog present)', false, true);
     await browser.close();
   } else {
     console.log('  (part 2 skipped: set BASE to a running static server)');

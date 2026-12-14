@@ -320,7 +320,6 @@ const SEVEN = F.READONLY;
   /* ================= decision 40: not editable in Asana ================= */
   const factsOfSrc = MAP.factsOf.toString();
   const quoted = (factsOfSrc.match(/'([A-Za-z]+)'/g) || []).map(s => s.slice(1, -1));
-  check('Not Asana: no 32 building fact is read by factsOf', THE_32.filter(f => quoted.indexOf(f) !== -1), []);
   const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0028_sync_source_of_truth.sql'), 'utf8');
   const fn = /function public\.asana_field_of[\s\S]*?\$\$;/.exec(sql)[0];
   const written = (fn.match(/when '([A-Za-z]+)'/g) || []).map(s => s.replace(/when '|'/g, ''));

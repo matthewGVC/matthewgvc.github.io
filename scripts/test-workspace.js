@@ -129,14 +129,43 @@ const ovGroups = page => page.$$eval('#jobs h3.ov-g', els => els.map(e => [e.dat
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/n ... n/n), each running the
+   sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
+   number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
+const SHARDS = 4;
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4];
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+let partAt = 0, partNow = -1;
+function part(n) {
+  if (process.env.PART_TIMES && partNow >= 0) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  partAt = Date.now(); partNow = n;
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
+
 (async () => {
   const browser = await chromium.launch();
   // the pages' text as the code writes it; words.js's swaps have their own test (test-words.js)
   const newContext0 = browser.newContext.bind(browser);
   browser.newContext = async o => { const c = await newContext0(o); await c.addInitScript(() => { try { localStorage.setItem('gvc.words.raw', '1'); } catch (e) { /* about:blank */ } }); return c; };
 
+  let t;
+  let mp, jp;   // set in one section, read in later ones
+  const handRows = over => {
+    const R = rowsFor(Object.assign({
+      de_listings: [{ de_listing_id: '9201', kind: 'sale', gvc_listed: true, property_id: null, ignored: false, courtesy: 'Douglas Elliman: Test Agent', raw: { street: '1006 PHEASANT LN', unit: '204', state: 'NJ' }, checked_at: iso(NOW - 864e5) },
+        { de_listing_id: '9202', kind: 'rental', gvc_listed: true, property_id: null, ignored: false, raw: { street: '12 SAMPLE LN', state: 'NJ' }, checked_at: iso(NOW - 864e5) }],
+      sync_runs: [{ kind: 'asana', started_at: iso(NOW - 3600e3), ok: true, totals: { unlinked: [{ gid: '1600', name: '52 E4 - 10', why: 'same address', market: 'NYC' }] } }],
+      asana_tasks: [{ gid: '1600', ignored: false, property_id: null }] }, over));
+    R.properties.push({ id: 'pw', slug: '1006-pheasant-ln-wall', label: 'w', kind: 'sale', market: 'NJ', stage: 'Live', stage_source: 'Asana', version: 2, core: { address: '1006 Pheasant Ln, Wall' }, folder_state: 'linked', drive_folder: 'w' },
+      { id: 'pe', slug: '52-e4-10fl', label: 'e4', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 5, core: { address: '52 E4', unit: '10FL' }, folder_state: 'linked', drive_folder: 'e' });
+    return R;
+  };
+  const pickerList = pg => pg.$$eval('dialog.gvc-mlink #mlList > *', els => els.map(e => e.tagName === 'P' ? '# ' + e.textContent.trim() : e.querySelector('span').textContent.trim()));
+  /* ---------- the board, signed out and signed in ---------- */
+  if (part(0)) {
   /* signed out: sign-in only, nothing else */
-  let t = await open(browser, { signedIn: false });
+  t = await open(browser, { signedIn: false });
   check('signed out: gate shown', [await visible(t.page, '#gate'), await visible(t.page, '#board')], [true, false]);
   check('signed out: footer says why there is no sync status', await t.page.$eval('#wsFootSync', e => e.title), 'Sign in to see the DE sync');
   await t.page.click('#gateBtn');
@@ -360,8 +389,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await pp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   check('phone: jobs boxes stack', await pp.evaluate(() => { const g = document.getElementById('n2').closest('.grid3'); return getComputedStyle(g).gridTemplateColumns.split(' ').length; }), 1);
   await phone.close();
+  }
 
   /* ---------- the jobs list ---------- */
+  if (part(1)) {
   t = await open(browser, { path: '/workspace/jobs/' });
   check('jobs: rows (Resell: no developments)', await t.page.$$eval('#rows tr', els => els.length), 5);
   check('jobs: link to the job page', await t.page.$eval('#rows a[href*="100-example"]', a => a.getAttribute('href')), '../job/?listing=100-example-st-residence-4a');
@@ -386,8 +417,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('jobs: keyboard focus stays on the Type button', await t.page.evaluate(() => [document.activeElement.dataset.v, document.activeElement.getAttribute('aria-pressed'), document.querySelector('#typ button[data-v="pitch"]').getAttribute('aria-pressed')]), ['listing', 'true', 'false']);
   check('jobs: no page errors', t.errors, []);
   await t.ctx.close();
+  }
 
   /* ---------- the Match page ---------- */
+  if (part(2)) {
   /* the owner's one line when the desktop app's questions to Claude were stopped for the day (helper/usage.js) */
   {
     const stop = { kind: 'usage', started_at: iso(NOW - 2 * 3600e3), ok: false, errors: [{ detail: 'today\'s limit of 300 questions to Claude is used; the rest wait for tomorrow' }] };
@@ -399,7 +432,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       await note({ rows: rowsFor({ sync_runs: [stop] }), members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] })], [null, null, null]);
   }
   t = await open(browser, { path: '/workspace/match/' });
-  let mp = t.page;
+  mp = t.page;
   check('match: no page errors', t.errors, []);
   const propsRead = (t.urls.find(x => /^GET \/rest\/v1\/properties\?select=/.test(x) && !/de_listing_id=eq/.test(x)) || '');
   const propCols = (/select=([^&]*)/.exec(propsRead) || [])[1] ? /select=([^&]*)/.exec(propsRead)[1].split(',') : [];
@@ -471,17 +504,6 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('match: no page errors with loose lines', t.errors, []);
   await t.ctx.close();
   /* Link by hand (tune-up A): a loose line can be linked to a job, or set aside */
-  const handRows = over => {
-    const R = rowsFor(Object.assign({
-      de_listings: [{ de_listing_id: '9201', kind: 'sale', gvc_listed: true, property_id: null, ignored: false, courtesy: 'Douglas Elliman: Test Agent', raw: { street: '1006 PHEASANT LN', unit: '204', state: 'NJ' }, checked_at: iso(NOW - 864e5) },
-        { de_listing_id: '9202', kind: 'rental', gvc_listed: true, property_id: null, ignored: false, raw: { street: '12 SAMPLE LN', state: 'NJ' }, checked_at: iso(NOW - 864e5) }],
-      sync_runs: [{ kind: 'asana', started_at: iso(NOW - 3600e3), ok: true, totals: { unlinked: [{ gid: '1600', name: '52 E4 - 10', why: 'same address', market: 'NYC' }] } }],
-      asana_tasks: [{ gid: '1600', ignored: false, property_id: null }] }, over));
-    R.properties.push({ id: 'pw', slug: '1006-pheasant-ln-wall', label: 'w', kind: 'sale', market: 'NJ', stage: 'Live', stage_source: 'Asana', version: 2, core: { address: '1006 Pheasant Ln, Wall' }, folder_state: 'linked', drive_folder: 'w' },
-      { id: 'pe', slug: '52-e4-10fl', label: 'e4', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 5, core: { address: '52 E4', unit: '10FL' }, folder_state: 'linked', drive_folder: 'e' });
-    return R;
-  };
-  const pickerList = pg => pg.$$eval('dialog.gvc-mlink #mlList > *', els => els.map(e => e.tagName === 'P' ? '# ' + e.textContent.trim() : e.querySelector('span').textContent.trim()));
   t = await open(browser, { path: '/workspace/match/', rows: handRows() });
   mp = t.page;
   check('hand link: no page errors', t.errors, []);
@@ -636,11 +658,6 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
   check('phone: the seven tabs sit in one row and none is cut off (Cheat Sheet shows whole, on two lines)', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[4].innerText.replace(/\s+/g, ' ').trim(), r.every(x => x.width >= 44 && x.height >= 44)]; }), [7, 1, true, true, 'Cheat Sheet', true]);
-  await spp.setViewportSize({ width: 390, height: 844 });
-  await spp.goto(BASE + '/workspace/', { waitUntil: 'domcontentloaded' });
-  await spp.waitForSelector('.nav a'); await spp.waitForTimeout(1500);
-  require('fs').mkdirSync(require('path').join(__dirname, '..', 'exports'), { recursive: true });
-  await spp.screenshot({ path: require('path').join(__dirname, '..', 'exports', 'stage8-review-after-phone-overview.png') });
   await spp.setViewportSize({ width: 375, height: 812 });
   await spp.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   check('match: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -675,8 +692,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('signed out ' + path + ': no REST calls', t.reads, []);
     await t.ctx.close();
   }
+  }
 
   /* ---------- Showings we couldn't match (stage 10, Task 9, code M40) ---------- */
+  if (part(3)) {
   const SHOWS = [
     { id: 'e1', location: 'DE office 3A', market: 'NYC', starts_at: '2026-12-15T19:30:00Z', all_day: false, agent_ids: ['elyse-gutman'], title: 'SECRET BUYER NAME - Showing' },
     { id: 'e2', location: null, market: null, starts_at: '2026-12-16T15:00:00Z', all_day: false, agent_ids: [], title: 'SECRET BUYER NAME 2' },
@@ -726,7 +745,8 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
   /* who gets the button: the owner, admins and ops managers (the database says the same) */
   // stage 8: ops see their own state's showings only (NYC: the one), an agent no section at all (old: a market-less ops and team member saw all 3)
-  for (const [role, market, button, lines] of [['owner', null, true, 3], ['admin', null, true, 3], ['ops', 'NYC', true, 1], ['marketing', null, false, 3], ['team', 'NYC', false, 0]]) {
+  // owner, NYC ops and an agent are checked in the whoErr loop below (same page, same members); only the roles it doesn't open are here
+  for (const [role, market, button, lines] of [['admin', null, true, 3], ['marketing', null, false, 3]]) {
     t = await open(browser, { path: '/workspace/match/', rows: showRows(), members: [{ name: 'Someone', initials: 'S', role, market }] });
     check('showings, ' + role + ': Link to a listing ' + (button ? 'shown' : 'not shown') + ', ' + (lines ? lines + ' line(s) show' : 'no section'), [await t.page.$$eval('#showings button[data-showlink]', e => e.length), (await shownLines(t.page)).length], [button ? lines : 0, lines]);
     await t.ctx.close();
@@ -743,18 +763,19 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       loose: [...document.querySelectorAll('#groups section[data-kind="loose"] .mline')].map(l => l.dataset.key),
       roster: document.querySelectorAll('#groups section[data-kind="roster"]').length,
       showings: [...document.querySelectorAll('#showings .mline')].map(l => l.dataset.show),
+      links: document.querySelectorAll('#showings button[data-showlink]').length,
       mkt: [document.getElementById('mkt').hidden, getComputedStyle(document.getElementById('mkt')).display, [...document.querySelectorAll('#mkt button')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none').map(b => b.textContent)],
       lead: document.getElementById('lead').textContent, count: (document.querySelector('.nav a[data-nav="match"]') || { getAttribute: () => null }).getAttribute('data-count') }));
     o.errors = x.errors; await x.ctx.close(); return o;
   };
   let we = await whoErr({ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' });
-  check('errors, owner: every state, loose, roster and all showings; four market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['100 Example St 4A', '12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202', 'link:1600'], 1, ['e1', 'e2', 'e3'], [false, 'flex', ['All', 'NYC', 'NJ', 'FL']], []]);
+  check('errors, owner: every state, loose, roster and all showings; four market buttons; Link to a listing shown', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors, we.links], [['100 Example St 4A', '12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202', 'link:1600'], 1, ['e1', 'e2', 'e3'], [false, 'flex', ['All', 'NYC', 'NJ', 'FL']], [], 3]);
   we = await whoErr({ name: 'Ayuen', initials: 'AY', role: 'ops', market: 'NYC' });
-  check('errors, Ayuen (NYC ops): NYC lines plus every state\'s development (the NJ one), no other NJ or FL job, only the NYC loose line, no roster drift, one showing, no market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt[0], we.errors], [['100 Example St 4A', '619 Example Ave'], ['link:1600'], 0, ['e1'], true, []]);
+  check('errors, Ayuen (NYC ops): NYC lines plus every state\'s development (the NJ one), no other NJ or FL job, only the NYC loose line, no roster drift, one showing with its Link button, no market buttons', [we.jobs, we.loose, we.roster, we.showings, we.mkt[0], we.errors, we.links], [['100 Example St 4A', '619 Example Ave'], ['link:1600'], 0, ['e1'], true, [], 1]);
   we = await whoErr({ name: 'James', initials: 'JA', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] });
   check('errors, James (NJ and FL ops): NJ and FL, never NYC; no roster drift; "Both", NJ, FL', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202'], 0, ['e3'], [false, 'flex', ['Both', 'NJ', 'FL']], []]);
   we = await whoErr({ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' });
-  check('errors, an agent: only the lines on the jobs they are on; no loose, roster or showings section, no market buttons, the count follows', [we.jobs, we.kinds, we.loose, we.roster, we.showings, we.mkt[0], we.errors, we.count, we.lead.includes('not linked')], [['100 Example St 4A'], ['job'], [], 0, [], true, [], '3', false]);
+  check('errors, an agent: only the lines on the jobs they are on; no loose, roster or showings section, no market buttons, no Link button, the count follows', [we.jobs, we.kinds, we.loose, we.roster, we.showings, we.mkt[0], we.errors, we.count, we.lead.includes('not linked'), we.links], [['100 Example St 4A'], ['job'], [], 0, [], true, [], '3', false, 0]);
   we = await whoErr({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' });
   check('errors, an agent on no listed job: nothing to fix', [we.jobs, we.kinds, we.showings, we.count], [[], [], [], null]);
 
@@ -798,14 +819,16 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('showings words: the location stays "DE office 3A", also in the picker; nothing else on the page says DE or helper', [await text(mp, '#showings .mline[data-show="e1"] b'), (await text(mp, '#mlWhat')).startsWith('DE office 3A'),
     await mp.evaluate(() => { const c = document.body.cloneNode(true); c.querySelectorAll('[data-words="raw"], script, style').forEach(e => e.remove()); return (c.textContent.match(/.{0,30}(\bDE\b|\bhelper\b).{0,30}/i) || [''])[0]; })], ['DE office 3A', true, '']);
   await t.ctx.close();
+  }
 
   /* ---------- one job ---------- */
+  if (part(4)) {
   const R = rowsFor();
   R.properties[0].core.listingUrl = 'https://www.elliman.com/listing/x/9001';
   R.properties[0].core.agentIds = ['elyse-gutman'];
   R.properties[2].core.listingUrl = 'javascript:alert(1)';
   t = await open(browser, { rows: R, path: '/workspace/job/?listing=100-example-st-residence-4a' });
-  let jp = t.page;
+  jp = t.page;
   check('job: its own name', (await text(jp, 'h1')).startsWith('100 Example St 4A'), true);
   check('job: facts from DE', (await text(jp, '.facts')).includes('$4,500,000'), true);
   check('job: agent from the roster', (await text(jp, '#agentsCard')).includes('Elyse B. Gutman'), true);   // Slice 3: the Agents tile moved into the Agents card
@@ -861,8 +884,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('development page: its social posts', [await text(t.page, '#postsCount'), await t.page.$$eval('#postsCard .pn', els => els.map(e => e.textContent))], ['1 posted', ['Construction update reel']]);
   check('development page: next milestone and slips', [(await text(t.page, '#devNext')).includes('Permits / zoning'), !(await text(t.page, '#devNext')).includes('Milestones re-dated')], [true, true]);
   await t.ctx.close();
+  }
 
   /* ---------- linking a folder ---------- */
+  if (part(5)) {
   const FAKE = `window.__fakeDrive = {
     state: async () => 'connected',
     list: async p => ({ 'GVC - New York/Building Information': [{ name: '20 Sample Ave', kind: 'directory' }, { name: '21 Other St', kind: 'directory' }],
@@ -936,8 +961,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await t.page.waitForTimeout(300);
   check('link: Close after a half save reloads the job', [await visible(t.page, 'dialog.gvc-link'), t.errors], [false, []]);
   await t.ctx.close();
+  }
 
   /* ---------- tune-up B ---------- */
+  if (part(6)) {
   // B5: signed in, but not on the team list: say so, never an empty "all clear"
   for (const [name, path] of [['overview', '/workspace/'], ['match', '/workspace/match/']]) {
     t = await open(browser, { path, members: [] });
@@ -1089,8 +1116,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('D88 job page: the Asana card shows Off market', await t.page.$eval('#asanaCard .chip', c => [c.textContent.trim(), c.className]).catch(() => null), ['Off market', 'chip off']);
   check('D88 job page: no page errors', t.errors, []);
   await t.ctx.close();
+  }
 
   /* ---------- tune-ups 2 (Matt's notes, 10-23) ---------- */
+  if (part(7)) {
   // the mocks serve whole rows whatever a page selects, so check the selects themselves: the Resell
   // list must read every column the overview's jobs are built from (the live list showed no Asana link)
   const selectOf = f => (require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8').match(/rest\('\/properties\?select=([^&']+)/) || [])[1] || '';
@@ -1538,8 +1567,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     }
     check('HOMES holds John alone', await (async () => { const c = await browser.newContext(); const pg = await c.newPage(); await pg.goto(BASE + '/workspace/', { waitUntil: 'domcontentloaded' }); const h = await pg.evaluate(() => GVC_SHELL.HOMES); await c.close(); return h; })(), { 'john-gasdaska': 'cheat-sheet/' });
   }
+  }
 
   /* ---------- the Errors page, simplified (11b): the key folded under the cards, the agent's plain view, the order ---------- */
+  if (part(8)) {
   {
     const eline = (code, key, over) => Object.assign({ code, key, text: 'A line for ' + code + '.', values: { asana: 'a', de: 'b', field: 'Drive Link', paste: 'x', ccOn: '2026-11-30' }, fixAt: 'Asana', who: ['Elyse Gutman'], since: '2026-10-14' }, over || {});
     // p1 (3 lines, Elyse's) and p2 (4 lines, Elyse's, one of them a closing that has passed) in the order the checks stored them
@@ -1616,8 +1647,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('errors, phone 375 px: opened, the key stays inside the screen', await te.page.evaluate(() => [document.documentElement.scrollWidth <= 376, [...document.querySelectorAll('#key *')].filter(e => e.getBoundingClientRect().right > 376.5).length]), [true, 0]);
     await te.ctx.close();
   }
+  }
 
   /* ---------- round 2 (11b): the job page's header menu, Open folder, Stages and dates; Resell's warn line, order and loader ---------- */
+  if (part(9)) {
   {
     const dayAt = n => { const d = new Date(NOW); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const RJ = (folderUrl) => {
@@ -1679,8 +1712,10 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('Resell loader: the rows replace it', [await tr.page.$$eval('#rowsWait', e => e.length), await tr.page.$$eval('#rows .skel', e => e.length)], [0, 0]);
     await tr.ctx.close();
   }
+  }
 
   /* ---------- stage 11b: the rebuilt Overview: groups, the one key date, Coming up ---------- */
+  if (part(10)) {
   {
     // local days, as the page counts them
     const dayAt = n => { const d = new Date(NOW); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -1806,7 +1841,9 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('phone, 390 px: no page errors', tk.errors, []);
     await tk.ctx.close();
   }
+  }
 
+  if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   await browser.close();
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');

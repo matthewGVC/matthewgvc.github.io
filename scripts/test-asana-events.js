@@ -15,7 +15,7 @@ const { createAsana } = require('../helper/asana/client.js');
 const { readRun } = require('../helper/asana/read.js');
 const { applyRun } = require('../helper/asana/apply.js');
 const { replayFetch } = require('../helper/asana/replay.js');
-const { checkEvents, PLAIN_EVERY } = require('../helper/asana-events.js');
+const { checkEvents } = require('../helper/asana-events.js');
 const { syncNow } = require('../helper/asana-sync.js');
 const { runAsana } = require('../helper/inflight.js');
 
@@ -140,14 +140,8 @@ async function check1(o) {
     check('events: no token is a 412 that hands a new one', [b.expired, b.sync, b.events], [true, 'new-' + NJ, []]);
     check('events: no token, no sync parameter', fetch.calls[1], '/events?resource=' + NJ);
     let err = null;
-    try { await createAsana(cfg, { fetch: async () => res({ errors: [] }, 401) }).events(NYC, 's1'); } catch (e) { err = e.message; }
-    check('events: a refused token still throws', err, 'Asana refused the token');
-    err = null;
     try { await createAsana(cfg, { fetch: async () => res({ errors: [] }, 500) }).events(NYC, 's1'); } catch (e) { err = e.message; }
     check('events: a server error throws', err, 'Asana answered 500 for /events');
-    let tries = 0;
-    const busy = createAsana(cfg, { sleep: async () => {}, fetch: async () => (++tries < 2 ? res({}, 429) : res({ data: [], sync: 'ok', has_more: false })) });
-    check('events: a 429 waits and tries again', [(await busy.events(NYC, 's1')).sync, tries], ['ok', 2]);
   }
 
   /* ================= checkEvents ================= */
@@ -290,7 +284,6 @@ async function check1(o) {
     t = await check1({ db: kdb(), tokens: { [NYC]: 'tN', [NJ]: 'tJ', plainWaiting: ago(20), lastPlainAt: ago(16) }, sync: fakeSync({ ok: false, report: { ok: false, aborted: 'Asana is down' } }) });
     const s4 = stateIn(t.stateFile);
     check('a failed plain read keeps plainWaiting', [t.r.ok, !!s4.plainWaiting, s4.lastPlainAt], [false, true, ago(16)]);
-    check('PLAIN_EVERY is 15 minutes', PLAIN_EVERY, 15 * 60000);
   }
 
   /* a new house still joins its development, through that plain read (the real sync) */

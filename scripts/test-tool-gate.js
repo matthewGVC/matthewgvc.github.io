@@ -80,7 +80,9 @@ async function run(browser, opts) {
   if (opts.session) await page.addInitScript(s => { if (!localStorage.getItem('gvc.props.session')) localStorage.setItem('gvc.props.session', JSON.stringify(s)); }, opts.session);
   await page.goto(opts.url || FIXTURE, { waitUntil: 'commit' });
   if (opts.onPage) await opts.onPage(page, calls);
-  await page.waitForFunction(() => !window.GVC_TOOL_GATE || window.GVC_TOOL_GATE.state() !== 'checking', null, { timeout: opts.waitMs || 5000 }).catch(() => {});
+  // the page is read only once its <body> exists: goto returns at 'commit', and before the gate's script has run
+  // "no gate yet" looked the same as "gate decided" (document.body was still null on a busy machine)
+  await page.waitForFunction(() => document.body && (!window.GVC_TOOL_GATE || window.GVC_TOOL_GATE.state() !== 'checking'), null, { timeout: opts.waitMs || 5000 }).catch(() => {});
   await page.waitForTimeout(opts.settleMs || 100);
   const out = await page.evaluate(() => ({
     state: window.GVC_TOOL_GATE ? window.GVC_TOOL_GATE.state() : null,

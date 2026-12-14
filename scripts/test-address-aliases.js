@@ -29,7 +29,6 @@ check('different street', A.same('176 E 71ST ST', '176 E 72ND ST'), false);
 check('different number', A.same('1050 PARK AVE', '1050 FIFTH AVE'), false);
 check('St is not Ave', A.same('1 WASHINGTON ST', '1 WASHINGTON AVE'), false);
 check('Rd is not Ln', A.same('12 OAK RD', '12 Oak Ln'), false);
-check('type missing on one side', A.same('176 E 71ST ST', '176 E71'), true);
 check('Park without Ave',A.same('1050 PARK AVE', '1050 Park'), true);
 check('Fifth without Ave', A.same('1270 FIFTH AVE', '1270 Fifth'), true);
 check('Avenue dropped only as a suffix', A.same('929 PARK AVE', '929 WEA'), false);

@@ -158,12 +158,18 @@ const FAKE_DRIVE = `(function () {
     connect: function () { return Promise.resolve([]); }, reconnect: function () { return Promise.resolve(true); },
     list: function () { return Promise.resolve([]); },
     listFinishes: function (folder, sub) { log.fin.push(sub); return Promise.resolve(((cfg.finishes || {})[sub]) || []); },
-    // cfg.treeDelayMs: the folder read lands late (the redraw tests open a menu first); cfg.noPlan: the live tree has no Floorplan folder
+    // cfg.treeHold: the folder read lands only when the test calls window.__releaseTree() (the redraw tests open a menu first;
+    // a timer here lost the race on a busy machine); cfg.noPlan: the live tree has no Floorplan folder
     tree: function () {
       log.tree++;
       var t = JSON.parse(JSON.stringify(tree));
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
-      return cfg.treeDelayMs ? new Promise(function (res) { setTimeout(function () { res(t); }, cfg.treeDelayMs); }) : Promise.resolve(t);
+      if (!cfg.treeHold) return Promise.resolve(t);
+      return new Promise(function (res) {
+        var held = window.__treeHeld = window.__treeHeld || [];
+        held.push(function () { res(t); });
+        window.__releaseTree = function () { while (window.__treeHeld.length) window.__treeHeld.shift()(); };
+      });
     },
     listJob: function (folder, sub) {
       log.list.push(sub);
@@ -298,14 +304,48 @@ async function openMore(page) {
 }
 const LISTING = '/workspace/job/?listing=100-example-st-4a';
 
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/6 ... 6/6), each running the
+   sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
+   number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
+const SHARDS = 6;
+/* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
+                 7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6];
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+let partAt = 0, partNow = -1;
+function part(n) {
+  if (process.env.PART_TIMES && partNow >= 0) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  partAt = Date.now(); partNow = n;
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
+
 (async () => {
   const browser = await chromium.launch();
   // the pages' text as the code writes it; words.js's swaps have their own test (test-words.js)
   const newContext0 = browser.newContext.bind(browser);
   browser.newContext = async o => { const c = await newContext0(o); await c.addInitScript(() => { try { localStorage.setItem('gvc.words.raw', '1'); } catch (e) { /* about:blank */ } }); return c; };
   let t, p, s;
+  // the Showings card's rows (stage 10); stage 8's who-sees part uses them too, so they sit here for every part
+  const SH = () => {
+    const R = rowsFor(), ev = (key, o) => Object.assign({ id: 'id-' + key, event_key: key, location: null, ends_at: null, all_day: false, kind: 'listing_showing', cancelled: false,
+      market: 'NYC', agent_ids: [], property_id: 'p1', notes_feedback: [] }, o);
+    R.calendar_events = [
+      ev('s-past', { title: 'GK: Showing - past [DE - John]', starts_at: iso(NOW - 3 * 864e5), agent_ids: ['gary-kasparov'], notes_feedback: [{ text: 'Liked it; thinks the price is high.', at: iso(NOW - 2 * 864e5) }] }),
+      ev('s-next', { title: 'KC - Showing - next', starts_at: iso(NOW + 2 * 864e5), agent_ids: ['katie-cook'], location: '100 Example, 4A' }),
+      ev('s-next2', { title: 'Open house', kind: 'open_house', starts_at: iso(NOW + 5 * 864e5), agent_ids: ['john-gasdaska'], cancelled: true }),
+      ev('s-other-deal', { title: 'Showing on another deal', starts_at: iso(NOW + 9 * 864e5), property_id: 'p9' })
+    ];
+    R.showing_feedback = [
+      { id: 'a1', event_key: 's-past', property_id: 'p1', text: 'Buyer asked about the board package [helper]', by_initials: 'GK', by_user: 'other', created_at: iso(NOW - 864e5) },
+      { id: 'a2', event_key: 'gone-here', property_id: 'p1', text: 'Feedback on a date that left the calendar [DE]', by_initials: 'KC', by_user: 'other', created_at: iso(NOW - 20 * 864e5) },
+      { id: 'a3', event_key: 'elsewhere', property_id: 'p9', text: 'Not this deal', by_initials: 'KC', by_user: 'other', created_at: iso(NOW - 864e5) }
+    ];
+    return R;
+  };
 
   /* ---------- facts ---------- */
+  if (part(0)) {
   t = await open(browser, { path: LISTING });
   p = t.page;
   check('facts: no page errors', t.errors, []);
@@ -399,8 +439,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     ['This job changed a moment ago. Reloaded; try again.', '10009']);
   check('conflict: the job was read again', t.saves.length, 1);
   await t.ctx.close();
+  }
 
   /* ---------- agents ---------- */
+  if (part(1)) {
   t = await open(browser, { path: LISTING });
   p = t.page;
   check('agents: Asana suggests, with the initials', (await text(p, '#agentsCard .asug')), 'Asana suggests John Gasdaska, Katie Cook (from JG/KC/CB). Confirm?');
@@ -433,8 +475,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await settle(p);
   check('agents: × removes the unknown id', t.saves[0] && t.saves[0].p_set.core.agentIds, ['katie-cook']);
   await t.ctx.close();
+  }
 
   /* ---------- a teammate: read-only, note box ---------- */
+  if (part(2)) {
   t = await open(browser, { path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
   p = t.page;
   // stage 5 (decision 43): the team and marketing read the facts and the agents; only owner, admin and ops edit
@@ -460,8 +504,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('the mismatch lines (the Asana card and the agents and folder cards) show the check\'s short name, the code in the hover', await t.page.$$eval('.code', els => els.map(e => e.textContent + '|' + e.title).sort()), ['Agents|M11', 'Agents|M11', 'Folder|M6', 'Folder|M6', 'Price|M3']);
     await t.ctx.close();
   }
+  }
 
   /* ---------- stage 5: roles, library-only facts, buildings, refusals ---------- */
+  if (part(3)) {
   // who edits (decision 43): owner, admin and ops; marketing, team and the shared sign-in read, with no Edit, Change or Add anywhere
   for (const [role, edits] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { path: LISTING, members: [{ name: 'Someone', initials: 'S', role }] });
@@ -506,8 +552,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   s = t.saves[1] || {};
   check('library-only: a price saves as a form entry, not Matt\'s', s.p_set && [s.p_set.core.price, s.p_set.core.facts.price.source, JSON.stringify(s.p_set.core.facts.price.bySource)], [2100000, 'form', '{"form":2100000}']);
   await t.ctx.close();
+  }
 
   /* ---------- stage 7: the Seller and attorney card (0031): NYC deals only, never the shared sign-in, never printed ---------- */
+  if (part(4)) {
   const SELL = { property_id: 'p1', sellers: 'Pat Example\nSam Example', attorney_name: 'Alex Lawyer', attorney_firm: 'Example & Sample LLP', attorney_phone: '212-555-0100', attorney_email: 'alex@example.com', version: 3, updated_at: iso(NOW - 864e5) };
   const sellerRows = () => Object.assign(rowsFor(), { deal_sellers: [Object.assign({}, SELL)], deal_seller_changes: [{ id: 'sc1', property_id: 'p1', at: iso(NOW - 864e5), field: 'attorney_name', old_value: 'Old Attorney', new_value: 'Alex Lawyer', asked_by: 'Olly Ops' }] });
   const MADE = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100|alex@example\.com|Old Attorney/;
@@ -649,8 +697,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await p.click('tr[data-fact="storage"] [data-edit]');
   check('building: an NYC townhouse in a building has them', await p.$$eval('.fed .fbtn button', bs => bs.map(b => b.textContent.trim())), ['Save for the whole building', 'Only this unit', 'Cancel']);
   await t.ctx.close();
+  }
 
   /* ---------- stage 5: the agents card writes to Asana's Point Person ---------- */
+  if (part(5)) {
   {
     const RW = (rows, over) => {
       const R = rowsFor(), d = R.properties[1];
@@ -668,7 +718,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     c = await card(RW([wr('waiting')]));
     check('agents: a waiting write: the status line, no "ask the team" note', [c.note, c.line], [0, 'Waiting to go to Asana']);
     await c.x.ctx.close();
-    c = await card(RW([wr('done', { done_at: iso(NOW - 60e3) })]));
+    c = await card(RW([wr('done', { done_at: iso(Date.now() - 60e3) })]));   // the real clock, not NOW (the script's start): the card's 5-minute window runs on the real clock
     check('agents: written a minute ago: sent, and the note held while Asana\'s read-back lands', [c.note, (c.line || '').startsWith('Sent to Asana\'s Point Person ')], [0, true]);
     await c.x.ctx.close();
     c = await card(RW([wr('done', { done_at: iso(NOW - 3600e3) })]));
@@ -704,8 +754,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('agents: a save writes from = the saved list', s.p_set && [s.p_set.core.agentIds, s.p_set.core.agentsConfirmed.from], [['tj-verdiglione', 'katie-cook'], ['tj-verdiglione', 'katie-cook']]);
     await t.ctx.close();
   }
+  }
 
   /* ---------- pitch ---------- */
+  if (part(6)) {
   t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
   p = t.page;
   check('pitch: date and outcome read-only', [(await text(p, '.facts')).includes('4 Aug 2026'), (await text(p, '.facts')).includes('Open'), await p.$$eval('[data-edit], #factsCard', e => e.length)], [true, true, 0]);
@@ -715,8 +767,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('pitch: agents editable', t.saves[0] && [t.saves[0].p_table, t.saves[0].p_version, t.saves[0].p_set.core.agentIds], ['pitches', 3, ['elyse-gutman']]);
   check('pitch: no page errors', t.errors, []);
   await t.ctx.close();
+  }
 
   /* ---------- development ---------- */
+  if (part(7)) {
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;
   check('dev: 18 milestones', await p.$$eval('#msList li', e => e.length), 18);
@@ -742,8 +796,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('dev: a teammate sees no Turned down line', (await text(t.page, '#msCard')).includes('Turned down'), false);
   check('archive: no button for a teammate', await t.page.$('#archive'), null);
   await t.ctx.close();
+  }
 
   /* ---------- new developments (2026-12): where each milestone came from, the Facts card, the nightly unit count ---------- */
+  if (part(8)) {
   {
     const RN = rowsFor(), dn = RN.dev_projects[0];
     Object.assign(dn.milestones, {
@@ -775,7 +831,9 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('new dev: no page errors', t.errors, []);
     await t.ctx.close();
   }
+  }
   /* ---------- archive: a development by archived_at (0018), a listing by its stage; a click asks first ---------- */
+  if (part(9)) {
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;
   check('archive: a development offers Archive, with its icon', [await text(p, '#archive'), await p.$$eval('#archive svg, #archive i.ph', e => e.length)], ['Archive', 1]);
@@ -801,7 +859,9 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
   check('archive: a pitch has no Archive button', await t.page.$('#archive'), null);
   await t.ctx.close();
+  }
   /* ---------- stage 4: a closed deal archives itself and is never rewritten to Archived ---------- */
+  if (part(10)) {
   for (const [stage, src, want] of [
     ['Sold', 'Asana', 'Closed in Asana (Sold). It\'s off the Overview and comes back if Asana moves the task back.'],
     ['Rented', 'Asana', 'Closed in Asana (Rented). It\'s off the Overview and comes back if Asana moves the task back.'],
@@ -822,7 +882,9 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('a hand-archived listing still offers Restore, no closed line', [await text(t.page, '#archive'), await t.page.$('#closedNote')], ['Restore', null]);
     await t.ctx.close();
   }
+  }
   /* ---------- a development's build: Needs attention, Schedule, Budget (D109 to D114) ---------- */
+  if (part(11)) {
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;
   check('build: no page errors', t.errors, []);
@@ -1156,8 +1218,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('team: no page errors: ' + path, t.errors, []);
     await t.ctx.close();
   }
+  }
 
   /* ---------- Drive cards (Task 8), Drive connected, the owner ---------- */
+  if (part(12)) {
   const FOLDER = 'GVC - New York/Building Information/100 Example St/4A';
   const allText = page => page.evaluate(() => document.body.innerHTML + ' ' + document.body.innerText);
   t = await open(browser, { path: LISTING, drive: {} });
@@ -1483,8 +1547,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('walker: listJob leaves paperwork out', walked.list.map(x => x.name), ['Showsheet']);
   check('walker: no paperwork name', /Jane Client|Offer/.test(JSON.stringify(walked)), false);
   await t.ctx.close();
+  }
 
   /* ---------- slice3 tune-up: the log in words, DE's 0 sq ft, sidecars, City vs Neighborhood ---------- */
+  if (part(13)) {
   {
     const RT = rowsFor(), j = RT.properties[0];
     delete j.core.neighborhood;
@@ -1523,8 +1589,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('tune-up: a neighborhood shows under Neighborhood', await text(t.page, '.facts > div:nth-child(5)'), 'NeighborhoodTestville');
     await t.ctx.close();
   }
+  }
 
   /* ---------- Slice 5: every piece on the Kit, the pitch's Pieces card (S16) ---------- */
+  if (part(14)) {
   {
     const PJ = require('../assets/js/piece-job.js');
     const v2 = (tool, row, over) => {
@@ -1654,8 +1722,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('pitch page: no page errors', t.errors, []);
     await t.ctx.close();
   }
+  }
 
   /* ---------- Slice 6: the Signage row ---------- */
+  if (part(15)) {
   {
     const line = (pg, tool) => text(pg, '#kitCard [data-piece-line="' + tool + '"]');
     const acts = (pg, kit) => pg.$$eval('#kitCard [data-kit="' + kit + '"] [data-piece], #kitCard [data-kit="' + kit + '"] [data-piece-get], #kitCard [data-kit="' + kit + '"] [data-piece-ask]', els => els.map(a => [a.textContent.trim(), a.getAttribute('href')]));
@@ -1682,8 +1752,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('kit: no sign offered for a rental', await t.page.$$eval('#kitCard [data-kit="signage"] [data-piece]', e => e.length), 0);
     await t.ctx.close();
   }
+  }
 
   /* ---------- Slice 4: the Kit's Showsheet row, Rebuild n stale (S15, S20, S21) ---------- */
+  if (part(16)) {
   {
     const SHEET = '/tools/showsheet/?listing=100-example-st-4a';
     const docFor = (row, over) => {
@@ -1816,9 +1888,11 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       await t.ctx.close();
     }
   }
+  }
 
 
   /* ---------- stage 9: the marketing tiles (decision 60) ---------- */
+  if (part(17)) {
   {
     const PJ = require('../assets/js/piece-job.js');
     const mk = (tool, row, over) => {
@@ -1954,7 +2028,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.ctx.close();
 
     /* keyboard: Tab reaches the dots, Enter opens, Esc closes and returns focus, a click outside closes */
-    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 2500 }, timeoutMs: 5000, noSettle: true });
+    t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true });
     p = t.page;
     await p.waitForSelector('#kitCard [data-kit="showsheet"] .more');
     await p.focus('#kitCard [data-kit="showsheet"] a.main');
@@ -1979,28 +2053,33 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await p.click('#kitCard [data-kit="brochure"] .more');
     check('tiles keyboard: opening another closes the first', await p.$$eval('#kitCard .kt.open', e => e.map(k => k.dataset.kit)), ['brochure']);
     // the live read lands late: it redraws the card, closes the menu and puts focus back on the same tile's dots
-    await p.waitForTimeout(100);
+    await p.waitForFunction(() => typeof window.__releaseTree === 'function');   // the read is asked for and held
     await p.focus('#kitCard [data-kit="showsheet"] .more');
     await p.keyboard.press('Enter');
     check('tiles redraw: the menu is open before the folder read lands', await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), true);
+    await p.evaluate(() => window.__releaseTree());
     await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
     await p.waitForTimeout(250);   // the redraw and the focus put-back land a moment after the "reading" line goes (slow machines)
     check('tiles redraw: the live read closed the menu, focus is on the dots of the same tile', [await p.$$eval('#kitCard .kt.open', e => e.length), await active(p)], [0, 'showsheet:more']);
     check('tiles redraw: no page errors', t.errors, []);
     await t.ctx.close();
     // focus in another card is never taken by a redraw
-    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 1500 }, timeoutMs: 5000, noSettle: true });
+    t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true });
     p = t.page;
     await p.waitForSelector('details.fx summary');
     await p.focus('details.fx summary');
+    await p.waitForFunction(() => typeof window.__releaseTree === 'function');   // the read is asked for and held
+    await p.evaluate(() => window.__releaseTree());
     await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
     check('tiles redraw: focus that sat in another card stays there', await p.evaluate(() => document.activeElement.matches('details.fx summary')), true);
     await t.ctx.close();
     // a tile left with nothing to put in a menu: focus goes to its main control or the card
-    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 1500, noPlan: true }, timeoutMs: 5000, noSettle: true, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+    t = await open(browser, { path: LISTING, drive: { treeHold: true, noPlan: true }, timeoutMs: 60000, noSettle: true, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
     p = t.page;
     await p.waitForSelector('#kitCard [data-kit="floorplan"] .more');
     await p.focus('#kitCard [data-kit="floorplan"] .more');
+    await p.waitForFunction(() => typeof window.__releaseTree === 'function');   // the read is asked for and held
+    await p.evaluate(() => window.__releaseTree());
     await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
     check('tiles redraw: a tile with no dots left sends focus to the card', [await more(p, 'floorplan'), await active(p)], [0, 'kitBody']);
     await t.ctx.close();
@@ -2074,8 +2153,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     }
     await t.ctx.close();
   }
+  }
 
   /* ---------- phone, hostile text, dashes ---------- */
+  if (part(18)) {
   t = await open(browser, { path: LISTING, phone: true });
   p = t.page;
   await p.click('details.fx summary');
@@ -2095,24 +2176,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await p.click('details.fx summary');
   check('hostile row stays inert', [await p.evaluate(() => window.__xss || null), (await text(p, '#factsCard')).includes('<script>'), (await text(p, '#agentsCard')).includes('Unknown agent (<img'), t.errors], [null, true, true, []]);
   await t.ctx.close();
+  }
 
   /* ---------- stage 10: the Showings card (calendar_events and showing_feedback, read only; feedback through add_feedback) ---------- */
-  const SH = () => {
-    const R = rowsFor(), ev = (key, o) => Object.assign({ id: 'id-' + key, event_key: key, location: null, ends_at: null, all_day: false, kind: 'listing_showing', cancelled: false,
-      market: 'NYC', agent_ids: [], property_id: 'p1', notes_feedback: [] }, o);
-    R.calendar_events = [
-      ev('s-past', { title: 'GK: Showing - past [DE - John]', starts_at: iso(NOW - 3 * 864e5), agent_ids: ['gary-kasparov'], notes_feedback: [{ text: 'Liked it; thinks the price is high.', at: iso(NOW - 2 * 864e5) }] }),
-      ev('s-next', { title: 'KC - Showing - next', starts_at: iso(NOW + 2 * 864e5), agent_ids: ['katie-cook'], location: '100 Example, 4A' }),
-      ev('s-next2', { title: 'Open house', kind: 'open_house', starts_at: iso(NOW + 5 * 864e5), agent_ids: ['john-gasdaska'], cancelled: true }),
-      ev('s-other-deal', { title: 'Showing on another deal', starts_at: iso(NOW + 9 * 864e5), property_id: 'p9' })
-    ];
-    R.showing_feedback = [
-      { id: 'a1', event_key: 's-past', property_id: 'p1', text: 'Buyer asked about the board package [helper]', by_initials: 'GK', by_user: 'other', created_at: iso(NOW - 864e5) },
-      { id: 'a2', event_key: 'gone-here', property_id: 'p1', text: 'Feedback on a date that left the calendar [DE]', by_initials: 'KC', by_user: 'other', created_at: iso(NOW - 20 * 864e5) },
-      { id: 'a3', event_key: 'elsewhere', property_id: 'p9', text: 'Not this deal', by_initials: 'KC', by_user: 'other', created_at: iso(NOW - 864e5) }
-    ];
-    return R;
-  };
+  if (part(19)) {
   const card = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
   t = await open(browser, { path: LISTING, rows: SH() });
   p = t.page;
@@ -2154,7 +2221,9 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   t = await open(browser, { path: LISTING, rows: SH(), phone: true });
   check('showings, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), true);
   await t.ctx.close();
+  }
   /* ---------- the StreetEasy link (stage 11, 0030): New York City listings only ---------- */
+  if (part(20)) {
   {
     const SE1 = 'https://streeteasy.com/building/100-example-street-new_york/4a';
     const RS = () => { const x = rowsFor(); x.streeteasy = [{ property_id: 'p1', url: SE1, set_by: 'Ayuen', set_at: '2026-12-11T10:00:00Z' }]; return x; };
@@ -2215,9 +2284,11 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       await t.ctx.close();
     }
   }
+  }
 
 
   /* ---------- Make its folder (stage 9, Task 4): owner and ops, a deal with no folder, the request followed ---------- */
+  if (part(21)) {
   {
     const FOLD = '/workspace/job/?listing=30-first-ave-2c';
     const fcard = p => text(p, '#folderMake');
@@ -2367,8 +2438,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       await t.ctx.close();
     }
   }
+  }
 
   /* ---------- stage 8: who sees what on the job page ---------- */
+  if (part(22)) {
   {
     const WS = () => {
       const R = rowsFor();
@@ -2457,8 +2530,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       await t.ctx.close();
     }
   }
+  }
 
   /* ---------- stage 11b: the header's More menu, an agent's folder link, the next-date tile, Stages and dates, what a reader sees ---------- */
+  if (part(23)) {
   {
     const OWNER = { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }, OPS = { name: 'Ayuen', initials: 'AY', role: 'ops' };
     const AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team' }, SHARED = { name: 'Team (shared)', initials: 'GVC', role: 'shared' }, MKT = { name: 'Sydney', initials: 'S', role: 'marketing' };
@@ -2751,13 +2826,19 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
       await t.ctx.close();
     }
   }
+  }
 
-  for (const path of [LISTING, '/workspace/job/?pitch=90-pitch-st-11b', '/workspace/job/?dev=619-example-ave', '/workspace/job/?listing=20-sample-ave-7b']) {
+  /* ---------- no dash anywhere a reader looks ---------- */
+  if (part(24)) {
+  // listing and pitch pages are also checked in test-workspace.js; the development page only here
+  for (const path of [LISTING, '/workspace/job/?dev=619-example-ave']) {
     t = await open(browser, { path });
     check('no em or en dash shown: ' + path, (await t.page.evaluate(() => document.body.innerText)).match(/[–—]/g), null);
     await t.ctx.close();
   }
+  }
 
+  if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   await browser.close();
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');

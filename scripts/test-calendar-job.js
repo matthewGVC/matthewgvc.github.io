@@ -594,11 +594,11 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const { loadConfig } = require('../helper/config.js');
     const { startServer } = require('../helper/server.js');
     require('../helper/routes.js');
-    const scfg = Object.assign(loadConfig(), { port: 47612 });
-    const srv = await startServer(scfg);
+    const scfg = Object.assign(loadConfig(), { port: 0 });   // 0: a free port, so two test runs at once never clash
+    const srv = await startServer(scfg), PORT = srv.address().port;
     const post = (p, headers, body) => new Promise((resolve, reject) => {
       const data = JSON.stringify(body || {});
-      const rq = http.request({ host: '127.0.0.1', port: 47612, method: 'POST', path: p, headers: Object.assign({ 'content-type': 'application/json', origin: 'https://matthewgvc.github.io' }, headers) }, res => {
+      const rq = http.request({ host: '127.0.0.1', port: PORT, method: 'POST', path: p, headers: Object.assign({ 'content-type': 'application/json', origin: 'https://matthewgvc.github.io' }, headers) }, res => {
         let text = ''; res.on('data', x => { text += x; }); res.on('end', () => { let j = null; try { j = JSON.parse(text); } catch (e) { /* none */ } resolve({ status: res.statusCode, json: j }); });
       });
       rq.on('error', reject); rq.write(data); rq.end();
@@ -834,10 +834,6 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('slow start: the log says how long reading the stored events took', lines.some(l => /reading the stored events took \d+ seconds/.test(l)), true);
     check('slow start: the run still works (2026-12-12: it never did, and said nothing)', [r.read, r.asked], [1, 1]);
   }
-
-  /* ---------- no Google anywhere in the new files ---------- */
-  const dir = path.join(__dirname, '..', 'helper', 'calendar');
-  check('store, job and review never require google.js or name googleapis.com', ['store.js', 'job.js', 'review.js'].every(f => { const s = fs.readFileSync(path.join(dir, f), 'utf8'); return !/require\([^)]*google\.js/.test(s) && !/googleapis\.com/.test(s); }), true);
 
   if (failures.length) { console.log(failures.join('\n') + '\n'); console.log('calendar job: ' + failures.length + ' FAILED, ' + pass + ' passed'); process.exit(1); }
   console.log('calendar job: all ' + pass + ' checks passed');

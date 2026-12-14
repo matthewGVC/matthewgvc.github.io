@@ -115,17 +115,14 @@
 
     var errors = view === 'owner' || view === 'full' ? 'all' : view === 'ops' ? 'markets' : view === 'agent' ? 'mine' : 'none';
 
-    /* OPEN QUESTION FOR MATT (asked 2026-12-12): does an ops manager see Errors lines for ANOTHER state's development
-       (or one of its units)? Built as option A: no, an ops manager sees such a line only when that job's own market is
-       one of theirs (Ayuen NYC: no FL development lines; Karl FL: yes). To flip it to "yes", set this to false. */
-    var OPS_ERRORS_NEED_OWN_STATE_FOR_DEVELOPMENTS = true;
+    /* An ops manager sees Errors lines on every state's developments, as they list them (Matt, 2026-12-14: "yes ops
+       should see errors for other states devs"). A unit's lines follow the unit: only in its own state, like the list. */
 
     function errorInScope(line, job) {
       if (errors === 'none' || !line) return false;
       if (job) {
         if (!inList(job)) return false;
         if (errors === 'mine') return isMine(job);
-        if (errors === 'markets' && OPS_ERRORS_NEED_OWN_STATE_FOR_DEVELOPMENTS && exception(job) && !marketOk(job.market)) return false;
         return true;
       }
       if (errors === 'all') return true;

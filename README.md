@@ -24,7 +24,9 @@ Everyone signs in with Google on their GVC email (`invites`, migration 0020; rol
 ops, team); the team's old shared password was switched off on 2026-12-14 (its read-only role remains, but no one can sign in with it). Who sees what is one file,
 `assets/js/who-sees.js` (agents their own state's live deals, ops their state(s), every state's developments; Tools,
 Make and the syncs Matt's alone; every tool opens only for Matt's sign-in, `assets/js/tool-gate.js`, except the printed
-Cheat Sheet). Each office's TV opens `workspace/tv/?NYC` (or NJ, FL) on its own login, which reads only `tv_board`.
+Cheat Sheet). Each office's TV opens `workspace/tv/?NYC` (or NJ, FL) on its own login, which reads only `tv_board`: a reel of full-screen
+slides (the counts, each stage, its deals with their Elliman cover photo, developments, the next two weeks). `assets/js/tv-reel.js`
+sets the order, `assets/js/tv.js` draws it; one read every 10 minutes, none while the tab is hidden.
 The desktop helper in `helper/`
 (see its README) syncs Elliman and Asana, writes the team's fact edits back to Asana, and writes PDFs into the
 job's Drive folder.

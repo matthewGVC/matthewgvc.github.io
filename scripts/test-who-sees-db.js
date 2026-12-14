@@ -341,7 +341,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   /* ---------- tv_board: the allow-list ---------- */
   const PROP_KEYS = ['id', 'slug', 'label', 'kind', 'market', 'stage', 'side', 'dev_project_id', 'place_id', 'asana_gid', 'match', 'scan', 'drive_folder', 'folder_state', 'asana', 'de_listing_id', 'core', 'de', 'milestones'];
   const CORE_KEYS = ['address', 'unit', 'city', 'town', 'neighborhood', 'agentIds', 'suggestedAgentIds', 'price', 'beds', 'baths'];
-  const DE_KEYS = ['price', 'beds', 'baths', 'status'];
+  const DE_KEYS = ['price', 'beds', 'baths', 'status', 'cover'];   // 0037: the cover photo's address
   const MS_KEYS = ['pitchedOn', 'listedOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn'];
   const DEV_MS = ['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits', 'construction', 'tco', 'contractsSales', 'closedOut'];
   const PITCH_KEYS = ['id', 'slug', 'label', 'market', 'outcome', 'pitched_on', 'version', 'folder_state', 'drive_folder'];
@@ -407,11 +407,11 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const trap = () => ({ value: 1, bySource: { secret: LK }, note: LK });
   const trapCore = {}; for (const k of ['address', 'unit', 'city', 'town', 'neighborhood', 'price', 'beds', 'baths']) trapCore[k] = trap();
   trapCore.agentIds = [{ id: LK }, 'real-agent', [LK], 7, null]; trapCore.suggestedAgentIds = { a: LK };
-  const trapDe = {}; for (const k of ['price', 'beds', 'baths', 'status']) trapDe[k] = [trap()];
+  const trapDe = {}; for (const k of ['price', 'beds', 'baths', 'status', 'cover']) trapDe[k] = [trap()];
   const trapMs = {}; for (const k of MS_KEYS) trapMs[k] = { on: { x: LK }, planned: LK, source: LK };
   const okId = (await sup(`insert into public.properties (slug, label, market, stage, core, de, milestones) values ('trap-1', 'Trap One', 'FL', 'Live', $1, $2, $3) returning id`,
     [JSON.stringify(trapCore), JSON.stringify(trapDe), JSON.stringify(trapMs)])).rows[0].id;
-  const oddId = (await sup(`insert into public.properties (slug, label, market, stage, core, de, milestones) values ('trap-2', 'Trap Two', 'FL', 'Prep', $1, null, $2) returning id`,
+  const oddId = (await sup(`insert into public.properties (slug, label, market, stage, core, de, milestones) values ('trap-2', 'Trap Two', 'FL', 'Prep', $1, '{"cover": {"url": "https://x.example/LEAKMARK.jpg"}}', $2) returning id`,
     [JSON.stringify({ address: '2 Odd St', price: 250000, agentIds: 'LEAKMARK', suggestedAgentIds: ['a-1', 'a-2'], beds: true }),
      JSON.stringify({ contractOn: '2026-12-01 ' + LK, ccOn: { on: '2027-01-05', planned: true, extra: LK }, closedOn: { on: '2026-12-01 ' + LK, planned: '2026-12-02 ' + LK }, listedOn: 12345, pitchedOn: ['2026-01-01'], acceptedOfferOn: '2026-12-09T10:00:00Z' })])).rows[0].id;
   const trapBoard = await board('tv', 'FL');
@@ -425,6 +425,14 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     canon(trapTwo.milestones), canon({ ccOn: { on: '2027-01-05', planned: true }, acceptedOfferOn: '2026-12-09T10:00:00Z' }));
   check('tv_board: real values still pass (text, a number, a list of text ids); a non-list agents value and a flag are dropped',
     [trapTwo.core.address, trapTwo.core.price, trapTwo.core.suggestedAgentIds, trapTwo.core.agentIds === undefined, trapTwo.core.beds === undefined], ['2 Odd St', 250000, ['a-1', 'a-2'], true, true]);
+  // 0037: a cover is a plain https address or nothing
+  const covId = async (slug, cover) => (await sup(`insert into public.properties (slug, label, market, stage, de) values ($1, $1, 'FL', 'Live', $2) returning id`, [slug, JSON.stringify({ cover })])).rows[0].id;
+  const covIds = [await covId('trap-cov-ok', 'https://media.example.com/a.jpg'), await covId('trap-cov-http', 'http://media.example.com/a.jpg'), await covId('trap-cov-js', 'javascript:alert(1)'),
+    await covId('trap-cov-data', 'data:image/png;base64,AAAA'), await covId('trap-cov-sp', 'https://media.example.com/a.jpg onerror=x'), await covId('trap-cov-num', 7)];
+  const covBoard = (await board('tv', 'FL')).properties.filter(r => /^trap-cov-/.test(r.slug));
+  check('tv_board: a cover photo reaches the board only as a plain https address (not http, javascript:, data:, one with a space, or a number)',
+    covBoard.map(r => [r.slug, r.de.cover]).sort(), [['trap-cov-data', undefined], ['trap-cov-http', undefined], ['trap-cov-js', undefined], ['trap-cov-num', undefined], ['trap-cov-ok', 'https://media.example.com/a.jpg'], ['trap-cov-sp', undefined]]);
+  await sup(`delete from public.properties where id = any($1)`, [covIds]);
   check('tv_board: the helper functions are not callable by anyone signed in or by anon', await Promise.all(['tv', 'matt', 'anon'].map(w => fails(w, "select public.tv_scalar('1'::jsonb)"))), [true, true, true]);
   await sup(`delete from public.properties where id in ($1, $2)`, [okId, oddId]);
 

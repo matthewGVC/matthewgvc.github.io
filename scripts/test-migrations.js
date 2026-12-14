@@ -1802,7 +1802,7 @@ const UNCONFIRMED = ['tvfake'];
     const ALLOW = ['properties', 'pitches', 'devProjects', 'events', 'properties[]', 'pitches[]', 'devProjects[]', 'events[]']
       .concat(['id', 'slug', 'label', 'kind', 'market', 'stage', 'side', 'dev_project_id', 'place_id', 'asana_gid', 'match', 'scan', 'drive_folder', 'folder_state', 'asana', 'de_listing_id', 'core', 'de', 'milestones'].map(k => 'properties[].' + k))
       .concat(['address', 'unit', 'city', 'town', 'neighborhood', 'agentIds', 'agentIds[]', 'suggestedAgentIds', 'suggestedAgentIds[]', 'price', 'beds', 'baths'].map(k => 'properties[].core.' + k))
-      .concat(['price', 'beds', 'baths', 'status'].map(k => 'properties[].de.' + k))
+      .concat(['price', 'beds', 'baths', 'status', 'cover'].map(k => 'properties[].de.' + k))   // 0037: the cover photo's address
       .concat([].concat(...MS.map(k => ['properties[].milestones.' + k, 'properties[].milestones.' + k + '.on', 'properties[].milestones.' + k + '.planned'])))
       .concat(['id', 'slug', 'label', 'market', 'outcome', 'pitched_on', 'version', 'folder_state', 'drive_folder'].map(k => 'pitches[].' + k))
       .concat(['id', 'slug', 'label', 'market', 'archived_at', 'size_band', 'milestones'].map(k => 'devProjects[].' + k))
@@ -2071,17 +2071,62 @@ const UNCONFIRMED = ['tvfake'];
       check('0036: tv_board gives done, and off and inProgress only when true; the kind and the four unit counts; nothing else of the facts or overview', cn36([b36[0].status, b36[0].milestones, b36[0].facts, b36[0].overview]),
         cn36(['active', { agreement: { done: true, off: true }, permits: { done: true }, renders: { done: false, inProgress: true } }, { kind: 'multi' }, { units: { total: 6, seen: 3, contract: 1, sold: 2 } }]));
       const h36 = await snap99();
-      await db.exec(fs.readFileSync(path.join(DIR, F36), 'utf8'));
+      // 0036 alone puts its own tv_board back; the files after it (0037) run again, as on a real re-run of the folder
+      const again36 = async () => { await db.exec(fs.readFileSync(path.join(DIR, F36), 'utf8')); for (const f of files.filter(x => x > F36 && x.slice(0, 4) <= UPTO)) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); };
+      await again36();
       check('0036: running it again changes nothing', diff99(await snap99(), h36), []);
       const UNDO36 = path.join(__dirname, '..', 'supabase', 'undo', F36.slice(0, 4) + '_undo.sql');
       let u36 = null; try { await db.exec(fs.readFileSync(UNDO36, 'utf8')); await db.exec(fs.readFileSync(UNDO36, 'utf8')); } catch (e) { u36 = e.message; }
       check('0036: the undo applies, twice', u36, null);
       check('0036: after the undo save_job refuses a development\'s facts again and tv_board shows every unarchived development', [
         await sj('matt', 'dev_projects', d36, { facts: { kind: 'sfh' } }) !== null, (await tvb()).map(d => d.slug).sort()], [true, ['36-back', '36-live']]);
-      await db.exec(fs.readFileSync(path.join(DIR, F36), 'utf8'));
+      await again36();
       check('0036: it applies again after the undo, as a fresh run', diff99(await snap99(), h36), []);
       await db.query(`delete from public.changes where dev_project_id in ($1, $2)`, [d36, d36b]);
       await db.query(`delete from public.dev_projects where id in ($1, $2)`, [d36, d36b]);
+    }
+    /* ---------- 0037: the office board's photos (de.cover), and the sync-test listing off the board ---------- */
+    const F37 = files.find(f => /^\d{4}_tv_cover\.sql$/.test(f));
+    if (F36 && F37 && F37.slice(0, 4) <= UPTO) {
+      const HTTPS = 'https://media.example.com/photo one.jpg'.replace(' ', '%20');
+      const add37 = async (slug, label, de) => (await q99(`insert into public.properties (slug, label, market, stage, de) values ($1, $2, 'FL', 'Live', $3) returning id`, [slug, label, JSON.stringify(de)]))[0].id;
+      const ids37 = [
+        await add37('37-ok', '37 Cover St', { cover: HTTPS, price: 5 }),
+        await add37('37-http', '37 Http St', { cover: 'http://media.example.com/a.jpg' }),
+        await add37('37-long', '37 Long St', { cover: 'https://media.example.com/' + 'a'.repeat(600) }),
+        await add37('37-space', '37 Space St', { cover: 'https://media.example.com/a b.jpg' }),
+        await add37('37-obj', '37 Object St', { cover: { url: HTTPS } }),
+        await add37('37-list', '37 List St', { cover: [HTTPS] }),
+        await add37('37-test', '1 Test St - 1A', { cover: HTTPS }),
+        await add37('37-test-lower', '1 test st', {}),
+        await add37('37-near-a', '2 Test St', {}),
+        await add37('37-near-b', '11 Test St - 1A', {})];
+      for (const i of [6, 8]) await db.query(`insert into public.calendar_events (event_key, title, starts_at, kind, changed_at, property_id) values ($1, 'Open house', now() + interval '1 day', 'open_house', now(), $2)`, ['tv37#' + i, ids37[i]]);
+      const fl37 = async () => (await as('tv', `select public.tv_board('FL') r`)).rows[0].r;
+      const b37 = await fl37(), by37 = {}; b37.properties.filter(p => /^37-/.test(p.slug)).forEach(p => { by37[p.slug] = p; });
+      check('0037: tv_board gives a plain https cover address; an http one, one over 600 characters, one with a space, an object and a list are left out',
+        ['37-ok', '37-http', '37-long', '37-space', '37-obj', '37-list'].map(k => by37[k] && by37[k].de.cover), [HTTPS, undefined, undefined, undefined, undefined, undefined]);
+      check('0037: the sync-test listing ("1 Test St", any case) is not on the board; a near miss is', Object.keys(by37).filter(k => /test|near/.test(k)).sort(), ['37-near-a', '37-near-b']);
+      check('0037: nor is its open house; a near miss\'s is', b37.events.map(e => e.place), ['2 Test St']);
+      const src37 = async () => (await q99(`select md5(p.prosrc) m from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'tv_board'`))[0].m;
+      const h37 = await snap99();
+      await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8'));
+      check('0037: running it again changes nothing', diff99(await snap99(), h37), []);
+      // the reference for the undo: tv_board as 0036 alone leaves it
+      await db.exec(fs.readFileSync(path.join(DIR, F36), 'utf8'));
+      const ref36 = await src37();
+      await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8'));
+      const live37 = await src37();
+      const UNDO37 = path.join(__dirname, '..', 'supabase', 'undo', F37.slice(0, 4) + '_undo.sql');
+      let u37 = null; try { await db.exec(fs.readFileSync(UNDO37, 'utf8')); await db.exec(fs.readFileSync(UNDO37, 'utf8')); } catch (e) { u37 = e.message; }
+      const back37 = await fl37();
+      check('0037: the undo applies, twice, and leaves tv_board exactly as 0036 has it (no cover, the test listing back)',
+        [u37, live37 !== ref36, await src37() === ref36, back37.properties.some(p => p.de.cover !== undefined), back37.properties.some(p => p.slug === '37-test')], [null, true, true, false, true]);
+      await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8'));
+      check('0037: it applies again after the undo, as a fresh run', diff99(await snap99(), h37), []);
+      await db.query(`delete from public.calendar_events where event_key like 'tv37#%'`);
+      await db.query(`delete from public.changes where property_id = any($1)`, [ids37]);
+      await db.query(`delete from public.properties where id = any($1)`, [ids37]);
     }
     // clean up the rows this section made (the closing counts are the migrations' own)
     await db.query(`delete from public.changes where property_id in (select id from public.properties where slug in ('base-99', 'del-99'))`);

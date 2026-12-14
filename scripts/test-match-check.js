@@ -439,7 +439,7 @@ check('M19 dismissed ("not the same"): no M2 line comes back', has(m19gone, 'M2'
 /* ---------- M20: a workspace row with no stage at a job's address ---------- */
 const lib = o => Object.assign({ id: 'lib1', slug: '100-example-st-4a-old', label: '100 Example St, Residence 4A', stage: null, core: { address: '100 Example St, Residence 4A' } }, o || {});
 check('M20: same address and unit, no stage', has(M.check(job(), ctx({ library: [lib()] })), 'M20').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M20:lib1', 'Another workspace row, 100 Example St, Residence 4A, is at this address with no stage and no Asana link. Archive it if it is the same home.', 'Matt',
+  [['M20:lib1', 'Another entry in the workspace, 100 Example St, Residence 4A, is at this address with no stage and no Asana link. Archive it if it is the same home.', 'Matt',
     { other: 'lib1', label: '100 Example St, Residence 4A' }]]);
 check('M20: "6th Floor" and "Residence 6" are one unit', has(M.check(job({ core: { address: '347 West Broadway', unit: 'Residence 6' } }),
   ctx({ library: [lib({ label: '347 West Broadway, 6th Floor', core: { address: '347 West Broadway', unit: '6th Floor' } })] })), 'M20').length, 1);

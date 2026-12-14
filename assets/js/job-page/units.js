@@ -80,7 +80,7 @@
         return '<tr><td data-sub="' + esc([rooms, size].filter(Boolean).join(' · ')) + '"><b>' + esc(u.unit || '—') + '</b></td><td class="u-wide">' + esc(rooms) + '</td>' +
           '<td class="r u-wide">' + esc(size) + '</td>' +
           '<td class="r">' + esc(money(u.fromAsana && u.over ? u.closePrice : u.word === 'Sold' && u.closePrice ? u.closePrice : u.price)) + '</td><td>' + esc(u.word) + '</td>' +
-          '<td>' + (u.jobUrl ? '<a href="' + esc(u.jobUrl) + '">' + I('arrow') + 'Open</a>'
+          '<td>' + (u.jobUrl ? '<a href="' + esc(u.jobUrl) + '">' + I('arrow') + ' Open</a>'
             : u.listingUrl && /^https:\/\//.test(u.listingUrl) ? '<a href="' + esc(u.listingUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Elliman</a>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
   }

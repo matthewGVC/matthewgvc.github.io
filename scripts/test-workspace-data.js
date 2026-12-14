@@ -702,6 +702,7 @@ check('a one-house development that is a possible return keeps its house as its 
   check('keyDate: an exclusive ending next year does not; the row says how long it has been live', kd({ dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2027-06-01')] }), ['soft', 'Live since 8 May']);
   check('keyDate: an exclusive that already ended is never the date', kd({ dates: [d('exclusiveExpiresOn', '2026-09-20')] }), null);
   check('keyDate: a pitch says when it was pitched', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-08-04' }), ['soft', 'Pitched 4 Aug']);
+  check('keyDate: a pitch still to come is not said as done', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-12-30' }), ['soft', 'Pitch 30 Dec']);
   check('keyDate: a lead with no pitch date', kd({ type: 'pitch', stage: 'Pitch' }), ['soft', 'Lead']);
   check('keyDate: a development\'s next step', kd({ type: 'development', next: { label: 'Permits / zoning', on: '2027-01-12', overdue: false } }), ['next', 'Next: Permits / zoning, 12 Jan 2027']);
   check('keyDate: an overdue step is late', kd({ type: 'development', next: { label: 'Construction', on: '2026-10-12', overdue: true } }), ['late', 'Next: Construction, 12 Oct, overdue']);

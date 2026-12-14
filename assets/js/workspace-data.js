@@ -811,7 +811,7 @@
     }
     var a = aheadDates(j, today)[0];
     if (a) return { kind: 'soon', label: a.label, on: a.on, text: a.label + ' ' + (a.on === today ? 'today' : fmtDay(a.on)) };
-    if (j.type === 'pitch') return { kind: 'soft', label: 'Pitched', on: j.pitchedOn || null, text: j.stage === 'Not won' ? 'Not won' : j.pitchedOn ? 'Pitched ' + fmtDay(j.pitchedOn) : 'Lead' };
+    if (j.type === 'pitch') return { kind: 'soft', label: 'Pitched', on: j.pitchedOn || null, text: j.stage === 'Not won' ? 'Not won' : j.pitchedOn ? (j.pitchedOn > today ? 'Pitch ' : 'Pitched ') + fmtDay(j.pitchedOn) : 'Lead' };
     if (j.stage === 'Accepted offer' || j.stage === 'In contract') return { kind: 'soft', label: '', on: null, text: 'No closing date' };
     if (j.stage === 'Live') {
       var l = (j.dates || []).filter(function (d) { return d.key === 'listedOn' && d.on <= today; })[0];

@@ -152,7 +152,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 /* the Marketing materials card (a pitch's Pieces card) sits under the facts, above the Stages */
 #piecesCard,#kitCard{margin-top:24px}
 /* a development at a glance: phones only, where the overview is too long to scan (overhaul 7b-4) */
-#glanceCard{display:none;margin-top:16px}
+#glanceCard{display:none;margin:16px 0 24px}
 @media (max-width:700px){#glanceCard{display:block}}
 .glance{list-style:none;margin:0;padding:0}
 .glance li{display:grid;grid-template-columns:7.5em minmax(0,1fr);column-gap:10px;padding:8px 0;border-top:1px solid var(--rule)}
@@ -257,13 +257,15 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 .kr button.link{background:none;border:0;padding:0;cursor:pointer}
 /* a phone hides the ways into a piece's own page; the helper's one-click buttons stay: any device may ask (0017) */
 @media (max-width:600px){ a#rebuildStale, a[data-piece]{display:none} }
-@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:8px;padding-right:8px} #ovCard .ov-g{grid-template-columns:1fr} }
+@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard td{white-space:nowrap} #unitsCard td[data-sub]{white-space:normal} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:8px;padding-right:8px} #ovCard .ov-g{grid-template-columns:1fr} }
 /* phone: two tiles across, the status shown, the actions in a row under the tile (no "..."); the 640px .kr rules above don't apply to .kt */
 @media (max-width:600px){
   #kitBody > .kit, #piecesCard .kit{grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}
   .kt .more{display:none}
   .kt .kt-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px}
-  .kt .kt-menu .b{justify-content:center;text-align:center;padding-inline:6px;font-size:13px;overflow-wrap:normal;line-height:1.2}
+  .kt .kt-menu > :last-child:nth-child(odd){grid-column:1 / -1}   /* a lone or odd last action takes the tile's width: half of it squeezed "Make seller package" into a blob */
+  .kt .kt-menu .b{justify-content:center;text-align:center;padding-inline:8px;font-size:13px;overflow-wrap:normal;line-height:1.2;border-radius:10px}
+  .facts{grid-template-columns:repeat(2,minmax(0,1fr))}   /* the top facts two across, so the stages stay near the first screen */
   .kt .kt-menu .b svg,.kt .kt-menu .b .ph{display:none}
   .kt .kt-menu .b:last-child:nth-child(odd){grid-column:1/-1}
   .kt .kt-menu [data-level]{grid-column:1/-1}
@@ -686,7 +688,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     // every date the deal has, done or planned, under the stages: the one place a person looks for "when" (they left the Asana card in stage 11b)
     var today = W.today(new Date());
     var dates = (j.dates || []).length ? '<ul class="sd" id="dealDates">' + j.dates.map(function (d) {
-      var ahead = d.on >= today;
+      var ahead = d.on > today;   // today's date has happened: the same line datesOf draws for "planned"
       return '<li' + (ahead ? ' class="ahead"' : '') + '><span class="k">' + esc(d.label) + '</span><span class="v">' + esc(W.fmtDayYear(d.on)) + '</span></li>';
     }).join('') + '</ul>' : '';
     return '<div class="card" id="stagesCard" data-collapse="off" style="margin-top:24px"><div class="card-h"><div><h2>Stages and dates</h2></div></div><div class="steps-wrap"><div class="steps">' +

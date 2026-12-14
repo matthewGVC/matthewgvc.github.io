@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Overview · GVC Workspace</title>
-<meta name="description" content="Every GVC listing, pitch and development, with its Asana stage and dates, DE status and folder activity.">
+<meta name="description" content="Every GVC listing, pitch and development, with its stage and its next date.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../assets/logos/monogram.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="../assets/logos/monogram-32.png">
@@ -30,7 +30,7 @@
 .ov-rest > summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;font:600 14px var(--gvc-font-body);color:var(--gvc-text)}
 .ov-rest > summary span{font-weight:500;color:var(--gvc-text-2)}
 .pipe{display:flex;flex-direction:column;margin:0 -16px}
-.pj{position:relative;display:grid;grid-template-columns:34px minmax(0,1.35fr) minmax(0,1.2fr) minmax(0,.9fr) 60px 34px;column-gap:12px;align-items:center;min-height:60px;padding:10px 16px;color:var(--gvc-text);text-decoration:none}
+.pj{position:relative;display:grid;grid-template-columns:34px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.25fr) 60px 34px;column-gap:12px;align-items:center;min-height:60px;padding:10px 16px;color:var(--gvc-text);text-decoration:none}
 .pj + .pj::before{content:"";position:absolute;top:0;left:62px;right:0;border-top:1px solid var(--gvc-line)}
 .pj:hover{background:var(--gvc-surface-2)}
 .pj:focus-visible{outline-offset:-2px}
@@ -60,8 +60,6 @@ a.up-i:hover .up-n{text-decoration:underline}
 .up-n{display:block;font-weight:600;overflow-wrap:anywhere}
 .up-l{display:block;font-size:13px;color:var(--gvc-text-2)}
 .up-i.late .up-d,.up-i.late .up-l{color:var(--gvc-status-error-fg)}
-.up-h{margin:12px 0 0;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
-.up-h:first-child{margin-top:0}
 .up-team > summary,.up-devs > summary{cursor:pointer;padding:12px 0;font-size:13.5px;color:var(--gvc-text-2);min-height:40px}
 .up-devs > summary{color:var(--gvc-status-error-fg);font-weight:600}
 .up-devs a{display:block;padding:6px 0 6px 12px;color:var(--gvc-link);font-size:14px}
@@ -322,7 +320,9 @@ a.up-i:hover .up-n{text-decoration:underline}
   function lead(js, all) {
     // the error total is every job with its errors that this person sees, closed deals too
     var total = W.overviewStats(js).total, errs = all.reduce(function (c, j) { return c + errN(j); }, 0);
-    $('lead').innerHTML = esc(total + ' job' + (total === 1 ? '' : 's') + (f.market ? ' in ' + f.market : '')) +
+    // an agent's count is their own deals first: the team's total is not the number they opened the page for
+    var mine = S.view === 'agent' ? js.filter(S.isMine).length : 0;
+    $('lead').innerHTML = esc((mine ? mine + ' of yours · ' : '') + total + ' job' + (total === 1 ? '' : 's') + (mine ? ' on the team' : '') + (f.market ? ' in ' + f.market : '')) +
       (errs && S.pageAllowed('match') ? ' · <a class="link" id="mmTotal" href="match/">' + errs + ' error' + (errs === 1 ? '' : 's') + '</a>' : '');
   }
 
@@ -346,7 +346,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     if (j.type === 'development' && j.construction) meta.push(j.construction.done + ' of ' + j.construction.total + ' built');
     // the place's other live deals, each as its own chip
     var more = g ? g.live.filter(function (d) { return d !== j; }).map(function (d) { return '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('') : '';
-    var stale = (j.stale || []).length ? '<span class="chip stale stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' stale: ' + x.words.join(', '); }).join('; ')) + '">stale</span>' : '';
+    var stale = (j.stale || []).length ? '<span class="chip stale stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' stale: ' + x.words.join(', '); }).join('; ')) + '">Piece out of date</span>' : '';
     var quiet = j.stage === 'Not won' || (j.type === 'development' && j.stageIdx < 0 && !j.next);
     return '<a class="pj' + (quiet ? ' quiet' : '') + '" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + iconOf(j) + '" aria-hidden="true"></i></span>' +
       '<span class="pj-n"><b>' + esc(j.name) + '</b><span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + more + stale + '</span>' +
@@ -420,6 +420,7 @@ a.up-i:hover .up-n{text-decoration:underline}
 
   /* ---------- Coming up ---------- */
   var KIND_WORD = { listing_showing: 'Showing', buyer_showing: 'Buyer showing', open_house: 'Open house' };
+  var upAll = false;
   function upLine(x, i) {
     var cls = 'up-i' + (x.late ? ' late' : '') + (i >= 8 ? ' x8' : '') + (i >= 3 ? ' x3' : '');
     var inner = '<span class="up-d">' + esc(x.when) + '</span><span><span class="up-n">' + esc(x.name) + '</span><span class="up-l">' + esc(x.label) + (x.late ? ', late' : '') + '</span></span>';
@@ -454,7 +455,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     // what has gone by is set apart from what is ahead
     var nLate = lines.filter(function (x) { return x.late; }).length + (devs.length ? 1 : 0);
     if (nLate && soon.length) h = '<h3 class="up-h late">Late</h3>' + h;
-    h += lines.map(function (x, i) { return (nLate && soon.length && !x.late && (i === 0 || lines[i - 1].late) ? '<h3 class="up-h">Next two weeks</h3>' : '') + upLine(x, i); }).join('');
+    h += lines.map(function (x, i) { return (nLate && soon.length && !x.late && (i === 0 || lines[i - 1].late) ? '<h3 class="up-h' + (i >= 8 ? ' x8' : '') + (i >= 3 ? ' x3' : '') + '">Next two weeks</h3>' : '') + upLine(x, i); }).join('');
     if (lines.length > 8) h += '<button class="up-more m8" type="button">' + (lines.length - 8) + ' more</button>';
     if (lines.length > 3) h += '<button class="up-more m3" type="button">' + (lines.length - 3) + ' more</button>';
     if (!lines.length && !devs.length) h += '<p class="up-empty">Nothing dated in the next two weeks.</p>';
@@ -464,9 +465,9 @@ a.up-i:hover .up-n{text-decoration:underline}
     if (agent) {
       var notMine = function (l) { return !S.isMine(l.job); };
       var others = cu.late.filter(notMine).map(toLine(true)).concat(cu.soon.filter(notMine).map(toLine(false)));
-      if (others.length) h += '<details class="up-team"><summary>The team (' + others.length + ')</summary>' + others.map(function (x) { return upLine(x, 0); }).join('') + '</details>';
+      if (others.length) h += '<details class="up-team"><summary>The rest of the team\'s dates (' + others.length + ')</summary>' + others.map(function (x) { return upLine(x, 0); }).join('') + '</details>';
     }
-    $('up').className = 'up'; $('up').innerHTML = h;
+    $('up').className = upAll ? 'up all' : 'up'; $('up').innerHTML = h;   // "N more" stays open across a redraw
   }
 
   function render() {
@@ -538,7 +539,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   $('srt').addEventListener('change', function () { f.sort = this.value; if (data) render(); });
   var restOpen = false;
   $('jobs').addEventListener('toggle', function (e) { if (e.target.id === 'restBox') restOpen = e.target.open; }, true);
-  $('up').addEventListener('click', function (e) { if (e.target.closest('.up-more')) this.classList.add('all'); });
+  $('up').addEventListener('click', function (e) { if (e.target.closest('.up-more')) { upAll = true; this.classList.add('all'); } });
   $('tlist').addEventListener('click', function (e) {
     var b = e.target.closest('[data-done]'); if (!b) return;
     b.disabled = true;

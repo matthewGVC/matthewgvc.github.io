@@ -160,7 +160,7 @@
       var j = g.lead, past = g.history ? ' · ' + g.history + ' past deal' + (g.history === 1 ? '' : 's') : '';
       var more = g.live.filter(function (d) { return d !== j; }).map(function (d) { return ' <span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
       var ag = agentsOf[j.id] || [];
-      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc((j.place || (j.folder ? j.folder.split('/').slice(-2).join(' / ') : 'No folder linked')) + past) + '</small>' + (S.syncs ? warnOf(j) : '') + '</td>' +
+      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc((j.place || (j.folder ? '' : 'No folder linked')) + past) + '</small>' + (S.syncs ? warnOf(j) : '') + '</td>' +
         td('type', esc(TYPE_WORD[j.type])) + td('market', esc(j.market)) +
         '<td class="stg" data-label="Stage">' + stageCell(j, more) + '</td>' +
         td('price', j.price ? esc(j.price) : '<span class="soft">Not set</span>', 'price') +

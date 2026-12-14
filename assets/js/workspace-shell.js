@@ -452,7 +452,7 @@
       if (!P || !P.signedIn()) { av.textContent = '·'; me.title = 'Not signed in'; me.setAttribute('data-name', 'Not signed in'); applyWho(null); return; }
       P.whoAmI().then(function (w) {
         try {
-        av.textContent = w.initials; me.title = 'Signed in as ' + w.name; me.setAttribute('aria-label', 'Account: ' + w.name); shell.me = w;
+        av.textContent = w.initials; var real = P.realName ? P.realName(w) : w.name; me.title = 'Signed in as ' + real + (w.preview ? ', viewing as ' + w.name : ''); me.setAttribute('aria-label', 'Account: ' + real + (w.preview ? ', viewing as ' + w.name : '')); shell.me = w;
         // the name and role beside the initials (drawn by CSS, so the button's text stays the initials)
         // a person with a home of their own has had their redirect once they open any page but the Overview: the Overview then stays the Overview
         try {

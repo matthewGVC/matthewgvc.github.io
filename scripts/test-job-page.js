@@ -1189,7 +1189,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   check('kit: video tracked', (await kit('video')).includes('Tracked only'), true);
   check('kit: the video piece is the film, never its sidecar (tune-up 3)', [/Updated \d+ \w+/.test(await kit('video')), /xmp|desktop\.ini|GVC Video Clips/i.test(await kit('video'))], [true, false]);
   check('kit: checklist only', await p.$$eval('#kitCard .ck-block li', els => els.map(e => e.textContent.replace(/\d+ \w+$/, '').trim())), ['Advertising Spots', 'Send Just Listed Email']);
-  check('kit: count, the seller package counted too', await text(p, '#kitCount'), '3 of 6 done');
+  check('kit: count, the seller package counted too', await text(p, '#kitCount'), '3 of 6 tracked done');
   const links = [];
   await p.route('http://localhost:47610/drive-link', r => { links.push(JSON.parse(r.request().postData())); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"url":"https://drive.google.com/file/d/SS1live/view"}' }); });
   await openKit(p, 'showsheet');
@@ -1954,7 +1954,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     await t.ctx.close();
 
     /* keyboard: Tab reaches the dots, Enter opens, Esc closes and returns focus, a click outside closes */
-    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 1500 }, timeoutMs: 5000, noSettle: true });
+    t = await open(browser, { path: LISTING, drive: { treeDelayMs: 2500 }, timeoutMs: 5000, noSettle: true });
     p = t.page;
     await p.waitForSelector('#kitCard [data-kit="showsheet"] .more');
     await p.focus('#kitCard [data-kit="showsheet"] a.main');
@@ -2566,8 +2566,8 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
       t = await seen(who, withDates()); p = t.page;
       check('dates, ' + label + ': the Stages card is titled "Stages and dates"', await text(p, '#stagesCard h2'), 'Stages and dates');
-      check('dates, ' + label + ': every date, oldest first, with its year; those today or later are marked ahead', await p.$$eval('#stagesCard ul#dealDates.sd > li', l => l.map(x => [x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.classList.contains('ahead')])),
-        [['Listed', withYear(DAYS[0]), false], ['Accepted offer', withYear(DAYS[1]), false], ['Board package', withYear(DAYS[2]), true], ['Board approval', withYear(DAYS[3]), true], ['Contract', withYear(DAYS[4]), true]]);
+      check('dates, ' + label + ': every date, oldest first, with its year; those after today are marked planned (today is not planned)', await p.$$eval('#stagesCard ul#dealDates.sd > li', l => l.map(x => [x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.classList.contains('ahead')])),
+        [['Listed', withYear(DAYS[0]), false], ['Accepted offer', withYear(DAYS[1]), false], ['Board package', withYear(DAYS[2]), false], ['Board approval', withYear(DAYS[3]), true], ['Contract', withYear(DAYS[4]), true]]);
       check('dates, ' + label + ': the next-date tile is the nearest date ahead (today counts), labelled Next, not late', await tileOf(p), [['', 'Next', noYear(DAYS[2]), 'Board package']]);
       check('dates, ' + label + ': the tile sits in the top tiles; the date list is under them and above the Marketing materials card', await p.evaluate(() => {
         const n = document.getElementById('nextTile'), top = document.getElementById('topHost'), st = document.getElementById('stagesCard'), k = document.getElementById('kitCard');

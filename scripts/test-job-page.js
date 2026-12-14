@@ -358,6 +358,13 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   // change log words
   check('log: worded by changeTitle, newest first', await p.$$eval('#changeLog li > div', els => els.map(e => e.childNodes[0].textContent)),
     ['Agents: Katie Cook', 'Katie says the price drops Friday', 'Beds 3 → 4']);
+  {
+    /* an admin edits facts but may not write the made pieces' records: no typo tick for them, and the save still goes */
+    const ta = await open(browser, { path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] });
+    await ta.page.click('tr[data-fact="zip"] [data-edit]');
+    check('facts: the "Only a typo" tick is the owner\'s alone (an admin gets the editor without it)', [await ta.page.$$eval('#fIn', e => e.length), await ta.page.$$eval('#fTypo', e => e.length)], [1, 0]);
+    await ta.page.context().close().catch(() => {});
+  }
   check('log: who asked and the typo mark', [(await text(p, '#changeLog')).includes('Asked by Katie Cook.'), (await text(p, '#changeLog')).includes('Only a typo, so the made pieces stayed up to date.')], [true, true]);
   // a note
   await p.fill('#noteText', 'Katie says the price drops Friday');

@@ -482,6 +482,7 @@ if (require.main === module) {
     }, e => { console.log('Would-go check failed: ' + e.message); process.exit(1); });
     return;
   }
-  scanAll({ client, driveRoot: 'G:\\Shared drives', ask: AI.makeAsk(cfg) }).then(o => console.log('Scanned ' + o.scanned + ', ' + o.broken + ' broken.'),
+  // a run by hand counts against the same daily limit as the helper's own questions (usage.js)
+  scanAll({ client, driveRoot: 'G:\\Shared drives', ask: require('./usage.js').createUsage(cfg.home).guard(AI.makeAsk(cfg), 'folders') }).then(o => console.log('Scanned ' + o.scanned + ', ' + o.broken + ' broken.'),
     e => { console.log('Scan failed: ' + e.message); process.exit(1); });
 }

@@ -16,7 +16,7 @@
 --                                other sign-in may still write the three things the pages write for them: the
 --                                Errors page's Dismiss (`match`) and linking a Drive folder (`drive_folder`,
 --                                `folder_state`; guard_drive_folder still says who).
---     developments               the archived New Development tool's table: the owner's alone to write.
+--     developments               the removed New Development tool's table (kept for its saved documents): the owner's alone to write.
 --     documents, photos          insert and update: the owner (the tools) and the helper (it makes pieces); a
 --                                DELETE is the owner's alone.
 --     floorplans, sync_runs, asana_people
@@ -91,7 +91,7 @@ drop policy if exists "owner removes dev projects" on public.dev_projects;
 create policy "owner removes dev projects" on public.dev_projects for delete to authenticated
   using (public.member_role() = 'owner');
 
--- the archived New Development tool's table (tools/new-development, the owner's alone)
+-- the removed New Development tool's table (its saved documents stay; the owner's alone)
 drop policy if exists "members write developments" on public.developments;
 drop policy if exists "owner writes developments" on public.developments;
 create policy "owner writes developments" on public.developments for all to authenticated

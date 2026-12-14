@@ -21,7 +21,7 @@ uses it standalone. The Buyer Package does not use it.
 | `properties` | Deals (a sale, a rental, a pitch): one row per deal, on a place (`place_id`, 0025), and our listing or our own purchase (`side`, 'list' or 'buy': a client's buy side never becomes a deal); a lead is a deal at stage `Pitch` (0025). `core` (the facts the builders share, incl. `agentIds`), each fact's sources, stage, Drive folder, the Asana and DE snapshots, milestones, the Match result, the details doc last read. A listing's facts are written only by the owner, admins, ops managers and the helper, and price, beds, baths, size and the description can only follow what Elliman and Asana hold (the helper writes those); a delete is the owner's alone (00NN). | 0001, grown by 0004–0007, 0025, 0028, 0029, 00NN |
 | `documents` | One saved piece per tool per listing or pitch (`tool` is any lower-case slug, 0009): its wording and settings (`state`), what it printed from the job (`built_from`) and the files it made (`output`, `outputs`). Written by the owner (the tools) and the helper (it makes pieces); only the owner deletes (00NN). | 0001, 0009, 0010 |
 | `photos` | The property bar's photo shelf. The files live in the private `property-photos` bucket; pages render them through short-lived signed URLs. Written by the owner and the helper; only the owner deletes (00NN). | 0001 |
-| `developments` | The archived New Development tool's documents (`data`, stored verbatim). Only the owner writes it (00NN). | 0002 |
+| `developments` | The removed New Development tool's saved documents (`data`, stored verbatim). Only the owner writes it (00NN). | 0002 |
 | `todos` | Matt's to-do list behind `tools/todo/`, owner only (0008). | 0003 |
 | `members` | Who may sign in, and their role: `owner`, `admin`, `marketing`, `ops`, `team`, `helper`, `shared`; and their market. `markets` (0034) is the list of states they work: null = no own state set (every state for owner, admin and marketing by role; no deals for ops or team). When `markets` is set, `market` is kept equal to its first state (00NN). | 0004, 0011, 0020, 0034, 00NN |
 | `pitches` | Seller pitches, linked to their Asana task; the outcome follows Asana (D55). Dormant: new Leads are Pitch deals (0025). Any personal sign-in saves one's core (the shared sign-in cannot); only the owner deletes (00NN). | 0005, 0006 |
@@ -80,7 +80,7 @@ must not be.** Some writes are narrower than "any member":
   (`may_edit_pitch_facts`: owner, admin, marketing, ops, team, helper; not `shared`).
 - A development's details and milestones are the owner's and the helper's to change, directly or through `save_job`;
   everyone else may only dismiss an Errors line or link a Drive folder (00NN).
-- Deleting a listing, pitch, development project, document or photo is the owner's alone; `documents` and `photos` are
+- Deleting a listing, pitch, development project, document or photo row is the owner's alone (the photo FILES in storage keep their 0034 rule: any personal sign-in may still write them); `documents` and `photos` are
   written by the owner (the tools) and the helper (00NN). `floorplans`, `sync_runs`, `asana_people` and
   `developments` are written by the owner and the helper (the owner alone for `developments`); `de_listings` and
   `asana_tasks` by the owner and the helper, with an update also open to admins, marketing and ops for the Errors page's

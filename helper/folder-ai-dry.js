@@ -23,7 +23,7 @@ async function main(argv) {
   const cfg = require('./config.js').loadConfig();
   const client = require('./supabase.js').createClient(cfg);
   if (!client.ready()) { console.log('No helper account yet.'); return; }
-  const ask = real ? AI.makeAsk(cfg) : async () => ({ folder: '', reason: 'stub: no call made' });
+  const ask = real ? require('./usage.js').createUsage(cfg.home).guard(AI.makeAsk(cfg), 'folders') : async () => ({ folder: '', reason: 'stub: no call made' });
   if (!ask) { console.log('No anthropicKey in the helper config: the AI pass is off.'); return; }
   const rows = await client.select('properties');
   const taken = rows.filter(x => x.drive_folder && x.folder_state !== 'unlinked').map(x => x.drive_folder);

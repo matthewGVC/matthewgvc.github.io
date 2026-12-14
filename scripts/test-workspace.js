@@ -1392,7 +1392,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('agent home: the sync parts and Sync now are hidden and not drawn; the main area is drawn', await t.page.evaluate(() => [...['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)), ...document.querySelectorAll('.sync-row')].filter(e => getComputedStyle(e).display !== 'none').length + ':' + getComputedStyle(document.querySelector('main')).display), '0:block');
     check('agent home: their own job first, then the NYC live deals and the other state\'s development (not its listings)', [agentRows[0], agentRows.slice(1).sort()], ['100 Example St 4A', ['20 Sample Ave 7B', '619 Example Ave', '90 Pitch St 11B']]);
     check('agent home: Coming up and the jobs list only (the side column shows, Tasks and Waiting do not, no thin rule)', [await t.page.$$eval('#jobs .own-end', e => e.length), await t.page.evaluate(() => ['archL', 'mkt', 'mineL', 'tasks', 'waitCard'].filter(id => !document.getElementById(id).hidden)), await visible(t.page, '#upCard'), await t.page.evaluate(() => ['stats', 'view', 'typ', 'stg', 'chartWrap', 'asCard', 'deCard'].filter(id => document.getElementById(id)))], [0, [], true, []]);
-    check('agent home: the header error link counts only their own listing\'s lines', [await text(t.page, '#mmTotal'), await text(t.page, '#lead')], ['3 errors', '4 jobs · 3 errors']);
+    check('agent home: the header error link counts only their own listing\'s lines', [await text(t.page, '#mmTotal'), await text(t.page, '#lead')], ['3 errors', '1 of yours · 4 jobs on the team · 3 errors']);
     await t.ctx.close();
     {
       // another state's development shows as its own row (the exception); its units (listings of it) do not
@@ -1773,7 +1773,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     check('error counts, agent: none on a job that is not theirs (the owner sees 4 on 100 Example St)', [a1.errs, a2.errs, await tk.page.$$eval('#jobs .pj-e', e => e.length)], ['', '', 0]);
     check('Coming up, agent: their own showing from the Calendar and their own date; no red line for another agent\'s late closing', [(await upLines(tk.page, '#up > .up-i')).map(x => x[0] + '|' + x[2]), (await text(tk.page, '#up > .up-i')).includes('Open house')], [['20 Sample Ave 7B|false', '20 Sample Ave 7B|false'], true]);
     check('Coming up, agent: the rest of the team is one closed line, late ones first', [await text(tk.page, '#up details.up-team > summary'), await tk.page.$eval('#up details.up-team', d => d.open), (await upLines(tk.page, '#up details.up-team .up-i')).map(x => x[0] + '|' + x[2])],
-      ['The team (4)', false, ['100 Example St 4A|true', '55 Other St|true', '55 Other St|false', '619 Example Ave|false']]);
+      ['The rest of the team\'s dates (4)', false, ['100 Example St 4A|true', '55 Other St|true', '55 Other St|false', '619 Example Ave|false']]);
     const calUrls = tk.urls.filter(u => /calendar_events/.test(u));
     check('Overview, agent: exactly one calendar_events read, their own events only, the next two weeks, showings and open houses', [calUrls.length, /agent_ids=cs\.\{katie-cook\}/.test(calUrls[0] || ''), /kind=in\.\(listing_showing,buyer_showing,open_house\)/.test(calUrls[0] || ''), /limit=30/.test(calUrls[0] || ''), /starts_at=gte\./.test(calUrls[0] || '') && /starts_at=lt\./.test(calUrls[0] || '')], [1, true, true, true, true]);
     await tk.ctx.close();

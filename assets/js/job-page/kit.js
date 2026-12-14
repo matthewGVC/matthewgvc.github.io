@@ -586,8 +586,9 @@
     var m = JP.drive.mode(ctx);
     var x = rowsHtml(m === 'none' ? {} : (ctx.row.scan && ctx.row.scan.pieces) || {}, ctx, false);
     var note = m === 'none' ? 'Link the job\'s Drive folder to see its files.' : m === 'checking' ? 'Checking Drive…' : m === 'live' ? 'Reading the folder…' : '';
-    return '<div class="card" id="kitCard" data-open><div class="card-h"><div><h2>Marketing materials</h2><p>Each piece: made or not, up to date or not, and its files.</p></div>' +
-      '<span class="chip" id="kitCount">' + x.done + ' of ' + x.of + ' done</span></div>' +
+    return '<div class="card" id="kitCard" data-open><div class="card-h"><div><h2>Marketing materials</h2>' + (ctx.slim ? '' : '<p>Each piece: made or not, up to date or not, and its files.</p>') + '</div>' +
+      // someone who only opens the files gets no tally: their tiles are the pieces that exist, and a count of tracked steps would not match them
+      (ctx.slim ? '' : '<span class="chip" id="kitCount">' + x.done + ' of ' + x.of + ' done</span>') + '</div>' +
       (note ? '<p class="soft' + (m === 'none' ? '' : ' skel-wait') + '" data-reading>' + note + '</p>' : '') + (m === 'scan' ? '<p class="soft"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open these files.</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
       '<p class="soft" id="kitMsg" role="status" style="font-size:13px;margin-top:8px">' + ctx.esc(JP.drive.msgs.kit || '') + '</p>' + (inner || '') + '</div>';
   }

@@ -686,7 +686,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     // every date the deal has, done or planned, under the stages: the one place a person looks for "when" (they left the Asana card in stage 11b)
     var today = W.today(new Date());
     var dates = (j.dates || []).length ? '<ul class="sd" id="dealDates">' + j.dates.map(function (d) {
-      var ahead = d.on >= today;
+      var ahead = d.on > today;   // today's date has happened: the same line datesOf draws for "planned"
       return '<li' + (ahead ? ' class="ahead"' : '') + '><span class="k">' + esc(d.label) + '</span><span class="v">' + esc(W.fmtDayYear(d.on)) + '</span></li>';
     }).join('') + '</ul>' : '';
     return '<div class="card" id="stagesCard" data-collapse="off" style="margin-top:24px"><div class="card-h"><div><h2>Stages and dates</h2></div></div><div class="steps-wrap"><div class="steps">' +

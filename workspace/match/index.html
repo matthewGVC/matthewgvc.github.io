@@ -204,7 +204,6 @@
   }
   function rank(it) { return it.code in FIRST ? FIRST[it.code] : 9; }
   function byRank(a, b) { return rank(a) - rank(b); }
-  var told = {};   // an agent's page explains each check once, on the first line that carries it
   function line(it, fix, inJob) {
     var meta = [], mine = data.sees.errors === 'mine';
     // one link per place: "Fix in Asana" is the link itself, not a label beside an "Open in Asana" link (Matt, overhaul 1a)
@@ -253,7 +252,7 @@
       itText = plain(itText);
       meta.push('<button class="lnk" type="button" data-what aria-expanded="false">What is this?</button>');
       what = '<p class="what" hidden>' + esc(KEY[it.code]) + '</p>';
-    }
+    } else if (data.sees.view !== 'owner') itText = itText.replace(/ Matt fixes it in Asana\./, '');   // Jonathan and ops fix it themselves: the button beside the line says where
     if (it.link && L) meta.push((data.canLink ? '<button class="lnk" type="button" data-link>Link to a job</button>' : '') + '<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
     return '<li class="mline' + (waiting ? ' waiting' : '') + '" data-key="' + esc(it.key) + '" data-id="' + esc(it.id || '') + '" data-table="' + esc(it.table || '') + '"><span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span><div>' +
       (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) +
@@ -353,7 +352,9 @@
       var r = (rows || [])[0];
       if (!r || r.ok !== false || Date.now() - Date.parse(r.started_at) > 24 * 3600e3) return;
       var why = String((r.errors && r.errors[0] && r.errors[0].detail) || '').replace(/[.\s]+$/, '');
-      el.textContent = 'The calendar and folder guesses paused: ' + (why || 'questions to Claude were stopped for the day') + '. Nothing is lost. If Claude turned it down, check the Claude credit.';
+      // the service's own error text never shows: words.js holds the plain sentence for it
+      why = window.GVC_WORDS ? GVC_WORDS.plain(why) : why;
+      el.textContent = 'The calendar and folder guesses are paused: ' + (why || 'questions to Claude were stopped for the day') + '. Nothing is lost.';
       el.hidden = false;
     }, function () { /* the page works without it */ });
   }
@@ -421,7 +422,6 @@
     // the late closings lead the page, before a person who has left and every other job
     var late = function (g) { return g.kind === 'job' && g.items.some(function (it) { return it.code === 'M34'; }) ? 0 : g.kind === 'left' ? 1 : g.kind === 'job' ? 2 : 3; };
     groups = groups.map(function (g, i) { return [g, i]; }).sort(function (a, b) { return late(a[0]) - late(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
-    told = {};
     $('groups').removeAttribute('aria-busy');
     if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on jobs' : '') + '</b></div>'; return; }
     // one card per property (the most errors first), then what belongs to no job, then the roster

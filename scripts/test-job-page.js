@@ -2566,8 +2566,8 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
       t = await seen(who, withDates()); p = t.page;
       check('dates, ' + label + ': the Stages card is titled "Stages and dates"', await text(p, '#stagesCard h2'), 'Stages and dates');
-      check('dates, ' + label + ': every date, oldest first, with its year; those today or later are marked ahead', await p.$$eval('#stagesCard ul#dealDates.sd > li', l => l.map(x => [x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.classList.contains('ahead')])),
-        [['Listed', withYear(DAYS[0]), false], ['Accepted offer', withYear(DAYS[1]), false], ['Board package', withYear(DAYS[2]), true], ['Board approval', withYear(DAYS[3]), true], ['Contract', withYear(DAYS[4]), true]]);
+      check('dates, ' + label + ': every date, oldest first, with its year; those after today are marked planned (today is not planned)', await p.$$eval('#stagesCard ul#dealDates.sd > li', l => l.map(x => [x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.classList.contains('ahead')])),
+        [['Listed', withYear(DAYS[0]), false], ['Accepted offer', withYear(DAYS[1]), false], ['Board package', withYear(DAYS[2]), false], ['Board approval', withYear(DAYS[3]), true], ['Contract', withYear(DAYS[4]), true]]);
       check('dates, ' + label + ': the next-date tile is the nearest date ahead (today counts), labelled Next, not late', await tileOf(p), [['', 'Next', noYear(DAYS[2]), 'Board package']]);
       check('dates, ' + label + ': the tile sits in the top tiles; the date list is under them and above the Marketing materials card', await p.evaluate(() => {
         const n = document.getElementById('nextTile'), top = document.getElementById('topHost'), st = document.getElementById('stagesCard'), k = document.getElementById('kitCard');

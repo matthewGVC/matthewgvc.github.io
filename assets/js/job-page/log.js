@@ -31,7 +31,7 @@
         '</div><span class="w">' + esc(W.fmtDay(c.at) + ' · ' + c.source) + '</span></li>';
     });
     var box = '';
-    if (ctx.me && ctx.me.role && ctx.me.role !== 'shared') {
+    if (global.GVC_SEES && global.GVC_SEES.can(ctx.me, 'addNote')) {
       var d = draft || { text: '', asked: '', msg: '' };
       var opts = ['<option value="">Who asked</option>', '<option value="Matt"' + (d.asked === 'Matt' ? ' selected' : '') + '>Matt</option>']
         .concat((global.GVC_ROSTER || []).map(function (a) { return '<option value="' + esc(a.name) + '"' + (d.asked === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }));

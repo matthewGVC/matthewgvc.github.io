@@ -460,7 +460,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   // the tour: each role gets the right one of the two Facts steps
   for (const [role, id] of [['owner', 'facts'], ['admin', 'facts'], ['ops', 'facts'], ['marketing', 'factsRead'], ['team', 'factsRead'], ['shared', 'factsRead']]) {
     t = await open(browser, { path: LISTING, members: [{ name: 'Someone', initials: 'S', role }] });
-    check('tour: ' + role + ' gets ' + id, await t.page.evaluate(r => GVC_WALK.STEPS.job.filter(s => !s.roles || s.roles.indexOf(r) !== -1).map(s => s.id).filter(x => /^facts/.test(x)), role), [id]);
+    check('tour: ' + role + ' gets ' + id, await t.page.evaluate(r => GVC_WALK.steps('job', { role: r }).map(s => s.id).filter(x => /^facts/.test(x)), role), [id]);
     check('tour: ' + role + ' finds every step on the page', await t.page.evaluate(r => GVC_WALK.missing('job', { role: r }), role), []);
     await t.ctx.close();
   }
@@ -940,7 +940,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   check('tour: a development has its own tour', [await t.page.getAttribute('body', 'data-walk'), await t.page.evaluate(() => GVC_WALK.start('dev', { role: 'owner' }) && document.querySelector('.walk-of').textContent)],
-    ['dev', 'Step 1 of ' + await t.page.evaluate(() => GVC_WALK.STEPS.dev.filter(s => !s.roles || s.roles.indexOf('owner') !== -1).length - GVC_WALK.missing('dev', { role: 'owner' }).length)]);   // stage 8: a step per wording of the notes, so count the owner's own
+    ['dev', 'Step 1 of ' + await t.page.evaluate(() => GVC_WALK.steps('dev', { role: 'owner' }).length - GVC_WALK.missing('dev', { role: 'owner' }).length)]);   // stage 8: a step per wording of the notes, so count the owner's own
   check('tour: a development\'s tour has its milestones and notes', await t.page.evaluate(() => GVC_WALK.missing('dev', { role: 'owner' }).filter(id => id === 'milestones' || id === 'notes')), []);
   check('tour: the nav marks New Dev on a development', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
   check('tour: no page errors on the development', t.errors, []);

@@ -125,7 +125,7 @@
   }
   function read() {
     return Promise.all([
-      rest('/properties?select=id,slug,label,core,kind,market,side,stage,stage_source,de,de_status,de_listing_id,drive_folder,folder_state,asana_gid,asana,milestones,match,version&stage=not.is.null'),
+      rest('/properties?select=id,slug,label,core,kind,market,side,stage,stage_source,de,de_status,de_listing_id,drive_folder,folder_state,asana_gid,asana,milestones,match,version,dev_project_id,place_id,scan,created_at&stage=not.is.null'),
       rest('/dev_projects?select=*'),
       rest('/asana_people?select=name,section,title,past,de_bio_url,de_profile_url,seen_at'),
       // lines that belong to no job: GVC-listed on DE with no job, and Asana tasks the last sync couldn't link
@@ -168,21 +168,22 @@
       // what this person sees (stage 8): ops their states, an agent their own jobs' lines, nobody else's
       data.sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE;
       $('guideLink').hidden = !guideOk();   // the Guide is only linked where this person may open it
-      data.canFix = ['owner', 'admin', 'marketing'].indexOf((r[8] || {}).role) !== -1;
+      data.canFix = data.sees.can('fixErrors');
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
-      data.canLink = ['owner', 'admin', 'ops'].indexOf((r[8] || {}).role) !== -1;
+      data.canLink = data.sees.can('linkErrors');
       data.showings = r[9] || null;
       // the newest request for each job (newest by asked_at); only the owner and ops managers make a folder (the database says the same)
       data.folders = null;
       if (r[10]) { data.folders = {}; r[10].forEach(function (f) { var o = data.folders[f.property_id]; if (!o || String(f.asked_at) > String(o.asked_at)) data.folders[f.property_id] = f; }); }
-      data.canFolder = !!(FR && data.folders && FR.mayMake((r[8] || {}).role));
+      data.canFolder = !!(FR && data.folders && data.sees.can('folders'));
       data.links = {};
       data.loose.forEach(function (l) { if (l.item.link) data.links[l.item.key] = l.item; });
       render();
       $('gate').hidden = true; $('board').hidden = false;
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
-        gate('The Asana tables aren\'t set up yet', 'Migration 0006 hasn\'t been applied to the database. Nothing is lost; this page fills in once it is.');
+        console.warn('Errors page: a table or column it reads is missing, so a database migration (0006 onward) has not been applied.', e.message);
+        gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.');
       } else gate('The Match page couldn\'t load', e.message);
     });
   }
@@ -239,7 +240,7 @@
   }
 
   function guideOk() { return !!(data && data.sees && data.sees.pageAllowed && data.sees.pageAllowed('guide')); }
-  var GVC_SEES_NONE = { errors: 'none', markets: [], inList: function () { return false; }, errorInScope: function () { return false; }, eventInScope: function () { return false; } };
+  var GVC_SEES_NONE = { errors: 'none', markets: [], can: function () { return false; }, inList: function () { return false; }, errorInScope: function () { return false; }, eventInScope: function () { return false; } };
   var MKT_KEY = 'gvc.errors.market', market = '';
   try { market = localStorage.getItem(MKT_KEY) || ''; } catch (e) { /* no storage */ }
   function paintMarket() { $('mkt').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === market)); }); }
@@ -389,6 +390,7 @@
 
   /* dismiss: a one-line reason, stored on the job's match.dismissed[key] with the values it was dismissed at */
   var busy = false;
+  var NO_SIGN_IN = 'We couldn\'t check your sign-in. Reload the page.';
   function dismiss(li) {
     var reason = li.querySelector('input.reason').value.trim(), msg = li.querySelector('.msg');
     if (!reason) { msg.textContent = 'Write a one-line reason first.'; li.querySelector('input.reason').focus(); return; }
@@ -399,7 +401,11 @@
     if (!item) { msg.textContent = 'This mismatch has changed since the page loaded. Reload the page.'; return; }
     busy = true; msg.textContent = 'Saving…';
     li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-    P.whoAmI().catch(function () { return { name: 'Matt' }; }).then(function (me) {
+    // the dismissal carries the person's own name; when it can't be read it is refused, never credited to someone else
+    P.whoAmI().then(function (me) {
+      if (!me || me.checkFailed || !me.name) throw new Error(NO_SIGN_IN);
+      return me;
+    }, function () { throw new Error(NO_SIGN_IN); }).then(function (me) {
       var match = JSON.parse(JSON.stringify(row.match || {}));
       match.list = match.list || [];
       match.dismissed = match.dismissed || {};

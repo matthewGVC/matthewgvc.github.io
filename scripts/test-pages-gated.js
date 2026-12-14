@@ -2,7 +2,7 @@
    Every workspace page is gated by who-sees (stage 8 review fix: Resell had no data-page, so it was never gated).
 
      (a) static: every workspace/<page>/index.html and workspace/index.html has a data-page the rules know
-         (GVC_SEES.of(owner).pages); workspace/add-place/ (stage 9's own rules) and workspace/tv/ (its own page) are exempt
+         (GVC_SEES.of(owner).pages); workspace/tv/ (its own page, its own login) is exempt; workspace/add-place/ has data-page add-place (owner and ops, who-sees.js)
      (b) browser, the real pages: an agent and the shared sign-in opening Resell, New Dev, Tools and the Guide
          get the refusal line and a hidden <main>; an agent opening Errors is let in; the owner is let in everywhere
 
@@ -27,7 +27,7 @@ function check(name, got, want) {
 /* ---------- (a) static ---------- */
 const SEES = require('../assets/js/who-sees.js');
 const KNOWN = SEES.of({ name: 'Matt Bloomfield', role: 'owner' }).pages;
-const EXEMPT = ['add-place', 'tv'];
+const EXEMPT = ['tv'];
 const files = [path.join('workspace', 'index.html')].concat(
   fs.readdirSync(path.join(ROOT, 'workspace'), { withFileTypes: true })
     .filter(d => d.isDirectory() && EXEMPT.indexOf(d.name) === -1 && fs.existsSync(path.join(ROOT, 'workspace', d.name, 'index.html')))
@@ -43,6 +43,8 @@ check('the pages checked include Resell and the Overview', [files.indexOf(path.j
 const WHO = {
   agent: { name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' },
   shared: { name: 'GVC Team', initials: 'GT', role: 'shared' },
+  ops: { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC' },
+  admin: { name: 'Jonathan Conlon', initials: 'JC', role: 'admin', market: 'NYC' },
   owner: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }
 };
 const REFUSAL = 'This page isn\'t part of your workspace. Go to the Overview';
@@ -70,7 +72,7 @@ const state = page => page.evaluate(() => ({
 
 (async () => {
   const browser = await chromium.launch();
-  const PAGES = ['/workspace/jobs/', '/workspace/new-dev/', '/workspace/tools/', '/workspace/guide/'];
+  const PAGES = ['/workspace/jobs/', '/workspace/new-dev/', '/workspace/tools/', '/workspace/guide/', '/workspace/add-place/'];
   for (const who of ['agent', 'shared']) {
     for (const p of PAGES) {
       const t = await openPage(browser, who, p);
@@ -80,6 +82,13 @@ const state = page => page.evaluate(() => ({
   }
   let t = await openPage(browser, 'agent', '/workspace/match/');
   check('agent on /workspace/match/: allowed', await state(t.page), { hidden: false, refusal: null });
+  await t.ctx.close();
+  // Add a property to Drive: ops let in, admin refused (the same people the database lets ask for a folder)
+  t = await openPage(browser, 'ops', '/workspace/add-place/');
+  check('ops on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });
+  await t.ctx.close();
+  t = await openPage(browser, 'admin', '/workspace/add-place/');
+  check('admin on /workspace/add-place/: refused, main hidden', await state(t.page), { hidden: true, refusal: REFUSAL });
   await t.ctx.close();
   for (const p of PAGES.concat(['/workspace/match/', '/workspace/calendar/', '/workspace/cheat-sheet/', '/workspace/'])) {
     t = await openPage(browser, 'owner', p);

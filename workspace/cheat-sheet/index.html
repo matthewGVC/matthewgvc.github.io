@@ -134,7 +134,6 @@
      from GVC_CHEAT (assets/js/cheat-sheet.js), the same renderer the printed sheet (tools/cheat-sheet/) uses, so the two never disagree.
      The seller and attorney lines are screen-only: fetched for every personal sign-in, never for the shared one, never printed. */
   var P = window.GVC_PROPS, C = window.GVC_CHEAT, MK = window.GVC_MARKETS, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
-  var EDITORS = ['owner', 'admin', 'ops'];   // who edits a job's facts and seller lines (decision 43)
   var state = { rows: [], q: '', closed: false, active: 0, shown: [], slug: '', job: null, sellers: undefined, me: null, token: 0 };
   var W = window.GVC_WS, S = null;   // S: what this person sees (GVC_SEES, who-sees.js), asked once whoAmI() has answered
   // what GVC_WS.buildJobs reads of a listing, so the scope rules are asked of a built job, never a raw row
@@ -197,11 +196,11 @@
   function jobHref(slug, hash) { return '../job/?listing=' + encodeURIComponent(slug) + (hash || ''); }
 
   function sellerBlock(job) {
-    if (!state.me || state.me.role === 'shared' || !MK.cheatSheet(job.market)) return '';   // not drawn, and never fetched, for the shared sign-in
+    if (!S || !S.can('readSellers') || !MK.cheatSheet(job.market)) return '';   // not drawn, and never fetched, for the shared sign-in
     var s = state.sellers, body;
     if (s === null) body = '<p>The seller lines couldn\'t load just now.</p>';
     else if (!s) {
-      body = '<p>No seller or attorney on file.' + (EDITORS.indexOf(state.me.role) !== -1 ? ' <a href="' + jobHref(job.slug, '#sellersHost') + '" id="csSellerAdd">Add them on the job page</a>.' : '') + '</p>';
+      body = '<p>No seller or attorney on file.' + (S.can('editSellers') ? ' <a href="' + jobHref(job.slug, '#sellersHost') + '" id="csSellerAdd">Add them on the job page</a>.' : '') + '</p>';
     } else {
       var att = [s.attorney_name, s.attorney_firm].filter(Boolean).map(esc).join('<br>');
       var contact = [s.attorney_phone ? telLink(s.attorney_phone) : '', s.attorney_email ? '<a href="mailto:' + esc(s.attorney_email) + '">' + esc(s.attorney_email) + '</a>' : ''].filter(Boolean).join('<br>');
@@ -297,11 +296,11 @@
     }).then(function (job) {
       if (token !== state.token) return;
       if (!job) { say('That listing isn\'t in the workspace', 'Check the address, or pick one from the list.'); return; }
-      if (job.outOfScope) { say('This listing isn\'t in your market.', ''); return; }
+      if (job.outOfScope) { say('This listing isn\'t in your state.', ''); return; }
       if (!MK.cheatSheet(job.market)) { say('The Cheat Sheet is for New York listings.', 'Open this one on its job page instead.'); return; }
       state.job = job; $('csFind').classList.add('is-open');
       if (S.archived && C.CLOSED.indexOf(job.stage) !== -1 && !state.closed) { state.closed = true; $('csClosed').checked = true; paintList(); }
-      var needs = state.me && state.me.role !== 'shared';
+      var needs = !!S && S.can('readSellers');
       // the seller lines: every personal sign-in reads them, the shared password never does (nothing is fetched for it)
       return (needs ? rest('/deal_sellers?property_id=eq.' + encodeURIComponent(job.id) + '&select=sellers,attorney_name,attorney_firm,attorney_phone,attorney_email,version,updated_at')
         .then(function (r) { return (r && r[0]) || false; }, function () { return null; }) : Promise.resolve(undefined)).then(function (s) {

@@ -70,8 +70,6 @@
   var MONEY = ['price', 'rent', 'maintenance', 'commonCharges', 'taxesMonthly', 'closePrice', 'priceLow', 'priceMid', 'priceHigh'];
   var LABELS = { rent: 'Rent per month', city: 'Town', closePrice: 'Closing price', comps: 'Comps', priceLow: 'Low price', priceMid: 'Recommended price',
     priceHigh: 'High price', recBand: 'Recommended band', mapAddresses: 'Mapped addresses', features: 'Features', description: 'Description' };
-  var FACT_WRITERS = ['owner', 'admin', 'ops'];   // the roles save_job lets change a job's facts (0034: owner, admin, ops); the sheet's own save is still the owner's
-  var ASKERS = ['owner'];   // making pieces is Matt's alone (stage 8: Q11/12)
   var HELPER_MAKES = ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'seller', 'signage'];
 
   var M = global.GVC_PIECEMODE = { ready: false, row: null, doc: null, mapDoc: null, me: null, canEdit: false, canFacts: false, canAsk: false, busy: false,
@@ -445,9 +443,10 @@
         M.row = row; M.me = r[1] || {};
         M.doc = all.filter(function (d) { return d.tool === A.tool; })[0] || null;
         M.mapDoc = A.map ? all.filter(function (d) { return d.tool === 'pitch-map'; })[0] || null : null;
-        M.canEdit = M.me.role === 'owner';
-        M.canFacts = FACT_WRITERS.indexOf(M.me.role) !== -1;
-        M.canAsk = ASKERS.indexOf(M.me.role) !== -1;
+        // who-sees.js: the sheet's own save is the owner's (editJob), the job's facts are save_job's writers (editFacts), making pieces is Matt's alone (makePieces)
+        M.canEdit = GVC_SEES.can(M.me, 'editJob');
+        M.canFacts = GVC_SEES.can(M.me, 'editFacts');
+        M.canAsk = GVC_SEES.can(M.me, 'makePieces');
         M.request = r[2];
         lay();
         drawAll();

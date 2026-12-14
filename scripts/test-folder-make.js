@@ -417,8 +417,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const ny = await FW.existingFolders(D, { market: 'NYC', core: { address: '100 Example St', unit: '5B' } });
     check('existingFolders: an existing NYC building doesn\'t count for a new unit', ny.hits, []);
     check('resolveCI matches case-blind and returns the real spelling', [await FW.resolveCI(D, NJR, ['colts neck', '19 colt\'s gait ln']), await FW.resolveCI(D, NJR, ['Brielle'])], [NJR + '/Colts Neck/19 Colt\'s Gait Ln', null]);
-    check('folder-request: the roles, and the same tidying everywhere', [FR.FOLDER_MAKERS, FR.mayMake('ops'), FR.mayMake('owner'), FR.mayMake('admin'), FR.mayMake('team'), FR.rowOf({ market: 'NYC', type: 'rental', address: '  1  Main   St ', unit: ' 4A ', town: '' })],
-      [['owner', 'ops'], true, true, false, false, { market: 'NYC', type: 'rental', address: '1 Main St', unit: '4A', town: null }]);
+    check('folder-request: the same tidying everywhere (who may ask is who-sees.js, tested by test-who-sees.js)', [FR.rowOf({ market: 'NYC', type: 'rental', address: '  1  Main   St ', unit: ' 4A ', town: '' })],
+      [{ market: 'NYC', type: 'rental', address: '1 Main St', unit: '4A', town: null }]);
   }
 
   /* ---------- load order: neither file needs the other first ---------- */

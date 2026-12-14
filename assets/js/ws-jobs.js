@@ -197,8 +197,8 @@
   // Add a property to Drive: the owner's and ops managers' (Matt, 2026-12-11), so the link shows for them only
   function addPlaceLink() {
     var a = $('addPlace');
-    if (!a || DEV || !window.GVC_FOLDER_REQUEST) return;
-    P.whoAmI().then(function (me) { a.hidden = !(me && GVC_FOLDER_REQUEST.mayMake(me.role)); }, function () { /* no link */ });
+    if (!a || DEV || !window.GVC_SEES) return;
+    P.whoAmI().then(function (me) { a.hidden = !(me && GVC_SEES.can(me, 'folders')); }, function () { /* no link */ });
   }
   if (P.signedIn()) { load(); addPlaceLink(); }
   else {

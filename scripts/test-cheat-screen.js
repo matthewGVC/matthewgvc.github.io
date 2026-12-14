@@ -187,7 +187,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   for (const [label, slug] of [['a sold NYC listing', '3-closed-plaza-5'], ['an archived NYC listing', '4-archived-lane-1'], ['a New Jersey listing', '12-sample-lane']]) {
     t = await open({ path: '/workspace/cheat-sheet/?listing=' + slug, members: AGENT });
     check('a NYC agent opening ' + label + ' by link: the one line, no sheet, no seller request, the switch never turned on',
-      [await text(t.page, '#csMain'), await t.page.$('#csSecs'), t.reads.some(r => /deal_sellers/.test(r)), await t.page.isChecked('#csClosed')], ['This listing isn\'t in your market.', null, false, false]);
+      [await text(t.page, '#csMain'), await t.page.$('#csSecs'), t.reads.some(r => /deal_sellers/.test(r)), await t.page.isChecked('#csClosed')], ['This listing isn\'t in your state.', null, false, false]);
     await t.ctx.close();
   }
   t = await open({ path: '/workspace/cheat-sheet/?listing=2-sample-court-2b', members: AGENT });
@@ -239,7 +239,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   t = await open({ members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
   await t.page.waitForTimeout(700);
   check('no listing: the Cheat Sheet tour is offered, once', await t.page.evaluate(() => window.__offers), ['cheat']);
-  check('no listing, an agent: the only step drawn is the search (the sold switch is not drawn for an agent)', await t.page.evaluate(() => GVC_WALK.STEPS.cheat.filter(s => !s.roles || s.roles.indexOf('team') !== -1).map(s => s.id).filter(id => GVC_WALK.missing('cheat', { role: 'team' }).indexOf(id) === -1)), ['search']);
+  check('no listing, an agent: the only step drawn is the search (the sold switch is not drawn for an agent)', await t.page.evaluate(() => GVC_WALK.steps('cheat', { role: 'team' }).map(s => s.id).filter(id => GVC_WALK.missing('cheat', { role: 'team' }).indexOf(id) === -1)), ['search']);
   await t.page.fill('#csSearch', '4a');
   await t.page.press('#csSearch', 'Enter');
   await t.page.waitForSelector('#csSecs');

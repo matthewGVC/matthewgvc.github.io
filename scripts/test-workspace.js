@@ -77,8 +77,9 @@ async function open(browser, opts) {
   const ctx = await browser.newContext();
   await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());   // the job page's Word reader: tests never use the network
   const page = await ctx.newPage();
-  const errors = [], writes = [], reads = [];
+  const errors = [], writes = [], reads = [], urls = [], warns = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'warning') warns.push(m.text()); });
   if (opts.signedIn !== false) {
     await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
     await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
@@ -88,6 +89,7 @@ async function open(browser, opts) {
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     reads.push(m + ' ' + table);
+    urls.push(m + ' ' + decodeURIComponent(u.pathname + u.search));
     if (table === 'members' && opts.membersFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'could not read' }) });
     if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]) });
     // the Overview's newest-2000 changes read, when a test wants it to be a short window (older stage moves come by the field=eq.stage read)
@@ -118,7 +120,7 @@ async function open(browser, opts) {
   });
   await page.goto(BASE + (opts.path || '/workspace/'), { waitUntil: 'networkidle' });
   await page.waitForTimeout(300);
-  return { page, errors, writes, reads, helperCalls, ctx };
+  return { page, errors, writes, reads, urls, warns, helperCalls, ctx };
 }
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const visible = (page, sel) => page.isVisible(sel).catch(() => false);
@@ -379,6 +381,9 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   t = await open(browser, { path: '/workspace/match/' });
   let mp = t.page;
   check('match: no page errors', t.errors, []);
+  const propsRead = (t.urls.find(x => /^GET \/rest\/v1\/properties\?select=/.test(x) && !/de_listing_id=eq/.test(x)) || '');
+  const propCols = (/select=([^&]*)/.exec(propsRead) || [])[1] ? /select=([^&]*)/.exec(propsRead)[1].split(',') : [];
+  check('match: the properties read has the columns the page\'s buildJobs reads (dev_project_id, place_id, scan, created_at)', ['dev_project_id', 'place_id', 'scan', 'created_at'].filter(c => propCols.indexOf(c) === -1), []);
   check('match: one card per property, the roster last', await mp.$$eval('.mg', els => els.map(e => e.dataset.kind)).then(k => [k[0], k[k.length - 1], k.filter(x => x === 'job').length > 0]), ['job', 'roster', true]);
   const card100 = await mp.$$eval('.mg[data-kind="job"]', gs => gs.filter(g => g.querySelector('h2').textContent.includes('100 Example St 4A')).map(g => ({ lines: g.querySelectorAll('.mline').length, text: g.textContent })))
     .then(x => x[0] || { lines: 0, text: '' });
@@ -413,6 +418,22 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await t.page.click('.mline[data-key="M3"] [data-confirm]');
   await t.page.waitForTimeout(400);
   check('dismiss: conflict refused, nothing logged', [(await text(t.page, '.mline[data-key="M3"] .msg')).includes('Someone changed'), t.writes.some(w => /^POST changes/.test(w))], [true, false]);
+  await t.ctx.close();
+  /* dismiss when the sign-in can't be read: refused in plain words, never credited to Matt */
+  for (const [label, fail] of [['whoAmI fails', () => Promise.reject(new Error('net'))], ['whoAmI says checkFailed', () => Promise.resolve({ checkFailed: true })], ['whoAmI has no name', () => Promise.resolve({ role: 'owner' })]]) {
+    t = await open(browser, { path: '/workspace/match/' });
+    await t.page.evaluate(src => { window.GVC_PROPS.whoAmI = new Function('return (' + src + ')')(); }, fail.toString());
+    await t.page.click('.mline[data-key="M3"] [data-dismiss]');
+    await t.page.fill('.mline[data-key="M3"] input.reason', 'a reason');
+    await t.page.click('.mline[data-key="M3"] [data-confirm]');
+    await t.page.waitForTimeout(400);
+    check('dismiss: ' + label + ': refused in plain words, nothing written, never Matt', [await text(t.page, '.mline[data-key="M3"] .msg'), t.writes.length, t.writes.some(w => /Matt/.test(w))], ['We couldn\'t check your sign-in. Reload the page.', 0, false]);
+    await t.ctx.close();
+  }
+  /* the Errors page before its tables exist: plain words, the technical detail only in the console */
+  t = await open(browser, { path: '/workspace/match/', missing: ['properties'] });
+  check('match: a missing table says it plainly, no migration number on the page', [(await text(t.page, '#gate')).includes('database isn\'t set up yetAsk Matt.'), /migration|\b000\d\b/i.test(await text(t.page, '#gate'))], [true, false]);
+  check('match: the technical detail goes to the console', t.warns.some(w => /migration/i.test(w)), true);
   await t.ctx.close();
   /* lines with no job: GVC-listed on DE with no job, and tasks the last Asana sync couldn't link */
   t = await open(browser, { path: '/workspace/match/', rows: rowsFor({
@@ -1456,7 +1477,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
       // the tour: the shared sign-in's calendar step doesn't promise feedback; the agent's own-first step doesn't mention a line that may not be drawn
       check('tour wording: the shared sign-in gets a read-only calendar step; "the thin line" is gone; VERSION stays 7', await to.page.evaluate(() => {
         const st = GVC_WALK.STEPS.overview, one = id => st.filter(x => x.id === id)[0];
-        return [one('calendarRead').text, one('calendarRead').roles, /feedback/.test(one('calendar').text) && one('calendar').roles.indexOf('shared') === -1, st.some(x => /thin line/.test(x.text)), GVC_WALK.VERSION];
+        return [one('calendarRead').text, one('calendarRead').views, /feedback/.test(one('calendar').text) && one('calendar').views.indexOf('shared') === -1, st.some(x => /thin line/.test(x.text)), GVC_WALK.VERSION];
       }), ['Our showings, open houses and other work dates, by market and agent. Open a row to read it.', ['shared'], true, false, 7]);
       await to.ctx.close();
       const tm = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });

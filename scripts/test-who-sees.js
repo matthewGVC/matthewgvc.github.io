@@ -162,6 +162,31 @@ check('inScope/inList: null role nothing', [ids('nullRole', 'inScope'), ids('nul
 check('inScope/inList: helper nothing', [ids('helper', 'inScope'), ids('helper', 'inList')], [[], []]);
 check('inList: no job is false', [P.matt.inList(null), P.katie.inScope(undefined)], [false, false]);
 
+// capabilities: every role, every capability (who-sees.js header names the migration behind each row)
+const SEES = require('../assets/js/who-sees.js');
+const CAP_ROLES = {
+  editFacts: ['owner', 'admin', 'ops'], editAgents: ['owner', 'admin', 'ops'], editSellers: ['owner', 'admin', 'ops'],
+  readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
+  editJob: ['owner'], makePieces: ['owner'], folders: ['owner', 'ops'],
+  fixErrors: ['owner', 'admin', 'marketing'], linkErrors: ['owner', 'admin', 'ops'],
+  addNote: ['owner', 'admin', 'marketing', 'ops', 'team']
+};
+const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'nonsense', null, undefined, ''];
+check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());
+for (const cap of Object.keys(CAP_ROLES)) {
+  for (const role of ROLES) {
+    const want = CAP_ROLES[cap].indexOf(role) !== -1;
+    check('can(' + cap + '): ' + role + ' -> ' + want, [SEES.can({ role }, cap), of({ name: 'x', role }, { roster }).can(cap)], [want, want]);
+  }
+}
+check('can: nobody, or a capability that does not exist, is false', [SEES.can(null, 'editFacts'), SEES.can(undefined, 'folders'), SEES.can({ role: 'owner' }, 'nope'), SEES.can({ role: 'owner' }), P.unknown.can('editFacts'), P.matt.can('constructor')], [false, false, false, false, false, false]);
+check('can: the shared sign-in can do nothing', Object.keys(CAP_ROLES).map(c => P.shared.can(c)).filter(Boolean), []);
+check('can: a person\'s state never widens what they may do', [P.james.can('folders'), P.nomarket.can('addNote'), P.nomarket.can('editFacts')], [true, true, false]);
+
+// Add a property to Drive (workspace/add-place/, data-page add-place): only who may ask for a folder
+check('pages: add-place is for owner and ops only', [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.shared, P.nullRole, P.helper].map(w => w.pageAllowed('add-place')), [true, false, false, true, true, true, false, false, false, false]);
+check('pages: add-place is not a nav tab', P.matt.nav.indexOf('add-place'), -1);
+
 // events
 const evSoldUnit = { id: 'e1', property_id: 'u2', market: 'FL' };
 const evNjUntied = { id: 'e2', market: 'NJ', kind: 'other_work' };

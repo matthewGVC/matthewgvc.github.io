@@ -10,11 +10,27 @@
      view      'owner' | 'full' (admin, marketing) | 'ops' | 'agent' (team) | 'shared' | 'none'
      markets   null = every state (owner, admin, marketing, shared only); [] = none
      nav       side-panel tab ids: overview resell newdev calendar cheat match tools
-     pages     page keys the person may open: nav ids plus job and guide
+     pages     page keys the person may open: nav ids plus job, guide and add-place (owner, ops)
      pageAllowed(key), syncs, tools, make, archived, budgets,
      errors    'all' | 'markets' | 'mine' | 'none'
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search),
      eventInScope(ev, job), errorInScope(line, job)
+     can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
+
+   Capabilities. Every page and script that needs to know whether a person may act asks can(); none keeps a role
+   list of its own. Each row is the database's own rule (the migration that enforces it is named), so the button is
+   shown to exactly the people the database will let through. 'helper' is the desktop helper, never a person on a
+   page, so it is in none of these lists (the database lets it in where it must).
+     editFacts    owner, admin, ops              a job's facts: may_edit_facts() (0034), save_job (0028)
+     editAgents   owner, admin, ops              the agents on a job: the same rule, they go on to Asana's Point Person
+     editSellers  owner, admin, ops              an NYC deal's seller and attorney lines: the seller-lines save function (0031)
+     readSellers  owner, admin, marketing, ops, team   see those lines on screen: the seller-lines read policy (0031); never the shared sign-in
+     editJob      owner                          stage, photos, the Drive folder link, a sheet's saved wording: save_job's owner-only branch (0028)
+     makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
+     folders      owner, ops                     ask the helper for a Drive folder: may_ask_folder() (0033; it also lets the helper in)
+     fixErrors    owner, admin, marketing        claim, fix and dismiss an Errors line: can_fix_errors() (0011)
+     linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
+     addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
 
    Every rule is the owner's own answer (docs/superpowers/plans/2026-12-11-stage-8-who-sees-what.md).
    An unknown or missing role sees nothing (view 'none'), never everything.
@@ -29,6 +45,17 @@
   var VIEW = { owner: 'owner', admin: 'full', marketing: 'full', ops: 'ops', team: 'agent', shared: 'shared' };
   var NOT_LIVE = ['Archived', 'Off market', 'Not won', 'Sold', 'Rented'];
 
+  /* what each role may do (see the header); a role that is not a person's (helper, an unknown one) may do nothing */
+  var EDITORS = ['owner', 'admin', 'ops'];
+  var CAPS = {
+    editFacts: EDITORS, editAgents: EDITORS, editSellers: EDITORS,
+    readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
+    editJob: ['owner'], makePieces: ['owner'],
+    folders: ['owner', 'ops'],
+    fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,
+    addNote: ['owner', 'admin', 'marketing', 'ops', 'team']
+  };
+
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }
 
   /* a development's own job is live unless archived; a listing or pitch unless closed, Archived, Off market or Not won.
@@ -39,6 +66,8 @@
     if (job.outcome === 'won' || job.wonPropertyId || job.won_property_id) return false;
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
+
+  function can(who, cap) { return !!who && Object.prototype.hasOwnProperty.call(CAPS, cap) && has(CAPS[cap], who.role); }
 
   function marketsOf(who, view) {
     if (view === 'owner' || view === 'full' || view === 'shared') return null;
@@ -76,6 +105,7 @@
     var pages = nav.slice();
     if (!none) pages.push('job');
     if (view === 'owner' || view === 'full' || view === 'ops') pages.push('guide');
+    if (can(who, 'folders')) pages.push('add-place');   // Add a property to Drive: the people who may ask for a folder
 
     var myId = null;
     if (view === 'agent' || view === 'ops' || view === 'owner' || view === 'full') {
@@ -138,9 +168,10 @@
       archived: view === 'owner' || view === 'full' || view === 'ops',
       errors: errors,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
+      can: function (cap) { return can(who, cap); },
       isMine: isMine, inScope: inScope, inList: inList, eventInScope: eventInScope, errorInScope: errorInScope
     };
   }
 
-  return { of: of, isLive: isLive };
+  return { of: of, isLive: isLive, can: can, CAPS: CAPS };
 });

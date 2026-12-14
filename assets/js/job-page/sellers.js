@@ -22,8 +22,7 @@
   var S = { id: null, data: null, log: [], editing: false, msg: '', loaded: false, failed: false };
 
   function shown(ctx) {
-    var role = ctx.me && ctx.me.role;
-    return ctx.kind === 'listing' && !ctx.dev && !!role && role !== 'shared' && !!(ctx.row && global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market));
+    return ctx.kind === 'listing' && !ctx.dev && !!global.GVC_SEES && global.GVC_SEES.can(ctx.me, 'readSellers') && !!(ctx.row && global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market));
   }
 
   function html(ctx) {

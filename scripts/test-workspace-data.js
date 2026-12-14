@@ -684,6 +684,52 @@ check('a one-house development that is a possible return keeps its house as its 
     W.changeTitle({ field: 'history', new_value: true })], ['From Asana\'s past listings', 'From past listings']);
 }
 
+/* ---------- the row's one date and Coming up (stage 11b) ---------- */
+{
+  const T = '2026-12-14';
+  const J = (o) => Object.assign({ type: 'listing', stage: 'Live', name: 'x', dates: [], match: [] }, o);
+  const d = (key, on) => ({ key, on, label: 'whatever', planned: on > T });
+  const kd = (o) => { const k = W.keyDate(J(o), T); return k && [k.kind, k.text]; };
+  check('keyDate: a passed contract closing (the Errors line M34) is late, whatever else is dated',
+    kd({ stage: 'In contract', match: [{ code: 'M34', values: { ccOn: '2026-12-01' } }], dates: [d('boardInterviewOn', '2026-12-20')] }), ['late', 'Contract closing 1 Dec, late']);
+  check('keyDate: a passed contract closing with no Errors line (dismissed, a rental, inside the grace) is not late',
+    kd({ stage: 'In contract', dates: [d('ccOn', '2026-12-12')] }), ['soft', 'No closing date']);
+  check('keyDate: the nearest date ahead, in its planned wording', kd({ stage: 'In contract', dates: [d('contractOn', '2026-11-01'), d('ccOn', '2027-01-09'), d('boardInterviewOn', '2026-12-18')] }), ['soon', 'Board interview 18 Dec']);
+  check('keyDate: today counts as ahead and says today', kd({ stage: 'In contract', dates: [d('ccOn', T)] }), ['soon', 'Contract closing today']);
+  check('keyDate: a Prep listing shows its estimated listing date', kd({ stage: 'Prep', dates: [d('estListingOn', '2026-12-20')] }), ['soon', 'Est. listing 20 Dec']);
+  check('keyDate: a Closing Date ahead is a data error, never the date', kd({ stage: 'In contract', dates: [d('closedOn', '2026-12-30')] }), ['soft', 'No closing date']);
+  check('keyDate: an exclusive ending within 60 days counts', kd({ dates: [d('exclusiveExpiresOn', '2027-01-20')] }), ['soon', 'Exclusive expires 20 Jan 2027']);
+  check('keyDate: an exclusive ending next year does not; the row says how long it has been live', kd({ dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2027-06-01')] }), ['soft', 'Live since 8 May']);
+  check('keyDate: an exclusive that already ended is never the date', kd({ dates: [d('exclusiveExpiresOn', '2026-09-20')] }), null);
+  check('keyDate: a pitch says when it was pitched', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-08-04' }), ['soft', 'Pitched 4 Aug']);
+  check('keyDate: a lead with no pitch date', kd({ type: 'pitch', stage: 'Pitch' }), ['soft', 'Lead']);
+  check('keyDate: a development\'s next step', kd({ type: 'development', next: { label: 'Permits / zoning', on: '2027-01-12', overdue: false } }), ['next', 'Next: Permits / zoning, 12 Jan 2027']);
+  check('keyDate: an overdue step is late', kd({ type: 'development', next: { label: 'Construction', on: '2026-10-12', overdue: true } }), ['late', 'Next: Construction, 12 Oct, overdue']);
+  check('keyDate: a step with no date', kd({ type: 'development', next: { label: 'Renders', on: null } }), ['next', 'Next: Renders']);
+  check('keyDate: a development with nothing next has no date', kd({ type: 'development' }), null);
+  check('keyDate: no job', W.keyDate(null, T), null);
+
+  const up = W.comingUp([
+    J({ name: 'B', stage: 'In contract', dates: [d('ccOn', '2026-12-22'), d('boardInterviewOn', '2026-12-16')] }),
+    J({ name: 'A', stage: 'In contract', match: [{ code: 'M34', values: { ccOn: '2026-12-01' } }] }),
+    J({ name: 'Z', stage: 'In contract', match: [{ code: 'M34', values: { ccOn: '2026-11-16' } }] }),
+    J({ name: 'Far', dates: [d('estListingOn', '2026-12-29')] }),
+    J({ name: 'Dev late', type: 'development', next: { label: 'Construction', on: '2026-10-12', overdue: true } }),
+    J({ name: 'Dev soon', type: 'development', next: { label: 'Permits', on: '2026-12-20', overdue: false } }),
+    J({ name: 'Dev undated', type: 'development', next: { label: 'Renders', on: null } })
+  ], T, 14);
+  check('comingUp: late sales, oldest first', up.late.map(l => [l.job.name, l.on]), [['Z', '2026-11-16'], ['A', '2026-12-01']]);
+  check('comingUp: overdue developments are counted apart, as one line', up.devLate.map(j => j.name), ['Dev late']);
+  check('comingUp: every date in the next 14 days, soonest first; later and undated ones left out',
+    up.soon.map(l => [l.job.name, l.label, l.on]), [['B', 'Board interview', '2026-12-16'], ['Dev soon', 'Permits', '2026-12-20'], ['B', 'Contract closing', '2026-12-22']]);
+  check('comingUp: the last day of the window counts', W.comingUp([J({ name: 'E', dates: [d('ccOn', '2026-12-28')] })], T, 14).soon.length, 1);
+  check('comingUp: nothing in, nothing out', W.comingUp([], T), { late: [], devLate: [], soon: [] });
+  check('fmtWeekday', W.fmtWeekday('2026-12-17'), 'Thu 17 Dec');
+
+  const dev = (open) => W.devJob({ id: 'd', slug: 'd', label: 'D', overview: { open } }, T);
+  check('a development\'s optional step is never what\'s next', dev([{ label: 'Demo/Launch Video (if applicable)', on: '2026-05-08' }, { label: 'Framing', on: '2026-12-20' }]).next.label, 'Framing');
+}
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

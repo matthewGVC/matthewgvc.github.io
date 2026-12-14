@@ -97,7 +97,7 @@
         if (!e.conflict) host.querySelectorAll('#msList button').forEach(function (b) { b.disabled = false; });
       });
     };
-    var who = (ctx.me && ctx.me.name) || null;
+    var who = global.GVC_PROPS.realName(ctx.me);
     host.querySelectorAll('[data-tick]').forEach(function (b) {
       b.addEventListener('click', function () { ticking = { key: b.dataset.tick, on: W.today(), msg: '' }; redraw(); });
     });

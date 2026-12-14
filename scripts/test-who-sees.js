@@ -240,6 +240,25 @@ check('won pitch, listing not staged: not live; listed for owner and ops only',
 // suggestedAgentIds alone does not make a job "mine" for the wrong person
 check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested), false);
 
+// "View as" (the owner's preview list): every person is a real roster name, every role one of() knows, keys unique
+{
+  const vm = require('vm'), fs = require('fs'), path = require('path');
+  const win = { document: {} }; win.window = win;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'roster.js'), 'utf8'), win);
+  const names = win.GVC_ROSTER.map(p => p.name);
+  const PREVIEWS = require('../assets/js/who-sees.js').PREVIEWS || [];
+  check('view as: six people to view as, with these keys, in this order', PREVIEWS.map(x => x.key), ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl']);
+  check('view as: the keys are all different', new Set(PREVIEWS.map(x => x.key)).size, PREVIEWS.length);
+  check('view as: every person is a name on the team roster', PREVIEWS.filter(x => names.indexOf(x.who && x.who.name) === -1).map(x => x.key), []);
+  check('view as: the label is the person\'s name, and each has a plain note', PREVIEWS.filter(x => x.label !== x.who.name || !x.note || typeof x.note !== 'string').map(x => x.key), []);
+  check('view as: every person has name, initials, role, market and markets', PREVIEWS.filter(x => !x.who.name || !x.who.initials || !x.who.role || !('market' in x.who) || !('markets' in x.who)).map(x => x.key), []);
+  check('view as: the initials are the name\'s own', PREVIEWS.filter(x => x.who.initials !== x.who.name.split(' ').map(w => w[0]).join('')).map(x => x.key), []);
+  check('view as: every role is one the rules know (a real view and a side panel, never "none")',
+    PREVIEWS.filter(x => { const w = of(x.who, { roster: win.GVC_ROSTER }); return !w.nav.length || !w.inList; }).map(x => x.key), []);
+  check('view as: the owner is not among the people to view as', PREVIEWS.filter(x => x.who.role === 'owner' || x.who.role === 'shared').map(x => x.key), []);
+  check('view as: each person is on their own roster row (so "your listings" are theirs)', PREVIEWS.filter(x => !of(x.who, { roster: win.GVC_ROSTER }).isMine({ agentIds: [win.GVC_ROSTER.filter(p => p.name === x.who.name)[0].id] }) && x.who.role === 'team').map(x => x.key), []);
+}
+
 if (failures.length) {
   console.error('FAIL ' + failures.length + ' of ' + (pass + failures.length));
   failures.forEach(f => console.error('  - ' + f));

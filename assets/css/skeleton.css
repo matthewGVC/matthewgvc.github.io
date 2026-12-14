@@ -34,8 +34,10 @@
 .skel-mline{min-height:44px;padding:10px 0;grid-template-columns:84px 1fr}
 .skel.card{padding:0;overflow:hidden}
 .skel-head{display:block;height:14px;width:min(520px,80%);margin:4px 0 14px}
+/* a short wait inside a card that is already drawn (a Drive read): the same pulsing bar, its words kept for screen readers */
+.skel-wait{height:12px;width:min(260px,60%);margin:10px 0;border-radius:6px;background:var(--gvc-line);color:transparent;font-size:0;line-height:0;overflow:hidden;user-select:none;animation:skel-pulse 1.6s ease-in-out infinite}
 @keyframes skel-pulse{0%,100%{opacity:.55}50%{opacity:1}}
-@media (prefers-reduced-motion: reduce){.skel-bar{animation:none;opacity:.75}}
+@media (prefers-reduced-motion: reduce){.skel-bar,.skel-wait{animation:none;opacity:.75}}
 @media (max-width:700px){
   .skel-row,.skel-dev{grid-template-columns:1fr;gap:10px}
   .skel-job{grid-template-columns:36px 1fr 84px;gap:12px}

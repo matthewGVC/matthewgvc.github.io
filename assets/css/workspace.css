@@ -1,6 +1,6 @@
 /* ============================================================
    GVC Workspace pages (/workspace/): the 2026-12 redesign (docs/archive/2026-12-02/design-variations/final/).
-   Colour and type come from gvc-brand.css (light; dark only when a page pins data-theme="dark"); this file maps the older
+   Colour and type come from gvc-brand.css (light only); this file maps the older
    site token names onto it for the workspace pages only, then draws the frame (side
    panel, rail, phone bars) and the shared parts: cards, inset lists, chips, segmented
    controls, KPI tiles, tables, stepper, popovers, the tour, and the empty / loading /
@@ -37,8 +37,6 @@ body[data-page]:not(.who-ready) main{visibility:hidden}   /* nothing flashes bef
   --control-line:color-mix(in srgb,var(--gvc-navy) 50%,var(--gvc-paper));
   --side-w:248px;
 }
-:root[data-theme="dark"]{--shadow-1:0 0 #0000;--shadow-2:0 10px 30px rgba(0,0,0,.45);--shadow-3:0 24px 60px rgba(0,0,0,.55);
-  --control-line:color-mix(in srgb,var(--gvc-bone) 45%,var(--gvc-navy))}
 
 body{background:var(--gvc-page);color:var(--gvc-text);animation:none;font:500 14px/1.5 var(--gvc-font-body);font-variant-numeric:lining-nums}
 /* Raleway defaults to old-style figures and every font: shorthand resets this: lining, tabular figures everywhere */
@@ -65,7 +63,6 @@ body.ws{padding-left:var(--side-w)}
   background:var(--gvc-side);border-right:1px solid var(--gvc-line);overflow-y:auto;overscroll-behavior:contain}
 .brand{display:flex;gap:12px;align-items:center;padding:4px 8px;color:inherit;text-decoration:none}
 .brand img{width:22px;height:auto;flex:none}
-:root[data-theme="dark"] .brand img{filter:invert(1) brightness(1.6)}
 .brand b{display:block;font:600 14px/1.25 var(--gvc-font-body);letter-spacing:-.01em}
 .brand small{display:block;font-size:12px;color:var(--gvc-muted)}
 .search-btn{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;border:0;background:var(--gvc-card);
@@ -85,6 +82,7 @@ body.ws{padding-left:var(--side-w)}
 .sync-row > .ph{font-size:15px;color:var(--gvc-muted);margin-top:1px}
 .sync-row .nm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 .sync-row .nm b{font-weight:600}
+.sync-why{font-size:12px;line-height:1.35;color:var(--gvc-status-error-fg)}
 .sync-row:has(> .nm > .pill-ok[hidden]){display:none}   /* a source with nothing to say (signed out) */
 /* the status line under each source: a dot that says ok / late or failed / unknown, then its words */
 .pill-ok{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;
@@ -121,6 +119,13 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .menu p{padding:8px 12px;font-size:13px;color:var(--gvc-text-2)}
 .menu button{display:block;width:100%;text-align:left;font:500 14px var(--gvc-font-body);padding:10px 12px;border:0;background:none;border-radius:8px;cursor:pointer;color:var(--gvc-text)}
 .menu button:hover{background:var(--gvc-surface-2)}
+.menu .menu-h{padding:10px 12px 2px;border-top:1px solid var(--gvc-line);margin-top:4px;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.menu button small{display:block;font-size:12px;color:var(--gvc-text-2)}
+.menu button[aria-current="true"]{background:var(--gvc-accent-soft)}
+.menu{max-height:calc(100vh - 96px);overflow:auto}
+/* the owner viewing as a teammate: one quiet line above the page */
+.viewas{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin:0 0 16px;padding:10px 16px;border-radius:var(--r-m);background:var(--gvc-accent-soft);color:var(--gvc-text);font-size:13px;font-weight:600}
+@media print{ .viewas{display:none} }
 .sbox{position:fixed;top:16px;left:calc(var(--side-w) + 24px);z-index:120;width:min(520px,calc(100vw - var(--side-w) - 48px));background:var(--gvc-card);border-radius:18px;padding:12px;box-shadow:var(--shadow-3);border:1px solid var(--gvc-line)}
 .sbox input{width:100%;font:500 15px var(--gvc-font-body);height:40px;padding:0 12px;border:0;border-radius:10px;background:var(--gvc-surface-2);color:var(--gvc-text);box-shadow:inset 0 0 0 1px var(--control-line);outline:0}
 .sbox input:focus-visible{box-shadow:inset 0 0 0 1px var(--control-line),0 0 0 2px var(--gvc-focus)}
@@ -155,7 +160,6 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 
 /* cards: one surface, one radius, one inner edge */
 .card{background:var(--gvc-card);border-radius:var(--r-l);box-shadow:var(--shadow-1);padding:16px;min-width:0}
-:root[data-theme="dark"] .card{box-shadow:inset 0 0 0 1px var(--gvc-line)}
 .card-h{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .card-h h2{line-height:1.25}
 .card-h p{font-size:13px;color:var(--gvc-text-2);margin-top:2px}
@@ -164,21 +168,11 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
 .stack > * + *{margin-top:16px}
 
-/* KPI tiles */
-.stat{display:flex;flex-direction:column;gap:4px}
-.stat .top-l{display:flex;justify-content:space-between;align-items:center;gap:8px;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
-.stat .v{font:400 32px/1.1 var(--gvc-font-display);letter-spacing:-.01em;color:var(--gvc-text);display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-top:4px}
-.stat .v small{font:500 13px/1.4 var(--gvc-font-body);color:var(--gvc-text-2);letter-spacing:0}
-.stat .bar{height:6px;background:var(--gvc-surface-2);border-radius:99px;margin-top:8px;overflow:hidden}
-.stat .bar i{display:block;height:100%;border-radius:inherit;background:var(--gvc-text)}
-.stat .bar i.c{background:var(--gvc-accent)}
-
 /* segmented control */
 .seg{display:inline-flex;max-width:100%;overflow-x:auto;scrollbar-width:none;background:var(--gvc-surface-2);border-radius:10px;padding:2px;gap:0}
 .seg::-webkit-scrollbar{display:none}
 .seg button,.seg a{flex:none;font:700 13px/1.2 var(--gvc-font-label);background:none;border:0;border-radius:8px;padding:6px 12px;color:var(--gvc-text);cursor:pointer;white-space:nowrap;text-decoration:none}
 .seg [aria-pressed="true"],.seg [aria-current="true"],.seg [aria-current="page"]{background:var(--gvc-card);font-weight:800;box-shadow:0 3px 8px rgba(0,39,58,.12),0 0 0 .5px rgba(0,39,58,.06)}
-:root[data-theme="dark"] .seg [aria-pressed="true"],:root[data-theme="dark"] .seg [aria-current="true"],:root[data-theme="dark"] .seg [aria-current="page"]{background:var(--gvc-line-strong)}
 .seg button:focus-visible{outline-offset:-2px}
 .seg .n{color:var(--gvc-text-2);font-weight:500;margin-left:4px}
 /* the market tabs (All, NYC, NJ, FL): the same control, a size up */
@@ -264,12 +258,9 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .card.cz-shut > :not(.cz-head){display:none !important}
 .card.cz-shut > .card-h.cz-head{margin-bottom:0}
 h2.cz-head,h3.cz-head{display:flex;align-items:center;gap:12px}
-/* loading: a spinner beside a line that says what is coming */
-.spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid var(--gvc-line-strong);border-top-color:var(--gvc-text-2);border-radius:50%;animation:spin .9s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
 
 /* a job's Asana / Drive / Elliman badges: small squares with a tick, a cross or a ring */
-.pj-sync{margin-top:8px}
+.tbl .nm .nm-w{color:var(--gvc-status-error-fg)}
 .syncb{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle}
 .sb{display:inline-flex;align-items:center;gap:4px;height:20px;font:700 11px/1 var(--gvc-font-label);border-radius:6px;padding:0 6px;white-space:nowrap;background:var(--gvc-surface-2);color:var(--gvc-muted)}
 .sb i{font-style:normal;font-weight:800;font-size:11px}
@@ -307,16 +298,6 @@ input::placeholder,textarea::placeholder{color:var(--gvc-muted);opacity:1}
 .search input{border:0;background:none;font:500 14px var(--gvc-font-body);padding:0;flex:1;min-width:0;color:var(--gvc-text);outline:none;height:100%}
 .search:focus-within{box-shadow:inset 0 0 0 1px var(--control-line),0 0 0 2px var(--gvc-focus)}
 input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
-:root[data-theme="dark"] input[type="checkbox"]{accent-color:var(--gvc-cyan)}
-
-/* sync health cards (Overview) */
-.health{display:flex;gap:12px;align-items:center}
-.health .ic{width:30px;height:30px;border-radius:8px;background:var(--gvc-status-done-bg);color:var(--gvc-status-done-fg);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.health .ic.amber{background:var(--gvc-status-late-bg);color:var(--gvc-status-late-fg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line)}
-.health .ic.red{background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
-.health.amber{box-shadow:inset 0 0 0 1px var(--gvc-status-late-line)}
-.health.red{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gvc-bad) 45%,transparent)}
-.health .why{font-size:13px;color:var(--gvc-status-error-fg);margin-top:4px}
 
 /* empty / error: one line that says what will appear and how */
 .empty{display:grid;justify-items:center;text-align:center;gap:8px;padding:32px 16px;color:var(--gvc-text-2);font-size:14px;line-height:1.5}
@@ -341,7 +322,6 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 /* ---------- the first-day tour (assets/js/walkthrough.js) ---------- */
 .walk{position:fixed;inset:0;z-index:200}
 .walk-hole{position:fixed;border-radius:22px;box-shadow:0 0 0 9999px color-mix(in srgb,var(--gvc-navy) 55%,transparent),0 0 0 3px var(--gvc-sky);transition:all .35s var(--gvc-ease);pointer-events:none}
-:root[data-theme="dark"] .walk-hole{box-shadow:0 0 0 9999px rgb(0 0 0 / .6),0 0 0 3px var(--gvc-sky)}
 .walk-n{position:absolute;top:-12px;left:-12px;width:26px;height:26px;border-radius:50%;background:var(--gvc-sky);color:var(--gvc-navy);font:800 13px/26px var(--gvc-font-label);text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .walk-tip{position:fixed;background:var(--gvc-card);color:var(--gvc-text);border-radius:18px;padding:16px 16px 12px;box-shadow:var(--shadow-3)}
 .walk-tip h3{margin:4px 0;font:400 20px/1.25 var(--gvc-font-display)}
@@ -419,7 +399,6 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .inp{height:40px}
   .seg button{min-height:40px}
   .b.sm{height:40px}
-  #stats.grid3{grid-template-columns:1fr 1fr}   /* the counts two across, as the design */
   .cz-btn{width:40px;height:40px}
   #mmTotal{display:inline-flex;align-items:center;min-height:40px;padding:0 4px}
   label:has(> input[type="checkbox"]){min-height:40px}
@@ -435,7 +414,6 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 .cal-rv{min-width:0;overflow-wrap:anywhere}
 .cal-rv small{display:block;font-size:12px;color:var(--ink-soft);margin-top:2px}
 .cal-rvb{display:flex;gap:8px}
-.cal-eh{margin-top:24px}
 /* a day is a rail and its dates: the date figure on the left, one big serif moment per day; today alone is filled */
 .cal-day{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:0 24px;padding:20px 0;border-top:1px solid var(--rule)}
 .cal-day:first-child{border-top:0;padding-top:4px}
@@ -446,6 +424,16 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 .cal-dh.today .cal-dow{color:var(--gvc-text)}
 .cal-dh.today .cal-dom{background:var(--gvc-text);color:var(--gvc-card);border-radius:12px;padding:6px 10px;text-align:center;margin:2px 0}
 .cal-eh{font-size:18px;margin:24px 0 12px}
+/* the page's two parts: showings and open houses, then meetings one tap below */
+.cal-ph{font:400 19px/1.3 var(--gvc-font-display);color:var(--gvc-text);margin:0 0 12px}
+.cal-meet{margin-top:20px;border-top:1px solid var(--rule)}
+.cal-meet > summary{display:flex;align-items:center;gap:8px;min-height:48px;padding:12px 0;cursor:pointer;list-style:none}
+.cal-meet > summary::-webkit-details-marker{display:none}
+.cal-meet > summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--gvc-text-2);border-bottom:2px solid var(--gvc-text-2);transform:rotate(45deg);transition:transform .15s}
+.cal-meet[open] > summary::after{transform:rotate(-135deg)}
+.cal-meet > summary .cal-ph{margin:0}
+#later{margin-top:16px}
+a.cal-loc{color:var(--gvc-link)}
 .cal-earlier{margin-top:24px;padding-top:16px;border-top:1px solid var(--rule);display:grid;gap:16px;justify-items:start}
 .cal-earlier #pastDays{justify-self:stretch}
 #removedCard{margin-top:16px}
@@ -510,7 +498,7 @@ span.cal-place{color:var(--gvc-text-2)}
   .cal-more{padding-left:0}
   .cal-n{height:44px;min-width:48px;justify-content:center}
   .cal-rm{min-height:44px;padding:0 8px}
-  body[data-nav="calendar"] .seg button,body[data-nav="calendar"] .cal-bar .inp,.cal-add .inp,.cal-add .b,#reviewBtn{min-height:44px}
+  #later,body[data-nav="calendar"] .seg button,body[data-nav="calendar"] .cal-bar .inp,.cal-add .inp,.cal-add .b,#reviewBtn{min-height:44px}
   .cal-t{min-height:24px}
   .cal-bar .r,.cal-bar .inp{width:100%}
   .cal-bar .seg{display:flex;width:100%}
@@ -519,4 +507,4 @@ span.cal-place{color:var(--gvc-text-2)}
   #showingsCard .cal-add{flex-wrap:wrap}
   #showingsCard .cal-add .b{flex:1 1 100%}
 }
-@media (prefers-reduced-motion:reduce){ .cz-btn svg,.walk-hole{transition:none} .spin{animation-duration:2.4s} .b{transition:none} }
+@media (prefers-reduced-motion:reduce){ .cz-btn svg,.walk-hole{transition:none} .b{transition:none} }

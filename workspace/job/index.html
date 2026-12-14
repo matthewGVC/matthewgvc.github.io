@@ -105,6 +105,20 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .acts .links{display:contents}
 #seForm:not([hidden]){display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
 #seEdit[hidden]{display:none}
+.more{position:relative}
+.more > summary{list-style:none;cursor:pointer}
+.more > summary::-webkit-details-marker{display:none}
+.more-pop{position:absolute;left:0;top:calc(100% + 6px);z-index:30;display:grid;gap:6px;min-width:230px;padding:8px;background:var(--gvc-card);border-radius:var(--r-m);box-shadow:var(--shadow-2)}
+.more-pop .b{width:100%;justify-content:flex-start}
+/* on a phone the menu opens in the page, under its button, so it can never run off the screen */
+@media (max-width:640px){ .more[open]{flex-basis:100%} .more-pop{position:static;margin-top:6px;padding:0;min-width:0;box-shadow:none;max-width:22rem} }
+/* every date of the deal, under its stages */
+.sd{list-style:none;margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 24px}
+.sd li{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--gvc-text-2)}
+.sd .v{color:var(--gvc-text);font-weight:600;white-space:nowrap}
+.sd li.ahead .k::after{content:" (planned)"}
+#nextTile.late .k,#nextTile.late .v{color:var(--gvc-status-error-fg)}
+button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--gvc-link);text-decoration:underline;cursor:pointer}
 .b.lk.ok{background:var(--gvc-status-done-bg);color:var(--gvc-status-done-fg)}
 .b.lk:not(.ok){background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 /* Floorplans, Photos and Social posts inside the Marketing materials card */
@@ -344,6 +358,12 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
   var today = W.today();
   var state = { row: null, job: null, changes: [], won: null, me: null, drive: null, doc: null, budget: null };
   var shell = GVC_SHELL.mount({ onDrive: function (s) { var was = state.drive; state.drive = s; if (state.row && s !== was) render(); } });
+  document.addEventListener('click', function (e) {
+    // "Connect Drive" inside a card is the same sign-in as the side panel's button
+    if (e.target.closest && e.target.closest('button[data-connect-drive]')) { shell.driveClick(); return; }
+    var m = document.getElementById('moreMenu');
+    if (m && m.open && !m.contains(e.target)) m.open = false;
+  });
 
   function rest(path) { return P.call('/rest/v1' + path); }
   function page(html) { if (window.GVC_SKEL) GVC_SKEL.done($('page')); $('page').innerHTML = html; }
@@ -587,7 +607,9 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
   // plain words for the pieces made before the job last changed: "Update showsheet", "Update 2 out-of-date pieces"
   function updateWord(list) { return list.length === 1 ? 'Update ' + JP.kit.nameOf(list[0].tool) : 'Update ' + list.length + ' out-of-date pieces'; }
 
+  /* a person who can't edit the facts (an agent, marketing, the shared sign-in) reads what is known: no "Not set" tile, no source chip */
   function tile(k, v, s, badge) {
+    if (!JP.canFacts) { if (!v) return ''; badge = ''; }
     return '<div><div class="k">' + esc(k) + '</div><div class="v">' + (v ? esc(v) : '<span class="soft">Not set</span>') + '</div>' + (badge ? '<div class="src"><span class="chip de">' + esc(badge) + '</span></div>' : '') +
       (s ? '<div class="s">' + esc(s) + '</div>' : '') + '</div>';
   }
@@ -612,15 +634,18 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     };
     var money = r.kind === 'rental' ? pick('rent').v != null ? pick('rent') : pick('price') : pick('price');
     var beds = pick('beds'), baths = pick('baths'), half = pick('halfBaths'), sqft = pick('sqft');
-    var warn = money.warn ? money.warn.source + ' says ' + W.money(money.warn.value) : '';
+    var warn = money.warn && JP.canFacts ? money.warn.source + ' says ' + W.money(money.warn.value) : '';
+    // the one date this deal turns on next: a closing that has gone by, else the nearest date ahead (as the Overview's line says it)
+    var kd = state.dev ? null : W.keyDate(j, W.today(new Date())), next = '';
+    if (kd && kd.on && (kd.kind === 'late' || kd.kind === 'soon')) next = '<div id="nextTile"' + (kd.kind === 'late' ? ' class="late"' : '') + '><div class="k">' + (kd.kind === 'late' ? 'Late' : 'Next') + '</div><div class="v">' + esc(W.fmtDay(kd.on)) + '</div><div class="s">' + esc(kd.label) + '</div></div>';
     return '<div class="card"><div class="facts">' +
       tile(r.kind === 'rental' ? 'Rent' : 'Price', money.v != null ? W.money(money.v) + (r.kind === 'rental' ? '/mo' : '') : '', warn, money.badge) +
       // a sold unit opened by an agent or the shared sign-in: its sold figure here, since they don't get the Deals card (Matt, 2026-12-11 22:52 UTC: "B", sold figures included)
-      (JP.slim && (r.stage === 'Sold' || r.stage === 'Rented') && (r.core || {}).closePrice != null ? tile(r.stage === 'Rented' ? 'Rented for' : 'Sold for', W.money(r.core.closePrice) + (r.kind === 'rental' ? '/mo' : ''), '', '') : '') +
+      (JP.slim && (r.stage === 'Sold' || r.stage === 'Rented') && (r.core || {}).closePrice != null ? tile(r.stage === 'Rented' ? 'Rented for' : 'Sold for', W.money(r.core.closePrice) + (r.kind === 'rental' ? '/mo' : ''), '', '') : '') + next +
       tile('Beds · baths', [beds.v != null ? beds.v + ' bd' : '', baths.v != null ? baths.v + ' ba' : ''].filter(Boolean).join(' · '), half.v ? half.v + ' half' : '', beds.badge || baths.badge) +
       tile('Sq ft', sqft.v != null ? Number(sqft.v).toLocaleString('en-US') + ' approx.' : '', '', sqft.badge) +
       // a single-house development's tile leaves out Elliman's internal listing id
-      tile('DE status', W.deLabel(j.deStatus), r.de_listing_id ? (state.dev ? '' : 'DE id ' + r.de_listing_id) : 'not matched to DE yet') +
+      tile('DE status', W.deLabel(j.deStatus), !JP.canFacts ? '' : r.de_listing_id ? (state.dev ? '' : 'DE id ' + r.de_listing_id) : 'not matched to DE yet') +
       ((r.core || {}).neighborhood || !(r.core || {}).city ? tile('Neighborhood', (r.core || {}).neighborhood || '') : tile('City', r.core.city)) +
       '</div></div>';
   }
@@ -638,32 +663,36 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     var st = [];
     if (a.status) st.push('Listing Status: ' + a.status);
     if (a.section && !one) st.push('Section: ' + a.section);
-    var dates = (j.dates || []).length ? '<div class="dates">' + j.dates.map(function (d) {
-      return '<span class="dmk' + (d.planned ? ' planned' : '') + '" title="' + (d.planned ? 'Planned' : 'Done') + '">' + esc(d.label + ' ' + W.fmtDay(d.on)) + '</span>';
-    }).join('') + '</div>' : '<p class="soft" style="font-size:13px;margin-top:8px">No deal dates in Asana yet.</p>';
     var ck = (a.checklist || []).map(function (b) {
       return '<div class="ck-block"><h3>' + esc(BLOCK[b.block] || b.block) + '</h3><ul>' + (b.steps || []).map(function (x) {
         return '<li class="' + (x.done ? 'done' : '') + '"><span class="bx">' + (x.done ? I('check') : '') + '</span>' + esc(x.name) + (x.doneOn ? '<span class="w">' + esc(W.fmtDay(x.doneOn)) + '</span>' : '') + '</li>';
       }).join('') + '</ul></div>';
     }).join('');
-    var mm = j.match.length ? '<div class="as-mm"><h3>Mismatches</h3><ul class="mm">' + j.match.map(function (m) {
+    var lines = j.match.filter(function (m) { return !state.see || state.see.errorInScope(m, j); });
+    var mm = lines.length ? '<div class="as-mm"><h3>Mismatches</h3><ul class="mm">' + lines.map(function (m) {
       return '<li><span class="code" title="' + esc(m.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(m.code) : m.code)) + '</span><span>' + esc(m.text) + '</span></li>';
     }).join('') + '</ul><p style="margin-top:8px"><a class="link" href="../match/">See every error</a></p></div>' : '';
     return '<div class="card" id="asanaCard">' + head +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chip ' + esc(W.chipOf(stage)) + '">' + esc(stage) + '</span>' + (a.gone ? '<span class="chip stale">Asana task gone</span>' : '') + '</div>' +
-      (st.length ? '<div class="as-st">' + esc(st.join(' · ')) + '</div>' : '') + dates + mm +
+      (st.length ? '<div class="as-st">' + esc(st.join(' · ')) + '</div>' : '') + mm +
       (ck || '<p class="soft" style="font-size:13px;margin-top:12px">No checklist read yet.</p>') + '</div>';
   }
 
   function steps() {
     var j = state.job;
     if (kind === 'dev' || state.dev) return '';   // a single-house development's sale shows in its milestones (D141)
-    return '<div class="card" data-collapse="off" style="margin-top:24px"><div class="card-h"><div><h2>Stages</h2></div></div><div class="steps-wrap"><div class="steps">' +
+    // every date the deal has, done or planned, under the stages: the one place a person looks for "when" (they left the Asana card in stage 11b)
+    var today = W.today(new Date());
+    var dates = (j.dates || []).length ? '<ul class="sd" id="dealDates">' + j.dates.map(function (d) {
+      var ahead = d.on >= today;
+      return '<li' + (ahead ? ' class="ahead"' : '') + '><span class="k">' + esc(d.label) + '</span><span class="v">' + esc(W.fmtDayYear(d.on)) + '</span></li>';
+    }).join('') + '</ul>' : '';
+    return '<div class="card" id="stagesCard" data-collapse="off" style="margin-top:24px"><div class="card-h"><div><h2>Stages and dates</h2></div></div><div class="steps-wrap"><div class="steps">' +
       j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
         var d = s === 'Pitch' ? (j.pitchedOn || j.done.Pitch) : j.done[s];
         return '<div class="step ' + cls + '"><span class="dot">' + (cls === 'done' ? I('check') : (i + 1)) + '</span>' + esc(W.stageWord(s, j.kind)) + '<span class="d">' + (d ? esc(W.fmtDay(d)) : '') + '</span></div>';
-      }).join('') + '</div></div></div>';
+      }).join('') + '</div></div>' + dates + '</div>';
   }
 
   /* S13: the folder's Drive link, from the helper, else last night's scan, else the G: path (GVC_JP.drive) */
@@ -695,13 +724,27 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     var linkBtn = function (id, what, ok, again) {
       return '<button class="b lk' + (ok ? ' ok' : '') + '" type="button" id="' + id + '">' + (ok ? I('check') : I('link')) + (ok || again ? 'Relink ' : 'Link ') + esc(what) + '</button>';
     };
-    var links = JP.canEdit ? '<div class="links">' + linkBtn('link', 'Google Drive', r.folder_state === 'linked', r.folder_state === 'broken') +
-      (kind === 'listing' ? linkBtn('linkAsana', 'Asana', !!r.asana_gid && !(r.asana && r.asana.gone)) + linkBtn('linkDe', 'DE', !!r.de_listing_id) : '') + '</div>' : '';
+    /* a link that still needs making stays in the row, in red; a settled one (Relink …), Edit StreetEasy link and Archive sit behind More */
+    var todo = [], more = [];
+    var linkTo = function (id, what, ok, again) { (ok ? more : todo).push(linkBtn(id, what, ok, again)); };
+    if (JP.canEdit) {
+      linkTo('link', 'Google Drive', r.folder_state === 'linked', r.folder_state === 'broken');
+      if (kind === 'listing') { linkTo('linkAsana', 'Asana', !!r.asana_gid && !(r.asana && r.asana.gone)); linkTo('linkDe', 'DE', !!r.de_listing_id); }
+    }
+    var links = todo.length ? '<div class="links">' + todo.join('') + '</div>' : '';
+    var seCan = state.streeteasy !== undefined && JP.canFacts;
+    if (seCan && state.streeteasy) more.push('<button class="b" type="button" id="seEdit">' + I('link') + 'Edit StreetEasy link</button>');
+    if (JP.canEdit && kind !== 'pitch' && !closed()) more.push('<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button>');
+    // an agent's folder is one plain link to it on Drive (Matt, 2026-12-14: "super simple and useful"); the shared sign-in has none
+    var web = (r.scan && r.scan.folderUrl) || '', agentFolder = '';
+    if (JP.slim && !JP.shared && kind !== 'pitch') agentFolder = /^https:\/\/drive\.google\.com\//.test(web)
+      ? '<a class="b" id="openFolder" href="' + esc(P.asMe ? P.asMe(web) : web) + '" target="_blank" rel="noopener">' + I('folder') + 'Open folder</a>'
+      : '<span class="soft" id="noFolder" style="font-size:13px;align-self:center">No folder linked yet</span>';
     var acts = '<div class="acts"><span id="rebuildHost"></span>' + links +
-      (JP.slim ? '' : '<button class="b" type="button" id="open"' + (r.drive_folder && r.folder_state === 'linked' ? '' : ' disabled') + '>' + I('folder') + 'Open folder</button>') +
+      (JP.slim ? agentFolder : '<button class="b" type="button" id="open"' + (r.drive_folder && r.folder_state === 'linked' ? '' : ' disabled') + '>' + I('folder') + 'Open folder</button>') +
       (j.listingUrl && /^https:\/\//.test(j.listingUrl) ? '<a class="b" href="' + esc(j.listingUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'DE listing</a>' : '') +
       (state.streeteasy && /^https:\/\/streeteasy\.com\//.test(state.streeteasy.url) ? '<a class="b" id="seLink" href="' + esc(state.streeteasy.url) + '" target="_blank" rel="noopener">' + I('arrow') + 'StreetEasy listing</a>' : '') +
-      (state.streeteasy !== undefined && JP.canFacts ? '<button class="b" type="button" id="seEdit">' + I('link') + (state.streeteasy ? 'Edit StreetEasy link' : 'Link StreetEasy') + '</button>' +
+      (seCan ? (state.streeteasy ? '' : '<button class="b" type="button" id="seEdit">' + I('link') + 'Link StreetEasy</button>') +
         '<span id="seForm" hidden><input id="seUrl" type="url" placeholder="https://streeteasy.com/…" aria-label="StreetEasy link" style="min-width:22em">' +
         '<button class="b" type="button" id="seSave">Save</button><button class="b" type="button" id="seCancel">Cancel</button>' +
         (state.streeteasy ? '<button class="b" type="button" id="seRemove">Remove</button>' : '') + '</span>' : '') +
@@ -710,8 +753,8 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
       ((kind === 'dev' || dv) && state.budget ? '<a class="b" href="https://docs.google.com/spreadsheets/d/' + esc(state.budget.sheet_id) + '/edit" target="_blank" rel="noopener">' + I('arrow') + 'Budget sheet</a>' : '') +
       // archive a listing (its stage) or a development (0018), the owner only; a click asks "Confirm?" first.
       // A closed deal (Sold, Rented, Off market) is never rewritten to Archived: it archives itself, so it says so instead
-      (JP.canEdit && kind !== 'pitch' ? (closed() ? '<span class="soft" id="closedNote" style="font-size:13px;max-width:34em">' + esc(closedWords()) + '</span>'
-        : '<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button>') : '') + '</div>';
+      (more.length ? '<details class="more" id="moreMenu"><summary class="b">' + I('more') + 'More</summary><div class="more-pop">' + more.join('') + '</div></details>' : '') +
+      (JP.canEdit && kind !== 'pitch' && closed() ? '<span class="soft" id="closedNote" style="font-size:13px;max-width:34em">' + esc(closedWords()) + '</span>' : '') + '</div>';
     var right = [], left = [];
     if (kind === 'listing') left.push('<div id="factsHost">' + JP.facts.html(c) + '</div>');
     // stage 7: the seller and attorney card, New York deals only, under the Facts (never for the shared sign-in, a pitch or a development)
@@ -734,7 +777,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
       // the folder's path itself isn't shown (Open folder and the Drive links reach it); only a problem with it is; an agent has no folder tools
       (JP.slim ? '' : !r.drive_folder ? '<div class="path" style="margin-top:8px">No Drive folder linked yet</div>' : r.folder_state === 'broken' ? '<div class="path" style="margin-top:8px"><span class="chip stale">Drive folder moved or renamed</span></div>' : '') +
       '<p class="soft" id="actMsg" role="status" style="font-size:13px;margin-top:6px"></p></div>' + acts + '</div>' +
-      '<div id="topHost">' + tiles() + '</div>' + (kind === 'listing' && !JP.slim ? JP.deals.html(c) : '') +
+      '<div id="topHost">' + tiles() + '</div>' + steps() + (kind === 'listing' && !JP.slim ? JP.deals.html(c) : '') +
       // one Marketing materials card near the top, under the facts: every piece, its status and its files (Matt, 11-03);
       // a development that is one house adds what else its own folder holds
       (kind === 'listing' ? '<div id="kitHost">' + JP.kit.html(c, '<div class="mt-sub" id="fpHost">' + JP.floorplans.html(c) + '</div>' +
@@ -742,7 +785,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         (dv && !JP.slim ? '<div class="mt-sub">' + JP.devFiles.html(dc, true) + '</div>' : '')) + '</div>' : '') +
       (kind === 'pitch' ? '<div id="piecesHost">' + JP.kit.piecesHtml(c) + '</div>' : '') +
       (kind === 'dev' ? JP.glance.html(c) + '<div id="devFactsHost">' + JP.devFacts.html(c) + '</div>' + JP.units.html(c) + JP.devFiles.html(c) + '<div id="finHost">' + JP.finishes.html(c) + '</div>' + '<div id="buildHost">' + JP.build.html(c) + '</div>' : '') +
-      (dv ? JP.glance.html(dc) + '<div id="finHost">' + JP.finishes.html(dc) + '</div>' + '<div id="buildHost">' + JP.build.html(dc) + '</div>' : '') + steps() +
+      (dv ? JP.glance.html(dc) + '<div id="finHost">' + JP.finishes.html(dc) + '</div>' + '<div id="buildHost">' + JP.build.html(dc) + '</div>' : '') +
       '<div class="' + (right.length ? 'two' : 'one') + '"><div class="stack">' + left.join('') + '</div><div class="stack">' + right.join('') + '</div></div>');
     if (kind === 'listing' || kind === 'pitch') paintRebuild(JP.kit.judgeAll(c, (r.scan && r.scan.pieces) || {}, false));
     if ($('piecesHost')) JP.kit.wirePieces(c);
@@ -761,6 +804,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
     });
 
     // Open folder: the folder on drive.google.com in a new tab, File Explorer only when no Drive link is known (Matt, 10-30)
+    // More closes when its form opens or a click lands outside it (render wires once per draw; the document listener is set once below)
     if ($('open')) $('open').addEventListener('click', function () { JP.drive.openWeb(r, function (t) { $('actMsg').textContent = t; }); });
     ['linkAsana', 'linkDe'].forEach(function (b) {
       if ($(b)) $(b).addEventListener('click', function () {
@@ -773,6 +817,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
       var seMsg = function (t) { $('actMsg').textContent = t; };
       var seFail = function (e) { seMsg(window.GVC_WORDS && GVC_WORDS.refused(e) ? GVC_WORDS.REFUSED : (e && e.message) || 'The link wasn\'t saved.'); };
       $('seEdit').addEventListener('click', function () {
+        if ($('moreMenu')) $('moreMenu').open = false;
         $('seForm').hidden = false; $('seEdit').hidden = true;
         $('seUrl').value = state.streeteasy ? state.streeteasy.url : ''; $('seUrl').focus();
       });
@@ -782,7 +827,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
         if (!/^https:\/\/streeteasy\.com\/\S+$/.test(url)) { seMsg('Paste the listing\'s StreetEasy address: it starts https://streeteasy.com/'); return; }
         this.disabled = true;
         P.call('/rest/v1/streeteasy?on_conflict=property_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
-          body: JSON.stringify({ property_id: r.id, url: url, set_by: (state.me && state.me.name) || null, set_at: new Date().toISOString() }) })
+          body: JSON.stringify({ property_id: r.id, url: url, set_by: P.realName(state.me), set_at: new Date().toISOString() }) })
           .then(function () { load(); }, function (e) { $('seSave').disabled = false; seFail(e); });
       });
       if ($('seRemove')) $('seRemove').addEventListener('click', function () {

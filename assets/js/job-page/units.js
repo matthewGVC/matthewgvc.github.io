@@ -71,7 +71,7 @@
     var rowLine = Object.keys(count).sort(function (a, b) { return (ORDER[a] == null ? 3 : ORDER[a]) - (ORDER[b] == null ? 3 : ORDER[b]); })
       .map(function (w) { return count[w] + ' ' + w.toLowerCase(); }).join(' · ');
     var from = ctx.unitsFrom === 'workspace' ? 'From its listings here; each opens its page.' : 'As listed on Elliman, read each morning.';
-    return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2><p>' + esc(counted || rowLine + '.') + ' ' + from + '</p></div></div>' +
+    return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2><p>' + esc(counted || rowLine + '.') + ' ' + from + '</p></div></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Unit</th><th>Beds / baths</th><th class="r">Size</th><th class="r">Price</th><th>Status</th><th></th></tr></thead><tbody>' +
       units.map(function (u) {
         var baths = (u.baths || 0) + (u.halfBaths ? ' + ' + u.halfBaths + ' half' : '');

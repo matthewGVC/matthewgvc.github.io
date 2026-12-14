@@ -66,15 +66,20 @@ function fixture(pageKey) {
   const S = n => '<script src="../../assets/js/' + n + '.js"></script>';
   return '<!doctype html><html><head><meta charset="utf-8"><title>fixture</title><link rel="stylesheet" href="../../assets/css/workspace.css"></head>' +
     '<body data-nav="overview"' + (pageKey ? ' data-page="' + pageKey + '"' : '') + ' data-root="../"><main class="wrap"><div id="content">Page contents</div></main>' +
-    ['markets', 'words', 'supabase-config', 'property-library', 'roster', 'who-sees', 'drive-rules', 'drive-web', 'drive', 'workspace-data', 'places', 'address-aliases', 'workspace-shell'].map(S).join('') +
+    ['markets', 'words', 'supabase-config', 'property-library', 'roster', 'who-sees', 'drive-rules', 'drive-web', 'drive', 'workspace-data', 'places', 'address-aliases', 'workspace-shell', 'walkthrough', 'calendar-page'].map(S).join('') +
     '<script>window.shell = GVC_SHELL.mount({ noDrive: true });</script></body></html>';
 }
 
-/* o: who (key into WHO, or null: no role), membersFail, noSession, hold (a promise the members read waits for), viewport */
+/* o: who (key into WHO, or null: no role), membersFail, noSession, hold (a promise the members read waits for), viewport,
+   viewas (a View-as key put in this tab's session before the page loads), realTour (the test browser says it is not automated, so the tour may be offered),
+   tables (table -> rows, for a real page that reads them; a PATCH answers with them and is recorded in log.writes) */
 async function open(browser, o) {
   const ctx = o.ctx || await browser.newContext({ viewport: o.viewport || { width: 1400, height: 900 } });
   const page = await ctx.newPage();
-  const log = { errors: [] };
+  const log = { errors: [], reads: [], writes: [] };
+  page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) { const u = new URL(r.url()); (r.method() === 'GET' ? log.reads : log.writes).push(r.method() + ' ' + u.pathname.split('/').pop() + (r.method() === 'GET' ? '' : ' ' + (r.postData() || ''))); } });
+  if (o.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), o.viewas);
+  if (o.realTour) await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
   page.on('pageerror', e => log.errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION|47610|net::/.test(m.text())) log.errors.push(m.text()); });
   if (o.whoThrows) await page.addInitScript(() => {
@@ -98,6 +103,7 @@ async function open(browser, o) {
       return json(200, w ? [{ name: w.name, initials: w.initials, role: w.role, market: w.market, markets: w.markets }] : []);
     }
     if (table === 'claim_member') return json(200, null);
+    if (o.tables && o.tables[table]) return json(200, o.tables[table]);
     if (DATA[table]) return json(200, DATA[table]);
     return json(200, []);
   });
@@ -302,6 +308,266 @@ async function search(t, q) {
   t = await open(browser, { who: 'ayuen' });
   await go(t, 'overview');
   check('ops NYC: own state, sold included; no NJ', [(await search(t, 'soldave')).length, (await search(t, 'jersey')).length], [1, 0]);
+  await t.ctx.close();
+
+  /* ---------- "View as": the owner looks at the workspace as a teammate would see it (who-sees.js PREVIEWS) ---------- */
+  const KEY = 'gvc.viewas';
+  const SIX = ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl'];
+  const BAR_KATIE = 'Viewing as Katie Cook (agent, NYC). Anything you save is still saved as you.';
+  const setKey = async (tt, key) => { await tt.page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, key]); await tt.page.reload({ waitUntil: 'networkidle' }); };
+  const keyNow = page => page.evaluate(k => sessionStorage.getItem(k), KEY);
+  const whoNow = page => page.evaluate(() => GVC_PROPS.whoAmI().then(w => JSON.parse(JSON.stringify(w))));
+  const barOf = page => page.evaluate(() => { const b = document.getElementById('viewAsBar'); return b ? { text: b.querySelector('span').textContent, role: b.getAttribute('role'), cls: b.className, first: document.querySelector('main').firstElementChild === b, back: !!document.getElementById('viewAsBack') } : null; });
+  const menuOf = async page => {
+    if (!(await page.$('#wsMenu'))) await page.click('#wsMe');
+    await page.waitForSelector('#wsMenu');
+    return page.evaluate(() => {
+      const m = document.getElementById('wsMenu');
+      return { first: m.querySelector('p:not(.menu-h)').textContent, heads: [...m.querySelectorAll('p.menu-h')].map(p => p.textContent),
+        views: [...m.querySelectorAll('button[data-viewas]')].map(b => ({ key: b.getAttribute('data-viewas'), label: b.firstChild.textContent, current: b.getAttribute('aria-current') })) };
+    });
+  };
+  const closeMenuNow = page => page.evaluate(() => { const m = document.getElementById('wsMenu'); if (m) document.getElementById('wsMe').click(); });
+  const reloaded = (tt, click) => Promise.all([tt.page.waitForNavigation({ waitUntil: 'networkidle' }), click()]);
+  const previews = page => page.evaluate(() => GVC_SEES.PREVIEWS.map(p => ({ key: p.key, label: p.label, note: p.note, nav: GVC_SEES.of(p.who).nav })));
+  const readsOf = log => [...new Set(log.reads.map(r => r.replace(/^GET /, '')))].sort();
+
+  // b. the owner, no key: the real owner, no bar, six people in the menu and no way "back"
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  let w = await whoNow(t.page);
+  check('view as, owner with no key: whoAmI is the real owner, not a preview', [w.name, w.role, w.email, !!w.preview, w.real], ['Matt Bloomfield', 'owner', 'matt@example.com', false, undefined]);
+  check('view as, owner with no key: no bar, and the key is not set', [await barOf(t.page), await keyNow(t.page)], [null, null]);
+  let mn = await menuOf(t.page);
+  check('view as, owner with no key: the menu says "Signed in as" the owner, then a "View as" heading', [mn.first, mn.heads], ['Signed in as Matt Bloomfield', ['View as']]);
+  check('view as, owner with no key: the menu lists the six people, none marked as current, and no "Back to my view"', [mn.views.map(v => v.key), mn.views.map(v => v.label), mn.views.some(v => v.current)],
+    [SIX, ['Jonathan Conlon', 'Ayuen Gai', 'James Huber', 'Katie Cook', 'Marli Silver', 'Nicole Melveney'], false]);
+  check('view as, owner with no key: no page errors', t.log.errors, []);
+  await t.ctx.close();
+
+  // c. the owner picks Katie Cook from the menu
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  await t.page.click('#wsMe');
+  await reloaded(t, () => t.page.click('#wsMenu [data-viewas="agent-nyc"]'));
+  check('view as, picking Katie: the page reloaded with the key in this tab\'s session', await keyNow(t.page), 'agent-nyc');
+  w = await whoNow(t.page);
+  check('view as, picking Katie: whoAmI is Katie Cook, a team member in NYC, marked as a preview', [w.name, w.initials, w.role, w.market, w.markets, w.preview, w.previewKey, w.previewNote], ['Katie Cook', 'KC', 'team', 'NYC', ['NYC'], true, 'agent-nyc', 'agent, NYC']);
+  check('view as, picking Katie: the owner\'s own email stays, and real says who is truly signed in', [w.email, w.real], ['matt@example.com', { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);
+  check('view as, picking Katie: the answer has exactly these fields', Object.keys(w).sort(), ['email', 'initials', 'market', 'markets', 'name', 'preview', 'previewKey', 'previewNote', 'real', 'role']);
+  check('view as, picking Katie: the bar says who, that it is an agent in NYC, and that saving is still as you; it is a status, the first thing in main, with a way back',
+    await barOf(t.page), { text: BAR_KATIE, role: 'status', cls: 'viewas', first: true, back: true });
+  check('view as, picking Katie: the side panel is an agent\'s (Overview, Calendar, Cheat Sheet, Errors: no Resell, New Dev or Tools)', await navIds(t.page), NAVS.katie);
+  const sy = await syncState(t.page);
+  check('view as, picking Katie: the sync rows are hidden (kept in the page)', [sy.n, sy.allHidden, sy.present], [6, true, true]);
+  mn = await menuOf(t.page);
+  check('view as, picking Katie: the menu still says "Signed in as" the owner, not Katie', mn.first, 'Signed in as Matt Bloomfield');
+  check('view as, picking Katie: the menu marks only her as current, and offers "Back to my view" first', [mn.views.filter(v => v.current === 'true').map(v => v.key), mn.views[0]], [['agent-nyc'], { key: '', label: 'Back to my view', current: null }]);
+  await closeMenuNow(t.page);
+  check('view as, picking Katie: the footer is an agent\'s (no Guide or Tasks link)', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true]);
+  await go(t, 'job');
+  check('view as: the key survives a move to another workspace page in the same tab (bar and name still Katie)', [(await barOf(t.page) || {}).text, (await whoNow(t.page)).name, await keyNow(t.page)], [BAR_KATIE, 'Katie Cook', 'agent-nyc']);
+  // the real answer underneath is never changed: take the key away in the page and ask again
+  await t.page.evaluate(k => sessionStorage.removeItem(k), KEY);
+  w = await whoNow(t.page);
+  check('view as: the previewed answer was a new object; the owner\'s own answer is untouched underneath', [w.name, w.role, !!w.preview], ['Matt Bloomfield', 'owner', false]);
+  check('view as, picking Katie: no page errors', t.log.errors, []);
+  await t.ctx.close();
+
+  // d. back to my view: the bar's button, then the menu's
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  await setKey(t, 'agent-nyc');
+  check('view as, before going back: Katie\'s side panel and the bar', [await navIds(t.page), !!(await barOf(t.page))], [NAVS.katie, true]);
+  await reloaded(t, () => t.page.click('#viewAsBack'));
+  check('view as, the bar\'s "Back to my view": the owner\'s full side panel, no bar, no key', [await navIds(t.page), await barOf(t.page), await keyNow(t.page)], [FULL, null, null]);
+  check('view as, the bar\'s "Back to my view": whoAmI is the owner again, and the sync rows are back', [(await whoNow(t.page)).role, (await syncState(t.page)).noneHidden], ['owner', true]);
+  await t.ctx.close();
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  await setKey(t, 'agent-fl');
+  check('view as, the menu\'s "Back to my view": it is the first of the View as buttons', (await menuOf(t.page)).views.map(v => v.key + '|' + v.label).slice(0, 2), ['|Back to my view', 'admin|Jonathan Conlon']);
+  await reloaded(t, () => t.page.click('#wsMenu [data-viewas=""]'));
+  check('view as, the menu\'s "Back to my view": the owner\'s full side panel, no bar, no key', [await navIds(t.page), await barOf(t.page), await keyNow(t.page)], [FULL, null, null]);
+  check('view as, after going back the menu has no "Back to my view" again', (await menuOf(t.page)).views.map(v => v.key), SIX);
+  await t.ctx.close();
+
+  // e. each of the six: the side panel is the one GVC_SEES.of(that person) draws
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  const PV = await previews(t.page);
+  check('view as: the list in the page is the six, in order', PV.map(p => p.key), SIX);
+  for (const p of PV) {
+    await setKey(t, p.key);
+    check('view as ' + p.key + ': the side panel is what GVC_SEES.of(' + p.label + ').nav gives', await navIds(t.page), p.nav);
+    check('view as ' + p.key + ': the bar names ' + p.label + ' and the role', (await barOf(t.page) || {}).text, 'Viewing as ' + p.label + ' (' + p.note + '). Anything you save is still saved as you.');
+    const wp = await whoNow(t.page);
+    check('view as ' + p.key + ': whoAmI is ' + p.label + ', a preview, signed in as the owner', [wp.name, !!wp.preview, wp.email, wp.real.name], [p.label, true, 'matt@example.com', 'Matt Bloomfield']);
+    check('view as ' + p.key + ': the page shows (the owner\'s own page is never blank)', (await mainState(t.page)).shown, true);
+  }
+  check('view as: an ops manager is not offered Tools, an agent not Resell or New Dev (the lists differ, so the key really changes the nav)', [...new Set(PV.map(p => p.nav.join()))].length >= 3, true);
+  check('view as, the six: no page errors', t.log.errors, []);
+
+  // f. a key that is not one of the six, an empty one, a tool page, the office TV page: nothing changes
+  for (const bad of ['nope', '', 'AGENT-NYC', 'owner', 'agent-nyc ']) {
+    await setKey(t, bad);
+    w = await whoNow(t.page);
+    check('view as, a key of "' + bad + '": whoAmI is the owner, no bar, the full side panel', [w.name, w.role, !!w.preview, await barOf(t.page), await navIds(t.page)], ['Matt Bloomfield', 'owner', false, null, FULL]);
+  }
+  await t.page.route('**/tools/_fixture/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: fixture('') }));
+  await t.page.goto(BASE + '/tools/_fixture/index.html', { waitUntil: 'networkidle' });
+  await setKey(t, 'agent-nyc');
+  w = await whoNow(t.page);
+  check('view as, a tool page (/tools/…) with a key set: whoAmI is the owner and there is no bar', [new URL(t.page.url()).pathname.indexOf('/tools/'), w.name, !!w.preview, await barOf(t.page)], [0, 'Matt Bloomfield', false, null]);
+  await go(t, 'overview');
+  check('view as, back on a workspace page the same key works (so the tool-page answer was the path rule)', (await whoNow(t.page)).name, 'Katie Cook');
+  const atPath = (pth) => t.page.evaluate(q => { history.pushState({}, '', q); return GVC_PROPS.whoAmI().then(x => [x.name, !!x.preview]); }, pth);
+  check('view as, the office TV page (/workspace/tv/…): the owner, never a preview', await atPath('/workspace/tv/index.html'), ['Matt Bloomfield', false]);
+  check('view as, a path that only looks like it (/workspacex/, /tools/workspace-notes): no preview', [await atPath('/workspacex/page.html'), await atPath('/tools/showsheet/')], [['Matt Bloomfield', false], ['Matt Bloomfield', false]]);
+  check('view as, any /workspace/ page: a preview', await atPath('/workspace/jobs/'), ['Katie Cook', true]);
+  await t.ctx.close();
+
+  // g. nobody but the owner gets any of it
+  for (const [who, key] of [['jonathan', 'admin'], ['jonathan', 'agent-nyc'], ['ayuen', 'admin'], ['ayuen', 'agent-nyc'], ['katie', 'admin'], ['katie', 'agent-nyc'], ['nicole', 'agent-nyc'], ['sydney', 'admin'], ['karl', 'agent-nyc'], ['james', 'admin'], ['shared', 'admin'], ['shared', 'agent-nyc']]) {
+    t = await open(browser, { who, viewas: key });
+    await go(t, 'overview');
+    w = await whoNow(t.page);
+    mn = await menuOf(t.page);
+    check(who + ' with the key "' + key + '" set: still themselves, no preview', [w.name, w.role, !!w.preview, w.real], [WHO[who].name, WHO[who].role, false, undefined]);
+    check(who + ' with the key "' + key + '" set: their own side panel, no bar', [await navIds(t.page), await barOf(t.page)], [NAVS[who], null]);
+    check(who + ' with the key "' + key + '" set: the menu has no "View as" heading, no person buttons, no "Back to my view"', [mn.heads, mn.views, mn.first], [[], [], 'Signed in as ' + WHO[who].name]);
+    check(who + ' with the key "' + key + '" set: no page errors', t.log.errors, []);
+    await t.ctx.close();
+  }
+  // nobody signed in, or no role: no menu entries either
+  t = await open(browser, { who: null, viewas: 'agent-nyc' });
+  await go(t, 'overview');
+  check('no role with a key set: no bar, no "View as" in the menu', [await barOf(t.page), (await menuOf(t.page)).views], [null, []]);
+  await t.ctx.close();
+
+  // h. previewing as an agent: a gated page shows the shell's own card, and reads no more than a real agent's page does
+  const gateReads = {};
+  for (const [label, o] of [['previewing as Katie', { who: 'matt', viewas: 'agent-nyc' }], ['Katie herself', { who: 'katie' }]]) {
+    t = await open(browser, o);
+    await go(t, 'resell');
+    const m = await mainState(t.page);
+    check(label + ' on a page her side panel lacks (the fixture\'s Resell): the shell\'s "not your page" card, main hidden, contents intact', [m.shown, m.hidden, m.content, await refusal(t.page)], [false, true, 'Page contents', REFUSAL]);
+    gateReads[label] = readsOf(t.log);
+    await t.ctx.close();
+    t = await open(browser, o);
+    await t.page.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
+    await t.page.waitForTimeout(400);
+    check(label + ' opening the real /workspace/jobs/: the shell\'s card says it is not hers, and the jobs list is not drawn', [((await refusal(t.page)) || '').startsWith('This page isn\'t part of your workspace.'), await t.page.$eval('main', e => e.hidden)], [true, true]);
+    gateReads[label + ' jobs'] = readsOf(t.log);
+    check(label + ' opening the real /workspace/jobs/: no page errors', t.log.errors, []);
+    await t.ctx.close();
+  }
+  check('previewing as Katie on a gated fixture page reads the same tables as Katie herself would (nothing the owner alone may read)', gateReads['previewing as Katie'], gateReads['Katie herself']);
+  check('previewing as Katie on the real /workspace/jobs/ reads the same tables as Katie herself would', gateReads['previewing as Katie jobs'], gateReads['Katie herself jobs']);
+
+  // i. the tour is never offered, and the Errors count is never kept as the owner's
+  t = await open(browser, { who: 'matt', viewas: 'agent-nyc', realTour: true });
+  await go(t, 'overview');
+  const pw = await whoNow(t.page);
+  check('view as, the tour: GVC_WALK.offer is false for a previewed person, and no tour is on the page', [await t.page.evaluate(w0 => GVC_WALK.offer('overview', w0), pw), await t.page.$('.walk')], [false, null]);
+  check('view as, the tour: nothing was marked as seen either', await t.page.evaluate(() => Object.keys(localStorage).filter(k => /walk/i.test(k))), []);
+  check('view as, the tour (control): the same person without the preview mark is offered it, and it shows', await t.page.evaluate(w0 => { const x = Object.assign({}, w0); delete x.preview; return GVC_WALK.offer('overview', x); }, pw), true);
+  check('view as, the tour (control): the tour is drawn', (await t.page.$('.walk')) !== null, true);
+  await t.ctx.close();
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  const EK = 'gvc.ws.errors.matt@example.com';
+  await t.page.evaluate(k => localStorage.setItem(k, '7'), EK);
+  await setKey(t, 'admin');
+  check('view as, the Errors count: the owner\'s kept 7 is not shown to the person being viewed', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
+  await t.page.evaluate(() => window.shell.setErrors(5));
+  check('view as, the Errors count: the page shows what it is told (5), but the owner\'s kept 7 is not changed and nothing else is written',
+    [await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), await t.page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => /^gvc\.ws\.errors/.test(k)).map(k => [k, localStorage.getItem(k)])))], ['5', { [EK]: '7' }]);
+  await t.page.evaluate(k => sessionStorage.removeItem(k), KEY);
+  await t.page.reload({ waitUntil: 'networkidle' });
+  check('view as, the Errors count (control): back as the owner the kept 7 shows, and the count is written again', [await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), await t.page.evaluate(() => { window.shell.setErrors(4); return localStorage.getItem('gvc.ws.errors.matt@example.com'); })], ['7', '4']);
+  await t.ctx.close();
+
+  // the Calendar's identity: a previewed person's roster id, by name, without asking the database
+  const CALF = { who: 'matt' };
+  for (const [key, want] of [['agent-nyc', 'katie-cook'], ['agent-nj', 'marli-silver'], ['agent-fl', 'nicole-melveney'], ['admin', null], ['ops-nyc', null]]) {
+    t = await open(browser, Object.assign({ viewas: key }, CALF));
+    await go(t, 'overview');
+    const idn = await t.page.evaluate(() => GVC_CAL.identity().then(i => ({ name: i.me.name, rosterId: i.rosterId })));
+    check('view as ' + key + ': the Calendar\'s roster id is ' + want + ', read from the roster by name, with no my_roster_id question', [idn.rosterId, t.log.writes.some(x => /my_roster_id/.test(x))], [want, false]);
+    await t.ctx.close();
+  }
+
+  // j. GVC_PROPS.realName: the person truly signed in, whether or not someone is being viewed
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  check('realName: a real person gives their own name', await t.page.evaluate(() => GVC_PROPS.realName({ name: 'Pat Real', role: 'team' })), 'Pat Real');
+  check('realName: a previewed person gives the owner\'s name, not the one being viewed', await t.page.evaluate(() => GVC_PROPS.realName({ name: 'Katie Cook', preview: true, real: { name: 'Matt Bloomfield' } })), 'Matt Bloomfield');
+  check('realName: nobody (null, undefined, no name) gives null', await t.page.evaluate(() => [GVC_PROPS.realName(null), GVC_PROPS.realName(undefined), GVC_PROPS.realName({}), GVC_PROPS.realName({ real: {} })]), [null, null, null, null]);
+  await setKey(t, 'agent-nyc');
+  check('realName: on the page\'s own whoAmI while viewing as Katie, it is the owner', await t.page.evaluate(() => GVC_PROPS.whoAmI().then(x => [x.name, GVC_PROPS.realName(x)])), ['Katie Cook', 'Matt Bloomfield']);
+  await t.ctx.close();
+
+  // k. a save while previewing carries the owner's name: the Errors page, a dismissed line, as the previewed admin
+  const ROW = { id: 'p1', slug: '100-example-st-4a', label: 'x', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'DE', version: 3, side: 'list',
+    core: { address: '100 EXAMPLE ST', unit: '4A', neighborhood: 'Testville' }, de: { status: 'Active', price: 4500000 }, de_listing_id: '9001', folder_state: 'linked', drive_folder: 'GVC - New York/Building Information/100 Example St/4A',
+    match: { list: [{ code: 'M3', key: 'M3', text: 'Asana says $4,750,000; DE says $4,500,000.', values: { asana: 4750000, de: 4500000 }, fixAt: 'Asana', who: ['Elyse Gutman'], since: '2026-10-13' }], dismissed: {} } };
+  t = await open(browser, { who: 'matt', viewas: 'admin', tables: { properties: [ROW] } });
+  await t.page.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
+  await t.page.waitForSelector('.mline[data-key="M3"] [data-dismiss]');
+  check('view as, the Errors page as the previewed admin: the bar is there and the page is an admin\'s', [((await barOf(t.page)) || {}).text, await t.page.$eval('main', e => e.hidden)], ['Viewing as Jonathan Conlon (admin). Anything you save is still saved as you.', false]);
+  await t.page.click('.mline[data-key="M3"] [data-dismiss]');
+  await t.page.fill('.mline[data-key="M3"] input.reason', 'Agent says Asana is right');
+  await t.page.click('.mline[data-key="M3"] [data-confirm]');
+  await t.page.waitForTimeout(600);
+  const patch = t.log.writes.filter(x => /^PATCH properties/.test(x))[0] || '';
+  const pbody = patch ? JSON.parse(patch.slice(patch.indexOf('{'))) : {};
+  const dis = ((pbody.match || {}).dismissed || {}).M3 || {};
+  check('view as, a dismissed Errors line saved while viewing as Jonathan: "by" is the owner\'s real name, never Jonathan\'s', [dis.by, dis.reason, !!dis.at], ['Matt Bloomfield', 'Agent says Asana is right', true]);
+  check('view as, a dismissed Errors line: no Jonathan Conlon anywhere in what was saved', t.log.writes.filter(x => /Jonathan/.test(x)), []);
+  check('view as, the Errors page: no page errors', t.log.errors, []);
+  await t.ctx.close();
+
+  // l. a phone: the bar wraps, nothing scrolls sideways, the button is a real tap target
+  // the fixture page is wider than a phone with or without the bar (its <main> has no page CSS), so this is the real Errors page
+  t = await open(browser, { who: 'matt', tables: { properties: [ROW] }, viewport: { width: 375, height: 800 } });
+  await t.page.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
+  const plainW = await t.page.evaluate(() => document.documentElement.scrollWidth);
+  await t.ctx.close();
+  t = await open(browser, { who: 'matt', viewas: 'ops-nj-fl', tables: { properties: [ROW] }, viewport: { width: 375, height: 800 } });
+  await t.page.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
+  const ph = await t.page.evaluate(W0 => {
+    const b = document.getElementById('viewAsBar'), r = b.getBoundingClientRect(), bk = document.getElementById('viewAsBack').getBoundingClientRect(), sp = b.querySelector('span').getBoundingClientRect();
+    return { text: b.querySelector('span').textContent, inside: r.left >= 0 && r.right <= 376, backInside: bk.left >= r.left - 1 && bk.right <= r.right + 1, wraps: bk.top >= sp.bottom - 1 || sp.height > 22, back: Math.round(bk.height), noSide: document.documentElement.scrollWidth <= Math.max(376, W0), barNoSide: b.scrollWidth <= b.clientWidth + 1 };
+  }, plainW);
+  check('view as, phone 375px: the long bar text wraps inside the bar, the bar and the button stay on screen, no sideways scroll (and the page is no wider than it is without the bar)', [ph.inside, ph.backInside, ph.wraps, ph.noSide, ph.barNoSide], [true, true, true, true, true]);
+  check('view as, phone 375px: "Back to my view" is at least 34px tall', ph.back >= 34, true);
+  check('view as, phone 375px: the bar still says who (ops manager, NJ and FL)', ph.text, 'Viewing as James Huber (ops manager, NJ and FL). Anything you save is still saved as you.');
+  mn = await menuOf(t.page);
+  check('view as, phone 375px: the menu opens with the six people and fits the screen (or scrolls inside itself)', [mn.views.length, await t.page.evaluate(() => { const m = document.getElementById('wsMenu'), r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= 376 && r.top >= 0 && (r.bottom <= innerHeight + 1 || getComputedStyle(m).overflowY === 'auto'); })], [7, true]);
+  await t.ctx.close();
+
+  // m. keyboard: Tab reaches every View as button, Escape closes the menu and gives focus back
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  await t.page.focus('#wsMe');
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForSelector('#wsMenu');
+  const seenKeys = [];
+  for (let i = 0; i < 14; i++) { await t.page.keyboard.press('Tab'); const k = await t.page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-viewas')); if (k !== null && seenKeys.indexOf(k) === -1) seenKeys.push(k); }
+  check('view as, keyboard: Tab from the account button reaches all six View as buttons, in order', seenKeys, SIX);
+  await t.page.keyboard.press('Escape');
+  check('view as, keyboard: Escape closes the menu and gives focus back to the account button', [await t.page.$('#wsMenu'), await t.page.evaluate(() => document.activeElement && document.activeElement.id)], [null, 'wsMe']);
+  await t.page.focus('#wsMe'); await t.page.keyboard.press('Enter');
+  await t.page.focus('#wsMenu [data-viewas="ops-nyc"]');
+  await reloaded(t, () => t.page.keyboard.press('Enter'));
+  check('view as, keyboard: Enter on a View as button picks that person', [await keyNow(t.page), (await barOf(t.page) || {}).text], ['ops-nyc', 'Viewing as Ayuen Gai (ops manager, NYC). Anything you save is still saved as you.']);
+  // signing out clears the key
+  await t.page.click('#wsMe');
+  t.page.on('dialog', d => d.accept());
+  await Promise.all([t.page.waitForNavigation({ waitUntil: 'load' }).catch(() => {}), t.page.click('#wsMenu > button:last-child')]);
+  await t.page.waitForTimeout(300);
+  check('view as: signing out clears the key', await keyNow(t.page), null);
   await t.ctx.close();
 
   await browser.close();

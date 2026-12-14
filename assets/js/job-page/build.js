@@ -60,19 +60,21 @@
       tiles.push(tile('Final cost outlook', W.money(outlook), Math.abs(past) < 1 ? 'on the budget' : W.money(Math.abs(past)) + (past > 0 ? ' over the budget' : ' under the budget'),
         '', past >= 1 ? 'over' : '', W.money(t.actual) + ' spent + ' + W.money(t.planned) + ' still planned'));
     }
-    if (items) {
+    // an agent or the shared sign-in reads what comes next; the counts of work items are the people's who run the build (stage 11b)
+    if (items && !ctx.slim) {
       var done = items.filter(function (x) { return x.completed; }).length;
       tiles.push(tile('Work items', done + ' / ' + items.length, 'done in Asana, all phases', meter(pctOf(done, items.length))));
     }
     if (!b) {
       // the next thing on the real schedule, else the workspace's own milestone (Le Reve read "Construction, overdue"
       // while its schedule had moved on: overhaul 7a)
-      var open = items ? items.filter(function (x) { return !x.completed && x.dueOn; }).sort(function (a, c) { return a.dueOn < c.dueOn ? -1 : a.dueOn > c.dueOn ? 1 : 0; }) : [];
+      // an optional step ("… (if applicable)") is never what's next (as GVC_WS.devJob and the New Dev board)
+      var open = items ? items.filter(function (x) { return !x.completed && x.dueOn && !/\(if applicable\)/i.test(x.name || ''); }).sort(function (a, c) { return a.dueOn < c.dueOn ? -1 : a.dueOn > c.dueOn ? 1 : 0; }) : [];
       if (open.length) {
         var nx = open[0], late = nx.dueOn < W.today();
         tiles.push(tile('Next on the schedule', nx.name, 'Target ' + W.fmtDay(nx.dueOn) + (late ? ', past target' : ''), '', 'word' + (late ? ' over' : '')));
       } else if (j.next) tiles.push(tile('Next milestone', j.next.label, j.next.on ? 'Target ' + W.fmtDay(j.next.on) + (j.next.overdue ? ', overdue' : '') : '', '', 'word' + (j.next.overdue ? ' over' : '')));
-      if (items) {
+      if (items && !ctx.slim) {
         var late = items.filter(function (x) { return B.statusOf(x, W.today()) === 'late'; }).length;
         tiles.push(tile('Past target', String(late), late ? 'work items not done in Asana' : 'nothing late', '', late ? 'over' : ''));
       }
@@ -102,7 +104,7 @@
         '; its lines add up to ' + W.money(a.sheetDiff.sum) + '. This page uses the lines.')], true);
     }
     if (a.missingReceipts) group('Receipts missing', plural(a.missingReceipts, 'payment'), [row(plural(a.missingReceipts, 'payment'), 'No receipt linked on the Expense_Tracker tab.')]);
-    return '<div class="card" id="attnCard" data-open><div class="card-h"><div><h2>Needs attention</h2><p>From Asana\'s schedule' + (b ? ' and the pro-forma' : '') +
+    return '<div class="card" id="attnCard"' + (ctx.slim ? '' : ' data-open') + '><div class="card-h"><div><h2>Needs attention</h2><p>From Asana\'s schedule' + (b ? ' and the pro-forma' : '') +
       '. Open a line to see each item.</p></div></div>' + (groups.join('') || '<p class="soft">Nothing needs attention.</p>') + '</div>';
   }
 
@@ -206,7 +208,7 @@
     var inSection = items.filter(function (t) { return !view.section || t.section === view.section; });
     var rows = shown(items, today), done = inSection.filter(function (t) { return t.completed; }).length;
     var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
-    return '<div class="card" id="schedCard" data-open>' + head +
+    return '<div class="card" id="schedCard"' + (ctx.slim ? '' : ' data-open') + '>' + head +
       '<p class="sched-n"><b>' + done + '</b> of ' + plural(inSection.length, 'work item') + ' done in Asana' + (view.section ? ', ' + esc(B.sectionLabel(view.section)) + ' phase only' : '') + '</p>' +
       (ctx.sfh ? '<div class="sched-f"><button class="b sm" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button></div>' :
       '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {

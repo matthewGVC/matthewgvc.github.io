@@ -168,12 +168,12 @@
 
   function html(ctx) {
     var m = JP.drive.mode(ctx), body;
-    if (m === 'live' || m === 'checking') body = '<p class="soft" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
+    if (m === 'live' || m === 'checking') body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
     else if (m === 'scan') {
       var c = ((((ctx.row.scan || {}).health || {}).counts || {}).photos) || {};
       var n = c.usable != null ? +c.usable || 0 : +c.edited || 0;   // the usable photos (GVC_HEALTH); an older scan: edited
       body = (ctx.row.scan && ctx.row.scan.scannedAt ? '<p class="soft" style="font-size:13px">' + n + ' finished photos in the folder.</p>' : '') +
-        '<p class="soft" style="font-size:13px" data-connect-drive>Connect Drive to see the photos.</p>';   // Drive isn't connected here: the person connects it themselves
+        '<p class="soft" style="font-size:13px"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to see the photos.</p>';   // Drive isn't connected here: the person connects it themselves
     } else body = '<p class="soft">Link the job\'s Drive folder to see its photos.</p>';
     // Watermark folds into the photo step (D16): staged photos are marked there, then saved back to the folder
     return '<div class="card" id="photosCard"><div class="card-h"><div><h2>Photos</h2></div>' +
@@ -263,7 +263,7 @@
     }).join('') + '</div>';
     var cur = sets.filter(function (s) { return s.key === setKey; })[0];
     if (cur.key === 'raw') { body.innerHTML = seg + '<p class="soft">Raw photos are counted, never opened.</p>'; return; }
-    body.innerHTML = seg + '<div class="phg" id="phGrid"><p class="soft" data-reading>Reading the photos…</p></div>';
+    body.innerHTML = seg + '<div class="phg" id="phGrid"><p class="soft skel-wait" data-reading>Reading the photos…</p></div>';
     body.querySelectorAll('[data-set]').forEach(function (b) {
       b.addEventListener('click', function () { setKey = b.dataset.set; grid(host, ctx, sets); });
     });

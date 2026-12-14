@@ -121,7 +121,7 @@
       d.className = 'gvc-link';
       d.style.cssText = 'border:1px solid var(--rule);border-radius:10px;padding:22px 24px;max-width:560px;width:calc(100% - 32px);background:var(--paper);color:var(--ink)';
       d.innerHTML = '<h2 style="font-size:22px;margin:0 0 4px">' + (o.row.folder_state === 'broken' ? 'Relink the folder' : 'Link the Drive folder') + '</h2>' +
-        '<p class="soft" style="margin:0 0 14px;font-size:13.5px" id="lkWhat"></p><div id="lkList"><p class="soft">Looking for the folder…</p></div>' +
+        '<p class="soft" style="margin:0 0 14px;font-size:13.5px" id="lkWhat"></p><div id="lkList"><p class="soft skel-wait">Looking for the folder…</p></div>' +
         '<form id="lkForm" style="display:flex;gap:8px;margin-top:12px"><input id="lkUrl" type="url" placeholder="Or paste the folder\'s Google Drive link" aria-label="The folder\'s Google Drive link" style="flex:1;min-width:0;font:inherit;font-size:13.5px;padding:7px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink)"><button type="submit" class="b" id="lkUse">Use link</button></form>' +
         '<p id="lkMsg" role="alert" style="min-height:1.2em;color:var(--danger);font-size:13px;margin:10px 0 0"></p>' +
         '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="lkCancel">Cancel</button></div>';

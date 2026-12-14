@@ -132,7 +132,7 @@ function dailyJobsLine(cfg, on) {
   if (cfg.asanaToken) jobs.push('Asana every 30 minutes (full 3:00, People 3:15)', 'edits to Asana every minute');
   else off.push('Asana off until its token is in the config');
   if (on.budget) jobs.push('the budget read hourly');
-  if (on.calendar) jobs.push('the calendar read every 5 minutes');
+  if (on.calendar) jobs.push('the calendar read once an hour');
   if (cfg.driveFollowsNames === true) jobs.push('Drive following Asana renames every minute');
   if (on.mail) jobs.push('the Sunday email 18:00');
   else off.push('the Sunday email off until node helper/mail/sign-in.js');

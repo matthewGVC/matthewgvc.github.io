@@ -8,14 +8,15 @@
         → { read, asked, work, personal, unsure, removed, waiting }   counts only; one line with these
                 goes to the log. Titles never do.
 
-   It runs inside the runner's tick, one job after another with the Asana jobs, so it is short: each run
-   stops STARTING new work after 10 seconds (each event fetched and each Claude call are counted; a read of
-   Google that has already started is finished, however long it takes). The 10 seconds start once the stored
-   rows are read: on 2026-12-12 that read alone came to take longer than 10 seconds, so no run ever started
-   any work and the calendar stood still without a word. If that read is ever that slow again the log says so,
-   and the run still works. What isn't done stays in <home>\\calendar-pending.json (references only), and the next run
-   (each minute while the queue holds work, else every 5 minutes) carries on. Google is read again only
-   when the queue is empty. The queue is worked nearest-first (read.js orderPending), a chunk at a time:
+   It runs inside the runner's tick once an hour (Matt, 2026-12-14: "we can even cut it down to once an hour"),
+   one job after another with the Asana jobs, so it is bounded: each run stops STARTING new work after 60
+   seconds (each event fetched and each Claude call are counted; a read of Google that has already started is
+   finished, however long it takes). The limit starts once the stored rows are in hand: on 2026-12-12 reading
+   them alone took longer than the limit of the time (10 seconds), so no run ever started any work and the
+   calendar stood still without a word. If that read is ever that slow again the log says so, and the run
+   still works. What isn't done stays in <home>\\calendar-pending.json (references only), and the next run
+   carries on. Google is asked only for what changed since the last read (sync tokens), and only when the
+   queue is empty. The queue is worked nearest-first (read.js orderPending), a chunk at a time:
    a chunk's events are fetched from Google FETCH_PARALLEL (6) at a time, and Claude is asked about
    ASK_PARALLEL (4) groups at a time (every ask, notes included, goes through one limiter of 4). Database
    writes stay serial (one at a time, in a chain), so a group's write still comes before it leaves the queue
@@ -36,11 +37,13 @@
    It writes only through the helper's own store and never touches Google. The marker is set when it finishes;
    if the budget runs out or a write fails it carries on at the next run (every step can be done again safely).
 
-   Nothing more than 12 months ahead is worked or stored (read.js AHEAD, heldBack): Google lists a repeating
-   meeting's dates to 2034 and beyond, and by 2026-12-12 some 9,000 of them had been judged and stored, which
-   made reading the stored rows alone longer than the 10 seconds, so the job stopped working. The first run
-   after that rule (HORIZON, tidyHorizon) puts those rows' references back in the queue, held, forgets their
-   cached answers and deletes the rows; each comes back, and is asked about again, when it is within 12 months.
+   Only the window is worked or stored: 3 months back to 60 days ahead (read.js BACK, AHEAD, heldBack; Matt,
+   2026-12-14). Google lists a repeating meeting's dates to 2034 and beyond, and by 2026-12-12 some 9,000 of
+   them had been judged and stored, which made reading the stored rows alone longer than a run's limit, so
+   the job stopped working. tidyWindow() puts later rows' references back in the queue, held, forgets their
+   cached answers and deletes the rows; each comes back, and is asked about again, when it is within 60 days.
+   A repeating meeting is asked about once, not once per date (seriesOf, classify.js series): the answer
+   for one date serves the others with the same title and place.
    An answer Claude gives that can't be used (declined, cut off, not JSON; classify.js `unusable`) files the
    event as unsure for Matt's list, and unusable notes mean no feedback lines, so one event can't stop the queue.
 
@@ -50,6 +53,7 @@
 
 const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, dropUnstarted, dropOld, AHEAD, BACK } = require('./read.js');
 const { group: groupCopies, planTidy } = require('./copies.js');
+const crypto = require('crypto');
 const C = require('./classify.js');
 const M = require('./match.js');
 const Cal = require('./calendars.js');
@@ -58,7 +62,7 @@ const Review = require('./review.js');
 const { roster, rosterInitials } = require('../roster.js');
 const MARKETS = require('../../assets/js/markets.js');
 
-const BUDGET_MS = 10000;
+const BUDGET_MS = 60000;
 /* What one helper process keeps between runs (o.memo, an object the runner holds): the stored rows and the
    places. Reading every stored row and every place on each one-minute run cost about 11 GB of database
    traffic a day (2026-12-14) on a plan that allows 5 GB a month. The helper is the only writer of
@@ -66,7 +70,6 @@ const BUDGET_MS = 10000;
    starts, once a day after that, and again after any run that failed. Places are read at most once an hour. */
 const STORE_MS = 24 * 3600 * 1000, PLACES_MS = 3600 * 1000;
 const TIDY = 'join-copies-2';   // the marker in calendar-sync.json that the one-time tidy of stored rows has finished (2: the end time no longer keeps copies apart)
-const HORIZON = 'ahead-12-months';   // the marker that rows stored more than 12 months ahead have been cleared out (tidyHorizon)
 const CHUNK = 48;           // refs taken from the queue each round (extended to keep one start's copies together, up to CHUNK_MAX)
 const CHUNK_MAX = 72;
 const FETCH_PARALLEL = 6;   // events fetched from Google at once
@@ -116,7 +119,7 @@ async function runCalendar(o) {
   const nowMs = () => o.now || Date.now();
   const ask = limited(ASK_PARALLEL, o.ask);
   const locked = serial();
-  const counts = { read: 0, asked: 0, work: 0, personal: 0, unsure: 0, removed: 0, waiting: 0 };
+  const counts = { read: 0, asked: 0, series: 0, work: 0, personal: 0, unsure: 0, removed: 0, waiting: 0 };
   const log = o.log || (m => console.log(m));
 
   const memo = o.memo || {};
@@ -210,6 +213,40 @@ async function runCalendar(o) {
   }
   const judge = (g, work, v, w) => work === 'yes' ? judgedWork(g, v, w) : work === 'no' ? judgedPersonal(g) : judgedUnsure(g);
 
+  /* A repeating meeting comes from Google as one event per date. Its dates share one answer: the first is asked
+     about, and the others (same series, same title and place written on it) take that answer without a paid
+     call. An unsure answer is not shared, so each such date still reaches Claude and Matt's list as before.
+     The key holds no title, only a hash of it. Dates asked about in the same run wait for the one call. */
+  const seriesOf = g => {
+    const e = g.copies.map(eventOf).find(x => x && x.recurringEventId);
+    return e ? e.recurringEventId + '|' + crypto.createHash('sha1').update(String(e.summary || '') + '\n' + String(e.location || '')).digest('hex').slice(0, 16) : null;
+  };
+  const seriesAsks = new Map();
+  const fromSeries = (s, cands) => {
+    if (!s) return null;
+    const place = s.placeId ? cands.findIndex(c => c.id === s.placeId) : -1;
+    if (s.placeId && place === -1) return null;   // the place it named isn't offered for this date: ask
+    return { work: s.work, kind: s.kind, cancelled: s.cancelled, place, sameEvent: true, agentInitials: s.agentInitials || '' };
+  };
+  async function seriesVerdict(g, cands) {
+    const key = seriesOf(g);
+    const askNow = () => { counts.asked++; return C.verdict({ ask, group: g, candidates: cands }); };
+    if (!key) return askNow();
+    const known = fromSeries(seen.series(key), cands);
+    if (known) { counts.series++; return known; }
+    if (seriesAsks.has(key)) {
+      const first = await seriesAsks.get(key).catch(() => null);
+      const shared = first && first.work !== 'unsure' ? fromSeries({ work: first.work, kind: first.kind, cancelled: first.cancelled, placeId: first.placeId, agentInitials: first.agentInitials }, cands) : null;
+      if (shared) { counts.series++; return shared; }
+      return askNow();
+    }
+    const p = askNow().then(v => Object.assign({}, v, { placeId: v.place >= 0 && cands[v.place] ? cands[v.place].id : null }));
+    seriesAsks.set(key, p);
+    const v = await p;
+    if (v.work !== 'unsure') seen.recordSeries(key, { work: v.work, kind: v.kind, cancelled: v.cancelled, placeId: v.placeId, agentInitials: v.agentInitials });
+    return v;
+  }
+
   /* the verdict for one group: returns its write half, or null when it is cached */
   async function decide(g) {
     const hit = seen.get(g.key);
@@ -217,9 +254,8 @@ async function runCalendar(o) {
     if (hit && seen.fresh(g) && !(fixed === 'yes' && !store.byKey(g.key))) return null;   // not asked again
     if (fixed === 'no') return () => judgedPersonal(g);
     const cands = M.candidates(g, await getPlaces(), { agentIds: agentsOf(g, null) });
-    counts.asked++;
     let v;
-    try { v = await C.verdict({ ask, group: g, candidates: cands }); }
+    try { v = await seriesVerdict(g, cands); }
     catch (e) {
       if (!e || !e.unusable) throw e;
       /* no usable answer, and asking again would give the same: Matt's list gets it (his own earlier answer still stands) */
@@ -287,18 +323,23 @@ async function runCalendar(o) {
         plan.conflicts + ' sets left apart because two had notes, ' + (before - t.merged) + ' rows now' + (finished ? '' : ' (not finished, goes on next run)'));
   }
 
-  /* ---------- the one-time clear-out of rows stored more than 12 months ahead ----------
-     Each such row's copies go back in the queue (held: read.js heldBack), its cached answer is forgotten so it is
-     asked about again when its time comes, and then the rows are deleted in one request. The queue and the cache
-     are saved before the delete and the marker after it, so a crash in between only does this again. */
-  async function tidyHorizon() {
-    if (loadState(home).horizon === HORIZON) return;
-    const where = ['starts_at=gt.' + new Date(nowMs() + AHEAD).toISOString()];
-    let far;
-    try { far = await client.select('calendar_events', {}, 'event_key,copies,starts_at', { where }); }
-    catch (e) { log('calendar: the clear-out of events stored more than 12 months ahead waits: they could not be read (' + String(e && e.message || e).slice(0, 80) + ')'); return; }
+  /* ---------- only the window is stored: 3 months back to 60 days ahead (read.js BACK, AHEAD) ----------
+     Run each time the stored rows are about to be read (helper start, once a day, after a failed run).
+     A row that starts later than the window: its copies go back in the queue (held: read.js heldBack), its
+     cached answer is forgotten so it is asked about again when its time comes, and the row is deleted.
+     A row that started before the window is deleted and its cached answers go with it.
+     The queue and the cache are saved before each delete, so a crash in between only does this again. */
+  async function tidyWindow() {
+    const now = nowMs();
+    const later = ['starts_at=gt.' + new Date(now + AHEAD).toISOString()], earlier = ['starts_at=lt.' + new Date(now - BACK).toISOString()];
+    let far, old;
+    try {
+      far = await client.select('calendar_events', {}, 'event_key,copies,starts_at', { where: later });
+      old = await client.select('calendar_events', {}, 'event_key,copies', { where: earlier });
+    } catch (e) { log('calendar: clearing stored events outside the window waits: they could not be read (' + String(e && e.message || e).slice(0, 80) + ')'); return; }
+    if (!far.length && !old.length) return;
+    memo.stale = true;   // rows are about to be deleted behind the store's back
     if (far.length) {
-      memo.stale = true;   // rows are about to be deleted behind the store's back
       const q = loadPending(home), have = new Set(q.map(p => p.calendar + '/' + p.eventId));
       far.forEach(r => {
         (r.copies || []).forEach(c => {
@@ -308,17 +349,19 @@ async function runCalendar(o) {
         seen.forget(r.event_key);
       });
       savePending(home, q);
-      seen.save();
-      try { await client.remove('calendar_events', {}, { where }); }
-      catch (e) { log('calendar: the clear-out of events stored more than 12 months ahead stopped and will go on next run (' + String(e && e.message || e).slice(0, 80) + ')'); return; }
     }
-    const s = loadState(home); s.horizon = HORIZON; saveState(home, s);
-    if (far.length) log('calendar: ' + far.length + ' stored events more than 12 months ahead were taken out; each comes back when it is within 12 months');
+    old.forEach(r => { (r.copies || []).forEach(c => seen.dropCopy(c.calendar, c.eventId)); seen.forget(r.event_key); Review.drop(home, r.event_key); });
+    seen.save();
+    try {
+      if (far.length) await client.remove('calendar_events', {}, { where: later });
+      if (old.length) await client.remove('calendar_events', {}, { where: earlier });
+    } catch (e) { log('calendar: clearing stored events outside the window stopped and will go on next time (' + String(e && e.message || e).slice(0, 80) + ')'); return; }
+    log('calendar: stored events outside the window were taken out: ' + far.length + ' more than 60 days ahead (each comes back when it is within 60 days), ' + old.length + ' that started more than 3 months ago');
   }
 
   /* ---------- the run ---------- */
   try {
-    await tidyHorizon();
+    if (memo.stale || memo.loadedAt == null || clock() - memo.loadedAt >= STORE_MS) await tidyWindow();
     if (memo.stale || memo.loadedAt == null || clock() - memo.loadedAt >= STORE_MS) { await store.load(); memo.loadedAt = clock(); memo.stale = false; }
     const ready = clock() - started;
     if (ready >= budget) log('calendar: reading the stored events took ' + Math.round(ready / 1000) + ' seconds, longer than a whole run is meant to; the run carries on');
@@ -442,9 +485,9 @@ async function runCalendar(o) {
   const left = loadPending(home), now = nowMs();
   counts.waiting = workable(left, now).length;
   const later = left.length - counts.waiting;
-  log('calendar: read ' + counts.read + ', asked ' + counts.asked + ', work ' + counts.work + ', personal ' + counts.personal +
+  log('calendar: read ' + counts.read + ', asked ' + counts.asked + (counts.series ? ', answered from a repeating meeting ' + counts.series : '') + ', work ' + counts.work + ', personal ' + counts.personal +
     ', unsure ' + counts.unsure + ', removed ' + counts.removed + ', waiting ' + counts.waiting +
-    (later ? ', held for later (more than 12 months ahead) ' + later : ''));
+    (later ? ', held for later (more than 60 days ahead) ' + later : ''));
   return counts;
 }
 

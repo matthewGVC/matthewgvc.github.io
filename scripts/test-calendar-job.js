@@ -18,7 +18,7 @@ const { loadPending, loadState } = require('../helper/calendar/read.js');
 const Store = require('../helper/calendar/store.js');
 const Review = require('../helper/calendar/review.js');
 const { createSeen } = require('../helper/calendar/classify.js');
-const { due, CALENDAR_EVERY_MS, CALENDAR_BUSY_EVERY_MS } = require('../helper/schedule.js');
+const { due, CALENDAR_EVERY_MS } = require('../helper/schedule.js');
 const { createRunner } = require('../helper/runner.js');
 
 let pass = 0;
@@ -73,7 +73,7 @@ function stubDb(seed) {
   const wheres = [];   // each select's extra filters (null when it had none)
   let id = 0;
   /* the one extra filter the job uses: '<column>=gt.<ISO time>' (supabase.js opts.where) */
-  const fits = (r, o) => ((o && o.where) || []).every(w => { const m = /^(\w+)=gt\.(.+)$/.exec(w); if (!m) throw new Error('unknown filter ' + w); return Date.parse(r[m[1]]) > Date.parse(m[2]); });
+  const fits = (r, o) => ((o && o.where) || []).every(w => { const m = /^(\w+)=(gt|lt)\.(.+)$/.exec(w); if (!m) throw new Error('unknown filter ' + w); return m[2] === 'gt' ? Date.parse(r[m[1]]) > Date.parse(m[3]) : Date.parse(r[m[1]]) < Date.parse(m[3]); });
   return {
     T, sent, rpcs: [], wheres,
     ready: () => true,
@@ -570,27 +570,23 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
   const min = n => new Date(t0.getTime() - n * 60000);
   check('due: no calendar option, never due', due(t0, {}, {}).indexOf('calendar'), -1);
   check('due: with it, due when it has never run', due(t0, {}, { calendar: true }).indexOf('calendar') !== -1, true);
-  check('due: not yet (3 minutes ago, caught up)', due(t0, { calendar: min(3) }, { calendar: true }).indexOf('calendar'), -1);
-  check('due: after 5 minutes', due(t0, { calendar: min(5) }, { calendar: true }).indexOf('calendar') !== -1, true);
-  check('due: with work queued it is each minute (55 s)', [due(t0, { calendar: min(1) }, { calendar: true, calendarQueued: true }).indexOf('calendar') !== -1, due(t0, { calendar: new Date(t0.getTime() - 30000) }, { calendar: true, calendarQueued: true }).indexOf('calendar')], [true, -1]);
-  check('the cadences', [CALENDAR_EVERY_MS, CALENDAR_BUSY_EVERY_MS], [300000, 55000]);
+  check('due: not yet (59 minutes ago)', due(t0, { calendar: min(59) }, { calendar: true }).indexOf('calendar'), -1);
+  check('due: after an hour', due(t0, { calendar: min(60) }, { calendar: true }).indexOf('calendar') !== -1, true);
+  check('the calendar runs once an hour (Matt, 2026-12-14), whatever waits in its queue', [CALENDAR_EVERY_MS, due(t0, { calendar: min(2) }, { calendar: true, calendarQueued: true }).indexOf('calendar')], [3600000, -1]);
   {
-    let ran = 0, queued = false;
-    const mkRunner = () => createRunner({ jobs: { calendar: async () => { ran++; return { read: 0 }; } }, last: { calendar: min(2) }, calendarQueued: () => queued });
-    await mkRunner().tick(t0);
-    check('runner tick: caught up, 2 minutes after the last run: not run', ran, 0);
-    queued = true;
-    await mkRunner().tick(t0);
-    check('runner tick: with the queue non-empty, run', ran, 1);
-    const noJob = createRunner({ jobs: {}, last: {}, calendarQueued: () => true });
+    let ran = 0;
+    const mkRunner = last => createRunner({ jobs: { calendar: async () => { ran++; return { read: 0 }; } }, last: { calendar: last } });
+    await mkRunner(min(2)).tick(t0);
+    check('runner tick: 2 minutes after the last run: not run', ran, 0);
+    await mkRunner(min(61)).tick(t0);
+    check('runner tick: an hour after the last run: run', ran, 1);
+    const noJob = createRunner({ jobs: {}, last: {} });
     await noJob.tick(t0);
     check('runner tick: no calendar job, never run', noJob.lastRuns().calendar, undefined);
     const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');
-    check('startRunner wires calendarQueued to the pending file and the job to google-calendar.json', /calendar: !!o\.jobs\.calendar, calendarQueued: !!\(o\.calendarQueued && o\.calendarQueued\(\)\)/.test(src) && /calendarQueued: calendarQueued\(cfg\)/.test(src) && /\.\.\.calendarJobs\(cfg, client\)/.test(src), true);
+    check('startRunner wires the job to google-calendar.json', /calendar: !!o\.jobs\.calendar/.test(src) && /\.\.\.calendarJobs\(cfg, client\)/.test(src), true);
     const R = require('../helper/runner.js');
     check('the job exists only once google-calendar.json does', [Object.keys(R.calendarJobs({ home: freshHome('nofile') }, {})), Object.keys((() => { const hh = freshHome('hasfile'); fs.writeFileSync(path.join(hh, 'google-calendar.json'), '{}'); return R.calendarJobs({ home: hh }, {}); })())], [[], ['calendar']]);
-    const hq = freshHome('queued');
-    check('calendarQueued reads calendar-pending.json', (() => { const f = R.calendarQueued({ home: hq }); const a = f(); fs.writeFileSync(path.join(hq, 'calendar-pending.json'), JSON.stringify([{ calendar: 'A', eventId: '1' }])); return [a, f()]; })(), [false, true]);
   }
 
   /* ---------- the routes are on the real server, behind pairing and the owner's token ---------- */
@@ -616,7 +612,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     srv.close();
   }
 
-  /* ----- nothing more than 12 months ahead is worked or stored (the 2026-12-12 stall) ----- */
+  /* ----- nothing more than 60 days ahead is worked or stored (the 2026-12-12 stall) ----- */
   {
     const DAY = 1440, FAR = 500 * DAY, NEAR = 60;
     const h = freshHome('horizon'), c = cfgFor(h);
@@ -629,7 +625,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     let r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), log: m => lines.push(m) });
     check('far ahead: only the near event is asked about and stored', [r.asked, r.work, d.T.calendar_events.length], [1, 1, 1]);
     check('far ahead: the two far ones stay in the queue, held, and are not counted as waiting', [r.waiting, loadPending(h).length], [0, 2]);
-    check('far ahead: the log says how many are held', /waiting 0, held for later \(more than 12 months ahead\) 2$/.test(lines[lines.length - 1]), true);
+    check('far ahead: the log says how many are held', /waiting 0, held for later \(more than 60 days ahead\) 2$/.test(lines[lines.length - 1]), true);
     const { workable, heldBack, orderPending } = require('../helper/calendar/read.js');
     check('far ahead: workable() and orderPending() leave them out', [workable(loadPending(h), NOW).length, orderPending(loadPending(h), NOW).length], [0, 0]);
     check('far ahead: a removal is never held back', heldBack({ calendar: 'x', eventId: 'y', removed: true, start: iso(FAR) }, NOW), false);
@@ -638,22 +634,21 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     asked.length = 0;
     r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), log: () => {} });
     check('far ahead: Google is read again although held refs remain', [r.read, r.asked, d.T.calendar_events.length], [1, 1, 2]);
-    /* time passes: the first far one comes inside 12 months and is worked then */
+    /* time passes: the first far one comes inside 60 days and is worked then */
     asked.length = 0;
-    r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), now: NOW + 140 * DAY * 60000, log: () => {} });
-    check('far ahead: once inside 12 months it is asked about and stored', [r.asked, d.T.calendar_events.some(x => (x.copies || []).some(k => k.eventId === 'far1')), loadPending(h).length], [1, true, 1]);
-    check('the runner only counts workable refs as queued', require('../helper/runner.js').calendarQueued({ home: h })(), false);
+    r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), now: NOW + 445 * DAY * 60000, log: () => {} });
+    check('far ahead: once inside 60 days it is asked about and stored', [r.asked, d.T.calendar_events.some(x => (x.copies || []).some(k => k.eventId === 'far1')), loadPending(h).length], [1, true, 1]);
   }
 
-  /* ----- the one-time clear-out of rows already stored more than 12 months ahead ----- */
+  /* ----- the one-time clear-out of rows already stored more than 60 days ahead ----- */
   {
     const DAY = 1440;
     const h = freshHome('clearout'), c = cfgFor(h);
     const row = (key, min, ids) => ({ event_key: key, copies: ids.map(i => ({ calendar: 'NYC - All', eventId: i })), title: 'Team meeting', location: '', starts_at: iso(min), ends_at: iso(min + 30), all_day: false,
       kind: 'other_work', cancelled: false, market: 'NYC', agent_ids: [], notes_feedback: [], changed_at: '2026-12-01T00:00:00.000Z', place_id: null, property_id: null, match_source: null, matched_by: null });
-    const d = stubDb({ calendar_events: [row('kNear', 600, ['n1']), row('kFar1', 500 * DAY, ['f1', 'f1b']), row('kFar2', 3000 * DAY, ['f2'])] });
+    const d = stubDb({ calendar_events: [row('kNear', 600, ['n1']), row('kFar1', 500 * DAY, ['f1', 'f1b']), row('kFar2', 3000 * DAY, ['f2']), row('kOld', -100 * DAY, ['o1'])] });
     const seen = createSeen(c);
-    ['kNear', 'kFar1', 'kFar2'].forEach(k => seen.record({ key: k, copies: [] }, 'yes'));
+    ['kNear', 'kFar1', 'kFar2', 'kOld'].forEach(k => seen.record({ key: k, copies: [] }, 'yes'));
     seen.save();
     fs.writeFileSync(path.join(h, 'calendar-sync.json'), JSON.stringify({ sync: { 'NYC - All': 'T0', 'GVC - Master': 'T0' }, read: [], skip: [], tidied: 'join-copies-2' }));
     const lines = [];
@@ -661,12 +656,12 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('clear-out: the far rows are deleted, the near one stays', d.T.calendar_events.map(x => x.event_key), ['kNear']);
     check('clear-out: their copies are back in the queue, held, with the row\'s start', loadPending(h).map(p => [p.eventId, p.start === iso(p.eventId === 'f2' ? 3000 * DAY : 500 * DAY)]), [['f1', true], ['f1b', true], ['f2', true]]);
     const after = createSeen(c);
-    check('clear-out: their cached answers are forgotten (so they are asked again in their time), the near one\'s is kept', [!!after.get('kFar1'), !!after.get('kFar2'), !!after.get('kNear')], [false, false, true]);
-    check('clear-out: the marker is set and the log says it once', [loadState(h).horizon, lines.filter(l => /2 stored events more than 12 months ahead were taken out/.test(l)).length], ['ahead-12-months', 1]);
+    check('clear-out: their cached answers are forgotten (so they are asked again in their time), the near one\'s is kept', [!!after.get('kFar1'), !!after.get('kFar2'), !!after.get('kOld'), !!after.get('kNear')], [false, false, false, true]);
+    check('clear-out: the log says it once', lines.filter(l => /taken out: 2 more than 60 days ahead .*, 1 that started more than 3 months ago/.test(l)).length, 1);
     check('clear-out: the rows were asked for with a filter, never the whole table first', JSON.stringify(d.wheres[0]).indexOf('starts_at=gt.') !== -1, true);
     const before = d.wheres.length;
-    r = await runCalendar({ cfg: c, client: d, cal: fakeGoogle(NYC_LIST), ask: stubAsk([]), log: () => {} });
-    check('clear-out: it runs once', d.wheres.slice(before).some(w => w), false);
+    r = await runCalendar({ cfg: c, client: d, cal: fakeGoogle(NYC_LIST), ask: stubAsk([]), log: m => lines.push(m) });
+    check('clear-out: the next look finds nothing to take out and says nothing', [d.T.calendar_events.map(x => x.event_key), lines.filter(l => /taken out/.test(l)).length, before > 0], [['kNear'], 1, true]);
   }
 
   /* ----- only the last 3 months are judged (Matt, 2026-12-14): older waiting events leave the list unjudged ----- */
@@ -676,7 +671,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const g = fakeGoogle(NYC_LIST);
     g.put('c-all', mk('recent', 'Showing 12 Test St', -30 * DAY));
     const d = stubDb({ places: [PLACE], properties: [DEAL] });
-    fs.writeFileSync(path.join(h, 'calendar-sync.json'), JSON.stringify({ sync: { 'NYC - All': 'T0', 'GVC - Master': 'T0' }, read: [], skip: [], tidied: 'join-copies-2', horizon: 'ahead-12-months' }));
+    fs.writeFileSync(path.join(h, 'calendar-sync.json'), JSON.stringify({ sync: { 'NYC - All': 'T0', 'GVC - Master': 'T0' }, read: [], skip: [], tidied: 'join-copies-2', horizon: 'none' }));
     fs.writeFileSync(path.join(h, 'calendar-pending.json'), JSON.stringify([
       { calendar: 'NYC - All', eventId: 'recent', updated: null, start: iso(-30 * DAY) },
       { calendar: 'NYC - All', eventId: 'old1', updated: null, start: iso(-120 * DAY) },
@@ -695,12 +690,11 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     g.put('c-all', mk('m1', 'Showing 12 Test St', 60));
     const d = stubDb({ places: [PLACE], properties: [DEAL] });
     const reads = {};
-    const counted = Object.assign({}, d, { select: function (t) { reads[t] = (reads[t] || 0) + 1; return d.select.apply(d, arguments); } });
+    const counted = Object.assign({}, d, { select: function (t, m, cols, o) { if (!(o && o.where)) reads[t] = (reads[t] || 0) + 1; return d.select.apply(d, arguments); } });   // whole-table reads only: the window tidy's small filtered looks are not counted
     const memo = {};
     let t = 1000;
     const run = (extra) => runCalendar(Object.assign({ cfg: c, client: counted, cal: g, ask: stubAsk([]), memo, clock: () => t, budgetMs: 1e9, log: () => {} }, extra || {}));
     await run();
-    reads.calendar_events = 1;   // the first run also asked once, with a filter, for rows more than 12 months ahead (the one-time clear-out)
     g.put('c-all', mk('m2', 'Showing 12 Test St again', 120));
     t += 60000; const r2 = await run();
     g.put('c-all', mk('m3', 'A third showing 12 Test St', 180));
@@ -720,6 +714,30 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const before = reads.calendar_events;
     await runCalendar({ cfg: c, client: counted, cal: g, ask: stubAsk([]), log: () => {} });
     check('memo: a run given none reads the stored rows itself', reads.calendar_events, before + 1);
+  }
+
+  /* ----- a repeating meeting is asked about once, not once per date (Matt, 2026-12-14) ----- */
+  {
+    const DAY = 1440;
+    const h = freshHome('series'), c = cfgFor(h);
+    const g = fakeGoogle(NYC_LIST);
+    for (let i = 0; i < 5; i++) g.put('c-all', mk('team_' + i, 'Team meeting', 60 + i * 7 * DAY, { recurringEventId: 'S-team' }));
+    for (let i = 0; i < 4; i++) g.put('c-all', mk('gym_' + i, 'Dentist', 120 + i * 7 * DAY, { recurringEventId: 'S-gym' }));
+    for (let i = 0; i < 3; i++) g.put('c-all', mk('show_' + i, 'Showing 12 Test St', 200 + i * 7 * DAY, { recurringEventId: 'S-show' }));
+    g.put('c-all', mk('team_x', 'Team meeting moved to the office', 60 + 35 * DAY, { recurringEventId: 'S-team' }));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    const asked = [], lines = [];
+    let r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), budgetMs: 1e9, log: m => lines.push(m) });
+    const verdicts = asked.filter(p => /Title:/.test(p)).length;
+    check('series: 13 dates of 3 repeating meetings and one retitled date: four paid questions, nine answered from the series', [verdicts, r.asked, r.series, r.work + r.personal, r.waiting], [4, 4, 9, 13, 0]);
+    check('series: every date of the work ones is stored (with its place), none of the personal one', [d.T.calendar_events.length, d.T.calendar_events.filter(x => x.place_id === PLACE.id).length], [9, 3]);
+    check('series: the log says how many', /answered from a repeating meeting 9/.test(lines[lines.length - 1]), true);
+    check('series: the cache holds no title', /Team meeting|Dentist|Test St/.test(fs.readFileSync(path.join(h, 'calendar-seen.json'), 'utf8')), false);
+    /* a later run: a new date of a known series costs nothing */
+    g.put('c-all', mk('team_9', 'Team meeting', 60 + 42 * DAY, { recurringEventId: 'S-team' }));
+    asked.length = 0;
+    r = await runCalendar({ cfg: c, client: d, cal: g, ask: stubAsk(asked), budgetMs: 1e9, log: () => {} });
+    check('series: a new date of a known repeating meeting is not asked about', [r.asked, r.series, r.work], [0, 1, 1]);
   }
 
   /* ----- an answer Claude can't give doesn't stop the queue ----- */

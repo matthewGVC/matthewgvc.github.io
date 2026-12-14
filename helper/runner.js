@@ -10,10 +10,9 @@
    (asana-name-fix.js) when the config says asanaNameFix: true.
    The driveFollow job (each minute) exists only when the config says driveFollowsNames: true (off by default).
    The budget job (hourly) exists only once Google sign-in is saved (budget/sign-in.js).
-   The calendar job (every 5 minutes, each minute while calendar-pending.json holds work; stage 10) exists only once
+   The calendar job (once an hour; stage 10) exists only once
    google-calendar.json exists (calendar/sign-in.js); without the Anthropic key it aborts. It runs inside the tick
-   like the others and stops starting new work after 10 seconds, so it never holds up the Asana jobs.
-   createRunner's option calendarQueued() says whether its local queue holds anything.
+   like the others and stops starting new work after 60 seconds, so it holds up the Asana jobs for a minute an hour at most.
      r.start()             ticks every minute, and looks every 15 s for a waiting edit to Asana (poll)
      r.poll(now)           starts the writer at once when asana_writes holds a waiting row and nothing else is running
 
@@ -73,7 +72,7 @@ function createRunner(o) {
     try {
       const at = now || new Date();
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, calendarQueued: !!(o.calendarQueued && o.calendarQueued()), weekly: !!o.jobs.weekly, factsBackup: true })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, weekly: !!o.jobs.weekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
@@ -154,11 +153,6 @@ function calendarJobs(cfg, client, opts) {
   return { calendar: () => require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg), memo }) };
 }
 
-/* does the calendar's local queue hold anything? (it decides between the 5-minute and the 55-second cadence) */
-function calendarQueued(cfg) {
-  return () => { try { const R = require('./calendar/read.js'); return R.workable(R.loadPending(cfg.home || require('./config.js').home())).length > 0; } catch (e) { return false; } };
-}
-
 /* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true */
 function driveFollowJobs(cfg, client) {
   return cfg.driveFollowsNames === true ? { driveFollow: () => require('./drive-follow.js').run({ cfg, db: client }) } : {};
@@ -224,7 +218,6 @@ async function startRunner(cfg) {
   const runner = createRunner({
     last,
     pollWaiting: asanaWritePoll(cfg, client) || undefined,
-    calendarQueued: calendarQueued(cfg),
     jobs: {
       de: () => require('./de-sync.js').syncNow({ cfg, client }),
       ...asanaJobs(cfg, client),
@@ -245,4 +238,4 @@ async function startRunner(cfg) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, calendarQueued, nightlyDir, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

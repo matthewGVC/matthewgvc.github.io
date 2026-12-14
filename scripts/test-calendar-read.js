@@ -172,7 +172,7 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
     check('start is the only new field: still no title', ['Timed', 'All day', 'No start'].filter(w => raw2.indexOf(w) !== -1), []);
 
     const R = (id, d, extra) => Object.assign({ calendar: 'NYC - All', eventId: id, start: day(d) }, extra || {});
-    const ord = orderPending([R('past-old', -60), R('far', 90), R('rm', 0, { removed: true, start: undefined }), R('past-new', -5), R('soon', 1), R('mid', 10), R('edge-back', -1.9), R('edge-ahead', 20.9), R('just-past', -2.1), R('just-far', 21.1), R('now', 0)], NOW).map(r => r.eventId);
+    const ord = orderPending([R('past-old', -60), R('far', 55), R('rm', 0, { removed: true, start: undefined }), R('past-new', -5), R('soon', 1), R('mid', 10), R('edge-back', -1.9), R('edge-ahead', 20.9), R('just-past', -2.1), R('just-far', 21.1), R('now', 0)], NOW).map(r => r.eventId);
     check('order: removals first; 2 days ago..21 ahead earliest first; later future earliest first; past newest first', ord,
       ['rm', 'edge-back', 'now', 'soon', 'mid', 'edge-ahead', 'just-far', 'far', 'just-past', 'past-new', 'past-old']);
     const twins = orderPending([R('a2', 4, { calendar: 'NYC - Katie' }), R('b', 2), R('a1', 4), R('c', 6)], NOW).map(r => r.calendar + '/' + r.eventId);

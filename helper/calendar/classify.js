@@ -225,10 +225,10 @@ function seenFile(cfg) { return cfg.calendarSeenFile || path.join(cfg.home || ''
 function createSeen(cfg, o) {
   const file = seenFile(cfg);
   const clock = (o && o.now) || (() => new Date().toISOString());
-  let data = { groups: {}, copies: {}, answers: {} };
+  let data = { groups: {}, copies: {}, answers: {}, series: {} };
   try {
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (d && typeof d === 'object') data = { groups: d.groups || {}, copies: d.copies || {}, answers: d.answers || {} };
+    if (d && typeof d === 'object') data = { groups: d.groups || {}, copies: d.copies || {}, answers: d.answers || {}, series: d.series || {} };
   } catch (e) { /* none yet, or unreadable: start again */ }
 
   const changedAtOf = group => (group.copies || []).map(updatedOf).filter(Boolean).sort().pop() || '';
@@ -284,6 +284,10 @@ function createSeen(cfg, o) {
     },
     hasCopies(key) { return Object.keys(data.copies).some(r => data.copies[r].key === key); },
     /* '<calendar>/<eventId>' → { key, work }, for copies.js's `known` */
+    /* one answer per repeating meeting (job.js seriesVerdict): { work, kind, cancelled, placeId, agentInitials }, title-free;
+       an answer given under an older prompt is not used */
+    series(key) { const e = data.series[key]; return e && e.v === PROMPT_VERSION ? e : null; },
+    recordSeries(key, v) { data.series[key] = Object.assign({}, v, { v: PROMPT_VERSION, at: clock() }); },
     copyIndex() { return data.copies; },
     answers() { return data.answers; },
     /* Matt's answers are written by the review routes while a run may hold this object: the file's

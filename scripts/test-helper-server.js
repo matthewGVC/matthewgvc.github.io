@@ -724,7 +724,7 @@ function req(method, p, headers, body) {
   check('daily jobs line: the always-on jobs only', dailyJobsLine({}, {}),
     'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45; Asana off until its token is in the config; the Sunday email off until node helper/mail/sign-in.js.');
   check('daily jobs line: everything on', dailyJobsLine({ asanaToken: 't', driveFollowsNames: true }, { budget: true, calendar: true, mail: true }),
-    'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45, Asana every 30 minutes (full 3:00, People 3:15), edits to Asana every minute, the budget read hourly, the calendar read every 5 minutes, Drive following Asana renames every minute, the Sunday email 18:00.');
+    'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45, Asana every 30 minutes (full 3:00, People 3:15), edits to Asana every minute, the budget read hourly, the calendar read once an hour, Drive following Asana renames every minute, the Sunday email 18:00.');
 
   check('bound to loopback', server.address().address, '127.0.0.1');
   server.close();

@@ -33,9 +33,9 @@
    The job works through the queue, fetching each event again when it reaches it.
 
    The queue is worked nearest-first (orderPending): removals, then events from 2 days ago to 21 days
-   ahead (earliest first), then the rest of the next 12 months (earliest first), then the past (newest first).
-   An event that starts more than 12 months ahead (AHEAD) is held back: its reference stays in the queue,
-   but it is not worked, counted as waiting or stored until its start comes inside 12 months. Google lists a
+   ahead (earliest first), then the rest of the next 60 days (earliest first), then the past (newest first).
+   An event that starts more than 60 days ahead (AHEAD) is held back: its reference stays in the queue,
+   but it is not worked, counted as waiting or stored until its start comes inside 60 days. Google lists a
    repeating meeting's dates for years ahead (to 2034 and beyond), and each one would otherwise cost a Claude
    call and a stored row.
    Refs with the same start sit together, so copies of one showing on different calendars are judged
@@ -46,7 +46,7 @@
      loadPending(home) / savePending(home, items)   calendar-pending.json
      saveRead(home, r)                              queue + state
      orderPending(refs, now)                        a copy of the queue's workable part, nearest-first
-     workable(refs, now) / heldBack(ref, now)       the refs to work now / is this one more than 12 months ahead
+     workable(refs, now) / heldBack(ref, now)       the refs to work now / is this one more than 60 days ahead
      dropUnstarted(home)                            → how many old refs it dropped (0 when none)
      dropOld(home, now)                             → how many refs older than 3 months it took out of the queue
      readFull(cal, calendarId, { now })             one calendar in full → { items, token } (the dry read uses it)
@@ -74,7 +74,6 @@ function cleanState(s) {
   s = s || {};
   const out = { sync: Object.assign({}, s.sync), read: (s.read || []).slice(), skip: (s.skip || []).slice() };
   if (s.tidied) out.tidied = s.tidied;   // the one-time tidy of stored rows has run (job.js); kept through every save
-  if (s.horizon) out.horizon = s.horizon;   // the one-time clear-out of rows stored more than 12 months ahead has run (job.js)
   return out;
 }
 
@@ -166,8 +165,8 @@ const savePending = (home, items) => writeJson(path.join(home, PENDING_FILE), it
 const NEAR_BACK = 2 * 24 * 3600 * 1000, NEAR_AHEAD = 21 * 24 * 3600 * 1000;
 const startOf = e => (e && e.start && (e.start.dateTime || e.start.date)) || null;
 
-/* more than 12 months ahead: held in the queue, not worked yet (a removal is never held back) */
-const AHEAD = YEAR;
+/* more than 60 days ahead: held in the queue, not worked yet (a removal is never held back) */
+const AHEAD = 60 * 24 * 3600 * 1000;   // how far ahead events are worked and stored: 60 days
 function heldBack(ref, now) {
   if (!ref || ref.removed) return false;
   const v = Date.parse(ref.start);
@@ -176,7 +175,7 @@ function heldBack(ref, now) {
 function workable(refs, now) { now = now || Date.now(); return (refs || []).filter(r => !heldBack(r, now)); }
 
 /* nearest-first: removals (as they came), then 2 days ago .. 21 days ahead (earliest first), then the rest of
-   the next 12 months (earliest first), then the past (newest first). Refs held back (heldBack) are left out.
+   the next 60 days (earliest first), then the past (newest first). Refs held back (heldBack) are left out.
    The sort is stable, and refs with the same start are always neighbours. */
 function orderPending(refs, now) {
   now = now || Date.now();

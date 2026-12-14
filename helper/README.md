@@ -14,7 +14,7 @@ DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's fo
 `dev_projects.scan`, 0023), Supabase backup 2:30 (every table the helper can read, to `exports/supabase-nightly-<date>/`,
 newest 14 kept; `invites`, `google_tokens` and `screen_logins` are left out because the helper's login can't read them), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
 3:15, the team's fact edits written to Asana each minute (below), and the one-minute sync (below). With the Google sign-in: the
-development budgets every hour. With the calendar sign-in (`google-calendar.json`): the calendar read every 5 minutes, each minute while its queue holds work (below). With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
+development budgets every hour. With the calendar sign-in (`google-calendar.json`): the calendar read once an hour (below). With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
 requests run only once the helper account (`helperEmail`, `helperPassword`) is in the config;
 until then the log says "No helper account yet".
 
@@ -197,18 +197,19 @@ exit ends it). Run it from the main repo folder.
 - The calendar (stage 10, read-only, D143): the helper reads the info@ calendars with `calendar.readonly`, and
   Claude decides which events are work; only work events go to `calendar_events`. Sign in once with
   `node helper/calendar/sign-in.js <client.json>` (as info@); it saves `google-calendar.json`. The job
-  (`helper/calendar/job.js`) runs inside the runner's tick every 5 minutes, or each minute while
-  `calendar-pending.json` (references only) holds work it can do now, and **stops starting new work after 10 seconds**, so the
-  first full read takes many runs. Without `anthropicKey` it aborts ("No Anthropic key in the helper config"; /health
+  (`helper/calendar/job.js`) runs inside the runner's tick **once an hour** and **stops starting new work after 60 seconds**; what is left waits in
+  `calendar-pending.json` (references only) for the next run, so a first full read takes many runs. Without `anthropicKey` it aborts ("No Anthropic key in the helper config"; /health
   shows it). It logs counts only, never titles. Files in the helper's home: `calendar-sync.json` (sync tokens, and
   the read and skip lists), `calendar-pending.json` (the queue), `calendar-seen.json` (Claude's verdicts, no titles)
   and `calendar-review.json` (the events Claude wasn't sure about, with titles; Matt's PC only). Matt's review list is
   read through `POST /calendar/review` and answered through `POST /calendar/review/answer`; both need the page's
-  Supabase token in the body and answer only the active owner (403 otherwise). **Only the last 3 months and the next 12 are
-  worked or stored** (events that started earlier are never judged; rows already stored stay): a repeating meeting comes from Google as one event per date for decades, so those wait in the
-  queue (the log says "held for later") and are judged when their date comes inside 12 months. An answer Claude can't
-  give (declined, cut off) files the event on Matt's review list instead of being asked again. The 10 seconds start
-  once the stored rows are read; if that read alone takes longer, the log says so and the run carries on. `node scripts/test-calendar-job.js`
+  Supabase token in the body and answer only the active owner (403 otherwise). **Only the window is worked or stored:
+  3 months back to 60 days ahead** (Matt, 2026-12-14). Rows outside it are deleted when the helper starts and once a day.
+  A repeating meeting comes from Google as one event per date for decades: later dates wait in the queue (the log says
+  "held for later") until they are within 60 days, and Claude is asked about a repeating meeting once, not once per date.
+  An answer Claude can't give (declined, cut off) files the event on Matt's review list instead of being asked again.
+  To keep database traffic down, the stored rows are read when the helper starts, once a day and after a failed run,
+  not on every run, and the places at most once an hour; Google is asked only for what changed (sync tokens). `node scripts/test-calendar-job.js`
   (with `test-calendar-read.js`, `test-calendar-classify.js` and `test-calendar-google.js`) checks it.
 - Real DE recordings: `helper/fixtures/recorded/` (gitignored). The repo's tests use the
   made-up `helper/fixtures/synthetic/`.

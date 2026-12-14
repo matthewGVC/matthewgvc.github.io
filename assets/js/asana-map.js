@@ -64,7 +64,8 @@
            early: [{ gid, key, name, dueOn, tickedOn }],
            next: { key, name, dueOn } | null,
            slips: { [gid]: { count, days } },
-           construction: { done, total } }
+           construction: { done, total },
+           mapped: { [gid]: key } }   (each task's milestone; GVC_DEVMS.nextOf reads it)
          extras: { tz, houses: [task+history], lands: [task], loose: [looseTask],
                    history: { [gid]: [...] } }  (all optional)
          rules: 'batch' ticked on a batch day after its due date → the due date
@@ -602,7 +603,7 @@
     });
 
     return { family: family, hints: hints, early: early, next: next, slips: slipsOf(list, ex.history),
-      construction: { done: done, total: build.length } };
+      construction: { done: done, total: build.length }, mapped: mapped };
   }
 
   return { stageOf: stageOf, isGvcListing: isGvcListing, ownPurchase: ownPurchase, factsOf: factsOf, datesOf: datesOf, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,

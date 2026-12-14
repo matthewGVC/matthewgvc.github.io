@@ -116,6 +116,9 @@ const DA = require('../../assets/js/dev-addresses.js');
 const GP = require('../../assets/js/places.js');
 const { findOrMakePlace, followRename } = require('../place-store.js');
 const N = require('../../assets/js/naming.js');
+const DEVMS = require('../../assets/js/dev-milestones.js');
+const { openOf } = require('../dev-overview.js');
+const { DEV_LABEL } = require('../../assets/js/workspace-data.js');
 const { nameFlow } = require('../name-flow.js');
 
 const ACTIVE = L.ACTIVE;
@@ -229,6 +232,27 @@ async function writeRun(o, sr, out, now) {
       return false;
     }
   }
+  /* a development: one update; a version conflict reads the row again and builds the patch once more */
+  async function saveDev(dev, build) {
+    for (let i = 0; i < 2; i++) {
+      const { patch, changes } = build(dev);
+      if (!Object.keys(patch).length) return true;
+      try {
+        const r = await client.update('dev_projects', { id: dev.id }, patch, { version: dev.version });
+        Object.assign(dev, clone(patch), (r && r[0]) || {});
+        if (changes.length) await client.insert('changes', changes);
+        out.changes += changes.length;
+        return true;
+      } catch (e) {
+        if (e.name !== 'ConflictError') throw e;
+        const fresh = i ? null : ((await client.select('dev_projects', { id: dev.id })) || [])[0];
+        if (!fresh) { out.errors.push({ what: 'conflict', detail: e.message, row: dev.slug || dev.id }); conflicted.add(dev.id); return false; }
+        Object.keys(dev).forEach(k => { delete dev[k]; });
+        Object.assign(dev, fresh);
+      }
+    }
+    return false;
+  }
   function slugFor(table, core, gid) {
     let s = P.slugOfCore(core);
     if (slugs[table].has(s)) s = s + '-' + String(gid).slice(-6);
@@ -268,23 +292,48 @@ async function writeRun(o, sr, out, now) {
     const loose = (run.loose || []).filter(l => namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
     const res = MAP.devHints({ name: d.project.name || dev.label, family: dev.family }, tasks, { houses, lands, loose }, now);
-    const confirmed = dev.milestones || {};
-    // a hint Matt turned down on the job page stays down (asana_map.dismissed: { key: [gid] })
-    const turned = ((dev.asana_map || {}).dismissed) || {};
-    const hints = res.hints.filter(h => !(confirmed[h.key] && confirmed[h.key].done) && (turned[h.key] || []).indexOf(h.asanaGid) === -1);
-    const next = Object.assign({ key: null, name: null, dueOn: null }, res.next || {},
-      { family: res.family, slips: res.slips, construction: res.construction, early: res.early });
-    const patch = {}, changes = [];
-    if (!eq(hints, dev.milestone_hints || [])) {
-      patch.milestone_hints = hints;
-      changes.push(log({ dev_project_id: dev.id }, 'milestone_hints', (dev.milestone_hints || []).length, hints.length,
-        hints.length + ' milestone' + (hints.length === 1 ? '' : 's') + ' suggested from Asana'));
-    }
-    if (!eq(next, dev.next_milestone)) patch.next_milestone = next;
-    if (d.schedule && !eq({ tasks: d.schedule }, dev.schedule)) patch.schedule = { tasks: d.schedule };
-    const mu = matchUpdate(dev, GM.check(dev, { asana: { tasks, early: res.early }, now }), now, { dev_project_id: dev.id }, sr.id);
-    if (mu) { patch.match = mu.match; changes.push(...mu.changes); }
-    await save('dev_projects', dev, patch, changes);
+    // one development's patch, from the row as it stands (built again on the fresh row after a version conflict)
+    const build = row => {
+      // a hint Matt turned down on the job page stays down (asana_map.dismissed: { key: [gid] })
+      const turned = ((row.asana_map || {}).dismissed) || {};
+      const raw = res.hints.filter(h => (turned[h.key] || []).indexOf(h.asanaGid) === -1);
+      // early batch ticks count once the development is proven on Elliman (sticky), or Matt ticked its listing by hand
+      const lu = (row.milestones || {}).listedUnits;
+      const proof = !!((row.overview || {}).proofSeen) || !!(lu && lu.done && !lu.off && (lu.source === 'Matt' || !lu.auto));
+      const ae = DEVMS.asanaEntries(raw, res.early, proof);
+      const passed = new Set(ae.passedGids);
+      const early = (res.early || []).filter(e => !passed.has(e.gid));
+      const mg = DEVMS.merge(row.milestones || {}, 'Asana', ae.entries);
+      const filled = mg.milestones;
+      const hints = raw.filter(h => !(filled[h.key] && (filled[h.key].done || filled[h.key].off)));   // a filled or turned-down key is no suggestion
+      const next = Object.assign({ key: null, name: null, dueOn: null }, DEVMS.nextOf(tasks, res.mapped, early.map(e => e.gid)) || {},
+        { family: res.family, slips: res.slips, construction: res.construction, early });
+      const patch = {}, changes = [];
+      if (mg.changed.length) {
+        patch.milestones = filled;
+        // a changes row only when a key's done, day or source moved (not its evidence)
+        mg.changed.filter(c => !(c.was && c.now && c.was.done === c.now.done && c.was.on === c.now.on && c.was.source === c.now.source)).forEach(c => {
+          const why = c.now ? (c.now.note ? (/^Asana: /.test(c.now.note) ? c.now.note.replace(/^Asana: /, 'Filled from Asana: ') : 'Filled from Asana: ' + c.now.note) : 'Filled from Asana')
+            : 'No longer ticked in Asana';
+          changes.push(log({ dev_project_id: row.id }, 'milestones', c.was, c.now, (DEV_LABEL[c.key] ? DEV_LABEL[c.key] + ': ' : '') + why));
+        });
+      }
+      if (!eq(hints, row.milestone_hints || [])) {
+        patch.milestone_hints = hints;
+        changes.push(log({ dev_project_id: row.id }, 'milestone_hints', (row.milestone_hints || []).length, hints.length,
+          hints.length + ' milestone' + (hints.length === 1 ? '' : 's') + ' suggested from Asana'));
+      }
+      if (!eq(next, row.next_milestone)) patch.next_milestone = next;
+      const schedule = d.schedule ? { tasks: d.schedule } : row.schedule;
+      if (d.schedule && !eq(schedule, row.schedule)) patch.schedule = schedule;
+      // every open work item with a target date, earliest first (the board's next and overdue); only this key of overview
+      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule) });
+      if (!eq(ov, row.overview || {})) patch.overview = ov;
+      const mu = matchUpdate(row, GM.check(Object.assign({}, row, { milestones: filled }), { asana: { tasks, early }, now }), now, { dev_project_id: row.id }, sr.id);
+      if (mu) { patch.match = mu.match; changes.push(...mu.changes); }
+      return { patch, changes };
+    };
+    await saveDev(dev, build);
   }
   (run.loose || []).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
   const listingTasks = Array.from(allListing.values());   // MAP.ownPurchase's TJ New Dev listings

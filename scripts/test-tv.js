@@ -169,7 +169,8 @@ async function measure(page) {
       ok('a rental shows /mo and its own lead agent', /\$6,500\/mo/.test(m.text) && /John Gasdaska/.test(m.text), m.text);
       ok('a pitch shows no price', !/777,777|424,242/.test(m.text) && !/\$/.test((await page.locator('.s-pitch').innerText())));
       check('a development is one row', byTitle['Developments'].names, ['The Meridian']);
-      ok('the development shows its stage in words', /Construction/.test(await page.locator('.s-dev').innerText()));
+      // its phase (dev-milestones.js): Land & plans is done (agreement; a multi-unit development needs no land row), Design is next
+      ok('the development shows its phase in words', /Design/.test(await page.locator('.s-dev').innerText()));
       ok('a development\'s units never appear', !/Meridian Way|4B/.test(m.text));
       ok('our own purchase never appears', !/BUYSECRET/.test(m.text));
       SECRETS.forEach((s) => ok('never drawn: ' + s, m.text.indexOf(s) === -1));

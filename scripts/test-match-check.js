@@ -553,6 +553,7 @@ check('M29: a House 1 unit at the street: nothing', has(M.check(house29({ core: 
   ctx({ devs: [{ id: 'd2', slug: '315-foreman-ave', label: '315 Foreman Ave' }] })), 'M29').length, 0);
 check('M29: another street: nothing', has(M.check(house29({ core: { address: '366 N 4th St' } }), ctx({ devs: [DEV] })), 'M29').length, 0);
 check('M29: an archived development: nothing', has(M.check(house29(), ctx({ devs: [Object.assign({}, DEV, { archived_at: NOW })] })), 'M29').length, 0);
+check('M29: a possible return or a finished development: nothing; an active one still counts', ['dormant', 'finished', 'active'].map(st => has(M.check(house29(), ctx({ devs: [Object.assign({}, DEV, { status: st })] })), 'M29').length), [0, 0, 1]);
 check('M29: an archived listing: nothing', has(M.check(house29({ stage: 'Archived' }), ctx({ devs: [DEV] })), 'M29').length, 0);
 check('M29: a named development, its street from dev-addresses.js', has(M.check(house29({ core: { address: '298 Westwood Ave' } }),
   ctx({ devs: [{ id: 'd3', slug: 'westwood', label: 'Westwood' }] })), 'M29').length, 1);

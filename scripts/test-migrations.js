@@ -77,7 +77,10 @@ const UNCONFIRMED = ['tvfake'];
   const fresh = files.filter(f => f.slice(0, 4) > '0003' && f.slice(0, 4) <= UPTO);
   const F99 = files.find(f => /^\d{4}_review_hardening\.sql$/.test(f));
   const S99 = !!F99 && F99.slice(0, 4) <= UPTO;
-  const apply99 = async () => { if (S99) await db.exec(fs.readFileSync(path.join(DIR, F99), 'utf8')); };   // goes on top of 0034 (and of any earlier file run again), as a fresh run
+  // goes on top of 0034 (and of any earlier file run again), as a fresh run; the files after it (0036 rebuilds save_job and
+  // tv_board) run again after it, so a re-run of an earlier file always ends in the state every file left
+  const LATER = files.filter(f => F99 && f > F99 && f.slice(0, 4) <= UPTO);
+  const apply99 = async () => { if (S99) { await db.exec(fs.readFileSync(path.join(DIR, F99), 'utf8')); for (const f of LATER) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); } };
   for (const f of old) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
 
   // rows shaped like today's library
@@ -1803,7 +1806,9 @@ const UNCONFIRMED = ['tvfake'];
       .concat([].concat(...MS.map(k => ['properties[].milestones.' + k, 'properties[].milestones.' + k + '.on', 'properties[].milestones.' + k + '.planned'])))
       .concat(['id', 'slug', 'label', 'market', 'outcome', 'pitched_on', 'version', 'folder_state', 'drive_folder'].map(k => 'pitches[].' + k))
       .concat(['id', 'slug', 'label', 'market', 'archived_at', 'size_band', 'milestones'].map(k => 'devProjects[].' + k))
-      .concat([].concat(...['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits', 'construction', 'tco', 'contractsSales', 'closedOut'].map(k => ['devProjects[].milestones.' + k, 'devProjects[].milestones.' + k + '.done'])))
+      // 0036: its status, kind and unit counts; a milestone's off and inProgress flags
+      .concat(['status', 'facts', 'facts.kind', 'overview', 'overview.units', 'overview.units.total', 'overview.units.seen', 'overview.units.contract', 'overview.units.sold'].map(k => 'devProjects[].' + k))
+      .concat([].concat(...['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits', 'construction', 'tco', 'contractsSales', 'closedOut'].map(k => ['devProjects[].milestones.' + k, 'devProjects[].milestones.' + k + '.done', 'devProjects[].milestones.' + k + '.off', 'devProjects[].milestones.' + k + '.inProgress'])))
       .concat(['starts_at', 'all_day', 'place'].map(k => 'events[].' + k));
     const got = []; for (const m of ['NYC', 'NJ', 'FL']) for (const who of ['tv', 'matt']) got.push(...paths((await as(who, `select public.tv_board('${m}') r`)).rows[0].r, '').map(x => x.slice(1)));
     check('0034: every key tv_board returns, at every depth, is on the allow-list (NYC, NJ and FL, for the TV account and the owner)', [...new Set(got)].filter(k => ALLOW.indexOf(k) === -1), []);
@@ -2043,6 +2048,41 @@ const UNCONFIRMED = ['tvfake'];
     check('0035: the undo is safe to run twice (and still exactly 0034)', [u99b, diff99(await snap99(), hRef)], [null, []]);
     await apply99();
     check('0035: it applies again after the undo, as a fresh run', diff99(await snap99(), h0), []);
+    /* ---------- 0036: new developments (status, facts, the South Street folder, the overview; save_job and tv_board) ---------- */
+    const F36 = files.find(f => /^\d{4}_new_developments\.sql$/.test(f));
+    if (F36 && F36.slice(0, 4) <= UPTO) {
+      const d36 = (await q99(`insert into public.dev_projects (slug, label, market, milestones, facts, overview) values ('36-live', '36 Live', 'NJ', $1, $2, $3) returning id`, [
+        JSON.stringify({ agreement: { done: true, off: true, by: 'Matt' }, renders: { done: false, inProgress: true, seen: '2026-11-01' }, permits: { done: true, on: '2026-02-01', source: 'SSDG', auto: true, evidence: 'ssdg:Permits' } }),
+        JSON.stringify({ kind: 'multi', developer: 'Some Developer', website: 'https://example.com', diligence: ['Phase I'] }),
+        JSON.stringify({ units: { total: 6, seen: 3, contract: 1, sold: 2, note: 'x' }, proofSeen: true, open: [{ key: 'tco', on: '2027-01-01' }] })]))[0].id;
+      const d36b = (await q99(`insert into public.dev_projects (slug, label, market, status) values ('36-back', '36 Back', 'NJ', 'dormant') returning id`))[0].id;
+      check('0036: a new development is active, with empty facts and overview', (await q99(`select status, facts, overview, ssdg_folder from public.dev_projects where id = $1`, [d36b]))[0], { status: 'dormant', facts: {}, overview: {}, ssdg_folder: null });
+      check('0036: a status other than active, dormant or finished is refused', await msg99('matt', `update public.dev_projects set status = 'gone' where id = $1`, [d36b]) !== null, true);
+      check('0036: save_job on a development: the owner saves its facts and status; every other role is refused', [
+        await Promise.all(P6.map(w => sj(w, 'dev_projects', d36, { facts: { kind: 'multi', developer: 'Another Developer' } }))),
+        await Promise.all(P6.map(w => sj(w, 'dev_projects', d36, { status: 'finished' })))],
+        [[null, NA, NA, NA, NA, NA], [null, NA, NA, NA, NA, NA]]);
+      check('0036: what the owner saved is stored', (await q99(`select status, facts ->> 'developer' dev from public.dev_projects where id = $1`, [d36]))[0], { status: 'finished', dev: 'Another Developer' });
+      await sj('matt', 'dev_projects', d36, { status: 'active' });
+      const tvb = async () => (await as('matt', `select public.tv_board('NJ') r`)).rows[0].r.devProjects.filter(d => /^36-/.test(d.slug));
+      const b36 = await tvb();
+      const cn36 = o => Array.isArray(o) ? o.map(cn36) : o && typeof o === 'object' ? Object.keys(o).sort().reduce((a, k) => (a[k] = cn36(o[k]), a), {}) : o;   // jsonb keeps its own key order
+      check('0036: tv_board shows active developments only (not a possible return)', b36.map(d => d.slug), ['36-live']);
+      check('0036: tv_board gives done, and off and inProgress only when true; the kind and the four unit counts; nothing else of the facts or overview', cn36([b36[0].status, b36[0].milestones, b36[0].facts, b36[0].overview]),
+        cn36(['active', { agreement: { done: true, off: true }, permits: { done: true }, renders: { done: false, inProgress: true } }, { kind: 'multi' }, { units: { total: 6, seen: 3, contract: 1, sold: 2 } }]));
+      const h36 = await snap99();
+      await db.exec(fs.readFileSync(path.join(DIR, F36), 'utf8'));
+      check('0036: running it again changes nothing', diff99(await snap99(), h36), []);
+      const UNDO36 = path.join(__dirname, '..', 'supabase', 'undo', F36.slice(0, 4) + '_undo.sql');
+      let u36 = null; try { await db.exec(fs.readFileSync(UNDO36, 'utf8')); await db.exec(fs.readFileSync(UNDO36, 'utf8')); } catch (e) { u36 = e.message; }
+      check('0036: the undo applies, twice', u36, null);
+      check('0036: after the undo save_job refuses a development\'s facts again and tv_board shows every unarchived development', [
+        await sj('matt', 'dev_projects', d36, { facts: { kind: 'sfh' } }) !== null, (await tvb()).map(d => d.slug).sort()], [true, ['36-back', '36-live']]);
+      await db.exec(fs.readFileSync(path.join(DIR, F36), 'utf8'));
+      check('0036: it applies again after the undo, as a fresh run', diff99(await snap99(), h36), []);
+      await db.query(`delete from public.changes where dev_project_id in ($1, $2)`, [d36, d36b]);
+      await db.query(`delete from public.dev_projects where id in ($1, $2)`, [d36, d36b]);
+    }
     // clean up the rows this section made (the closing counts are the migrations' own)
     await db.query(`delete from public.changes where property_id in (select id from public.properties where slug in ('base-99', 'del-99'))`);
     await db.query(`delete from public.properties where slug in ('base-99', 'del-99')`);

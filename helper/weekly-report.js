@@ -55,7 +55,8 @@ function build(rows, opts) {
   // our own purchases (side 'buy') are never a listing of ours
   const jobs = all.filter(j => !j.archived && j.stage !== 'Archived' && j.side !== 'buy' && (!market || j.market === market));
   const listings = jobs.filter(j => j.type === 'listing' || j.type === 'rental');
-  const devs = jobs.filter(j => j.type === 'development');
+  // live developments only: a possible return or a finished one isn't work this week (0036)
+  const devs = jobs.filter(j => j.type === 'development' && W.isLiveDev(j));
   // live work only (not a deal that closed): the closings, errors, agenda and changes read every deal above
   const live = listings.filter(j => !j.closed);
   const devRow = {}; (rows.devProjects || []).forEach(d => { devRow[d.id] = d; });

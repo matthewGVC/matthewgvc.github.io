@@ -113,7 +113,7 @@ check('mismatch total', W.overviewStats(jobs).mismatches, 4);
 /* ---------- developments (D66, D67) ---------- */
 check('development: next milestone from Asana', J('d1').next, { key: 'finishes', label: 'Finishes', on: '2026-11-02', overdue: false });
 check('development: slips counted', J('d1').slips, 3);
-check('development: confirmed milestones as progress', J('d1').progress, { done: 2, total: 18 });
+check('development: progress is its phase of six (Land & plans: no agreement yet)', J('d1').progress, { done: 1, total: 6 });
 check('development: construction bar', J('d1').construction, { done: 3, total: 12 });
 check('development: hints waiting for Matt', J('d1').hints, 1);
 check('development: next from its own planned milestones without Asana', [J('d2').next, J('d2').slips, J('d2').construction], [{ key: 'groundbreaking', label: 'Groundbreaking', on: '2026-12-01', overdue: false }, 0, null]);
@@ -129,7 +129,7 @@ check('stage dates from the change log', J('p1').done, { Prep: '2026-06-08', Liv
 check('pitch dates fold in', J('p1').done.Pitch, undefined);
 check('pitched date shown on the listing', J('p1').pitchedOn, '2026-06-08');
 check('step index', [J('p1').stageIdx, J('q1').stageIdx], [4, 0]);
-check('development milestones', [J('d1').steps.length, J('d1').stageIdx, J('d1').stage], [18, 4, 'Renders']);
+check('development phases', [J('d1').steps.length, J('d1').stageIdx, J('d1').stage], [6, 0, 'Land & plans']);
 check('last activity', J('p1').last, '2026-10-13');
 check('activity from the scan', J('p1').activity, { '2026-09-07': 58, '2026-09-14': 9 });
 check('status bars for the timeline', J('p1').bars.map(b => [b.s, b.from, b.to]),
@@ -261,8 +261,21 @@ check('empty: no match groups', W.matchByJob(none, []), []);
 /* ---------- a development's phase, and the listing that belongs to it (Matt, 10-29) ---------- */
 const devJobs = W.buildJobs({ properties: [{ id: 'p9', slug: '619-x', label: '619 X Ave', kind: 'sale', market: 'NJ', stage: 'Prep', core: {}, dev_project_id: 'd9' }], pitches: [],
   devProjects: [{ id: 'd9', slug: 'x', label: 'X', market: 'NJ', milestones: {}, schedule: { tasks: [{ gid: 'a', name: 'Framing', section: '3. Construction', completed: false }] } }], changes: [] }, TODAY);
-check('dev: the lists show the build phase; the listing knows its development', devJobs.map(x => [x.type, x.devProjectId || null, x.phase || null]),
-  [['listing', 'd9', null], ['development', null, 'Construction']]);
+check('dev: the build phase goes in the hover, the stage word leads; the listing knows its development', devJobs.map(x => [x.type, x.devProjectId || null, x.phase || null, x.type === 'development' ? [x.stage, x.phaseNow] : null]),
+  [['listing', 'd9', null, null], ['development', null, null, ['Not tracked yet', 'Construction: Framing']]]);
+
+/* ---------- status, units and open work (new developments, 0036) ---------- */
+const nd = (o) => W.devJob(Object.assign({ id: 'dx', slug: 'dx', label: 'DX', market: 'FL', milestones: {}, folder_state: 'unlinked' }, o), TODAY);
+check('isLiveDev: active, dormant, finished, archived, no status', [{ status: 'active' }, { status: 'dormant' }, { status: 'finished' }, { status: 'active', archived_at: '2026-01-01' }, {}].map(W.isLiveDev), [true, false, false, false, true]);
+check('a dormant development asks for no folder', [nd({}).flags.length, nd({ status: 'dormant' }).flags.length, nd({ status: 'finished' }).flags.length], [1, 0, 0]);
+check('status on the job', [nd({}).status, nd({ status: 'dormant' }).status], ['active', 'dormant']);
+check('next: the earliest open work item first', nd({ overview: { open: [{ label: 'Pour slab', on: '2026-01-02' }] }, next_milestone: { key: 'tco', dueOn: '2027-01-01' } }).next,
+  { key: null, label: 'Pour slab', on: '2026-01-02', overdue: true });
+check('next: an in-progress or turned-down entry is no planned date', nd({ milestones: { permits: { done: false, inProgress: true, seen: '2026-01-01' }, tco: { done: false, off: true, on: '2026-02-01' } } }).next, null);
+check('a turned-down entry is not done', nd({ milestones: { closedOut: { done: true, off: true, on: '2026-02-01' } } }).ticks, []);
+check('units and town from overview and facts', [nd({ overview: { units: { total: 8, left: 8 } }, facts: { town: 'Delray Beach', completion: 'Q4 2027' } }).units, nd({ facts: { town: 'Delray Beach' } }).place, nd({ facts: { completion: 'Q4 2027' } }).completion],
+  [{ total: 8, left: 8 }, 'Delray Beach', 'Q4 2027']);
+check('a finished development is Done', nd({ status: 'finished', milestones: { closedOut: { done: true, on: '2026-08-01' } } }).stage, 'Done');
 
 /* ---------- the Match page (S10) ---------- */
 const mg = W.matchByJob(jobs, [{ name: 'Alexandra Lynch', text: 'Alexandra Lynch is in Asana People but not on the roster.' }]);
@@ -541,6 +554,8 @@ check('one house: the house brings its price, agents and errors', [oneHouse[0].p
 check('one house: its error line stays on the listing row', W.matchByJob(oneHouse, []).map(g => g.items.map(i => [i.job, i.table, i.id])), [[['366 North 3rd Street', 'properties', 'h1']]]);
 check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id: 'h2', slug: 'x', label: 'X', kind: 'sale', market: 'NJ', stage: 'Prep', dev_project_id: 'd2', core: { address: '610 Agnes Ave' } }],
   pitches: [], devProjects: [{ id: 'd2', slug: '610-agnes', label: '610 Agnes', market: 'NJ', milestones: {} }], changes: [] }, TODAY).length, 2);
+check('a one-house development that is a possible return keeps its house as its own job (the lists leave the development out, not the house)', W.buildJobs({ properties: [{ id: 'h3', slug: 'y', label: 'Y', kind: 'sale', market: 'NJ', stage: 'Live', dev_project_id: 'd3', core: { address: '1 Shore Rd' } }],
+  pitches: [], devProjects: [{ id: 'd3', slug: '1-shore', label: '1 Shore', market: 'NJ', status: 'dormant', milestones: {}, house_listing_id: 'h3' }], changes: [] }, TODAY).map(j => j.type).sort(), ['development', 'listing']);
 
 /* places and deals: a deal knows its place, a Lead is a deal at Pitch, and our own purchases stay off the lists */
 {

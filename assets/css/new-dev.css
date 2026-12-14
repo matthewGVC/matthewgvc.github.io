@@ -1,0 +1,102 @@
+/* ============================================================
+   NEW DEV BOARD (assets/js/new-dev-board.js) and a development's Facts card
+   (assets/js/job-page/dev-facts.js). Workspace tokens only (gvc-brand.css).
+   A row per development: name, the six-phase lifeline, units left, completion, Errors.
+   Below 700px each development is a card and the lifeline becomes six dots.
+   ============================================================ */
+.nd-head{font:400 22px/1.35 var(--gvc-font-display);color:var(--gvc-text);margin:0 0 20px;max-width:62ch}
+.nd-head .over{font-weight:700;color:var(--gvc-status-error-fg)}
+.nd-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:0 0 16px}
+.nd-q{flex:0 1 320px;min-width:220px}
+.nd-q input{flex:1;min-width:0;border:0;background:none;font:inherit;color:var(--gvc-text);height:100%}
+.nd-q input:focus{outline:none}
+.nd-q:focus-within{box-shadow:inset 0 0 0 2px var(--gvc-focus)}
+.nd-arch{display:inline-flex;align-items:center;gap:8px;font:600 13px/1 var(--gvc-font-label);color:var(--gvc-text-2);cursor:pointer;min-height:40px}
+.nd-link{margin:0 0 16px}
+.nd-link h3{font:700 15px/1.3 var(--gvc-font-heading);margin:0 0 6px}
+.nd-link ul{list-style:none;margin:0;padding:0}
+.nd-link li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--gvc-line);font-size:14px}
+.nd-link li:last-child{border-bottom:0}
+.nd-link li a{color:var(--gvc-link)}
+.nd-link li span{font-size:12px;color:var(--gvc-text-2)}
+
+.nd-group{padding:0;margin:0 0 16px;overflow:hidden}
+details.nd-group>summary{cursor:pointer;padding:14px 16px;font:700 14px/1.2 var(--gvc-font-label);color:var(--gvc-text);list-style-position:inside}
+details.nd-group>summary .n{color:var(--gvc-text-2);font-weight:500;margin-left:4px}
+details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
+.nd-rows{list-style:none;margin:0;padding:0}
+.nd-row{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(360px,3.4fr) minmax(96px,.8fr) minmax(96px,.7fr) minmax(64px,.5fr);
+  gap:8px 20px;align-items:start;padding:16px;border-bottom:1px solid var(--gvc-line)}
+.nd-row:last-child{border-bottom:0}
+.nd-name a{font:600 15px/1.3 var(--gvc-font-body);color:var(--gvc-text);overflow-wrap:anywhere}
+.nd-name a:hover{text-decoration:underline;text-underline-offset:3px}
+.nd-name small,.nd-done small{display:block;font-size:12px;color:var(--gvc-text-2);margin-top:2px}
+.nd-done small{margin:0 0 2px}
+.nd-past{font:700 11px/1.4 var(--gvc-font-label);letter-spacing:.02em;color:var(--gvc-status-late-fg);background:var(--gvc-status-late-bg);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nd-sync{margin-top:6px}
+.nd-units,.nd-done{font-size:14px;color:var(--gvc-text);padding-top:2px}
+.nd-err{font-size:13px;color:var(--gvc-status-error-fg);padding-top:3px;text-align:right}
+
+/* the lifeline: six segments, done / in progress / not started; the current one carries the next step */
+.nd-line{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.nd-seg{min-width:0}
+.nd-seg i{display:block;height:6px;border-radius:3px;background:var(--gvc-line-strong)}
+.nd-seg.progress i{background:linear-gradient(90deg,var(--gvc-accent) 50%,var(--gvc-line-strong) 50%)}
+.nd-seg.done i{background:var(--gvc-text)}
+.nd-seg b{display:block;margin-top:6px;font:700 11px/1.2 var(--gvc-font-label);letter-spacing:.02em;color:var(--gvc-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nd-seg.cur b{color:var(--gvc-text)}
+.nd-seg.cur i{box-shadow:0 0 0 2px var(--gvc-card),0 0 0 3px var(--gvc-accent)}
+.nd-step,.nd-build{display:block;margin-top:3px;font-size:12px;line-height:1.3;color:var(--gvc-text)}
+.nd-build{color:var(--gvc-text-2)}
+.nd-step small{display:block;font-size:12px;color:var(--gvc-text-2)}
+.nd-step.over small{color:var(--gvc-status-error-fg)}
+.nd-step.over,.nd-now .over{color:var(--gvc-status-error-fg)}
+.nd-none{display:block;font-size:13px;color:var(--gvc-text-2);padding-top:2px}
+.nd-now{display:none;margin:6px 0 0;font-size:13px;color:var(--gvc-text)}
+.nd-foot{margin:4px 0 24px;font-size:13px;color:var(--gvc-text-2)}
+
+@media (max-width:1100px){
+  .nd-row{grid-template-columns:minmax(140px,1fr) minmax(300px,3fr) minmax(90px,.8fr);}
+  .nd-done{grid-column:1}
+  .nd-err{grid-column:3;text-align:left}
+}
+/* phone: a card per development; the lifeline is six dots and the current phase, next and units are written out */
+@media (max-width:699px){
+  .nd-head{font-size:19px}
+  .nd-q{flex:1 1 100%;min-width:0}
+  .nd-row{grid-template-columns:1fr auto;gap:6px 12px}
+  .nd-name{grid-column:1/-1}
+  .nd-life{grid-column:1/-1}
+  .nd-line{display:flex;gap:6px}
+  .nd-seg i{width:10px;height:10px;border-radius:50%}
+  .nd-seg.progress i{background:var(--gvc-accent)}
+  .nd-seg b,.nd-step,.nd-build{display:none}
+  .nd-none{display:none}
+  .nd-now{display:block}
+  .nd-units{grid-column:1}
+  .nd-done{grid-column:1}
+  .nd-err{grid-column:2;grid-row:3;text-align:right}
+}
+
+/* the Facts card on a development's page */
+.log.df-list li{display:grid;grid-template-columns:120px 1fr auto;gap:4px 16px;align-items:start}
+.df-k{font:700 12px/1.6 var(--gvc-font-label);letter-spacing:.02em;color:var(--gvc-text-2)}
+.df-v{font-size:14px;color:var(--gvc-text);overflow-wrap:anywhere}
+.df-v small{display:block;font-size:12px;color:var(--gvc-text-2);margin-top:2px}
+.df-v a{color:var(--gvc-link)}
+.df-edit{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}
+.df-edit .inp{flex:1 1 180px;min-width:0}
+.log.df-list li label{font:700 12px/1.6 var(--gvc-font-label);color:var(--gvc-text-2)}
+.df-stale{margin:0 0 10px;padding:8px 12px;border-radius:8px;font-size:13px;background:var(--gvc-status-late-bg);color:var(--gvc-status-late-fg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line)}
+/* the status control drops under the heading on a phone, so the heading keeps its room */
+#devFactsCard .card-h{flex-wrap:wrap;gap:10px}
+@media (max-width:640px){#devFactsCard .card-h > .seg{flex:1 1 100%;display:flex}#devFactsCard .card-h > .seg button{flex:1;min-height:40px}}
+/* a milestone under way: a ring in the accent, between not started and done */
+#msList .dt.ip{background:var(--gvc-card);box-shadow:inset 0 0 0 2px var(--gvc-accent)}
+.df-dil{margin:12px 0 0;font-size:14px;color:var(--gvc-text)}
+.df-dil .df-k{margin-right:8px}
+@media (max-width:699px){
+  .log.df-list li{grid-template-columns:1fr auto}
+  .df-k,.log.df-list li label{grid-column:1/-1}
+  .df-edit{grid-column:1/-1}
+}

@@ -258,7 +258,7 @@
      Only the columns scope and the deal link need: no pitches (an event is tied to a property, never to a pitch), no milestones, scan or Drive state,
      and from the deal's core only the agents' ids. One read of every property, split here into those with a stage and those without. */
   var PROP_COLS = 'id,slug,label,kind,market,stage,dev_project_id,agent_ids:core->agentIds';
-  var DEV_COLS = 'id,slug,label,market,archived_at,house_listing_id';
+  var DEV_COLS = 'id,slug,label,market,status,archived_at,house_listing_id';   // status: a possible return or finished development isn't live work (who-sees isLive)
   function readJobs() {
     return Promise.all([
       P.call('/rest/v1/properties?select=' + PROP_COLS),

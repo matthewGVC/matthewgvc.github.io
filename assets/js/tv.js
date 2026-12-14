@@ -127,12 +127,12 @@
   }
 
   function devsOf(jobs) {
-    return jobs.filter(function (j) { return j.type === 'development' && !j.archived; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    return jobs.filter(function (j) { return j.type === 'development' && !j.archived && (!j.status || j.status === 'active'); }).sort(function (a, b) { return a.name.localeCompare(b.name); });
   }
 
   function cardHtml(j, dev) {
     var price = j.type === 'pitch' || dev ? '' : j.price;
-    var who = dev ? (j.stage && j.stage !== 'No milestones yet' ? j.stage : '') : leadOf(j);
+    var who = dev ? (j.stage && j.stage !== 'Not tracked yet' ? j.stage : '') : leadOf(j);
     return '<div class="card"><div class="cn">' + esc(j.name) + '</div>' +
       (who || price ? '<div class="cm"><span>' + esc(who) + '</span>' + (price ? '<b>' + esc(price) + '</b>' : '') + '</div>' : '') + '</div>';
   }

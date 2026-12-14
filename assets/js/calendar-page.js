@@ -71,7 +71,9 @@
       me = me || {};
       // invites is the owner's to read, so the database answers for the member (my_roster_id, migration 0032);
       // the roles that may always add feedback need no roster id
-      var roster = can(me, 'addFeedback') ? Promise.resolve(null)
+      // viewing as someone (who-sees.js PREVIEWS): their roster id, by their name, so "your showings" are theirs
+      var seen = me.preview ? ((global.GVC_ROSTER || []).filter(function (p) { return p.name === me.name; })[0] || {}).id || null : undefined;
+      var roster = seen !== undefined ? Promise.resolve(can(me, 'addFeedback') ? null : seen) : can(me, 'addFeedback') ? Promise.resolve(null)
         : P.call('/rest/v1/rpc/my_roster_id', { method: 'POST', body: '{}' }).then(function (r) { return typeof r === 'string' ? r : null; }, function () { return null; });
       return Promise.all([roster, userId()]).then(function (r) { return { me: me, rosterId: r[0], uid: r[1] }; });
     });
@@ -149,7 +151,21 @@
     return rows.map(function (fb) { return '<li><span class="cal-fbt" data-words="raw">' + esc(fb.text) + '</span><small>' + esc(fb.by_initials) + ' · ' + esc(shortDay(fb.created_at)) + '</small></li>'; }).join('');
   }
 
-  global.GVC_CAL = { when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback,
+  /* a location that is nothing but a meeting link reads as what it does, not as a long address: { href, label } or null.
+     Only a well-formed https: address counts; a link wrapped by the mail filter is named by the site inside it. */
+  function joinLabel(s) {
+    var u; s = String(s == null ? '' : s).trim();
+    if (!s || /\s/.test(s)) return null;
+    try { u = new URL(s); } catch (e) { return null; }
+    if (u.protocol !== 'https:') return null;
+    var host = u.hostname.toLowerCase(), inner = u.searchParams.get('domain');
+    if (/(^|\.)mimecast(protect)?\.com$/.test(host) && inner) host = String(inner).toLowerCase();
+    var label = /(^|\.)meet\.google\.com$/.test(host) ? 'Join on Google Meet' : /(^|\.)zoom\.us$/.test(host) ? 'Join on Zoom'
+      : /(^|\.)teams\.(microsoft|live)\.com$/.test(host) ? 'Join on Teams' : 'Open link';
+    return { href: u.href, label: label };
+  }
+
+  global.GVC_CAL = { joinLabel: joinLabel, when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback,
     canAdd: canAdd, canRemove: canRemove, detailHtml: detailHtml, wire: wire, removedHtml: removedHtml, shortDay: shortDay };
 
   /* ============================================================
@@ -162,8 +178,9 @@
   var KIND_GROUP = { listing_showing: 'showing', buyer_showing: 'showing', open_house: 'open', other_work: 'other' };
   var EV_PAGE = 1000, KEY_CHUNK = 20;   // 20 keys a request: a key can run past 100 characters, and a request line has a limit
   var AHEAD_DAYS = 61;                         // how far ahead the first read goes; the calendar stores 60 days, so nothing later exists
+  var MORE_DAYS = 14;                          // the page opens on today to the end of next week; "Show two more weeks" adds from the rows already read
   var EARLIER_STEP = 30, EARLIER_MAX = 90;     // the earlier control: 30 days a press, 3 presses; the calendar keeps about 3 months
-  var f = { market: '', agent: '', kind: '' };
+  var f = { market: '', agent: '', more: 0 };
   var anchor = Date.now();                     // every window is measured from the moment the page opened, so the slices join exactly
   var earlierDays = 0, raw = [], events = [], deals = {}, fbs = [], fbBy = {}, removed = [], who = null, open = {}, started = false;
   var S = null, jobsById = {}, unbuilt = {};
@@ -192,10 +209,6 @@
     $('mkt').innerHTML = !t ? '' : t.codes.map(function (c) {
       return '<button type="button" aria-pressed="' + (c === f.market) + '" data-v="' + c + '">' + (c || t.all) + '</button>';
     }).join('');
-  }
-  function kindTabs() {
-    var list = [['', 'All types'], ['showing', 'Showings'], ['open', 'Open houses'], ['other', 'Other']];
-    $('kind').innerHTML = list.map(function (k) { return '<button type="button" aria-pressed="' + (k[0] === f.kind) + '" data-v="' + k[0] + '">' + k[1] + '</button>'; }).join('');
   }
 
   /* the events starting in [from, to), soonest first (starts_at, id keeps the order stable between pages). A window holds a few
@@ -331,7 +344,7 @@
 
   function peopleOptions() {
     var seen = {};
-    events.forEach(function (e) { (e.agent_ids || []).forEach(function (a) { seen[a] = 1; }); });
+    events.forEach(function (e) { if (!e.cancelled) (e.agent_ids || []).forEach(function (a) { seen[a] = 1; }); });
     var list = Object.keys(seen).map(function (id) { var a = global.GVC_AGENT && GVC_AGENT(id); return a ? { id: id, name: a.name } : null; }).filter(Boolean)
       .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
     var sel = $('agent');
@@ -340,12 +353,20 @@
     sel.value = f.agent;
   }
 
+  /* a cancelled date is not drawn here (a cancelled showing keeps its chip and its feedback on its job's page) */
   function visible() {
     return events.filter(function (e) {
-      return (!f.market || e.market === f.market) && (!f.agent || (e.agent_ids || []).indexOf(f.agent) !== -1) && (!f.kind || KIND_GROUP[e.kind] === f.kind);
+      return !e.cancelled && (!f.market || e.market === f.market) && (!f.agent || (e.agent_ids || []).indexOf(f.agent) !== -1);
     });
   }
+  function isMeeting(e) { return KIND_GROUP[e.kind] === 'other'; }
 
+  function locHtml(e) {
+    if (!e.location) return '';
+    var j = joinLabel(e.location);
+    return j ? '<a class="cal-loc cal-join" href="' + esc(j.href) + '" target="_blank" rel="noopener" title="' + esc(e.location) + '">' + esc(j.label) + '</a>'
+      : '<span class="cal-loc" data-words="raw">' + esc(e.location) + '</span>';
+  }
   function rowHtml(e) {
     var d = e.property_id && deals[e.property_id], mine = fbBy[e.event_key] || [];
     var count = mine.length + (e.notes_feedback || []).length;
@@ -356,8 +377,8 @@
     return '<li class="cal-row' + (e.cancelled ? ' cancelled' : '') + '" data-key="' + esc(e.event_key) + '">' +
       '<div class="cal-main"><div class="cal-time">' + esc(when(e)) + '</div>' +
       '<div class="cal-what"><button class="cal-t" type="button" data-tog aria-expanded="' + on + '"><span class="cal-ttl" data-words="raw">' + esc(e.title) + '</span></button>' +
-      '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Cancelled</span>' : '') + '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>' + where +
-      (e.location ? '<span class="cal-loc" data-words="raw">' + esc(e.location) + '</span>' : '') + '</div></div>' +
+      '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Cancelled</span>' : '') + (isMeeting(e) ? '' : '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>') + where +
+      locHtml(e) + '</div></div>' +
       '<div class="cal-side">' + agents + '<button class="cal-n' + (count ? '' : ' zero') + '" type="button" data-tog aria-expanded="' + on + '" aria-label="Feedback: ' + count + '"><i class="ph ph-chat-text" aria-hidden="true"></i>' + (count || '') + '</button></div></div>' +
       '<div class="cal-more"' + (on ? '' : ' hidden') + '>' + (on ? GVC_CAL.detailHtml(who, e, mine, d) : '') + '</div></li>';
   }
@@ -379,13 +400,28 @@
     }).join('');
   }
 
+  /* the last day the page draws: the Sunday that ends next week, in the event's own zone, plus what "Show two more weeks" has added */
+  function horizon(zone) {
+    var k = dayKeyAt(Date.now(), zone).split('-'), at = Date.UTC(+k[0], +k[1] - 1, +k[2]), dow = new Date(at).getUTCDay();
+    var end = at + ((7 - dow) % 7 + 7 + f.more) * 864e5;
+    return new Date(end).toISOString().slice(0, 10);
+  }
   function paint() {
-    peopleOptions(); marketTabs(); kindTabs();
-    var list = visible(), today = {};
+    peopleOptions(); marketTabs();
+    if (global.GVC_SKEL) global.GVC_SKEL.done($('days'));
+    var list = visible(), today = {}, last = {};
     var isUp = function (e) { var z = zoneOf(e); today[z] = today[z] || dayKeyAt(Date.now(), z); return e._day >= today[z]; };
-    var up = list.filter(isUp), past = list.filter(function (e) { return !isUp(e); });
-    var html = up.length ? dayBlocks(up, false) : '<div class="empty cal-empty"><b>No dates in this view.</b></div>';
-    $('days').innerHTML = html;
+    var inWindow = function (e) { var z = zoneOf(e); last[z] = last[z] || horizon(z); return e._day <= last[z]; };
+    var ahead = list.filter(isUp), past = list.filter(function (e) { return !isUp(e); });
+    var up = ahead.filter(inWindow), later = ahead.length - up.length;
+    // two parts: who is showing what comes first; meetings and other dates are one tap below
+    var shows = up.filter(function (e) { return !isMeeting(e); }), meets = up.filter(isMeeting);
+    var through = f.more ? 'in the next ' + Math.round((14 + f.more) / 7) + ' weeks' : 'through next week';
+    $('days').innerHTML = shows.length ? dayBlocks(shows, false) : '<div class="empty cal-empty"><b>No showings or open houses ' + through + '.</b></div>';
+    $('meetBox').hidden = !meets.length;
+    $('meetN').textContent = meets.length ? '(' + meets.length + ')' : '';
+    $('meetDays').innerHTML = meets.length ? dayBlocks(meets, false) : '';
+    $('later').hidden = !later;
     var more = $('earlier'), atEnd = earlierDays >= EARLIER_MAX;
     $('earlierBox').hidden = false;
     more.hidden = atEnd;
@@ -394,19 +430,19 @@
       (atEnd ? '<p class="soft cal-none">That\'s as far back as the calendar goes (' + Math.round(EARLIER_MAX / 30) + ' months).</p>' : '') : '';
     $('removedCard').hidden = !removed.length;
     $('removedList').innerHTML = GVC_CAL.removedHtml(removed);
-    // what an agent wants first: how much is on today, and how much more this week
+    // what an agent wants first: the showings and open houses on today, and how many more this week (the lead counts what is drawn first)
     var todayN = 0, weekN = 0;
-    up.forEach(function (e) {
-      if (e.cancelled) return;
+    shows.forEach(function (e) {
       var z = zoneOf(e), a = Date.parse(e._day), b = Date.parse(today[z]), d = Math.round((a - b) / 864e5);
       if (d === 0) todayN++; else if (d > 0 && d < 7) weekN++;
     });
-    $('lead').textContent = (todayN ? todayN + (todayN === 1 ? ' date' : ' dates') + ' today' : 'Nothing on today') + (weekN ? ', and ' + weekN + ' more this week.' : '.');
+    var n = function (k) { return k + (k === 1 ? ' showing or open house' : ' showings and open houses'); };
+    $('lead').textContent = todayN ? n(todayN) + ' today' + (weekN ? ', and ' + weekN + ' more this week.' : '.') : weekN ? 'None today, ' + n(weekN) + ' this week.' : 'No showings or open houses this week.';
   }
 
   /* ---------- clicks ---------- */
   $('mkt').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { f.market = b.dataset.v; paint(); } });
-  $('kind').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { f.kind = b.dataset.v; paint(); } });
+  $('later').addEventListener('click', function () { f.more += MORE_DAYS; paint(); });
   $('agent').addEventListener('change', function () { f.agent = this.value; paint(); });
   $('earlier').addEventListener('click', function () {
     var btn = this, on = function () { btn.disabled = false; };
@@ -495,6 +531,9 @@
   GVC_SHELL.onTeam().then(function (ok) {
     if (ok === null) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
     if (!ok) return gate('Not on the team list', GVC_SHELL.NOT_ON_TEAM);
+    // the board in its place, rows still to come
+    $('gate').hidden = true; $('board').hidden = false;
+    if (global.GVC_SKEL) global.GVC_SKEL.show($('days'), 'event', 5);
     return read();
   }).catch(function (e) {
     if (e && (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message || ''))) gate('The calendar isn\'t set up yet', 'The calendar tables haven\'t been added to the database yet. Nothing is lost; the page fills in once they are.');

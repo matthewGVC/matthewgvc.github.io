@@ -16,13 +16,14 @@
 <link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
+<link rel="stylesheet" href="../../assets/css/skeleton.css">
 </head>
 <body data-nav="calendar" data-page="calendar" data-root="../">
 <main class="wrap">
   <div class="page-h">
     <div>
       <h1>Calendar</h1>
-      <p id="lead">Loading the calendar…</p>
+      <p id="lead"></p>
     </div>
     <div class="seg mkt" role="group" aria-label="Market" id="mkt"></div>
   </div>
@@ -31,7 +32,6 @@
     <div class="cal-bar">
       <div class="r">
         <select class="inp" id="agent" aria-label="Agent"><option value="">All agents</option></select>
-        <div class="seg" role="group" aria-label="Type" id="kind"></div>
       </div>
       <button class="b sm" type="button" id="reviewBtn" aria-expanded="false" aria-controls="reviewCard" hidden></button>
     </div>
@@ -41,7 +41,10 @@
       <p class="cal-msg" id="reviewMsg" role="alert"></p>
     </section>
     <div class="card" id="calBoard" data-collapse="off">
+      <h2 class="cal-ph" id="shows-h">Showings and open houses</h2>
       <div id="days"></div>
+      <details class="cal-meet" id="meetBox" hidden><summary><span class="cal-ph">Meetings</span> <span class="soft" id="meetN"></span></summary><div id="meetDays"></div></details>
+      <button class="b" type="button" id="later" hidden>Show two more weeks</button>
       <div class="cal-earlier" id="earlierBox" hidden><div id="pastDays"></div><button class="b" type="button" id="earlier">Show the last 30 days</button></div>
     </div>
     <section class="card" id="removedCard" data-collapse="off" aria-labelledby="removed-h" hidden>
@@ -62,6 +65,7 @@
 <script src="../../assets/js/dev-milestones.js"></script>
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/places.js"></script>
+<script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script defer src="../../assets/js/ws-collapse.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>

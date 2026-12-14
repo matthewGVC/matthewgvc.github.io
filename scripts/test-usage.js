@@ -8,11 +8,14 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
   const D1 = new Date(2026, 11, 14, 9, 0).getTime(), DAY = 86400000;
   {
     const h = home(); let now = D1, calls = 0;
-    const u = createUsage(h, { claudeADay: 3, now: () => now });
+    const stops = [];
+    const u = createUsage(h, { claudeADay: 3, now: () => now, onStop: w => stops.push(w) });
     const cal = u.guard(async () => { calls++; return 'a'; }, 'calendar'), fol = u.guard(async () => { calls++; return 'b'; }, 'folders');
     await cal(); await fol(); await cal();
     const e = await fol().then(() => null, x => x);
     check('the limit is shared by every job: the 4th question of the day is refused, unasked', [calls, e && e.stopAsking, /today's limit of 3 questions/.test(e && e.message)], [3, true, true]);
+    await cal().catch(() => {});
+    check('the stop is told once, not per refused question', [stops.length, /limit of 3/.test(stops[0])], [1, true]);
     check('status says so', [u.status().claude, u.status().jobs, !!u.status().blocked], [3, { calendar: 2, folders: 1 }, true]);
     check('a helper restart the same day keeps the count', createUsage(h, { claudeADay: 3, now: () => now }).status().claude, 3);
     const lines = [];

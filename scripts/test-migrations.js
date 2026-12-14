@@ -1832,6 +1832,13 @@ const UNCONFIRMED = ['tvfake'];
     const BASE = `(select id from public.properties where slug = 'base-99')`;
     await db.query(`insert into public.properties (slug, label, core) values ('base-99', 'Base 99', '{}')`);
 
+    /* the helper's usage stop (helper/usage.js) is a sync_runs kind; anything else unknown is still refused */
+    check('00NN: the helper records a usage stop in sync_runs; an unknown kind is refused; a team member cannot write one', [
+      await ok99('helper', `insert into public.sync_runs (kind, ok) values ('usage', false)`),
+      /sync_runs_kind_check/.test(await msg99('helper', `insert into public.sync_runs (kind) values ('whatever')`) || ''),
+      await refused('teamrole', `insert into public.sync_runs (kind, ok) values ('usage', false)`)], [true, true, true]);
+    await db.query(`delete from public.sync_runs where kind = 'usage'`);
+
     /* who may insert, update and delete, table by table (each statement is tried by every role; the lists are who may) */
     const SPECS = [
       { t: 'properties', key: 'slug', fresh: `insert into public.properties (slug, label, core) values ($1, '99 T', '{}')`, set: `match = '{"list":[]}'::jsonb`,

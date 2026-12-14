@@ -240,6 +240,12 @@ drop trigger if exists invites_market_first on public.invites;
 create trigger invites_market_first before insert or update on public.invites
   for each row execute function public.keep_market_first();
 
+-- sync_runs: one more kind, 'usage': the helper writes a row when its questions to Claude stop for the day
+-- (the daily limit, or Claude's side turning them down; helper/usage.js). The Errors page shows it to the owner.
+alter table public.sync_runs drop constraint if exists sync_runs_kind_check;
+alter table public.sync_runs add constraint sync_runs_kind_check
+  check (kind in ('de', 'asana', 'people', 'budget', 'scan', 'backup', 'pdf', 'seed', 'events', 'usage'));
+
 -- once: put right any row whose market is not its first state (the trigger does the fix)
 update public.members set markets = markets where markets is not null and market is distinct from markets[1];
 update public.invites set markets = markets where markets is not null and market is distinct from markets[1];

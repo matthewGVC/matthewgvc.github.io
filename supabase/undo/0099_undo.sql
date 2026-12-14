@@ -134,3 +134,9 @@ drop policy if exists "owner and helper remove asana tasks" on public.asana_task
 drop policy if exists "members write asana tasks" on public.asana_tasks;
 create policy "members write asana tasks" on public.asana_tasks for all to authenticated
   using (public.is_member() and public.member_role() <> 'shared') with check (public.is_member() and public.member_role() <> 'shared');
+
+-- sync_runs: back to the kinds before 'usage' (its rows go first, or the check would refuse)
+delete from public.sync_runs where kind = 'usage';
+alter table public.sync_runs drop constraint if exists sync_runs_kind_check;
+alter table public.sync_runs add constraint sync_runs_kind_check
+  check (kind in ('de', 'asana', 'people', 'budget', 'scan', 'backup', 'pdf', 'seed', 'events'));

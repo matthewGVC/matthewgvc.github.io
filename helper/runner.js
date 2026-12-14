@@ -214,7 +214,10 @@ async function startRunner(cfg) {
     last = lastFromRuns(await readLastRuns(client));
   } catch (e) { /* table not there yet: everything is due */ }
   /* the guard on paid questions to Claude and the daily usage line (helper/usage.js) */
-  const usage = require('./usage.js').createUsage(cfg.home);
+  const usage = require('./usage.js').createUsage(cfg.home, {
+    /* one sync_runs row (kind 'usage', not ok) when the questions stop for the day: the Errors page shows it to Matt */
+    onStop: why => { const at = new Date().toISOString(); console.log('usage: ' + why); client.insert('sync_runs', { kind: 'usage', started_at: at, finished_at: at, ok: false, errors: [{ detail: why }] }).catch(() => {}); }
+  });
   const exportsDir = path.join(__dirname, '..', 'exports');
   const backedUp = lastBackup(exportsDir);
   if (backedUp) last.backup = backedUp;

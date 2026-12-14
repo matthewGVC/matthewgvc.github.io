@@ -194,7 +194,14 @@
     return out;
   }
   function empty(v) { return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length); }
-  function eq(a, b) { return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
+  /* equal whatever the keys' order (the database hands jsonb back in its own order; egress, 2026-12-14) */
+  function sorted(x) {
+    if (Array.isArray(x)) return x.map(sorted);
+    if (x && typeof x.toJSON === 'function') return x.toJSON();
+    if (!x || typeof x !== 'object') return x;
+    return Object.keys(x).sort().reduce(function (o, k) { if (x[k] !== undefined) o[k] = sorted(x[k]); return o; }, {});
+  }
+  function eq(a, b) { return JSON.stringify(sorted(a === undefined ? null : a)) === JSON.stringify(sorted(b === undefined ? null : b)); }
   function day(v) { return v ? String(v).slice(0, 10) : null; }
   function today(now) { return MAP.localDay(now ? (typeof now === 'string' ? now : new Date(now).toISOString()) : new Date().toISOString()); }
   function days(a, b) {   // b − a in days

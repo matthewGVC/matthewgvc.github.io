@@ -79,4 +79,4 @@ async function storeMatches(o) {
   return out;
 }
 
-module.exports = { matchUpdate, storeMatches };
+module.exports = { matchUpdate, storeMatches, devRows };

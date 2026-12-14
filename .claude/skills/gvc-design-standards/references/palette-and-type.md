@@ -33,6 +33,8 @@ Print UI helpers (`builder.css`): `--ui-paper-2`, `--ui-rule`, `--ui-ink-soft`. 
 | Navy `#00273A` | No | Yes | Yes |
 | `--ink-soft` `#33525F` | No | Yes (7.1:1) | Yes |
 
+The office board (`workspace/tv/`) also sets Navy text on full grounds of Cyan (5.1:1), Sky (7.8:1) and Bone (12.3:1), and uses Sky for its small caps labels on Navy (7.8:1). Those pairs are for that screen's poster slides, not for site pages or print.
+
 Large text needs 3:1 minimum; body text needs 4.5:1. Verify any new pairing with a contrast calculator rather than by eye.
 
 ## Colour use across a set

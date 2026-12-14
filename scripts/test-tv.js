@@ -152,12 +152,12 @@ async function run(page, ms) { for (let left = ms; left > 0; left -= 1000) { awa
 async function reelUp(page) {
   for (let i = 0; i < 200 && !(await at(page)); i++) { await page.clock.runFor(100); await page.waitForTimeout(40); }
   if (!(await at(page))) throw new Error('the reel never started');
-  await page.waitForTimeout(80);
+  await page.waitForTimeout(1200);   // real time, the clock held still: the mocked photos arrive and decode before their 20 seconds can run out
 }
 /* step time until the next scene is up; false when the scene never changes (a board that holds one scene) */
 async function nextScene(page, limit) {
   const was = await at(page);
-  for (let i = 0; i < (limit || 60); i++) { await page.clock.runFor(500); await page.waitForTimeout(12); if (await at(page) !== was) { await page.waitForTimeout(60); return true; } }
+  for (let i = 0; i < (limit || 70); i++) { await page.clock.runFor(1000); await page.waitForTimeout(12); if (await at(page) !== was) { await page.waitForTimeout(60); return true; } }
   return false;
 }
 
@@ -299,8 +299,8 @@ async function walk(page, name, each) {
     ok(tag + ': the dates page says which of how many', seen.some((m) => m.kind === 'dates' && /\d+ TO \d+ OF \d+/i.test(m.sceneText)));
     if (w === 1920) {
       await page.screenshot({ path: path.join(OUT, 'tv-reel-' + DAY + '-crowded-' + w + 'x' + h + '.png') });
-      let most = 0; for (let i = 0; i < 20 * seen.length; i++) { await nextScene(page); most = Math.max(most, await page.locator('#wall > *').count()); }
-      check(tag + ': after twenty passes the wall still holds at most two scenes', most <= 2, true);
+      let most = 0; for (let i = 0; i < 5 * seen.length; i++) { await nextScene(page); most = Math.max(most, await page.locator('#wall > *').count()); }
+      check(tag + ': after five more passes (over two hours) the wall still holds at most two scenes', most <= 2, true);
     }
     check(tag + ': no console errors', page.errs, []);
     await page.context().close();
@@ -334,7 +334,7 @@ async function walk(page, name, each) {
     const m = await measure(page), was = await at(page);
     check(code + ': asks for its own state, shows its name', [JSON.parse(st.lastBody), await page.locator('#state').innerText()], [{ p_market: code }, 'FLORIDA']);
     check('an empty board is the overview: five zeros', [m.kind, m.pipe.map((s) => s.n), m.bad], ['overview', [0, 0, 0, 0, 0], []]);
-    await run(page, 30000);
+    await run(page, 3 * MIN);
     check('an empty board holds the overview (it is not wiped in again)', [await kindOf(page), await at(page)], ['overview', was]);
     check('empty: no console errors', page.errs, []);
     await page.context().close();

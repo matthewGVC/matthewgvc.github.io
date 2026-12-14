@@ -2102,11 +2102,13 @@ const UNCONFIRMED = ['tvfake'];
         await add37('37-near-a', '2 Test St', {}),
         await add37('37-near-b', '11 Test St - 1A', {})];
       for (const i of [6, 8]) await db.query(`insert into public.calendar_events (event_key, title, starts_at, kind, changed_at, property_id) values ($1, 'Open house', now() + interval '1 day', 'open_house', now(), $2)`, ['tv37#' + i, ids37[i]]);
+      await db.query(`insert into public.pitches (slug, label, market) values ('37-pitch-test', '1 Test St - 1A', 'FL'), ('37-pitch-near', '2 Test St', 'FL')`);
       const fl37 = async () => (await as('tv', `select public.tv_board('FL') r`)).rows[0].r;
       const b37 = await fl37(), by37 = {}; b37.properties.filter(p => /^37-/.test(p.slug)).forEach(p => { by37[p.slug] = p; });
       check('0037: tv_board gives a plain https cover address; an http one, one over 600 characters, one with a space, an object and a list are left out',
         ['37-ok', '37-http', '37-long', '37-space', '37-obj', '37-list'].map(k => by37[k] && by37[k].de.cover), [HTTPS, undefined, undefined, undefined, undefined, undefined]);
       check('0037: the sync-test listing ("1 Test St", any case) is not on the board; a near miss is', Object.keys(by37).filter(k => /test|near/.test(k)).sort(), ['37-near-a', '37-near-b']);
+      check('0037: nor is a pitch of it; a near miss is', b37.pitches.filter(q => /^37-/.test(q.slug)).map(q => q.slug), ['37-pitch-near']);
       check('0037: nor is its open house; a near miss\'s is', b37.events.map(e => e.place), ['2 Test St']);
       const src37 = async () => (await q99(`select md5(p.prosrc) m from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'tv_board'`))[0].m;
       const h37 = await snap99();
@@ -2125,6 +2127,7 @@ const UNCONFIRMED = ['tvfake'];
       await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8'));
       check('0037: it applies again after the undo, as a fresh run', diff99(await snap99(), h37), []);
       await db.query(`delete from public.calendar_events where event_key like 'tv37#%'`);
+      await db.query(`delete from public.pitches where slug like '37-pitch-%'`);
       await db.query(`delete from public.changes where property_id = any($1)`, [ids37]);
       await db.query(`delete from public.properties where id = any($1)`, [ids37]);
     }

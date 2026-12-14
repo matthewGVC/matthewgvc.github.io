@@ -14,15 +14,15 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 .wall { position: absolute; left: 0; top: 0; width: 100%; height: calc(var(--u)*50.75); overflow: hidden; }
 
 /* ---------- colours: the stage picks them ---------- */
-.scene { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--fg); --t0: .5s; }
+.scene { position: absolute; inset: 0; overflow: hidden; isolation: isolate; background: var(--bg); color: var(--fg); --t0: .5s; }
 .p-overview { --bg: var(--ink); --fg: var(--bone); --fg2: var(--bone); --lab: var(--sky); --line: color-mix(in srgb, var(--sky) 38%, var(--ink)); }
 .p-pitch    { --bg: var(--ink);   --fg: var(--sky);  --fg2: var(--bone); --lab: var(--sky);      --line: color-mix(in srgb, var(--sky) 55%, var(--ink));  --acc: color-mix(in srgb, var(--ink) 80%, var(--sky)); --glyph: var(--sky);
               --abg: var(--sky);  --afg: var(--ink); --alab: var(--ink); --aline: var(--ink); }
-.p-prep     { --bg: var(--ink);   --fg: var(--bone); --fg2: var(--bone); --lab: var(--sky);      --line: color-mix(in srgb, var(--bone) 45%, var(--ink)); --acc: var(--cyan); --glyph: var(--cyan);
+.p-prep     { --bg: var(--ink);   --fg: var(--bone); --fg2: var(--bone); --lab: var(--sky);      --line: color-mix(in srgb, var(--bone) 45%, var(--ink)); --acc: color-mix(in srgb, var(--ink) 55%, var(--cyan)); --glyph: var(--cyan);
               --abg: var(--bone); --afg: var(--ink); --alab: var(--ink); --aline: var(--ink); }
 .p-live     { --bg: var(--cyan);  --fg: var(--ink);  --fg2: var(--ink);  --lab: var(--ink);      --line: var(--ink); --acc: var(--paper); --glyph: var(--ink);
               --abg: var(--ink);  --afg: var(--bone); --alab: var(--sky); --aline: color-mix(in srgb, var(--bone) 45%, var(--ink)); }
-.p-offer    { --bg: var(--bone);  --fg: var(--ink);  --fg2: var(--ink);  --lab: var(--ink);      --line: var(--ink); --acc: var(--paper); --glyph: var(--ink);
+.p-offer    { --bg: var(--bone);  --fg: var(--ink);  --fg2: var(--ink);  --lab: var(--ink);      --line: var(--ink); --acc: var(--sky); --glyph: var(--ink);
               --abg: var(--ink);  --afg: var(--bone); --alab: var(--sky); --aline: color-mix(in srgb, var(--bone) 45%, var(--ink)); }
 .p-contract { --bg: var(--paper); --fg: var(--ink);  --fg2: var(--ink);  --lab: var(--ink);      --line: var(--ink); --acc: var(--sky); --glyph: var(--ink);
               --abg: var(--ink);  --afg: var(--bone); --alab: var(--sky); --aline: color-mix(in srgb, var(--bone) 45%, var(--ink)); }
@@ -30,10 +30,10 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 .p-dates    { --bg: var(--sky);   --fg: var(--ink);  --fg2: var(--ink);  --lab: var(--ink);      --line: var(--ink); }
 /* a stage's list page and its photo slides sit on a quiet ground, whatever the stage's poster colour */
 .g-navy  { --bg: var(--ink);   --fg: var(--bone); --fg2: var(--bone); --lab: var(--sky); --line: color-mix(in srgb, var(--sky) 38%, var(--ink)); --card: color-mix(in srgb, var(--ink) 90%, var(--sky)); --hot: var(--sky); }
-.g-paper { --bg: var(--paper); --fg: var(--ink);  --fg2: var(--ink);  --lab: var(--ink); --line: color-mix(in srgb, var(--ink) 34%, var(--paper)); --card: color-mix(in srgb, var(--ink) 7%, var(--paper)); --hot: var(--ink); }
+.g-paper { --bg: var(--paper); --fg: var(--ink);  --fg2: var(--ink);  --lab: var(--ink); --line: var(--ink); --card: color-mix(in srgb, var(--ink) 7%, var(--paper)); --hot: var(--ink); }
 
 /* ---------- type ---------- */
-.ser { font-family: var(--serif); font-weight: 300; letter-spacing: -.045em; line-height: .86; white-space: nowrap; font-kerning: normal; font-variant-numeric: lining-nums; }
+.ser { font-family: var(--serif); font-weight: 300; letter-spacing: -.045em; line-height: .92; white-space: nowrap; font-kerning: normal; font-variant-numeric: lining-nums; }
 .ser.out { letter-spacing: -.015em; }
 .scene .out { color: var(--bg); -webkit-text-stroke: calc(var(--u)*.4) var(--fg); paint-order: stroke fill; }
 .cap { font-family: var(--sans-display); font-weight: 800; text-transform: uppercase; letter-spacing: .12em; font-size: calc(var(--u)*1.5); line-height: 1; white-space: nowrap; }
@@ -55,7 +55,11 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 .tb .tr { display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--u)*2); height: calc(var(--u)*3.7); padding-top: calc(var(--u)*1.05); border-top: calc(var(--u)*.12) solid var(--line); }
 .tb .tr:last-child { border-bottom: calc(var(--u)*.12) solid var(--line); height: calc(var(--u)*3.82); }
 .tb .k { color: var(--lab); }
-.tb .v { color: var(--fg2); font-size: calc(var(--u)*2); letter-spacing: .06em; }
+.tb .v { color: var(--fg2); font-size: calc(var(--u)*2); letter-spacing: .06em; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* a value too long to sit beside its label goes under it */
+.tb.stack .tr { flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: calc(var(--u)*.7); height: calc(var(--u)*5.6); }
+.tb.stack .tr:last-child { height: calc(var(--u)*5.72); }
+.tb.stack .v { max-width: 100%; }
 
 /* ---------- posters (one deal, type only) and chapters ---------- */
 .half { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; background: var(--abg); --fg: var(--afg); --fg2: var(--afg); --lab: var(--alab); --line: var(--aline); color: var(--afg);
@@ -99,7 +103,7 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 .rows3 .pc .ph { width: 37%; }
 .rows3 .pc .tx { padding: calc(var(--u)*1.2) calc(var(--u)*1) calc(var(--u)*1.15) calc(var(--u)*1.3); }
 .rows3 .pc .nm { font-size: calc(var(--u)*2.5); }
-.rows3 .pc .who { font-size: calc(var(--u)*1.5); }
+.rows3 .pc .who { font-size: calc(var(--u)*1.7); }
 .rows3 .pc .pr { font-size: calc(var(--u)*1.85); }
 /* one or two rows: a tall card, photo on top */
 .rows1 .pc, .rows2 .pc { flex-direction: column; }
@@ -119,9 +123,9 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 .rows1 .pc .tag, .rows2 .pc .tag { font-size: calc(var(--u)*1.6); }
 
 /* ---------- the spotlight: one listing beside its photo ---------- */
-.k-spotlight .panel { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--u)*37); background: var(--ink); z-index: 2; }
-.k-spotlight .panel .hd { left: calc(var(--u)*3.6); right: calc(var(--u)*3.6); }
-.k-spotlight .body { position: absolute; left: calc(var(--u)*3.6); right: calc(var(--u)*3.6); top: calc(var(--u)*9.6); bottom: calc(var(--u)*3.2); display: flex; flex-direction: column; }
+.k-spotlight .panel { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--u)*40); background: var(--ink); z-index: 2; }
+.k-spotlight .panel .hd { left: calc(var(--u)*4); right: calc(var(--u)*4); }
+.k-spotlight .body { position: absolute; left: calc(var(--u)*4); right: calc(var(--u)*4); top: calc(var(--u)*9.6); bottom: calc(var(--u)*3.2); display: flex; flex-direction: column; }
 .k-spotlight .nm { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--u)*5.4); font-weight: 300; letter-spacing: -.03em; line-height: 1; padding-bottom: .08em; color: var(--paper); }
 .k-spotlight .l2 { display: flex; align-items: center; gap: calc(var(--u)*1.3); margin-top: calc(var(--u)*1.5); min-height: calc(var(--u)*2.6); }
 .k-spotlight .l2 .tag { font-size: calc(var(--u)*2); color: var(--sky); }
@@ -131,7 +135,7 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 .k-spotlight .ask { margin-top: auto; }
 .k-spotlight .ask .cap { color: var(--sky); }
 .k-spotlight .ask .ser { display: block; font-size: calc(var(--u)*5.4); letter-spacing: -.025em; line-height: 1; margin-top: calc(var(--u)*1); color: var(--paper); }
-.k-spotlight .photo { position: absolute; left: calc(var(--u)*37); right: 0; top: 0; bottom: 0; overflow: hidden; background: var(--ink); }
+.k-spotlight .photo { position: absolute; left: calc(var(--u)*40); right: 0; top: 0; bottom: 0; overflow: hidden; background: var(--ink); }
 .k-spotlight .photo img { transform-origin: 50% 55%; animation: push var(--push, 11s) linear both; }
 @keyframes push { from { transform: scale(1); } to { transform: scale(1.06); } }
 
@@ -185,8 +189,8 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 
 /* ---------- the footer: always there ---------- */
 .foot { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u)*5.5); background: var(--paper); color: var(--ink); border-top: calc(var(--u)*.14) solid var(--ink);
-        display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u)*2); padding: 0 calc(var(--u)*3.4); z-index: 3; }
-.foot .left { display: flex; align-items: center; gap: calc(var(--u)*1.5); min-width: 0; }
+        display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u)*1); padding: 0 calc(var(--u)*4); z-index: 3; }
+.foot .left { display: flex; align-items: center; gap: calc(var(--u)*1.2); min-width: 0; }
 .foot .mono { flex: none; height: calc(var(--u)*3); aspect-ratio: 792.7 / 1340.3; background: var(--ink);
   -webkit-mask: url(../../assets/logos/monogram.svg) center / contain no-repeat; mask: url(../../assets/logos/monogram.svg) center / contain no-repeat; }
 .foot .cap { font-size: calc(var(--u)*1.5); letter-spacing: .1em; }
@@ -194,7 +198,7 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 .foot .time { font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 .foot .stale { font-family: var(--sans-body); font-weight: 700; font-size: calc(var(--u)*1.5); line-height: 1; white-space: nowrap; color: var(--ink); }
 .pipe { display: flex; align-items: center; gap: calc(var(--u)*.3); flex: none; }
-.seg { position: relative; padding: calc(var(--u)*.62) calc(var(--u)*.8) calc(var(--u)*.52); color: var(--ink-soft); transition: background .35s var(--hard), color .35s var(--hard); }
+.seg { position: relative; padding: calc(var(--u)*.62) calc(var(--u)*.6) calc(var(--u)*.52); color: var(--ink-soft); transition: background .35s var(--hard), color .35s var(--hard); }
 .seg em { font-style: normal; margin-left: .7em; font-variant-numeric: tabular-nums; }
 .seg.on { background: var(--ink); color: var(--paper); }
 .seg .bar { position: absolute; left: 0; right: 0; bottom: calc(var(--u)*-.75); height: calc(var(--u)*.26); background: var(--rule); opacity: 0; transition: opacity .3s; }

@@ -28,7 +28,7 @@
   var WAIT_MS = 30 * 1000;           // the retry while there is no board to show yet
   var RETRY_MS = 60 * 1000;          // the retry while the connection is down and the last board is kept up
   var HINT_KEY = 'gvc.tv.hint';
-  var PHOTOS_MAX = 40, PHOTO_WAIT_MS = 20000, PHOTO_RETRY_MS = 60 * 60 * 1000;
+  var PHOTOS_MAX = 24, PHOTOS_AT_ONCE = 3, PHOTO_WAIT_MS = 20000, PHOTO_RETRY_MS = 60 * 60 * 1000;
   var WIDE = 1200, CARD = 480;       // the narrowest photo a spotlight and a card will take
   var FLOOR = 1.5;                   // the smallest type on the board, in u
 
@@ -101,7 +101,9 @@
         return;
       }
       if (!board) { say('Waiting for the connection'); again(WAIT_MS); return; }
-      onBoard(); again(offline ? RETRY_MS : REFRESH_MS);
+      // whatever a strange board does to the drawing, the next read is always booked
+      try { onBoard(); } catch (e) { console.error(e); }
+      again(offline ? RETRY_MS : REFRESH_MS);
     });
   }
 
@@ -119,19 +121,33 @@
 
   var photos = {};   // address -> { st: 'load' | 'ok' | 'bad', w: its width, at: when it settled, im: the decoded picture }
 
+  var lining = [], fetching = 0;   // photos waiting their turn; how many are on their way (PHOTOS_AT_ONCE at most)
+
   function fetchPhoto(u) {
-    var im = new Image(), ph = photos[u] = { st: 'load', w: 0, at: Date.now(), im: im };
+    lining.push(photos[u] = { u: u, st: 'load', w: 0, at: Date.now(), im: null });
+    pump();
+  }
+  function pump() {
+    while (fetching < PHOTOS_AT_ONCE && lining.length) {
+      var ph = lining.shift();
+      if (photos[ph.u] === ph) fetchNow(ph);   // not dropped from the board while it waited
+    }
+  }
+  function fetchNow(ph) {
+    var im = ph.im = new Image(), over = false;
     var t = setTimeout(function () { settle(false); }, PHOTO_WAIT_MS);
     function settle(ok) {
-      if (photos[u] !== ph || ph.st !== 'load') return;
-      clearTimeout(t);
+      if (over) return;
+      over = true; clearTimeout(t); fetching--;
       ph.st = ok && im.naturalWidth ? 'ok' : 'bad'; ph.w = ph.st === 'ok' ? im.naturalWidth : 0; ph.at = Date.now();
       if (ph.st === 'bad') { ph.im = null; im.onload = im.onerror = null; im.removeAttribute('src'); }
+      pump();
     }
+    fetching++;
     im.referrerPolicy = 'no-referrer'; im.decoding = 'async'; im.alt = '';
     im.onload = function () { (im.decode ? im.decode() : Promise.resolve()).then(function () { settle(true); }, function () { settle(true); }); };
     im.onerror = function () { settle(false); };
-    im.src = u;
+    im.src = ph.u;
   }
 
   /* keep the photos of the deals on the board (at most PHOTOS_MAX), drop the rest, try a failed one again after an hour */
@@ -151,18 +167,21 @@
   /* ---------------- type, fitted to the frame ---------------- */
 
   var U = function (n) { return 'calc(var(--u)*' + (Math.round(n * 100) / 100) + ')'; };
+  var seenN = 0;   // how many widths are kept: the list starts over past 3,000, so days of new names cannot pile up
   var seen = {};   // the width of a string in a class, in em; emptied when the web fonts arrive
 
   function ratio(text, cls) {
     var k = cls + '|' + text;
-    if (!(k in seen)) { var p = $('probe'); p.className = 'probe ' + cls; p.textContent = text; seen[k] = Math.max(.01, p.getBoundingClientRect().width / 100); }
+    if (!(k in seen)) { if (++seenN > 3000) { seen = {}; seenN = 1; } var p = $('probe'); p.className = 'probe ' + cls; p.textContent = text; seen[k] = Math.max(.01, p.getBoundingClientRect().width / 100); }
     return seen[k];
   }
   function fit(text, cls, w, max) { return Math.max(FLOOR, Math.min(max, w / ratio(text, cls))); }
 
   /* break into up to three lines, whichever way sets the type largest inside w by h */
   function fitLines(text, cls, w, h, max, lh, minLen) {
-    var words = String(text).split(' ').filter(Boolean).slice(0, 8), best = null, n = words.length;
+    var words = String(text).split(' ').filter(Boolean), best = null;
+    if (words.length > 8) words = words.slice(0, 7).concat(words.slice(7).join(' '));   // a very long name keeps every word: the tail stays together
+    var n = words.length;
     if (!n) return { lines: [''], size: FLOOR };
     for (var m = 0; m < (1 << (n - 1)); m++) {
       var lines = [], cur = words[0];
@@ -177,6 +196,8 @@
     best.size = Math.max(FLOOR, best.size);
     return best;
   }
+  /* leading for stacked display lines: outlined type needs more air, or its strokes cross */
+  function lhOf(serif) { return / out/.test(serif) ? 1 : .92; }
   function lines(f, d0, step) {
     return f.lines.map(function (l, i) { return '<span class="ln r" style="--d:' + (d0 + i * step).toFixed(2) + 's">' + esc(l) + '</span>'; }).join('');
   }
@@ -221,8 +242,11 @@
     /* one value size for the whole table: the largest that lets its longest row fit */
     var vs = 2;
     rows.forEach(function (r) { vs = Math.min(vs, (w - 2.2 - ratio(r[0], 'cap') * 1.5) / ratio(r[1], 'cap')); });
+    // a value that would have to go under 1.7u to sit beside its label goes under the label instead, at the size that fits the width
+    var stack = vs < 1.7;
+    if (stack) { vs = 2; rows.forEach(function (r) { vs = Math.min(vs, (w - .2) / ratio(r[1], 'cap')); }); }
     vs = Math.max(FLOOR, vs);
-    return '<div class="tb" style="' + style + ';width:' + U(w) + '">' + rows.map(function (r, i) {
+    return '<div class="tb' + (stack ? ' stack' : '') + '" style="' + style + ';width:' + U(w) + '">' + rows.map(function (r, i) {
       return '<div class="tr r" style="--d:' + (d0 + i * .07).toFixed(2) + 's"><span class="cap k">' + esc(r[0]) + '</span><span class="cap v" style="font-size:' + U(vs) + '">' + esc(r[1]) + '</span></div>';
     }).join('') + '</div>';
   }
@@ -251,9 +275,9 @@
   }
 
   function chapter(sc, serif) {
-    var f = fitLines(sc.label, serif, 58, 30, 21, .86);
+    var f = fitLines(sc.label, serif, 58, 30, 21, lhOf(serif));
     return head(M.name(market), sc.count === 1 ? 'Deal' : 'Deals', 'ends') +
-      '<div class="abs ' + serif + '" style="left:' + U(4) + ';bottom:' + base(f.size, f.lines[f.lines.length - 1]) + ';font-size:' + U(f.size) + ';margin-left:-.03em">' + lines(f, .12, .09) + '</div>' +
+      '<div class="abs ' + serif + '" style="line-height:' + lhOf(serif) + ';left:' + U(4) + ';bottom:' + base(f.size, f.lines[f.lines.length - 1]) + ';font-size:' + U(f.size) + ';margin-left:-.03em">' + lines(f, .12, .09) + '</div>' +
       '<div class="abs ser" style="right:' + U(4) + ';bottom:' + U(.8) + ';font-size:' + U(36) + ';line-height:1;color:var(--fg2)">' + odo(sc.count) + '</div>';
   }
 
@@ -274,7 +298,7 @@
     return '<div class="panel">' + head(sc.label, posOf(sc)) + '<div class="body">' +
       '<span class="ser nm" data-fit="spot">' + esc(d.name) + '</span>' +
       (d.unit || d.rooms.length ? '<div class="l2 r" style="--d:.2s">' + tag(d) + (d.rooms.length ? '<span class="where">' + esc(d.rooms.join(', ')) + '</span>' : '') + '</div>' : '') +
-      (rows.length ? '<div class="facts">' + table(rows, '', .28, 29.8) + '</div>' : '') +
+      (rows.length ? '<div class="facts">' + table(rows, '', .28, 32) + '</div>' : '') +
       (d.price ? '<div class="ask"><div class="cap r" style="--d:.4s">' + askWord(d) + '</div><span class="ser r" style="--d:.46s">' + esc(d.price) + '</span></div>' : '') +
       '</div></div><div class="photo" style="--push:' + (sc.ms + 2000) + 'ms"></div>';
   }
@@ -283,13 +307,13 @@
   var POSTERS = {
     /* the name huge along the bottom; the price (or the unit) huge top right */
     base: function (sc, d, serif) {
-      var f = fitLines(d.name, serif, 92, 21.5, 30, .86), h = head(sc.label, posOf(sc)), rows = facts(d, false, false), top = 8.6;
+      var f = fitLines(d.name, serif, 92, 21.5, 30, lhOf(serif)), h = head(sc.label, posOf(sc)), rows = facts(d, false, false), top = 8.6;
       if (d.price) {
         var ps = fit(d.price, 'ser', 47, 11.5);
         h += '<div class="abs" style="right:' + U(4) + ';top:' + U(8.6) + ';text-align:right"><div class="cap r" style="color:var(--lab);--d:.12s">' + askWord(d) + '</div>' +
              '<div class="ser r" style="font-size:' + U(ps) + ';color:var(--fg2);margin-top:' + U(1) + ';--d:.18s">' + esc(d.price) + '</div></div>';
         if (d.unit) {
-          var room = f.lines.length === 1 ? 92 - ratio(f.lines[0], serif) * f.size - 3 : 0, ts = Math.min(8, room / ratio(d.unit, 'tag'));
+          var room = f.lines.length === 1 ? 92 - ratio(f.lines[0], serif) * f.size - 3 : 0, ts = Math.min(8, room / (ratio(d.unit, 'tag') + .85));   // .85em: the tag's own padding and border
           if (ts >= 4) h += '<div class="abs r" style="right:' + U(4) + ';bottom:' + U(3.4) + ';--d:.34s"><span class="tag" style="display:block;font-size:' + U(ts) + '">' + esc(d.unit) + '</span></div>';
           else { h += '<div class="abs r" style="left:' + U(4) + ';top:' + U(8.6) + ';--d:.1s">' + tag(d, 4.6) + '</div>'; top = 17.2; }
         }
@@ -297,37 +321,38 @@
         h += '<div class="abs r" style="right:' + U(4) + ';top:' + U(8.6) + ';--d:.12s">' + tag(d, fit(d.unit, 'cap', 30, 9.5)) + '</div>';
       }
       if (rows.length) h += table(rows, 'left:' + U(4) + ';top:' + U(top), .16, 40);
-      return h + '<div class="abs ' + serif + '" style="left:' + U(4) + ';bottom:' + base(f.size, f.lines[f.lines.length - 1]) + ';font-size:' + U(f.size) + ';margin-left:-.03em">' + lines(f, .2, .09) + '</div>';
+      return h + '<div class="abs ' + serif + '" style="line-height:' + lhOf(serif) + ';left:' + U(4) + ';bottom:' + base(f.size, f.lines[f.lines.length - 1]) + ';font-size:' + U(f.size) + ';margin-left:-.03em">' + lines(f, .2, .09) + '</div>';
     },
     /* the unit as a giant glyph cropped by the frame, the name stacked on the left */
     glyph: function (sc, d, serif) {
       var rows = facts(d, true, true), th = rows.length * ROW;
-      var f = fitLines(d.name, serif, 42, 50.75 - 9.5 - th - 3.5 - 4.5, 17, .86);
+      var f = fitLines(d.name, serif, 42, 50.75 - 9.5 - th - 3.5 - 4.5, 17, lhOf(serif));
       var g = Math.min(62, 56 / ratio(d.unit, 'glyph'));
+      // "crop" only marks it: the scene's own edge does the cropping, and the tests leave this one glyph out of their checks
       return '<div class="abs crop" style="right:' + U(-8) + ';top:50%;transform:translateY(-52%)"><div class="glyph rg" style="font-size:' + U(g) + '">' + esc(d.unit) + '</div></div>' +
         head(sc.label, posOf(sc), '', 'right:' + U(52)) +
-        '<div class="abs ' + serif + '" style="left:' + U(4) + ';top:' + U(9.6) + ';font-size:' + U(f.size) + ';margin-left:-.03em">' + lines(f, .15, .09) + '</div>' +
+        '<div class="abs ' + serif + '" style="line-height:' + lhOf(serif) + ';left:' + U(4) + ';top:' + U(9.6) + ';font-size:' + U(f.size) + ';margin-left:-.03em">' + lines(f, .15, .09) + '</div>' +
         (rows.length ? table(rows, 'left:' + U(4) + ';bottom:' + U(3.4), .3, 42) : '');
     },
     /* a full-height colour split: the name on one half, the unit (or the price) and the facts on the other */
     split: function (sc, d, serif) {
-      var big = d.unit || d.price, rows = facts(d, false, !!d.unit), f = fitLines(d.name, serif, 42, 34, 19, .86);
+      var big = d.unit || d.price, rows = facts(d, false, !!d.unit), f = fitLines(d.name, serif, 42, 34, 19, lhOf(serif));
       var bs = fit(big, 'ser', 42, rows.length ? (50.75 - 9 - rows.length * ROW - 3.4 - 5 > 22 ? 22 : 17) : 30);
       var inner = '<div class="hd"><div class="rule"></div><div class="row cap r" style="--d:.3s"><b style="color:var(--lab)">' + (d.unit ? 'Unit' : askWord(d)) + '</b></div></div>' +
         (rows.length
           ? '<div class="abs ser r" style="left:' + U(4) + ';top:' + U(8.4) + ';font-size:' + U(bs) + ';margin-left:-.03em;--d:.34s">' + esc(big) + '</div>' + table(rows, 'left:' + U(4) + ';bottom:' + U(3.4), .42, 42)
           : '<div class="abs ser r" style="left:' + U(4) + ';bottom:' + base(bs, big) + ';font-size:' + U(bs) + ';margin-left:-.03em;--d:.34s">' + esc(big) + '</div>');
       return head(sc.label, posOf(sc), '', 'right:' + U(54)) +
-        '<div class="abs ' + serif + '" style="left:' + U(4) + ';bottom:' + base(f.size, f.lines[f.lines.length - 1]) + ';font-size:' + U(f.size) + ';margin-left:-.03em">' + lines(f, .15, .09) + '</div>' +
+        '<div class="abs ' + serif + '" style="line-height:' + lhOf(serif) + ';left:' + U(4) + ';bottom:' + base(f.size, f.lines[f.lines.length - 1]) + ';font-size:' + U(f.size) + ';margin-left:-.03em">' + lines(f, .15, .09) + '</div>' +
         '<div class="half">' + inner + '</div>';
     },
     /* centred: the name over one big circle */
     circle: function (sc, d, serif) {
-      var f = fitLines(d.name, serif, 86, 24, 21, .86), R = 35, bits = [];
+      var f = fitLines(d.name, serif, 86, 24, 21, lhOf(serif)), R = 35, bits = [];
       if (d.unit) bits.push(tag(d, 2.5));
-      facts(d, false, true).forEach(function (r) { bits.push('<span class="cap">' + esc(r[1]) + '</span>'); });
+      facts(d, false, true).forEach(function (r) { bits.push('<span class="cap">' + esc(/^(Asking|Rent)$/.test(r[0]) ? r[0] + ' ' + r[1] : r[1]) + '</span>'); });   // a price always says what it is
       return '<div class="circ" style="left:' + U(50 - R / 2) + ';top:' + U(26 - R / 2) + ';width:' + U(R) + ';height:' + U(R) + '"></div>' + head(sc.label, posOf(sc), 'mid') +
-        '<div class="abs ' + serif + '" style="left:0;right:0;top:' + U(8.5) + ';height:' + U(R) + ';display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:' + U(f.size) + '">' + lines(f, .2, .09) + '</div>' +
+        '<div class="abs ' + serif + '" style="line-height:' + lhOf(serif) + ';left:0;right:0;top:' + U(8.5) + ';height:' + U(R) + ';display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:' + U(f.size) + '">' + lines(f, .2, .09) + '</div>' +
         (bits.length ? '<div class="abs row-facts r" style="left:' + U(4) + ';right:' + U(4) + ';bottom:' + U(2.9) + ';--d:.4s">' + bits.join('<i></i>') + '</div>' : '');
     },
     /* the name set vertically up the left edge; the price (or the unit) large beside it */
@@ -421,13 +446,18 @@
     wall.appendChild(el);
     fitNames(el);
     live = el;
-    if (old) setTimeout(function () { old.remove(); }, 1300);
+    if (old) { if (still()) old.remove(); else setTimeout(function () { old.remove(); }, 1300); }
     var tv = $('tv'); tv.setAttribute('data-scene', sc.kind); tv.setAttribute('data-at', String(++count));
   }
 
+  /* the reel never stops on an error: a scene that cannot be drawn is skipped, and the pass starts over from the board */
   function next() {
     clearTimeout(sceneTimer);
     if (!running || !mdl) return;
+    try { step(); } catch (e) { console.error(e); queue = []; sceneTimer = setTimeout(next, REEL.TIMES.chapter); }
+  }
+
+  function step() {
     if (!queue.length) {
       remodel();   // a new pass starts from the board as it stands now, on today's date
       queue = REEL.loop(mdl, cur, function (d) { return !!photoOf(d, WIDE); });
@@ -435,6 +465,8 @@
     var sc = queue.shift();
     // a photo that arrived after this pass was laid out: the deal gets its photo slide now, not a pass later
     if (sc.kind === 'poster' && photoOf(sc.deal, WIDE)) { sc.kind = 'spotlight'; sc.ms = REEL.TIMES.spotlight; sc.move = 'fade'; }
+    // and one whose photo has gone since (a new board dropped it) is a poster again, never an empty photo slide
+    else if (sc.kind === 'spotlight' && !photoOf(sc.deal, WIDE)) { sc.kind = 'poster'; sc.lay = 'base'; sc.ms = REEL.TIMES.poster; sc.move = 'up'; }
     var html = htmlOf(sc), sig = sc.kind + '|' + sc.pal + '|' + html;
     // a board that is the overview alone holds it: the same scene is never wiped in again
     if (sig !== liveSig) { liveSig = sig; showScene(sc, html); }
@@ -480,9 +512,9 @@
     quiet();
     setInterval(paintClock, 1000);
     // the type is measured in the board's own fonts: the reel waits for them (three seconds at most)
-    var fontsUp = function () { if (fontsReady) return; fontsReady = true; seen = {}; if (board && !denied && !$('tv').hidden) onBoard(); };
+    var fontsUp = function () { if (fontsReady) return; fontsReady = true; seen = {}; if (board && !denied && !$('tv').hidden) { try { onBoard(); } catch (e) { console.error(e); } } };
     if (document.fonts && document.fonts.load) {
-      Promise.all([document.fonts.load('300 20px Fraunces', '0123456789 Abc'), document.fonts.load('800 20px "Nunito Sans"', 'ABC 123'), document.fonts.load('500 20px Raleway', 'Abc')]).then(fontsUp, fontsUp);
+      Promise.all(['300 20px Fraunces', '400 20px Fraunces', '800 20px "Nunito Sans"', '500 20px Raleway', '700 20px Raleway'].map(function (f) { return document.fonts.load(f, '0123456789 Abc $'); })).then(fontsUp, fontsUp);
       setTimeout(fontsUp, 3000);
       if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { seen = {}; });
     } else fontsUp();

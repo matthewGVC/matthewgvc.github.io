@@ -4,7 +4,7 @@
 --   tv_board   0036's, copied, with two changes:
 --              - de.cover: the address of the deal's cover photo on Elliman's site, when it is a plain https
 --                address of 600 characters or fewer. The board draws the photo straight from there.
---              - the sync-test listing (label starting "1 Test St") is in neither the deals nor the open houses.
+--              - the sync-test listing (label starting "1 Test St") is in neither the deals, the pitches nor the open houses.
 --
 -- Nothing else changes: who may call it, the keys it returns and every other filter are 0036's.
 -- Safe to run more than once. The way back is supabase/undo/0037_undo.sql (0036's function again).
@@ -69,7 +69,8 @@ begin
     ) order by q.label, q.id), '[]'::jsonb)
     into v_pitch
     from public.pitches q
-   where q.market = p_market and q.outcome = 'open';
+   where q.market = p_market and q.outcome = 'open'
+     and q.label not ilike '1 Test St%';   -- 0037: nor a pitch of the sync-test listing
 
   -- active developments (0036: not dormant or finished): its name, state, size, which milestones are done and turned
   -- down, its kind and its unit counts, the fields GVC_DEVMS.stageWord reads (never the schedule, hints, dates or facts)

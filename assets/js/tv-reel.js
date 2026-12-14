@@ -24,7 +24,9 @@
   var DATE_KEYS = { contractOn: 'Contract signing', ccOn: 'Contract closing', closedOn: 'Closing' };
 
   /* how long each scene holds, in milliseconds */
-  var TIMES = { overview: 10000, chapter: 4000, page: 12000, spotlight: 9000, poster: 6000, devs: 10000, dates: 10000 };
+  // Matt, 2026-12-14 15:18 UTC: "let each slide hold for a lot longer (like a minute each)". A stage's title slide is the turn
+  // of a page, so it holds a short while; everything there is to read holds a minute.
+  var TIMES = { overview: 60000, chapter: 8000, page: 60000, spotlight: 60000, poster: 60000, devs: 60000, dates: 60000 };
   var PER = { page: 9, devs: 6, dates: 4 };   // the most one page of each list holds
   var PAGES_A_LOOP = 2;                       // a stage shows at most this many pages each pass
   var MOVES = ['wipe', 'up', 'wipeR', 'up'];  // how a poster or a page arrives, in turn
@@ -58,13 +60,12 @@
   function dealOf(j, p, stage) {
     var nu = split(j.name), core = (p && p.core) || {};
     return {
-      id: j.id, name: nu.name, unit: nu.unit, full: j.name,
+      id: j.id, name: nu.name, unit: nu.unit,
       who: (j.agents && j.agents[0]) || '',
       price: stage.key === 'pitch' ? '' : (j.price || ''), rental: j.kind === 'rental' || j.type === 'rental',
       place: String(core.neighborhood || core.town || ''), placeKind: core.neighborhood ? 'Neighborhood' : core.town ? 'Town' : '',
       rooms: p ? roomsOf(p) : [],
-      img: p ? coverOf(p) : '',
-      stage: stage.name, key: stage.key
+      img: p ? coverOf(p) : ''
     };
   }
 
@@ -131,7 +132,8 @@
     if (d.unit) out.push('glyph');
     if (d.unit || d.price) out.push('split');
     out.push('circle');
-    if (d.unit || d.price) out.push('vertical');
+    // set up the edge, a long name would be the smallest thing on the slide
+    if ((d.unit || d.price) && String(d.name).length <= 16) out.push('vertical');
     return out;
   }
 

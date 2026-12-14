@@ -66,7 +66,7 @@ check('pages are balanced and never longer than the limit', [R.pages(0, 9), R.pa
   check('five stages, in order', m.stages.map((s) => s.name), ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract']);
   check('deals by stage, A to Z; no development unit, purchase or closed deal', m.stages.map((s) => s.deals.map((d) => d.id)), [['b'], [], ['c', 'a'], [], []]);
   const [c, a] = m.stages[2].deals, b = m.stages[0].deals[0];
-  check('a deal: name, unit, lead agent, price, place, rooms, photo', a, { id: 'a', name: '22 Bleecker', unit: '2B', full: '22 Bleecker - 2B', who: 'John Gasdaska', price: '$2,100,000', rental: false, place: 'SoHo', placeKind: 'Neighborhood', rooms: ['2 beds', '1 bath'], img: 'https://media.example.com/a.jpg', stage: 'Live', key: 'live' });
+  check('a deal: name, unit, lead agent, price, place, rooms, photo', a, { id: 'a', name: '22 Bleecker', unit: '2B', who: 'John Gasdaska', price: '$2,100,000', rental: false, place: 'SoHo', placeKind: 'Neighborhood', rooms: ['2 beds', '1 bath'], img: 'https://media.example.com/a.jpg' });
   check('a house: no unit, the town, no agent, a rental', [c.name, c.unit, c.place, c.placeKind, c.who, c.rental, c.price, c.rooms], ['14 Lori Rd', '', 'Rumson', 'Town', '', true, '$6,500/mo', ['3 beds', '2.5 baths']]);
   check('Pitch never carries a price; the city is never the place; 0 beds is a studio', [b.price, b.place, b.rooms], ['', '', ['Studio']]);
   check('a photo is an https address or nothing', [a.img, b.img, c.img], ['https://media.example.com/a.jpg', '', '']);

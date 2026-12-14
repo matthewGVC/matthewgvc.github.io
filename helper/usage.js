@@ -13,7 +13,7 @@
    The count lives in <home>\usage.json ({ day, claude, jobs, rows, blocked }), no titles, no secrets.
    A NEW JOB THAT CALLS A PAID SERVICE MUST ASK THROUGH guard(), and its plan must say what a day costs.
 
-     createUsage(home, { claudeADay, now, onStop }) → u     onStop(why) is called once when the questions stop for the day
+     createUsage(home, { claudeADay, now, onStop }) → u     claudeADay may be a function (claude-via.js lowers it while its switch is on); onStop(why) is called once when the questions stop for the day
        u.guard(ask, job)     → ask(prompt, schema) that counts, refuses past the limit, and blocks on a 4xx.
                                A refusal is an Error with stopAsking = true (and a plain-words message).
        u.tick(rowsRead, log) → called each minute by the runner: adds the rows read since last time, and on a
@@ -35,7 +35,7 @@ function sayOf(e) {
 
 function createUsage(home, o) {
   o = o || {};
-  const file = path.join(home, FILE), now = o.now || Date.now, limit = o.claudeADay || CLAUDE_A_DAY;
+  const file = path.join(home, FILE), now = o.now || Date.now, limitNow = () => (typeof o.claudeADay === 'function' ? o.claudeADay() : o.claudeADay) || CLAUDE_A_DAY;
   const fresh = () => ({ day: dayOf(now()), claude: 0, jobs: {}, rows: 0, blocked: null });
   let s = fresh(), ended = null, lastRows = null;
   try {
@@ -47,7 +47,7 @@ function createUsage(home, o) {
   const stop = why => Object.assign(new Error(why), { stopAsking: true });
   /* the questions have just been stopped for the day: told once, so Matt's Errors page can show one line */
   const block = why => { s.blocked = why; save(); if (o.onStop) { try { o.onStop(why); } catch (e) { /* the stop stands either way */ } } };
-  const lineOf = d => 'usage on ' + d.day + ': ' + d.claude + ' questions to Claude of ' + limit + ' allowed' +
+  const lineOf = d => 'usage on ' + d.day + ': ' + d.claude + ' questions to Claude of ' + limitNow() + ' allowed' +
     (Object.keys(d.jobs).length ? ' (' + Object.keys(d.jobs).sort().map(k => k + ' ' + d.jobs[k]).join(', ') + ')' : '') +
     ', about ' + d.rows + ' database rows read' + (d.blocked ? '; questions were stopped: ' + d.blocked : '');
 
@@ -56,6 +56,7 @@ function createUsage(home, o) {
     return async function guarded(prompt, schema) {
       roll();
       if (s.blocked) throw stop(s.blocked);
+      const limit = limitNow();
       if (s.claude >= limit) {
         block('today\'s limit of ' + limit + ' questions to Claude is used; the rest wait for tomorrow');
         throw stop(s.blocked);
@@ -85,7 +86,7 @@ function createUsage(home, o) {
     }
   }
 
-  return { guard, tick, status: () => { roll(); return { day: s.day, claude: s.claude, limit, jobs: Object.assign({}, s.jobs), rows: s.rows, blocked: s.blocked }; }, line: () => lineOf(s) };
+  return { guard, tick, status: () => { roll(); return { day: s.day, claude: s.claude, limit: limitNow(), jobs: Object.assign({}, s.jobs), rows: s.rows, blocked: s.blocked }; }, line: () => lineOf(s) };
 }
 
 module.exports = { createUsage, CLAUDE_A_DAY, FILE };

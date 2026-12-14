@@ -153,7 +153,9 @@ function calendarJobs(cfg, client, usage, opts) {
   if (!cal.ready()) return {};
   const { makeAsk } = require('./calendar/classify.js');
   const memo = {};   // the stored rows and the places, kept between runs (job.js STORE_MS)
-  return { calendar: () => require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg), memo, usage }) };
+  /* while claude-via.json sends the questions through the PC's Claude Code, the calendar job rests (claude-via.js) */
+  const resting = () => require('./claude-via.js').readVia(cfg.home || require('./config.js').home()).cli;
+  return { calendar: () => (resting() ? Promise.resolve(null) : require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg), memo, usage })) };
 }
 
 /* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true */
@@ -213,8 +215,10 @@ async function startRunner(cfg) {
   try {
     last = lastFromRuns(await readLastRuns(client));
   } catch (e) { /* table not there yet: everything is due */ }
+  { const via = require('./claude-via.js').readVia(cfg.home); if (via.cli) console.log('Questions to Claude go through this PC\'s Claude Code' + (via.until ? ' until ' + via.until : '') + ', ' + via.claudeADay + ' a day at most; the calendar job rests meanwhile.'); }
   /* the guard on paid questions to Claude and the daily usage line (helper/usage.js) */
   const usage = require('./usage.js').createUsage(cfg.home, {
+    claudeADay: () => require('./claude-via.js').readVia(cfg.home).claudeADay,
     /* one sync_runs row (kind 'usage', not ok) when the questions stop for the day: the Errors page shows it to Matt */
     onStop: why => { const at = new Date().toISOString(); console.log('usage: ' + why); client.insert('sync_runs', { kind: 'usage', started_at: at, finished_at: at, ok: false, errors: [{ detail: why }] }).catch(() => {}); }
   });

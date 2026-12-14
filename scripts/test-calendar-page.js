@@ -215,11 +215,27 @@ function richRows() {
 const OWNER = [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: 'NYC' }];
 const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS', role, market: 'NYC' }, extra || {})];
 
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/n ... n/n), each running the
+   sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
+   number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
+const SHARDS = 2;
+const PART_OF = [2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2];
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+let partAt = 0, partNow = -1;
+function part(n) {
+  if (process.env.PART_TIMES && partNow >= 0) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  partAt = Date.now(); partNow = n;
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
+
 (async () => {
   const browser = await chromium.launch();
   let t, p;
 
+  let s;   // set in one section, read in later ones
   /* ---------- the page, as the owner ---------- */
+  if (part(0)) {
   t = await open(browser, { members: OWNER });
   p = t.page;
   check('the nav: Calendar sits between New Dev and the Cheat Sheet, with its icon, and is current',
@@ -331,7 +347,9 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   check('nothing left to check', await text(p, '#reviewList'), 'Nothing left to check.');
   check('no page errors', t.errors, []);
   await t.ctx.close();
+  }
   /* ---------- signed out: a sign-in card, and the lead stops saying Loading ---------- */
+  if (part(1)) {
   {
     const so = await open(browser, { signedOut: true });
     check('signed out: the card asks to sign in, with a button', [await text(so.page, '#gate b'), await so.page.$$eval('#gateBtn', e => e.length)], ['Sign in to open the Calendar', 1]);
@@ -339,8 +357,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     check('signed out: no page errors', so.errors, []);
     await so.ctx.close();
   }
+  }
 
   /* ---------- long lists: the newest feedback is kept, every page of a window is read ---------- */
+  if (part(2)) {
   {
     const big = rowsFor(), base = big.calendar_events[0];
     for (let i = 0; i < 2100; i++) big.showing_feedback.push({ id: 'bulk' + i, event_key: 'k2', property_id: null, text: 'line ' + i, by_initials: 'MB', by_user: 'someone-else', created_at: iso(NOW - 200 * DAY + i * 6e4) });
@@ -360,8 +380,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     check('with over 2000 lines the newest is kept, and the list still reads oldest first, newest last', [lines[lines.length - 1], lines.indexOf('line 2099') > -1, lines.indexOf('line 5') === -1], ['the newest line', true, true]);
     await t.ctx.close();
   }
+  }
 
   /* ---------- the page reads only what it shows ---------- */
+  if (part(3)) {
   {
     const far = rowsFor(), base = far.calendar_events[0];
     for (let i = 0; i < 5000; i++) far.calendar_events.push(Object.assign({}, base, { id: 'ff' + i, event_key: 'ff' + i, title: 'Far future ' + i, property_id: null, notes_feedback: [], starts_at: iso(NOW + (70 + i % 400) * DAY) }));
@@ -392,8 +414,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     check('no page errors', t.errors, []);
     await t.ctx.close();
   }
+  }
 
   /* ---------- drawing 3,000 events is quick ---------- */
+  if (part(4)) {
   {
     const many = rowsFor(), base = many.calendar_events[0];
     for (let i = 0; i < 3000; i++) many.calendar_events.push(Object.assign({}, base, { id: 'm' + i, event_key: 'm' + i, title: 'Many ' + i, property_id: i % 3 ? 'p1' : null, agent_ids: i % 2 ? ['katie-cook', 'john-gasdaska'] : ['james-huber'],
@@ -421,8 +445,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     check('a redraw of 3,000 events, settled, takes well under the limit', Math.max(...ms.map(x => x[1])) < DRAW_LIMIT_MS, true);
     await t.ctx.close();
   }
+  }
 
   /* ---------- the review link: owner only, whatever else is paired ---------- */
+  if (part(5)) {
   for (const role of ['admin', 'ops', 'marketing', 'team', 'shared']) {
     t = await open(browser, { members: as(role), rosterId: 'katie-cook' });
     check(role + ': no review link, and the helper is never asked for the list', [await t.page.$eval('#reviewBtn', e => e.hidden), t.helperCalls], [true, []]);
@@ -440,8 +466,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   await t.page.waitForTimeout(300);
   check('a failed answer says so and keeps the item', [await text(t.page, '#reviewMsg'), await t.page.$$eval('#reviewList [data-rv]', e => e.length)], ['The answer could not be saved.', 4]);
   await t.ctx.close();
+  }
 
   /* ---------- who sees which events (stage 8) ---------- */
+  if (part(6)) {
   const JAMES = [{ name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }];
   const scoped = async (members, tab) => {
     const x = await open(browser, { members, rows: scopedRows() });
@@ -451,7 +479,7 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
       removed: await x.page.$eval('#removedCard', e => e.hidden), counts: await x.page.$$eval('.cal-row', rows => rows.map(r => r.getAttribute('data-key') + ':' + (r.querySelector('.cal-n').textContent || '0'))), errors: x.errors, page: x.page, ctx: x.ctx };
     return r;
   };
-  let s = await scoped(OWNER, '');
+  s = await scoped(OWNER, '');
   check('owner, All: every state, closed deals too; an event tied to a deal that is not found is hidden', s.titles, ['s1', 's2', 's3', 's4', 's5', 's11', 's12', 's13', 's6', 's7', 's10']);   // showings and open houses, then Meetings (s6, s7, s10)
   check('owner: the market buttons are All, NYC, NJ, FL; the removed-date feedback shows', [s.tabs.map(x => x[0]), s.removed], [['All', 'NYC', 'NJ', 'FL'], false]);
   await s.ctx.close();
@@ -498,8 +526,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   check('shared: an opened row has its feedback but no add box', [await s.page.$$eval('.cal-row[data-key="s1"] .cal-fbt', e => e.map(x => x.textContent)), await s.page.$$eval('[data-fbadd]', e => e.length)], [['On a live deal'], 0]);
   check('no page errors in any view', s.errors, []);
   await s.ctx.close();
+  }
 
   /* ---------- who may add feedback ---------- */
+  if (part(7)) {
   const boxes = async (members, rosterId) => {
     const x = await open(browser, { members, rosterId });
     for (const k of ['k1', 'k2', 'k4']) await x.page.click('.cal-row[data-key="' + k + '"] .cal-t').catch(() => {});
@@ -529,8 +559,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
   await t.page.waitForTimeout(300);
   check('a refused add says why, in plain words', await text(t.page, '.cal-row[data-key="k2"] .cal-msg'), 'Only the owner, admins, ops managers and the showing\'s agents can add feedback.');
   await t.ctx.close();
+  }
 
   /* ---------- the page's two parts: showings and open houses, then Meetings ---------- */
+  if (part(8)) {
   {
     t = await open(browser, { members: OWNER, rows: richRows() });
     p = t.page;
@@ -597,8 +629,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     check('no page errors', t.errors, []);
     await t.ctx.close();
   }
+  }
 
   /* ---------- the lead line, the empty lines, "Show two more weeks" ---------- */
+  if (part(9)) {
   {
     const lead = async events => { const x = await open(browser, { members: OWNER, rows: rowsWith(events) }); const r = [await text(x.page, '#lead'), await text(x.page, '#days')]; await x.ctx.close(); return r; };
     check('lead: showings and open houses today, and more this week (a meeting, a cancelled date and a date past the week are not counted)', (await lead([
@@ -621,8 +655,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     check('after one press with still no showings, the empty line names four weeks', [await text(x.page, '#days'), await text(x.page, '#meetN')], ['No showings or open houses in the next 4 weeks.', '(1)']);
     await x.ctx.close();
   }
+  }
 
   /* ---------- a link is named by what it does ---------- */
+  if (part(10)) {
   {
     t = await open(browser, { members: OWNER });
     const jl = v => t.page.evaluate(x => GVC_CAL.joinLabel(x), v);
@@ -645,8 +681,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     check('joinLabel: empty, null and undefined are not links', [await jl(''), await jl(null), await jl(undefined)], [null, null, null]);
     await t.ctx.close();
   }
+  }
 
   /* ---------- the first read: a skeleton in place of the rows ---------- */
+  if (part(11)) {
   {
     t = await open(browser, { members: OWNER, delayEvents: 900, early: true });
     p = t.page;
@@ -660,8 +698,10 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     check('no page errors while it loads', t.errors, []);
     await t.ctx.close();
   }
+  }
 
   /* ---------- gates, phone, the tour ---------- */
+  if (part(12)) {
   t = await open(browser, { members: [] });
   check('not on the team list: the plain gate, no board', [await text(t.page, '#gate'), await t.page.$eval('#board', e => e.hidden)], ['Not on the team list' + 'Your account isn\'t on the GVC team list yet. Ask Matt to add you.', true]);
   await t.ctx.close();
@@ -696,7 +736,9 @@ const as = (role, extra) => [Object.assign({ name: 'Test ' + role, initials: 'TS
     });
   }), [true, true, 8]);   // walkthrough.js VERSION (new developments bumped it)
   await t.ctx.close();
+  }
 
+  if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   await browser.close();
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');

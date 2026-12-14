@@ -134,11 +134,30 @@ async function search(t, q) {
   check('buildJobs: a pitch carries both from its core', [by('q9').agentIds, by('q9').suggestedAgentIds], [['katie-cook'], ['marli-silver']]);
 }
 
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/n ... n/n), each running the
+   sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
+   number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
+const SHARDS = 3;
+const PART_OF = [3, 3, 1, 3, 3, 3, 3, 2];
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+let partAt = 0, partNow = -1;
+function part(n) {
+  if (process.env.PART_TIMES && partNow >= 0) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  partAt = Date.now(); partNow = n;
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
+
 (async () => {
   const browser = await chromium.launch();
   let t;
 
+  const syncState = page => page.evaluate(() => {
+    const els = ['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)).concat([].slice.call(document.querySelectorAll('.sync-row')));
+    return { n: els.length, allHidden: els.every(e => e && e.hidden && getComputedStyle(e).display === 'none'), noneHidden: els.every(e => e && !e.hidden), present: !!document.getElementById('wsFootSync') && !!document.getElementById('wsFootAsana') && !!document.getElementById('wsDrive') };
+  });
   /* ---------- each view's nav, and the phone bar's grid ---------- */
+  if (part(0)) {
   for (const who of Object.keys(WHO)) {
     t = await open(browser, { who });
     await go(t, 'overview');
@@ -154,8 +173,10 @@ async function search(t, q) {
     check(who + ': phone bar: no tab label is cut off (the whole name shows, scrollWidth <= clientWidth), each tab >= 44px tall', labels.filter(l => l.shown !== l.title || !l.fits || l.h < 44), []);
     await t.ctx.close();
   }
+  }
 
   /* ---------- nothing drawn before whoAmI resolves ---------- */
+  if (part(1)) {
   let release; const hold = new Promise(r => { release = r; });
   t = await open(browser, { who: 'matt', hold });
   await t.page.goto(BASE + '/workspace/_fixture/index.html?page=tools', { waitUntil: 'domcontentloaded' });
@@ -169,8 +190,10 @@ async function search(t, q) {
   check('after whoAmI: the owner\'s tabs, main shown, sync shown', [(await navIds(t.page)).length, (await mainState(t.page)).shown, await t.page.$eval('#wsSyncBox', e => e.hidden)], [7, true, false]);
   check('after whoAmI: main visible, body who-ready', [await t.page.$eval('main', m => getComputedStyle(m).visibility), await t.page.evaluate(() => document.body.classList.contains('who-ready'))], ['visible', true]);
   await t.ctx.close();
+  }
 
   /* ---------- the page gate ---------- */
+  if (part(2)) {
   const GATE = [
     ['jonathan', 'tools', false], ['sydney', 'tools', false], ['ayuen', 'tools', false], ['katie', 'tools', false],
     ['katie', 'resell', false], ['katie', 'newdev', false], ['katie', 'guide', false], ['shared', 'guide', false], ['shared', 'match', false], ['shared', 'cheat', false],
@@ -238,8 +261,10 @@ async function search(t, q) {
   await t.page.waitForFunction(() => !!document.querySelector('.ws-refuse'));
   check('paintMe after sign-in: the gate refuses Tools for an agent and the nav is hers', [(await mainState(t.page)).shown, await refusal(t.page), await navIds(t.page)], [false, REFUSAL, NAVS.katie]);
   await t.ctx.close();
+  }
 
   /* ---------- the footer: Guide and Tasks only where they lead somewhere ---------- */
+  if (part(3)) {
   const FOOT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };
   for (const who of Object.keys(WHO)) {
     t = await open(browser, { who });
@@ -252,12 +277,10 @@ async function search(t, q) {
   await go(t, 'overview');
   check('no role: footer has no Guide or Tasks link', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true]);
   await t.ctx.close();
+  }
 
   /* ---------- the sync rows, Sync now, the sync button; Drive in the account menu ---------- */
-  const syncState = page => page.evaluate(() => {
-    const els = ['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)).concat([].slice.call(document.querySelectorAll('.sync-row')));
-    return { n: els.length, allHidden: els.every(e => e && e.hidden && getComputedStyle(e).display === 'none'), noneHidden: els.every(e => e && !e.hidden), present: !!document.getElementById('wsFootSync') && !!document.getElementById('wsFootAsana') && !!document.getElementById('wsDrive') };
-  });
+  if (part(4)) {
   for (const who of Object.keys(WHO)) {
     t = await open(browser, { who });
     await go(t, 'overview');
@@ -268,8 +291,10 @@ async function search(t, q) {
     check(who + ': Drive in the account menu ' + (who === 'matt' ? 'not' : ''), who === 'matt' ? drive : /Drive/.test(drive || ''), who === 'matt' ? null : true);
     await t.ctx.close();
   }
+  }
 
   /* ---------- the Errors count, kept per signed-in user ---------- */
+  if (part(5)) {
   const st = { who: 'katie' };
   t = await open(browser, { state: st });
   await go(t, 'overview');
@@ -283,8 +308,10 @@ async function search(t, q) {
   await t.page.evaluate(() => window.shell.setErrors(3));
   check('Errors count: shared has no Errors tab and nothing throws', [await navIds(t.page), t.log.errors], [['overview', 'calendar'], []]);
   await t.ctx.close();
+  }
 
   /* ---------- Ctrl K ---------- */
+  if (part(6)) {
   t = await open(browser, { who: 'katie' });
   await go(t, 'overview');
   let hrefs = await search(t, 'soldave');
@@ -309,8 +336,10 @@ async function search(t, q) {
   await go(t, 'overview');
   check('ops NYC: own state, sold included; no NJ', [(await search(t, 'soldave')).length, (await search(t, 'jersey')).length], [1, 0]);
   await t.ctx.close();
+  }
 
   /* ---------- "View as": the owner looks at the workspace as a teammate would see it (who-sees.js PREVIEWS) ---------- */
+  if (part(7)) {
   const KEY = 'gvc.viewas';
   const SIX = ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl'];
   const BAR_KATIE = 'Viewing as Katie Cook (agent, NYC). Anything you save is still saved as you.';
@@ -569,7 +598,9 @@ async function search(t, q) {
   await t.page.waitForTimeout(300);
   check('view as: signing out clears the key', await keyNow(t.page), null);
   await t.ctx.close();
+  }
 
+  if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   await browser.close();
   if (failures.length) { console.log(failures.length + ' FAILED, ' + pass + ' passed\n\n' + failures.join('\n\n')); process.exit(1); }
   console.log(pass + ' passed');

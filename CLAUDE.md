@@ -192,6 +192,18 @@ see a fully populated sheet. (There is no "load sample" button; an older one was
 If neither Python nor Node is installed and they want to preview, the simplest fix is to install
 Python from https://www.python.org/downloads/ (check "Add to PATH" during install).
 
+### Running the tests
+`node scripts/run-tests.js` runs only the tests that cover what your branch changed (against `main`, plus uncommitted
+and new files), several at once, on a server of its own (a free port in 8150-8199), so no `python -m http.server` is
+needed and two runs never clash. `--list` says what it would run and names any changed file no test reaches (check
+those by hand, or add a test); `--all` runs every test, which is the run before anything goes live (about TIME_ALL);
+naming files (`node scripts/run-tests.js test-tv.js`) runs just those. Which test covers which file is read from the
+tests themselves (`scripts/run-tests-map.js`). A failing test's output is printed; the times go to
+`exports/test-runs/`. The slowest tests split themselves into parts that run side by side: `const SHARDS = n;` and
+`if (part(k))` sections, with a new section needing a slot in its `PART_OF` (the file's header says how). In a
+worktree, link `scripts\node_modules` and `helper\node_modules` from the main checkout first; the runner says so if
+they're missing.
+
 ### Matt's own changes
 Matt (the repo owner) publishes his own code changes straight to `main` once they have been
 verified locally on a branch (still never a force-push). That is an owner-only exception to §5/§7:

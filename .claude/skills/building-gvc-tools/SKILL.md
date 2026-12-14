@@ -153,7 +153,7 @@ piece stale.
 
 ```bash
 node scripts/check-tools.js <slug>      # conventions: no FAIL lines; a new tool prints "<slug>  ok" (no warnings either)
-node scripts/verify-local.js            # start the server yourself first: python -m http.server 8080
+node scripts/run-tests.js verify-local.js   # starts its own server; or python -m http.server 8080 and node scripts/verify-local.js
 node scripts/interact-local.js <slug>
 BROWSER=webkit node scripts/interact-local.js <slug>   # PowerShell: $env:BROWSER='webkit'; node ...
 node scripts/dnd-local.js <slug>        # photo tools only

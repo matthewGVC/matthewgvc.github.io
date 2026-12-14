@@ -122,7 +122,11 @@ function build(ROOT) {
   try {
     const dir = path.join(ROOT, 'exports', 'test-runs');
     const last = fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort();
-    for (const f of last) for (const r of JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).results) times[r.name] = r.ms;
+    for (const f of last) {
+      const run = {};   // a split test's jobs ("test-job-page.js 2/4") add up to the test's own weight
+      for (const r of JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).results) { const n = r.name.split(' ')[0]; run[n] = (run[n] || 0) + r.ms; }
+      Object.assign(times, run);
+    }
   } catch (e) { /* no past runs */ }
   for (const name of names) {
     const rel = 'scripts/' + name, seen = new Set();

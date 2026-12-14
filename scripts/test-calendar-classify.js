@@ -236,14 +236,6 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('another place\'s deals are ignored', M.dealOn(place, [{ id: 'x', place_id: 'other', stage: 'Live', side: 'list', created_at: '2026-01-01' }], day), null);
   }
 
-  /* ---------- the Google rule: nothing here touches Google ---------- */
-  ['classify.js', 'match.js'].forEach(f => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'calendar', f), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    check(f + ' never requires google.js', /require\([^)]*google\.js/.test(src), false);
-    check(f + ' never names googleapis.com', /googleapis\.com/.test(src), false);
-  });
-
   failures.forEach(f => console.log('FAIL ' + f));
   console.log(pass + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);

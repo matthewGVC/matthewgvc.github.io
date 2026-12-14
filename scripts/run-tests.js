@@ -6,7 +6,7 @@
      node scripts/run-tests.js --all        every test (the go-live run)
      node scripts/run-tests.js --list       say which tests would run and why; run nothing
      node scripts/run-tests.js test-tv.js test-words.js     just these
-     options: --base <ref> (default main)  --jobs <n>  --browsers <n>
+     options: --base <ref> (default main)  --jobs <n>  --browsers <n>  --no-shards (run a split test as one job)
 
    It starts its own static server for the repo on a free port in 8150-8199 (no
    python -m http.server needed, and never a clash with another thread's server) and
@@ -84,6 +84,16 @@ if (flag('--list')) {
 }
 if (!pick.length) { console.log('Nothing to run.'); process.exit(0); }
 
+/* a long test can split itself: `const SHARDS = n;` in its file runs n copies at once, each told SHARD=k/n */
+const jobs = [];
+for (const name of pick) {
+  const m = /^const SHARDS = (\d+);/m.exec(fs.readFileSync(path.join(__dirname, name), 'utf8'));
+  const n = m && !flag('--no-shards') ? +m[1] : 1;
+  for (let k = 1; k <= n; k++) jobs.push({ name, shard: n > 1 ? k + '/' + n : null, label: n > 1 ? name + ' ' + k + '/' + n : name,
+    browser: graph.tests[name].browser, weight: (graph.tests[name].weight || 0) / n });
+}
+jobs.sort((a, b) => b.weight - a.weight);
+
 /* ---------- a static server, like python -m http.server ---------- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
@@ -120,22 +130,26 @@ function listen() {
       if (!port) return reject(new Error('No free port in ' + PORTS.join('-')));
       const srv = http.createServer(serve);
       srv.once('error', () => next());
-      srv.listen(port, '127.0.0.1', () => resolve({ srv, port }));
+      srv.listen(port, () => resolve({ srv, port }));   // no host: 'localhost' is ::1 first on Windows, and a 127.0.0.1-only server made every request wait
     };
     next();
   });
 }
 
 /* ---------- run ---------- */
-function runOne(name, env) {
+function runOne(job, env) {
+  const name = job.label;
+  if (job.shard) env = Object.assign({}, env, { SHARD: job.shard });
   return new Promise(resolve => {
     const t0 = Date.now();
-    const child = spawn(process.execPath, [path.join(__dirname, name)], { cwd: ROOT, env, windowsHide: true });
+    const child = spawn(process.execPath, [path.join(__dirname, job.name)], { cwd: ROOT, env, windowsHide: true });
     let out = '';
     child.stdout.on('data', d => out += d); child.stderr.on('data', d => out += d);
     child.on('close', code => {
-      const m = out.match(/(\d+)\s+(?:checks?\s+)?passed/g) || out.match(/\bok (\d+) checks/g);
+      const m = out.match(/(\d+)\s+(?:checks?\s+)?passed/g) || out.match(/\bok (\d+) checks/g) || out.match(/^(\d+) photo placements measured/gm);
       const checks = m ? m.reduce((s, x) => s + parseInt(x.replace(/^\D+/, ""), 10), 0) : null;
+      // a part that ends without its count never reached the file's own pass/fail report: count it a failure
+      if (job.shard && !code && checks == null) { code = 1; out += '\n(this part printed no "N passed" line, so its result was never reported)'; }
       resolve({ name, code, ms: Date.now() - t0, checks, out });
     });
   });
@@ -145,21 +159,21 @@ function runOne(name, env) {
   const { srv, port } = await listen();
   const BASE = 'http://localhost:' + port;
   const env = Object.assign({}, process.env, { BASE, GVC_TEST_RUN: '1' });
-  console.log('Running ' + pick.length + ' test(s), ' + JOBS + ' at a time (' + BROWSERS + ' browser tests at most), server ' + BASE + '\n');
-  const t0 = Date.now(), results = [], queue = pick.slice();
+  console.log('Running ' + pick.length + ' test(s) as ' + jobs.length + ' jobs, ' + JOBS + ' at a time (' + BROWSERS + ' browser tests at most), server ' + BASE + '\n');
+  const t0 = Date.now(), results = [], queue = jobs.slice();
   let running = 0, browsers = 0;
   await new Promise(done => {
     const tick = () => {
       if (!queue.length && !running) return done();
       while (running < JOBS && queue.length) {
-        const i = queue.findIndex(n => !graph.tests[n].browser || browsers < BROWSERS);
+        const i = queue.findIndex(j => !j.browser || browsers < BROWSERS);
         if (i < 0) break;
-        const name = queue.splice(i, 1)[0], b = graph.tests[name].browser;
+        const job = queue.splice(i, 1)[0], b = job.browser, name = job.label;
         running++; if (b) browsers++;
-        runOne(name, env).then(r => {
+        runOne(job, env).then(r => {
           running--; if (b) browsers--;
           results.push(r);
-          console.log((r.code ? 'FAIL ' : '  ok ') + name.padEnd(30) + (r.ms / 1000).toFixed(1).padStart(6) + 's' + (r.checks != null ? '  ' + r.checks + ' checks' : ''));
+          console.log((r.code ? 'FAIL ' : '  ok ') + name.padEnd(34) + (r.ms / 1000).toFixed(1).padStart(6) + 's' + (r.checks != null ? '  ' + r.checks + ' checks' : ''));
           if (r.code) console.log(r.out.split('\n').slice(-40).map(l => '       | ' + l).join('\n'));
           tick();
         });

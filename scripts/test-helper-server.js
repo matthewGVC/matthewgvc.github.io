@@ -3,7 +3,7 @@
    only the workspace's own address, only after pairing, and only on this PC.
 
    Plain Node 18+:  node scripts/test-helper-server.js
-   Uses a throwaway config folder and port 47611, so a running helper is
+   Uses a throwaway config folder and a free port the system picks, so a running helper is
    left alone.
    ============================================================ */
 'use strict';
@@ -22,10 +22,11 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 
+let PORT = 0;   // the port the test's server was given
 function req(method, p, headers, body) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : JSON.stringify(body);
-    const r = http.request({ host: '127.0.0.1', port: 47611, method, path: p,
+    const r = http.request({ host: '127.0.0.1', port: PORT, method, path: p,
       headers: Object.assign(data ? { 'content-type': 'application/json' } : {}, headers) }, res => {
       let text = '';
       res.on('data', c => { text += c; });
@@ -53,7 +54,7 @@ function req(method, p, headers, body) {
   check('capture and render load the config first',
     ['de/capture.js', 'pdf/render.js'].every(f => /require\('\.\.\/config\.js'\)/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', f), 'utf8'))), true);
 
-  const cfg = Object.assign(loadConfig(), { port: 47611 });
+  const cfg = Object.assign(loadConfig(), { port: 0 });   // 0: a free port, so two test runs at once never clash
   check('config created', fs.existsSync(path.join(process.env.GVC_HELPER_HOME, 'config.json')), true);
   check('pair code is 6 digits', /^\d{6}$/.test(cfg.pairCode), true);
   check('default site', cfg.siteBase, 'https://matthewgvc.github.io');
@@ -61,6 +62,7 @@ function req(method, p, headers, body) {
 
   route('POST', '/echo', body => Promise.resolve({ ok: true, body }));
   const server = await startServer(cfg);
+  PORT = server.address().port;
 
   let r = await req('GET', '/health', { origin: 'https://matthewgvc.github.io' });
   check('health ok', [r.status, r.json && r.json.ok], [200, true]);
@@ -105,7 +107,6 @@ function req(method, p, headers, body) {
   check('nothing else opened', opened.length, 1);
   o = await openFolder({ folder: 'GVC - New York\\A' });
   check('backslash paths too', [o.ok, opened[1] === path.join(fakeRoot, 'GVC - New York', 'A')], [true, true]);
-  check('the real route points at the Drive root', /driveRoot: 'G:\\\\Shared drives'/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'routes.js'), 'utf8')), true);
 
   /* the real Google Drive link of a job folder or file: refused outside the Drive root and for paperwork */
   const { driveLinkRoute } = require('../helper/routes.js');

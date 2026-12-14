@@ -33,6 +33,15 @@ const TOOLS = [
   { tool:'buyer-package',  pick:'#rosterPick', seg:'#regionPick', attr:'data-region', markets:['nj', 'nyc', 'fl'], max:2 }
 ];
 
+/* scripts/run-tests.js runs this as SHARDS copies at once (SHARD=k/n): each takes every n-th
+   (tool, market, agent count) and clears and crops only its own photos */
+const SHARDS = 4;
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+const UNITS = [];
+for (const T of TOOLS) for (const mk of T.markets) for (let n = 1; n <= T.max; n++) UNITS.push(T.tool + '|' + mk + '|' + n);
+const mine = (tool, mk, n) => !SHARD || UNITS.indexOf(tool + '|' + mk + '|' + n) % +SHARD[2] === +SHARD[1] - 1;
+const unitFile = (tool, mk, n) => '_' + tool + '_' + (mk || 'all') + '_x' + n + '_';
+
 /* every agent in every slot: for n agents a page, rotate the roster in
    groups of n so each id turns up once in each position */
 function groups(ids, n) {
@@ -95,7 +104,8 @@ const MEASURE = () => {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  for (const f of fs.readdirSync(OUT)) if (f.endsWith('.png')) fs.unlinkSync(path.join(OUT, f));
+  const own = UNITS.map(u => u.split('|')).filter(([t, m, n]) => mine(t, m, +n)).map(([t, m, n]) => unitFile(t, m, n));
+  for (const f of fs.readdirSync(OUT)) if (f.endsWith('.png') && own.some(u => f.includes(u))) fs.unlinkSync(path.join(OUT, f));
 
   const browser = await engine.launch();
   const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
@@ -105,6 +115,7 @@ const MEASURE = () => {
 
   const rows = [];
   for (const T of TOOLS) {
+    if (!T.markets.some(mk => [...Array(T.max).keys()].some(i => mine(T.tool, mk, i + 1)))) continue;
     await page.goto(BASE + '/tools/' + T.tool + '/', { waitUntil: 'networkidle' });
     await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
     await page.reload({ waitUntil: 'networkidle' });
@@ -112,8 +123,10 @@ const MEASURE = () => {
     const ids = await page.evaluate(() => window.GVC_ROSTER.map(a => a.id));
 
     for (const mk of T.markets) {
+      if (![...Array(T.max).keys()].some(i => mine(T.tool, mk, i + 1))) continue;
       if (T.seg) await page.click(T.seg + ' [' + T.attr + '="' + mk + '"]');
       for (let n = 1; n <= T.max; n++) {
+        if (!mine(T.tool, mk, n)) continue;
         for (const g of groups(ids, n)) {
           await choose(page, T.pick, g);
           await page.waitForTimeout(150);
@@ -166,8 +179,9 @@ const MEASURE = () => {
       (r.file || '').padEnd(28), (r.inches || '').padEnd(12), r.ppi ? String(r.ppi).padStart(4) + ' ppi' : '', why.join('; ')].join(' '));
   }
   const report = lines.join('\n');
-  fs.writeFileSync(path.join(OUT, 'report.txt'), report + '\n');
-  fs.writeFileSync(path.join(OUT, 'rows.json'), JSON.stringify(rows, null, 1));
+  const part = SHARD ? '-' + SHARD[1] : '';
+  fs.writeFileSync(path.join(OUT, 'report' + part + '.txt'), report + '\n');
+  fs.writeFileSync(path.join(OUT, 'rows' + part + '.json'), JSON.stringify(rows, null, 1));
   console.log(report);
   if (errors.length) console.log('\nPage errors:\n  ' + [...new Set(errors)].join('\n  '));
   console.log('\n' + rows.length + ' photo placements measured, ' + seen.size + ' distinct; ' +

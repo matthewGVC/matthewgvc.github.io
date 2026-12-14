@@ -162,11 +162,28 @@ const typeIn = async (page, field, value) => {
   await page.waitForTimeout(250);
 };
 
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/n ... n/n), each running the
+   sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
+   number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
+const SHARDS = 2;
+const PART_OF = [1, 2, 1, 2, 1];
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+let partAt = 0, partNow = -1;
+function part(n) {
+  if (process.env.PART_TIMES && partNow >= 0) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  partAt = Date.now(); partNow = n;
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
+
 (async () => {
   const browser = await chromium.launch();
   let t, p, s;
 
+  let savedLists;   // set in one section, read in later ones
+  const savePdf = async t => { await t.page.click('#btnSavePdf'); await t.page.waitForTimeout(600); };
   /* ---------- opening a job's sheet (Task 6) ---------- */
+  if (part(0)) {
   t = await open(browser, {});
   p = t.page;
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
@@ -211,7 +228,7 @@ const typeIn = async (page, field, value) => {
     [false, ['Photos/Edited/01.jpg', 'Photos/Edited/02.jpg', 'Photos/Edited/03.jpg']]);
   check('Save sheet: the plan record kept', ((t.pieces[0] || {}).p_state || {}).floorplanFrom, { version: 2, render: 'branded', path: 'Floorplan/v2/Plan v2.jpg', modified: '2026-10-09T10:00:00.000Z' });
   check('Save sheet: said so', (await text(p, '#jobMsg')).includes('Saved'), true);
-  const savedLists = (((t.pieces[0] || {}).p_state) || {}).listsFrom || null;
+  savedLists = (((t.pieces[0] || {}).p_state) || {}).listsFrom || null;
   check('Save sheet: keeps the lists its wording came from', Object.keys(savedLists || {}).sort(), ['buildingFeatures', 'interiorFeatures']);
   await typeIn(p, 'taxesMonthly', '$2,000');
   await p.check('[data-typo="taxesMonthly"]');
@@ -261,7 +278,10 @@ const typeIn = async (page, field, value) => {
     ['This job changed a moment ago. Reloaded; try again.', 0, '2100']);
   check('conflict: the job was reloaded', await t.page.evaluate(() => window.GVC_SHEETMODE.row.version), 8);
   await t.ctx.close();
+  }
 
+  /* ---------- Drive's states on the sheet ---------- */
+  if (part(1)) {
   // a photo Drive hasn't downloaded
   t = await open(browser, { drive: { slow: 'Photos/Edited/01.jpg' } });
   await t.page.waitForTimeout(500);
@@ -330,9 +350,10 @@ const typeIn = async (page, field, value) => {
   t = await open(browser, { path: '/tools/showsheet/' });
   check('standalone: no job mode', [await t.page.evaluate(() => typeof window.GVC_SHEETMODE), await t.page.$eval('#jobBar', e => e.hidden)], ['undefined', true]);
   await t.ctx.close();
+  }
 
   /* ---------- Make PDF: the helper makes it (0017; was Save PDF to Drive, Task 8) ---------- */
-  const savePdf = async t => { await t.page.click('#btnSavePdf'); await t.page.waitForTimeout(600); };
+  if (part(2)) {
   t = await open(browser, {});
   p = t.page;
   await typeIn(p, 'commonCharges', '2400');
@@ -393,7 +414,10 @@ const typeIn = async (page, field, value) => {
   t = await open(browser, { drive: { slow: 'Photos/Edited/03.jpg' } });
   check('an unprinted photo not downloaded: still made', (await payload(t)).why, undefined);
   await t.ctx.close();
+  }
 
+  /* ---------- Make PDF while Drive reads, no folder, Print, roles ---------- */
+  if (part(3)) {
   // Drive still reading the folder: nothing saved yet
   t = await open(browser, { drive: { slowTree: true, timeoutMs: 60000 } });
   check('Drive still reading the folder: Make PDF greyed, the reason beside it', [await t.page.$eval('#btnSavePdf', b => b.disabled), (await text(t.page, '#jobPdfWhy')).includes('still reading')], [true, true]);
@@ -453,7 +477,10 @@ const typeIn = async (page, field, value) => {
   t = await open(browser, { path: '/tools/showsheet/?listing=evil' });
   check('hostile job: nothing runs', [await t.page.evaluate(() => window.__xss || 0), t.errors], [0, []]);
   await t.ctx.close();
+  }
 
+  /* ---------- Rebuild, drafts and the floorplan ---------- */
+  if (part(4)) {
   // Rebuild: the banner lists what changed since the last build
   const BF = { v: 1, market: 'NYC', kind: 'sale', ownership: 'condo', facts: { price: 4750000, beds: 3, baths: 2, halfBaths: null, neighborhood: 'Testville', yearBuilt: null, headline: null,
     interiorFeatures: ['South exposure', 'Wood floors'], buildingFeatures: ['Pre-war'], assessments: null, commonCharges: 2200, taxesMonthly: 1900 },
@@ -510,9 +537,11 @@ const typeIn = async (page, field, value) => {
   await t.page.waitForTimeout(400);
   check('the same plan as saved: the crop is kept', [(await st(t.page)).floorplanView, (await st(t.page)).floorplan2View], [{ zoom: 1.6, x: 30, y: 70 }, { zoom: 2, x: 10, y: 90 }]);
   await t.ctx.close();
+  }
+  if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  await browser.close();
 
   console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
   if (failures.length) { console.log('\n  ' + failures.join('\n\n  ') + '\n'); process.exit(1); }
   console.log();
-  await browser.close();
 })().catch(e => { console.log('  FAIL ' + (e.stack || e)); process.exit(1); });

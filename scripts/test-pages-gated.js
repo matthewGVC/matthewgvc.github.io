@@ -3,8 +3,10 @@
 
      (a) static: every workspace/<page>/index.html and workspace/index.html has a data-page the rules know
          (GVC_SEES.of(owner).pages); workspace/tv/ (its own page, its own login) is exempt; workspace/add-place/ has data-page add-place (owner and ops, who-sees.js)
-     (b) browser, the real pages: an agent and the shared sign-in opening Resell, New Dev, Tools and the Guide
-         get the refusal line and a hidden <main>; an agent opening Errors is let in; the owner is let in everywhere
+     (b) browser, three real pages (Resell, Tools, Add a property): an agent and the shared sign-in get the refusal line and a
+         hidden <main>; the owner is let in; an agent opening Errors is let in; ops let in and admin refused on Add a property.
+         The other pages are covered by (a) (every page has a data-page the rules know, the owner's list) and by the GATE table
+         in test-shell-sees.js (who is let in or refused, on a fixture page).
 
      BASE=http://localhost:8091 node scripts/test-pages-gated.js
    ============================================================ */
@@ -72,7 +74,7 @@ const state = page => page.evaluate(() => ({
 
 (async () => {
   const browser = await chromium.launch();
-  const PAGES = ['/workspace/jobs/', '/workspace/new-dev/', '/workspace/tools/', '/workspace/guide/', '/workspace/add-place/'];
+  const PAGES = ['/workspace/jobs/', '/workspace/tools/', '/workspace/add-place/'];
   for (const who of ['agent', 'shared']) {
     for (const p of PAGES) {
       const t = await openPage(browser, who, p);
@@ -90,7 +92,7 @@ const state = page => page.evaluate(() => ({
   t = await openPage(browser, 'admin', '/workspace/add-place/');
   check('admin on /workspace/add-place/: refused, main hidden', await state(t.page), { hidden: true, refusal: REFUSAL });
   await t.ctx.close();
-  for (const p of PAGES.concat(['/workspace/match/', '/workspace/calendar/', '/workspace/cheat-sheet/', '/workspace/'])) {
+  for (const p of PAGES) {
     t = await openPage(browser, 'owner', p);
     check('owner on ' + p + ': allowed', await state(t.page), { hidden: false, refusal: null });
     await t.ctx.close();

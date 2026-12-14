@@ -37,7 +37,7 @@ When a change must not alter output (a refactor, a shared module, a parity pass)
 
 ## Local checks (run in this order)
 
-Serve the repo first: `python -m http.server 8080` from the repo root (a `gvc-workspace` launch.json entry exists on Matt's machine only, not in a clone). Opening a tool as `file://` breaks the Word-document reader and image handling.
+`node scripts/run-tests.js verify-local.js interact-local.js` serves the repo itself; to run a script on its own, serve the repo first: `python -m http.server 8080` from the repo root (a `gvc-workspace` launch.json entry exists on Matt's machine only, not in a clone). Opening a tool as `file://` breaks the Word-document reader and image handling.
 
 ```bash
 node scripts/check-tools.js <slug>                 # conventions: no FAIL lines ("<slug>  ok" with no warnings)

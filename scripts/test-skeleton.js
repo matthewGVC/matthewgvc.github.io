@@ -55,18 +55,23 @@ function check(name, got, want) {
         GVC_SKEL.show(null, 'row', 2); GVC_SKEL.done(null);   // no host: no throw
         return shown;
       });
+      /* only the pulse differs with motion; the rest of the battery is run once, with motion allowed */
+      if (motion === 'no-preference') {
       check(motion + ': four rows', r.rows, 4);
       check(motion + ': host busy', r.busy, 'true');
       check(motion + ': shapes hidden from screen readers', r.hidden, 'true');
       check(motion + ': says Loading once', r.says, 'Loading');
       check(motion + ': the Loading text is visually hidden', r.srVisible, false);
+      }
       check(motion + ': pulse only when motion is allowed', r.anim, motion === 'reduce' ? 'none' : 'skel-pulse');
+      if (motion === 'no-preference') {
       check(motion + ': bars have height', r.barH > 0, true);
       check(motion + ': each page has a row its own shape (two drawn, a real row\'s height, no sideways spill)', r.kinds,
         [['job', 2, true, true], ['table', 2, true, true], ['event', 2, true, true], ['mline', 2, true, true]]);
       check(motion + ': capped at 12', r.capped, 12);
       check(motion + ': unknown kind draws rows', r.fallback, 3);
       check(motion + ': done clears busy and the shapes', r.after, { busy: false, html: '' });
+      }
       check(motion + ': no page errors', errs, []);
       await ctx.close();
     }

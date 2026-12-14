@@ -1,7 +1,7 @@
 /* ============================================================
    SKELETON — the one loading state for the workspace (Matt, 2026-12-14: "skeleton loaders (or just
-   consistent UI loaders EVERYWHERE) please"). Drawn by assets/js/skeleton.js; used first by the New Dev
-   board and a development's page, then every page in stage 11b.
+   consistent UI loaders EVERYWHERE) please"). Drawn by assets/js/skeleton.js; every workspace page that
+   reads before it draws uses it.
 
    Placeholder shapes in the page's own line colour with a slow, soft pulse. The pulse stops for anyone
    who asks for reduced motion. Heights match the real rows, so nothing jumps when the content arrives.
@@ -23,9 +23,27 @@
 .skel-dev .skel-bar + .skel-bar{margin-top:8px}
 .skel-life{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .skel-life .skel-bar{height:6px;margin:0 !important}
+/* the other pages' rows, each as tall and as wide as the row that replaces it */
+.skel-bar.ic{width:36px;height:36px;border-radius:9px}
+.skel-bar.pill{width:84px;height:22px;border-radius:11px}
+.skel-job{min-height:60px;padding:11px 16px;grid-template-columns:36px minmax(140px,1.4fr) 84px minmax(90px,.8fr) minmax(120px,1.2fr)}
+.skel-job .skel-bar.t,.skel-job .skel-bar.s{width:auto}
+.skel-table{min-height:48px;padding:12px 16px;grid-template-columns:minmax(160px,2fr) repeat(4,minmax(70px,1fr))}
+.skel-event{min-height:64px;grid-template-columns:72px 1fr 84px}
+.skel-event .skel-bar + .skel-bar{margin-top:8px}
+.skel-mline{min-height:44px;padding:10px 0;grid-template-columns:84px 1fr}
 .skel.card{padding:0;overflow:hidden}
 .skel-head{display:block;height:14px;width:min(520px,80%);margin:4px 0 14px}
 @keyframes skel-pulse{0%,100%{opacity:.55}50%{opacity:1}}
 @media (prefers-reduced-motion: reduce){.skel-bar{animation:none;opacity:.75}}
-@media (max-width:700px){.skel-row,.skel-dev{grid-template-columns:1fr;gap:10px}}
+@media (max-width:700px){
+  .skel-row,.skel-dev{grid-template-columns:1fr;gap:10px}
+  .skel-job{grid-template-columns:36px 1fr 84px;gap:12px}
+  .skel-job .skel-bar.s,.skel-job .skel-bar.w{display:none}
+  .skel-table{grid-template-columns:1fr 84px}
+  .skel-table .skel-bar:nth-child(n+3){display:none}
+  .skel-event{grid-template-columns:56px 1fr}
+  .skel-event > .pill{display:none}
+  .skel-mline{grid-template-columns:84px 1fr}
+}
 .skel-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

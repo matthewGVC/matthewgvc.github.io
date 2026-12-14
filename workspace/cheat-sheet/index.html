@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
+<link rel="stylesheet" href="../../assets/css/skeleton.css">
 <style>
 /* the Cheat Sheet on screen (stage 7, decisions 48-54; design pass 12-11).
    Point of view: John is on the phone with a buyer's agent. The answers he is asked for most come first, big, and tap to the
@@ -126,6 +127,7 @@
 <script src="../../assets/js/dev-milestones.js"></script>
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/places.js"></script>
+<script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script src="../../assets/js/walkthrough.js"></script>
 <script>
@@ -272,7 +274,7 @@
   $('csMain').addEventListener('keydown', function (e) { if (e.target.id === 'csFact' && e.key === 'Escape') { e.target.value = ''; filterFacts(); } });
   $('csMain').addEventListener('click', function (e) { var b = e.target.closest('button[data-jump]'); if (b) jump(b.dataset.jump); });
 
-  function say(title, text) { $('csMain').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + '</div>'; }
+  function say(title, text) { $('csMain').removeAttribute('aria-busy'); $('csMain').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + '</div>'; }
 
   function draw() {
     if (shell && window.GVC_WORDS) GVC_WORDS.tidy($('csMain'));
@@ -281,8 +283,8 @@
   function open(slug) {
     var token = ++state.token;
     state.job = null; state.sellers = undefined;
-    if (!slug) { $('csFind').classList.remove('is-open'); $('csMain').innerHTML = '<div class="card empty cs-hello"><b>Pick a listing</b>Search for an address or a unit, then choose it from the list. The sheet opens on the answers you are asked for most:<ul><li>maintenance or common charges</li><li>flip tax and max financing</li><li>pets and trust purchases</li><li>the managing agent</li></ul></div>'; return Promise.resolve(); }
-    say('Loading…', '');
+    if (!slug) { $('csFind').classList.remove('is-open'); $('csMain').removeAttribute('aria-busy'); $('csMain').innerHTML = '<div class="card empty cs-hello"><b>Pick a listing</b>Search for an address or a unit, then choose it from the list. The sheet opens on the answers you are asked for most:<ul><li>maintenance or common charges</li><li>flip tax and max financing</li><li>pets and trust purchases</li><li>the managing agent</li></ul></div>'; return Promise.resolve(); }
+    if (window.GVC_SKEL) GVC_SKEL.show($('csMain'), 'card', 3);
     return rest('/properties?slug=eq.' + encodeURIComponent(slug) + '&select=' + COLS).then(function (rows) {
       var job = rows && rows[0];
       if (!job) return null;
@@ -307,7 +309,7 @@
         .then(function (r) { return (r && r[0]) || false; }, function () { return null; }) : Promise.resolve(undefined)).then(function (s) {
         if (token !== state.token) return;
         state.sellers = s;
-        $('csMain').innerHTML = sheet(job); draw();
+        $('csMain').removeAttribute('aria-busy'); $('csMain').innerHTML = sheet(job); draw();
         document.title = nameOf(job) + ' · Cheat Sheet · GVC Workspace';
       });
     }, function (e) { if (token === state.token) say('The Cheat Sheet couldn\'t load', e.message); });

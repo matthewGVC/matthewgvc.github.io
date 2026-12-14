@@ -3,8 +3,8 @@
 
    The pages are served from this checkout; every database read is answered from a
    local backup folder (node helper/backup.js writes one), so nothing touches the
-   live database and nothing is written anywhere. Private tables (deal_sellers)
-   are answered empty.
+   live database and nothing is written anywhere. The sellers' tables are private and
+   are always answered empty.
 
      python -m http.server 8096            (in the checkout)
      BASE=http://localhost:8096 node scripts/walk-roles.js [--who owner,agent-nyc] [--page overview,job] [--size desk,phone] [--out exports/walk-<stamp>]
@@ -27,10 +27,10 @@ function newestBackup() {
   return path.join(dir, all[0]);
 }
 const BACKUP = process.env.BACKUP ? path.resolve(ROOT, process.env.BACKUP) : newestBackup();
-const PRIVATE = ['deal_sellers', 'deal_seller_changes'];
+const PRIVATE = /seller/;   // the sellers' tables: never read from the backup, never shown
 const cache = {};
 function table(name) {
-  if (PRIVATE.indexOf(name) !== -1) return [];
+  if (PRIVATE.test(name)) return [];
   if (!(name in cache)) {
     const f = path.join(BACKUP, name + '.json');
     cache[name] = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;

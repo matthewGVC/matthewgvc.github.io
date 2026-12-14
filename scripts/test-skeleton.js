@@ -1,7 +1,7 @@
 /* ============================================================
    The shared skeleton loader (assets/js/skeleton.js, assets/css/skeleton.css).
 
-     BASE=http://localhost:8096 node scripts/test-skeleton.js   (python -m http.server 8096 from the repo)
+     BASE=http://localhost:8080 node scripts/test-skeleton.js   (python -m http.server 8080 from the repo)
 
    Shows placeholders, marks the host busy, says "Loading" once to a screen reader, hides the shapes from it,
    pulses only when motion is allowed, and clears cleanly.
@@ -41,6 +41,11 @@ function check(name, got, want) {
           anim: getComputedStyle(bar).animationName,
           barH: bar.getBoundingClientRect().height
         };
+        shown.kinds = ['job', 'table', 'event', 'mline'].map(k => {
+          GVC_SKEL.show(h, k, 2);
+          const rows = h.querySelectorAll('.skel-' + k), b = rows[0] && rows[0].getBoundingClientRect();
+          return [k, rows.length, !!b && b.height >= 40, !!b && rows[0].scrollWidth <= h.clientWidth + 1];
+        });
         GVC_SKEL.show(h, 'card', 99);
         shown.capped = h.querySelectorAll('.skel-card').length;
         GVC_SKEL.show(h, 'nonsense');
@@ -57,6 +62,8 @@ function check(name, got, want) {
       check(motion + ': the Loading text is visually hidden', r.srVisible, false);
       check(motion + ': pulse only when motion is allowed', r.anim, motion === 'reduce' ? 'none' : 'skel-pulse');
       check(motion + ': bars have height', r.barH > 0, true);
+      check(motion + ': each page has a row its own shape (two drawn, a real row\'s height, no sideways spill)', r.kinds,
+        [['job', 2, true, true], ['table', 2, true, true], ['event', 2, true, true], ['mline', 2, true, true]]);
       check(motion + ': capped at 12', r.capped, 12);
       check(motion + ': unknown kind draws rows', r.fallback, 3);
       check(motion + ': done clears busy and the shapes', r.after, { busy: false, html: '' });

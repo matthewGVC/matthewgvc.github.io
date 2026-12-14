@@ -248,8 +248,9 @@ has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` 
 `assets/js/walkthrough.js` holds the numbered tour for the Overview and a listing's page, and each
 role's home (an agent opens on their market and their own jobs). **When you move, rename or remove
 something a step points at, change that step in the same commit**: `scripts/test-workspace.js` and
-`scripts/test-job-page.js` fail while a step's target is missing. Bump its `VERSION` when the tour
-changes enough that everyone should see it again.
+`scripts/test-job-page.js` fail while a step's target is missing. A page's tour is offered once ever, and
+Skip turns every page's tour off for good ("Show me around" in the account menu still starts it): bumping `VERSION`
+re-offers nothing.
 
 ### Plain words and the three markets
 The team aren't developers, so the workspace never shows "DE", "helper" or a bare check code.

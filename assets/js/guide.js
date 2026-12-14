@@ -115,8 +115,22 @@
       '</div></div></article>';
   }
 
+  /* the rules every place shares are said once, on their own card at the top; a place's card lists only its own
+     (c.rules still holds both: scripts and tests read the full list) */
+  function ownRules(c) { return c.rules.filter(function (r) { return COMMON.indexOf(r) === -1; }); }
+  function commonHtml() {
+    return '<article class="card gcard" id="every-job"><div class="card-h"><div><h2>Rules for every job</h2><p>These hold for every kind of place below.</p></div></div>' +
+      '<div class="gbody one"><div class="gleft"><ul class="grules">' + COMMON.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div></div></article>';
+  }
+  /* folders drawn once: a card whose folders are the same as an earlier card's says so instead of repeating them */
+  function sameAs(c) {
+    var mine = tree(c.type).join('\n');
+    for (var i = 0; i < CARDS.length && CARDS[i] !== c; i++) if (!CARDS[i].plain && tree(CARDS[i].type).join('\n') === mine) return CARDS[i];
+    return null;
+  }
   function cardHtml(c) {
     if (c.plain) return showingHtml(c);
+    var twin = sameAs(c);
     var ex = c.examples.map(function (e) {
       return '<div class="gex"><div class="gname"><b>' + esc(e.name) + '</b>' +
         (e.projectTitle ? '<span class="gnote">the project is titled ' + esc(e.projectTitle) + '</span>' : '') +
@@ -128,9 +142,10 @@
       '<div class="card-h"><div><h2>' + esc(c.title) + '</h2><p>' + esc(c.asanaWhere) + '</p></div></div>' +
       '<div class="gbody"><div class="gleft">' +
         '<h3>Example</h3>' + ex +
-        '<h3>The rules</h3><ul class="grules">' + c.rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' +
+        '<h3>The rules</h3><ul class="grules">' + ownRules(c).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' +
       '</div><div class="gright"><h3>Folders inside</h3>' +
-        '<ul class="gtree">' + tree(c.type).map(function (l) { return '<li' + (l.charAt(0) === ' ' ? ' class="sub"' : '') + '>' + esc(l.trim()) + '</li>'; }).join('') + '</ul>' +
+        (twin ? '<p class="gsame">The same folders as <a class="link" href="#' + esc(twin.id) + '">' + esc(twin.title) + '</a>.</p>'
+          : '<ul class="gtree">' + tree(c.type).map(function (l) { return '<li' + (l.charAt(0) === ' ' ? ' class="sub"' : '') + '>' + esc(l.trim()) + '</li>'; }).join('') + '</ul>') +
       '</div></div></article>';
   }
 
@@ -144,7 +159,7 @@
   }
 
   function render(el) {
-    el.innerHTML = CARDS.map(cardHtml).join('');
+    el.innerHTML = commonHtml() + CARDS.map(cardHtml).join('');
     goToHash();
     global.addEventListener('hashchange', goToHash);
   }

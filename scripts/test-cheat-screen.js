@@ -184,10 +184,11 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('a NYC agent: the list is the live NYC deals, and the "Include sold and archived" switch is not drawn', [await names(t.page), await t.page.$eval('#csClosedL', e => e.hidden + ':' + getComputedStyle(e).display)], [['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1'], 'true:none']);   // the computed display too: .cs-sw sets display
   check('a NYC agent: the list says "live now"', await text(t.page, '#csCount'), '3 listings, live now');
   await t.ctx.close();
-  for (const [label, slug] of [['a sold NYC listing', '3-closed-plaza-5'], ['an archived NYC listing', '4-archived-lane-1'], ['a New Jersey listing', '12-sample-lane']]) {
+  const NOT_LIVE = 'This listing isn\'t live. Matt and the ops managers open closed and not-yet-live listings.';
+  for (const [label, slug, why] of [['a sold NYC listing', '3-closed-plaza-5', NOT_LIVE], ['an archived NYC listing', '4-archived-lane-1', NOT_LIVE], ['a New Jersey listing', '12-sample-lane', 'This listing isn\'t in your state.']]) {
     t = await open({ path: '/workspace/cheat-sheet/?listing=' + slug, members: AGENT });
     check('a NYC agent opening ' + label + ' by link: the one line, no sheet, no seller request, the switch never turned on',
-      [await text(t.page, '#csMain'), await t.page.$('#csSecs'), t.reads.some(r => /deal_sellers/.test(r)), await t.page.isChecked('#csClosed')], ['This listing isn\'t in your state.', null, false, false]);
+      [await text(t.page, '#csMain'), await t.page.$('#csSecs'), t.reads.some(r => /deal_sellers/.test(r)), await t.page.isChecked('#csClosed')], [why, null, false, false]);
     await t.ctx.close();
   }
   t = await open({ path: '/workspace/cheat-sheet/?listing=2-sample-court-2b', members: AGENT });

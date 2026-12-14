@@ -227,7 +227,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   check('a NYC agent: the picker is the live NYC deals, and "Include sold and archived" is not drawn', [await t.pickNames(), await t.page.$eval('#closed', e => e.closest('label').hidden + ':' + getComputedStyle(e.closest('label')).display)], [['Pick a listing', 'A Live Deal', 'B Prep Deal'], 'true:none']);   // the computed display too: .cs-check sets display:flex
   await t.ctx.close();
   t = await scopedOpen(AGENT, 'c-sold');
-  check('a NYC agent opening a sold listing by link: the one line, and the switch stays off', [(await t.cs()).includes('This listing isn\'t in your state.'), await t.page.$$eval('.cs-sec', e => e.length), await t.page.isChecked('#closed')], [true, 0, false]);
+  check('a NYC agent opening a sold listing by link: the one line, and the switch stays off', [(await t.cs()).includes('This listing isn\'t live.'), await t.page.$$eval('.cs-sec', e => e.length), await t.page.isChecked('#closed')], [true, 0, false]);
   await t.ctx.close();
   t = await scopedOpen(AGENT, 'd-nj');
   check('a NYC agent opening a New Jersey listing by link: the one line', [(await t.cs()).includes('This listing isn\'t in your state.'), await t.page.$$eval('.cs-sec', e => e.length)], [true, 0]);

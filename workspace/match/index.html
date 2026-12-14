@@ -68,7 +68,7 @@
     </div>
   </div>
   <div id="gate" hidden></div>
-  <p id="usageNote" class="banner" role="status" hidden></p>
+  <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
   <div id="board" hidden><div class="mx"><div><div id="showWrap"></div><div id="groups"></div></div>
     <aside class="card" id="key" data-collapse="off"><h2>What each check means</h2><ul id="keyList"></ul></aside></div>
   </div>
@@ -327,7 +327,7 @@
   function usageNote() {
     var el = $('usageNote');
     el.hidden = true;
-    if (!data.sees.can('seeUsage')) return;
+    if (!data || !data.sees.can('seeUsage')) return;
     rest('/sync_runs?select=started_at,ok,errors&kind=eq.usage&order=started_at.desc&limit=1').then(function (rows) {
       var r = (rows || [])[0];
       if (!r || r.ok !== false || Date.now() - Date.parse(r.started_at) > 24 * 3600e3) return;

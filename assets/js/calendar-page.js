@@ -160,7 +160,7 @@
   var $ = function (id) { return doc.getElementById(id); };
   var EV_COLS = 'id,event_key,title,location,starts_at,ends_at,all_day,kind,cancelled,market,agent_ids,place_id,property_id,notes_feedback';
   var KIND_GROUP = { listing_showing: 'showing', buyer_showing: 'showing', open_house: 'open', other_work: 'other' };
-  var EV_PAGE = 1000, KEY_CHUNK = 50;
+  var EV_PAGE = 1000, KEY_CHUNK = 20;   // 20 keys a request: a key can run past 100 characters, and a request line has a limit
   var AHEAD_DAYS = 61;                         // how far ahead the first read goes; the calendar stores 60 days, so nothing later exists
   var EARLIER_STEP = 30, EARLIER_MAX = 90;     // the earlier control: 30 days a press, 3 presses; the calendar keeps about 3 months
   var f = { market: '', agent: '', kind: '' };
@@ -411,7 +411,12 @@
   $('earlier').addEventListener('click', function () {
     var btn = this, on = function () { btn.disabled = false; };
     btn.disabled = true;
-    readEarlier(earlierDays + EARLIER_STEP).then(on, on);
+    readEarlier(earlierDays + EARLIER_STEP).then(on, function () {
+      on();
+      var p = document.createElement('p'); p.className = 'soft cal-none'; p.id = 'earlierFail'; p.textContent = 'We couldn\'t load those days. Try again.';
+      var old = $('earlierFail'); if (old) old.remove();
+      $('pastDays').appendChild(p);
+    });
   });
   $('board').addEventListener('click', function (e) {
     var t = e.target.closest('[data-tog]');

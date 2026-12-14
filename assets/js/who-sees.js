@@ -25,12 +25,17 @@
      editAgents   owner, admin, ops              the agents on a job: the same rule, they go on to Asana's Point Person
      editSellers  owner, admin, ops              an NYC deal's seller and attorney lines: the seller-lines save function (0031)
      readSellers  owner, admin, marketing, ops, team   see those lines on screen: the seller-lines read policy (0031); never the shared sign-in
-     editJob      owner                          stage, photos, the Drive folder link, a sheet's saved wording: save_job's owner-only branch (0028)
+     editJob      owner                          stage, photos, a sheet's saved wording: save_job's owner-only branch (0028). The job page also keeps its
+                                                 Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
      makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
      folders      owner, ops                     ask the helper for a Drive folder: may_ask_folder() (0033; it also lets the helper in)
      fixErrors    owner, admin, marketing        claim, fix and dismiss an Errors line: can_fix_errors() (0011)
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
+     addFeedback  owner, admin, ops              add feedback to any showing: add_feedback() (0032); a showing's own agents add to theirs (calendar-page.js)
+     removeFeedback  owner                       remove anyone's feedback line (0032); everyone removes their own
+     calendarReview  owner                       the list of events Claude wasn't sure about (the desktop app checks the owner again)
+     seeUsage     owner                          the Errors page's line when questions to Claude were stopped for the day (sync_runs is the owner's to read)
 
    Every rule is the owner's own answer (docs/superpowers/plans/2026-12-11-stage-8-who-sees-what.md).
    An unknown or missing role sees nothing (view 'none'), never everything.

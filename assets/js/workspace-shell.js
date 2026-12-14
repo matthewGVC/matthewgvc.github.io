@@ -7,7 +7,7 @@
    a top bar with the nav as a tab bar along the bottom. The footer keeps
    Listing rules and Tasks. Icons: Phosphor (assets/vendor/phosphor).
 
-     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-page="overview|resell|newdev|calendar|cheat|match|tools|job|guide" data-root="./ or ../">
+     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-page="overview|resell|newdev|calendar|cheat|match|tools|job|guide|add-place" data-root="./ or ../">
                                 Stage 8 (who sees what): the nav is drawn empty, then from GVC_SEES.of(whoAmI()).nav;
                                 mount() hides <main> until whoAmI resolves and, when data-page isn't in the person's
                                 pages, leaves it hidden and puts "This page isn't part of your workspace." beside it

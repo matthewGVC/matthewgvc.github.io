@@ -287,7 +287,7 @@
       if (!job) return null;
       // a listing out of this person's scope (another state, or closed for an agent) gets the one line, and nothing else is read
       var built = jobsOf([job])[0];
-      if (!built || !S.inScope(built)) return { outOfScope: true };
+      if (!built || !S.inScope(built)) return { outOfScope: true, sameState: !!built && (!S.markets || S.markets.indexOf(built.market) !== -1) };
       if (!MK.cheatSheet(job.market) || !job.place_id) return job;
       // a unit's building holds its facts for every unit in it (stage 5): job.building = { id, key, label, facts, version }
       return rest('/places?id=eq.' + encodeURIComponent(job.place_id) + '&select=buildings(id,key,label,facts,version)').then(function (pl) {
@@ -296,7 +296,7 @@
     }).then(function (job) {
       if (token !== state.token) return;
       if (!job) { say('That listing isn\'t in the workspace', 'Check the address, or pick one from the list.'); return; }
-      if (job.outOfScope) { say('This listing isn\'t in your state.', ''); return; }
+      if (job.outOfScope) { say(job.sameState ? 'This listing isn\'t live. Matt and the ops managers open closed and not-yet-live listings.' : 'This listing isn\'t in your state.', ''); return; }
       if (!MK.cheatSheet(job.market)) { say('The Cheat Sheet is for New York listings.', 'Open this one on its job page instead.'); return; }
       state.job = job; $('csFind').classList.add('is-open');
       if (S.archived && C.CLOSED.indexOf(job.stage) !== -1 && !state.closed) { state.closed = true; $('csClosed').checked = true; paintList(); }

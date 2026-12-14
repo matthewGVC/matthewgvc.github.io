@@ -1,5 +1,6 @@
 /* ============================================================
-   NEW DEV BOARD (assets/js/new-dev-board.js). Workspace tokens only (gvc-brand.css).
+   NEW DEV BOARD (assets/js/new-dev-board.js) and a development's Facts card
+   (assets/js/job-page/dev-facts.js). Workspace tokens only (gvc-brand.css).
    A row per development: name, the six-phase lifeline, units left, completion, Errors.
    Below 700px each development is a card and the lifeline becomes six dots.
    ============================================================ */
@@ -74,4 +75,22 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-units{grid-column:1}
   .nd-done{grid-column:1}
   .nd-err{grid-column:2;grid-row:3;text-align:right}
+}
+
+/* the Facts card on a development's page */
+.log.df-list li{display:grid;grid-template-columns:120px 1fr auto;gap:4px 16px;align-items:start}
+.df-k{font:700 12px/1.6 var(--gvc-font-label);letter-spacing:.02em;color:var(--gvc-text-2)}
+.df-v{font-size:14px;color:var(--gvc-text);overflow-wrap:anywhere}
+.df-v small{display:block;font-size:12px;color:var(--gvc-text-2);margin-top:2px}
+.df-v a{color:var(--gvc-link)}
+.df-edit{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}
+.df-edit .inp{flex:1 1 180px;min-width:0}
+.log.df-list li label{font:700 12px/1.6 var(--gvc-font-label);color:var(--gvc-text-2)}
+.df-stale{margin:0 0 10px;padding:8px 12px;border-radius:8px;font-size:13px;background:var(--gvc-status-late-bg);color:var(--gvc-status-late-fg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line)}
+.df-dil{margin:12px 0 0;font-size:14px;color:var(--gvc-text)}
+.df-dil .df-k{margin-right:8px}
+@media (max-width:699px){
+  .log.df-list li{grid-template-columns:1fr auto}
+  .df-k,.log.df-list li label{grid-column:1/-1}
+  .df-edit{grid-column:1/-1}
 }

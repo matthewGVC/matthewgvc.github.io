@@ -1,7 +1,7 @@
 /* ============================================================
    PROPERTY BAR — load and save a property, identically in all three tools
    that bind a document to one: the Showsheet, the Brochure and the Seller
-   Pitch (the CMA tool is retired; tools/cma is a redirect stub). The Buyer Package has no property to bind to.
+   Pitch (the CMA tool was removed on 2026-12-14). The Buyer Package has no property to bind to.
 
    A tool mounts it at the top of its editor panel and hands over four small
    functions: how to read its facts, how to fill its form from them, how to

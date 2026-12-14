@@ -53,7 +53,12 @@
     editJob: ['owner'], makePieces: ['owner'],
     folders: ['owner', 'ops'],
     fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,
-    addNote: ['owner', 'admin', 'marketing', 'ops', 'team']
+    addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
+    /* the calendar (0032): add_feedback() lets these add to any showing (a showing's own agents add to theirs: calendar-page.js);
+       the owner removes anyone's line, and the list of events Claude wasn't sure about is the owner's alone */
+    addFeedback: EDITORS, removeFeedback: ['owner'], calendarReview: ['owner'],
+    /* the Errors page's line when the desktop app's questions to Claude were stopped for the day (helper/usage.js) */
+    seeUsage: ['owner']
   };
 
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }

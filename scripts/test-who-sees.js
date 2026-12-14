@@ -169,7 +169,8 @@ const CAP_ROLES = {
   readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
   editJob: ['owner'], makePieces: ['owner'], folders: ['owner', 'ops'],
   fixErrors: ['owner', 'admin', 'marketing'], linkErrors: ['owner', 'admin', 'ops'],
-  addNote: ['owner', 'admin', 'marketing', 'ops', 'team']
+  addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
+  addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'nonsense', null, undefined, ''];
 check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());

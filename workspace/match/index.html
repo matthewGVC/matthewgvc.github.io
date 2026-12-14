@@ -68,6 +68,7 @@
     </div>
   </div>
   <div id="gate" hidden></div>
+  <p id="usageNote" class="banner" role="status" hidden></p>
   <div id="board" hidden><div class="mx"><div><div id="showWrap"></div><div id="groups"></div></div>
     <aside class="card" id="key" data-collapse="off"><h2>What each check means</h2><ul id="keyList"></ul></aside></div>
   </div>
@@ -180,6 +181,7 @@
       data.loose.forEach(function (l) { if (l.item.link) data.links[l.item.key] = l.item; });
       render();
       $('gate').hidden = true; $('board').hidden = false;
+      usageNote();
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
         console.warn('Errors page: a table or column it reads is missing, so a database migration (0006 onward) has not been applied.', e.message);
@@ -318,6 +320,21 @@
     L.openForShowing({ rows: data.properties.filter(function (r) { return data.listIds && data.listIds[r.id]; }), nameOf: nameOf, market: e.market, location: e.location,
       what: (e.location || 'No location') + ' · ' + CAL.dayWords(CAL.dayKey(e)) + ' · ' + CAL.when(e) },
       function (row) { return L.linkShowing(P, e.id, row); }).then(function (ok) { if (ok) load(); });
+  }
+
+  /* the owner's one line when the desktop app's questions to Claude were stopped in the last day: the daily limit was
+     reached, or Claude's side turned them down (no credit, a bad key). The helper records it once (helper/usage.js). */
+  function usageNote() {
+    var el = $('usageNote');
+    el.hidden = true;
+    if (!data.sees.can('seeUsage')) return;
+    rest('/sync_runs?select=started_at,ok,errors&kind=eq.usage&order=started_at.desc&limit=1').then(function (rows) {
+      var r = (rows || [])[0];
+      if (!r || r.ok !== false || Date.now() - Date.parse(r.started_at) > 24 * 3600e3) return;
+      var why = String((r.errors && r.errors[0] && r.errors[0].detail) || '').replace(/[.\s]+$/, '');
+      el.textContent = 'The calendar and folder guesses paused: ' + (why || 'questions to Claude were stopped for the day') + '. Nothing is lost. If Claude turned it down, check the Claude credit.';
+      el.hidden = false;
+    }, function () { /* the page works without it */ });
   }
 
   function render() {

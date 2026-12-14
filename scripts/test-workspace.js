@@ -378,6 +378,16 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   await t.ctx.close();
 
   /* ---------- the Match page ---------- */
+  /* the owner's one line when the desktop app's questions to Claude were stopped for the day (helper/usage.js) */
+  {
+    const stop = { kind: 'usage', started_at: iso(NOW - 2 * 3600e3), ok: false, errors: [{ detail: 'today\'s limit of 300 questions to Claude is used; the rest wait for tomorrow' }] };
+    const note = async o => { const x = await open(browser, Object.assign({ path: '/workspace/match/' }, o)); await x.page.waitForTimeout(300); const v = await x.page.evaluate(() => { const e = document.getElementById('usageNote'); return e.hidden ? null : e.textContent; }); await x.page.context().close().catch(() => {}); return v; };
+    check('match: the owner sees one line when the questions to Claude stopped in the last day', /paused: today's limit of 300 questions to Claude is used.*Nothing is lost/.test(await note({ rows: rowsFor({ sync_runs: [stop] }) }) || ''), true);
+    check('match: no line with no stop, with an old one, or for anyone but the owner', [
+      await note({}),
+      await note({ rows: rowsFor({ sync_runs: [Object.assign({}, stop, { started_at: iso(NOW - 30 * 3600e3) })] }) }),
+      await note({ rows: rowsFor({ sync_runs: [stop] }), members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] })], [null, null, null]);
+  }
   t = await open(browser, { path: '/workspace/match/' });
   let mp = t.page;
   check('match: no page errors', t.errors, []);

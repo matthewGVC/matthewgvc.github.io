@@ -71,7 +71,7 @@
       me = me || {};
       // invites is the owner's to read, so the database answers for the member (my_roster_id, migration 0032);
       // the roles that may always add feedback need no roster id
-      var roster = ADDERS.indexOf(me.role) !== -1 ? Promise.resolve(null)
+      var roster = can(me, 'addFeedback') ? Promise.resolve(null)
         : P.call('/rest/v1/rpc/my_roster_id', { method: 'POST', body: '{}' }).then(function (r) { return typeof r === 'string' ? r : null; }, function () { return null; });
       return Promise.all([roster, userId()]).then(function (r) { return { me: me, rosterId: r[0], uid: r[1] }; });
     });
@@ -87,15 +87,16 @@
   }
 
   /* ---------- who may add or remove ---------- */
-  var ADDERS = ['owner', 'admin', 'ops'];   // add_feedback(): these, and the showing's own agents
+  /* who-sees.js holds the roles (addFeedback, removeFeedback, calendarReview); a showing's own agents add to theirs */
+  function can(me, cap) { return !!(global.GVC_SEES && me && global.GVC_SEES.can(me, cap)); }
   function canAdd(who, ev, deal) {
     if (!who || !who.me || !who.me.role) return false;
     if (who.me.role === 'shared') return false;   // read-only (Q17)
-    if (ADDERS.indexOf(who.me.role) !== -1) return true;
+    if (can(who.me, 'addFeedback')) return true;
     var id = who.rosterId;
     return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(deal && (deal.agentIds || []).indexOf(id) !== -1));
   }
-  function canRemove(who, fb) { return !!who && !!who.me && (who.me.role === 'owner' || (!!who.uid && fb.by_user === who.uid)); }
+  function canRemove(who, fb) { return !!who && !!who.me && (can(who.me, 'removeFeedback') || (!!who.uid && fb.by_user === who.uid)); }
 
   /* ---------- an event's feedback and its add box ---------- */
   function lineHtml(who, fb) {
@@ -444,7 +445,7 @@
     var btn = $('reviewBtn');
     btn.hidden = true;
     // pairing alone isn't enough: only the owner's sign-in gets the list, and the helper checks that again itself
-    if (!who || !who.me || who.me.role !== 'owner') return;
+    if (!who || !who.me || !can(who.me, 'calendarReview')) return;
     // the helper runs on a desktop computer only: a phone or Safari doesn't even ask (as the shell's Sync button does)
     if (typeof global.showDirectoryPicker !== 'function') return;
     GVC_SHELL.helper('GET', '/health').then(function (h) {

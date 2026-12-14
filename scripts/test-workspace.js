@@ -1093,11 +1093,12 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   check('Resell: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/' });
-  check('New Dev: only developments', await t.page.$$eval('#rows .nm a', as => as.map(a => a.textContent.trim())), ['619 Example Ave']);
-  check('New Dev: the development columns', await t.page.$$eval('#heads th', ths => ths.map(th => th.textContent.replace(/[↑↓↕]/g, '').trim())),
-    ['Development', 'Market', 'Stage', 'Milestones', 'Next', 'Build', 'Linked']);
-  check('New Dev: each cell names its column (a phone shows it)', await t.page.$$eval('#rows tr:first-child td[data-label]', tds => tds.map(td => td.dataset.label)),
-    ['Market', 'Stage', 'Milestones', 'Next', 'Build', 'Linked']);
+  await t.page.waitForSelector('.nd-row');
+  check('New Dev: the board, developments only', await t.page.$$eval('.nd-row .nd-name a', as => as.map(a => a.textContent.trim())), ['619 Example Ave']);
+  check('New Dev: the six phases, the headline and the footer', [await t.page.$$eval('.nd-row .nd-seg b', bs => bs.map(b => b.textContent)), await t.page.$eval('#ndHead', e => e.textContent.length > 0), await t.page.$eval('#ndFoot', e => e.textContent)],
+    [['Land & plans', 'Design', 'Launch', 'Selling', 'Build', 'Done'], true, '1 development']);
+  check('New Dev: its Errors line counted', await t.page.$eval('.nd-row .nd-err', e => e.textContent), '1 error');
+  check('New Dev: the side panel\'s Errors count', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '1');
   check('New Dev: the tab is current', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
   check('New Dev: no page errors', t.errors, []);
   await t.ctx.close();
@@ -1350,14 +1351,15 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
     tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'James Fitzgerald', initials: 'JF', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
     check('Resell, James: NJ and FL, Both · NJ · FL', [await rowNames(tr.page), await tr.page.$$eval('#mkt button', b => b.map(x => x.textContent))], [['12 Sample Lane', '<img src=x onerror="window.__xss=1">'].sort(), ['Both', 'NJ', 'FL']]);
     await tr.ctx.close();
+    const devNames = async pg => { await pg.waitForSelector('.nd-row'); return pg.$$eval('.nd-row .nd-name a', els => els.map(a => a.textContent.trim()).sort()); };
     tr = await open(browser, { path: '/workspace/new-dev/', members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
-    check('New Dev, ops in Florida: every state\'s developments (the exception), no Linked column, no sync badges, no market buttons', [await rowNames(tr.page), await tr.page.$$eval('#heads th', e => e.map(x => x.textContent.trim()).includes('Linked')), await tr.page.$eval('#mkt', e => e.hidden)], [['619 Example Ave'], false, true]);
+    check('New Dev, ops in Florida: every state\'s developments (the exception), no sync badges, no market buttons', [await devNames(tr.page), await tr.page.$$eval('.nd-sync', e => e.length), await tr.page.$eval('#ndMkt', e => e.hidden)], [['619 Example Ave'], 0, true]);
     await tr.ctx.close();
     tr = await open(browser, { path: '/workspace/new-dev/', members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
-    check('New Dev, admin: every development, no Linked column', [await rowNames(tr.page), await tr.page.$$eval('#heads th', e => e.map(x => x.textContent.trim()).includes('Linked'))], [['619 Example Ave'], false]);
+    check('New Dev, admin: every development, no sync badges', [await devNames(tr.page), await tr.page.$$eval('.nd-sync', e => e.length)], [['619 Example Ave'], 0]);
     await tr.ctx.close();
     tr = await open(browser, { path: '/workspace/new-dev/' });
-    check('New Dev, owner: the Linked column is there, with All · NYC · NJ · FL', [await tr.page.$$eval('#heads th', e => e.map(x => x.textContent.trim()).includes('Linked')), await tr.page.$$eval('#mkt button', b => b.map(x => x.textContent))], [true, ['All', 'NYC', 'NJ', 'FL']]);
+    check('New Dev, owner: sync badges per development, with All · NYC · NJ · FL', [(await devNames(tr.page)).length, await tr.page.$$eval('.nd-sync', e => e.length), await tr.page.$$eval('#ndMkt button', b => b.map(x => x.textContent))], [1, 1, ['All', 'NYC', 'NJ', 'FL']]);
     await tr.ctx.close();
     tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
     check('Resell, admin: every state\'s jobs, no sync badges', [(await rowNames(tr.page)).length, await tr.page.$$eval('.pj-sync', e => e.length)], [5, 0]);

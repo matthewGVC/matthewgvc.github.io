@@ -157,6 +157,7 @@
 <script src="../assets/js/piece-job.js"></script>
 <script src="../assets/js/piece-stale.js"></script>
 <script src="../assets/js/dev-build.js"></script>
+<script src="../assets/js/dev-milestones.js"></script>
 <script src="../assets/js/workspace-data.js"></script>
 <script src="../assets/js/places.js"></script>
 <script src="../assets/js/workspace-shell.js"></script>
@@ -207,7 +208,8 @@
     return Promise.all([
       rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
       rest('/pitches?select=*'),
-      rest('/dev_projects?select=*'),
+      // a development's own columns only (not its schedule, hints or scan: the job page reads those)
+      rest('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,match,next_milestone,folder_state,drive_folder,asana_project_gid,facts,overview,version'),
       rest('/changes?select=id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,note,source&order=at.desc&limit=2000'),
       mine.then(function () { return S.syncs ? rest('/sync_runs?select=kind,started_at,ok,errors&kind=eq.de&order=started_at.desc&limit=1') : []; }),   // only the owner's Overview has the sync cards
       mine.then(function (yes) { return yes ? rest('/todos?select=id,section,body,done,position&done=eq.false&order=position.asc') : []; }),
@@ -306,7 +308,7 @@
       (!f.stage || j.stage === f.stage) && (!f.q || (j.name + ' ' + (j.place || '')).toLowerCase().indexOf(f.q) !== -1);
   }
   /* the live jobs: a closed deal (Sold, Rented, Off market) or an Archived one is under Show archived, never here */
-  function jobsNow() { return built().filter(keep).filter(function (j) { return !j.closed; }); }
+  function jobsNow() { return built().filter(keep).filter(function (j) { return !j.closed && (j.type !== 'development' || W.isLiveDev(j)); }); }
   /* the archived deals, one row each: closed ones and the stage Archived, our own purchases and a development's house left off as everywhere here */
   function archivedNow() { return built({ archived: true }).filter(keep).filter(W.isArchived); }
 
@@ -339,7 +341,7 @@
     }
     if (j.type === 'development') {
       var t = j.next ? 'Next: ' + j.next.label + (j.next.on ? ', ' + W.fmtDay(j.next.on) + (j.next.overdue ? ' (overdue)' : '') : '') + '.'
-        : j.stageIdx < 0 ? 'No milestones confirmed yet.' : 'Latest milestone: ' + j.stage + '.';
+        : j.stageIdx < 0 ? 'Not tracked yet.' : 'No next step dated yet.';
       return t;
     }
     return j.last ? 'Last activity ' + W.fmtDay(j.last) + '.' : 'No activity recorded yet.';
@@ -414,15 +416,17 @@
     // no price set goes last
     price: function (a, b) { var x = money(a.price), y = money(b.price); return x === y ? byLast(a, b) : x == null ? 1 : y == null ? -1 : y - x; },
     stage: function (a, b) {
-      var i = function (j) { var n = W.STAGES.indexOf(j.stage); return n === -1 ? 999 : n; };
+      var i = function (j) { var n = ORDER().indexOf(j.stage); return n === -1 ? 999 : n; };
       return (i(a) - i(b)) || byLast(a, b);
     }
   };
+  // a deal's stages, then a development's six phases (GVC_DEVMS)
+  function ORDER() { return W.STAGES.concat(window.GVC_DEVMS ? GVC_DEVMS.PHASES.map(function (p) { return p.name; }) : [], ['Not tracked yet']); }
   // the stage list offers only the live stages the board has (Sold, Rented, Off market and Archived are under Show archived)
   function stageOptions() {
-    var have = {}; jobsNow().forEach(function (j) { have[j.stage] = 1; });
-    var list = W.STAGES.filter(function (s) { return have[s]; })
-      .concat(Object.keys(have).filter(function (s) { return W.STAGES.indexOf(s) === -1; }).sort());
+    var have = {}, order = ORDER(); jobsNow().forEach(function (j) { have[j.stage] = 1; });
+    var list = order.filter(function (s) { return have[s]; })
+      .concat(Object.keys(have).filter(function (s) { return order.indexOf(s) === -1; }).sort());
     if (f.stage && list.indexOf(f.stage) === -1) list.push(f.stage);
     $('stg').innerHTML = '<option value="">All stages</option>' + list.map(function (s) { return '<option' + (s === f.stage ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
   }

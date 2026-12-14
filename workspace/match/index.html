@@ -90,6 +90,7 @@
 <script src="../../assets/js/dev-addresses.js"></script>
 <script src="../../assets/js/places.js"></script>
 <script src="../../assets/js/naming.js"></script>
+<script src="../../assets/js/dev-milestones.js"></script>
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/match-link.js"></script>
 <script src="../../assets/js/folder-request.js"></script>
@@ -127,7 +128,8 @@
   function read() {
     return Promise.all([
       rest('/properties?select=id,slug,label,core,kind,market,side,stage,stage_source,de,de_status,de_listing_id,drive_folder,folder_state,asana_gid,asana,milestones,match,version,dev_project_id,place_id,scan,created_at&stage=not.is.null'),
-      rest('/dev_projects?select=*'),
+      // the columns this page reads (the Errors lines, the house fold, live or not, the dismiss write's version)
+      rest('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,match,folder_state,drive_folder,asana_project_gid,milestones,facts,version'),
       rest('/asana_people?select=name,section,title,past,de_bio_url,de_profile_url,seen_at'),
       // lines that belong to no job: GVC-listed on DE with no job, and Asana tasks the last sync couldn't link
       // (either failing to read leaves those lines out, never the page)
@@ -339,7 +341,9 @@
 
   function render() {
     // Archived jobs are left out, as from the overview's total (tune-up B7)
-    var S = data.sees, allJobs = W.buildJobs({ properties: data.properties, pitches: [], devProjects: data.devProjects, changes: [] }, today);
+    // a possible return or a finished development raises no lines here (new developments, 2026-12)
+    var S = data.sees, allJobs = W.buildJobs({ properties: data.properties, pitches: [], devProjects: data.devProjects, changes: [] }, today)
+      .filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); });
     data.names = {};
     allJobs.forEach(function (j) { data.names[j.id] = j.name; });
     // the jobs this person's lists may show (ops: their states; an agent: live jobs); the link pickers offer these only

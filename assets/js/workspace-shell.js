@@ -369,7 +369,7 @@
         P.whoAmI(),
         ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source&stage=not.is.null'),
         ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
-        ask('/dev_projects?select=id,slug,label,market,archived_at,house_listing_id,milestones,size_band')
+        ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts')   // facts: its kind (the phase) and town
       ]).then(function (r) {
         var W = global.GVC_WS, who = r[0];
         if (!W || !who || who.checkFailed || !who.role) { searchRows = null; return failed(); }
@@ -381,7 +381,7 @@
         return jobs.map(function (j) {
           var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {};
           var o = { href: j.href };
-          if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : '']; o.hay = [j.name, j.market, 'development', c.address, c.city, c.town].join(' '); }
+          if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Possible return' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].join(' '); }
           else if (j.type === 'pitch') { o.name = j.name || 'Pitch'; o.meta = [j.market, 'Pitch']; o.hay = [j.name, j.market, 'pitch'].join(' '); }
           else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', j.stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, j.stage].join(' '); }
           o.hay = o.hay.toLowerCase();

@@ -68,12 +68,14 @@
 
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }
 
-  /* a development's own job is live unless archived; a listing or pitch unless closed, Archived, Off market or Not won.
+  /* a development's own job is live unless archived or not active (a possible return or finished, 0036); a listing or pitch
+     unless closed, Archived, Off market or Not won.
      A pitch that was won has become its listing (buildJobs gives it outcome 'won'): opened by link it is not live work,
      whatever its listing's stage, so an agent's or the shared view never reaches it that way. */
   function isLive(job) {
     if (!job) return false;
     if (job.outcome === 'won' || job.wonPropertyId || job.won_property_id) return false;
+    if (job.type === 'development' && job.status && job.status !== 'active') return false;
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 

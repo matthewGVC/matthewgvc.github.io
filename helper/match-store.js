@@ -43,9 +43,9 @@ async function latestPeople(client) {
   return rows.filter(r => (r.seen_at || '') === latest);
 }
 
-/* the developments M29 looks at: a failed read leaves M29 out, never the run */
+/* the developments M29 looks at: live ones only (a possible return or a finished one is no twin, 0036); a failed read leaves M29 out, never the run */
 async function devRows(client) {
-  try { return (await client.select('dev_projects', null, 'id,slug,label,archived_at,house_listing_id')) || []; } catch (e) { return []; }
+  try { return ((await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id')) || []).filter(d => !d.status || d.status === 'active'); } catch (e) { return []; }
 }
 
 /* the DE listings M19 looks at: a failed read leaves M19 out, never the run */

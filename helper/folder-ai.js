@@ -15,7 +15,7 @@
      await guess({ ask, row, paths }) → { path, why } | null
        ask(prompt, schema) → the model's JSON; the answer must be one of the
        paths given, else it is no answer.
-     makeAsk(cfg) → ask, or null when the config has no anthropicKey (then
+     makeAsk(cfg) → ask, or null when the config has no anthropicKey and claude-via.json is not on (then
        the AI pass is off). The key lives in %USERPROFILE%\.gvc-helper\config.json,
        never in the repo.
 
@@ -96,8 +96,13 @@ async function guess(o) {
   return { path: folder, why: why || 'No reason given.' };
 }
 
+/* claude-via.js picks the way at each question: the API key, or the Claude Code signed in on this PC */
 function makeAsk(cfg) {
-  if (!cfg || !cfg.anthropicKey) return null;
+  if (!cfg) return null;
+  return require('./claude-via.js').route(cfg, cfg.anthropicKey ? apiAsk(cfg) : null);
+}
+
+function apiAsk(cfg) {
   let client = null;
   return async function ask(prompt, schema) {
     if (!client) {

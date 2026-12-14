@@ -528,6 +528,6 @@ if (require.main === module) {
     return;
   }
   // a run by hand counts against the same daily limit as the helper's own questions (usage.js)
-  scanAll({ client, driveRoot: 'G:\\Shared drives', ask: require('./usage.js').createUsage(cfg.home).guard(AI.makeAsk(cfg), 'folders') }).then(o => console.log('Scanned ' + o.scanned + ', ' + o.broken + ' broken.'),
+  scanAll({ client, driveRoot: 'G:\\Shared drives', ask: require('./usage.js').createUsage(cfg.home, { claudeADay: () => require('./claude-via.js').readVia(cfg.home).claudeADay }).guard(AI.makeAsk(cfg), 'folders') }).then(o => console.log('Scanned ' + o.scanned + ', ' + o.broken + ' broken.'),
     e => { console.log('Scan failed: ' + e.message); process.exit(1); });
 }

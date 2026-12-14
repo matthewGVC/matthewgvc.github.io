@@ -18,7 +18,14 @@
 .skel-bar.w{width:100%;height:10px}
 .skel-row:nth-child(2n) .skel-bar{animation-delay:.2s}
 .skel-row:nth-child(3n) .skel-bar{animation-delay:.4s}
+/* a New Dev board row: name over town, the six-part lifeline, the units; as tall as the real row */
+.skel-dev{min-height:100px;grid-template-columns:minmax(150px,1.2fr) minmax(300px,3.4fr) minmax(80px,.8fr)}
+.skel-dev .skel-bar + .skel-bar{margin-top:8px}
+.skel-life{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.skel-life .skel-bar{height:6px;margin:0 !important}
+.skel.card{padding:0;overflow:hidden}
+.skel-head{display:block;height:14px;width:min(520px,80%);margin:4px 0 14px}
 @keyframes skel-pulse{0%,100%{opacity:.55}50%{opacity:1}}
 @media (prefers-reduced-motion: reduce){.skel-bar{animation:none;opacity:.75}}
-@media (max-width:700px){.skel-row{grid-template-columns:1fr;gap:10px}}
+@media (max-width:700px){.skel-row,.skel-dev{grid-template-columns:1fr;gap:10px}}
 .skel-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

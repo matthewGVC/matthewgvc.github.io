@@ -753,6 +753,10 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
     check('new dev: each milestone says where it came from', [(await said('renders')).includes('From Elliman'), (await said('renders')).includes('about'), (await said('floorplans')).includes('From Asana'),
       (await said('architecturals')).includes('From the South Street folder'), (await said('architecturals')).includes('in progress since'), (await said('agreement')).includes('Ticked by')], [true, true, true, true, true, true]);
     check('new dev: an in-progress milestone is no planned date', (await said('architecturals')).includes('(planned)'), false);
+    check('new dev: an in-progress milestone has the ring dot; a done one the full dot; a turned-down one neither', await p.evaluate(() => ['architecturals', 'agreement', 'permits'].map(k => document.querySelector('li[data-ms="' + k + '"] .dt').className)), ['dt ip', 'dt m', 'dt']);
+    await p.setViewportSize({ width: 375, height: 800 });
+    check('new dev, phone: the Facts heading keeps its room; the status control drops below it with 40px buttons', await p.evaluate(() => { const h = document.querySelector('#devFactsCard .card-h h2').getBoundingClientRect(), s = document.querySelector('#dfStatus').getBoundingClientRect(); return [h.width > 40, s.top >= h.bottom - 1, document.querySelector('#dfStatus button').getBoundingClientRect().height >= 40]; }), [true, true, true]);
+    await p.setViewportSize({ width: 1280, height: 900 });
     check('new dev: the owner sees Turned down, with Restore', [(await said('permits')).includes('Turned down by Matt Bloomfield'), !!(await p.$('[data-restore="permits"]'))], [true, true]);
     check('new dev: the subtitle names the three sources', (await text(p, '#msCard .card-h p')).startsWith('Filled in from Asana, the South Street folders and Elliman.'), true);
     check('new dev: the Facts card sits above the Units card', await p.evaluate(() => { const f = document.getElementById('devFactsHost'), u = document.getElementById('unitsCard'); return !!f && (!u || !!(f.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING)); }), true);

@@ -70,7 +70,7 @@
           else if (done || x.inProgress) act = '<button class="b sm" type="button" data-untick="' + k + '" aria-label="Untick ' + esc(W.DEV_LABEL[k]) + '">Untick</button>';
           else act = '<button class="b sm" type="button" data-tick="' + k + '" aria-label="Tick ' + esc(W.DEV_LABEL[k]) + '">Tick</button>';
         }
-        return '<li data-ms="' + k + '"' + (x.off && ctx.canEdit ? ' class="off"' : '') + '><span class="dt' + (done ? ' m' : '') + '"></span><div>' + esc(W.DEV_LABEL[k]) +
+        return '<li data-ms="' + k + '"' + (x.off && ctx.canEdit ? ' class="off"' : '') + '><span class="dt' + (done ? ' m' : x.inProgress && !x.off ? ' ip' : '') + '"></span><div>' + esc(W.DEV_LABEL[k]) +
           sub.map(function (s) { return '<small>' + esc(s) + '</small>'; }).join('') + '</div><span class="mr"><span class="w">' + esc(said.w) + '</span>' + act + '</span></li>';
       }).join('') + '</ul></div>';
   }

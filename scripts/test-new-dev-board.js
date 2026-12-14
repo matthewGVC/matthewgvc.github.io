@@ -42,7 +42,7 @@ const DEVS = [
     next_milestone: { key: 'tco', dueOn: dayOff(30) }, match: { list: [], dismissed: {} } },
   // a one-house NJ development: land phase in progress, its house carries two live lines (one dismissed)
   { id: 'd3', slug: 'agnes', label: '610 Test Ave', market: 'NJ', status: 'active', version: 1, folder_state: 'linked', house_listing_id: 'h1',
-    facts: { kind: 'sfh', town: 'Fair Haven' },
+    facts: { kind: 'sfh', town: 'Fair Haven', completion: 'Q1 2026' },
     milestones: { landClosed: done(), architecturals: done(), permits: { done: false, inProgress: true, seen: '2026-11-01', source: 'SSDG', auto: true, evidence: 'ssdg:x' } },
     overview: { units: { total: 1, seen: 1, listed: 1, contract: 0, sold: 0, offElliman: 0, left: 1 } },
     match: { list: [{ code: 'M12', key: 'M12:a', text: 'Permits is past due in Asana.', values: { a: 1 } }], dismissed: {} } },
@@ -101,10 +101,13 @@ const rowOf = (page, slug) => page.evaluate(s => {
     let o = await open(browser, { hold: true });
     await o.page.waitForSelector('#ndList .skel');
     check('skeleton: shown while the data is out', await o.page.evaluate(() => document.getElementById('ndList').getAttribute('aria-busy')), 'true');
+    check('skeleton: six board-shaped rows in a card, the headline held, each row as tall as a real one', await o.page.evaluate(() => [document.querySelectorAll('#ndList .skel.card .skel-dev').length, document.querySelectorAll('#ndList .skel-dev:first-child .skel-life .skel-bar').length, !!document.querySelector('#ndHead .skel-head'), document.querySelector('#ndList .skel-dev').getBoundingClientRect().height >= 100]), [6, 6, true, true]);
     o.release();
     await o.page.waitForFunction(() => window.__ndOut);
     check('skeleton: gone with the data', await o.page.evaluate(() => [document.getElementById('ndList').hasAttribute('aria-busy'), !!document.querySelector('#ndList .skel')]), [false, false]);
     const p = o.page;
+    check('a completion that has gone by says passed; one still ahead does not', await p.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(r => r.querySelector('.nd-past')).map(r => r.querySelector('.nd-name').textContent.trim().split('\n')[0])), await p.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(r => /Q1 2026/.test(r.textContent)).map(r => r.querySelector('.nd-name').textContent.trim().split('\n')[0])));
+    check('the passed tag is on the 610 row only', await p.evaluate(() => document.querySelectorAll('.nd-past').length), 1);
 
     check('groups: active open, the others folded with counts', await p.evaluate(() => [...document.querySelectorAll('.nd-group')].map(g => [g.dataset.group, g.tagName, g.querySelectorAll('.nd-row').length, g.open === undefined ? null : g.open])),
       [['active', 'SECTION', 4, null], ['dormant', 'DETAILS', 1, false], ['finished', 'DETAILS', 1, false]]);

@@ -64,14 +64,14 @@
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
     var today = W.today(), f = { market: '', q: '', archived: false }, S = null, rows = [], houses = {}, jobs = [];
     host.classList.add('nd');
-    host.innerHTML = '<p class="nd-head" id="ndHead"></p>' +
+    host.innerHTML = '<p class="nd-head" id="ndHead">' + (SK ? '<span class="skel-bar skel-head" aria-hidden="true"></span>' : '') + '</p>' +
       '<div class="nd-bar"><label class="search nd-q"><input id="ndQ" type="search" placeholder="Search developments" aria-label="Search developments"></label>' +
       '<div class="seg mkt" role="group" aria-label="Market" id="ndMkt" hidden></div>' +
       '<label class="nd-arch" id="ndArchL" hidden><input type="checkbox" id="ndArch"> Show archived</label></div>' +
       '<section class="card nd-link" id="ndLink" hidden><h3>To link</h3><ul id="ndLinkL"></ul></section>' +
       '<div id="ndList"></div><p class="nd-foot" id="ndFoot"></p>';
     var $ = function (id) { return host.querySelector('#' + id); };
-    if (SK) SK.show($('ndList'), 'row', 6);
+    if (SK) SK.show($('ndList'), 'dev', 6);
 
     function rest(path) { return P.call('/rest/v1' + path); }
     function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
@@ -94,6 +94,8 @@
       var x = a.next && a.next.on || '9999', y = b.next && b.next.on || '9999';
       return x < y ? -1 : x > y ? 1 : a.name.localeCompare(b.name);
     };
+    // a completion date that has gone by (the Facts card's reading of "Q1 2026", "2027" and the like)
+    function passed(c) { var F = global.GVC_JP && global.GVC_JP.devFacts, e = F && F.completionEnd(c); return !!e && e < W.today(); }
     function rowHtml(j) {
       var e = S.errors !== 'none' ? errN(j) : 0;
       var town = [j.town, j.market].filter(Boolean).join(', ');
@@ -103,7 +105,7 @@
         '<div class="nd-life">' + lifeline(j) + '<p class="nd-now">' + esc(j.stage) +
         (j.next ? ' · <span' + (j.next.overdue ? ' class="over"' : '') + '>' + esc(j.next.label) + (j.next.on ? ', ' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') : '') + '</span>' : '') + '</p></div>' +
         '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : '<span class="soft">Units not set</span>') + '</div>' +
-        '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) : '') + '</div>' +
+        '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completion) ? ' <span class="nd-past">passed</span>' : '') : '') + '</div>' +
         '<div class="nd-err">' + (e ? esc(e + (e === 1 ? ' error' : ' errors')) : '') + '</div></li>';
     }
     function headline(list) {

@@ -67,6 +67,9 @@ const { noFolder, AI_RETRY_DAYS, driveLister } = FW;
 const FR = require('../assets/js/folder-request.js');
 const NYC_ROOT = WHERE.NYC_ROOT;
 const AI = require('./folder-ai.js');
+const SSDG = require('./dev-ssdg.js');
+const DEVMS = require('../assets/js/dev-milestones.js');
+const { DEV_LABEL } = require('../assets/js/workspace-data.js');
 const CAND_KEYS = ['candidate', 'candidateAt', 'candidateBy', 'candidateWhy', 'candidateAiAt'];
 
 /* the folders inside a job folder, two levels down, as relative paths: where an old name can sit
@@ -370,7 +373,7 @@ async function scanAll(o) {
   const now = o.now || new Date();
   const since = new Date(now.getTime() - 400 * 864e5).toISOString().slice(0, 10);   // files older than this (a little over a year) are left out of the weekly counts
   const run = (await client.insert('sync_runs', { kind: 'scan', started_at: now.toISOString() }))[0];
-  const out = { scanned: 0, broken: 0, candidates: 0, aiAsked: 0, aiGuesses: 0 };
+  const out = { scanned: 0, broken: 0, candidates: 0, aiAsked: 0, aiGuesses: 0, ssdg: 0 };
   const say = o.log || (m => console.log(m));
   // G: not mounted (Drive for Desktop not running): every folder would look gone
   if (!fs.existsSync(o.driveRoot)) {
@@ -449,10 +452,10 @@ async function scanAll(o) {
       } catch (e) { if (e.name !== 'ConflictError') throw e; }
     }
   }
-  // the developments' folders (0023): linked and not archived; a vanished folder is left for Match to report
+  // the developments' folders (0023): linked, not archived and active (a possible return or finished one isn't followed); a vanished folder is left for Match to report
   let devs = [];
   try { devs = await client.select('dev_projects'); } catch (e) { say('Development folders not scanned: ' + e.message); }
-  for (const r of (devs || []).filter(x => x.drive_folder && x.folder_state !== 'unlinked' && !x.archived_at)) {
+  for (const r of (devs || []).filter(x => x.drive_folder && x.folder_state !== 'unlinked' && !x.archived_at && (!x.status || x.status === 'active'))) {
     const abs = path.join(o.driveRoot, ...r.drive_folder.split('/'));
     if (!fs.existsSync(abs)) continue;
     out.scanned++;
@@ -460,12 +463,54 @@ async function scanAll(o) {
       await client.update('dev_projects', { id: r.id }, { scan: Object.assign({ scannedAt: now.toISOString() }, devScan(abs)) }, { version: r.version });
     } catch (e) { if (e.name !== 'ConflictError') throw e; }
   }
+  await ssdgPass({ client, devs: devs || [], driveRoot: o.driveRoot, ssdgRoot: o.ssdgRoot, now, say, out });
   await client.update('sync_runs', { id: run.id }, { finished_at: new Date().toISOString(), ok: true, changes: out.broken,
     rows_read: { jobs: out.scanned } });
   return out;
 }
 
-module.exports = { scanFolder, treeOf, devScan, scanAll, mondayOf, candidateFor, driveLister, wouldGoReport };
+/* ---------- the South Street folders (new developments, 2026-12) ----------
+   Each development with an ssdg_folder, not archived, active or finished (308 South and 401 Brown are read without a
+   Drive folder of their own): helper/dev-ssdg.js lists its folder names and file days (read-only, never a file name).
+   Only when the folder was there (exists) does its milestones merge as 'SSDG' and facts.diligence change, so a drive
+   that isn't mounted never wipes anything. One update; a version conflict reads the row again and saves once more.
+   Folder names that mean nothing are logged for Matt, never guessed. */
+async function ssdgPass(o) {
+  const { client, now, say, out } = o, at = now.toISOString();
+  const rows = o.devs.filter(d => d.ssdg_folder && !d.archived_at && (!d.status || d.status === 'active' || d.status === 'finished'));
+  for (const d0 of rows) {
+    const read = SSDG.readProject(d0.ssdg_folder, { driveRoot: o.driveRoot, ssdgRoot: o.ssdgRoot });
+    if (!read.exists) { say('South Street folder not found for ' + (d0.label || d0.slug) + ': ' + d0.ssdg_folder + '.'); continue; }
+    out.ssdg++;
+    if (read.unmapped.length) say('South Street folder names with no meaning yet, ' + (d0.label || d0.slug) + ': ' + read.unmapped.join(', ') + '.');
+    let d = d0;
+    for (let i = 0; i < 2; i++) {
+      const mg = DEVMS.merge(d.milestones || {}, 'SSDG', read.entries), patch = {}, changes = [];
+      if (mg.changed.length) {
+        patch.milestones = mg.milestones;
+        mg.changed.filter(c => !(c.was && c.now && c.was.done === c.now.done && c.was.on === c.now.on && c.was.source === c.now.source && !!c.was.inProgress === !!c.now.inProgress)).forEach(c => {
+          changes.push({ at, dev_project_id: d.id, field: 'milestones', old_value: c.was, new_value: c.now, source: 'folder',
+            note: (DEV_LABEL[c.key] || c.key) + ': ' + (c.now ? 'From the South Street folder (' + String(c.now.evidence || '').replace(/^ssdg:/, '') + ')' : 'No longer in the South Street folder') });
+        });
+      }
+      const facts = d.facts || {}, dil = read.diligence.slice();
+      if (JSON.stringify(facts.diligence || []) !== JSON.stringify(dil)) patch.facts = Object.assign({}, facts, { diligence: dil });
+      if (!Object.keys(patch).length) break;
+      try {
+        await client.update('dev_projects', { id: d.id }, patch, { version: d.version });
+        if (changes.length) await client.insert('changes', changes);
+        break;
+      } catch (e) {
+        if (e.name !== 'ConflictError') throw e;
+        const fresh = i ? null : ((await client.select('dev_projects', { id: d.id })) || [])[0];
+        if (!fresh) { say('South Street: ' + (d.label || d.slug) + ' changed while it was read; tried again next night.'); break; }
+        d = fresh;
+      }
+    }
+  }
+}
+
+module.exports = { scanFolder, treeOf, devScan, scanAll, ssdgPass, mondayOf, candidateFor, driveLister, wouldGoReport };
 
 if (require.main === module) {
   const { loadConfig } = require('./config.js');

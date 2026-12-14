@@ -14,7 +14,7 @@
    anonymous visitor.
 
    MIGRATIONS_UPTO=0003 runs only the old files (the new checks then fail).
-   The review-hardening file (*_review_hardening.sql, 00NN until it is renumbered) has its own section near the
+   The review-hardening file (0035_review_hardening.sql) has its own section near the
    end: who may insert, update and delete in each table it changed, save_job unchanged, the pinned search_path,
    the stamp functions, its re-run and its undo (supabase/undo/<n>_undo.sql restores exactly what 0034 left).
    ============================================================ */
@@ -26,7 +26,7 @@ const { PGlite } = require('@electric-sql/pglite');
 const DIR = path.join(__dirname, '..', 'supabase', 'migrations');
 const UPTO = process.env.MIGRATIONS_UPTO || '9999';
 const S8 = UPTO >= '0034';   // stage 8: the shared sign-in is read-only, Make is the owner's, screen_logins exists
-// the review hardening (its number is a placeholder: the file is found by name): deletes and raw writes, pinned search_path, the market rule
+// the review hardening (0035; the file is found by name): deletes and raw writes, pinned search_path, the market rule
 
 let pass = 0;
 let added28 = 0;   // properties rows the 0028 cases insert (the closing row count)
@@ -865,7 +865,7 @@ const UNCONFIRMED = ['tvfake'];
     check('0028: nothing was changed by the refusals', (await coreOf(roleRow.id)).price, 100);
     for (const who of DIRECT) check('0028: ' + who + ' writes a fact directly', await setCore(who, roleRow.id, { price: 100, zip: '10010' }), null);
     if (S8) check('0034: the shared sign-in writes no fact, and no row, label or new listing, directly', [
-      await refused('team', 'update public.properties set core = $2::jsonb where id = $1 returning id', [roleRow.id, JSON.stringify({ price: 100, zip: '100NN' })]),
+      await refused('team', 'update public.properties set core = $2::jsonb where id = $1 returning id', [roleRow.id, JSON.stringify({ price: 100, zip: '10035' })]),
       await refused('team', `update public.properties set label = 'Elsewhere' where id = $1 returning id`, [roleRow.id]),
       await refused('team', `insert into public.properties (slug, label, core) values ('28-ins-shared', 'x', '{"price":1}')`),
       await refused('team', 'delete from public.properties where id = $1 returning id', [roleRow.id]),
@@ -1150,7 +1150,7 @@ const UNCONFIRMED = ['tvfake'];
     const F29 = path.join(DIR, '0029_guard_tighten.sql');
     // 0028's and 0029's files put back may_edit_facts, may_read_budgets and queue_asana_write with the shared sign-in in them:
     // 0034 goes on top again (it is safe to run twice), as a fresh run would
-    const reapply34 = async () => { if (S8) await db.exec(fs.readFileSync(path.join(DIR, '0034_who_sees_what.sql'), 'utf8')); await apply99(); };   // 0034's 'members write' policies would reopen what 00NN closed
+    const reapply34 = async () => { if (S8) await db.exec(fs.readFileSync(path.join(DIR, '0034_who_sees_what.sql'), 'utf8')); await apply99(); };   // 0034's 'members write' policies would reopen what 0035 closed
     const reapply29 = async () => { if (UPTO >= '0029' && fs.existsSync(F29)) await db.exec(fs.readFileSync(F29, 'utf8')); await reapply34(); };   // 0028's bodies would replace 0029's
     await db.exec(fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8'));
     // 0028's file puts back its 29-key save_building: put 0031's longer one back on top, as a fresh run would
@@ -1822,7 +1822,7 @@ const UNCONFIRMED = ['tvfake'];
     await db.query('delete from auth.users where id = $1', [gtv]);
   }
 
-  /* ---------- 00NN: the review hardening (deletes, raw writes, pinned search_path, trigger functions, the market rule, the undo) ---------- */
+  /* ---------- 0035: the review hardening (deletes, raw writes, pinned search_path, trigger functions, the market rule, the undo) ---------- */
   if (S99) {
     const R99 = ['matt', 'adminu', 'karl', 'helper', 'team', 'mktg', 'teamrole', 'stranger', 'anon'];   // team = the shared sign-in, teamrole = a plain team member
     const ok99 = async (who, sql, params) => !(await refused(who, sql, params));
@@ -1833,7 +1833,7 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`insert into public.properties (slug, label, core) values ('base-99', 'Base 99', '{}')`);
 
     /* the helper's usage stop (helper/usage.js) is a sync_runs kind; anything else unknown is still refused */
-    check('00NN: the helper records a usage stop in sync_runs; an unknown kind is refused; a team member cannot write one', [
+    check('0035: the helper records a usage stop in sync_runs; an unknown kind is refused; a team member cannot write one', [
       await ok99('helper', `insert into public.sync_runs (kind, ok) values ('usage', false)`),
       /sync_runs_kind_check/.test(await msg99('helper', `insert into public.sync_runs (kind) values ('whatever')`) || ''),
       await refused('teamrole', `insert into public.sync_runs (kind, ok) values ('usage', false)`)], [true, true, true]);
@@ -1871,7 +1871,7 @@ const UNCONFIRMED = ['tvfake'];
       // reads are unchanged: every member role (the shared sign-in too) reads what SQL sees, a stranger and anon nothing
       const rd = [];
       for (const w of R99) rd.push((await as(w, `select count(*)::int n from public.${s.t}`)).rows[0].n);
-      check('00NN: ' + s.t + ' is read by every member role and by nobody else (as before)', rd, R99.map(w => ['stranger', 'anon'].indexOf(w) === -1 ? seen99[s.t] + 1 : 0));
+      check('0035: ' + s.t + ' is read by every member role and by nobody else (as before)', rd, R99.map(w => ['stranger', 'anon'].indexOf(w) === -1 ? seen99[s.t] + 1 : 0));
       const got = { ins: [], upd: [], del: [] };
       for (const w of R99) {
         got.ins.push(await ok99(w, s.fresh, ['zz-i-' + w]));
@@ -1880,20 +1880,20 @@ const UNCONFIRMED = ['tvfake'];
         got.del.push(await ok99(w, 'delete from public.' + s.t + ' where ' + s.key + ' = $1', ['zz-d-' + w]));
       }
       for (const op of ['ins', 'upd', 'del']) {
-        check('00NN: ' + s.t + ' ' + ({ ins: 'insert', upd: 'update', del: 'delete' })[op] + ' is allowed to exactly ' + s[op].join(', '), R99.filter((w, i) => got[op][i]), R99.filter(w => s[op].indexOf(w) !== -1));
+        check('0035: ' + s.t + ' ' + ({ ins: 'insert', upd: 'update', del: 'delete' })[op] + ' is allowed to exactly ' + s[op].join(', '), R99.filter((w, i) => got[op][i]), R99.filter(w => s[op].indexOf(w) !== -1));
       }
       await db.query('delete from public.' + s.t + ' where ' + s.key + '::text like $1', ['zz-%']);
     }
 
     /* a plain team member still adds a note, and a raw delete of anything is refused them */
-    check('00NN: a plain team member and marketing still add a note in their own name (the shared sign-in and a stranger do not)', await Promise.all(['teamrole', 'mktg', 'team', 'stranger'].map(w =>
+    check('0035: a plain team member and marketing still add a note in their own name (the shared sign-in and a stranger do not)', await Promise.all(['teamrole', 'mktg', 'team', 'stranger'].map(w =>
       ok99(w, `insert into public.changes (property_id, note, source, user_id) values (${BASE}, 'a note', 'Matt', auth.uid())`))), [true, true, false, false]);
     const rowP = (await q99(`select id from public.properties where slug = 'base-99'`))[0].id;
     await db.query(`insert into public.documents (property_id, tool, state) values ($1, 'showsheet', '{}')`, [rowP]);
     const rowD = (await q99(`insert into public.properties (slug, label, core) values ('del-99', 'Del 99', '{}') returning id`))[0].id;   // no history, so only a policy can refuse its delete
     const pit99 = (await q99(`insert into public.pitches (slug, label) values ('99-pit', '99 Pit') returning id`))[0].id;
     const dev99 = (await q99(`insert into public.dev_projects (slug, label, market) values ('99-dev', '99 Dev', 'NYC') returning id`))[0].id;
-    check('00NN: a team member, marketing, ops and an admin delete no property, pitch, document or development project (every row is still there)', [
+    check('0035: a team member, marketing, ops and an admin delete no property, pitch, document or development project (every row is still there)', [
       await refused('teamrole', 'delete from public.properties where id = $1', [rowD]), await refused('adminu', 'delete from public.properties where id = $1', [rowD]),
       await refused('teamrole', 'delete from public.pitches where id = $1', [pit99]), await refused('mktg', 'delete from public.pitches where id = $1', [pit99]),
       await refused('teamrole', 'delete from public.documents where property_id = $1', [rowP]), await refused('karl', 'delete from public.documents where property_id = $1', [rowP]),
@@ -1906,14 +1906,14 @@ const UNCONFIRMED = ['tvfake'];
     const DEVERR = "Only the owner can change a development's details.", DRIVEERR = 'Only Marketing can link a Drive Folder.';
     const devSet = (who, set) => msg99(who, `update public.dev_projects set ${set} where id = $1`, [dev99]);
     const P6 = ['matt', 'adminu', 'karl', 'helper', 'mktg', 'teamrole'];
-    check("00NN: a development's milestones, label, archive and Asana link: the owner and the helper write them; an admin, ops, marketing and team are refused by name",
+    check("0035: a development's milestones, label, archive and Asana link: the owner and the helper write them; an admin, ops, marketing and team are refused by name",
       await Promise.all(P6.map(w => devSet(w, `milestones = '{"agreement":{"done":true}}'::jsonb, label = '99 Dev ${w}', archived_at = now(), asana_project_gid = '99${w}'`))),
       [null, DEVERR, DEVERR, null, DEVERR, DEVERR]);
-    check("00NN: the Errors page's Dismiss (match) still works for every personal sign-in; a Drive folder link for owner, admin, marketing and the helper (ops and team keep guard_drive_folder's refusal)", [
+    check("0035: the Errors page's Dismiss (match) still works for every personal sign-in; a Drive folder link for owner, admin, marketing and the helper (ops and team keep guard_drive_folder's refusal)", [
       await Promise.all(P6.map(w => devSet(w, `match = '{"dismissed":{"k":1}}'::jsonb`))),
       await Promise.all(P6.map(w => devSet(w, `drive_folder = 'GVC/99 ${w}', folder_state = 'linked'`)))],
       [[null, null, null, null, null, null], [null, null, DRIVEERR, null, null, DRIVEERR]]);
-    check('00NN: a development is inserted by the owner and the helper; an admin and marketing are refused by name; SQL run with nobody signed in is not stopped', [
+    check('0035: a development is inserted by the owner and the helper; an admin and marketing are refused by name; SQL run with nobody signed in is not stopped', [
       await msg99('matt', `insert into public.dev_projects (slug, label) values ('99-dev-m', 'x')`), await msg99('helper', `insert into public.dev_projects (slug, label) values ('99-dev-h', 'x')`),
       await msg99('adminu', `insert into public.dev_projects (slug, label) values ('99-dev-a', 'x')`), await msg99('mktg', `insert into public.dev_projects (slug, label) values ('99-dev-k', 'x')`),
       (await db.query(`insert into public.dev_projects (slug, label) values ('99-dev-s', 'x') returning slug`)).rows[0].slug], [null, null, DEVERR, DEVERR, '99-dev-s']);
@@ -1925,7 +1925,7 @@ const UNCONFIRMED = ['tvfake'];
       return msg99(who, 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb) r', [table, id, v, JSON.stringify(set), JSON.stringify(changes || [])]);
     };
     const NA = 'not allowed', NOTE = [{ note: 'a note' }];
-    check('00NN: save_job on a development: the owner saves milestones and archives; every other role is refused a change and may add a note', [
+    check('0035: save_job on a development: the owner saves milestones and archives; every other role is refused a change and may add a note', [
       await Promise.all(P6.map(w => sj(w, 'dev_projects', dev99, { milestones: { agreement: { done: true } } }))),
       await sj('matt', 'dev_projects', dev99, { archived: true }), await sj('matt', 'dev_projects', dev99, { archived: false }),
       await Promise.all(P6.map(w => sj(w, 'dev_projects', dev99, {}, NOTE)))],
@@ -1935,11 +1935,11 @@ const UNCONFIRMED = ['tvfake'];
     for (const w of ['matt', 'adminu', 'karl', 'helper', 'mktg', 'teamrole', 'team']) sjP.push(await sj(w, 'properties', await prop99(), { core: { zip: '10001' } }));
     const sjN = [];
     for (const w of ['matt', 'adminu', 'karl', 'helper', 'mktg', 'teamrole']) sjN.push(await sj(w, 'properties', await prop99(), {}, NOTE));
-    check('00NN: save_job on a listing: owner, admin and ops save its facts; marketing, team, the helper and the shared sign-in do not; every personal sign-in adds a note', [sjP, sjN],
+    check('0035: save_job on a listing: owner, admin and ops save its facts; marketing, team, the helper and the shared sign-in do not; every personal sign-in adds a note', [sjP, sjN],
       [[null, null, null, NA, NA, NA, NA], [null, null, null, null, null, null]]);
     const sjQ = [];
     for (const w of ['matt', 'adminu', 'karl', 'helper', 'mktg', 'teamrole']) sjQ.push(await sj(w, 'pitches', pit99, { core: { zip: '10001' } }));
-    check('00NN: save_job on a pitch: every personal sign-in but the helper saves its core; the helper may only add a note', sjQ, [null, null, null, NA, null, null]);
+    check('0035: save_job on a pitch: every personal sign-in but the helper saves its core; the helper may only add a note', sjQ, [null, null, null, NA, null, null]);
     await db.query('delete from public.changes where dev_project_id = $1 or pitch_id = $2', [dev99, pit99]);
     await db.query(`delete from public.changes where property_id in (select id from public.properties where slug like '99-sj-%')`);
     await db.query(`delete from public.dev_projects where id = $1`, [dev99]);
@@ -1949,15 +1949,15 @@ const UNCONFIRMED = ['tvfake'];
 
     /* the three stamp functions cannot be called through the API, and their triggers still stamp */
     const px = async fn => (await q99(`select has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn]));
-    for (const fn of ['folder_requests_stamp', 'match_claims_stamp', 'piece_requests_stamp']) check('00NN: ' + fn + ' is executable by neither anon nor authenticated', await px(fn), [{ a: false, u: false }]);
+    for (const fn of ['folder_requests_stamp', 'match_claims_stamp', 'piece_requests_stamp']) check('0035: ' + fn + ' is executable by neither anon nor authenticated', await px(fn), [{ a: false, u: false }]);
     const callAll = async w => [await fails(w, 'select public.folder_requests_stamp()'), await fails(w, 'select public.match_claims_stamp()'), await fails(w, 'select public.piece_requests_stamp()')];
     const calls = [];
     for (const w of ['matt', 'helper', 'teamrole', 'stranger', 'anon']) calls.push(await callAll(w));
-    check('00NN: nobody can call a stamp function through the API (the owner, the helper, a member, a stranger, anon)', calls, Array(5).fill([true, true, true]));
+    check('0035: nobody can call a stamp function through the API (the owner, the helper, a member, a stranger, anon)', calls, Array(5).fill([true, true, true]));
     await as('matt', `insert into public.folder_requests (market, type, address, status, asked_name, message) values ('NYC', 'resale', '99 Stamp St', 'done', 'Someone Else', 'hi')`);
     await as('matt', `insert into public.piece_requests (property_id, tool, status, asked_name) values ($1, 'showsheet', 'done', 'Someone Else')`, [rowP]);
     await as('matt', `insert into public.match_claims (owner_table, owner_id, key, claimed_at, claimed_name) values ('properties', $1, 'M99', now(), 'Someone Else')`, [rowP]);
-    check("00NN: the triggers still stamp: an ask is the asker's own and waiting; a claim carries the signed-in name", [
+    check("0035: the triggers still stamp: an ask is the asker's own and waiting; a claim carries the signed-in name", [
       (await q99(`select status, asked_name, asked_by, message from public.folder_requests where address = '99 Stamp St'`))[0],
       (await q99(`select status, asked_name, asked_by from public.piece_requests where property_id = $1 and tool = 'showsheet'`, [rowP]))[0],
       (await q99(`select claimed_name, claimed_by from public.match_claims where key = 'M99'`))[0]], [
@@ -1967,39 +1967,39 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.folder_requests where address = '99 Stamp St'`);
     await db.query(`delete from public.piece_requests where property_id = $1`, [rowP]);
     await db.query(`delete from public.match_claims where key = 'M99'`);
-    check('00NN: is_member() is not callable by anon any more; a signed-in member gets true and a stranger false', [await fails('anon', 'select public.is_member()'), (await as('matt', 'select public.is_member() r')).rows[0].r, (await as('stranger', 'select public.is_member() r')).rows[0].r], [true, true, false]);
+    check('0035: is_member() is not callable by anon any more; a signed-in member gets true and a stranger false', [await fails('anon', 'select public.is_member()'), (await as('matt', 'select public.is_member() r')).rows[0].r, (await as('stranger', 'select public.is_member() r')).rows[0].r], [true, true, false]);
 
     /* pinned search_path */
     const PINNED = ['touch_updated_at', 'touch_property', 'stamp_row', 'documents_version', 'piece_label', 'asana_field_of', 'fact_empty', 'fact_num', 'fact_same', 'fact_entry_counts', 'cheat_sheet_market'];
     const pins = await q99(`select p.proname, p.proconfig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any ($1) order by 1`, [PINNED]);
-    check('00NN: each of the eleven functions has search_path = public', [pins.map(r => r.proname), pins.every(r => (r.proconfig || []).indexOf('search_path=public') !== -1)], [PINNED.slice().sort(), true]);
-    check('00NN: no function in public is left without a pinned search_path', await q99(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and p.proconfig is null order by 1`), []);
+    check('0035: each of the eleven functions has search_path = public', [pins.map(r => r.proname), pins.every(r => (r.proconfig || []).indexOf('search_path=public') !== -1)], [PINNED.slice().sort(), true]);
+    check('0035: no function in public is left without a pinned search_path', await q99(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and p.proconfig is null order by 1`), []);
 
     /* a pitch's guard: 0028's body, only its sentence changed */
     const src28 = fs.readFileSync(path.join(DIR, '0028_sync_source_of_truth.sql'), 'utf8').replace(/\r/g, '');
     const body28 = /create or replace function public\.guard_pitch_facts\(\)[\s\S]*?\$\$([\s\S]*?)\$\$;/.exec(src28)[1];
     const live99 = (await q99(`select p.prosrc s from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'guard_pitch_facts'`))[0].s.replace(/\r/g, '');
-    check("00NN: guard_pitch_facts is 0028's body with only its sentence changed", live99, body28.replace("Only Marketing can change a listing''s details.", "Only team members signed in as themselves can change a pitch''s details."));
+    check("0035: guard_pitch_facts is 0028's body with only its sentence changed", live99, body28.replace("Only Marketing can change a listing''s details.", "Only team members signed in as themselves can change a pitch''s details."));
     const bComment = (await q99(`select obj_description('public.buildings'::regclass) d`))[0].d;
     const mComment = (await q99(`select col_description('public.members'::regclass, (select attnum from pg_attribute where attrelid = 'public.members'::regclass and attname = 'markets')) d`))[0].d;
-    check('00NN: the comments tell the truth (buildings names save_building and no longer says only the helper; members.markets says the market follows)',
+    check('0035: the comments tell the truth (buildings names save_building and no longer says only the helper; members.markets says the market follows)',
       [/save_building/.test(bComment), /Written only by the helper/.test(bComment), /kept equal to its first state/.test(mComment)], [true, false, true]);
 
     /* members.market is markets[1] */
     const mk = (await q99(`insert into auth.users (email, email_confirmed_at) values ('mk99@gvcrealestateteam.com', now()) returning id`))[0].id;
     await db.query(`insert into public.members (user_id, name, initials, role, market, markets, email) values ($1, 'Mk Ninety', 'MN', 'team', 'FL', array['NJ', 'FL'], 'mk99@gvcrealestateteam.com')`, [mk]);
-    check('00NN: a member inserted with markets {NJ,FL} and market FL gets market NJ; a later change of market alone is put back; null markets leave market alone', [
+    check('0035: a member inserted with markets {NJ,FL} and market FL gets market NJ; a later change of market alone is put back; null markets leave market alone', [
       (await q99('select market from public.members where user_id = $1', [mk]))[0].market,
       (await db.query(`update public.members set market = 'NYC' where user_id = $1 returning market`, [mk])).rows[0].market,
       (await db.query(`update public.members set markets = array['FL', 'NJ'] where user_id = $1 returning market`, [mk])).rows[0].market,
       (await db.query(`update public.members set markets = null, market = 'NYC' where user_id = $1 returning market`, [mk])).rows[0].market], ['NJ', 'NJ', 'FL', 'NYC']);
-    check('00NN: the same on invites, and James Huber (NJ and FL) has market NJ', [(await db.query(`insert into public.invites (email, name, initials, role, market, markets) values ('inv99@gvcrealestateteam.com', 'Inv', 'IN', 'team', 'FL', array['NJ', 'FL']) returning market`)).rows[0].market,
+    check('0035: the same on invites, and James Huber (NJ and FL) has market NJ', [(await db.query(`insert into public.invites (email, name, initials, role, market, markets) values ('inv99@gvcrealestateteam.com', 'Inv', 'IN', 'team', 'FL', array['NJ', 'FL']) returning market`)).rows[0].market,
       (await q99(`select market, markets from public.invites where email = 'james@gvcrealestateteam.com'`))[0]], ['NJ', { market: 'NJ', markets: ['NJ', 'FL'] }]);
     // an old row that disagrees (written while the trigger was off) is put right once when the file runs
     await db.exec('alter table public.members disable trigger members_market_first');
     await db.query(`update public.members set markets = array['NJ', 'FL'], market = 'FL' where user_id = $1`, [mk]);
     await db.exec('alter table public.members enable trigger members_market_first');
-    check('00NN: the stray row is wrong before the run', (await q99('select market from public.members where user_id = $1', [mk]))[0].market, 'FL');
+    check('0035: the stray row is wrong before the run', (await q99('select market from public.members where user_id = $1', [mk]))[0].market, 'FL');
 
     /* the migration run again changes nothing; 0034 run alone reopens the doors until this file runs again */
     const SNAP = `select x from (
@@ -2015,34 +2015,34 @@ const UNCONFIRMED = ['tvfake'];
     const polN = async () => n99(`select count(*)::int n from pg_policies where schemaname = 'public'`);
     const h0 = await snap99(), p0 = await polN();
     await apply99();
-    check('00NN: running it again changes nothing (functions, policies, triggers, comments), and puts the stray market right', [diff99(await snap99(), h0), await polN(), (await q99('select market from public.members where user_id = $1', [mk]))[0].market], [[], p0, 'NJ']);
+    check('0035: running it again changes nothing (functions, policies, triggers, comments), and puts the stray market right', [diff99(await snap99(), h0), await polN(), (await q99('select market from public.members where user_id = $1', [mk]))[0].market], [[], p0, 'NJ']);
     await db.exec(fs.readFileSync(path.join(DIR, '0034_who_sees_what.sql'), 'utf8'));
-    check("00NN: running 0034 alone puts its 'members write' policy back, which reopens deletes (a team member deletes a property)", [(await q99(`select count(*)::int n from pg_policies where policyname = 'members write properties'`))[0].n,
+    check("0035: running 0034 alone puts its 'members write' policy back, which reopens deletes (a team member deletes a property)", [(await q99(`select count(*)::int n from pg_policies where policyname = 'members write properties'`))[0].n,
       await ok99('teamrole', 'delete from public.properties where id = $1', [rowD])], [1, true]);
     await db.query(`insert into public.properties (slug, label, core) values ('del-99', 'Del 99', '{}')`);
     await apply99();
-    check('00NN: ...and running this file after it closes them again, as a fresh run (the same policies, functions, triggers and comments)', [diff99(await snap99(), h0), await ok99('teamrole', `delete from public.properties where slug = 'del-99'`)], [[], false]);
+    check('0035: ...and running this file after it closes them again, as a fresh run (the same policies, functions, triggers and comments)', [diff99(await snap99(), h0), await ok99('teamrole', `delete from public.properties where slug = 'del-99'`)], [[], false]);
 
     /* the way back: supabase/undo/<n>_undo.sql restores exactly the state 0034 left */
     const UNDO99 = path.join(__dirname, '..', 'supabase', 'undo', F99.slice(0, 4) + '_undo.sql');
-    check('00NN: the undo file exists and is not in the numbered migrations', [fs.existsSync(UNDO99), fs.readdirSync(DIR).filter(f => /undo/i.test(f))], [true, []]);
+    check('0035: the undo file exists and is not in the numbered migrations', [fs.existsSync(UNDO99), fs.readdirSync(DIR).filter(f => /undo/i.test(f))], [true, []]);
     const ref = new PGlite();
     await ref.exec(STUBS);
     for (const k of ['matt', 'helper', 'team']) await ref.query('insert into auth.users (email, email_confirmed_at) values ($1, now())', [USERS[k]]);
     for (const f of old.concat(fresh).filter(f => f !== F99)) await ref.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
     const hRef = (await ref.query(SNAP)).rows.map(r => r.x);
-    check('00NN reference: the state before it differs from the state after it', diff99(hRef, h0).length > 0, true);
+    check('0035 reference: the state before it differs from the state after it', diff99(hRef, h0).length > 0, true);
     const undo99 = fs.readFileSync(UNDO99, 'utf8');
     let u99 = null; try { await db.exec(undo99); } catch (e) { u99 = e.message; }
-    check('00NN: the undo applies', u99, null);
-    check('00NN: after the undo the schema is exactly what 0034 left (functions with their search_path and execute rights, policies, triggers, comments)', diff99(await snap99(), hRef), []);
-    check('00NN: after the undo a team member deletes a property and an admin writes a development again, and a stamp function can be called', [
+    check('0035: the undo applies', u99, null);
+    check('0035: after the undo the schema is exactly what 0034 left (functions with their search_path and execute rights, policies, triggers, comments)', diff99(await snap99(), hRef), []);
+    check('0035: after the undo a team member deletes a property and an admin writes a development again, and a stamp function can be called', [
       await ok99('teamrole', `delete from public.properties where slug = 'del-99'`), await msg99('adminu', `update public.dev_projects set label = 'x' where false`),
       (await q99(`select has_function_privilege('authenticated', 'public.match_claims_stamp()', 'execute') u`))[0].u], [true, null, true]);
     let u99b = null; try { await db.exec(undo99); } catch (e) { u99b = e.message; }
-    check('00NN: the undo is safe to run twice (and still exactly 0034)', [u99b, diff99(await snap99(), hRef)], [null, []]);
+    check('0035: the undo is safe to run twice (and still exactly 0034)', [u99b, diff99(await snap99(), hRef)], [null, []]);
     await apply99();
-    check('00NN: it applies again after the undo, as a fresh run', diff99(await snap99(), h0), []);
+    check('0035: it applies again after the undo, as a fresh run', diff99(await snap99(), h0), []);
     // clean up the rows this section made (the closing counts are the migrations' own)
     await db.query(`delete from public.changes where property_id in (select id from public.properties where slug in ('base-99', 'del-99'))`);
     await db.query(`delete from public.properties where slug in ('base-99', 'del-99')`);

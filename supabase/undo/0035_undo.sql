@@ -1,5 +1,5 @@
 -- ============================================================
--- 0099 UNDO — the way back from 0099 (the review hardening): the state 0034 left
+-- 0035 UNDO — the way back from 0035 (the review hardening): the state 0034 left
 --
 --   policies         the eleven "members write ..." policies come back as 0034 left them (one `for all` policy
 --                    per table: any member but the shared sign-in), and the split policies this file made are
@@ -13,14 +13,14 @@
 --                    corrected stay as they are: that was data, and is not undone.
 --
 -- Re-running 0020, 0028 or 0029 alone puts 'shared' back in the may_* lists (see 0034's undo); this file does not
--- touch those lists. After any earlier file is re-run, run every later one again, ending with 0099.
+-- touch those lists. After any earlier file is re-run, run every later one again, ending with 0035.
 --
 -- Owner SQL: Matt runs it in the Supabase SQL editor, never a script or the helper. It lives in
 -- supabase/undo/, not supabase/migrations/, so neither scripts/test-migrations.js's numbered run nor a
 -- Supabase CLI push applies it. Safe to run more than once. Back up first (node helper/backup.js).
 -- ============================================================
 
--- ---------- members.market (0099) ----------
+-- ---------- members.market (0035) ----------
 drop trigger if exists members_market_first on public.members;
 drop trigger if exists invites_market_first on public.invites;
 drop function if exists public.keep_market_first();

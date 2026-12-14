@@ -1,5 +1,5 @@
 -- ============================================================
--- 0099 — REVIEW HARDENING (the stage 1-8 review's database findings; 0099 is a placeholder number, renumbered
+-- 0035 — REVIEW HARDENING (the stage 1-8 review's database findings; numbered
 -- just before go-live)
 --
 -- In plain words. Nothing about what the product does changes; this only closes doors nobody uses. Until now any
@@ -47,7 +47,7 @@
 --                              disagreed are put right once, here: that is the only data this file touches.
 --
 -- Needs 0034. Safe to run more than once. Back up first (node helper/backup.js).
--- The way back is supabase/undo/0099_undo.sql (owner SQL, never a script; not applied by any run).
+-- The way back is supabase/undo/0035_undo.sql (owner SQL, never a script; not applied by any run).
 --
 -- RE-RUNNING AN EARLIER FILE. 0034 said that re-running 0020, 0028 or 0029 alone puts 'shared' back; it is wider than
 -- that. Any earlier file that defines something a later file replaces puts the old version back: 0004, 0005, 0006
@@ -223,7 +223,7 @@ grant  execute on function public.is_member() to authenticated;
 
 -- ---------- comments that were no longer true ----------
 comment on table public.buildings is 'NYC buildings (0025): the facts every unit in one shares. The desktop helper writes them; the owner, admins and ops managers also save a building''s facts through save_building() (0028, 0031), which logs each change in building_changes.';
-comment on column public.members.markets is 'The states this person works (0034). null = no own state set: every state for owner, admin and marketing (by role), no deals for ops or team. When set, market is kept equal to its first state (0099).';
+comment on column public.members.markets is 'The states this person works (0034). null = no own state set: every state for owner, admin and marketing (by role), no deals for ops or team. When set, market is kept equal to its first state (0035).';
 
 -- ---------- members.market is markets[1] ----------
 create or replace function public.keep_market_first() returns trigger

@@ -243,6 +243,10 @@ Claude account ran out of credit and the database went over its monthly traffic 
 - **Once a day the log gets one line**: `usage on <day>: N questions to Claude of 300 allowed (calendar a, folders b),
   about M database rows read`. `/health` (paired) shows today's count under `usage`. The count is in
   `usage.json` in the helper's home (counts only).
+- **Follow Up Boss, read-only: `fub/read.js`.** Run by hand, never by the tick. GET only, a fixed list of paths, people without
+  personal details, and its own caps (5 a second, 1,500 a run, 3,000 a day, counted in `fub-usage.json` in the helper's home).
+  The key is `fub.json` in the helper's home (`{ apiKey, system, systemKey }`), made by Matt. `node helper/fub/read.js hello`
+  says whose key it is; `node scripts/test-fub-read.js` checks the fence.
 - **When the API credit is out: `claude-via.json`** (`helper/claude-via.js`). A file in the helper's home,
   `{ "via": "cli", "until": "2026-12-31", "claudeADay": 150 }`, sends the folder guesses through the Claude Code signed in
   on this PC (Matt's GVC subscription) instead of the API key, lowers the daily limit to `claudeADay`, and rests the

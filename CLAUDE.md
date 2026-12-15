@@ -245,6 +245,14 @@ the database's traffic allowance). `node scripts/test-usage.js` checks the guard
 the helper's home sends the questions through the Claude Code signed in on the PC instead, at 150 a day, with the calendar job
 resting, until the date in the file (`helper/claude-via.js`, `node scripts/test-claude-via.js`).
 
+### Follow Up Boss (read-only)
+`helper/fub/read.js` is the only way this project talks to Follow Up Boss, and it can only read: one request function, the
+method written as GET, a fixed list of paths, people's rows without names, phones or emails, and caps in code (5 a second,
+1,500 a run, 3,000 a day; a second "too many requests" stops the run). A write there can start an automation that texts or
+emails a real lead, so nothing writes until Matt says so. The key is in `fub.json` in the helper's home, made by Matt; never
+open or print it. It is run by hand (`node helper/fub/read.js hello`), not by the helper's tick. `node scripts/test-fub-read.js`
+holds it to all of this without touching the network.
+
 ### The team roster
 Agents' names, titles, phones and emails live in `assets/js/roster.js` (bios in `assets/js/bios.js`),
 but **Asana's 👋 People project is the master**: change a contact there first, then make the roster

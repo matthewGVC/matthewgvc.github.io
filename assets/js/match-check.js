@@ -125,8 +125,8 @@
           unit. A name the rule can fix gives no line: the helper's name fix does that. fixAt Asana, goes to Matt.
 
      M31  Property Type (stage 3, decision 17): a deal with a stage and an Asana task whose
-          ℹ️ Property Type holds none of the seven (Co-op, Condo, Townhouse, Single Family Home, Land,
-          Commercial, Multi-family) or more than one of them. Other values beside one (Residential)
+          ℹ️ Property Type holds none of the types (Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land,
+          Commercial, Industrial, Mixed Use) or more than one of them. Other values beside one (Residential)
           don't count. Values { have }. fixAt Asana, goes to Matt. Key M31:<task gid>.
      M32  Folder name (stage 3): a linked deal whose scan.folderRule.want (the folder the standard
           wants, stored by the nightly scan) isn't its drive_folder less a last year folder
@@ -168,7 +168,7 @@
 
   var GRACE_AHEAD = 14, GRACE_OVERDUE = 14, GRACE_FILE = 7, DATE_SLACK = 3;
   var GRACE_CLOSING = 7, GRACE_CC = 3, STUCK = { 'In contract': 120, 'Accepted offer': 60 }, GRACE_STAGE_DATE = 7, GRACE_FELL_BACK = 7, EXCL_SOON = 14, PRICE_SLACK = 0.01;
-  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN, and Cond-op, Asana's spelling of a condop (a co-op with condo rules, Ayuen 2026-12-14; Matt added the option the same day)
+  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Industrial', 'Mixed Use'];   // Asana's building types as its Property Type offers them (Matt, 2026-12-15: "match prop type rule"): Cond-op is a condop (a co-op with condo rules, Ayuen 2026-12-14); Multi-family isn't an Asana option; Residential, Resale and New Development are tags beside one
   /* Ayuen's Asana rules (meeting of 2026-12-14): a lost listing goes to Graveyard and needs nothing more done;
      a home offered for both sale and rent is one Asana task, a sale, until the owner settles on renting;
      Nicole Sobol's rentals are never put in Asana (only her sales are) */
@@ -679,7 +679,7 @@
           { stage: stage, completed: false }, 'Asana');
       }
 
-      /* M31: Property Type is exactly one of the eight (stage 3, decision 17; Condop added 2026-12-14) */
+      /* M31: Property Type is exactly one of the types (stage 3, decision 17; Condop added 2026-12-14) */
       var ptRaw = f['ℹ️ Property Type'];
       var ptHave = (Array.isArray(ptRaw) ? ptRaw : empty(ptRaw) ? [] : [ptRaw]).map(function (v) { var t = String(v).replace(/\s+/g, ' ').trim(); return /^cond-?op$/i.test(t) ? 'Cond-op' : t; }).filter(Boolean);
       var ptSeven = ptHave.filter(function (v) { return PROPERTY_TYPES.indexOf(v) !== -1; });
@@ -892,7 +892,7 @@
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
-    M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial or Multi-family. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
+    M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
     M29: 'A listing and a development are at the same address, so one job shows twice. A single-family new development is one job: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };

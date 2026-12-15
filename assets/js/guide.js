@@ -12,7 +12,7 @@
                                      The 'showing' card (stage 10) is a card of words with no folders: plain:true, no type, and examples
                                      of { name: the event's title, where: its Location }.
      GVC_GUIDE.tree(type)          → the standard's folders as indented lines ("Photos", "  1 Raw", ...)
-     GVC_GUIDE.PROPERTY_TYPES      → the seven Property Types (decision 17)
+     GVC_GUIDE.PROPERTY_TYPES      → the Property Types Asana offers (decision 17)
      GVC_GUIDE.render(el)          → draws the cards into el (browser), then scrolls to the card the hash names
 
    Loads in the browser (window.GVC_GUIDE) and in Node (require). Needs naming.js, drive-rules.js,
@@ -31,7 +31,7 @@
   var PF = inNode ? require('./place-folder.js') : global.GVC_PLACE_FOLDER;
   var MK = inNode ? require('./markets.js') : global.GVC_MARKETS;
 
-  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];
+  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Industrial', 'Mixed Use'];
 
   /* the rules every place shares, as short sentences (spec 1B, 1C, decisions 17, 23, 75) */
   var COMMON = [

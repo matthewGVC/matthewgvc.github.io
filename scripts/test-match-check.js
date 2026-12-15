@@ -605,6 +605,7 @@ check('M31: Co-op beside Residential: exactly one of the seven, no line', m31(['
 check('M31: one value as a plain string: no line', m31('Condo').length, 0);
 check('M31: Residential and Resale: none of the seven, a line', m31(['Residential', 'Resale']).map(m => [m.key, m.values, m.fixAt]),
   [['M31:9000000000001', { have: ['Residential', 'Resale'] }, 'Asana']]);
+check('M31: Industrial and Mixed Use are Asana types, no line', [m31(['Industrial']).length, m31(['Mixed Use', 'Resale']).length, m31(['Multi-family']).length], [0, 0, 1]);
 check('M31: Co-op and Condo: two of the seven, a line', m31(['Co-op', 'Condo']).map(m => [m.key, m.values]), [['M31:9000000000001', { have: ['Co-op', 'Condo'] }]]);
 check('M31: empty: a line', m31([]).map(m => m.values), [{ have: [] }]);
 check('M31: no field at all: a line', m31(undefined).length, 1);

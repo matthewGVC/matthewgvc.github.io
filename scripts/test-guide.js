@@ -74,7 +74,7 @@ check('tree of an unknown type', G.tree('nope'), []);
 check('tree length = every folder and child', G.tree('resale').length, RULES.layout('resale').reduce((n, f) => n + 1 + f.children.length, 0));
 
 /* the rule lines */
-check('rule lines name the property types (decision 17)', G.PROPERTY_TYPES, ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family']);
+check('rule lines name the property types (decision 17)', G.PROPERTY_TYPES, ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family']);
 const all = PLACES.map(c => c.rules.join(' ')).join(' ');
 check('rules mention combined units and the starter folders', [/18\/19E/.test(all), /Photos\/1 Raw/.test(all), /Selects/.test(all)], [true, true, true]);
 check('no card carries a banned word', /\b(DE|helper)\b/.test(JSON.stringify(G.CARDS)), false);

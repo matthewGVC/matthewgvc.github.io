@@ -66,6 +66,7 @@
   function typeOf(row) {
     var t = row && row.core && row.core.propertyType;
     if (Array.isArray(t)) t = t[0];
+    if (typeof t === 'string' && /^cond-?op$/i.test(t.trim())) return 'Condop';   // Asana spells it Cond-op (Ayuen, 2026-12-14)
     return typeof t === 'string' && t ? t : null;
   }
   function ownershipOf(row) {

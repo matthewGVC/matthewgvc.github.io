@@ -102,6 +102,8 @@ check('NJ house: lot size', names(njHouse).includes('lotSize'), true);
 check('NJ house: common charges labelled HOA', F.fieldsFor(njHouse).find(x => x.name === 'commonCharges').label, 'HOA');
 check('NYC condo: common charges label', F.fieldsFor({ market: 'NYC', kind: 'sale', core: { propertyType: 'Condo' } }).find(x => x.name === 'commonCharges').label, 'Common charges');
 check('co-op: maintenance label', F.fieldsFor(coop).find(x => x.name === 'maintenance').label, 'Maintenance');
+// Asana spells a condop "Cond-op" (2026-12-14): it must get the co-op fields, same as Matt's "Condop"
+check('Asana Cond-op gets the co-op fields', F.fieldsFor({ market: 'NYC', kind: 'sale', core: { propertyType: 'Cond-op' } }).some(x => x.name === 'flipTax'), true);
 const rental = { market: 'NYC', kind: 'rental', core: { propertyType: 'Condo' } };
 check('rental shows rent, not price', [names(rental).includes('rent'), names(rental).includes('price'), names(rental).includes('originalPrice')], [true, false, false]);
 check('sale shows price, not rent', [names(coop).includes('price'), names(coop).includes('rent')], [true, false]);

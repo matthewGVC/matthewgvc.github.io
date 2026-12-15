@@ -31,7 +31,7 @@
   var PF = inNode ? require('./place-folder.js') : global.GVC_PLACE_FOLDER;
   var MK = inNode ? require('./markets.js') : global.GVC_MARKETS;
 
-  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];
+  var PROPERTY_TYPES = ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];
 
   /* the rules every place shares, as short sentences (spec 1B, 1C, decisions 17, 23, 75) */
   var COMMON = [

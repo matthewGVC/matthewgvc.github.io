@@ -109,6 +109,7 @@
      M26  Asana's Zip vs DE's (the DE snapshot's zip, else the one in DE's
           listing link).
      M27  Live and the exclusive ends within the next 14 days (M9 once passed).
+     A finished deal (Sold, Rented, or Off market in Graveyard) gets only M1 and M28 (Matt, 2026-12-15).
      M28  Sold or Rented while Asana's listing task is still open (Matt, 2026-10-30:
           held until the team confirms each deal is finished, but listed meanwhile).
      M29  Listed twice (Matt, 11-03, D141): a listing with no unit at a development's
@@ -739,7 +740,17 @@
       add('M17', 'M17:' + k, 'You typed ' + fmtFact(k, facts[k].value) + ' for ' + (FACT_LABEL[k] || k) + '; ' + w.source + ' says ' + fmtFact(k, w.value) + '.',
         { field: k, matt: facts[k].value, source: w.source, value: w.value }, 'Matt');
     });
+    // a finished deal (Sold, Rented, or a lost listing: Off market in Graveyard) is archived work and shows no Errors (Matt,
+    // 2026-12-15: archived errors "should not" show), except the two that finish archiving it: Elliman still showing it (M1)
+    // and Asana's task still open (M28). An Off market listing being readied to relist (TOTM) is live work and keeps every check (D88).
+    if (stage === 'Sold' || stage === 'Rented' || (stage === 'Off market' && graveyard(a))) return keepClosed(out);
     return out;
+  }
+  var CLOSED_KEEPS = ['M1', 'M28'];
+  function keepClosed(out) {
+    var kept = out.filter(function (m) { return CLOSED_KEEPS.indexOf(m.code) !== -1; });
+    kept.waiting = out.waiting;
+    return kept;
   }
 
   /* ---------- a development (M12, M13) ---------- */

@@ -224,8 +224,8 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     asana: { gid: '1', name: '100 Example St - 4A', status: 'Complete', section: 'Complete', stageFromStatus: 'Sold', stageFromSection: 'Sold', fields: {} } }] });
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {},
     rows: [row('900001', { feed: 'transactions', status: 'Sold', stage: 'Sold', closePrice: 950000, closeDate: '2026-10-01' })] });
-  check('B2: after a DE run M5 compares Asana Closing with DE closeDate', ((db.T.properties[0].match || {}).list || []).filter(m => m.code === 'M5').map(m => m.text),
-    ['Asana says closing on 20 Sep; DE says 1 Oct.']);
+  // a Sold deal is archived work: the DE run stores no M5 for it (Matt, 2026-12-15)
+  check('B2: after a DE run a Sold deal stores no M5 (archived)', ((db.T.properties[0].match || {}).list || []).filter(m => m.code === 'M5').length, 0);
 
   /* ---------- tune-up B1: the stored match is read back, and its waiting day kept ---------- */
   const b1Job = extra => Object.assign({ id: 'w1', slug: 'w1', stage: 'In contract', stage_source: 'Asana', de_listing_id: '900001', kind: 'sale', de_stage: 'Live',

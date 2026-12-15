@@ -133,8 +133,8 @@ const sold = (asanaOn, planned, deOn) => job({ stage: 'Sold', de_stage: 'Sold',
   milestones: { listedOn: { on: '2026-09-01', planned: false }, closedOn: { on: asanaOn, planned } }, core: { closeDate: deOn } });
 check('M5: closing 3 days apart → nothing', has(M.check(sold('2026-10-10', false, '2026-10-13'), ctx()), 'M5').length, 0);
 let m5 = has(M.check(sold('2026-10-10', false, '2026-10-14'), ctx()), 'M5');
-check('M5: closing 4 days apart → fires', m5.map(m => [m.key, m.text, m.values]),
-  [['M5:closedOn', 'Asana says closing on 10 Oct; DE says 14 Oct.', { date: 'closedOn', asana: '2026-10-10', de: '2026-10-14' }]]);
+// a Sold deal is archived work: its closing dates are no longer checked (Matt, 2026-12-15)
+check('M5: closing 4 days apart on a Sold deal → nothing (archived)', m5.length, 0);
 check('M5: a planned date is skipped', has(M.check(sold('2026-11-30', true, '2026-10-14'), ctx()), 'M5').length, 0);
 
 /* ---------- M6: no folder while Prep or later / Drive Link elsewhere ---------- */
@@ -353,8 +353,7 @@ check('B1: a job with a status date stores no waiting', M.merge(null, M.check(jo
 check('B2 M5: listed dates are never compared', has(M.check(job({ de: { listedOn: '2026-09-20', listDate: '2026-09-20' } }), ctx()), 'M5').length, 0);
 const soldDe = (asanaOn, deOn) => job({ stage: 'Sold', de_stage: 'Sold', asana: { status: 'Complete', section: 'Complete', stageFromStatus: 'Sold', stageFromSection: 'Sold' },
   milestones: { closedOn: { on: asanaOn, planned: false } }, de: { closeDate: deOn } });
-check('B2 M5: Asana Closing vs DE closeDate in the DE snapshot', has(M.check(soldDe('2026-10-10', '2026-10-15'), ctx()), 'M5').map(m => [m.key, m.text]),
-  [['M5:closedOn', 'Asana says closing on 10 Oct; DE says 15 Oct.']]);
+check('B2 M5: Asana Closing vs DE closeDate on a Sold deal → nothing (archived)', has(M.check(soldDe('2026-10-10', '2026-10-15'), ctx()), 'M5').length, 0);
 check('B2 M5: 3 days apart → nothing', has(M.check(soldDe('2026-10-10', '2026-10-13'), ctx()), 'M5').length, 0);
 
 /* ---------- tune-up B3: M12 for a task ticked ahead of its date ---------- */
@@ -639,7 +638,7 @@ const dated = (o, ms) => ic(Object.assign({ milestones: Object.assign({ contract
 const code = (j, c) => has(M.check(j, ctx()), c);
 check('M33: a Closing Date that hasn\'t come yet', code(dated({}, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').map(m => [m.key, m.text, m.fixAt, m.values]),
   [['M33', "Asana's Closing Date is 20 Nov, which hasn't come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date. Matt fixes it in Asana.", 'Asana', { closedOn: '2026-11-20' }]]);
-check('M33: the same at Sold (the status moved early)', code(dated({ stage: 'Sold', de_stage: 'Sold' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 1);
+check('M33: not at Sold (archived work, Matt 2026-12-15)', code(dated({ stage: 'Sold', de_stage: 'Sold' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 0);
 check('M33: a past Closing Date: none', code(dated({}, { closedOn: { on: '2026-10-19', planned: false } }), 'M33').length, 0);
 check('M33: a stale planned flag on a past date: none', code(dated({}, { closedOn: { on: '2026-10-19', planned: true } }), 'M33').length, 0);
 check('M33: a rental too', code(dated({ kind: 'rental' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 1);
@@ -689,8 +688,8 @@ check('an Elliman-only unit gets no M33, M34 or M21', [code(ellOnly, 'M33').leng
   check('M35 for a certain deal says it is being made', /being made/.test(has(wg({}, Object.assign({}, WG, { certain: true, why: null })), 'M35')[0].text), true);
   check('M35 links to its guide card', l[0].help, 'nj-resale');
   check('no wouldGo: M6 stays as it was', [has(wg({}, null), 'M35').length, has(wg({}, null), 'M6').length], [0, 1]);
-  check('M35 only in Prep, Live, Accepted offer and In contract (a stale wouldGo on a Sold deal gives M6)', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'].map(st => [has(wg({ stage: st }), 'M35').length, has(wg({ stage: st }), 'M6').length]),
-    [[1, 0], [1, 0], [1, 0], [1, 0], [0, 1], [0, 1], [0, 1]]);
+  check('M35 only in Prep, Live, Accepted offer and In contract (Sold and Rented are archived: nothing; Off market to relist gives M6)', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'].map(st => [has(wg({ stage: st }), 'M35').length, has(wg({ stage: st }), 'M6').length]),
+    [[1, 0], [1, 0], [1, 0], [1, 0], [0, 0], [0, 0], [0, 1]]);
   check('no M35 for a Pitch deal or a deal on a development, even with a stale wouldGo', [has(wg({ stage: 'Pitch' }), 'M35').length, has(wg({ dev_project_id: 'd1' }), 'M35').length], [0, 0]);
   check('no M35 once the deal is linked, or when a candidate was found (M18)', [has(M.check(job({ market: 'NJ', drive_folder: 'x/y', folder_state: 'linked', scan: { wouldGo: WG } }), ctx()), 'M35').length,
     has(M.check(job(Object.assign({ market: 'NJ' }, noFolder, { scan: { wouldGo: WG, candidate: CAND } })), ctx()), 'M35').length], [0, 0]);
@@ -715,6 +714,21 @@ const lost = st => job({ market: 'NYC', stage: 'Off market', de_stage: null, de_
     fields: Object.assign({}, job().asana.fields, { 'ℹ️ Property Type': [] }) } });
 check('Graveyard: no M30, M31 or M32 on a lost listing', ['M30', 'M31', 'M32'].map(c => has(M.check(lost(), ctx()), c).length), [0, 0, 0]);
 check('TOTM: the same listing taken off to relist keeps M30, M31 and M32', ['M30', 'M31', 'M32'].map(c => has(M.check(lost('TOTM'), ctx()), c).length), [1, 1, 1]);
+
+/* ---------- archived work shows no Errors (Matt, 2026-12-15) ---------- */
+// a Sold, Rented or lost (Graveyard) deal keeps only M1 (Elliman still shows it) and M28 (Asana's task still open)
+{
+  const fin = (o) => M.check(job(Object.assign({ drive_folder: null, folder_state: 'unlinked', de_stage: 'Live' }, o)), ctx());
+  const codes = (l) => l.map(m => m.code).sort();
+  const sold = fin({ stage: 'Sold', asana: Object.assign({}, job().asana, { status: 'Complete', completed: true, stageFromStatus: 'Sold', stageFromSection: 'Sold' }) });
+  check('Sold: no M6 or other lines, M1 kept while Elliman still says Live', [has(sold, 'M6').length, sold.every(m => ['M1', 'M28'].indexOf(m.code) !== -1)], [0, true]);
+  const rented = fin({ stage: 'Rented', kind: 'rental', asana: Object.assign({}, job().asana, { status: 'Complete', completed: false, stageFromStatus: 'Rented', stageFromSection: 'Rented' }) });
+  check('Rented with the task still open: M28 kept, nothing outside M1 and M28', [has(rented, 'M28').length, rented.every(m => ['M1', 'M28'].indexOf(m.code) !== -1)], [1, true]);
+  const gone = M.check(lost(), ctx());
+  check('Off market in Graveyard: nothing outside M1 and M28', gone.every(m => ['M1', 'M28'].indexOf(m.code) !== -1), true);
+  check('Off market to relist (TOTM) keeps its checks', M.check(lost('TOTM'), ctx()).some(m => ['M1', 'M28'].indexOf(m.code) === -1), true);
+  check('a Live deal is unchanged: M6 still shows', has(fin({}), 'M6').length, 1);
+}
 check('M31: Cond-op (Asana\'s spelling) is one of the types', m31(['Cond-op']).length, 0);
 check('M31: Condop spelt without the hyphen counts too', m31(['Condop', 'Residential']).length, 0);
 check('M17: Matt typed Condop, Asana says Cond-op: nothing', has(M.check(job(mf('propertyType', 'Condop', { Asana: 'Cond-op' })), ctx()), 'M17').length, 0);

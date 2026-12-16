@@ -2,7 +2,7 @@
    PLATFORMS WE USE — every app and site the team works in (workspace/platforms/).
 
    Built 2026-12-16 from: the Follow Up Boss export of 2026-12-15, the Subscriptions and SOPs projects in Asana,
-   Matt's mailbox, the team's websites, this repo, and Elliman's and the MLSs' own pages.
+   Matt's mail, the team's websites, this repo, and Elliman's and the MLSs' own pages.
      seen    true  = the team's own records show it in use (a subscription, an SOP, Follow Up Boss, mail, this repo)
              false = likely: it comes with Elliman or the market's MLS, but nothing of ours shows it yet
      fub     'yes'  its people land in Follow Up Boss on their own
@@ -92,8 +92,7 @@
     p('touch', 'bombbomb', 'BombBomb', 'https://bombbomb.com/', 'bombbomb', true, '',
       'Video emails.', 'Paid for in the Subscriptions list; who records with it today isn\'t written down.', ''),
     p('touch', 'zapier', 'Zapier', 'https://zapier.com/', 'zapier', true, '',
-      'Joins one app to another without code.', 'Marketing.',
-      'Still a paid subscription. Two older links into Follow Up Boss haven\'t run in months.'),
+      'Joins one app to another without code.', 'Marketing.', 'A paid subscription in the Subscriptions list.'),
     p('touch', 'zoom', 'Zoom', 'https://zoom.us/', 'zoom', true, '',
       'Video calls and webinars.', 'Karl and Nicole host the Florida webinars; partners send Zoom links.', ''),
 
@@ -101,7 +100,7 @@
     p('listings', 'rls', 'REBNY RLS', 'https://www.rebny.com/', 'rebny', true, '',
       'NYC\'s shared listing service: where Manhattan listings are entered and shared with other brokers.', 'NYC agents and Ayuen.', ''),
     p('listings', 'moremls', 'Monmouth Ocean MLS (MOREMLS)', 'https://www.moremls.com/', 'moremls', true, '',
-      'The Jersey Shore MLS, run on Flexmls.', 'NJ agents, James and Marli.', ''),
+      'The Jersey Shore MLS, run on Flexmls.', 'NJ agents and ops.', ''),
     p('listings', 'gsmls', 'Garden State MLS (GSMLS)', 'https://www.gsmls.com/', '', false, '',
       'The MLS for north and central New Jersey.', 'NJ agents with listings outside the Shore.', 'Not confirmed: nothing of ours shows it yet.'),
     p('listings', 'njmls', 'New Jersey MLS (NJMLS)', 'https://www.njmls.com/', '', false, '',
@@ -126,7 +125,7 @@
     p('elliman', 'mydouglas', 'MyDouglas', '', 'elliman', true, '',
       'Elliman\'s agent portal: forms, training, the help desk and password resets.', 'All agents.',
       'See the SOPs "Contact Help Desk" and "Reset Douglas Elliman Password".'),
-    p('elliman', 'studiopro', 'StudioPro (Rechat)', 'https://rechat.com/', 'rechat', true, '',
+    p('elliman', 'studiopro', 'StudioPro (Rechat)', '', 'rechat', true, '',
       'Elliman\'s marketing studio and contact manager: listing email blasts, designs and daily stats.', 'TJ sends the blasts per market office; Karl uses it in Florida.',
       'Just Listed emails are built here, not in MailerLite (SOP "Sending StudioPro Emails").'),
     p('elliman', 'outlook', 'Elliman email (Outlook)', 'https://outlook.office.com/', 'outlook', true, '',
@@ -184,7 +183,7 @@
     p('make', 'elevenlabs', 'ElevenLabs', 'https://elevenlabs.io/', 'elevenlabs', true, '',
       'AI voice-overs for videos.', 'Marketing.', ''),
     p('make', 'captivate', 'Captivate', 'https://www.captivate.fm/', '', true, '',
-      'Podcast hosting.', 'Marketing.', ''),
+      'Podcast hosting.', 'In the Subscriptions list; who uses it isn\'t written down.', ''),
     p('make', 'cinema4d', 'Cinema 4D and Octane Render', 'https://www.maxon.net/en/cinema-4d', 'cinema4d', true, '',
       '3D models and renderings.', 'Marketing.', ''),
     p('make', 'applydesign', 'Apply Design', 'https://www.applydesign.io/', 'applydesign', true, '',
@@ -224,17 +223,15 @@
     p('team', 'granola', 'Granola', 'https://www.granola.ai/', 'granola', true, '',
       'Meeting notes.', 'Matt.', ''),
     p('team', 'indeed', 'Indeed', 'https://www.indeed.com/', 'indeed', true, '',
-      'Job posts when we hire.', 'Marketing and ops.', 'See the SOP "Post A Job on Indeed".'),
-    p('team', 'metropolis', 'Metropolis', 'https://www.metropolis.io/', 'metropolis', true, '',
-      'Monthly garage parking.', 'In the Subscriptions list.', ''),
+      'Job posts when we hire.', 'Whoever is hiring.', 'See the SOP "Post A Job on Indeed".'),
 
     /* ---------- AI ---------- */
     p('ai', 'claude', 'Claude', 'https://claude.ai/', 'claude', true, '',
-      'Writing, research and building the workspace.', 'Matt and the team\'s seats.', ''),
+      'Writing, research and building the workspace.', 'Matt, on a five-seat team plan.', ''),
     p('ai', 'chatgpt', 'ChatGPT', 'https://chatgpt.com/', 'chatgpt', true, '',
       'Writing and research.', 'In the Subscriptions list.', ''),
     p('ai', 'gemini', 'Gemini', 'https://gemini.google.com/', 'gemini', true, '',
-      'Google\'s AI, built into Gmail, Docs and Meet notes.', 'The whole team.', ''),
+      'Google\'s AI, built into Gmail, Docs and Meet notes.', 'Part of everyone\'s Google account.', ''),
 
     /* ---------- no longer used ---------- */
     p('old', 'mojo', 'Mojo', 'https://www.mojosells.com/', 'mojo', true, 'past',
@@ -257,7 +254,7 @@
   function inGroup(id) { return LIST.filter(function (x) { return x.group === id; }); }
   /* every word of the query must appear in the name, purpose, people or note */
   function matches(item, q) {
-    var hay = (item.name + ' ' + item.what + ' ' + item.who + ' ' + item.more).toLowerCase();
+    var hay = (item.name + ' ' + item.what + ' ' + item.who + ' ' + item.more + ' ' + (FUB_WORDS[item.fub] || '')).toLowerCase();
     return String(q || '').toLowerCase().split(/\s+/).filter(Boolean).every(function (w) { return hay.indexOf(w) !== -1; });
   }
 

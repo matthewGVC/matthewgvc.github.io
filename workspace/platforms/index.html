@@ -68,6 +68,7 @@
   .pl-body dl{grid-template-columns:minmax(0,1fr);gap:2px}
   .pl-body dd{margin-bottom:8px}
   .pl-filter{width:100%;overflow-x:auto}
+  .pl-filter button{height:40px}
   .pl-tools .search{min-width:0;max-width:none}
 }
 </style>
@@ -83,7 +84,7 @@
   <div id="gate" hidden></div>
   <div id="list" hidden>
     <div class="pl-tools">
-      <label class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><span class="sr">Find a platform</span><input id="q" type="search" placeholder="Find a platform, a person or a job" autocomplete="off"></label>
+      <label class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><span class="sr">Find a platform</span><input id="q" type="search" placeholder="Find a platform or a person" autocomplete="off"></label>
       <div class="pl-filter" role="group" aria-label="Show">
         <button type="button" data-f="all" aria-pressed="true">All</button>
         <button type="button" data-f="fub" aria-pressed="false">Feeds Follow Up Boss</button>

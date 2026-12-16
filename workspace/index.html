@@ -502,6 +502,8 @@ a.up-i:hover .up-n{text-decoration:underline}
     }).join('') + '</div>';
   }
 
+  /* the to-do file's section is "Waiting on other people"; an older name was "Waiting on others" */
+  function waitsOnOthers(t) { return /^waiting on/i.test(String(t.section || '')); }
   function tasks() {
     if (!detail()) return;   // an agent's and the shared sign-in's Overview is the jobs and Coming up only
     // every line but the marketing ones is built from live jobs: a closed deal's folder and Elliman links are the Errors page's business.
@@ -515,12 +517,12 @@ a.up-i:hover .up-n{text-decoration:underline}
     var personal = !!data.personal;
     $('addTask').style.display = personal ? '' : 'none'; $('waitCard').hidden = !personal;
     var todos = personal ? data.todos : [];
-    var mine = todos.filter(function (t) { return t.section !== 'Waiting on others'; }).map(function (t) {
+    var mine = todos.filter(function (t) { return !waitsOnOthers(t); }).map(function (t) {
       return '<div class="todo-i"><button class="bx" type="button" data-done="' + esc(t.id) + '" aria-label="Done: ' + esc(t.body) + '"></button><div>' + esc(t.body) + '<div class="meta"><span class="chip">' + esc(t.section) + '</span></div></div></div>';
     });
     $('tlist').innerHTML = flags.concat(mine).join('') || '<p class="soft" style="font-size:13.5px">Nothing to do.</p>';
     $('tcount').textContent = (flags.length + mine.length) + ' open';
-    var wait = todos.filter(function (t) { return t.section === 'Waiting on others'; });
+    var wait = todos.filter(waitsOnOthers);
     $('wait').innerHTML = wait.length ? wait.map(function (t) {
       var lines = String(t.body).split('\n');
       return '<div class="dep">' + I('people') + '<div>' + esc(lines[0]) + (lines[1] ? '<small>' + esc(lines.slice(1).join(' ')) + '</small>' : '') + '</div></div>';

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Platforms we use · GVC Workspace</title>
+<meta name="description" content="Every app and site the team works in: what it's for, who uses it and whether it feeds Follow Up Boss.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+<style>
+/* one list, grouped; each platform opens for its details (assets/js/platforms.js holds the data) */
+.pl-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:24px}
+.pl-tools .search{flex:1 1 320px;max-width:440px}
+.pl-filter{display:inline-flex;gap:4px;padding:3px;border-radius:999px;background:var(--gvc-surface-2);box-shadow:inset 0 0 0 1px var(--control-line)}
+.pl-filter button{height:30px;padding:0 12px;border:0;border-radius:999px;background:none;cursor:pointer;font:700 13px/1 var(--gvc-font-label);color:var(--gvc-text-2)}
+.pl-filter button[aria-pressed="true"]{background:var(--gvc-primary-bg);color:var(--gvc-primary-fg)}
+.pl-filter button:focus-visible,.pl-index a:focus-visible,.pl summary:focus-visible,.pl-go:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+
+.pl-layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;align-items:start}
+.pl-index{position:sticky;top:24px;display:grid;gap:2px}
+.pl-index a{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;font-size:13px;color:var(--gvc-text-2);text-decoration:none}
+.pl-index a:hover{background:var(--gvc-surface-2);color:var(--gvc-text)}
+.pl-index a span{font-family:var(--gvc-font-mono);font-size:12px;color:var(--gvc-muted)}
+
+.pl-group{scroll-margin-top:16px}
+.pl-group + .pl-group{margin-top:40px}
+.pl-gh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:end;padding-bottom:12px;border-bottom:1px solid var(--gvc-line-strong);margin-bottom:4px}
+.pl-gh p{grid-column:1;font-size:13px;color:var(--gvc-text-2)}
+.pl-gh .n{grid-column:2;grid-row:1 / span 2;align-self:end;font-family:var(--gvc-font-mono);font-size:12px;color:var(--gvc-muted)}
+
+.pl{border-bottom:1px solid var(--gvc-line)}
+.pl summary{list-style:none;display:grid;grid-template-columns:40px minmax(0,1fr) auto 20px;gap:14px;align-items:center;padding:12px 8px;cursor:pointer;border-radius:10px}
+.pl summary::-webkit-details-marker{display:none}
+.pl summary:hover{background:var(--gvc-surface-2)}
+.pl-logo{width:40px;height:40px;border-radius:10px;background:var(--gvc-card);box-shadow:inset 0 0 0 1px var(--gvc-line);display:grid;place-items:center;overflow:hidden}
+.pl-logo img{width:26px;height:26px;object-fit:contain}
+.pl-logo.letter{background:var(--gvc-primary-bg);box-shadow:none;color:var(--gvc-primary-fg);font:700 17px/1 var(--gvc-font-display)}
+.pl-name{font:600 15px/1.3 var(--gvc-font-body);color:var(--gvc-text)}
+.pl-what{font-size:13px;line-height:1.4;color:var(--gvc-text-2);margin-top:2px}
+.pl-tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pl-caret{color:var(--gvc-muted);transition:transform .2s var(--gvc-ease)}
+.pl[open] .pl-caret{transform:rotate(180deg)}
+.pl-body{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end;padding:4px 8px 20px 62px}
+.pl-body dl{display:grid;grid-template-columns:132px minmax(0,1fr);gap:8px 16px;font-size:14px;line-height:1.5;margin:0}
+.pl-body dt{font:700 11px/1.9 var(--gvc-font-label);letter-spacing:.06em;text-transform:uppercase;color:var(--gvc-muted)}
+.pl-body dd{margin:0;color:var(--gvc-text);max-width:68ch}
+.pl-go{white-space:nowrap}
+.pl-none{padding:32px 8px;color:var(--gvc-text-2);font-size:14px}
+@media (prefers-reduced-motion:reduce){ .pl-caret{transition:none} }
+@media (max-width:900px){
+  .pl-layout{grid-template-columns:minmax(0,1fr)}
+  .pl-index{display:none}
+}
+@media (max-width:640px){
+  .wrap{padding-left:16px;padding-right:16px}
+  .pl summary{grid-template-columns:40px minmax(0,1fr) 20px;padding:12px 4px}
+  .pl-tags{grid-column:2;grid-row:2;justify-content:flex-start}
+  .pl-body{grid-template-columns:minmax(0,1fr);padding-left:4px}
+  .pl-body dl{grid-template-columns:minmax(0,1fr);gap:2px}
+  .pl-body dd{margin-bottom:8px}
+  .pl-filter{width:100%;overflow-x:auto}
+  .pl-filter button{height:40px}
+  .pl-tools .search{min-width:0;max-width:none}
+}
+</style>
+</head>
+<body data-nav="" data-page="platforms" data-root="../">
+<main class="wrap">
+  <div class="page-h">
+    <div>
+      <h1>Platforms we use</h1>
+      <p id="sum">Every app and site the team works in: what it's for, who uses it and whether it feeds Follow Up Boss.</p>
+    </div>
+  </div>
+  <div id="gate" hidden></div>
+  <div id="list" hidden>
+    <div class="pl-tools">
+      <label class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><span class="sr">Find a platform</span><input id="q" type="search" placeholder="Find a platform or a person" autocomplete="off"></label>
+      <div class="pl-filter" role="group" aria-label="Show">
+        <button type="button" data-f="all" aria-pressed="true">All</button>
+        <button type="button" data-f="fub" aria-pressed="false">Feeds Follow Up Boss</button>
+        <button type="button" data-f="likely" aria-pressed="false">Not confirmed</button>
+      </div>
+    </div>
+    <div class="pl-layout">
+      <nav class="pl-index" id="index" aria-label="Groups"></nav>
+      <div id="groups"></div>
+    </div>
+  </div>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/dev-milestones.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/platforms.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script>
+(function () {
+  'use strict';
+  var P = window.GVC_PROPS, esc = window.GVC_ESC, PL = window.GVC_PLATFORMS, $ = function (id) { return document.getElementById(id); };
+  var shell = GVC_SHELL.mount({ noDrive: true });
+  var filter = 'all';
+
+  function gate(title, text, button) {
+    $('list').hidden = true; $('gate').hidden = false;
+    $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
+  }
+
+  function host(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+  function logo(x) {
+    var letter = '<span class="pl-logo letter" aria-hidden="true">' + esc(x.name.charAt(0)) + '</span>';
+    if (!x.logo) return letter;
+    // a missing file falls back to the letter tile
+    return '<span class="pl-logo" aria-hidden="true"><img src="../../assets/logos/platforms/' + esc(x.logo) + '.png" alt="" onerror="this.parentNode.className=\'pl-logo letter\';this.parentNode.textContent=' + esc(JSON.stringify(x.name.charAt(0))) + '"></span>';
+  }
+  function tags(x) {
+    var t = [];
+    if (x.fub === 'yes') t.push('<span class="chip live dot">Feeds Follow Up Boss</span>');
+    else if (x.fub === 'in') t.push('<span class="chip live">In Follow Up Boss</span>');
+    if (!x.seen) t.push('<span class="chip off">Not confirmed</span>');
+    return t.join('');
+  }
+  function row(x) {
+    var d = [];
+    if (x.who) d.push('<dt>Who uses it</dt><dd>' + esc(x.who) + '</dd>');
+    d.push('<dt>Follow Up Boss</dt><dd>' + esc(PL.FUB_WORDS[x.fub] || 'Doesn\'t send people there') + '</dd>');
+    if (x.more) d.push('<dt>Good to know</dt><dd>' + esc(x.more) + '</dd>');
+    var go = x.url ? '<a class="b sm pl-go" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open ' + esc(host(x.url)) + ' <i class="ph ph-arrow-up-right" aria-hidden="true"></i></a>' : '';
+    return '<details class="pl" data-id="' + esc(x.id) + '"><summary>' + logo(x) +
+      '<span><span class="pl-name">' + esc(x.name) + '</span><span class="pl-what" style="display:block">' + esc(x.what) + '</span></span>' +
+      '<span class="pl-tags">' + tags(x) + '</span><i class="ph ph-caret-down pl-caret" aria-hidden="true"></i></summary>' +
+      '<div class="pl-body"><dl>' + d.join('') + '</dl>' + go + '</div></details>';
+  }
+
+  function draw() {
+    var all = PL.LIST, feeds = all.filter(function (x) { return x.fub === 'yes'; }).length, likely = all.filter(function (x) { return !x.seen; }).length;
+    var live = all.filter(function (x) { return x.group !== 'old'; }).length;
+    $('sum').textContent = live + ' platforms the team works in today, ' + feeds + ' of them feeding Follow Up Boss. ' + likely + ' come with Elliman or an MLS and aren\'t confirmed yet. Open any one for who uses it and a link to it.';
+    $('groups').innerHTML = PL.GROUPS.map(function (g) {
+      var items = PL.inGroup(g[0]);
+      return '<section class="pl-group" id="g-' + g[0] + '" aria-labelledby="h-' + g[0] + '"><div class="pl-gh"><h2 id="h-' + g[0] + '">' + esc(g[1]) + '</h2><p>' + esc(g[2]) + '</p><span class="n">' + items.length + '</span></div>' +
+        items.map(row).join('') + '</section>';
+    }).join('') + '<p class="pl-none" id="none" hidden>Nothing matches. Try a shorter word.</p>';
+    $('index').innerHTML = PL.GROUPS.map(function (g) {
+      return '<a href="#g-' + g[0] + '" data-g="' + g[0] + '">' + esc(g[1]) + '<span>' + PL.inGroup(g[0]).length + '</span></a>';
+    }).join('');
+  }
+
+  function apply() {
+    var q = $('q').value, shown = 0;
+    PL.GROUPS.forEach(function (g) {
+      var n = 0;
+      PL.inGroup(g[0]).forEach(function (x) {
+        var ok = PL.matches(x, q) && (filter === 'all' || (filter === 'fub' && x.fub === 'yes') || (filter === 'likely' && !x.seen));
+        document.querySelector('.pl[data-id="' + x.id + '"]').hidden = !ok;
+        if (ok) n++;
+      });
+      $('g-' + g[0]).hidden = !n;
+      $('g-' + g[0]).querySelector('.n').textContent = n;
+      var a = document.querySelector('.pl-index [data-g="' + g[0] + '"]');
+      a.hidden = !n; a.querySelector('span').textContent = n;
+      shown += n;
+    });
+    $('none').hidden = shown > 0;
+  }
+
+  function show() {
+    $('gate').hidden = true; $('list').hidden = false;
+    if (!$('groups').firstChild) {
+      draw();
+      $('q').addEventListener('input', apply);
+      document.querySelectorAll('.pl-filter button').forEach(function (b) {
+        b.addEventListener('click', function () {
+          filter = b.dataset.f;
+          document.querySelectorAll('.pl-filter button').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+          apply();
+        });
+      });
+    }
+  }
+  function load() {
+    return GVC_SHELL.onTeam().then(function (ok) {
+      if (ok) return show();
+      if (ok === null) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
+      gate('Not on the team list', GVC_SHELL.NOT_ON_TEAM);
+    });
+  }
+
+  if (P.signedIn()) load();
+  else {
+    gate('Sign in', 'For the GVC team.', 'Sign in');
+    $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } }); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -102,6 +102,8 @@ check('pages: ops include guide and job', [P.ayuen.pageAllowed('guide'), P.ayuen
 check('pages: owner, admin, marketing have guide', [P.matt, P.jonathan, P.sydney].map(w => w.pageAllowed('guide')), [true, true, true]);
 check('pages: agent has no guide, resell, newdev, tools', ['guide', 'resell', 'newdev', 'tools'].map(k => P.katie.pageAllowed(k)), [false, false, false, false]);
 check('pages: agent has the job page', P.katie.pageAllowed('job'), true);
+check('pages: Platforms we use for every person, never the shared sign-in or no role', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared, P.nullRole].map(w => w.pageAllowed('platforms')), [true, true, true, true, true, false, false]);
+check('pages: platforms is not a nav tab', P.matt.nav.indexOf('platforms'), -1);
 check('pages: shared has job, no guide or errors', ['job', 'guide', 'match'].map(k => P.shared.pageAllowed(k)), [true, false, false]);
 check('pages: Tools only for the owner', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared].map(w => w.pageAllowed('tools')), [true, false, false, false, false, false]);
 check('pages: Cheat Sheet page follows nav', [P.marli.pageAllowed('cheat'), P.katie.pageAllowed('cheat')], [false, true]);

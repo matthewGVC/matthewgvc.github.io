@@ -68,7 +68,7 @@ function rowsFor(over) {
       { gid: 's5', kind: 'post', property_id: null, dev_project_id: 'd1', name: 'Construction update reel', due_on: '2026-10-10', completed_at: '2026-10-10T15:00:00Z', fields: { format: 'Reel' } }
     ],
     todos: [{ id: 't1', section: 'Up next', body: 'Florida office signage', done: false, position: 1 },
-      { id: 't2', section: 'Waiting on others', body: 'Real headshot for an agent\nOnly a small temporary photo', done: false, position: 2 }]
+      { id: 't2', section: 'Waiting on other people', body: 'Real headshot for an agent\nOnly a small temporary photo', done: false, position: 2 }]
   };
   return Object.assign(T, over || {});
 }

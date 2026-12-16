@@ -272,6 +272,12 @@ Matt's account menu has **View as**: the workspace pages drawn as Jonathan, an o
 for that browser tab only). It changes what is drawn, never what the database allows, so anything that stamps a name on a
 save uses `GVC_PROPS.realName(who)`, never `who.name`.
 
+### Platforms we use
+`workspace/platforms/` (footer link, every person on the team) lists every app and site the team works in, from
+`assets/js/platforms.js`, with each one's icon saved in `assets/logos/platforms/`. When the team starts or stops using
+one, change it there (`node scripts/test-platforms.js` checks it). The file is public like the rest of the site: no prices,
+logins or client data, and a line marked `seen: false` says "Not confirmed" until our own records show it.
+
 ### One loader
 A page that waits on data shows `GVC_SKEL.show(host, kind, n)` (`assets/js/skeleton.js`, `assets/css/skeleton.css`), never
 the word "Loading" or a spinner; drawing the real rows replaces it (`GVC_SKEL.done(host)` clears an empty host).

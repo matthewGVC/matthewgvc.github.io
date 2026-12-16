@@ -10,7 +10,7 @@
      view      'owner' | 'full' (admin, marketing) | 'ops' | 'agent' (team) | 'shared' | 'none'
      markets   null = every state (owner, admin, marketing, shared only); [] = none
      nav       side-panel tab ids: overview resell newdev calendar cheat match tools
-     pages     page keys the person may open: nav ids plus job, guide and add-place (owner, ops)
+     pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
      pageAllowed(key), syncs, tools, make, archived, budgets,
      errors    'all' | 'markets' | 'mine' | 'none'
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search),
@@ -117,6 +117,7 @@
     var pages = nav.slice();
     if (!none) pages.push('job');
     if (view === 'owner' || view === 'full' || view === 'ops') pages.push('guide');
+    if (view === 'owner' || view === 'full' || view === 'ops' || view === 'agent') pages.push('platforms');   // Platforms we use: every person on the team (no prices or logins on it)
     if (can(who, 'folders')) pages.push('add-place');   // Add a property to Drive: the people who may ask for a folder
 
     var myId = null;

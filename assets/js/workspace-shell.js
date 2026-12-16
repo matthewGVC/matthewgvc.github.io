@@ -140,7 +140,7 @@
 
     var foot = doc.createElement('footer');
     foot.className = 'foot';
-    foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + 'guide/" data-foot="guide">How we name and file</a><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + '#tasks" data-foot="tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com">Ask Matt</a></nav>' +
+    foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + 'guide/" data-foot="guide">How we name and file</a><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + 'platforms/" data-foot="platforms">Platforms we use</a><a href="' + root + '#tasks" data-foot="tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com">Ask Matt</a></nav>' +
       '<span>The GVC Team · Douglas Elliman</span>';
     body.appendChild(foot);
 
@@ -157,11 +157,12 @@
     // the main area stays hidden until we know who is here
     function showMain(on) { if (!main) return; main.hidden = !on; }
     if (pageKey) showMain(false);
-    // the footer's Guide and Tasks links go only where they lead somewhere: Guide where the person may open it, Tasks where the Overview draws it
+    // the footer's Guide, Platforms and Tasks links go only where they lead somewhere: Guide and Platforms where the person may open them, Tasks where the Overview draws it
     function footLinks() {
-      var g = foot.querySelector('[data-foot="guide"]'), t = foot.querySelector('[data-foot="tasks"]');
+      var g = foot.querySelector('[data-foot="guide"]'), t = foot.querySelector('[data-foot="tasks"]'), pf = foot.querySelector('[data-foot="platforms"]');
       var fallback = !global.GVC_SEES && !!(shell && shell.me);   // who-sees.js not loaded: today's links
       g.hidden = !(fallback || (sees && sees.pageAllowed('guide')));
+      pf.hidden = !(fallback || (sees && sees.pageAllowed('platforms')));
       t.hidden = !(fallback || (sees && (sees.view === 'owner' || sees.view === 'full' || sees.view === 'ops')));
     }
     function gate() {

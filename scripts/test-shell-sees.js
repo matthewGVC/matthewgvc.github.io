@@ -266,16 +266,17 @@ function part(n) {
   /* ---------- the footer: Guide and Tasks only where they lead somewhere ---------- */
   if (part(3)) {
   const FOOT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };
+  const PLAT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 1, nicole: 1, shared: 0 };   // Platforms we use: every person, not the shared sign-in
   for (const who of Object.keys(WHO)) {
     t = await open(browser, { who });
     await go(t, 'overview');
     const f = await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => [a.dataset.foot, a.hidden, getComputedStyle(a).display === 'none']));
-    check(who + ': footer ' + (FOOT[who] ? 'has' : 'has no') + ' Guide and Tasks links', f, [['guide', !FOOT[who], !FOOT[who]], ['tasks', !FOOT[who], !FOOT[who]]]);
+    check(who + ': footer ' + (FOOT[who] ? 'has' : 'has no') + ' Guide and Tasks links, ' + (PLAT[who] ? 'and' : 'nor') + ' Platforms', f, [['guide', !FOOT[who], !FOOT[who]], ['platforms', !PLAT[who], !PLAT[who]], ['tasks', !FOOT[who], !FOOT[who]]]);
     await t.ctx.close();
   }
   t = await open(browser, { who: null });
   await go(t, 'overview');
-  check('no role: footer has no Guide or Tasks link', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true]);
+  check('no role: footer has no Guide, Platforms or Tasks link', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true, true]);
   await t.ctx.close();
   }
 
@@ -393,7 +394,7 @@ function part(n) {
   check('view as, picking Katie: the menu still says "Signed in as" the owner, not Katie', mn.first, 'Signed in as Matt Bloomfield');
   check('view as, picking Katie: the menu marks only her as current, and offers "Back to my view" first', [mn.views.filter(v => v.current === 'true').map(v => v.key), mn.views[0]], [['agent-nyc'], { key: '', label: 'Back to my view', current: null }]);
   await closeMenuNow(t.page);
-  check('view as, picking Katie: the footer is an agent\'s (no Guide or Tasks link)', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true]);
+  check('view as, picking Katie: the footer is an agent\'s (Platforms, no Guide or Tasks link)', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, false, true]);
   await go(t, 'job');
   check('view as: the key survives a move to another workspace page in the same tab (bar and name still Katie)', [(await barOf(t.page) || {}).text, (await whoNow(t.page)).name, await keyNow(t.page)], [BAR_KATIE, 'Katie Cook', 'agent-nyc']);
   // the real answer underneath is never changed: take the key away in the page and ask again

@@ -12,7 +12,8 @@
 --   invites         the email check becomes: the team domain, OR role site. An outside address can only be invited
 --                   as site. claim_member() is unchanged.
 --   TJ's invite     (the admin row 0020 seeded for roster id tj-verdiglione) becomes role site, market NJ, markets {NJ};
---                   a members row he has already claimed (found by that invite's email) changes the same way.
+--                   a members row he has already claimed (found by that invite's email) changes the same way. Only
+--                   where the role is still admin: a later deliberate change of his role is never undone by a re-run.
 --   site_board()    the one thing a site member reads: for each active development in his states, its slug, label,
 --                   market, town and the schedule's tasks cut down to name, section, parent, startOn, dueOn, completed,
 --                   completedAt and milestone, plus when the schedule was last read. Allowed: site, owner, admin, ops.
@@ -98,9 +99,9 @@ grant  execute on function public.add_feedback(text, text) to authenticated;
 -- By roster id, so this file holds no address. A members row he has claimed is found through that invite's email.
 -- claim_member never overwrites a row, so one he claimed as admin is changed here the same way.
 update public.invites set role = 'site', market = 'NJ', markets = array['NJ']
- where roster_id = 'tj-verdiglione' and (role is distinct from 'site' or markets is distinct from array['NJ']);
+ where roster_id = 'tj-verdiglione' and role = 'admin';
 update public.members set role = 'site', market = 'NJ', markets = array['NJ']
- where role not in ('owner', 'helper', 'shared', 'site')
+ where role = 'admin'
    and lower(email) in (select i.email from public.invites i where i.roster_id = 'tj-verdiglione');
 
 -- ---------- site_board: the one thing a site member reads ----------

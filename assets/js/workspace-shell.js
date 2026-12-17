@@ -167,6 +167,7 @@
     function footLinks() {
       var g = foot.querySelector('[data-foot="guide"]'), t = foot.querySelector('[data-foot="tasks"]'), pf = foot.querySelector('[data-foot="platforms"]');
       var fallback = !global.GVC_SEES && !!(shell && shell.me);   // who-sees.js not loaded: today's links
+      foot.querySelector('.foot-links').hidden = !!(sees && sees.view === 'site');   // a site lead's footer is the team line alone
       g.hidden = !(fallback || (sees && sees.pageAllowed('guide')));
       pf.hidden = !(fallback || (sees && sees.pageAllowed('platforms')));
       t.hidden = !(fallback || (sees && (sees.view === 'owner' || sees.view === 'full' || sees.view === 'ops')));
@@ -192,10 +193,15 @@
     function applyWho(w) {
       var ok = !!(w && !w.checkFailed && w.role);
       sees = ok && global.GVC_SEES ? global.GVC_SEES.of(w) : null;
-      searchBtn.hidden = !!(sees && sees.view === 'site');   // a site lead has no search: he reads no job (0041)
+      var siteView = !!(sees && sees.view === 'site');
+      searchBtn.hidden = siteView;   // a site lead has no search: he reads no job (0041)
+      // and no nav (no rail, no tab bar), no Beta pill, no footer links: his page is the whole workspace (body.ws-site, workspace.css);
+      // the account button stays (his sign-out; the owner's View as menu and bar when the owner previews him)
+      body.classList.toggle('ws-site', siteView);
+      top.querySelector('.beta').hidden = siteView;
       var fallback = ok && !global.GVC_SEES;   // a page that hasn't loaded who-sees.js keeps today's whole nav
       errUser(ok ? w : null);
-      drawNav(sees ? sees.nav : fallback ? allIds : []);
+      drawNav(siteView ? [] : sees ? sees.nav : fallback ? allIds : []);
       showSyncs(sees ? sees.syncs : fallback);
       gate();
     }

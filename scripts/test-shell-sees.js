@@ -629,13 +629,34 @@ function part(n) {
   await go(t, 'site');
   const mm = await mainState(t.page);
   check('a site lead on the site page: shown, no refusal, no redirect, no page errors', [mm.shown, await refusal(t.page), /page=site$/.test(t.page.url()), t.log.errors], [true, null, true, []]);
-  check('a site lead: the nav is the one Builds tab, which is current on this page', [await navIds(t.page), await t.page.$$eval('.nav a', as => as.map(a => a.textContent.trim()))], [['site'], ['Builds']]);
+  // no nav at all: no links, and nothing drawn (no rail on a desktop, no tab bar on a phone), no Beta pill, no footer links; the team line stays
+  const closed = page => page.evaluate(() => {
+    const vis = e => !!e && getComputedStyle(e).display !== 'none' && !e.hidden && e.getBoundingClientRect().width > 0;
+    const m = document.querySelector('main'), b = getComputedStyle(document.body), top = document.querySelector('.top');
+    return { navLinks: document.querySelectorAll('.nav a').length, nav: vis(document.querySelector('.nav')), beta: vis(document.querySelector('.beta')), footLinks: vis(document.querySelector('.foot-links')),
+      footText: document.querySelector('.foot').innerText.trim(), padLeft: b.paddingLeft, padBottom: b.paddingBottom, mainLeft: Math.round(m.getBoundingClientRect().left), topFixed: getComputedStyle(top).position === 'fixed',
+      me: vis(document.getElementById('wsMe')), sideways: document.documentElement.scrollWidth > window.innerWidth };
+  });
+  const CLOSED = { navLinks: 0, nav: false, beta: false, footLinks: false, footText: 'The GVC Team \u00b7 Douglas Elliman', padLeft: '0px', padBottom: '0px', mainLeft: 0, topFixed: false, me: true, sideways: false };
+  const cd = await closed(t.page);
+  check('a site lead on a desktop: no nav, no Beta, no footer links but the team line, no sidebar gutter, no bottom padding, the account button there', [cd.navLinks, cd.nav, cd.beta, cd.footLinks, cd.footText, cd.padLeft, cd.padBottom, cd.topFixed, cd.me, cd.sideways], [0, false, false, false, CLOSED.footText, '0px', '0px', false, true, false]);
+  check('a site lead on a desktop: the page\'s column starts at the left edge of the window (no empty sidebar gutter)', cd.mainLeft < 40, true);
   check('a site lead: the members read came back empty and my_member told who he is (the name is on the account button)', [t.log.writes.some(w => /my_member/.test(w)), t.log.writes.some(w => /claim_member/.test(w)), await t.page.$eval('#wsMeAv', e => e.textContent)], [true, true, 'TV']);
   check('a site lead: no search button, Ctrl K opens nothing', [await t.page.$eval('#wsSearchBtn', b => b.hidden && getComputedStyle(b).display === 'none'), await (async () => { await t.page.keyboard.press('Control+k'); await t.page.waitForTimeout(300); return !!(await t.page.$('#wsSearchPop')); })()], [true, false]);
   check('a site lead: no sync rows, and the footer has no Guide, Platforms or Tasks link', [(await syncState(t.page)).allHidden, await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden))], [true, [true, true, true]]);
   await t.page.click('#wsMe');
   check('a site lead: the account menu is his name and Sign out (no Connect Drive, no View as, no tour)', await t.page.$$eval('#wsMenu > *', es => es.map(e => (e.tagName + ':' + e.textContent.trim()).replace(/\s+/g, ' '))), ['P:Signed in as TJ Verdiglione', 'BUTTON:Sign out']);
   check('a site lead: no read of any job table from the shell', t.log.reads.filter(r => /properties|pitches|dev_projects|members/.test(r.replace(/^GET /, ''))).filter(r => !/members/.test(r)), []);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'tj', viewport: { width: 390, height: 800 } });
+  await go(t, 'site');
+  const cp = await closed(t.page);
+  check('a site lead on a phone: no tab bar, no Beta, no footer links but the team line, no bottom padding left for a bar, the account button there', [cp.navLinks, cp.nav, cp.beta, cp.footLinks, cp.footText, cp.padLeft, cp.padBottom, cp.topFixed, cp.me], [0, false, false, false, CLOSED.footText, '0px', '0px', false, true]);
+  await t.ctx.close();
+  t = await open(browser, { who: 'matt', viewas: 'site', viewport: { width: 390, height: 800 } });
+  await go(t, 'site');
+  check('the owner viewing as TJ on a phone: no tab bar, no bottom padding, and his bar and way back stay', [await closed(t.page).then(c => [c.nav, c.padBottom]), !!(await t.page.$('#viewAsBar')), !!(await t.page.$('#viewAsBack'))], [[false, '0px'], true, true]);
   await t.ctx.close();
 
   // who may open the site page: by role
@@ -653,7 +674,7 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { who: 'matt', viewas: 'site' });
   await go(t, 'site');
-  check('the owner viewing as TJ: main shown, the nav is Builds, no search button', [(await mainState(t.page)).shown, await navIds(t.page), await t.page.$eval('#wsSearchBtn', b => b.hidden)], [true, ['site'], true]);
+  check('the owner viewing as TJ: main shown, no nav, no search button, no Beta, no footer links', [(await mainState(t.page)).shown, await navIds(t.page), await t.page.$eval('#wsSearchBtn', b => b.hidden), await closed(t.page).then(c => [c.nav, c.beta, c.footLinks, c.padLeft, c.padBottom])], [true, [], true, [false, false, false, '0px', '0px']]);
   const bar = await t.page.$eval('#viewAsBar', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => null);
   check('the owner viewing as TJ: the bar says so and keeps its way back', [bar, !!(await t.page.$('#viewAsBack'))], ['Viewing as TJ Verdiglione (site lead). Anything you save is still saved as you. Back to my view', true]);
   await t.page.click('#wsMe');

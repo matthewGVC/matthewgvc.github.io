@@ -2348,6 +2348,13 @@ const UNCONFIRMED = ['tvfake'];
       [{ role: 'helper', n: 1 }, { role: 'owner', n: 1 }, { role: 'site', n: 1 }]);
     const again = []; for (let i = 0; i < 2; i++) { try { await db.exec(fs.readFileSync(path.join(DIR, F41), 'utf8')); again.push(null); } catch (e) { again.push(e.message); } }
     check('0041: the file runs twice more without an error', again, [null, null]);
+    // a later, deliberate change of his role is kept by a second run (the file only moves an admin)
+    await db.query(`update public.invites set role = 'team' where roster_id = 'tj-verdiglione'`);
+    await db.query(`update public.members set role = 'team' where user_id = $1`, [id.site]);
+    await db.exec(fs.readFileSync(path.join(DIR, F41), 'utf8'));
+    check('0041: his role changed by hand after a run is kept by the next run (invite and members row)', [await tj(), (await db.query('select role from public.members where user_id = $1', [id.site])).rows], [[{ role: 'team', market: 'NJ', markets: ['NJ'] }], [{ role: 'team' }]]);
+    await db.query(`update public.invites set role = 'site' where roster_id = 'tj-verdiglione'`);
+    await db.query(`update public.members set role = 'site' where user_id = $1`, [id.site]);
 
     // the constraints
     const inv = (email, role) => (db.query('insert into public.invites (email, name, initials, role) values ($1, $2, $3, $4)', [email, 'X', 'X', role]).then(() => null, e => e.message));

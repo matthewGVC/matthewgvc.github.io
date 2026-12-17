@@ -418,6 +418,23 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .foot{padding:16px 16px 24px;flex-direction:column;align-items:flex-start;margin-top:24px}
   .foot .foot-links a{display:inline-flex;align-items:center;min-height:44px}
 }
+/* ---------- a site lead (0041), and the owner previewing him: no nav at all ----------
+   The shell puts body.ws-site on his pages. No rail, no tab bar, no Beta, no footer links; the top is one slim bar (the monogram
+   and the account button), at every width, so the page's column has no empty gutter and no bottom padding left for a bar. */
+body.ws.ws-site{padding-left:0;padding-bottom:0}
+.ws-site .nav,.ws-site .beta,.ws-site .foot-links,.ws-site .sync-mini,.ws-site .search-btn{display:none!important}
+.ws-site .top{position:sticky;top:0;bottom:auto;width:auto;height:52px;flex-direction:row;align-items:center;gap:4px;padding:0 8px 0 12px;overflow:visible;
+  border-right:0;border-bottom:1px solid var(--gvc-line);background:var(--gvc-page)}
+.ws-site .brand{padding:0;margin-right:auto;min-height:44px;gap:8px}
+.ws-site .brand img{width:20px}
+.ws-site .side-foot{margin:0}
+.ws-site .me{width:44px;height:44px;padding:0;display:grid;place-items:center;border:0;background:none}
+.ws-site .me .av{grid-row:auto}
+.ws-site .me::before,.ws-site .me::after{display:none}
+.ws-site .menu{left:auto;right:8px;bottom:auto;top:56px}
+.ws-site .wrap{padding:16px 16px 0}
+.ws-site .foot{padding:16px 16px 24px;margin-top:24px}
+
 /* ---------- the calendar and a listing's showings (stage 10): assets/js/calendar-page.js ---------- */
 .cal-bar{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;flex-wrap:wrap;margin:0 0 16px}
 .cal-bar .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}

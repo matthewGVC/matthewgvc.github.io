@@ -35,6 +35,11 @@ check('freshness: July', D.freshness({ touched_at: at('2026-07-09') }, NOW), { t
 check('freshness: never touched says nothing', D.freshness({ touched_at: null }, NOW), { text: '', stale: false });
 check('confirmed: fresh yes, stale no, unknown no', [D.confirmed({ touched_at: at('2026-12-01') }, NOW), D.confirmed({ touched_at: at('2026-07-01') }, NOW), D.confirmed({}, NOW)], [true, false, false]);
 
+/* the day is the New York day: 22:00 on the 17th in New York is already the 18th in UTC */
+const LATE = Date.parse('2026-12-18T03:00:00Z');
+check('nyDay: 03:00 UTC on the 18th is the 17th in New York; midday UTC is the same day', [D.nyDay(LATE), D.nyDay(NOW), D.nyDay(Date.parse('2026-07-01T03:30:00Z'))], ['2026-12-17', '2026-12-18', '2026-06-30']);
+check('freshness: counted from the New York day (61 UTC days is 60 New York days late at night, still fresh)', D.freshness({ touched_at: at('2026-10-18') }, LATE), { text: 'Updated Oct 2026', stale: false });
+
 /* window words */
 const T = '2026-12-18';
 const w = r => D.windowWords(r, T);
@@ -52,7 +57,7 @@ check('window: nothing known, nothing said', w({}), '');
 const ago = h => new Date(NOW - h * 36e5).toISOString();
 check('stalled: read this morning', D.stalled([{ read_at: ago(8) }, { read_at: ago(500) }], NOW), null);
 check('stalled: exactly two days is not yet stalled', D.stalled([{ read_at: ago(48) }], NOW), null);
-check('stalled: over two days says since when (the newest read, gone lines included)', D.stalled([{ read_at: '2026-12-14T04:30:00Z' }, { read_at: '2026-12-10T04:30:00Z' }], NOW), { since: '14 Dec' });
+check('stalled: over two days says since when (the newest read)', D.stalled([{ read_at: '2026-12-14T04:30:00Z' }, { read_at: '2026-12-10T04:30:00Z' }], NOW), { since: '14 Dec' });
 check('stalled: no lines, no rows with a read: nothing to say', [D.stalled([], NOW), D.stalled([{ read_at: null }], NOW)], [null, null]);
 
 /* two homes */

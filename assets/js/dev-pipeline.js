@@ -11,6 +11,7 @@
                                    no fuzzy matching, so a wrong link can never be made by the machine)
      GVC_PIPELINE.sectionKind(s)   'pipeline' | 'paused' | 'archived' for an unlinked line's ND Pipeline section
      GVC_PIPELINE.group(devs, lines, o)   the board's state groups (below)
+     GVC_PIPELINE.nyDay(now)       the New York day of a moment, 'YYYY-MM-DD'
      GVC_PIPELINE.freshness(row, now)     { text, stale } "Updated Dec 2026" / "Not updated since Jul 2026"
      GVC_PIPELINE.confirmed(row, now)     false for a line nobody has touched in 60 days ("Not confirmed")
      GVC_PIPELINE.windowWords(row, today) "aiming Jan to Feb 2027", "Target passed", "Listed Oct 2026" or ''
@@ -63,7 +64,15 @@
   var day = function (s) { return s && /^\d{4}-\d{2}-\d{2}/.test(String(s)) ? String(s).slice(0, 10) : null; };
   var nowMs = function (now) { return now === undefined || now === null ? Date.now() : +now; };
   var monYear = function (d) { return MON[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4); };
-  var today = function (now) { return new Date(nowMs(now)).toISOString().slice(0, 10); };
+  /* the New York day of a moment (as leads.js's nyDay: the same Intl zone), so 11 pm in New York is that day, not the next UTC day */
+  var NY = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }) : null;
+  var today = function (now) {
+    var d = new Date(nowMs(now));
+    if (!NY) return d.toISOString().slice(0, 10);
+    var p = {};
+    NY.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  };
 
   /* "Updated Dec 2026" when touched in the last 60 days, else "Not updated since Jul 2026" (stale: drawn muted) */
   function freshness(row, now) {
@@ -89,7 +98,7 @@
     return 'aiming ' + monYear(a) + ' to ' + monYear(b);
   }
 
-  /* the daily read has stopped: the newest read_at (gone lines included) is over two days old */
+  /* the daily read has stopped: the newest read_at of the lines given (the board reads the live ones) is over two days old */
   function stalled(lines, now) {
     var newest = null;
     (lines || []).forEach(function (r) { var t = r && r.read_at ? Date.parse(r.read_at) : NaN; if (!isNaN(t) && (newest === null || t > newest)) newest = t; });
@@ -165,6 +174,6 @@
     return parts.join(', ');
   }
 
-  return { LINKS: LINKS, STALE_DAYS: STALE_DAYS, freshness: freshness, confirmed: confirmed, windowWords: windowWords, stalled: stalled,
+  return { nyDay: today, LINKS: LINKS, STALE_DAYS: STALE_DAYS, freshness: freshness, confirmed: confirmed, windowWords: windowWords, stalled: stalled,
     homesWord: homesWord, sectionKind: sectionKind, group: group, stateCounts: stateCounts };
 });

@@ -185,14 +185,15 @@ check('parse error copy has no dashes', /[–—]/.test(pv('baths', 'x').error +
 
 
 /* ============ stage 5, task 3: the read-only list, the building, adoptEdit for the seven, homeOf, factSame ============ */
-const BF32 = F.FIELDS.filter(x => x.group).map(x => x.name);
+const BF34 = F.FIELDS.filter(x => x.group).map(x => x.name);
 const PIED = ['totalShares', 'buildingTaxBase', 'taxYear'];   // stage 7 (decision 54): the pied-a-terre inputs a building holds
 check('READONLY is exactly the seven', F.READONLY, ['price', 'originalPrice', 'beds', 'baths', 'halfBaths', 'sqft', 'description']);
 check('rent is not read-only', F.READONLY.includes('rent'), false);
-check('BUILDING_FACTS is the 32 grouped fields, in FIELDS order', [F.BUILDING_FACTS.length, F.BUILDING_FACTS], [32, BF32]);
+check('BUILDING_FACTS is the 34 grouped fields, in FIELDS order', [F.BUILDING_FACTS.length, F.BUILDING_FACTS], [34, BF34]);
 check('the three pied-a-terre facts are building facts, unitShares is not', [PIED.every(n => F.BUILDING_FACTS.includes(n)), F.BUILDING_FACTS.includes('unitShares')], [true, false]);
 check('the six per-deal money fields are not building facts', ['maintenance', 'commonCharges', 'taxesMonthly', 'maxFinancing', 'flipTax', 'assessments'].some(n => F.BUILDING_FACTS.includes(n)), false);
-check('the 29 stage 5 building facts carry no markets, types or rental', F.FIELDS.filter(x => x.group && !PIED.includes(x.name)).some(x => x.markets || x.types || x.rental !== undefined), false);
+check('bikes and waitlists (R2) are text building facts in the rules group, after move-in fees, and Asana never holds them', [['bikes', 'waitlists'].map(n => { const x = F.FIELDS.find(y => y.name === n); return [x.label, x.kind, x.group, x.markets, x.types, x.rental]; }), F.BUILDING_FACTS.slice(F.BUILDING_FACTS.indexOf('moveFees'), F.BUILDING_FACTS.indexOf('moveFees') + 3)], [[['Bike storage', 'text', 'rules', undefined, undefined, undefined], ['Waitlists', 'text', 'rules', undefined, undefined, undefined]], ['moveFees', 'bikes', 'waitlists']]);
+check('the stage 5 building facts carry no markets, types or rental', F.FIELDS.filter(x => x.group && !PIED.includes(x.name)).some(x => x.markets || x.types || x.rental !== undefined), false);
 check('the three pied-a-terre facts carry exactly markets NYC and types Co-op, Condop', PIED.map(n => { const x = F.FIELDS.find(y => y.name === n); return [x.markets, x.types, x.rental, x.group, x.tier]; }),
   PIED.map(() => [['NYC'], ['Co-op', 'Condop'], undefined, 'money', 'extra']));
 check('the pied-a-terre facts by name: kinds and labels', PIED.concat('unitShares').map(n => { const x = F.FIELDS.find(y => y.name === n); return [x.kind, x.label]; }),

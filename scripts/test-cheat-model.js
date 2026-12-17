@@ -44,7 +44,7 @@ const JOBS = { coop, rental, bare };
 /* ---------- the printed sheet's rows before the move: [label, text, blank] ---------- */
 const SNAP = {
   'coop': [
-    { title: "The apartment", rows: [
+    { title: "Details", rows: [
       ["Price","$2,250,000",false],
       ["Beds","2",false],
       ["Baths","2 + 1 half",false],
@@ -52,20 +52,23 @@ const SNAP = {
       ["Rooms","5",false],
       ["Floor","4",false],
       ["Exposures","North, East",false],
-      ["Views","Park, River",false]
+      ["Views","Park, River",false],
+      ["Open houses","Sun 1-3 pm",false]
     ] },
     { title: "The money", rows: [
       ["Maintenance","$2,100.5",false],
-      ["Taxes per month","$0",false],
-      ["Max financing","75%",false],
+      ["Taxes per month","$0",false]
+    ] },
+    { title: "Building costs", rows: [
       ["Flip tax","2% of the price",false],
+      ["Max financing","75%",false],
       ["Assessment breakdown","Roof, $200 a month\nFacade, $150 a month",false],
       ["Utilities","Heat included",false]
     ] },
     { title: "Board and building rules", rows: [
       ["Pets","Cats and small dogs",false]
     ] },
-    { title: "The building", rows: [
+    { title: "About the building", rows: [
       ["Property type","Co-op",false],
       ["Year built","1931",false],
       ["Stories","14",false],
@@ -75,35 +78,11 @@ const SNAP = {
     { title: "Keys and management", rows: [
       ["Keys","Keys with the doorman",false],
       ["Management","Pat Manager, 212-555-0101",false],
-      ["Notes","Roof deck closes at 10 pm",false],
-      ["Open houses","Sun 1-3 pm",false]
+      ["Notes","Roof deck closes at 10 pm",false]
     ] }
-  ],
-  'rental': [
-    { title: "The apartment", rows: [
-      ["Rent per month","$5,400",false],
-      ["Beds","1",false],
-      ["Baths","1.5",false],
-      ["Sq ft","850 sq ft",false],
-      ["Outdoor space","Terrace",false],
-      ["Ceiling height","10 ft",false]
-    ] },
-    { title: "The money", rows: [
-      ["Common charges","$900",false]
-    ] },
-    { title: "The building", rows: [
-      ["Property type","Condo",false],
-      ["Parking","Garage, extra",false]
-    ] },
-    { title: "Keys and management", rows: [
-      ["Keys","Lockbox",false]
-    ] }
-  ],
-  'bare': [
-
   ],
   'coop+blanks': [
-    { title: "The apartment", rows: [
+    { title: "Details", rows: [
       ["Price","$2,250,000",false],
       ["Beds","2",false],
       ["Baths","2 + 1 half",false],
@@ -115,16 +94,19 @@ const SNAP = {
       ["Floor","4",false],
       ["Exposures","North, East",false],
       ["Views","Park, River",false],
-      ["Ceiling height","",true]
+      ["Ceiling height","",true],
+      ["Open houses","Sun 1-3 pm",false]
     ] },
     { title: "The money", rows: [
       ["Maintenance","$2,100.5",false],
       ["Taxes per month","$0",false],
-      ["Max financing","75%",false],
+      ["Assessments","",true]
+    ] },
+    { title: "Building costs", rows: [
       ["Flip tax","2% of the price",false],
-      ["Assessments","",true],
-      ["Assessment breakdown","Roof, $200 a month\nFacade, $150 a month",false],
+      ["Max financing","75%",false],
       ["Assessment for","",true],
+      ["Assessment breakdown","Roof, $200 a month\nFacade, $150 a month",false],
       ["Surcharge","",true],
       ["Tax deductible","",true],
       ["Amenity fee","",true],
@@ -146,9 +128,11 @@ const SNAP = {
       ["Board interview","",true],
       ["Washer/dryer","",true],
       ["Renovations","",true],
-      ["Move-in fees","",true]
+      ["Move-in fees","",true],
+      ["Bike storage","",true],
+      ["Waitlists","",true]
     ] },
-    { title: "The building", rows: [
+    { title: "About the building", rows: [
       ["Property type","Co-op",false],
       ["Year built","1931",false],
       ["Stories","14",false],
@@ -162,12 +146,31 @@ const SNAP = {
     { title: "Keys and management", rows: [
       ["Keys","Keys with the doorman",false],
       ["Management","Pat Manager, 212-555-0101",false],
-      ["Notes","Roof deck closes at 10 pm",false],
-      ["Open houses","Sun 1-3 pm",false]
+      ["Notes","Roof deck closes at 10 pm",false]
+    ] }
+  ],
+  'rental': [
+    { title: "Details", rows: [
+      ["Rent per month","$5,400",false],
+      ["Beds","1",false],
+      ["Baths","1.5",false],
+      ["Sq ft","850 sq ft",false],
+      ["Outdoor space","Terrace",false],
+      ["Ceiling height","10 ft",false]
+    ] },
+    { title: "The money", rows: [
+      ["Common charges","$900",false]
+    ] },
+    { title: "About the building", rows: [
+      ["Property type","Condo",false],
+      ["Parking","Garage, extra",false]
+    ] },
+    { title: "Keys and management", rows: [
+      ["Keys","Lockbox",false]
     ] }
   ],
   'rental+blanks': [
-    { title: "The apartment", rows: [
+    { title: "Details", rows: [
       ["Rent per month","$5,400",false],
       ["Beds","1",false],
       ["Baths","1.5",false],
@@ -179,14 +182,17 @@ const SNAP = {
       ["Floor","",true],
       ["Exposures","",true],
       ["Views","",true],
-      ["Ceiling height","10 ft",false]
+      ["Ceiling height","10 ft",false],
+      ["Open houses","",true]
     ] },
     { title: "The money", rows: [
       ["Common charges","$900",false],
       ["Taxes per month","",true],
-      ["Assessments","",true],
-      ["Assessment breakdown","",true],
+      ["Assessments","",true]
+    ] },
+    { title: "Building costs", rows: [
       ["Assessment for","",true],
+      ["Assessment breakdown","",true],
       ["Surcharge","",true],
       ["Tax deductible","",true],
       ["Amenity fee","",true],
@@ -208,9 +214,11 @@ const SNAP = {
       ["Board interview","",true],
       ["Washer/dryer","",true],
       ["Renovations","",true],
-      ["Move-in fees","",true]
+      ["Move-in fees","",true],
+      ["Bike storage","",true],
+      ["Waitlists","",true]
     ] },
-    { title: "The building", rows: [
+    { title: "About the building", rows: [
       ["Property type","Condo",false],
       ["Year built","",true],
       ["Stories","",true],
@@ -224,12 +232,14 @@ const SNAP = {
     { title: "Keys and management", rows: [
       ["Keys","Lockbox",false],
       ["Management","",true],
-      ["Notes","",true],
-      ["Open houses","",true]
+      ["Notes","",true]
     ] }
   ],
+  'bare': [
+
+  ],
   'bare+blanks': [
-    { title: "The apartment", rows: [
+    { title: "Details", rows: [
       ["Price","",true],
       ["Beds","",true],
       ["Baths","",true],
@@ -241,17 +251,20 @@ const SNAP = {
       ["Floor","",true],
       ["Exposures","",true],
       ["Views","",true],
-      ["Ceiling height","",true]
+      ["Ceiling height","",true],
+      ["Open houses","",true]
     ] },
     { title: "The money", rows: [
       ["Maintenance","",true],
       ["Common charges","",true],
       ["Taxes per month","",true],
-      ["Max financing","",true],
+      ["Assessments","",true]
+    ] },
+    { title: "Building costs", rows: [
       ["Flip tax","",true],
-      ["Assessments","",true],
-      ["Assessment breakdown","",true],
+      ["Max financing","",true],
       ["Assessment for","",true],
+      ["Assessment breakdown","",true],
       ["Surcharge","",true],
       ["Tax deductible","",true],
       ["Amenity fee","",true],
@@ -273,9 +286,11 @@ const SNAP = {
       ["Board interview","",true],
       ["Washer/dryer","",true],
       ["Renovations","",true],
-      ["Move-in fees","",true]
+      ["Move-in fees","",true],
+      ["Bike storage","",true],
+      ["Waitlists","",true]
     ] },
-    { title: "The building", rows: [
+    { title: "About the building", rows: [
       ["Property type","",true],
       ["Year built","",true],
       ["Stories","",true],
@@ -289,8 +304,7 @@ const SNAP = {
     { title: "Keys and management", rows: [
       ["Keys","",true],
       ["Management","",true],
-      ["Notes","",true],
-      ["Open houses","",true]
+      ["Notes","",true]
     ] }
   ]
 };
@@ -304,7 +318,57 @@ check('a row carries its fact name', C.sections(JOBS.coop)[0].rows.map(r => r.na
 check('a bare job has no sections; with blanks every section is empty lines', [C.sections(JOBS.bare).length, C.sections(JOBS.bare, { blanks: true }).every(s => s.rows.every(r => r.blank && r.text === ''))], [0, true]);
 check('sections never holds half baths, and the new facts are not rows (the pied-a-terre line carries them)',
   C.sections(JOBS.coop, { blanks: true }).some(s => s.rows.some(r => ['halfBaths', 'unitShares', 'totalShares', 'buildingTaxBase', 'taxYear'].includes(r.name))), false);
-check('the section list is the five the tool had', C.SECTIONS.map(s => s.title), ['The apartment', 'The money', 'Board and building rules', 'The building', 'Keys and management']);
+check('the section list is the six, in the order both pages draw them (R2), each in its half', C.SECTIONS.map(s => [s.title, s.half]),
+  [['Details', 'apartment'], ['The money', 'apartment'], ['Building costs', 'building'], ['Board and building rules', 'building'], ['About the building', 'building'], ['Keys and management', 'building']]);
+check('the halves are The apartment and The building, and sections() carries each section\'s half in the model\'s order', [C.HALVES.map(h => [h.key, h.title]), C.sections(JOBS.coop).map(s => s.half)],
+  [[['apartment', 'The apartment'], ['building', 'The building']], ['apartment', 'apartment', 'building', 'building', 'building', 'building']]);
+check('no section is titled as a half (no heading over its own name)', C.SECTIONS.some(s => C.HALVES.some(h => h.title === s.title)), false);
+
+/* the rule itself, by row (R2 2a): a row is the building's when its field is a building fact or one of the seven named listing fields; every other row is the apartment's */
+const SEVEN = ['flipTax', 'maxFinancing', 'propertyType', 'yearBuilt', 'stories', 'parking', 'buildingFeatures'];
+const halfOf = {};
+C.sections(JOBS.coop, { blanks: true }).concat(C.sections(JOBS.rental, { blanks: true })).forEach(s => s.rows.forEach(r => { halfOf[r.name] = s.half; }));
+check('the seven named listing fields are the model\'s own list', C.SEVEN_LISTING_FIELDS, SEVEN);
+check('every building fact that is a row is in a building-half section', F.BUILDING_FACTS.filter(n => halfOf[n] && halfOf[n] !== 'building'), []);
+check('every row in a building-half section is a building fact or one of the seven', Object.keys(halfOf).filter(n => halfOf[n] === 'building' && !F.BUILDING_FACTS.includes(n) && !SEVEN.includes(n)), []);
+check('every other row (not a building fact, not one of the seven) is in an apartment-half section', Object.keys(halfOf).filter(n => halfOf[n] !== 'building' && (F.BUILDING_FACTS.includes(n) || SEVEN.includes(n))), []);
+check('the seven are all rows, all in the building half; flip tax and max financing are Building costs', [SEVEN.map(n => halfOf[n]).every(h => h === 'building'), halfOf.flipTax, halfOf.maxFinancing],
+  [true, 'building', 'building']);
+check('maintenance, taxes, assessments, open houses and the unit figures are the apartment\'s', ['maintenance', 'commonCharges', 'taxesMonthly', 'assessments', 'openHouses', 'price', 'floor'].map(n => halfOf[n]), Array(7).fill('apartment'));
+check('bikes and waitlists are Board and building rules rows (building facts, rules group)', C.sections(JOBS.coop, { blanks: true }).filter(s => s.title === 'Board and building rules')[0].rows.map(r => r.name).slice(-3), ['moveFees', 'bikes', 'waitlists']);
+check('a building\'s bikes and waitlists show on a unit that holds none, and the unit\'s own value overrides', (() => {
+  const b = Object.assign({}, building, { facts: Object.assign({}, building.facts, { bikes: rec('Roof rack, $50 a year'), waitlists: rec('Storage: two years') }) });
+  const own = (j, n) => (C.sections(j).filter(s => s.title === 'Board and building rules')[0].rows.filter(r => r.name === n)[0] || {}).text;
+  const unitOwn = Object.assign({}, coop, { building: b, core: Object.assign({}, coop.core, { bikes: 'Basement, free' }) });
+  return [own(Object.assign({}, coop, { building: b }), 'bikes'), own(Object.assign({}, coop, { building: b }), 'waitlists'), own(unitOwn, 'bikes')];
+})(), ['Roof rack, $50 a year', 'Storage: two years', 'Basement, free']);
+
+/* ---------- buildingRows: the building's half with no apartment behind it (R2 2c) ---------- */
+const list = (title, secs) => (secs.filter(s => s.title === title)[0] || { rows: [] }).rows;
+const unitOf = (unit, stage, core) => ({ slug: 'u-' + unit, label: '1 Example Tower #' + unit, market: 'NYC', kind: 'sale', stage, core: Object.assign({ unit, propertyType: 'Co-op' }, core) });
+const BR = C.buildingRows(building, [unitOf('12E', 'Live', { flipTax: '2% of the price', maxFinancing: 75, yearBuilt: 1931, stories: 14, price: 1000000, beds: 3, openHouses: ['Sun 1-3 pm'], maintenance: 1500 })]);
+check('buildingRows: the building half of the model, in its order, every section a building-half one', BR.map(s => [s.title, s.half]),
+  [['Building costs', 'building'], ['Board and building rules', 'building'], ['About the building', 'building'], ['Keys and management', 'building']]);
+check('buildingRows: a building fact shows the building\'s own value, or "Not known yet" marked blank', [list('Board and building rules', BR)[0], list('Board and building rules', BR)[1]],
+  [{ name: 'petPolicy', label: 'Pets', text: 'Cats and small dogs', blank: false, from: null, values: [] }, { name: 'subletPolicy', label: 'Subletting', text: 'Not known yet', blank: true, from: null, values: [] }]);
+const BUILDING_ORDER = C.SECTIONS.filter(s => s.half === 'building').reduce((a, s) => a.concat(s.group ? F.FIELDS.filter(f => f.group === s.group).map(f => f.name) : s.names), []);
+check('buildingRows: every building fact that is a building-half row is there, empty or not, in the model\'s order', BR.reduce((a, s) => a.concat(s.rows.map(r => r.name)), []).filter(n => F.BUILDING_FACTS.includes(n)),
+  BUILDING_ORDER.filter(n => F.BUILDING_FACTS.includes(n)));
+check('buildingRows: flip tax and financing say where they came from', [list('Building costs', BR).filter(r => ['flipTax', 'maxFinancing'].includes(r.name)).map(r => [r.text, r.from])], [[['2% of the price, from 12E', '12E'], ['75%, from 12E', '12E']]]);
+check('buildingRows: the other listing fields come from the listing, with no "from"', [list('About the building', BR).filter(r => ['propertyType', 'yearBuilt', 'stories'].includes(r.name)).map(r => [r.text, r.from])], [[['Co-op', null], ['1931', null], ['14', null]]]);
+check('buildingRows: nothing else is taken from a listing (no price, beds, maintenance, open houses, unit shares)', BR.reduce((a, s) => a.concat(s.rows.map(r => r.name)), []).filter(n => ['price', 'rent', 'beds', 'maintenance', 'openHouses', 'unitShares', 'floor'].includes(n)), []);
+check('buildingRows: a listing field no live listing has is left out (parking, features), a building fact never is', [list('About the building', BR).map(r => r.name).includes('parking'), list('About the building', BR).map(r => r.name).includes('buildingFeatures'), list('About the building', BR).map(r => r.name).includes('storage')], [false, false, true]);
+const two = C.buildingRows(building, [unitOf('12E', 'Live', { flipTax: '2% of the price' }), unitOf('4A', 'In contract', { flipTax: '3% of the price' }), unitOf('9C', 'Live', { flipTax: '2% of the price' })]);
+check('buildingRows: two apartments that disagree show both values, each with its apartment', [list('Building costs', two).filter(r => r.name === 'flipTax').map(r => [r.text, r.from, r.values])], [[['2% of the price, from 12E\n3% of the price, from 4A\n2% of the price, from 9C', null, [{ text: '2% of the price', from: '12E' }, { text: '3% of the price', from: '4A' }, { text: '2% of the price', from: '9C' }]]]]);
+const agree = C.buildingRows(building, [unitOf('12E', 'Live', { flipTax: '2% of the price' }), unitOf('9C', 'Live', { flipTax: '2% of the price' })]);
+check('buildingRows: two that agree show it once, from the first', list('Building costs', agree).filter(r => r.name === 'flipTax').map(r => [r.text, r.from]), [['2% of the price, from 12E', '12E']]);
+const closed = C.buildingRows(building, [unitOf('1A', 'Sold', { flipTax: '9% of the price', yearBuilt: 1900 }), unitOf('2A', 'Pitch', { flipTax: '8%' }), unitOf('3A', 'Archived', { stories: 3 })]);
+check('buildingRows: a sold, archived or pitch listing is never read (only the Cheat Sheet\'s LIVE stages)', closed.reduce((a, s) => a.concat(s.rows.map(r => r.name)), []).filter(n => ['flipTax', 'yearBuilt', 'stories'].includes(n)), []);
+const rent = C.buildingRows(building, [Object.assign(unitOf('5R', 'Live', { flipTax: '2%', maxFinancing: 80 }), { kind: 'rental', core: { unit: '5R', propertyType: 'Condo', flipTax: '2%', maxFinancing: 80, parking: 'Garage' } })]);
+check('buildingRows: a rental has no flip tax or financing (the listing\'s own rules hold), its other building fields show', [list('Building costs', rent).filter(r => ['flipTax', 'maxFinancing'].includes(r.name)).length, list('About the building', rent).filter(r => ['propertyType', 'parking'].includes(r.name)).map(r => r.text)], [0, ['Condo', 'Garage']]);
+check('buildingRows: a unit with no unit number is named by its label, then its slug', C.buildingRows(null, [{ slug: 's-1', label: 'Penthouse', stage: 'Live', core: { flipTax: '1%' } }, { slug: 's-2', stage: 'Live', core: { flipTax: '1%', unit: '' } }])[0].rows.filter(r => r.name === 'flipTax').map(r => r.text), ['1%, from Penthouse']);
+check('buildingRows: no building, no listings: every building fact is "Not known yet"; a building with plain (unwrapped) values reads them too', [C.buildingRows(null, null).every(s => s.rows.every(r => r.blank)), list('Board and building rules', C.buildingRows({ facts: { petPolicy: 'Cats' } }, [])).filter(r => r.name === 'petPolicy').map(r => r.text)], [true, ['Cats']]);
+check('buildingRows: the three pied-a-terre inputs are not rows here either', C.buildingRows(building, []).some(s => s.rows.some(r => ['totalShares', 'buildingTaxBase', 'taxYear'].includes(r.name))), false);
 
 /* ---------- words ---------- */
 const w = (name, value, core) => C.words(Object.assign({ name, kind: (F.FIELDS.find(f => f.name === name) || {}).kind }, { value }), core || {});

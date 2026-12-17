@@ -266,6 +266,8 @@
     { name: 'washerDryer', label: 'Washer/dryer', kind: 'text', tier: 'extra', group: 'rules' },
     { name: 'alterationRules', label: 'Renovations', kind: 'long', tier: 'extra', group: 'rules' },
     { name: 'moveFees', label: 'Move-in fees', kind: 'text', tier: 'extra', group: 'rules' },
+    { name: 'bikes', label: 'Bike storage', kind: 'text', tier: 'extra', group: 'rules' },
+    { name: 'waitlists', label: 'Waitlists', kind: 'text', tier: 'extra', group: 'rules' },   // for storage, bikes or parking
     { name: 'assessmentBreakdown', label: 'Assessment breakdown', kind: 'long', tier: 'extra', group: 'money' },
     { name: 'assessmentPurpose', label: 'Assessment for', kind: 'text', tier: 'extra', group: 'money' },
     { name: 'maintenanceSurcharge', label: 'Surcharge', kind: 'text', tier: 'extra', group: 'money' },

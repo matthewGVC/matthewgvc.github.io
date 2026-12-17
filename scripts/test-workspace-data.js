@@ -709,7 +709,7 @@ check('a one-house development that is a possible return keeps its house as its 
   check('keyDate: a Prep listing shows its estimated listing date', kd({ stage: 'Prep', dates: [d('estListingOn', '2026-12-20')] }), ['soon', 'Est. listing 20 Dec']);
   check('keyDate: a Closing Date ahead is a data error, never the date', kd({ stage: 'In contract', dates: [d('closedOn', '2026-12-30')] }), ['soft', 'No closing date']);
   check('keyDate: an exclusive ending within 60 days counts', kd({ dates: [d('exclusiveExpiresOn', '2027-01-20')] }), ['soon', 'Exclusive expires 20 Jan 2027']);
-  check('keyDate: an exclusive ending next year does not; the row says how long it has been live', kd({ dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2027-06-01')] }), ['soft', 'Live since 8 May']);
+  check('keyDate: an exclusive ending next year does not; the row says how long it has been live', kd({ dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2027-06-01')] }), ['soft', 'Active since 8 May']);
   check('keyDate: an exclusive that already ended is never the date', kd({ dates: [d('exclusiveExpiresOn', '2026-09-20')] }), null);
   check('keyDate: a pitch says when it was pitched', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-08-04' }), ['soft', 'Pitched 4 Aug']);
   check('keyDate: a pitch still to come is not said as done', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-12-30' }), ['soft', 'Pitch 30 Dec']);

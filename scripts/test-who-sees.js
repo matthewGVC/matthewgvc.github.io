@@ -88,12 +88,12 @@ check('nav: marketing has no Tools', P.sydney.nav, TABS);
 check('nav: Ayuen (NYC) has the Cheat Sheet', P.ayuen.nav, TABS);
 check('nav: James (NJ, FL) has no Cheat Sheet', P.james.nav, ['overview', 'resell', 'newdev', 'calendar', 'match']);
 check('nav: Karl (FL) has no Cheat Sheet', P.karl.nav, ['overview', 'resell', 'newdev', 'calendar', 'match']);
-check('nav: Katie (NYC agent)', P.katie.nav, ['overview', 'calendar', 'cheat', 'match']);
-check('nav: John (NYC agent)', P.john.nav, ['overview', 'calendar', 'cheat', 'match']);
-check('nav: Marli (NJ agent) has no Cheat Sheet', P.marli.nav, ['overview', 'calendar', 'match']);
-check('nav: Nicole M. (FL agent)', P.nicole.nav, ['overview', 'calendar', 'match']);
+check('nav: Katie (NYC agent) has no Errors', P.katie.nav, ['overview', 'calendar', 'cheat']);
+check('nav: John (NYC agent) has no Errors', P.john.nav, ['overview', 'calendar', 'cheat']);
+check('nav: Marli (NJ agent) has no Cheat Sheet', P.marli.nav, ['overview', 'calendar']);
+check('nav: Nicole M. (FL agent)', P.nicole.nav, ['overview', 'calendar']);
 check('nav: shared is Overview and Calendar', P.shared.nav, ['overview', 'calendar']);
-check('nav: agent with no market has no Cheat Sheet', P.nomarket.nav, ['overview', 'calendar', 'match']);
+check('nav: agent with no market has no Cheat Sheet', P.nomarket.nav, ['overview', 'calendar']);
 check('nav: null role empty', P.nullRole.nav, []);
 check('nav: helper empty', P.helper.nav, []);
 
@@ -101,6 +101,7 @@ check('nav: helper empty', P.helper.nav, []);
 check('pages: ops include guide and job', [P.ayuen.pageAllowed('guide'), P.ayuen.pageAllowed('job')], [true, true]);
 check('pages: owner, admin, marketing have guide', [P.matt, P.jonathan, P.sydney].map(w => w.pageAllowed('guide')), [true, true, true]);
 check('pages: agent has no guide, resell, newdev, tools', ['guide', 'resell', 'newdev', 'tools'].map(k => P.katie.pageAllowed(k)), [false, false, false, false]);
+check('pages: an agent has no Errors page, and the owner, admin, marketing and ops still do', [P.katie, P.marli, P.matt, P.jonathan, P.sydney, P.ayuen].map(w => w.pageAllowed('match')), [false, false, true, true, true, true]);
 check('pages: agent has the job page', P.katie.pageAllowed('job'), true);
 check('pages: Platforms we use for every person, never the shared sign-in or no role', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared, P.nullRole].map(w => w.pageAllowed('platforms')), [true, true, true, true, true, false, false]);
 check('pages: platforms is not a nav tab', P.matt.nav.indexOf('platforms'), -1);
@@ -116,7 +117,7 @@ check('tools: Matt alone', flag('tools'), ['matt']);
 check('make: Matt alone', flag('make'), ['matt']);
 check('archived: owner, admin, marketing, ops', flag('archived'), ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'karl']);
 check('budgets: owner, admin, ops (not marketing, agents, shared)', flag('budgets'), ['matt', 'jonathan', 'ayuen', 'james', 'karl']);
-check('errors: per view', ['matt', 'jonathan', 'sydney', 'ayuen', 'katie', 'shared', 'nullRole'].map(n => P[n].errors), ['all', 'all', 'all', 'markets', 'mine', 'none', 'none']);
+check('errors: per view', ['matt', 'jonathan', 'sydney', 'ayuen', 'katie', 'shared', 'nullRole'].map(n => P[n].errors), ['all', 'all', 'all', 'markets', 'none', 'none', 'none']);
 
 // isMine
 check('isMine: listed agent', P.katie.isMine(nycLive), true);
@@ -213,9 +214,9 @@ check('event: null role nothing', P.nullRole.eventInScope(evNjUntied, null), fal
 
 // Errors lines
 const line = (o) => Object.assign({ id: 'x' }, o);
-check('errors: a line on another agent\'s job is hidden from an agent', [P.katie.errorInScope(line({}), njListing), P.marli.errorInScope(line({}), njListing)], [false, true]);
-check('errors: own live job shows for the agent', P.katie.errorInScope(line({}), nycLive), true);
-check('errors: a pitch the agent is suggested on shows', P.katie.errorInScope(line({}), nycPitchSuggested), true);
+check('errors: no line is shown to an agent, on their own job or another\'s', [P.katie.errorInScope(line({}), njListing), P.marli.errorInScope(line({}), njListing), P.katie.errorInScope(line({}), nycLive)], [false, false, false]);
+check('errors: an agent\'s own live job shows no line', P.katie.errorInScope(line({}), nycLive), false);
+check('errors: a pitch the agent is suggested on shows no line', P.katie.errorInScope(line({}), nycPitchSuggested), false);
 check('errors: a sold unit\'s line is false for agent and shared', [P.katie.errorInScope(line({}), flUnitSold), P.shared.errorInScope(line({}), flUnitSold)], [false, false]);
 check('errors: ops see every line in their state', [P.ayuen.errorInScope(line({}), nycLive), P.ayuen.errorInScope(line({}), njListing), P.james.errorInScope(line({}), njListing)], [true, false, true]);
 check('errors: owner, admin, marketing see all', [P.matt, P.jonathan, P.sydney].map(w => w.errorInScope(line({}), njListing)), [true, true, true]);
@@ -230,9 +231,9 @@ check('errors: ops see every state\'s development lines (Ayuen NYC, Karl FL, Jam
   [P.ayuen.errorInScope(line({}), flDev), P.karl.errorInScope(line({}), flDev), P.james.errorInScope(line({}), flDev)], [true, true, true]);
 check('errors: ops, a unit of a development: only in the unit\'s own state',
   [P.ayuen.errorInScope(line({}), flUnitLive), P.karl.errorInScope(line({}), flUnitLive), P.ayuen.errorInScope(line({}), nycUnitOfFl), P.karl.errorInScope(line({}), nycUnitOfFl)], [false, true, true, false]);
-check('errors: owner, admin, marketing still see another state\'s development; an agent still needs isMine',
+check('errors: owner, admin, marketing still see another state\'s development; an agent sees none',
   [P.matt, P.jonathan, P.sydney, P.katie].map(w => w.errorInScope(line({}), flDev)), [true, true, true, false]);
-check('errors: an agent\'s own unit of a development is unchanged', P.katie.errorInScope(line({}), nycUnitOfFl), true);
+check('errors: an agent\'s own unit of a development shows no line', P.katie.errorInScope(line({}), nycUnitOfFl), false);
 
 // a won pitch is not live work: opened by link it is closed to agents and shared, whatever its listing's stage
 const wonPitch = job({ id: 'w', type: 'pitch', market: 'NYC', stage: 'Pitch', outcome: 'won', agentIds: ['katie-cook'] });

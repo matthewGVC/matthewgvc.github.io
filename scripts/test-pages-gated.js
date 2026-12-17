@@ -3,8 +3,8 @@
 
      (a) static: every workspace/<page>/index.html and workspace/index.html has a data-page the rules know
          (GVC_SEES.of(owner).pages); workspace/tv/ (its own page, its own login) is exempt; workspace/add-place/ has data-page add-place (owner and ops, who-sees.js)
-     (b) browser, three real pages (Resell, Tools, Add a property): an agent and the shared sign-in get the refusal line and a
-         hidden <main>; the owner is let in; an agent opening Errors is let in; ops let in and admin refused on Add a property.
+     (b) browser, real pages (Resell, Tools, Add a property, and Errors for an agent): an agent and the shared sign-in get the refusal line and a
+         hidden <main> (Errors too); the owner is let in; ops let in and admin refused on Add a property.
          The other pages are covered by (a) (every page has a data-page the rules know, the owner's list) and by the GATE table
          in test-shell-sees.js (who is let in or refused, on a fixture page).
 
@@ -38,6 +38,8 @@ for (const f of files) {
   const html = fs.readFileSync(path.join(ROOT, f), 'utf8');
   const m = /<body\b[^>]*\sdata-page="([^"]*)"/.exec(html);
   check(f + ': has a data-page the who-sees rules know', [!!m, m ? KNOWN.indexOf(m[1]) !== -1 : false], [true, true]);
+  // the browser tab says GVC Workspace on every page and no page's script renames it (Jonathan, 2026-12-17)
+  check(f + ': the tab reads GVC Workspace', [(/<title>([^<]*)<\/title>/.exec(html) || [])[1], /document\.title\s*=/.test(html)], ['GVC Workspace', false]);
 }
 check('the pages checked include Resell and the Overview', [files.indexOf(path.join('workspace', 'jobs', 'index.html')) !== -1, files.indexOf(path.join('workspace', 'index.html')) !== -1], [true, true]);
 
@@ -75,16 +77,15 @@ const state = page => page.evaluate(() => ({
 (async () => {
   const browser = await chromium.launch();
   const PAGES = ['/workspace/jobs/', '/workspace/tools/', '/workspace/add-place/'];
+  const REFUSED_PAGES = PAGES.concat(['/workspace/match/']);   // an agent has no Errors page (Jonathan, 2026-12-17)
   for (const who of ['agent', 'shared']) {
-    for (const p of PAGES) {
+    for (const p of REFUSED_PAGES) {
       const t = await openPage(browser, who, p);
       check(who + ' on ' + p + ': refused, main hidden', await state(t.page), { hidden: true, refusal: REFUSAL });
       await t.ctx.close();
     }
   }
-  let t = await openPage(browser, 'agent', '/workspace/match/');
-  check('agent on /workspace/match/: allowed', await state(t.page), { hidden: false, refusal: null });
-  await t.ctx.close();
+  let t;
   // Add a property to Drive: ops let in, admin refused (the same people the database lets ask for a folder)
   t = await openPage(browser, 'ops', '/workspace/add-place/');
   check('ops on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });

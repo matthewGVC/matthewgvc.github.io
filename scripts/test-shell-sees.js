@@ -5,7 +5,7 @@
 
      - the nav: drawn empty until whoAmI resolves, then each view's own tabs (owner with Tools; admin and
        marketing without; Ayuen NYC with Cheat Sheet; Karl FL, James NJ+FL, an FL agent without; an NYC
-       agent: Overview, Calendar, Errors, Cheat Sheet; shared: Overview, Calendar); the phone bar lays out
+       agent: Overview, Calendar, Cheat Sheet (no Errors); shared: Overview, Calendar); the phone bar lays out
        its n tabs side by side, each at least 44px wide (the CSS does it; no inline grid)
      - the footer: How we name and file only where the Guide is allowed, Tasks only where the Overview draws them
      - nothing flashes before whoAmI resolves: main is invisible until body.who-ready, which every path sets
@@ -46,7 +46,7 @@ const FULL = ['overview', 'resell', 'newdev', 'calendar', 'cheat', 'match', 'too
 const NAVS = {
   matt: FULL, jonathan: FULL.slice(0, 6), sydney: FULL.slice(0, 6), ayuen: FULL.slice(0, 6),
   karl: ['overview', 'resell', 'newdev', 'calendar', 'match'], james: ['overview', 'resell', 'newdev', 'calendar', 'match'],
-  katie: ['overview', 'calendar', 'cheat', 'match'], nicole: ['overview', 'calendar', 'match'], shared: ['overview', 'calendar']
+  katie: ['overview', 'calendar', 'cheat'], nicole: ['overview', 'calendar'], shared: ['overview', 'calendar']
 };
 
 const prop = (id, slug, label, market, stage, extra) => Object.assign({ id, slug, label, kind: 'sale', market, stage, side: 'list', core: { address: label, agentIds: [] }, milestones: {}, dev_project_id: null }, extra || {});
@@ -196,10 +196,10 @@ function part(n) {
   if (part(2)) {
   const GATE = [
     ['jonathan', 'tools', false], ['sydney', 'tools', false], ['ayuen', 'tools', false], ['katie', 'tools', false],
-    ['katie', 'resell', false], ['katie', 'newdev', false], ['katie', 'guide', false], ['shared', 'guide', false], ['shared', 'match', false], ['shared', 'cheat', false],
+    ['katie', 'resell', false], ['katie', 'newdev', false], ['katie', 'match', false], ['nicole', 'match', false], ['katie', 'guide', false], ['shared', 'guide', false], ['shared', 'match', false], ['shared', 'cheat', false],
     ['nicole', 'cheat', false], ['karl', 'cheat', false], ['james', 'cheat', false],
     ['matt', 'tools', true], ['ayuen', 'cheat', true], ['ayuen', 'guide', true], ['katie', 'cheat', true], ['katie', 'job', true], ['shared', 'job', true],
-    ['shared', 'overview', true], ['shared', 'calendar', true], ['nicole', 'match', true], ['jonathan', 'guide', true]
+    ['shared', 'overview', true], ['shared', 'calendar', true], ['ayuen', 'match', true], ['jonathan', 'match', true], ['jonathan', 'guide', true]
   ];
   for (const [who, page, ok] of GATE) {
     t = await open(browser, { who });
@@ -296,15 +296,18 @@ function part(n) {
 
   /* ---------- the Errors count, kept per signed-in user ---------- */
   if (part(5)) {
-  const st = { who: 'katie' };
+  const st = { who: 'ayuen' };
   t = await open(browser, { state: st });
   await go(t, 'overview');
   await t.page.evaluate(() => window.shell.setErrors(5));
-  check('Errors count: Katie sees 5', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '5');
+  check('Errors count: Ayuen sees 5', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '5');
+  st.who = 'jonathan'; await t.page.reload({ waitUntil: 'networkidle' });
+  check('Errors count: Jonathan does not see Ayuen\'s', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
   st.who = 'ayuen'; await t.page.reload({ waitUntil: 'networkidle' });
-  check('Errors count: Ayuen does not see Katie\'s', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
+  check('Errors count: Ayuen sees his again', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '5');
   st.who = 'katie'; await t.page.reload({ waitUntil: 'networkidle' });
-  check('Errors count: Katie sees hers again', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '5');
+  await t.page.evaluate(() => window.shell.setErrors(4));
+  check('Errors count: an agent has no Errors tab and nothing throws', [await navIds(t.page), t.log.errors], [['overview', 'calendar', 'cheat'], []]);
   st.who = 'shared'; await t.page.reload({ waitUntil: 'networkidle' });
   await t.page.evaluate(() => window.shell.setErrors(3));
   check('Errors count: shared has no Errors tab and nothing throws', [await navIds(t.page), t.log.errors], [['overview', 'calendar'], []]);
@@ -387,7 +390,7 @@ function part(n) {
   check('view as, picking Katie: the answer has exactly these fields', Object.keys(w).sort(), ['email', 'initials', 'market', 'markets', 'name', 'preview', 'previewKey', 'previewNote', 'real', 'role']);
   check('view as, picking Katie: the bar says who, that it is an agent in NYC, and that saving is still as you; it is a status, the first thing in main, with a way back',
     await barOf(t.page), { text: BAR_KATIE, role: 'status', cls: 'viewas', first: true, back: true });
-  check('view as, picking Katie: the side panel is an agent\'s (Overview, Calendar, Cheat Sheet, Errors: no Resell, New Dev or Tools)', await navIds(t.page), NAVS.katie);
+  check('view as, picking Katie: the side panel is an agent\'s (Overview, Calendar, Cheat Sheet: no Errors, Resell, New Dev or Tools)', await navIds(t.page), NAVS.katie);
   const sy = await syncState(t.page);
   check('view as, picking Katie: the sync rows are hidden (kept in the page)', [sy.n, sy.allHidden, sy.present], [6, true, true]);
   mn = await menuOf(t.page);

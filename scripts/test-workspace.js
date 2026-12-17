@@ -76,6 +76,7 @@ function rowsFor(over) {
 async function open(browser, opts) {
   const ctx = await browser.newContext(opts.viewport ? { viewport: opts.viewport } : undefined);
   await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());   // the job page's Word reader: tests never use the network
+  for (const name of opts.block || []) await ctx.route('**/assets/js/' + name, r => r.abort());   // a script that didn't arrive
   const page = await ctx.newPage();
   const errors = [], writes = [], reads = [], urls = [], warns = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -170,6 +171,18 @@ function part(n) {
   const pickerList = pg => pg.$$eval('dialog.gvc-mlink #mlList > *', els => els.map(e => e.tagName === 'P' ? '# ' + e.textContent.trim() : e.querySelector('span').textContent.trim()));
   /* ---------- the board, signed out and signed in ---------- */
   if (part(0)) {
+  /* a script that didn't arrive (Jonathan, 2026-12-17, 69 W9 - 12E): each page says so in plain words with a reload link, never a code message and never
+     the loading shapes for good; with the shell itself missing, the page's own inline line says the same */
+  const SAID = (title) => title + ' couldn\'t loadPart of the page didn\'t arrive. Reload the page';
+  for (const [title, path, script] of [['The overview', '/workspace/', 'workspace-data.js'], ['The jobs', '/workspace/jobs/', 'workspace-data.js'], ['The Errors page', '/workspace/match/', 'match-check.js'],
+    ['The developments', '/workspace/new-dev/', 'new-dev-board.js'], ['The overview', '/workspace/', 'workspace-shell.js'], ['The jobs', '/workspace/jobs/', 'workspace-shell.js']]) {
+    t = await open(browser, { path, block: [script] });
+    const said = await text(t.page, '#couldntLoad');
+    check(title + ' (' + path + ') with ' + script + ' missing: plain words and a reload link, no code message, no loading shapes left',
+      [said, /undefined|Cannot read|is not defined|TypeError/.test(said || ''), await t.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null) !== null, await t.page.$$eval('.skel', e => e.length)],
+      [SAID(title), false, true, 0]);
+    await t.ctx.close();
+  }
   /* signed out: sign-in only, nothing else */
   t = await open(browser, { signedIn: false });
   check('signed out: gate shown', [await visible(t.page, '#gate'), await visible(t.page, '#board')], [true, false]);
@@ -794,7 +807,7 @@ function part(n) {
       showings: [...document.querySelectorAll('#showings .mline')].map(l => l.dataset.show),
       links: document.querySelectorAll('#showings button[data-showlink]').length,
       mkt: [document.getElementById('mkt').hidden, getComputedStyle(document.getElementById('mkt')).display, [...document.querySelectorAll('#mkt button')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none').map(b => b.textContent)],
-      lead: document.getElementById('lead').textContent, count: (document.querySelector('.nav a[data-nav="match"]') || { getAttribute: () => null }).getAttribute('data-count') }));
+      refused: !!document.querySelector('.ws-refuse'), lead: document.getElementById('lead').textContent, count: (document.querySelector('.nav a[data-nav="match"]') || { getAttribute: () => null }).getAttribute('data-count') }));
     o.errors = x.errors; await x.ctx.close(); return o;
   };
   let we = await whoErr({ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' });
@@ -804,9 +817,9 @@ function part(n) {
   we = await whoErr({ name: 'James', initials: 'JA', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] });
   check('errors, James (NJ and FL ops): NJ and FL, never NYC; no roster drift; "Both", NJ, FL', [we.jobs, we.loose, we.roster, we.showings, we.mkt, we.errors], [['12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">'], ['M2:de:9201', 'M2:de:9202'], 0, ['e3'], [false, 'flex', ['Both', 'NJ', 'FL']], []]);
   we = await whoErr({ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' });
-  check('errors, an agent: only the lines on the jobs they are on; no loose, roster or showings section, no market buttons, no Link button, the count follows', [we.jobs, we.kinds, we.loose, we.roster, we.showings, we.mkt[0], we.errors, we.count, we.lead.includes('not linked'), we.links], [['100 Example St 4A'], ['job'], [], 0, [], true, [], '3', false, 0]);
+  check('errors, an agent: the page is refused (they have no Errors page): no lines, no sections, no count in the side panel', [we.refused, we.jobs, we.kinds, we.loose, we.showings, we.count], [true, [], [], [], [], null]);
   we = await whoErr({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' });
-  check('errors, an agent on no listed job: nothing to fix', [we.jobs, we.kinds, we.showings, we.count], [[], [], [], null]);
+  check('errors, an agent on no listed job: refused too, nothing drawn', [we.refused, we.jobs, we.kinds, we.showings, we.count], [true, [], [], [], null]);
 
   /* the picker: this market's listing deals only; the pick calls link_showing */
   t = await open(browser, { path: '/workspace/match/', rows: showRows() });
@@ -1127,7 +1140,7 @@ function part(n) {
   await t.page.selectOption('#srt', 'date');
   check('overview jobs: Next date first is one flat list too', [(await ovGroups(t.page)).length, (await ovNames(t.page)).length], [0, 6]);
   await t.page.selectOption('#srt', 'stage');
-  check('overview jobs: By stage brings the headings back, closest to closing first (In contract, Live, Prep, Pitches, Developments)', (await ovGroups(t.page)).map(g => g[0]), ['contract', 'live', 'prep', 'pitch', 'dev']);
+  check('overview jobs: By stage brings the headings back, in the order a deal moves (Prep, Active, In contract, Pitches, Developments)', (await ovGroups(t.page)).map(g => g[0]), ['prep', 'live', 'contract', 'pitch', 'dev']);
   check('overview jobs: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { rows: ROM, path: '/workspace/jobs/' });
@@ -1159,7 +1172,7 @@ function part(n) {
     [['Overview', '../', null], ['Resell', '../jobs/', 'page'], ['New Dev', '../new-dev/', null], ['Calendar', '../calendar/', null], ['Cheat Sheet', '../cheat-sheet/', null], ['Errors', '../match/', null], ['Tools', '../tools/', null]]);
   check('Resell: listings, rentals and pitches, no developments', await t.page.$$eval('#rows .nm a', as => as.map(a => a.textContent.trim()).sort()),
     ['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '90 Pitch St 11B', '<img src=x onerror="window.__xss=1">'].sort());
-  check('Resell: no sync ticks on a row (100 Example St, the first row by stage, has every link and no warn line)', [await t.page.$$eval('#rows .sb, #rows .pj-sync', e => e.length), await t.page.$eval('#rows tr:first-child .nm a', a => a.textContent), await t.page.$$eval('#rows tr:first-child .nm-w', e => e.length)], [0, '100 Example St 4A', 0]);
+  check('Resell: no sync ticks on a row (100 Example St, the In contract row, has every link and no warn line)', [await t.page.$$eval('#rows .sb, #rows .pj-sync', e => e.length), await t.page.$$eval('#rows tr', rs => rs.filter(r => r.querySelector('.nm a').textContent === '100 Example St 4A').map(r => r.querySelectorAll('.nm-w').length))], [0, [0]]);
   check('Resell: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/' });
@@ -1307,7 +1320,7 @@ function part(n) {
     t = await open(browser, { rows: PL(), members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
     const mineRow = await rowsNamed(t.page, '404 Place Ave 5C');
     // stage 8: an agent has no "Only my jobs" box; their own jobs sort first, and the place stays on one row when only the rental is theirs
-    check('an agent\'s place keeps one row when my deal is the rental, and counts only my errors', [await t.page.$eval('#mineL', e => e.hidden), mineRow.length, mineRow[0] && mineRow[0].chips, mineRow[0] && mineRow[0].right], [true, 1, ['In contract', 'Rental · Live'], '2 errors']);
+    check('an agent\'s place keeps one row when my deal is the rental, and shows no error count', [await t.page.$eval('#mineL', e => e.hidden), mineRow.length, mineRow[0] && mineRow[0].chips, mineRow[0] && mineRow[0].right], [true, 1, ['In contract', 'Rental · Live'], '']);
     check('an agent\'s Overview opens on "Your deals" with their own place, which is not repeated in a group below, and no thin rule', await t.page.evaluate(() => [document.querySelector('#jobs > :first-child').dataset.g, document.querySelector('#jobs > :first-child').textContent.replace(/\s+/g, ' ').trim(),
       document.querySelector('#jobs > h3 + .pipe > :first-child').getAttribute('href'), [...document.querySelectorAll('#jobs .pj')].filter(a => /404 Place/.test(a.textContent)).length, document.querySelectorAll('#jobs .own-end').length]),
       ['own', 'Your deals 1', 'job/?listing=404-sale', 1, 0]);
@@ -1337,8 +1350,8 @@ function part(n) {
       core: { address: '31 Past Ct', unit: '2A', beds: 3, baths: 2, propertyType: 'Condo', closePrice: 2100000, price: 2450000 },
       milestones: { closedOn: { on: '2025-03-04', planned: false } }, match: { list: [{ code: 'M3', key: 'M3', text: 'x' }], dismissed: {} } });
     t = await open(browser, { rows: rowsFor({ properties: base.properties.concat([sold]) }) });
-    const LIVE_GROUPS = [['contract', '1'], ['live', '2'], ['prep', '1'], ['pitch', '1'], ['dev', '1']];
-    check('a Sold deal: no row, and the group counts (In contract, Live, Prep, Pitches, Developments) are as without it', [await ovGroups(t.page),
+    const LIVE_GROUPS = [['prep', '1'], ['live', '2'], ['contract', '1'], ['pitch', '1'], ['dev', '1']];
+    check('a Sold deal: no row, and the group counts (Prep, Active, In contract, Pitches, Developments) are as without it', [await ovGroups(t.page),
       await t.page.$$eval('#jobs .pj', els => els.length), (await text(t.page, '#jobs')).includes('31 Past Ct')], [LIVE_GROUPS, 6, false]);
     check('a Sold deal: its error still counts in the header total (4 errors and its 1)', await text(t.page, '#mmTotal'), '5 errors');
     check('a Sold deal: Show archived is off, so no archived list or heading', [await text(t.page, '#archived'), await t.page.$$eval('#archived h3.ov-g', e => e.length)], ['', 0]);
@@ -1444,13 +1457,13 @@ function part(n) {
     t = await open(browser, { rows: RH, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
     const agentRows = await ovNames(t.page);
     check('agent home: no market buttons, the state in the title, no "Only my jobs" box', [await t.page.$eval('#mkt', e => e.hidden), await t.page.$eval('h1', e => e.textContent), await t.page.title(), await t.page.$eval('#mineL', e => e.hidden)],
-      [true, 'Overview · NYC', 'Overview · NYC · GVC Workspace', true]);
+      [true, 'Overview · NYC', 'GVC Workspace', true]);
     // the hidden attribute must hide whatever display the part's own CSS sets (.seg, .grid3, .health, #mineL ...): the computed style, not only the attribute
     check('agent home: every part left out is really not drawn (computed display none)', await t.page.evaluate(() => ['mkt', 'archL', 'mineL', 'tasks', 'waitCard'].filter(id => { const e = document.getElementById(id); return !e || !e.hidden || getComputedStyle(e).display !== 'none'; })), []);
     check('agent home: the sync parts and Sync now are hidden and not drawn; the main area is drawn', await t.page.evaluate(() => [...['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)), ...document.querySelectorAll('.sync-row')].filter(e => getComputedStyle(e).display !== 'none').length + ':' + getComputedStyle(document.querySelector('main')).display), '0:block');
     check('agent home: their own job first, then the NYC live deals and the other state\'s development (not its listings)', [agentRows[0], agentRows.slice(1).sort()], ['100 Example St 4A', ['20 Sample Ave 7B', '619 Example Ave', '90 Pitch St 11B']]);
     check('agent home: Coming up and the jobs list only (the side column shows, Tasks and Waiting do not, no thin rule)', [await t.page.$$eval('#jobs .own-end', e => e.length), await t.page.evaluate(() => ['archL', 'mkt', 'mineL', 'tasks', 'waitCard'].filter(id => !document.getElementById(id).hidden)), await visible(t.page, '#upCard'), await t.page.evaluate(() => ['stats', 'view', 'typ', 'stg', 'chartWrap', 'asCard', 'deCard'].filter(id => document.getElementById(id)))], [0, [], true, []]);
-    check('agent home: the header error link counts only their own listing\'s lines', [await text(t.page, '#mmTotal'), await text(t.page, '#lead')], ['3 errors', '1 of yours · 4 jobs on the team · 3 errors']);
+    check('agent home: no error count in the header or the lead (they have no Errors page)', [await text(t.page, '#mmTotal'), await text(t.page, '#lead')], [null, '1 of yours · 4 jobs on the team']);
     await t.ctx.close();
     {
       // another state's development shows as its own row (the exception); its units (listings of it) do not
@@ -1467,11 +1480,11 @@ function part(n) {
     check('tour: not by itself under a test browser', await t.page.$('.walk'), null);
     await t.page.evaluate(() => GVC_WALK.start('overview', { role: 'team' }));
     check('tour: numbered, with a pointer (an agent\'s Overview tour opens on Coming up)', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk-n', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)],
-      ['Step 1 of 6', '1', 'Coming up']);
+      ['Step 1 of 5', '1', 'Coming up']);
     await t.page.click('.walk [data-w=next]');
-    check('tour: Next moves on, to the agent\'s own deals', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)], ['Step 2 of 6', 'Your deals first']);
+    check('tour: Next moves on, to the agent\'s own deals', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)], ['Step 2 of 5', 'Your deals first']);
     check('tour: the Overview\'s steps, in order (no stat-tiles step; Coming up after the market buttons)', await t.page.evaluate(() => GVC_WALK.STEPS.overview.map(x => x.id)),
-      ['market', 'coming', 'ownFirst', 'jobs', 'search', 'calendar', 'calendarRead', 'errors', 'errorsOwn', 'account']);
+      ['market', 'coming', 'ownFirst', 'jobs', 'search', 'calendar', 'calendarRead', 'errors', 'account']);
     check('tour: the Coming up step points at the Coming up card, which is on the page', await t.page.evaluate(() => [GVC_WALK.STEPS.overview.filter(x => x.id === 'coming')[0].target, !!document.querySelector(GVC_WALK.STEPS.overview.filter(x => x.id === 'coming')[0].target)]), ['#upCard', true]);
     await t.page.click('.walk [data-w=skip]');
     check('tour: Skip closes it and it stays seen', [await t.page.$('.walk'), await t.page.evaluate(() => localStorage.getItem('gvc.walk.overview'))], [null, String(await t.page.evaluate(() => GVC_WALK.VERSION))]);
@@ -1531,10 +1544,10 @@ function part(n) {
   {
     t = await open(browser, { members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
     check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
-      ['/workspace/cheat-sheet/', 4, 'Cheat Sheet', '1']);
-    // an agent's side panel is whatever GVC_SEES says: Overview, Calendar, Cheat Sheet (NYC) and Errors
-    check('John: the side panel is Overview, Calendar, Cheat Sheet, Errors, the order GVC_SEES gives', [await t.page.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await t.page.$$eval('.nav a', as => as.map(a => a.dataset.nav))],
-      [['Overview', 'Calendar', 'Cheat Sheet', 'Errors'], WHO_SEES.of({ name: 'John Gasdaska', role: 'team', market: 'NYC' }, { roster: [{ id: 'john-gasdaska', name: 'John Gasdaska' }] }).nav]);
+      ['/workspace/cheat-sheet/', 3, 'Cheat Sheet', '1']);
+    // an agent's side panel is whatever GVC_SEES says: Overview, Calendar, Cheat Sheet (NYC), no Errors
+    check('John: the side panel is Overview, Calendar, Cheat Sheet, the order GVC_SEES gives', [await t.page.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await t.page.$$eval('.nav a', as => as.map(a => a.dataset.nav))],
+      [['Overview', 'Calendar', 'Cheat Sheet'], WHO_SEES.of({ name: 'John Gasdaska', role: 'team', market: 'NYC' }, { roster: [{ id: 'john-gasdaska', name: 'John Gasdaska' }] }).nav]);
     await t.page.click('.nav a[data-nav="overview"]');
     await t.page.waitForSelector('#jobs .pj', { state: 'attached' });
     check('John: the Overview link opens the Overview and he stays there', [new URL(t.page.url()).pathname, await t.page.$('#jobs') !== null], ['/workspace/', true]);
@@ -1580,7 +1593,7 @@ function part(n) {
       check('Overview, ops: Tasks, Guide and Platforms links in the footer (the Overview draws Tasks), no sync reads', [await tm.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), tm.reads.filter(x => x === 'GET sync_runs' || x === 'GET sync_state').length], [['guide', 'platforms', 'tasks'], 0]);
       await tm.ctx.close();
       const tg = await open(browser, { path: '/workspace/match/', members: [{ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }] });
-      check('Errors, agent: no link to the Guide anywhere on the page', await tg.page.$$eval('a[href*="guide/"]', as => as.filter(a => !a.hidden && a.offsetParent !== null).length), 0);
+      check('Errors, agent: refused, and no link to the Guide anywhere on the page', [await tg.page.$$eval('a[href*="guide/"]', as => as.filter(a => !a.hidden && a.offsetParent !== null).length), await tg.page.$$eval('.ws-refuse', e => e.length)], [0, 1]);
       await tg.ctx.close();
       const tq = await open(browser, { path: '/workspace/match/' });
       check('Errors, owner: the Guide link is there', await tq.page.$eval('#guideLink', a => !a.hidden && a.offsetParent !== null), true);
@@ -1622,7 +1635,7 @@ function part(n) {
     await te.ctx.close();
 
     /* the key: a folded card for everyone on a first visit */
-    for (const [label, m] of [['owner', undefined], ['admin', ADMIN], ['agent', AGENT]]) {
+    for (const [label, m] of [['owner', undefined], ['admin', ADMIN]]) {
       te = await open(browser, { path: '/workspace/match/', rows: RE(), members: m ? [m] : undefined, folded: true });
       const shut = () => te.page.$eval('#key', c => c.classList.contains('cz-shut'));
       check('errors key, ' + label + ': a card under the cards, folded on a first visit, its list not shown', [await te.page.$eval('#key', c => c.tagName), await shut(), await visible(te.page, '#keyList'), await te.page.$eval('#key', e => e.getAttribute('data-collapse'))], ['SECTION', true, false, null]);
@@ -1642,25 +1655,12 @@ function part(n) {
     check('errors loader: the lines replace it, the busy mark goes, the lead and the key show', [await te.page.$$eval('#groups .skel', e => e.length), await te.page.$eval('#groups', e => e.getAttribute('aria-busy')), (await text(te.page, '#lead')).length > 0, await visible(te.page, '#key')], [0, null, true, true]);
     await te.ctx.close();
 
-    /* an agent: no "Asana names" line, no people's names, a "What is this?" on the first line of each check only */
+    /* an agent has no Errors page: the shell's one line, nothing drawn, nothing read from the lines tables */
     te = await open(browser, { path: '/workspace/match/', rows: RE(), members: [AGENT] });
-    const ag = await te.page.evaluate(() => ({ names: [...document.querySelectorAll('#groups .mg .card-h p')].map(p => p.textContent).filter(t => /Asana names/.test(t)).length,
-      who: [...document.querySelectorAll('#groups .mline .meta')].filter(m => /Elyse Gutman/.test(m.textContent)).length,
-      whats: [...document.querySelectorAll('#groups .mline')].filter(l => l.querySelector('button[data-what]')).map(l => l.querySelector('.code').getAttribute('title').split(':')[0]).sort(),
-      lines: [...document.querySelectorAll('#groups .mline .code')].map(e => e.getAttribute('title').split(':')[0]).sort(), hidden: [...document.querySelectorAll('#groups p.what')].every(p => p.hidden), notes: document.querySelectorAll('#groups p.what').length }));
-    check('errors, agent: no "Asana names" line under a job and no people\'s names on the lines', [ag.names, ag.who], [0, 0]);
-    check('errors, agent: "What is this?" is on every line (the same actions on each)', [ag.whats.length === ag.lines.length, ag.lines.filter(c => c === 'M3').length, ag.notes === ag.lines.length, ag.hidden], [true, 2, true, true]);
-    const b0 = '#groups .mline:has(button[data-what])';
-    const meaning = await te.page.$eval(b0 + ' .code', e => e.getAttribute('title').split(': ').slice(1).join(': '));
-    check('errors, agent: the button reads What is this?, says it is collapsed, and the meaning is hidden', [await text(te.page, b0 + ' button[data-what]'), await te.page.$eval(b0 + ' button[data-what]', b => b.getAttribute('aria-expanded')), await visible(te.page, b0 + ' p.what')], ['What is this?', 'false', false]);
-    await te.page.click(b0 + ' button[data-what]');
-    check('errors, agent: a click shows that check\'s meaning under the line and says expanded', [await visible(te.page, b0 + ' p.what'), await text(te.page, b0 + ' p.what') === meaning.replace(/\s+/g, ' ').trim(), await te.page.$eval(b0 + ' button[data-what]', b => b.getAttribute('aria-expanded'))], [true, true, 'true']);
-    await te.page.click(b0 + ' button[data-what]');
-    check('errors, agent: a second click hides it again', [await visible(te.page, b0 + ' p.what'), await te.page.$eval(b0 + ' button[data-what]', b => b.getAttribute('aria-expanded')), te.writes], [false, 'false', []]);
-    check('errors, agent: no page errors', te.errors, []);
+    check('errors, agent: refused with the shell\'s line, no lines or sections drawn, no page errors', [await te.page.$$eval('.ws-refuse', e => e.length), await te.page.$$eval('.mline', e => e.length), await visible(te.page, '#board'), te.errors], [1, 0, false, []]);
     await te.ctx.close();
 
-    /* the admin (and the owner): the names stay, no What is this? */
+    /* the admin (and the owner): the names stay, and there is no What is this? */
     for (const [label, m] of [['admin', ADMIN], ['owner', undefined]]) {
       te = await open(browser, { path: '/workspace/match/', rows: RE(), members: m ? [m] : undefined });
       const ad = await te.page.evaluate(() => ({ names: [...document.querySelectorAll('#groups .mg .card-h p')].filter(p => /Asana names Elyse Gutman/.test(p.textContent)).length,
@@ -1719,8 +1719,8 @@ function part(n) {
     const names = pg => pg.$$eval('#rows tr .nm a', els => els.map(a => a.textContent.trim()));
     const warns = pg => pg.$$eval('#rows tr', trs => trs.filter(tr => tr.querySelector('.nm-w')).map(tr => [tr.querySelector('.nm a').textContent.trim(), tr.querySelector('.nm-w').textContent.trim()]));
     let tr = await open(browser, { path: '/workspace/jobs/' });
-    check('Resell: no column chosen sorts by stage, the deal closest to closing first, pitches last, then by name; the footer says so', [await names(tr.page), await text(tr.page, '#sortedBy')],
-      [['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '<img src=x onerror="window.__xss=1">', '90 Pitch St 11B'], 'Sorted by stage']);
+    check('Resell: no column chosen sorts by stage in the order a deal moves (Prep, Active, In contract), pitches last, then by name; the footer says so', [await names(tr.page), await text(tr.page, '#sortedBy')],
+      [['<img src=x onerror="window.__xss=1">', '12 Sample Lane', '20 Sample Ave 7B', '100 Example St 4A', '90 Pitch St 11B'], 'Sorted by stage']);
     const wn = await warns(tr.page);
     check('Resell, owner: a warn line under a job with a missing or broken link, saying which', [wn.map(x => x[0]).sort(), (wn.find(x => x[0] === '20 Sample Ave 7B') || [0, ''])[1].includes('Drive: No Drive folder linked'), (wn.find(x => x[0] === '12 Sample Lane') || [0, ''])[1].includes('Drive:')],
       [['12 Sample Lane', '20 Sample Ave 7B', '<img src=x onerror="window.__xss=1">'].sort(), true, true]);
@@ -1772,8 +1772,8 @@ function part(n) {
     /* the owner: the groups and their order, then each kind of key date */
     let tk = await open(browser, { rows: RK() });
     check('overview 11b: no page errors', tk.errors, []);
-    check('overview groups: In contract, Live, Prep, Pitches, Developments, in that order, each heading with its count', await tk.page.$$eval('#jobs h3.ov-g', els => els.map(e => [e.dataset.g, e.textContent.replace(/\s+/g, ' ').trim()])),
-      [['contract', 'In contract 1'], ['live', 'Live 3'], ['prep', 'Prep 1'], ['pitch', 'Pitches 1'], ['dev', 'Developments 1']]);
+    check('overview groups: Prep, Active, In contract, Pitches, Developments, in that order, each heading with its count', await tk.page.$$eval('#jobs h3.ov-g', els => els.map(e => [e.dataset.g, e.textContent.replace(/\s+/g, ' ').trim()])),
+      [['prep', 'Prep 1'], ['live', 'Active 3'], ['contract', 'In contract 1'], ['pitch', 'Pitches 1'], ['dev', 'Developments 1']]);
     check('overview groups: an owner has no "Your deals" group, and every job sits in exactly one group', [(await ovGroups(tk.page)).some(g => g[0] === 'own'), (await ovNames(tk.page)).length], [false, 7]);
     check('overview groups: inside Live, late first, then the soonest date, then the one with nothing coming (by name)', await groupNames(tk.page, 'live'), ['55 Other St', '20 Sample Ave 7B', '12 Sample Lane']);
     const k1 = await keyOf(tk.page, '100 Example St 4A');
@@ -1781,7 +1781,7 @@ function part(n) {
     const k2 = await keyOf(tk.page, '20 Sample Ave 7B');
     check('key date, soon: the next date ahead, in its planned wording', [k2.cls, k2.text], ['pj-d soon', 'Board interview ' + await fmt(tk.page, dayAt(3))]);
     const k3 = await keyOf(tk.page, '12 Sample Lane');
-    check('key date, soft: nothing to act on says how long it has been live', [k3.cls, k3.text], ['pj-d soft', 'Live since ' + await fmt(tk.page, dayAt(-20))]);
+    check('key date, soft: nothing to act on says how long it has been live', [k3.cls, k3.text], ['pj-d soft', 'Active since ' + await fmt(tk.page, dayAt(-20))]);
     const k4 = await keyOf(tk.page, '90 Pitch St 11B');
     check('key date, soft: a pitch says when it was pitched', [k4.cls, k4.text], ['pj-d soft', 'Pitched ' + await fmt(tk.page, '2026-08-04')]);
     const k5 = await keyOf(tk.page, '619 Example Ave');
@@ -1829,11 +1829,11 @@ function part(n) {
     RA.properties.find(x => x.id === 'p2').core.agentIds = ['katie-cook'];
     tk = await open(browser, { rows: RA, members: [KATIE] });
     check('agent: no page errors', tk.errors, []);
-    check('agent groups: Your deals first, then the state\'s deals by stage; an owner\'s Prep and other states\' listings are not theirs to see', await ovGroups(tk.page), [['own', '1'], ['contract', '1'], ['live', '1'], ['pitch', '1'], ['dev', '1']]);
+    check('agent groups: Your deals first, then the state\'s deals by stage; an owner\'s Prep and other states\' listings are not theirs to see', await ovGroups(tk.page), [['own', '1'], ['live', '1'], ['contract', '1'], ['pitch', '1'], ['dev', '1']]);
     check('agent groups: their own deal is in Your deals and nowhere below, and every job is listed once', [await groupNames(tk.page, 'own'), await groupNames(tk.page, 'live'), (await ovNames(tk.page)).slice().sort()],
       [['20 Sample Ave 7B'], ['55 Other St'], ['100 Example St 4A', '20 Sample Ave 7B', '55 Other St', '619 Example Ave', '90 Pitch St 11B']]);
     const a2 = await keyOf(tk.page, '20 Sample Ave 7B'), a5 = await keyOf(tk.page, '55 Other St'), a1 = await keyOf(tk.page, '100 Example St 4A');
-    check('warn words, agent: on their own job they show; on someone else\'s job they do not', [a2.warn, a5.warn, a1.warn], ['No folder', '', '']);
+    check('warn words, agent: none on any job, their own included (the warn words are Errors lines)', [a2.warn, a5.warn, a1.warn], ['', '', '']);
     check('error counts, agent: none on a job that is not theirs (the owner sees 4 on 100 Example St)', [a1.errs, a2.errs, await tk.page.$$eval('#jobs .pj-e', e => e.length)], ['', '', 0]);
     check('Coming up, agent: their own showing from the Calendar and their own date; no red line for another agent\'s late closing', [(await upLines(tk.page, '#up > .up-i')).map(x => x[0] + '|' + x[2]), (await text(tk.page, '#up > .up-i')).includes('Open house')], [['20 Sample Ave 7B|false', '20 Sample Ave 7B|false'], true]);
     check('Coming up, agent: the rest of the team is one closed line, late ones first', [await text(tk.page, '#up details.up-team > summary'), await tk.page.$eval('#up details.up-team', d => d.open), (await upLines(tk.page, '#up details.up-team .up-i')).map(x => x[0] + '|' + x[2])],

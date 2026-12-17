@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Match · GVC Workspace</title>
+<title>GVC Workspace</title>
 <meta name="description" content="Every place Asana, DE and Drive disagree about a GVC job, one card per property.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
@@ -22,7 +22,6 @@
 /* what to fix is the page; the key to the checks is a folded card under it */
 #key{margin-top:24px}
 #keyList{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px 24px;font-size:13px}
-.mline .what{margin:8px 0 0;max-width:62ch;font-size:13px;color:var(--gvc-text-2)}
 #keyList li{display:grid;grid-template-columns:1fr;gap:3px}
 #keyList .code{font-weight:600;color:var(--ink)}
 #groups > * + *{margin-top:16px}
@@ -121,6 +120,11 @@
 <script>
 (function () {
   'use strict';
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_MATCH', 'GVC_SKEL'];
+  var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
+  if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The Errors page couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Errors page couldn\'t load', needs: NEEDS });
   var P = window.GVC_PROPS, W = window.GVC_WS, M = window.GVC_MATCH, L = window.GVC_MATCH_LINK, FR = window.GVC_FOLDER_REQUEST, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   // the key: every code in plain words (fixed text from match-check.js, still escaped)
   var KEY = Object.assign({}, (M && M.KEY) || {}, { M40: 'A showing on the calendar that no listing is tied to yet. Link it to its listing, so the listing\'s page shows it.' });
@@ -133,6 +137,8 @@
   var OWNER = { properties: 'property_id', dev_projects: 'dev_project_id', pitches: 'pitch_id' };
 
   function rest(path) { return P.call('/rest/v1' + path); }
+  // the page couldn't draw: the shell's plain line, never the code message
+  function failed(e) { GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Errors page couldn\'t load', e: e, needs: NEEDS }); $('lead').textContent = ''; }
   function gate(title, text, button) {
     $('board').hidden = true; $('gate').hidden = false;
     $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
@@ -189,7 +195,7 @@
       if (r[6]) { data.claims = {}; r[6].forEach(function (c) { data.claims[c.owner_table + '|' + c.owner_id + '|' + c.key] = c; }); }
       data.lastSync = (r[7] || []).reduce(function (m, x) { return x && x.started_at && Date.parse(x.started_at) > Date.parse(m || 0) ? x.started_at : m; }, '');
       // only the marketing team and admins claim and fix (Matt, 10-23); the database says the same
-      // what this person sees (stage 8): ops their states, an agent their own jobs' lines, nobody else's
+      // what this person sees (stage 8): the owner, admins and marketing everything, ops their states' lines; an agent has no Errors page
       data.sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE;
       $('guideLink').hidden = !guideOk();   // the Guide is only linked where this person may open it
       data.canFix = data.sees.can('fixErrors');
@@ -210,27 +216,21 @@
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
         console.warn('Errors page: a table or column it reads is missing, so a database migration (0006 onward) has not been applied.', e.message);
         gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.');
-      } else gate('The Match page couldn\'t load', e.message);
+      } else failed(e);
     });
   }
 
   /* the order inside a job: a closing that has gone by, then the stage and the price, then the rest as they came */
   var FIRST = { M34: 0, M1: 1, M3: 2 };
-  /* an agent reads what is wrong, not which Asana field holds it: the field names and who fixes it are the editors' */
-  function plain(t) {
-    return String(t || '').replace(/\s*\((?:its )?(?:CC|CS|AO) Date(?: field)?\)/g, '')
-      .replace(/ If it closed, fill in Closing Date; if not, put the new date in CC Date\./, ' If it closed or the date moved, tell your ops manager.')
-      .replace(/ Matt fixes it in Asana\./, '').replace(/\bpropertyType\b/g, 'property type');
-  }
   function rank(it) { return it.code in FIRST ? FIRST[it.code] : 9; }
   function byRank(a, b) { return rank(a) - rank(b); }
   function line(it, fix, inJob) {
-    var meta = [], mine = data.sees.errors === 'mine';
+    var meta = [];
     // one link per place: "Fix in Asana" is the link itself, not a label beside an "Open in Asana" link (Matt, overhaul 1a)
     var ext = function (cls, url, label) { return '<a class="link ' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; };
     var fixUrl = fix === 'Asana' ? it.asanaUrl : fix === 'DE' ? it.deUrl : null;
     if (fix !== 'Roster') meta.push((fixUrl ? ext(fix === 'Asana' ? 'asana fix' : 'de fix', fixUrl, WHERE[fix])
-      : '<span class="fix">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>') + (it.who && it.who.length && !mine ? '<span>' + esc(it.who.join(', ')) + '</span>' : ''));
+      : '<span class="fix">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>') + (it.who && it.who.length ? '<span>' + esc(it.who.join(', ')) + '</span>' : ''));
     if (it.help != null && guideOk()) meta.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
     if (it.since) meta.push('<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>');
     if (it.asanaUrl && fix !== 'Roster' && fix !== 'Asana') meta.push(ext('asana', it.asanaUrl, 'Open in Asana'));
@@ -267,16 +267,11 @@
     }
     if (it.id) meta.push('<button class="lnk" type="button" data-dismiss>Dismiss</button>');
     // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
-    var what = '';
-    if (mine && KEY[it.code]) {
-      itText = plain(itText);
-      meta.push('<button class="lnk" type="button" data-what aria-expanded="false">What is this?</button>');
-      what = '<p class="what" hidden>' + esc(KEY[it.code]) + '</p>';
-    } else if (data.sees.view !== 'owner') itText = itText.replace(/ Matt fixes it in Asana\./, '');   // Jonathan and ops fix it themselves: the button beside the line says where
+    if (data.sees.view !== 'owner') itText = itText.replace(/ Matt fixes it in Asana\./, '');   // Jonathan and ops fix it themselves: the button beside the line says where
     if (it.link && L) meta.push((data.canLink ? '<button class="lnk" type="button" data-link>Link to a job</button>' : '') + '<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
     return '<li class="mline' + (waiting ? ' waiting' : '') + '" data-key="' + esc(it.key) + '" data-id="' + esc(it.id || '') + '" data-table="' + esc(it.table || '') + '"><span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span><div>' +
       (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) +
-      (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + what +
+      (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') +
       (it.id ? '<div class="dz" hidden><input class="inp reason" maxlength="200" placeholder="One line: why this is fine" aria-label="Reason for dismissing">' +
       '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="mnote" role="status">' + esc(info) + '</p><p class="msg" role="alert">' + esc(note) + '</p></div></li>';
   }
@@ -508,10 +503,10 @@
     var jobs = allJobs.filter(function (j) { return S.inList(j); });
     data.listIds = {};
     jobs.forEach(function (j) { data.listIds[j.id] = true; });
-    // an agent sees only the lines on jobs they are on; ops only their states' lines (never from a stored market outside it)
-    var mine = S.errors === 'mine', allowed = S.markets;
+    // ops see only their states' lines (never from a stored market outside it)
+    var allowed = S.markets;
     if (market && allowed && allowed.indexOf(market) === -1) market = '';
-    var many = !mine && (!allowed || allowed.length > 1);
+    var many = !allowed || allowed.length > 1;
     $('mkt').hidden = !many;
     $('mkt').querySelectorAll('button').forEach(function (b) {
       b.hidden = !!b.dataset.v && !!allowed && allowed.indexOf(b.dataset.v) === -1;
@@ -549,7 +544,7 @@
     Object.keys(left).sort().forEach(function (who, i) { groups.splice(i, 0, { kind: 'left', who: who, items: left[who] }); });
     if (shell.setErrors) shell.setErrors(n);   // the count beside Errors in the side panel
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
-    var shows = (data.showings || []).filter(function (e) { return !mine && S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
+    var shows = (data.showings || []).filter(function (e) { return S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
     $('showWrap').innerHTML = showingsHtml(shows);
     $('lead').textContent = (n ? n + ' error' + (n === 1 ? '' : 's') + ' on jobs' : 'No errors on jobs') +
       (loose.length ? ' · ' + loose.length + ' not linked to a job' : '') +
@@ -564,7 +559,7 @@
     if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on jobs' : '') + '</b></div>'; return; }
     // one card per property (the most errors first), then what belongs to no job, then the roster
     $('groups').innerHTML = groups.map(function (g) {
-      var head = g.kind === 'job' ? '<h2><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h2>' + (g.who.length && !mine ? '<p>Asana names ' + esc(g.who.join(', ')) + '</p>' : '')
+      var head = g.kind === 'job' ? '<h2><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h2>' + (g.who.length ? '<p>Asana names ' + esc(g.who.join(', ')) + '</p>' : '')
         : g.kind === 'left' ? '<h2>' + esc(g.who) + ' has left the team</h2><p>Asana still names them as Point Person on ' + g.items.length + ' job' + (g.items.length === 1 ? '' : 's') + '. Change the Point Person in Asana.</p>'
         : g.kind === 'loose' ? '<h2>Not linked to a job</h2><p>Asana tasks and DE listings the workspace cannot tie to a job yet.</p>'
         : '<h2>Roster</h2><p>Update the roster by hand.</p>';
@@ -639,7 +634,6 @@
   });
   $('groups').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    if (b.hasAttribute('data-what')) { var w = b.closest('.mline').querySelector('.what'); w.hidden = !w.hidden; b.setAttribute('aria-expanded', String(!w.hidden)); return; }
     if (b.hasAttribute('data-link')) { linkLine(b.closest('.mline')); return; }
     // Not ours / Ignore can't be undone here: the first click asks, the second does it (overhaul 1a)
     if (b.hasAttribute('data-aside')) {

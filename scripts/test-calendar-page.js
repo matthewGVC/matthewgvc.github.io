@@ -105,6 +105,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 async function open(browser, opts) {
   opts = opts || {};
   const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 } } : { viewport: { width: 1280, height: 900 } });
+  for (const name of opts.block || []) await ctx.route('**/assets/js/' + name, r => r.abort());   // a script that didn't arrive
   const page = await ctx.newPage();
   const errors = [], adds = [], removes = [], helperCalls = [], T = opts.rows || rowsFor();
   page.on('pageerror', e => errors.push(e.message));
@@ -236,6 +237,12 @@ function part(n) {
   let s;   // set in one section, read in later ones
   /* ---------- the page, as the owner ---------- */
   if (part(0)) {
+  // a script that didn't arrive: plain words and a reload link, never a code message or the loading shapes for good (Jonathan, 2026-12-17)
+  t = await open(browser, { members: OWNER, block: ['workspace-data.js'] });
+  check('a missing script: the calendar says so in plain words with a reload link, no code message, no loading shapes left',
+    [await text(t.page, '#couldntLoad'), await t.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null) !== null, await t.page.$$eval('.skel', e => e.length)],
+    ['The calendar couldn\'t loadPart of the page didn\'t arrive. Reload the page', true, 0]);
+  await t.ctx.close();
   t = await open(browser, { members: OWNER });
   p = t.page;
   check('the nav: Calendar sits between New Dev and the Cheat Sheet, with its icon, and is current',

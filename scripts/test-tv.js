@@ -271,9 +271,9 @@ function part(n) {
     check(tag + ': the page does not scroll', [all[0].docW <= all[0].W, all[0].docH <= all[0].H], [true, true]);
     check(tag + ': no console errors', page.errs, []);
     if (w === 1920) {
-      check('a pass opens on the overview, then each stage with deals: its chapter, then its deals (a stage of three or more gets a page of cards first)', [kinds.slice(0, 4), all.filter((m) => m.kind === 'page').map((m) => (m.pipe.find((s) => s.on) || {}).name).filter((n, i, a) => a.indexOf(n) === i)], [['overview', 'chapter', 'poster', 'poster'], ['Live']]);
+      check('a pass opens on the overview, then each stage with deals: its chapter, then its deals (a stage of three or more gets a page of cards first)', [kinds.slice(0, 4), all.filter((m) => m.kind === 'page').map((m) => (m.pipe.find((s) => s.on) || {}).name).filter((n, i, a) => a.indexOf(n) === i)], [['overview', 'chapter', 'poster', 'poster'], ['Active']]);
       check('every kind of scene comes up over two passes', ['overview', 'chapter', 'page', 'spotlight', 'poster', 'devs', 'dates'].filter((k) => kinds.indexOf(k) === -1), []);
-      check('the footer names the five stages, in order', all[0].pipe.map((s) => s.name), ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract']);
+      check('the footer names the five stages, in order', all[0].pipe.map((s) => s.name), ['Pitch', 'Prep', 'Active', 'Accepted offer', 'In contract']);
       ok('the footer marks the stage on screen', all.filter((m) => m.kind === 'chapter').every((m) => m.pipe.filter((s) => s.on).length === 1) && all[0].pipe.every((s) => !s.on));
       const spot = all.filter((m) => m.kind === 'spotlight');
       ok('a deal with a good photo gets a photo slide', spot.length >= 2 && spot.every((m) => m.imgs.length === 1 && m.imgs[0].w >= 1200) && all.some((m) => m.kind === 'page' && m.imgs.length === 3 && m.imgs.every((i) => i.w === 640)), JSON.stringify(spot.map((m) => m.imgs)));

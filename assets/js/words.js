@@ -45,11 +45,20 @@
     [/\bthe helper\b/g, 'Matt\'s computer'],
     [/\bThe helper\b/g, 'Matt\'s computer'],
     [/🚧 ?/g, ''],
+    // the stored stage Live reads Active (the word Asana and Elliman use), but only where it stands as the stage:
+    // alone, around a middle dot, or after the lead-ins our own sentences use; "Go-Live", "Live-in super" and
+    // "Live Oak" (a capital after it) stay as written
+    [/^(\s*)Live(\s*)$/, '$1Active$2'],
+    [/(·\s*)Live(?![-\w]|\s+[A-Z])/g, '$1Active'],
+    [/^(\s*)Live(\s*·)/, '$1Active$2'],
+    [/\b(is|still|to|once|says|it|Prep,) Live(?![-\w]|\s+[A-Z])/g, '$1 Active'],
     // the daily cap's stop line, without the service's own error text
     [/Claude turned the question down \(\d+: [^)]*credit[^)]*\); nothing asks again until tomorrow/g, 'Claude\'s credit has run out, so its checks are paused until tomorrow'],
     [/Claude turned the question down \([^)]*\); nothing asks again until tomorrow/g, 'Claude could not answer, so its checks are paused until tomorrow']
   ];
-  var BANNED = [/\bDE\b/, /\bhelper\b/i, /🚧/];
+  // the Live entries mirror the swaps above without the g flag, so tidy acts on a text that holds one
+  var LIVE_BANNED = [/^(\s*)Live(\s*)$/, /(·\s*)Live(?![-\w]|\s+[A-Z])/, /^(\s*)Live(\s*·)/, /\b(is|still|to|once|says|it|Prep,) Live(?![-\w]|\s+[A-Z])/];
+  var BANNED = [/\bDE\b/, /\bhelper\b/i, /🚧/].concat(LIVE_BANNED);
 
   // each Errors check by a short name; the code stays in the hover for Matt
   var CHECK = {

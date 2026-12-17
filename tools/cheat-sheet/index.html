@@ -149,7 +149,7 @@ function sheet(job) {
   const team = agentsOf(core).map(a => '<div><b>' + esc(a.name) + '</b> ' + esc(a.mobile || a.phone || '') + '</div>').join('');
   const today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   return '<div class="cs"><header class="cs-head"><div><h2>' + esc(job.label || core.address || job.slug) + '</h2>' +
-    '<div class="cs-sub">' + esc([place, job.stage].filter(Boolean).join(' · ')) + '</div></div>' +
+    '<div class="cs-sub">' + esc(GVC_WORDS.plain([place, job.stage].filter(Boolean).join(' · '))) + '</div></div>' +
     '<div class="cs-team">' + team + '<div class="cs-only">For the team only</div></div></header>' +
     '<div class="cs-body">' + (secs || '<p>No facts on this job yet. Fill them in on its Facts card.</p>') + '</div>' +
     '<footer class="cs-foot"><span>The GVC Team · Douglas Elliman</span><span>As of ' + esc(today) + '</span></footer></div>';

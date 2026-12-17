@@ -12,7 +12,7 @@
      nav       side-panel tab ids: overview resell newdev calendar cheat match tools
      pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
      pageAllowed(key), syncs, tools, make, archived, budgets,
-     errors    'all' | 'markets' | 'mine' | 'none'
+     errors    'all' | 'markets' | 'none' (an agent has no Errors page, Jonathan 2026-12-17)
      leads     which developments' lead counts a person's cards may show (stage 11d): 'all' (owner, admin, marketing), 'open' (ops: the
                developments they can already open), 'mine' (an agent: a development with a listing of theirs), 'none' (shared, no role)
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search),
@@ -116,7 +116,6 @@
     } else if (view === 'agent') {
       nav = ['overview', 'calendar'];
       if (nyc) nav.push('cheat');
-      nav.push('match');
     } else if (view === 'shared') {
       nav = ['overview', 'calendar'];
     }
@@ -164,20 +163,15 @@
     }
 
     var leads = view === 'owner' || view === 'full' ? 'all' : view === 'ops' ? 'open' : view === 'agent' ? 'mine' : 'none';
-    var errors = view === 'owner' || view === 'full' ? 'all' : view === 'ops' ? 'markets' : view === 'agent' ? 'mine' : 'none';
+    var errors = view === 'owner' || view === 'full' ? 'all' : view === 'ops' ? 'markets' : 'none';
 
     /* An ops manager sees Errors lines on every state's developments, as they list them (Matt, 2026-12-14: "yes ops
        should see errors for other states devs"). A unit's lines follow the unit: only in its own state, like the list. */
 
     function errorInScope(line, job) {
       if (errors === 'none' || !line) return false;
-      if (job) {
-        if (!inList(job)) return false;
-        if (errors === 'mine') return isMine(job);
-        return true;
-      }
+      if (job) return inList(job);
       if (errors === 'all') return true;
-      if (errors === 'mine') return false;
       if (line.drift || line.kind === 'drift') return false;   // roster drift: every-state views only
       return marketOk(line.market);
     }

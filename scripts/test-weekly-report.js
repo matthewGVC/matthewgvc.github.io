@@ -15,6 +15,7 @@ const empty = R.build({}, { today: '2026-11-08' });
 check('empty: a subject and zero counts', [empty.subject, empty.counts], ['GVC week to 8 Nov', { live: 0, contract: 0, closed: 0, upcoming: 0, agenda: 0, errors: 0 }]);
 const one = R.build({ properties: [prop()] }, { today: '2026-11-02' });
 check('a closing this week is under Deal dates, once, not on the agenda', [one.counts.contract, one.counts.upcoming, /Deal dates[\s\S]*4 Nov[\s\S]*1 Test St[\s\S]*Closed \(date ahead\)/.test(one.html), one.html.split('>1 Test St<').length - 1], [1, 1, true, 1]);
+check('the head figure for the listings on the market reads Active, never Live', [/>Active</.test(one.html), />Live</.test(one.html)], [true, false]);
 const ccWeek = R.build({ properties: [prop({ id: 'p9', slug: '2-test-st', label: '2 Test St', core: { address: '2 Test St' }, milestones: { ccOn: { on: '2026-11-05' } } })] }, { today: '2026-11-02' });
 check('a planned CC Date this week is listed under Deal dates as Contract closing', /Deal dates[\s\S]*5 Nov[\s\S]*2 Test St[\s\S]*Contract closing/.test(ccWeek.html), true);
 /* stage 4: a deal that moved to Sold this week is in the closings and the change lines, not in the live sections */

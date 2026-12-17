@@ -109,6 +109,7 @@
   'use strict';
 
   /* listing rows (S6); a pitch is its own row type, shown first on a listing's steps */
+  // the stored stage is Live (Asana's Active); words.js shows it as Active, and keyDate says Active since at source
   var STAGES = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived'];
   /* closed: the deal ended in Asana or on Elliman. A view, not a stage move: the stage stays as Asana has it */
   var CLOSED = ['Sold', 'Rented', 'Off market'];   // units.js asks isArchived for a house's closed test; its own words and order for Elliman unit statuses stay there on purpose
@@ -791,7 +792,7 @@
                Errors page never disagree), or a development's overdue next step
        'soon'  the nearest deal date from today on, in its planned wording (today counts as ahead)
        'next'  a development's next step (on may be null: a step with no date yet)
-       'soft'  nothing to act on: "Pitched 4 Aug", "Lead", "Live since 8 May", "No closing date"
+       'soft'  nothing to act on: "Pitched 4 Aug", "Lead", "Active since 8 May", "No closing date"
      An exclusive's end only counts inside 60 days; a past one is an Errors line, never the key date. A Closing Date
      ahead of today is a data error (M33), never a plan. */
   var KEY_SKIP = { pitchedOn: 1, closedOn: 1 }, EXCL_DAYS = 60;
@@ -815,7 +816,7 @@
     if (j.stage === 'Accepted offer' || j.stage === 'In contract') return { kind: 'soft', label: '', on: null, text: 'No closing date' };
     if (j.stage === 'Live') {
       var l = (j.dates || []).filter(function (d) { return d.key === 'listedOn' && d.on <= today; })[0];
-      if (l) return { kind: 'soft', label: 'Live since', on: l.on, text: 'Live since ' + fmtDay(l.on) };
+      if (l) return { kind: 'soft', label: 'Active since', on: l.on, text: 'Active since ' + fmtDay(l.on) };
     }
     return null;
   }

@@ -44,6 +44,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   const open = async (opts) => {
     opts = opts || {};
     const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1400, height: 1000 } });
+    for (const name of opts.block || []) await ctx.route('**/assets/js/' + name, r => r.abort());   // a script that didn't arrive
     const page = await ctx.newPage();
     const errors = [], reads = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -73,10 +74,17 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
   const bodyText = page => page.evaluate(() => document.body.innerText);
 
+  /* a script that didn't arrive: plain words and a reload link, never a code message or the loading shapes for good (Jonathan, 2026-12-17) */
+  let t = await open({ block: ['cheat-sheet.js'] });
+  check('a missing script: the Cheat Sheet says so in plain words with a reload link, no code message, no loading shapes left',
+    [await text(t.page, '#couldntLoad'), await t.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null) !== null, await t.page.$$eval('.skel', e => e.length)],
+    ['The Cheat Sheet couldn\'t loadPart of the page didn\'t arrive. Reload the page', true, 0]);
+  await t.ctx.close();
+
   /* ---------- the picker, the switch, search and Enter ---------- */
-  let t = await open();
+  t = await open();
   let p = t.page;
-  check('the page is called Cheat Sheet', [await text(p, 'h1'), await p.title()], ['Cheat Sheet', 'Cheat Sheet · GVC Workspace']);
+  check('the page is called Cheat Sheet', [await text(p, 'h1'), await p.title()], ['Cheat Sheet', 'GVC Workspace']);
   check('the picker lists only the NYC live deals, by name (no NJ, no FL, no pitch, none sold or archived)', await names(p), ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']);
   await p.check('#csClosed');
   check('the switch adds the sold and archived ones', await names(p), ['1 Example Tower #4A', '2 Sample Court #2B', '3 Closed Plaza #5', '4 Archived Lane #1', '9 Test Row #1']);
@@ -238,7 +246,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('a unit with no value of its own shows its building\'s facts', [val('Pets'), val('Keys')], ['Cats and small dogs', 'Keys with the doorman']);
   check('the unit\'s own facts are there too, no blank lines on screen', [val('Price'), val('Beds'), dl.every(r => r[1] !== '')], ['$2,250,000', '2', true]);
   check('the pied-a-terre line: $987,819, 5.15% of the shares, no year, no verdict', await text(p, '#csPied'), 'Unit\'s share of the assessed value: $987,819 (5.15% of the shares)');
-  check('the place, stage and agent show', [(await text(p, '.cs-sub')).includes('Testville'), (await text(p, '.cs-sub')).includes('Live'), (await text(p, '#csTeam')).includes('Elyse B. Gutman')], [true, true, true]);
+  check('the place, stage and agent show', [(await text(p, '.cs-sub')).includes('Testville'), (await text(p, '.cs-sub')).includes('Active'), (await text(p, '#csTeam')).includes('Elyse B. Gutman')], [true, true, true]);
   check('the sections come in the order a call goes: rules, keys, apartment, building (no money here: this made-up unit has none)', await p.$$eval('#csSecs h2', els => els.map(e => e.textContent)), ['Board and building rules', 'Keys and management', 'The apartment', 'The building']);
   check('Print opens the printed sheet for this listing, in a new tab', [await p.$eval('#csPrint', a => a.getAttribute('href')), await p.$eval('#csPrint', a => a.target)], ['../../tools/cheat-sheet/?listing=1-example-tower-4a', '_blank']);
   check('the job-page link goes to its Facts card', await p.$eval('#csJobLink', a => a.getAttribute('href')), '../job/?listing=1-example-tower-4a#factsHost');

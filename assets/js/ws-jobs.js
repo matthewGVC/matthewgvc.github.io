@@ -9,12 +9,17 @@
    ============================================================ */
 (function () {
   'use strict';
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL'];
+  var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
+  if (!window.GVC_SHELL) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The jobs couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); return; }
+  if (GVC_SHELL.missing(NEEDS).length) { GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The jobs couldn\'t load', needs: NEEDS }); return; }
   var P = window.GVC_PROPS, W = window.GVC_WS, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   // a property that belongs to a development (its own sale listing) is new dev, not resell (Matt, 10-29);
   // our own purchases (side 'buy') are on neither
   var mine = function (j) { return j.type !== 'development' && !j.devProjectId && j.side !== 'buy'; };
   var f = { market: '', type: '', q: '' }, data = null, agentsOf = {}, postsBy = {}, S = null;   // S: what this person sees (GVC_SEES.of(whoAmI()))
-  /* column sorting: no column chosen = by stage, the deals closest to closing first (as the Overview groups them), then by name */
+  /* column sorting: no column chosen = by stage in the order a deal moves (Prep, Active, Accepted offer, In contract; as the Overview groups them), pitches last, then by name */
   var sort = { key: null, dir: 1 };
   // [key, heading, classes, no sort]; hide-900 / hide-1180 drop a column on a narrow window (the design's own rule)
   var colsAll = [['name', 'Job', ''], ['type', 'Type', 'hide-900'], ['market', 'Market', 'hide-900'], ['stage', 'Stage', ''], ['price', 'Price', 'r'], ['agents', 'Agents', ''],
@@ -62,7 +67,6 @@
     $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
   }
   function load() {
-    if (!window.GVC_SEES) return Promise.resolve(gate('The jobs couldn\'t load', 'This page is missing its who-sees script.'));
     return Promise.all([
       P.whoAmI().then(function (w) { return GVC_SEES.of(w); }, function () { return GVC_SEES.of(null); }),
       rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
@@ -86,7 +90,7 @@
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) { console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message); gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.'); }
-      else gate('The jobs couldn\'t load', e.message);
+      else GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The jobs couldn\'t load', e: e, needs: NEEDS });
     });
   }
   // scope is applied to built jobs, never to raw rows
@@ -145,8 +149,8 @@
       b.setAttribute('aria-pressed', f.type === t[0]);
       b.querySelector('.n').textContent = rows(all, all.filter(function (j) { return !t[0] || j.type === t[0] || (t[0] === 'listing' && j.type === 'rental'); })).length;
     });
-    var near = function (j) { var i = (W.STAGES || []).indexOf(j.stage); return j.type === 'pitch' ? -2 : i; };   // pitches last, a stage the list doesn't know just before them
-    var byLast = function (a, b) { return (near(b) - near(a)) || SORT_BY.name(a).localeCompare(SORT_BY.name(b), undefined, { numeric: true }); };
+    var near = function (j) { var i = (W.STAGES || []).indexOf(j.stage); return j.type === 'pitch' ? 99 : i === -1 ? 98 : i; };   // the order a deal moves in; a stage the list doesn't know just before the pitches, which are last
+    var byLast = function (a, b) { return (near(a) - near(b)) || SORT_BY.name(a).localeCompare(SORT_BY.name(b), undefined, { numeric: true }); };
     var rs = rows(all, all.filter(pass)).sort(function (g, h) {
       var a = g.lead, b = h.lead;
       if (!sort.key) return byLast(a, b);

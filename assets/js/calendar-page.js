@@ -172,6 +172,11 @@
      the page
      ============================================================ */
   if (!doc || !doc.getElementById('calBoard')) return;
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL'];
+  var GATE = doc.getElementById('gate'), BOARD = doc.getElementById('board');
+  if (!global.GVC_SHELL) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The calendar couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; doc.body.classList.add('who-ready'); return; }
+  if (global.GVC_SHELL.missing(NEEDS).length) { global.GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The calendar couldn\'t load', needs: NEEDS }); return; }
 
   var $ = function (id) { return doc.getElementById(id); };
   var EV_COLS = 'id,event_key,title,location,starts_at,ends_at,all_day,kind,cancelled,market,agent_ids,place_id,property_id,notes_feedback';
@@ -544,6 +549,6 @@
     return read();
   }).catch(function (e) {
     if (e && (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message || ''))) gate('The calendar isn\'t set up yet', 'The calendar tables haven\'t been added to the database yet. Nothing is lost; the page fills in once they are.');
-    else gate('The calendar couldn\'t load', (e && e.message) || 'Try again in a moment.');
+    else { global.GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The calendar couldn\'t load', e: e, needs: NEEDS }); $('lead').textContent = 'Showings, open houses and team dates from the team\'s calendars.'; }
   });
 })(window);

@@ -195,7 +195,7 @@ function build(rows, opts) {
     '<div style="font:12px/1 ' + SANS + ';letter-spacing:.08em;text-transform:uppercase;color:' + C.cyan + '">' + esc(where) + '</div>' +
     '<h1 style="margin:8px 0 0;font:normal 34px/1.15 ' + SERIF + ';color:' + C.paper + '">The week to ' + esc(W.fmtDay(today)) + '</h1>' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px"><tr>' +
-    figure(s.live, 'Live') + figure(s.contract, 'In contract') + figure(closed.length, 'Closed this week') + figure(errors, 'Errors open', errors > 0) +
+    figure(s.live, 'Active') + figure(s.contract, 'In contract') + figure(closed.length, 'Closed this week') + figure(errors, 'Errors open', errors > 0) +
     '</tr></table></td></tr>' +
     sec('For Monday', agendaBody, agenda.length ? agenda.length + ' topic' + (agenda.length === 1 ? '' : 's') : '') +
     sec('Deal dates', dealsBody, 'next two weeks') +

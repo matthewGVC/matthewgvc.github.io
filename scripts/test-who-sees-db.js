@@ -231,6 +231,15 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     [true, true, true, false, false, false]);
   check('budgets: the shared sign-in reads none, ops read them', [await n('team', 'public.dev_budgets'), await n('karlu', 'public.dev_budgets'), await n('matt', 'public.dev_budgets')], [0, 1, 1]);
 
+  /* ---------- the pipeline list (0039): every signed-in role but shared reads it; only the helper writes ---------- */
+  await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('wsd-1', 'Made Up Line', 'Imminent', 'NJ')`);
+  check('pipeline list: an NJ agent, a FL ops manager, an NYC agent, marketing, admin and the owner read it; the shared sign-in and anon read none',
+    [await n('agentu', 'public.dev_pipeline'), await n('karlu', 'public.dev_pipeline'), await n('katieu', 'public.dev_pipeline'), await n('mktg', 'public.dev_pipeline'), await n('adminu', 'public.dev_pipeline'), await n('matt', 'public.dev_pipeline'), await n('team', 'public.dev_pipeline'), await n('anon', 'public.dev_pipeline')],
+    [1, 1, 1, 1, 1, 1, 0, 0]);
+  check('pipeline list: no member, the owner included, writes a line (the helper alone does)', await Promise.all(['agentu', 'karlu', 'mktg', 'adminu', 'matt', 'team'].map(w => fails(w, `insert into public.dev_pipeline (asana_gid) values ('wsd-w-${w}')`))), [true, true, true, true, true, true]);
+  check('pipeline list: an update by any member changes nothing', await Promise.all(['agentu', 'karlu', 'matt', 'adminu'].map(w => refused(w, `update public.dev_pipeline set name = 'x' where asana_gid = 'wsd-1'`))), [true, true, true, true]);
+  await sup(`delete from public.dev_pipeline`);
+
   /* ---------- the shared sign-in is read-only ---------- */
   check('shared still reads the workspace', [await n('team', 'public.properties') > 0, await n('team', 'public.pitches') > 0, await n('team', 'public.changes') > 0, await n('team', 'public.dev_projects') > 0, await n('team', 'public.calendar_events') > 0], [true, true, true, true, true]);
   check('shared fact write: refused (an update changes nothing); the owner changes it', [await refused('team', `update public.properties set core = jsonb_set(core, '{zip}', '"07030"') where id = $1`, [ap.live]),
@@ -308,6 +317,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.streeteasy (property_id, url) values ($1, 'https://streeteasy.com/seed')`, [ap.nyc]);
   await sup(`insert into public.sync_state (kind, checked_at, ok) values ('seed', now(), true)`);
   await sup(`insert into public.todos (body) values ('seed')`);
+  await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-pipe', 'Made Up Line', 'Pause', 'FL')`);
   await sup(`insert into public.lead_days (door_id, day, n) select id, '2026-11-01', 1 from public.lead_doors where unnamed`);
   const rowCount = {};
   for (const t of tables) rowCount[t] = (await sup('select count(*)::int n from public.' + t)).rows[0].n;
@@ -485,6 +495,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('audit: every write policy that admits any member also blocks the shared sign-in', memberWrites.filter(p => !/member_role\(\) <> 'shared'/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname), []);
   check('audit: the write policies that admit any member are the expected ones (the review hardening split properties, pitches and dev_projects into insert and update, and closed the rest to the owner and the desktop helper)', memberWrites.map(p => p.tablename).sort(),
     ['changes', 'dev_projects', 'dev_projects', 'objects', 'pitches', 'pitches', 'properties', 'properties', 'showing_feedback']);
+  check('audit: dev_pipeline has write policies for the helper only, and none for any member', writes.filter(p => p.tablename === 'dev_pipeline').map(p => p.cmd + ': ' + (p.q + p.w).replace(/\s+/g, ' ')),
+    ["INSERT: (member_role() = 'helper'::text)", "UPDATE: (member_role() = 'helper'::text)(member_role() = 'helper'::text)"]);
   const otherWrites = writes.filter(p => memberWrites.indexOf(p) === -1);
   check('audit: every other write policy names a role the shared sign-in is not in', otherWrites.filter(p => /member_role\(\) <> 'shared'/.test(p.q + p.w) === false &&
     !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_ask_folder|may_edit_facts|can_fix_errors|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);

@@ -108,6 +108,17 @@ open asks for one place are refused.
 Migration 0033 has run (2026-12-12). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
 `test-launch-cleanup.js`.
 
+## The pipeline read (stage R1, migration 0039: `pipeline.js`)
+
+Once a day at 4:30, with the Asana token and the helper account, the helper reads Jonathan's Asana project ND Pipeline (read-only:
+the sections, then the tasks, three pages of 100 at most, one run a New York day, kept in `pipeline-run.json` in the helper's home) and
+upserts one `dev_pipeline` row per line: name, section, town, state (the workspace's market, NYC, NJ or FL, or null), homes, company,
+target window, estimated and past listing dates, and when Asana last touched it. Only six custom fields are kept, picked by gid
+(`asana.pipelineFields` in `config.js`); every other field, the notes and the comments never leave the keeper (`asana/allow.js`
+`keepPipelineTask`). A line Asana stops returning gets `gone_at` and keeps its row. Which development a line belongs to comes from the
+`LINKS` map in `assets/js/dev-pipeline.js`, by exact name only. A failed read writes one line to the log and stores nothing.
+`node helper/pipeline.js now` reads once by hand (it ignores the run file, never the caps). Test: `node scripts/test-pipeline.js`.
+
 ## Install (once per PC)
 
 ```bash

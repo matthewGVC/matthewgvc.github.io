@@ -3,8 +3,9 @@
 
      BASE=http://localhost:8096 node scripts/test-new-dev-board.js   (python -m http.server 8096 from the repo)
 
-   Fakes the session and the database as the workspace tests do, then checks: the groups and counts, the six
-   segments, Selling held open while units are left, a finished development as Done, "Not tracked yet", the
+   Fakes the session and the database as the workspace tests do, then checks: the state groups and their counts, the lines
+   from Jonathan's pipeline (stage R1: made-up names only; lighter rows, section word, freshness, windows, the stalled and failed
+   reads, never a gone line), an NJ or FL agent's own state, the six segments, Selling held open while units are left, a finished development as Done, "Not tracked yet", the
    headline, a one-house development's Errors count with its house's lines, ops seeing every state's
    developments, the phone layout, the skeleton before the data, and no "DE" or "helper" on the page.
    ============================================================ */
@@ -52,6 +53,24 @@ const DEVS = [
   { id: 'd6', slug: 'amalfi', label: 'Amalfi Test', market: 'NJ', status: 'dormant', version: 1, folder_state: 'linked', facts: {}, milestones: {}, overview: {} },
   { id: 'd7', slug: 'westwood', label: 'Westwood Test', market: 'NJ', status: 'active', archived_at: '2026-06-01T00:00:00Z', version: 1, folder_state: 'linked', facts: {}, milestones: {}, overview: {} }
 ];
+const mon = d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4);
+const ISO = n => new Date(NOW + n * 864e5).toISOString();
+// the pipeline's lines: made-up names (the repo is public). Linked ones carry a development's id; the gids are never drawn
+const pl = (n, over) => Object.assign({ asana_gid: '99900000000000' + n, name: 'Pipeline Line ' + n, section: 'Imminent', town: null, state: 'NJ', units: null, window_start: null, window_end: null,
+  est_listing: null, listing_date: null, done: false, touched_at: ISO(-10), read_at: ISO(-0.2), dev_project_id: null, lot: null, gone_at: null }, over || {});
+const PIPE = [
+  pl('01', { name: 'Pipeline Alpha', town: 'Madeup Town', units: 6, window_start: dayOff(40), window_end: dayOff(90) }),
+  pl('02', { name: 'Pipeline Bravo', section: 'DD/Approvals', state: 'FL', units: 1, window_start: dayOff(-60), window_end: dayOff(-40), touched_at: ISO(-150) }),
+  pl('03', { name: 'Pipeline Charlie', section: 'Pause', touched_at: ISO(-200) }),
+  pl('04', { name: 'Pipeline Delta One', dev_project_id: 'd3', lot: '1', window_start: dayOff(50), window_end: dayOff(50) }),
+  pl('05', { name: 'Pipeline Delta Two', dev_project_id: 'd3', lot: '2' }),
+  pl('06', { name: 'Pipeline Echo', dev_project_id: 'd6', touched_at: ISO(-120) }),
+  pl('07', { name: 'Pipeline Gone', gone_at: ISO(-1) }),
+  pl('08', { name: 'Pipeline Closed', section: 'Closed' }),
+  pl('09', { name: 'Pipeline Nowhere', state: null }),
+  pl('10', { name: 'Pipeline Foxtrot', state: 'NYC', units: 12 }),
+  pl('11', { name: 'Pipeline Golf', state: 'FL', section: 'Active', dev_project_id: 'd1', window_start: dayOff(30), window_end: dayOff(60) })
+];
 const HOUSES = [{ id: 'h1', match: { list: [{ code: 'M3', key: 'M3:h', text: 'Price differs from Elliman.', values: { p: 1 } }, { code: 'M8', key: 'M8:h', text: 'Showsheet missing.', values: { q: 1 } },
   { code: 'M9', key: 'M9:h', text: 'Dismissed line.', values: { z: 1 } }], dismissed: { 'M9:h': { values: { z: 1 } } } } }];
 
@@ -69,6 +88,7 @@ async function open(browser, opts) {
     const body = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
     if (table === 'members') return body([opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);
     if (table === 'dev_projects') { if (opts.hold) await gate; return body(DEVS); }
+    if (table === 'dev_pipeline') return opts.pipeFail ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }) : body(opts.pipeline || []);
     if (table === 'properties') return body(HOUSES);
     // stage 11d: the lead counts' state and places (opts.leads = { state, places, fail }); none unless a test gives them
     if (table === 'lead_state' || table === 'lead_door_names') {
@@ -88,6 +108,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
   if (!li) return null;
   return {
     group: li.closest('.nd-group').dataset.group,
+    state: li.closest('.nd-state').dataset.state,
     segs: [...li.querySelectorAll('.nd-seg')].map(x => x.className.replace('nd-seg ', '')),
     none: !!li.querySelector('.nd-none'),
     step: (li.querySelector('.nd-step') || {}).textContent || null,
@@ -114,11 +135,14 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('a completion that has gone by says passed; one still ahead does not', await p.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(r => r.querySelector('.nd-past')).map(r => r.querySelector('.nd-name').textContent.trim().split('\n')[0])), await p.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(r => /Q1 2026/.test(r.textContent)).map(r => r.querySelector('.nd-name').textContent.trim().split('\n')[0])));
     check('the passed tag is on the 610 row only', await p.evaluate(() => document.querySelectorAll('.nd-past').length), 1);
 
-    check('groups: active open, the others folded with counts', await p.evaluate(() => [...document.querySelectorAll('.nd-group')].map(g => [g.dataset.group, g.tagName, g.querySelectorAll('.nd-row').length, g.open === undefined ? null : g.open])),
-      [['active', 'SECTION', 4, null], ['dormant', 'DETAILS', 1, false], ['finished', 'DETAILS', 1, false]]);
+    const states = pg => pg.evaluate(() => [...document.querySelectorAll('.nd-state')].map(st => [st.dataset.state, [...st.querySelectorAll('.nd-group')].map(g => [g.dataset.group, g.tagName, g.querySelectorAll('.nd-row, .nd-pl').length, g.open === undefined ? null : g.open])]));
+    check('states: New Jersey then Florida (no line in New York, none without a state, so neither shows); in each, under way open and the rest folded with counts', await states(p),
+      [['NJ', [['active', 'SECTION', 2, null], ['paused', 'DETAILS', 1, false], ['finished', 'DETAILS', 1, false]]], ['FL', [['active', 'SECTION', 2, null]]]]);
+    check('state headings: the market\'s own name and its count, no pipeline words with nothing in the pipeline', await p.evaluate(() => [...document.querySelectorAll('.nd-sh')].map(h => [h.querySelector('h2').textContent, h.querySelector('.nd-sc').textContent])), [['New Jersey', '2 under way'], ['Florida', '2 under way']]);
+    check('no pipeline rows yet (before the first read): no pipeline group, no note, no error line', await p.evaluate(() => [document.querySelectorAll('.nd-pl, .nd-pipe, .nd-stall, .nd-feed').length]), [0]);
     check('archived left out', await rowOf(p, 'westwood'), null);
     check('footer counts the shown developments', await p.evaluate(() => document.getElementById('ndFoot').textContent), '6 developments');
-    check('order: overdue first, then by next date, then by name', await p.evaluate(() => [...document.querySelectorAll('[data-group="active"] .nd-row')].map(x => x.dataset.slug)), ['casa', 'reve', 'union', 'agnes']);
+    check('order: in each state, overdue first, then by next date, then by name', await p.evaluate(() => [...document.querySelectorAll('.nd-state')].map(st => [...st.querySelectorAll('[data-group="active"] .nd-row')].map(x => x.dataset.slug))), [['union', 'agnes'], ['casa', 'reve']]);
 
     const casa = await rowOf(p, 'casa');
     check('Casa: Land, Design, Launch done; Selling current', casa.segs, ['done', 'done', 'done', 'progress cur', 'not', 'not']);
@@ -143,22 +167,22 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('no units: says so', union.units, 'Units not set');
 
     const south = await rowOf(p, 'south');
-    check('308 South: finished, and Done', [south.group, south.segs[5], south.now.split(' · ')[0]], ['finished', 'done', 'Done']);
+    check('308 South: finished (in its state, folded), and Done', [south.state, south.group, south.segs[5], south.now.split(' · ')[0]], ['NJ', 'finished', 'done', 'Done']);
 
-    check('the Active list is open and visible (a titled card would fold, and this one never does)', await p.evaluate(() => { const g = document.querySelector('.nd-group[data-group="active"]'); return [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100]; }), [false, true]);
+    check('each state\'s under-way list is open and visible (a titled card would fold, and these never do)', await p.evaluate(() => [...document.querySelectorAll('.nd-group[data-group="active"]')].map(g => [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100])), [[false, true], [false, true]]);
     check('headline', await p.evaluate(() => document.getElementById('ndHead').textContent),
       'Overdue work at 1 development. 13 units left across 3 developments. Next: Frame at Casa Test, ' + (d => d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()])(new Date(dayOff(20) + 'T12:00:00')) + '.');
     check('To link: only active developments ask', await p.evaluate(() => [...document.querySelectorAll('#ndLinkL li')].map(x => x.textContent)), ['Reve TestLink the Drive folder']);
     check('market buttons for the owner', await p.evaluate(() => [...document.querySelectorAll('#ndMkt button')].map(b => b.textContent)), ['All', 'NYC', 'NJ', 'FL']);
     await p.click('#ndMkt button[data-v="FL"]');
-    check('FL button narrows the list', await p.evaluate(() => [...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug)), ['casa', 'reve']);
+    check('FL button narrows the list, and to one state', await p.evaluate(() => [[...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug), [...document.querySelectorAll('.nd-state')].map(x => x.dataset.state)]), [['casa', 'reve'], ['FL']]);
     await p.click('#ndMkt button[data-v=""]');
     await p.fill('#ndQ', 'fair haven');
     check('search by town', await p.evaluate(() => [...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug)), ['agnes']);
     await p.fill('#ndQ', '');
     await p.check('#ndArch');
-    check('Show archived brings it back, in its own group', (await rowOf(p, 'westwood') || {}).group, 'archived');
-    check('the reads: the columns, then the house by id', o.reads.filter(r => /dev_projects|properties/.test(r)).map(r => r.split('?')[0]), ['dev_projects', 'properties']);
+    check('Show archived brings it back, in its own group, in its state', [(await rowOf(p, 'westwood') || {}).group, (await rowOf(p, 'westwood') || {}).state], ['archived', 'NJ']);
+    check('the reads: the developments, the pipeline, then the house by id', o.reads.filter(r => /dev_projects|dev_pipeline|properties/.test(r)).map(r => r.split('?')[0]), ['dev_projects', 'dev_pipeline', 'properties']);
     check('house read is filtered by id', o.reads.some(r => /^properties\?select=id%2Cmatch&id=in\.%28h1%29|^properties\?select=id,match&id=in\.\(h1\)/.test(r)), true);
     const text = await p.evaluate(() => document.body.innerText);
     check('no "DE" or "helper" shown', /\bDE\b|helper/i.test(text), false);
@@ -231,25 +255,91 @@ const rowOf = (page, slug) => page.evaluate(s => {
     o = await open(browser, { member: { name: 'Ops Person', initials: 'OP', role: 'ops', markets: ['NJ', 'FL'] } });
     await o.page.waitForFunction(() => window.__ndOut);
     check('ops: market buttons for their states', await o.page.evaluate(() => [...document.querySelectorAll('#ndMkt button')].map(b => b.textContent)), ['Both', 'NJ', 'FL']);
-    check('ops: every development listed', await o.page.evaluate(() => document.querySelectorAll('.nd-row').length), 6);
+    check('ops: every development listed, in every state', await o.page.evaluate(() => [document.querySelectorAll('.nd-row').length, [...document.querySelectorAll('.nd-state')].map(x => x.dataset.state)]), [6, ['NJ', 'FL']]);
     check('ops: sees Errors on developments', (await rowOf(o.page, 'agnes')).err, '3 errors');
     check('ops: no sync badges', await o.page.evaluate(() => !!document.querySelector('.nd-sync')), false);
     await o.ctx.close();
     o = await open(browser, { member: { name: 'Ops NY', initials: 'ON', role: 'ops', markets: ['NYC'] } });
     await o.page.waitForFunction(() => window.__ndOut);
-    check('one-state ops: no market buttons, still every development', await o.page.evaluate(() => [document.getElementById('ndMkt').hidden, document.querySelectorAll('.nd-row').length]), [true, 6]);
+    check('one-state ops: no market buttons, still every development in every state', await o.page.evaluate(() => [document.getElementById('ndMkt').hidden, document.querySelectorAll('.nd-row').length, [...document.querySelectorAll('.nd-state')].map(x => x.dataset.state)]), [true, 6, ['NJ', 'FL']]);
     check('one-state ops: no archived toggle hidden for ops', await o.page.evaluate(() => document.getElementById('ndArchL').hidden), false);
     await o.ctx.close();
 
-    /* ---------- an agent: refused the page in phase B; the board lists nothing it shouldn't ---------- */
+    /* ---------- pipeline lines (stage R1): the owner, then the stalled and failed reads ---------- */
+    o = await open(browser, { pipeline: PIPE });
+    await o.page.waitForFunction(() => window.__ndOut);
+    let p2 = o.page;
+    check('pipeline: states in order, New Jersey, Florida, New York, then No state yet', await p2.evaluate(() => [...document.querySelectorAll('.nd-state')].map(x => x.dataset.state)), ['NJ', 'FL', 'NYC', '']);
+    check('pipeline: each heading carries its own count of what is drawn under it', await p2.evaluate(() => [...document.querySelectorAll('.nd-sh')].map(h => h.textContent)),
+      ['New Jersey2 under way, 1 in the pipeline', 'Florida2 under way, 1 in the pipeline', 'New York1 in the pipeline', 'No state yet1 in the pipeline']);
+    check('pipeline: In the pipeline holds only the lines with no workspace development, by target window; a gone line and a Closed one are not drawn', await p2.evaluate(() => [...document.querySelectorAll('.nd-pipe')].map(g => [g.closest('.nd-state').dataset.state, [...g.querySelectorAll('.nd-pl')].map(x => x.querySelector('.nd-pl-name span').textContent)])),
+      [['NJ', ['Pipeline Alpha']], ['FL', ['Pipeline Bravo']], ['NYC', ['Pipeline Foxtrot']], ['', ['Pipeline Nowhere']]]);
+    check('pipeline: the group is titled and open', await p2.evaluate(() => { const g = document.querySelector('.nd-pipe'); return [g.querySelector('.nd-sub').textContent.replace(/\s+/g, ' ').trim(), g.tagName, g.classList.contains('cz-shut')]; }), ['In the pipeline 1', 'SECTION', false]);
+    const alpha = await p2.evaluate(() => { const li = document.querySelector('.nd-pl'); return { text: li.innerText.replace(/\s+/g, ' ').trim(), links: li.querySelectorAll('a').length, line: !!li.querySelector('.nd-line'), h: li.getBoundingClientRect().height, rowH: document.querySelector('.nd-row[data-slug="casa"]').getBoundingClientRect().height }; });
+    check('pipeline-only line: name, town and homes, the pipeline\'s section word, the target, how fresh', alpha.text, 'Pipeline Alpha Madeup Town · 6 homes Imminent aiming ' + (x => { const y = mon(dayOff(90)); return x === y ? x : x.slice(4) === y.slice(4) ? x.slice(0, 3) + ' to ' + y : x + ' to ' + y; })(mon(dayOff(40))) + ' Updated ' + mon(dayOff(-10)));
+    check('pipeline-only line: no job page link, no lifeline, a lighter and shorter row than a development', [alpha.links, alpha.line, alpha.h < alpha.rowH * 0.75], [0, false, true]);
+    check('pipeline-only line: fresh, so no "Not confirmed"', await p2.evaluate(() => /Not confirmed/.test(document.querySelector('.nd-pl').textContent)), false);
+    const bravo = await p2.evaluate(() => { const li = document.querySelector('[data-state="FL"] .nd-pl'); return { text: li.innerText.replace(/\s+/g, ' ').trim(), stale: li.querySelector('.nd-fresh').classList.contains('stale') }; });
+    check('stale pipeline-only line: Not confirmed, "Not updated since", a passed target says so, the word is muted', [bravo.text, bravo.stale], ['Pipeline Bravo 1 home DD/Approvals Target passed Not updated since ' + mon(dayOff(-150)) + ' Not confirmed', true]);
+    check('pipeline: a gone line and a Closed line are in no group; Charlie (Pause) sits under Paused with the development paused', await p2.evaluate(() => [document.body.textContent.indexOf('Pipeline Gone'), document.body.textContent.indexOf('Pipeline Closed'), [...document.querySelectorAll('[data-state="NJ"] [data-group="paused"] > ul > li')].map(li => li.className + ':' + (li.dataset.slug || li.dataset.line.slice(-2)))]), [-1, -1, ['nd-row:amalfi', 'nd-pl:03']]);
+    const agn = await p2.evaluate(() => { const li = document.querySelector('.nd-row[data-slug="agnes"]'); return { feed: li.querySelector('.nd-feed').textContent.replace(/\s+/g, ' ').trim(), units: li.querySelector('.nd-units small').textContent }; });
+    check('a development with two pipeline lines keeps its row and gains the section word, the target and "2 homes (-1, -2)"', [agn.feed.replace(/ · /g, ' '), agn.units], ['Imminent aiming ' + mon(dayOff(50)) + ' Updated ' + mon(dayOff(-10)), '2 homes (-1, -2)']);
+    check('one row per development: two lines make no second row, and no invented one', await p2.evaluate(() => document.querySelectorAll('.nd-row[data-slug="agnes"]').length), 1);
+    const casa2 = await p2.evaluate(() => document.querySelector('.nd-row[data-slug="casa"] .nd-feed').textContent.replace(/\s+/g, ' ').trim());
+    check('a development with a next step shows no target of its own, only the pipeline\'s word and age', casa2.replace(/ · /g, ' '), 'Active Updated ' + mon(dayOff(-10)));
+    const amalfi = await p2.evaluate(() => { const li = document.querySelector('.nd-row[data-slug="amalfi"]'); return [li.closest('.nd-group').dataset.group, li.querySelector('.nd-feed').textContent.replace(/\s+/g, ' ').trim().replace(/ · /g, ' ')]; });
+    check('a development the workspace has paused stays under Paused though the pipeline calls it Imminent, and says so, with its age', amalfi, ['paused', 'Imminent Not updated since ' + mon(dayOff(-120))]);
+    check('pipeline: a development row keeps its lifeline and its job link', await p2.evaluate(() => [document.querySelectorAll('.nd-row .nd-line, .nd-row .nd-none').length, [...document.querySelectorAll('.nd-row .nd-name a')].every(a => /^\.\.\/job\/\?dev=/.test(a.getAttribute('href')))]), [6, true]);
+    const txt = await p2.evaluate(() => document.body.innerText);
+    check('pipeline: no gid, no "Asana project", no "DE" or "helper", no check code on the page', /99900000|Asana project|\bDE\b|helper|\bM\d{1,2}\b/.test(txt), false);
+    check('pipeline: no stalled note, no failure note when the read is fresh', await p2.evaluate(() => document.querySelectorAll('.nd-stall').length), 0);
+    check('pipeline: search finds a line by name and town', (await (async () => { await p2.fill('#ndQ', 'madeup town'); return p2.evaluate(() => [...document.querySelectorAll('.nd-pl, .nd-row')].map(x => (x.dataset.line || x.dataset.slug).slice(-2))); })()), ['01']);
+    await p2.fill('#ndQ', '');
+    await p2.click('#ndMkt button[data-v="FL"]');
+    check('pipeline: the FL button narrows the lines too', await p2.evaluate(() => [...document.querySelectorAll('.nd-state')].map(x => x.dataset.state)), ['FL']);
+    await p2.click('#ndMkt button[data-v=""]');
+    await p2.check('#ndArch');
+    check('pipeline: Show archived brings the Closed line back, greyed, in its own group', await p2.evaluate(() => [...document.querySelectorAll('[data-state="NJ"] [data-group="archived"] .nd-pl-name span')].map(x => x.textContent)), ['Pipeline Closed']);
+    check('pipeline: no page errors', o.errs, []);
+    if (process.env.SHOTS) { await p2.uncheck('#ndArch'); await p2.evaluate(() => document.querySelectorAll('details.nd-group').forEach(d => { d.open = true; })); await p2.screenshot({ path: process.env.SHOTS + '/new-dev-board-desktop.png', fullPage: true }); }
+    await o.ctx.close();
+
+    o = await open(browser, { pipeline: PIPE.map(r => Object.assign({}, r, { read_at: ISO(-3) })) });
+    await o.page.waitForFunction(() => window.__ndOut);
+    check('stalled read (newest read over two days old): one muted line with the date, and no line says how fresh it is', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-stall')].map(x => x.textContent), document.querySelectorAll('.nd-fresh').length, document.querySelectorAll('.nd-pl').length]),
+      [['The pipeline list hasn\'t been read since ' + (d => +d.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1])(ISO(-3))], 0, 5]);
+    await o.ctx.close();
+    o = await open(browser, { pipeFail: true });
+    await o.page.waitForFunction(() => window.__ndOut);
+    check('a failed pipeline read: the developments still draw, with one muted line and no error page', await o.page.evaluate(() => [document.querySelectorAll('.nd-row').length, [...document.querySelectorAll('.nd-stall')].map(x => x.textContent), !!document.querySelector('#couldntLoad')]), [6, ['The pipeline list couldn\'t be read'], false]);
+    check('a failed pipeline read: no page errors', o.errs, []);
+    await o.ctx.close();
+
+    /* ---------- an NJ or FL agent: their own state's lines only, no owner controls ---------- */
+    o = await open(browser, { member: { name: 'Agent', initials: 'AG', role: 'team', market: 'NJ' }, pipeline: PIPE });
+    await o.page.waitForFunction(() => window.__ndOut);
+    check('agent (NJ): their own state alone, with no state heading', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-state')].map(x => x.dataset.state), document.querySelectorAll('.nd-sh').length]), [['NJ'], 0]);
+    check('agent (NJ): under way, In the pipeline, and Paused and Finished folded; no archived', await states(o.page), [['NJ', [['active', 'SECTION', 2, null], ['pipeline', 'SECTION', 1, null], ['paused', 'DETAILS', 2, false], ['finished', 'DETAILS', 1, false]]]]);
+    check('agent (NJ): the NJ developments and lines, none of another state\'s', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug).sort(), [...document.querySelectorAll('.nd-pl')].map(x => x.dataset.line.slice(-2)).sort()]), [['agnes', 'amalfi', 'south', 'union'], ['01', '03']]);
+    check('agent: no Errors, no archived toggle, no lead sentence, no To link, no sync badges', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-err')].map(x => x.textContent).join(''), document.getElementById('ndArchL').hidden, document.getElementById('ndHead').textContent.includes('Leads'), document.getElementById('ndLink').hidden, !!document.querySelector('.nd-sync')]), ['', true, false, true, false]);
+    check('agent: the market buttons only if more than one state', await o.page.evaluate(() => document.getElementById('ndMkt').hidden), true);
+    check('agent: no page errors', o.errs, []);
+    await o.ctx.close();
+    o = await open(browser, { member: { name: 'Agent', initials: 'AG', role: 'team', market: 'FL' }, pipeline: PIPE });
+    await o.page.waitForFunction(() => window.__ndOut);
+    check('agent (FL): Florida alone', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-state')].map(x => x.dataset.state), [...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug), [...document.querySelectorAll('.nd-pl')].map(x => x.dataset.line.slice(-2))]), [['FL'], ['casa', 'reve'], ['02']]);
+    await o.ctx.close();
+    o = await open(browser, { member: { name: 'Agent', initials: 'AG', role: 'team', markets: ['NJ', 'FL'] }, pipeline: PIPE });
+    await o.page.waitForFunction(() => window.__ndOut);
+    check('agent in both: both states, each with its heading, the market buttons only for the two', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-sh h2')].map(x => x.textContent), [...document.querySelectorAll('#ndMkt button')].map(b => b.textContent)]), [['New Jersey', 'Florida'], ['Both', 'NJ', 'FL']]);
+    await o.ctx.close();
     o = await open(browser, { member: { name: 'Agent', initials: 'AG', role: 'team', market: 'NJ' } });
     await o.page.waitForFunction(() => window.__ndOut);
-    check('agent: no Errors shown', await o.page.evaluate(() => [...document.querySelectorAll('.nd-err')].map(x => x.textContent).join('')), '');
-    check('agent: no archived toggle', await o.page.evaluate(() => document.getElementById('ndArchL').hidden), true);
+    check('agent: no errors, nothing drawn it shouldn\'t, with no pipeline rows yet', [await o.page.evaluate(() => [...document.querySelectorAll('.nd-err')].map(x => x.textContent).join('')), await o.page.evaluate(() => document.getElementById('ndArchL').hidden), o.errs], ['', true, []]);
     await o.ctx.close();
 
     /* ---------- phone ---------- */
-    o = await open(browser, { phone: true });
+    o = await open(browser, { phone: true, pipeline: PIPE });
     await o.page.waitForFunction(() => window.__ndOut);
     const ph = await o.page.evaluate(() => {
       const li = document.querySelector('.nd-row[data-slug="casa"]'), seg = li.querySelector('.nd-seg i');
@@ -263,7 +353,9 @@ const rowOf = (page, slug) => page.evaluate(s => {
     });
     check('phone: six dots', ph.dots, [10, 10]);
     check('phone: phase names hidden, current phase written out', [ph.labels, ph.now, ph.nowText], ['none', 'block', 'Selling']);
+    if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/new-dev-board-phone.png', fullPage: true });
     check('phone: no sideways scroll', ph.sideways, false);
+    check('phone: a pipeline line is a stack, one column, each inside the screen', await o.page.evaluate(() => [...document.querySelectorAll('.nd-pl')].map(li => [getComputedStyle(li).gridTemplateColumns.split(' ').length, li.getBoundingClientRect().right <= window.innerWidth])).then(x => [...new Set(x.map(String))]), ['1,true']);
     check('no page errors (phone)', o.errs, []);
     await o.ctx.close();
   } finally {

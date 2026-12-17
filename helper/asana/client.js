@@ -11,6 +11,9 @@
      asana.ready()                       → true once a token is configured
      await asana.get('/projects/1/tasks', { opt_fields: '...' })
                                          → every row, all pages, 100 at a time
+     await asana.get(path, query, { maxPages: 3 })
+                                         the same, but a read that would go past 3 pages throws "Asana sent more than 3 pages"
+                                         (a cap in code; the pipeline read uses it)
      await asana.whoami()                → { name }
      await asana.events(resource, sync)  → { sync, events, more, expired }
                                          one page of Asana's events feed for a project
@@ -74,13 +77,14 @@ function createAsana(cfg, opts) {
     }
   }
 
-  async function get(path, query) {
+  async function get(path, query, o) {
     if (!ready()) throw new Error(NO_TOKEN);
+    const maxPages = o && o.maxPages;
     const q = new URLSearchParams();
     const all = Object.assign({ limit: '100' }, query || {});
     Object.keys(all).forEach(k => { if (all[k] !== null && all[k] !== undefined) q.set(k, all[k]); });
     const rows = [], gids = new Map();
-    for (;;) {
+    for (let pages = 1; ; pages++) {
       const j = await page(BASE + path + '?' + q.toString());
       const data = Array.isArray(j.data) ? j.data : (j.data ? [j.data] : []);
       for (const row of data) {
@@ -91,6 +95,7 @@ function createAsana(cfg, opts) {
         rows.push(row);
       }
       if (!j.next_page || !j.next_page.offset) return rows;
+      if (maxPages && pages >= maxPages) throw plain('Asana sent more than ' + maxPages + ' pages');
       q.set('offset', j.next_page.offset);
     }
   }

@@ -21,6 +21,10 @@
      keepLoose(raw, projectGid?) → { gid, name, projectGid, dueOn, completedAt, assignee }
      keepPost(raw, projectGid?)  → { gid, name, completed, completedAt, dueOn, section,
                                      projectGid, tags, format, stage, link }   (💬 Social Media)
+     keepPipelineTask(raw, projectGid, fieldGids) → { gid, name, completed, modifiedAt, startOn, dueOn, section, town,
+                                     state, units, company, estListing, listing }   (ND Pipeline, the daily read;
+                                     cfg.asana.pipeline and cfg.asana.pipelineFields { town, state, units, company,
+                                     estListing, listing }, each field picked by its Asana gid, so a rename changes nothing)
      (projectGid: the project being read, used when Asana sent no memberships)
      missingKept(tasks)          → kept field names no task has at all (a renamed field)
      ALIASES, spaced             a field's one name ("📍 Zip Code" is "📍 Zip"), spaces collapsed
@@ -28,6 +32,7 @@
                                  (helper/asana-backfill.js finds a field the same way)
      KEPT_FIELDS, TASK_FIELDS    the names kept; the opt_fields string asked for
      POST_FIELDS                 the opt_fields string for the social posts project
+     PIPELINE_FIELDS             the opt_fields string for the ND Pipeline read: TASK_FIELDS plus SCHEDULE_FIELDS
      SCHEDULE_FIELDS             what a 🚧 task adds for the schedule; with
                                  SUBTASK_SCHEDULE_FIELDS, what a work item is read with
 
@@ -224,10 +229,40 @@ function keepPost(raw, projectGid) {
   return out;
 }
 
+/* ND Pipeline (the daily pipeline read, helper/pipeline.js): a development line's name, dates, section and six
+   fields picked by their Asana gid. Asana returns every custom field of a task and cannot filter them, so money,
+   people, phone, notes and the rest reach the helper's memory and are dropped here, by being absent from the
+   six; a field added to the project later is dropped without a code change. The section is the ND Pipeline
+   membership's own (a task can sit in two projects). Notes and comments are never requested. */
+const PIPELINE_FIELDS = TASK_FIELDS + ',' + SCHEDULE_FIELDS;
+
+function keepPipelineTask(raw, projectGid, fieldGids) {
+  const ms = raw.memberships || [];
+  const m = ms.find(x => x && x.project && x.project.gid === projectGid) || {};
+  const f = fieldGids || {}, by = {};
+  (raw.custom_fields || []).forEach(cf => { if (cf && cf.gid !== undefined) by[cf.gid] = cf; });
+  const pick = key => (by[f[key]] ? valueOf(by[f[key]]) : null);
+  return {
+    gid: raw.gid,
+    name: raw.name,
+    completed: !!raw.completed,
+    modifiedAt: raw.modified_at || null,
+    startOn: raw.start_on || null,
+    dueOn: raw.due_on || null,
+    section: nm(m.section),
+    town: pick('town'),
+    state: pick('state'),
+    units: pick('units'),
+    company: pick('company'),
+    estListing: pick('estListing'),
+    listing: pick('listing')
+  };
+}
+
 function missingKept(tasks) {
   if (!tasks || !tasks.length) return [];
   return KEPT_FIELDS.filter(n => !tasks.some(t => t.fields && n in t.fields));
 }
 
-module.exports = { keepTask, keepSubtask, keepScheduleTask, keepStory, keepPerson, keepLoose, keepPost, missingKept,
-  KEPT_FIELDS, TASK_FIELDS, STORY_FIELDS, POST_FIELDS, SCHEDULE_FIELDS, SUBTASK_SCHEDULE_FIELDS, ALIASES, spaced, findField };
+module.exports = { keepTask, keepSubtask, keepScheduleTask, keepStory, keepPerson, keepLoose, keepPost, keepPipelineTask, missingKept,
+  KEPT_FIELDS, TASK_FIELDS, STORY_FIELDS, POST_FIELDS, PIPELINE_FIELDS, SCHEDULE_FIELDS, SUBTASK_SCHEDULE_FIELDS, ALIASES, spaced, findField };

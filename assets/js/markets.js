@@ -7,7 +7,7 @@
    goes here first.
 
      GVC_MARKETS.get('NJ')        → the market, or null
-     GVC_MARKETS.byState('NY')    → the market for a two-letter state (DE rows)
+     GVC_MARKETS.byState('NY')    → the market for a two-letter state (DE rows) or its full name (New York, New Jersey, Florida)
      GVC_MARKETS.CODES            → ['NYC', 'NJ', 'FL']
      GVC_MARKETS.signage(code)    → does a sale use yard signs here
      GVC_MARKETS.houses(code)     → are listings houses (HOA, the house sheet)
@@ -73,7 +73,9 @@
   LIST.forEach(function (m) { BY[m.code] = m; BY_STATE[m.state] = m; });
 
   function get(code) { return BY[code] || null; }
-  function byState(st) { return BY_STATE[String(st || '').toUpperCase()] || null; }
+  // ND Pipeline's State field holds full names, so byState takes them as well as the two letters
+  var STATE_NAMES = { 'NEW YORK': 'NY', 'NEW JERSEY': 'NJ', 'FLORIDA': 'FL' };
+  function byState(st) { var s = String(st || '').trim().toUpperCase(); return BY_STATE[STATE_NAMES[s] || s] || null; }
   function flag(k) { return function (code) { var m = get(code); return !!(m && m[k]); }; }
 
   return {

@@ -566,6 +566,14 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   const merged = require('../helper/config.js').loadConfig();
   check('config: asana merges one level deep, listings too', [merged.asana.loose, merged.asana.listings.NYC, merged.asana.listings.NJ, merged.asana.people],
     [[], '42', '1209188026968552', '1209434796793215']);
+  check('config: the pipeline project and its six field gids are there when the saved config names neither', [merged.asana.pipeline, Object.keys(merged.asana.pipelineFields)],
+    ['1209197618877705', ['town', 'state', 'units', 'company', 'estListing', 'listing']]);
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ pairCode: '123456', asana: { pipelineFields: { town: '9' } } }));
+  check('config: a saved pipelineFields missing any of its six keys is re-filled from the defaults', require('../helper/config.js').loadConfig().asana.pipelineFields.town, '1209370730364671');
+  const sixOwn = { town: 'a', state: 'b', units: 'c', company: 'd', estListing: 'e', listing: 'f' };
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ pairCode: '123456', asana: { pipeline: '77', pipelineFields: sixOwn } }));
+  const own = require('../helper/config.js').loadConfig().asana;
+  check('config: a complete saved pipelineFields and project are kept', [own.pipeline, own.pipelineFields], ['77', sixOwn]);
 
   /* ================= final review fixes ================= */
   const MARK = { gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true };

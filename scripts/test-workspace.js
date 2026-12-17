@@ -363,6 +363,15 @@ function part(n) {
   check('Sync now runs both through /sync', [t.helperCalls.includes('POST /sync'), t.helperCalls.includes('POST /de/sync')], [true, false]);
   check('Sync now reads each part', [st.includes('Asana didn\'t sync: No Asana token yet'), st.includes('DE: 2 changes'), /new job/.test(st)], [true, true, false]);
   await t.ctx.close();
+  /* only the owner's page asks the PC's own app (the Sync button is the owner's alone): an admin's or an agent's browser never gets its
+     "access other apps and services on this device" prompt (Jonathan's walkthrough, 2026-12-17) */
+  {
+    const asOwner = await open(browser, { drive: true });
+    const asAdmin = await open(browser, { drive: true, members: [{ name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }] });
+    const asAgent = await open(browser, { drive: true, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }] });
+    check('only the owner\'s page asks the PC\'s own app', [asOwner.helperCalls.includes('GET /health'), asAdmin.helperCalls, asAgent.helperCalls], [true, [], []]);
+    await asOwner.ctx.close(); await asAdmin.ctx.close(); await asAgent.ctx.close();
+  }
 
   /* helper off: Sync greyed with the reason */
   t = await open(browser, { helper: false });

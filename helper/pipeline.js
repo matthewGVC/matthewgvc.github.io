@@ -9,9 +9,9 @@
          client   helper/supabase.js's client (select, upsert, update)
          asana    helper/asana/client.js's createAsana(cfg)
          cfg      loadConfig(): cfg.asana.pipeline (the project gid) and cfg.asana.pipelineFields (the six field gids)
-         links    { '<pipeline task name>': { slug, lot } }: which development a line belongs to, and its lot ('1', '2').
+         links    { '<pipeline task gid>': { slug, lot } }: which development a line belongs to, and its lot ('1', '2').
                   assets/js/dev-pipeline.js holds the map (its LINKS); with none given, it is taken from there if that
-                  file exists, else {}. A name not in the map stays unlinked: no fuzzy matching, ever.
+                  file exists, else {}. A gid not in the map stays unlinked: no fuzzy matching, ever.
          force    a hand run (`node helper/pipeline.js now`): ignores the run file, never the caps
 
    THE RULES
@@ -85,7 +85,7 @@ async function run(o) {
     const readAt = at.toISOString();
     const rows = tasks.map(raw => {
       const t = keepPipelineTask(raw, project, fieldGids);
-      const link = Object.prototype.hasOwnProperty.call(links, t.name) ? links[t.name] : null;
+      const link = Object.prototype.hasOwnProperty.call(links, t.gid) ? links[t.gid] : null;
       const dev = link ? bySlug.get(link.slug) : null;
       const market = (dev && dev.market) || (MK.byState(t.state) || {}).code || null;
       const listing = dateOnly(t.listing);

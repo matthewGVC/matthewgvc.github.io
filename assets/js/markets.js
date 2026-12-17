@@ -9,6 +9,7 @@
      GVC_MARKETS.get('NJ')        → the market, or null
      GVC_MARKETS.byState('NY')    → the market for a two-letter state (DE rows) or its full name (New York, New Jersey, Florida)
      GVC_MARKETS.CODES            → ['NYC', 'NJ', 'FL']
+     GVC_MARKETS.devOrder()       → the order the New Dev board draws its states in: ['NJ', 'FL', 'NYC'] (New Jersey and Florida first, as the team's developments are)
      GVC_MARKETS.signage(code)    → does a sale use yard signs here
      GVC_MARKETS.houses(code)     → are listings houses (HOA, the house sheet)
      GVC_MARKETS.deck(code)       → the Seller Package wording: 'nyc' or 'nj'
@@ -81,6 +82,7 @@
   return {
     LIST: LIST, CODES: LIST.map(function (m) { return m.code; }),
     get: get, byState: byState,
+    devOrder: function () { return ['NJ', 'FL', 'NYC']; },
     name: function (code) { var m = get(code); return m ? m.name : ''; },
     signage: flag('signage'), houses: flag('houses'), hasStreetEasy: flag('streeteasy'), cheatSheet: flag('cheatSheet'),
     DEFAULT: DEFAULT,

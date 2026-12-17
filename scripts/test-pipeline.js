@@ -145,16 +145,17 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
   /* state: the link wins, a full name is mapped, Colorado and the rest are null; links never fuzzy */
   {
     const devs = [{ id: 'dev-a', slug: 'made-up-a', market: 'NJ' }, { id: 'dev-b', slug: 'made-up-b', market: 'FL' }];
-    const links = { 'Made Up Line 1': { slug: 'made-up-a', lot: '1' }, 'Made Up Line 2': { slug: 'made-up-a', lot: 2 }, 'Made Up Line 3': { slug: 'no-such-dev', lot: '1' }, 'made up line 4': { slug: 'made-up-b', lot: '1' } };
+    const links = { g1: { slug: 'made-up-a', lot: '1' }, g2: { slug: 'made-up-a', lot: 2 }, g3: { slug: 'no-such-dev', lot: '1' }, G4: { slug: 'made-up-b', lot: '1' }, 'Made Up Line 5': { slug: 'made-up-a', lot: '1' } };
     const t = [task(1), task(2), task(3), task(4), task(5), task(6), task(7), task(8)];
     t[0] = withField(t[0], F.state, { enum_value: { name: 'New York' } });     // the link wins over its own State
     const db = fakeDb({ devs });
     await go(db, network([t]), { links });
     const by = g => db.T.dev_pipeline.find(x => x.asana_gid === g);
     check('a linked line takes its development, its lot and its market, whatever its State says', [by('g1').dev_project_id, by('g1').lot, by('g1').state], ['dev-a', '1', 'NJ']);
+    check('a link is by gid, never by name: a map keyed by the line\'s name links nothing', [by('g5').dev_project_id, by('g5').lot], [null, null]);
     check('a numeric lot is stored as text', by('g2').lot, '2');
     check('a link to a development the workspace has not got stays unlinked (its State is Colorado: null)', [by('g3').dev_project_id, by('g3').lot, by('g3').state], [null, null, null]);
-    check('a name that only nearly matches is not linked', [by('g4').dev_project_id, by('g4').lot], [null, null]);
+    check('a gid that only nearly matches is not linked', [by('g4').dev_project_id, by('g4').lot], [null, null]);
     check('full names map to markets (New Jersey, Florida, New York); Multiple and a blank are null', [by('g6').state, by('g7').state, by('g8').state, by('g4').state, by('g5').state], ['NJ', 'FL', 'NYC', null, null]);
     check('with no links given and no map file, nothing is linked', (await (async () => { const d = fakeDb({ devs }); await go(d, network([[task(1)]])); return d.T.dev_pipeline[0].dev_project_id; })()), null);
   }

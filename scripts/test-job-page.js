@@ -205,6 +205,7 @@ async function open(browser, opts) {
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
   if (opts.init) await page.addInitScript(opts.init);
   await page.route(MAMMOTH_URL, r => r.abort());
+  if (opts.noSheetJob) await page.route('**/assets/js/sheet-job.js', r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
   if (opts.drive) {
     await page.addInitScript(([cfg, html, timeoutMs]) => {
@@ -350,6 +351,16 @@ function part(n) {
 
   /* ---------- facts ---------- */
   if (part(0)) {
+  /* a script that didn't arrive (a new version being published as the page opened: Jonathan, 2026-12-17, 69 W9 - 12E) never shows a code message:
+     one plain line and a way to reload */
+  {
+    const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {} , noSheetJob: true });
+    const said = await text(t0.page, '#couldntLoad');
+    check('a missing script: plain words and a reload link, no code message',
+      [said, /undefined|Cannot read|alternateFiles/.test(said || ''), await t0.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null)],
+      ['The job couldn\'t loadPart of the page didn\'t arrive. Reload the page', false, '/workspace/job/?listing=100-example-st-4a']);
+    await t0.ctx.close();
+  }
   t = await open(browser, { path: LISTING });
   p = t.page;
   check('facts: no page errors', t.errors, []);

@@ -1117,7 +1117,9 @@ const UNCONFIRMED = ['tvfake'];
     const b2 = (await as('helper', `insert into public.buildings (key, label, market) values ('NYC|28 second', '28 Second', 'NYC') returning id`)).rows[0].id;
     // 0031 adds three more (the co-op pied-a-terre inputs); the 29 are still accepted either way
     const KEYS32 = KEYS29.concat(['totalShares', 'buildingTaxBase', 'taxYear']);
-    const KEYSN = UPTO >= '0031' ? KEYS32 : KEYS29;
+    // 0042 adds two more (bikes, waitlists): 34 once it is applied
+    const KEYS34 = KEYS32.concat(['bikes', 'waitlists']);
+    const KEYSN = UPTO >= '0042' ? KEYS34 : UPTO >= '0031' ? KEYS32 : KEYS29;
     const all = {}; KEYSN.forEach(k => { all[k] = rec(k); });
     check('0028: all ' + KEYSN.length + ' building facts are accepted', Object.keys((await sb('matt', 1, all, [], b2)).rows[0].r.facts).sort(), KEYSN.slice().sort());
     // 0031: the longer key list, checked on a fresh building each time it is asked (here, and after the last re-apply below)
@@ -1127,7 +1129,7 @@ const UNCONFIRMED = ['tvfake'];
       const three = { totalShares: rec(2350), buildingTaxBase: rec(19170000), taxYear: rec(2025) };
       const out = (await sb('adminu', 1, three, [{ field: 'totalShares', new_value: 2350 }], bid)).rows[0].r;
       check('0031 (' + tag + '): totalShares, buildingTaxBase and taxYear are accepted and saved', [Object.keys(out.facts).sort(), out.facts.totalShares.value, out.version], [['buildingTaxBase', 'taxYear', 'totalShares'], 2350, 2]);
-      check('0031 (' + tag + '): all 32 are accepted at once', Object.keys((await sb('karl', 2, Object.fromEntries(KEYS32.map(k => [k, rec(k)])), [], bid)).rows[0].r.facts).sort(), KEYS32.slice().sort());
+      check('0031 (' + tag + '): all ' + KEYSN.length + ' are accepted at once', Object.keys((await sb('karl', 2, Object.fromEntries(KEYSN.map(k => [k, rec(k)])), [], bid)).rows[0].r.facts).sort(), KEYSN.slice().sort());
       check('0031 (' + tag + '): an unknown key is still a bad key, and so is unitShares (a unit fact)', [await sbErr('matt', 3, { rooms: rec('x') }, [], bid), await sbErr('matt', 3, { unitShares: rec(5) }, [], bid)], ['bad key rooms', 'bad key unitShares']);
     };
     if (UPTO >= '0031') await checkSave31('before the re-run');
@@ -1348,8 +1350,8 @@ const UNCONFIRMED = ['tvfake'];
     const sbFiles = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= UPTO && /create or replace function public\.save_building\(/.test(fs.readFileSync(path.join(DIR, f), 'utf8'))).sort();
     const sbSrc = fs.readFileSync(path.join(DIR, sbFiles[sbFiles.length - 1]), 'utf8');
     const sbKeys = [...sbSrc.slice(sbSrc.indexOf('create or replace function public.save_building(')).match(/v_keys\s+text\[\]\s*:=\s*array\[([\s\S]*?)\];/)[1].matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]);
-    check('0031: the newest save_building defines its keys in ' + sbFiles[sbFiles.length - 1] + ', and they are GVC_FACTS.BUILDING_FACTS', [sbFiles[sbFiles.length - 1].slice(0, 4), sbKeys.slice().sort()], ['0031', require('../assets/js/job-facts.js').BUILDING_FACTS.slice().sort()]);
-    check('0031: the key list has no duplicates', sbKeys.length, new Set(sbKeys).size);
+    check('0042: the newest save_building defines its keys in ' + sbFiles[sbFiles.length - 1] + ', and they are GVC_FACTS.BUILDING_FACTS', [sbFiles[sbFiles.length - 1].slice(0, 4), sbKeys.slice().sort()], [UPTO >= '0042' ? '0042' : '0031', require('../assets/js/job-facts.js').BUILDING_FACTS.slice().sort()]);
+    check('0042: the key list has no duplicates', sbKeys.length, new Set(sbKeys).size);
     check('0031: the two tables have their columns', [(await db.query(`select column_name from information_schema.columns where table_name = 'deal_sellers' order by 1`)).rows.map(r => r.column_name),
       (await db.query(`select column_name from information_schema.columns where table_name = 'deal_seller_changes' order by 1`)).rows.map(r => r.column_name)],
       [['attorney_email', 'attorney_firm', 'attorney_name', 'attorney_phone', 'property_id', 'sellers', 'updated_at', 'updated_by', 'version'], ['asked_by', 'at', 'field', 'id', 'new_value', 'old_value', 'property_id', 'user_id']]);
@@ -1410,8 +1412,9 @@ const UNCONFIRMED = ['tvfake'];
     const SQL31 = fs.readFileSync(path.join(DIR, '0031_nyc_cheat_sheet.sql'), 'utf8');
     const snap31 = async () => JSON.stringify([(await db.query(`select md5(string_agg(p.proname || p.prosrc, '|' order by p.proname, p.oid::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows[0].h,
       (await db.query(`select count(*)::int n from pg_policies where schemaname = 'public'`)).rows[0].n, (await db.query('select * from public.deal_sellers')).rows, (await db.query('select count(*)::int n from public.deal_seller_changes')).rows[0].n]);
+    const apply42 = async () => { const f = fs.readdirSync(DIR).find(x => /^0042_.*\.sql$/.test(x)); if (f && f.slice(0, 4) <= UPTO) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); };   // 0031's file puts back its 32-key save_building: 0042 goes on top again, as a fresh run would
     const t0 = await snap31();
-    await db.exec(SQL31);
+    await db.exec(SQL31); await apply42();
     check('0031: running it a second time changes nothing (functions, policies, data)', await snap31(), t0);
 
     /* ---- the way back: supabase/undo/0031_undo.sql ---- */
@@ -1433,7 +1436,7 @@ const UNCONFIRMED = ['tvfake'];
     try { await db.exec(undo31); } catch (e) { again = e.message; }
     check('0031: the undo is safe to run twice', again, null);
     let redo31 = null;
-    try { await db.exec(SQL31); } catch (e) { redo31 = e.message; }
+    try { await db.exec(SQL31); await apply42(); } catch (e) { redo31 = e.message; }
     check('0031: 0031 applies again after the undo, with its rules back', [redo31, await saveErr('mktg', nyc, 0, { sellers: 'x' }), await sbErr31('matt', (await db.query(`select id, version from public.buildings where key like 'NYC|28 second'`)).rows[0], { taxYear: { value: 2025 } })], [null, 'not allowed', null]);
     function sbErr31(who, b, set) { return as(who, 'select public.save_building($1, $2, $3::jsonb, $4::jsonb) r', [b.id, b.version, JSON.stringify(set), '[]']).then(() => null, e => e.message); }
   }
@@ -2436,6 +2439,56 @@ const UNCONFIRMED = ['tvfake'];
     const bodyHas = async (fn) => /'shared'/.test((await db.query(`select string_agg(p.prosrc, '|') s from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn])).rows[0].s);
     check('0034: at the end of the full run may_edit_facts, may_read_budgets and queue_asana_write still refuse the shared sign-in (re-running 0020, 0028 or 0029 alone would put it back)',
       [await sharedIn('may_edit_facts'), await sharedIn('may_read_budgets'), await bodyHas('queue_asana_write')], [false, false, false]);
+  }
+
+  /* ---------- 0042: bikes and waitlists, two more building facts: save_building's key list, and its undo ---------- */
+  if (UPTO >= '0042') {
+    const F42 = fs.readdirSync(DIR).find(f => /^0042_.*\.sql$/.test(f));
+    const SQL42 = fs.readFileSync(path.join(DIR, F42), 'utf8');
+    const U42 = path.join(__dirname, '..', 'supabase', 'undo', '0042_undo.sql');
+    const undo42 = fs.readFileSync(U42, 'utf8');
+    const rec42 = v => ({ value: v, source: 'Matt', bySource: { Matt: v } });
+    let n42 = 0;
+    const mkb = async () => (await db.query(`insert into public.buildings (key, label, market) values ($1, '42 test', 'NYC') returning id`, ['NYC|42 test ' + (++n42)])).rows[0].id;
+    const sb42 = (who, bid, ver, set) => as(who, 'select public.save_building($1, $2, $3::jsonb, $4::jsonb) r', [bid, ver, JSON.stringify(set), '[]']).then(r => r.rows[0].r, e => e.message);
+    const keysOf = out => typeof out === 'string' ? out : Object.keys(out.facts).sort();
+    const norm42 = x => x.replace(/\r/g, '').replace(/\s+/g, ' ').trim();
+    const bodyOf42 = src => { const i = src.indexOf('create or replace function public.save_building('); const a = src.indexOf('$$', i), z = src.indexOf('$$', a + 2); return norm42(src.slice(a + 2, z)); };
+    const liveBody = async () => norm42((await db.query(`select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'save_building'`)).rows[0].prosrc);
+    const BIKES = { bikes: rec42('Roof rack, 20 spaces'), waitlists: rec42('Storage: about two years') };
+
+    let b = await mkb();
+    check('0042: the owner, an admin and an ops manager save bikes and waitlists on a building', [keysOf(await sb42('matt', b, 1, BIKES)), keysOf(await sb42('adminu', b, 2, { bikes: rec42('Basement room') })), keysOf(await sb42('karl', b, 3, { waitlists: rec42('None') }))],
+      [['bikes', 'waitlists'], ['bikes', 'waitlists'], ['bikes', 'waitlists']]);
+    check('0042: the values and the version are what was saved', (await db.query('select facts, version from public.buildings where id = $1', [b])).rows.map(r => [r.facts.bikes.value, r.facts.waitlists.value, r.version]), [['Basement room', 'None', 4]]);
+    check('0042: who may save did not change: marketing, a team role, the helper, a stranger and anon are refused', await Promise.all(['mktg', 'teamrole', 'helper', 'team', 'stranger', 'anon'].map(w => sb42(w, b, 4, { bikes: rec42('x') }).then(r => typeof r === 'string' ? (w === 'anon' ? 'refused' : r) : 'saved'))), ['not allowed', 'not allowed', 'not allowed', 'not allowed', 'not allowed', 'refused']);
+    check('0042: an unknown key is still refused, and so is a unit fact, with the two new ones in the same call', [await sb42('matt', b, 4, { bikes: rec42('x'), rooms: rec42('x') }), await sb42('matt', b, 4, { unitShares: rec42(5) }), await sb42('matt', b, 4, { bike: rec42('x') })], ['bad key rooms', 'bad key unitShares', 'bad key bike']);
+    check('0042: an empty value removes bikes, as for any key', keysOf(await sb42('matt', b, 4, { bikes: null })), ['waitlists']);
+    const bAll = await mkb();
+    check('0042: all 34 keys are accepted at once', keysOf(await sb42('matt', bAll, 1, Object.fromEntries(require('../assets/js/job-facts.js').BUILDING_FACTS.map(k => [k, rec42(k)])))).length, 34);
+
+    const sig = async () => JSON.stringify([(await db.query(`select md5(string_agg(p.proname || p.prosrc, '|' order by p.proname, p.oid::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows[0].h,
+      (await db.query(`select count(*)::int n from pg_policies where schemaname = 'public'`)).rows[0].n, (await db.query('select id, version, facts from public.buildings order by key')).rows]);
+    const s0 = await sig();
+    await db.exec(SQL42);
+    check('0042: running it a second time changes nothing (functions, policies, buildings)', await sig(), s0);
+    check('0042: it replaces only save_building: its body is 0031\'s but for the key list', [bodyOf42(SQL42).replace(/'bikes', 'waitlists', /, '') === bodyOf42(fs.readFileSync(path.join(DIR, '0031_nyc_cheat_sheet.sql'), 'utf8')), await liveBody() === bodyOf42(SQL42)], [true, true]);
+
+    /* ---- the way back: supabase/undo/0042_undo.sql ---- */
+    check('0042: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+    let e42 = null;
+    try { await db.exec(undo42); } catch (e) { e42 = e.message; }
+    check('0042: the undo applies, and save_building is exactly 0031\'s again', [e42, await liveBody() === bodyOf42(fs.readFileSync(path.join(DIR, '0031_nyc_cheat_sheet.sql'), 'utf8'))], [null, true]);
+    b = await mkb();
+    check('0042: after the undo bikes and waitlists are refused again, the 32 are accepted, and facts already saved stay', [await sb42('matt', b, 1, { bikes: rec42('x') }), await sb42('matt', b, 1, { petPolicy: rec42('ok') }).then(keysOf),
+      (await db.query('select facts from public.buildings where id = $1', [bAll])).rows[0].facts.waitlists.value], ['bad key bikes', ['petPolicy'], 'waitlists']);
+    let e42b = null;
+    try { await db.exec(undo42); } catch (e) { e42b = e.message; }
+    check('0042: the undo is safe to run twice', e42b, null);
+    let e42c = null;
+    try { await db.exec(SQL42); } catch (e) { e42c = e.message; }
+    check('0042: 0042 applies again after the undo, with its rules back', [e42c, keysOf(await sb42('matt', b, 2, { bikes: rec42('x') })), await liveBody() === bodyOf42(SQL42)], [null, ['bikes', 'petPolicy'], true]);
+    await db.query(`delete from public.buildings where key like 'NYC|42 test %'`);
   }
 
   /* ---------- the switch: the shared account stops ---------- */

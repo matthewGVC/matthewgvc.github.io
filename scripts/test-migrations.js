@@ -2330,6 +2330,89 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.dev_pipeline`);
   }
 
+  /* ---------- 0041: the site role: a stranger to every table, two functions, TJ's invite ---------- */
+  if (UPTO >= '0041') {
+    const F41 = fs.readdirSync(DIR).find(f => /^0041_.*\.sql$/.test(f));
+    const msg41 = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const tj = () => db.query(`select role, market, markets from public.invites where roster_id = 'tj-verdiglione'`).then(r => r.rows);
+    check("0041: TJ's invite (found by roster id) is a site lead for New Jersey only", await tj(), [{ role: 'site', market: 'NJ', markets: ['NJ'] }]);
+    // a members row he claimed as admin before the migration runs again: changed the same way, found through his invite's email
+    await db.query(`update public.invites set role = 'admin', markets = null where roster_id = 'tj-verdiglione'`);
+    id.site = (await db.query(`insert into auth.users (email) select email from public.invites where roster_id = 'tj-verdiglione' returning id`)).rows[0].id;
+    await db.query(`insert into public.members (user_id, name, initials, role, email) select $1, name, initials, 'admin', email from public.invites where roster_id = 'tj-verdiglione'`, [id.site]);
+    await db.exec(fs.readFileSync(path.join(DIR, F41), 'utf8'));
+    check('0041: a members row he had claimed as admin is changed to site, New Jersey, {NJ} (and his invite again)',
+      [(await db.query('select role, market, markets from public.members where user_id = $1', [id.site])).rows, await tj()],
+      [[{ role: 'site', market: 'NJ', markets: ['NJ'] }], [{ role: 'site', market: 'NJ', markets: ['NJ'] }]]);
+    check('0041: no one else changed role: the owner, the helper and the others keep theirs', (await db.query(`select role, count(*)::int n from public.members group by role order by 1`)).rows.filter(r => r.role === 'owner' || r.role === 'helper' || r.role === 'site'),
+      [{ role: 'helper', n: 1 }, { role: 'owner', n: 1 }, { role: 'site', n: 1 }]);
+    const again = []; for (let i = 0; i < 2; i++) { try { await db.exec(fs.readFileSync(path.join(DIR, F41), 'utf8')); again.push(null); } catch (e) { again.push(e.message); } }
+    check('0041: the file runs twice more without an error', again, [null, null]);
+
+    // the constraints
+    const inv = (email, role) => (db.query('insert into public.invites (email, name, initials, role) values ($1, $2, $3, $4)', [email, 'X', 'X', role]).then(() => null, e => e.message));
+    check('0041: an outside address is accepted as site, refused as team, admin, ops and marketing; a team address is still accepted as any role',
+      [await inv('builder-one@example.com', 'site'), ...await Promise.all(['team', 'admin', 'ops', 'marketing'].map(r => inv('builder-' + r + '@example.com', r).then(m => m !== null))), await inv('site-two@gvcrealestateteam.com', 'site'), await inv('team-two@gvcrealestateteam.com', 'team')],
+      [null, true, true, true, true, null, null]);
+    check('0041: an address that is not lower case is refused even as site, and a role of any other word is refused', [await inv('Builder@example.com', 'site').then(m => m !== null), await inv('builder-x@example.com', 'driver').then(m => m !== null)], [true, true]);
+    check('0041: each role check names the same constraint once', (await db.query(`select conname from pg_constraint where conname in ('members_role_check', 'invites_role_check', 'invites_email_check') order by 1`)).rows.map(r => r.conname), ['invites_email_check', 'invites_role_check', 'members_role_check']);
+    await db.query(`delete from public.invites where email like 'builder%@example.com' or email in ('site-two@gvcrealestateteam.com', 'team-two@gvcrealestateteam.com')`);
+
+    // is_member and my_member
+    const mem = async who => (await as(who, 'select public.is_member() m, public.member_role() r')).rows[0];
+    check('0041: a site member is not a member, and member_role still says site; everyone else is as before',
+      [await mem('site'), await mem('matt'), await mem('adminu'), await mem('helper'), await mem('stranger')],
+      [{ m: false, r: 'site' }, { m: true, r: 'owner' }, { m: true, r: 'admin' }, { m: true, r: 'helper' }, { m: false, r: null }]);
+    check('0041: a site member reads no row of members, properties, dev_projects or invites', await Promise.all(['members', 'properties', 'dev_projects', 'invites', 'dev_budgets', 'photos'].map(t => as('site', 'select count(*)::int n from public.' + t).then(r => r.rows[0].n))), [0, 0, 0, 0, 0, 0]);
+    check('0041: my_member returns the caller\'s own row with five columns and nothing more, for the site member, the owner and an agent; a stranger gets none',
+      [(await as('site', 'select * from public.my_member()')).rows, (await as('matt', 'select * from public.my_member()')).rows.map(r => [Object.keys(r).join(), r.role]), (await as('teamrole', 'select role from public.my_member()')).rows.length, (await as('stranger', 'select * from public.my_member()')).rows.length, (await as('anon', 'select 1 where false')).rows.length],
+      [[{ name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] }], [['name,initials,role,market,markets', 'owner']], 1, 0, 0]);
+    check('0041: anon cannot call my_member or site_board', await Promise.all(['select * from public.my_member()', 'select public.site_board()'].map(q => msg41('anon', q).then(m => m !== null))), [true, true]);
+    check('0041: add_feedback refuses a site member even with a roster id (as before for the shared sign-in)', await msg41('site', `select * from public.add_feedback('x', 'hello')`), 'Not allowed.');
+
+    // site_board
+    const sched = tasks => JSON.stringify({ tasks });
+    const T = (gid, name, extra) => Object.assign({ gid, name, section: 'Framing', parentGid: null, startOn: null, dueOn: '2026-12-22', completed: false, completedAt: null, milestone: false, deps: ['d1'], link: 'https://example.com/t/' + gid }, extra || {});
+    const tasks = [T('1', 'Rough plumbing'), T('2', 'Framing', { dueOn: null }), T('3', 'Inspection', { parentGid: '2' }), T('4', 'Second payment to builder'), T('5', 'Drawings approved'), T('6', 'Bank draw 3'), T('7', 'Order tile $4,000'), T('8', 'Deposits'), T('9', 'Roof', { section: 'Price list' }), T('10', 'Set cost of tile'), T('11', 'Final walk', { milestone: true, completed: true, completedAt: '2026-12-16' }), T('12', 'Hardware', { section: 'Budgeting' }), T('13', 'Costume party'), T('14', 'Crew lunch')];
+    await db.query(`insert into public.dev_projects (slug, label, market, status, facts, schedule, overview, drive_folder) values
+      ('sb-nj-a', '610 Agnes', 'NJ', 'active', '{"town":"Westfield","price":999}', $1::jsonb, '{"units":{"total":4}}', 'G:/secret'),
+      ('sb-nj-b', '304 Union Ln', 'NJ', 'active', '{}', null, '{}', null),
+      ('sb-nj-dormant', 'Dormant NJ', 'NJ', 'dormant', '{}', null, '{}', null),
+      ('sb-fl', 'Florida One', 'FL', 'active', '{"town":"Delray"}', $2::jsonb, '{}', null)`, [sched(tasks), sched([T('1', 'Pour slab')])]);
+    await db.query(`update public.dev_projects set archived_at = now() where slug = 'sb-nj-dormant'`);
+    await db.query(`insert into public.dev_projects (slug, label, market, status) values ('sb-nj-archived', 'Archived NJ', 'NJ', 'active')`);
+    await db.query(`update public.dev_projects set archived_at = now() where slug = 'sb-nj-archived'`);
+    await db.query(`insert into public.sync_runs (kind, finished_at, ok) values ('asana', '2026-12-15T10:00:00Z', true), ('asana', '2026-12-17T10:00:00Z', true), ('asana', '2026-12-18T10:00:00Z', false), ('scan', '2026-12-19T10:00:00Z', true)`);
+    const sb = async who => (await as(who, 'select public.site_board() b')).rows[0].b;
+    const tjb = await sb('site');
+    check('0041: site_board for the site lead: the read time, then only his state\'s active, unarchived developments by name', [tjb.read_at.slice(0, 13), tjb.developments.map(d => d.slug)], ['2026-12-17T10', ['sb-nj-b', 'sb-nj-a']]);
+    const a = tjb.developments.find(d => d.slug === 'sb-nj-a');
+    check('0041: a development carries slug, label, market, town, tasks and nothing else', [Object.keys(tjb.developments[0]).sort(), Object.keys(a).sort(), a.town, tjb.developments[0].town, a.tasks.length > 0, tjb.developments[0].tasks], [['label', 'market', 'slug', 'tasks', 'town'], ['label', 'market', 'slug', 'tasks', 'town'], 'Westfield', '', true, []]);
+    check('0041: a task carries name, section, parent, startOn, dueOn, completed, completedAt, milestone and nothing else (no gid, link, deps)', Object.keys(a.tasks[0]).sort(), ['completed', 'completedAt', 'dueOn', 'milestone', 'name', 'parent', 'section', 'startOn']);
+    check('0041: the money filter leaves out payments, banks, draws, deposits, prices, costs, budgets and a dollar sign (as whole words, with plurals), and keeps Drawings, Budgeting (not the whole word), Costume and the rest',
+      a.tasks.map(t => t.name), ['Rough plumbing', 'Framing', 'Inspection', 'Drawings approved', 'Final walk', 'Hardware', 'Costume party', 'Crew lunch']);
+    check('0041: parent is true for a task another names as its parent, and false for the rest', a.tasks.map(t => [t.name, t.parent]).filter(p => p[1]), [['Framing', true]]);
+    check('0041: no money word, address or figure of the development reaches the answer', /999|secret|Agnes.*units|example\.com|"d1"|gid/.test(JSON.stringify(tjb)), false);
+    check('0041: the owner and an admin get every state\'s developments', [(await sb('matt')).developments.map(d => d.slug).filter(x => /^sb-/.test(x)), (await sb('adminu')).developments.map(d => d.slug).filter(x => /^sb-/.test(x))], [['sb-nj-b', 'sb-nj-a', 'sb-fl'], ['sb-nj-b', 'sb-nj-a', 'sb-fl']]);
+    const opsBoard = await sb('karl');
+    check('0041: an ops member gets only the states on his row, and one with none set gets none',
+      [opsBoard.developments.map(d => d.market).filter((m, i, l) => l.indexOf(m) === i), await (async () => { const was = (await db.query('select market, markets from public.members where user_id = $1', [id.karl])).rows[0]; await db.query(`update public.members set markets = null, market = null where user_id = $1`, [id.karl]); const n = (await sb('karl')).developments.length; await db.query('update public.members set markets = $2, market = $3 where user_id = $1', [id.karl, was.markets, was.market]); return n; })()], [['FL'], 0]);
+    check('0041: refused: marketing, an agent, the helper, the shared sign-in and a stranger', await Promise.all(['mktg', 'teamrole', 'helper', 'team', 'stranger'].map(w => msg41(w, 'select public.site_board()').then(m => m))), Array(5).fill('Not allowed.'));
+    await db.query(`delete from public.sync_runs where kind = 'asana' and finished_at >= '2026-12-15'`);
+    check('0041: with no finished schedule read the read time is null', (await sb('site')).read_at, null);
+    await db.query(`delete from public.dev_projects where slug like 'sb-%'`);
+    check('0041: with no developments in his state the answer is an empty list, not an error', (await sb('site')).developments, []);
+
+    // the way back
+    const U41 = path.join(__dirname, '..', 'supabase', 'undo', '0041_undo.sql');
+    check('0041: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+    const undone = []; for (let i = 0; i < 2; i++) { try { await db.exec(fs.readFileSync(U41, 'utf8')); undone.push(null); } catch (e) { undone.push(e.message); } }
+    check('0041: the undo applies, twice, and turns the site lead back into an admin', [undone, (await db.query(`select role from public.members where user_id = $1`, [id.site])).rows, await tj(), (await db.query(`select count(*)::int n from pg_proc where proname in ('site_board', 'my_member')`)).rows[0].n], [[null, null], [{ role: 'admin' }], [{ role: 'admin', market: 'NJ', markets: ['NJ'] }], 0]);
+    check('0041: after the undo a site role is refused again and is_member is as 0004 left it', [await db.query(`update public.members set role = 'site' where user_id = $1`, [id.site]).then(() => null, e => e.message).then(m => m !== null), (await mem('site')).m], [true, true]);
+    await db.exec(fs.readFileSync(path.join(DIR, F41), 'utf8'));
+    check('0041: the file puts it all back after the undo (TJ a site lead again, is_member false for him)', [(await mem('site')).m, (await db.query(`select role from public.members where user_id = $1`, [id.site])).rows], [false, [{ role: 'site' }]]);
+  }
+
   /* ---------- the end of the full run: 0034's refusals still stand after every migration ran (and re-ran) ---------- */
   if (S8) {
     const sharedIn = async (fn) => (await as('team', 'select public.' + fn + '() r')).rows[0].r;

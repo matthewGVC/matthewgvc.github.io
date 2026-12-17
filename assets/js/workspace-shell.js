@@ -120,7 +120,7 @@
 
     var top = doc.createElement('header');
     top.className = 'top';
-    top.innerHTML = '<a class="brand" href="' + root + '"><img src="' + root + '../assets/logos/monogram.svg" alt=""><span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span></a>' +
+    top.innerHTML = '<a class="brand" href="' + root + '"><img src="' + root + '../assets/logos/monogram.svg" alt=""><span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span><span class="beta" title="The workspace is still being built">Beta</span></a>' +
       '<button class="search-btn" type="button" id="wsSearchBtn" title="Search every job (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search every job</span><kbd>Ctrl K</kbd><span class="sr">Search jobs</span></button>' +
       '<nav class="nav" aria-label="Main"></nav>' +   // drawn by drawNav() once whoAmI says who is here
       // the sync rows; on the rail and the phone they fold behind one button with the worst state's dot

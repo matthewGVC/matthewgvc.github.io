@@ -65,6 +65,9 @@ body.ws{padding-left:var(--side-w)}
 .brand img{width:22px;height:auto;flex:none}
 .brand b{display:block;font:600 14px/1.25 var(--gvc-font-body);letter-spacing:-.01em}
 .brand small{display:block;font-size:12px;color:var(--gvc-muted)}
+/* Beta (Matt, 2026-12-17: "its just not there yet"): a quiet pill beside the name; the narrow rail hides it with the name, a phone shows it beside the monogram */
+.beta{flex:none;align-self:flex-start;margin-top:1px;padding:2px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--gvc-sky-text) 35%,transparent);
+  background:color-mix(in srgb,var(--gvc-sky) 12%,transparent);color:var(--gvc-sky-text);font:700 10px/1.4 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase}
 .search-btn{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;border:0;background:var(--gvc-card);
   box-shadow:inset 0 0 0 1px var(--gvc-line);color:var(--gvc-text-2);cursor:pointer;font:500 13px var(--gvc-font-body);text-align:left}
 .search-btn:hover{color:var(--gvc-text);box-shadow:inset 0 0 0 1px var(--gvc-line-strong)}
@@ -347,7 +350,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   :root{--side-w:76px}
   .top{padding:16px 8px;align-items:center;gap:12px}
   .brand{padding:4px 0 8px}
-  .brand-t,.search-l,.search-btn kbd,.side-label{display:none}
+  .brand-t,.beta,.search-l,.search-btn kbd,.side-label{display:none}
   .search-btn{width:44px;height:40px;padding:0;justify-content:center;background:transparent;box-shadow:none;font-size:20px}
   .search-btn:hover{background:var(--gvc-surface-2)}
   .nav a{justify-content:center;padding:10px}
@@ -377,6 +380,8 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
     border-right:0;border-bottom:1px solid var(--gvc-line);background:var(--gvc-page)}
   .brand{padding:0;margin-right:auto;min-height:44px}
   .brand img{width:20px}
+  .brand{gap:8px}
+  .beta{display:inline-block;align-self:center;margin-top:0}
   .search-btn{width:44px;height:44px;order:2}
   .sync-mini{order:1;display:flex;width:auto;height:40px;padding:0 12px 0 10px;border-radius:999px;background:var(--gvc-surface-2);font:700 12px var(--gvc-font-label)}
   .sync-mini .ph{display:none}

@@ -90,8 +90,9 @@
     else body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
     return '<div class="card" id="fpCard"><div class="card-h"><div><h2>Floorplans</h2></div></div>' +
       '<div id="fpBody">' + body + '</div>' +
-      '<div class="fbtn" style="margin-top:14px"><button class="b primary sm" type="button" id="fpMake">Make Floorplan</button></div>' +
-      '<div id="fpPrompt" aria-live="polite"></div></div>';
+      // making a floorplan is Matt's alone, like every Make (who-sees.js makePieces, ctx.canAsk): everyone else sees the versions only
+      (ctx.canAsk ? '<div class="fbtn" style="margin-top:14px"><button class="b primary sm" type="button" id="fpMake">Make Floorplan</button></div>' +
+      '<div id="fpPrompt" aria-live="polite"></div>' : '') + '</div>';
   }
 
   function wire(host, ctx) {

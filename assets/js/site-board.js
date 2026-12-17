@@ -1,0 +1,241 @@
+/* ============================================================
+   THE SITE SCREEN (workspace/site/, plan R1b section 2c): what a builder's site lead opens on his phone.
+   Three answers per house and nothing else: what is late, what is due in the next two weeks, what was just ticked off.
+   Read-only, one column, no search, no filters. The data is one call, site_board() (migration 0041): for each active
+   development in the caller's states, { slug, label, market, town, tasks: [{ name, section, parent, startOn, dueOn,
+   completed, completedAt, milestone }] }, plus read_at (when the schedule was last read).
+
+     GVC_SITE.plan(devs, today)       the houses with a schedule, bucketed and in the order drawn, plus the ones with none
+     GVC_SITE.sentence(plan, today)   the one sentence under the title
+     GVC_SITE.title(states, markets)  "New Jersey builds" for one state, else "Builds"
+     GVC_SITE.lateWords(due, today)   "due 14 Dec, 3 days late"
+     GVC_SITE.dayWord(day, today)     "today", "tomorrow" or "Tue 22 Dec"
+     GVC_SITE.readWords(iso)          "Thu 17 Dec, 3:20 pm" in New York time
+     GVC_SITE.nyDay(now)              the New York day of a moment, 'YYYY-MM-DD' (as GVC_PIPELINE.nyDay; this page carries its own lines)
+     GVC_SITE.mount(host, { now })    draws the screen; resolves with what it drew
+
+   The rules (the plan's numbers, kept here so the test can hold them): only a task with no subtasks of its own is listed;
+   Late = not ticked off and due in the last 30 days (older ones are one muted line at the block's foot); Next two weeks =
+   not ticked off, due today to 14 days out; Done lately = ticked off in the last 7 days, at most 3; an unticked task with
+   no due date is only counted. Days are New York days. The page never says where the schedule is kept or who reads it.
+   Needs (browser): markets.js, property-library.js, who-sees.js, skeleton.js.
+   ============================================================ */
+(function (global, factory) {
+  'use strict';
+  if (typeof module === 'object' && module.exports) module.exports = factory(global);
+  else global.GVC_SITE = factory(global);
+})(typeof window !== 'undefined' ? window : globalThis, function (global) {
+  'use strict';
+
+  var LATE_DAYS = 30, AHEAD_DAYS = 14, DONE_DAYS = 7, DONE_MAX = 3, STALE_HOURS = 24;
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var STATE_NAME = { NJ: 'New Jersey', NY: 'New York', NYC: 'New York', FL: 'Florida' };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+
+  /* ---------- days ---------- */
+  var NY = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }) : null;
+  function nyDay(now) {
+    var d = new Date(now === undefined || now === null ? Date.now() : +now), p = {};
+    if (isNaN(d.getTime())) return null;
+    if (!NY) return d.toISOString().slice(0, 10);
+    NY.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  // a calendar day from 'YYYY-MM-DD' (anything after it ignored); a day that is not on the calendar is no day at all
+  var dayOf = function (s) {
+    var m = s ? /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s)) : null;
+    if (!m) return null;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? m[0] : null;
+  };
+  // the day a task was ticked off: a bare date is that calendar day, a moment is its New York day, anything else is no day
+  var doneDay = function (s) {
+    if (!s) return null;
+    s = String(s).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return dayOf(s);
+    var ms = Date.parse(s);
+    return isNaN(ms) ? null : dayOf(nyDay(ms));
+  };
+  var utc = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); };
+  var between = function (a, b) { return Math.round((utc(b) - utc(a)) / 864e5); };   // whole days from a to b
+  var short = function (d) { return +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1]; };
+  var withDow = function (d) { return DOW[new Date(utc(d)).getUTCDay()] + ' ' + short(d); };
+  var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+
+  /* "today", "tomorrow", else "Tue 22 Dec" */
+  function dayWord(d, today) {
+    var n = between(today, d);
+    return n === 0 ? 'today' : n === 1 ? 'tomorrow' : withDow(d);
+  }
+  /* "due 14 Dec, 3 days late"; from 14 days on, whole weeks rounded down: "due 1 Dec, 2 weeks late" (the day is the task's own due day, never a weekday) */
+  function lateWords(d, today) {
+    var n = between(d, today);
+    return 'due ' + short(d) + ', ' + (n >= 14 ? Math.floor(n / 7) + ' weeks' : plural(n, 'day', 'days')) + ' late';
+  }
+  /* when the schedule was last read, in New York time: "Thu 17 Dec, 3:20 pm" ('' when there is no time) */
+  function readWords(iso) {
+    var t = Date.parse(iso);
+    if (isNaN(t) || typeof Intl === 'undefined') return '';
+    var p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true })
+      .formatToParts(new Date(t)).forEach(function (x) { p[x.type] = x.value; });
+    return withDow(p.year + '-' + p.month + '-' + p.day) + ', ' + p.hour + ':' + p.minute + ' ' + String(p.dayPeriod || '').toLowerCase();
+  }
+
+  /* ---------- the buckets ---------- */
+  /* One house's tasks into what the screen draws. today is a New York day. */
+  function house(dev, today) {
+    var tasks = Array.isArray(dev && dev.tasks) ? dev.tasks : [];
+    var h = { slug: dev.slug, label: dev.label || '', market: dev.market || '', town: dev.town || '', hasSchedule: tasks.length > 0,
+      late: [], next: [], done: [], doneMore: 0, older: 0, undated: 0, upcoming: null };
+    var upcoming = [], doneAll = [];
+    tasks.forEach(function (t) {
+      if (!t || t.parent === true) return;                      // headings are not the work
+      var due = dayOf(t.dueOn), item = { name: String(t.name == null ? '' : t.name), section: t.section ? String(t.section) : '', milestone: t.milestone === true, due: due };
+      if (t.completed === true) {
+        var c = doneDay(t.completedAt);
+        if (c && between(c, today) >= 0 && between(c, today) <= DONE_DAYS) { item.doneOn = c; doneAll.push(item); }
+        return;
+      }
+      if (!due) { h.undated++; return; }
+      var ago = between(due, today);                            // > 0: the day has passed
+      if (ago > LATE_DAYS) h.older++;
+      else if (ago > 0) { item.daysLate = ago; h.late.push(item); }
+      else {
+        upcoming.push(item);
+        if (-ago <= AHEAD_DAYS) h.next.push(item);
+      }
+    });
+    var byName = function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; };
+    h.late.sort(function (a, b) { return a.due < b.due ? 1 : a.due > b.due ? -1 : byName(a, b); });          // newest due day first: the least late on top
+    h.next.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : byName(a, b); });
+    upcoming.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : byName(a, b); });
+    doneAll.sort(function (a, b) { return a.doneOn < b.doneOn ? 1 : a.doneOn > b.doneOn ? -1 : byName(a, b); });   // newest first
+    h.done = doneAll.slice(0, DONE_MAX);
+    h.doneMore = Math.max(0, doneAll.length - DONE_MAX);
+    h.upcoming = upcoming[0] || null;                           // the next thing due, however far off
+    return h;
+  }
+
+  /* the board's order: a house with something late first, then by the day of its next due thing (none last), then by name */
+  function order(a, b) {
+    var la = a.late.length ? 0 : 1, lb = b.late.length ? 0 : 1;
+    if (la !== lb) return la - lb;
+    var na = a.upcoming ? a.upcoming.due : '9999', nb = b.upcoming ? b.upcoming.due : '9999';
+    if (na !== nb) return na < nb ? -1 : 1;
+    return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+  }
+
+  /* { houses: [with a schedule, in order], bare: [without one, by name], lateCount, lateHouses, next: { name, house, on } | null } */
+  function plan(devs, today) {
+    var all = (Array.isArray(devs) ? devs : []).filter(Boolean).map(function (d) { return house(d, today); });
+    var houses = all.filter(function (h) { return h.hasSchedule; }).sort(order);
+    var bare = all.filter(function (h) { return !h.hasSchedule; }).sort(function (a, b) { return a.label < b.label ? -1 : a.label > b.label ? 1 : 0; });
+    var next = null;
+    houses.forEach(function (h) { if (h.upcoming && (!next || h.upcoming.due < next.on)) next = { name: h.upcoming.name, house: h.label, on: h.upcoming.due }; });
+    return {
+      houses: houses, bare: bare, next: next,
+      lateCount: houses.reduce(function (n, h) { return n + h.late.length; }, 0),
+      lateHouses: houses.filter(function (h) { return h.late.length; })
+    };
+  }
+
+  /* the one sentence under the title */
+  function sentence(p, today) {
+    if (!p.houses.length) return 'No schedule has been entered yet.';
+    var s;
+    if (!p.lateCount) s = 'Nothing is late.';
+    else if (p.lateHouses.length === 1) s = plural(p.lateCount, 'thing is', 'things are') + ' late at ' + p.lateHouses[0].label + '.';
+    else s = p.lateCount + ' things are late across ' + p.lateHouses.length + ' houses.';
+    if (p.next) s += ' Next: ' + p.next.name + ' at ' + p.next.house + ', ' + dayWord(p.next.on, today) + '.';
+    return s;
+  }
+
+  /* "New Jersey builds" for one state, else "Builds". states: the codes that have a development; markets: the viewer's own (null = every state) */
+  function stateName(code) {
+    var MK = global.GVC_MARKETS;
+    return (MK && MK.name && MK.name(code)) || STATE_NAME[code] || code;
+  }
+  function title(states, markets) {
+    var one = markets && markets.length === 1 ? markets[0] : states.length === 1 ? states[0] : null;
+    return one ? stateName(one) + ' builds' : 'Builds';
+  }
+
+  /* ---------- drawing ---------- */
+  function row(it, kind, today) {
+    var when = kind === 'late' ? lateWords(it.due, today) : kind === 'done' ? (it.doneOn === today ? 'today' : withDow(it.doneOn)) : it.due ? dayWord(it.due, today).replace(/^./, function (c) { return c.toUpperCase(); }) : '';
+    if (kind === 'done') return '<li class="st-row dn' + (it.milestone ? ' ms' : '') + '"><span class="st-name">' + (it.milestone ? '<i class="st-ms" aria-hidden="true"></i><span class="sr">Milestone: </span>' : '') + esc(it.name) + '</span><span class="st-when">' + esc(when) + '</span></li>';
+    return '<li class="st-row' + (it.milestone ? ' ms' : '') + '"><span class="st-name">' + (it.milestone ? '<i class="st-ms" aria-hidden="true"></i><span class="sr">Milestone: </span>' : '') + esc(it.name) + '</span>' +
+      '<span class="st-meta"><span class="st-when">' + esc(when) + '</span>' + (it.section ? '<span class="st-sec">' + esc(it.section) + '</span>' : '') + '</span></li>';
+  }
+  function group(cls, label, rows, extra) {
+    return '<section class="st-grp ' + cls + '"><h4 class="st-gl">' + label + '</h4><ul class="st-list">' + rows + '</ul>' + (extra || '') + '</section>';
+  }
+  function houseHtml(h, today, lvl) {
+    var out = '<article class="st-house" data-slug="' + esc(h.slug) + '"><header class="st-hh"><h' + lvl + ' class="st-hname">' + esc(h.label) + '</h' + lvl + '>' + (h.town ? '<span class="st-town">' + esc(h.town) + '</span>' : '') + '</header>';
+    if (h.late.length) out += group('late', 'Late \u00b7 ' + h.late.length, h.late.map(function (t) { return row(t, 'late', today); }).join(''));
+    if (h.next.length) out += group('next', 'Next two weeks', h.next.map(function (t) { return row(t, 'next', today); }).join(''));
+    if (h.done.length) out += group('done', 'Done lately', h.done.map(function (t) { return row(t, 'done', today); }).join(''),
+      h.doneMore ? '<p class="st-more">and ' + h.doneMore + ' more</p>' : '');
+    if (!h.late.length && !h.next.length && !h.done.length) out += '<p class="st-quiet">Nothing due in the next two weeks.</p>';
+    var foot = [];
+    if (h.older) foot.push(plural(h.older, 'older item is', 'older items are') + ' still not ticked off');
+    if (h.undated) foot.push(plural(h.undated, 'item has', 'items have') + ' no date');
+    if (foot.length) out += '<p class="st-foot">' + foot.map(esc).join('. ') + '.</p>';
+    return out + '</article>';
+  }
+
+  /* the whole screen from the board's answer: { read_at, developments } */
+  function render(board, o) {
+    o = o || {};
+    var today = o.today, markets = o.markets || null;
+    var devs = ((board && board.developments) || []).filter(function (d) { return !markets || markets.indexOf(d.market) !== -1; });
+    var order = (global.GVC_MARKETS && global.GVC_MARKETS.devOrder) ? global.GVC_MARKETS.devOrder() : ['NJ', 'FL', 'NYC'];
+    var states = [];
+    order.concat(devs.map(function (d) { return d.market; })).forEach(function (m) {
+      if (states.indexOf(m) === -1 && devs.some(function (d) { return d.market === m; })) states.push(m);
+    });
+    var p = plan(devs, today);
+    var several = states.length > 1, lvl = 3;   // h2 is the state (hidden when there is one: the brand sets h2's size, and a house's name is the big type), h3 the house
+    var html = '<h1 class="st-title">' + esc(title(states, markets)) + '</h1><p class="st-lead" id="stLead">' + esc(sentence(p, today)) + '</p>';
+    states.forEach(function (m) {
+      var hs = p.houses.filter(function (h) { return h.market === m; }), bare = p.bare.filter(function (h) { return h.market === m; });
+      var inner = hs.map(function (h) { return houseHtml(h, today, lvl); }).join('');
+      if (bare.length) inner += '<p class="st-bare">No schedule yet: ' + bare.map(function (h) { return esc(h.label); }).join(', ') + '</p>';
+      html += several ? '<section class="st-state" data-state="' + esc(m) + '"><h2 class="st-sh"><span>' + esc(stateName(m)) + '</span></h2>' + inner + '</section>' : '<section class="st-state" data-state="' + esc(m) + '"><h2 class="sr">' + esc(stateName(m)) + '</h2>' + inner + '</section>';
+    });
+    var read = board && board.read_at ? readWords(board.read_at) : '';
+    var at = board && board.read_at ? Date.parse(board.read_at) : NaN, nowMs = o.now === undefined || o.now === null ? Date.now() : +o.now;
+    var stale = !isNaN(at) && !isNaN(nowMs) && nowMs - at > STALE_HOURS * 36e5;
+    html += '<footer class="st-end"><p>' + (read ? 'Schedule last read ' + esc(read) + (stale ? '. <span class="st-stale">Out of date.</span>' : '') : 'The schedule has not been read yet') + '</p><p>Kept by James. Something wrong? Tell him.</p></footer>';
+    return { html: html, plan: p, states: states, today: today };
+  }
+
+  function mount(host, o) {
+    o = o || {};
+    var P = global.GVC_PROPS, SEES = global.GVC_SEES, SK = global.GVC_SKEL, SHELL = global.GVC_SHELL;
+    host.classList.add('st');
+    host.innerHTML = '<div class="st-wait" id="stWait"></div>';
+    if (SK) SK.show(host.querySelector('#stWait'), 'row', 4);
+    return Promise.all([
+      P.whoAmI().then(function (w) { return { w: w }; }, function (e) { return { w: null, e: e }; }),
+      P.call('/rest/v1/rpc/site_board', { method: 'POST', body: '{}' })
+    ]).then(function (r) {
+      var w = r[0].w;
+      // a failed check of who is here (no role) is never drawn as "no schedule": the page says it couldn't load
+      if (!w || w.checkFailed || !w.role) throw new Error(SHELL && SHELL.CANT_CHECK || 'Couldn\'t check your account just now. Reload the page to try again.');
+      var S = SEES.of(w), today = nyDay(o.now);
+      // the owner, an admin or ops see every state in the answer; View as (and a real site lead) narrows it to the viewer's own
+      var out = render(r[1], { today: today, now: o.now, markets: S && S.markets ? S.markets : null });
+      host.innerHTML = out.html;
+      return { today: today, states: out.states, lateCount: out.plan.lateCount, houses: out.plan.houses.length, bare: out.plan.bare.length };
+    }).catch(function (e) {
+      if (SHELL && SHELL.couldntLoad) SHELL.couldntLoad({ host: host, title: 'The builds couldn\'t load', e: e, needs: ['GVC_PROPS', 'GVC_SEES'] });
+      throw e;
+    });
+  }
+
+  return { LATE_DAYS: LATE_DAYS, AHEAD_DAYS: AHEAD_DAYS, DONE_DAYS: DONE_DAYS, DONE_MAX: DONE_MAX, STALE_HOURS: STALE_HOURS, nyDay: nyDay, dayWord: dayWord, lateWords: lateWords, readWords: readWords,
+    house: house, plan: plan, sentence: sentence, title: title, render: render, mount: mount };
+});

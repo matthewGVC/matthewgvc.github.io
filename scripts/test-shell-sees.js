@@ -42,6 +42,10 @@ const WHO = {
   nicole: { name: 'Nicole Melveney', initials: 'NM', role: 'team', market: 'FL', markets: null },
   shared: { name: 'GVC Team', initials: 'GT', role: 'shared', market: null, markets: null }
 };
+/* a site lead (0041): the database gives him no members row to read, so the mock answers an empty members read, claim_member says site,
+   and my_member hands over his row. Kept out of WHO so the loops over every view (nav, footer, sync) are the old views only. */
+const EXTRA = { tj: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'], site: true } };
+const whoOf = k => WHO[k] || EXTRA[k] || null;
 const FULL = ['overview', 'resell', 'newdev', 'calendar', 'cheat', 'match', 'tools'];
 const NAVS = {
   matt: FULL, jonathan: FULL.slice(0, 6), sydney: FULL.slice(0, 6), ayuen: FULL.slice(0, 6),
@@ -90,7 +94,7 @@ async function open(browser, o) {
   await page.route('**/workspace/_fixture/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: fixture(new URL(r.request().url()).searchParams.get('page')) }));
   await page.route('**/auth/v1/user', r => {
     if (o.authFail) return r.abort();
-    const w = o.state ? WHO[o.state.who] : WHO[o.who];
+    const w = o.state ? whoOf(o.state.who) : whoOf(o.who);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u-' + ((w && w.name) || 'none'), email: (((w && w.name) || 'nobody').split(' ')[0].toLowerCase()) + '@example.com' }) });
   });
   await page.route('**/rest/v1/**', async r => {
@@ -99,10 +103,12 @@ async function open(browser, o) {
     if (table === 'members') {
       if (o.hold) await o.hold;
       if (o.membersFail) return json(400, { message: 'members unavailable' });
-      const key = o.state ? o.state.who : o.who, w = key ? WHO[key] : null;
+      const key = o.state ? o.state.who : o.who, w = key ? whoOf(key) : null;
+      if (w && w.site) return json(200, []);
       return json(200, w ? [{ name: w.name, initials: w.initials, role: w.role, market: w.market, markets: w.markets }] : []);
     }
-    if (table === 'claim_member') return json(200, null);
+    if (table === 'claim_member') { const k = o.state ? o.state.who : o.who, w = k ? whoOf(k) : null; return json(200, w && w.site ? { role: 'site' } : null); }
+    if (table === 'my_member') { const k = o.state ? o.state.who : o.who, w = k ? whoOf(k) : null; return json(200, w && w.site ? [{ name: w.name, initials: w.initials, role: w.role, market: w.market, markets: w.markets }] : []); }
     if (o.tables && o.tables[table]) return json(200, o.tables[table]);
     if (DATA[table]) return json(200, DATA[table]);
     return json(200, []);
@@ -138,7 +144,7 @@ async function search(t, q) {
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 3;
-const PART_OF = [3, 3, 1, 3, 3, 3, 3, 2];
+const PART_OF = [3, 3, 1, 3, 3, 3, 3, 2, 2];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -345,7 +351,7 @@ function part(n) {
   /* ---------- "View as": the owner looks at the workspace as a teammate would see it (who-sees.js PREVIEWS) ---------- */
   if (part(7)) {
   const KEY = 'gvc.viewas';
-  const SIX = ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl'];
+  const SIX = ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl', 'site'];
   const BAR_KATIE = 'Viewing as Katie Cook (agent, NYC). Anything you save is still saved as you.';
   const setKey = async (tt, key) => { await tt.page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, key]); await tt.page.reload({ waitUntil: 'networkidle' }); };
   const keyNow = page => page.evaluate(k => sessionStorage.getItem(k), KEY);
@@ -374,7 +380,7 @@ function part(n) {
   let mn = await menuOf(t.page);
   check('view as, owner with no key: the menu says "Signed in as" the owner, then a "View as" heading', [mn.first, mn.heads], ['Signed in as Matt Bloomfield', ['View as']]);
   check('view as, owner with no key: the menu lists the six people, none marked as current, and no "Back to my view"', [mn.views.map(v => v.key), mn.views.map(v => v.label), mn.views.some(v => v.current)],
-    [SIX, ['Jonathan Conlon', 'Ayuen Gai', 'James Huber', 'Katie Cook', 'Marli Silver', 'Nicole Melveney'], false]);
+    [SIX, ['Jonathan Conlon', 'Ayuen Gai', 'James Huber', 'Katie Cook', 'Marli Silver', 'Nicole Melveney', 'TJ Verdiglione'], false]);
   check('view as, owner with no key: no page errors', t.log.errors, []);
   await t.ctx.close();
 
@@ -429,8 +435,9 @@ function part(n) {
   t = await open(browser, { who: 'matt' });
   await go(t, 'overview');
   const PV = await previews(t.page);
-  check('view as: the list in the page is the six, in order', PV.map(p => p.key), SIX);
+  check('view as: the list in the page is the seven, in order', PV.map(p => p.key), SIX);
   for (const p of PV) {
+    if (p.key === 'site') continue;
     await setKey(t, p.key);
     check('view as ' + p.key + ': the side panel is what GVC_SEES.of(' + p.label + ').nav gives', await navIds(t.page), p.nav);
     check('view as ' + p.key + ': the bar names ' + p.label + ' and the role', (await barOf(t.page) || {}).text, 'Viewing as ' + p.label + ' (' + p.note + '). Anything you save is still saved as you.');
@@ -577,7 +584,7 @@ function part(n) {
   check('view as, phone 375px: "Back to my view" is at least 34px tall', ph.back >= 34, true);
   check('view as, phone 375px: the bar still says who (ops manager, NJ and FL)', ph.text, 'Viewing as James Huber (ops manager, NJ and FL). Anything you save is still saved as you.');
   mn = await menuOf(t.page);
-  check('view as, phone 375px: the menu opens with the six people and fits the screen (or scrolls inside itself)', [mn.views.length, await t.page.evaluate(() => { const m = document.getElementById('wsMenu'), r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= 376 && r.top >= 0 && (r.bottom <= innerHeight + 1 || getComputedStyle(m).overflowY === 'auto'); })], [7, true]);
+  check('view as, phone 375px: the menu opens with the seven people and fits the screen (or scrolls inside itself)', [mn.views.length, await t.page.evaluate(() => { const m = document.getElementById('wsMenu'), r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= 376 && r.top >= 0 && (r.bottom <= innerHeight + 1 || getComputedStyle(m).overflowY === 'auto'); })], [8, true]);
   await t.ctx.close();
 
   // m. keyboard: Tab reaches every View as button, Escape closes the menu and gives focus back
@@ -588,7 +595,7 @@ function part(n) {
   await t.page.waitForSelector('#wsMenu');
   const seenKeys = [];
   for (let i = 0; i < 14; i++) { await t.page.keyboard.press('Tab'); const k = await t.page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-viewas')); if (k !== null && seenKeys.indexOf(k) === -1) seenKeys.push(k); }
-  check('view as, keyboard: Tab from the account button reaches all six View as buttons, in order', seenKeys, SIX);
+  check('view as, keyboard: Tab from the account button reaches all seven View as buttons, in order', seenKeys, SIX);
   await t.page.keyboard.press('Escape');
   check('view as, keyboard: Escape closes the menu and gives focus back to the account button', [await t.page.$('#wsMenu'), await t.page.evaluate(() => document.activeElement && document.activeElement.id)], [null, 'wsMe']);
   await t.page.focus('#wsMe'); await t.page.keyboard.press('Enter');
@@ -601,6 +608,82 @@ function part(n) {
   await Promise.all([t.page.waitForNavigation({ waitUntil: 'load' }).catch(() => {}), t.page.click('#wsMenu > button:last-child')]);
   await t.page.waitForTimeout(300);
   check('view as: signing out clears the key', await keyNow(t.page), null);
+  await t.ctx.close();
+  }
+
+  /* ---------- a site lead (0041): one page, no search, no Drive; the owner can preview him ---------- */
+  if (part(8)) {
+  const SITE_URL = /\/workspace\/site\/$/;
+  const landed = async (t, pageKey) => {
+    await t.ctx.route('**/workspace/site/', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>site</title><p>site page</p>' }));
+    await go(t, pageKey);
+    await t.page.waitForTimeout(300);
+    return t.page.url();
+  };
+  for (const pg of ['overview', 'job', 'guide', 'platforms', 'tools', 'match', 'newdev', 'calendar', 'resell', 'cheat', 'add-place']) {
+    t = await open(browser, { who: 'tj' });
+    check('a site lead on ' + pg + ' is sent to the site page, not shown a refusal', SITE_URL.test(await landed(t, pg)), true);
+    await t.ctx.close();
+  }
+  t = await open(browser, { who: 'tj' });
+  await go(t, 'site');
+  const mm = await mainState(t.page);
+  check('a site lead on the site page: shown, no refusal, no redirect, no page errors', [mm.shown, await refusal(t.page), /page=site$/.test(t.page.url()), t.log.errors], [true, null, true, []]);
+  // no nav at all: no links, and nothing drawn (no rail on a desktop, no tab bar on a phone), no Beta pill, no footer links; the team line stays
+  const closed = page => page.evaluate(() => {
+    const vis = e => !!e && getComputedStyle(e).display !== 'none' && !e.hidden && e.getBoundingClientRect().width > 0;
+    const m = document.querySelector('main'), b = getComputedStyle(document.body), top = document.querySelector('.top');
+    return { navLinks: document.querySelectorAll('.nav a').length, nav: vis(document.querySelector('.nav')), beta: vis(document.querySelector('.beta')), footLinks: vis(document.querySelector('.foot-links')),
+      footText: document.querySelector('.foot').innerText.trim(), padLeft: b.paddingLeft, padBottom: b.paddingBottom, mainLeft: Math.round(m.getBoundingClientRect().left), topFixed: getComputedStyle(top).position === 'fixed',
+      me: vis(document.getElementById('wsMe')), sideways: document.documentElement.scrollWidth > window.innerWidth };
+  });
+  const CLOSED = { navLinks: 0, nav: false, beta: false, footLinks: false, footText: 'The GVC Team \u00b7 Douglas Elliman', padLeft: '0px', padBottom: '0px', mainLeft: 0, topFixed: false, me: true, sideways: false };
+  const cd = await closed(t.page);
+  check('a site lead on a desktop: no nav, no Beta, no footer links but the team line, no sidebar gutter, no bottom padding, the account button there', [cd.navLinks, cd.nav, cd.beta, cd.footLinks, cd.footText, cd.padLeft, cd.padBottom, cd.topFixed, cd.me, cd.sideways], [0, false, false, false, CLOSED.footText, '0px', '0px', false, true, false]);
+  check('a site lead on a desktop: the page\'s column starts at the left edge of the window (no empty sidebar gutter)', cd.mainLeft < 40, true);
+  check('a site lead: the members read came back empty and my_member told who he is (the name is on the account button)', [t.log.writes.some(w => /my_member/.test(w)), t.log.writes.some(w => /claim_member/.test(w)), await t.page.$eval('#wsMeAv', e => e.textContent)], [true, true, 'TV']);
+  check('a site lead: no search button, Ctrl K opens nothing', [await t.page.$eval('#wsSearchBtn', b => b.hidden && getComputedStyle(b).display === 'none'), await (async () => { await t.page.keyboard.press('Control+k'); await t.page.waitForTimeout(300); return !!(await t.page.$('#wsSearchPop')); })()], [true, false]);
+  check('a site lead: no sync rows, and the footer has no Guide, Platforms or Tasks link', [(await syncState(t.page)).allHidden, await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden))], [true, [true, true, true]]);
+  await t.page.click('#wsMe');
+  check('a site lead: the account menu is his name and Sign out (no Connect Drive, no View as, no tour)', await t.page.$$eval('#wsMenu > *', es => es.map(e => (e.tagName + ':' + e.textContent.trim()).replace(/\s+/g, ' '))), ['P:Signed in as TJ Verdiglione', 'BUTTON:Sign out']);
+  check('a site lead: no read of any job table from the shell', t.log.reads.filter(r => /properties|pitches|dev_projects|members/.test(r.replace(/^GET /, ''))).filter(r => !/members/.test(r)), []);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'tj', viewport: { width: 390, height: 800 } });
+  await go(t, 'site');
+  const cp = await closed(t.page);
+  check('a site lead on a phone: no tab bar, no Beta, no footer links but the team line, no bottom padding left for a bar, the account button there', [cp.navLinks, cp.nav, cp.beta, cp.footLinks, cp.footText, cp.padLeft, cp.padBottom, cp.topFixed, cp.me], [0, false, false, false, CLOSED.footText, '0px', '0px', false, true]);
+  await t.ctx.close();
+  t = await open(browser, { who: 'matt', viewas: 'site', viewport: { width: 390, height: 800 } });
+  await go(t, 'site');
+  check('the owner viewing as TJ on a phone: no tab bar, no bottom padding, and his bar and way back stay', [await closed(t.page).then(c => [c.nav, c.padBottom]), !!(await t.page.$('#viewAsBar')), !!(await t.page.$('#viewAsBack'))], [[false, '0px'], true, true]);
+  await t.ctx.close();
+
+  // who may open the site page: by role
+  for (const [who, ok] of [['matt', true], ['jonathan', true], ['ayuen', true], ['karl', true], ['james', true], ['sydney', false], ['katie', false], ['nicole', false], ['shared', false]]) {
+    t = await open(browser, { who });
+    await go(t, 'site');
+    const m = await mainState(t.page);
+    check(who + ' on site: ' + (ok ? 'allowed (in pages, not in the nav)' : 'refused'), [m.shown, await refusal(t.page), (await navIds(t.page)).indexOf('site')], ok ? [true, null, -1] : [false, REFUSAL, -1]);
+    await t.ctx.close();
+  }
+
+  // the owner previewing him: the same redirect and the same closed shell, but the owner's own View as menu and bar stay
+  t = await open(browser, { who: 'matt', viewas: 'site' });
+  check('the owner viewing as TJ is sent from the Overview to the site page', SITE_URL.test(await landed(t, 'overview')), true);
+  await t.ctx.close();
+  t = await open(browser, { who: 'matt', viewas: 'site' });
+  await go(t, 'site');
+  check('the owner viewing as TJ: main shown, no nav, no search button, no Beta, no footer links', [(await mainState(t.page)).shown, await navIds(t.page), await t.page.$eval('#wsSearchBtn', b => b.hidden), await closed(t.page).then(c => [c.nav, c.beta, c.footLinks, c.padLeft, c.padBottom])], [true, [], true, [false, false, false, '0px', '0px']]);
+  const bar = await t.page.$eval('#viewAsBar', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => null);
+  check('the owner viewing as TJ: the bar says so and keeps its way back', [bar, !!(await t.page.$('#viewAsBack'))], ['Viewing as TJ Verdiglione (site lead). Anything you save is still saved as you. Back to my view', true]);
+  await t.page.click('#wsMe');
+  check('the owner viewing as TJ: the menu has View as with TJ marked, Back to my view, no Connect Drive', [await t.page.$eval('#wsMenu [data-viewas="site"]', b => [b.textContent, b.getAttribute('aria-current')]), !!(await t.page.$('#wsMenu [data-viewas=""]')), await t.page.$('#wsMenuDrive')], [['TJ Verdiglionesite lead', 'true'], true, null]);
+  await t.ctx.close();
+  t = await open(browser, { who: 'matt' });
+  await go(t, 'overview');
+  await t.page.click('#wsMe');
+  check('the owner\'s own menu lists TJ among the people to view as', await t.page.$$eval('#wsMenu [data-viewas]', bs => bs.map(b => b.getAttribute('data-viewas'))), ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl', 'site']);
   await t.ctx.close();
   }
 

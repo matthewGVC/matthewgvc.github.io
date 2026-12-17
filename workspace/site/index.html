@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GVC Workspace</title>
+<meta name="description" content="The New Jersey builds: what is late, what is next, what is done.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+<link rel="stylesheet" href="../../assets/css/skeleton.css">
+<link rel="stylesheet" href="../../assets/css/site.css">
+</head>
+<body data-nav="site" data-page="site" data-root="../">
+<main class="wrap">
+  <div id="gate" hidden></div>
+  <div id="board"></div>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/dev-milestones.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/skeleton.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script src="../../assets/js/site-board.js"></script>
+<script>
+/* The site screen: a builder's site lead's one page (assets/js/site-board.js) */
+(function () {
+  'use strict';
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_PROPS', 'GVC_SEES', 'GVC_SKEL', 'GVC_SITE'];
+  var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
+  if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The builds couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The builds couldn\'t load', needs: NEEDS });
+  var P = window.GVC_PROPS, shell = GVC_SHELL.mount({ noDrive: true });
+  function load() {
+    GATE.hidden = true; BOARD.hidden = false;
+    GVC_SITE.mount(BOARD).catch(function () { /* the screen says what went wrong */ });
+  }
+  if (P.signedIn()) load();
+  else {
+    BOARD.hidden = true; GATE.hidden = false;
+    GATE.innerHTML = '<div class="card empty"><b>Sign in</b>For the GVC team.<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">Sign in</button></div></div>';
+    document.getElementById('gateBtn').addEventListener('click', function () {
+      P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } });
+    });
+  }
+})();
+</script>
+</body>
+</html>

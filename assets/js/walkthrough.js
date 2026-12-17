@@ -14,7 +14,8 @@
      GVC_WALK.steps(page, who)   → the steps this person gets (before the page's own missing targets are skipped)
      GVC_WALK.has(page)          → this page has a tour
 
-   A step with no views, can or cannot is for everyone. views: ['owner','full','ops','agent','shared'] (GVC_SEES.of(who).view);
+   A step with no views, can or cannot is for everyone. views: ['owner','full','ops','agent','shared','site'] (GVC_SEES.of(who).view);
+   a site lead (0041) has one screen and no steps at all, whatever a step's own views say;
    can / cannot: a GVC_SEES capability the person has / lacks. The tour asks who-sees.js; it keeps no role list of its own.
 
    KEEP IT CURRENT: when a page changes, change its steps here in the same
@@ -82,6 +83,7 @@
 
   function forWho(page, who) {
     var S = global.GVC_SEES && who && who.role ? global.GVC_SEES.of(who) : null;
+    if (S && S.view === 'site') return [];
     return (STEPS[page] || []).filter(function (s) {
       if (!s.views && !s.can && !s.cannot) return true;
       if (!S) return false;

@@ -101,6 +101,14 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
 
   await newAndAfter();   // a third run fills the markets of those existing rows
 
+  // a site lead (0041), through the real first claim: TJ's invite (found by roster id, no address written here) turned site by the
+  // migration, a Google sign-in on its email, claim_member
+  const tjEmail = (await db.query(`select email from public.invites where roster_id = 'tj-verdiglione'`)).rows[0].email;
+  await user('sitem', tjEmail, { provider: 'google' });
+  // one more, an outside address invited as site only (a builder's own person): claims the same way
+  await db.query(`insert into public.invites (email, name, initials, role, markets) values ('builder-site@example.com', 'Builder Site', 'BS', 'site', array['NJ'])`);
+  await user('sitem2', 'builder-site@example.com', { provider: 'google' });
+
   /* ---------- the harness ---------- */
   let asChain = Promise.resolve();
   function as(who, sql, params) {
@@ -302,6 +310,11 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('link_showing, save_deal_sellers, save_building by shared: refused', [await fails('team', 'select public.link_showing((select id from public.calendar_events limit 1), $1)', [ap.live]),
     await fails('team', 'select public.save_deal_sellers($1, 1, $2::jsonb)', [ap.nyc, '{"sellers":"x"}']), await fails('team', 'select public.save_building($1, 1, $2::jsonb, $3::jsonb)', ['00000000-0000-0000-0000-000000000000', '{}', '[]'])], [true, true, true]);
 
+  /* ---------- the first claim of a site invite (0041) ---------- */
+  check('0041: the first claim of a site invite makes a site member with the invite\'s state, role only is returned', [(await as('sitem', 'select public.claim_member() r')).rows[0].r, (await as('sitem2', 'select public.claim_member() r')).rows[0].r], [{ role: 'site' }, { role: 'site' }]);
+  check('0041: the claimed rows are site, NJ, {NJ}; the first one carries the roster id through its invite', [(await sup(`select role, market, markets from public.members where user_id in ($1, $2) order by name`, [id.sitem, id.sitem2])).rows, (await as('sitem', 'select public.my_roster_id() r')).rows[0].r],
+    [[{ role: 'site', market: 'NJ', markets: ['NJ'] }, { role: 'site', market: 'NJ', markets: ['NJ'] }], 'tj-verdiglione']);
+
   /* ---------- a signed-in non-member reads nothing ---------- */
   const tables = (await sup(`select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`)).rows.map(r => r.table_name);
   // a row in every table nobody has filled yet, so "0 rows" below means refused, not empty
@@ -335,6 +348,21 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('control: the two tables closed to everyone are denied to the owner too', closedToAll.map(t => ownerReads[t]), ['denied', 'denied']);
   check('screen_logins is closed to every signed-in role and to anon (permission denied, not 0 rows)', await Promise.all(['matt', 'helper', 'team', 'adminu', 'stranger', 'tv', 'anon'].map(w => n(w, 'public.screen_logins'))), Array(7).fill('denied'));
   check('screen_logins cannot be written by anyone signed in', await Promise.all(['matt', 'tv', 'stranger'].map(w => fails(w, `insert into public.screen_logins (user_id) values ($1)`, [id.stranger]))), [true, true, true]);
+  // a site lead (0041): a member of nothing, whatever his members row says
+  const siteReads = {}; for (const t of tables) siteReads[t] = await n('sitem', 'public.' + t);
+  check('0041: a site lead reads 0 rows from every public table (or is denied), his own members row included', leaked(siteReads), []);
+  check('0041: a site lead reads no storage.objects row (the photo policy is on is_member), and there are rows to read', [await n('sitem', 'storage.objects'), (await sup('select count(*)::int n from storage.objects')).rows[0].n > 0], [0, true]);
+  check('0041: my_member gives him his own row and nothing else, five columns; the owner gets only the owner\'s', [(await as('sitem', 'select * from public.my_member()')).rows, (await as('matt', 'select count(*)::int n from public.my_member()')).rows[0].n],
+    [[{ name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] }], 1]);
+  check('0041: is_member is false for him, member_role says site, and he carries a roster id (so add_feedback\'s agent rule would have let him in)', [(await as('sitem', 'select public.is_member() a, public.member_role() b, public.my_roster_id() c')).rows[0]], [{ a: false, b: 'site', c: 'tj-verdiglione' }]);
+  const KEYS = o => Object.keys(o).sort();
+  const siteBoard = async w => (await as(w, 'select public.site_board() b')).rows[0].b;
+  const sb = await siteBoard('sitem');
+  check('0041: site_board gives a site lead the read time and developments, and a development only slug, label, market, town, tasks', [KEYS(sb), sb.developments.length > 0, sb.developments.every(d => JSON.stringify(KEYS(d)) === JSON.stringify(['label', 'market', 'slug', 'tasks', 'town']))], [['developments', 'read_at'], true, true]);
+  check('0041: site_board answers a site lead NJ developments only, and nothing of the schedule\'s phases, hints, folder or notes', [sb.developments.map(d => d.market).filter((m, i, l) => l.indexOf(m) === i), JSON.stringify(sb).indexOf(SECRET)], [['NJ'], -1]);
+  check('0041: site_board is refused to an agent, a marketing member, the helper, the shared sign-in, the TV login, a stranger and anon', await Promise.all(['agentu', 'mktg', 'helper', 'team', 'tv', 'stranger', 'anon'].map(w => fails(w, 'select public.site_board()'))), Array(7).fill(true));
+  check('0041: site_board is allowed to the owner, an admin and an ops member', await Promise.all(['matt', 'adminu', 'jamesu'].map(w => fails(w, 'select public.site_board()'))), [false, false, false]);
+  check('0041: a site lead\'s own writes are refused too: no insert, update or delete on members, invites or properties', await Promise.all([`insert into public.members (user_id, name, initials, role) values ('${id.stranger}', 'x', 'x', 'owner')`, `update public.members set role = 'owner' where true returning 1`, `update public.invites set role = 'admin' where true returning 1`, `delete from public.properties returning 1`].map(q => refused('sitem', q))), Array(4).fill(true));
   check('anon reads no table row', (await Promise.all(tables.map(t => n('anon', 'public.' + t)))).filter(x => x !== 0 && x !== 'denied'), []);
   check('screen_logins: RLS is on and it has no policy', [(await sup(`select relrowsecurity from pg_class where relname = 'screen_logins'`)).rows[0].relrowsecurity, (await sup(`select count(*)::int n from pg_policies where tablename = 'screen_logins'`)).rows[0].n], [true, 0]);
   check('screen_logins: seeded for the confirmed tv account only', (await sup('select user_id from public.screen_logins')).rows.map(r => r.user_id), [id.tv]);
@@ -523,7 +551,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     ['confirm_lead_catch_up', 'select public.confirm_lead_catch_up(1)', []],
     ['set_lead_error', "select public.set_lead_error('other')", []]];
   for (const [name, sql, params] of rw) {
-    check('audit: ' + name + ' is refused to a non-member, the TV login, the shared sign-in and anon', await Promise.all(['stranger', 'tv', 'team', 'anon'].map(w => fails(w, sql, params))), Array(4).fill(true));
+    check('audit: ' + name + ' is refused to a non-member, the TV login, the shared sign-in, anon and a site lead', await Promise.all(['stranger', 'tv', 'team', 'anon', 'sitem'].map(w => fails(w, sql, params))), Array(5).fill(true));
   }
   const rd = [['claim_member', 'select public.claim_member() r'], ['my_roster_id', 'select public.my_roster_id() r'], ['member_role', 'select public.member_role() r'], ['is_member', 'select public.is_member() r']];
   check('audit: the identity helpers give a non-member and the TV login nothing (null or false)', await Promise.all(rd.map(async ([nm, sql]) => [nm, (await as('stranger', sql)).rows[0].r, (await as('tv', sql)).rows[0].r])),

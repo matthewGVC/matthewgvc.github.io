@@ -36,6 +36,7 @@ const P = {
   nomarket: of({ name: 'Karen Conlon', role: 'team' }, { roster }),
   nullRole: of({ name: 'x@y.com', role: null }, { roster }),
   helper: of({ name: 'Helper', role: 'helper', market: 'NYC' }, { roster }),
+  tj: of({ name: 'TJ Verdiglione', role: 'site', market: 'NJ', markets: ['NJ'] }, { roster }),
   unknown: of(null, { roster })
 };
 
@@ -65,6 +66,7 @@ check('view: team', P.katie.view, 'agent');
 check('view: shared', P.shared.view, 'shared');
 check('view: null role', P.nullRole.view, 'none');
 check('view: helper role', P.helper.view, 'none');
+check('view: site lead', P.tj.view, 'site');
 check('view: no who at all', P.unknown.view, 'none');
 
 // markets
@@ -79,8 +81,10 @@ check('markets: agent own state', P.marli.markets, ['NJ']);
 check('markets: team with no market is never widened', P.nomarket.markets, []);
 check('markets: null role', P.nullRole.markets, []);
 check('markets: helper', P.helper.markets, []);
+check('markets: a site lead keeps his own state', [P.tj.markets, of({ name: 'x', role: 'site' }, { roster }).markets], [['NJ'], []]);
 
 // side panel
+const flag2 = (k, v) => Object.keys(P).filter(n => P[n][k].indexOf(v) !== -1);
 const TABS = ['overview', 'resell', 'newdev', 'calendar', 'cheat', 'match'];
 check('nav: owner', P.matt.nav, TABS.concat('tools'));
 check('nav: admin has no Tools', P.jonathan.nav, TABS);
@@ -97,6 +101,7 @@ check('nav: shared is Overview and Calendar', P.shared.nav, ['overview', 'calend
 check('nav: agent with no market has no Cheat Sheet', P.nomarket.nav, ['overview', 'calendar']);
 check('nav: null role empty', P.nullRole.nav, []);
 check('nav: helper empty', P.helper.nav, []);
+check('nav: a site lead has the one tab, site; no one else has it in their nav', [P.tj.nav, flag2('nav', 'site')], [['site'], ['tj']]);
 
 // pages
 check('pages: ops include guide and job', [P.ayuen.pageAllowed('guide'), P.ayuen.pageAllowed('job')], [true, true]);
@@ -105,6 +110,7 @@ check('pages: a New York agent has no guide, resell, newdev, tools', ['guide', '
 check('pages: an NJ or FL agent has newdev and nothing else new (no guide, resell, errors, tools)', [P.marli, P.nicole].map(w => ['newdev', 'guide', 'resell', 'match', 'tools'].map(k => w.pageAllowed(k))), [[true, false, false, false, false], [true, false, false, false, false]]);
 check('pages: the shared sign-in and an agent with no market get no newdev', [P.shared.pageAllowed('newdev'), P.nomarket.pageAllowed('newdev')], [false, false]);
 check('devStates: null for everyone but an agent; an agent\'s own NJ or FL markets, [] for New York or no market', ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'shared', 'nullRole', 'helper', 'katie', 'john', 'marli', 'nicole', 'nomarket'].map(n => P[n].devStates), [null, null, null, null, null, null, null, null, [], [], ['NJ'], ['FL'], []]);
+check('devStates: a site lead has an empty list (null would mean every state)', P.tj.devStates, []);
 check('devStates: an agent in several markets keeps only NJ and FL', of({ name: 'X', role: 'team', markets: ['NYC', 'FL', 'NJ'] }, { roster }).devStates, ['FL', 'NJ']);
 check('an NJ or FL agent still has no archived toggle, Errors, tools or make', [P.marli, P.nicole].map(w => [w.archived, w.errors, w.tools, w.make, w.syncs]), [[false, 'none', false, false, false], [false, 'none', false, false, false]]);
 check('pages: an agent has no Errors page, and the owner, admin, marketing and ops still do', [P.katie, P.marli, P.matt, P.jonathan, P.sydney, P.ayuen].map(w => w.pageAllowed('match')), [false, false, true, true, true, true]);
@@ -114,6 +120,10 @@ check('pages: platforms is not a nav tab', P.matt.nav.indexOf('platforms'), -1);
 check('pages: shared has job, no guide or errors', ['job', 'guide', 'match'].map(k => P.shared.pageAllowed(k)), [true, false, false]);
 check('pages: Tools only for the owner', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared].map(w => w.pageAllowed('tools')), [true, false, false, false, false, false]);
 check('pages: Cheat Sheet page follows nav', [P.marli.pageAllowed('cheat'), P.katie.pageAllowed('cheat')], [false, true]);
+check('pages: a site lead opens the site page and nothing else (no job, guide, platforms, add-place, overview, any nav tab)', [P.tj.pages, ['site', 'job', 'guide', 'platforms', 'add-place', 'overview', 'newdev', 'calendar', 'cheat', 'match', 'tools', 'resell'].map(k => P.tj.pageAllowed(k))], [['site'], [true].concat(Array(11).fill(false))]);
+check('pages: the site page is for the owner, admin and ops by role; marketing (the admin\'s view), an agent, shared, the helper and no role have none',
+  [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.marli, P.shared, P.helper, P.nullRole, P.unknown].map(w => w.pageAllowed('site')), [true, true, false, true, true, true, false, false, false, false, false, false]);
+check('pages: the site page is in no one\'s nav but a site lead\'s', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared].map(w => w.nav.indexOf('site')), Array(6).fill(-1));
 check('pages: null role nothing', ['overview', 'job', 'guide'].map(k => P.nullRole.pageAllowed(k)), [false, false, false]);
 
 // syncs, tools, make, archived, errors, budgets: owner-only and the rest
@@ -122,6 +132,7 @@ check('syncs: Matt alone', flag('syncs'), ['matt']);
 check('tools: Matt alone', flag('tools'), ['matt']);
 check('make: Matt alone', flag('make'), ['matt']);
 check('archived: owner, admin, marketing, ops', flag('archived'), ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'karl']);
+check('a site lead has none of the owner-only or leads fields', [P.tj.syncs, P.tj.tools, P.tj.make, P.tj.archived, P.tj.budgets, P.tj.errors, P.tj.leads], [false, false, false, false, false, 'none', 'none']);
 check('budgets: owner, admin, ops (not marketing, agents, shared)', flag('budgets'), ['matt', 'jonathan', 'ayuen', 'james', 'karl']);
 check('errors: per view', ['matt', 'jonathan', 'sydney', 'ayuen', 'katie', 'shared', 'nullRole'].map(n => P[n].errors), ['all', 'all', 'all', 'markets', 'none', 'none', 'none']);
 
@@ -133,6 +144,7 @@ check('isMine: agent the roster does not match has nothing', of({ name: 'Nobody'
 check('isMine: shared has nothing', P.shared.isMine(nycLive), false);
 
 // inScope (page access) and inList (lists), per person
+const line0 = { id: 'x', market: 'NJ' };
 check('inScope: Matt every job', ids('matt', 'inScope'), all.map(j => j.id));
 check('inList: Matt every job', ids('matt', 'inList'), all.map(j => j.id));
 check('inScope: Jonathan every job', ids('jonathan', 'inScope'), all.map(j => j.id));
@@ -169,6 +181,7 @@ check('inList: no-market team member sees only developments and their live units
 check('inScope: no-market team member opens development, any unit', ids('nomarket', 'inScope'), ['d', 'u1', 'u2', 'u3']);
 check('inScope/inList: null role nothing', [ids('nullRole', 'inScope'), ids('nullRole', 'inList')], [[], []]);
 check('inScope/inList: helper nothing', [ids('helper', 'inScope'), ids('helper', 'inList')], [[], []]);
+check('inScope/inList: a site lead sees no job at all, whichever state', [ids('tj', 'inScope'), ids('tj', 'inList'), P.tj.isMine(nycLive), P.tj.isMine(njListing), P.tj.errorInScope(line0, njListing), P.tj.errorInScope(line0, null)], [[], [], false, false, false, false]);
 check('inList: no job is false', [P.matt.inList(null), P.katie.inScope(undefined)], [false, false]);
 
 // capabilities: every role, every capability (who-sees.js header names the migration behind each row)
@@ -182,7 +195,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner']
 };
-const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'nonsense', null, undefined, ''];
+const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
 check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());
 for (const cap of Object.keys(CAP_ROLES)) {
   for (const role of ROLES) {
@@ -217,6 +230,7 @@ check('event: untied with a market follows markets (NJ)', [P.matt, P.marli, P.ka
 check('event: untied with no market only in every-state views', [P.matt, P.jonathan, P.sydney, P.shared, P.ayuen, P.james, P.katie, P.nomarket].map(w => w.eventInScope(evNoMarket, null)), [true, true, true, true, false, false, false, false]);
 check('event: tied to a deal that is not found is hidden', [P.matt.eventInScope(evMissing, undefined), P.marli.eventInScope(evMissing, undefined)], [false, false]);
 check('event: null role nothing', P.nullRole.eventInScope(evNjUntied, null), false);
+check('event: a site lead sees no event, tied or not', [P.tj.eventInScope(evNjUntied, null), P.tj.eventInScope({ property_id: 'a' }, njListing)], [false, false]);
 
 // Errors lines
 const line = (o) => Object.assign({ id: 'x' }, o);
@@ -263,7 +277,7 @@ check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'roster.js'), 'utf8'), win);
   const names = win.GVC_ROSTER.map(p => p.name);
   const PREVIEWS = require('../assets/js/who-sees.js').PREVIEWS || [];
-  check('view as: six people to view as, with these keys, in this order', PREVIEWS.map(x => x.key), ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl']);
+  check('view as: seven people to view as, with these keys, in this order', PREVIEWS.map(x => x.key), ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl', 'site']);
   check('view as: the keys are all different', new Set(PREVIEWS.map(x => x.key)).size, PREVIEWS.length);
   check('view as: every person is a name on the team roster', PREVIEWS.filter(x => names.indexOf(x.who && x.who.name) === -1).map(x => x.key), []);
   check('view as: the label is the person\'s name, and each has a plain note', PREVIEWS.filter(x => x.label !== x.who.name || !x.note || typeof x.note !== 'string').map(x => x.key), []);
@@ -271,6 +285,7 @@ check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested
   check('view as: the initials are the name\'s own', PREVIEWS.filter(x => x.who.initials !== x.who.name.split(' ').map(w => w[0]).join('')).map(x => x.key), []);
   check('view as: every role is one the rules know (a real view and a side panel, never "none")',
     PREVIEWS.filter(x => { const w = of(x.who, { roster: win.GVC_ROSTER }); return !w.nav.length || !w.inList; }).map(x => x.key), []);
+  check('view as: TJ is the site lead, a roster name, NJ only', PREVIEWS.filter(x => x.key === 'site').map(x => [x.label, x.note, x.who.role, x.who.markets]), [['TJ Verdiglione', 'site lead', 'site', ['NJ']]]);
   check('view as: the owner is not among the people to view as', PREVIEWS.filter(x => x.who.role === 'owner' || x.who.role === 'shared').map(x => x.key), []);
   check('view as: each person is on their own roster row (so "your listings" are theirs)', PREVIEWS.filter(x => !of(x.who, { roster: win.GVC_ROSTER }).isMine({ agentIds: [win.GVC_ROSTER.filter(p => p.name === x.who.name)[0].id] }) && x.who.role === 'team').map(x => x.key), []);
 }

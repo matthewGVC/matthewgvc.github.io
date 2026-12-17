@@ -7,10 +7,13 @@
      GVC_SEES.of(who, opts)   who = whoAmI()'s answer { name, role, market, markets }.
                               opts.roster stands in for GVC_ROSTER (tests).
    returns
-     view      'owner' | 'full' (admin, marketing) | 'ops' | 'agent' (team) | 'shared' | 'none'
+     view      'owner' | 'full' (admin, marketing) | 'ops' | 'agent' (team) | 'shared' | 'site' | 'none'
      markets   null = every state (owner, admin, marketing, shared only); [] = none
-     nav       side-panel tab ids: overview resell newdev calendar cheat match tools
+     nav       side-panel tab ids: overview resell newdev calendar cheat match tools, and site (a site lead's only tab, 0041)
      pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
+     A site lead (role site, 0041: a builder's own person) sees one page, `site`, and nothing else: no job, guide or platforms page, no
+     developments (devStates []), and every other field at its most closed value. The owner, admin and ops open the `site` page too
+     (by role, not by view: marketing shares the admin's view but not this page); it is not in their nav.
      pageAllowed(key), syncs, tools, make, archived, budgets,
      errors    'all' | 'markets' | 'none' (an agent has no Errors page, Jonathan 2026-12-17)
      devStates which states' developments and pipeline lines the New Dev board draws: null = every state (everyone but an agent); an
@@ -55,7 +58,7 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
-  var VIEW = { owner: 'owner', admin: 'full', marketing: 'full', ops: 'ops', team: 'agent', shared: 'shared' };
+  var VIEW = { owner: 'owner', admin: 'full', marketing: 'full', ops: 'ops', team: 'agent', shared: 'shared', site: 'site' };
   var NOT_LIVE = ['Archived', 'Off market', 'Not won', 'Sold', 'Rented'];
 
   /* what each role may do (see the header); a role that is not a person's (helper, an unknown one) may do nothing */
@@ -102,6 +105,8 @@
     who = who || {};
     var view = VIEW[who.role] || 'none';
     var none = view === 'none';
+    var site = view === 'site';
+    var closed = none || site;   // sees no job, listing or event
     var markets = marketsOf(who, view);
     var everyState = markets === null;
     var roster = (opts && opts.roster) || (typeof GVC_ROSTER !== 'undefined' ? GVC_ROSTER : []) || [];
@@ -109,7 +114,7 @@
 
     function marketOk(m) { return everyState || (!!m && has(markets, m)); }
     var nyc = everyState || has(markets, 'NYC');
-    var devStates = view === 'agent' ? markets.filter(function (m) { return m === 'NJ' || m === 'FL'; }) : null;
+    var devStates = view === 'agent' ? markets.filter(function (m) { return m === 'NJ' || m === 'FL'; }) : site ? [] : null;
 
     var nav = [];
     if (view === 'owner' || view === 'full' || view === 'ops') {
@@ -124,13 +129,16 @@
       if (nyc) nav.push('cheat');
     } else if (view === 'shared') {
       nav = ['overview', 'calendar'];
+    } else if (site) {
+      nav = ['site'];
     }
 
     var pages = nav.slice();
-    if (!none) pages.push('job');
+    if (!closed) pages.push('job');
     if (view === 'owner' || view === 'full' || view === 'ops') pages.push('guide');
     if (view === 'owner' || view === 'full' || view === 'ops' || view === 'agent') pages.push('platforms');   // Platforms we use: every person on the team (no prices or logins on it)
     if (can(who, 'folders')) pages.push('add-place');   // Add a property to Drive: the people who may ask for a folder
+    if (who.role === 'owner' || who.role === 'admin' || who.role === 'ops') pages.push('site');   // TJ's screen (0041): by role, so marketing (view full) has no page for it
 
     var myId = null;
     if (view === 'agent' || view === 'ops' || view === 'owner' || view === 'full') {
@@ -147,14 +155,14 @@
     function exception(job) { return job.type === 'development' || !!job.devProjectId; }
 
     function inScope(job) {
-      if (none || !job) return false;
+      if (closed || !job) return false;
       if (!marketOk(job.market) && !exception(job)) return false;
       if (narrow && !isLive(job) && !job.devProjectId) return false;
       return true;
     }
 
     function inList(job) {
-      if (none || !job) return false;
+      if (closed || !job) return false;
       if (job.devProjectId && !marketOk(job.market)) return false;   // another state's unit shows on its development's own page
       if (!marketOk(job.market) && !exception(job)) return false;
       if (narrow && !isLive(job)) return false;
@@ -162,7 +170,7 @@
     }
 
     function eventInScope(ev, job) {
-      if (none || !ev) return false;
+      if (closed || !ev) return false;
       if (job) return inList(job);
       if (ev.property_id || ev.propertyId) return false;   // tied to a deal that isn't there
       return everyState || marketOk(ev.market);
@@ -205,7 +213,8 @@
     { key: 'ops-nj-fl', label: 'James Huber', note: 'ops manager, NJ and FL', who: { name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] } },
     { key: 'agent-nyc', label: 'Katie Cook', note: 'agent, NYC', who: { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] } },
     { key: 'agent-nj', label: 'Marli Silver', note: 'agent, NJ', who: { name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ', markets: ['NJ'] } },
-    { key: 'agent-fl', label: 'Nicole Melveney', note: 'agent, FL', who: { name: 'Nicole Melveney', initials: 'NM', role: 'team', market: 'FL', markets: ['FL'] } }
+    { key: 'agent-fl', label: 'Nicole Melveney', note: 'agent, FL', who: { name: 'Nicole Melveney', initials: 'NM', role: 'team', market: 'FL', markets: ['FL'] } },
+    { key: 'site', label: 'TJ Verdiglione', note: 'site lead', who: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] } }
   ];
 
   return { of: of, isLive: isLive, can: can, CAPS: CAPS, PREVIEWS: PREVIEWS };

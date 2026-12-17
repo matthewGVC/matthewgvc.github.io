@@ -168,7 +168,12 @@
           if (rows && rows[0]) return asWho(rows[0]);
           // a first Google sign-in: take the person's place on the team (0020), then read again
           return call('/rest/v1/rpc/claim_member', { method: 'POST', body: '{}' }).then(function (r) {
-            return r ? read().then(function (again) { return again && again[0] ? asWho(again[0]) : fallback; }) : fallback;
+            if (!r) return fallback;
+            // a site lead (0041) cannot read the members table: the database hands them their own row through my_member()
+            return read().then(function (again) {
+              if (again && again[0]) return asWho(again[0]);
+              return call('/rest/v1/rpc/my_member', { method: 'POST', body: '{}' }).then(function (mine) { return mine && mine[0] ? asWho(mine[0]) : fallback; }, function () { return fallback; });
+            });
           }, function () { return fallback; });
         }, function () { return Object.assign({}, fallback, { checkFailed: true }); });
     }).then(function (who) { if (!who.checkFailed) me = who; return who; });

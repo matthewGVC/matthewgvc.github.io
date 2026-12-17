@@ -47,7 +47,8 @@ const WHO = {
   'agent-nyc': { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] },
   'john':      { name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC', markets: ['NYC'] },
   'agent-nj':  { name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ', markets: ['NJ'] },
-  'agent-fl':  { name: 'Nicole Melveney', initials: 'NM', role: 'team', market: 'FL', markets: ['FL'] }
+  'agent-fl':  { name: 'Nicole Melveney', initials: 'NM', role: 'team', market: 'FL', markets: ['FL'] },
+  'site':      { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] }   // 0041: the members read is empty for him; my_member answers
 };
 const SIZES = { desk: { width: 1440, height: 900 }, mid: { width: 1024, height: 768 }, phone: { width: 390, height: 844 } };
 
@@ -113,10 +114,12 @@ async function open(browser, who, size, urlPath, log) {
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (isRpc) {
       if (name === 'my_roster_id') return json(200, null);
+      if (name === 'claim_member') return json(200, WHO[who].role === 'site' ? { role: 'site' } : null);
+      if (name === 'my_member') return json(200, WHO[who].role === 'site' ? [WHO[who]] : []);
       log.push('rpc ' + name);
       return json(200, null);
     }
-    if (name === 'members') return json(200, [WHO[who]]);
+    if (name === 'members') return json(200, WHO[who].role === 'site' ? [] : [WHO[who]]);   // a site lead cannot read the members table
     if (m !== 'GET') { log.push('WRITE ' + m + ' ' + name); return json(201, []); }
     const rows = answer(name, [...u.searchParams], unknown);
     if (rows === null) { log.push('no such table in the backup: ' + name); return json(404, { message: 'relation "public.' + name + '" does not exist' }); }
@@ -144,6 +147,7 @@ if (require.main === module) (async () => {
     newdev: () => '/workspace/new-dev/',
     calendar: () => '/workspace/calendar/',
     cheat: () => '/workspace/cheat-sheet/',
+    site: () => '/workspace/site/',
     errors: () => '/workspace/match/',
     tools: () => '/workspace/tools/',
     guide: () => '/workspace/guide/',

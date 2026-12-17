@@ -46,19 +46,20 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
 .nd-stall{margin:0 0 16px;font-size:13px;color:var(--gvc-text-2)}
 /* what the pipeline says about a development: its own section word, the target, how fresh the line is; the age is muted, never red */
 .nd-feed{display:flex;flex-wrap:wrap;gap:2px 10px;margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--gvc-text-2)}
-.nd-from{font:700 11px/1.4 var(--gvc-font-label);letter-spacing:.02em;color:var(--gvc-text-2);box-shadow:inset 0 0 0 1px var(--gvc-line-strong);border-radius:6px;padding:0 6px;white-space:nowrap}
+/* "Pipeline list: Imminent": plain muted text, not a chip */
+.nd-from{color:var(--gvc-muted)}
 .nd-fresh.stale{color:var(--gvc-muted);font-style:italic}
 .nd-win.passed{font-style:italic}
 .nd-units small{display:block;font-size:12px;color:var(--gvc-text-2);margin-top:2px}
 
 /* In the pipeline: lines Jonathan keeps that the workspace has no development for. Lighter than a development on purpose:
    an outline, not a card; no lifeline, no link; the name is plain text */
-.nd-group.nd-pipe{background:transparent;box-shadow:inset 0 0 0 1px var(--gvc-line-strong);border-radius:var(--r-l)}
-.nd-sub{margin:0;padding:12px 16px 4px;font:700 12px/1.2 var(--gvc-font-label);letter-spacing:var(--gvc-tracking-label);text-transform:uppercase;color:var(--gvc-text-2)}
-.nd-sub .n{font-weight:500;margin-left:4px}
+.nd-group.nd-pipe{background:transparent;box-shadow:none;border:1px dashed var(--gvc-line-strong);border-radius:var(--r-l)}
+.nd-sub{margin:0;padding:14px 16px;font:700 14px/1.2 var(--gvc-font-label);color:var(--gvc-text)}
+.nd-sub .n{color:var(--gvc-text-2);font-weight:500;margin-left:4px}
 .nd-pl{display:grid;grid-template-columns:minmax(150px,1.6fr) minmax(220px,2fr) minmax(180px,1.4fr);gap:4px 20px;align-items:baseline;padding:10px 16px;border-bottom:1px solid var(--gvc-line)}
 .nd-pl:last-child{border-bottom:0}
-.nd-pl-name span{font:500 14px/1.3 var(--gvc-font-body);color:var(--gvc-text);overflow-wrap:anywhere}
+.nd-pl-name span{font:400 14px/1.3 var(--gvc-font-body);color:var(--gvc-text-2);overflow-wrap:anywhere}
 .nd-pl-name small{display:block;font-size:12px;color:var(--gvc-text-2);margin-top:1px}
 .nd-pl-when{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:13px;color:var(--gvc-text-2)}
 .nd-pl-age{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 10px;font-size:12px;color:var(--gvc-text-2);text-align:right}
@@ -86,6 +87,10 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-pl{grid-template-columns:minmax(140px,1.4fr) minmax(200px,2fr)}
   .nd-pl-age{grid-column:1/-1;justify-content:flex-start;text-align:left}
   .nd-row{grid-template-columns:minmax(140px,1fr) minmax(300px,3fr) minmax(90px,.8fr);}
+  /* the name takes the whole first line, so the pipeline's words (section, target, age) sit on one line under the name and town, not wrapped in a narrow column beside the lifeline */
+  .nd-name{grid-column:1/-1}
+  .nd-life{grid-column:1/3}
+  .nd-units{grid-column:3}
   .nd-done{grid-column:1}
   .nd-err{grid-column:3;text-align:left}
 }

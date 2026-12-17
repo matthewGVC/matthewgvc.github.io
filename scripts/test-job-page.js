@@ -220,6 +220,7 @@ async function open(browser, opts) {
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     reads.push(m + ' ' + table);
+    if (opts.readRefused && table === 'properties') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The library said no to that.' }) });
     // stage 8: an agent or an ops manager is scoped to their own state, so the stub gives them New York unless a test says otherwise
     if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]).map(m => (m.role === 'team' || m.role === 'ops') && !m.market && !m.markets ? Object.assign({ market: 'NYC' }, m) : m)) });
     if (table === 'my_roster_id') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rosterId === undefined ? null : opts.rosterId) });
@@ -359,6 +360,11 @@ function part(n) {
     check('a missing script: plain words and a reload link, no code message',
       [said, /undefined|Cannot read|alternateFiles/.test(said || ''), await t0.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null)],
       ['The job couldn\'t loadPart of the page didn\'t arrive. Reload the page', false, '/workspace/job/?listing=100-example-st-4a']);
+    await t0.ctx.close();
+  }
+  {
+    const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {}, readRefused: true });
+    check('a read the database refused: its own words are still shown', await text(t0.page, '#couldntLoad'), 'The job couldn\'t loadThe library said no to that.');
     await t0.ctx.close();
   }
   t = await open(browser, { path: LISTING });

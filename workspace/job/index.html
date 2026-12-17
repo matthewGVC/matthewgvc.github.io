@@ -395,10 +395,12 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
   var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES'];
   function notAllHere() { return NEEDS.filter(function (k) { return !window[k]; }); }
   function couldntLoad(e) {
-    var slip = !e || e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError || notAllHere().length > 0;
-    if (slip && window.console) console.error('job page', notAllHere(), e);
+    var net = !!e && e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '') && !notAllHere().length;   // the browser's own words for a dropped connection
+    var slip = !net && (!e || e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError || notAllHere().length > 0);
+    if ((slip || net) && window.console) console.error('job page', notAllHere(), e);
+    var reload = ' <a class="link" id="reloadBtn" href="' + esc(location.pathname + location.search) + '">Reload the page</a>';
     page('<div class="card empty" id="couldntLoad" style="margin-top:20px"><b>The job couldn\'t load</b>' +
-      (slip ? 'Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="' + esc(location.pathname + location.search) + '">Reload the page</a>' : esc(e.message)) + '</div>');
+      (net ? 'We couldn\'t reach the workspace. Check your connection.' + reload : slip ? 'Part of the page didn\'t arrive.' + reload : esc(e.message)) + '</div>');
   }
   function missing() {
     page('<div class="card empty" style="margin-top:20px"><b>No job called "' + esc(slug || '(none)') + '"</b>It may have been renamed or never existed. <a class="link" href="../">Back to the overview</a></div>');

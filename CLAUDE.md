@@ -220,7 +220,7 @@ A job with no folder gets **Make its folder** on its page; a building or propert
 **Add a property to Drive** (`workspace/add-place/`, linked from Resell). Both, and the Errors page's **Folder would go
 here** line (M35, from the nightly scan's decision-25 pass), add a `folder_requests` row (migration 0033). Only Matt and
 ops may ask; Matt's desktop helper (`helper/folder-make.js`) makes the folder and its starter folders by the rule and
-only ever makes folders, and its quiet Asana step stays off until `%USERPROFILE%\.gvc-helper\folder-asana.json` turns it on.
+only ever makes folders, and its quiet Asana step is switched by `%USERPROFILE%\.gvc-helper\folder-asana.json` (the Drive Link fill is on; the subtask tick is off).
 `node helper/scan.js --would-go` shows what the scan would ask for and changes nothing. Details: `helper/README.md`.
 
 ### Making a job's pieces through the desktop helper
@@ -292,7 +292,7 @@ re-offers nothing.
 
 ### Plain words and the three markets
 The team aren't developers, so the workspace never shows "DE", "helper" or a bare check code.
-`assets/js/words.js` holds the swaps (DE → Elliman) and each Errors check's short name, and rewrites
+`assets/js/words.js` holds the swaps (DE → Elliman; the stage stored as Live is shown as Active) and each Errors check's short name, and rewrites
 what the workspace pages show; add a new term there, not in each page. `assets/js/markets.js` holds
 everything that differs between NYC, NJ and FL (drive, signage, houses, the Seller Package's wording):
 ask it instead of testing `market === 'NYC'`. Both load before the other scripts on every workspace

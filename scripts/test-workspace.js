@@ -1457,7 +1457,7 @@ function part(n) {
     t = await open(browser, { rows: RH, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
     const agentRows = await ovNames(t.page);
     check('agent home: no market buttons, the state in the title, no "Only my jobs" box', [await t.page.$eval('#mkt', e => e.hidden), await t.page.$eval('h1', e => e.textContent), await t.page.title(), await t.page.$eval('#mineL', e => e.hidden)],
-      [true, 'Overview · NYC', 'Overview · NYC · GVC Workspace', true]);
+      [true, 'Overview · NYC', 'GVC Workspace', true]);
     // the hidden attribute must hide whatever display the part's own CSS sets (.seg, .grid3, .health, #mineL ...): the computed style, not only the attribute
     check('agent home: every part left out is really not drawn (computed display none)', await t.page.evaluate(() => ['mkt', 'archL', 'mineL', 'tasks', 'waitCard'].filter(id => { const e = document.getElementById(id); return !e || !e.hidden || getComputedStyle(e).display !== 'none'; })), []);
     check('agent home: the sync parts and Sync now are hidden and not drawn; the main area is drawn', await t.page.evaluate(() => [...['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)), ...document.querySelectorAll('.sync-row')].filter(e => getComputedStyle(e).display !== 'none').length + ':' + getComputedStyle(document.querySelector('main')).display), '0:block');

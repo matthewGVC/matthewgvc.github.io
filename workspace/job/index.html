@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Job · GVC Workspace</title>
+<title>GVC Workspace</title>
 <meta name="description" content="One GVC job: its facts, agents, stage, Asana card, Drive folder and change log.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
@@ -390,7 +390,6 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     return 'This listing isn\'t live. Matt and the ops managers open closed and not-yet-live listings.';
   }
   function outOfScope(why) {
-    document.title = 'GVC Workspace';
     $('crumb').innerHTML = '&nbsp;';
     page('<div class="card empty" id="outOfScope" style="margin-top:20px"><b>' + esc(why) + '</b><a class="link" href="../">Go to the Overview</a></div>');
   }
@@ -727,7 +726,6 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
   function render() {
     JP.kit.remember();   // the marketing tiles are redrawn below: focus goes back to the tile that held it
     var r = state.row, j = state.job, c = ctx();
-    document.title = j.name + ' · GVC Workspace';
     var dv = state.dev, dc = dv ? devCtx() : null;
     var crumbRoot = kind === 'dev' || dv ? ['newdev', '../new-dev/', 'New Dev'] : ['resell', '../jobs/', 'Resell'];
     if (state.see && !state.see.pageAllowed(crumbRoot[0])) crumbRoot = ['overview', '../', 'Overview'];   // an agent has no Resell or New Dev page

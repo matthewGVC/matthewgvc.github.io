@@ -84,7 +84,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   /* ---------- the picker, the switch, search and Enter ---------- */
   t = await open();
   let p = t.page;
-  check('the page is called Cheat Sheet', [await text(p, 'h1'), await p.title()], ['Cheat Sheet', 'Cheat Sheet · GVC Workspace']);
+  check('the page is called Cheat Sheet', [await text(p, 'h1'), await p.title()], ['Cheat Sheet', 'GVC Workspace']);
   check('the picker lists only the NYC live deals, by name (no NJ, no FL, no pitch, none sold or archived)', await names(p), ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']);
   await p.check('#csClosed');
   check('the switch adds the sold and archived ones', await names(p), ['1 Example Tower #4A', '2 Sample Court #2B', '3 Closed Plaza #5', '4 Archived Lane #1', '9 Test Row #1']);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cheat Sheet · GVC Workspace</title>
+<title>GVC Workspace</title>
 <meta name="description" content="A New York listing's cheat sheet on screen: the money, the board rules, the building, the keys, and the seller and attorney.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
@@ -326,7 +326,6 @@
         if (token !== state.token) return;
         state.sellers = s;
         $('csMain').removeAttribute('aria-busy'); $('csMain').innerHTML = sheet(job); draw();
-        document.title = nameOf(job) + ' · Cheat Sheet · GVC Workspace';
       });
     }, function (e) { if (token === state.token) { $('csMain').removeAttribute('aria-busy'); failed(e, $('csMain')); } });
   }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Overview · GVC Workspace</title>
+<title>GVC Workspace</title>
 <meta name="description" content="Every GVC listing, pitch and development, with its stage and its next date.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../assets/logos/monogram.svg" type="image/svg+xml">
@@ -344,7 +344,6 @@ a.up-i:hover .up-n{text-decoration:underline}
     var one = (S.view === 'ops' || S.view === 'agent') && mk && mk.length === 1 ? mk[0] : '';
     manyMarkets = !one;
     document.querySelector('h1').textContent = 'Overview' + (one ? ' · ' + one : '');
-    document.title = 'Overview' + (one ? ' · ' + one : '') + ' · GVC Workspace';
   }
 
   // our own purchases never show; a development's own house listing shows on its development,

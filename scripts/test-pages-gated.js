@@ -38,6 +38,8 @@ for (const f of files) {
   const html = fs.readFileSync(path.join(ROOT, f), 'utf8');
   const m = /<body\b[^>]*\sdata-page="([^"]*)"/.exec(html);
   check(f + ': has a data-page the who-sees rules know', [!!m, m ? KNOWN.indexOf(m[1]) !== -1 : false], [true, true]);
+  // the browser tab says GVC Workspace on every page and no page's script renames it (Jonathan, 2026-12-17)
+  check(f + ': the tab reads GVC Workspace', [(/<title>([^<]*)<\/title>/.exec(html) || [])[1], /document\.title\s*=/.test(html)], ['GVC Workspace', false]);
 }
 check('the pages checked include Resell and the Overview', [files.indexOf(path.join('workspace', 'jobs', 'index.html')) !== -1, files.indexOf(path.join('workspace', 'index.html')) !== -1], [true, true]);
 

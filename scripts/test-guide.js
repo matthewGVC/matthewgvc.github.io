@@ -59,7 +59,7 @@ check('rental paths', byId('rental').examples.map(e => [e.market, e.name, e.path
   ['NJ', '84 Diane Dr (Rental)', PF.placeFolder({ market: 'NJ', type: 'rental', name: '84 Diane Dr (Rental)' }).path],
   ['NYC', '106 CPS - 8A (Rental)', PF.placeFolder({ market: 'NYC', type: 'rental', name: '106 CPS - 8A (Rental)' }).path]]);
 check('single build path', byId('single-build').examples[0].path, 'GVC - New Jersey/New Development/619 Bradley Ave');
-check('multi build path', byId('multi-build').examples[0].path, 'GVC - New Jersey/New Development/315 Foreman Ave/House 2');
+check('multi build path', byId('multi-build').examples[0].path, 'GVC - New Jersey/New Development/315 Forman Ave/House 2');
 check('development path', byId('development').examples[0].path, FL.newdev + '/3 - Le Reve');
 check('development path value', byId('development').examples[0].path, 'GVC - Florida/New Development/3 - Le Reve');
 check('roots shown', [NY.resale, NJ.resale, NJ.rental, NJ.newdev, FL.resale, FL.newdev],

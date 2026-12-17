@@ -72,7 +72,7 @@
     { id: 'multi-build', title: 'Multi-house build', asanaWhere: 'Each house\'s own task, with its number after the address: (House N).', type: 'sfh',
       rules: ['The development has one folder, and each house has a House N folder inside it.',
         'The number in the name and the number in the folder match.'],
-      examples: [{ name: '315 Foreman Ave (House 2)', market: 'NJ', devHouse: true, path: pathOf({ type: 'build', devFolder: NJ_DEV + '/315 Foreman Ave', house: '2' }) }] },
+      examples: [{ name: '315 Forman Ave (House 2)', market: 'NJ', devHouse: true, path: pathOf({ type: 'build', devFolder: NJ_DEV + '/315 Forman Ave', house: '2' }) }] },
     { id: 'development', title: 'Multi-unit development', asanaWhere: 'The Asana project\'s title is the development\'s name; its address is the first line of the project description.', type: 'newdev',
       rules: ['The development has one folder in its market\'s New Development folder. Florida\'s are numbered.',
         'Its units have no folders of their own: everything for them is kept in the development\'s folder.'],

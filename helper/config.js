@@ -33,7 +33,8 @@ const DEFAULTS = {
      holds the task gids he said no to */
   asanaNameFix: false,
   nameFixSkip: [],
-  /* a renamed Asana task renames its Drive folder in place (drive-follow.js): off until the backfill is done */
+  /* a renamed Asana task renames its Drive folder in place (drive-follow.js): off here; switched on by
+     <home>\drive-follow-on.json (below) or by config.json */
   driveFollowsNames: false,
   /* Asana: the gids aren't secret. The token (asanaToken) is the only private
      value and lives in the helper's own config.json. devPortfolios is filled
@@ -88,7 +89,17 @@ function loadConfig() {
     saved.pairCode = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     fs.writeFileSync(file, JSON.stringify(Object.assign({}, DEFAULTS, saved), null, 2));
   }
-  return Object.assign({}, DEFAULTS, siteSupabase(), saved, { asana: mergeAsana(saved.asana) }, { home: dir });
+  const cfg = Object.assign({}, DEFAULTS, siteSupabase(), saved, { asana: mergeAsana(saved.asana) }, { home: dir });
+  if (driveFollowSwitch(dir)) cfg.driveFollowsNames = true;
+  return cfg;
+}
+
+/* Drive following an Asana rename can also be switched on by its own small file, <home>\drive-follow-on.json
+   ({ "on": true }), so nobody has to open config.json to do it. Only an exact on: true counts; a missing or
+   unreadable file leaves the setting as config.json has it. */
+function driveFollowSwitch(dir) {
+  try { const s = JSON.parse(fs.readFileSync(path.join(dir, 'drive-follow-on.json'), 'utf8')); return !!s && s.on === true; }
+  catch (e) { return false; }
 }
 
 /* A user config naming only part of "asana" (say, its own loose list) keeps

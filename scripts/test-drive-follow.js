@@ -339,6 +339,13 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
 
   // off by default: the runner's job does nothing without driveFollowsNames, and the default is false
   check('default is off', DEFAULTS.driveFollowsNames, false);
+  // its own small switch file turns it on without anyone opening config.json; only an exact on: true counts
+  const swHome = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-follow-switch-')), keepHome = process.env.GVC_HELPER_HOME;
+  process.env.GVC_HELPER_HOME = swHome;
+  const { loadConfig } = require('../helper/config.js');
+  const swIs = body => { if (body == null) { try { fs.unlinkSync(path.join(swHome, 'drive-follow-on.json')); } catch (e) {} } else fs.writeFileSync(path.join(swHome, 'drive-follow-on.json'), body); return loadConfig().driveFollowsNames; };
+  check('switch file: none, on, off, "true" as text, broken', [swIs(null), swIs('{"on":true}'), swIs('{"on":false}'), swIs('{"on":"true"}'), swIs('{on')], [false, true, false, false, false]);
+  if (keepHome == null) delete process.env.GVC_HELPER_HOME; else process.env.GVC_HELPER_HOME = keepHome;
   mk(NYC + '/408 E59/4H');
   const off2 = deal('408 E59 - 3H', NYC + '/408 E59/4H');
   db = fakeDb([off2], [said(off2)]);

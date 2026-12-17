@@ -2308,12 +2308,18 @@ const UNCONFIRMED = ['tvfake'];
     check('0039: no one deletes a line, the helper and the owner included', await Promise.all(['matt', 'helper', 'adminu'].map(w => refused(w, `delete from public.dev_pipeline where asana_gid = 'seed-1' returning id`))), [true, true, true]);
     check('0039: the asana gid is unique, and a state must be a market code', [await fails('helper', `insert into public.dev_pipeline (asana_gid) values ('seed-1')`), await fails('helper', `insert into public.dev_pipeline (asana_gid, state) values ('s-x', 'New Jersey')`)], [true, true]);
     check('0039: the helper writes through an upsert on asana_gid, and a line is never removed by it', [(await as('helper', `insert into public.dev_pipeline (asana_gid, name, gone_at) values ('seed-1', 'Renamed', now()) on conflict (asana_gid) do update set name = excluded.name, gone_at = excluded.gone_at returning name`)).rows, (await db.query(`select count(*)::int n from public.dev_pipeline where asana_gid = 'seed-1'`)).rows[0].n], [[{ name: 'Renamed' }], 1]);
-    // The Edge: set active by slug, only that one, and only when it is not already
+    // The Edge: set active by slug on the file's first run only (the table not yet there), only that one; a later run leaves a status the owner changed
     await db.query(`insert into public.dev_projects (slug, label, market, status) values ('edge', 'Edge', 'FL', 'dormant'), ('made-up-other', 'Made Up Other', 'FL', 'dormant')`);
     await db.exec(fs.readFileSync(path.join(DIR, F39), 'utf8'));
+    check('0039: run again with the table already there, The Edge is left as it was (the file only decides on its first run)', (await db.query(`select status from public.dev_projects where slug = 'edge'`)).rows, [{ status: 'dormant' }]);
+    await db.query(`drop table public.dev_pipeline`);
     await db.exec(fs.readFileSync(path.join(DIR, F39), 'utf8'));
-    check('0039: The Edge (slug edge) is active after the file runs (twice), and no other development changed', (await db.query(`select slug, status from public.dev_projects where slug in ('edge', 'made-up-other') order by 1`)).rows,
+    check('0039: The Edge (slug edge) is active after the first run, and no other development changed', (await db.query(`select slug, status from public.dev_projects where slug in ('edge', 'made-up-other') order by 1`)).rows,
       [{ slug: 'edge', status: 'active' }, { slug: 'made-up-other', status: 'dormant' }]);
+    await db.query(`update public.dev_projects set status = 'dormant' where slug = 'edge'`);
+    await db.exec(fs.readFileSync(path.join(DIR, F39), 'utf8'));
+    check('0039: a later run leaves a status the owner has since changed alone', (await db.query(`select status from public.dev_projects where slug = 'edge'`)).rows, [{ status: 'dormant' }]);
+    await db.query(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-1', 'Made Up Seed', 'Pause', 'FL')`);
     check('0039: a development deleted from dev_projects leaves its pipeline line, unlinked', await (async () => {
       const dv = (await db.query(`select id from public.dev_projects where slug = 'made-up-other'`)).rows[0].id;
       await db.query(`update public.dev_pipeline set dev_project_id = $1 where asana_gid = 'seed-1'`, [dv]);

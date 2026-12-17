@@ -56,6 +56,11 @@ function writeRun(file, day) {
 }
 
 const dateOnly = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+/* a text field kept as one plain string: a multi-select's list is joined with ", ", anything else that is not a string is null */
+const plain = v => {
+  if (Array.isArray(v)) v = v.map(x => (typeof x === 'string' ? x.trim() : '')).filter(Boolean).join(', ');
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+};
 const units = v => { const n = Number(v); return v !== null && v !== undefined && v !== '' && Number.isFinite(n) ? Math.round(n) : null; };
 
 async function run(o) {
@@ -74,7 +79,7 @@ async function run(o) {
 
   let sections, tasks;
   try {
-    sections = await asana.get('/projects/' + project + '/sections', { opt_fields: 'name' });
+    sections = await asana.get('/projects/' + project + '/sections', { opt_fields: 'name' }, { maxPages: MAX_PAGES });
     tasks = await asana.get('/projects/' + project + '/tasks', { opt_fields: PIPELINE_FIELDS }, { maxPages: MAX_PAGES });
   } catch (e) { return stop(e && e.message ? e.message : 'Asana could not be read'); }
 
@@ -90,8 +95,8 @@ async function run(o) {
       const market = (dev && dev.market) || (MK.byState(t.state) || {}).code || null;
       const listing = dateOnly(t.listing);
       return {
-        asana_gid: t.gid, name: t.name, section: t.section, town: t.town || null, state: market, units: units(t.units),
-        company: t.company || null, window_start: dateOnly(t.startOn), window_end: dateOnly(t.dueOn), est_listing: dateOnly(t.estListing),
+        asana_gid: t.gid, name: plain(t.name), section: t.section, town: plain(t.town), state: market, units: units(t.units),
+        company: plain(t.company), window_start: dateOnly(t.startOn), window_end: dateOnly(t.dueOn), est_listing: dateOnly(t.estListing),
         listing_date: listing && listing < today ? listing : null, done: t.completed, touched_at: t.modifiedAt, read_at: readAt,
         dev_project_id: dev ? dev.id : null, lot: dev && link.lot !== undefined && link.lot !== null ? String(link.lot) : null, gone_at: null
       };

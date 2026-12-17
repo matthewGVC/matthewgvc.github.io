@@ -10,13 +10,22 @@
 --     listing_date   stored only when it is in the past (ND Pipeline also uses that column for hoped-for dates).
 --     dev_project_id / lot   the development a line belongs to and its lot ('1', '2'), from assets/js/dev-pipeline.js's map.
 --   The Edge     dev_projects.status is set to 'active' for the slug `edge` (Jonathan, 2026-12-17: "we're supposed to list in
---                  January"; ND Pipeline has it Imminent, 2027-01-04). The owner can set it back on the job page.
+--                  January"; ND Pipeline has it Imminent, 2027-01-04). Set on the first run only; the owner can set it back on the job page and a later run leaves it.
 --
 -- Read: owner, admin, marketing, ops, team and the helper (not the shared sign-in, not the TV login).
 -- Insert and update: the helper only. No delete policy.
 -- Needs 0038 (0036 for dev_projects.status). Safe to run more than once. Back up first (node helper/backup.js).
 -- The way back is supabase/undo/0039_undo.sql.
 -- ============================================================
+
+-- ---------- The Edge is selling again (first run only) ----------
+-- Decided before the table exists, so running the file again later never puts back a status the owner has since changed.
+do $$
+begin
+  if to_regclass('public.dev_pipeline') is null then
+    update public.dev_projects set status = 'active' where slug = 'edge' and status <> 'active';
+  end if;
+end $$;
 
 create table if not exists public.dev_pipeline (
   id              uuid primary key default gen_random_uuid(),
@@ -56,6 +65,3 @@ create policy "helper adds pipeline lines" on public.dev_pipeline for insert to 
 drop policy if exists "helper changes pipeline lines" on public.dev_pipeline;
 create policy "helper changes pipeline lines" on public.dev_pipeline for update to authenticated
   using (public.member_role() = 'helper') with check (public.member_role() = 'helper');
-
--- ---------- The Edge is selling again ----------
-update public.dev_projects set status = 'active' where slug = 'edge' and status <> 'active';

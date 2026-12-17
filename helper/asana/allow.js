@@ -32,7 +32,8 @@
                                  (helper/asana-backfill.js finds a field the same way)
      KEPT_FIELDS, TASK_FIELDS    the names kept; the opt_fields string asked for
      POST_FIELDS                 the opt_fields string for the social posts project
-     PIPELINE_FIELDS             the opt_fields string for the ND Pipeline read: TASK_FIELDS plus SCHEDULE_FIELDS
+     PIPELINE_FIELDS             the opt_fields string for the ND Pipeline read: a narrow list of its own (no assignee, link or
+                                 created/completed times; a custom field's gid comes back by itself)
      SCHEDULE_FIELDS             what a 🚧 task adds for the schedule; with
                                  SUBTASK_SCHEDULE_FIELDS, what a work item is read with
 
@@ -234,7 +235,11 @@ function keepPost(raw, projectGid) {
    people, phone, notes and the rest reach the helper's memory and are dropped here, by being absent from the
    six; a field added to the project later is dropped without a code change. The section is the ND Pipeline
    membership's own (a task can sit in two projects). Notes and comments are never requested. */
-const PIPELINE_FIELDS = TASK_FIELDS + ',' + SCHEDULE_FIELDS;
+const PIPELINE_FIELDS = [
+  'name', 'completed', 'modified_at', 'start_on', 'due_on', 'memberships.section.name', 'memberships.project.gid',
+  'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name',
+  'custom_fields.multi_enum_values.name'
+].join(',');
 
 function keepPipelineTask(raw, projectGid, fieldGids) {
   const ms = raw.memberships || [];

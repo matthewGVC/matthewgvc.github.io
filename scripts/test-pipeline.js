@@ -40,12 +40,15 @@ const withField = (t, gid, v) => Object.assign({}, t, { custom_fields: t.custom_
 const thirtyEight = () => Array.from({ length: 38 }, (_, i) => task(i + 1));
 
 /* ---- the stand-in network: the sections, and the tasks in pages of up to 100 ---- */
-function network(taskPages) {
+function network(taskPages, sectionPages) {
   const log = [];
   const fetch = async url => {
     const u = new URL(url); log.push(u.pathname + u.search);
     const send = body => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => body });
-    if (u.pathname.endsWith('/sections')) return send({ data: SECTIONS.map((n, i) => ({ gid: 's' + i, name: n })) });
+    if (u.pathname.endsWith('/sections')) {
+      const k = Number(u.searchParams.get('offset') || 0), more = k + 1 < (sectionPages || 1);
+      return send({ data: SECTIONS.map((n, i) => ({ gid: 's' + k + '-' + i, name: n })), next_page: more ? { offset: String(k + 1) } : null });
+    }
     const n = Number(u.searchParams.get('offset') || 0);
     return send({ data: taskPages[n], next_page: n + 1 < taskPages.length ? { offset: String(n + 1) } : null });
   };
@@ -117,6 +120,24 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     const net3 = network([thirtyEight()]), noFile = home();
     fs.mkdirSync(path.join(noFile, 'pipeline-run.json'));   // cannot be written
     check('a run file that cannot be written means no request', [(await go(fakeDb(), net3, { home: noFile })).ok, net3.log.length], [false, 0]);
+  }
+
+  /* the sections read is capped at three pages too */
+  {
+    const db = fakeDb(), lines = [], net = network([[task(1)]], 4);
+    const r = await go(db, net, { log: m => lines.push(m) });
+    check('four pages of sections: not read, nothing written, no task request', [r.ok, db.writes.length, net.log.length, lines.length], [false, 0, 3, 1]);
+    check('three pages of sections is within the cap', (await go(fakeDb(), network([[task(1)]], 3))).ok, true);
+  }
+
+  /* a text field is one plain string: a multi-select joins with ", ", a number or anything else is null */
+  {
+    const db = fakeDb();
+    const t = [withField(withField(task(1), F.town, { multi_enum_values: [{ name: 'Madeup Town A' }, { name: 'Madeup Town B' }] }), F.company, { number_value: 7 }),
+      withField(withField(task(2), F.town, { number_value: 12 }), F.company, { multi_enum_values: [{ name: 'Made Up Homes' }] })];
+    await go(db, network([t]));
+    const by = g => db.T.dev_pipeline.find(x => x.asana_gid === g);
+    check('town and company are plain strings: a list joined, a number null', [by('g1').town, by('g1').company, by('g2').town, by('g2').company], ['Madeup Town A, Madeup Town B', null, null, 'Made Up Homes']);
   }
 
   /* a missing task gets gone_at; a returning one loses it; nothing is deleted */

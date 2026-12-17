@@ -12,6 +12,8 @@
    The budget job (hourly) exists only once Google sign-in is saved (budget/sign-in.js).
    The leads job (once a day at 5:00; stage 11d, helper/fub/job.js) exists only when fub.json is in the helper's home (checked by
    name here, opened only inside fub/read.js); it reads Follow Up Boss for counts only and rests until Matt switches the counts on.
+   The pipeline job (once a day at 4:30; stage R1, helper/pipeline.js) exists whenever the config holds a token, with no other switch;
+   it reads Jonathan's ND Pipeline project and keeps its own run day in the helper's home (pipeline-run.json).
    The calendar job (once an hour; stage 10) exists only once
    google-calendar.json exists (calendar/sign-in.js); without the Anthropic key it aborts. It runs inside the tick
    like the others and stops starting new work after 60 seconds, so it holds up the Asana jobs for a minute an hour at most.
@@ -75,7 +77,7 @@ function createRunner(o) {
       const at = now || new Date();
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, weekly: !!o.jobs.weekly, factsBackup: true })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, weekly: !!o.jobs.weekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
@@ -172,6 +174,14 @@ function leadsJobs(cfg, client, opts) {
   return { leads: () => require('./fub/job.js').run({ createFub: (opts && opts.createFub) || require('./fub/read.js').createFub, client, home }) };
 }
 
+/* the pipeline job (stage R1): with the Asana token, like the Asana jobs; opts.fetch is a test's stand-in for Asana */
+function pipelineJobs(cfg, client, opts) {
+  if (!cfg.asanaToken) return {};
+  const home = cfg.home || require('./config.js').home();
+  const asana = require('./asana/client.js').createAsana(cfg, { fetch: opts && opts.fetch });
+  return { pipeline: () => require('./pipeline.js').run({ client, asana, cfg, home }) };
+}
+
 /* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true */
 function driveFollowJobs(cfg, client) {
   return cfg.driveFollowsNames === true ? { driveFollow: () => require('./drive-follow.js').run({ cfg, db: client }) } : {};
@@ -185,7 +195,7 @@ function weeklyJobs(cfg, client) {
 }
 
 /* startup: only the newest run of each kind, and the newest full Asana read (C1) */
-const RUN_KINDS = ['de', 'scan', 'asana', 'people', 'budget'];   // the calendar and leads jobs aren't in sync_runs: a restart starts them at once
+const RUN_KINDS = ['de', 'scan', 'asana', 'people', 'budget'];   // the calendar, leads and pipeline jobs aren't in sync_runs: a restart starts them at once
 async function readLastRuns(client) {
   const newest = { order: 'started_at.desc', limit: 1 };
   const rows = [];
@@ -252,6 +262,7 @@ async function startRunner(cfg) {
       ...budgetJobs(cfg, client),
       ...calendarJobs(cfg, client, usage),
       ...leadsJobs(cfg, client),
+      ...pipelineJobs(cfg, client),
       ...weeklyJobs(cfg, client),
       ...driveFollowJobs(cfg, client),
       factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
@@ -267,4 +278,4 @@ async function startRunner(cfg) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, leadsReady, nightlyDir, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, leadsReady, pipelineJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

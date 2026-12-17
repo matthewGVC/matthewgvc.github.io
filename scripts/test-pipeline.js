@@ -1,0 +1,176 @@
+/* node scripts/test-pipeline.js: the daily ND Pipeline read (helper/pipeline.js, allow.js keepPipelineTask; stage R1).
+   No request leaves this test: Asana is helper/asana/client.js's own client on a stand-in network, the database is a
+   fake held in memory. Every line, town and company here is made up (the repo is public): no real pipeline line. */
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path');
+const P = require('../helper/pipeline.js');
+const { createAsana } = require('../helper/asana/client.js');
+const { DEFAULTS } = require('../helper/config.js');
+
+let pass = 0, fail = 0;
+const check = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else { fail++; console.log(name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got)); } };
+const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-pipe-'));
+const NOW = Date.parse('2026-12-18T09:30:00Z');             // 04:30 on 18 Dec in New York
+const cfg = { asana: { pipeline: DEFAULTS.asana.pipeline, pipelineFields: DEFAULTS.asana.pipelineFields } };
+const F = cfg.asana.pipelineFields, PROJECT = cfg.asana.pipeline;
+const SECRETS = ['987654', '555-0199', 'Pat Madeup', 'SECRETNOTE', 'secret-site.example'];
+
+/* ---- made-up lines, in made-up sections ---- */
+const SECTIONS = ['Imminent', 'DD/Approvals', 'Pause', 'Closed', 'Graveyard'];
+const STATES = ['New Jersey', 'Florida', 'New York', 'Colorado', 'Multiple', null];
+function task(i, extra) {
+  const e = extra || {};
+  return Object.assign({
+    gid: 'g' + i, name: 'Made Up Line ' + i, completed: i % 7 === 0, modified_at: '2026-12-0' + (1 + i % 9) + 'T10:00:00.000Z', start_on: '2027-01-01', due_on: '2027-02-01',
+    notes: 'SECRETNOTE', assignee: { name: 'Pat Madeup' },
+    memberships: [{ project: { gid: PROJECT }, section: { name: SECTIONS[i % SECTIONS.length] } }],
+    custom_fields: [
+      { gid: F.town, name: '📍 City/Hood', display_value: 'Madeup Town ' + i },
+      { gid: F.state, name: '📍 State', enum_value: STATES[i % STATES.length] ? { name: STATES[i % STATES.length] } : null },
+      { gid: F.units, name: '# of Units', number_value: 4 + i },
+      { gid: F.company, name: 'Development Company', display_value: 'Made Up Homes ' + i },
+      { gid: F.estListing, name: '🗓️ Est. Listing Date', date_value: { date: '2027-01-15' } },
+      { gid: F.listing, name: '🗓️ Listing Date', date_value: null },
+      { gid: 'x1', name: 'Low Price', number_value: 987654 }, { gid: 'x2', name: 'Phone Number', display_value: '555-0199' },
+      { gid: 'x3', name: 'Developer', display_value: 'Pat Madeup' }, { gid: 'x4', name: 'Website', display_value: 'https://secret-site.example' }
+    ]
+  }, e);
+}
+const withField = (t, gid, v) => Object.assign({}, t, { custom_fields: t.custom_fields.map(f => (f.gid === gid ? Object.assign({ gid, name: f.name }, v) : f)) });
+const thirtyEight = () => Array.from({ length: 38 }, (_, i) => task(i + 1));
+
+/* ---- the stand-in network: the sections, and the tasks in pages of up to 100 ---- */
+function network(taskPages) {
+  const log = [];
+  const fetch = async url => {
+    const u = new URL(url); log.push(u.pathname + u.search);
+    const send = body => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => body });
+    if (u.pathname.endsWith('/sections')) return send({ data: SECTIONS.map((n, i) => ({ gid: 's' + i, name: n })) });
+    const n = Number(u.searchParams.get('offset') || 0);
+    return send({ data: taskPages[n], next_page: n + 1 < taskPages.length ? { offset: String(n + 1) } : null });
+  };
+  return { log, asana: createAsana({ asanaToken: 'tok-test-secret' }, { fetch }) };
+}
+
+/* ---- a fake database ---- */
+function fakeDb(o) {
+  o = o || {};
+  const T = { dev_projects: (o.devs || []).map(d => Object.assign({}, d)), dev_pipeline: (o.rows || []).map(r => Object.assign({}, r)) };
+  const writes = [];
+  return { T, writes,
+    select: async (t, m, cols) => T[t].map(r => Object.assign({}, r)),
+    upsert: async (t, rows, key) => {
+      if (o.failWrite) throw Object.assign(new Error('boom'), { status: 500 });
+      writes.push({ t, rows: JSON.parse(JSON.stringify(rows)), key });
+      rows.forEach(r => { const at = T[t].findIndex(x => x[key] === r[key]); if (at === -1) T[t].push(Object.assign({}, r)); else Object.assign(T[t][at], r); });
+      return rows;
+    },
+    update: async (t, match, patch) => { writes.push({ t, match, patch }); T[t].forEach(r => { if (Object.keys(match).every(k => r[k] === match[k])) Object.assign(r, patch); }); return []; } };
+}
+const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asana, cfg, home: home(), now: NOW, log: () => {} }, extra));
+
+(async () => {
+  /* sections and 38 tasks land, one row each, in one upsert; the requests are GETs, three at most */
+  {
+    const db = fakeDb(), net = network([thirtyEight()]), lines = [];
+    const r = await go(db, net, { log: m => lines.push(m) });
+    check('38 lines and 5 sections: saved', [r.ok, r.saved, r.sections], [true, 38, 5]);
+    check('one upsert of 38 rows on asana_gid, nothing else written', [db.writes.length, db.writes[0].t, db.writes[0].key, db.T.dev_pipeline.length], [1, 'dev_pipeline', 'asana_gid', 38]);
+    check('two requests: the sections, then the tasks, asked for with the pipeline fields', [net.log.length, /\/projects\/1209197618877705\/sections/.test(net.log[0]), /\/projects\/1209197618877705\/tasks/.test(net.log[1])], [2, true, true]);
+    const a = db.T.dev_pipeline.find(x => x.asana_gid === 'g1');
+    check('a row, as kept', a, { asana_gid: 'g1', name: 'Made Up Line 1', section: 'DD/Approvals', town: 'Madeup Town 1', state: 'FL', units: 5, company: 'Made Up Homes 1',
+      window_start: '2027-01-01', window_end: '2027-02-01', est_listing: '2027-01-15', listing_date: null, done: false, touched_at: '2026-12-02T10:00:00.000Z',
+      read_at: '2026-12-18T09:30:00.000Z', dev_project_id: null, lot: null, gone_at: null });
+    check('one plain line goes to the log', lines, ['pipeline 2026-12-18: saved 38 lines from 5 sections']);
+    const dump = JSON.stringify(db.writes) + lines.join();
+    SECRETS.concat(['tok-test-secret']).forEach(w => check('nothing forbidden reaches the database or the log: ' + w, dump.indexOf(w) === -1, true));
+    check('every row has the same columns (one upsert, no column left to null by accident)', new Set(db.writes[0].rows.map(x => Object.keys(x).join())).size, 1);
+  }
+
+  /* a read past maxPages stops and writes nothing */
+  {
+    const page = n => Array.from({ length: 100 }, (_, i) => task(n * 100 + i));
+    const db = fakeDb(), net = network([page(0), page(1), page(2), page(3)]), lines = [], h = home();
+    const r = await go(db, net, { home: h, log: m => lines.push(m) });
+    check('four pages: not read, nothing written', [r.ok, db.writes.length, net.log.length], [false, 0, 4]);
+    check('the log says why, in plain words', lines, ['pipeline 2026-12-18: not read (Asana sent more than 3 pages)']);
+    check('the day is spent: a second run the same day makes no request', [(await go(db, net, { home: h })).skipped, net.log.length], ['Already read today.', 4]);
+    check('three pages is within the cap', (await go(fakeDb(), network([page(0), page(1), page(2)]))).saved, 300);
+  }
+
+  /* one run a New York day; a hand run ignores the run file, never the caps */
+  {
+    const db = fakeDb(), net = network([thirtyEight()]), h = home();
+    await go(db, net, { home: h });
+    const again = await go(db, net, { home: h, now: NOW + 3600e3 });
+    check('a second run the same day does nothing', [again.skipped, net.log.length, db.writes.length], ['Already read today.', 2, 1]);
+    check('the run file holds the day', JSON.parse(fs.readFileSync(path.join(h, 'pipeline-run.json'), 'utf8')), { day: '2026-12-18' });
+    check('a late-evening run is still that New York day (03:00 UTC on the 19th is 22:00 on the 18th)', (await go(db, net, { home: h, now: Date.parse('2026-12-19T03:00:00Z') })).skipped, 'Already read today.');
+    check('the next New York day reads again', (await go(db, net, { home: h, now: NOW + 86400e3 })).saved, 38);
+    check('a hand run reads again the same day', (await go(db, net, { home: h, now: NOW + 86400e3 + 3600e3, force: true })).saved, 38);
+    const pages = [Array.from({ length: 100 }, (_, i) => task(i)), Array.from({ length: 100 }, (_, i) => task(100 + i)), Array.from({ length: 100 }, (_, i) => task(200 + i)), [task(300)]];
+    const hand = await go(fakeDb(), network(pages), { force: true });
+    check('a hand run still stops at the page cap', hand.ok, false);
+    const bad = home(); fs.writeFileSync(path.join(bad, 'pipeline-run.json'), '{not json');
+    const net2 = network([thirtyEight()]);
+    check('a damaged run file counts as already run, and is rewritten', [(await go(fakeDb(), net2, { home: bad })).ok, net2.log.length, JSON.parse(fs.readFileSync(path.join(bad, 'pipeline-run.json'), 'utf8'))], [false, 0, { day: '2026-12-18' }]);
+    const net3 = network([thirtyEight()]), noFile = home();
+    fs.mkdirSync(path.join(noFile, 'pipeline-run.json'));   // cannot be written
+    check('a run file that cannot be written means no request', [(await go(fakeDb(), net3, { home: noFile })).ok, net3.log.length], [false, 0]);
+  }
+
+  /* a missing task gets gone_at; a returning one loses it; nothing is deleted */
+  {
+    const db = fakeDb(), h = home();
+    await go(db, network([thirtyEight()]), { home: h });
+    const day2 = thirtyEight().filter(t => t.gid !== 'g5');
+    await go(db, network([day2]), { home: h, now: NOW + 86400e3 });
+    const gone = db.T.dev_pipeline.find(x => x.asana_gid === 'g5');
+    check('the missing line has gone_at, the others do not', [gone.gone_at, db.T.dev_pipeline.filter(x => x.gone_at).length, db.T.dev_pipeline.length], ['2026-12-19T09:30:00.000Z', 1, 38]);
+    await go(db, network([day2]), { home: h, now: NOW + 2 * 86400e3 });
+    check('still missing: gone_at keeps the first day it went', db.T.dev_pipeline.find(x => x.asana_gid === 'g5').gone_at, '2026-12-19T09:30:00.000Z');
+    await go(db, network([thirtyEight()]), { home: h, now: NOW + 3 * 86400e3 });
+    check('it returns: gone_at is cleared', [db.T.dev_pipeline.find(x => x.asana_gid === 'g5').gone_at, db.T.dev_pipeline.length], [null, 38]);
+  }
+
+  /* a future Listing Date is not stored; a past one is */
+  {
+    const db = fakeDb();
+    const t = [withField(task(1), F.listing, { date_value: { date: '2027-03-01' } }), withField(task(2), F.listing, { date_value: { date: '2026-10-05' } }), withField(task(3), F.listing, { date_value: { date: '2026-12-18' } })];
+    await go(db, network([t]));
+    const by = g => db.T.dev_pipeline.find(x => x.asana_gid === g);
+    check('listing_date: a future date is null, a past one stored, today is not yet past', [by('g1').listing_date, by('g2').listing_date, by('g3').listing_date], [null, '2026-10-05', null]);
+  }
+
+  /* state: the link wins, a full name is mapped, Colorado and the rest are null; links never fuzzy */
+  {
+    const devs = [{ id: 'dev-a', slug: 'made-up-a', market: 'NJ' }, { id: 'dev-b', slug: 'made-up-b', market: 'FL' }];
+    const links = { 'Made Up Line 1': { slug: 'made-up-a', lot: '1' }, 'Made Up Line 2': { slug: 'made-up-a', lot: 2 }, 'Made Up Line 3': { slug: 'no-such-dev', lot: '1' }, 'made up line 4': { slug: 'made-up-b', lot: '1' } };
+    const t = [task(1), task(2), task(3), task(4), task(5), task(6), task(7), task(8)];
+    t[0] = withField(t[0], F.state, { enum_value: { name: 'New York' } });     // the link wins over its own State
+    const db = fakeDb({ devs });
+    await go(db, network([t]), { links });
+    const by = g => db.T.dev_pipeline.find(x => x.asana_gid === g);
+    check('a linked line takes its development, its lot and its market, whatever its State says', [by('g1').dev_project_id, by('g1').lot, by('g1').state], ['dev-a', '1', 'NJ']);
+    check('a numeric lot is stored as text', by('g2').lot, '2');
+    check('a link to a development the workspace has not got stays unlinked (its State is Colorado: null)', [by('g3').dev_project_id, by('g3').lot, by('g3').state], [null, null, null]);
+    check('a name that only nearly matches is not linked', [by('g4').dev_project_id, by('g4').lot], [null, null]);
+    check('full names map to markets (New Jersey, Florida, New York); Multiple and a blank are null', [by('g6').state, by('g7').state, by('g8').state, by('g4').state, by('g5').state], ['NJ', 'FL', 'NYC', null, null]);
+    check('with no links given and no map file, nothing is linked', (await (async () => { const d = fakeDb({ devs }); await go(d, network([[task(1)]])); return d.T.dev_pipeline[0].dev_project_id; })()), null);
+  }
+
+  /* failures: Asana down, the database refusing; each is one log line and no row */
+  {
+    const lines = [], h = home();
+    const down = { log: [], asana: createAsana({ asanaToken: 'tok-test-secret' }, { fetch: async () => ({ ok: false, status: 500, headers: { get: () => null }, json: async () => ({}) }) }) };
+    const db = fakeDb(), r = await go(db, down, { home: h, log: m => lines.push(m) });
+    check('Asana answering 500: not read, nothing written, one plain line, no token', [r.ok, db.writes.length, lines.length, /^pipeline 2026-12-18: not read \(Asana answered 500 for \/projects\/\d+\/sections\)$/.test(lines[0] || '')], [false, 0, 1, true]);
+    const l2 = [];
+    const r2 = await go(fakeDb({ failWrite: true }), network([thirtyEight()]), { log: m => l2.push(m) });
+    check('the database refusing: not saved, with its status in the log', [r2.ok, l2], [false, ['pipeline 2026-12-18: not read (the database refused it, HTTP 500)']]);
+    check('an empty project writes nothing and is no failure', (await (async () => { const d = fakeDb(); const x = await go(d, network([[]])); return [x.ok, x.saved, d.writes.length]; })()), [true, 0, 0]);
+  }
+
+  console.log(pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('FAIL (threw) ' + (e && e.stack || e)); process.exit(1); });

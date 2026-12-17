@@ -33,9 +33,9 @@
      is never counted under the old list. The version is noted before the doors are read.
    - Every day here is a New York day (counts.js), whatever the PC's clock says.
 
-   WHICH WAY THE ORDER RUNS (fact 4, NOT YET PROVEN): SORT below is what `node helper/fub/read.js newest` is run to settle, with
-   one request, before the daily read is relied on. If the oldest come first, change SORT to '-created'. A wrong guess is
-   safe: a page that runs oldest to newest is refused (`other`) and nothing is saved.
+   WHICH WAY THE ORDER RUNS (fact 4, proven 2026-12-17 with `node helper/fub/read.js newest`, one request each way): Follow Up
+   Boss gives the oldest first for 'created' and the newest first for '-created', so SORT is '-created'. If that ever
+   changes, a page that runs oldest to newest is refused (`other`) and nothing is saved.
 
    scripts/test-fub-job.js holds this file to all of the above with a fake reader and a fake database. */
 'use strict';
@@ -44,7 +44,7 @@ const fs = require('fs');
 const path = require('path');
 const C = require('./counts.js');
 
-const SORT = 'created';
+const SORT = '-created';
 const FIELDS = 'id,created,createdVia,source,tags';
 const PAGE = 100, DAILY_REQUESTS = 40, CATCH_UP_REQUESTS = 80, OFFSET_LIMIT = 2000, MAX_GAP_DAYS = 25, CLAIM_KEEP_DAYS = 7;
 const EXPORT_AT = Date.parse('2026-12-15T21:04:00Z');   // when the export of 1,863 people who arrived by themselves was taken

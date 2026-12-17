@@ -108,7 +108,7 @@ const runDaily = (db, fub, h, extra) => J.run(Object.assign({ createFub: fub.fac
     const r = await runDaily(db, fub, h, { log: m => log.push(String(m)) });
     check('a good read saves the 30 days it counted, from the first of them, under the version it started with', db.calls, [{ name: 'store_lead_days', args: { p: { version: 3, first_day: '2026-11-18', catch_up: false, days: STANDARD_DAYS } } }]);
     check('the reader was made with a run cap of 40; one request; only people, newest first, 100 a page, the five columns', [fub.made, fub.reqs.map(q => [q.p, q.q])],
-      [[{ perRun: 40 }], [['people', { fields: 'id,created,createdVia,source,tags', limit: 100, offset: 0, sort: J.SORT }]]]);
+      [[{ perRun: 40 }], [['people', { fields: 'id,created,createdVia,source,tags', limit: 100, offset: 0, sort: '-created' }]]]);   // newest first, proven against Follow Up Boss 2026-12-17
     check('the state is read before the places (the version is noted first)', db.order, ['lead_state', 'lead_doors']);
     check('the day is in the run file with its request count, and the day\'s claim exists', [JSON.parse(fs.readFileSync(path.join(h, 'leads-run.json'), 'utf8')), fs.existsSync(path.join(h, 'leads-claim-2026-12-17'))], [{ day: '2026-12-17', n: 1 }, true]);
     check('the result is a count and the log is one line', [r.ok, r.saved, log.length], [true, 3, 1]);

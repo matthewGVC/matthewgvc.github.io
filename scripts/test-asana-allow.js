@@ -202,12 +202,51 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   check('client sends no method (a plain GET)', seen.every(s => !s.init.method || s.init.method === 'GET'), true);
   check('client starts at the Asana API', seen[0].url.startsWith('https://app.asana.com/api/1.0/projects/1/tasks?'), true);
 
+  // the ND Pipeline keeper: six fields by gid, the pipeline project's own section, everything else dropped
+  {
+    const PF = { town: 't1', state: 's1', units: 'u1', company: 'c1', estListing: 'e1', listing: 'l1' };
+    const cf = (gid, name, v) => Object.assign({ gid, name }, v);
+    const task = {
+      gid: 'g1', name: 'Made Up Tower', completed: false, modified_at: '2026-12-01T10:00:00.000Z', start_on: '2027-01-01', due_on: '2027-02-01',
+      notes: 'SECRETNOTE', html_notes: '<b>x</b>', assignee: { name: 'Pat Madeup' },
+      memberships: [{ project: { gid: 'NJL' }, section: { name: 'Active' } }, { project: { gid: 'PIPE' }, section: { name: 'Imminent' } }],
+      custom_fields: [
+        cf('t1', '📍 City/Hood', { display_value: 'Madeup Town' }), cf('s1', '📍 State', { enum_value: { name: 'New Jersey' } }),
+        cf('u1', '# of Units', { number_value: 12 }), cf('c1', 'Development Company', { display_value: 'Made Up Homes' }),
+        cf('e1', '🗓️ Est. Listing Date', { date_value: { date: '2027-01-15' } }), cf('l1', '🗓️ Listing Date', { date_value: null }),
+        cf('m1', 'Low Price', { number_value: 987654 }), cf('p1', 'Phone Number', { display_value: '555-0100' }),
+        cf('d1', 'Developer', { display_value: 'Pat Madeup' }), cf('n1', 'ND Notes', { display_value: 'SECRETFIELDTEXT' }),
+        cf('w1', 'Website', { display_value: 'https://example.com' })
+      ]
+    };
+    const k = allow.keepPipelineTask(task, 'PIPE', PF), kd = JSON.stringify(k);
+    check('keepPipelineTask shape', Object.keys(k), ['gid', 'name', 'completed', 'modifiedAt', 'startOn', 'dueOn', 'section', 'town', 'state', 'units', 'company', 'estListing', 'listing']);
+    check('keepPipelineTask takes the pipeline section of a task in two projects', k.section, 'Imminent');
+    check('keepPipelineTask values', [k.town, k.state, k.units, k.company, k.estListing, k.listing, k.startOn, k.dueOn, k.modifiedAt, k.completed],
+      ['Madeup Town', 'New Jersey', 12, 'Made Up Homes', '2027-01-15', null, '2027-01-01', '2027-02-01', '2026-12-01T10:00:00.000Z', false]);
+    ['987654', '555-0100', 'Pat Madeup', 'SECRET', 'example.com'].forEach(w => check('keepPipelineTask drops: ' + w, kd.indexOf(w) === -1, true));
+    check('keepPipelineTask: a task in no pipeline membership has no section', allow.keepPipelineTask({ gid: 'g2', memberships: [{ project: { gid: 'NJL' }, section: { name: 'Active' } }], custom_fields: [] }, 'PIPE', PF).section, null);
+    check('PIPELINE_FIELDS is its own narrow list, exactly', allow.PIPELINE_FIELDS.split(','), ['name', 'completed', 'modified_at', 'start_on', 'due_on', 'memberships.section.name', 'memberships.project.gid',
+      'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name']);
+    check('PIPELINE_FIELDS asks for no assignee, link, created or completed time, notes or attachments', /assignee|permalink|created_at|completed_at|notes|html_text|\btext\b|attachments/.test(allow.PIPELINE_FIELDS), false);
+  }
+
   let dupMsg = '';
   try {
     await createAsana(cfg, { fetch: async url => new URL(url).searchParams.get('offset')
       ? mkRes({ data: [{ gid: 'a1' }], next_page: null }) : mkRes({ data: [{ gid: 'a1' }], next_page: { offset: 'X' } }) }).get('/projects/1/tasks');
   } catch (e) { dupMsg = e.message; }
   check('client: a repeated gid across pages throws', dupMsg, 'Asana sent a task twice');
+
+  // a cap on pages: three pages fit under maxPages 3, a fourth page is refused, and asking stops there
+  const endless = [];
+  const longFetch = async url => { endless.push(url); const n = endless.length; return mkRes({ data: [{ gid: 'p' + n }], next_page: { offset: 'O' + n } }); };
+  let capMsg = '';
+  try { await createAsana(cfg, { fetch: longFetch }).get('/projects/1/tasks', {}, { maxPages: 3 }); } catch (e) { capMsg = e.message; }
+  check('client: a read past maxPages throws and asks no more pages', [capMsg, endless.length], ['Asana sent more than 3 pages', 3]);
+  const three = [];
+  const threeFetch = async () => { three.push(1); return mkRes({ data: [{ gid: 'q' + three.length }], next_page: three.length < 3 ? { offset: 'N' } : null }); };
+  check('client: exactly maxPages pages is fine', (await createAsana(cfg, { fetch: threeFetch }).get('/projects/1/tasks', {}, { maxPages: 3 })).length, 3);
 
   let calls = 0;
   const flaky = async () => (++calls === 1 ? mkRes({}, 429, { 'retry-after': '0' }) : mkRes({ data: [{ gid: 'z' }], next_page: null }));

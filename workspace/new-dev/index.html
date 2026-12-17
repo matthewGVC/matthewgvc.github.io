@@ -47,13 +47,14 @@
 <script defer src="../../assets/js/ws-collapse.js"></script>
 <script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/job-page/dev-facts.js"></script>
+<script src="../../assets/js/dev-pipeline.js"></script>
 <script src="../../assets/js/new-dev-board.js"></script>
 <script>
 /* New Dev: every development at a glance (the board, assets/js/new-dev-board.js) */
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_DEVMS', 'GVC_JP', 'GVC_NEWDEV', 'GVC_SKEL'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_DEVMS', 'GVC_JP', 'GVC_NEWDEV', 'GVC_SKEL', 'GVC_PIPELINE'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The developments couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The developments couldn\'t load', needs: NEEDS });

@@ -41,6 +41,8 @@ check('every Live pattern in the swaps has a BANNED twin, so tidy acts on it', [
 check('plain Live twice is the same', W.plain(W.plain('Sale · Live')), 'Sale · Active');
 check('markets', [MK.CODES, MK.byState('ny').code, MK.signage('NYC'), MK.signage('NJ'), MK.houses('FL'), MK.deck('FL'), MK.name('NJ'), MK.get('XX')],
   [['NYC', 'NJ', 'FL'], 'NYC', false, true, true, 'nj', 'New Jersey', null]);
+check('byState takes the full names ND Pipeline uses, in any case, and nothing else', [MK.byState('New York').code, MK.byState('New Jersey').code, MK.byState('florida').code, MK.byState(' FL ').code, MK.byState('Colorado'), MK.byState('Multiple'), MK.byState(''), MK.byState(null)],
+  ['NYC', 'NJ', 'FL', 'FL', null, null, null, null]);
 check('StreetEasy links: New York City only', [MK.hasStreetEasy('NYC'), MK.hasStreetEasy('NJ'), MK.hasStreetEasy('FL'), MK.hasStreetEasy('XX'), MK.hasStreetEasy()], [true, false, false, false, false]);
 check('a calendar event\'s kind in words', [W.kind('listing_showing'), W.kind('buyer_showing'), W.kind('open_house'), W.kind('other_work'), W.kind('nope')],
   ['Showing', 'Buyer-side showing', 'Open house', 'Other work', 'Other work']);

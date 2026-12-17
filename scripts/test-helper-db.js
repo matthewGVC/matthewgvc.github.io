@@ -136,6 +136,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
 
   /* ---------- backup ---------- */
   check('backup covers every workspace table, the Asana cache and People too', ['properties', 'pitches', 'dev_projects', 'dev_budgets', 'changes', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people', 'streeteasy'].every(t => TABLES.indexOf(t) !== -1), true);
+  check('backup covers the pipeline list (stage R1)', TABLES.indexOf('dev_pipeline') !== -1, true);
   check('backup covers the lead tables (stage 11d: doors, days, state)', ['lead_doors', 'lead_days', 'lead_state'].every(t => TABLES.indexOf(t) !== -1), true);
   check('backup covers the seller table and its log (stage 7, Matt\'s PC only)', ['deal_sellers', 'deal_seller_changes'].every(t => TABLES.indexOf(t) !== -1), true);
   {

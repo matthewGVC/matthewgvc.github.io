@@ -46,7 +46,7 @@ const FULL = ['overview', 'resell', 'newdev', 'calendar', 'cheat', 'match', 'too
 const NAVS = {
   matt: FULL, jonathan: FULL.slice(0, 6), sydney: FULL.slice(0, 6), ayuen: FULL.slice(0, 6),
   karl: ['overview', 'resell', 'newdev', 'calendar', 'match'], james: ['overview', 'resell', 'newdev', 'calendar', 'match'],
-  katie: ['overview', 'calendar', 'cheat'], nicole: ['overview', 'calendar'], shared: ['overview', 'calendar']
+  katie: ['overview', 'calendar', 'cheat'], nicole: ['overview', 'newdev', 'calendar'], shared: ['overview', 'calendar']
 };
 
 const prop = (id, slug, label, market, stage, extra) => Object.assign({ id, slug, label, kind: 'sale', market, stage, side: 'list', core: { address: label, agentIds: [] }, milestones: {}, dev_project_id: null }, extra || {});
@@ -197,8 +197,8 @@ function part(n) {
   const GATE = [
     ['jonathan', 'tools', false], ['sydney', 'tools', false], ['ayuen', 'tools', false], ['katie', 'tools', false],
     ['katie', 'resell', false], ['katie', 'newdev', false], ['katie', 'match', false], ['nicole', 'match', false], ['katie', 'guide', false], ['shared', 'guide', false], ['shared', 'match', false], ['shared', 'cheat', false],
-    ['nicole', 'cheat', false], ['karl', 'cheat', false], ['james', 'cheat', false],
-    ['matt', 'tools', true], ['ayuen', 'cheat', true], ['ayuen', 'guide', true], ['katie', 'cheat', true], ['katie', 'job', true], ['shared', 'job', true],
+    ['nicole', 'cheat', false], ['nicole', 'tools', false], ['nicole', 'resell', false], ['karl', 'cheat', false], ['james', 'cheat', false],
+    ['matt', 'tools', true], ['nicole', 'newdev', true], ['ayuen', 'cheat', true], ['ayuen', 'guide', true], ['katie', 'cheat', true], ['katie', 'job', true], ['shared', 'job', true],
     ['shared', 'overview', true], ['shared', 'calendar', true], ['ayuen', 'match', true], ['jonathan', 'match', true], ['jonathan', 'guide', true]
   ];
   for (const [who, page, ok] of GATE) {
@@ -438,7 +438,7 @@ function part(n) {
     check('view as ' + p.key + ': whoAmI is ' + p.label + ', a preview, signed in as the owner', [wp.name, !!wp.preview, wp.email, wp.real.name], [p.label, true, 'matt@example.com', 'Matt Bloomfield']);
     check('view as ' + p.key + ': the page shows (the owner\'s own page is never blank)', (await mainState(t.page)).shown, true);
   }
-  check('view as: an ops manager is not offered Tools, an agent not Resell or New Dev (the lists differ, so the key really changes the nav)', [...new Set(PV.map(p => p.nav.join()))].length >= 3, true);
+  check('view as: an ops manager is not offered Tools, a New York agent not Resell or New Dev, an NJ or FL agent New Dev but not Resell (the lists differ, so the key really changes the nav)', [...new Set(PV.map(p => p.nav.join()))].length >= 3, true);
   check('view as, the six: no page errors', t.log.errors, []);
 
   // f. a key that is not one of the six, an empty one, a tool page, the office TV page: nothing changes

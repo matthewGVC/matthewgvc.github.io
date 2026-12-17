@@ -8,18 +8,25 @@
    One row per development: name and town, a six-phase lifeline (Land & plans, Design, Launch, Selling,
    Build, Done: GVC_DEVMS.phases), what is next and when, units left, completion, and the Errors count
    the person sees. A headline sentence above says what's overdue, how many units are left and what's
-   next. Active developments first (overdue, then by next date); Possible returns and Finished below,
-   folded. A development with no milestones says "Not tracked yet", never six empty bars.
-   Reads: dev_projects (the columns below), then properties id,match for one-house developments. For the owner, admins and
+   next. Grouped by STATE (New Jersey, Florida, New York, then "No state yet": order from GVC_MARKETS.devOrder, a person's own
+   state first), and inside a state in a development's life order: under way (overdue, then next date), "In the pipeline" (lines
+   from Jonathan's ND Pipeline the workspace has no development for: lighter rows, no job page), then folded Paused and Finished.
+   A development with no milestones says "Not tracked yet", never six empty bars. Every line fed by the pipeline says the
+   pipeline's own section word and how fresh it is (assets/js/dev-pipeline.js does the grouping and the words).
+   An NJ or FL agent (GVC_SEES devStates) gets their own state's lines only: no archived toggle, lead sentence or owner controls.
+   Reads: dev_projects (the columns below), dev_pipeline (the daily read of ND Pipeline: the live lines only, gone_at null, in gid
+   order, at most 300; no rows yet draws the developments alone, a failure only says so, and the stalled-read line goes by the
+   live lines' newest read), then properties id,match for one-house developments. For the owner, admins and
    marketing only (who-sees.js leadWarnings), also the lead counts' state and places (leads.js), for one more sentence after the
    headline: which active developments have a place leads come from gone quiet, or that the counts aren't available. A read
    that fails adds nothing.
-   Needs: property-library.js, who-sees.js, dev-build.js, dev-milestones.js, workspace-data.js (GVC_WS.devJob), skeleton.js, leads.js.
+   Needs: markets.js, property-library.js, who-sees.js, dev-build.js, dev-milestones.js, workspace-data.js (GVC_WS.devJob), dev-pipeline.js, skeleton.js, leads.js.
    ============================================================ */
 (function (global) {
   'use strict';
   var COLS = 'id,slug,label,market,status,facts,overview,milestones,match,next_milestone,house_listing_id,drive_folder,folder_state,asana_project_gid,archived_at,version';
-  var GROUPS = [['active', 'Active'], ['dormant', 'Possible returns'], ['finished', 'Finished'], ['archived', 'Archived']];
+  var PIPE_COLS = 'asana_gid,name,section,town,state,units,window_start,window_end,est_listing,listing_date,done,touched_at,read_at,dev_project_id,lot,gone_at';
+  var FOLDED = [['paused', 'Paused'], ['finished', 'Finished'], ['archived', 'Archived']];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
@@ -66,7 +73,8 @@
 
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
-    var today = W.today(), f = { market: '', q: '', archived: false }, S = null, rows = [], houses = {}, jobs = [], leads = null;
+    var PL = global.GVC_PIPELINE, MK = global.GVC_MARKETS;
+    var today = W.today(), f = { market: '', q: '', archived: false }, S = null, rows = [], houses = {}, jobs = [], leads = null, pipe = [], pipeFailed = false;
     host.classList.add('nd');
     host.innerHTML = '<p class="nd-head" id="ndHead">' + (SK ? '<span class="skel-bar skel-head" aria-hidden="true"></span>' : '') + '</p>' +
       '<div class="nd-bar"><label class="search nd-q"><input id="ndQ" type="search" placeholder="Search developments" aria-label="Search developments"></label>' +
@@ -80,7 +88,9 @@
     function rest(path) { return P.call('/rest/v1' + path); }
     function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
     function build() {
-      jobs = rows.map(function (r) { return devJob(r, r.house_listing_id ? houses[r.house_listing_id] : null, today); }).filter(S.inList);
+      // an NJ or FL agent sees their own state's developments whatever their status (S.inList would cut a paused or finished one); everyone else as before
+      var seen = S.devStates ? function (j) { return !j.archived && S.devStates.indexOf(j.market) !== -1; } : S.inList;
+      jobs = rows.map(function (r) { return devJob(r, r.house_listing_id ? houses[r.house_listing_id] : null, today); }).filter(seen);
     }
     function paintMarkets() {
       var mk = S.markets, all = ['NYC', 'NJ', 'FL'], btns = null;
@@ -100,15 +110,46 @@
     };
     // a completion date that has gone by (the Facts card's reading of "Q1 2026", "2027" and the like)
     function passed(c) { var F = global.GVC_JP && global.GVC_JP.devFacts, e = F && F.completionEnd(c); return !!e && e < W.today(); }
-    function rowHtml(j) {
+    var stall = null;
+    var freshHtml = function (r) {
+      if (stall) return '';   // the read itself has stopped: no line says how fresh it is
+      var fr = PL.freshness(r, new Date());
+      return fr.text ? '<span class="nd-fresh' + (fr.stale ? ' stale' : '') + '">' + esc(fr.text) + '</span>' : '';
+    };
+    /* the pipeline's own section word, as plain muted text ("Pipeline list: Imminent"); nothing when it only repeats the group the
+       line sits in (the section Pause under Paused). A paused development whose line says Imminent keeps it: that disagreement is meant to show */
+    var SAME = { paused: ['pause', 'paused'], finished: ['finished'], archived: ['archived'] };
+    function fromHtml(section, group) {
+      var w = String(section || '').trim();
+      if (!w || (SAME[group] || []).indexOf(w.toLowerCase()) !== -1) return '';
+      return '<span class="nd-from">Pipeline list: ' + esc(w) + '</span>';
+    }
+    /* a development the pipeline also lists: its section word, its target when the workspace has no next step, how fresh the line is */
+    function feedHtml(j, lines, group) {
+      if (!lines || !lines.length) return '';
+      var lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
+      var win = j.next ? '' : lines.map(function (r) { return PL.windowWords(r, today); }).filter(Boolean)[0] || '';
+      var parts = [fromHtml(lead.section, group), win ? '<span class="nd-win">' + esc(win) + '</span>' : '', freshHtml(lead)].filter(Boolean);
+      return parts.length ? '<p class="nd-feed">' + parts.join('<span class="sr"> · </span>') + '</p>' : '';
+    }
+    /* a pipeline-only line: no lifeline, no job page (it has none), a lighter row */
+    function lineHtml(r, group) {
+      var town = [r.town, r.units > 0 ? r.units + (+r.units === 1 ? ' home' : ' homes') : ''].filter(Boolean).join(' · ');
+      var win = PL.windowWords(r, today) || 'No target given', nc = !PL.confirmed(r, new Date());
+      return '<li class="nd-pl" data-line="' + esc(r.asana_gid) + '"><div class="nd-pl-name"><span>' + esc(r.name) + '</span>' + (town ? '<small>' + esc(town) + '</small>' : '') + '</div>' +
+        '<div class="nd-pl-when">' + fromHtml(r.section, group) + '<span class="nd-win' + (win === 'Target passed' || win === 'No target given' ? ' passed' : '') + '">' + esc(win) + '</span></div>' +
+        '<div class="nd-pl-age">' + freshHtml(r) + (nc ? '<span class="nd-nc">Not confirmed</span>' : '') + '</div></li>';
+    }
+    function itemHtml(it, group) { return it.job ? rowHtml(it.job, it.lines, group) : lineHtml(it.line, group); }
+    function rowHtml(j, lines, group) {
       var e = S.errors !== 'none' ? errN(j) : 0;
       var town = [j.town, j.market].filter(Boolean).join(', ');
       return '<li class="nd-row" data-slug="' + esc(j.slug) + '">' +
-        '<div class="nd-name"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' + (town ? '<small>' + esc(town) + '</small>' : '') +
+        '<div class="nd-name"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' + (town ? '<small>' + esc(town) + '</small>' : '') + feedHtml(j, lines, group) +
         (S.syncs && global.GVC_SYNCB ? '<div class="nd-sync">' + global.GVC_SYNCB(W.syncOf(j)) + '</div>' : '') + '</div>' +
         '<div class="nd-life">' + lifeline(j) + '<p class="nd-now">' + esc(j.stage) +
         (j.next ? ' · <span' + (j.next.overdue ? ' class="over"' : '') + '>' + esc(j.next.label) + (j.next.on ? ', ' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') : '') + '</span>' : '') + '</p></div>' +
-        '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : '<span class="soft">Units not set</span>') + '</div>' +
+        '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : '<span class="soft">Units not set</span>') + (PL.homesWord(lines) ? '<small>' + esc(PL.homesWord(lines)) + '</small>' : '') + '</div>' +
         '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completion) ? ' <span class="nd-past">passed</span>' : '') : '') + '</div>' +
         '<div class="nd-err">' + (e ? esc(e + (e === 1 ? ' error' : ' errors')) : '') + '</div></li>';
     }
@@ -146,6 +187,13 @@
     function headlineOf(list) {
       var act = list.filter(function (j) { return j.status === 'active'; });
       if (!act.length) return 'No active developments.';
+      // an NJ or FL agent hears only how many homes are left, in those words: no overdue clause, no next step
+      if (S.devStates) {
+        var au = act.filter(function (j) { return j.units && +j.units.total > 0; });
+        if (!au.length) return 'Units not set yet.';
+        var al = au.reduce(function (n, j) { return n + (+j.units.left || 0); }, 0);
+        return al + ' unit' + (al === 1 ? '' : 's') + ' left across ' + au.length + ' development' + (au.length === 1 ? '' : 's') + '.';
+      }
       // how many developments have work past its date (not how many Asana tasks: an old project's open tasks would swamp it)
       var over = act.filter(function (j) { return j.overdue > 0; }).length;
       var withU = act.filter(function (j) { return j.units && +j.units.total > 0; });
@@ -159,17 +207,30 @@
     }
     function render() {
       var shown = jobs.filter(function (j) { return (f.archived || !j.archived) && pass(j); });
+      var live = pipe.filter(function (r) {
+        return (f.archived || PL.sectionKind(r.section) !== 'archived') && (!S.devStates || S.devStates.indexOf(r.state) !== -1) &&
+          (!f.market || r.state === f.market) && (!f.q || (r.name + ' ' + (r.town || '')).toLowerCase().indexOf(f.q) !== -1);
+      });
+      stall = PL.stalled(pipe, new Date());
       $('ndHead').innerHTML = headline(jobs.filter(function (j) { return !f.market || j.market === f.market; }));
-      $('ndList').innerHTML = GROUPS.map(function (g) {
-        var list = shown.filter(function (j) { return j.status === g[0]; }).sort(byNext);
-        if (!list.length) return '';
-        var ul = '<ul class="nd-rows">' + list.map(rowHtml).join('') + '</ul>';
-        if (g[0] === 'active') return '<section class="card nd-group" data-group="active" data-collapse="off"><h2 class="sr">Active</h2>' + ul + '</section>';
-        return '<details class="card nd-group" data-group="' + g[0] + '"><summary>' + esc(g[1]) + ' <span class="n">' + list.length + '</span></summary>' + ul + '</details>';
-      }).join('') || '<div class="card empty">' + (jobs.length ? 'Nothing matches these filters.' : 'No developments yet.') + '</div>';
+      var G = PL.group(shown, live, { order: MK.devOrder(), first: S.markets || [], sort: byNext });
+      var oneState = !!S.devStates && S.devStates.length === 1;
+      var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
+      $('ndList').innerHTML = (note ? '<p class="nd-stall" role="status">' + esc(note) + '</p>' : '') + G.map(function (g) {
+        var name = g.code ? MK.name(g.code) : 'No state yet', counts = PL.stateCounts(g);
+        var head = oneState ? '' : '<div class="nd-sh"><h2>' + esc(name) + '</h2>' + (counts ? '<span class="nd-sc">' + esc(counts) + '</span>' : '') + '</div>';
+        var under = g.under.length ? '<section class="card nd-group" data-group="active" data-collapse="off"><h3 class="sr">Under way</h3><ul class="nd-rows">' + g.under.map(function (it) { return itemHtml(it, 'under'); }).join('') + '</ul></section>' : '';
+        var inPipe = g.pipeline.length ? '<section class="card nd-group nd-pipe" data-group="pipeline" data-collapse="off"><h3 class="nd-sub">In the pipeline <span class="n">' + g.pipeline.length + '</span></h3><ul class="nd-rows">' +
+          g.pipeline.map(function (r) { return lineHtml(r, 'pipeline'); }).join('') + '</ul></section>' : '';
+        var folded = FOLDED.map(function (k) {
+          var list = g[k[0]];
+          return list.length ? '<details class="card nd-group" data-group="' + k[0] + '"><summary>' + esc(k[1]) + ' <span class="n">' + list.length + '</span></summary><ul class="nd-rows">' + list.map(function (it) { return itemHtml(it, k[0]); }).join('') + '</ul></details>' : '';
+        }).join('');
+        return '<div class="nd-state" data-state="' + esc(g.code || '') + '">' + head + under + inPipe + folded + '</div>';
+      }).join('') || '<div class="card empty">' + (jobs.length || pipe.length ? 'Nothing matches these filters.' : 'No developments yet.') + '</div>';
       var n = shown.length;
       $('ndFoot').textContent = n + ' development' + (n === 1 ? '' : 's');
-      var tl = W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
+      var tl = S.devStates ? [] : W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
       $('ndLink').hidden = !tl.length;
       $('ndLinkL').innerHTML = tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('');
       if (SK) SK.done($('ndList'));
@@ -184,9 +245,11 @@
 
     return Promise.all([
       P.whoAmI().then(function (w) { return global.GVC_SEES.of(w); }, function () { return global.GVC_SEES.of(null); }),
-      rest('/dev_projects?select=' + COLS)
+      rest('/dev_projects?select=' + COLS),
+      // the pipeline is a bonus: a read that fails only says so, and the developments still draw
+      rest('/dev_pipeline?select=' + PIPE_COLS + '&gone_at=is.null&order=asana_gid&limit=300').then(function (x) { return x || []; }, function () { pipeFailed = true; return []; })
     ]).then(function (r) {
-      S = r[0]; rows = r[1] || [];
+      S = r[0]; rows = r[1] || []; pipe = r[2] || [];
       var ids = rows.map(function (x) { return x.house_listing_id; }).filter(Boolean);
       return Promise.all([ids.length ? rest('/properties?select=id,match&id=in.(' + ids.map(encodeURIComponent).join(',') + ')') : [], readLeads()]);
     }).then(function (r) {
@@ -199,7 +262,7 @@
     }, function (e) {
       if (SK) SK.done($('ndList'));
       // the shell's plain line (a dropped connection or a fault in the page's code is never shown as code); what the database said still is
-      global.GVC_SHELL.couldntLoad({ host: $('ndList'), title: 'The developments couldn\'t load', e: e, needs: ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_DEVMS', 'GVC_JP'] });
+      global.GVC_SHELL.couldntLoad({ host: $('ndList'), title: 'The developments couldn\'t load', e: e, needs: ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_DEVMS', 'GVC_JP', 'GVC_PIPELINE'] });
       throw e;
     });
   }

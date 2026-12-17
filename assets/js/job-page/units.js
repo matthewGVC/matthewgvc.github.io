@@ -16,7 +16,7 @@
    Elliman's site is the source (Matt, 11-03): Casa Avenida and Le Reve list
    their units there one by one. The page reads them from de_listings, which
    the helper's daily Elliman read keeps; nothing here is typed by hand. A
-   development with no street on Elliman (619 Bradley, 315 Foreman, 405 Old
+   development with no street on Elliman (619 Bradley, 315 Forman, 405 Old
    Bridge, the NJ houses) shows its own house listings instead, each opening
    its job page; their facts are the ones kept on that page.
    ============================================================ */

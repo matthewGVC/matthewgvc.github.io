@@ -253,6 +253,17 @@ emails a real lead, so nothing writes until Matt says so. The key is in `fub.jso
 open or print it. Besides the hand-run commands (`node helper/fub/read.js hello`), one job uses it: `helper/fub/job.js` reads who came in over the last 30 days once a day at 05:00 (40 requests at most, one run a New York day, only once the counts are switched on) and stores counts per place per day in `lead_days` (migration 0038), never anything about a person. The places are Matt's own table at the foot of the Errors page (`lead_doors`); `assets/js/leads.js` holds the quiet rule and every sentence the Overview, the Errors page, a development's Leads card, the New Dev board and the Sunday email show. The catch-up (`node helper/fub/job.js catch-up`, then `confirm <version>`) is run by hand, after Matt has OK'd the list of places. `node scripts/test-fub-read.js`
 holds it to all of this without touching the network.
 
+### The pipeline
+`helper/pipeline.js` reads Jonathan's Asana project, ND Pipeline, once a day at 04:30 (Asana's API is free; about 3 requests a day, and
+`maxPages: 3` in code stops a read past 300 tasks; one run a New York day, kept in `pipeline-run.json`; `node helper/pipeline.js now`
+runs one by hand) and stores one row per line in `dev_pipeline` (migration 0039): name, section, town, State, number of homes, company,
+the target window and listing dates, and when Asana last touched it. Money fields, people's names, phone numbers, addresses and the free-text
+notes are never kept: `helper/asana/allow.js` keeps six fields by their Asana gid and drops every other. Which development a line belongs to
+is `LINKS` in `assets/js/dev-pipeline.js`, keyed by the task's gid (not its name); a gid not in it stays unlinked, never matched by guess.
+The New Dev board groups by state and draws the lines in life order, with the pipeline's section word and how fresh each line is
+(`assets/js/dev-pipeline.js`; `node scripts/test-dev-pipeline.js`). An NJ or FL agent sees their own state's lines (`devStates` in
+`assets/js/who-sees.js`). It only reads: nothing in the pipeline project is ever written.
+
 ### The team roster
 Agents' names, titles, phones and emails live in `assets/js/roster.js` (bios in `assets/js/bios.js`),
 but **Asana's 👋 People project is the master**: change a contact there first, then make the roster

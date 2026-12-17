@@ -133,7 +133,7 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -2287,6 +2287,47 @@ const UNCONFIRMED = ['tvfake'];
     /* the helper cannot edit a door's names, and no one else writes its summary */
     check('0038: the helper cannot change a door through the owner\'s function, nor write a summary column directly', [await msg38('helper', `select public.save_lead_door('${A}', 'Hijack', 'FL', null, '{}', '{}', null, false)`).then(m => m !== null), await refused('helper', `update public.lead_doors set fub_sources = '{x}'`), await refused('matt', `update public.lead_doors set usual_gap_days = 1`)], [true, true, true]);
     check('0038: the summary columns never hold a name, a source or a person: the days table has only a door, a day and a count', (await db.query(`select column_name from information_schema.columns where table_name = 'lead_days' order by 1`)).rows.map(r => r.column_name), ['day', 'door_id', 'n']);
+  }
+
+  /* ---------- 0039: the pipeline list: who reads, only the helper writes, The Edge ---------- */
+  if (UPTO >= '0039') {
+    const F39 = fs.readdirSync(DIR).find(f => /^0039_.*\.sql$/.test(f));
+    const W39 = ['matt', 'adminu', 'mktg', 'karl', 'teamrole', 'helper', 'team', 'stranger', 'anon'];
+    check('0039: dev_pipeline has row level security and exactly three policies, all to authenticated (read, insert, update: no delete)',
+      [(await db.query(`select relrowsecurity r from pg_class where relname = 'dev_pipeline'`)).rows[0].r, (await db.query(`select cmd, roles::text r from pg_policies where tablename = 'dev_pipeline' order by 1`)).rows],
+      [true, [{ cmd: 'INSERT', r: '{authenticated}' }, { cmd: 'SELECT', r: '{authenticated}' }, { cmd: 'UPDATE', r: '{authenticated}' }]]);
+    await db.query(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-1', 'Made Up Seed', 'Pause', 'FL')`);
+    check('0039: the owner, admin, marketing, ops, a team member and the helper read the list; the shared sign-in, a stranger and anon read none',
+      await Promise.all(W39.map(async w => { try { return (await as(w, 'select count(*)::int n from public.dev_pipeline')).rows[0].n; } catch (e) { return 'refused'; } })), [1, 1, 1, 1, 1, 1, 0, 0, 0]);
+    const wrote = {};
+    for (const w of W39) wrote[w] = !(await fails(w, `insert into public.dev_pipeline (asana_gid, name) values ('w-${w}', 'x')`));
+    check('0039: only the helper inserts a line', wrote, { matt: false, adminu: false, mktg: false, karl: false, teamrole: false, helper: true, team: false, stranger: false, anon: false });
+    const changed = {};
+    for (const w of W39) changed[w] = await refused(w, `update public.dev_pipeline set name = 'changed by ${w}' where asana_gid = 'seed-1' returning id`);
+    check('0039: only the helper changes a line', changed, { matt: true, adminu: true, mktg: true, karl: true, teamrole: true, helper: false, team: true, stranger: true, anon: true });
+    check('0039: no one deletes a line, the helper and the owner included', await Promise.all(['matt', 'helper', 'adminu'].map(w => refused(w, `delete from public.dev_pipeline where asana_gid = 'seed-1' returning id`))), [true, true, true]);
+    check('0039: the asana gid is unique, and a state must be a market code', [await fails('helper', `insert into public.dev_pipeline (asana_gid) values ('seed-1')`), await fails('helper', `insert into public.dev_pipeline (asana_gid, state) values ('s-x', 'New Jersey')`)], [true, true]);
+    check('0039: the helper writes through an upsert on asana_gid, and a line is never removed by it', [(await as('helper', `insert into public.dev_pipeline (asana_gid, name, gone_at) values ('seed-1', 'Renamed', now()) on conflict (asana_gid) do update set name = excluded.name, gone_at = excluded.gone_at returning name`)).rows, (await db.query(`select count(*)::int n from public.dev_pipeline where asana_gid = 'seed-1'`)).rows[0].n], [[{ name: 'Renamed' }], 1]);
+    // The Edge: set active by slug on the file's first run only (the table not yet there), only that one; a later run leaves a status the owner changed
+    await db.query(`insert into public.dev_projects (slug, label, market, status) values ('edge', 'Edge', 'FL', 'dormant'), ('made-up-other', 'Made Up Other', 'FL', 'dormant')`);
+    await db.exec(fs.readFileSync(path.join(DIR, F39), 'utf8'));
+    check('0039: run again with the table already there, The Edge is left as it was (the file only decides on its first run)', (await db.query(`select status from public.dev_projects where slug = 'edge'`)).rows, [{ status: 'dormant' }]);
+    await db.query(`drop table public.dev_pipeline`);
+    await db.exec(fs.readFileSync(path.join(DIR, F39), 'utf8'));
+    check('0039: The Edge (slug edge) is active after the first run, and no other development changed', (await db.query(`select slug, status from public.dev_projects where slug in ('edge', 'made-up-other') order by 1`)).rows,
+      [{ slug: 'edge', status: 'active' }, { slug: 'made-up-other', status: 'dormant' }]);
+    await db.query(`update public.dev_projects set status = 'dormant' where slug = 'edge'`);
+    await db.exec(fs.readFileSync(path.join(DIR, F39), 'utf8'));
+    check('0039: a later run leaves a status the owner has since changed alone', (await db.query(`select status from public.dev_projects where slug = 'edge'`)).rows, [{ status: 'dormant' }]);
+    await db.query(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-1', 'Made Up Seed', 'Pause', 'FL')`);
+    check('0039: a development deleted from dev_projects leaves its pipeline line, unlinked', await (async () => {
+      const dv = (await db.query(`select id from public.dev_projects where slug = 'made-up-other'`)).rows[0].id;
+      await db.query(`update public.dev_pipeline set dev_project_id = $1 where asana_gid = 'seed-1'`, [dv]);
+      await db.query(`delete from public.dev_projects where id = $1`, [dv]);
+      return (await db.query(`select dev_project_id from public.dev_pipeline where asana_gid = 'seed-1'`)).rows;
+    })(), [{ dev_project_id: null }]);
+    await db.query(`delete from public.dev_projects where slug = 'edge'`);
+    await db.query(`delete from public.dev_pipeline`);
   }
 
   /* ---------- the end of the full run: 0034's refusals still stand after every migration ran (and re-ran) ---------- */

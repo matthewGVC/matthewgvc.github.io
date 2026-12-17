@@ -46,7 +46,13 @@ const DEFAULTS = {
     devPortfolios: [],
     loose: ['1211384244337827', '1211306429530596', '1209322192180451'],
     people: '1209434796793215',
-    posts: '1209188026768032'          // 💬 Social Media: posts counted per job
+    posts: '1209188026768032',         // 💬 Social Media: posts counted per job
+    /* ND Pipeline (helper/pipeline.js): the project and the six custom fields the read keeps, by gid (names carry
+       emoji and can be renamed): 📍 City/Hood, 📍 State, # of Units, Development Company, 🗓️ Est. Listing Date,
+       🗓️ Listing Date. Every other field is dropped (helper/asana/allow.js keepPipelineTask). */
+    pipeline: '1209197618877705',
+    pipelineFields: { town: '1209370730364671', state: '1209189737247080', units: '1209197618877781',
+      company: '1209370730364667', estListing: '1210367559673940', listing: '1209205987722687' }
   }
 };
 
@@ -103,11 +109,14 @@ function driveFollowSwitch(dir) {
 }
 
 /* A user config naming only part of "asana" (say, its own loose list) keeps
-   the default gids for the rest: one level deep, and "listings" one more. */
+   the default gids for the rest: one level deep, and "listings" one more. "pipelineFields" is re-filled from the
+   defaults whenever the saved one lacks any of its six keys, so a partial one can never leave a field unread. */
 function mergeAsana(own) {
   const o = own || {};
   return Object.assign({}, DEFAULTS.asana, o,
-    { listings: Object.assign({}, DEFAULTS.asana.listings, o.listings || {}) });
+    { listings: Object.assign({}, DEFAULTS.asana.listings, o.listings || {}),
+      pipelineFields: Object.keys(DEFAULTS.asana.pipelineFields).every(k => o.pipelineFields && o.pipelineFields[k])
+        ? o.pipelineFields : Object.assign({}, DEFAULTS.asana.pipelineFields) });
 }
 
 module.exports = { loadConfig, home, DEFAULTS, MAIN_EXPORTS };

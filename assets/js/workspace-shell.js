@@ -325,7 +325,10 @@
         if (global.GVC_WORDS) global.GVC_WORDS.tidy(syncBtn);
       });
     }
-    checkHelper();
+    // only the owner has the Sync button, so only the owner's page asks the PC's own app: anyone else's browser would
+    // show its "access other apps and services on this device" prompt for a button they never see (Jonathan, 2026-12-17)
+    if (P && P.signedIn()) P.whoAmI().then(function (w) { return !!(w && !w.checkFailed && global.GVC_SEES && global.GVC_SEES.of(w).syncs); }, function () { return false; })
+      .then(function (yes) { if (yes) checkHelper(); });
     syncBtn.addEventListener('click', function () {
       if (unpaired) {   // pairing lives here since the Slice 0 lab page went (D115)
         var code = global.prompt('Pairing code (run node helper/pair.js on this PC to see it):');

@@ -16,7 +16,7 @@
 --   site_board()    the one thing a site member reads: for each active development in his states, its slug, label,
 --                   market, town and the schedule's tasks cut down to name, section, parent, startOn, dueOn, completed,
 --                   completedAt and milestone, plus when the schedule was last read. Allowed: site, owner, admin, ops.
---                   Tasks whose name or section is about money are left out (the list is this function's own guard).
+--                   Tasks whose name or section is about money are left out (the list is this function's own guard, not a guarantee).
 --
 -- Safe to run more than once. The way back is supabase/undo/0041_undo.sql. Back up first (node helper/backup.js).
 -- ============================================================
@@ -133,8 +133,10 @@ begin
           from (select case when jsonb_typeof(d.schedule -> 'tasks') = 'array' then d.schedule -> 'tasks' else '[]'::jsonb end as tasks) tl,
                jsonb_array_elements(tl.tasks) t
          where jsonb_typeof(t) = 'object'
-           -- money words, whole words with their plurals ("Drawings" stays), and a dollar sign: this function's own guard
-           and (coalesce(t ->> 'name', '') || ' ' || coalesce(t ->> 'section', '')) !~* '(\m(payment|bank|draw|loan|invoice|deposit|price|cost|budget)s?\M|\$)'
+           -- money words as whole words ("Drawings" and "feet" stay), a dollar sign, and figures written 12,500 or 250k.
+           -- This is a guard, not a guarantee: a task worded another way gets through, and the list is widened when one is seen.
+           and (coalesce(t ->> 'name', '') || ' ' || coalesce(t ->> 'section', '')) !~*
+               '(\m(pay\w*|paid|bank\w*|draws?|loans?|lend\w*|invoic\w*|deposits?|pric\w*|costs?|budgets?|fees?|escrow|mortgage|retainer|liens?|wire|financ\w*|refund\w*|reimburs\w*|commission\w*)\M|\$|\m\d{1,3}(,\d{3})+\M|\m\d+(\.\d+)?[km]\M)'
       )
     ) order by d.label, d.id), '[]'::jsonb)
     into v_devs

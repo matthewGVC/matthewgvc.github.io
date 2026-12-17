@@ -2,10 +2,10 @@
 -- 0041 UNDO — the way back from 0041 (the site role)
 --
 --   Drops site_board() and my_member(); puts is_member() and add_feedback() back as 0035 and 0034 left them; puts the
---   members and invites role checks and the invites email check back as 0034 left them. It FIRST moves any 'site' row
---   (a members row, an invite) to admin so the old checks hold, and an invite on an outside address is deleted
---   (the old email check allows only the team domain). TJ's invite and any members row he claimed come back as admin
---   (markets {NJ} stay: the old role list has no rule against them). Owner SQL: Matt runs it in the Supabase SQL editor,
+--   members and invites role checks and the invites email check back as 0034 left them. It FIRST deals with every 'site' row so the
+--   old checks hold: TJ's invite and any members row he claimed (roster id tj-verdiglione) go back to admin, but only on a
+--   team-domain email (markets {NJ} stay); every other site invite is deleted and every other site member is made inactive
+--   with role team. An outside account is never made an admin. Owner SQL: Matt runs it in the Supabase SQL editor,
 --   never a script or the helper. It lives in supabase/undo/, not supabase/migrations/, so no numbered run applies it.
 --   Safe to run more than once. Back up first (node helper/backup.js).
 -- ============================================================
@@ -13,9 +13,14 @@
 drop function if exists public.site_board();
 drop function if exists public.my_member();
 
-delete from public.invites where role = 'site' and email not like '%@gvcrealestateteam.com';
-update public.invites set role = 'admin' where role = 'site';
-update public.members set role = 'admin' where role = 'site';
+-- TJ's own rows (roster id tj-verdiglione) go back to admin, and only when his email is on the team domain. Every other
+-- site row, any outside account included, is switched off (members) or deleted (invites): never made an admin.
+update public.members set role = 'admin'
+ where role = 'site' and lower(email) in (select i.email from public.invites i
+                                           where i.roster_id = 'tj-verdiglione' and i.email like '%@gvcrealestateteam.com');
+update public.members set role = 'team', active = false where role = 'site';
+update public.invites set role = 'admin' where role = 'site' and roster_id = 'tj-verdiglione' and email like '%@gvcrealestateteam.com';
+delete from public.invites where role = 'site';
 
 alter table public.members drop constraint if exists members_role_check;
 alter table public.members add constraint members_role_check

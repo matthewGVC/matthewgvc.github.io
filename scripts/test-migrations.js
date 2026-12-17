@@ -2373,7 +2373,8 @@ const UNCONFIRMED = ['tvfake'];
     // site_board
     const sched = tasks => JSON.stringify({ tasks });
     const T = (gid, name, extra) => Object.assign({ gid, name, section: 'Framing', parentGid: null, startOn: null, dueOn: '2026-12-22', completed: false, completedAt: null, milestone: false, deps: ['d1'], link: 'https://example.com/t/' + gid }, extra || {});
-    const tasks = [T('1', 'Rough plumbing'), T('2', 'Framing', { dueOn: null }), T('3', 'Inspection', { parentGid: '2' }), T('4', 'Second payment to builder'), T('5', 'Drawings approved'), T('6', 'Bank draw 3'), T('7', 'Order tile $4,000'), T('8', 'Deposits'), T('9', 'Roof', { section: 'Price list' }), T('10', 'Set cost of tile'), T('11', 'Final walk', { milestone: true, completed: true, completedAt: '2026-12-16' }), T('12', 'Hardware', { section: 'Budgeting' }), T('13', 'Costume party'), T('14', 'Crew lunch')];
+    const tasks = [T('1', 'Rough plumbing'), T('2', 'Framing', { dueOn: null }), T('3', 'Inspection', { parentGid: '2' }), T('4', 'Second payment to builder'), T('5', 'Drawings approved'), T('6', 'Bank draw 3'), T('7', 'Order tile $4,000'), T('8', 'Deposits'), T('9', 'Roof', { section: 'Price list' }), T('10', 'Set cost of tile'), T('11', 'Final walk', { milestone: true, completed: true, completedAt: '2026-12-16' }), T('12', 'Hardware', { section: 'Budgeting' }), T('13', 'Costume party'), T('14', 'Crew lunch'),
+      T('15', 'Install 12 ft beam'), T('16', 'Frame 2nd floor'), T('17', 'Pour footings')].concat(['Pay the crew', 'Paid in full', 'Banking', 'Draw schedule', 'Loan docs', 'Lender call', 'Invoicing', 'Deposit', 'Pricing', 'Costs', 'Budgets', 'Fees', 'Escrow', 'Mortgage payoff', 'Retainer', 'Lien waiver', 'Wire transfer', 'Financing', 'Refunds', 'Reimbursement', 'Commissions', 'Allowance 12,500', 'Allowance 250k', 'Allowance 1.5m', 'Slab $5'].map((n, i) => T('m' + i, n)));
     await db.query(`insert into public.dev_projects (slug, label, market, status, facts, schedule, overview, drive_folder) values
       ('sb-nj-a', '610 Agnes', 'NJ', 'active', '{"town":"Westfield","price":999}', $1::jsonb, '{"units":{"total":4}}', 'G:/secret'),
       ('sb-nj-b', '304 Union Ln', 'NJ', 'active', '{}', null, '{}', null),
@@ -2389,8 +2390,8 @@ const UNCONFIRMED = ['tvfake'];
     const a = tjb.developments.find(d => d.slug === 'sb-nj-a');
     check('0041: a development carries slug, label, market, town, tasks and nothing else', [Object.keys(tjb.developments[0]).sort(), Object.keys(a).sort(), a.town, tjb.developments[0].town, a.tasks.length > 0, tjb.developments[0].tasks], [['label', 'market', 'slug', 'tasks', 'town'], ['label', 'market', 'slug', 'tasks', 'town'], 'Westfield', '', true, []]);
     check('0041: a task carries name, section, parent, startOn, dueOn, completed, completedAt, milestone and nothing else (no gid, link, deps)', Object.keys(a.tasks[0]).sort(), ['completed', 'completedAt', 'dueOn', 'milestone', 'name', 'parent', 'section', 'startOn']);
-    check('0041: the money filter leaves out payments, banks, draws, deposits, prices, costs, budgets and a dollar sign (as whole words, with plurals), and keeps Drawings, Budgeting (not the whole word), Costume and the rest',
-      a.tasks.map(t => t.name), ['Rough plumbing', 'Framing', 'Inspection', 'Drawings approved', 'Final walk', 'Hardware', 'Costume party', 'Crew lunch']);
+    check('0041: the money filter leaves out every stem of the list (pay, paid, bank, draw, loan, lend, invoice, deposit, price, cost, budget, fee, escrow, mortgage, retainer, lien, wire, finance, refund, reimburse, commission), a dollar sign and figures like 12,500, 250k and 1.5m, and keeps Drawings, Budgeting (not the whole word), Costume and the rest',
+      a.tasks.map(t => t.name), ['Rough plumbing', 'Framing', 'Inspection', 'Drawings approved', 'Final walk', 'Hardware', 'Costume party', 'Crew lunch', 'Install 12 ft beam', 'Frame 2nd floor', 'Pour footings']);
     check('0041: parent is true for a task another names as its parent, and false for the rest', a.tasks.map(t => [t.name, t.parent]).filter(p => p[1]), [['Framing', true]]);
     check('0041: no money word, address or figure of the development reaches the answer', /999|secret|Agnes.*units|example\.com|"d1"|gid/.test(JSON.stringify(tjb)), false);
     check('0041: the owner and an admin get every state\'s developments', [(await sb('matt')).developments.map(d => d.slug).filter(x => /^sb-/.test(x)), (await sb('adminu')).developments.map(d => d.slug).filter(x => /^sb-/.test(x))], [['sb-nj-b', 'sb-nj-a', 'sb-fl'], ['sb-nj-b', 'sb-nj-a', 'sb-fl']]);
@@ -2403,11 +2404,20 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.dev_projects where slug like 'sb-%'`);
     check('0041: with no developments in his state the answer is an empty list, not an error', (await sb('site')).developments, []);
 
+    // outside accounts, for the way back: an outside site member and invite must never come back as an admin
+    id.outsider = (await db.query(`insert into auth.users (email) values ('outside-builder@example.com') returning id`)).rows[0].id;
+    await db.query(`insert into public.members (user_id, name, initials, role, email) values ($1, 'Outside', 'OB', 'site', 'outside-builder@example.com')`, [id.outsider]);
+    await db.query(`insert into public.invites (email, name, initials, role) values ('outside-two@example.com', 'Outside Two', 'OT', 'site')`);
+    await db.query(`insert into public.invites (email, name, initials, role, roster_id) values ('tj-outside@example.com', 'TJ Elsewhere', 'TE', 'site', 'tj-verdiglione')`);
     // the way back
     const U41 = path.join(__dirname, '..', 'supabase', 'undo', '0041_undo.sql');
     check('0041: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
     const undone = []; for (let i = 0; i < 2; i++) { try { await db.exec(fs.readFileSync(U41, 'utf8')); undone.push(null); } catch (e) { undone.push(e.message); } }
     check('0041: the undo applies, twice, and turns the site lead back into an admin', [undone, (await db.query(`select role from public.members where user_id = $1`, [id.site])).rows, await tj(), (await db.query(`select count(*)::int n from pg_proc where proname in ('site_board', 'my_member')`)).rows[0].n], [[null, null], [{ role: 'admin' }], [{ role: 'admin', market: 'NJ', markets: ['NJ'] }], 0]);
+    check('0041: after the undo no row outside the team domain is active with any role but none, and none is an admin: the outside member is inactive, the outside invites are gone, TJ (team address) is an admin',
+      [(await db.query(`select count(*)::int n from public.members where active and email not like '%@gvcrealestateteam.com' and role <> 'none'`)).rows[0].n, (await db.query(`select active, role from public.members where user_id = $1`, [id.outsider])).rows,
+       (await db.query(`select count(*)::int n from public.invites where email not like '%@gvcrealestateteam.com'`)).rows[0].n, (await db.query(`select count(*)::int n from public.members where role = 'admin' and email not like '%@gvcrealestateteam.com'`)).rows[0].n, (await db.query(`select role from public.invites where roster_id = 'tj-verdiglione'`)).rows],
+      [0, [{ active: false, role: 'team' }], 0, 0, [{ role: 'admin' }]]);
     check('0041: after the undo a site role is refused again and is_member is as 0004 left it', [await db.query(`update public.members set role = 'site' where user_id = $1`, [id.site]).then(() => null, e => e.message).then(m => m !== null), (await mem('site')).m], [true, true]);
     await db.exec(fs.readFileSync(path.join(DIR, F41), 'utf8'));
     check('0041: the file puts it all back after the undo (TJ a site lead again, is_member false for him)', [(await mem('site')).m, (await db.query(`select role from public.members where user_id = $1`, [id.site])).rows], [false, [{ role: 'site' }]]);

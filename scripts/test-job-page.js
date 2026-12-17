@@ -2735,6 +2735,16 @@ function part(n) {
       }
     }
 
+    /* an agent has no Errors lines: the Agents card's one line (M11) shows for the owner and ops, not for an agent, even on their own listing */
+    {
+      const rm = rowsFor(); rm.properties[0].core.agentIds = ['katie-cook']; rm.properties[0].match = { list: [{ code: 'M11', key: 'M11', text: 'The agents differ.' }], dismissed: {} };
+      for (const [who, label, want] of [[OWNER, 'owner', 1], [OPS, 'ops', 1], [AGENT, 'agent, on their own listing', 0]]) {
+        t = await seen(who, rm); p = t.page;
+        check('Agents card, ' + label + ': the "Agents differ" line is ' + (want ? 'drawn' : 'not drawn'), [await p.$$eval('#agentsCard .mm li', l => l.length), t.errors], [want, []]);
+        await t.ctx.close();
+      }
+    }
+
     /* --- 6. the top tiles and the Facts card: a reader sees what is known and nothing about where it came from --- */
     const sparse = () => { const x = rowsFor(), r = x.properties[0];
       delete r.core.sqft; delete r.core.facts.sqft; r.de_listing_id = null;

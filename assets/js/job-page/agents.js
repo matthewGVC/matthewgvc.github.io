@@ -113,7 +113,7 @@
     }
     var why = !ids.length && !ui ? whyNot(point) : [];
     if (why.length) body += '<ul class="awhy">' + why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>';
-    var mm = (ctx.job.match || []).filter(function (m) { return m.code === 'M11'; });
+    var mm = (ctx.job.match || []).filter(function (m) { return m.code === 'M11' && (!ctx.see || ctx.see.errorInScope(m, ctx.job)); });   // an agent has no Errors lines
     if (mm.length) body += '<ul class="mm">' + mm.map(function (m) { return '<li><span class="code" title="M11">' + esc(window.GVC_WORDS ? GVC_WORDS.check('M11') : 'M11') + '</span><span>' + esc(m.text) + '</span></li>'; }).join('') + '</ul>';
     var acts = '';
     if (ctx.canAgents && !ui) {

@@ -111,6 +111,7 @@ async function open(browser, opts) {
       if (opts.leadDoorsFail) return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'boom' }) });
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T.lead_door_names || []) });
     }
+    if (m === 'POST' && table === 'save_lead_door' && opts.leadSaveFail) { writes.push('POST save_lead_door (failed)'); return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: opts.leadSaveFail }) }); }
     if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
     if (opts.missing && opts.missing.indexOf(table) !== -1) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.' + table + '" does not exist' }) });
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
@@ -1862,6 +1863,7 @@ function part(n) {
     const lead = over => rowsFor(Object.assign({ lead_state: ST(), lead_door_names: [door('a'), door('b', { label: 'Facebook forms for Casa Avenida', last_lead_day: LD.addDays(readDay, -1), usual_gap_days: 1 }), UN],
       lead_doors: [FULL('a'), FULL('b', { label: 'Facebook forms for Casa Avenida', last_lead_day: LD.addDays(readDay, -1), usual_gap_days: 1 }), Object.assign({ fub_sources: [], fub_tags: [], sort: 0 }, UN)],
       lead_days: [{ door_id: 'un', day: LD.addDays(readDay, -3), n: 4 }, { door_id: 'un', day: LD.addDays(readDay, -40), n: 50 }] }, over));
+    const ADDRESS_WORDS = 'Paste the list\'s address from Follow Up Boss, starting https:// and without anything after a ? or #.';
     const QUIET = 'No one has come in on their own from Casa Avenida\'s website since ' + LD.fmtDay(LD.addDays(readDay, -12)) + '. Someone usually comes in about every 3 days.';
     const warnOf = async (members, rows, o) => { const x = await open(browser, Object.assign({ rows, members: [members] }, o || {})); const v = await x.page.evaluate(() => { const e = document.getElementById('leadWarn'); return e.hidden ? null : { text: e.innerText.replace(/\s+/g, ' ').trim(), btn: [...e.querySelectorAll('a.b')].map(a => a.textContent.trim() + '|' + a.getAttribute('href')) }; }); v && (v.items = await x.page.$$eval('#leadWarn li', l => l.map(e => e.textContent))); x.read = x.reads.filter(r => /lead_/.test(r)); return Object.assign(x, { v }); };
 
@@ -1947,7 +1949,7 @@ function part(n) {
     await e.page.fill('#leadDoors [data-ldform=""] [data-f="sources"]', 'Westwood Jotform\nWestwood Jotform\n');
     await e.page.fill('#leadDoors [data-ldform=""] [data-f="url"]', 'http://example.com/x?y=1');
     await e.page.click('#leadDoors [data-ldform=""] [data-ldsave]');
-    check('leads, Errors, add: a list address must be https on followupboss.com with no query', [(await text(e.page, '#leadDoors [data-ldform=""] .msg')).startsWith('The address must start with https://'), e.writes], [true, []]);
+    check('leads, Errors, add: a list address must be https on followupboss.com with no query', [(await text(e.page, '#leadDoors [data-ldform=""] .msg')), e.writes], [ADDRESS_WORDS, []]);
     await e.page.fill('#leadDoors [data-ldform=""] [data-f="url"]', '');
     await e.page.check('#leadDoors [data-ldform=""] [data-f="paused"]');
     await e.page.click('#leadDoors [data-ldform=""] [data-ldsave]');
@@ -1960,10 +1962,11 @@ function part(n) {
     check('leads, Errors, edit: cancel puts the row back', [await e.page.$$eval('[data-ldform]', f => f.length), await visible(e.page, '#ldRows tr[data-ld="a"]')], [0, true]);
     e.writes.length = 0;
     await e.page.click('#ldRows tr[data-ld="b"] [data-lddel]');
-    check('leads, Errors, delete: the first click only asks', [await text(e.page, '#ldRows tr[data-ld="b"] [data-lddel]'), e.writes], ['Sure? Click again', []]);
+    check('leads, Errors, delete: the first click only asks, in words that say what moves', [await text(e.page, '#ldRows tr[data-ld="b"] [data-lddel]'), await text(e.page, '#ldMsg'), e.writes], ['Sure? Click again', 'Delete this place? Its counts move to \'Not named yet\'. Click again to delete.', []]);
     await e.page.click('#ldRows tr[data-ld="b"] [data-lddel]');
     await e.page.waitForTimeout(300);
     check('leads, Errors, delete: the second click deletes that one place', e.writes.filter(x => /delete_lead_door/.test(x)).length === 1 && /"p_id":"b"/.test(e.writes.find(x => /delete_lead_door/.test(x))), true);
+    check('leads, Errors, delete: a good delete says "Deleted."', await text(e.page, '#ldMsg'), 'Deleted.');
     await e.ctx.close();
     for (const [who, name] of [[ADMIN, 'admin'], [MKT, 'marketing']]) {
       e = await errs(who, lead());
@@ -2020,6 +2023,63 @@ function part(n) {
     const pe = await e.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, wide: [...document.querySelectorAll('#leadDoors *')].filter(x => x.getBoundingClientRect().right > 376 && x.offsetParent !== null).length,
       tap: [...document.querySelectorAll('#leadDoors button, #leadDoors .inp')].filter(x => x.offsetParent !== null && x.getBoundingClientRect().height < 40).length }));
     check('leads, Errors at 375 px: no sideways scroll, nothing wider than the screen, every button and box at least 40 px tall, in the table and in its form', [pe.scroll <= 376, pe.wide, pe.tap], [true, 0, 0]);
+    await e.ctx.close();
+
+    /* the review's six points: the address rule the database has, plain failures, a label that is only text, quiet lines without the days, a phone's cell */
+    const BAD = '<b>"x&';
+    w = await warnOf(OWNER, lead({ lead_door_names: [door('a', { label: BAD }), UN] }));
+    check('leads, Overview: a place labelled <b>"x& is literal text (no element made from it) and sits inside data-raw', [w.v && w.v.text.includes('from ' + BAD + ' since'), await w.page.$$eval('#leadWarn p[data-raw] *', n => n.length), await w.page.$$eval('#leadWarn p[data-raw]', n => n.length)], [true, 0, 1]);
+    await w.ctx.close();
+    w = await warnOf(OWNER, lead({ lead_door_names: [door('a', { label: BAD }), door('b', { label: BAD + '2' }), UN] }));
+    check('leads, Overview: several quiet places: each name is literal text inside data-raw', [await w.page.$$eval('#leadWarn li', l => l.map(x => x.textContent + '|' + x.hasAttribute('data-raw') + '|' + x.children.length)), await w.page.$$eval('#leadWarn b', b => b.length)], [[BAD + '|true|0', BAD + '2|true|0'], 1]);
+    await w.ctx.close();
+    e = await errs(OWNER, lead({ lead_door_names: [door('a', { label: BAD }), UN], lead_doors: [FULL('a', { label: BAD }), Object.assign({ fub_sources: [], fub_tags: [], sort: 0 }, UN)] }));
+    check('leads, Errors: a place labelled <b>"x& is literal text in the line and in the table', [(await leadCard(e))[0].includes('from ' + BAD + ' since'), await e.page.$$eval('#leads .mline div *, #ldRows td.nm *', n => n.length), await text(e.page, '#ldRows td.nm')], [true, 0, BAD]);
+    await e.ctx.close();
+    /* the address: what the database accepts */
+    const tryUrl = async url => {
+      const x = await errs(OWNER, lead());
+      await x.page.click('#leadDoors [data-ldadd]');
+      await x.page.fill('#leadDoors [data-ldform=""] [data-f="label"]', 'Test place');
+      await x.page.fill('#leadDoors [data-ldform=""] [data-f="sources"]', 'Test source');
+      await x.page.fill('#leadDoors [data-ldform=""] [data-f="url"]', url);
+      await x.page.click('#leadDoors [data-ldform=""] [data-ldsave]');
+      await x.page.waitForTimeout(300);
+      const r = { msg: await text(x.page, '#leadDoors [data-ldform=""] .msg') || await text(x.page, '#ldMsg'), saved: x.writes.filter(q => /^POST save_lead_door/.test(q)).map(q => JSON.parse(q.replace(/^[^{]*/, '')).p_url) };
+      await x.ctx.close(); return r;
+    };
+    let u = await tryUrl('https://app.followupboss.com');
+    check('leads, Errors, address: https://app.followupboss.com with no slash is accepted, and a good save says "Saved."', [u.saved, u.msg], [['https://app.followupboss.com'], 'Saved.']);
+    u = await tryUrl('https://followupboss.com/2/people/view/12');
+    check('leads, Errors, address: a plain followupboss.com path is accepted', u.saved, ['https://followupboss.com/2/people/view/12']);
+    for (const bad of ['https://app.followupboss.com/a#b', 'https://app.followupboss.com/a?b=1', 'https://app.followupboss.com/a b', 'https://App.followupboss.com/x', 'https://app.followupboss.com/X?', 'http://app.followupboss.com/x', 'https://followupboss.com.evil.com/x']) {
+      u = await tryUrl(bad);
+      check('leads, Errors, address: ' + bad + ' is refused in plain words and nothing is saved', [u.msg, u.saved], [ADDRESS_WORDS, []]);
+    }
+    /* a failed save never shows the database's own text */
+    const failOf = async msg => {
+      const x = await errs(OWNER, lead(), { leadSaveFail: msg });
+      await x.page.click('#leadDoors [data-ldadd]');
+      await x.page.fill('#leadDoors [data-ldform=""] [data-f="label"]', 'Test place');
+      await x.page.fill('#leadDoors [data-ldform=""] [data-f="sources"]', 'Test source');
+      await x.page.click('#leadDoors [data-ldform=""] [data-ldsave]');
+      await x.page.waitForTimeout(300);
+      const m = await text(x.page, '#leadDoors [data-ldform=""] .msg'); await x.ctx.close(); return m;
+    };
+    check('leads, Errors, a failed save: plain words, never the database\'s text; a refusal keeps the plain refusal sentence', [await failOf('duplicate key value violates unique constraint "lead_doors_pkey"'), await failOf('not allowed')],
+      ['Couldn\'t save. Check the entries and try again.', LD.OWNER_ONLY]);
+    /* the quiet lines do not wait on the unnamed days */
+    e = await errs(OWNER, lead({}), { missing: ['lead_days'] });
+    check('leads, Errors, owner, the unnamed days failing to read: "Leads gone quiet" still shows, and no "somewhere new" line', await leadCard(e), ['Leads gone quiet|Leads gone quiet|' + QUIET]);
+    await e.ctx.close();
+    /* the table on a phone: the cell's label says "Last lead", so the cell holds only the date; a computer reads the whole phrase */
+    const cells = x => x.page.$$eval('#ldRows tr[data-ld]', rs => rs.map(r => { const td = r.querySelector('td[data-label="Last lead"]'); return [getComputedStyle(td, '::before').content.replace(/"/g, ''), td.innerText.trim()]; }));
+    const two = lead({ lead_doors: [FULL('a'), FULL('b', { label: 'No lead yet place', last_lead_day: null }), Object.assign({ fub_sources: [], fub_tags: [], sort: 0 }, UN)] });
+    e = await errs(OWNER, two, { viewport: { width: 375, height: 800 } });
+    check('leads, Errors at 375 px: the cell shows just the date (or "No leads yet") under its "Last lead" label', await cells(e), [['Last lead', LD.fmtDay(LD.addDays(readDay, -12))], ['Last lead', 'No leads yet']]);
+    await e.ctx.close();
+    e = await errs(OWNER, two);
+    check('leads, Errors on a computer: the cell still reads "Last lead" and the date', (await cells(e)).map(c => c[1]), ['Last lead ' + LD.fmtDay(LD.addDays(readDay, -12)), 'No leads yet']);
     await e.ctx.close();
   }
   }

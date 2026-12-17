@@ -70,7 +70,7 @@
 #leadDoors .ld-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #leadDoors .msg{margin:0;font-size:13px;color:var(--danger)}
 #leadDoors .msg:empty{display:none}
-@media (max-width:720px){ #leadDoors .tbl-card .tbl td.ld-f{flex:1 0 100%} #leadDoors .tbl-wrap{margin:8px -16px 0} }
+@media (max-width:720px){ #leadDoors .tbl-card .tbl td.ld-f{flex:1 0 100%} #leadDoors .tbl-wrap{margin:8px -16px 0} #leadDoors .ld-pre{display:none} }
 </style>
 </head>
 <body data-nav="match" data-page="match" data-root="../">
@@ -404,7 +404,7 @@
     var x = ld, rows = [], count = '';
     if (warn && x.st && x.mode !== 'off') {
       if (LD.showsUnavailable(x.mode)) rows.push(['Leads', 'Leads', LD.UNAVAILABLE]);
-      else if (x.places && !(owner && x.days === null)) {
+      else if (x.places) {
         LD.quietLines(x.st, x.places, x.day).forEach(function (t) { rows.push([NAME('M41'), NAME('M41'), t]); });
         var n = owner && x.days ? LD.sumWindow(x.days, x.st.readDay) : 0;
         if (n >= 3) rows.push([NAME('M42'), NAME('M42'), LD.unnamedSentence(n)]);
@@ -417,9 +417,11 @@
   function devName(id) { var d = (data.devProjects || []).filter(function (x) { return x.id === id; })[0]; return d ? (d.label || d.slug || '') : ''; }
   function leadRow(LD, p, dated) {
     return '<tr data-ld="' + esc(p.id) + '"><td class="nm" data-raw>' + esc(p.label) + '</td><td data-label="Market">' + esc(p.market) + '</td><td data-label="Development" data-raw>' + esc(devName(p.devId)) + '</td>' +
-      '<td data-label="' + esc(dated.head) + '">' + (dated.on ? esc(LD.lastLeadText(p)) : '') + '</td><td>' + (p.paused ? '<span class="chip off">' + esc(LD.pauseWord) + '</span>' : '') + '</td>' +
+      '<td data-label="Last lead">' + (dated.on ? lastLeadCell(LD.lastLeadText(p)) : '') + '</td><td>' + (p.paused ? '<span class="chip off">' + esc(LD.pauseWord) + '</span>' : '') + '</td>' +
       '<td class="act"><button class="b ghost sm" type="button" data-ldedit>Edit</button> <button class="b ghost sm" type="button" data-lddel>Delete</button></td></tr>';
   }
+  // on a phone the cell's own label already says "Last lead", so the cell keeps only the date (or "No leads yet")
+  function lastLeadCell(t) { var m = /^(Last lead )(.+)$/.exec(t); return m ? '<span class="ld-pre">' + esc(m[1]) + '</span>' + esc(m[2]) : esc(t); }
   function leadForm(p) {
     var opt = function (v, t, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(t) + '</option>'; };
     p = p || { id: '', label: '', market: 'NYC', devId: null, paused: false, sources: [], tags: [], listUrl: '' };
@@ -455,18 +457,19 @@
     var label = q('label').value.trim(), sources = ldLines(q('sources').value), tags = ldLines(q('tags').value), url = q('url').value.trim();
     if (!label) { msg.textContent = 'Give it a name.'; q('label').focus(); return; }
     if (!sources.length && !tags.length) { msg.textContent = 'Add at least one name or tag that Follow Up Boss uses for it.'; return; }
-    if (url && !/^https:\/\/([a-z0-9-]+\.)*followupboss\.com\/[^?\s]*$/i.test(url)) { msg.textContent = 'The address must start with https://, be on followupboss.com and have nothing after a ?.'; return; }
+    if (url && !/^https:\/\/([a-z0-9-]+\.)*followupboss\.com(\/[^?#\s]*)?$/.test(url)) { msg.textContent = 'Paste the list\'s address from Follow Up Boss, starting https:// and without anything after a ? or #.'; return; }
     if (ldBusy) return;
     ldBusy = true; msg.textContent = 'Saving…';
     tr.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
     P.call('/rest/v1/rpc/save_lead_door', { method: 'POST', body: JSON.stringify({ p_id: id || null, p_label: label, p_market: q('market').value, p_dev: q('dev').value || null,
       p_sources: sources, p_tags: tags, p_url: url || null, p_paused: q('paused').checked }) })
-      .then(function () { ldBusy = false; return leads(); }, function (e) { ldFail(tr, e); });
+      .then(function () { ldBusy = false; return leads(); }).then(function () { ldSaid('Saved.'); }, function (e) { ldFail(tr, e); });
   }
+  function ldSaid(t) { var m = $('ldMsg'); if (m) m.textContent = t; }
   function ldFail(tr, e) {
     ldBusy = false;
     var msg = tr.querySelector('.msg') || $('ldMsg');
-    msg.textContent = window.GVC_WORDS && GVC_WORDS.refused(e) ? window.GVC_LEADS.OWNER_ONLY : e.message;
+    msg.textContent = window.GVC_WORDS && GVC_WORDS.refused(e) ? window.GVC_LEADS.OWNER_ONLY : 'Couldn\'t save. Check the entries and try again.';
     tr.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
   }
   $('leadDoors').addEventListener('click', function (e) {
@@ -483,14 +486,14 @@
     else if (b.hasAttribute('data-lddel')) {
       // a place can't be brought back here, so the first click asks and the second deletes (as Not ours / Ignore do)
       if (!b.dataset.sure) {
-        var was = b.textContent; b.dataset.sure = '1'; b.textContent = 'Sure? Click again';
-        setTimeout(function () { if (b.isConnected && b.dataset.sure) { delete b.dataset.sure; b.textContent = was; } }, 5000);
+        var was = b.textContent; b.dataset.sure = '1'; b.textContent = 'Sure? Click again'; ldSaid('Delete this place? Its counts move to \'Not named yet\'. Click again to delete.');
+        setTimeout(function () { if (b.isConnected && b.dataset.sure) { delete b.dataset.sure; b.textContent = was; ldSaid(''); } }, 5000);
         return;
       }
       if (ldBusy) return;
       ldBusy = true; b.disabled = true;
       P.call('/rest/v1/rpc/delete_lead_door', { method: 'POST', body: JSON.stringify({ p_id: b.closest('tr').dataset.ld }) })
-        .then(function () { ldBusy = false; return leads(); }, function (err) { ldFail(b.closest('tr'), err); b.disabled = false; });
+        .then(function () { ldBusy = false; return leads(); }).then(function () { ldSaid('Deleted.'); }, function (err) { ldFail(b.closest('tr'), err); b.disabled = false; });
     }
   });
 

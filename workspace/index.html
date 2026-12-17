@@ -275,9 +275,9 @@ a.up-i:hover .up-n{text-decoration:underline}
       var w = LD.warning(r.st, r.places, day);
       if (w.kind === 'none') return;
       var owner = S.can('editLeads'), h = I('alert') + '<div class="lw">';
-      if (w.kind === 'quiet' && w.text) h += '<p>' + esc(w.text) + '</p>';
-      else if (w.kind === 'quiet') h += '<p><b>' + esc(w.headline) + '</b></p><ul>' + w.names.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
-      else h += '<p>' + esc(w.text) + '</p>';
+      if (w.kind === 'quiet' && w.text) h += '<p data-raw>' + esc(w.text) + '</p>';
+      else if (w.kind === 'quiet') h += '<p><b>' + esc(w.headline) + '</b></p><ul>' + w.names.map(function (n) { return '<li data-raw>' + esc(n) + '</li>'; }).join('') + '</ul>';
+      else h += '<p data-raw>' + esc(w.text) + '</p>';
       // the reasons and what to do about them are Matt's: nobody else can act on them
       if (owner) LD.ownerNotes(r.st, day).forEach(function (n) { h += '<p class="soft">' + esc(n) + '</p>'; });
       else if (w.kind === 'quiet') h += '<p class="soft">' + esc(LD.OWNER_ONLY) + '</p>';

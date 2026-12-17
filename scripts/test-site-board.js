@@ -1,0 +1,214 @@
+/* ============================================================
+   The site screen (assets/js/site-board.js, assets/css/site.css, workspace/site/), plan R1b section 2c.
+
+     BASE=http://localhost:8096 node scripts/test-site-board.js   (python -m http.server 8096 from the repo)
+     SHOTS=<dir>  also saves site-board-phone.png and site-board-desktop.png from the real page
+
+   Part one is pure (no browser): the buckets, the 30-day cut-off, parents hidden, the undated and older counts, the order of
+   the houses, the sentence in each of its forms, the wording of days. Part two draws the screen on fixture data (made-up
+   house and task names only, the repo is public): the headings for one state and for several, the no-schedule line, the
+   foot, a failed read, a phone width with no sideways scroll, the real page's head and scripts, and that no word "Asana"
+   (or a gid, or "helper") is on screen.
+   ============================================================ */
+'use strict';
+
+const { chromium } = require('playwright');
+const S = require('../assets/js/site-board.js');
+const BASE = process.env.BASE || 'http://localhost:8080';
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+// 10:00 in New York on Thu 17 Dec 2026
+const NOW = Date.parse('2026-12-17T15:00:00Z');
+const TODAY = '2026-12-17';
+const off = n => { const d = new Date(Date.UTC(2026, 11, 17 + n)); return d.toISOString().slice(0, 10); };
+const at = (n, h) => off(n) + 'T' + (h || '16:00:00') + 'Z';
+const t = (name, over) => Object.assign({ name, section: 'Framing', parent: false, startOn: null, dueOn: null, completed: false, completedAt: null, milestone: false }, over || {});
+
+// one house with everything: late (incl. the 30-day edge), older, undated, next (incl. the 14-day edge), done, a parent, a milestone
+const ONE = { slug: 'test-one', label: '10 Test Lane', market: 'NJ', town: 'Madeup Town', tasks: [
+  t('Framing phase', { parent: true, dueOn: off(-2) }),                       // a heading: never listed, never counted
+  t('Rough plumbing', { dueOn: off(-3), section: 'Plumbing' }),                // 3 days late
+  t('Footings poured', { dueOn: off(-16) }),                                   // 16 days late
+  t('Lath', { dueOn: off(-30) }),                                              // 30 days: still late
+  t('Old punch item', { dueOn: off(-31) }),                                    // 31 days: older
+  t('Older two', { dueOn: off(-90) }), t('Older three', { dueOn: off(-200), parent: false }),
+  t('Orphan note', { dueOn: null }), t('Orphan two', { dueOn: null }),         // undated
+  t('Hidden heading undated', { parent: true }),
+  t('Today job', { dueOn: off(0) }),
+  t('Insulation', { dueOn: off(5), milestone: true, section: 'Interior' }),
+  t('Drywall', { dueOn: off(14) }),                                            // 14 days: in
+  t('Paint', { dueOn: off(15) }),                                              // 15 days: out
+  t('Done a', { completed: true, completedAt: at(0), dueOn: off(-9) }), t('Done b', { completed: true, completedAt: at(-1) }),
+  t('Done c', { completed: true, completedAt: at(-2) }), t('Done d', { completed: true, completedAt: at(-3) }),
+  t('Done e', { completed: true, completedAt: at(-4) }), t('Done f', { completed: true, completedAt: at(-7) }),   // 6 inside the week
+  t('Done g', { completed: true, completedAt: at(-8) }), t('Done h', { completed: true, completedAt: null })       // outside the week, no time
+] };
+const QUIET = { slug: 'test-two', label: '20 Test Lane', market: 'NJ', town: '', tasks: [t('Far off', { dueOn: off(60) })] };
+const LATE2 = { slug: 'test-late', label: '30 Test Lane', market: 'NJ', town: 'Otherville', tasks: [t('Slab', { dueOn: off(-1) }), t('Roof', { dueOn: off(2) })] };
+const BARE1 = { slug: 'test-bare1', label: '40 Test Lane', market: 'NJ', town: '', tasks: [] };
+const BARE2 = { slug: 'test-bare2', label: '50 Test Lane', market: 'NJ', town: '', tasks: [] };
+const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown', tasks: [t('Pour', { dueOn: off(-4) })] };
+
+(async () => {
+  // ---------- pure ----------
+  const h = S.house(ONE, TODAY);
+  check('late: 3, oldest first, the 30-day edge in, 31 days out', h.late.map(x => [x.name, x.daysLate]), [['Lath', 30], ['Footings poured', 16], ['Rough plumbing', 3]]);
+  check('older: 2 beyond 30 days plus the 31st (3), unticked', h.older, 3);
+  check('undated: the unticked with no due date (parents never counted)', h.undated, 2);
+  check('next: today to 14 days out in date order, 15 days out left off, a milestone marked', h.next.map(x => [x.name, x.milestone]), [['Today job', false], ['Insulation', true], ['Drywall', false]]);
+  check('done: ticked in the last 7 days, newest first, at most 5, the rest counted; 8 days ago and no time left out', [h.done.map(x => x.name), h.doneMore], [['Done a', 'Done b', 'Done c', 'Done d', 'Done e'], 1]);
+  check('a parent task is never in any bucket', [].concat(h.late, h.next, h.done).some(x => /phase|heading/i.test(x.name)), false);
+  check('the next thing due, however far off', S.house(QUIET, TODAY).upcoming.name, 'Far off');
+  check('a house with nothing in any bucket', (q => [q.late.length, q.next.length, q.done.length, q.older, q.undated])(S.house(QUIET, TODAY)), [0, 0, 0, 0, 0]);
+  check('a house with no tasks has no schedule', S.house(BARE1, TODAY).hasSchedule, false);
+  check('New York day: 11 pm Dec 17 is the 17th, 8 pm UTC on the 17th too; 03:00 UTC on the 18th is still the 17th', [S.nyDay(Date.parse('2026-12-18T04:00:00Z')), S.nyDay(Date.parse('2026-12-18T05:30:00Z'))], ['2026-12-17', '2026-12-18']);
+  const doneAt = iso => S.house({ slug: 's', label: 'l', tasks: [t('x', { completed: true, completedAt: iso })] }, TODAY).done.length;
+  check('done is counted by the New York day of completedAt: 03:00 UTC on the 17th is the 16th (in); 03:00 UTC on the 10th is the 9th, 8 days back (out)', [doneAt('2026-12-17T03:00:00Z'), doneAt('2026-12-10T03:00:00Z'), doneAt('2026-12-10T12:00:00Z')], [1, 0, 1]);
+
+  const P1 = S.plan([ONE, QUIET, BARE1, BARE2], TODAY);
+  check('houses: a late one first, then by next due, the no-schedule ones apart', [P1.houses.map(x => x.label), P1.bare.map(x => x.label)], [['10 Test Lane', '20 Test Lane'], ['40 Test Lane', '50 Test Lane']]);
+  check('sentence, one house late', S.sentence(P1, TODAY), '3 things are late at 10 Test Lane. Next: Today job at 10 Test Lane, today.');
+  const P2 = S.plan([QUIET, LATE2, ONE], TODAY);
+  check('sentence, several houses late', S.sentence(P2, TODAY), '4 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+  check('order: both late houses before the quiet one, the one whose next date is sooner first', P2.houses.map(x => x.label), ['10 Test Lane', '30 Test Lane', '20 Test Lane']);
+  const P3 = S.plan([QUIET, { slug: 'x', label: '60 Test Lane', market: 'NJ', tasks: [t('Frame', { dueOn: off(5) })] }], TODAY);
+  check('sentence, nothing late', S.sentence(P3, TODAY), 'Nothing is late. Next: Frame at 60 Test Lane, ' + 'Tue 22 Dec' + '.');
+  check('sentence, one late thing is singular', S.sentence(S.plan([{ slug: 'y', label: '70 Test Lane', market: 'NJ', tasks: [t('One', { dueOn: off(-1) })] }], TODAY), TODAY), '1 thing is late at 70 Test Lane.');
+  check('sentence, no schedule at all', [S.sentence(S.plan([BARE1, BARE2], TODAY), TODAY), S.sentence(S.plan([], TODAY), TODAY)], ['No schedule has been entered yet.', 'No schedule has been entered yet.']);
+  check('days: today, tomorrow, a weekday and date; late words singular and plural', [S.dayWord(off(0), TODAY), S.dayWord(off(1), TODAY), S.dayWord(off(5), TODAY), S.lateWords(off(-1), TODAY), S.lateWords(off(-3), TODAY)],
+    ['today', 'tomorrow', 'Tue 22 Dec', 'due 16 Dec, 1 day late', 'due 14 Dec, 3 days late']);
+  check('read words are New York time', S.readWords('2026-12-17T20:20:00Z'), 'Thu 17 Dec, 3:20 pm');
+  check('title: one state names it, several is Builds, the viewer\'s one state wins', [S.title(['NJ'], null), S.title(['NJ', 'FL'], null), S.title(['NJ', 'FL'], ['NJ']), S.title([], ['NJ']), S.title([], null)],
+    ['New Jersey builds', 'Builds', 'New Jersey builds', 'New Jersey builds', 'Builds']);
+
+  // ---------- the screen ----------
+  const browser = await chromium.launch();
+  async function open(opts) {
+    const ctx = await browser.newContext(opts.phone ? { viewport: { width: 390, height: 844 } } : { viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', e => errs.push(String(e)));
+    await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
+    await page.route('**/rest/v1/**', r => {
+      const table = new URL(r.request().url()).pathname.split('/').pop();
+      const body = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
+      if (table === 'members' || table === 'my_member') return body([opts.member || { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] }]);
+      if (table === 'site_board') {
+        if (opts.fail) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' });
+        return body({ read_at: '2026-12-17T20:20:00Z', developments: opts.devs });
+      }
+      return body([]);
+    });
+    await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
+    return { page, ctx, errs };
+  }
+  const fixture = async (o) => {
+    await o.page.goto(BASE + '/scripts/fixtures/site-board.html');
+    return o.page.evaluate(now => GVC_SITE.mount(document.getElementById('siteHost'), { now }), NOW).catch(e => ({ failed: String(e) }));
+  };
+  const shape = page => page.evaluate(() => ({
+    h1: (document.querySelector('h1') || {}).textContent,
+    lead: (document.getElementById('stLead') || {}).textContent,
+    states: [...document.querySelectorAll('.st-sh')].map(x => x.textContent),
+    houses: [...document.querySelectorAll('.st-house')].map(x => x.querySelector('.st-hname').textContent),
+    bare: [...document.querySelectorAll('.st-bare')].map(x => x.textContent),
+    end: [...document.querySelectorAll('.st-end p')].map(x => x.textContent),
+    text: document.body.innerText
+  }));
+
+  try {
+    let o = await open({ devs: [QUIET, ONE, BARE1, BARE2, LATE2, FL] });
+    const out = await fixture(o);
+    const s = await shape(o.page);
+    check('one state (a site lead\'s): the title, and no state heading; another state\'s house is not drawn', [s.h1, s.states, s.houses], ['New Jersey builds', [], ['10 Test Lane', '30 Test Lane', '20 Test Lane']]);
+    check('the sentence on the page', s.lead, '4 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+    check('no-schedule houses are one closing line', s.bare, ['No schedule yet: 40 Test Lane, 50 Test Lane']);
+    check('the foot: when it was read, whose it is', s.end, ['Schedule last read Thu 17 Dec, 3:20 pm', 'Kept by James. Something wrong? Tell him.']);
+    check('what the mount reports', [out.houses, out.bare, out.lateCount], [3, 2, 4]);
+    const one = await o.page.evaluate(() => {
+      const a = document.querySelector('.st-house[data-slug="test-one"]'), g = c => a.querySelector('.st-grp.' + c);
+      const rows = c => [...g(c).querySelectorAll('.st-row')].map(r => r.querySelector('.st-name').textContent.replace('Milestone: ', '') + ' | ' + r.querySelector('.st-when').textContent + ' | ' + ((r.querySelector('.st-sec') || {}).textContent || ''));
+      return { head: a.querySelector('.st-hh').textContent, late: rows('late'), next: rows('next'), done: rows('done'), more: (a.querySelector('.st-more') || {}).textContent, foot: a.querySelector('.st-foot').textContent,
+        diamonds: a.querySelectorAll('.st-ms').length, msRow: a.querySelector('.st-row.ms .st-name').textContent, labels: [...a.querySelectorAll('.st-gl')].map(x => x.textContent),
+        lateColour: getComputedStyle(g('late').querySelector('.st-when')).color, lateBg: getComputedStyle(g('late')).backgroundColor, quiet: !!a.querySelector('.st-quiet') };
+    });
+    check('house block: name and town', one.head, '10 Test LaneMadeup Town');
+    check('late rows: name, due and days late, section small', one.late, ['Lath | due 17 Nov, 30 days late | Framing', 'Footings poured | due 1 Dec, 16 days late | Framing', 'Rough plumbing | due 14 Dec, 3 days late | Plumbing']);
+    check('next rows with their section; a milestone is marked and says so for a screen reader', [one.next, one.diamonds, one.msRow], [['Today job | Today | Framing', 'Insulation | Tue 22 Dec | Interior', 'Drywall | Thu 31 Dec | Framing'], 1, 'Milestone: Insulation']);
+    check('done rows (5), then "and 1 more"', [one.done.map(x => x.split(' | ')[0]), one.more], [['Done a', 'Done b', 'Done c', 'Done d', 'Done e'], 'and 1 more']);
+    check('the muted foot line: older and undated', one.foot, '3 older items were never ticked off. 2 items have no date.');
+    check('group labels in order', one.labels, ['Late', 'Next two weeks', 'Done lately']);
+    check('late uses the board\'s alert colours (the amber ground, brown ink)', [one.lateColour, one.lateBg], ['rgb(107, 74, 18)', 'rgb(255, 244, 229)']);
+    const q = await o.page.evaluate(() => { const a = document.querySelector('.st-house[data-slug="test-two"]'); return [a.querySelector('.st-quiet').textContent, a.querySelectorAll('.st-grp').length, !!a.querySelector('.st-foot'), !!a.querySelector('.st-town')]; });
+    check('a house with nothing due says so, with no groups, no foot and no empty town', q, ['Nothing due in the next two weeks.', 0, false, false]);
+    check('no heading, button, input or link is on the screen (read-only, nothing to tap)', await o.page.evaluate(() => document.querySelectorAll('.st button, .st input, .st a, .st select, .st textarea').length), 0);
+    check('no word Asana, no gid, no helper', [/asana|helper/i.test(s.text), /\b\d{13,}\b/.test(s.text)], [false, false]);
+    check('no page errors', o.errs, []);
+    await o.ctx.close();
+
+    // several states: the owner sees every state in the answer; each gets a heading, the title is just Builds
+    o = await open({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }, devs: [ONE, BARE1, FL] });
+    await fixture(o);
+    const m = await shape(o.page);
+    check('several states: Builds, a heading per state in New Jersey-first order, its houses and its own no-schedule line under each', [m.h1, m.states, m.houses, m.bare],
+      ['Builds', ['New Jersey', 'Florida'], ['10 Test Lane', 'Palm Test'], ['No schedule yet: 40 Test Lane']]);
+    check('several states: a house sits under its own state', await o.page.evaluate(() => [...document.querySelectorAll('.st-state')].map(x => x.dataset.state + ':' + [...x.querySelectorAll('.st-hname')].map(y => y.textContent).join())), ['NJ:10 Test Lane', 'FL:Palm Test']);
+    check('several states: the sentence counts every house', m.lead, '4 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+    await o.ctx.close();
+
+    // nothing entered at all
+    o = await open({ devs: [BARE1, BARE2] });
+    await fixture(o);
+    const e = await shape(o.page);
+    check('no schedule anywhere: the sentence, the title, the closing line, no house block', [e.lead, e.h1, e.houses, e.bare], ['No schedule has been entered yet.', 'New Jersey builds', [], ['No schedule yet: 40 Test Lane, 50 Test Lane']]);
+    await o.ctx.close();
+    o = await open({ devs: [] });
+    await fixture(o);
+    check('no developments at all: still the title and the sentence', (x => [x.h1, x.lead, x.bare])(await shape(o.page)), ['New Jersey builds', 'No schedule has been entered yet.', []]);
+    await o.ctx.close();
+
+    // a failed read says so in plain words, never a blank screen
+    o = await open({ fail: true, devs: [] });
+    const failed = await fixture(o);
+    check('a failed read: the shell\'s plain "couldn\'t load" line, nothing else drawn', [!!failed.failed, await o.page.evaluate(() => (document.querySelector('#couldntLoad b') || {}).textContent || null), await o.page.evaluate(() => document.querySelectorAll('.st-house').length)], [true, 'The builds couldn\'t load', 0]);
+    await o.ctx.close();
+
+    // the phone: 390 wide, nothing past the edge
+    o = await open({ phone: true, devs: [QUIET, ONE, BARE1, LATE2, { slug: 'long', label: 'A Very Long Madeup House Name That Keeps Going Past Any Sensible Width Ave', market: 'NJ', town: 'Averyveryverylongmadeuptownnamewithoutspaces', tasks: [t('An unbroken task name written without any spaces at all to try the wrapping', { dueOn: off(-2), section: 'Averyveryverylongsectionnamewithoutspaces' })] }] });
+    await fixture(o);
+    const ph = await o.page.evaluate(() => ({ sideways: document.documentElement.scrollWidth > window.innerWidth, over: [...document.querySelectorAll('.st *')].filter(x => x.getBoundingClientRect().right > window.innerWidth + 0.5).length,
+      title: parseFloat(getComputedStyle(document.querySelector('.st-lead')).fontSize), name: parseFloat(getComputedStyle(document.querySelector('.st-name')).fontSize) }));
+    check('phone: no sideways scroll and nothing past the right edge, even with long unbroken names', [ph.sideways, ph.over], [false, 0]);
+    check('phone: big type (the sentence at least 20px, task names at least 17px)', [ph.title >= 20, ph.name >= 17], [true, true]);
+    check('no page errors (phone)', o.errs, []);
+    await o.ctx.close();
+
+    // the real page: its head and script order, the shell around it, the screen inside
+    for (const view of [{ name: 'phone', w: 390, h: 844 }, { name: 'desktop', w: 1280, h: 900 }]) {
+      o = await open({ phone: view.name === 'phone', devs: [ONE, QUIET, LATE2, BARE1, BARE2] });
+      await o.page.setViewportSize({ width: view.w, height: view.h });
+      await o.page.addInitScript(n => { const D = Date; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [n])); } static now() { return n; } }; }, NOW);
+      await o.page.goto(BASE + '/workspace/site/');
+      await o.page.waitForSelector('.st-house');
+      const r = await o.page.evaluate(() => ({ h1: document.querySelector('.st h1').textContent, path: location.pathname, sideways: document.documentElement.scrollWidth > window.innerWidth,
+        col: Math.round(document.querySelector('.st').getBoundingClientRect().width), colLeft: Math.round(document.querySelector('.st').getBoundingClientRect().left), text: document.body.innerText }));
+      check('the real page (' + view.name + '): the screen drew inside the shell, the address stayed, no sideways scroll', [r.h1, r.path, r.sideways], ['New Jersey builds', '/workspace/site/', false]);
+      check('the real page (' + view.name + '): no word Asana or helper on screen', /asana|helper/i.test(r.text), false);
+      if (view.name === 'desktop') check('the real page (desktop): a centred column, not a stretched one', [r.col <= 640, r.colLeft > 40], [true, true]);
+      check('the real page (' + view.name + '): no page errors', o.errs, []);
+      if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/site-board-' + view.name + '.png', fullPage: true });
+      await o.ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  if (failures.length) { console.error('FAIL ' + failures.length + '\n  ' + failures.join('\n  ')); process.exit(1); }
+  console.log('ok ' + pass + ' checks');
+})().catch(e => { console.error(e); process.exit(1); });

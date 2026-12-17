@@ -2264,6 +2264,8 @@ const UNCONFIRMED = ['tvfake'];
     check('0038: a good daily save in on stays on, clears the error, and replaces only from its first day', [await store('helper', { version: v38, first_day: '2026-11-20', days: [{ door_id: A, day: '2026-11-22', n: 4 }] }), await st38(), (await days38()).filter(r => r.label === 'Casa website' && r.day >= '2026-11-20')],
       [1, { status: 'on', v: v38, ever_on: true, error: null, has_read: true }, [{ label: 'Casa website', day: '2026-11-22', n: 4 }]]);
     check('0038: the days before that first day were kept', (await total38()) > 4 && (await total38()) < tot + 4, true);
+    check('0038: a catch-up save is refused while the counts are on and the read is recent', [await store('helper', { version: v38, catch_up: true, days: history }), (await st38()).status], [-1, 'on']);
+    await db.query(`update public.lead_state set read_at = now() - interval '26 days'`);
     check('0038: a catch-up save from on moves to saved (the gap case), to be checked and confirmed again', [await store('helper', { version: v38, catch_up: true, days: history }), (await st38()).status, (await st38()).ever_on], [16, 'saved', true]);
     await db.query(`update public.lead_state set status = 'on'`);
     check('0038: a list change in on moves to changed, and the counts having been on is remembered', [await bump(`select public.save_lead_door('${B}', 'B', 'FL', null, array['Other'], array[]::text[], null, true)`), (await st38()).ever_on], [[1, 'on>changed'], true]);

@@ -26,7 +26,7 @@
 #keyList li{display:grid;grid-template-columns:1fr;gap:3px}
 #keyList .code{font-weight:600;color:var(--ink)}
 #groups > * + *{margin-top:16px}
-#showWrap:not(:empty){margin-bottom:16px}   /* showings we couldn't match (M40): drawn on their own, whether or not a job has errors */
+#showWrap:not(:empty),#leadWrap:not(:empty){margin-bottom:16px}   /* showings we couldn't match (M40): drawn on their own, whether or not a job has errors */
 .mline .when{font-size:13px;color:var(--ink-soft)}
 .mg .card-h h2 a{color:var(--ink);text-decoration:none}
 .mg .card-h h2 a:hover{text-decoration:underline;text-underline-offset:3px}
@@ -54,6 +54,23 @@
 .mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
 @media (max-width:720px){ .mline .meta{gap:0 16px} .mline .lnk,.mline .meta .fix{min-height:40px;display:inline-flex;align-items:center} }   /* phone: each action is a full tap */
 .mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
+/* where leads come from (stage 11d): the owner's list, on the job lists' table that folds into blocks on a phone */
+#leadDoors{margin-top:24px}
+#leadDoors .card-h .b{flex:none}
+#leadDoors .tbl td.act{white-space:nowrap}
+#leadDoors .ld-n{margin:12px 0 0;font-size:13.5px;color:var(--gvc-text-2)}
+#leadDoors .ld-n:empty{display:none}
+#leadDoors .tbl-wrap{margin:8px -16px 0}
+#leadDoors .ld-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px;padding:4px 0}
+#leadDoors .ld-form label{display:grid;gap:4px;font-size:13px;color:var(--gvc-text-2)}
+#leadDoors .ld-form .wide{grid-column:1 / -1}
+#leadDoors .ld-form .hint{font-size:12px}
+#leadDoors .ld-form textarea.inp{width:100%}
+#leadDoors .ld-form .ld-ck{display:flex;gap:8px;align-items:center;min-height:40px}
+#leadDoors .ld-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#leadDoors .msg{margin:0;font-size:13px;color:var(--danger)}
+#leadDoors .msg:empty{display:none}
+@media (max-width:720px){ #leadDoors .tbl-card .tbl td.ld-f{flex:1 0 100%} #leadDoors .tbl-wrap{margin:8px -16px 0} }
 </style>
 </head>
 <body data-nav="match" data-page="match" data-root="../">
@@ -70,8 +87,9 @@
   </div>
   <div id="gate" hidden></div>
   <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
-  <div id="board" hidden><div id="showWrap"></div><div id="groups"></div>
+  <div id="board" hidden><div id="showWrap"></div><div id="leadWrap"></div><div id="groups"></div>
     <section class="card" id="key" aria-labelledby="key-h"><div class="card-h"><div><h2 id="key-h">What each check means</h2></div></div><ul id="keyList"></ul></section>
+    <section class="card" id="leadDoors" aria-labelledby="ld-h" data-collapse="off" hidden></section>
   </div>
 </main>
 <script src="../../assets/js/markets.js"></script>
@@ -80,6 +98,7 @@
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/roster.js"></script>
 <script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/leads.js"></script>
 <script src="../../assets/js/asana-map.js"></script>
 <script src="../../assets/js/job-facts.js"></script>
 <script src="../../assets/js/kit-track.js"></script>
@@ -186,6 +205,7 @@
       render();
       $('gate').hidden = true; $('board').hidden = false; $('key').hidden = false;
       usageNote();
+      leads();
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
         console.warn('Errors page: a table or column it reads is missing, so a database migration (0006 onward) has not been applied.', e.message);
@@ -358,6 +378,121 @@
       el.hidden = false;
     }, function () { /* the page works without it */ });
   }
+
+  /* ---------- where leads come from (stage 11d) ----------
+     M41 "Leads gone quiet" and M42 "Leads from somewhere new" are drawn here, as M40 is, from the counts the desktop app stores: never when the
+     counts are off, never from an old read (the not-available sentence stands in their place), and nothing at all when a read fails. M41 is for
+     owner, admin and marketing; M42 and the table at the foot are the owner's. Neither line is in "What each check means". */
+  var ldBusy = false, ld = null, MKT_LIST = (window.GVC_MARKETS && GVC_MARKETS.CODES) || ['NYC', 'NJ', 'FL'];
+  function leadCall(path, init) { return P.call(path, init); }
+  function leads() {
+    var LD = window.GVC_LEADS, S = data.sees, warn = S.can('leadWarnings'), owner = S.can('editLeads');
+    if (!LD || !(warn || owner)) { $('leadWrap').innerHTML = ''; $('leadDoors').hidden = true; return; }
+    var day = LD.nyDay(new Date());
+    return LD.readState(leadCall).then(function (st) {
+      var m = st ? LD.mode(st, day) : 'off';
+      return Promise.all([warn && m === 'ok' ? LD.readPlaces(leadCall) : false, owner ? LD.readDoors(leadCall) : false]).then(function (r) {
+        var un = r[1] && r[1].filter(function (d) { return d.unnamed; })[0];
+        return (owner && m === 'ok' && un ? LD.readUnnamedDays(leadCall, un, st.readDay) : Promise.resolve(false)).then(function (days) {
+          ld = { st: st, mode: m, places: r[0], doors: r[1], days: days, day: day };
+          leadLines(LD, warn, owner); leadTable(LD, owner);
+        });
+      });
+    });
+  }
+  function leadLines(LD, warn, owner) {
+    var x = ld, rows = [], count = '';
+    if (warn && x.st && x.mode !== 'off') {
+      if (LD.showsUnavailable(x.mode)) rows.push(['Leads', 'Leads', LD.UNAVAILABLE]);
+      else if (x.places && !(owner && x.days === null)) {
+        LD.quietLines(x.st, x.places, x.day).forEach(function (t) { rows.push([NAME('M41'), NAME('M41'), t]); });
+        var n = owner && x.days ? LD.sumWindow(x.days, x.st.readDay) : 0;
+        if (n >= 3) rows.push([NAME('M42'), NAME('M42'), LD.unnamedSentence(n)]);
+        count = rows.length ? '<span class="chip made">' + rows.length + '</span>' : '';
+      }
+    }
+    $('leadWrap').innerHTML = rows.length ? '<section class="card mg" id="leads" data-kind="leads" data-collapse="off"><div class="card-h"><div><h2>Leads</h2></div>' + count + '</div><ul class="mm">' +
+      rows.map(function (r) { return '<li class="mline"><span class="code" title="' + esc(r[1]) + '">' + esc(r[0]) + '</span><div data-raw>' + esc(r[2]) + '</div></li>'; }).join('') + '</ul></section>' : '';
+  }
+  function devName(id) { var d = (data.devProjects || []).filter(function (x) { return x.id === id; })[0]; return d ? (d.label || d.slug || '') : ''; }
+  function leadRow(LD, p, dated) {
+    return '<tr data-ld="' + esc(p.id) + '"><td class="nm" data-raw>' + esc(p.label) + '</td><td data-label="Market">' + esc(p.market) + '</td><td data-label="Development" data-raw>' + esc(devName(p.devId)) + '</td>' +
+      '<td data-label="' + esc(dated.head) + '">' + (dated.on ? esc(LD.lastLeadText(p)) : '') + '</td><td>' + (p.paused ? '<span class="chip off">' + esc(LD.pauseWord) + '</span>' : '') + '</td>' +
+      '<td class="act"><button class="b ghost sm" type="button" data-ldedit>Edit</button> <button class="b ghost sm" type="button" data-lddel>Delete</button></td></tr>';
+  }
+  function leadForm(p) {
+    var opt = function (v, t, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+    p = p || { id: '', label: '', market: 'NYC', devId: null, paused: false, sources: [], tags: [], listUrl: '' };
+    return '<tr class="ld-edit" data-ldform="' + esc(p.id) + '"><td class="ld-f" colspan="6" data-raw><div class="ld-form">' +
+      '<label class="wide">Name<input class="inp" data-f="label" maxlength="80" value="' + esc(p.label) + '"><span class="hint">Write it so "from ___" reads right, like "Casa Avenida\'s website"</span></label>' +
+      '<label>Market<select class="inp" data-f="market">' + MKT_LIST.map(function (m) { return opt(m, m, m === p.market); }).join('') + '</select></label>' +
+      '<label>Development<select class="inp" data-f="dev">' + opt('', 'None', !p.devId) + (data.devProjects || []).map(function (d) { return opt(d.id, (d.label || d.slug) + (d.market ? ' (' + d.market + ')' : ''), d.id === p.devId); }).join('') + '</select></label>' +
+      '<label>Names it arrives under<textarea class="inp" data-f="sources" rows="3">' + esc((p.sources || []).join('\n')) + '</textarea><span class="hint">One per line, written as Follow Up Boss writes them</span></label>' +
+      '<label>Tags it carries<textarea class="inp" data-f="tags" rows="3">' + esc((p.tags || []).join('\n')) + '</textarea><span class="hint">One per line</span></label>' +
+      '<label class="wide">Its list in Follow Up Boss<input class="inp" data-f="url" type="url" inputmode="url" value="' + esc(p.listUrl || '') + '"><span class="hint">The address of the list, if you want a link to it. Leave it empty for none.</span></label>' +
+      '<label class="ld-ck wide"><input type="checkbox" data-f="paused"' + (p.paused ? ' checked' : '') + '> Paused: still counted, never warned about</label>' +
+      '<div class="ld-act wide"><button class="b sm primary" type="button" data-ldsave>Save</button><button class="b sm" type="button" data-ldcancel>Cancel</button><p class="msg" role="alert"></p></div></div></td></tr>';
+  }
+  function leadTable(LD, owner) {
+    var box = $('leadDoors'), x = ld;
+    if (!owner) { box.hidden = true; box.innerHTML = ''; return; }
+    var head = '<div class="card-h"><div><h2 id="ld-h">Where leads come from</h2></div>';
+    var bad = !x.st || !x.doors || (x.mode === 'ok' && x.days === null && x.doors.some(function (d) { return d.unnamed; }));
+    if (bad) { box.innerHTML = head + '</div><p class="ld-n" role="status">' + esc(LD.CANT_LOAD) + '</p>'; box.hidden = false; return; }
+    var on = x.st.status === 'on', dated = { on: on, head: LD.tableHead(x.st, x.day) };
+    var list = x.doors.filter(function (d) { return !d.unnamed; });
+    var n = on && x.mode === 'ok' && x.days ? LD.sumWindow(x.days, x.st.readDay) : 0;
+    var note = LD.tableNote(x.st) || (n >= 1 ? LD.unnamedSentence(n) : '');
+    box.innerHTML = head + '<button class="b sm primary" type="button" data-ldadd>Add a place</button></div><p class="ld-n" role="status">' + esc(note) + '</p>' +
+      (list.length ? '<div class="tbl-wrap tbl-card"><table class="tbl"><thead><tr><th>Name</th><th>Market</th><th>Development</th><th>' + (on ? esc(dated.head) : '') + '</th><th></th><th></th></tr></thead><tbody id="ldRows">' +
+        list.map(function (p) { return leadRow(LD, p, dated); }).join('') + '</tbody></table></div>' : '<div class="tbl-wrap tbl-card"><table class="tbl"><tbody id="ldRows"></tbody></table></div>') + '<p class="msg ld-n" id="ldMsg" role="alert"></p>';
+    box.hidden = false;
+    if (location.hash === '#leadDoors' && !box.dataset.seen) { box.dataset.seen = '1'; box.scrollIntoView(); }
+  }
+  function ldLines(v) { return v.split('\n').map(function (t) { return t.trim(); }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }); }
+  function ldSave(tr) {
+    var q = function (f) { return tr.querySelector('[data-f="' + f + '"]'); }, msg = tr.querySelector('.msg'), id = tr.dataset.ldform;
+    var label = q('label').value.trim(), sources = ldLines(q('sources').value), tags = ldLines(q('tags').value), url = q('url').value.trim();
+    if (!label) { msg.textContent = 'Give it a name.'; q('label').focus(); return; }
+    if (!sources.length && !tags.length) { msg.textContent = 'Add at least one name or tag that Follow Up Boss uses for it.'; return; }
+    if (url && !/^https:\/\/([a-z0-9-]+\.)*followupboss\.com\/[^?\s]*$/i.test(url)) { msg.textContent = 'The address must start with https://, be on followupboss.com and have nothing after a ?.'; return; }
+    if (ldBusy) return;
+    ldBusy = true; msg.textContent = 'Saving…';
+    tr.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    P.call('/rest/v1/rpc/save_lead_door', { method: 'POST', body: JSON.stringify({ p_id: id || null, p_label: label, p_market: q('market').value, p_dev: q('dev').value || null,
+      p_sources: sources, p_tags: tags, p_url: url || null, p_paused: q('paused').checked }) })
+      .then(function () { ldBusy = false; return leads(); }, function (e) { ldFail(tr, e); });
+  }
+  function ldFail(tr, e) {
+    ldBusy = false;
+    var msg = tr.querySelector('.msg') || $('ldMsg');
+    msg.textContent = window.GVC_WORDS && GVC_WORDS.refused(e) ? window.GVC_LEADS.OWNER_ONLY : e.message;
+    tr.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+  }
+  $('leadDoors').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var rows = $('ldRows');
+    if (b.hasAttribute('data-ldadd')) {
+      if (rows && !rows.querySelector('[data-ldform=""]')) { rows.insertAdjacentHTML('afterbegin', leadForm(null)); rows.querySelector('[data-ldform=""] [data-f="label"]').focus(); }
+    } else if (b.hasAttribute('data-ldedit')) {
+      var tr = b.closest('tr'), id = tr.dataset.ld, p = ld && ld.doors.filter(function (d) { return d.id === id; })[0];
+      if (p && !rows.querySelector('[data-ldform="' + id + '"]')) { tr.insertAdjacentHTML('afterend', leadForm(p)); tr.hidden = true; tr.nextElementSibling.querySelector('[data-f="label"]').focus(); }
+    } else if (b.hasAttribute('data-ldcancel')) {
+      var f = b.closest('tr'), row = rows.querySelector('[data-ld="' + f.dataset.ldform + '"]'); if (row) row.hidden = false; f.remove();
+    } else if (b.hasAttribute('data-ldsave')) ldSave(b.closest('tr'));
+    else if (b.hasAttribute('data-lddel')) {
+      // a place can't be brought back here, so the first click asks and the second deletes (as Not ours / Ignore do)
+      if (!b.dataset.sure) {
+        var was = b.textContent; b.dataset.sure = '1'; b.textContent = 'Sure? Click again';
+        setTimeout(function () { if (b.isConnected && b.dataset.sure) { delete b.dataset.sure; b.textContent = was; } }, 5000);
+        return;
+      }
+      if (ldBusy) return;
+      ldBusy = true; b.disabled = true;
+      P.call('/rest/v1/rpc/delete_lead_door', { method: 'POST', body: JSON.stringify({ p_id: b.closest('tr').dataset.ld }) })
+        .then(function () { ldBusy = false; return leads(); }, function (err) { ldFail(b.closest('tr'), err); b.disabled = false; });
+    }
+  });
 
   function render() {
     // Archived jobs are left out, as from the overview's total (tune-up B7)

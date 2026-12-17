@@ -106,6 +106,11 @@ async function open(browser, opts) {
     }
     if (m === 'POST' && table === 'changes' && opts.changeFails) { writes.push('POST changes (refused)'); return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'connection lost' }) }); }
     if (m === 'POST' && table === 'link_showing' && opts.refuseRpc) { writes.push('POST link_showing (refused)'); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'permission denied for function link_showing' }) }); }
+    // stage 11d: the lead counts' read function is a read, not a write; a test can make it fail (opts.leadDoorsFail)
+    if (m === 'POST' && table === 'lead_door_names') {
+      if (opts.leadDoorsFail) return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'boom' }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T.lead_door_names || []) });
+    }
     if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
     if (opts.missing && opts.missing.indexOf(table) !== -1) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.' + table + '" does not exist' }) });
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
@@ -133,7 +138,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -1840,6 +1845,182 @@ function part(n) {
     check('phone, 390 px: Coming up shows three lines with the rest on a button; the row\'s meta line is left off', [ph.lines, ph.all > 3, await text(tk.page, '#up .up-more.m3'), ph.meta], [3, true, (ph.all - 3) + ' more', 'none']);
     check('phone, 390 px: no page errors', tk.errors, []);
     await tk.ctx.close();
+  }
+  }
+
+  /* ---------- where leads come from (stage 11d, Tasks 3 and 4): the Overview's one warning, the Errors lines, the owner's table ---------- */
+  if (part(11)) {
+  {
+    const LD = require('../assets/js/leads.js');
+    const ADMIN = { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, MKT = { name: 'Sydney', initials: 'SY', role: 'marketing' };
+    const OPS = { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC' }, AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }, SHARED = { name: 'GVC Team', initials: 'GT', role: 'shared' };
+    const readAt = iso(NOW - 2 * 3600e3), readDay = LD.nyDay(readAt);
+    const ST = over => [Object.assign({ status: 'on', list_version: 3, ever_on: true, read_at: readAt, error: null }, over || {})];
+    const door = (id, over) => Object.assign({ id, label: 'Casa Avenida\'s website', market: 'FL', dev_project_id: null, fub_list_url: '', paused: false, unnamed: false, last_lead_day: LD.addDays(readDay, -12), lead_days_ever: 12, usual_gap_days: 3 }, over || {});
+    const UN = { id: 'un', label: 'Not named yet', market: '', dev_project_id: null, fub_list_url: '', paused: false, unnamed: true, last_lead_day: null, lead_days_ever: 0, usual_gap_days: null };
+    const FULL = (id, over) => Object.assign(door(id, over), { fub_sources: ['zz-secret-source-' + id], fub_tags: ['zz-secret-tag-' + id], sort: 1 });
+    const lead = over => rowsFor(Object.assign({ lead_state: ST(), lead_door_names: [door('a'), door('b', { label: 'Facebook forms for Casa Avenida', last_lead_day: LD.addDays(readDay, -1), usual_gap_days: 1 }), UN],
+      lead_doors: [FULL('a'), FULL('b', { label: 'Facebook forms for Casa Avenida', last_lead_day: LD.addDays(readDay, -1), usual_gap_days: 1 }), Object.assign({ fub_sources: [], fub_tags: [], sort: 0 }, UN)],
+      lead_days: [{ door_id: 'un', day: LD.addDays(readDay, -3), n: 4 }, { door_id: 'un', day: LD.addDays(readDay, -40), n: 50 }] }, over));
+    const QUIET = 'No one has come in on their own from Casa Avenida\'s website since ' + LD.fmtDay(LD.addDays(readDay, -12)) + '. Someone usually comes in about every 3 days.';
+    const warnOf = async (members, rows, o) => { const x = await open(browser, Object.assign({ rows, members: [members] }, o || {})); const v = await x.page.evaluate(() => { const e = document.getElementById('leadWarn'); return e.hidden ? null : { text: e.innerText.replace(/\s+/g, ' ').trim(), btn: [...e.querySelectorAll('a.b')].map(a => a.textContent.trim() + '|' + a.getAttribute('href')) }; }); v && (v.items = await x.page.$$eval('#leadWarn li', l => l.map(e => e.textContent))); x.read = x.reads.filter(r => /lead_/.test(r)); return Object.assign(x, { v }); };
+
+    /* the Overview */
+    const OWNER = { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' };
+    let w = await warnOf(OWNER, lead());
+    check('leads, Overview: the owner sees the one quiet place, how often someone usually comes in, and the button to the list', [w.v && w.v.text.startsWith(QUIET), w.v && w.v.text.includes('Only Matt'), w.v && w.v.btn], [true, false, ['Edit where leads come from|match/#leadDoors']]);
+    check('leads, Overview: the lead reads are the state and the places only (no days), and nothing is written', [w.read.sort(), w.writes, w.errors], [['GET lead_state', 'POST lead_door_names'], [], []]);
+    await w.ctx.close();
+    for (const [who, name] of [[ADMIN, 'admin'], [MKT, 'marketing']]) {
+      w = await warnOf(who, lead());
+      check('leads, Overview: ' + name + ' sees the warning, no button, and who can change it', [w.v && w.v.text, w.v && w.v.btn], [QUIET + ' Only Matt can change where leads come from.', []]);
+      await w.ctx.close();
+    }
+    for (const [who, name] of [[OPS, 'an ops manager'], [AGENT, 'an agent'], [SHARED, 'the shared sign-in']]) {
+      w = await warnOf(who, lead());
+      check('leads, Overview: ' + name + ' sees nothing and no lead table is read', [w.v, w.read, w.errors], [null, [], []]);
+      await w.ctx.close();
+    }
+    const three = lead({ lead_door_names: [door('a'), door('b', { label: 'Facebook forms for Le Reve' }), door('c', { label: 'open-house sign-ins' }), door('p', { label: 'a paused one', paused: true }), UN] });
+    w = await warnOf(ADMIN, three);
+    check('leads, Overview: several quiet places: a count, the names under it, a paused one left out', [w.v.text.startsWith('3 places where leads come from have gone quiet'), w.v.items], [true, ['Casa Avenida\'s website', 'Facebook forms for Le Reve', 'open-house sign-ins']]);
+    await w.ctx.close();
+    w = await warnOf(ADMIN, lead({ lead_door_names: [door('a', { last_lead_day: LD.addDays(readDay, -2) }), UN] }));
+    check('leads, Overview: when all is well nothing shows', w.v, null);
+    await w.ctx.close();
+    const old = ST({ read_at: iso(NOW - 3 * 864e5), error: 'busy' });
+    w = await warnOf(OWNER, lead({ lead_state: old }));
+    check('leads, Overview: a read more than a day old: no warning, the not-available sentence, and the owner alone sees when and why', w.v.text,
+      'Lead counts aren\'t available right now. Lead counts were last updated ' + LD.fmtDay(LD.nyDay(old[0].read_at)) + '. At the last try: Follow Up Boss was too busy. Edit where leads come from');
+    check('leads, Overview: an old read asks for no places (nothing needs them)', w.read, ['GET lead_state']);
+    await w.ctx.close();
+    w = await warnOf(ADMIN, lead({ lead_state: old }));
+    check('leads, Overview: a read more than a day old, an admin: the sentence only, and no line they cannot act on', w.v.text, 'Lead counts aren\'t available right now.');
+    await w.ctx.close();
+    w = await warnOf(OWNER, lead({ lead_state: ST({ status: 'changed' }) }));
+    check('leads, Overview: the list changed after the counts were on: the sentence, then what to do', w.v.text, 'Lead counts aren\'t available right now. The list changed. Ask Claude to run the catch-up. Edit where leads come from');
+    await w.ctx.close();
+    w = await warnOf(OWNER, lead({ lead_state: ST({ status: 'saved' }) }));
+    check('leads, Overview: saved after the counts were on', w.v.text, 'Lead counts aren\'t available right now. The catch-up is saved and waiting for its checks. Edit where leads come from');
+    await w.ctx.close();
+    w = await warnOf(ADMIN, lead({ lead_state: ST({ status: 'changed' }) }));
+    check('leads, Overview: the list changed, an admin: only the sentence', w.v.text, 'Lead counts aren\'t available right now.');
+    await w.ctx.close();
+    const none = [];
+    for (const st of [ST({ status: 'new', ever_on: false }), ST({ status: 'saved', ever_on: false }), ST({ status: 'changed', ever_on: false })]) { w = await warnOf(OWNER, lead({ lead_state: st })); none.push(w.v); await w.ctx.close(); }
+    check('leads, Overview: before the counts were ever on (new, saved, changed) nothing shows, even to the owner', none, [null, null, null]);
+    w = await warnOf(OWNER, lead({ lead_state: [] }));
+    const noRow = w.v; await w.ctx.close();
+    w = await warnOf(OWNER, lead({}), { leadDoorsFail: true });
+    const noDoors = w.v; await w.ctx.close();
+    w = await warnOf(OWNER, lead({ lead_door_names: [] }));
+    const noPlaces = w.v; await w.ctx.close();
+    w = await warnOf(OWNER, lead({}), { missing: ['lead_state'] });
+    check('leads, Overview: a read that fails (no state row, no places, the request refused) draws nothing, never "all is well" and never a guess', [noRow, noDoors, noPlaces, w.v, w.errors], [null, null, null, null, []]);
+    await w.ctx.close();
+    /* on a phone: no sideways scroll, a full-size tap on the button, the wording still reads */
+    w = await warnOf(OWNER, lead({ lead_door_names: [door('a', { label: 'Casa Avenida\'s website with a long name that has to wrap on a narrow screen' }), UN] }), { viewport: { width: 375, height: 800 } });
+    const ph = await w.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, btn: document.querySelector('#leadWarn a.b').getBoundingClientRect().height, right: document.getElementById('leadWarn').getBoundingClientRect().right }));
+    check('leads, Overview at 375 px: no sideways scroll, the warning inside the screen, the button at least 40 px tall', [ph.scroll <= 376, ph.right <= 376, ph.btn >= 40], [true, true, true]);
+    await w.ctx.close();
+
+    /* the Errors page */
+    const errs = async (member, rows, o) => { const x = await open(browser, Object.assign({ path: '/workspace/match/', rows, members: [member] }, o || {})); await x.page.waitForTimeout(250); return x; };
+    const leadCard = x => x.page.$$eval('#leads .mline', l => l.map(e => e.querySelector('.code').textContent + '|' + e.querySelector('.code').title + '|' + e.lastElementChild.textContent));
+    let e = await errs(OWNER, lead());
+    check('leads, Errors, owner: M41 for the quiet place and M42 for the unnamed people in the 30 days (4, the older 50 left out), each with its name in the hover', await leadCard(e),
+      ['Leads gone quiet|Leads gone quiet|' + QUIET, 'Leads from somewhere new|Leads from somewhere new|4 people came in on their own in the last 30 days from somewhere we haven\'t named yet.']);
+    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 35]);
+    check('leads, Errors, owner: no page errors', e.errors, []);
+    const table = await e.page.evaluate(() => ({ head: document.querySelector('#leadDoors h2').textContent, rows: [...document.querySelectorAll('#ldRows tr[data-ld]')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
+      note: document.querySelector('#leadDoors .ld-n').textContent, th: [...document.querySelectorAll('#leadDoors th')].map(t => t.textContent) }));
+    check('leads, Errors, owner: the table at the foot lists the places they added (not the built-in one) with their last lead; nothing about a name or a tag', [table.head, table.rows.length, table.rows[0].startsWith('Casa Avenida\'s website') && table.rows[0].includes('FL'), /Last lead/.test(table.rows[0]), table.th[3], table.note, /zz-secret/.test(table.rows.join())],
+      ['Where leads come from', 2, true, true, 'Last lead', '4 people came in on their own in the last 30 days from somewhere we haven\'t named yet.', false]);
+    check('leads, Errors, owner: the table comes after the key card', await e.page.evaluate(() => document.getElementById('key').compareDocumentPosition(document.getElementById('leadDoors')) & 4), 4);
+    /* add, edit, delete */
+    await e.page.click('#leadDoors [data-ldadd]');
+    await e.page.click('#leadDoors [data-ldsave]');
+    check('leads, Errors, add: a name is asked for first, and nothing is saved', [await text(e.page, '#leadDoors [data-ldform=""] .msg'), e.writes], ['Give it a name.', []]);
+    await e.page.fill('#leadDoors [data-ldform=""] [data-f="label"]', 'Westwood\'s Jotform');
+    await e.page.click('#leadDoors [data-ldform=""] [data-ldsave]');
+    check('leads, Errors, add: at least one name or tag is asked for', await text(e.page, '#leadDoors [data-ldform=""] .msg'), 'Add at least one name or tag that Follow Up Boss uses for it.');
+    await e.page.fill('#leadDoors [data-ldform=""] [data-f="sources"]', 'Westwood Jotform\nWestwood Jotform\n');
+    await e.page.fill('#leadDoors [data-ldform=""] [data-f="url"]', 'http://example.com/x?y=1');
+    await e.page.click('#leadDoors [data-ldform=""] [data-ldsave]');
+    check('leads, Errors, add: a list address must be https on followupboss.com with no query', [(await text(e.page, '#leadDoors [data-ldform=""] .msg')).startsWith('The address must start with https://'), e.writes], [true, []]);
+    await e.page.fill('#leadDoors [data-ldform=""] [data-f="url"]', '');
+    await e.page.check('#leadDoors [data-ldform=""] [data-f="paused"]');
+    await e.page.click('#leadDoors [data-ldform=""] [data-ldsave]');
+    await e.page.waitForTimeout(300);
+    const sv = JSON.parse((e.writes.find(x => /^POST save_lead_door/.test(x)) || ' {}').replace(/^[^{]*/, '') || '{}');
+    check('leads, Errors, add: one save_lead_door call with the one place, the names once each, paused, no address', [sv.p_id, sv.p_label, sv.p_market, sv.p_dev, sv.p_sources, sv.p_tags, sv.p_url, sv.p_paused], [null, 'Westwood\'s Jotform', 'NYC', null, ['Westwood Jotform'], [], null, true]);
+    await e.page.click('#ldRows tr[data-ld="a"] [data-ldedit]');
+    check('leads, Errors, edit: the form is filled from the place, its names and tags in their own boxes', await e.page.evaluate(() => [document.querySelector('[data-ldform="a"] [data-f="label"]').value, document.querySelector('[data-ldform="a"] [data-f="sources"]').value, document.querySelector('[data-ldform="a"] [data-f="tags"]').value]), ['Casa Avenida\'s website', 'zz-secret-source-a', 'zz-secret-tag-a']);
+    await e.page.click('[data-ldform="a"] [data-ldcancel]');
+    check('leads, Errors, edit: cancel puts the row back', [await e.page.$$eval('[data-ldform]', f => f.length), await visible(e.page, '#ldRows tr[data-ld="a"]')], [0, true]);
+    e.writes.length = 0;
+    await e.page.click('#ldRows tr[data-ld="b"] [data-lddel]');
+    check('leads, Errors, delete: the first click only asks', [await text(e.page, '#ldRows tr[data-ld="b"] [data-lddel]'), e.writes], ['Sure? Click again', []]);
+    await e.page.click('#ldRows tr[data-ld="b"] [data-lddel]');
+    await e.page.waitForTimeout(300);
+    check('leads, Errors, delete: the second click deletes that one place', e.writes.filter(x => /delete_lead_door/.test(x)).length === 1 && /"p_id":"b"/.test(e.writes.find(x => /delete_lead_door/.test(x))), true);
+    await e.ctx.close();
+    for (const [who, name] of [[ADMIN, 'admin'], [MKT, 'marketing']]) {
+      e = await errs(who, lead());
+      check('leads, Errors, ' + name + ': M41 only; no M42, no table, no read of the owner\'s list or days, and no name or tag anywhere on the page', [await leadCard(e), await visible(e.page, '#leadDoors'), e.reads.filter(r => /lead_doors|lead_days/.test(r)), /zz-secret/.test(await e.page.content()), e.errors],
+        [['Leads gone quiet|Leads gone quiet|' + QUIET], false, [], false, []]);
+      await e.ctx.close();
+    }
+    for (const [who, name] of [[OPS, 'an ops manager'], [AGENT, 'an agent'], [SHARED, 'the shared sign-in']]) {
+      e = await errs(who, lead());
+      check('leads, Errors, ' + name + ': nothing about leads, and no lead read', [await e.page.$$eval('#leads', l => l.length), await visible(e.page, '#leadDoors'), e.reads.filter(r => /lead_/.test(r))], [0, false, []]);
+      await e.ctx.close();
+    }
+    e = await errs(OWNER, lead({ lead_state: old }));
+    check('leads, Errors, an old read: the not-available sentence in place of the lines, and the table says nothing about counts and heads its dates "As of"', [await leadCard(e), await e.page.$$eval('#leadDoors th', t => t[3].textContent), await text(e.page, '#leadDoors .ld-n')],
+      [['Leads|Leads|Lead counts aren\'t available right now.'], 'As of ' + LD.fmtDay(LD.nyDay(old[0].read_at)), '']);
+    await e.ctx.close();
+    e = await errs(ADMIN, lead({ lead_state: ST({ status: 'changed' }) }));
+    check('leads, Errors, counts off after they were on: the same sentence stands in for the lines', await leadCard(e), ['Leads|Leads|Lead counts aren\'t available right now.']);
+    await e.ctx.close();
+    const notes = [];
+    for (const [st, o] of [[ST({ status: 'new', ever_on: false }), 'new'], [ST({ status: 'saved', ever_on: false }), 'saved'], [ST({ status: 'changed', ever_on: false }), 'changed never'], [ST({ status: 'changed' }), 'changed ever']]) {
+      e = await errs(OWNER, lead({ lead_state: st }));
+      notes.push(await e.page.evaluate(() => ({ note: document.querySelector('#leadDoors .ld-n').textContent, lines: document.querySelectorAll('#leads').length, dates: [...document.querySelectorAll('#ldRows td')].filter(t => /Last lead|No leads/.test(t.textContent)).length, rows: document.querySelectorAll('#ldRows tr[data-ld]').length })));
+      await e.ctx.close();
+    }
+    check('leads, Errors, owner, before the counts are on: each state\'s sentence, no dates and no lines, the places still listed', notes, [
+      { note: 'Counts haven\'t started. Add where leads come from, then ask Claude to run the catch-up.', lines: 0, dates: 0, rows: 2 },
+      { note: 'Counts are saved but not switched on yet.', lines: 0, dates: 0, rows: 2 },
+      { note: 'The list changed after the catch-up was saved. Ask Claude to run the catch-up again.', lines: 0, dates: 0, rows: 2 },
+      { note: 'Counts are off since the list changed. Ask Claude to run the catch-up.', lines: 1, dates: 0, rows: 2 }]);
+    e = await errs(OWNER, lead({ lead_days: [{ door_id: 'un', day: LD.addDays(readDay, -3), n: 2 }] }));
+    check('leads, Errors, owner: M42 needs 3 people; the table still counts from 1, and says "1 person"', [await leadCard(e), await text(e.page, '#leadDoors .ld-n')], [['Leads gone quiet|Leads gone quiet|' + QUIET], '2 people came in on their own in the last 30 days from somewhere we haven\'t named yet.']);
+    await e.ctx.close();
+    e = await errs(OWNER, lead({ lead_days: [{ door_id: 'un', day: LD.addDays(readDay, -3), n: 1 }] }));
+    check('leads, Errors, owner: "1 person"', await text(e.page, '#leadDoors .ld-n'), '1 person came in on their own in the last 30 days from somewhere we haven\'t named yet.');
+    await e.ctx.close();
+    e = await errs(OWNER, lead({}), { leadDoorsFail: true });
+    check('leads, Errors, the places failing to load: no lines for the owner (never a guess), and the table, which reads its own list, still draws', [await e.page.$$eval('#leads', l => l.length), await e.page.$$eval('#ldRows tr[data-ld]', r => r.length)], [0, 2]);
+    await e.ctx.close();
+    e = await errs(OWNER, lead({}), { missing: ['lead_state'] });
+    check('leads, Errors, the state failing to load: no lines, and the table says it could not load', [await e.page.$$eval('#leads', l => l.length), await text(e.page, '#leadDoors .ld-n'), await e.page.$$eval('#leadDoors button', b => b.length)], [0, 'Couldn\'t load the list right now. Reload the page.', 0]);
+    await e.ctx.close();
+    e = await errs(OWNER, lead({ lead_doors: [] }));
+    check('leads, Errors, the owner\'s own list failing to load: the table says it could not load; the quiet-place line, which does not use that list, still shows', [await text(e.page, '#leadDoors .ld-n'), await e.page.$$eval('#leads', l => l.length)], ['Couldn\'t load the list right now. Reload the page.', 1]);
+    await e.ctx.close();
+    e = await errs(ADMIN, lead({}), { leadDoorsFail: true });
+    check('leads, Errors, a failed read for an admin: nothing, and the page still works', [await e.page.$$eval('#leads', l => l.length), await e.page.$$eval('.mg[data-kind="job"]', g => g.length) > 0, e.errors], [0, true, []]);
+    await e.ctx.close();
+    e = await errs(OWNER, lead({}), { path: '/workspace/match/#leadDoors' });
+    check('leads, Errors: the owner\'s link from the Overview lands on the table', await e.page.evaluate(() => { const r = document.getElementById('leadDoors').getBoundingClientRect(); return r.top < window.innerHeight; }), true);
+    await e.ctx.close();
+    e = await errs(OWNER, lead({ lead_doors: [FULL('a', { label: 'A very long place name that has to wrap on a narrow phone screen without scrolling' }), Object.assign({ fub_sources: [], fub_tags: [], sort: 0 }, UN)] }), { viewport: { width: 375, height: 800 } });
+    await e.page.click('#ldRows tr[data-ld="a"] [data-ldedit]');
+    const pe = await e.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, wide: [...document.querySelectorAll('#leadDoors *')].filter(x => x.getBoundingClientRect().right > 376 && x.offsetParent !== null).length,
+      tap: [...document.querySelectorAll('#leadDoors button, #leadDoors .inp')].filter(x => x.offsetParent !== null && x.getBoundingClientRect().height < 40).length }));
+    check('leads, Errors at 375 px: no sideways scroll, nothing wider than the screen, every button and box at least 40 px tall, in the table and in its form', [pe.scroll <= 376, pe.wide, pe.tap], [true, 0, 0]);
+    await e.ctx.close();
   }
   }
 

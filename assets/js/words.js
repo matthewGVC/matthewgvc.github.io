@@ -21,6 +21,9 @@
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
                                 role (stage 5, decision 43): "Only the owner, admins and ops managers can change this."
+     GVC_WORDS.leadReason(code) → why the last read of the lead counts failed, in words: 'busy' → 'Follow Up Boss was too busy.'
+                                (stage 11d; the codes are the daily read's own short list, never the service's text); '' for an unknown code
+     GVC_WORDS.LEAD_REASONS   → those words by code
      GVC_WORDS.refused(msg)   → true when a database message is such a refusal ('not allowed', the guard's
                                 "Only the owner, admins and ops managers…", a 42501 or an RLS refusal)
    ============================================================ */
@@ -60,8 +63,23 @@
     M27: 'Exclusive ending', M28: 'Closed, task open', M29: 'Listed twice', M30: 'Name rule',
     M31: 'Property Type', M32: 'Folder name', M33: 'Closing date ahead', M34: 'Contract closing passed', M35: 'New folder',
     /* M40 (stage 10): a calendar showing no listing is tied to; it belongs to no job, so match-check.js never writes it */
-    M40: 'Unlinked showing'
+    M40: 'Unlinked showing',
+    /* M41 and M42 (stage 11d): leads gone quiet, and leads from a place nobody has named; drawn by the Errors page itself, as M40 is */
+    M41: 'Leads gone quiet', M42: 'Leads from somewhere new'
   };
+
+  // why the daily read of the lead counts failed (stage 11d); the codes are fixed, never the service's own text
+  var LEAD_REASONS = {
+    signin: 'Follow Up Boss refused the sign-in.',
+    busy: 'Follow Up Boss was too busy.',
+    down: 'Follow Up Boss had a problem on its side.',
+    network: 'Follow Up Boss couldn\'t be reached.',
+    toomany: 'There was too much to read in one day.',
+    file: 'The count file on Matt\'s computer was damaged.',
+    gap: 'It has been too long since the last count. Ask Claude to run the catch-up.',
+    other: 'Something else went wrong; the log on Matt\'s computer has it.'
+  };
+  function leadReason(code) { return Object.prototype.hasOwnProperty.call(LEAD_REASONS, code) ? LEAD_REASONS[code] : ''; }
 
   // a calendar event's kind in the team's words (stage 10); the filter on the Calendar page names them in the plural
   var KINDS = { listing_showing: 'Showing', buyer_showing: 'Buyer-side showing', open_house: 'Open house', other_work: 'Other work' };
@@ -125,5 +143,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { plain: plain, check: check, kind: kind, KINDS: KINDS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
+  return { plain: plain, check: check, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
 });

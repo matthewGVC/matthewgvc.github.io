@@ -240,11 +240,16 @@ begin
   if v_first is null and not v_catch then
     raise exception 'A daily save needs its first day.' using errcode = '22023';
   end if;
-  if v_catch then delete from public.lead_days; else delete from public.lead_days where day >= v_first; end if;
+  -- a catch-up never lands on counts that are on and fresh (only the helper's own gap case, a read over 25 days old, may)
+  if v_catch and v_state.status = 'on' and v_state.read_at is not null and v_state.read_at > now() - interval '25 days' then
+    return -1;
+  end if;
+  -- 'where true': the hosted database refuses a delete with no where
+  if v_catch then delete from public.lead_days where true; else delete from public.lead_days where day >= v_first; end if;
   insert into public.lead_days (door_id, day, n)
     select (e ->> 'door_id')::uuid, (e ->> 'day')::date, sum((e ->> 'n')::integer)
       from jsonb_array_elements(coalesce(p -> 'days', '[]'::jsonb)) e
-     where (e ->> 'n')::integer > 0 and (v_first is null or (e ->> 'day')::date >= v_first)
+     where (e ->> 'n')::integer > 0 and (v_catch or (e ->> 'day')::date >= v_first)
      group by 1, 2;
   get diagnostics v_n = row_count;
   for v_door in select id from public.lead_doors loop

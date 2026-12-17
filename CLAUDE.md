@@ -250,7 +250,7 @@ resting, until the date in the file (`helper/claude-via.js`, `node scripts/test-
 method written as GET, a fixed list of paths, people's rows without names, phones or emails, and caps in code (5 a second,
 1,500 a run, 3,000 a day; a second "too many requests" stops the run). A write there can start an automation that texts or
 emails a real lead, so nothing writes until Matt says so. The key is in `fub.json` in the helper's home, made by Matt; never
-open or print it. It is run by hand (`node helper/fub/read.js hello`), not by the helper's tick. `node scripts/test-fub-read.js`
+open or print it. Besides the hand-run commands (`node helper/fub/read.js hello`), one job uses it: `helper/fub/job.js` reads who came in over the last 30 days once a day at 05:00 (40 requests at most, one run a New York day, only once the counts are switched on) and stores counts per place per day in `lead_days` (migration 0038), never anything about a person. The places are Matt's own table at the foot of the Errors page (`lead_doors`); `assets/js/leads.js` holds the quiet rule and every sentence the Overview, the Errors page, a development's Leads card, the New Dev board and the Sunday email show. The catch-up (`node helper/fub/job.js catch-up`, then `confirm <version>`) is run by hand, after Matt has OK'd the list of places. `node scripts/test-fub-read.js`
 holds it to all of this without touching the network.
 
 ### The team roster

@@ -114,7 +114,7 @@
     var ph = function (n) { return '<i class="ph ph-' + n + '" aria-hidden="true"></i>'; };
     var NAV = [['overview', 'Overview', 'squares-four', ''], ['resell', 'Resell', 'house-line', 'jobs/'], ['newdev', 'New Dev', 'buildings', 'new-dev/'],
       ['calendar', 'Calendar', 'calendar-blank', 'calendar/'], ['cheat', 'Cheat Sheet', 'clipboard-text', 'cheat-sheet/'],
-      ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/']];
+      ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/'], ['site', 'Builds', 'hard-hat', 'site/']];
     body.classList.add('ws');
 
     // the first Tab stop: straight past the panel to the page
@@ -178,10 +178,13 @@
       if (refuse) { refuse.remove(); refuse = null; }
       if (!sees || sees.view === 'none' || sees.pageAllowed(pageKey)) { showMain(true); return; }
       showMain(false);
+      // a site lead (0041) has one page: any other address takes him there, not to a refusal
+      if (sees.view === 'site') { global.location.replace(root + 'site/'); return; }
       refuse = doc.createElement('div'); refuse.className = 'wrap ws-refuse'; refuse.setAttribute('role', 'status');
       refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
       main.after(refuse);
     }
+    var searchBtn = doc.getElementById('wsSearchBtn');
     var syncParts = [];
     function showSyncs(on) {
       syncParts.forEach(function (el) { el.hidden = !on; });
@@ -189,6 +192,7 @@
     function applyWho(w) {
       var ok = !!(w && !w.checkFailed && w.role);
       sees = ok && global.GVC_SEES ? global.GVC_SEES.of(w) : null;
+      searchBtn.hidden = !!(sees && sees.view === 'site');   // a site lead has no search: he reads no job (0041)
       var fallback = ok && !global.GVC_SEES;   // a page that hasn't loaded who-sees.js keeps today's whole nav
       errUser(ok ? w : null);
       drawNav(sees ? sees.nav : fallback ? allIds : []);
@@ -249,7 +253,7 @@
     /* Ctrl K (or Cmd K) opens the search from anywhere */
     doc.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key && e.key.toLowerCase() === 'k') {
-        if (doc.querySelector('.walk')) return;
+        if (doc.querySelector('.walk') || (sees && sees.view === 'site')) return;
         e.preventDefault();
         if (!doc.getElementById('wsSearchPop')) doc.getElementById('wsSearchBtn').click();
         else doc.getElementById('wsSearchGlobal').focus();
@@ -503,7 +507,7 @@
         m.appendChild(t);
       }
       // everyone but Matt connects Drive here: their side panel has no sync rows (call 4)
-      if (sees && sees.view !== 'none' && !sees.syncs) {
+      if (sees && sees.view !== 'none' && sees.view !== 'site' && !sees.syncs) {
         var dv = doc.createElement('button'); dv.type = 'button'; dv.id = 'wsMenuDrive';
         dv.textContent = (DRIVE_LABEL[driveNow] || DRIVE_LABEL['not-connected'])[0];
         if (driveNow === 'connected') dv.disabled = true;

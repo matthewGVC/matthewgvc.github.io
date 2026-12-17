@@ -49,7 +49,9 @@ const WHO = {
   shared: { name: 'GVC Team', initials: 'GT', role: 'shared' },
   ops: { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC' },
   admin: { name: 'Jonathan Conlon', initials: 'JC', role: 'admin', market: 'NYC' },
-  owner: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }
+  owner: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' },
+  marketing: { name: 'Sydney Test', initials: 'ST', role: 'marketing' },
+  site: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'], site: true }   // 0041: the members read is empty for him, my_member answers
 };
 const REFUSAL = 'This page isn\'t part of your workspace. Go to the Overview';
 
@@ -61,7 +63,8 @@ async function openPage(browser, who, p) {
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
   await page.route('**/rest/v1/**', r => {
     const table = new URL(r.request().url()).pathname.split('/').pop();
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [WHO[who]] : []) });
+    const w = WHO[who], mine = w && w.site;
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? (mine ? [] : [w]) : table === 'my_member' ? (mine ? [w] : []) : table === 'claim_member' ? (mine ? { role: 'site' } : null) : []) });
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
   await page.route('http://localhost:47610/**', r => r.abort());
@@ -86,6 +89,18 @@ const state = page => page.evaluate(() => ({
     }
   }
   let t;
+  // the site page (0041): a site lead, the owner, admin and ops are let in; an agent, the shared sign-in and marketing are refused
+  for (const [who, ok] of [['site', true], ['owner', true], ['admin', true], ['ops', true], ['agent', false], ['shared', false], ['marketing', false]]) {
+    t = await openPage(browser, who, '/workspace/site/');
+    check(who + ' on /workspace/site/: ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
+    await t.ctx.close();
+  }
+  // a site lead on any other workspace page is sent to the site page
+  for (const p of ['/workspace/'].concat(files.map(f => '/' + f.replace(/\\/g, '/').replace(/index\.html$/, '')).filter(p => p !== '/workspace/' && p !== '/workspace/site/'))) {   // every other page, not just the ones that name a view
+    t = await openPage(browser, 'site', p);
+    check('a site lead on ' + p + ' ends up on the site page', t.page.url().replace(BASE, ''), '/workspace/site/');
+    await t.ctx.close();
+  }
   // Add a property to Drive: ops let in, admin refused (the same people the database lets ask for a folder)
   t = await openPage(browser, 'ops', '/workspace/add-place/');
   check('ops on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });

@@ -276,6 +276,7 @@ the desktop helper (`helper/asana-write.js`, migration 0021). Making pieces is t
 Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never a role test of its own; each workspace page
 has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` then `tool-gate.js` first in its head
 (`check-tools.js` checks it). The shared password was switched off on 2026-12-14 (the read-only `shared` role remains, no one can sign in with it), and the office TV login reads only `tv_board`.
+A builder's site lead (role `site`, migration 0041, TJ for the New Jersey builds) is a stranger to every table in the database (`is_member()` is false for him) and reads only `site_board()`, a New Jersey development's schedule tasks with money-worded ones left out, and his own row through `my_member()`; his one page is `workspace/site/`, and only an outside address may be invited with that role.
 
 ### View as (the owner's preview)
 Matt's account menu has **View as**: the workspace pages drawn as Jonathan, an ops manager or an agent would see them

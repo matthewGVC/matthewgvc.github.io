@@ -69,7 +69,8 @@ async function run(browser, opts) {
          only if it is there, and otherwise leaks Matt's owner row */
       const all = opts.members || [];
       const m = /user_id=eq\.([^&]+)/.exec(url);
-      const rows = m ? all.filter(x => x.user_id === decodeURIComponent(m[1]) && (url.includes('active=eq.true') ? x.active : true)) : all;
+      // a row marked hidden is one the database does not show the caller (a site lead's own row, 0041: is_member() is false for him)
+      const rows = (m ? all.filter(x => x.user_id === decodeURIComponent(m[1]) && (url.includes('active=eq.true') ? x.active : true)) : all).filter(x => !x.hidden);
       return json(200, rows.map(x => ({ role: x.role })));
     }
     return json(404, {});
@@ -103,7 +104,9 @@ const STALE = { access_token: 'OLD-AT', refresh_token: 'OLD-RT', expires_at: Dat
 const MEMBERS = [
   { user_id: 'u-matt', role: 'owner', active: true },
   { user_id: 'u-admin', role: 'admin', active: true },
-  { user_id: 'u-old', role: 'owner', active: false }
+  { user_id: 'u-old', role: 'owner', active: false },
+  { user_id: 'u-site', role: 'site', active: true, hidden: true },
+  { user_id: 'u-site2', role: 'site', active: true }
 ];
 const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
 
@@ -124,6 +127,12 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
 
     r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-admin' });
     check('active admin: refusal', [r.visibility, r.text, r.tool], ['visible', REFUSAL, false]);
+
+    // a site lead (0041): his own row is not readable, so the read is empty and the gate refuses; and if his row were read, role site is still not the owner
+    for (const u of ['u-site', 'u-site2']) {
+      r = await run(browser, { session: FRESH, members: MEMBERS, uid: u });
+      check('site lead ' + u + ': every tool is refused', [r.state, r.visibility, r.text, r.tool], ['refused', 'visible', REFUSAL, false]);
+    }
 
     r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-tv' });
     check('non-member (TV login): refusal', [r.text, r.tool], [REFUSAL, false]);

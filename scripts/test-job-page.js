@@ -206,6 +206,7 @@ async function open(browser, opts) {
   if (opts.init) await page.addInitScript(opts.init);
   await page.route(MAMMOTH_URL, r => r.abort());
   if (opts.noSheetJob) await page.route('**/assets/js/sheet-job.js', r => r.abort());
+  if (opts.noShell) await page.route('**/assets/js/workspace-shell.js', r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
   if (opts.drive) {
     await page.addInitScript(([cfg, html, timeoutMs]) => {
@@ -220,6 +221,7 @@ async function open(browser, opts) {
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     reads.push(m + ' ' + table);
+    if (opts.readAborted && table === 'properties') return r.abort();   // the connection drops mid-read
     if (opts.readRefused && table === 'properties') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The library said no to that.' }) });
     // stage 8: an agent or an ops manager is scoped to their own state, so the stub gives them New York unless a test says otherwise
     if (table === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]).map(m => (m.role === 'team' || m.role === 'ops') && !m.market && !m.markets ? Object.assign({ market: 'NYC' }, m) : m)) });
@@ -365,6 +367,26 @@ function part(n) {
   {
     const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {}, readRefused: true });
     check('a read the database refused: its own words are still shown', await text(t0.page, '#couldntLoad'), 'The job couldn\'t loadThe library said no to that.');
+    await t0.ctx.close();
+  }
+  {
+    const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {}, readAborted: true });
+    await t0.page.waitForSelector('#couldntLoad', { timeout: 15000 }).catch(() => {});   // a read is tried again after 1.5 s and 4 s before it gives up
+    const said = await text(t0.page, '#couldntLoad');
+    check('a dropped connection: it says so in plain words with a reload link, no code message',
+      [said, /Failed to fetch|TypeError|Cannot read/.test(said || ''), await t0.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null)],
+      ['The job couldn\'t loadWe couldn\'t reach the workspace. Check your connection. Reload the page', false, '/workspace/job/?listing=100-example-st-4a']);
+    await t0.ctx.close();
+  }
+  {
+    const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {}, readAborted: true, noSheetJob: true });
+    check('a missing script and a dropped connection together: the missing script is what it says', await text(t0.page, '#couldntLoad'), 'The job couldn\'t loadPart of the page didn\'t arrive. Reload the page');
+    await t0.ctx.close();
+  }
+  {
+    const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {}, noShell: true });
+    check('the shell itself missing: the page\'s own inline line, the same words and reload link', [await text(t0.page, '#couldntLoad'), await t0.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null)],
+      ['The job couldn\'t loadPart of the page didn\'t arrive. Reload the page', '']);
     await t0.ctx.close();
   }
   t = await open(browser, { path: LISTING });

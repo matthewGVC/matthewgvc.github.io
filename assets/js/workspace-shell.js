@@ -39,6 +39,10 @@
      GVC_SHELL.CANT_CHECK       what they say when it's null
      shell.setErrors(n)         the Errors count beside the nav item (the Errors page
                                 sets it; other pages show the last count seen)
+     GVC_SHELL.missing(needs)   which of the page's scripts (global names) didn't arrive; a page checks before it starts
+     GVC_SHELL.couldntLoad({ host, hide, title, e, needs })
+                                a page that can't draw says so in plain words (a script that didn't arrive, a fault in its own code,
+                                a dropped connection), never as code; what the database said is still shown as it is
      GVC_ICON(name)             the older inline line icons (still used by pages)
      GVC_ESC(text)              HTML-escapes anything from the database
 
@@ -99,8 +103,10 @@
     error: ['Drive unavailable', 'warn']
   };
 
+  var mounted = false;
   function mount(opts) {
     opts = opts || {};
+    mounted = true;
     var doc = global.document, body = doc.body, root = body.dataset.root || './', nav = body.dataset.nav || '';
     var P = global.GVC_PROPS, D = global.GVC_DRIVE;
     var cur = function (k) { return k === nav ? ' aria-current="page"' : ''; };
@@ -587,7 +593,30 @@
     }, function () { return true; });
   }
 
-  global.GVC_SHELL = { HOMES: HOMES, homeOf: homeOf, mount: mount, helper: helper, syncWords: syncWords, onTeam: onTeam, NOT_ON_TEAM: NOT_ON_TEAM, CANT_CHECK: CANT_CHECK };
+  /* ---------- a page that couldn't draw (Jonathan's walkthrough, B1) ----------
+     A script that didn't arrive (one fails to load while a new version is being published) or a fault in the page's own code is
+     never shown as code ("Cannot read properties of undefined"): one plain line and a Reload link, the detail to the console.
+     A dropped connection says so. A missing script wins over a dropped connection (the cause is ours, not the network's).
+     What the database itself said (a refusal, a missing table) is still shown as it is. */
+  function missing(needs) { return (needs || []).filter(function (k) { return !global[k]; }); }
+  function couldntLoad(o) {
+    var gone = missing(o.needs), e = o.e;
+    var net = !gone.length && !!e && e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '');   // the browser's own words for a dropped connection
+    var slip = !net && (!e || e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError || gone.length > 0);
+    if ((slip || net) && global.console) global.console.error(o.title, gone, e);
+    var reload = ' <a class="link" id="reloadBtn" href="' + esc(global.location.pathname + global.location.search) + '">Reload the page</a>';
+    var doc = global.document;
+    // a page stopped before it mounted the shell has no side panel yet: give it one, so there is somewhere to go
+    if (!mounted) { try { mount({ noDrive: true }); } catch (x) { /* the card below still shows */ } }
+    if (o.hide) o.hide.hidden = true;
+    o.host.hidden = false;
+    o.host.innerHTML = '<div class="card empty" id="couldntLoad"' + (o.style ? ' style="' + o.style + '"' : '') + '><b>' + esc(o.title) + '</b>' +
+      (net ? 'We couldn\'t reach the workspace. Check your connection.' + reload : slip ? 'Part of the page didn\'t arrive.' + reload : esc(e && e.message || 'Try again in a moment.')) + '</div>';
+    doc.body.classList.add('who-ready');   // main waits for whoAmI; this line must show now
+    return net ? 'net' : slip ? 'slip' : 'said';
+  }
+
+  global.GVC_SHELL = { HOMES: HOMES, homeOf: homeOf, mount: mount, helper: helper, syncWords: syncWords, onTeam: onTeam, NOT_ON_TEAM: NOT_ON_TEAM, CANT_CHECK: CANT_CHECK, missing: missing, couldntLoad: couldntLoad };
   global.GVC_ICON = icon;
   global.GVC_ESC = esc;
   global.GVC_SYNCB = syncBadges;

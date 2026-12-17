@@ -44,6 +44,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   const open = async (opts) => {
     opts = opts || {};
     const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1400, height: 1000 } });
+    for (const name of opts.block || []) await ctx.route('**/assets/js/' + name, r => r.abort());   // a script that didn't arrive
     const page = await ctx.newPage();
     const errors = [], reads = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -73,8 +74,15 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
   const bodyText = page => page.evaluate(() => document.body.innerText);
 
+  /* a script that didn't arrive: plain words and a reload link, never a code message or the loading shapes for good (Jonathan, 2026-12-17) */
+  let t = await open({ block: ['cheat-sheet.js'] });
+  check('a missing script: the Cheat Sheet says so in plain words with a reload link, no code message, no loading shapes left',
+    [await text(t.page, '#couldntLoad'), await t.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null) !== null, await t.page.$$eval('.skel', e => e.length)],
+    ['The Cheat Sheet couldn\'t loadPart of the page didn\'t arrive. Reload the page', true, 0]);
+  await t.ctx.close();
+
   /* ---------- the picker, the switch, search and Enter ---------- */
-  let t = await open();
+  t = await open();
   let p = t.page;
   check('the page is called Cheat Sheet', [await text(p, 'h1'), await p.title()], ['Cheat Sheet', 'Cheat Sheet · GVC Workspace']);
   check('the picker lists only the NYC live deals, by name (no NJ, no FL, no pitch, none sold or archived)', await names(p), ['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1']);

@@ -76,6 +76,7 @@ function rowsFor(over) {
 async function open(browser, opts) {
   const ctx = await browser.newContext(opts.viewport ? { viewport: opts.viewport } : undefined);
   await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());   // the job page's Word reader: tests never use the network
+  for (const name of opts.block || []) await ctx.route('**/assets/js/' + name, r => r.abort());   // a script that didn't arrive
   const page = await ctx.newPage();
   const errors = [], writes = [], reads = [], urls = [], warns = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -170,6 +171,18 @@ function part(n) {
   const pickerList = pg => pg.$$eval('dialog.gvc-mlink #mlList > *', els => els.map(e => e.tagName === 'P' ? '# ' + e.textContent.trim() : e.querySelector('span').textContent.trim()));
   /* ---------- the board, signed out and signed in ---------- */
   if (part(0)) {
+  /* a script that didn't arrive (Jonathan, 2026-12-17, 69 W9 - 12E): each page says so in plain words with a reload link, never a code message and never
+     the loading shapes for good; with the shell itself missing, the page's own inline line says the same */
+  const SAID = (title) => title + ' couldn\'t loadPart of the page didn\'t arrive. Reload the page';
+  for (const [title, path, script] of [['The overview', '/workspace/', 'workspace-data.js'], ['The jobs', '/workspace/jobs/', 'workspace-data.js'], ['The Errors page', '/workspace/match/', 'match-check.js'],
+    ['The developments', '/workspace/new-dev/', 'new-dev-board.js'], ['The overview', '/workspace/', 'workspace-shell.js'], ['The jobs', '/workspace/jobs/', 'workspace-shell.js']]) {
+    t = await open(browser, { path, block: [script] });
+    const said = await text(t.page, '#couldntLoad');
+    check(title + ' (' + path + ') with ' + script + ' missing: plain words and a reload link, no code message, no loading shapes left',
+      [said, /undefined|Cannot read|is not defined|TypeError/.test(said || ''), await t.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null) !== null, await t.page.$$eval('.skel', e => e.length)],
+      [SAID(title), false, true, 0]);
+    await t.ctx.close();
+  }
   /* signed out: sign-in only, nothing else */
   t = await open(browser, { signedIn: false });
   check('signed out: gate shown', [await visible(t.page, '#gate'), await visible(t.page, '#board')], [true, false]);

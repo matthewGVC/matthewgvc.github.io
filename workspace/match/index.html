@@ -120,6 +120,11 @@
 <script>
 (function () {
   'use strict';
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_MATCH', 'GVC_SKEL'];
+  var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
+  if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The Errors page couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Errors page couldn\'t load', needs: NEEDS });
   var P = window.GVC_PROPS, W = window.GVC_WS, M = window.GVC_MATCH, L = window.GVC_MATCH_LINK, FR = window.GVC_FOLDER_REQUEST, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   // the key: every code in plain words (fixed text from match-check.js, still escaped)
   var KEY = Object.assign({}, (M && M.KEY) || {}, { M40: 'A showing on the calendar that no listing is tied to yet. Link it to its listing, so the listing\'s page shows it.' });
@@ -132,6 +137,8 @@
   var OWNER = { properties: 'property_id', dev_projects: 'dev_project_id', pitches: 'pitch_id' };
 
   function rest(path) { return P.call('/rest/v1' + path); }
+  // the page couldn't draw: the shell's plain line, never the code message
+  function failed(e) { GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Errors page couldn\'t load', e: e, needs: NEEDS }); $('lead').textContent = ''; }
   function gate(title, text, button) {
     $('board').hidden = true; $('gate').hidden = false;
     $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
@@ -209,7 +216,7 @@
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
         console.warn('Errors page: a table or column it reads is missing, so a database migration (0006 onward) has not been applied.', e.message);
         gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.');
-      } else gate('The Match page couldn\'t load', e.message);
+      } else failed(e);
     });
   }
 

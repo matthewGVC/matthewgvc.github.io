@@ -172,6 +172,11 @@ a.up-i:hover .up-n{text-decoration:underline}
 <script>
 (function () {
   'use strict';
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL'];
+  var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
+  if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The overview couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The overview couldn\'t load', needs: NEEDS });
   var P = window.GVC_PROPS, W = window.GVC_WS, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   var f = { market: '', q: '', archived: false, sort: 'stage' };
   var data = null, shell = null, S = null;   // S: what this person sees (GVC_SEES.of(whoAmI()))
@@ -187,6 +192,8 @@ a.up-i:hover .up-n{text-decoration:underline}
     $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
     $('lead').textContent = '';
   }
+  // the page couldn't draw: the shell's plain line, never the code message
+  function failed(e) { GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The overview couldn\'t load', e: e, needs: NEEDS }); $('lead').textContent = ''; }
   /* the first read: the board in its place with rows still to come (a re-read keeps what is drawn) */
   function waiting() {
     if (data) return;
@@ -245,7 +252,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('up')); }
         applyView(); home(); render(); tasks(); leadWarn();
-      } catch (e) { return gate('The overview couldn\'t load', e.message); }
+      } catch (e) { return failed(e); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
       $('gate').hidden = true; $('board').hidden = false;
@@ -254,7 +261,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
         console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message);
         gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; the overview fills in once it is.');
-      } else gate('The overview couldn\'t load', e.message);
+      } else failed(e);
     });
   }
 

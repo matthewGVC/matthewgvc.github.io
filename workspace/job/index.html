@@ -351,6 +351,10 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 <script>
 (function () {
   'use strict';
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES', 'GVC_PROPS', 'GVC_JP'];
+  if (!window.GVC_SHELL) return void (function (h) { h.innerHTML = '<div class="card empty" id="couldntLoad" style="margin-top:20px"><b>The job couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })(document.getElementById('page'));
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: document.getElementById('page'), title: 'The job couldn\'t load', needs: NEEDS, style: 'margin-top:20px' });
   var P = window.GVC_PROPS, W = window.GVC_WS, F = window.GVC_FACTS, JP = window.GVC_JP, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   var q = new URLSearchParams(location.search);
   var urlKind = q.has('listing') ? 'listing' : q.has('pitch') ? 'pitch' : q.has('dev') ? 'dev' : null;
@@ -390,17 +394,10 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     $('crumb').innerHTML = '&nbsp;';
     page('<div class="card empty" id="outOfScope" style="margin-top:20px"><b>' + esc(why) + '</b><a class="link" href="../">Go to the Overview</a></div>');
   }
-  /* the page couldn't draw. A slip in the page itself (a script that didn't arrive while a new version was being published, a fault in the code)
-     is never shown as code: one plain line and a Reload link; the detail goes to the console. What the database or the network said is shown as it is. */
-  var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES'];
-  function notAllHere() { return NEEDS.filter(function (k) { return !window[k]; }); }
+  /* the page couldn't draw: the shell's one plain line (a fault in the page's own code or a dropped connection says so; the code message goes to the console) */
   function couldntLoad(e) {
-    var net = !!e && e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '') && !notAllHere().length;   // the browser's own words for a dropped connection
-    var slip = !net && (!e || e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError || notAllHere().length > 0);
-    if ((slip || net) && window.console) console.error('job page', notAllHere(), e);
-    var reload = ' <a class="link" id="reloadBtn" href="' + esc(location.pathname + location.search) + '">Reload the page</a>';
-    page('<div class="card empty" id="couldntLoad" style="margin-top:20px"><b>The job couldn\'t load</b>' +
-      (net ? 'We couldn\'t reach the workspace. Check your connection.' + reload : slip ? 'Part of the page didn\'t arrive.' + reload : esc(e.message)) + '</div>');
+    if (window.GVC_SKEL) GVC_SKEL.done($('page'));
+    GVC_SHELL.couldntLoad({ host: $('page'), title: 'The job couldn\'t load', e: e, needs: NEEDS, style: 'margin-top:20px' });
   }
   function missing() {
     page('<div class="card empty" style="margin-top:20px"><b>No job called "' + esc(slug || '(none)') + '"</b>It may have been renamed or never existed. <a class="link" href="../">Back to the overview</a></div>');
@@ -414,7 +411,6 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
   function load() {
     setKind(urlKind); state.dev = null; state.devJob = null;
     if (!TABLE || !slug) return Promise.resolve(missing());
-    if (notAllHere().length) return Promise.resolve(couldntLoad(null));
     return rest('/' + TABLE + '?slug=eq.' + encodeURIComponent(slug) + '&select=*').then(function (rows) {
       var row = rows && rows[0];
       if (!row) return missing();

@@ -135,6 +135,11 @@
 <script>
 (function () {
   'use strict';
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_CHEAT', 'GVC_SKEL'];
+  var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
+  if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The Cheat Sheet couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Cheat Sheet couldn\'t load', needs: NEEDS });
   /* THE SCREEN CHEAT SHEET (stage 7, decisions 48-54). Read-only: no input but the search and the switch. Every fact comes
      from GVC_CHEAT (assets/js/cheat-sheet.js), the same renderer the printed sheet (tools/cheat-sheet/) uses, so the two never disagree.
      The seller and attorney lines are screen-only: fetched for every personal sign-in, never for the shared one, never printed. */
@@ -283,6 +288,8 @@
   $('csMain').addEventListener('keydown', function (e) { if (e.target.id === 'csFact' && e.key === 'Escape') { e.target.value = ''; filterFacts(); } });
   $('csMain').addEventListener('click', function (e) { var b = e.target.closest('button[data-jump]'); if (b) jump(b.dataset.jump); });
 
+  // the page couldn't draw: the shell's plain line, never the code message (the sheet's own area for one listing, the page's gate for the rest)
+  function failed(e, host) { GVC_SHELL.couldntLoad({ host: host || GATE, hide: host ? null : BOARD, title: 'The Cheat Sheet couldn\'t load', e: e, needs: NEEDS }); }
   function say(title, text) { $('csMain').removeAttribute('aria-busy'); $('csMain').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + '</div>'; }
 
   function draw() {
@@ -321,7 +328,7 @@
         $('csMain').removeAttribute('aria-busy'); $('csMain').innerHTML = sheet(job); draw();
         document.title = nameOf(job) + ' · Cheat Sheet · GVC Workspace';
       });
-    }, function (e) { if (token === state.token) say('The Cheat Sheet couldn\'t load', e.message); });
+    }, function (e) { if (token === state.token) { $('csMain').removeAttribute('aria-busy'); failed(e, $('csMain')); } });
   }
 
   /* ---------- start ---------- */
@@ -348,7 +355,7 @@
       // the tour is offered once, after the board is up and the listing (if any) is drawn; walkthrough.js skips a step whose target isn't there
       return open(slug).then(function () { if (window.GVC_WALK) setTimeout(function () { GVC_WALK.offer('cheat', state.me); }, 400); });
     });
-  }, function () { gate('Sign in to open the Cheat Sheet', 'Use your team account.', 'Sign in'); }).catch(function (e) { gate('The Cheat Sheet couldn\'t load', e.message); });
+  }, function () { gate('Sign in to open the Cheat Sheet', 'Use your team account.', 'Sign in'); }).catch(function (e) { failed(e); });
 })();
 </script>
 </body>

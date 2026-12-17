@@ -198,7 +198,8 @@
       return { jobs: jobs, errors: jobs.filter(function (j) { return W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0) };
     }, function (e) {
       if (SK) SK.done($('ndList'));
-      $('ndList').innerHTML = '<div class="card empty"><b>The developments couldn\'t load</b>' + esc(e && e.message || '') + '</div>';
+      // the shell's plain line (a dropped connection or a fault in the page's code is never shown as code); what the database said still is
+      global.GVC_SHELL.couldntLoad({ host: $('ndList'), title: 'The developments couldn\'t load', e: e, needs: ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_DEVMS', 'GVC_JP'] });
       throw e;
     });
   }

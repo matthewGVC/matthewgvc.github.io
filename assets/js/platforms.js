@@ -67,7 +67,7 @@
     p('leads', 'zillow', 'Zillow', 'https://www.zillow.com/', 'zillow', true, 'past',
       'Listings and buyer and rental inquiries.', 'Agents.',
       'Inquiries go to the listing agent directly; the last one in Follow Up Boss was in January 2025.'),
-    p('leads', 'realtor', 'Realtor.com', 'https://www.realtor.com/', 'realtor', true, 'past',
+    p('leads', 'realtor', 'Realtor.com', 'https://www.realtor.com/', 'realtor', true, '',
       'Listings and buyer inquiries.', 'Agents.', 'Inquiries go to the listing agent directly.'),
     p('leads', 'homes', 'Homes.com', 'https://www.homes.com/', 'homes', true, 'past',
       'Listings and buyer inquiries.', 'Agents.', 'Inquiries go to the listing agent directly.'),

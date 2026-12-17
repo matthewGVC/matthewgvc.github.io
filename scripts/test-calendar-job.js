@@ -132,6 +132,17 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('the runner records it as a failed run (so /health shows it)', runner.lastRuns().calendar.ok, false);
   }
 
+  /* ----- the runner passes the leads job to the schedule: it runs at 05:00 and is not due without a leads job ----- */
+  {
+    const ran = []; const quiet = {};
+    ['de', 'scan', 'backup', 'factsBackup'].forEach(k => { quiet[k] = new Date('2026-10-20T08:00:00'); });
+    const withJob = createRunner({ jobs: { leads: async () => { ran.push('leads'); return { ok: true }; } }, last: quiet });
+    await withJob.tick(new Date('2026-10-20T08:00:00'));
+    const without = createRunner({ jobs: {}, last: quiet });
+    await without.tick(new Date('2026-10-20T08:00:00'));
+    check('a leads job is run by the runner once its 05:00 slot has passed, and a runner with no leads job never lists it', [ran, Object.keys(without.lastRuns())], [['leads'], []]);
+  }
+
   /* ----- the one-time tidy of rows already stored (duplicates, tagged titles) ----- */
   {
     const { PEOPLE } = require('../helper/calendar/calendars.js');

@@ -61,6 +61,8 @@
     ],
     // a development's page: a step whose card this development doesn't have is skipped
     dev: [
+      // optional: drawn only for the people who see this development's leads, and once the counts are switched on (stage 11d)
+      { id: 'leads', target: '#leadsCard', optional: true, views: ['owner', 'full', 'ops', 'agent'], title: 'Leads', text: 'How many people came in on their own in the last 30 days, and where from. It counts only the places we track.' },
       { id: 'overview', target: '#ovHost', title: 'The numbers', text: 'The budget at a glance: what was planned, what is spent, and where it is heading.' },
       { id: 'schedule', target: '#schedHost', title: 'Schedule', text: 'The build\'s dates from its schedule, and what is coming up next.' },
       { id: 'budget', target: '#budgetHost', title: 'Budget', text: 'Spent against estimate, line by line, from the budget sheet.' },

@@ -70,6 +70,11 @@ async function open(browser, opts) {
     if (table === 'members') return body([opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);
     if (table === 'dev_projects') { if (opts.hold) await gate; return body(DEVS); }
     if (table === 'properties') return body(HOUSES);
+    // stage 11d: the lead counts' state and places (opts.leads = { state, places, fail }); none unless a test gives them
+    if (table === 'lead_state' || table === 'lead_door_names') {
+      if (opts.leads && opts.leads.fail) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' });
+      return body(table === 'lead_state' ? (opts.leads && opts.leads.state ? [opts.leads.state] : []) : (opts.leads && opts.leads.places) || []);
+    }
     return body([]);
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
@@ -160,6 +165,67 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('no page errors (owner)', o.errs, []);
     check('owner errors count returned', await p.evaluate(() => window.__ndOut.errors), 3);
     await o.ctx.close();
+
+    /* ---------- leads (stage 11d): one more sentence after the headline, for the owner, admins and marketing ---------- */
+    const head = pg => pg.evaluate(() => document.getElementById('ndHead').textContent);
+    const ON = { status: 'on', list_version: 1, ever_on: true, read_at: new Date(NOW).toISOString(), error: null };
+    const place = (id, dev, extra) => Object.assign({ id, label: id + ' place', market: 'FL', dev_project_id: dev, fub_list_url: '', paused: false, unnamed: false,
+      last_lead_day: dayOff(-1), lead_days_ever: 12, usual_gap_days: 2 }, extra || {});
+    const quiet = (id, dev) => place(id, dev, { last_lead_day: dayOff(-20) });
+    const withLeads = async (leads, member, then) => {
+      const x = await open(browser, { leads, member });
+      await x.page.waitForFunction(() => window.__ndOut);
+      try { await then(x); } finally { await x.ctx.close(); }
+    };
+    let base = null;
+    await withLeads(null, null, async x => { base = await head(x.page); check('leads: nothing read, nothing added', base.includes('Leads'), false); });
+    await withLeads({ state: ON, places: [quiet('k1', 'd1'), place('k2', 'd2')] }, null, async x => {
+      const h = await head(x.page);
+      check('leads: one development with a place gone quiet, after the headline, which is whole', [h.startsWith('Overdue work at 1 development. 13 units left across 3 developments. Next: '), h.endsWith(' Leads have gone quiet at Casa Test.'), h.replace(' Leads have gone quiet at Casa Test.', '') === base], [true, true, true]);
+      check('leads: no page errors', x.errs, []);
+    });
+    await withLeads({ state: ON, places: [quiet('k1', 'd1'), quiet('k2', 'd2'), quiet('k3', 'd3'), quiet('k4', 'd3')] }, null, async x => {
+      check('leads: three developments, named by their names, each once', (await head(x.page)).endsWith(' Leads have gone quiet at 3 developments: 610 Test Ave, Casa Test and Reve Test.'), true);
+      await x.page.click('#ndMkt button[data-v="FL"]');
+      check('leads: the sentence follows the market filter, as the headline does', (await head(x.page)).endsWith(' Leads have gone quiet at 2 developments: Casa Test and Reve Test.'), true);
+      await x.page.click('#ndMkt button[data-v="NJ"]');
+      check('leads: one development under the NJ filter', (await head(x.page)).endsWith(' Leads have gone quiet at 610 Test Ave.'), true);
+    });
+    await withLeads({ state: ON, places: [quiet('k5', 'd5'), quiet('k6', 'd6'), quiet('k7', 'd7'), place('k8', 'd1', { paused: true, last_lead_day: dayOff(-20) }), place('k9', null, { unnamed: true, last_lead_day: dayOff(-30) })] }, null, async x => {
+      check('leads: a finished, a dormant and an archived development, a paused place and "Not named yet" are never named', await head(x.page), base);
+    });
+    await withLeads({ state: ON, places: [quiet('k7', 'd7')] }, null, async x => {
+      check('leads: an archived development with a quiet place is never named: no sentence', await head(x.page), base);
+    });
+    await withLeads({ state: Object.assign({}, ON, { read_at: new Date(NOW - 3 * 864e5).toISOString() }), places: [quiet('k1', 'd1')] }, null, async x => {
+      check('leads: a read more than a day old says the counts aren\'t available, and names no development', (await head(x.page)).endsWith(base + ' Lead counts aren\'t available right now.'), true);
+    });
+    await withLeads({ state: Object.assign({}, ON, { status: 'changed' }), places: [quiet('k1', 'd1')] }, null, async x => {
+      check('leads: counts that were on and are off say the counts aren\'t available', (await head(x.page)).endsWith(base + ' Lead counts aren\'t available right now.'), true);
+    });
+    await withLeads({ state: Object.assign({}, ON, { status: 'new', ever_on: false }), places: [quiet('k1', 'd1')] }, null, async x => {
+      check('leads: before the counts were ever on, nothing', await head(x.page), base);
+    });
+    await withLeads({ fail: true }, null, async x => {
+      check('leads: a failed read adds nothing, and the board still draws', [await head(x.page), await x.page.$$eval('.nd-row', r => r.length), x.errs], [base, 6, []]);
+    });
+    await withLeads({ state: ON, places: [] }, null, async x => {
+      check('leads: no places at all (an empty list) adds nothing', await head(x.page), base);
+    });
+    for (const [who, member] of [['admin', { name: 'Admin Person', initials: 'AP', role: 'admin' }], ['marketing', { name: 'Mark Eting', initials: 'ME', role: 'marketing' }]]) {
+      await withLeads({ state: ON, places: [quiet('k1', 'd1')] }, member, async x => {
+        check('leads: ' + who + ' reads the sentence', (await head(x.page)).endsWith(' Leads have gone quiet at Casa Test.'), true);
+      });
+    }
+    for (const [who, member] of [['ops', { name: 'Ops Person', initials: 'OP', role: 'ops', markets: ['NJ', 'FL'] }], ['agent', { name: 'Agent', initials: 'AG', role: 'team', market: 'NJ' }], ['shared', { name: 'Team (shared)', initials: 'GVC', role: 'shared' }]]) {
+      await withLeads({ state: ON, places: [quiet('k1', 'd1')] }, member, async x => {
+        check('leads: ' + who + ' gets no sentence and makes no lead request', [(await head(x.page)).includes('Leads have gone'), x.reads.filter(r => /^lead_/.test(r)).length], [false, 0]);
+      });
+    }
+    await withLeads({ state: ON, places: [quiet('k1', 'd1')] }, null, async x => {
+      const text = await x.page.evaluate(() => document.body.innerText);
+      check('leads: no "door", "source" or "helper" on the page', /\bdoor\b|\bsource\b|helper/i.test(text), false);
+    });
 
     /* ---------- an ops manager for NJ and FL: every state's developments, their own buttons ---------- */
     o = await open(browser, { member: { name: 'Ops Person', initials: 'OP', role: 'ops', markets: ['NJ', 'FL'] } });

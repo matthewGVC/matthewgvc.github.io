@@ -76,6 +76,13 @@ a.up-i:hover .up-n{text-decoration:underline}
 .todo-i .bx{cursor:pointer;background:none;padding:0}
 .todo-i .bx:hover{border-color:var(--gvc-text)}
 /* one column: Coming up moves above the jobs, short (three lines, then the rest on a tap) */
+/* the one lead warning (stage 11d): the Errors page's banner, in its own place above the board */
+#leadWarn{margin:0 0 16px}
+#leadWarn .lw{flex:1 1 260px;min-width:0}
+#leadWarn p{margin:0}
+#leadWarn p + p,#leadWarn ul + p{margin-top:4px}
+#leadWarn ul{margin:4px 0 0;padding-left:18px}
+#leadWarn .soft{font-size:13px}
 @media (max-width:1200px){
   #side{display:contents}
   #upCard{order:-1}
@@ -105,6 +112,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   </div>
 
   <div id="gate" hidden></div>
+  <section id="leadWarn" class="banner" role="status" aria-label="Where leads come from" hidden></section>
 
   <div id="board" hidden>
     <div class="split">
@@ -148,6 +156,7 @@ a.up-i:hover .up-n{text-decoration:underline}
 <script src="../assets/js/drive.js"></script>
 <script src="../assets/js/roster.js"></script>
 <script src="../assets/js/who-sees.js"></script>
+<script src="../assets/js/leads.js"></script>
 <script src="../assets/js/job-facts.js"></script>
 <script src="../assets/js/sheet-job.js"></script>
 <script src="../assets/js/piece-job.js"></script>
@@ -235,7 +244,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: r[6] || [], requests: r[7] || [], showings: r[8] };
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('up')); }
-        applyView(); home(); render(); tasks();
+        applyView(); home(); render(); tasks(); leadWarn();
       } catch (e) { return gate('The overview couldn\'t load', e.message); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
@@ -246,6 +255,35 @@ a.up-i:hover .up-n{text-decoration:underline}
         console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message);
         gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; the overview fills in once it is.');
       } else gate('The overview couldn\'t load', e.message);
+    });
+  }
+
+  /* the one lead warning (stage 11d): for the people who can act on it (who-sees.js leadWarnings), and nothing at all otherwise: no
+     request is made for anyone else, and a read that fails draws nothing, never "all is well". It reserves no space while it loads. */
+  function leadWarn() {
+    var el = $('leadWarn'), LD = window.GVC_LEADS;
+    el.hidden = true;
+    if (!S || !LD || !S.can('leadWarnings')) return;
+    var call = function (path, init) { return P.call(path, init); }, day = LD.nyDay(new Date());
+    LD.readState(call).then(function (st) {
+      var m = LD.mode(st, day);
+      if (m === 'off') return null;
+      if (LD.showsUnavailable(m)) return { st: st, places: null };
+      return LD.readPlaces(call).then(function (pl) { return pl ? { st: st, places: pl } : null; });
+    }).then(function (r) {
+      if (!r) return;
+      var w = LD.warning(r.st, r.places, day);
+      if (w.kind === 'none') return;
+      var owner = S.can('editLeads'), h = I('alert') + '<div class="lw">';
+      if (w.kind === 'quiet' && w.text) h += '<p data-raw>' + esc(w.text) + '</p>';
+      else if (w.kind === 'quiet') h += '<p><b>' + esc(w.headline) + '</b></p><ul>' + w.names.map(function (n) { return '<li data-raw>' + esc(n) + '</li>'; }).join('') + '</ul>';
+      else h += '<p data-raw>' + esc(w.text) + '</p>';
+      // the reasons and what to do about them are Matt's: nobody else can act on them
+      if (owner) LD.ownerNotes(r.st, day).forEach(function (n) { h += '<p class="soft">' + esc(n) + '</p>'; });
+      else if (w.kind === 'quiet') h += '<p class="soft">' + esc(LD.OWNER_ONLY) + '</p>';
+      h += '</div>';
+      if (owner) h += '<a class="b ghost sm" href="match/#leadDoors">' + esc(LD.EDIT_BUTTON) + '</a>';
+      el.innerHTML = h; el.hidden = false;
     });
   }
 

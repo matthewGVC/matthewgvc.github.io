@@ -125,7 +125,7 @@ function startServer(cfg) {
 }
 
 /* The start-up line: the daily jobs that are really switched on (runner.js's startRunner wires them).
-   on = { budget, calendar, mail }: whether the Google budget sign-in, the calendar sign-in and the mail sign-in exist. */
+   on = { budget, calendar, leads, mail }: whether the Google budget sign-in, the calendar sign-in, the Follow Up Boss key file and the mail sign-in exist. */
 function dailyJobsLine(cfg, on) {
   on = on || {};
   const jobs = ['DE 7:00', 'scan 2:00', 'backup 2:30', 'facts backup 2:45'], off = [];
@@ -133,6 +133,7 @@ function dailyJobsLine(cfg, on) {
   else off.push('Asana off until its token is in the config');
   if (on.budget) jobs.push('the budget read hourly');
   if (on.calendar) jobs.push('the calendar read once an hour');
+  if (on.leads) jobs.push('the leads read 5:00 (counts only)');
   if (cfg.driveFollowsNames === true) jobs.push('Drive following Asana renames every minute');
   if (on.mail) jobs.push('the Sunday email 18:00');
   else off.push('the Sunday email off until node helper/mail/sign-in.js');
@@ -150,6 +151,7 @@ if (require.main === module) {
     console.log(r ? dailyJobsLine(cfg, {
       budget: ready(() => require('./budget/sheets.js').createSheets(cfg).ready()),
       calendar: ready(() => require('./calendar/google.js').createCalendar(cfg).ready()),
+      leads: ready(() => require('./runner.js').leadsReady(cfg)),
       mail: ready(() => require('./mail/gmail.js').createMail(cfg).ready())
     }) : 'No helper account yet: daily jobs off.');
   }, e => console.log('Daily jobs failed to start: ' + e.message));

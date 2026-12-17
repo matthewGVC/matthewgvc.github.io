@@ -203,6 +203,7 @@ async function open(browser, opts) {
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   if (!opts.firstVisit) await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them (firstVisit: the page's own defaults)
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
+  if (opts.init) await page.addInitScript(opts.init);
   await page.route(MAMMOTH_URL, r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
   if (opts.drive) {
@@ -223,6 +224,9 @@ async function open(browser, opts) {
     if (table === 'my_roster_id') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rosterId === undefined ? null : opts.rosterId) });
     if (table === 'streeteasy' && m === 'GET' && opts.streeteasyFail) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.streeteasy" does not exist' }) });
     if (table === 'streeteasy' && m !== 'GET' && opts.streeteasyRefused) { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'new row violates row-level security policy for table "streeteasy"' }) }); }
+    // stage 11d: the lead counts (0038): a read that can be made to fail, and the function the page calls to read the places (a POST that is no write)
+    if (/^lead_/.test(table) && (opts.failTables || []).indexOf(table) !== -1) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' });
+    if (table === 'lead_door_names') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T.lead_door_names || []) });
     if (table === 'documents' && opts.documentsFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'column documents.built_from does not exist' }) });
     if (table === 'save_building') {
       const body = JSON.parse(r.request().postData() || '{}');
@@ -310,7 +314,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 6;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6];
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -1051,7 +1055,7 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   check('tour: a development has its own tour', [await t.page.getAttribute('body', 'data-walk'), await t.page.evaluate(() => GVC_WALK.start('dev', { role: 'owner' }) && document.querySelector('.walk-of').textContent)],
-    ['dev', 'Step 1 of ' + await t.page.evaluate(() => GVC_WALK.steps('dev', { role: 'owner' }).length - GVC_WALK.missing('dev', { role: 'owner' }).length)]);   // stage 8: a step per wording of the notes, so count the owner's own
+    ['dev', 'Step 1 of ' + await t.page.evaluate(() => GVC_WALK.steps('dev', { role: 'owner' }).filter(s => { const e = document.querySelector(s.target); return e && !e.hidden && e.getClientRects().length; }).length)]);   // stage 8: a step per wording of the notes, so count the owner's own
   check('tour: a development\'s tour has its facts, milestones and notes', await t.page.evaluate(() => [GVC_WALK.steps('dev', { role: 'owner' }).some(s => s.id === 'facts'), GVC_WALK.missing('dev', { role: 'owner' }).filter(id => id === 'facts' || id === 'milestones' || id === 'notes')]), [true, []]);
   check('tour: the nav marks New Dev on a development', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
   check('tour: no page errors on the development', t.errors, []);
@@ -2835,6 +2839,194 @@ function part(n) {
     t = await open(browser, { path });
     check('no em or en dash shown: ' + path, (await t.page.evaluate(() => document.body.innerText)).match(/[–—]/g), null);
     await t.ctx.close();
+  }
+  }
+
+  /* ---------- leads on a development (stage 11d): the Leads card ---------- */
+  if (part(25)) {
+  {
+    const LD = require('../assets/js/leads.js');
+    const CLOSING = 'Counts only the places we track, and not people added by hand or imported.';
+    const OWNER = { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }, ADMIN = { name: 'Jonathan', initials: 'J', role: 'admin' }, MKT = { name: 'Sydney', initials: 'S', role: 'marketing' };
+    const OPS = { name: 'Ayuen', initials: 'AY', role: 'ops' }, AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team' }, SHARED = { name: 'Team (shared)', initials: 'GVC', role: 'shared' };
+    const DEV = '/workspace/job/?dev=619-example-ave';
+    const dAgo = n => LD.nyDay(NOW - n * 864e5), fd = n => LD.fmtDay(dAgo(n));
+    const ON = { status: 'on', list_version: 1, ever_on: true, read_at: iso(NOW), error: null };
+    const place = (id, label, extra) => Object.assign({ id, label, market: 'NJ', dev_project_id: 'd1', fub_list_url: '', paused: false, unnamed: false, last_lead_day: dAgo(1), lead_days_ever: 10, usual_gap_days: 2 }, extra || {});
+    const days = (id, ...ns) => ns.map(([ago, n]) => ({ door_id: id, day: dAgo(ago), n }));
+    const WEB = place('w', 'Casa Avenida\'s website', { fub_list_url: 'https://example.followupboss.com/2/people/view/101' });
+    const FB = place('f', 'Casa Avenida\'s Facebook form', { fub_list_url: 'https://example.followupboss.com/2/people/view/102', last_lead_day: dAgo(3) });
+    const RL = (places, ds, state, dev) => { const x = rowsFor(); x.lead_state = [state || ON]; x.lead_door_names = places; x.lead_days = ds || []; Object.assign(x.dev_projects[0], dev || {}); return x; };
+    const seen = (who, rows, extra) => open(browser, Object.assign({ path: DEV, rows, members: [who] }, extra || {}));
+    const card = async pg => (await pg.$('#leadsCard')) ? text(pg, '#leadsCard p') : null;
+    const links = pg => pg.$$eval('#leadsCard a', a => a.map(x => [x.textContent, x.getAttribute('href'), x.getAttribute('target'), x.getAttribute('rel')]));
+
+    /* --- the six wordings (and the closing line on each) --- */
+    const ok = (extra) => 'came in on their own in the last 30 days' + extra;
+    const wording = async (name, rows, want, who) => {
+      t = await seen(who || OWNER, rows); p = t.page;
+      const got = await card(p);
+      check('leads card, ' + name, got, want);
+      check('leads card, ' + name + ': ends with the closing line, no page errors', [got && got.endsWith(CLOSING), t.errors], [true, []]);
+      await t.ctx.close();
+    };
+    await wording('two places, most from one (days outside the 30 are not counted)', RL([WEB, FB], days('w', [2, 4], [10, 5], [40, 50]).concat(days('f', [3, 3]))),
+      '12 people ' + ok(', most from Casa Avenida\'s website') + '. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('exactly half: no "most from"', RL([WEB, FB], days('w', [2, 6]).concat(days('f', [3, 6]))), '12 people ' + ok('') + '. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('all from one of two places', RL([WEB, FB], days('w', [2, 5])), '5 people ' + ok(', all from Casa Avenida\'s website') + '. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('one place: no "most from"', RL([WEB], days('w', [2, 7])), '7 people ' + ok('') + '. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('one person', RL([WEB], days('w', [2, 1])), '1 person ' + ok('') + '. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('nobody in 30 days', RL([place('w', 'Casa Avenida\'s website', { last_lead_day: dAgo(45) })], days('w', [45, 3])), 'No one has come in on their own in the last 30 days. The last one was on ' + fd(45) + '. ' + CLOSING);
+    await wording('no lead ever', RL([place('w', 'Casa Avenida\'s website', { last_lead_day: null, lead_days_ever: 0, usual_gap_days: null })], []), 'No one has come in on their own yet. ' + CLOSING);
+    /* an older read (more than a day): the same three, "as of" and "in the 30 days before" */
+    const OLD = Object.assign({}, ON, { read_at: iso(NOW - 3 * 864e5) });
+    await wording('an older read', RL([WEB, FB], days('w', [5, 4], [8, 5]).concat(days('f', [6, 3])), OLD), 'As of ' + fd(3) + ': 12 people came in on their own in the 30 days before, most from Casa Avenida\'s website. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('an older read, nobody in the 30 days', RL([place('w', 'Casa Avenida\'s website', { last_lead_day: dAgo(60) })], days('w', [60, 2]), OLD), 'As of ' + fd(3) + ': no one had come in on their own in the 30 days before. The last one was on ' + fd(60) + '. ' + CLOSING);
+    await wording('an older read, no lead ever', RL([place('w', 'Casa Avenida\'s website', { last_lead_day: null, lead_days_ever: 0 })], [], OLD), 'As of ' + fd(3) + ': no one had come in on their own yet. ' + CLOSING);
+    await wording('admin reads the same words', RL([WEB], days('w', [2, 7])), '7 people ' + ok('') + '. Last one on ' + fd(1) + '. ' + CLOSING, ADMIN);
+
+    /* --- who sees it, and the links --- */
+    const R2 = () => RL([WEB, FB], days('w', [2, 9]).concat(days('f', [3, 3])));
+    t = await seen(OWNER, R2()); p = t.page;
+    check('leads card, owner: one link per place that has a list address, opening in a new tab', await links(p),
+      [['Open Casa Avenida\'s website in Follow Up Boss', 'https://example.followupboss.com/2/people/view/101', '_blank', 'noopener'], ['Open Casa Avenida\'s Facebook form in Follow Up Boss', 'https://example.followupboss.com/2/people/view/102', '_blank', 'noopener']]);
+    check('leads card, owner: the place list is read once however often the page redraws, and is no write', [t.reads.filter(r => r === 'POST lead_door_names').length, t.writes.filter(w => /lead_/.test(w))], [1, []]);
+    await t.ctx.close();
+    t = await seen(OWNER, RL([WEB, place('f', 'Casa Avenida\'s Facebook form', { last_lead_day: dAgo(3) })], days('w', [2, 9]))); p = t.page;
+    check('leads card, owner: a place with no list address gets no link', (await links(p)).map(l => l[0]), ['Open Casa Avenida\'s website in Follow Up Boss']);
+    await t.ctx.close();
+    t = await seen(OWNER, RL([place('w', 'Casa Avenida\'s website', { fub_list_url: 'javascript:alert(1)' })], days('w', [2, 9]))); p = t.page;
+    check('leads card, owner: an address that is not https is never made a link', [await links(p), t.errors], [[], []]);
+    await t.ctx.close();
+    for (const [name, who] of [['admin', ADMIN], ['marketing', MKT], ['ops manager', OPS]]) {
+      t = await seen(who, R2()); p = t.page;
+      check('leads card, ' + name + ': the card, and no link into Follow Up Boss', [await card(p), await links(p), t.errors], ['12 people ' + ok(', most from Casa Avenida\'s website') + '. Last one on ' + fd(1) + '. ' + CLOSING, [], []]);
+      await t.ctx.close();
+    }
+    t = await seen(SHARED, R2()); p = t.page;
+    check('leads card, shared sign-in: no card and no lead request', [await card(p), t.reads.filter(r => /lead_/.test(r))], [null, []]);
+    await t.ctx.close();
+    {
+      const RA = R2(); RA.properties.push({ id: 'ph1', slug: '619-unit-1', label: '619 Example Ave Unit 1', kind: 'sale', market: 'NJ', stage: 'Live', version: 1, dev_project_id: 'd1', core: { address: '619 Example Ave', unit: '1', agentIds: ['katie-cook'] }, milestones: {}, match: { list: [], dismissed: {} } });
+      t = await seen(AGENT, RA); p = t.page;
+      check('leads card, an agent on one of the development\'s listings sees it and no link', [await card(p), await links(p), t.errors], ['12 people ' + ok(', most from Casa Avenida\'s website') + '. Last one on ' + fd(1) + '. ' + CLOSING, [], []]);
+      await t.ctx.close();
+      const RB = R2(); RB.properties.push({ id: 'ph2', slug: '619-unit-2', label: '619 Example Ave Unit 2', kind: 'sale', market: 'NJ', stage: 'Live', version: 1, dev_project_id: 'd1', core: { address: '619 Example Ave', unit: '2', agentIds: ['john-gasdaska'], suggestedAgentIds: ['katie-cook'] }, milestones: {}, match: { list: [], dismissed: {} } });
+      t = await seen(AGENT, RB); p = t.page;
+      check('leads card, an agent who is only a suggested agent, or on none of its listings, sees nothing and makes no lead request', [await card(p), t.reads.filter(r => /lead_/.test(r))], [null, []]);
+      await t.ctx.close();
+      t = await seen(AGENT, R2()); p = t.page;
+      check('leads card, an agent on a development with no listing of theirs: no card, no empty box', [await card(p), await p.$eval('#leadsHost', e => e.innerHTML), t.errors], [null, '', []]);
+      await t.ctx.close();
+    }
+
+    /* --- a development with no place --- */
+    const NONE = (dev) => RL([place('x', 'Another place', { dev_project_id: 'other' })], [], null, dev);
+    const NOTC = 'Leads aren\'t counted for this development yet.';
+    t = await seen(OWNER, NONE()); p = t.page;
+    check('leads card, owner, a development with no place yet: the sentence and a link to the table', [await card(p), await links(p)], [NOTC, [['Edit where leads come from', '../match/#leadDoors', null, null]]]);
+    check('leads card: that sentence is the one wording with no closing line', (await card(p)).includes('Counts only'), false);
+    await t.ctx.close();
+    for (const [name, who] of [['admin', ADMIN], ['marketing', MKT]]) {
+      t = await seen(who, NONE()); p = t.page;
+      check('leads card, ' + name + ', a development with no place yet: the sentence and no link', [await card(p), await links(p)], [NOTC, []]);
+      await t.ctx.close();
+    }
+    for (const [name, who] of [['ops manager', OPS], ['agent', AGENT]]) {
+      t = await seen(who, NONE()); p = t.page;
+      check('leads card, ' + name + ', a development with no place yet: no card', [await card(p), await p.$eval('#leadsHost', e => e.innerHTML)], [null, '']);
+      await t.ctx.close();
+    }
+    for (const status of ['dormant', 'finished']) {
+      t = await seen(OWNER, NONE({ status })); p = t.page;
+      check('leads card, a ' + status + ' development with no place: nobody sees a card', await card(p), null);
+      await t.ctx.close();
+      t = await seen(OWNER, RL([WEB], days('w', [2, 7]), null, { status })); p = t.page;
+      check('leads card, a ' + status + ' development with a place: still drawn', (await card(p) || '').startsWith('7 people'), true);
+      await t.ctx.close();
+    }
+    t = await seen(OWNER, NONE({ archived_at: iso(NOW - 864e5) })); p = t.page;
+    check('leads card, an archived development with no place: nobody sees a card', await card(p), null);
+    await t.ctx.close();
+
+    /* --- before the catch-up, and a read that fails: nothing, never "no one yet" or "not counted" --- */
+    for (const [name, st] of [['new', { status: 'new', ever_on: false }], ['saved', { status: 'saved', ever_on: false }], ['changed after it was on', { status: 'changed', ever_on: true }], ['saved after it was on', { status: 'saved', ever_on: true }]]) {
+      t = await seen(OWNER, RL([WEB], days('w', [2, 7]), Object.assign({}, ON, st))); p = t.page;
+      check('leads card, state ' + name + ': no card, and no places read', [await card(p), t.reads.filter(r => r === 'POST lead_door_names').length, t.errors], [null, 0, []]);
+      await t.ctx.close();
+    }
+    t = await seen(OWNER, RL([WEB], days('w', [2, 7]), Object.assign({}, ON, { read_at: null }))); p = t.page;
+    check('leads card, on with no read day: no card', [await card(p), t.errors], [null, []]);
+    await t.ctx.close();
+    for (const failing of ['lead_state', 'lead_door_names', 'lead_days']) {
+      t = await seen(OWNER, RL([WEB], days('w', [2, 7])), { failTables: [failing] }); p = t.page;
+      check('leads card, the read of ' + failing + ' fails: no card, the rest of the page still draws', [await card(p), !!(await p.$('#devFactsCard')), t.errors.filter(e => !/500/.test(e))], [null, true, []]);
+      await t.ctx.close();
+    }
+    /* nothing at all in the host while the counts are off or unreadable: no placeholder, however briefly */
+    const WATCH = () => { window.__ldSeen = { filled: false }; new MutationObserver(() => { const h = document.getElementById('leadsHost'); if (h && (h.childNodes.length || h.hasAttribute('aria-busy'))) window.__ldSeen.filled = true; }).observe(document, { childList: true, subtree: true, attributes: true }); };
+    const AGENT_ROWS = st => { const x = RL([WEB], days('w', [2, 7]), st); x.properties.push({ id: 'ph1', slug: '619-unit-1', label: '619 Example Ave Unit 1', kind: 'sale', market: 'NJ', stage: 'Live', version: 1, dev_project_id: 'd1', core: { address: '619 Example Ave', unit: '1', agentIds: ['katie-cook'] }, milestones: {}, match: { list: [], dismissed: {} } }); return x; };
+    const NEW = Object.assign({}, ON, { status: 'new', ever_on: false });
+    for (const [name, who, rows, extra] of [['owner, state new', OWNER, RL([WEB], days('w', [2, 7]), NEW), {}], ['agent, state new', AGENT, AGENT_ROWS(NEW), {}],
+      ['owner, the state read fails', OWNER, RL([WEB], days('w', [2, 7])), { failTables: ['lead_state'] }], ['agent, the state read fails', AGENT, AGENT_ROWS(), { failTables: ['lead_state'] }]]) {
+      t = await seen(who, rows, Object.assign({ init: WATCH }, extra)); p = t.page;
+      check('leads card, ' + name + ': the host stays empty for the whole load, no placeholder ever', [await p.evaluate(() => window.__ldSeen ? window.__ldSeen.filled : 'no watcher'), await p.$eval('#leadsHost', e => e.innerHTML), t.errors.filter(e => !/500/.test(e))], [false, '', []]);
+      await t.ctx.close();
+    }
+    t = await seen(OWNER, RL([], [])); p = t.page;
+    check('leads card, no place on file at all: no card', await card(p), null);
+    await t.ctx.close();
+    t = await seen(OWNER, RL([place('u', 'Not named yet', { dev_project_id: null, unnamed: true })], days('u', [2, 7]))); p = t.page;
+    check('leads card, "Not named yet" belongs to no development: not counted on any card', await card(p), NOTC);
+    await t.ctx.close();
+
+    /* --- where it sits, on a computer and on a phone --- */
+    const place2 = () => RL([WEB, FB], days('w', [2, 9]).concat(days('f', [3, 3])));
+    t = await open(browser, { rows: Object.assign(place2(), {}), path: DEV }); p = t.page;
+    check('leads card, a computer: after the page\'s own at-a-glance card (hidden here) and before the Facts card, full width', await p.evaluate(() => {
+      const h = document.getElementById('leadsHost'), g = document.getElementById('glanceCard'), f = document.getElementById('devFactsHost'), c = document.getElementById('leadsCard');
+      return [!g || h.previousElementSibling === g, h.nextElementSibling === f, c.getBoundingClientRect().width > 600, h.parentElement.id];
+    }), [true, true, true, 'page']);
+    await t.ctx.close();
+    {
+      const RP = place2(); RP.dev_projects[0].overview = { units: { total: 2, left: 2 } };
+      t = await open(browser, { phone: true, rows: RP, path: DEV }); p = t.page;
+      check('leads card, a phone: straight after At a glance, the first card below it, no sideways scroll', await p.evaluate(() => {
+        const g = document.getElementById('glanceCard'), h = document.getElementById('leadsHost');
+        return [!!g && getComputedStyle(g).display !== 'none', !!g && h.previousElementSibling === g, document.documentElement.scrollWidth <= window.innerWidth];
+      }), [true, true, true]);
+      check('leads card, a phone: the card fits the screen and the Follow Up Boss links are 40px tall', await p.evaluate(() => {
+        const c = document.getElementById('leadsCard').getBoundingClientRect();
+        return [c.left >= 0 && c.right <= window.innerWidth, [...document.querySelectorAll('#leadsCard a')].map(a => a.getBoundingClientRect().height >= 40)];
+      }), [true, [true, true]]);
+      check('leads card, a phone: no page errors', t.errors, []);
+      await t.ctx.close();
+    }
+    {
+      const R1 = place2(); R1.dev_projects[0].house_listing_id = 'p1'; R1.properties[0].dev_project_id = 'd1';
+      t = await open(browser, { rows: R1, path: DEV }); p = t.page;
+      check('leads card, a listing page of a one-house development: no leads host, no card, no lead request', [await p.$$eval('#leadsHost, #leadsCard', e => e.length), t.reads.filter(r => /lead_/.test(r)), t.errors], [0, [], []]);
+      await t.ctx.close();
+    }
+    t = await open(browser, { rows: place2(), path: LISTING }); p = t.page;
+    check('leads card, a listing that is no development has no card and makes no lead request', [await p.$$eval('#leadsHost, #leadsCard', e => e.length), t.reads.filter(r => /lead_/.test(r))], [0, []]);
+    await t.ctx.close();
+
+    /* --- plain words --- */
+    t = await seen(OWNER, R2()); p = t.page;
+    const shown = await p.$eval('#leadsCard', e => e.innerText);
+    check('leads card: no "door", "source" or "helper" shown, and no dash', [/\bdoor|\bsource|helper/i.test(shown), /[–—]/.test(shown)], [false, false]);
+    await t.ctx.close();
+
+    /* --- the tour's step: optional, in the page, for the people who get the card --- */
+    t = await seen(OWNER, R2()); p = t.page;
+    check('tour: the leads step comes first on a development\'s tour, and its target is on the page', await p.evaluate(() => [GVC_WALK.STEPS.dev[0].id, GVC_WALK.STEPS.dev[0].optional === true, GVC_WALK.missing('dev', { role: 'owner' })]), ['leads', true, []]);
+    check('tour: with the card drawn the tour opens on it, and counts it', await p.evaluate(() => { GVC_WALK.start('dev', { role: 'owner' }); const t = document.querySelector('.walk').textContent; return [t.includes('Leads'), t.includes('Step 1 of ' + GVC_WALK.steps('dev', { role: 'owner' }).filter(s => { const e = document.querySelector(s.target); return e && !e.hidden && e.getClientRects().length; }).length)]; }), [true, true]);
+    await t.ctx.close();
+    t = await seen(OWNER, rowsFor()); p = t.page;
+    check('tour: with no card the step is skipped, not reported missing, and the tour still opens', await p.evaluate(() => [GVC_WALK.missing('dev', { role: 'owner' }), GVC_WALK.start('dev', { role: 'owner' }), document.querySelector('.walk').textContent.includes('Leads')]), [[], true, false]);
+    await t.ctx.close();
+    check('tour: the step is for the owner, admins, ops managers and agents, not the shared sign-in', await (async () => { t = await seen(OWNER, rowsFor()); const r = await t.page.evaluate(() => ['owner', 'admin', 'marketing', 'ops', 'team', 'shared'].map(role => GVC_WALK.steps('dev', { role }).some(s => s.id === 'leads'))); await t.ctx.close(); return r; })(), [true, true, true, true, true, false]);
   }
   }
 

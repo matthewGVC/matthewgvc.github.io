@@ -14,13 +14,19 @@
    5. The key lives in <home>\fub.json ({ apiKey, system, systemKey }), which Matt makes himself. It is read
       here at run time, never logged, never printed, never put in an error.
 
-   It is a tool run by hand, not part of the helper's every-minute tick.
+   It is run by hand, and once a day at 5:00 by helper/fub/job.js, which reads people for counts only (stage 11d).
+   Nothing here runs on the helper's every-minute tick, and nothing reads in a loop.
+   Every error it throws carries a fixed .code (never Follow Up Boss's own words): signin (a 401), busy (a second 429),
+   toomany (the run cap or the day cap), network (no answer, or none within 30 seconds), other (an answer that isn't JSON).
+   Any other refusal keeps its HTTP status in .status and has no code.
 
      const fub = createFub();                 reads <home>\fub.json
      await fub.get('stages', { limit: 100 })  → the parsed JSON
      fub.status()                             → { day, today, thisRun, perRun, perDay }
 
      node helper/fub/read.js hello            3 requests: whose key this is, its role, and the limits
+     node helper/fub/read.js newest [sort]    1 request: the created dates of 3 people (sort created, or -created), to see
+                                              which way the order runs (stage 11d fact 4)
 
    scripts/test-fub-read.js holds it to all of the above. */
 const fs = require('fs');
@@ -49,7 +55,7 @@ const PEOPLE_FIELDS = ['id', 'created', 'updated', 'createdVia', 'lastActivity',
   'contacted', 'price', 'timeframeId', 'assignedUserId', 'assignedPondId', 'assignedLenderId', 'tags', 'claimed', 'firstToClaimOffer'];
 
 const dayOf = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
-const stopped = why => Object.assign(new Error(why), { stopped: true });
+const stopped = (why, code) => Object.assign(new Error(why), { stopped: true, code });
 
 function homeDir() { return process.env.GVC_HELPER_HOME || path.join(require('os').homedir(), '.gvc-helper'); }
 
@@ -98,7 +104,7 @@ function send(key, pathAndQuery) {
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
     });
     req.on('timeout', () => req.destroy(new Error('Follow Up Boss did not answer in 30 seconds.')));
-    req.on('error', e => reject(new Error('Could not reach Follow Up Boss: ' + (e.code || e.message))));
+    req.on('error', e => reject(Object.assign(new Error('Could not reach Follow Up Boss: ' + (e.code || e.message)), { code: 'network' })));
     req.end();
   });
 }
@@ -117,12 +123,13 @@ function createFub(o) {
 
   async function ask(pathAndQuery) {
     if (used.day !== dayOf(now())) used = { day: dayOf(now()), n: 0 };
-    if (thisRun >= perRun) throw (over = stopped('This run has made its ' + perRun + ' requests. Stopped.'));
-    if (used.n >= perDay) throw (over = stopped('Today\'s ' + perDay + ' requests to Follow Up Boss are used. It reads again tomorrow.'));
+    if (thisRun >= perRun) throw (over = stopped('This run has made its ' + perRun + ' requests. Stopped.', 'toomany'));
+    if (used.n >= perDay) throw (over = stopped('Today\'s ' + perDay + ' requests to Follow Up Boss are used. It reads again tomorrow.', 'toomany'));
     const gap = 1000 / PER_SECOND - (now() - last);
     if (gap > 0) await sleep(gap);
     last = now(); thisRun++; used.n++; save();
-    return transport(key, pathAndQuery);
+    try { return await transport(key, pathAndQuery); }
+    catch (e) { throw Object.assign(e, { code: 'network' }); }
   }
 
   async function get(p, query) {
@@ -133,11 +140,11 @@ function createFub(o) {
       const wait = Math.min(Math.max(Number(r.headers && r.headers['retry-after']) || 10, 1), LONGEST_WAIT_S);
       await sleep(wait * 1000);
       r = await ask(full);
-      if (r.status === 429) throw (over = stopped('Follow Up Boss said "too many requests" twice. Stopped; nothing retries.'));
+      if (r.status === 429) throw (over = stopped('Follow Up Boss said "too many requests" twice. Stopped; nothing retries.', 'busy'));
     }
-    if (r.status === 401) throw (over = stopped('Follow Up Boss refused the key (401). Check ' + KEY_FILE + '.'));
+    if (r.status === 401) throw (over = stopped('Follow Up Boss refused the key (401). Check ' + KEY_FILE + '.', 'signin'));
     if (r.status < 200 || r.status > 299) throw Object.assign(new Error('Follow Up Boss answered ' + r.status + ' for ' + clean), { status: r.status });
-    try { return JSON.parse(r.body); } catch (e) { throw new Error('Follow Up Boss sent something that is not JSON for ' + clean); }
+    try { return JSON.parse(r.body); } catch (e) { throw Object.assign(new Error('Follow Up Boss sent something that is not JSON for ' + clean), { code: 'other' }); }
   }
 
   return { get, status: () => ({ day: used.day, today: used.n, thisRun, perRun, perDay, registered: !!(key.system && key.systemKey) }) };
@@ -157,9 +164,19 @@ async function hello(log) {
   log('Requests: ' + s.thisRun + ' this run, ' + s.today + ' today of ' + s.perDay + ' allowed.');
 }
 
-if (require.main === module) {
-  if (process.argv[2] !== 'hello') { console.log('Usage: node helper/fub/read.js hello'); process.exit(1); }
-  hello(m => console.log(m)).catch(e => { console.log('Stopped: ' + e.message); process.exit(1); });
+/* node helper/fub/read.js newest [created|-created]: one request for three people's created dates and nothing else, so the
+   way "sort=created" runs is seen before the daily read relies on it. Prints the three dates only. */
+async function newest(log, sort, o) {
+  const fub = createFub(o);
+  const got = await fub.get('people', { fields: 'id,created', limit: 3, sort: sort || 'created' });
+  (got.people || []).forEach(p => log(String(p.created)));
 }
 
-module.exports = { createFub, checkPath, queryOf, readKey, PATHS, PEOPLE_FIELDS, PER_SECOND, PER_RUN, PER_DAY, HOST };
+if (require.main === module) {
+  const cmd = process.argv[2], sort = process.argv[3];
+  if (cmd === 'hello') hello(m => console.log(m)).catch(e => { console.log('Stopped: ' + e.message); process.exit(1); });
+  else if (cmd === 'newest' && (!sort || sort === 'created' || sort === '-created')) newest(m => console.log(m), sort).catch(e => { console.log('Stopped: ' + e.message); process.exit(1); });
+  else { console.log('Usage: node helper/fub/read.js hello | node helper/fub/read.js newest [created|-created]'); process.exit(1); }
+}
+
+module.exports = { createFub, newest, checkPath, queryOf, readKey, PATHS, PEOPLE_FIELDS, PER_SECOND, PER_RUN, PER_DAY, HOST };

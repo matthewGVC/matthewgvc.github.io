@@ -838,7 +838,18 @@
   /* "Thu 17 Dec": a date with its weekday, for the Coming up list */
   function fmtWeekday(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()]; }
 
-  return { keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  /* the agents on a development: those on any of its listings (each carries its development's id), and its own when it is one house
+     (its job takes its house's). Suggested agents don't count. `jobs` = anything with { devProjectId, agentIds } or a development job. */
+  function devAgentIds(devId, jobs) {
+    var out = [];
+    (jobs || []).forEach(function (j) {
+      if (!j || !(j.devProjectId === devId || (j.type === 'development' && j.id === devId))) return;
+      (j.agentIds || []).forEach(function (a) { if (out.indexOf(a) === -1) out.push(a); });
+    });
+    return out;
+  }
+
+  return { devAgentIds: devAgentIds, keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, fmtWhen: fmtWhen, money: money,

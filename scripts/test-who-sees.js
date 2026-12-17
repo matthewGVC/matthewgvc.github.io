@@ -172,7 +172,8 @@ const CAP_ROLES = {
   editJob: ['owner'], makePieces: ['owner'], folders: ['owner', 'ops'],
   fixErrors: ['owner', 'admin', 'marketing'], linkErrors: ['owner', 'admin', 'ops'],
   addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
-  addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner']
+  addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
+  leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'nonsense', null, undefined, ''];
 check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());
@@ -185,6 +186,12 @@ for (const cap of Object.keys(CAP_ROLES)) {
 check('can: nobody, or a capability that does not exist, is false', [SEES.can(null, 'editFacts'), SEES.can(undefined, 'folders'), SEES.can({ role: 'owner' }, 'nope'), SEES.can({ role: 'owner' }), P.unknown.can('editFacts'), P.matt.can('constructor')], [false, false, false, false, false, false]);
 check('can: the shared sign-in can do nothing', Object.keys(CAP_ROLES).map(c => P.shared.can(c)).filter(Boolean), []);
 check('can: a person\'s state never widens what they may do', [P.james.can('folders'), P.nomarket.can('addNote'), P.nomarket.can('editFacts')], [true, true, false]);
+
+// stage 11d: which developments' lead counts a person's cards may show
+check('leads: all for owner, admin and marketing; open for ops; mine for an agent; none for shared, nobody and the helper',
+  [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.katie, P.nomarket, P.shared, P.nullRole, P.unknown, P.helper].map(w => w.leads), ['all', 'all', 'all', 'open', 'open', 'mine', 'mine', 'none', 'none', 'none', 'none']);
+check('leads: the warning is owner, admin and marketing only; only the owner edits the list',
+  [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared].map(w => [w.can('leadWarnings'), w.can('editLeads')].join()), ['true,true', 'true,false', 'true,false', 'false,false', 'false,false', 'false,false']);
 
 // Add a property to Drive (workspace/add-place/, data-page add-place): only who may ask for a folder
 check('pages: add-place is for owner and ops only', [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.shared, P.nullRole, P.helper].map(w => w.pageAllowed('add-place')), [true, false, false, true, true, true, false, false, false, false]);

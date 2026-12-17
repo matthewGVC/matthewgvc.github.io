@@ -100,6 +100,9 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   T.streeteasy = [{ property_id: 'p1', url: 'https://streeteasy.com/building/x/1a' }];
   await c.select('streeteasy');
   check('StreetEasy links are read in job order (they have no id)', /[?&]order=property_id/.test(fake.log.filter(l => /^GET \/rest\/v1\/streeteasy/.test(l)).pop()), true);
+  T.lead_days = [{ door_id: 'd1', day: '2026-12-01', n: 2 }];
+  await c.select('lead_days');
+  check('lead days are read in door and day order (they have no id)', /[?&]order=door_id(,|%2C)day(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/lead_days/.test(l)).pop()), true);
   T.deal_sellers = [{ property_id: 'p1', sellers: 'Pat Example' }]; T.deal_seller_changes = [{ id: 'c1', property_id: 'p1' }];
   await c.select('deal_sellers'); await c.select('deal_seller_changes');
   check('the seller table is read in property_id order (it has no id)', /[?&]order=property_id(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_sellers/.test(l)).pop()), true);
@@ -133,6 +136,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
 
   /* ---------- backup ---------- */
   check('backup covers every workspace table, the Asana cache and People too', ['properties', 'pitches', 'dev_projects', 'dev_budgets', 'changes', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people', 'streeteasy'].every(t => TABLES.indexOf(t) !== -1), true);
+  check('backup covers the lead tables (stage 11d: doors, days, state)', ['lead_doors', 'lead_days', 'lead_state'].every(t => TABLES.indexOf(t) !== -1), true);
   check('backup covers the seller table and its log (stage 7, Matt\'s PC only)', ['deal_sellers', 'deal_seller_changes'].every(t => TABLES.indexOf(t) !== -1), true);
   {
     const o2 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-bk-')), 'sellers');

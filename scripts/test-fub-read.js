@@ -2,12 +2,13 @@
    No request leaves this test: the reader is given a stand-in for the network, and a made-up key in a temp folder. */
 const fs = require('fs'), os = require('os'), path = require('path');
 const SRC = path.join(__dirname, '..', 'helper', 'fub', 'read.js');
-const { createFub, checkPath, queryOf, readKey, PATHS, PEOPLE_FIELDS, PER_SECOND, PER_RUN, PER_DAY, HOST } = require(SRC);
+const { createFub, newest, checkPath, queryOf, readKey, PATHS, PEOPLE_FIELDS, PER_SECOND, PER_RUN, PER_DAY, HOST } = require(SRC);
 let pass = 0, fail = 0;
 const check = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else { fail++; console.log(name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got)); } };
 const FAKE = 'fka_TESTONLYnotarealkey', FAKE_SYS = 'syskeyTESTONLY';
 const home = (json, raw) => { const h = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-fub-')); if (json !== null) fs.writeFileSync(path.join(h, 'fub.json'), raw || JSON.stringify(json === undefined ? { apiKey: FAKE, system: 'GVC-Workspace', systemKey: FAKE_SYS } : json)); return h; };
 const ok = body => ({ status: 200, headers: {}, body: JSON.stringify(body || {}) });
+const dayOf = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
 const err = async f => { try { await f(); return null; } catch (e) { return e; } };
 
 (async () => {
@@ -96,6 +97,28 @@ const err = async f => { try { await f(); return null; } catch (e) { return e; }
     const fub = createFub({ home: home({ apiKey: FAKE, system: '', systemKey: '' }), sleep: async () => {}, transport: async key => { seen = key; return ok(); } });
     await fub.get('me');
     check('no system yet: still reads, and says so', [fub.status().registered, seen.apiKey === FAKE], [false, true]);
+  }
+  /* 6. every error carries a fixed code (stage 11d): the daily job tells a failure by it, never by a message */
+  {
+    const codeOf = async (transport, opts, p) => { const fub = createFub(Object.assign({ home: home(), sleep: async () => {}, transport }, opts)); const e = await err(() => fub.get(p || 'me')); return e ? [e.code || null, e.status || null, !!e.stopped] : null; };
+    check('401: signin', await codeOf(async () => ({ status: 401, headers: {}, body: '' })), ['signin', null, true]);
+    check('a second 429: busy', await codeOf(async () => ({ status: 429, headers: {}, body: '' })), ['busy', null, true]);
+    check('the run cap: toomany', await (async () => { const fub = createFub({ home: home(), perRun: 1, sleep: async () => {}, transport: async () => ok() }); await fub.get('me'); const e = await err(() => fub.get('me')); return [e.code, e.stopped]; })(), ['toomany', true]);
+    check('the day cap: toomany', await (async () => { const h = home(); fs.writeFileSync(path.join(h, 'fub-usage.json'), JSON.stringify({ day: dayOf(Date.now()), n: 3000 })); const fub = createFub({ home: h, sleep: async () => {}, transport: async () => ok() }); const e = await err(() => fub.get('me')); return [e.code, e.stopped]; })(), ['toomany', true]);
+    check('no answer: network (a transport that throws, with or without its own code)', [await codeOf(async () => { throw Object.assign(new Error('x'), { code: 'ECONNRESET' }); }), await codeOf(async () => { throw new Error('x'); })], [['network', null, false], ['network', null, false]]);
+    check('an answer that is not JSON: other', await codeOf(async () => ({ status: 200, headers: {}, body: '<html>' })), ['other', null, false]);
+    check('another refusal keeps its status and has no code', [await codeOf(async () => ({ status: 503, headers: {}, body: '' })), await codeOf(async () => ({ status: 403, headers: {}, body: '' }))], [[null, 503, false], [null, 403, false]]);
+    check('no code carries Follow Up Boss\'s own words', await (async () => { const fub = createFub({ home: home(), sleep: async () => {}, transport: async () => ({ status: 500, headers: {}, body: 'secret words from them' }) }); return (await err(() => fub.get('me'))).message.includes('secret'); })(), false);
+  }
+
+  /* 7. the newest command: one request, three created dates, nothing else */
+  {
+    const sent = [], lines = [];
+    await newest(m => lines.push(m), undefined, { home: home(), sleep: async () => {}, transport: async (key, p) => { sent.push(decodeURIComponent(p)); return ok({ people: [{ id: 1, created: '2026-12-15T10:00:00Z' }, { id: 2, created: '2026-12-14T10:00:00Z' }, { id: 3, created: '2026-12-13T10:00:00Z' }] }); } });
+    check('newest: one request, people with id and created, limit 3, sort created', sent, ['people?fields=id,created&limit=3&sort=created']);
+    check('newest prints the created dates only', lines, ['2026-12-15T10:00:00Z', '2026-12-14T10:00:00Z', '2026-12-13T10:00:00Z']);
+    const s2 = []; await newest(() => {}, '-created', { home: home(), sleep: async () => {}, transport: async (key, p) => { s2.push(decodeURIComponent(p)); return ok({ people: [] }); } });
+    check('newest can try -created', s2, ['people?fields=id,created&limit=3&sort=-created']);
   }
   console.log((fail ? 'FAILED ' : 'ok ') + 'test-fub-read: ' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);

@@ -13,6 +13,8 @@
      pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
      pageAllowed(key), syncs, tools, make, archived, budgets,
      errors    'all' | 'markets' | 'mine' | 'none'
+     leads     which developments' lead counts a person's cards may show (stage 11d): 'all' (owner, admin, marketing), 'open' (ops: the
+               developments they can already open), 'mine' (an agent: a development with a listing of theirs), 'none' (shared, no role)
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search),
      eventInScope(ev, job), errorInScope(line, job)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
@@ -36,6 +38,9 @@
      removeFeedback  owner                       remove anyone's feedback line (0032); everyone removes their own
      calendarReview  owner                       the list of events Claude wasn't sure about (the desktop app checks the owner again)
      seeUsage     owner                          the Errors page's line when questions to Claude were stopped for the day (sync_runs is the owner's to read)
+     leadWarnings owner, admin, marketing        the Overview's and the Errors page's warning when a place leads come from goes quiet (stage 11d; the
+                                                 lead tables let every team role but shared read the counts, the pages narrow it)
+     editLeads    owner                          the list of where leads come from (lead_doors, owner-only), its table on the Errors page and the button to it
 
    Every rule is the owner's own answer (docs/superpowers/plans/2026-12-11-stage-8-who-sees-what.md).
    An unknown or missing role sees nothing (view 'none'), never everything.
@@ -63,7 +68,9 @@
        the owner removes anyone's line, and the list of events Claude wasn't sure about is the owner's alone */
     addFeedback: EDITORS, removeFeedback: ['owner'], calendarReview: ['owner'],
     /* the Errors page's line when the desktop app's questions to Claude were stopped for the day (helper/usage.js) */
-    seeUsage: ['owner']
+    seeUsage: ['owner'],
+    /* stage 11d: the lead warning is for the people who can act on it; the list of places is the owner's alone */
+    leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner']
   };
 
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }
@@ -156,6 +163,7 @@
       return everyState || marketOk(ev.market);
     }
 
+    var leads = view === 'owner' || view === 'full' ? 'all' : view === 'ops' ? 'open' : view === 'agent' ? 'mine' : 'none';
     var errors = view === 'owner' || view === 'full' ? 'all' : view === 'ops' ? 'markets' : view === 'agent' ? 'mine' : 'none';
 
     /* An ops manager sees Errors lines on every state's developments, as they list them (Matt, 2026-12-14: "yes ops
@@ -179,7 +187,7 @@
       pageAllowed: function (key) { return has(pages, key); },
       syncs: view === 'owner', tools: view === 'owner', make: view === 'owner',
       archived: view === 'owner' || view === 'full' || view === 'ops',
-      errors: errors,
+      errors: errors, leads: leads,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap) { return can(who, cap); },
       isMine: isMine, inScope: inScope, inList: inList, eventInScope: eventInScope, errorInScope: errorInScope

@@ -394,11 +394,11 @@ a.up-i:hover .up-n{text-decoration:underline}
       (errs ? '<span class="pj-e" title="' + errs + ' error' + (errs === 1 ? '' : 's') + ' to fix">' + I('alert') + errs + '<span class="visually-hidden"> error' + (errs === 1 ? '' : 's') + '</span></span>' : '<span></span>') + '</a>';
   }
 
-  /* ---------- the groups: closest to closing first ---------- */
+  /* ---------- the groups: the order a deal moves in (Prep, Active, In contract), then pitches and developments ---------- */
   var GROUPS = [
-    ['contract', 'In contract', function (j) { return j.stage === 'Accepted offer' || j.stage === 'In contract'; }],
-    ['live', 'Active', function (j) { return j.stage === 'Live'; }],
     ['prep', 'Prep', function (j) { return j.stage === 'Prep'; }],
+    ['live', 'Active', function (j) { return j.stage === 'Live'; }],
+    ['contract', 'In contract', function (j) { return j.stage === 'Accepted offer' || j.stage === 'In contract'; }],
     ['pitch', 'Pitches', function (j) { return j.type === 'pitch'; }],
     ['dev', 'Developments', function (j) { return j.type === 'development'; }]
   ];

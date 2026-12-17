@@ -14,7 +14,7 @@
   // our own purchases (side 'buy') are on neither
   var mine = function (j) { return j.type !== 'development' && !j.devProjectId && j.side !== 'buy'; };
   var f = { market: '', type: '', q: '' }, data = null, agentsOf = {}, postsBy = {}, S = null;   // S: what this person sees (GVC_SEES.of(whoAmI()))
-  /* column sorting: no column chosen = by stage, the deals closest to closing first (as the Overview groups them), then by name */
+  /* column sorting: no column chosen = by stage in the order a deal moves (Prep, Active, Accepted offer, In contract; as the Overview groups them), pitches last, then by name */
   var sort = { key: null, dir: 1 };
   // [key, heading, classes, no sort]; hide-900 / hide-1180 drop a column on a narrow window (the design's own rule)
   var colsAll = [['name', 'Job', ''], ['type', 'Type', 'hide-900'], ['market', 'Market', 'hide-900'], ['stage', 'Stage', ''], ['price', 'Price', 'r'], ['agents', 'Agents', ''],
@@ -145,8 +145,8 @@
       b.setAttribute('aria-pressed', f.type === t[0]);
       b.querySelector('.n').textContent = rows(all, all.filter(function (j) { return !t[0] || j.type === t[0] || (t[0] === 'listing' && j.type === 'rental'); })).length;
     });
-    var near = function (j) { var i = (W.STAGES || []).indexOf(j.stage); return j.type === 'pitch' ? -2 : i; };   // pitches last, a stage the list doesn't know just before them
-    var byLast = function (a, b) { return (near(b) - near(a)) || SORT_BY.name(a).localeCompare(SORT_BY.name(b), undefined, { numeric: true }); };
+    var near = function (j) { var i = (W.STAGES || []).indexOf(j.stage); return j.type === 'pitch' ? 99 : i === -1 ? 98 : i; };   // the order a deal moves in; a stage the list doesn't know just before the pitches, which are last
+    var byLast = function (a, b) { return (near(a) - near(b)) || SORT_BY.name(a).localeCompare(SORT_BY.name(b), undefined, { numeric: true }); };
     var rs = rows(all, all.filter(pass)).sort(function (g, h) {
       var a = g.lead, b = h.lead;
       if (!sort.key) return byLast(a, b);

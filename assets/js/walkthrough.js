@@ -32,7 +32,7 @@
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
       { id: 'coming', target: '#upCard', title: 'Coming up', text: 'What is late, in red, then every date in the next two weeks. Click a line to open its job.' },
       { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your deals first', text: 'The deals you are an agent on come first, then the team\'s, by stage. Each line shows the next date. Click one to open its page.' },
-      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every job', text: 'By stage, closest to closing first. Each line shows the next date, and a red mark when something needs fixing. Click one to open its page.' },
+      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every job', text: 'By stage, in the order a deal moves. Each line shows the next date, and a red mark when something needs fixing. Click one to open its page.' },
       { id: 'search', target: '#wsSearch', title: 'Find a job', text: 'Type an address or a unit.' },
       { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read or add showing feedback.' },
       { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read it.' },

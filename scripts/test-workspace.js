@@ -1127,7 +1127,7 @@ function part(n) {
   await t.page.selectOption('#srt', 'date');
   check('overview jobs: Next date first is one flat list too', [(await ovGroups(t.page)).length, (await ovNames(t.page)).length], [0, 6]);
   await t.page.selectOption('#srt', 'stage');
-  check('overview jobs: By stage brings the headings back, closest to closing first (In contract, Live, Prep, Pitches, Developments)', (await ovGroups(t.page)).map(g => g[0]), ['contract', 'live', 'prep', 'pitch', 'dev']);
+  check('overview jobs: By stage brings the headings back, in the order a deal moves (Prep, Active, In contract, Pitches, Developments)', (await ovGroups(t.page)).map(g => g[0]), ['prep', 'live', 'contract', 'pitch', 'dev']);
   check('overview jobs: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { rows: ROM, path: '/workspace/jobs/' });
@@ -1159,7 +1159,7 @@ function part(n) {
     [['Overview', '../', null], ['Resell', '../jobs/', 'page'], ['New Dev', '../new-dev/', null], ['Calendar', '../calendar/', null], ['Cheat Sheet', '../cheat-sheet/', null], ['Errors', '../match/', null], ['Tools', '../tools/', null]]);
   check('Resell: listings, rentals and pitches, no developments', await t.page.$$eval('#rows .nm a', as => as.map(a => a.textContent.trim()).sort()),
     ['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '90 Pitch St 11B', '<img src=x onerror="window.__xss=1">'].sort());
-  check('Resell: no sync ticks on a row (100 Example St, the first row by stage, has every link and no warn line)', [await t.page.$$eval('#rows .sb, #rows .pj-sync', e => e.length), await t.page.$eval('#rows tr:first-child .nm a', a => a.textContent), await t.page.$$eval('#rows tr:first-child .nm-w', e => e.length)], [0, '100 Example St 4A', 0]);
+  check('Resell: no sync ticks on a row (100 Example St, the In contract row, has every link and no warn line)', [await t.page.$$eval('#rows .sb, #rows .pj-sync', e => e.length), await t.page.$$eval('#rows tr', rs => rs.filter(r => r.querySelector('.nm a').textContent === '100 Example St 4A').map(r => r.querySelectorAll('.nm-w').length))], [0, [0]]);
   check('Resell: no page errors', t.errors, []);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/' });
@@ -1337,8 +1337,8 @@ function part(n) {
       core: { address: '31 Past Ct', unit: '2A', beds: 3, baths: 2, propertyType: 'Condo', closePrice: 2100000, price: 2450000 },
       milestones: { closedOn: { on: '2025-03-04', planned: false } }, match: { list: [{ code: 'M3', key: 'M3', text: 'x' }], dismissed: {} } });
     t = await open(browser, { rows: rowsFor({ properties: base.properties.concat([sold]) }) });
-    const LIVE_GROUPS = [['contract', '1'], ['live', '2'], ['prep', '1'], ['pitch', '1'], ['dev', '1']];
-    check('a Sold deal: no row, and the group counts (In contract, Live, Prep, Pitches, Developments) are as without it', [await ovGroups(t.page),
+    const LIVE_GROUPS = [['prep', '1'], ['live', '2'], ['contract', '1'], ['pitch', '1'], ['dev', '1']];
+    check('a Sold deal: no row, and the group counts (Prep, Active, In contract, Pitches, Developments) are as without it', [await ovGroups(t.page),
       await t.page.$$eval('#jobs .pj', els => els.length), (await text(t.page, '#jobs')).includes('31 Past Ct')], [LIVE_GROUPS, 6, false]);
     check('a Sold deal: its error still counts in the header total (4 errors and its 1)', await text(t.page, '#mmTotal'), '5 errors');
     check('a Sold deal: Show archived is off, so no archived list or heading', [await text(t.page, '#archived'), await t.page.$$eval('#archived h3.ov-g', e => e.length)], ['', 0]);
@@ -1719,8 +1719,8 @@ function part(n) {
     const names = pg => pg.$$eval('#rows tr .nm a', els => els.map(a => a.textContent.trim()));
     const warns = pg => pg.$$eval('#rows tr', trs => trs.filter(tr => tr.querySelector('.nm-w')).map(tr => [tr.querySelector('.nm a').textContent.trim(), tr.querySelector('.nm-w').textContent.trim()]));
     let tr = await open(browser, { path: '/workspace/jobs/' });
-    check('Resell: no column chosen sorts by stage, the deal closest to closing first, pitches last, then by name; the footer says so', [await names(tr.page), await text(tr.page, '#sortedBy')],
-      [['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '<img src=x onerror="window.__xss=1">', '90 Pitch St 11B'], 'Sorted by stage']);
+    check('Resell: no column chosen sorts by stage in the order a deal moves (Prep, Active, In contract), pitches last, then by name; the footer says so', [await names(tr.page), await text(tr.page, '#sortedBy')],
+      [['<img src=x onerror="window.__xss=1">', '12 Sample Lane', '20 Sample Ave 7B', '100 Example St 4A', '90 Pitch St 11B'], 'Sorted by stage']);
     const wn = await warns(tr.page);
     check('Resell, owner: a warn line under a job with a missing or broken link, saying which', [wn.map(x => x[0]).sort(), (wn.find(x => x[0] === '20 Sample Ave 7B') || [0, ''])[1].includes('Drive: No Drive folder linked'), (wn.find(x => x[0] === '12 Sample Lane') || [0, ''])[1].includes('Drive:')],
       [['12 Sample Lane', '20 Sample Ave 7B', '<img src=x onerror="window.__xss=1">'].sort(), true, true]);
@@ -1772,8 +1772,8 @@ function part(n) {
     /* the owner: the groups and their order, then each kind of key date */
     let tk = await open(browser, { rows: RK() });
     check('overview 11b: no page errors', tk.errors, []);
-    check('overview groups: In contract, Live, Prep, Pitches, Developments, in that order, each heading with its count', await tk.page.$$eval('#jobs h3.ov-g', els => els.map(e => [e.dataset.g, e.textContent.replace(/\s+/g, ' ').trim()])),
-      [['contract', 'In contract 1'], ['live', 'Active 3'], ['prep', 'Prep 1'], ['pitch', 'Pitches 1'], ['dev', 'Developments 1']]);
+    check('overview groups: Prep, Active, In contract, Pitches, Developments, in that order, each heading with its count', await tk.page.$$eval('#jobs h3.ov-g', els => els.map(e => [e.dataset.g, e.textContent.replace(/\s+/g, ' ').trim()])),
+      [['prep', 'Prep 1'], ['live', 'Active 3'], ['contract', 'In contract 1'], ['pitch', 'Pitches 1'], ['dev', 'Developments 1']]);
     check('overview groups: an owner has no "Your deals" group, and every job sits in exactly one group', [(await ovGroups(tk.page)).some(g => g[0] === 'own'), (await ovNames(tk.page)).length], [false, 7]);
     check('overview groups: inside Live, late first, then the soonest date, then the one with nothing coming (by name)', await groupNames(tk.page, 'live'), ['55 Other St', '20 Sample Ave 7B', '12 Sample Lane']);
     const k1 = await keyOf(tk.page, '100 Example St 4A');
@@ -1829,7 +1829,7 @@ function part(n) {
     RA.properties.find(x => x.id === 'p2').core.agentIds = ['katie-cook'];
     tk = await open(browser, { rows: RA, members: [KATIE] });
     check('agent: no page errors', tk.errors, []);
-    check('agent groups: Your deals first, then the state\'s deals by stage; an owner\'s Prep and other states\' listings are not theirs to see', await ovGroups(tk.page), [['own', '1'], ['contract', '1'], ['live', '1'], ['pitch', '1'], ['dev', '1']]);
+    check('agent groups: Your deals first, then the state\'s deals by stage; an owner\'s Prep and other states\' listings are not theirs to see', await ovGroups(tk.page), [['own', '1'], ['live', '1'], ['contract', '1'], ['pitch', '1'], ['dev', '1']]);
     check('agent groups: their own deal is in Your deals and nowhere below, and every job is listed once', [await groupNames(tk.page, 'own'), await groupNames(tk.page, 'live'), (await ovNames(tk.page)).slice().sort()],
       [['20 Sample Ave 7B'], ['55 Other St'], ['100 Example St 4A', '20 Sample Ave 7B', '55 Other St', '619 Example Ave', '90 Pitch St 11B']]);
     const a2 = await keyOf(tk.page, '20 Sample Ave 7B'), a5 = await keyOf(tk.page, '55 Other St'), a1 = await keyOf(tk.page, '100 Example St 4A');

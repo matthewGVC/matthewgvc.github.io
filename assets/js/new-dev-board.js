@@ -10,8 +10,11 @@
    the person sees. A headline sentence above says what's overdue, how many units are left and what's
    next. Active developments first (overdue, then by next date); Possible returns and Finished below,
    folded. A development with no milestones says "Not tracked yet", never six empty bars.
-   Reads: dev_projects (the columns below), then properties id,match for one-house developments.
-   Needs: property-library.js, who-sees.js, dev-build.js, dev-milestones.js, workspace-data.js (GVC_WS.devJob), skeleton.js.
+   Reads: dev_projects (the columns below), then properties id,match for one-house developments. For the owner, admins and
+   marketing only (who-sees.js leadWarnings), also the lead counts' state and places (leads.js), for one more sentence after the
+   headline: which active developments have a place leads come from gone quiet, or that the counts aren't available. A read
+   that fails adds nothing.
+   Needs: property-library.js, who-sees.js, dev-build.js, dev-milestones.js, workspace-data.js (GVC_WS.devJob), skeleton.js, leads.js.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -63,7 +66,7 @@
 
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
-    var today = W.today(), f = { market: '', q: '', archived: false }, S = null, rows = [], houses = {}, jobs = [];
+    var today = W.today(), f = { market: '', q: '', archived: false }, S = null, rows = [], houses = {}, jobs = [], leads = null;
     host.classList.add('nd');
     host.innerHTML = '<p class="nd-head" id="ndHead">' + (SK ? '<span class="skel-bar skel-head" aria-hidden="true"></span>' : '') + '</p>' +
       '<div class="nd-bar"><label class="search nd-q"><input id="ndQ" type="search" placeholder="Search developments" aria-label="Search developments"></label>' +
@@ -109,7 +112,38 @@
         '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completion) ? ' <span class="nd-past">passed</span>' : '') : '') + '</div>' +
         '<div class="nd-err">' + (e ? esc(e + (e === 1 ? ' error' : ' errors')) : '') + '</div></li>';
     }
+    /* the one lead sentence after the headline (stage 11d): the counts aren't available, or which active developments on this list
+       have a place gone quiet (Task 3's rule); nothing when all is well or nothing could be read */
+    function leadSentence(list) {
+      var LD = global.GVC_LEADS;
+      if (!leads || !LD) return '';
+      if (LD.showsUnavailable(leads.mode)) return LD.UNAVAILABLE;
+      var act = {};
+      list.forEach(function (j) { if (j.status === 'active') act[j.id] = j.name; });
+      var names = [], seen = {};
+      LD.quietPlaces(leads.places, leads.st.readDay).forEach(function (p) { if (p.devId && act[p.devId] && !seen[p.devId]) { seen[p.devId] = 1; names.push(act[p.devId]); } });
+      if (!names.length) return '';
+      names.sort(function (a, b) { return a.localeCompare(b); });
+      if (names.length === 1) return 'Leads have gone quiet at ' + names[0] + '.';
+      return 'Leads have gone quiet at ' + names.length + ' developments: ' + names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + '.';
+    }
+    /* the counts' state and places, once, for the people who may act on them; null when not asked, off or unreadable */
+    function readLeads() {
+      var LD = global.GVC_LEADS;
+      if (!LD || !S.can('leadWarnings')) return Promise.resolve(null);
+      var call = function (path, init) { return P.call(path, init); }, today = LD.nyDay(new Date());
+      return LD.readState(call).then(function (st) {
+        var m = LD.mode(st, today);
+        if (m === 'off') return null;
+        if (LD.showsUnavailable(m)) return { st: st, mode: m, places: null };
+        return LD.readPlaces(call).then(function (pl) { return pl ? { st: st, mode: m, places: pl } : null; });
+      }).then(null, function () { return null; });
+    }
     function headline(list) {
+      var lead = leadSentence(list), h = headlineOf(list);
+      return lead ? h + ' ' + esc(lead) : h;
+    }
+    function headlineOf(list) {
       var act = list.filter(function (j) { return j.status === 'active'; });
       if (!act.length) return 'No active developments.';
       // how many developments have work past its date (not how many Asana tasks: an old project's open tasks would swamp it)
@@ -154,8 +188,9 @@
     ]).then(function (r) {
       S = r[0]; rows = r[1] || [];
       var ids = rows.map(function (x) { return x.house_listing_id; }).filter(Boolean);
-      return ids.length ? rest('/properties?select=id,match&id=in.(' + ids.map(encodeURIComponent).join(',') + ')') : [];
-    }).then(function (hs) {
+      return Promise.all([ids.length ? rest('/properties?select=id,match&id=in.(' + ids.map(encodeURIComponent).join(',') + ')') : [], readLeads()]);
+    }).then(function (r) {
+      var hs = r[0]; leads = r[1];
       houses = {}; (hs || []).forEach(function (h) { houses[h.id] = h; });
       build(); paintMarkets(); render();
       if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);

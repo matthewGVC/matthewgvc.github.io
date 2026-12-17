@@ -264,6 +264,16 @@ const devJobs = W.buildJobs({ properties: [{ id: 'p9', slug: '619-x', label: '61
 check('dev: the build phase goes in the hover, the stage word leads; the listing knows its development', devJobs.map(x => [x.type, x.devProjectId || null, x.phase || null, x.type === 'development' ? [x.stage, x.phaseNow] : null]),
   [['listing', 'd9', null, null], ['development', null, null, ['Not tracked yet', 'Construction: Framing']]]);
 
+/* ---------- the agents on a development (stage 11d: who may see its leads card) ---------- */
+const agentJobs = W.buildJobs({ properties: [
+  { id: 'a1', slug: 'a1', label: 'A1', kind: 'sale', market: 'NJ', stage: 'Live', dev_project_id: 'dz', core: { agentIds: ['katie-cook', 'john-gasdaska'], suggestedAgentIds: ['karl-brisard'] } },
+  { id: 'a2', slug: 'a2', label: 'A2', kind: 'sale', market: 'NJ', stage: 'Live', dev_project_id: 'dz', core: { agentIds: ['katie-cook'] } },
+  { id: 'a3', slug: 'a3', label: 'A3', kind: 'sale', market: 'NJ', stage: 'Live', dev_project_id: 'other', core: { agentIds: ['marli-nolan'] } }], pitches: [],
+  devProjects: [{ id: 'dz', slug: 'dz', label: 'DZ', market: 'NJ', milestones: {} }], changes: [] }, TODAY);
+check('devAgentIds: every agent on any of its listings once, no suggested agent, none from another development', W.devAgentIds('dz', agentJobs), ['katie-cook', 'john-gasdaska']);
+check('devAgentIds: a development with no listing, and no jobs at all', [W.devAgentIds('nobody', agentJobs), W.devAgentIds('dz', null)], [[], []]);
+check('devAgentIds: a one-house development takes its house\'s agents (its own job carries them)', W.devAgentIds('d1', [{ type: 'development', id: 'd1', agentIds: ['katie-cook'] }]), ['katie-cook']);
+
 /* ---------- status, units and open work (new developments, 0036) ---------- */
 const nd = (o) => W.devJob(Object.assign({ id: 'dx', slug: 'dx', label: 'DX', market: 'FL', milestones: {}, folder_state: 'unlinked' }, o), TODAY);
 check('isLiveDev: active, dormant, finished, archived, no status', [{ status: 'active' }, { status: 'dormant' }, { status: 'finished' }, { status: 'active', archived_at: '2026-01-01' }, {}].map(W.isLiveDev), [true, false, false, false, true]);

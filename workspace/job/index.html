@@ -154,6 +154,11 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 /* a development at a glance: phones only, where the overview is too long to scan (overhaul 7b-4) */
 #glanceCard{display:none;margin:16px 0 24px}
 @media (max-width:700px){#glanceCard{display:block}}
+/* leads on a development (stage 11d): straight after the glance card, full width; the host is empty (no gap) unless the card is drawn */
+#leadsHost:not(:empty){margin-top:24px}
+#leadsCard p{margin:0}
+#leadsCard .ld-links{list-style:none;margin:12px 0 0;padding:0}
+#leadsCard .ld-links a{min-height:40px}
 .glance{list-style:none;margin:0;padding:0}
 .glance li{display:grid;grid-template-columns:7.5em minmax(0,1fr);column-gap:10px;padding:8px 0;border-top:1px solid var(--rule)}
 .glance li:first-child{border-top:0}
@@ -288,6 +293,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/roster.js"></script>
 <script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/leads.js"></script>
 <script src="../../assets/js/dev-addresses.js"></script>
 <script src="../../assets/js/places.js"></script>
 <script src="../../assets/js/address-aliases.js"></script>
@@ -316,6 +322,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 <script src="../../assets/js/job-page/devfiles.js"></script>
 <script src="../../assets/js/job-page/finishes.js"></script>
 <script src="../../assets/js/job-page/glance.js"></script>
+<script src="../../assets/js/job-page/leads.js"></script>
 <script src="../../assets/js/walkthrough.js"></script>
 <script src="../../assets/js/dev-build.js"></script>
 <script src="../../assets/js/job-page/build.js"></script>
@@ -437,7 +444,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         // the pieces asked of the helper (0017); unreadable (0017 not run yet) means none
         kind === 'listing' || kind === 'pitch' ? requestsOf(row) : Promise.resolve([]),
         // a development's own house listings: where it is and who sells it (overhaul 7a)
-        kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=slug,label,stage,side,core,de_listing_id').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=slug,label,stage,side,core,de_listing_id,dev_project_id').catch(function () { return []; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
         kind === 'dev' && GVC_DEV_ADDRESSES.of(row.slug).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
@@ -524,6 +531,12 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, folderReq: state.folderReq, dev: state.dev, drive: state.drive, W: W, I: I, esc: esc,
       doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, onSheet: paintRebuild,
       currentRow: function () { return state.row; } };
+  }
+  // the Leads card's inputs (stage 11d): the development, who is looking, and the listings on it with their agents
+  function leadsCtx() {
+    var dev = state.dev || (kind === 'dev' ? state.row : null);
+    var jobs = (state.houses || []).map(function (h) { return { devProjectId: h.dev_project_id, agentIds: (h.core || {}).agentIds || [] }; }).concat(state.job ? [state.job] : []);
+    return { dev: dev, see: state.see, jobs: jobs, call: function (path, init) { return P.call(path, init); }, W: W, esc: esc };
   }
   // the development's own cards on a development that is one house (D141); sfh: the cards draw the
   // single-house cut (the sale milestones, one Asana and one budget link, no payments table)
@@ -788,14 +801,15 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         '<div class="mt-sub" id="photosHost">' + JP.photos.html(c) + '</div>' + (JP.slim ? '' : '<div class="mt-sub" id="postsHost">' + JP.posts.html(c) + '</div>') +
         (dv && !JP.slim ? '<div class="mt-sub">' + JP.devFiles.html(dc, true) + '</div>' : '')) + '</div>' : '') +
       (kind === 'pitch' ? '<div id="piecesHost">' + JP.kit.piecesHtml(c) + '</div>' : '') +
-      (kind === 'dev' ? JP.glance.html(c) + '<div id="devFactsHost">' + JP.devFacts.html(c) + '</div>' + JP.units.html(c) + JP.devFiles.html(c) + '<div id="finHost">' + JP.finishes.html(c) + '</div>' + '<div id="buildHost">' + JP.build.html(c) + '</div>' : '') +
-      (dv ? JP.glance.html(dc) + '<div id="finHost">' + JP.finishes.html(dc) + '</div>' + '<div id="buildHost">' + JP.build.html(dc) + '</div>' : '') +
+      (kind === 'dev' ? JP.glance.html(c) + '<div id="leadsHost"></div><div id="devFactsHost">' + JP.devFacts.html(c) + '</div>' + JP.units.html(c) + JP.devFiles.html(c) + '<div id="finHost">' + JP.finishes.html(c) + '</div>' + '<div id="buildHost">' + JP.build.html(c) + '</div>' : '') +
+      (dv ? JP.glance.html(dc) + '<div id="leadsHost"></div><div id="finHost">' + JP.finishes.html(dc) + '</div>' + '<div id="buildHost">' + JP.build.html(dc) + '</div>' : '') +
       '<div class="' + (right.length ? 'two' : 'one') + '"><div class="stack">' + left.join('') + '</div><div class="stack">' + right.join('') + '</div></div>');
     if (kind === 'listing' || kind === 'pitch') paintRebuild(JP.kit.judgeAll(c, (r.scan && r.scan.pieces) || {}, false));
     if ($('piecesHost')) JP.kit.wirePieces(c);
     if (kind === 'dev') { JP.dev.wire($('msHost'), c); JP.build.wire($('buildHost'), c); }
     if (dv) { JP.dev.wire($('msHost'), dc); JP.build.wire($('buildHost'), dc); }
     if ($('devFactsHost')) JP.devFacts.wire($('devFactsHost'), dv ? dc : c);
+    if ($('leadsHost')) JP.leads.wire($('leadsHost'), leadsCtx());
     if ($('finHost')) JP.finishes.wire($('finHost'), dv ? dc : c);
     if ($('factsHost')) JP.facts.wire($('factsHost'), c);
     if ($('sellersHost')) JP.sellers.wire($('sellersHost'), Object.assign({}, c, { dev: dv }));

@@ -90,8 +90,9 @@ check('nav: James (NJ, FL) has no Cheat Sheet', P.james.nav, ['overview', 'resel
 check('nav: Karl (FL) has no Cheat Sheet', P.karl.nav, ['overview', 'resell', 'newdev', 'calendar', 'match']);
 check('nav: Katie (NYC agent) has no Errors', P.katie.nav, ['overview', 'calendar', 'cheat']);
 check('nav: John (NYC agent) has no Errors', P.john.nav, ['overview', 'calendar', 'cheat']);
-check('nav: Marli (NJ agent) has no Cheat Sheet', P.marli.nav, ['overview', 'calendar']);
-check('nav: Nicole M. (FL agent)', P.nicole.nav, ['overview', 'calendar']);
+check('nav: Marli (NJ agent) has New Dev (her own state\'s lines), no Cheat Sheet', P.marli.nav, ['overview', 'newdev', 'calendar']);
+check('nav: Nicole M. (FL agent) has New Dev', P.nicole.nav, ['overview', 'newdev', 'calendar']);
+check('nav: an agent in NJ and NYC has New Dev and the Cheat Sheet, an agent in NYC and FL too', [of({ name: 'X', role: 'team', markets: ['NYC', 'NJ'] }, { roster }).nav, of({ name: 'X', role: 'team', markets: ['FL', 'NYC'] }, { roster }).nav], [['overview', 'newdev', 'calendar', 'cheat'], ['overview', 'newdev', 'calendar', 'cheat']]);
 check('nav: shared is Overview and Calendar', P.shared.nav, ['overview', 'calendar']);
 check('nav: agent with no market has no Cheat Sheet', P.nomarket.nav, ['overview', 'calendar']);
 check('nav: null role empty', P.nullRole.nav, []);
@@ -100,7 +101,12 @@ check('nav: helper empty', P.helper.nav, []);
 // pages
 check('pages: ops include guide and job', [P.ayuen.pageAllowed('guide'), P.ayuen.pageAllowed('job')], [true, true]);
 check('pages: owner, admin, marketing have guide', [P.matt, P.jonathan, P.sydney].map(w => w.pageAllowed('guide')), [true, true, true]);
-check('pages: agent has no guide, resell, newdev, tools', ['guide', 'resell', 'newdev', 'tools'].map(k => P.katie.pageAllowed(k)), [false, false, false, false]);
+check('pages: a New York agent has no guide, resell, newdev, tools', ['guide', 'resell', 'newdev', 'tools'].map(k => P.katie.pageAllowed(k)), [false, false, false, false]);
+check('pages: an NJ or FL agent has newdev and nothing else new (no guide, resell, errors, tools)', [P.marli, P.nicole].map(w => ['newdev', 'guide', 'resell', 'match', 'tools'].map(k => w.pageAllowed(k))), [[true, false, false, false, false], [true, false, false, false, false]]);
+check('pages: the shared sign-in and an agent with no market get no newdev', [P.shared.pageAllowed('newdev'), P.nomarket.pageAllowed('newdev')], [false, false]);
+check('devStates: null for everyone but an agent; an agent\'s own NJ or FL markets, [] for New York or no market', ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'shared', 'nullRole', 'helper', 'katie', 'john', 'marli', 'nicole', 'nomarket'].map(n => P[n].devStates), [null, null, null, null, null, null, null, null, [], [], ['NJ'], ['FL'], []]);
+check('devStates: an agent in several markets keeps only NJ and FL', of({ name: 'X', role: 'team', markets: ['NYC', 'FL', 'NJ'] }, { roster }).devStates, ['FL', 'NJ']);
+check('an NJ or FL agent still has no archived toggle, Errors, tools or make', [P.marli, P.nicole].map(w => [w.archived, w.errors, w.tools, w.make, w.syncs]), [[false, 'none', false, false, false], [false, 'none', false, false, false]]);
 check('pages: an agent has no Errors page, and the owner, admin, marketing and ops still do', [P.katie, P.marli, P.matt, P.jonathan, P.sydney, P.ayuen].map(w => w.pageAllowed('match')), [false, false, true, true, true, true]);
 check('pages: agent has the job page', P.katie.pageAllowed('job'), true);
 check('pages: Platforms we use for every person, never the shared sign-in or no role', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared, P.nullRole].map(w => w.pageAllowed('platforms')), [true, true, true, true, true, false, false]);

@@ -13,6 +13,9 @@
      pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
      pageAllowed(key), syncs, tools, make, archived, budgets,
      errors    'all' | 'markets' | 'none' (an agent has no Errors page, Jonathan 2026-12-17)
+     devStates which states' developments and pipeline lines the New Dev board draws: null = every state (everyone but an agent); an
+               agent's is their own markets that are NJ or FL ([] = none: a New York agent has no New Dev). An agent with one gets
+               `newdev` in nav and pages (stage R1, Jonathan 2026-12-17); no archived toggle, lead sentence, Errors or owner controls
      leads     which developments' lead counts a person's cards may show (stage 11d): 'all' (owner, admin, marketing), 'open' (ops: the
                developments they can already open), 'mine' (an agent: a development with a listing of theirs), 'none' (shared, no role)
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search),
@@ -106,6 +109,7 @@
 
     function marketOk(m) { return everyState || (!!m && has(markets, m)); }
     var nyc = everyState || has(markets, 'NYC');
+    var devStates = view === 'agent' ? markets.filter(function (m) { return m === 'NJ' || m === 'FL'; }) : null;
 
     var nav = [];
     if (view === 'owner' || view === 'full' || view === 'ops') {
@@ -114,7 +118,9 @@
       nav.push('match');
       if (view === 'owner') nav.push('tools');
     } else if (view === 'agent') {
-      nav = ['overview', 'calendar'];
+      nav = ['overview'];
+      if (devStates && devStates.length) nav.push('newdev');   // New Dev for an NJ or FL agent: their own state's lines (stage R1)
+      nav.push('calendar');
       if (nyc) nav.push('cheat');
     } else if (view === 'shared') {
       nav = ['overview', 'calendar'];
@@ -181,7 +187,7 @@
       pageAllowed: function (key) { return has(pages, key); },
       syncs: view === 'owner', tools: view === 'owner', make: view === 'owner',
       archived: view === 'owner' || view === 'full' || view === 'ops',
-      errors: errors, leads: leads,
+      errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap) { return can(who, cap); },
       isMine: isMine, inScope: inScope, inList: inList, eventInScope: eventInScope, errorInScope: errorInScope

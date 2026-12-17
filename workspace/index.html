@@ -397,7 +397,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   /* ---------- the groups: closest to closing first ---------- */
   var GROUPS = [
     ['contract', 'In contract', function (j) { return j.stage === 'Accepted offer' || j.stage === 'In contract'; }],
-    ['live', 'Live', function (j) { return j.stage === 'Live'; }],
+    ['live', 'Active', function (j) { return j.stage === 'Live'; }],
     ['prep', 'Prep', function (j) { return j.stage === 'Prep'; }],
     ['pitch', 'Pitches', function (j) { return j.type === 'pitch'; }],
     ['dev', 'Developments', function (j) { return j.type === 'development'; }]

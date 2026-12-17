@@ -1773,7 +1773,7 @@ function part(n) {
     let tk = await open(browser, { rows: RK() });
     check('overview 11b: no page errors', tk.errors, []);
     check('overview groups: In contract, Live, Prep, Pitches, Developments, in that order, each heading with its count', await tk.page.$$eval('#jobs h3.ov-g', els => els.map(e => [e.dataset.g, e.textContent.replace(/\s+/g, ' ').trim()])),
-      [['contract', 'In contract 1'], ['live', 'Live 3'], ['prep', 'Prep 1'], ['pitch', 'Pitches 1'], ['dev', 'Developments 1']]);
+      [['contract', 'In contract 1'], ['live', 'Active 3'], ['prep', 'Prep 1'], ['pitch', 'Pitches 1'], ['dev', 'Developments 1']]);
     check('overview groups: an owner has no "Your deals" group, and every job sits in exactly one group', [(await ovGroups(tk.page)).some(g => g[0] === 'own'), (await ovNames(tk.page)).length], [false, 7]);
     check('overview groups: inside Live, late first, then the soonest date, then the one with nothing coming (by name)', await groupNames(tk.page, 'live'), ['55 Other St', '20 Sample Ave 7B', '12 Sample Lane']);
     const k1 = await keyOf(tk.page, '100 Example St 4A');
@@ -1781,7 +1781,7 @@ function part(n) {
     const k2 = await keyOf(tk.page, '20 Sample Ave 7B');
     check('key date, soon: the next date ahead, in its planned wording', [k2.cls, k2.text], ['pj-d soon', 'Board interview ' + await fmt(tk.page, dayAt(3))]);
     const k3 = await keyOf(tk.page, '12 Sample Lane');
-    check('key date, soft: nothing to act on says how long it has been live', [k3.cls, k3.text], ['pj-d soft', 'Live since ' + await fmt(tk.page, dayAt(-20))]);
+    check('key date, soft: nothing to act on says how long it has been live', [k3.cls, k3.text], ['pj-d soft', 'Active since ' + await fmt(tk.page, dayAt(-20))]);
     const k4 = await keyOf(tk.page, '90 Pitch St 11B');
     check('key date, soft: a pitch says when it was pitched', [k4.cls, k4.text], ['pj-d soft', 'Pitched ' + await fmt(tk.page, '2026-08-04')]);
     const k5 = await keyOf(tk.page, '619 Example Ave');

@@ -154,6 +154,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   await t.page.waitForTimeout(150);
   check('"The money" carries the pied-a-terre line, and the rest of the sheet is unchanged', [await t.page.$$eval('.cs-sec', ss => ss.filter(s => s.querySelector('h3').textContent === 'The money').map(s => s.querySelector('.cs-pied').textContent)),
     (await secs(t.page)).map(x => x[0])], [['Unit\'s share of the assessed value: $987,819 (5.15% of the shares)'], ['The apartment', 'The money', 'Board and building rules', 'The building', 'Keys and management']]);
+  check('the printed sheet\'s sub line says Active where the stored stage is Live, as the screen does', (await t.page.$eval('.cs-sub', e => e.textContent)).split(' · ').slice(-1), ['Active']);
   const sheetText = await t.page.evaluate(() => document.body.innerText);
   check('the printed page shows no seller or attorney text', /seller|attorney/i.test(sheetText), false);
   check('the tool\'s own script never names the seller table', /deal_sellers|save_deal_sellers/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'tools', 'cheat-sheet', 'index.html'), 'utf8')), false);

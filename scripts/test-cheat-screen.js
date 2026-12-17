@@ -238,7 +238,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('a unit with no value of its own shows its building\'s facts', [val('Pets'), val('Keys')], ['Cats and small dogs', 'Keys with the doorman']);
   check('the unit\'s own facts are there too, no blank lines on screen', [val('Price'), val('Beds'), dl.every(r => r[1] !== '')], ['$2,250,000', '2', true]);
   check('the pied-a-terre line: $987,819, 5.15% of the shares, no year, no verdict', await text(p, '#csPied'), 'Unit\'s share of the assessed value: $987,819 (5.15% of the shares)');
-  check('the place, stage and agent show', [(await text(p, '.cs-sub')).includes('Testville'), (await text(p, '.cs-sub')).includes('Live'), (await text(p, '#csTeam')).includes('Elyse B. Gutman')], [true, true, true]);
+  check('the place, stage and agent show', [(await text(p, '.cs-sub')).includes('Testville'), (await text(p, '.cs-sub')).includes('Active'), (await text(p, '#csTeam')).includes('Elyse B. Gutman')], [true, true, true]);
   check('the sections come in the order a call goes: rules, keys, apartment, building (no money here: this made-up unit has none)', await p.$$eval('#csSecs h2', els => els.map(e => e.textContent)), ['Board and building rules', 'Keys and management', 'The apartment', 'The building']);
   check('Print opens the printed sheet for this listing, in a new tab', [await p.$eval('#csPrint', a => a.getAttribute('href')), await p.$eval('#csPrint', a => a.target)], ['../../tools/cheat-sheet/?listing=1-example-tower-4a', '_blank']);
   check('the job-page link goes to its Facts card', await p.$eval('#csJobLink', a => a.getAttribute('href')), '../job/?listing=1-example-tower-4a#factsHost');

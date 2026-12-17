@@ -265,7 +265,7 @@
   function overview() {
     var most = Math.max.apply(null, mdl.stages.map(function (s) { return s.deals.length; }));
     return head(M.name(market), longDay(new Date()), 'ends') + '<div class="cols' + (most >= 100 ? ' three' : most >= 10 ? ' wide' : '') + '">' + mdl.stages.map(function (s, i) {
-      return '<div class="col in' + (s.deals.length ? '' : ' zero') + '" style="--i:' + i + '"><span class="ser num">' + s.deals.length + '</span><span class="cap">' + esc(s.name) + '</span></div>';
+      return '<div class="col in' + (s.deals.length ? '' : ' zero') + '" style="--i:' + i + '"><span class="ser num">' + s.deals.length + '</span><span class="cap">' + esc(s.label || s.name) + '</span></div>';
     }).join('') + '</div>';
   }
   function skeleton() {
@@ -404,7 +404,7 @@
   function paintPipe(sc) {
     var pipe = $('pipe');
     if (!pipe.children.length) {
-      pipe.innerHTML = REEL.STAGES.map(function (s) { return '<div class="seg cap">' + esc(s.name) + '<em>0</em><span class="bar"><b></b></span></div>'; }).join('');
+      pipe.innerHTML = REEL.STAGES.map(function (s) { return '<div class="seg cap">' + esc(s.label || s.name) + '<em>0</em><span class="bar"><b></b></span></div>'; }).join('');
     }
     [].forEach.call(pipe.children, function (seg, i) {
       var n = mdl ? mdl.stages[i].deals.length : 0, em = seg.querySelector('em');

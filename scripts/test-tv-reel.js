@@ -64,6 +64,7 @@ check('pages are balanced and never longer than the limit', [R.pages(0, 9), R.pa
   const opts = { clock: () => '2:00 PM', dayKey: (d) => d.toISOString().slice(0, 10) };
   const m = R.model(board, jobs, '2026-12-14', opts);
   check('five stages, in order', m.stages.map((s) => s.name), ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract']);
+  check('the stored stage Live is drawn as Active; the other stages keep their names', m.stages.map((s) => s.label || s.name), ['Pitch', 'Prep', 'Active', 'Accepted offer', 'In contract']);
   check('deals by stage, A to Z; no development unit, purchase or closed deal', m.stages.map((s) => s.deals.map((d) => d.id)), [['b'], [], ['c', 'a'], [], []]);
   const [c, a] = m.stages[2].deals, b = m.stages[0].deals[0];
   check('a deal: name, unit, lead agent, price, place, rooms, photo', a, { id: 'a', name: '22 Bleecker', unit: '2B', who: 'John Gasdaska', price: '$2,100,000', rental: false, place: 'SoHo', placeKind: 'Neighborhood', rooms: ['2 beds', '1 bath'], img: 'https://media.example.com/a.jpg' });
@@ -77,7 +78,7 @@ check('pages are balanced and never longer than the limit', [R.pages(0, 9), R.pa
     { key: '2026-12-17', dow: 'Thu', dnum: '17', name: '22 Bleecker', unit: '2B', what: 'Contract signing' },
     { key: '2026-12-20', dow: 'Sun', dnum: '20', name: '22 Bleecker', unit: '2B', what: 'Contract closing' }
   ]);
-  check('an empty answer is an empty model', R.model({}, [], '2026-12-14'), { stages: m.stages.map((s) => ({ key: s.key, name: s.name, deals: [] })), devs: [], dates: [] });
+  check('an empty answer is an empty model', R.model({}, [], '2026-12-14'), { stages: m.stages.map((s) => (s.label ? { key: s.key, name: s.name, label: s.label, deals: [] } : { key: s.key, name: s.name, deals: [] })), devs: [], dates: [] });
 }
 
 /* ---------------- one pass of the reel ---------------- */
@@ -98,7 +99,7 @@ const modelOf = (jobs) => R.model(boardOf(jobs), jobs, '2026-12-14');
   check('1 or 2 deals: a chapter, no page, every deal featured', [kinds(ofStage(one, 'pitch')), kinds(ofStage(one, 'prep'))], [['chapter', 'spotlight', 'spotlight'], ['chapter', 'spotlight']]);
   check('Live: chapter, one page of 9, three features', kinds(ofStage(one, 'live')), ['chapter', 'page', 'spotlight', 'spotlight', 'spotlight']);
   check('In contract: 11 deals are two pages of 6 and 5, then two features', ofStage(one, 'contract').map((s) => s.kind === 'page' ? s.from + '-' + s.to + '/' + s.total : s.kind), ['chapter', '1-6/11', '7-11/11', 'spotlight', 'spotlight']);
-  check('a chapter carries the count and always splits', ofStage(one, 'live')[0], Object.assign({}, ofStage(one, 'live')[0], { count: 9, move: 'split', label: 'Live', si: 2, ms: R.TIMES.chapter }));
+  check('a chapter carries the count and always splits', ofStage(one, 'live')[0], Object.assign({}, ofStage(one, 'live')[0], { count: 9, move: 'split', label: 'Active', si: 2, ms: R.TIMES.chapter }));
   check('scenes are numbered in order', one.map((s) => s.at), one.map((_, i) => i));
   check('every scene has a time and a way in', one.every((s) => s.ms > 0 && typeof s.move === 'string'), true);
 

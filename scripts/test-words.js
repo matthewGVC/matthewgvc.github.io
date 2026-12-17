@@ -33,6 +33,12 @@ check('refused(): a text that merely contains 403 is not a refusal; a 403 status
 check('the plain refusal never says DE or helper', W.BANNED.some(b => b.test(W.REFUSED)), false);
 check('Elliman words the job page writes need no swap', ['Change it in Elliman first', 'Typed here until Elliman or Asana has it', 'Building: Pets set to No'].map(t => W.plain(t) === t), [true, true, true]);
 check('the fact badge DE reads as Elliman', W.plain('DE says $2,250,000'), 'Elliman says $2,250,000');
+check('the stored stage Live reads Active where it stands as the stage', [W.plain('Live'), W.plain(' Live '), W.plain('Sale · Live'), W.plain('Live · NYC'), W.plain('the listing is Live.'), W.plain('went back to Live on 8 May'),
+  W.plain('still says Live'), W.plain('once Live: the price'), W.plain('Elliman shows it Live'), W.plain('Prep, Live, Accepted offer')],
+  ['Active', ' Active ', 'Sale · Active', 'Active · NYC', 'the listing is Active.', 'went back to Active on 8 May', 'still says Active', 'once Active: the price', 'Elliman shows it Active', 'Prep, Active, Accepted offer']);
+check('Live stays as written inside names, tasks and facts', ['Final Review before Go-Live', 'Go Live', 'Live-in superintendent', 'Live-in Super', '12 Live Oak Ln', 'Sale · Live Oak', 'moved to Live Oak', 'Delivery', 'Live Oak', 'Website live'].map(t => W.plain(t) === t), Array(10).fill(true));
+check('every Live pattern in the swaps has a BANNED twin, so tidy acts on it', ['Live', 'Sale · Live', 'Live · NYC', 'is Live', 'Prep, Live'].map(t => W.BANNED.some(b => b.test(t))), [true, true, true, true, true]);
+check('plain Live twice is the same', W.plain(W.plain('Sale · Live')), 'Sale · Active');
 check('markets', [MK.CODES, MK.byState('ny').code, MK.signage('NYC'), MK.signage('NJ'), MK.houses('FL'), MK.deck('FL'), MK.name('NJ'), MK.get('XX')],
   [['NYC', 'NJ', 'FL'], 'NYC', false, true, true, 'nj', 'New Jersey', null]);
 check('StreetEasy links: New York City only', [MK.hasStreetEasy('NYC'), MK.hasStreetEasy('NJ'), MK.hasStreetEasy('FL'), MK.hasStreetEasy('XX'), MK.hasStreetEasy()], [true, false, false, false, false]);
@@ -68,6 +74,12 @@ check('market time zones: all three are New York\'s today, shown as ET', [MK.tim
   await page.waitForTimeout(200);
   check('raw: the observer leaves what is added inside raw, and a text edit inside it', [await text('rawadd'), await text('rawb'), await text('rawdeep')], ['DE new in raw', 'DE edited in raw', 'DE deep']);
   check('raw: the observer still rewrites what is added outside it', await text('plainadd'), 'Elliman new outside');
+  // a stage chip is a text that is the one word; a street called Live Oak is not
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<span id="chip">Live</span><span id="street">12 Live Oak Ln</span><span id="rawchip" data-raw>Live</span><span id="tl">Final Review before Go-Live</span>');
+    GVC_WORDS.tidy(document.body);
+  });
+  check('a page\'s tidy rewrites a Live chip and leaves a street, a task name and typed text', [await text('chip'), await text('street'), await text('rawchip'), await text('tl')], ['Active', '12 Live Oak Ln', 'Live', 'Final Review before Go-Live']);
   await browser.close();
   console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);

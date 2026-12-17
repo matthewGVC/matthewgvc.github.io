@@ -15,7 +15,7 @@
   var STAGES = [
     { key: 'pitch', name: 'Pitch' },
     { key: 'prep', name: 'Prep' },
-    { key: 'live', name: 'Live' },
+    { key: 'live', name: 'Live', label: 'Active' },   // name is the stored stage it matches; label is the word the board draws
     { key: 'offer', name: 'Accepted offer' },
     { key: 'contract', name: 'In contract' }
   ];
@@ -110,7 +110,7 @@
         // a development's units and our own purchases never show as deals; developments are their own scene
         return j.stage === s.name && j.type !== 'development' && !j.devProjectId && j.side !== 'buy' && !j.closed;
       }).sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (j) { return dealOf(j, raw[j.id], s); });
-      return { key: s.key, name: s.name, deals: deals };
+      return { key: s.key, name: s.name, label: s.label, deals: deals };
     });
     var devs = jobs.filter(function (j) { return j.type === 'development' && !j.archived && (!j.status || j.status === 'active'); })
       .sort(function (a, b) { return a.name.localeCompare(b.name); })
@@ -154,13 +154,13 @@
     m.stages.forEach(function (s, si) {
       var n = s.deals.length;
       if (!n) return;
-      out.push({ kind: 'chapter', pal: s.key, si: si, label: s.name, count: n, ms: TIMES.chapter, move: 'split' });
+      out.push({ kind: 'chapter', pal: s.key, si: si, label: s.label || s.name, count: n, ms: TIMES.chapter, move: 'split' });
 
       if (n >= 3) {
         var pg = pages(n, PER.page), at = (cur.page[s.key] || 0) % pg.length, show = Math.min(pg.length, PAGES_A_LOOP);
         for (var k = 0; k < show; k++) {
           var r = pg[(at + k) % pg.length];
-          out.push({ kind: 'page', pal: s.key, si: si, label: s.name, deals: s.deals.slice(r[0], r[1]), from: r[0] + 1, to: r[1], total: n,
+          out.push({ kind: 'page', pal: s.key, si: si, label: s.label || s.name, deals: s.deals.slice(r[0], r[1]), from: r[0] + 1, to: r[1], total: n,
             ms: TIMES.page, move: MOVES[cur.g++ % MOVES.length] });
         }
         cur.page[s.key] = pg.length > PAGES_A_LOOP ? (at + show) % pg.length : 0;
@@ -169,10 +169,10 @@
       var want = n <= 2 ? n : Math.min(n, s.key === 'live' ? 3 : 2), from = (cur.feat[s.key] || 0) % n;
       for (var f = 0; f < want; f++) {
         var i = (from + f) % n, d = s.deals[i], photo = !!(d.img && hasPhoto(d));
-        if (photo) out.push({ kind: 'spotlight', pal: s.key, si: si, label: s.name, deal: d, i: i, n: n, ms: TIMES.spotlight, move: 'fade' });
+        if (photo) out.push({ kind: 'spotlight', pal: s.key, si: si, label: s.label || s.name, deal: d, i: i, n: n, ms: TIMES.spotlight, move: 'fade' });
         else {
           var lays = layoutsFor(d);
-          out.push({ kind: 'poster', pal: s.key, si: si, label: s.name, deal: d, i: i, n: n, lay: lays[cur.p++ % lays.length], ms: TIMES.poster, move: MOVES[cur.g++ % MOVES.length] });
+          out.push({ kind: 'poster', pal: s.key, si: si, label: s.label || s.name, deal: d, i: i, n: n, lay: lays[cur.p++ % lays.length], ms: TIMES.poster, move: MOVES[cur.g++ % MOVES.length] });
         }
       }
       cur.feat[s.key] = (from + want) % n;

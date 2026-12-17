@@ -33,6 +33,7 @@ const files = fs.readdirSync(path.join(ROOT, 'assets', 'logos', 'platforms')).ma
 const used = new Set(PL.LIST.map(x => x.logo).filter(Boolean));
 check('no logo file sits unused', files.filter(f => !used.has(f)), []);
 check('an unconfirmed platform says so in its note', PL.LIST.filter(x => !x.seen && !/^Not confirmed/.test(x.more)).map(x => x.id), []);
+check('used to feed Follow Up Boss (Realtor.com never did: its lead flow holds no people)', PL.LIST.filter(x => x.fub === 'past').map(x => x.id).sort(), ['apartments', 'flodesk', 'homes', 'jotform', 'mailerlite', 'mojo', 'redx', 'streeteasy', 'zillow']);
 check('the four feeding Follow Up Boss today, plus Le Reve reconnected', PL.LIST.filter(x => x.fub === 'yes').map(x => x.id).sort(), ['casa-site', 'edge-site', 'lereve-site', 'meta-ads', 'spacio']);
 const text = JSON.stringify(PL.LIST);
 check('no banned word (Elliman, not DE; no helper)', /\b(DE|helper|Helper)\b/.test(text), false);

@@ -266,18 +266,21 @@ function part(n) {
   check('header search: says so when nothing matches', await text(p, '#wsSearchRes'), 'No job matches that.');
   await p.keyboard.press('Escape');
   check('header search: Escape closes it', await p.$('#wsSearchPop'), null);
-  /* a failed read is not an empty list: the first read fails, the next search asks again and finds the job */
+  /* a failed read is not an empty list: the reads fail, then the next search asks again and finds the job.
+     The reads fail until the test says so, not just the first: on a busy computer the read the box starts on opening has
+     already failed, and typing asks again, before the test looks (it timed out under --all, 2026-12-17) */
   {
     const ts = await open(browser, {});
-    let nth = 0;
-    await ts.page.route(/\/rest\/v1\/properties\?select=id,slug,label,kind,market,stage,core,dev_project_id/, r => ++nth === 1 ? r.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"boom"}' }) : r.fallback());
+    let failing = true, okReads = 0;
+    await ts.page.route(/\/rest\/v1\/properties\?select=id,slug,label,kind,market,stage,core,dev_project_id/, r => failing ? r.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"boom"}' }) : (okReads++, r.fallback()));
     await ts.page.click('#wsSearchBtn');
     await ts.page.fill('#wsSearchGlobal', 'sample');
     await ts.page.waitForFunction(() => /couldn't load/.test((document.getElementById('wsSearchRes') || {}).textContent || ''));
     check('header search: a failed read says so, not "No job matches that"', await text(ts.page, '#wsSearchRes'), 'The search couldn\'t load. Try again.');
+    failing = false;
     await ts.page.fill('#wsSearchGlobal', 'sample ave');
     await ts.page.waitForSelector('#wsSearchRes a');
-    check('header search: the failure was not kept, the next search finds the job', [nth, await ts.page.$$eval('#wsSearchRes a', els => els.map(e => e.getAttribute('href')))], [2, ['./job/?listing=20-sample-ave-7b']]);
+    check('header search: the failure was not kept, the next search finds the job', [okReads, await ts.page.$$eval('#wsSearchRes a', els => els.map(e => e.getAttribute('href')))], [1, ['./job/?listing=20-sample-ave-7b']]);
     await ts.ctx.close();
   }
   /* "Only my jobs" is the same test as the own-first sort (GVC_SEES isMine): a listing Asana only suggests me for is mine too */

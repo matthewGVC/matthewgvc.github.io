@@ -134,10 +134,10 @@ begin
           from (select case when jsonb_typeof(d.schedule -> 'tasks') = 'array' then d.schedule -> 'tasks' else '[]'::jsonb end as tasks) tl,
                jsonb_array_elements(tl.tasks) t
          where jsonb_typeof(t) = 'object'
-           -- money words as whole words ("Drawings" and "feet" stay), a dollar sign, and figures written 12,500 or 250k.
+           -- money words as whole words ("Drawings", "feet", "Wire the panel" and "Commissioning" stay), a dollar sign, and figures written 12,500 or 250k.
            -- This is a guard, not a guarantee: a task worded another way gets through, and the list is widened when one is seen.
            and (coalesce(t ->> 'name', '') || ' ' || coalesce(t ->> 'section', '')) !~*
-               '(\m(pay\w*|paid|bank\w*|draws?|loans?|lend\w*|invoic\w*|deposits?|pric\w*|costs?|budgets?|fees?|escrow|mortgage|retainer|liens?|wire|financ\w*|refund\w*|reimburs\w*|commission\w*)\M|\$|\m\d{1,3}(,\d{3})+\M|\m\d+(\.\d+)?[km]\M)'
+               '(\m(pay\w*|paid|bank\w*|draws?|loans?|lend\w*|invoic\w*|deposits?|pric\w*|costs?|budgets?|fees?|escrow|mortgage|retainer|liens?|wire transfers?|financ\w*|refund\w*|reimburs\w*|commissions?)\M|\$|\m\d{1,3}(,\d{3})+\M|\m\d+(\.\d+)?[km]\M)'
       )
     ) order by d.label, d.id), '[]'::jsonb)
     into v_devs

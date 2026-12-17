@@ -413,6 +413,8 @@ function part(n) {
     const ta = await open(browser, { path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] });
     await ta.page.click('tr[data-fact="zip"] [data-edit]');
     check('facts: the "Only a typo" tick is the owner\'s alone (an admin gets the editor without it)', [await ta.page.$$eval('#fIn', e => e.length), await ta.page.$$eval('#fTypo', e => e.length)], [1, 0]);
+    await ta.page.waitForSelector('#fpCard', { state: 'attached' });
+    check('floorplans: Make Floorplan is the owner\'s alone (an admin sees the versions, no button)', await ta.page.$$eval('#fpCard #fpMake', e => e.length), 0);
     await ta.page.context().close().catch(() => {});
   }
   check('log: who asked and the typo mark', [(await text(p, '#changeLog')).includes('Asked by Katie Cook.'), (await text(p, '#changeLog')).includes('Only a typo, so the made pieces stayed up to date.')], [true, true]);

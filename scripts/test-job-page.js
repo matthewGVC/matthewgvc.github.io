@@ -203,6 +203,7 @@ async function open(browser, opts) {
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   if (!opts.firstVisit) await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them (firstVisit: the page's own defaults)
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
+  if (opts.init) await page.addInitScript(opts.init);
   await page.route(MAMMOTH_URL, r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
   if (opts.drive) {
@@ -2962,6 +2963,16 @@ function part(n) {
       check('leads card, the read of ' + failing + ' fails: no card, the rest of the page still draws', [await card(p), !!(await p.$('#devFactsCard')), t.errors.filter(e => !/500/.test(e))], [null, true, []]);
       await t.ctx.close();
     }
+    /* nothing at all in the host while the counts are off or unreadable: no placeholder, however briefly */
+    const WATCH = () => { window.__ldSeen = { filled: false }; new MutationObserver(() => { const h = document.getElementById('leadsHost'); if (h && (h.childNodes.length || h.hasAttribute('aria-busy'))) window.__ldSeen.filled = true; }).observe(document, { childList: true, subtree: true, attributes: true }); };
+    const AGENT_ROWS = st => { const x = RL([WEB], days('w', [2, 7]), st); x.properties.push({ id: 'ph1', slug: '619-unit-1', label: '619 Example Ave Unit 1', kind: 'sale', market: 'NJ', stage: 'Live', version: 1, dev_project_id: 'd1', core: { address: '619 Example Ave', unit: '1', agentIds: ['katie-cook'] }, milestones: {}, match: { list: [], dismissed: {} } }); return x; };
+    const NEW = Object.assign({}, ON, { status: 'new', ever_on: false });
+    for (const [name, who, rows, extra] of [['owner, state new', OWNER, RL([WEB], days('w', [2, 7]), NEW), {}], ['agent, state new', AGENT, AGENT_ROWS(NEW), {}],
+      ['owner, the state read fails', OWNER, RL([WEB], days('w', [2, 7])), { failTables: ['lead_state'] }], ['agent, the state read fails', AGENT, AGENT_ROWS(), { failTables: ['lead_state'] }]]) {
+      t = await seen(who, rows, Object.assign({ init: WATCH }, extra)); p = t.page;
+      check('leads card, ' + name + ': the host stays empty for the whole load, no placeholder ever', [await p.evaluate(() => window.__ldSeen ? window.__ldSeen.filled : 'no watcher'), await p.$eval('#leadsHost', e => e.innerHTML), t.errors.filter(e => !/500/.test(e))], [false, '', []]);
+      await t.ctx.close();
+    }
     t = await seen(OWNER, RL([], [])); p = t.page;
     check('leads card, no place on file at all: no card', await card(p), null);
     await t.ctx.close();
@@ -2994,7 +3005,7 @@ function part(n) {
     {
       const R1 = place2(); R1.dev_projects[0].house_listing_id = 'p1'; R1.properties[0].dev_project_id = 'd1';
       t = await open(browser, { rows: R1, path: DEV }); p = t.page;
-      check('leads card, a one-house development: drawn too, once', [(await card(p) || '').startsWith('12 people'), await p.$$eval('#leadsCard', e => e.length), t.errors], [true, 1, []]);
+      check('leads card, a listing page of a one-house development: no leads host, no card, no lead request', [await p.$$eval('#leadsHost, #leadsCard', e => e.length), t.reads.filter(r => /lead_/.test(r)), t.errors], [0, [], []]);
       await t.ctx.close();
     }
     t = await open(browser, { rows: place2(), path: LISTING }); p = t.page;

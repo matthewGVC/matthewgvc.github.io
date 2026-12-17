@@ -119,7 +119,7 @@
       if (!leads || !LD) return '';
       if (LD.showsUnavailable(leads.mode)) return LD.UNAVAILABLE;
       var act = {};
-      list.forEach(function (j) { if (j.status === 'active') act[j.id] = j.name; });
+      list.forEach(function (j) { if (W.isLiveDev(j)) act[j.id] = j.name; });
       var names = [], seen = {};
       LD.quietPlaces(leads.places, leads.st.readDay).forEach(function (p) { if (p.devId && act[p.devId] && !seen[p.devId]) { seen[p.devId] = 1; names.push(act[p.devId]); } });
       if (!names.length) return '';

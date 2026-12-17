@@ -17,7 +17,7 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var kept = null;   // { id, at, promise }
+  var kept = null;   // { id, at, promise, cardOn, hosts }
 
   function mayShow(ctx) {
     var see = ctx.see, mode = see && see.leads;
@@ -27,11 +27,12 @@
   }
 
   /* the card's figures: null when nothing may be said, else { st, mine, rows } (rows = each place's days in the 30) */
-  function read(ctx) {
+  function read(ctx, cardOn) {
     var LD = global.GVC_LEADS, day = LD.nyDay(new Date());
     return LD.readState(ctx.call).then(function (st) {
       var m = LD.mode(st, day);
       if (m !== 'ok' && m !== 'stale') return null;
+      cardOn();   // only now is a card going to be drawn: the first moment a placeholder may show
       return LD.readPlaces(ctx.call).then(function (places) {
         if (!places) return null;
         var mine = places.filter(function (p) { return !p.unnamed && p.devId === ctx.dev.id; });
@@ -72,9 +73,15 @@
   function wire(host, ctx) {
     if (!host) return;
     if (!global.GVC_LEADS || !mayShow(ctx)) { host.innerHTML = ''; return; }
-    if (global.GVC_SKEL) GVC_SKEL.show(host, 'card', 1);
-    if (!kept || kept.id !== ctx.dev.id || Date.now() - kept.at > 60000) kept = { id: ctx.dev.id, at: Date.now(), promise: read(ctx) };
-    kept.promise.then(function (d) {
+    host.innerHTML = '';   // nothing, and no margin, until the counts are known to be on
+    if (!kept || kept.id !== ctx.dev.id || Date.now() - kept.at > 60000) {
+      var k = kept = { id: ctx.dev.id, at: Date.now(), cardOn: false, hosts: [] };
+      k.promise = read(ctx, function () { k.cardOn = true; k.hosts.forEach(function (h) { if (global.GVC_SKEL) GVC_SKEL.show(h, 'card', 1); }); });
+    }
+    var cur = kept;
+    cur.hosts.push(host);
+    if (cur.cardOn && global.GVC_SKEL) GVC_SKEL.show(host, 'card', 1);
+    cur.promise.then(function (d) {
       if (global.GVC_SKEL) GVC_SKEL.done(host);
       host.innerHTML = paint(ctx, d);
     });

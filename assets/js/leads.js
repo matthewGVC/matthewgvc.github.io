@@ -25,7 +25,6 @@
        isStale(state, today)         the last good read's New York day is before yesterday's (today = the New York day passed in)
        showsUnavailable(mode)        true for 'down' and 'stale'
      The quiet rule
-       usualGap(days)                the middle value of the gaps between a place's last ten days with a lead; null under two days
        isQuiet(place, readDay), quietPlaces(places, readDay)
        usuallySentence(gap), quietSentence(place, { usually, year })
        warning(state, places, today) -> { kind: 'none' | 'unavailable' | 'quiet', text, headline, names, places }   the Overview's warning
@@ -154,17 +153,6 @@
   function emailUpdated(readDay, year) { return lastUpdated(readDay, year); }
 
   /* ---------- the quiet rule ---------- */
-  /* the middle value of the gaps between the last ten days that had a lead: fifty sign-ins at one event are one day, and one long
-     outage does not stretch it; an even number of gaps takes the average of the two middle ones */
-  function usualGap(days) {
-    var d = (days || []).map(function (x) { return String(x).slice(0, 10); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort().slice(-10);
-    if (d.length < 2) return null;
-    var gaps = [], i;
-    for (i = 1; i < d.length; i++) gaps.push(daysBetween(d[i - 1], d[i]));
-    gaps.sort(function (a, b) { return a - b; });
-    var mid = gaps.length >> 1;
-    return gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
-  }
   /* not paused, leads on at least 3 different days, and, counting to the day of the last good read, none for longer than three
      times the usual gap (the unrounded figure) and at least 7 days. No lead ever and "Not named yet" never warn. */
   function isQuiet(place, readDay) {
@@ -256,7 +244,7 @@
     nyDay: nyDay, addDays: addDays, daysBetween: daysBetween, WINDOW_DAYS: WINDOW_DAYS, windowOf: windowOf, inWindow: inWindow, sumWindow: sumWindow, fmtDay: fmtDay,
     stateOf: stateOf, placesOf: placesOf, doorRowsOf: doorRowsOf, readState: readState, readPlaces: readPlaces, readDoors: readDoors, readUnnamedDays: readUnnamedDays,
     mode: mode, isStale: isStale, showsUnavailable: showsUnavailable,
-    usualGap: usualGap, isQuiet: isQuiet, quietPlaces: quietPlaces, usuallySentence: usuallySentence, quietSentence: quietSentence,
+    isQuiet: isQuiet, quietPlaces: quietPlaces, usuallySentence: usuallySentence, quietSentence: quietSentence,
     warning: warning, ownerNotes: ownerNotes, quietLines: quietLines, unnamedSentence: unnamedSentence,
     tableNote: tableNote, lastLeadText: lastLeadText, tableHead: tableHead, pauseWord: pauseWord,
     people: people, mostFrom: mostFrom, cardText: cardText, emailRange: emailRange, emailLine: emailLine, EMAIL_HEAD: EMAIL_HEAD, EMAIL_NOTE: EMAIL_NOTE, emailUpdated: emailUpdated,

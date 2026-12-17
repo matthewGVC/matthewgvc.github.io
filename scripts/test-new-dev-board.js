@@ -194,6 +194,9 @@ const rowOf = (page, slug) => page.evaluate(s => {
     await withLeads({ state: ON, places: [quiet('k5', 'd5'), quiet('k6', 'd6'), quiet('k7', 'd7'), place('k8', 'd1', { paused: true, last_lead_day: dayOff(-20) }), place('k9', null, { unnamed: true, last_lead_day: dayOff(-30) })] }, null, async x => {
       check('leads: a finished, a dormant and an archived development, a paused place and "Not named yet" are never named', await head(x.page), base);
     });
+    await withLeads({ state: ON, places: [quiet('k7', 'd7')] }, null, async x => {
+      check('leads: an archived development with a quiet place is never named: no sentence', await head(x.page), base);
+    });
     await withLeads({ state: Object.assign({}, ON, { read_at: new Date(NOW - 3 * 864e5).toISOString() }), places: [quiet('k1', 'd1')] }, null, async x => {
       check('leads: a read more than a day old says the counts aren\'t available, and names no development', (await head(x.page)).endsWith(base + ' Lead counts aren\'t available right now.'), true);
     });

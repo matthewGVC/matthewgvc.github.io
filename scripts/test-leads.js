@@ -6,6 +6,7 @@
 
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const L = require('../assets/js/leads.js');
+const FUB_COUNTS = require('../helper/fub/counts.js');
 const WORDS = require('../assets/js/words.js');
 
 let pass = 0;
@@ -38,20 +39,14 @@ check('placesOf: no rows or not rows is null (a failed or missing read), never a
 check('placesOf: the columns, a gap that is a number', L.placesOf([{ id: 'x', label: 'L', market: 'NJ', dev_project_id: 'd', fub_list_url: '', paused: true, unnamed: false, last_lead_day: '2026-12-01', lead_days_ever: '5', usual_gap_days: '2.5' }])[0],
   { id: 'x', label: 'L', market: 'NJ', devId: 'd', listUrl: '', paused: true, unnamed: false, lastDay: '2026-12-01', daysEver: 5, usualGap: 2.5 });
 
+check('the 30-day window is one number in the page and in the nightly read', [L.WINDOW_DAYS, FUB_COUNTS.WINDOW_DAYS], [30, 30]);
+
 /* ---------- which of the four modes ---------- */
 check('mode: no state is off, whatever else', [L.mode(null, TODAY), L.mode(state({ status: 'new', ever_on: false }), TODAY), L.mode(state({ status: 'saved', ever_on: false }), TODAY), L.mode(state({ status: 'changed', ever_on: false }), TODAY)], ['off', 'off', 'off', 'off']);
 check('mode: once the counts have been on, any state but on is down', [L.mode(state({ status: 'saved' }), TODAY), L.mode(state({ status: 'changed' }), TODAY), L.mode(state({ status: 'new' }), TODAY)], ['down', 'down', 'down']);
 check('mode: on with a read from yesterday or today is ok; two days old is stale', [L.mode(state({ read_at: '2026-12-14T10:00:00Z' }), TODAY), L.mode(state({ read_at: '2026-12-13T10:00:00Z' }), TODAY), L.mode(state({ read_at: '2026-12-12T10:00:00Z' }), TODAY)], ['ok', 'ok', 'stale']);
 check('mode: on with no read day is down; isStale uses the New York day passed in, not the clock', [L.mode(state({ read_at: null }), TODAY), L.isStale(state({ read_at: '2026-12-12T10:00:00Z' }), '2026-12-13'), L.isStale(state({ read_at: '2026-12-12T10:00:00Z' }), '2026-12-14')], ['down', false, true]);
 check('showsUnavailable: down and stale only', ['off', 'down', 'stale', 'ok'].map(L.showsUnavailable), [false, true, true, false]);
-
-/* ---------- the usual gap ---------- */
-const run = (from, step, n) => Array.from({ length: n }, (_, i) => day(from, i * step));
-check('usualGap: daily is 1, every third day is 3, monthly is 30', [L.usualGap(run('2026-10-01', 1, 12)), L.usualGap(run('2026-08-01', 3, 12)), L.usualGap(run('2026-01-01', 30, 10))], [1, 3, 30]);
-check('usualGap: one lead day, or none, has no gap', [L.usualGap(['2026-12-01']), L.usualGap([]), L.usualGap(null)], [null, null, null]);
-check('usualGap: an even number of gaps averages the two middle ones', L.usualGap(['2026-12-01', '2026-12-02', '2026-12-04', '2026-12-08', '2026-12-10']), 2);   // gaps 1 2 4 2 -> 1 2 2 4 -> 2
-check('usualGap: the median of the last ten days, so fifty sign-ins one day (one day) do not matter', L.usualGap(run('2026-10-01', 2, 10).concat(['2026-10-19', '2026-10-19', '2026-10-19'])), 2);
-check('usualGap: back after a five-month outage, the last ten days are daily again, so about a day', L.usualGap(['2026-01-02', '2026-01-03', '2026-01-04'].concat(run('2026-06-10', 1, 10))), 1);
 
 /* ---------- the quiet rule ---------- */
 const READ = '2026-12-14';

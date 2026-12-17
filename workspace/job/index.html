@@ -802,7 +802,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         (dv && !JP.slim ? '<div class="mt-sub">' + JP.devFiles.html(dc, true) + '</div>' : '')) + '</div>' : '') +
       (kind === 'pitch' ? '<div id="piecesHost">' + JP.kit.piecesHtml(c) + '</div>' : '') +
       (kind === 'dev' ? JP.glance.html(c) + '<div id="leadsHost"></div><div id="devFactsHost">' + JP.devFacts.html(c) + '</div>' + JP.units.html(c) + JP.devFiles.html(c) + '<div id="finHost">' + JP.finishes.html(c) + '</div>' + '<div id="buildHost">' + JP.build.html(c) + '</div>' : '') +
-      (dv ? JP.glance.html(dc) + '<div id="leadsHost"></div><div id="finHost">' + JP.finishes.html(dc) + '</div>' + '<div id="buildHost">' + JP.build.html(dc) + '</div>' : '') +
+      (dv ? JP.glance.html(dc) + '<div id="finHost">' + JP.finishes.html(dc) + '</div>' + '<div id="buildHost">' + JP.build.html(dc) + '</div>' : '') +
       '<div class="' + (right.length ? 'two' : 'one') + '"><div class="stack">' + left.join('') + '</div><div class="stack">' + right.join('') + '</div></div>');
     if (kind === 'listing' || kind === 'pitch') paintRebuild(JP.kit.judgeAll(c, (r.scan && r.scan.pieces) || {}, false));
     if ($('piecesHost')) JP.kit.wirePieces(c);

@@ -19,12 +19,14 @@
    One email: a navy head with the four figures (live, in contract, closed
    this week, errors open), then, each section only when it has something:
      For Monday (the agenda, by rules), Deal dates (the next two weeks),
-     New developments, What changed this week, Marketing.
+     New developments, Leads, What changed this week, Marketing.
    A deal date is in one place only, Deal dates: the agenda doesn't repeat it.
    Bosses get every market; an ops manager's edition is one market. Our own
    purchases (side 'buy') stay out, and a Lead (a deal at Pitch) is not a listing. No budget
    figures, and no client names (D2): job names are addresses, and notes are
    the team's own change-log lines.
+   Leads (stage 11d): counts only, in the every-market edition only, from assets/js/leads.js. The week is the 7 days
+   ending the day before the last good read's day; opts.nyToday is the real New York day (the read is "old" against it).
    ============================================================ */
 'use strict';
 
@@ -32,6 +34,7 @@ const W = require('../assets/js/workspace-data.js');
 const B = require('../assets/js/dev-build.js');
 const WORDS = require('../assets/js/words.js');
 const MK = require('../assets/js/markets.js');
+const L = require('../assets/js/leads.js');
 
 const SITE = 'https://matthewgvc.github.io/workspace/';
 const DEAL_KEYS = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn', 'closedOn'];
@@ -158,6 +161,24 @@ function build(rows, opts) {
   });
   const jobLink = n => '<a href="' + esc(SITE + byJob[n].href) + '" style="color:' + C.navy + ';font-weight:bold;text-decoration:none;border-bottom:1px solid ' + C.sky + '">' + esc(n) + '</a>';
   const changedBody = rowsOf(Object.keys(sameText).sort((x, y) => sameText[x][0] < sameText[y][0] ? -1 : 1).map(t => ({ body: sameText[t].map(jobLink).join(', ') + '<br>' + muted(esc(t)) })));
+  /* leads: counts per place per day, every-market edition only; a read that failed (rows.leads null) draws nothing */
+  const leadsBody = market ? '' : (() => {
+    const lead = rows.leads, ny = opts.nyToday || today;
+    if (!lead || !lead.state) return '';
+    const m = L.mode(lead.state, ny);
+    if (m === 'off') return '';
+    if (m === 'down') return rowsOf([{ body: muted(esc(L.UNAVAILABLE)) }]);
+    const readDay = lead.state.readDay, to = L.addDays(readDay, -1), from = L.addDays(to, -6), year = +today.slice(0, 4);
+    const places = lead.places || [], n = {};
+    (lead.days || []).filter(r => String(r.day).slice(0, 10) >= from && String(r.day).slice(0, 10) <= to).forEach(r => { n[r.door_id] = (n[r.door_id] || 0) + (+r.n || 0); });
+    const lines = devs.slice().sort((a, b) => a.name < b.name ? -1 : 1).map(d => {
+      const mine = places.filter(p => p.devId === d.id && !p.unnamed), byDoor = mine.map(p => ({ label: p.label, n: n[p.id] || 0 }));
+      return L.emailLine({ name: d.name, total: byDoor.reduce((t, x) => t + x.n, 0), from, to, byDoor, placeCount: mine.length,
+        quiet: m === 'ok' ? L.quietPlaces(mine, readDay) : [], year });
+    }).filter(Boolean);
+    if (m === 'ok' && !lines.length) return '';
+    return rowsOf((m === 'stale' ? [{ body: muted(esc(L.emailUpdated(readDay, year))) }] : []).concat(lines.map(t => ({ body: esc(t) }))));
+  })();
   const marketingBody = rowsOf((Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n })).join(', ') }] : [])
     .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.join(', ')) + ')')).join(', ') }] : []));
 
@@ -179,9 +200,10 @@ function build(rows, opts) {
     sec('For Monday', agendaBody, agenda.length ? agenda.length + ' topic' + (agenda.length === 1 ? '' : 's') : '') +
     sec('Deal dates', dealsBody, 'next two weeks') +
     sec('New developments', devBody, devs.length + ' in work') +
+    sec(L.EMAIL_HEAD, leadsBody, L.EMAIL_NOTE) +
     sec('What changed this week', changedBody) +
     sec('Marketing', marketingBody) +
-    (agendaBody || dealsBody || devBody || changedBody || marketingBody ? '' : '<tr><td style="padding:32px 40px 0;font:15px/1.5 ' + SANS + ';color:' + C.soft + '">A quiet week: nothing to report.</td></tr>') +
+    (agendaBody || dealsBody || devBody || leadsBody || changedBody || marketingBody ? '' : '<tr><td style="padding:32px 40px 0;font:15px/1.5 ' + SANS + ';color:' + C.soft + '">A quiet week: nothing to report.</td></tr>') +
     '<tr><td style="padding:36px 40px 32px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' +
     '<td style="background:' + C.navy + ';padding:12px 22px"><a href="' + SITE + '" style="font:bold 13px/1 ' + SANS + ';letter-spacing:.06em;text-transform:uppercase;color:' + C.paper + ';text-decoration:none">Open the workspace</a></td>' +
     '</tr></table>' +
@@ -199,13 +221,29 @@ async function readRows(db) {
     db.select('properties'), db.select('pitches'), db.select('dev_projects'),
     db.select('changes', null, '*', { order: 'at.desc', limit: 2000 }), db.select('documents').catch(() => [])
   ]);
-  return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents };
+  return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents, leads: await readLeads(db) };
+}
+
+/* the lead counts, or null when they can't be read (the email then says nothing about leads, and still goes out): the state
+   first; nothing more is read before the counts were ever on. Counts per place per day only, never a person */
+async function readLeads(db) {
+  try {
+    const state = L.stateOf(await db.select('lead_state'));
+    if (!state) return null;
+    if (state.status !== 'on' && !state.everOn) return { state };
+    const places = L.placesOf(await db.select('lead_doors', null, 'id,label,dev_project_id,paused,unnamed,last_lead_day,lead_days_ever,usual_gap_days'));
+    if (!places) return null;
+    if (!state.readDay) return { state, places, days: [] };
+    const to = L.addDays(state.readDay, -1);
+    const days = await db.select('lead_days', null, 'door_id,day,n', { limit: 2000, where: ['day=gte.' + L.addDays(to, -6), 'day=lte.' + to] });
+    return Array.isArray(days) ? { state, places, days } : null;
+  } catch (e) { return null; }
 }
 
 // every market in one email for now; per-market editions are stage 13
 async function sendWeekly(o) {
   const to = [].concat(o.cfg.weeklyTo || MATT);
-  const r = build(await readRows(o.client), { today: o.today || W.today() });
+  const r = build(await readRows(o.client), { today: o.today || W.today(), nyToday: o.nyToday || L.nyDay(new Date()) });
   const id = await o.mail.send({ to, subject: r.subject, html: r.html });
   require('fs').writeFileSync(sentFile(o.cfg), JSON.stringify({ at: new Date().toISOString(), to, subject: r.subject }));
   return { to, subject: r.subject, id };
@@ -227,7 +265,7 @@ async function main(argv) {
   const arg = k => { const i = argv.indexOf(k); return i !== -1 ? argv[i + 1] : null; };
   const market = arg('--market'), today = arg('--date') || W.today();
   if (market && !MK.get(market)) { console.log('Unknown market ' + market + ': use ' + MK.CODES.join(', ')); return; }
-  const r = build(await readRows(db), { today, market });
+  const r = build(await readRows(db), { today, market, nyToday: L.nyDay(new Date()) });
   const out = path.join(__dirname, '..', 'exports', 'weekly-report-' + today + (market ? '-' + market : '') + '.html');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, r.html);

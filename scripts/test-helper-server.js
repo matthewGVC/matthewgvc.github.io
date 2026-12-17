@@ -169,6 +169,12 @@ function req(method, p, headers, body) {
   check('facts backup: once for a slot, not again that day', [due(at('2026-10-20T02:47:00'), Object.assign({}, quiet, { factsBackup: at('2026-10-20T02:46:00') }), { factsBackup: true }),
     due(at('2026-10-20T23:00:00'), Object.assign({}, quiet, { factsBackup: at('2026-10-20T02:46:00') }), { factsBackup: true })], [[], []]);
   check('facts backup: the next night it is due again', due(at('2026-10-21T02:46:00'), Object.assign({}, quiet, { factsBackup: at('2026-10-20T02:46:00') }), { factsBackup: true }).includes('factsBackup'), true);
+  const ldLast = Object.assign({}, quiet, { leads: at('2026-10-20T05:00:05') });
+  check('leads: without the option it is never due', due(at('2026-10-20T08:00:00'), {}).includes('leads'), false);
+  check('leads: 4:59 is before the slot, 5:01 is after it', [due(at('2026-10-20T04:59:00'), ldLast, { leads: true }), due(at('2026-10-20T05:01:00'), Object.assign({}, quiet, { leads: at('2026-10-19T05:00:05') }), { leads: true })], [[], ['leads']]);
+  check('leads: a PC that was off at 5:00 catches up at 8:00, and one that never ran it (a restart) is due', [due(at('2026-10-20T08:00:00'), Object.assign({}, quiet, { leads: at('2026-10-19T05:00:05') }), { leads: true }), due(at('2026-10-20T08:00:00'), quiet, { leads: true })], [['leads'], ['leads']]);
+  check('leads: once for a slot, not again that day, and due again the next morning', [due(at('2026-10-20T23:00:00'), ldLast, { leads: true }), due(at('2026-10-21T05:01:00'), ldLast, { leads: true }).filter(k => k === 'leads')], [[], ['leads']]);
+  check('leads: it needs no Asana option, and sits beside the Asana slots', [due(at('2026-10-20T05:01:00'), Object.assign({}, quiet, { leads: at('2026-10-19T05:00:05') }), { leads: true, asana: true }).includes('leads')], [true]);
   check('facts backup: it needs no Asana option, and with Asana on it sits beside the other slots', [due(at('2026-10-20T02:46:00'), fbLast, { factsBackup: true, asana: true }).includes('factsBackup'),
     require('../helper/schedule.js').TIMES.factsBackup], [true, undefined]);
   {
@@ -726,6 +732,14 @@ function req(method, p, headers, body) {
     'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45; Asana off until its token is in the config; the Sunday email off until node helper/mail/sign-in.js.');
   check('daily jobs line: everything on', dailyJobsLine({ asanaToken: 't', driveFollowsNames: true }, { budget: true, calendar: true, mail: true }),
     'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45, Asana every 30 minutes (full 3:00, People 3:15), edits to Asana every minute, the budget read hourly, the calendar read once an hour, Drive following Asana renames every minute, the Sunday email 18:00.');
+
+  check('daily jobs line: the leads read is named only when the key file exists', [dailyJobsLine({}, { leads: true }).includes('the leads read 5:00 (counts only)'), dailyJobsLine({}, {}).includes('leads')], [true, false]);
+  {
+    const { leadsJobs, leadsReady } = require('../helper/runner.js');
+    const noKey = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-nokey-')), withKey = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-key-'));
+    fs.writeFileSync(path.join(withKey, 'fub.json'), '{"apiKey":"k"}');
+    check('the leads job exists only when fub.json exists in the helper\'s home (checked by name)', [leadsReady({ home: noKey }), leadsReady({ home: withKey }), Object.keys(leadsJobs({ home: noKey }, {})), Object.keys(leadsJobs({ home: withKey }, {}))], [false, true, [], ['leads']]);
+  }
 
   check('bound to loopback', server.address().address, '127.0.0.1');
   server.close();

@@ -308,6 +308,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.streeteasy (property_id, url) values ($1, 'https://streeteasy.com/seed')`, [ap.nyc]);
   await sup(`insert into public.sync_state (kind, checked_at, ok) values ('seed', now(), true)`);
   await sup(`insert into public.todos (body) values ('seed')`);
+  await sup(`insert into public.lead_days (door_id, day, n) select id, '2026-11-01', 1 from public.lead_doors where unnamed`);
   const rowCount = {};
   for (const t of tables) rowCount[t] = (await sup('select count(*)::int n from public.' + t)).rows[0].n;
   check('every public table has at least one row before the sweep (so 0 rows means refused)', tables.filter(t => rowCount[t] === 0), []);
@@ -503,7 +504,12 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     ['save_deal_sellers', "select public.save_deal_sellers($1, 1, '{\"sellers\":\"x\"}'::jsonb)", [ap.nyc]],
     ['link_showing', 'select public.link_showing((select id from public.calendar_events limit 1), $1)', [ap.live]],
     ['move_feedback', "select public.move_feedback('oh-main', $1)", [ap.live]],
-    ['add_feedback', "select public.add_feedback('oh-main', 'x')", []]];
+    ['add_feedback', "select public.add_feedback('oh-main', 'x')", []],
+    ['save_lead_door', "select public.save_lead_door(null, 'x', 'NJ', null, '{}', '{}', null, false)", []],
+    ['delete_lead_door', "select public.delete_lead_door((select id from public.lead_doors where not unnamed limit 1))", []],
+    ['store_lead_days', "select public.store_lead_days('{\"version\":1,\"catch_up\":true,\"days\":[]}'::jsonb)", []],
+    ['confirm_lead_catch_up', 'select public.confirm_lead_catch_up(1)', []],
+    ['set_lead_error', "select public.set_lead_error('other')", []]];
   for (const [name, sql, params] of rw) {
     check('audit: ' + name + ' is refused to a non-member, the TV login, the shared sign-in and anon', await Promise.all(['stranger', 'tv', 'team', 'anon'].map(w => fails(w, sql, params))), Array(4).fill(true));
   }

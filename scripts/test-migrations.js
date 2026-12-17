@@ -134,7 +134,7 @@ const UNCONFIRMED = ['tvfake'];
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
   check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -2137,6 +2137,154 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.invites where email = 'inv99@gvcrealestateteam.com'`);
     await db.query('delete from public.members where user_id = $1', [mk]);
     await db.query('delete from auth.users where id = $1', [mk]);
+  }
+
+  /* ---------- 0038: leads, counts only: who reads, who writes, the states, the totals ---------- */
+  if (UPTO >= '0038') {
+    const msg38 = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const n38 = async (who, t) => (await as(who, 'select count(*)::int n from public.' + t)).rows[0].n;
+    const st38 = async () => (await db.query('select status, list_version v, ever_on, error, read_at is not null has_read from public.lead_state')).rows[0];
+    const days38 = async () => (await db.query(`select d.label, to_char(l.day, 'YYYY-MM-DD') as day, l.n from public.lead_days l join public.lead_doors d on d.id = l.door_id order by 1, 2`)).rows;
+    const total38 = async () => (await db.query('select coalesce(sum(n), 0)::int t from public.lead_days')).rows[0].t;
+    const door38 = async label => (await db.query('select * from public.lead_doors where label = $1', [label])).rows[0];
+    const SAVE = (label, srcs, tags, url, paused) => `select public.save_lead_door(null, '${label}', 'FL', null, array[${srcs}]::text[], array[${tags}]::text[], ${url}, ${paused}) id`;
+    const store = (who, o) => as(who, 'select public.store_lead_days($1::jsonb) n', [JSON.stringify(o)]).then(r => r.rows[0].n);
+    const D38 = ['matt', 'adminu', 'mktg', 'karl', 'agentu', 'helper', 'team', 'stranger', 'anon'];
+    const unnamed = (await db.query('select id from public.lead_doors where unnamed')).rows[0].id;
+    const dayStr = i => '2026-11-' + String(i).padStart(2, '0');
+
+    /* structure */
+    check('0038: three tables, each with row level security', (await db.query(`select relname from pg_class where relname in ('lead_days', 'lead_doors', 'lead_state') and relrowsecurity order by 1`)).rows.map(r => r.relname), ['lead_days', 'lead_doors', 'lead_state']);
+    check('0038: only select policies exist, all for authenticated: every write is a function', (await db.query(`select tablename, cmd, roles::text r from pg_policies where tablename in ('lead_days', 'lead_doors', 'lead_state') order by 1`)).rows,
+      [{ tablename: 'lead_days', cmd: 'SELECT', r: '{authenticated}' }, { tablename: 'lead_doors', cmd: 'SELECT', r: '{authenticated}' }, { tablename: 'lead_state', cmd: 'SELECT', r: '{authenticated}' }]);
+    check('0038: one built-in "Not named yet" door and one state row, in new, after the run and its re-run', [(await db.query('select label, unnamed, sort, market from public.lead_doors')).rows, await st38()],
+      [[{ label: 'Not named yet', unnamed: true, sort: 0, market: null }], { status: 'new', v: 1, ever_on: false, error: null, has_read: false }]);
+    check('0038: may_read_leads names six roles and no others (not shared)', (await db.query(`select p.prosrc from pg_proc p where p.proname = 'may_read_leads'`)).rows[0].prosrc.match(/'[a-z]+'/g).sort(), ["'admin'", "'helper'", "'marketing'", "'owner'", "'ops'", "'team'"].sort());
+    const FN38 = ['may_read_leads()', 'lead_door_names()', 'save_lead_door(uuid,text,text,uuid,text[],text[],text,boolean)', 'delete_lead_door(uuid)', 'store_lead_days(jsonb)', 'confirm_lead_catch_up(integer)', 'set_lead_error(text)'];
+    const priv38 = [];
+    for (const f of FN38) priv38.push([f, (await db.query(`select has_function_privilege('anon', '${f}', 'execute') a, has_function_privilege('authenticated', '${f}', 'execute') u`)).rows[0]]);
+    check('0038: execute is revoked from anon and granted to authenticated on every function the site or helper calls', priv38, FN38.map(f => [f, { a: false, u: true }]));
+    check('0038: the inside functions can be run by no signed-in role', (await db.query(`select p.proname, has_function_privilege('authenticated', p.oid, 'execute') u, has_function_privilege('anon', p.oid, 'execute') a from pg_proc p where p.proname in ('lead_door_summary', 'lead_clean_names', 'lead_norm_names') order by 1`)).rows,
+      [{ proname: 'lead_clean_names', u: false, a: false }, { proname: 'lead_door_summary', u: false, a: false }, { proname: 'lead_norm_names', u: false, a: false }]);
+    check('0038: every lead function is security definer with a fixed search_path', (await db.query(`select proname from pg_proc where proname in ('may_read_leads', 'lead_door_names', 'save_lead_door', 'delete_lead_door', 'store_lead_days', 'confirm_lead_catch_up', 'set_lead_error', 'lead_door_summary') and prosecdef and proconfig::text like '%search_path=public%' order by 1`)).rows.length, 8);
+
+    /* who reads */
+    check('0038: only the owner and the helper read the doors; no other role, nor a stranger, nor anon', await Promise.all(D38.map(w => n38(w, 'lead_doors').catch(() => 'refused'))), [1, 0, 0, 0, 0, 1, 0, 0, 0]);
+    check('0038: the owner, admin, marketing, ops, a team member and the helper read the days and the state; the shared sign-in, a stranger and anon read none',
+      await Promise.all(D38.map(async w => [await n38(w, 'lead_state').catch(() => 'refused')])), [[1], [1], [1], [1], [1], [1], [0], [0], [0]]);
+
+    /* no direct writes by anyone: the doors are changed through the owner's functions, the days by the helper's */
+    const direct = [];
+    for (const w of ['matt', 'adminu', 'mktg', 'karl', 'agentu', 'helper', 'team', 'stranger', 'anon']) {
+      direct.push([await refused(w, `insert into public.lead_doors (label, market) values ('X', 'FL')`), await refused(w, `update public.lead_doors set label = 'X'`), await refused(w, `delete from public.lead_doors`),
+        await refused(w, `insert into public.lead_days (door_id, day, n) values ('${unnamed}', '2026-11-01', 1)`), await refused(w, `update public.lead_days set n = 9`), await refused(w, 'delete from public.lead_days'),
+        await refused(w, `update public.lead_state set status = 'on'`), await refused(w, `insert into public.lead_state (id) values (2)`), await refused(w, 'delete from public.lead_state')]);
+    }
+    check('0038: nobody, the owner and the helper included, can insert, change or delete a door, a day or the state directly', direct, Array(9).fill(Array(9).fill(true)));
+
+    /* the owner adds doors */
+    check('0038: only the owner adds a door', await Promise.all(['adminu', 'mktg', 'karl', 'agentu', 'helper', 'team', 'stranger', 'anon'].map(w => msg38(w, SAVE('Nope', "'a'", "'b'", 'null', 'false')).then(m => m !== null))), Array(8).fill(true));
+    const A = (await as('matt', SAVE("Casa Avenida''s website", "'Casa Website', ' casa web '", "'Casa Avenida'", 'null', 'false'))).rows[0].id;
+    const B = (await as('matt', SAVE("Casa Avenida''s Facebook form", "'Facebook Casa'", "", "'https://app.followupboss.com/2/people/list/12'", 'true'))).rows[0].id;
+    check("0038: a new door takes the next sort, keeps its names trimmed, starts at no leads, and the built-in door keeps sort 0",
+      (await db.query('select label, sort, fub_sources, fub_tags, paused, lead_days_ever, last_lead_day from public.lead_doors order by sort')).rows,
+      [{ label: 'Not named yet', sort: 0, fub_sources: [], fub_tags: [], paused: false, lead_days_ever: 0, last_lead_day: null },
+       { label: "Casa Avenida's website", sort: 1, fub_sources: ['Casa Website', 'casa web'], fub_tags: ['Casa Avenida'], paused: false, lead_days_ever: 0, last_lead_day: null },
+       { label: "Casa Avenida's Facebook form", sort: 2, fub_sources: ['Facebook Casa'], fub_tags: [], paused: true, lead_days_ever: 0, last_lead_day: null }]);
+    check('0038: adding doors in new raises the version and leaves the state new', await st38(), { status: 'new', v: 3, ever_on: false, error: null, has_read: false });
+    check('0038: a place needs a name and a market; a list address must be https on followupboss.com with no query string',
+      await Promise.all([`select public.save_lead_door(null, '  ', 'FL', null, '{}', '{}', null, false)`, `select public.save_lead_door(null, 'X', 'ZZ', null, '{}', '{}', null, false)`, `select public.save_lead_door(null, 'X', null, null, '{}', '{}', null, false)`,
+        `select public.save_lead_door(null, 'X', 'FL', null, '{}', '{}', 'http://app.followupboss.com/a', false)`, `select public.save_lead_door(null, 'X', 'FL', null, '{}', '{}', 'https://app.followupboss.com/a?token=1', false)`,
+        `select public.save_lead_door(null, 'X', 'FL', null, '{}', '{}', 'https://evil.example.com/followupboss.com', false)`, `select public.save_lead_door(null, 'X', 'FL', null, '{}', '{}', 'https://followupboss.com.evil.com/a', false)`].map(q => msg38('matt', q).then(m => m !== null))), Array(7).fill(true));
+    check('0038: a failed add changes nothing', [(await db.query('select count(*)::int n from public.lead_doors')).rows[0].n, (await st38()).v], [3, 3]);
+
+    /* the pages read the doors without their names; only the owner gets a list address */
+    const names = (await as('matt', 'select * from public.lead_door_names()')).rows;
+    check('0038: lead_door_names returns the columns the pages need, no source or tag names', Object.keys(names[0]), ['id', 'label', 'market', 'dev_project_id', 'fub_list_url', 'paused', 'unnamed', 'last_lead_day', 'lead_days_ever', 'usual_gap_days']);
+    check('0038: the owner gets the list address; admin, marketing, ops, a team member and the helper get the same doors with none', [names.map(r => r.fub_list_url), ...await Promise.all(['adminu', 'mktg', 'karl', 'agentu', 'helper'].map(async w => (await as(w, 'select fub_list_url from public.lead_door_names()')).rows.map(r => r.fub_list_url)))],
+      [[null, null, 'https://app.followupboss.com/2/people/list/12'], ...Array(5).fill([null, null, null])]);
+    check('0038: the shared sign-in, a stranger and anon get an error from lead_door_names', await Promise.all(['team', 'stranger', 'anon'].map(w => msg38(w, 'select * from public.lead_door_names()').then(m => m !== null))), [true, true, true]);
+    check('0038: the built-in door is in the list and flagged', names.filter(r => r.unnamed).map(r => r.label), ['Not named yet']);
+
+    /* the helper's save */
+    check('0038: only the helper stores days', await Promise.all(['matt', 'adminu', 'mktg', 'karl', 'agentu', 'team', 'stranger', 'anon'].map(w => msg38(w, 'select public.store_lead_days($1::jsonb)', [JSON.stringify({ version: 3, first_day: '2026-11-01', days: [] })]).then(m => m !== null))), Array(8).fill(true));
+    check('0038: a save made under an old version writes nothing and returns -1', [await store('helper', { version: 2, first_day: '2026-11-01', catch_up: true, days: [{ door_id: A, day: '2026-11-03', n: 2 }] }), await total38(), (await st38()).status], [-1, 0, 'new']);
+    const history = [];
+    for (let i = 1; i <= 12; i++) history.push({ door_id: A, day: dayStr(i * 2), n: i === 3 ? 50 : 1 });   // 12 days two apart, one of fifty at once
+    history.push({ door_id: B, day: '2026-11-04', n: 1 }, { door_id: B, day: '2026-11-05', n: 1 }, { door_id: B, day: '2026-11-09', n: 3 }, { door_id: unnamed, day: '2026-11-05', n: 2 });
+    check('0038: a catch-up save writes every row (a person once) and returns the count', await store('helper', { version: 3, catch_up: true, days: history.concat([{ door_id: unnamed, day: '2026-11-05', n: 1 }]) }), 16);
+    check('0038: the state is saved, the read is stamped, no error', await st38(), { status: 'saved', v: 3, ever_on: false, error: null, has_read: true });
+    check('0038: a door and day given twice are added together', (await days38()).filter(r => r.label === 'Not named yet'), [{ label: 'Not named yet', day: '2026-11-05', n: 3 }]);
+    check("0038: a door's summary: last lead day, days with a lead ever, and the median of the gaps between its last ten days", (await db.query('select label, to_char(last_lead_day, \'YYYY-MM-DD\') as last, lead_days_ever as ever, usual_gap_days::float as gap from public.lead_doors where not unnamed order by sort')).rows,
+      [{ label: "Casa Avenida's website", last: '2026-11-24', ever: 12, gap: 2 }, { label: "Casa Avenida's Facebook form", last: '2026-11-09', ever: 3, gap: 2.5 }]);
+    check('0038: fifty people in one day count as one day', (await db.query(`select count(*)::int n from public.lead_days where door_id = $1 and n = 50`, [A])).rows[0].n, 1);
+    check('0038: a door that never had a lead has no usual gap; one lead day has none either', [(await door38('Not named yet')).usual_gap_days, (await door38('Not named yet')).lead_days_ever], [null, 1]);
+
+    /* a person who moves from "Not named yet" to a new door leaves nothing behind on the old one that day */
+    const before = await total38();
+    check('0038: a later read that gives that day to a door leaves no count on the built-in door, and the total is unchanged', [await store('helper', { version: 3, first_day: '2026-11-05', days: history.filter(h => h.day >= '2026-11-05' && h.door_id !== unnamed).concat([{ door_id: A, day: '2026-11-05', n: 3 }]) }),
+      (await days38()).filter(r => r.label === 'Not named yet'), await total38() - before], [history.filter(h => h.day >= '2026-11-05' && h.door_id !== unnamed).length + 1, [], 0]);
+    check('0038: a daily read replaces from its first day on and keeps the earlier days', (await days38()).filter(r => r.label === "Casa Avenida's website" && r.day < '2026-11-05').map(r => r.day), ['2026-11-02', '2026-11-04']);
+    check('0038: a daily save needs its first day', (await msg38('helper', 'select public.store_lead_days($1::jsonb)', [JSON.stringify({ version: 3, days: [] })])) !== null, true);
+
+    /* the list changes: what moves the version and the state */
+    const bump = async (sql) => { const b = await st38(); await as('matt', sql); const a = await st38(); return [a.v - b.v, b.status + '>' + a.status]; };
+    check('0038: changing a label, market, development, paused or list address leaves the version and the state alone',
+      await bump(`select public.save_lead_door('${A}', 'Casa website', 'NJ', null, array['Casa Website', 'casa web'], array['Casa Avenida'], 'https://followupboss.com/x', true)`), [0, 'saved>saved']);
+    check('0038: the same names in another order or case leave them alone too', await bump(`select public.save_lead_door('${A}', 'Casa website', 'NJ', null, array[' CASA WEB', 'casa website'], array['casa avenida '], null, false)`), [0, 'saved>saved']);
+    check('0038: changing the names that identify a door raises the version and moves saved to changed', await bump(`select public.save_lead_door('${A}', 'Casa website', 'NJ', null, array['Casa Website'], array['Casa Avenida'], null, false)`), [1, 'saved>changed']);
+    check('0038: a version or a change of names again leaves changed as it is', await bump(`select public.save_lead_door('${A}', 'Casa website', 'NJ', null, array['Casa Website'], array['Casa Avenida', 'extra'], null, false)`), [1, 'changed>changed']);
+    check('0038: a save under the version the read started with is refused after a change', [await store('helper', { version: 3, first_day: '2026-11-05', days: [] }), (await st38()).status], [-1, 'changed']);
+    check('0038: from changed, a save under the current version becomes saved', [await store('helper', { version: (await st38()).v, catch_up: true, days: history }), (await st38()).status], [16, 'saved']);
+    check('0038: adding a door moves saved to changed', await bump(SAVE('A third', "'x'", "", 'null', 'false')), [1, 'saved>changed']);
+    await store('helper', { version: (await st38()).v, catch_up: true, days: history });
+
+    /* confirm */
+    check('0038: only the helper confirms', await Promise.all(['matt', 'adminu', 'karl', 'agentu', 'team', 'stranger', 'anon'].map(w => msg38(w, 'select public.confirm_lead_catch_up($1)', [(1)]).then(m => m !== null))), Array(7).fill(true));
+    const v38 = (await st38()).v;
+    check('0038: confirm with an old version changes nothing and returns -1', [(await as('helper', 'select public.confirm_lead_catch_up($1) r', [v38 - 1])).rows[0].r, (await st38()).status], [-1, 'saved']);
+    await db.query(`update public.lead_state set read_at = now() - interval '3 days'`);
+    check('0038: confirm refuses a read older than yesterday in New York', [(await as('helper', 'select public.confirm_lead_catch_up($1) r', [v38])).rows[0].r, (await st38()).status], [-1, 'saved']);
+    await db.query(`update public.lead_state set read_at = now() - interval '1 day'`);
+    check('0038: confirm accepts a read from yesterday, switches on and records that the counts have been on', [(await as('helper', 'select public.confirm_lead_catch_up($1) r', [v38])).rows[0].r, await st38()], [1, { status: 'on', v: v38, ever_on: true, error: null, has_read: true }]);
+    check('0038: confirm works only from saved', (await as('helper', 'select public.confirm_lead_catch_up($1) r', [v38])).rows[0].r, -1);
+    await db.query(`update public.lead_state set status = 'new'`);
+    check('0038: nor from new', (await as('helper', 'select public.confirm_lead_catch_up($1) r', [v38])).rows[0].r, -1);
+    await db.query(`update public.lead_state set status = 'changed'`);
+    check('0038: nor from changed', (await as('helper', 'select public.confirm_lead_catch_up($1) r', [v38])).rows[0].r, -1);
+    await db.query(`update public.lead_state set status = 'on'`);
+
+    /* on: the daily read, errors, the gap case */
+    check('0038: set_lead_error is the helper\'s alone', await Promise.all(['matt', 'adminu', 'karl', 'agentu', 'team', 'stranger', 'anon'].map(w => msg38(w, `select public.set_lead_error('other')`).then(m => m !== null))), Array(7).fill(true));
+    const readAt = (await db.query('select read_at from public.lead_state')).rows[0].read_at;
+    check('0038: a failed read records its code and touches neither the counts nor the read time, nor the state', [(await as('helper', `select public.set_lead_error('busy') r`)).rows[0].r, await st38(), (await db.query('select read_at from public.lead_state')).rows[0].read_at.getTime() === readAt.getTime()],
+      [1, { status: 'on', v: v38, ever_on: true, error: 'busy', has_read: true }, true]);
+    check('0038: only a code from the fixed list is accepted', await Promise.all(['signin', 'busy', 'down', 'network', 'toomany', 'file', 'gap', 'other'].map(c => msg38('helper', `select public.set_lead_error('${c}')`)).concat([msg38('helper', `select public.set_lead_error('Follow Up Boss said no')`).then(m => m !== null), msg38('helper', 'select public.set_lead_error(null)').then(m => m !== null)])), [null, null, null, null, null, null, null, null, true, true]);
+    const tot = await total38();
+    check('0038: a good daily save in on stays on, clears the error, and replaces only from its first day', [await store('helper', { version: v38, first_day: '2026-11-20', days: [{ door_id: A, day: '2026-11-22', n: 4 }] }), await st38(), (await days38()).filter(r => r.label === 'Casa website' && r.day >= '2026-11-20')],
+      [1, { status: 'on', v: v38, ever_on: true, error: null, has_read: true }, [{ label: 'Casa website', day: '2026-11-22', n: 4 }]]);
+    check('0038: the days before that first day were kept', (await total38()) > 4 && (await total38()) < tot + 4, true);
+    check('0038: a catch-up save from on moves to saved (the gap case), to be checked and confirmed again', [await store('helper', { version: v38, catch_up: true, days: history }), (await st38()).status, (await st38()).ever_on], [16, 'saved', true]);
+    await db.query(`update public.lead_state set status = 'on'`);
+    check('0038: a list change in on moves to changed, and the counts having been on is remembered', [await bump(`select public.save_lead_door('${B}', 'B', 'FL', null, array['Other'], array[]::text[], null, true)`), (await st38()).ever_on], [[1, 'on>changed'], true]);
+
+    /* delete */
+    check('0038: only the owner deletes a door', await Promise.all(['adminu', 'karl', 'agentu', 'helper', 'team', 'stranger', 'anon'].map(w => msg38(w, 'select public.delete_lead_door($1)', [B]).then(m => m !== null))), Array(7).fill(true));
+    check('0038: the built-in door cannot be deleted or changed', [await msg38('matt', 'select public.delete_lead_door($1)', [unnamed]).then(m => m !== null), await msg38('matt', `select public.save_lead_door('${unnamed}', 'X', 'FL', null, '{}', '{}', null, false)`).then(m => m !== null), (await db.query('select count(*)::int n from public.lead_doors where unnamed')).rows[0].n], [true, true, 1]);
+    await db.query(`insert into public.lead_days (door_id, day, n) values ($1, '2026-11-09', 5) on conflict (door_id, day) do nothing`, [unnamed]);
+    const tBefore = await total38(), bN = (await db.query('select coalesce(sum(n), 0)::int t from public.lead_days where door_id = $1', [B])).rows[0].t, uBefore = (await db.query('select coalesce(sum(n), 0)::int t from public.lead_days where door_id = $1', [unnamed])).rows[0].t;
+    await db.query(`update public.lead_state set status = 'saved'`);
+    check('0038: deleting a door moves its days onto "Not named yet" (added to any already there), so the total across every door is unchanged', [(await msg38('matt', 'select public.delete_lead_door($1)', [B])), await total38(), (await db.query('select coalesce(sum(n), 0)::int t from public.lead_days where door_id = $1', [unnamed])).rows[0].t, (await db.query('select count(*)::int n from public.lead_doors where id = $1', [B])).rows[0].n],
+      [null, tBefore, uBefore + bN, 0]);
+    check('0038: deleting raises the version and moves saved to changed; the built-in door\'s summary is worked out again', [(await st38()).status, (await door38('Not named yet')).lead_days_ever > 0], ['changed', true]);
+    await db.query(`update public.lead_state set status = 'new'`);
+    const vv = (await st38()).v;
+    await as('matt', `select public.delete_lead_door('${(await door38("A third")).id}')`);
+    check('0038: deleting in new raises the version and leaves new', [(await st38()).v - vv, (await st38()).status], [1, 'new']);
+
+    /* the helper cannot edit a door's names, and no one else writes its summary */
+    check('0038: the helper cannot change a door through the owner\'s function, nor write a summary column directly', [await msg38('helper', `select public.save_lead_door('${A}', 'Hijack', 'FL', null, '{}', '{}', null, false)`).then(m => m !== null), await refused('helper', `update public.lead_doors set fub_sources = '{x}'`), await refused('matt', `update public.lead_doors set usual_gap_days = 1`)], [true, true, true]);
+    check('0038: the summary columns never hold a name, a source or a person: the days table has only a door, a day and a count', (await db.query(`select column_name from information_schema.columns where table_name = 'lead_days' order by 1`)).rows.map(r => r.column_name), ['day', 'door_id', 'n']);
   }
 
   /* ---------- the end of the full run: 0034's refusals still stand after every migration ran (and re-ran) ---------- */

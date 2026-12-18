@@ -179,7 +179,7 @@ async function prove(o) {
     } catch (e) {
       say('Putting the task back FAILED: ' + AW.plainReason(e) + '.');
     }
-    if (!restored) say('THE TASK WAS NOT PUT BACK. Before the helper is restarted, set it in Asana by hand to: ' + where(start) + '.');
+    if (!restored) say('THE TASK IS NOT BACK WHERE IT STARTED. Before the helper is restarted, set it in Asana by hand to: ' + where(start) + '.');
   }
 
   const ok = !stopped && !found.length && restored;
@@ -199,7 +199,7 @@ async function main(argv, deps) {
   if (!d.call) {
     const cfg = require('./config.js').loadConfig();
     home = home || cfg.home || require('./config.js').home();
-    call = cfg.asanaToken ? AW.asanaCall({ token: cfg.asanaToken }) : null;
+    call = AW.stageCaller(cfg);
   }
   return prove({ mode, call, home, helperUp: d.helperUp || (() => require('./backfill.js').helperAnswering()), say: d.say });
 }

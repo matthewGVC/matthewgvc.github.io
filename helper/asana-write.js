@@ -44,6 +44,7 @@
      await writeStage(taskGid, projectGid, { status, section }, { call, allowed?, sections? })   (a word, or a list of words that mean one place)
                                   → { before: { status, section, stage }, wrote: { status, section } }
                                     (status null clears the field: the proof's restore only)
+     stageCaller(cfg) → the proof's Asana call (null with no token)
      stageRecord(call, taskGid, projectGid) → what the proof compares: name, completed, status, section, followers, subtasks (two GETs)
      readStageSwitch(file) → { on, deals }; stageSwitchFile(home); stageWord(sw); queueFilter(sw); WORKSPACE_KEYS
      asanaCall({ token, fetch, sleep }) → (method, path, body) → data: the request (a 429 waits and tries again, up to 3 times), shared with
@@ -274,6 +275,9 @@ async function writeStage(taskGid, projectGid, target, opts) {
   return { before, wrote };
 }
 
+/* the proof's Asana call (null with no token): the same shared request, so stage-prove.js names no request of its own */
+function stageCaller(cfg, fetch) { return folderCaller(cfg, fetch); }
+
 /* what the proof (helper/stage-prove.js) records and compares, read with two GETs and nothing written:
    { name, completed, status, section, stage, followers: [{ gid, name }], subtasks: [{ gid, name, completed }] } */
 async function stageRecord(call, taskGid, projectGid) {
@@ -386,4 +390,4 @@ async function writeWaiting(o) {
 }
 
 module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
-  writeStage, stageRecord, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, WORKSPACE_KEYS };
+  writeStage, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, WORKSPACE_KEYS };

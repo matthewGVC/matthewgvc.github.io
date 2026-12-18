@@ -144,7 +144,7 @@ const add = gid => 'POST /sections/' + gid + '/addTask {"task":"' + T + '"}';
     }
     { /* a rule that completed the task: the way back is tried, the writer refuses a completed task, and the proof says so loudly (it never un-completes) */
       const a = asana({ onStatus: { '🪦 Graveyard': st => { st.completed = true; } } }), x = await go(a, 'first');
-      check('stops at the first difference (a task a rule completed): the way back is tried and refused, and it says the task was not put back', [x.r.ok, x.r.differences, x.r.restored, a.writes().slice(-1), /Putting the task back FAILED: The Asana task is marked complete/.test(x.said.join('\n')), /THE TASK WAS NOT PUT BACK/.test(x.said.join('\n'))],
+      check('stops at the first difference (a task a rule completed): the way back is tried and refused, and it says the task was not put back', [x.r.ok, x.r.differences, x.r.restored, a.writes().slice(-1), /Putting the task back FAILED: The Asana task is marked complete/.test(x.said.join('\n')), /THE TASK IS NOT BACK WHERE IT STARTED/.test(x.said.join('\n'))],
         [false, ['Lost: The task is now marked complete'], false, [put('o-grave')], true, true]);
     }
     let a = asana({ onStatus: { 'In Prep to List': st => st.subtasks.push({ gid: 'k8', name: 'Order sign', completed: false }) } }), x = await go(a, 'first');
@@ -153,7 +153,7 @@ const add = gid => 'POST /sections/' + gid + '/addTask {"task":"' + T + '"}';
     check('a move that fails stops the proof, and the task is still put back', [x.r.ok, x.r.steps.map(s => [s.label, s.ok]).slice(-1), a.writes().slice(-3), x.r.restored, a.st.status, a.st.section],
       [false, [['Paused', false]], [add('s-grave'), put(null), add('s-leads')], true, null, '👋 Leads']);
     a = asana({ failWritesAfter: 5 }); x = await go(a, 'first');
-    check('when putting it back fails too, it says so loudly and is not ok', [x.r.ok, x.r.restored, /THE TASK WAS NOT PUT BACK/.test(x.said.join('\n')), /status \(none\), section 👋 Leads/.test(x.said.join('\n')), a.writes().length], [false, false, true, true, 7]);
+    check('when putting it back fails too, it says so loudly and is not ok', [x.r.ok, x.r.restored, /THE TASK IS NOT BACK WHERE IT STARTED/.test(x.said.join('\n')), /status \(none\), section 👋 Leads/.test(x.said.join('\n')), a.writes().length], [false, false, true, true, 7]);
   }
 
   /* the deals proof */
@@ -173,7 +173,7 @@ const add = gid => 'POST /sections/' + gid + '/addTask {"task":"' + T + '"}';
   /* the file itself */
   {
     const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'stage-prove.js'), 'utf8');
-    check('it holds no Asana address, verb or path of its own: every request is asana-write.js\'s', [/asana\.com|https?:/.test(src), /['"`](GET|PUT|POST|PATCH|DELETE)['"`]/.test(src), /['"`]\/(tasks|sections|projects)/.test(src)], [false, false, false]);
+    check('it holds no Asana address, verb or path of its own: every request is asana-write.js\'s', [/asana\.com|https?:/.test(src), /\b(PUT|POST|PATCH|DELETE)\b|asanaCall/.test(src), /['"`]\/(tasks|sections|projects)/.test(src)], [false, false, false]);
     check('it reads no database and no command-line task', [/supabase|createClient/.test(src), src.split('process.argv').length - 1], [false, 1]);
     check('the gids appear once each, as the two constants', [src.split('1221427282771698').length - 1 >= 1, /const TASK = '1221427282771698';/.test(src), /const PROJECT = '1209188026968555';/.test(src)], [true, true, true]);
     check('it never writes the switch file', /writeFileSync\([^)]*stage-write/.test(src) || (src.match(/writeFileSync\(/g) || []).length !== 1, false);

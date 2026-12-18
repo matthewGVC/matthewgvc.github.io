@@ -12,6 +12,7 @@
      nav       side-panel tab ids: overview resell newdev calendar cheat match tools, and site (a site lead's only tab, 0041)
      pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
                and building (R2: a New York building's page, for exactly the views that have cheat; never a tab of its own)
+               and deals (R5: the deal sheet on screen, for exactly the people who can readDeals; never a tab)
      A site lead (role site, 0041: a builder's own person) sees one page, `site`, and nothing else: no job, guide or platforms page, no
      developments (devStates []), and every other field at its most closed value. The owner, admin and ops open the `site` page too
      (by role, not by view: marketing shares the admin's view but not this page); it is not in their nav.
@@ -52,6 +53,8 @@
                                                  an ops manager to a listing in their own markets; Asana is then written by the desktop app, behind a switch
      fixOwnErrors ops                            claim and fix an Errors line on a listing in their own markets: can_fix_error() (0043). The Errors page
                                                  checks the line's market; a development's own lines stay with fixErrors
+     readDeals    owner, admin, ops              read a past deal's sheet on screen (workspace/deals/, and its line on a listing's page): the private
+                                                 deal tables (0040). An ops manager's reads are narrowed to their own markets by the page
 
    Every rule is the owner's own answer (docs/superpowers/plans/2026-12-11-stage-8-who-sees-what.md).
    An unknown or missing role sees nothing (view 'none'), never everything.
@@ -84,7 +87,9 @@
     leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
     /* R3 (0043): a listing's leaving the market or coming back is asked for by the people who edit it; an ops manager also
        claims and fixes the Errors lines of listings in their own markets (the page checks the market, as the database does) */
-    markStage: EDITORS, fixOwnErrors: ['ops']
+    markStage: EDITORS, fixOwnErrors: ['ops'],
+    /* R5: the private deal tables (0040) */
+    readDeals: EDITORS
   };
 
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }
@@ -148,6 +153,7 @@
     if (view === 'owner' || view === 'full' || view === 'ops' || view === 'agent') pages.push('platforms');   // Platforms we use: every person on the team (no prices or logins on it)
     if (can(who, 'folders')) pages.push('add-place');   // Add a property to Drive: the people who may ask for a folder
     if (who.role === 'owner' || who.role === 'admin' || who.role === 'ops') pages.push('site');   // TJ's screen (0041): by role, so marketing (view full) has no page for it
+    if (can(who, 'readDeals')) pages.push('deals');   // the deal sheet on screen (R5): by role, so marketing (view full) has no page for it; never a tab
 
     var myId = null;
     if (view === 'agent' || view === 'ops' || view === 'owner' || view === 'full') {

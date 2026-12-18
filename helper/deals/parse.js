@@ -70,12 +70,14 @@ function parseSheet(grid) {
   const raw = {};            // the untrimmed first value of each term (a number stays a number)
   const counted = new Set(); // labels already counted as dropped, by place
   let block = null, sub = null, seenBlock = false;
+  let paused = false;   // an unkept label or loose text came up inside the open block: nothing more is filed under it until a kept line
+  let ran = 0;          // how many rows the open address has run on (two at most)
 
   const term = (key, v) => { if (key in out.terms) return; const t = keep(v); if (t) { out.terms[key] = t; raw[key] = v; } };
   const open = (role, v) => {
     const position = out.parties.filter(p => p.role === role).length + 1;
     block = { role, position, name: keep(v), firm: '', address: '', office: '', cell: '', home: '', fax: '', phone: '', email: '', ours: false };
-    out.parties.push(block); sub = 'name'; seenBlock = true;
+    out.parties.push(block); sub = 'name'; seenBlock = true; paused = false;
   };
   const put = (field, v) => { const t = keep(v); if (t && block && !block[field]) block[field] = t; };
 
@@ -98,12 +100,12 @@ function parseSheet(grid) {
       if (G.BLOCKS[l]) open(G.BLOCKS[l], v);
       else if (G.DROPPED_BLOCKS.includes(l)) { block = null; sub = null; dropped.labels++; }
       else if (G.TERMS[l]) { block = null; sub = null; term(G.TERMS[l], v); }
-      else if (G.SUBS[l] && block) { sub = G.SUBS[l]; put(sub, v); }
-      else { sub = null; closed = true; dropped.labels++; }   // a label that is not kept: its value is never read, nor its contact lines
+      else if (G.SUBS[l] && block) { sub = G.SUBS[l]; paused = false; ran = 0; put(sub, v); }
+      else { sub = null; closed = true; paused = true; dropped.labels++; }   // a label that is not kept: its value is never read, nor its contact lines
     } else if (!bare) {
-      sub = null; closed = true;                                             // loose text in the label column ("Tax ID", no colon): the row is not read
-    } else if (block && sub === 'address' && G.text(v)) {
-      const t = keep(v);
+      sub = null; closed = true; paused = true;                              // loose text in the label column ("Tax ID", no colon): the row is not read
+    } else if (block && sub === 'address' && G.text(v) && ran < 2) {
+      const t = keep(v); ran++;
       if (t) block.address = block.address ? block.address + ', ' + t : t;   // an address runs on to the next row
     } else if (block && sub === 'name' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(G.text(v))) {
       put('email', v);                                                       // a bare email under a name
@@ -118,10 +120,10 @@ function parseSheet(grid) {
       const own = a.match(INITIALS);
       if (top && APT.test(a)) continue;
       if (c > LC && G.DROPPED_BLOCKS.includes(a)) { closed = true; dropped.labels++; }   // "Other Contact:" beside a block: the rest of the row is theirs
-      else if (c > LC && block && G.CONTACTS[a]) { if (!closed) put(G.CONTACTS[a], val); }
+      else if (c > LC && block && G.CONTACTS[a]) { if (!closed && !paused) put(G.CONTACTS[a], val); }
       else if (c > LC && block && own) {
         if (OURS.test(a)) block.ours = true;        // our own agents' numbers are not copied
-        else if (!closed) put(G.CONTACTS[own[2]], val);
+        else if (!closed && !paused) put(G.CONTACTS[own[2]], val);
       } else if (G.TERMS[a] && !(a in G.SUBS)) term(G.TERMS[a], val);
       else if (!counted.has(r + ',' + c)) { counted.add(r + ',' + c); dropped.labels++; }
     }

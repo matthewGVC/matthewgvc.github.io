@@ -28,8 +28,9 @@ const KEPT = ['212 555 0100', '$2,350.00 2019', '10022 1234', 12345678901, 21255
 check('guard: each private number shape is refused', REFUSED.map(v => G.private(v)), REFUSED.map(() => true));
 check('guard: ordinary values are kept (phones, prices, dates, license numbers, zip+4, shares)', KEPT.map(v => G.private(v)), KEPT.map(() => false));
 check('guard: the words are refused wherever they sit', ['SSN on file', 'Social Security to follow', 'Tax ID 12-3456', 'routing 0210', 'Account # 4455', 'acct 99', 'EIN pending',
+  'SSN', 'Passport', 'DOB', 'EIN', 'Tax ID', 'Social Security', 'driver\u2019s license 12345', 'Drivers Licence',
   'Bank account 1234567890 Chase', 'passport on file', 'DOB 1/2/1960', 'date of birth to follow', "driver's license attached", 'IBAN to follow',
-  'her soc sec is on file', 'Soc. Sec to follow', 'taxpayer ID pending', 'ABA # 0210', 'see account no 44', 'the account number follows', 'call re: ssn', 'buyer gave TAXID'].map(v => G.private(v)), Array(21).fill(true));
+  'her soc sec is on file', 'Soc. Sec to follow', 'taxpayer ID pending', 'ABA # 0210', 'see account no 44', 'the account number follows', 'call re: ssn', 'buyer gave TAXID'].map(v => G.private(v)), Array(29).fill(true));
 check('guard: a number cell is read to ten significant digits, so a computed fraction is not taken for a long number', [G.clean(0.05000000000000001), G.clean(0.1 + 0.2), G.clean(1250000), G.clean(123456789012), G.private(0.05000000000000001)], ['0.05', '0.3', '1250000', '', false]);
 check('guard: words that only look alike are kept', ['Accountant: Pat Example', 'Seinfeld', 'Taxes included', 'Protein', 'On account of the board', 'Dobson & Co', 'Swift Realty', 'wire at closing'].map(v => G.private(v)), Array(8).fill(false));
 check('guard: an eleven-digit number cell keeps every digit', G.clean(12345678901), '12345678901');
@@ -136,6 +137,10 @@ check('co-op: the terms, as the sheet words them', c.terms, { propertyName: 'Exa
   check('hostile: a row with loose text in the label column ends the address and is never read into it', seller.address, '2 Main Street');
   check('hostile: a label that is not kept gives the block above none of its contact lines, and loose text is no bare email', [buyer.cell, buyer.email, buyer.name], ['', '', 'Jo Buyer']);
   check('hostile: nothing of the unkept rows is anywhere in what is kept', /12-3456789|1960|Surgeon|Robin|Lee Example|0199|0101|lee@|pat@/.test(JSON.stringify([hostile.parties, hostile.terms, hostile.address])), false);
+  const long = parseSheet([['ADDRESS:', '1 Example Street'], ['Seller(s):', 'Pat Example'], ['Address:', '5 Elm Street'], ['', 'Apt 3'], ['', 'Springfield, NY 10001'], ['', 'a third loose line'], ['', 'a fourth'],
+    ['Purchaser(s):', 'Jo Buyer'], ['License:', 'x', 'Cell:', '917.555.0111'], ['', '', 'Cell:', '917.555.0112'], ['Address:', '9 Oak Road', 'Cell:', '917.555.0113']]);
+  check('hostile: an address runs on for two rows and no further', long.parties[0].address, '5 Elm Street, Apt 3, Springfield, NY 10001');
+  check('hostile: after an unkept label nothing is filed under the block until its next kept line', [long.parties[1].cell, long.parties[1].address], ['917.555.0113', '9 Oak Road']);
   check('hostile: the block after them is still read', hostile.parties.find(p => p.role === 'buyer_agent').cell, '917.555.0107');
 }
 const by = (p, role) => p.parties.filter(x => x.role === role);

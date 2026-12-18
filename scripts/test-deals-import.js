@@ -282,6 +282,11 @@ const FILES = () => ({
     check('a file that answers with no tabs at all is not believed: nothing is marked gone', [n.gone, n.unread, db.t.deal_records.filter(r => r.gone_at).length], [0, ['nyc-closed (the file)'], 0]);
   }
 
+  {
+    const n = await I.run(base({ sheets: fakeSheets(FILES()), db: fakeDb(), ids: { 'nyc-progress': 'P' } }));
+    check('a file not named in deals.json is said, not passed over', [n.files, n.unread], [1, ['nyc-closed (the file)']]);
+  }
+
   /* ---------- places ---------- */
   {
     const GP = require('../assets/js/places.js');

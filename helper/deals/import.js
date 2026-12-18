@@ -113,7 +113,8 @@ async function run(o) {
 
   for (const source of SOURCES) {
     const id = o.ids && o.ids[source];
-    if (!id || n.stopped) continue;
+    if (n.stopped) continue;
+    if (!id) { n.unread.push(source + ' (the file)'); continue; }   // not named in deals.json: said, never passed over
     let titles;
     try { const t = await ask(() => o.sheets.tabs(id)); if (!t) break; titles = t.tabs; }
     catch (e) { n.unread.push(source + ' (the file)'); continue; }

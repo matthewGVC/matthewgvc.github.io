@@ -117,7 +117,7 @@ const SHAPES = [
   /(^|\D)\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{3,4}(\D|$)/,            // a card number in groups
   /\d{12,}/                                                    // any run of 12 or more digits
 ];
-const WORDS = /\b(ssn\b|social security|soc\.? ?sec\b|tax ?id\b|taxpayer id|ein\b|routing\b|aba ?#|iban\b|acct\b|account ?(#|no\b|number|\d)|passport|dob\b|date of birth|driver'?s? ?licen[cs]e)/i;
+const WORDS = /\b(ssn\b|social security|soc\.? ?sec\b|tax ?id\b|taxpayer id|ein\b|routing\b|aba ?#|iban\b|acct\b|account ?(#|no\b|number|\d)|passport|dob\b|date of birth|driver['\u2019]?s? ?licen[cs]e)/i;
 
 function isPrivate(v) {
   const t = text(v);

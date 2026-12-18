@@ -146,7 +146,7 @@
      from GVC_CHEAT (assets/js/cheat-sheet.js), the same renderer the printed sheet (tools/cheat-sheet/) uses, so the two never disagree.
      The seller and attorney lines are screen-only: fetched for every personal sign-in, never for the shared one, never printed. */
   var P = window.GVC_PROPS, C = window.GVC_CHEAT, MK = window.GVC_MARKETS, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
-  var state = { rows: [], mine: {}, q: '', closed: false, active: 0, shown: [], slug: '', job: null, sellers: undefined, me: null, token: 0 };
+  var state = { rows: [], buildings: [], mine: {}, q: '', closed: false, active: 0, shown: [], slug: '', job: null, sellers: undefined, me: null, token: 0 };
   var W = window.GVC_WS, S = null;   // S: what this person sees (GVC_SEES, who-sees.js), asked once whoAmI() has answered
   // what GVC_WS.buildJobs reads of a listing, so the scope rules are asked of a built job, never a raw row
   var COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
@@ -165,26 +165,34 @@
   function nameOf(r) { return r.label || (r.core && r.core.address) || r.slug; }
   function paintList() {
     var words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-    state.shown = C.pick(state.rows, { closed: state.closed }).filter(function (r) { var h = hay(r); return words.every(function (w) { return h.indexOf(w) !== -1; }); });
+    var ls = C.pick(state.rows, { closed: state.closed }).filter(function (r) { var h = hay(r); return words.every(function (w) { return h.indexOf(w) !== -1; }); });
+    // buildings (R2, 2d), for the views that have the building page: up to 3, first, once something is typed; the arrow keys and Enter walk them like any entry
+    var blds = !words.length ? [] : state.buildings.filter(function (b) { var h = String(b.label || b.key || '').toLowerCase(); return words.every(function (w) { return h.indexOf(w) !== -1; }); }).slice(0, 3)
+      .map(function (b) { return { building: true, id: b.id, label: b.label || b.key || 'Building' }; });
     // the listings this person is an agent on come first, under their own heading (the order the arrow keys walk too)
-    var own = state.shown.filter(function (r) { return state.mine[r.id]; }), heads = {};
-    if (own.length && own.length < state.shown.length) {
-      state.shown = own.concat(state.shown.filter(function (r) { return !state.mine[r.id]; }));
-      heads[0] = 'Your listings'; heads[own.length] = 'All listings';
+    var own = ls.filter(function (r) { return state.mine[r.id]; }), heads = {}, off = blds.length;
+    if (own.length && own.length < ls.length) {
+      ls = own.concat(ls.filter(function (r) { return !state.mine[r.id]; }));
+      heads[off] = 'Your listings'; heads[off + own.length] = 'All listings';
     }
+    if (off) heads[0] = 'Buildings';
+    if (off && ls.length && !heads[off]) heads[off] = 'Listings';
+    state.shown = blds.concat(ls);
     if (state.active >= state.shown.length) state.active = 0;
     $('csList').innerHTML = state.shown.length ? state.shown.map(function (r, i) {
       var gh = heads[i] ? '<li class="cs-gh" role="presentation">' + heads[i] + '</li>' : '';
+      if (r.building) return gh + '<li role="presentation"><button type="button" role="option" data-building="' + esc(r.id) + '"' + (i === state.active ? ' data-active="1"' : '') + ' aria-selected="' + (i === state.active && state.q ? 'true' : 'false') + '"><span>' + esc(r.label) + '</span><small>Building</small></button></li>';
       var c = r.core || {}, place = [c.neighborhood, W.stageWord(r.stage, r.kind)].filter(Boolean).join(' · ');   // a rental's stages in its own words, as on the Overview
       return gh + '<li role="presentation"><button type="button" role="option" data-slug="' + esc(r.slug) + '" aria-selected="' + (r.slug === state.slug || (!state.slug && i === state.active && state.q) ? 'true' : 'false') + '"' + (i === state.active ? ' data-active="1"' : '') + '><span>' + esc(nameOf(r)) + '</span><small>' + esc(place) + '</small></button></li>';
     }).join('') : '<li class="cs-none">' + (state.q ? 'No New York listing matches that.' : 'No New York listings to show.') + '</li>';
-    $('csCount').textContent = state.shown.length + ' listing' + (state.shown.length === 1 ? '' : 's') + (state.closed ? ', sold and archived too' : ', live now');
+    $('csCount').textContent = ls.length + ' listing' + (ls.length === 1 ? '' : 's') + (state.closed ? ', sold and archived too' : ', live now');
   }
   function mark() {
     var bs = $('csList').querySelectorAll('button');
     bs.forEach(function (b, i) { b.toggleAttribute('data-active', i === state.active); if (!state.slug) b.setAttribute('aria-selected', i === state.active && state.q ? 'true' : 'false'); });
     if (bs[state.active]) bs[state.active].scrollIntoView({ block: 'nearest' });
   }
+  function chooseBuilding(id) { location.href = '../building/?id=' + encodeURIComponent(id); }
   function choose(slug) {
     state.slug = slug;
     var u = new URL(location.href);
@@ -201,11 +209,15 @@
       if (state.shown.length) { state.active = (state.active + (e.key === 'ArrowDown' ? 1 : state.shown.length - 1)) % state.shown.length; mark(); }
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (state.shown[state.active]) choose(state.shown[state.active].slug);
+      var at = state.shown[state.active];
+      if (at && at.building) chooseBuilding(at.id); else if (at) choose(at.slug);
     } else if (e.key === 'Escape') { e.target.value = ''; state.q = ''; state.active = 0; paintList(); }
   });
   $('csClosed').addEventListener('change', function (e) { state.closed = e.target.checked; state.active = 0; paintList(); });
-  $('csList').addEventListener('click', function (e) { var b = e.target.closest('button[data-slug]'); if (b) choose(b.dataset.slug); });
+  $('csList').addEventListener('click', function (e) {
+    var bb = e.target.closest('button[data-building]'); if (bb) return chooseBuilding(bb.dataset.building);
+    var b = e.target.closest('button[data-slug]'); if (b) choose(b.dataset.slug);
+  });
 
   /* ---------- the picked listing ---------- */
   function agentsOf(core) {
@@ -340,7 +352,9 @@
       if (!S.pageAllowed('cheat')) return null;   // the shell shows its own line; nothing is read for a page that isn't theirs
       // the agent's view never has "Include sold and archived" (live deals only, on every page)
       $('csClosedL').hidden = !S.archived;
-      return rest('/properties?select=' + COLS + '&stage=not.is.null').then(function (rows) { return rows || []; });
+      // a New York building is a thing we know: for the views that have its page the search lists buildings too. Its own read, caught on its own, once, capped at 500.
+      var bq = S.pageAllowed('building') ? rest('/buildings?select=id,label,key&order=label.asc&limit=500').then(function (b) { state.buildings = b || []; }, function () { state.buildings = []; }) : Promise.resolve();
+      return Promise.all([bq, rest('/properties?select=' + COLS + '&stage=not.is.null')]).then(function (r) { return r[1] || []; });
     }).then(function (rows) {
       if (!rows) return;
       // the list: built jobs that pass inList (Q2/Q3: another state's deals, and an agent's closed ones, never appear)

@@ -59,12 +59,13 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     await page.addInitScript(() => { window.__offers = []; let w; Object.defineProperty(window, 'GVC_WALK', { configurable: true, get() { return w; }, set(v) { if (v && v.offer) { const o = v.offer; v.offer = function (pg) { window.__offers.push(pg); return o.apply(this, arguments); }; } w = v; } }); });
     const bFacts = Object.assign({}, building.facts, opts.factText ? { petPolicy: rec(opts.factText) } : {}, opts.buildingFacts || {});
     if (opts.noRules) delete bFacts.petPolicy;
-    const T = { properties: opts.props || PROPS, places: [{ id: 'pl-1', buildings: Object.assign({}, building, { facts: bFacts }) }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, opts.seller || SELLER)] };
+    const T = { properties: opts.props || PROPS, places: [{ id: 'pl-1', buildings: Object.assign({}, building, { facts: bFacts }) }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, opts.seller || SELLER)], buildings: opts.buildings || [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
       if (table === 'members') return r.fulfill(json(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]));
       if (r.request().method() !== 'GET') return r.fulfill(json([]));
+      if (table === 'buildings' && opts.failBuildings) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'unavailable' }) });
       const eqs = [...u.searchParams].filter(([, v]) => /^eq\./.test(v)).map(([k, v]) => [k, v.slice(3)]);
       // the seller table is read by property id: the mock keys the made-up row by the deal's slug, which is its id here
       const rows = (T[table] || []).filter(row => eqs.every(([k, v]) => String(row[k]) === v));
@@ -111,6 +112,46 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   await p.waitForFunction(() => document.querySelector('.cs-head h2') && document.querySelector('.cs-head h2').textContent === '2 Sample Court #2B');
   check('the arrow keys move down the list and Enter opens it', await text(p, '.cs-head h2'), '2 Sample Court #2B');
   check('no page errors (picker)', t.errors, []);
+  await t.ctx.close();
+
+  /* ---------- buildings in the search (R2, 2d): up to 3, first, once something is typed; the arrow keys and Enter walk them; they open the building page ---------- */
+  const BLD = n => ({ id: '0b1d0000-0000-4000-8000-00000000000' + n, key: 'ex-' + n, label: n + ' Sample Tower' });
+  const BLDS = [1, 2, 3, 4, 5].map(BLD);
+  const listAll = page => page.$$eval('#csList > li', lis => lis.map(li => li.classList.contains('cs-gh') ? 'head:' + li.textContent : (li.querySelector('button[data-building]') ? 'building:' : 'listing:') + li.querySelector('button span').textContent));
+  t = await open({ buildings: BLDS });
+  p = t.page;
+  check('buildings: with nothing typed the list is the listings alone (no building, no heading)', (await listAll(p)).filter(x => /^building:|^head:Buildings/.test(x)), []);
+  await p.fill('#csSearch', 'sample');
+  check('buildings: typing lists up to three of them first, under a "Buildings" heading, then the matching listings', await listAll(p), ['head:Buildings', 'building:1 Sample Tower', 'building:2 Sample Tower', 'building:3 Sample Tower', 'head:Listings', 'listing:2 Sample Court #2B']);
+  check('buildings: the count still counts listings only', await text(p, '#csCount'), '1 listing, live now');
+  await p.press('#csSearch', 'ArrowDown');
+  await p.press('#csSearch', 'ArrowDown');
+  check('buildings: the arrow keys walk the buildings like any entry', await p.$eval('#csList button[data-active]', b => b.textContent), '3 Sample Tower' + 'Building');
+  await p.press('#csSearch', 'ArrowDown');
+  check('buildings: and on into the listings', await p.$eval('#csList button[data-active]', b => b.getAttribute('data-slug')), '2-sample-court-2b');
+  const bReads = t.reads.filter(x => /^GET buildings\?/.test(x));
+  await p.press('#csSearch', 'ArrowUp');
+  await p.press('#csSearch', 'Enter');
+  await p.waitForURL(/\/workspace\/building\//);
+  check('buildings: Enter on a building opens its page', new URL(p.url()).pathname + new URL(p.url()).search, '/workspace/building/?id=0b1d0000-0000-4000-8000-000000000003');
+  check('buildings: read once for the page, capped at 500', [bReads.length, /limit=500/.test(bReads[0] || '')], [1, true]);
+  await t.ctx.close();
+  t = await open({ buildings: BLDS });
+  p = t.page;
+  await p.fill('#csSearch', '4 sample tower');
+  await p.click('#csList button[data-building]');
+  await p.waitForURL(/\/workspace\/building\//);
+  check('buildings: a click on one opens its page too', new URL(p.url()).searchParams.get('id'), '0b1d0000-0000-4000-8000-000000000004');
+  await t.ctx.close();
+  t = await open({ buildings: BLDS, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
+  p = t.page;
+  await p.fill('#csSearch', 'sample tower');
+  check('buildings: a New York agent has them too', (await listAll(p)).filter(x => /^building:/.test(x)).length, 3);
+  await t.ctx.close();
+  t = await open({ buildings: BLDS, failBuildings: true });
+  p = t.page;
+  await p.fill('#csSearch', 'sample');
+  check('buildings: a failed buildings read leaves the listing search working', [await listAll(p), t.errors], [['listing:2 Sample Court #2B'], []]);
   await t.ctx.close();
 
   /* ---------- the list is the page: all of it, the person's own listings first, no filler card ---------- */

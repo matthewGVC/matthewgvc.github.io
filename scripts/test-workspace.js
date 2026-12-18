@@ -276,7 +276,7 @@ function part(n) {
   check('header search: finds a development', await p.$$eval('#wsSearchRes a', els => els.map(e => e.getAttribute('href'))), ['./job/?dev=619-example-ave']);
   await p.fill('#wsSearchGlobal', 'zzzzz');
   await p.waitForFunction(() => !document.querySelector('#wsSearchRes a'));
-  check('header search: says so when nothing matches', await text(p, '#wsSearchRes'), 'No job matches that.');
+  check('header search: says so when nothing matches (the owner\'s view searches buildings too, so the line says so)', await text(p, '#wsSearchRes'), 'No job or building matches that.');
   await p.keyboard.press('Escape');
   check('header search: Escape closes it', await p.$('#wsSearchPop'), null);
   /* a failed read is not an empty list: the reads fail, then the next search asks again and finds the job.

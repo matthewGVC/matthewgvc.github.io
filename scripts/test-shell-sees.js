@@ -80,8 +80,8 @@ function fixture(pageKey) {
 async function open(browser, o) {
   const ctx = o.ctx || await browser.newContext({ viewport: o.viewport || { width: 1400, height: 900 } });
   const page = await ctx.newPage();
-  const log = { errors: [], reads: [], writes: [] };
-  page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) { const u = new URL(r.url()); (r.method() === 'GET' ? log.reads : log.writes).push(r.method() + ' ' + u.pathname.split('/').pop() + (r.method() === 'GET' ? '' : ' ' + (r.postData() || ''))); } });
+  const log = { errors: [], reads: [], writes: [], urls: [] };
+  page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) { const u = new URL(r.url()); if (r.method() === 'GET') log.urls.push(decodeURIComponent(u.pathname.split('/').pop() + u.search)); (r.method() === 'GET' ? log.reads : log.writes).push(r.method() + ' ' + u.pathname.split('/').pop() + (r.method() === 'GET' ? '' : ' ' + (r.postData() || ''))); } });
   if (o.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), o.viewas);
   if (o.realTour) await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
   page.on('pageerror', e => log.errors.push(e.message));
@@ -109,6 +109,7 @@ async function open(browser, o) {
     }
     if (table === 'claim_member') { const k = o.state ? o.state.who : o.who, w = k ? whoOf(k) : null; return json(200, w && w.site ? { role: 'site' } : null); }
     if (table === 'my_member') { const k = o.state ? o.state.who : o.who, w = k ? whoOf(k) : null; return json(200, w && w.site ? [{ name: w.name, initials: w.initials, role: w.role, market: w.market, markets: w.markets }] : []); }
+    if (o.failTable === table) return json(400, { message: 'unavailable' });
     if (o.tables && o.tables[table]) return json(200, o.tables[table]);
     if (DATA[table]) return json(200, DATA[table]);
     return json(200, []);
@@ -204,7 +205,7 @@ function part(n) {
     ['jonathan', 'tools', false], ['sydney', 'tools', false], ['ayuen', 'tools', false], ['katie', 'tools', false],
     ['katie', 'resell', false], ['katie', 'newdev', false], ['katie', 'match', false], ['nicole', 'match', false], ['katie', 'guide', false], ['shared', 'guide', false], ['shared', 'match', false], ['shared', 'cheat', false],
     ['nicole', 'cheat', false], ['nicole', 'tools', false], ['nicole', 'resell', false], ['karl', 'cheat', false], ['james', 'cheat', false],
-    ['matt', 'tools', true], ['nicole', 'newdev', true], ['ayuen', 'cheat', true], ['ayuen', 'guide', true], ['katie', 'cheat', true], ['katie', 'job', true], ['shared', 'job', true],
+    ['matt', 'tools', true], ['nicole', 'newdev', true], ['ayuen', 'cheat', true], ['ayuen', 'guide', true], ['katie', 'cheat', true], ['katie', 'building', true], ['ayuen', 'building', true], ['jonathan', 'building', true], ['shared', 'building', false], ['nicole', 'building', false], ['james', 'building', false], ['katie', 'job', true], ['shared', 'job', true],
     ['shared', 'overview', true], ['shared', 'calendar', true], ['ayuen', 'match', true], ['jonathan', 'match', true], ['jonathan', 'guide', true]
   ];
   for (const [who, page, ok] of GATE) {
@@ -337,6 +338,40 @@ function part(n) {
   hrefs = await search(t, 'elm');
   check('agent: a live pitch is offered', hrefs.length, 1);
   check('agent: no page errors', t.log.errors, []);
+  await t.ctx.close();
+
+  /* buildings in the search (R2, 2d): only for the views that have the building page, up to 3 of the 8 results, first, under "Buildings";
+     the buildings read is its own (a failure leaves the job search working), made once per page load, capped at 500 */
+  const BLD = n => ({ id: '0b1d0000-0000-4000-8000-00000000000' + n, key: 'example-' + n, label: n + ' Example Tower' });
+  const MANY = { buildings: [1, 2, 3, 4, 5].map(BLD), properties: [1, 2, 3, 4, 5, 6, 7].map(n => prop('e' + n, 'example-' + n, n + ' Example Court', 'NYC', 'Live')) };
+  const grouped = page => page.$$eval('#wsSearchRes > *', es => es.map(e => e.tagName === 'A' ? 'a:' + e.querySelector('b').textContent : e.textContent));
+  const holder = page => page.$eval('#wsSearchGlobal', i => [i.placeholder, i.getAttribute('aria-label')]);
+  t = await open(browser, { who: 'katie', tables: MANY });
+  await go(t, 'overview');
+  hrefs = await search(t, 'example');
+  check('Ctrl K, an NYC agent: three buildings first under a small "Buildings" label, then the jobs, 8 results in all', [hrefs.length, hrefs.slice(0, 3).map(h => /building\/\?id=0b1d0000/.test(h)), hrefs.slice(3).filter(h => /job\/\?listing=/.test(h)).length, (await grouped(t.page))[0]], [8, [true, true, true], 5, 'Buildings']);
+  check('Ctrl K: the building rows say Building, and the label is drawn once, above the first', [await t.page.$$eval('#wsSearchRes a small', s => s.slice(0, 3).map(x => x.textContent)), (await grouped(t.page)).filter(x => x === 'Buildings').length], [['Building', 'Building', 'Building'], 1]);
+  check('Ctrl K: the placeholder, the label and the empty line cover buildings for this view', [await holder(t.page), (await search(t, 'zzzz'), await t.page.$eval('#wsSearchRes', e => e.textContent))], [['Search a job or a building: address, unit, town', 'Search a job or a building'], 'No job or building matches that.']);
+  await search(t, 'example');
+  check('Ctrl K: the buildings were read once for the page, capped at 500, and not again for the next search', [t.log.urls.filter(u => /^buildings/.test(u)).length, /limit=500/.test(t.log.urls.filter(u => /^buildings/.test(u))[0] || '')], [1, true]);
+  check('Ctrl K: no page errors', t.log.errors, []);
+  await t.ctx.close();
+  t = await open(browser, { who: 'katie', tables: MANY, failTable: 'buildings' });
+  await go(t, 'overview');
+  hrefs = await search(t, 'example');
+  check('Ctrl K: a failed buildings read leaves the job search working (no building, no "couldn\'t load")', [hrefs.length, hrefs.filter(h => /building\//.test(h)).length, (await t.page.$eval('#wsSearchRes', e => e.textContent)).includes('couldn\'t load')], [7, 0, false]);
+  await t.ctx.close();
+  for (const who of ['nicole', 'shared']) {
+    t = await open(browser, { who, tables: { buildings: [1, 2].map(BLD), properties: [prop('f1', 'example-f', '1 Example Beach', who === 'nicole' ? 'FL' : 'NYC', 'Live')] } });
+    await go(t, 'overview');
+    hrefs = await search(t, 'example');
+    check('Ctrl K, ' + who + ' (a view with no building page): no building offered, the old words, and no buildings read', [hrefs.filter(h => /building\//.test(h)).length, await holder(t.page), t.log.urls.filter(u => /^buildings/.test(u)).length], [0, ['Search any job: address, unit, town', 'Search any job'], 0]);
+    check('Ctrl K, ' + who + ': the empty line is the old one', (await search(t, 'zzzz'), await t.page.$eval('#wsSearchRes', e => e.textContent)), 'No job matches that.');
+    await t.ctx.close();
+  }
+  t = await open(browser, { who: 'matt', tables: MANY });
+  await go(t, 'overview');
+  check('Ctrl K, the owner: buildings first too, and a building by its label', [(await search(t, 'example')).slice(0, 3).every(h => /building\//.test(h)), (await search(t, '4 example tower')).filter(h => /building\//.test(h)).length], [true, 1]);
   await t.ctx.close();
   t = await open(browser, { who: 'matt' });
   await go(t, 'overview');
@@ -620,7 +655,7 @@ function part(n) {
     await t.page.waitForTimeout(300);
     return t.page.url();
   };
-  for (const pg of ['overview', 'job', 'guide', 'platforms', 'tools', 'match', 'newdev', 'calendar', 'resell', 'cheat', 'add-place']) {
+  for (const pg of ['overview', 'job', 'guide', 'platforms', 'tools', 'match', 'newdev', 'calendar', 'resell', 'cheat', 'building', 'add-place']) {
     t = await open(browser, { who: 'tj' });
     check('a site lead on ' + pg + ' is sent to the site page, not shown a refusal', SITE_URL.test(await landed(t, pg)), true);
     await t.ctx.close();

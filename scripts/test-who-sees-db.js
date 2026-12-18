@@ -332,6 +332,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.todos (body) values ('seed')`);
   await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-pipe', 'Made Up Line', 'Pause', 'FL')`);
   await sup(`insert into public.lead_days (door_id, day, n) select id, '2026-11-01', 1 from public.lead_doors where unnamed`);
+  const dealId = (await sup(`insert into public.deal_records (source, source_tab, address, sale_price) values ('nyc-closed', 'Seed Tab', '1 Seed St', 1000000) returning id`)).rows[0].id;
+  await sup(`insert into public.deal_parties (deal_id, role, position, name) values ($1, 'purchaser', 1, 'Seed Buyer')`, [dealId]);
   const rowCount = {};
   for (const t of tables) rowCount[t] = (await sup('select count(*)::int n from public.' + t)).rows[0].n;
   check('every public table has at least one row before the sweep (so 0 rows means refused)', tables.filter(t => rowCount[t] === 0), []);
@@ -363,6 +365,14 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('0041: site_board is refused to an agent, a marketing member, the helper, the shared sign-in, the TV login, a stranger and anon', await Promise.all(['agentu', 'mktg', 'helper', 'team', 'tv', 'stranger', 'anon'].map(w => fails(w, 'select public.site_board()'))), Array(7).fill(true));
   check('0041: site_board is allowed to the owner, an admin and an ops member', await Promise.all(['matt', 'adminu', 'jamesu'].map(w => fails(w, 'select public.site_board()'))), [false, false, false]);
   check('0041: a site lead\'s own writes are refused too: no insert, update or delete on members, invites or properties', await Promise.all([`insert into public.members (user_id, name, initials, role) values ('${id.stranger}', 'x', 'x', 'owner')`, `update public.members set role = 'owner' where true returning 1`, `update public.invites set role = 'admin' where true returning 1`, `delete from public.properties returning 1`].map(q => refused('sitem', q))), Array(4).fill(true));
+  // the deal records (0040, D153): the owner, an admin and ops, and the helper's account; nobody else, whatever their sign-in
+  const dealReads = {}; for (const w of ['matt', 'adminu', 'jamesu', 'helper', 'mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger', 'anon']) dealReads[w] = [await n(w, 'public.deal_records'), await n(w, 'public.deal_parties')];
+  check('0040: deal records and their people: read by the owner, an admin, ops and the helper; 0 rows for marketing, an agent, the shared sign-in, the TV login, a site lead and a stranger; anon denied', dealReads,
+    { matt: [1, 1], adminu: [1, 1], jamesu: [1, 1], helper: [1, 1], mktg: [0, 0], agentu: [0, 0], team: [0, 0], tv: [0, 0], sitem: [0, 0], stranger: [0, 0], anon: ['denied', 'denied'] });
+  check('0040: may_read_deals is false for marketing, an agent, the shared sign-in, the TV login, a site lead and a stranger, and anon cannot call it',
+    [await Promise.all(['mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger'].map(w => as(w, 'select public.may_read_deals() r').then(r => r.rows[0].r))), await fails('anon', 'select public.may_read_deals()')], [Array(6).fill(false), true]);
+  check('0040: none of them writes a record or a person either', await Promise.all(['mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger', 'adminu', 'jamesu'].map(async w => [await fails(w, `insert into public.deal_records (source, source_tab) values ('nyc-closed', $1)`, ['w-' + w]),
+    await refused(w, `update public.deal_records set sale_price = 1 where id = $1 returning id`, [dealId]), await refused(w, `delete from public.deal_parties where deal_id = $1 returning id`, [dealId])].every(Boolean))), Array(8).fill(true));
   check('anon reads no table row', (await Promise.all(tables.map(t => n('anon', 'public.' + t)))).filter(x => x !== 0 && x !== 'denied'), []);
   check('screen_logins: RLS is on and it has no policy', [(await sup(`select relrowsecurity from pg_class where relname = 'screen_logins'`)).rows[0].relrowsecurity, (await sup(`select count(*)::int n from pg_policies where tablename = 'screen_logins'`)).rows[0].n], [true, 0]);
   check('screen_logins: seeded for the confirmed tv account only', (await sup('select user_id from public.screen_logins')).rows.map(r => r.user_id), [id.tv]);

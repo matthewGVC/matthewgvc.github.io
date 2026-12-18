@@ -716,7 +716,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
       j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
         var d = s === 'Pitch' ? (j.pitchedOn || j.done.Pitch) : j.done[s];
-        return '<div class="step ' + cls + '"><span class="dot">' + (cls === 'done' ? I('check') : (i + 1)) + '</span>' + esc(W.stageWord(s, j.kind)) + '<span class="d">' + (d ? esc(W.fmtDay(d)) : '') + '</span></div>';
+        return '<div class="step ' + cls + '"><span class="dot">' + (cls === 'done' ? I('check') : (i + 1)) + '</span>' + esc(W.stageWord(s, j.kind, state.row.asana)) + '<span class="d">' + (d ? esc(W.fmtDay(d)) : '') + '</span></div>';
       }).join('') + '</div></div>' + dates + '</div>';
   }
 
@@ -796,7 +796,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if (kind === 'listing' && !JP.slim) right.push(asanaCard());
     // a development shows its phase (dev-milestones.js stage word); the step its build is on (Asana's schedule) is the hover
     var dj = kind === 'dev' ? j : dv ? state.devJob : null;
-    var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + esc(dj.stage) + '</span>' : '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind)) + '</span>';
+    var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + esc(dj.stage) + '</span>' : '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind, r.asana)) + '</span>';
     page('<div class="hd"><div><h1>' + esc(j.name) + ' ' + stage + '</h1><div class="sub">' + sub.join(' · ') + '</div>' + 
       // the folder's path itself isn't shown (Open folder and the Drive links reach it); only a problem with it is; an agent has no folder tools
       (JP.slim ? '' : !r.drive_folder ? '<div class="path" style="margin-top:8px">No Drive folder linked yet</div>' : r.folder_state === 'broken' ? '<div class="path" style="margin-top:8px"><span class="chip stale">Drive folder moved or renamed</span></div>' : '') +

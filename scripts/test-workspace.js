@@ -1152,9 +1152,10 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { rows: ROM, path: '/workspace/job/?listing=619-sample-ave-brielle' });
   await t.page.waitForSelector('.steps .step', { timeout: 5000 }).catch(() => {});
-  check('D88 job page: the stage track is the stages it reached, then Off market (current)',
+  check('D88 job page: the stage track is the stages it reached, then Off market with why (R3: Asana\'s status is Graveyard, so "lost"), current',
     await t.page.$$eval('.steps .step', els => els.map(e => e.textContent.replace(/[\d\s]+\w{3}$/, '').replace(/^\d+/, '').trim() + (e.classList.contains('cur') ? '*' : ''))).catch(() => null),
-    ['Pitch', 'Prep', 'Live', 'Off market*']);
+    ['Pitch', 'Prep', 'Live', 'Off market · lost*']);
+  check('R3 job page: the chip beside the name says why too', await t.page.$eval('.hd h1 .chip', c => [c.textContent.trim(), c.className]).catch(() => null), ['Off market · lost', 'chip off']);
   check('D88 job page: the Asana card shows Off market', await t.page.$eval('#asanaCard .chip', c => [c.textContent.trim(), c.className]).catch(() => null), ['Off market', 'chip off']);
   check('D88 job page: no page errors', t.errors, []);
   await t.ctx.close();

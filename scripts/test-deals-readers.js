@@ -6,6 +6,9 @@
    the three names that reach the tables and fails if any file outside the short list below mentions them. To
    let a new file read them, change this list on purpose.
 
+   Names print in one place only: the transaction sheet a person prints from a deal's page. It is drawn by the page
+   already on this list, from words in assets/js/deal-sheet.js, which names no table: it added no reader.
+
    Not searched: node_modules, docs, exports, supabase/undo, .git, the test scripts and Markdown (*.md) files.
 
    Plain Node:  node scripts/test-deals-readers.js

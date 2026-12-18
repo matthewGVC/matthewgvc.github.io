@@ -672,6 +672,17 @@ function part(n) {
   check('cheat sheet button: an NJ listing has none', [await t.page.$('#factsCard') !== null, await t.page.$('#cheatLink'), t.errors], [true, null, []]);
   await t.ctx.close();
 
+  // R2: beside "Cheat sheet", a New York listing in a building gets "The building", a link to its page; a listing with no building gets none; an NJ listing has neither
+  t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a' });
+  check('the building link: a listing in a building has "The building" beside the Cheat sheet button, to the building page, same tab', [await t.page.$eval('#buildingLink', a => [a.getAttribute('href'), a.getAttribute('target'), a.textContent.trim()]), await t.page.$eval('#cheatLink', a => a.previousElementSibling && a.previousElementSibling.id)], [['../building/?id=b1', null, 'The building'], 'buildingLink']);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING });
+  check('the building link: an NYC listing with no building has none, and keeps its Cheat sheet button', [await t.page.$('#buildingLink'), await t.page.$('#cheatLink') !== null], [null, true]);
+  await t.ctx.close();
+  t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
+  check('the building link: an NJ listing has none', [await t.page.$('#buildingLink'), await t.page.$('#cheatLink')], [null, null]);
+  await t.ctx.close();
+
   // buildings: a unit in a building shows the building's facts (nothing copied onto the unit), with the Building chip
   t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a' });
   p = t.page;

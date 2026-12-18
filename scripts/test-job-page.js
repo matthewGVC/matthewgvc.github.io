@@ -198,7 +198,7 @@ async function open(browser, opts) {
   const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 } } : {});
   if (opts.drive) await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
-  const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [];
+  const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [], asks = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   if (!opts.firstVisit) await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them (firstVisit: the page's own defaults)
@@ -248,6 +248,14 @@ async function open(browser, opts) {
       if (cur) Object.assign(cur, body.p_set, { version: cur.version + 1 }); else (T.deal_sellers = T.deal_sellers || []).push(Object.assign({ property_id: body.p_property, version: 1 }, body.p_set));
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 1 }) });
     }
+    if (table === 'ask_stage') {   // R3 (0043): the one call "Something changed" makes; the answer is the row it added (a made-up asker)
+      const body = JSON.parse(r.request().postData() || '{}');
+      asks.push(body);
+      if (opts.askFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.askFail }) });
+      const row = { id: 'sw' + asks.length, property_id: body.p_id, field: 'stage', asana_field: 'Listing Status', value: body.p_move, asked_by: 'Avery Sample', status: 'waiting', error: null, asked_at: new Date().toISOString(), done_at: null };
+      (T.asana_writes = T.asana_writes || []).unshift(row);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
+    }
     if (table === 'save_job') {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
@@ -289,7 +297,7 @@ async function open(browser, opts) {
   // opts.noSettle: don't wait for the page to go quiet (a redraw test opens a menu before the folder read lands)
   await page.goto(BASE + opts.path, opts.noSettle ? {} : { waitUntil: 'networkidle' });
   if (!opts.noSettle) await page.waitForTimeout(300);
-  return { page, errors, saves, bsaves, ssaves, reads, writes, ctx, T };
+  return { page, errors, saves, bsaves, ssaves, reads, writes, asks, ctx, T };
 }
 const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
@@ -318,7 +326,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 6;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3];
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -3089,6 +3097,237 @@ function part(n) {
     check('tour: with no card the step is skipped, not reported missing, and the tour still opens', await p.evaluate(() => [GVC_WALK.missing('dev', { role: 'owner' }), GVC_WALK.start('dev', { role: 'owner' }), document.querySelector('.walk').textContent.includes('Leads')]), [[], true, false]);
     await t.ctx.close();
     check('tour: the step is for the owner, admins, ops managers and agents, not the shared sign-in', await (async () => { t = await seen(OWNER, rowsFor()); const r = await t.page.evaluate(() => ['owner', 'admin', 'marketing', 'ops', 'team', 'shared'].map(role => GVC_WALK.steps('dev', { role }).some(s => s.id === 'leads'))); await t.ctx.close(); return r; })(), [true, true, true, true, true, false]);
+  }
+  }
+
+  /* ---------- R3: "Something changed" beside a New York listing's stage chip (stage-ask.js, migration 0043) ---------- */
+  if (part(26)) {
+  {
+    const real = Date.now();   // the page's 15-minute and 10-minute windows run on the real clock, not NOW (the script's start)
+    const SW = (detail, over) => Object.assign({ kind: 'stage-write', checked_at: iso(real), ok: true, detail: detail }, over || {});
+    // p1 is a Live New York listing with an Asana task; `prop` changes it, `sw` is the switch row (null: none), `writes` the listing's stage asks, newest first
+    const RS = o => {
+      o = o || {};
+      const R = rowsFor();
+      Object.assign(R.properties[0], o.prop || {});
+      R.sync_state = o.sw === null ? [] : [o.sw || SW('on')];
+      R.asana_writes = o.writes || [];
+      return R;
+    };
+    const wr = (move, status, over) => Object.assign({ id: 'sw-' + move + '-' + status, property_id: 'p1', field: 'stage', asana_field: 'Listing Status', value: move, asked_by: 'Avery Sample', status,
+      error: null, asked_at: iso(real - 2 * 60e3), done_at: null }, over || {});
+    const OWNER = { name: 'Owner Sample', initials: 'OS', role: 'owner' }, ADMIN = { name: 'Admin Sample', initials: 'AS', role: 'admin' }, MKT = { name: 'Marketing Sample', initials: 'MS', role: 'marketing' };
+    const OPS = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] }, AGENT = { name: 'Agent Sample', initials: 'AG', role: 'team', market: 'NYC', markets: ['NYC'] };
+    const see = (o, extra) => open(browser, Object.assign({ path: LISTING, rows: RS(o), members: [(o && o.who) || OWNER] }, extra || {}));
+    const menu = pg => pg.$$eval('#stageAskMenu button', b => b.map(x => x.textContent.trim()));
+    const has = (pg, sel) => pg.$$eval(sel, e => e.length);
+    const OFF3 = ['We lost it', 'The seller withdrew it', 'Pause it'];
+    const NAME = '100 Example St 4A';
+
+    /* --- drawn, opened, confirmed, asked --- */
+    t = await see(null, { init: () => { window.__stagePollMs = 100; } }); p = t.page;
+    check('stage ask: on a Live New York listing the owner gets one quiet control beside the chip, closed, offering the three ways off the market',
+      [await text(p, '#stageAskBtn'), await p.$eval('#stageAsk', d => d.open), await menu(p), await p.$eval('#stageAskHost', h => !!h.closest('.hd-t') && !!h.previousElementSibling.querySelector('.chip')), await has(p, '#stageLine, #stageConfirm')],
+      ['Something changed', false, OFF3, true, 0]);
+    check('stage ask: it is a small secondary button, not a headline one', await p.$eval('#stageAskBtn', b => [b.classList.contains('sm'), b.classList.contains('primary')]), [true, false]);
+    await p.click('#stageAskBtn');
+    check('stage ask: a click opens the menu', await p.$eval('#stageAsk', d => d.open), true);
+    await p.click('#stageAskMenu [data-stage-move="lost"]');
+    check('stage ask: choosing a move asks once, saying what will happen, and nothing has been sent yet',
+      [await text(p, '#stageConfirmText'), await p.$$eval('#stageConfirm button', b => b.map(x => x.textContent.trim())), await p.$eval('#stageAsk', d => d.open), t.asks.length],
+      ['This tells Asana ' + NAME + ' was lost. Nobody is emailed. Elliman\'s site is not changed by this.', ['Tell Asana', 'Cancel'], false, 0]);
+    await p.click('#stageNo');
+    check('stage ask: Cancel sends nothing, takes the question away and gives the focus back to the control', [t.asks.length, await has(p, '#stageConfirm'), await p.evaluate(() => document.activeElement && document.activeElement.id)], [0, 0, 'stageAskBtn']);
+    await p.click('#stageAskBtn');
+    await p.click('#stageAskMenu [data-stage-move="paused"]');
+    await p.click('#stageYes');
+    await p.waitForSelector('#stageLine');
+    check('stage ask: Tell Asana calls ask_stage once with the listing and the move, and nothing else is written', [t.asks, t.saves.length, t.writes.filter(w => !/ask_stage/.test(w)).length], [[{ p_id: 'p1', p_move: 'paused' }], 0, 0]);
+    check('stage ask: the line under the name says who marked it, when, and that Asana is being updated',
+      [/^Marked paused by Avery at \d{1,2}:\d{2} (am|pm)\. Asana is being updated\.$/.test(await text(p, '#stageLine')), await p.$eval('#stageLine', l => [l.dataset.state, l.getAttribute('role')]), await has(p, '#stageConfirm, #stageRetry')], [true, ['waiting', 'status'], 0]);
+    check('stage ask: the listing\'s own stage is not touched by the page (Asana stays the master)', await text(p, '.hd h1 .chip'), 'Live');
+    // the desktop app writes Asana, and the next read brings the new stage back: the page follows the row, then reloads on the new stage
+    t.T.asana_writes[0].status = 'done'; t.T.asana_writes[0].done_at = iso(Date.now());
+    await p.waitForFunction(() => { const l = document.getElementById('stageLine'); return l && l.dataset.state === 'done'; });
+    check('stage ask: once Asana is written the line says so, and that this page will catch up', /^Marked paused by Avery at .+\. Asana has been updated\. This page catches up within a minute or two\.$/.test(await text(p, '#stageLine')), true);
+    Object.assign(t.T.properties[0], { stage: 'Off market', asana: Object.assign({}, t.T.properties[0].asana, { status: 'TOTM', section: 'Graveyard', stageFromStatus: 'Off market' }) });
+    await p.waitForFunction(() => { const c = document.querySelector('.hd h1 .chip'); return c && /Off market/.test(c.textContent); });
+    await settle(p);
+    check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, and the menu now offers only the way back',
+      [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await menu(p)], ['Off market · paused', 0, ['It\'s back']]);
+    // the owner's side bar reads one sync_state row of its own (Asana's freshness); the switch is one more read per load, and this page loaded twice
+    check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.reads.filter(r => r === 'GET sync_state').length, t.reads.includes('GET asana_writes')], [3, true]);
+    check('stage ask: no page errors', t.errors, []);
+    await t.ctx.close();
+
+    /* --- each move's own sentence --- */
+    {
+      const said = async (o, move) => { const x = await see(o); await x.page.click('#stageAskBtn'); await x.page.click('#stageAskMenu [data-stage-move="' + move + '"]'); const s = await text(x.page, '#stageConfirmText'); await x.ctx.close(); return s; };
+      const TAIL = '. Nobody is emailed. Elliman\'s site is not changed by this.';
+      check('stage ask: the confirm sentence for withdrawn, back and a deal that fell through',
+        [await said(null, 'withdrawn'), await said({ prop: { stage: 'Off market' } }, 'back'), await said({ prop: { stage: 'In contract' }, sw: SW('on+deals') }, 'fell-through')],
+        ['This tells Asana the seller withdrew ' + NAME + TAIL, 'This tells Asana ' + NAME + ' is back, in Prep until someone lists it' + TAIL, 'This tells Asana the deal on ' + NAME + ' fell through, and it is Active again' + TAIL]);
+    }
+
+    /* --- the moves by stored stage, and the deal stages behind the second proof --- */
+    {
+      const by = async (stage, sw) => { const x = await see({ prop: { stage }, sw }); const m = (await has(x.page, '#stageAsk')) ? await menu(x.page) : null; const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : m; };
+      const DEAL4 = ['The deal fell through'].concat(OFF3);
+      check('stage ask: by stage: Prep and Live get the three ways off, Off market gets It\'s back, a closed or archived listing gets no control',
+        [await by('Prep'), await by('Live'), await by('Off market'), await by('Sold'), await by('Rented'), await by('Archived')], [OFF3, OFF3, ['It\'s back'], null, null, null]);
+      check('stage ask: Accepted offer and In contract offer nothing while the switch says only "on", and the deal moves once it says "on+deals"',
+        [await by('Accepted offer'), await by('In contract'), await by('Accepted offer', SW('on+deals')), await by('In contract', SW('on+deals')), await by('Live', SW('on+deals'))], [null, null, DEAL4, DEAL4, OFF3]);
+    }
+
+    /* --- who, which listing, and the switch --- */
+    {
+      const drawn = async (o, extra) => { const x = await see(o, extra); const n = await has(x.page, '#stageAskBtn'); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : n; };
+      check('stage ask: by role: the owner, an admin and a New York ops manager get it; marketing and an agent do not',
+        [await drawn({ who: OWNER }), await drawn({ who: ADMIN }), await drawn({ who: OPS }), await drawn({ who: MKT }), await drawn({ who: AGENT })], [1, 1, 1, 0, 0]);
+      check('stage ask: by listing: not a buy side, not one with no Asana task, not one whose Asana task is gone',
+        [await drawn({ prop: { side: 'buy' } }), await drawn({ prop: { asana_gid: null } }), await drawn({ prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } })], [0, 0, 0]);
+      check('stage ask: New York only: a New Jersey listing has no control (and its page never asks about the switch or the asks), nor does a pitch or a development',
+        await (async () => {
+          const out = [];
+          for (const path of ['/workspace/job/?listing=5-shore-rd', '/workspace/job/?pitch=90-pitch-st-11b', '/workspace/job/?dev=619-example-ave']) {
+            const R = RS(); R.properties.find(x => x.id === 'p7').asana_gid = '1207';
+            const x = await open(browser, { path, rows: R, members: [OWNER] });
+            out.push([await has(x.page, '#stageAskBtn, #stageLine'), x.reads.filter(r => r === 'GET sync_state').length, x.errors.length]);
+            await x.ctx.close();
+          }
+          return out;
+        })(), [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+      check('stage ask: by the switch: no row, "off", not ok, another word, or a row older than 15 minutes means no control; 14 minutes old still draws it',
+        [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
+          await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on', { checked_at: iso(real - 14 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 1]);
+      check('stage ask: a person who cannot mark a stage is never asked about the switch', await (async () => { const x = await see({ who: AGENT }); const n = x.reads.filter(r => r === 'GET sync_state').length; await x.ctx.close(); return n; })(), 0);
+    }
+
+    /* --- the line under the name --- */
+    {
+      const line = async (o, extra) => { const x = await see(o, extra); const out = [await text(x.page, '#stageLine'), await has(x.page, '#stageRetry'), await has(x.page, '#stageAskBtn')]; return { out, x }; };
+      let c = await line({ writes: [wr('lost', 'waiting')] });
+      check('stage ask: a waiting ask reads "Marked lost by <first name> at <time>. Asana is being updated." with no Try again', [/^Marked lost by Avery at \d{1,2}:\d{2} (am|pm)\. Asana is being updated\.$/.test(c.out[0]), c.out[1]], [true, 0]);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('withdrawn', 'working')] });
+      check('stage ask: one being worked on reads the same way', /^Marked withdrawn by Avery at .+\. Asana is being updated\.$/.test(c.out[0]), true);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 11 * 60e3) })] });
+      check('stage ask: a waiting ask older than 10 minutes shows no line (it is never written)', c.out[0], null);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('lost', 'failed', { error: 'Asana had already changed.' })] });
+      check('stage ask: a failed ask says why in plain words, that nothing changed, and offers Try again', c.out, ['Asana could not be updated: Asana had already changed. Nothing changed. Try again', 1, 1]);
+      check('stage ask: the failed line is marked as a problem', await c.x.page.$eval('#stageLine', l => [l.dataset.state, l.classList.contains('bad')]), ['failed', true]);
+      await c.x.page.click('#stageRetry');
+      await c.x.page.waitForFunction(() => { const l = document.getElementById('stageLine'); return l && l.dataset.state === 'waiting'; });
+      check('stage ask: Try again asks for the same move again, straight away (a new ask, a new row)', [c.x.asks, c.x.T.asana_writes.length, /^Marked lost by Avery/.test(await text(c.x.page, '#stageLine'))], [[{ p_id: 'p1', p_move: 'lost' }], 2, true]);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('lost', 'failed', { error: null })] });
+      check('stage ask: a failed ask with no reason still reads as a sentence', c.out[0], 'Asana could not be updated: no reason was given. Nothing changed. Try again');
+      await c.x.ctx.close();
+      c = await line({ prop: { stage: 'Off market' }, writes: [wr('lost', 'failed', { error: 'The section could not be moved' })] });
+      check('stage ask: a half-done move the read already brought back still offers Try again for the same move (the database\'s retry door)', [c.out[0], c.out[1]], ['Asana could not be updated: The section could not be moved. Nothing changed. Try again', 1]);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('lost', 'failed', { error: 'x', asked_at: iso(real - 25 * 3600e3) })] });
+      check('stage ask: a failed ask older than a day shows nothing', c.out.slice(0, 2), [null, 0]);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('lost', 'failed', { error: 'x' })], sw: SW('off') });
+      check('stage ask: with the switch off a failed ask still says so, with no Try again and no control', c.out, ['Asana could not be updated: x. Nothing changed.', 0, 0]);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('lost', 'done', { done_at: iso(real - 60e3) })] });
+      check('stage ask: a done ask whose stage has not come back yet says Asana has been updated', /Asana has been updated\. This page catches up within a minute or two\.$/.test(c.out[0] || ''), true);
+      await c.x.ctx.close();
+      c = await line({ prop: { stage: 'Off market' }, writes: [wr('lost', 'done', { done_at: iso(real - 60e3) })] });
+      check('stage ask: a done ask shows nothing once the stage has changed', c.out[0], null);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('lost', 'done', { asked_at: iso(real - 3 * 3600e3), done_at: iso(real - 3 * 3600e3) })] });
+      check('stage ask: nor does an old done ask on a listing someone has since moved again', c.out[0], null);
+      await c.x.ctx.close();
+      c = await line({ who: AGENT, writes: [wr('lost', 'waiting')] });
+      check('stage ask: an agent reads the waiting line and gets no control', [/^Marked lost by Avery/.test(c.out[0] || ''), c.out[2]], [true, 0]);
+      await c.x.ctx.close();
+      c = await line({ who: MKT, writes: [wr('lost', 'failed', { error: 'x' })] });
+      check('stage ask: marketing reads a failed line with no Try again', c.out, ['Asana could not be updated: x. Nothing changed.', 0, 0]);
+      await c.x.ctx.close();
+      c = await line({ writes: [wr('nonsense', 'waiting'), wr('lost', 'failed', { error: 'x' })] });
+      check('stage ask: a newest row with a move the page does not know shows no line (never a raw word)', c.out[0], null);
+      await c.x.ctx.close();
+    }
+
+    /* --- the database said no: one plain sentence, never its own message --- */
+    {
+      const no = async msg => { const x = await see(null, { askFail: msg }); await x.page.click('#stageAskBtn'); await x.page.click('#stageAskMenu [data-stage-move="lost"]'); await x.page.click('#stageYes'); await x.page.waitForFunction(() => document.getElementById('stageMsg').textContent);
+        const out = [await text(x.page, '#stageMsg'), await has(x.page, '#stageConfirm, #stageLine'), await x.page.$eval('#stageMsg', m => m.getAttribute('role'))]; await x.ctx.close(); return out; };
+      check('stage ask: refusals in plain words: switched off, busy, too many, moved on, not allowed, and anything else',
+        [await no('switched off'), await no('busy'), await no('too many'), await no('not from this stage'), await no('not allowed'), await no('relation "asana_writes" exploded at line 7')].map(x => x[0]),
+        ['This is switched off right now. Change it in Asana instead.', 'Asana is being updated for this listing right now. Try again in a few minutes.', 'That is ten changes in an hour. Try again later, or change it in Asana.',
+          'This listing has moved on since the page loaded. Reload the page.', 'Only the owner, admins and ops managers can change this.', 'The change didn\'t go through. Nothing changed. Try again.']);
+      check('stage ask: a refusal is announced, and the question is taken away', (await no('busy')).slice(1), [0, 'alert']);
+    }
+
+    /* --- View as: drawn, disabled, never sent --- */
+    {
+      const AS = { 'ops-nyc': () => sessionStorage.setItem('gvc.viewas', 'ops-nyc'), 'agent-nyc': () => sessionStorage.setItem('gvc.viewas', 'agent-nyc'), 'ops-nj-fl': () => sessionStorage.setItem('gvc.viewas', 'ops-nj-fl') };
+      t = await see({ writes: [wr('lost', 'failed', { error: 'x' })] }, { init: AS['ops-nyc'] }); p = t.page;
+      check('stage ask: under View as an ops manager the control is drawn disabled with "Preview only", with no menu',
+        [await p.$eval('#stageAskBtn', b => [b.tagName, b.disabled, b.textContent]), await text(p, '#stageAskPreview'), await has(p, '#stageAsk, #stageAskMenu')], [['BUTTON', true, 'Something changed'], 'Preview only', 0]);
+      check('stage ask: and Try again is disabled too', await p.$eval('#stageRetry', b => [b.disabled, b.hasAttribute('data-stage-move')]), [true, false]);
+      await p.click('#stageAskBtn', { force: true }).catch(() => {});
+      await p.click('#stageRetry', { force: true }).catch(() => {});
+      await p.evaluate(() => { document.getElementById('stageAskBtn').dispatchEvent(new MouseEvent('click', { bubbles: true })); document.getElementById('stageRetry').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+      await settle(p);
+      check('stage ask: the preview never calls ask_stage', [t.asks.length, t.errors], [0, []]);
+      await t.ctx.close();
+      t = await see(null, { init: AS['agent-nyc'] });
+      check('stage ask: under View as an agent there is no control at all', await has(t.page, '#stageAskBtn'), 0);
+      await t.ctx.close();
+      t = await see(null, { init: AS['ops-nj-fl'] });
+      check('stage ask: under View as the New Jersey and Florida ops manager the New York listing is out of his states: no control', await has(t.page, '#stageAskBtn'), 0);
+      await t.ctx.close();
+    }
+
+    /* --- by keyboard, and in plain words --- */
+    t = await see(); p = t.page;
+    await p.focus('#stageAskBtn');
+    await p.keyboard.press('Enter');
+    check('stage ask: keyboard: Enter on the control opens the menu', await p.$eval('#stageAsk', d => d.open), true);
+    await p.keyboard.press('Tab');
+    check('stage ask: keyboard: Tab goes to the first move', await p.evaluate(() => document.activeElement.getAttribute('data-stage-move')), 'lost');
+    await p.keyboard.press('Escape');
+    check('stage ask: keyboard: Escape closes the menu and the focus is back on the control', [await p.$eval('#stageAsk', d => d.open), await p.evaluate(() => document.activeElement.id)], [false, 'stageAskBtn']);
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Tab');
+    await p.keyboard.press('Tab');
+    await p.keyboard.press('Enter');
+    check('stage ask: keyboard: Enter on the second move asks about it, with the focus on Tell Asana', [(await text(p, '#stageConfirmText')).includes('the seller withdrew'), await p.evaluate(() => document.activeElement.id), t.asks.length], [true, 'stageYes', 0]);
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('#stageLine');
+    check('stage ask: keyboard: Enter there sends it', t.asks, [{ p_id: 'p1', p_move: 'withdrawn' }]);
+    check('stage ask: plain words only: never "helper", "desktop app" or a check code in the control, the question or the lines',
+      await p.evaluate(() => /helper|desktop app|\bM\d{1,2}\b|ask_stage|asana_writes/i.test(document.getElementById('stageAskHost').textContent + document.getElementById('stageLineHost').textContent)), false);
+    await t.ctx.close();
+    check('stage ask: plain words in every sentence the file holds', await (async () => { const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'js', 'job-page', 'stage-ask.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      return (src.match(/'(?:[^'\\\n]|\\.)*'/g) || []).filter(s => / /.test(s) && /helper|desktop app|\bDE\b|\bM\d{1,2}\b/i.test(s)); })(), []);
+
+    /* --- a phone: reachable, big enough to tap, nothing off the side --- */
+    t = await see(null, { phone: true }); p = t.page;
+    await p.click('#stageAskBtn');
+    check('stage ask: phone: the control and each move are at least 44px tall, the menu opens in the page, and nothing scrolls sideways',
+      await p.evaluate(() => { const h = s => Math.round(document.querySelector(s).getBoundingClientRect().height); const pop = document.getElementById('stageAskMenu');
+        return [h('#stageAskBtn') >= 44, [...pop.querySelectorAll('button')].every(b => b.getBoundingClientRect().height >= 44), getComputedStyle(pop).position, document.documentElement.scrollWidth <= window.innerWidth,
+          pop.getBoundingClientRect().right <= window.innerWidth && pop.getBoundingClientRect().left >= 0]; }), [true, true, 'static', true, true]);
+    if (process.env.SHOTS) { await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path: process.env.SHOTS + '/stage-ask-phone.png' }); }
+    await p.click('#stageAskMenu [data-stage-move="lost"]');
+    check('stage ask: phone: the question fits and its two buttons are at least 44px tall', await p.evaluate(() => [[...document.querySelectorAll('#stageConfirm button')].every(b => b.getBoundingClientRect().height >= 44), document.documentElement.scrollWidth <= window.innerWidth]), [true, true]);
+    check('stage ask: phone: no page errors', t.errors, []);
+    await t.ctx.close();
+    if (process.env.SHOTS) {
+      t = await see(); p = t.page;
+      await p.setViewportSize({ width: 1280, height: 800 });
+      await p.click('#stageAskBtn');
+      await p.screenshot({ path: process.env.SHOTS + '/stage-ask-desktop.png' });
+      await t.ctx.close();
+    }
   }
   }
 

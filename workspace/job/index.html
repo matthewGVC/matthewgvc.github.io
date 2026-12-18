@@ -25,6 +25,16 @@
 .hd h1{line-height:1.15;display:flex;gap:12px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
 .hd .sub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:14px;color:var(--ink-soft)}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
+/* "Something changed" (stage-ask.js): a quiet control beside the stage chip, its menu, and under the name the confirm question or the line that says how the ask went */
+.hd-t{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.sa{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sa:empty,#stageLineHost:empty{display:none}
+.sa .sa-pre,.sa-line .sa-pre{font-size:13px;color:var(--ink-soft)}
+.sa-line{font-size:13.5px;color:var(--ink-soft);margin-top:8px;max-width:44em}
+.sa-line.bad{color:var(--danger)}
+.sa-ask{margin-top:10px;max-width:44em;font-size:14px}
+.sa-ask .fbtn{margin-top:8px}
+@media (max-width:640px){ .sa .b,.sa-ask .b,.sa .more-pop .b{min-height:44px} .sa{flex-basis:100%} .sa-line button.linkb{display:inline-block;padding:10px 0} }
 .hd > .acts{flex:1 0 100%}   /* always their own row under the title, however many there are */
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}
 .facts .k{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
@@ -307,10 +317,12 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 <script defer src="../../assets/js/ws-collapse.js"></script>
 <script src="../../assets/js/folder-link.js"></script>
 <script src="../../assets/js/match-link.js"></script>
+<script src="../../assets/js/stage-moves.js"></script>
 <script src="../../assets/js/job-page/save.js"></script>
 <script src="../../assets/js/job-page/facts.js"></script>
 <script src="../../assets/js/job-page/sellers.js"></script>
 <script src="../../assets/js/job-page/agents.js"></script>
+<script src="../../assets/js/job-page/stage-ask.js"></script>
 <script src="../../assets/js/job-page/log.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
 <script src="../../assets/js/job-page/showings.js"></script>
@@ -797,7 +809,10 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     // a development shows its phase (dev-milestones.js stage word); the step its build is on (Asana's schedule) is the hover
     var dj = kind === 'dev' ? j : dv ? state.devJob : null;
     var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + esc(dj.stage) + '</span>' : '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind, r.asana)) + '</span>';
-    page('<div class="hd"><div><h1>' + esc(j.name) + ' ' + stage + '</h1><div class="sub">' + sub.join(' · ') + '</div>' + 
+    // "Something changed" (stage-ask.js, R3): beside the chip on a New York listing, with its line under the name; both hosts stay empty everywhere else
+    var sa = kind === 'listing' && !dv && JP.stageAsk ? JP.stageAsk.html(c) : null;
+    page('<div class="hd"><div><div class="hd-t"><h1>' + esc(j.name) + ' ' + stage + '</h1>' + (sa ? '<div class="sa" id="stageAskHost">' + sa.control + '</div>' : '') + '</div>' +
+      (sa ? '<div id="stageLineHost">' + sa.line + '</div>' : '') + '<div class="sub">' + sub.join(' · ') + '</div>' + 
       // the folder's path itself isn't shown (Open folder and the Drive links reach it); only a problem with it is; an agent has no folder tools
       (JP.slim ? '' : !r.drive_folder ? '<div class="path" style="margin-top:8px">No Drive folder linked yet</div>' : r.folder_state === 'broken' ? '<div class="path" style="margin-top:8px"><span class="chip stale">Drive folder moved or renamed</span></div>' : '') +
       '<p class="soft" id="actMsg" role="status" style="font-size:13px;margin-top:6px"></p></div>' + acts + '</div>' +
@@ -821,6 +836,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if ($('factsHost')) JP.facts.wire($('factsHost'), c);
     if ($('sellersHost')) JP.sellers.wire($('sellersHost'), Object.assign({}, c, { dev: dv }));
     if ($('agentsHost')) JP.agents.wire($('agentsHost'), c);
+    if ($('stageAskHost')) JP.stageAsk.wire(c);
     if (!JP.shared) JP.log.wire($('logHost'), c);   // the shared sign-in reads the notes and adds none
     if ($('showingsHost')) JP.showings.wire($('showingsHost'), c);
     // the Drive cards: each reads on its own and fails on its own, never blocking the rest

@@ -7,7 +7,8 @@
    Asana jobs (asana every 30 min, asanaFull 03:00, people 03:15, asanaWrite and
    asanaEvents each minute) exist only when the config holds a token; the full
    read also counts as the plain one. asanaWrite also runs the Asana name fix
-   (asana-name-fix.js) when the config says asanaNameFix: true.
+   (asana-name-fix.js) when the config says asanaNameFix: true. A listing's stage rows (R3) are written only while
+   stage-write.json in the helper's home says on (asana-write.js's header); at start a stage row left working is failed.
    The driveFollow job (each minute) exists only when the config says driveFollowsNames: true (off by default).
    The budget job (hourly) exists only once Google sign-in is saved (budget/sign-in.js).
    The leads job (once a day at 5:00; stage 11d, helper/fub/job.js) exists only when fub.json is in the helper's home (checked by
@@ -117,10 +118,17 @@ function asanaJobs(cfg, client, syncNow, opts) {
       sync: o => sync(Object.assign({ cfg, client }, o)), stateFile: path.join(home, 'asana-events.json') });
     return r.ok ? r : Object.assign({}, r, { aborted: r.detail });
   });
-  // the team's edits to Asana (0021): a write left half-done when the helper stopped is tried again
+  // the team's edits to Asana (0021): a field write left half-done when the helper stopped is tried again, field by
+  // field over the writer's own keys, so a stage row (R3) is never among them: a half-done stage move is failed
+  // instead and never run again (the person asks again, and the writer's compare finishes or refuses it)
   let first = true;
   const asanaWrite = async () => {
-    if (first) { first = false; await client.update('asana_writes', { status: 'working' }, { status: 'waiting' }).catch(() => {}); }
+    if (first) {
+      first = false;
+      await client.update('asana_writes', { status: 'working', field: 'stage' },
+        { status: 'failed', done_at: new Date().toISOString(), error: 'The desktop app restarted mid-change; check Asana' }).catch(() => {});
+      for (const k of require('./asana-write.js').WORKSPACE_KEYS) await client.update('asana_writes', { status: 'working', field: k }, { status: 'waiting' }).catch(() => {});
+    }
     let r = null, failed = null;
     try { r = await require('./asana-write.js').writeWaiting({ db: client, cfg, fetch: opts && opts.fetch }); } catch (e) { failed = e; }
     // the name fix (off unless asanaNameFix is true): its failure never fails or hides the edits' result
@@ -136,10 +144,16 @@ function asanaJobs(cfg, client, syncNow, opts) {
   return { asana: go('plain', {}), asanaFull: go('full', { full: true }), people: go('people', { kind: 'people' }), asanaWrite, asanaEvents };
 }
 
-/* the 15-second look's read: is any edit to Asana waiting? One row at most, and no call to Asana. Only with a token. */
+/* the 15-second look's read: is any edit to Asana waiting? One row at most, and no call to Asana. Only with a token.
+   A stage row (R3) counts only while the stage switch says on (stage-write.json in the helper's home, read at each
+   look): while it is off the read leaves stage rows out, so they never start the writer. */
 function asanaWritePoll(cfg, client) {
   if (!cfg.asanaToken) return null;
-  return async () => (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1 })).length > 0;
+  const AW = require('./asana-write.js');
+  return async () => {
+    const sw = AW.readStageSwitch(AW.stageSwitchFile(cfg.home));
+    return (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: [AW.queueFilter(sw)] })).length > 0;
+  };
 }
 
 /* the budget job, only once the helper holds a Google sign-in (D113) */

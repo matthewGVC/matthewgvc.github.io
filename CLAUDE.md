@@ -273,6 +273,11 @@ match. A new agent also needs a headshot at `assets/agents/<id>.png` (the roster
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin,
 marketing, ops, team). A fact changed on a job page also goes to that listing's Asana task through
 the desktop helper (`helper/asana-write.js`, migration 0021). Making pieces is the owner's alone; folders are the owner's and ops'.
+Errors lines are claimed and fixed by the owner, admins and marketing; an ops manager does the same on listings in their own markets, never a
+development's own line (`can_fix_error()`, migration 0043). A New York listing's page has **Something changed** beside its stage for the owner, admins
+and New York's ops manager (`assets/js/job-page/stage-ask.js`, moves in `assets/js/stage-moves.js`): it asks the database (`ask_stage`) to have Asana told
+the listing was lost, withdrawn, paused or is back. Asana stays the master of stage; the control is drawn only while the `stage-write` row in
+`sync_state` says on, and that switch is off.
 Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never a role test of its own; each workspace page
 has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` then `tool-gate.js` first in its head
 (`check-tools.js` checks it). The shared password was switched off on 2026-12-14 (the read-only `shared` role remains, no one can sign in with it), and the office TV login reads only `tv_board`.

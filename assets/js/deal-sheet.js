@@ -1,14 +1,19 @@
 /* ============================================================
-   THE DEAL SHEET'S WORDS (stage R5, second half): every label, order and sentence the deal sheet on screen uses.
+   THE DEAL SHEET'S WORDS (stage R5): every label, order and sentence the deal sheet uses, on screen and on the printed
+   transaction sheet.
    Pure (no page, no network, no database name), so `node scripts/test-deal-sheet.js` holds it to the list of what
    the import keeps: a kept term or role can never lack a plain name here.
 
-     GVC_DEAL_SHEET.TERMS            one row per kept term: [key, label, kind]
+     GVC_DEAL_SHEET.TERMS            one row per kept term: [key, label, kind, sent]
                                        kind 'head'  drawn in the heading or under The deal, never again below
                                             'money' a bare whole number reads as dollars ("2500000" → $2,500,000)
                                             'date'  a bare date reads as the workspace writes dates ("9/14/12" → 14 Sep 2012)
                                             ''      shown as the sheet words it
                                      Anything else a term holds is shown exactly as written.
+                                       sent true   the line is on the printed transaction sheet, which leaves the team
+                                            false  the team's own business (commission, referral, the asking price, the
+                                                   listing's number and date, the team's progress dates): never printed
+                                       A row with no true or false is not printed (the test fails on one).
      GVC_DEAL_SHEET.ROLES            the people blocks in the sheet's own order: [role, one, many]
      sideWords(side)                 'We listed it' | 'We brought the buyer' | 'Both sides' | ''
      kindWords(kind)                 'Co-op' | 'Condo' | ''
@@ -34,6 +39,21 @@
      matches(rec, q, normalize)      true when every word of q is in the record's address, apartment or building name
                                      (never a person: a record handed to the list holds none)
      termText(key, value, w)         a term's value as shown (w = { money, date } writers; left out, as written)
+     headRows(rec, w)                The deal's first lines, each from its own column, else the sheet's own words:
+                                     [[key, label, value]] for sale price, shares, contract signed, closing
+     termRows(rec, w, sentOnly)      every other kept term that has a value, in the table's order: [[key, label, value]];
+                                     sentOnly keeps the rows whose sent is true
+     PAIRS                           the printed sheet's party cells, two to a row, in the paper form's fixed order
+     sheetForPrint(rec, people, w)   the printed transaction sheet as plain data, nothing drawn and nothing escaped:
+                                     { label, title, sub, team, pairs: [[cell, cell]], deal: [[key, label, value]], foot, fit }
+                                       cell   { role, label, people: [{ name, firm, address, lines: [{ label, value }], small }] }
+                                              (no people: the page draws a dash)
+                                       fit    'roomy' | 'even' | 'full': how much is on the page, so a sparse deal is set larger
+                                     What a person prints depends on the role they hold, because this page is sent outside the team:
+                                       a seller or purchaser     the name only
+                                       one of ours               the name and "The GVC Team"
+                                       anyone else               name, firm, address, then the office, phone, fax and email columns
+                                     The cell and home columns never print, for anyone. No source line, no "Corrected by".
      isId(id)                        shaped like a uuid
      tel(text) / mail(text)          the link a number or an email may carry, or '' when it is not one
    ============================================================ */
@@ -47,46 +67,46 @@
 
   var TERMS = [
     // the heading and The deal
-    ['propertyName', 'Building', 'head'],
-    ['salePrice', 'Sale price', 'head'],
-    ['shares', 'Shares', 'head'],
-    ['signedContract', 'Contract signed', 'head'],
-    ['closingDate', 'Closing', 'head'],
+    ['propertyName', 'Building', 'head', true],
+    ['salePrice', 'Sale price', 'head', true],
+    ['shares', 'Shares', 'head', true],
+    ['signedContract', 'Contract signed', 'head', true],
+    ['closingDate', 'Closing', 'head', true],
     // the terms, as the paper sheet runs
-    ['askingPrice', 'Asking price', 'money'],
-    ['commonInterest', 'Common interest', ''],
-    ['maintenance', 'Maintenance', 'money'],
-    ['commonCharges', 'Common charges', 'money'],
-    ['taxes', 'Real estate tax', 'money'],
-    ['assessment', 'Assessment', ''],
-    ['flipTax', 'Flip tax', ''],
-    ['flipTaxPaidBy', 'Flip tax paid by', ''],
-    ['mansionTax', 'Mansion tax', ''],
-    ['capitalContribution', 'Capital contribution', ''],
-    ['commission', 'Commission', ''],
-    ['referral', 'Referral', ''],
-    ['financing', 'Financing', ''],
-    ['financingAmount', 'Amount financed', 'money'],
-    ['financingContingency', 'Financing contingency', ''],
-    ['inclusions', 'Inclusions', ''],
-    ['exclusions', 'Exclusions', ''],
-    ['type', 'Type', ''],
-    ['rooms', 'Rooms', ''],
-    ['bedrooms', 'Bedrooms', ''],
-    ['baths', 'Bathrooms', ''],
-    ['listingNumber', 'Listing number', ''],
-    ['exclusiveDate', 'Listed on', 'date'],
+    ['askingPrice', 'Asking price', 'money', false],
+    ['commonInterest', 'Common interest', '', true],
+    ['maintenance', 'Maintenance', 'money', true],
+    ['commonCharges', 'Common charges', 'money', true],
+    ['taxes', 'Real estate tax', 'money', true],
+    ['assessment', 'Assessment', '', true],
+    ['flipTax', 'Flip tax', '', true],
+    ['flipTaxPaidBy', 'Flip tax paid by', '', true],
+    ['mansionTax', 'Mansion tax', '', true],
+    ['capitalContribution', 'Capital contribution', '', true],
+    ['commission', 'Commission', '', false],
+    ['referral', 'Referral', '', false],
+    ['financing', 'Financing', '', true],
+    ['financingAmount', 'Amount financed', 'money', true],
+    ['financingContingency', 'Financing contingency', '', true],
+    ['inclusions', 'Inclusions', '', true],
+    ['exclusions', 'Exclusions', '', true],
+    ['type', 'Type', '', true],
+    ['rooms', 'Rooms', '', true],
+    ['bedrooms', 'Bedrooms', '', true],
+    ['baths', 'Bathrooms', '', true],
+    ['listingNumber', 'Listing number', '', false],
+    ['exclusiveDate', 'Listed on', 'date', false],
     // the dates, in the order a deal meets them
-    ['acceptedOffer', 'Accepted offer', 'date'],
-    ['transactionSheetOut', 'Transaction sheet sent', 'date'],
-    ['dueDiligenceOut', 'Due diligence sent', 'date'],
-    ['contractsOut', 'Contracts sent', 'date'],
-    ['rfcDone', 'RFC done', 'date'],
-    ['boardPackageSent', 'Board package sent', 'date'],
-    ['boardPackageSubmitted', 'Board package submitted', 'date'],
-    ['interviewDate', 'Board interview', 'date'],
-    ['boardApproved', 'Board approved', 'date'],
-    ['proposedClosing', 'Proposed closing', 'date']
+    ['acceptedOffer', 'Accepted offer', 'date', false],
+    ['transactionSheetOut', 'Transaction sheet sent', 'date', false],
+    ['dueDiligenceOut', 'Due diligence sent', 'date', false],
+    ['contractsOut', 'Contracts sent', 'date', false],
+    ['rfcDone', 'RFC done', 'date', false],
+    ['boardPackageSent', 'Board package sent', 'date', false],
+    ['boardPackageSubmitted', 'Board package submitted', 'date', false],
+    ['interviewDate', 'Board interview', 'date', false],
+    ['boardApproved', 'Board approved', 'date', false],
+    ['proposedClosing', 'Proposed closing', 'date', true]
   ];
 
   var ROLES = [
@@ -244,6 +264,79 @@
     }).filter(function (g) { return g.roles.length; });
   }
 
+  /* ---------- the lines of The deal (the screen and the printed sheet share them) ---------- */
+  function held(v) { return v !== null && v !== undefined && String(v).trim() !== ''; }
+  function termsOf(d) { return d && d.terms && typeof d.terms === 'object' ? d.terms : {}; }
+  function labelOf(key) { var row = TERMS.filter(function (t) { return t[0] === key; })[0]; return row ? row[1] : ''; }
+
+  /* each line from its own column; when the column is empty, the sheet's own words for it, as written */
+  function headRows(d, w) {
+    d = d || {}; w = w || {};
+    var t = termsOf(d), money = w.money || String, date = w.date || String;
+    var term = function (k) { return Object.prototype.hasOwnProperty.call(t, k) && held(t[k]) ? String(t[k]).trim() : ''; };
+    var out = [];
+    var price = held(d.sale_price) && !isNaN(d.sale_price) ? money(d.sale_price) : term('salePrice');
+    var shares = held(d.shares) && !isNaN(d.shares) ? Number(d.shares).toLocaleString('en-US') : term('shares');
+    var signed = d.contract_date ? date(d.contract_date) : term('signedContract');
+    var closing = d.closing_date ? date(d.closing_date) : term('closingDate');
+    if (price) out.push(['salePrice', labelOf('salePrice'), price]);
+    if (shares) out.push(['shares', labelOf('shares'), shares]);
+    if (signed) out.push(['signedContract', labelOf('signedContract'), signed]);
+    if (closing) out.push(['closingDate', labelOf('closingDate'), closing]);
+    return out;
+  }
+  /* every other kept term, in the table's order; a key the table does not know is not drawn */
+  function termRows(d, w, sentOnly) {
+    var t = termsOf(d);
+    return TERMS.filter(function (x) { return x[2] !== 'head' && (!sentOnly || x[3] === true) && Object.prototype.hasOwnProperty.call(t, x[0]); }).map(function (x) {
+      return [x[0], x[1], termText(x[0], t[x[0]], w)];
+    }).filter(function (x) { return x[2]; });
+  }
+
+  /* ---------- the printed transaction sheet ---------- */
+  var PAIRS = [['seller', 'purchaser'], ['seller_attorney', 'purchaser_attorney'], ['seller_agent', 'buyer_agent'], ['manager', 'closing_agent']];
+  var UNDER = { manager: ['manager_assistant', 'Assistant'] };   // the managing agent's assistant sits in the managing agent's cell
+  var CLIENTS = ['seller', 'purchaser'];
+  var SENT_LINES = [['office', 'Office'], ['phone', 'Phone'], ['fax', 'Fax'], ['email', 'Email']];   // never cell, never home
+  var TEAM = 'The GVC Team', FIRM = 'Douglas Elliman';
+
+  function printPerson(p, small) {
+    var name = txt(p.name), firm = txt(p.firm), out;
+    if (CLIENTS.indexOf(p.role) !== -1) out = { name: name || firm, firm: '', address: '', lines: [] };
+    else if (p.ours) out = { name: name || TEAM, firm: name ? TEAM : '', address: '', lines: [] };
+    else out = { name: name || firm, firm: name ? firm : '', address: txt(p.address),
+      lines: SENT_LINES.map(function (c) { return { label: c[1], value: txt(p[c[0]]) }; }).filter(function (c) { return c.value; }) };
+    if (!out.name) return null;   // neither a name nor a firm: nobody to print
+    out.small = small || '';
+    return out;
+  }
+  function inRole(people, role) {
+    return (people || []).filter(function (p) { return p && p.role === role; }).sort(function (a, b) { return (+a.position || 0) - (+b.position || 0); });
+  }
+  function printCell(people, role) {
+    var r = ROLES.filter(function (x) { return x[0] === role; })[0], under = own(UNDER, role);
+    var mine = inRole(people, role).map(function (p) { return printPerson(p, ''); }).filter(Boolean);
+    var more = under ? inRole(people, under[0]).map(function (p) { return printPerson(p, under[1]); }).filter(Boolean) : [];
+    return { role: role, label: mine.length > 1 ? r[2] : r[1], people: mine.concat(more) };
+  }
+  function cellLines(c) {
+    return 1 + (c.people.length ? c.people.reduce(function (n, p) { return n + 1 + (p.small ? 1 : 0) + (p.firm ? 1 : 0) + (p.address ? 1 : 0) + p.lines.length; }, 0) : 1);
+  }
+
+  function sheetForPrint(d, people, w) {
+    d = d || {};
+    var t = termsOf(d), named = held(d.address);   // the building's name is the title when there is no address: it is not said twice
+    var building = held(d.property_name) ? txt(d.property_name) : held(t.propertyName) ? txt(t.propertyName) : '';
+    var merged = {}; Object.keys(d).forEach(function (k) { merged[k] = d[k]; });
+    if (!held(d.address) && !held(d.property_name)) merged.property_name = building;
+    var pairs = PAIRS.map(function (pr) { return pr.map(function (role) { return printCell(people, role); }); });
+    var deal = headRows(d, w).concat(termRows(d, w, true));
+    var lines = pairs.reduce(function (n, pr) { return n + Math.max(cellLines(pr[0]), cellLines(pr[1])); }, 0) +
+      Math.ceil(deal.reduce(function (n, x) { return n + 1 + Math.floor(String(x[2]).length / 48); }, 0) / 2);
+    return { label: 'Transaction sheet', title: title(merged), sub: [named ? building : '', kindWords(d.kind)].filter(Boolean).join(' \u00b7 '),
+      team: [TEAM, FIRM], pairs: pairs, deal: deal, foot: TEAM + ' \u00b7 ' + FIRM, fit: lines <= 18 ? 'roomy' : lines <= 30 ? 'even' : 'full' };
+  }
+
   var PHONES = [['office', 'Office'], ['cell', 'Cell'], ['home', 'Home'], ['phone', 'Phone']];
   function contacts(p) {
     var out = [];
@@ -269,5 +362,5 @@
   }
 
   return { TERMS: TERMS, ROLES: ROLES, sideWords: sideWords, kindWords: kindWords, dateWords: dateWords, openWords: openWords, peopleGroups: peopleGroups, contacts: contacts, marketPart: marketPart, sourceWords: sourceWords, title: title,
-    softLine: softLine, groups: groups, matches: matches, termText: termText, day: day, isId: isId, tel: tel, mail: mail, inProgress: inProgress };
+    softLine: softLine, groups: groups, matches: matches, termText: termText, headRows: headRows, termRows: termRows, PAIRS: PAIRS, sheetForPrint: sheetForPrint, day: day, isId: isId, tel: tel, mail: mail, inProgress: inProgress };
 });

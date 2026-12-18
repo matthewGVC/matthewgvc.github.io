@@ -38,7 +38,7 @@
                                                  Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
      makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
      folders      owner, ops                     ask the helper for a Drive folder: may_ask_folder() (0033; it also lets the helper in)
-     fixErrors    owner, admin, marketing        claim and fix an Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
+     fixErrors    owner, admin, marketing        claim and fix ANY Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
      addFeedback  owner, admin, ops              add feedback to any showing: add_feedback() (0032); a showing's own agents add to theirs (calendar-page.js)
@@ -48,6 +48,10 @@
      leadWarnings owner, admin, marketing        the Overview's and the Errors page's warning when a place leads come from goes quiet (stage 11d; the
                                                  lead tables let every team role but shared read the counts, the pages narrow it)
      editLeads    owner                          the list of where leads come from (lead_doors, owner-only), its table on the Errors page and the button to it
+     markStage    owner, admin, ops              say on a New York listing's page that it left the market or came back: ask_stage() (0043), which also holds
+                                                 an ops manager to a listing in their own markets; Asana is then written by the desktop app, behind a switch
+     fixOwnErrors ops                            claim and fix an Errors line on a listing in their own markets: can_fix_error() (0043). The Errors page
+                                                 checks the line's market; a development's own lines stay with fixErrors
 
    Every rule is the owner's own answer (docs/superpowers/plans/2026-12-11-stage-8-who-sees-what.md).
    An unknown or missing role sees nothing (view 'none'), never everything.
@@ -77,7 +81,10 @@
     /* the Errors page's line when the desktop app's questions to Claude were stopped for the day (helper/usage.js) */
     seeUsage: ['owner'],
     /* stage 11d: the lead warning is for the people who can act on it; the list of places is the owner's alone */
-    leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner']
+    leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
+    /* R3 (0043): a listing's leaving the market or coming back is asked for by the people who edit it; an ops manager also
+       claims and fixes the Errors lines of listings in their own markets (the page checks the market, as the database does) */
+    markStage: EDITORS, fixOwnErrors: ['ops']
   };
 
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }

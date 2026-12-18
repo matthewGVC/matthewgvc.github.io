@@ -2491,6 +2491,219 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.buildings where key like 'NYC|42 test %'`);
   }
 
+  /* ---------- 0043: say it once: ask_stage (one asana_writes row and nothing else), can_fix_error, and the undo ---------- */
+  if (UPTO >= '0043') {
+    const F43 = fs.readdirSync(DIR).find(f => /^0043_.*\.sql$/.test(f));
+    const SQL43 = fs.readFileSync(path.join(DIR, F43), 'utf8');
+    const U43 = path.join(__dirname, '..', 'supabase', 'undo', '0043_undo.sql');
+    const undo43 = fs.readFileSync(U43, 'utf8');
+    const SM = require('../assets/js/stage-moves.js');
+    const SEES = require('../assets/js/who-sees.js');
+    // made-up people: an ops manager for New York, one for New Jersey, one with no state set, an agent and a site lead
+    const PEOPLE = [['ops43', 'ops', 'Ops New York', ['NYC']], ['ops43nj', 'ops', 'Ops New Jersey', ['NJ']], ['ops43none', 'ops', 'Ops Nowhere', null],
+      ['agent43', 'team', 'Agent New York', ['NYC']], ['site43', 'site', 'Site Lead', ['NJ']]];
+    for (const [k, role, nm, mk] of PEOPLE) {
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
+      await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, $4)`, [id[k], nm, role, mk]);
+    }
+    const nameOf = async who => (await db.query('select name from public.members where user_id = $1', [id[who]])).rows[0].name;
+    let n43 = 0;
+    const mk43 = async (stage, over) => {
+      const o = Object.assign({ market: 'NYC', side: 'list', gid: '43000' + (++n43) }, over || {});
+      return (await db.query(`insert into public.properties (slug, label, market, stage, side, asana_gid, core) values ($1, $2, $3, $4, $5, $6, '{}') returning id`,
+        ['43-test-' + (++n43), '43 Test St ' + n43, o.market, stage, o.side, o.gid])).rows[0].id;
+    };
+    const ask = (who, pid, move) => as(who, 'select public.ask_stage($1, $2) r', [pid, move]).then(r => r.rows[0].r, e => e.message);
+    const said = out => typeof out === 'string' ? out : 'asked';
+    const sw = (detail, ok, minsAgo) => db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ('stage-write', now() - make_interval(mins => $3), $2, $1)
+      on conflict (kind) do update set checked_at = excluded.checked_at, ok = excluded.ok, detail = excluded.detail`, [detail, ok !== false, minsAgo || 0]);
+    const stageRows = async pid => (await db.query(`select field, asana_field, value, asked_by, status, error, change_id, task_gid from public.asana_writes where property_id = $1 and field = 'stage' order by asked_at, id`, [pid])).rows;
+    const clear = () => db.query(`delete from public.asana_writes where field = 'stage'`);
+    const put = (pid, o) => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by, status, error, asked_at)
+      values ($1, 'g', 'stage', 'Listing Status', to_jsonb($2::text), $3, $4, $5, now() - make_interval(mins => $6))`, [pid, o.move || 'lost', o.by || 'Someone Else', o.status || 'done', o.error || null, o.mins || 0]);
+
+    /* who may ask, and what is written */
+    await sw('on');
+    const live = await mk43('Live', { gid: '4300001' });
+    const before = JSON.stringify([(await db.query('select to_jsonb(p) j from public.properties p where id = $1', [live])).rows, (await db.query('select count(*)::int n from public.changes')).rows]);
+    const first = await ask('matt', live, 'lost');
+    check('0043: the owner asks for a Live New York listing to be marked lost; the answer is the row that was added', [first.field, first.asana_field, first.value, first.status, first.property_id === live], ['stage', 'Listing Status', 'lost', 'waiting', true]);
+    check('0043: one asana_writes row: field stage, Asana field Listing Status, the move word, the asker\'s own name, no change id, the listing\'s task', await stageRows(live),
+      [{ field: 'stage', asana_field: 'Listing Status', value: 'lost', asked_by: await nameOf('matt'), status: 'waiting', error: null, change_id: null, task_gid: '4300001' }]);
+    check('0043: it writes no changes row and never touches the listing (stage, version, every column)',
+      JSON.stringify([(await db.query('select to_jsonb(p) j from public.properties p where id = $1', [live])).rows, (await db.query('select count(*)::int n from public.changes')).rows]), before);
+    await clear();
+    check('0043: an admin and an ops manager whose markets include New York may ask too', [said(await ask('adminu', live, 'paused')), (await clear(), said(await ask('ops43', live, 'withdrawn')))], ['asked', 'asked']);
+    await clear();
+    check('0043: refused: marketing, an agent, the helper, the shared sign-in, a stranger, a site lead, and an ops manager of another state or of none',
+      await Promise.all(['mktg', 'agent43', 'helper', 'team', 'stranger', 'site43', 'ops43nj', 'ops43none'].map(w => ask(w, live, 'lost'))), Array(8).fill('not allowed'));
+    check('0043: anon cannot call it at all', await fails('anon', 'select public.ask_stage($1, $2)', [live, 'lost']), true);
+    check('0043: a member switched off is refused', await (async () => { await db.query('update public.members set active = false where user_id = $1', [id.ops43]); const r = await ask('ops43', live, 'lost'); await db.query('update public.members set active = true where user_id = $1', [id.ops43]); return r; })(), 'not allowed');
+    check('0043: the roles ask_stage names are who-sees.js\'s markStage list', [/v_role not in \('owner', 'admin', 'ops'\)/.test(SQL43), SEES.CAPS.markStage], [true, ['owner', 'admin', 'ops']]);
+    check('0043: nothing was added by any refusal', await stageRows(live), []);
+
+    /* which listing */
+    check('0043: a move word that is not in the table is refused (a made-up word, an empty one, none)', [await ask('matt', live, 'closed'), await ask('matt', live, ''), await ask('matt', live, null), await ask('matt', live, 'Lost')], Array(4).fill('bad move'));
+    const nj = await mk43('Live', { market: 'NJ' }), fl = await mk43('Live', { market: 'FL' }), buy = await mk43('Live', { side: 'buy' }), noTask = await mk43('Live', { gid: null }), blank = await mk43('Live', { gid: '' }), noMarket = await mk43('Live', { market: null });
+    check('0043: New York only, never a buy side, and only a listing with an Asana task (and a listing that is not there)',
+      [await ask('matt', nj, 'lost'), await ask('matt', fl, 'lost'), await ask('matt', buy, 'lost'), await ask('matt', noTask, 'lost'), await ask('matt', blank, 'lost'), await ask('matt', noMarket, 'lost'), await ask('matt', '00000000-0000-0000-0000-000000000000', 'lost')],
+      Array(7).fill('not this listing'));
+    check('0043: an ops manager for New Jersey gets "not this listing" on his own state\'s listing (this slice is New York only), and "not allowed" on a listing with no market',
+      [await ask('ops43nj', nj, 'lost'), await ask('ops43nj', noMarket, 'lost')], ['not this listing', 'not allowed']);
+    const nullSide = (await db.query(`insert into public.properties (slug, label, market, stage, asana_gid, core) values ('43-test-nullside', '43 Null Side', 'NYC', 'Live', '4300099', '{}') returning id, side`)).rows[0];
+    check('0043: a listing whose side was never set (the column\'s own default, or none) is not a buy side', [nullSide.side === 'buy', said(await ask('matt', nullSide.id, 'lost'))], [false, 'asked']);
+    await clear();
+
+    /* the move table: the SQL copy is stage-moves.js's, word for word and in what it lets through */
+    const sqlMoves = {};
+    for (const m of SQL43.matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
+    check('0043: the SQL move table names stage-moves.js\'s moves and the same stages for each', sqlMoves, Object.fromEntries(Object.keys(SM.MOVES).map(k => [k, SM.MOVES[k].from])));
+    check('0043: the SQL deal stages are stage-moves.js\'s', [...(/v_deal\s+text\[\] := array\[([^\]]*)\]/.exec(SQL43) || ['', ''])[1].matchAll(/'([^']+)'/g)].map(x => x[1]), SM.DEAL_STAGES);
+    const STAGES43 = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived', null];
+    const byStage = {};
+    for (const s of STAGES43) byStage[s] = await mk43(s);
+    for (const detail of ['on', 'on+deals']) {
+      await sw(detail);
+      const got = {}, want = {};
+      for (const move of Object.keys(SM.MOVES)) for (const s of STAGES43) {
+        got[move + ' from ' + s] = said(await ask('matt', byStage[s], move)) === 'asked';
+        want[move + ' from ' + s] = SM.allowedFrom(move, s, SM.hasDeals(detail));
+        await clear();
+      }
+      check('0043: with the switch saying "' + detail + '", every move from every stored stage is allowed exactly where stage-moves.js allows it', got, want);
+    }
+    await sw('on');
+    check('0043: the two refusals say which: a stage the move is not allowed from, and a deal stage while the switch says only "on"',
+      [await ask('matt', byStage['Off market'], 'lost'), await ask('matt', byStage.Live, 'back'), await ask('matt', byStage.Sold, 'lost'), await ask('matt', byStage['Accepted offer'], 'fell-through'), await ask('matt', byStage['In contract'], 'lost')],
+      ['not from this stage', 'not from this stage', 'not from this stage', 'switched off', 'switched off']);
+    await sw('on+deals');
+    check('0043: with "on+deals" a deal that fell through, or was lost from In contract, is asked', [said(await ask('matt', byStage['Accepted offer'], 'fell-through')), said(await ask('matt', byStage['In contract'], 'lost'))], ['asked', 'asked']);
+    await clear();
+
+    /* the switch: on, and heard from in the last 15 minutes */
+    const sw43 = async (set) => { await set(); const r = said(await ask('matt', live, 'lost')); await clear(); return r; };
+    check('0043: the switch must be there, ok, saying on or on+deals, and checked within 15 minutes', [
+      await sw43(() => db.query(`delete from public.sync_state where kind = 'stage-write'`)), await sw43(() => sw('off')), await sw43(() => sw('on', false)), await sw43(() => sw('ON')), await sw43(() => sw(null)),
+      await sw43(() => sw('on', true, 16)), await sw43(() => sw('on+deals', true, 16)), await sw43(() => sw('on', true, 14)), await sw43(() => sw('on+deals', true, 14)), await sw43(() => sw('on'))],
+      ['switched off', 'switched off', 'switched off', 'switched off', 'switched off', 'switched off', 'switched off', 'asked', 'asked', 'asked']);
+    check('0043: another kind of check saying "on" is not the switch', await sw43(async () => { await db.query(`delete from public.sync_state where kind = 'stage-write'`); await db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ('stage-write-other', now(), true, 'on')`); }), 'switched off');
+    await db.query(`delete from public.sync_state where kind = 'stage-write-other'`);
+    await sw('on');
+
+    /* one at a time, and not too many */
+    await put(live, { status: 'working', mins: 5 });
+    check('0043: a stage row being worked on, under 10 minutes old, refuses a new ask', await ask('matt', live, 'lost'), 'busy');
+    await clear();
+    await put(live, { status: 'working', mins: 11 });
+    check('0043: one older than 10 minutes does not (the desktop app fails it itself)', said(await ask('matt', live, 'lost')), 'asked');
+    await clear();
+    await put(byStage.Prep, { status: 'working', mins: 1 });
+    check('0043: another listing\'s working row is not this one\'s', said(await ask('matt', live, 'lost')), 'asked');
+    await clear();
+    const mattName = await nameOf('matt');
+    for (let i = 0; i < 9; i++) await put(i % 2 ? live : byStage.Prep, { by: mattName, status: ['done', 'failed', 'waiting'][i % 3], mins: 50 });
+    await put(live, { by: mattName, status: 'done', mins: 70 });   // older than an hour: not counted
+    await db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by) values ($1, 'g', 'zip', 'Zip', '"10001"', $2)`, [live, mattName]);   // not a stage row: not counted
+    check('0043: nine asks in the last hour (whatever became of them, on any listing) leave room for a tenth; an older one and a row of another field do not count', said(await ask('matt', live, 'lost')), 'asked');
+    check('0043: the eleventh in an hour is refused, on any listing', [await ask('matt', live, 'paused'), await ask('matt', byStage.Prep, 'lost')], ['too many', 'too many']);
+    check('0043: someone else may still ask', said(await ask('adminu', byStage.Prep, 'lost')), 'asked');
+    await db.query(`delete from public.asana_writes where property_id = $1 and field = 'zip'`, [live]);
+    await clear();
+
+    /* a newer ask replaces the one still waiting: marked, never deleted */
+    await ask('matt', live, 'lost');
+    const second = await ask('matt', live, 'paused');
+    check('0043: a second ask marks the waiting one failed "Replaced" and adds its own', (await stageRows(live)).map(r => [r.value, r.status, r.error]), [['lost', 'failed', 'Replaced'], ['paused', 'waiting', null]]);
+    check('0043: the replaced row is still there and still counts toward the ten', [said(second), (await db.query(`select count(*)::int n from public.asana_writes where field = 'stage' and asked_by = $1 and asked_at > now() - interval '1 hour'`, [mattName])).rows[0].n], ['asked', 2]);
+    await put(byStage.Prep, { status: 'waiting' });
+    await ask('matt', live, 'withdrawn');
+    check('0043: only this listing\'s waiting row is replaced; a done, failed or working row and another listing\'s are left as they are',
+      [(await stageRows(live)).map(r => [r.value, r.status, r.error]), (await stageRows(byStage.Prep)).map(r => r.status)], [[['lost', 'failed', 'Replaced'], ['paused', 'failed', 'Replaced'], ['withdrawn', 'waiting', null]], ['waiting']]);
+    await clear();
+
+    /* Try again: the newest stage row failed, for the same move, under a day ago */
+    const off = byStage['Off market'];
+    await put(off, { move: 'lost', status: 'failed', error: 'The section could not be moved', mins: 120 });
+    check('0043: the retry door: a listing already read back as Off market takes the same move again; another move is still judged by its stage', [await ask('matt', off, 'paused'), said(await ask('matt', off, 'lost'))], ['not from this stage', 'asked']);
+    check('0043: the retry added a new row (the page cannot change the old one)', (await stageRows(off)).map(r => [r.value, r.status]), [['lost', 'failed'], ['lost', 'waiting']]);
+    check('0043: the door is the NEWEST row only: with the retry now waiting, the same move is judged by the stage again', await ask('matt', off, 'lost'), 'not from this stage');
+    await clear();
+    await put(off, { move: 'lost', status: 'failed', mins: 25 * 60 });
+    check('0043: a failed row older than a day opens no door', await ask('matt', off, 'lost'), 'not from this stage');
+    await clear();
+    await put(off, { move: 'lost', status: 'done', mins: 5 });
+    check('0043: nor does a newest row that is done', await ask('matt', off, 'lost'), 'not from this stage');
+    await clear();
+    await put(off, { move: 'lost', status: 'failed', mins: 30 });
+    await sw('off');
+    const door = [await ask('matt', off, 'lost')];
+    await sw('on');
+    door.push(await ask('mktg', off, 'lost'), await ask('ops43nj', off, 'lost'), await ask('matt', off, 'nonsense'));
+    await put(off, { move: 'lost', status: 'working', mins: 2 });
+    await put(off, { move: 'lost', status: 'failed', mins: 1 });
+    door.push(await ask('matt', off, 'lost'));
+    check('0043: every other test still applies through the door: the switch, the role, the market, the move word, a row being worked on', door, ['switched off', 'not allowed', 'not allowed', 'bad move', 'busy']);
+    await clear();
+    const offDeal = byStage['In contract'];
+    await put(offDeal, { move: 'fell-through', status: 'failed', mins: 30 });
+    check('0043: through the door a listing still stored in a deal stage needs "on+deals" too', [await ask('matt', offDeal, 'fell-through'), (await sw('on+deals'), said(await ask('matt', offDeal, 'fell-through')))], ['switched off', 'asked']);
+    await clear();
+    await sw('on');
+
+    /* can_fix_error and the match_claims policy (the fuller table is scripts/test-who-sees-db.js) */
+    const pol43 = async () => (await db.query(`select coalesce(qual, '') q, coalesce(with_check, '') w from pg_policies where tablename = 'match_claims' and policyname = 'fixers write match claims'`)).rows;
+    check('0043: the match_claims write policy asks can_fix_error(owner_id), to use and to check', await pol43(), [{ q: 'can_fix_error(owner_id)', w: 'can_fix_error(owner_id)' }]);
+    const devId = (await db.query(`insert into public.dev_projects (slug, label, market) values ('43-test-dev', '43 Test Dev', 'NYC') returning id`)).rows[0].id;
+    const cfe = (who, owner) => as(who, 'select public.can_fix_error($1) r', [owner]).then(r => r.rows[0].r, () => 'refused');
+    check('0043: can_fix_error: an ops manager for a listing in their markets, not another state\'s, not a development, not an id that is nothing; an ops manager with no state for none',
+      [await cfe('ops43', live), await cfe('ops43', nj), await cfe('ops43nj', nj), await cfe('ops43', devId), await cfe('ops43', '00000000-0000-0000-0000-000000000000'), await cfe('ops43', noMarket), await cfe('ops43none', live), await cfe('ops43none', noMarket)],
+      [true, false, true, false, false, false, false, false]);
+    check('0043: can_fix_error is can_fix_errors for the owner, an admin and marketing (any line), and false for an agent, a site lead, the shared sign-in, the helper and a stranger; anon cannot call it',
+      [await cfe('matt', devId), await cfe('adminu', nj), await cfe('mktg', devId), await cfe('agent43', live), await cfe('site43', nj), await cfe('team', live), await cfe('helper', live), await cfe('stranger', live), await cfe('anon', live)],
+      [true, true, true, false, false, false, false, false, 'refused']);
+    const claim = (who, table, owner) => as(who, `insert into public.match_claims (owner_table, owner_id, key, claimed_at) values ($1, $2, 'M43', now()) on conflict (owner_table, owner_id, key) do update set claimed_at = now() returning claimed_name`, [table, owner]).then(r => r.rows[0].claimed_name, () => 'refused');
+    check('0043: an ops manager claims a line on a listing in their market, stamped with their own name; not another state\'s listing, not a development\'s line',
+      [await claim('ops43', 'properties', live), await claim('ops43', 'properties', nj), await claim('ops43', 'dev_projects', devId)], ['Ops New York', 'refused', 'refused']);
+    check('0043: the fixers of 0011 claim as before', [await claim('mktg', 'dev_projects', devId), await claim('adminu', 'properties', nj)].map(x => x !== 'refused'), [true, true]);
+    check('0043: can_fix_errors() itself did not change (an ops manager is still not in it)', [(await as('ops43', 'select public.can_fix_errors() r')).rows[0].r, (await as('mktg', 'select public.can_fix_errors() r')).rows[0].r], [false, true]);
+
+    /* run again */
+    const sig43 = async () => JSON.stringify([(await db.query(`select md5(string_agg(p.proname || p.prosrc, '|' order by p.proname, p.oid::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows[0].h,
+      (await db.query(`select md5(string_agg(tablename || policyname || cmd || coalesce(qual, '') || coalesce(with_check, ''), '|' order by tablename, policyname)) h from pg_policies where schemaname = 'public'`)).rows[0].h,
+      (await db.query(`select count(*)::int n from public.asana_writes`)).rows[0].n, (await db.query(`select count(*)::int n from public.match_claims`)).rows[0].n]);
+    const s43 = await sig43();
+    await db.exec(SQL43);
+    check('0043: running it a second time changes nothing (functions, policies, rows)', await sig43(), s43);
+    check('0043: both functions are security definer with the search path pinned, run by a signed-in person and not by anon',
+      (await db.query(`select p.proname, p.prosecdef sd, p.proconfig cfg, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname in ('ask_stage', 'can_fix_error') order by 1`)).rows,
+      [{ proname: 'ask_stage', sd: true, cfg: ['search_path=public'], a: true, n: false }, { proname: 'can_fix_error', sd: true, cfg: ['search_path=public'], a: true, n: false }]);
+
+    /* ---- the way back: supabase/undo/0043_undo.sql ---- */
+    check('0043: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+    await ask('matt', live, 'lost');
+    await put(byStage.Prep, { status: 'working', mins: 1 });
+    await put(byStage.Prep, { status: 'done', mins: 30 });
+    let e43 = null;
+    try { await db.exec(undo43); await db.exec(undo43); } catch (e) { e43 = e.message; }
+    check('0043: the undo applies, twice: both functions are gone and the policy is 0011\'s again', [e43, (await db.query(`select count(*)::int n from pg_proc where proname in ('ask_stage', 'can_fix_error')`)).rows[0].n, await pol43()], [null, 0, [{ q: 'can_fix_errors()', w: 'can_fix_errors()' }]]);
+    check('0043: after the undo a stage row that was waiting or being worked on is failed "Switched off"; a finished one is kept as it was',
+      (await db.query(`select status, error from public.asana_writes where field = 'stage' order by asked_at, id`)).rows.map(r => r.status + ':' + r.error), ['done:null', 'failed:Switched off', 'failed:Switched off']);
+    check('0043: after the undo an ops manager cannot claim (nor undo a claim they made, which stays readable), and marketing still can',
+      [await claim('ops43', 'properties', live), await refused('ops43', `delete from public.match_claims where owner_id = $1`, [live]), (await as('ops43', 'select claimed_name from public.match_claims where owner_id = $1', [live])).rows, (await claim('mktg', 'properties', live)) !== 'refused'],
+      ['refused', true, [{ claimed_name: 'Ops New York' }], true]);
+    let e43b = null;
+    try { await db.exec(SQL43); } catch (e) { e43b = e.message; }
+    await clear();
+    check('0043: 0043 applies again after the undo, with its rules back', [e43b, said(await ask('matt', live, 'lost')), await claim('ops43', 'properties', live), await sig43().then(s => JSON.parse(s).slice(0, 2)).then(s => JSON.stringify(s) === JSON.stringify(JSON.parse(s43).slice(0, 2)))], [null, 'asked', 'Ops New York', true]);
+
+    // leave the tables as they were found
+    await db.query(`delete from public.match_claims where key = 'M43'`);
+    await db.query(`delete from public.properties where slug like '43-test-%'`);
+    await db.query(`delete from public.dev_projects where slug = '43-test-dev'`);
+    await db.query(`delete from public.sync_state where kind = 'stage-write'`);
+    for (const [k] of PEOPLE) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
   /* ---------- the switch: the shared account stops ---------- */
   await db.query(`update public.members set active = false where role = 'shared'`);
   check('shared account switched off', (await as('team', 'select count(*)::int n from public.properties')).rows[0].n, 0);

@@ -515,6 +515,53 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     await db.exec(fs.readFileSync(exp, 'utf8'));
   }
 
+  /* ---------- R3 (0043): who may say a listing left the market, and ops' own Errors lines ---------- */
+  {
+    const SEES = require('../assets/js/who-sees.js');
+    await member('opsnyc', 'ops-nyc@' + D, 'ops', 'Ops New York', 'NYC');
+    await sup(`update public.members set markets = array['NYC'] where user_id = $1`, [id.opsnyc]);
+    await sup(`insert into public.sync_state (kind, checked_at, ok, detail) values ('stage-write', now(), true, 'on')`);
+    const ask = (who, pid) => as(who, `select public.ask_stage($1, 'lost') r`, [pid]).then(() => 'asked', e => e.message.replace(/^permission denied.*/, 'refused'));
+    const ROLE_OF = { matt: 'owner', adminu: 'admin', opsnyc: 'ops', jamesu: 'ops', mktg: 'marketing', katieu: 'team', team: 'shared', sitem: 'site', helper: 'helper' };
+    const asked = {};
+    for (const w of Object.keys(ROLE_OF)) { asked[w] = await ask(w, ap.nyc); await sup(`delete from public.asana_writes where field = 'stage'`); }
+    check('markStage: ask_stage lets through the owner, an admin and the ops manager whose markets hold the listing\'s; everyone else is refused, an ops manager of another state included',
+      asked, { matt: 'asked', adminu: 'asked', opsnyc: 'asked', jamesu: 'not allowed', mktg: 'not allowed', katieu: 'not allowed', team: 'not allowed', sitem: 'not allowed', helper: 'not allowed' });
+    check('markStage: the database lets through no role who-sees.js leaves out, and refuses none it names but for the market',
+      Object.keys(ROLE_OF).filter(w => (asked[w] === 'asked') !== (SEES.can({ role: ROLE_OF[w] }, 'markStage') && w !== 'jamesu')), []);
+    check('markStage: a stranger, the TV login and anon are refused', [await ask('stranger', ap.nyc), await ask('tv', ap.nyc), await ask('anon', ap.nyc)], ['not allowed', 'not allowed', 'refused']);
+    check('markStage: a New Jersey listing is not this slice\'s, even for its own ops manager and the owner', [await ask('jamesu', ap.live), await ask('matt', ap.live)], ['not this listing', 'not this listing']);
+    check('markStage: no refusal left a row, and no one may add an asana_writes row by hand', [(await sup(`select count(*)::int n from public.asana_writes where field = 'stage'`)).rows[0].n,
+      await Promise.all(['matt', 'adminu', 'opsnyc', 'mktg', 'team'].map(w => fails(w, `insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g6', 'stage', 'Listing Status', '"lost"')`, [ap.nyc])))], [0, Array(5).fill(true)]);
+
+    // the Errors page's claim buttons: match_claims, one policy, can_fix_error(owner_id)
+    const claim = (who, table, owner) => as(who, `insert into public.match_claims (owner_table, owner_id, key, claimed_at) values ($1, $2, 'R3', now())
+      on conflict (owner_table, owner_id, key) do update set claimed_at = now() returning claimed_name`, [table, owner]).then(r => r.rows[0].claimed_name, () => 'refused');
+    const unclaim = (who, owner) => refused(who, `update public.match_claims set claimed_at = null where owner_id = $1 and key = 'R3' returning 1`, [owner]);
+    const drop = () => sup(`delete from public.match_claims where key = 'R3'`);
+    check('fixOwnErrors: an ops manager claims a line on a listing in one of his states (New Jersey and Florida: a New Jersey listing, a development\'s unit there), under his own name',
+      [await claim('jamesu', 'properties', ap.live), await claim('jamesu', 'properties', ap.unit), await claim('opsnyc', 'properties', ap.nyc)], ['James Huber', 'James Huber', 'Ops New York']);
+    check('fixOwnErrors: and marks it fixed, undoes that, and unclaims (every button is the same policy)',
+      [await refused('jamesu', `update public.match_claims set fixed_at = now() where owner_id = $1 and key = 'R3' returning 1`, [ap.live]), await refused('jamesu', `update public.match_claims set fixed_at = null where owner_id = $1 and key = 'R3' returning 1`, [ap.live]), await unclaim('jamesu', ap.live)], [false, false, false]);
+    check('fixOwnErrors: not out of his states: a New York listing for the New Jersey manager, a New Jersey listing or a development\'s unit there for the Florida and New York ones',
+      [await claim('jamesu', 'properties', ap.nyc), await claim('karlu', 'properties', ap.live), await claim('karlu', 'properties', ap.unit), await claim('opsnyc', 'properties', ap.live), await claim('opsnyc', 'properties', ap.unit)], Array(5).fill('refused'));
+    check('fixOwnErrors: nor may he change or remove a claim on another state\'s listing (the row is hidden from his update and delete)',
+      [await unclaim('karlu', ap.unit), await refused('karlu', `delete from public.match_claims where owner_id = $1 and key = 'R3'`, [ap.unit]), await refused('opsnyc', `delete from public.match_claims where owner_id = $1 and key = 'M1'`, [ap.live])], [true, true, true]);
+    check('fixOwnErrors: a development\'s own line (its owner is the development, not a property) stays closed to every ops manager, in his state or not',
+      [await claim('jamesu', 'dev_projects', devNj), await claim('karlu', 'dev_projects', devNj), await claim('opsnyc', 'dev_projects', devNj)], ['refused', 'refused', 'refused']);
+    check('fixErrors: marketing, an admin and the owner claim any line as before, a development\'s too',
+      [await claim('mktg', 'properties', ap.nyc), await claim('adminu', 'properties', ap.live), await claim('matt', 'dev_projects', devNj), await claim('mktg', 'dev_projects', devNj)].map(x => x !== 'refused'), [true, true, true, true]);
+    check('an agent, a site lead, the shared sign-in, the helper, a stranger and anon claim nothing, in their own state or any',
+      await Promise.all([['katieu', ap.nyc], ['agentu', ap.live], ['sitem', ap.live], ['sitem2', ap.unit], ['team', ap.live], ['helper', ap.live], ['stranger', ap.live], ['anon', ap.live]].map(([w, o]) => claim(w, 'properties', o))), Array(8).fill('refused'));
+    check('an ops manager with no state set claims nothing', await (async () => { await sup('update public.members set markets = null, market = null where user_id = $1', [id.opsnyc]); const r = await claim('opsnyc', 'properties', ap.nyc);
+      await sup(`update public.members set markets = array['NYC'] where user_id = $1`, [id.opsnyc]); return r; })(), 'refused');
+    check('everyone on the team still reads the claims; a site lead and a stranger read none', [await n('katieu', 'match_claims') > 0, await n('jamesu', 'match_claims') > 0, await n('sitem', 'match_claims'), await n('stranger', 'match_claims')], [true, true, 0, 0]);
+    await drop();
+    await sup(`delete from public.sync_state where kind = 'stage-write'`);
+    await sup('delete from public.members where user_id = $1', [id.opsnyc]);
+    await sup('delete from auth.users where id = $1', [id.opsnyc]);
+  }
+
   /* ---------- the audit ---------- */
   const polSql = `select schemaname, tablename, policyname, cmd, coalesce(qual, '') q, coalesce(with_check, '') w from pg_policies where schemaname in ('public', 'storage') order by 1, 2, 3`;
   const pols = (await sup(polSql)).rows;
@@ -525,9 +572,11 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     ['changes', 'dev_projects', 'dev_projects', 'objects', 'pitches', 'pitches', 'properties', 'properties', 'showing_feedback']);
   check('audit: dev_pipeline has write policies for the helper only, and none for any member', writes.filter(p => p.tablename === 'dev_pipeline').map(p => p.cmd + ': ' + (p.q + p.w).replace(/\s+/g, ' ')),
     ["INSERT: (member_role() = 'helper'::text)", "UPDATE: (member_role() = 'helper'::text)(member_role() = 'helper'::text)"]);
+  check('audit: match_claims has one write policy, and it asks can_fix_error(owner_id) to use and to check (0043; can_fix_errors() alone no longer guards a table)',
+    [writes.filter(p => p.tablename === 'match_claims').map(p => p.cmd + ': ' + p.q + ' | ' + p.w), writes.filter(p => /can_fix_errors\(\)/.test(p.q + p.w)).length], [['ALL: can_fix_error(owner_id) | can_fix_error(owner_id)'], 0]);
   const otherWrites = writes.filter(p => memberWrites.indexOf(p) === -1);
   check('audit: every other write policy names a role the shared sign-in is not in', otherWrites.filter(p => /member_role\(\) <> 'shared'/.test(p.q + p.w) === false &&
-    !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_ask_folder|may_edit_facts|can_fix_errors|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);
+    !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_ask_folder|may_edit_facts|can_fix_error\(owner_id\)|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);
   const fns = (await sup(`select p.proname, pg_get_function_identity_arguments(p.oid) args, p.prosecdef sd, p.prorettype::regtype::text ret,
       has_function_privilege('authenticated', p.oid, 'execute') auth_x, has_function_privilege('anon', p.oid, 'execute') anon_x
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f' order by 1, 2`)).rows;
@@ -549,7 +598,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     ['delete_lead_door', "select public.delete_lead_door((select id from public.lead_doors where not unnamed limit 1))", []],
     ['store_lead_days', "select public.store_lead_days('{\"version\":1,\"catch_up\":true,\"days\":[]}'::jsonb)", []],
     ['confirm_lead_catch_up', 'select public.confirm_lead_catch_up(1)', []],
-    ['set_lead_error', "select public.set_lead_error('other')", []]];
+    ['set_lead_error', "select public.set_lead_error('other')", []],
+    ['ask_stage', "select public.ask_stage($1, 'lost')", [ap.nyc]]];
   for (const [name, sql, params] of rw) {
     check('audit: ' + name + ' is refused to a non-member, the TV login, the shared sign-in, anon and a site lead', await Promise.all(['stranger', 'tv', 'team', 'anon', 'sitem'].map(w => fails(w, sql, params))), Array(5).fill(true));
   }

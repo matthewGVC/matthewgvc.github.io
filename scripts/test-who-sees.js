@@ -196,7 +196,8 @@ const CAP_ROLES = {
   fixErrors: ['owner', 'admin', 'marketing'], linkErrors: ['owner', 'admin', 'ops'],
   addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
-  leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner']
+  leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
+  markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
 check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());
@@ -207,6 +208,13 @@ for (const cap of Object.keys(CAP_ROLES)) {
   }
 }
 check('can: nobody, or a capability that does not exist, is false', [SEES.can(null, 'editFacts'), SEES.can(undefined, 'folders'), SEES.can({ role: 'owner' }, 'nope'), SEES.can({ role: 'owner' }), P.unknown.can('editFacts'), P.matt.can('constructor')], [false, false, false, false, false, false]);
+// R3 (0043): who may say a listing left the market, and ops' own Errors lines
+check('markStage: the owner, an admin and an ops manager; never marketing, an agent, the shared sign-in or a site lead',
+  ['owner', 'admin', 'ops', 'marketing', 'team', 'shared', 'site', 'helper'].map(role => SEES.can({ role }, 'markStage')), [true, true, true, false, false, false, false, false]);
+check('markStage is the list of people who edit a listing (ask_stage names the same three roles: scripts/test-migrations.js)', SEES.CAPS.markStage, SEES.CAPS.editFacts);
+check('fixOwnErrors is ops alone, and fixErrors is still owner, admin, marketing (an ops manager is not in it)', [SEES.CAPS.fixOwnErrors, SEES.CAPS.fixErrors, SEES.can({ role: 'ops' }, 'fixErrors')], [['ops'], ['owner', 'admin', 'marketing'], false]);
+check('the previews: Jonathan and both ops managers may mark a stage, an agent and the site lead may not; only the ops managers have fixOwnErrors',
+  SEES.PREVIEWS.map(p => [p.key, SEES.can(p.who, 'markStage'), SEES.can(p.who, 'fixOwnErrors')].join()), ['admin,true,false', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'agent-nyc,false,false', 'agent-nj,false,false', 'agent-fl,false,false', 'site,false,false']);
 check('can: the shared sign-in can do nothing', Object.keys(CAP_ROLES).map(c => P.shared.can(c)).filter(Boolean), []);
 check('can: a person\'s state never widens what they may do', [P.james.can('folders'), P.nomarket.can('addNote'), P.nomarket.can('editFacts')], [true, true, false]);
 

@@ -193,6 +193,12 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 .foot .left { display: flex; align-items: center; gap: calc(var(--u)*1.2); min-width: 0; }
 .foot .mono { flex: none; height: calc(var(--u)*3); aspect-ratio: 792.7 / 1340.3; background: var(--ink);
   -webkit-mask: url(../../assets/logos/monogram.svg) center / contain no-repeat; mask: url(../../assets/logos/monogram.svg) center / contain no-repeat; }
+/* the state's name with the clock beside it. While the connection is down the clock gives way to "Last updated …",
+   which is twice the clock's width: on the same line it ran into the stage counts at a two-digit hour (and at any
+   hour once a stage held ten deals), so it sits on a line of its own under the name, where it needs no more width
+   than the name and the clock did. */
+.foot .who { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: calc(var(--u)*1.2); row-gap: calc(var(--u)*.6); min-width: 0; }
+.foot .who .stale { grid-column: 1 / -1; }
 .foot .cap { font-size: calc(var(--u)*1.5); letter-spacing: .1em; }
 .foot h1 { margin: 0; color: var(--ink); }
 .foot .time { font-variant-numeric: tabular-nums; color: var(--ink-soft); }

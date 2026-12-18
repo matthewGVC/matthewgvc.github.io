@@ -15,14 +15,20 @@
                search; grouping by year with the two no-date groups; a blank address, an unknown side and kind; search
                by address finds, search by a person's name finds nothing; the deal in the sheet's order with absent
                parts absent, the label table, an unknown term not drawn; a number or an email that is not one stays
-               plain text; hostile text is escaped; print shows neither the list nor the sheet; the 1,000 line; a
-               failed read says so and Try again works; a phone has no sideways scroll and 44px lines to tap.
+               plain text; hostile text is escaped; the 1,000 line; a failed read says so and Try again works; a
+               phone has no sideways scroll and 44px lines to tap.
+     PRINT     one thing prints, from one deal's page: the transaction sheet, for the same three roles. Its button calls
+               window.print once and makes no request. In print the shell and the screen layout are gone and the sheet
+               is one US Letter page for the fullest usual deal (counted in a real PDF), two for an overlong one. The
+               sheet is sent outside the team, so: a seller or purchaser by name only, nobody's cell or home number, no
+               commission, referral, asking price, listing number or date, no progress date, no source line. The list
+               and the not-found state print one plain line; a refused person prints nothing.
      ALSO      scripts/walk-roles.js answers every table whose name starts deal_ empty (it draws real backups).
 
    Every address, person, firm and price below is made up. Supabase is mocked by request interception.
 
      BASE=http://localhost:8097 node scripts/test-deals-page.js
-     SHOTS=<dir>  also saves the review screenshots, from these made-up rows only
+     SHOTS=<dir>  also saves the review screenshots and the printed sheet (PDF and picture), from these made-up rows only
    ============================================================ */
 'use strict';
 
@@ -41,7 +47,7 @@ function check(name, got, want) {
 }
 
 const id = n => '0d0d0000-0000-4000-8000-' + String(n).padStart(12, '0');
-const D = { coop: id(1), condo: id(2), y23: id(3), sparse: id(4), contract: id(5), closing: id(6), blank: id(7), nj: id(8), gone: id(9), hostile: id(10), open: id(11) };
+const D = { coop: id(1), condo: id(2), y23: id(3), sparse: id(4), contract: id(5), closing: id(6), blank: id(7), nj: id(8), gone: id(9), hostile: id(10), open: id(11), full: id(12), long: id(13), thin: id(14), edge18: id(15), edge30: id(16) };
 const rec = (key, o) => Object.assign({ id: D[key], source: 'nyc-closed', source_tab: 'tab ' + key, market: 'NYC', side: null, address: null, unit: null, property_name: null, kind: null,
   sale_price: null, shares: null, closing_date: null, contract_date: null, terms: {}, place_id: null, corrected_at: null, gone_at: null }, o);
 const RECORDS = [
@@ -49,7 +55,7 @@ const RECORDS = [
     closing_date: '2024-03-14', contract_date: '2024-01-10', place_id: 'pl1', corrected_at: '2026-12-18T10:00:00Z',
     terms: { propertyName: 'Example House', salePrice: '$1,250,000', shares: '450', signedContract: '1/10/2024', closingDate: '3/14/2024',
       boardApproved: '2/20/2024', askingPrice: '1300000', maintenance: '$1,900 incl. electric', flipTax: '2% paid by seller', financing: '75%', inclusions: 'Washer, dryer, all window treatments',
-      acceptedOffer: '12/1/23', interviewDate: 'week of 2/12', commission: '5', mystery: 'NOT A KEPT TERM' } }),
+      acceptedOffer: '12/1/23', interviewDate: 'week of 2/12', commission: '5', referral: '25% to Sample Referral Co', listingNumber: 'L-0000123', exclusiveDate: '9/1/2023', mystery: 'NOT A KEPT TERM' } }),
   rec('condo', { side: 'buy', address: '12 West 9 Street', unit: '7C', kind: 'condo', sale_price: 2000000, closing_date: '2024-01-05', terms: { commonInterest: '0.5%' } }),
   rec('y23', { side: 'both', address: '200 Sample Ave', unit: 'PH', closing_date: '2023-06-30' }),
   rec('sparse', { source_tab: 'Sample Court', property_name: 'Sample Court', terms: { salePrice: 'see rider' } }),
@@ -66,7 +72,7 @@ const PARTIES = [   // out of order on purpose: the page puts the roles in the s
   party('coop', 'closing_agent', 1, { name: 'Casey Sample', phone: '212-555-0109' }),
   party('coop', 'purchaser', 1, { name: 'Robin Sample', cell: '(917) 555-0102', email: 'robin@example.com' }),
   party('coop', 'seller', 2, { name: 'Sam Sample' }),
-  party('coop', 'seller', 1, { name: 'Pat Sample', address: '100 Example St, 4A', home: '212-555-0101 ext 4', email: 'pat+deal@example.com' }),
+  party('coop', 'seller', 1, { name: 'Pat Sample', address: '77 Private Example Rd, Sampleton', home: '212-555-0101 ext 4', email: 'pat+deal@example.com' }),
   party('coop', 'buyer_agent', 1, { name: 'Jordan Sample', firm: 'Sample Realty', office: '212-555-0106' }),
   party('coop', 'seller_agent', 1, { name: 'Avery Sample', ours: true }),
   party('coop', 'manager_assistant', 1, { name: 'Lee Sample', email: 'lee at example dot com' }),
@@ -80,6 +86,52 @@ const PARTIES = [   // out of order on purpose: the page puts the roles in the s
   party('sparse', 'seller_attorney', 1, { firm: 'Sample & Sample LLP', phone: 'call the office', email: 'not an email' }),
   party('hostile', 'seller', 1, { name: '<script>window.__x=3</script>', firm: '<img src=x onerror="window.__x=4">', email: 'x@example.com"onmouseover="window.__x=5', office: '212-555-0100<b>' })
 ];
+/* The printed sheet's own made-up deals, handed to the page only where a test asks for them (the list above is unchanged).
+   FULL is the fullest usual deal: two sellers, two purchasers, every role, every sent term, and a value in every never-sent term
+   and every private column, each one marked so a leak is seen: ZZ, the year 1999, 9,990,000, a 555-07xx number, the word private. */
+const FULL = rec('full', { source_tab: 'ZZ TAB', side: 'list', address: '250 Example Avenue', unit: '12C', property_name: 'The Example', kind: 'coop', sale_price: 2350000, shares: 620,
+  contract_date: '2026-10-06', closing_date: '2027-01-15', corrected_at: '2026-12-18T10:00:00Z',
+  terms: { propertyName: 'The Example', salePrice: '2350000', shares: '620', signedContract: '10/6/2026', closingDate: '1/15/2027',
+    commonInterest: '1.2345%', maintenance: '2450', commonCharges: '$1,180', taxes: '$14,200 a year', assessment: '$210 a month through December 2027', flipTax: '2% of the price', flipTaxPaidBy: 'Seller',
+    mansionTax: 'Paid by the purchaser', capitalContribution: 'Two months of maintenance', financing: '70%', financingAmount: '1645000', financingContingency: 'Yes, 30 days',
+    inclusions: 'Washer, dryer, all window treatments and the dining room chandelier', exclusions: 'Wall-mounted televisions', type: 'Co-op apartment', rooms: '5', bedrooms: '2', baths: '2', proposedClosing: '1/15/2027',
+    askingPrice: '9990000', commission: 'ZZ 6%', referral: 'ZZ 25% to Sample Referral Co', listingNumber: 'ZZ-0000123', exclusiveDate: '3/1/1999', acceptedOffer: '3/2/1999', transactionSheetOut: '3/3/1999',
+    dueDiligenceOut: '3/4/1999', contractsOut: '3/5/1999', rfcDone: '3/6/1999', boardPackageSent: '3/7/1999', boardPackageSubmitted: '3/8/1999', interviewDate: 'ZZ week of 3/9', boardApproved: '3/10/1999', mystery: 'ZZ NOT A KEPT TERM' } });
+const pro = (n, o) => Object.assign({ address: n + ' Example Plaza, Suite ' + n + '00, New York, NY', office: '212-555-01' + n + '0 x' + n, cell: '917-555-07' + n + '1', home: '212-555-07' + n + '2', fax: '212-555-01' + n + '3', phone: '212-555-01' + n + '4', email: 'office' + n + '@example.com' }, o);
+const FULL_PARTIES = [
+  party('full', 'seller', 1, { name: 'Dana Sample', address: '4 Private Example Ct', cell: '917-555-0701', email: 'dana@private.example' }),
+  party('full', 'seller', 2, { name: 'Erin Sample', home: '212-555-0702' }),
+  party('full', 'purchaser', 1, { name: 'Frankie Sample', address: '6 Private Example Way', cell: '917-555-0703', email: 'frankie@private.example' }),
+  party('full', 'purchaser', 2, { name: 'Glenn Sample', phone: '212-555-0704', office: '212-555-0705' }),
+  party('full', 'seller_attorney', 1, pro(1, { name: 'Harper Sample', firm: 'Sample & Sample LLP' })),
+  party('full', 'purchaser_attorney', 1, pro(2, { name: 'Indy Sample', firm: 'Example & Example PC' })),
+  party('full', 'seller_agent', 1, { name: 'Jules Sample', ours: true, cell: '917-555-0706', email: 'jules@private.example' }),
+  party('full', 'buyer_agent', 1, pro(3, { name: 'Kit Sample', firm: 'Sample Realty Group', fax: null, phone: null })),
+  party('full', 'manager', 1, pro(4, { name: 'Lane Sample', firm: 'Sample Management Co', phone: null })),
+  party('full', 'manager_assistant', 1, { name: 'Micah Sample', office: '212-555-0145', email: 'micah@example.com', cell: '917-555-0707' }),
+  party('full', 'closing_agent', 1, pro(5, { name: 'Noel Sample', firm: 'Example Closing Services', address: null, fax: null, phone: null }))
+];
+const LEAK = /ZZ|1999|9,990,000|9990000|555-07\d\d|private/i;
+// an overlong deal: the full one with four more attorneys a side and two more managing agents, to run to a second page
+const LONG = Object.assign({}, FULL, { id: D.long });
+const LONG_PARTIES = FULL_PARTIES.map(x => Object.assign({}, x, { id: 'long' + x.id, deal_id: D.long })).concat(
+  [2, 3, 4, 5].map(n => party('long', 'seller_attorney', n, pro(n, { name: 'Seller Counsel ' + n, firm: 'Sample & Sample LLP' }))),
+  [2, 3, 4, 5].map(n => party('long', 'purchaser_attorney', n, pro(n, { name: 'Purchaser Counsel ' + n, firm: 'Example & Example PC' }))),
+  [2, 3].map(n => party('long', 'manager', n, pro(n, { name: 'Manager ' + n, firm: 'Sample Management Co' }))));
+// a sparse deal: two parties and three lines
+const THIN = rec('thin', { side: 'buy', address: '18 Sample Lane', unit: '3B', kind: 'condo', sale_price: 985000, contract_date: '2026-11-20', closing_date: '2027-02-12' });
+const THIN_PARTIES = [party('thin', 'seller', 1, { name: 'Oakley Sample' }), party('thin', 'purchaser', 1, { name: 'Perry Sample' })];
+// the most a deal can hold and still be set at each larger size: both must still be one page
+const EDGE18 = rec('edge18', { address: '31 Example Mews', unit: '2', kind: 'coop', sale_price: 640000, shares: 210, contract_date: '2026-09-01', closing_date: '2026-12-01',
+  terms: { maintenance: '1100', taxes: '$4,000 a year', flipTax: '1%', financing: '80%' } });
+const EDGE18_PARTIES = [party('edge18', 'seller', 1, { name: 'Quinn Sample' }), party('edge18', 'purchaser', 1, { name: 'Reese Sample' }), party('edge18', 'seller_attorney', 1, pro(1, { name: 'Sky Sample', firm: 'Sample & Sample LLP' }))];
+const EDGE30 = rec('edge30', { address: '32 Example Mews', unit: '5', kind: 'condo', sale_price: 1640000, contract_date: '2026-09-01', closing_date: '2026-12-01',
+  terms: { commonInterest: '0.9%', commonCharges: '900', taxes: '$9,000 a year', flipTax: '1%', financing: '80%', financingAmount: '1312000', rooms: '4' } });
+const EDGE30_PARTIES = [party('edge30', 'seller', 1, { name: 'Tate Sample' }), party('edge30', 'seller', 2, { name: 'Uma Sample' }), party('edge30', 'purchaser', 1, { name: 'Val Sample' }),
+  party('edge30', 'seller_attorney', 1, pro(1, { name: 'Wren Sample', firm: 'Sample & Sample LLP' })), party('edge30', 'purchaser_attorney', 1, pro(2, { name: 'Xan Sample', firm: 'Example & Example PC' })),
+  party('edge30', 'buyer_agent', 1, pro(3, { name: 'Yael Sample', firm: 'Sample Realty Group', fax: null, phone: null })), party('edge30', 'manager', 1, pro(4, { name: 'Zed Sample', firm: 'Sample Management Co' }))];
+const SHEET_RECORDS = RECORDS.concat([FULL, LONG, THIN, EDGE18, EDGE30]), SHEET_PARTIES = PARTIES.concat(FULL_PARTIES, LONG_PARTIES, THIN_PARTIES, EDGE18_PARTIES, EDGE30_PARTIES);
+
 const NAMES = /Pat Sample|Sam Sample|Lou Sample|Kim Sample|Max Sample|Ned Sample|Robin Sample|Alex Sample|Jamie Sample|Avery Sample|Jordan Sample|Morgan Sample|Lee Sample|Casey Sample|Sample & Sample|Example & Example|Sample Realty|Sample Management/;
 const PRICES = /1,250,000|1250000|2,000,000|2000000|1,300,000|1300000|see rider/;
 
@@ -106,15 +158,15 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     opts = opts || {};
     const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
     const page = await ctx.newPage();
-    const errors = [], reads = [];
+    const errors = [], reads = [], all = [];
     let fail = opts.fail || 0;
     page.on('pageerror', e => errors.push(e.message));
-    page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) reads.push(decodeURIComponent(r.url().split('/rest/v1/')[1])); });
+    page.on('request', r => { all.push(r.url()); if (/\/rest\/v1\//.test(r.url())) reads.push(decodeURIComponent(r.url().split('/rest/v1/')[1])); });
     await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
     if (opts.viewAs) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewAs);
     if (opts.fastFallback) await page.addInitScript(() => { const st = window.setTimeout; window.setTimeout = function (fn, ms) { return st.call(window, fn, ms === 20000 ? 50 : ms, ...[].slice.call(arguments, 2)); }; });
-    const T = { deal_records: opts.records || RECORDS, deal_parties: PARTIES };
+    const T = { deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
@@ -137,8 +189,19 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await page.route('http://localhost:47610/**', r => r.abort());
     await page.goto(BASE + '/workspace/deals/' + (opts.query || ''), { waitUntil: opts.hang ? 'domcontentloaded' : 'networkidle' });
     await page.waitForTimeout(opts.hang ? 900 : 250);
-    return { ctx, page, errors, reads };
+    return { ctx, page, errors, reads, all };
   };
+  // the printed page as a real PDF: how many pages, and each page's size in points
+  const pdfOf = async page => {
+    await page.emulateMedia({ media: 'print' });
+    await page.evaluate(() => document.fonts.ready);
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+    await page.emulateMedia({ media: 'screen' });
+    const s = pdf.toString('latin1');
+    return { pdf, pages: (s.match(/\/Type\s*\/Page[^s]/g) || []).length, boxes: [...new Set((s.match(/\/MediaBox\s*\[[^\]]*\]/g) || []).map(b => b.replace(/[^\d. ]/g, '').trim().split(/\s+/).map(n => Math.round(Number(n))).join(' ')))] };
+  };
+  const TODAY = (() => { const n = new Date(); return n.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][n.getMonth()] + ' ' + n.getFullYear(); })();
+  const cellsOf = page => page.$$eval('.ts-cell', c => c.map(x => [x.dataset.role, [...x.children].map(k => k.matches('.ts-person') ? [...k.children].map(l => l.innerText.replace(/\s+/g, ' ').trim()).join(' | ') : k.innerText.trim())]));
   const bodyText = page => page.evaluate(() => document.body.innerText);
   const texts = (page, sel) => page.$$eval(sel, els => els.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
   const has = async (page, sel) => (await page.$(sel)) !== null;
@@ -201,8 +264,10 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   // print: neither the list nor a word of it
   await p.emulateMedia({ media: 'print' });
   check('printing the list prints one line and none of the list', [await p.isVisible('#dlMain'), await p.isVisible('.dl-print'), await texts(p, '.dl-print'), /Example St|Sample/.test(await p.$eval('main', m => m.innerText))], [false, true, ['Deal records are not printed from this list.'], false]);
+  check('the list\'s print line brings its own half-inch margin, and the shell is off the paper', [await p.$eval('.dl-print', e => getComputedStyle(e).paddingLeft), await p.$$eval('.top, .foot, .skip-link', e => e.filter(x => x.checkVisibility()).length)], ['48px', 0]);
   await p.emulateMedia({ media: 'screen' });
   check('on screen that line is not shown', await p.isVisible('.dl-print'), false);
+  check('the list has no print button and no transaction sheet', [await has(p, '#dsPrint'), await has(p, '.ts')], [false, false]);
   await t.ctx.close();
 
   /* ---------- who gets in, and who makes no request at all ---------- */
@@ -218,6 +283,8 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       const s = await state(t.page);
       check(who + ' on ' + (query ? 'a deal' : 'the list') + ': the page is not theirs, nothing is drawn, and NO request reaches either deal table', [s.hidden, s.refusal, s.board, dealReads(t.reads)], [true, REFUSAL, '', []]);
       check(who + ' on ' + (query ? 'a deal' : 'the list') + ': no name, price or address anywhere, no footer link, no page errors', [NAMES.test(await t.page.content()), /Example St/.test(await bodyText(t.page)), await t.page.$eval('.foot-links [data-foot="deals"]', a => a.hidden), t.errors], [false, false, true, []]);
+      await t.page.emulateMedia({ media: 'print' });
+      check(who + ' on ' + (query ? 'a deal' : 'the list') + ': no print button, no sheet, and printing puts nothing on the paper', [await has(t.page, '#dsPrint'), await has(t.page, '.ts'), (await bodyText(t.page)).trim()], [false, false, '']);
       await t.ctx.close();
     }
   }
@@ -284,9 +351,9 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
         [['salePrice', 'Sale price', '$1,250,000'], ['shares', 'Shares', '450'], ['signedContract', 'Contract signed', '10 Jan 2024'], ['closingDate', 'Closing', '14 Mar 2024']]);
       check('Terms and dates: every other kept term, in the table\'s order and under its labels; a head term is not drawn again, an unknown key is not drawn at all',
         await p.$$eval('#dsTerms .ds-row', e => e.map(x => [x.dataset.term, x.querySelector('dt').textContent, x.querySelector('dd').textContent])), [
-          ['askingPrice', 'Asking price', '$1,300,000'], ['maintenance', 'Maintenance', '$1,900 incl. electric'], ['flipTax', 'Flip tax', '2% paid by seller'], ['commission', 'Commission', '5'], ['financing', 'Financing', '75%'],
-          ['inclusions', 'Inclusions', 'Washer, dryer, all window treatments'], ['acceptedOffer', 'Accepted offer', '1 Dec 2023'], ['interviewDate', 'Board interview', 'week of 2/12'], ['boardApproved', 'Board approved', '20 Feb 2024']]);
-      check('the terms keep the table\'s order', await p.$$eval('#dsTerms .ds-row', e => e.map(x => x.dataset.term)), DS.TERMS.map(x => x[0]).filter(k => ['askingPrice', 'maintenance', 'flipTax', 'commission', 'financing', 'inclusions', 'acceptedOffer', 'interviewDate', 'boardApproved'].includes(k)));
+          ['askingPrice', 'Asking price', '$1,300,000'], ['maintenance', 'Maintenance', '$1,900 incl. electric'], ['flipTax', 'Flip tax', '2% paid by seller'], ['commission', 'Commission', '5'], ['referral', 'Referral', '25% to Sample Referral Co'], ['financing', 'Financing', '75%'],
+          ['inclusions', 'Inclusions', 'Washer, dryer, all window treatments'], ['listingNumber', 'Listing number', 'L-0000123'], ['exclusiveDate', 'Listed on', '1 Sep 2023'], ['acceptedOffer', 'Accepted offer', '1 Dec 2023'], ['interviewDate', 'Board interview', 'week of 2/12'], ['boardApproved', 'Board approved', '20 Feb 2024']]);
+      check('the terms keep the table\'s order', await p.$$eval('#dsTerms .ds-row', e => e.map(x => x.dataset.term)), DS.TERMS.map(x => x[0]).filter(k => ['askingPrice', 'maintenance', 'flipTax', 'commission', 'referral', 'financing', 'inclusions', 'listingNumber', 'exclusiveDate', 'acceptedOffer', 'interviewDate', 'boardApproved'].includes(k)));
       check('the unknown key\'s value is nowhere on the page', (await p.content()).includes('NOT A KEPT TERM'), false);
       check('People of a deal we listed: Other side, Our side, Building, each holding its roles in order, the role heading plural when there are several', await p.$$eval('.ds-grp', g => g.map(x => [x.querySelector('h3').textContent, [...x.querySelectorAll('.ds-role')].map(r => [r.dataset.role, r.querySelector('h4').textContent])])), [
         ['Other side', [['purchaser_attorney', 'Purchaser\'s attorney'], ['buyer_agent', 'Buyer\'s agent'], ['purchaser', 'Purchaser']]],
@@ -309,12 +376,54 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       check('the last line: the file and tab it came from, and that it was corrected', await texts(p, '#dsFrom'), ['From the closed-deals sheet, tab 100 Example 4A. Corrected by Matt.']);
       check('a link back to the list, and no link to a listing', [await p.$eval('#dsBack', a => [a.textContent, a.getAttribute('href')]), await p.$$eval('#dsMain a[href*="job/"]', a => a.length)], [['Back to deal records', './'], 0]);
       check('every value from the sheet is marked data-raw', await p.$$eval('.ds-head h1, .ds-sub, .ds-sec dd, .ds-name span:not(.ds-ours), .ds-firm, .ds-addr, .ds-lines a, .ds-v, #dsFrom', e => e.filter(x => !x.closest('[data-raw]')).length), 0);
-      check('nothing to copy, export or edit with: no button, no input', await p.$$eval('#dsMain button, #dsMain input, #dsMain textarea, #dsMain select', e => e.length), 0);
+      check('nothing to copy, export or edit with: no input, and one button only, the print button', [await p.$$eval('#dsMain input, #dsMain textarea, #dsMain select', e => e.length), await p.$$eval('#dsMain button', e => e.map(x => x.id))], [0, ['dsPrint']]);
+      check('the print button: its words, in the header after the title, with one soft line beneath that is not a sub line', await p.$eval('#dsPrint', b => [b.textContent, b.type, !!b.closest('.ds-head'), b.closest('.ds-head').firstElementChild.className, b.parentElement.querySelector('p').textContent, b.parentElement.querySelector('p').className]),
+        ['Print the transaction sheet', 'button', true, 'ds-headline', 'Opens your printer. Choose Save as PDF to send it; set Margins to None.', 'ds-hint']);
+      check('on a wide screen the button sits right of the title', await p.evaluate(() => { const b = document.getElementById('dsPrint').getBoundingClientRect(), h = document.querySelector('.ds-head h1').getBoundingClientRect(), hd = document.querySelector('.ds-head').getBoundingClientRect(); return [b.left >= h.right - 1, Math.round(hd.right - b.right)]; }), [true, 0]);
       const st = await p.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
       check('a deal: nothing from the tables in localStorage or sessionStorage', /Example St|Sample|0d0d0000|1250000|deal/i.test(st), false);
+      // the button: one call to window.print, and not one request
+      check('on screen the transaction sheet is drawn but not shown', [await has(p, '.dl-print .ts'), await p.isVisible('.ts')], [true, false]);
+      await p.evaluate(() => { window.__prints = 0; window.print = () => { window.__prints++; }; document.getElementById('tsDate').textContent = 'stale'; });
+      const before = t.all.length;
+      await p.click('#dsPrint'); await p.waitForTimeout(300);
+      check('the button calls window.print once, writes the day of printing, and makes no request of any kind', [await p.evaluate(() => window.__prints), await texts(p, '#tsDate'), t.all.length - before, dealReads(t.reads).length], [1, [TODAY], 0, 2]);
+      await p.evaluate(() => { document.getElementById('tsDate').textContent = 'stale'; window.dispatchEvent(new Event('beforeprint')); });
+      check('a print started any other way (Ctrl P) writes the day too', await texts(p, '#tsDate'), [TODAY]);
+      check('printing changes nothing in storage and the tab still says GVC Workspace', [/Example St|Sample|0d0d0000|1250000|deal/i.test(await p.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]))), await p.title()], [false, 'GVC Workspace']);
+
       await p.emulateMedia({ media: 'print' });
-      check('printing a deal prints one line and none of the sheet', [await p.isVisible('#dsMain'), await texts(p, '.dl-print'), NAMES.test(await p.$eval('main', m => m.innerText)), PRICES.test(await p.$eval('main', m => m.innerText))], [false, ['The transaction sheet is not printed from here yet.'], false, false]);
+      await p.evaluate(() => document.fonts.ready);
+      check('in print the screen layout and the whole shell are gone and only the sheet shows', [await p.isVisible('#dsMain'), await p.isVisible('#dsPrint'), await p.isVisible('.ts'),
+        await p.$$eval('.top, .foot, .banner, .skip-link, .viewas, #gate', e => e.filter(x => x.checkVisibility()).length), await p.evaluate(() => [...document.body.children].filter(e => e.tagName !== 'SCRIPT' && e.tagName !== 'MAIN' && e.checkVisibility()).map(e => e.tagName + '.' + e.className))], [false, false, true, 0, []]);
+      check('in print the sheet starts at the paper\'s own corner on a white ground: no shell padding left around it', await p.evaluate(() => { const r = document.querySelector('.ts').getBoundingClientRect(), cs = getComputedStyle(document.querySelector('.ts'));
+        return [Math.round(r.left), Math.round(r.top + scrollY), getComputedStyle(document.body).backgroundColor, getComputedStyle(document.documentElement).backgroundColor, cs.paddingTop, cs.paddingLeft, cs.paddingBottom]; }), [0, 0, 'rgb(255, 255, 255)', 'rgb(255, 255, 255)', '48px', '52.8px', '43.2px']);
+      check('the sheet\'s heading: Transaction sheet, the address, the building and Co-op (not our side); the team at the right', [await texts(p, '.ts-label'), await texts(p, '.ts-title'), await texts(p, '.ts-sub'), await texts(p, '.ts-team')], [['TRANSACTION SHEET'], ['100 Example St, 4A'], ['Example House \u00b7 Co-op'], ['The GVC Team Douglas Elliman']]);
+      check('The parties: the paper form\'s pairs in order, each cell headed by its role; a seller and a purchaser by name only, a professional with firm, address and business lines, ours as The GVC Team, the assistant under the managing agent', await cellsOf(p), [
+        ['seller', ['SELLERS', 'Pat Sample', 'Sam Sample']], ['purchaser', ['PURCHASER', 'Robin Sample']],
+        ['seller_attorney', ['SELLER\'S ATTORNEY', 'Alex Sample | Sample & Sample LLP | 1 Example Plaza, New York | Office 212-555-0103 Fax 212-555-0113 Email alex@example.com']], ['purchaser_attorney', ['PURCHASER\'S ATTORNEY', 'Jamie Sample | Example & Example PC | Office 212-555-0104']],
+        ['seller_agent', ['SELLER\'S AGENT', 'Avery Sample | The GVC Team']], ['buyer_agent', ['BUYER\'S AGENT', 'Jordan Sample | Sample Realty | Office 212-555-0106']],
+        ['manager', ['MANAGING AGENT', 'Morgan Sample | Sample Management Co | Office 212-555-0107 Fax 212-555-0117', 'ASSISTANT | Lee Sample | Email lee at example dot com']], ['closing_agent', ['CLOSING AGENT', 'Casey Sample | Phone 212-555-0109']]]);
+      check('The deal: the head lines, then only the sent terms, in the table\'s order', await p.$$eval('.ts-row', e => e.map(x => [x.dataset.term, x.querySelector('dt').textContent, x.querySelector('dd').textContent])), [
+        ['salePrice', 'Sale price', '$1,250,000'], ['shares', 'Shares', '450'], ['signedContract', 'Contract signed', '10 Jan 2024'], ['closingDate', 'Closing', '14 Mar 2024'],
+        ['maintenance', 'Maintenance', '$1,900 incl. electric'], ['flipTax', 'Flip tax', '2% paid by seller'], ['financing', 'Financing', '75%'], ['inclusions', 'Inclusions', 'Washer, dryer, all window treatments']]);
+      const paper = await p.$eval('main', m => m.innerText);
+      check('the printed page holds no commission, referral, asking price, listing number or date, and no progress date, though the record has them all',
+        [/commission|referral|asking|listing number|listed on|accepted offer|board|1,300,000|L-0000123|1 Sep 2023|1 Dec 2023|week of 2\/12|20 Feb 2024/i.test(paper), /NOT A KEPT TERM/.test(paper)], [false, false]);
+      check('the printed page holds no seller\'s or purchaser\'s address, phone or email, nobody\'s cell or home number, and no line labelled Note', [/77 Private|Sampleton|\(917\) 555-0102|robin@example|212-555-0101|pat\+deal/.test(paper), /\bnote\b|\bcell\b|\bhome\b/i.test(paper)], [false, false]);
+      check('the printed page holds no source line and no "Corrected by"', /closed-deals|100 Example 4A|\btab\b|corrected|we listed it/i.test(paper), false);
+      check('the footer: the team at the left, the day of printing at the right', await texts(p, '.ts-foot > span'), ['The GVC Team \u00b7 Douglas Elliman', 'Printed ' + TODAY]);
+      check('every value from the record on the sheet is marked data-raw', await p.$$eval('.ts-title, .ts-sub, .ts-name, .ts-firm, .ts-addr, .ts dd', e => e.filter(x => !x.hasAttribute('data-raw')).length), 0);
+      check('the sheet\'s faces are the printed Cheat Sheet\'s static families, and its ink is navy', await p.evaluate(() => { const f = s => getComputedStyle(document.querySelector(s)).fontFamily.split(',')[0].replace(/"/g, '').trim(); return [f('.ts-title'), f('.ts'), f('.ts-name'), f('.ts-label'), f('.ts-cell h4'), f('.ts-row dt'),
+        getComputedStyle(document.querySelector('.ts')).color, [...document.fonts].filter(x => x.status === 'loaded').map(x => x.family.replace(/"/g, '')).filter((x, i, a) => a.indexOf(x) === i && /Playfair|Raleway|Nunito/.test(x)).sort()]; }),
+        ['Playfair Display', 'Raleway', 'Raleway', 'Nunito Sans', 'Nunito Sans', 'Nunito Sans', 'rgb(0, 39, 58)', ['Nunito Sans', 'Playfair Display', 'Raleway']]);
+      check('a form to fax: hairlines only (nothing 2px or more), no fill, no picture, icon, card or pill', await p.evaluate(() => { const all = [document.querySelector('.ts'), ...document.querySelectorAll('.ts *')]; return [
+        all.filter(e => ['Top', 'Bottom', 'Left', 'Right'].some(s => parseFloat(getComputedStyle(e)['border' + s + 'Width']) >= 2)).length, all.filter(e => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' || getComputedStyle(e).backgroundImage !== 'none').length,
+        document.querySelectorAll('.ts img, .ts svg, .ts .ph, .ts .card, .ts .chip, .ts a, .ts button').length]; }), [0, 0, 0]);
+      check('the sheet fits the paper\'s width: nothing past the right edge of a Letter page', await p.evaluate(() => { const w = document.querySelector('.ts').getBoundingClientRect().right; return [...document.querySelectorAll('.ts *')].filter(e => e.getBoundingClientRect().right > w + 1).length; }), 0);
       await p.emulateMedia({ media: 'screen' });
+      const one = await pdfOf(p);
+      check('printed for real: one US Letter page (612 by 792 points)', [one.pages, one.boxes], [1, ['0 0 612 792']]);
     }
     const m = await p.evaluate(() => { const b = document.querySelector('.ds').getBoundingClientRect(), mn = document.querySelector('main').getBoundingClientRect(); return {
       sideways: document.documentElement.scrollWidth > window.innerWidth, over: [...document.querySelectorAll('.ds *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).length,
@@ -331,7 +440,58 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     check('a deal at ' + name + ': ' + (name === 'desktop' ? 'people on the left and terms on the right, 7 parts to 5' : 'one column, people above terms'), name === 'desktop' ? [lay.beside, lay.ratio] : [lay.below], name === 'desktop' ? [true, 14] : [true]);
     check('a deal at ' + name + ': terms in 4fr and 7fr columns, the value 15px at weight 600, the label 1px down so baselines sit together', [lay.labels, lay.dd, lay.dtPad], [57, ['15px', '600'], '1px']);
     check('a deal at ' + name + ': one heavy navy rule on the page (under the header), not two', lay.heavy, ['ds-head']);
+    if (name === 'phone') check('a deal on a phone: the print button sits under the sub line, 44px tall, with its hint inside the page', await p.evaluate(() => { const b = document.getElementById('dsPrint').getBoundingClientRect(), s = document.querySelector('.ds-sub').getBoundingClientRect(), h = document.querySelector('.ds-hint').getBoundingClientRect();
+      return [b.top >= s.bottom, Math.round(b.height), h.top >= b.bottom, h.right <= window.innerWidth]; }), [true, 44, true, true]);
     check('a deal at ' + name + ': no page errors', t.errors, []);
+    await t.ctx.close();
+  }
+  // the other two readers print too; their reads are what they were
+  for (const who of ['admin', 'ops']) {
+    t = await open({ who, query: '?id=' + D.coop });
+    check(who + ' on a deal: the print button and the sheet are there, and the reads are the same two', [await has(t.page, '#dsPrint'), await has(t.page, '.dl-print .ts'), dealReads(t.reads).map(x => x.split('?')[0]), dealReads(t.reads).map(x => param(x, 'select'))], [true, true, ['deal_records', 'deal_parties'], [DEAL_SELECT, PEOPLE_SELECT]]);
+    await t.ctx.close();
+  }
+
+  /* ---------- the printed sheet: the fullest usual deal on one page, an overlong one on two, a sparse one set larger ---------- */
+  const sheetOpts = key => ({ query: '?id=' + D[key], records: SHEET_RECORDS, parties: SHEET_PARTIES, viewport: { width: 816, height: 1056 } });
+  t = await open(sheetOpts('full'));
+  p = t.page;
+  const full = await pdfOf(p);
+  check('the fullest usual deal (two sellers, two purchasers, every role, every sent term) prints on one US Letter page', [full.pages, full.boxes], [1, ['0 0 612 792']]);
+  await p.emulateMedia({ media: 'print' });
+  await p.evaluate(() => document.fonts.ready);
+  check('the fullest deal: every sent term is on the sheet, in order, and nothing else', await p.$$eval('.ts-row', e => e.map(x => x.dataset.term)), ['salePrice', 'shares', 'signedContract', 'closingDate'].concat(DS.TERMS.filter(x => x[2] !== 'head' && x[3] === true).map(x => x[0])));
+  check('the fullest deal: nothing never-sent and nothing private is on the paper, though every such field has a value', [LEAK.test(await p.$eval('main', m => m.innerText)), LEAK.test(await p.$eval('.dl-print', m => m.innerHTML)), LEAK.test(await p.$eval('#dsMain', m => m.textContent))], [false, false, true]);
+  check('the fullest deal: clients by name only; one of ours as The GVC Team; a professional\'s office line whole, extension and all', (await cellsOf(p)).filter(c => ['seller', 'purchaser', 'seller_agent', 'seller_attorney'].includes(c[0])), [
+    ['seller', ['SELLERS', 'Dana Sample', 'Erin Sample']], ['purchaser', ['PURCHASERS', 'Frankie Sample', 'Glenn Sample']],
+    ['seller_attorney', ['SELLER\'S ATTORNEY', 'Harper Sample | Sample & Sample LLP | 1 Example Plaza, Suite 100, New York, NY | Office 212-555-0110 x1 Phone 212-555-0114 Fax 212-555-0113 Email office1@example.com']],
+    ['seller_agent', ['SELLER\'S AGENT', 'Jules Sample | The GVC Team']]]);
+  check('the fullest deal is set at the base size (8.6pt body), inside the page: the footer ends above the paper\'s foot', await p.evaluate(() => { const ts = document.querySelector('.ts'), f = document.querySelector('.ts-foot').getBoundingClientRect(); return [ts.dataset.fit, Math.round(parseFloat(getComputedStyle(ts).fontSize) * 100) / 100, f.bottom <= 1056, Math.round(ts.getBoundingClientRect().height) <= 1056]; }), ['full', 11.47, true, true]);
+  if (SHOTS) { fs.writeFileSync(path.join(SHOTS, 'ts-full.pdf'), full.pdf); await p.screenshot({ path: path.join(SHOTS, 'ts-full.png') }); }
+  await t.ctx.close();
+
+  t = await open(sheetOpts('long'));
+  const long = await pdfOf(t.page);
+  check('an overlong deal runs to a second Letter page', [long.pages, long.boxes], [2, ['0 0 612 792']]);
+  if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'ts-long.pdf'), long.pdf);
+  await t.ctx.close();
+
+  t = await open(sheetOpts('thin'));
+  p = t.page;
+  const thin = await pdfOf(p);
+  await p.emulateMedia({ media: 'print' });
+  await p.evaluate(() => document.fonts.ready);
+  check('a sparse deal (two parties, three lines): one page, every pair still drawn, a dash where a role has nobody', [thin.pages, (await cellsOf(p)).map(c => c[1].slice(1).join(''))], [1, ['Oakley Sample', 'Perry Sample', '\u2014', '\u2014', '\u2014', '\u2014', '\u2014', '\u2014']]);
+  check('a sparse deal is set larger, never small type at the top of an empty page: body 11pt or more, the title 27pt or more, the footer at the foot of the paper', await p.evaluate(() => { const ts = document.querySelector('.ts'), pt = s => parseFloat(getComputedStyle(document.querySelector(s)).fontSize) * .75, f = document.querySelector('.ts-foot').getBoundingClientRect();
+    return [ts.dataset.fit, pt('.ts') >= 11, pt('.ts-title') >= 27, pt('.ts-name') >= 12.5, f.bottom > 1000 && f.bottom <= 1056]; }), ['roomy', true, true, true, true]);
+  check('a sparse deal: its three lines', await p.$$eval('.ts-row', e => e.map(x => [x.querySelector('dt').textContent, x.querySelector('dd').textContent])), [['Sale price', '$985,000'], ['Contract signed', '20 Nov 2026'], ['Closing', '12 Feb 2027']]);
+  if (SHOTS) { fs.writeFileSync(path.join(SHOTS, 'ts-sparse.pdf'), thin.pdf); await p.screenshot({ path: path.join(SHOTS, 'ts-sparse.png') }); }
+  await t.ctx.close();
+  for (const [key, fit] of [['edge18', 'roomy'], ['edge30', 'even']]) {
+    t = await open(sheetOpts(key));
+    const edge = await pdfOf(t.page);
+    check('the most a deal can hold at the ' + fit + ' size still prints on one page', [await t.page.$eval('.ts', e => e.dataset.fit), DS.sheetForPrint(key === 'edge18' ? EDGE18 : EDGE30, key === 'edge18' ? EDGE18_PARTIES : EDGE30_PARTIES, {}).fit, edge.pages], [fit, fit, 1]);
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'ts-' + key + '.pdf'), edge.pdf);
     await t.ctx.close();
   }
   t = await open({ query: '?id=' + D.coop, viewport: { width: 900, height: 900 } });
@@ -369,6 +529,9 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('hostile text in an address, a name, a firm, a term, a number and an email is shown as text and never run', [await p.evaluate(() => window.__x), await p.$$eval('#dsMain img, #dsMain script, #dsMain b, #dsMain i, #dsMain [onmouseover], #dsMain [onerror]', e => e.length),
     await texts(p, '.ds-head h1'), await texts(p, '.ds-name')], [undefined, 0, ['<img src=x onerror="window.__x=1">, "><b>bold</b>'], ['<script>window.__x=3</script>']]);
   check('an email with a quote in it is no link; a number with a tag in it is no link', await p.$$eval('.ds-lines li', l => l.map(x => !!x.querySelector('a'))), [false, false]);
+  await p.emulateMedia({ media: 'print' });
+  check('hostile text on the printed sheet is text too: nothing run, no element made of it', [await p.evaluate(() => window.__x), await p.$$eval('.ts img, .ts script, .ts b b, .ts i, .ts [onmouseover], .ts [onerror]', e => e.length), await texts(p, '.ts-title'), await texts(p, '.ts-name')],
+    [undefined, 0, ['<img src=x onerror="window.__x=1">, "><b>bold</b>'], ['<script>window.__x=3</script>']]);
   check('hostile text: no page errors', t.errors, []);
   await t.ctx.close();
 
@@ -376,6 +539,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   for (const [name, query] of [['a malformed id', '?id=not-an-id'], ['a nearly-uuid id', '?id=' + D.coop.slice(0, -1) + 'z'], ['an injected id', '?id=' + encodeURIComponent(D.coop + '&select=*')], ['an empty id', '?id=']]) {
     t = await open({ query });
     check(name + ': the plain line and a way back, with no request to either deal table', [await texts(t.page, '#dsNone b'), await t.page.$eval('#dsNone a', a => a.getAttribute('href')), dealReads(t.reads), t.errors], [['That deal is not in the record.'], './', [], []]);
+    check(name + ': no print button, no sheet, and its print line says the same', [await has(t.page, '#dsPrint'), await has(t.page, '.ts'), await t.page.$$eval('.dl-print', e => e.map(x => x.textContent))], [false, false, ['That deal is not in the record.']]);
     await t.ctx.close();
   }
   t = await open({ query: '?id=' + id(999) });
@@ -446,6 +610,12 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       ['deal-sparse-phone.png', { viewport: PHONE, query: '?id=' + D.sparse }], ['deals-notforyou-phone.png', { viewport: PHONE, who: 'agent' }]]) {
       t = await open(Object.assign({ records: CLEAN }, o));
       await shot(t.page, file);
+      await t.ctx.close();
+    }
+    // the print button as it is first seen: the top of a deal's page, not the whole page
+    for (const [file, viewport] of [['deal-print-button-phone.png', PHONE], ['deal-print-button-desktop.png', DESK]]) {
+      t = await open({ records: CLEAN, viewport, query: '?id=' + D.coop });
+      await t.page.screenshot({ path: path.join(SHOTS, file) });
       await t.ctx.close();
     }
   }

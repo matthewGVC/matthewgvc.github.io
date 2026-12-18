@@ -19,8 +19,14 @@
 
    Everything that came from a deal sheet (addresses, names, firms, terms) is escaped and sits in an element marked
    data-raw, so the workspace's word swaps never rewrite it. Nothing from these tables is put in localStorage,
-   sessionStorage or the Ctrl K search, no script sets the tab's title (an address must not land in browser
-   history), and the page prints one line saying it is not printed. The words are assets/js/deal-sheet.js.
+   sessionStorage or the Ctrl K search, and no script sets the tab's title (an address must not land in browser
+   history). The words are assets/js/deal-sheet.js.
+
+   PRINT. One thing prints, from one deal's page: the transaction sheet the team sends a deal's attorneys, one US Letter
+   page (GVC_DEAL_SHEET.sheetForPrint decides every line on it; names print nowhere else). It is drawn into a hidden
+   block in the same pass as the deal, from the record and people just read, so the button makes no request: it calls
+   window.print() and nothing more. The workspace keeps no copy and no log of a print. The list and the not-found state
+   print one plain line each.
    Needs: property-library.js, who-sees.js, workspace-data.js, address-aliases.js, skeleton.js, deal-sheet.js.
    ============================================================ */
 (function (global) {
@@ -48,6 +54,7 @@
   }
 
   function printLine(text) { return '<p class="dl-print">' + esc(text) + '</p>'; }
+  function writers() { return { money: global.GVC_WS.money, date: fmt }; }
   function failedHtml(what) {
     return '<div class="card empty dl-screen" id="dlFailed" role="alert"><b>' + esc(what) + '</b>Check your connection, then try again.<div><button class="b" type="button" id="dlRetry">Try again</button></div></div>';
   }
@@ -130,36 +137,11 @@
   /* ---------- one deal ---------- */
   function missing(host) {
     host.removeAttribute('aria-busy');
-    host.innerHTML = '<div class="card empty dl-screen" id="dsNone"><b>That deal is not in the record.</b><a class="link" href="./">Back to deal records</a></div>' + printLine('The transaction sheet is not printed from here yet.');
+    host.innerHTML = '<div class="card empty dl-screen" id="dsNone"><b>That deal is not in the record.</b><a class="link" href="./">Back to deal records</a></div>' + printLine('That deal is not in the record.');
     return { view: 'missing' };
   }
 
-  function pair(label, value) { return '<div class="ds-row"><dt>' + esc(label) + '</dt>' + raw('dd', '', value) + '</div>'; }
-
-  /* The deal: each line from its own column; when the column is empty, the sheet's own words for it, as written */
-  function headRows(DS, d) {
-    var W = global.GVC_WS, t = d.terms && typeof d.terms === 'object' ? d.terms : {}, label = {};
-    DS.TERMS.forEach(function (x) { label[x[0]] = x[1]; });
-    var term = function (k) { return Object.prototype.hasOwnProperty.call(t, k) && has(t[k]) ? String(t[k]).trim() : ''; };
-    var out = [];
-    var price = has(d.sale_price) && !isNaN(d.sale_price) ? W.money(d.sale_price) : term('salePrice');
-    var shares = has(d.shares) && !isNaN(d.shares) ? Number(d.shares).toLocaleString('en-US') : term('shares');
-    var signed = d.contract_date ? fmt(d.contract_date) : term('signedContract');
-    var closing = d.closing_date ? fmt(d.closing_date) : term('closingDate');
-    if (price) out.push(['salePrice', label.salePrice, price]);
-    if (shares) out.push(['shares', label.shares, shares]);
-    if (signed) out.push(['signedContract', label.signedContract, signed]);
-    if (closing) out.push(['closingDate', label.closingDate, closing]);
-    return out;
-  }
-  /* Terms and dates: every other kept term, in the table's order; a key the table does not know is not drawn */
-  function termRows(DS, d) {
-    var W = global.GVC_WS, t = d.terms && typeof d.terms === 'object' ? d.terms : {};
-    var writers = { money: W.money, date: fmt };
-    return DS.TERMS.filter(function (x) { return x[2] !== 'head' && Object.prototype.hasOwnProperty.call(t, x[0]); }).map(function (x) {
-      return [x[0], x[1], DS.termText(x[0], t[x[0]], writers)];
-    }).filter(function (x) { return x[2]; });
-  }
+  /* The deal's lines and the terms are deal-sheet.js's headRows and termRows: the screen and the printed sheet share one set of rules */
 
   function personHtml(DS, p) {
     var lines = DS.contacts(p).map(function (c) {
@@ -189,16 +171,49 @@
     var named = has(d.address);   // the building's name is the title when there is no address: it is not said twice
     var building = has(d.property_name) ? String(d.property_name).trim() : has(t.propertyName) ? String(t.propertyName).trim() : '';
     var sub = [named ? building : '', DS.kindWords(d.kind), DS.sideWords(d.side)].filter(Boolean).join(' \u00b7 ');
-    var head = headRows(DS, d), terms = termRows(DS, d), ppl = peopleHtml(DS, people, d.side);
+    var w = writers(), head = DS.headRows(d, w), terms = DS.termRows(d, w), ppl = peopleHtml(DS, people, d.side);
     var from = DS.sourceWords(d), fixed = d.corrected_at ? 'Corrected by Matt' : '';
     var title = DS.title(has(d.address) || has(d.property_name) ? d : Object.assign({}, d, { property_name: building }));
     return '<article class="ds dl-screen" id="dsMain"><a class="ds-back" id="dsBack" href="./">Back to deal records</a>' +
-      '<header class="ds-head">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + '</header>' +
+      '<header class="ds-head"><div class="ds-headline">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + '</div>' +
+        '<div class="ds-print"><button class="b ghost" type="button" id="dsPrint">Print the transaction sheet</button>' +
+        '<p class="ds-hint">Opens your printer. Choose Save as PDF to send it; set Margins to None.</p></div></header>' +
       (head.length ? '<section class="ds-sec ds-deal" id="dsDeal"><h2>The deal</h2><dl>' + head.map(function (x) { return '<div class="ds-fact" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
       (ppl || terms.length ? '<div class="ds-cols">' + ppl +
         (terms.length ? '<section class="ds-sec ds-terms" id="dsTerms"><h2>Terms and dates</h2><dl>' + terms.map(function (x) { return '<div class="ds-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') + '</div>' : '') +
       (from || fixed ? '<p class="ds-from" id="dsFrom" data-raw>' + esc([from, fixed].filter(Boolean).join('. ') + '.') + '</p>' : '') +
-      '</article>' + printLine('The transaction sheet is not printed from here yet.');
+      '</article>' + sheetHtml(DS.sheetForPrint(d, people, w));
+  }
+
+  /* ---------- the printed transaction sheet: drawn hidden with the deal, shown only in print ---------- */
+  function sheetPerson(p) {
+    return '<div class="ts-person">' + (p.small ? '<p class="ts-small">' + esc(p.small) + '</p>' : '') + raw('p', 'ts-name', p.name) +
+      (p.firm ? raw('p', 'ts-firm', p.firm) : '') + (p.address ? raw('p', 'ts-addr', p.address) : '') +
+      (p.lines.length ? '<dl class="ts-lines">' + p.lines.map(function (c) { return '<div><dt>' + esc(c.label) + '</dt>' + raw('dd', '', c.value) + '</div>'; }).join('') + '</dl>' : '') + '</div>';
+  }
+  function sheetCell(c) {
+    return '<div class="ts-cell" data-role="' + esc(c.role) + '"><h4>' + esc(c.label) + '</h4>' +
+      (c.people.length ? c.people.map(sheetPerson).join('') : '<p class="ts-none" aria-label="Nobody on the sheet">\u2014</p>') + '</div>';
+  }
+  function sheetHtml(sheet) {
+    return '<div class="dl-print"><div class="ts" id="tsSheet" data-fit="' + esc(sheet.fit) + '">' +
+      '<header class="ts-head"><div class="ts-what"><p class="ts-label">' + esc(sheet.label) + '</p>' + raw('p', 'ts-title', sheet.title) + (sheet.sub ? raw('p', 'ts-sub', sheet.sub) : '') + '</div>' +
+      '<p class="ts-team"><b>' + esc(sheet.team[0]) + '</b>' + esc(sheet.team[1]) + '</p></header>' +
+      '<section class="ts-sec" id="tsParties"><h3>The parties</h3><div class="ts-grid">' + sheet.pairs.map(function (pr) { return '<div class="ts-pair">' + pr.map(sheetCell).join('') + '</div>'; }).join('') + '</div></section>' +
+      (sheet.deal.length ? '<section class="ts-sec" id="tsDeal"><h3>The deal</h3><dl class="ts-deal">' + sheet.deal.map(function (x) { return '<div class="ts-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
+      '<footer class="ts-foot"><span>' + esc(sheet.foot) + '</span><span>Printed <span id="tsDate">' + esc(today()) + '</span></span></footer></div></div>';
+  }
+  /* the day of printing, by the person's own clock: written at the draw, on the button and on every print (Ctrl P, a page left open overnight) */
+  function today() { var n = new Date(); return fmt(n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2)); }
+  function stamp() { var el = global.document && global.document.getElementById('tsDate'); if (el) el.textContent = today(); }
+  if (global.addEventListener) global.addEventListener('beforeprint', stamp);
+  /* the sheet's faces are not on the screen page, so they are asked for at the draw: a first print never falls back to another face */
+  var FACES = ['400 12px "Playfair Display"', '400 12px "Raleway"', '700 12px "Raleway"', '700 12px "Nunito Sans"', '800 12px "Nunito Sans"'];
+  function wirePrint(host) {
+    var btn = host.querySelector('#dsPrint');
+    if (!btn) return;
+    btn.addEventListener('click', function () { stamp(); global.print(); });
+    if (global.document.fonts && global.document.fonts.load) FACES.forEach(function (f) { global.document.fonts.load(f).catch(function () {}); });
   }
 
   function deal(host, S, id) {
@@ -219,6 +234,7 @@
       return rest('/deal_parties?deal_id=eq.' + encodeURIComponent(id) + '&order=position&limit=100&select=' + PEOPLE).then(function (people) {
         host.removeAttribute('aria-busy');
         host.innerHTML = dealHtml(DS, d, people || []);
+        wirePrint(host);
         return { view: 'deal' };
       }, failed);
     }, failed);

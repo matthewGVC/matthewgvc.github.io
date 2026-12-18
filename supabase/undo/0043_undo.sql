@@ -16,7 +16,8 @@ create policy "fixers write match claims" on public.match_claims
 comment on table public.match_claims is
   'Who claimed an error on a job and who marked it fixed (Errors page). Owner, admin and marketing members write; the team reads.';
 
-drop function if exists public.can_fix_error(uuid);
+drop function if exists public.can_fix_error(text, uuid);
+drop function if exists public.can_fix_error(uuid);   -- an earlier draft's, if it was ever run
 drop function if exists public.ask_stage(uuid, text);
 
 update public.asana_writes set status = 'failed', error = 'Switched off', done_at = now()

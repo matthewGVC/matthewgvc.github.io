@@ -25,12 +25,14 @@
 --                     half-done move's new stage). Every other test still applies, and the writer's own compare decides.
 --                     Its refusals, as the page reads them: 'not allowed', 'bad move', 'not this listing', 'not from
 --                     this stage', 'switched off', 'busy', 'too many'.
---   can_fix_error(p_owner)    who may claim or fix ONE Errors line. True wherever can_fix_errors() is (owner, admin,
---                     marketing: 0011, unchanged); also true for an active ops member when p_owner is a property whose
---                     market is in their markets (a null on either side, or an owner that is not a property, means no).
---                     match_claims.owner_id is a properties id or a dev_projects id (owner_table says which); a
---                     development's own lines therefore stay closed to ops.
---   match_claims      its one write policy, "fixers write match claims", is re-created on can_fix_error(owner_id).
+--   can_fix_error(p_table, p_owner)   who may claim or fix ONE Errors line. True wherever can_fix_errors() is (owner,
+--                     admin, marketing: 0011, unchanged); also true for an active ops member when p_table is exactly
+--                     'properties' and p_owner is a property whose market is in their markets (a null on either side,
+--                     any other table, or an owner that is not a property, means no). match_claims.owner_id is a
+--                     properties id or a dev_projects id and owner_table says which, so the table is asked as well:
+--                     a development's own lines stay closed to ops, even on a row that carries a property's id.
+--   match_claims      its one write policy, "fixers write match claims", is re-created on
+--                     can_fix_error(owner_table, owner_id).
 --
 -- asana_writes needs no change: change_id was always nullable and no check limits field (0021). No table is added.
 -- Safe to run more than once. The way back is supabase/undo/0043_undo.sql. Back up first (node helper/backup.js).
@@ -111,17 +113,19 @@ revoke execute on function public.ask_stage(uuid, text) from public, anon;
 grant  execute on function public.ask_stage(uuid, text) to authenticated;
 
 -- ---------- can_fix_error: ops may claim and fix a line on a listing in their own markets ----------
-create or replace function public.can_fix_error(p_owner uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select public.can_fix_errors() or exists (
-    select 1 from public.members m join public.properties p on p.id = p_owner
-     where m.user_id = auth.uid() and m.active and m.role = 'ops' and p.market = any (m.markets))
-$$;
-revoke execute on function public.can_fix_error(uuid) from public, anon;
-grant  execute on function public.can_fix_error(uuid) to authenticated;
-
+-- (an earlier draft of this file took the owner's id alone; the policy is dropped first so that one can go)
 drop policy if exists "fixers write match claims" on public.match_claims;
+drop function if exists public.can_fix_error(uuid);
+create or replace function public.can_fix_error(p_table text, p_owner uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.can_fix_errors() or (p_table = 'properties' and exists (
+    select 1 from public.members m join public.properties p on p.id = p_owner
+     where m.user_id = auth.uid() and m.active and m.role = 'ops' and p.market = any (m.markets))) is true
+$$;
+revoke execute on function public.can_fix_error(text, uuid) from public, anon;
+grant  execute on function public.can_fix_error(text, uuid) to authenticated;
+
 create policy "fixers write match claims" on public.match_claims
-  for all to authenticated using (public.can_fix_error(owner_id)) with check (public.can_fix_error(owner_id));
+  for all to authenticated using (public.can_fix_error(owner_table, owner_id)) with check (public.can_fix_error(owner_table, owner_id));
 comment on table public.match_claims is
   'Who claimed an error on a job and who marked it fixed (Errors page). Owner, admin and marketing members write; an ops member writes for a listing in their own markets (0043); the team reads.';

@@ -534,7 +534,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     check('markStage: no refusal left a row, and no one may add an asana_writes row by hand', [(await sup(`select count(*)::int n from public.asana_writes where field = 'stage'`)).rows[0].n,
       await Promise.all(['matt', 'adminu', 'opsnyc', 'mktg', 'team'].map(w => fails(w, `insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g6', 'stage', 'Listing Status', '"lost"')`, [ap.nyc])))], [0, Array(5).fill(true)]);
 
-    // the Errors page's claim buttons: match_claims, one policy, can_fix_error(owner_id)
+    // the Errors page's claim buttons: match_claims, one policy, can_fix_error(owner_table, owner_id)
     const claim = (who, table, owner) => as(who, `insert into public.match_claims (owner_table, owner_id, key, claimed_at) values ($1, $2, 'R3', now())
       on conflict (owner_table, owner_id, key) do update set claimed_at = now() returning claimed_name`, [table, owner]).then(r => r.rows[0].claimed_name, () => 'refused');
     const unclaim = (who, owner) => refused(who, `update public.match_claims set claimed_at = null where owner_id = $1 and key = 'R3' returning 1`, [owner]);
@@ -549,6 +549,13 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
       [await unclaim('karlu', ap.unit), await refused('karlu', `delete from public.match_claims where owner_id = $1 and key = 'R3'`, [ap.unit]), await refused('opsnyc', `delete from public.match_claims where owner_id = $1 and key = 'M1'`, [ap.live])], [true, true, true]);
     check('fixOwnErrors: a development\'s own line (its owner is the development, not a property) stays closed to every ops manager, in his state or not',
       [await claim('jamesu', 'dev_projects', devNj), await claim('karlu', 'dev_projects', devNj), await claim('opsnyc', 'dev_projects', devNj)], ['refused', 'refused', 'refused']);
+    check('fixOwnErrors: an ops manager cannot write a dev_projects claim even with the id of a property in his own market (the policy asks about the owner\'s table as well as its id)',
+      [await claim('jamesu', 'dev_projects', ap.live), await claim('jamesu', 'dev_projects', ap.unit), await claim('opsnyc', 'dev_projects', ap.nyc), await claim('opsnyc', 'pitches', ap.nyc),
+        (await sup(`select count(*)::int n from public.match_claims where key = 'R3' and owner_table <> 'properties'`)).rows[0].n], ['refused', 'refused', 'refused', 'refused', 0]);
+    check('fixOwnErrors: nor may he turn a claim he made on his own listing into a development\'s (the check side of the same policy)', await (async () => {
+      await claim('jamesu', 'properties', ap.live);
+      const r = await refused('jamesu', `update public.match_claims set owner_table = 'dev_projects' where owner_id = $1 and key = 'R3' returning 1`, [ap.live]);
+      return [r, (await sup(`select owner_table from public.match_claims where owner_id = $1 and key = 'R3'`, [ap.live])).rows.map(x => x.owner_table)]; })(), [true, ['properties']]);
     check('fixErrors: marketing, an admin and the owner claim any line as before, a development\'s too',
       [await claim('mktg', 'properties', ap.nyc), await claim('adminu', 'properties', ap.live), await claim('matt', 'dev_projects', devNj), await claim('mktg', 'dev_projects', devNj)].map(x => x !== 'refused'), [true, true, true, true]);
     check('an agent, a site lead, the shared sign-in, the helper, a stranger and anon claim nothing, in their own state or any',
@@ -572,11 +579,11 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     ['changes', 'dev_projects', 'dev_projects', 'objects', 'pitches', 'pitches', 'properties', 'properties', 'showing_feedback']);
   check('audit: dev_pipeline has write policies for the helper only, and none for any member', writes.filter(p => p.tablename === 'dev_pipeline').map(p => p.cmd + ': ' + (p.q + p.w).replace(/\s+/g, ' ')),
     ["INSERT: (member_role() = 'helper'::text)", "UPDATE: (member_role() = 'helper'::text)(member_role() = 'helper'::text)"]);
-  check('audit: match_claims has one write policy, and it asks can_fix_error(owner_id) to use and to check (0043; can_fix_errors() alone no longer guards a table)',
-    [writes.filter(p => p.tablename === 'match_claims').map(p => p.cmd + ': ' + p.q + ' | ' + p.w), writes.filter(p => /can_fix_errors\(\)/.test(p.q + p.w)).length], [['ALL: can_fix_error(owner_id) | can_fix_error(owner_id)'], 0]);
+  check('audit: match_claims has one write policy, and it asks can_fix_error(owner_table, owner_id) to use and to check (0043; can_fix_errors() alone no longer guards a table)',
+    [writes.filter(p => p.tablename === 'match_claims').map(p => p.cmd + ': ' + p.q + ' | ' + p.w), writes.filter(p => /can_fix_errors\(\)/.test(p.q + p.w)).length], [['ALL: can_fix_error(owner_table, owner_id) | can_fix_error(owner_table, owner_id)'], 0]);
   const otherWrites = writes.filter(p => memberWrites.indexOf(p) === -1);
   check('audit: every other write policy names a role the shared sign-in is not in', otherWrites.filter(p => /member_role\(\) <> 'shared'/.test(p.q + p.w) === false &&
-    !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_ask_folder|may_edit_facts|can_fix_error\(owner_id\)|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);
+    !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_ask_folder|may_edit_facts|can_fix_error\(owner_table, owner_id\)|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);
   const fns = (await sup(`select p.proname, pg_get_function_identity_arguments(p.oid) args, p.prosecdef sd, p.prorettype::regtype::text ret,
       has_function_privilege('authenticated', p.oid, 'execute') auth_x, has_function_privilege('anon', p.oid, 'execute') anon_x
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f' order by 1, 2`)).rows;

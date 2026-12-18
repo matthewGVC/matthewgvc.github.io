@@ -2652,18 +2652,26 @@ const UNCONFIRMED = ['tvfake'];
 
     /* can_fix_error and the match_claims policy (the fuller table is scripts/test-who-sees-db.js) */
     const pol43 = async () => (await db.query(`select coalesce(qual, '') q, coalesce(with_check, '') w from pg_policies where tablename = 'match_claims' and policyname = 'fixers write match claims'`)).rows;
-    check('0043: the match_claims write policy asks can_fix_error(owner_id), to use and to check', await pol43(), [{ q: 'can_fix_error(owner_id)', w: 'can_fix_error(owner_id)' }]);
+    check('0043: the match_claims write policy asks can_fix_error(owner_table, owner_id), to use and to check', await pol43(), [{ q: 'can_fix_error(owner_table, owner_id)', w: 'can_fix_error(owner_table, owner_id)' }]);
     const devId = (await db.query(`insert into public.dev_projects (slug, label, market) values ('43-test-dev', '43 Test Dev', 'NYC') returning id`)).rows[0].id;
-    const cfe = (who, owner) => as(who, 'select public.can_fix_error($1) r', [owner]).then(r => r.rows[0].r, () => 'refused');
+    const cfe = (who, owner, table) => as(who, 'select public.can_fix_error($2, $1) r', [owner, table === undefined ? 'properties' : table]).then(r => r.rows[0].r, () => 'refused');
     check('0043: can_fix_error: an ops manager for a listing in their markets, not another state\'s, not a development, not an id that is nothing; an ops manager with no state for none',
       [await cfe('ops43', live), await cfe('ops43', nj), await cfe('ops43nj', nj), await cfe('ops43', devId), await cfe('ops43', '00000000-0000-0000-0000-000000000000'), await cfe('ops43', noMarket), await cfe('ops43none', live), await cfe('ops43none', noMarket)],
       [true, false, true, false, false, false, false, false]);
+    check('0043: can_fix_error: for an ops manager the table must be exactly properties: a development\'s line is refused even when it carries the id of a listing in their own market, and so is a null or any other table',
+      [await cfe('ops43', live, 'dev_projects'), await cfe('ops43', devId, 'dev_projects'), await cfe('ops43', live, null), await cfe('ops43', live, 'Properties'), await cfe('ops43', live, 'pitches'), await cfe('ops43', live, '')],
+      [false, false, false, false, false, false]);
+    check('0043: can_fix_error: the owner, an admin and marketing keep every line whatever the table says', [await cfe('matt', devId, 'dev_projects'), await cfe('adminu', live, 'dev_projects'), await cfe('mktg', live, null), await cfe('mktg', nj, 'properties')], [true, true, true, true]);
     check('0043: can_fix_error is can_fix_errors for the owner, an admin and marketing (any line), and false for an agent, a site lead, the shared sign-in, the helper and a stranger; anon cannot call it',
       [await cfe('matt', devId), await cfe('adminu', nj), await cfe('mktg', devId), await cfe('agent43', live), await cfe('site43', nj), await cfe('team', live), await cfe('helper', live), await cfe('stranger', live), await cfe('anon', live)],
       [true, true, true, false, false, false, false, false, 'refused']);
     const claim = (who, table, owner) => as(who, `insert into public.match_claims (owner_table, owner_id, key, claimed_at) values ($1, $2, 'M43', now()) on conflict (owner_table, owner_id, key) do update set claimed_at = now() returning claimed_name`, [table, owner]).then(r => r.rows[0].claimed_name, () => 'refused');
     check('0043: an ops manager claims a line on a listing in their market, stamped with their own name; not another state\'s listing, not a development\'s line',
       [await claim('ops43', 'properties', live), await claim('ops43', 'properties', nj), await claim('ops43', 'dev_projects', devId)], ['Ops New York', 'refused', 'refused']);
+    check('0043: an ops manager cannot write a dev_projects claim, even with the id of a listing in their own market (the policy passes the owner\'s table too)',
+      [await claim('ops43', 'dev_projects', live), (await db.query(`select count(*)::int n from public.match_claims where owner_table = 'dev_projects' and owner_id = $1`, [live])).rows[0].n,
+        await refused('ops43', `update public.match_claims set owner_table = 'dev_projects' where owner_table = 'properties' and owner_id = $1 and key = 'M43' returning 1`, [live])], ['refused', 0, true]);
+    check('0043: the one-id can_fix_error of an earlier draft is not left behind', (await db.query(`select pg_get_function_identity_arguments(p.oid) a from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = 'can_fix_error'`)).rows.map(r => r.a), ['p_table text, p_owner uuid']);
     check('0043: the fixers of 0011 claim as before', [await claim('mktg', 'dev_projects', devId), await claim('adminu', 'properties', nj)].map(x => x !== 'refused'), [true, true]);
     check('0043: can_fix_errors() itself did not change (an ops manager is still not in it)', [(await as('ops43', 'select public.can_fix_errors() r')).rows[0].r, (await as('mktg', 'select public.can_fix_errors() r')).rows[0].r], [false, true]);
 

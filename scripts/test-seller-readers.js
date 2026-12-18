@@ -61,7 +61,7 @@ check('Markdown files are documentation: none is searched', files.filter(f => /\
 check('the node_modules, docs, exports and supabase/undo folders are not searched', files.filter(f => /^(docs|exports|supabase\/undo)\//.test(f) || /(^|\/)node_modules\//.test(f)), []);
 check('only the allowed files name the seller table or its function', readers.filter(f => !ALLOWED.includes(f)).sort(), []);
 // the files that must never read it, named so a failure above has a plain reason
-for (const f of ['helper/weekly-report.js', 'helper/folder-ai.js', 'tools/cheat-sheet/index.html', 'workspace/match/index.html', 'workspace/index.html', 'workspace/tv/index.html', 'assets/js/tv.js']) {
+for (const f of ['helper/weekly-report.js', 'helper/folder-ai.js', 'tools/cheat-sheet/index.html', 'workspace/match/index.html', 'workspace/index.html', 'workspace/tv/index.html', 'assets/js/tv.js', 'workspace/building/index.html', 'assets/js/building-page.js']) {
   check(f + ' exists (a renamed page must not slip out of this list)', fs.existsSync(path.join(ROOT, f)), true);
   check(f + ' never names it', readers.includes(f), false);
 }

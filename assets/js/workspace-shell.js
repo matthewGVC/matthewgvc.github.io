@@ -7,7 +7,7 @@
    a top bar with the nav as a tab bar along the bottom. The footer keeps
    Listing rules and Tasks. Icons: Phosphor (assets/vendor/phosphor).
 
-     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-page="overview|resell|newdev|calendar|cheat|match|tools|job|guide|add-place" data-root="./ or ../">
+     <body data-nav="overview|resell|newdev|calendar|cheat|job|match|tools" data-page="overview|resell|newdev|calendar|cheat|building|match|tools|job|guide|add-place|site" data-root="./ or ../">
                                 Stage 8 (who sees what): the nav is drawn empty, then from GVC_SEES.of(whoAmI()).nav;
                                 mount() hides <main> until whoAmI resolves and, when data-page isn't in the person's
                                 pages, leaves it hidden and puts "This page isn't part of your workspace." beside it
@@ -387,17 +387,31 @@
 
     /* ---------- search: its own dropdown on every page (Matt, 10-28) ---------- */
     var searchRows = null;
+    /* Buildings (R2, 2d): for the views that have the building page, up to 3 of the 8 results are buildings (by label), listed first.
+       Their read is caught on its own, so a failure there leaves the job search working; it is made once per page load, capped at 500. */
+    var BUILDINGS_MAX = 3, RESULTS_MAX = 8;
     function loadSearchRows() {
       if (searchRows) return searchRows;
       if (!P || !P.signedIn()) return Promise.resolve([]);
       // a read that fails rejects (it is not an empty list), so the failure is never cached: the next search asks again
       var failed = function () { var none = []; none.failed = true; return none; };
       var ask = function (path) { return P.call('/rest/v1' + path).then(function (r) { return r || []; }); };
+      var whoP = P.whoAmI();
+      // the buildings read starts beside the job reads once we know who this is; it never fails the search, and a slow or retrying one is given up on after 3 s
+      var bldP = whoP.then(function (w) {
+        var S0 = global.GVC_SEES && w && !w.checkFailed && w.role ? global.GVC_SEES.of(w) : null;
+        if (!S0 || !S0.pageAllowed('building')) return { rows: [], withB: false };
+        // given up on after 3 s for THIS search, but the read is not thrown away: a late answer fills the cache below (so the next search finds buildings)
+        var read = ask('/buildings?select=id,label,key&order=label.asc&limit=500').then(null, function () { return []; });
+        var gaveUp = new Promise(function (res) { setTimeout(function () { res(null); }, 3000); });
+        return Promise.race([read, gaveUp]).then(function (rows) { return rows ? { rows: rows, withB: true } : { rows: [], withB: true, late: read }; });
+      }, function () { return { rows: [], withB: false }; });
       searchRows = Promise.all([
-        P.whoAmI(),
+        whoP,
         ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source&stage=not.is.null'),
         ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
-        ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts,units:overview->units')   // facts: its kind and town; the units (not the open work) for the phase
+        ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts,units:overview->units'),   // facts: its kind and town; the units (not the open work) for the phase
+        bldP
       ]).then(function (r) {
         var W = global.GVC_WS, who = r[0];
         r[3].forEach(function (d) { d.overview = { units: d.units || null }; delete d.units; });   // the board's phase needs overview.units
@@ -407,7 +421,8 @@
         // every row goes through buildJobs, then only what this person may list is offered (a sold unit or another state's listing never is)
         var jobs = W.buildJobs({ properties: r[1], pitches: r[2], devProjects: r[3] }, W.today(new Date()), { archived: true })
           .filter(function (j) { return !S || S.inList(j); });
-        return jobs.map(function (j) {
+        var withB = r[4].withB, bs = r[4].rows;
+        var out = jobs.map(function (j) {
           var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {};
           var o = { href: j.href };
           if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Possible return' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].join(' '); }
@@ -416,6 +431,11 @@
           o.hay = o.hay.toLowerCase();
           return o;
         });
+        var asRows = function (list) { return list.filter(function (b) { return b && b.id; }).map(function (b) { var nm = b.label || b.key || 'Building'; return { building: true, href: 'building/?id=' + encodeURIComponent(b.id), name: nm, meta: ['Building'], hay: nm.toLowerCase() }; }); };
+        out = asRows(bs).concat(out); out.withBuildings = withB;
+        // a buildings read that was given up on after 3 s fills the cached list when it lands: it is never cached as empty for the whole page load
+        if (r[4].late) { var list = out; r[4].late.then(function (late) { var add = asRows(late || []); if (add.length) Array.prototype.unshift.apply(list, add); }); }
+        return out;
       }).then(null, function () { searchRows = null; return failed(); });
       return searchRows;
     }
@@ -430,20 +450,27 @@
       if (doc.getElementById('wsSearchPop')) { closeSearch(false); return; }
       closeMenu(false);
       var pop = doc.createElement('div'); pop.className = 'sbox'; pop.id = 'wsSearchPop';
-      pop.innerHTML = '<input type="search" id="wsSearchGlobal" placeholder="Search any job: address, unit, town" autocomplete="off" aria-label="Search any job"><div class="sres" id="wsSearchRes" role="listbox"></div>';
+      var withB = !!(sees && sees.pageAllowed('building'));   // the views that have the building page also search buildings
+      var wordsOf = function () { return withB ? { ph: 'Search a job or a building: address, unit, town', aria: 'Search a job or a building', none: 'No job or building matches that.', type: 'Type an address, unit, building or town.' } : { ph: 'Search any job: address, unit, town', aria: 'Search any job', none: 'No job matches that.', type: 'Type an address, unit or town.' }; };
+      pop.innerHTML = '<input type="search" id="wsSearchGlobal" placeholder="' + wordsOf().ph + '" autocomplete="off" aria-label="' + wordsOf().aria + '"><div class="sres" id="wsSearchRes" role="listbox"></div>';
       top.appendChild(pop);
       var input = doc.getElementById('wsSearchGlobal'), res = doc.getElementById('wsSearchRes'), shown = [], active = 0, failedRead = false;
       function paint() {
+        var W2 = wordsOf();
         res.innerHTML = shown.length ? shown.map(function (o, i) {
-          return '<a role="option" href="' + esc(root + o.href) + '"' + (i === active ? ' aria-selected="true"' : '') + '><b>' + esc(o.name) + '</b><small>' + esc(o.meta.filter(Boolean).join(' · ')) + '</small></a>';
-        }).join('') : '<p>' + (failedRead ? 'The search couldn\'t load. Try again.' : input.value.trim() ? 'No job matches that.' : 'Type an address, unit or town.') + '</p>';
+          var head = o.building && (i === 0 || !shown[i - 1].building) ? '<div class="sgroup" role="presentation">Buildings</div>' : '';
+          return head + '<a role="option" href="' + esc(root + o.href) + '"' + (i === active ? ' aria-selected="true"' : '') + '><b>' + esc(o.name) + '</b><small>' + esc(o.meta.filter(Boolean).join(' · ')) + '</small></a>';
+        }).join('') : '<p>' + (failedRead ? 'The search couldn\'t load. Try again.' : input.value.trim() ? W2.none : W2.type) + '</p>';
       }
       function run() {
         var words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
         if (!words.length) { shown = []; active = 0; paint(); return; }
         loadSearchRows().then(function (rows) {
           failedRead = !!rows.failed;
-          shown = rows.filter(function (o) { return words.every(function (w) { return o.hay.indexOf(w) !== -1; }); }).slice(0, 8);
+          if (rows.withBuildings && !withB) { withB = true; input.placeholder = wordsOf().ph; input.setAttribute('aria-label', wordsOf().aria); }
+          var hit = rows.filter(function (o) { return words.every(function (w) { return o.hay.indexOf(w) !== -1; }); });
+          var bh = hit.filter(function (o) { return o.building; }).slice(0, BUILDINGS_MAX);
+          shown = bh.concat(hit.filter(function (o) { return !o.building; }).slice(0, RESULTS_MAX - bh.length));   // buildings first, up to 3 of the 8
           active = 0; paint();
         });
       }

@@ -48,6 +48,7 @@ const PAGES = [
   ['Workspace new dev', '/workspace/new-dev/'],
   ['Workspace calendar', '/workspace/calendar/'],
   ['Workspace job',   '/workspace/job/?listing=none'],
+  ['Workspace building', '/workspace/building/?id=none'],
   ['Workspace match', '/workspace/match/']
 ];
 

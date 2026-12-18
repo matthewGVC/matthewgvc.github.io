@@ -11,6 +11,7 @@
      markets   null = every state (owner, admin, marketing, shared only); [] = none
      nav       side-panel tab ids: overview resell newdev calendar cheat match tools, and site (a site lead's only tab, 0041)
      pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
+               and building (R2: a New York building's page, for exactly the views that have cheat; never a tab of its own)
      A site lead (role site, 0041: a builder's own person) sees one page, `site`, and nothing else: no job, guide or platforms page, no
      developments (devStates []), and every other field at its most closed value. The owner, admin and ops open the `site` page too
      (by role, not by view: marketing shares the admin's view but not this page); it is not in their nav.
@@ -134,6 +135,7 @@
     }
 
     var pages = nav.slice();
+    if (has(nav, 'cheat')) pages.push('building');   // a building's page (R2): for exactly the views that have the Cheat Sheet (NYC); not in the nav
     if (!closed) pages.push('job');
     if (view === 'owner' || view === 'full' || view === 'ops') pages.push('guide');
     if (view === 'owner' || view === 'full' || view === 'ops' || view === 'agent') pages.push('platforms');   // Platforms we use: every person on the team (no prices or logins on it)

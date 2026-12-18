@@ -44,7 +44,7 @@ const MK = require('../assets/js/markets.js');
 const DEFAULT_ROOT = path.join(__dirname, '..', 'exports', 'facts-backup');
 const BUILDING_GROUPS = ['rules', 'money', 'building'];
 
-/* the 32 building facts: GVC_FACTS.BUILDING_FACTS (names or fields), else the grouped cheat-sheet extras */
+/* the 34 building facts: GVC_FACTS.BUILDING_FACTS (names or fields), else the grouped cheat-sheet extras */
 function buildingFacts() {
   const list = Array.isArray(F.BUILDING_FACTS) ? F.BUILDING_FACTS : F.FIELDS.filter(f => BUILDING_GROUPS.indexOf(f.group) !== -1);
   return list.map(x => typeof x === 'string' ? x : x.name);

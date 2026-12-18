@@ -149,8 +149,8 @@ const logTo = a => m => a.push(m);
   /* ---------- the file format ---------- */
   const nyb = readCsv(path.join(dir, 'NYC buildings.csv'));
   check('UTF-8 with a byte-order mark', nyb.bom, true);
-  check('the header: the building label, then the 32 facts as plain text', nyb.rows[0], ['Building'].concat(NAMES.map(labelOf)));
-  check('32 building facts, the three pied-a-terre ones among them', [NAMES.length, ['totalShares', 'buildingTaxBase', 'taxYear'].every(n => NAMES.includes(n)), NAMES.includes('unitShares')], [32, true, false]);
+  check('the header: the building label, then the 34 facts as plain text', nyb.rows[0], ['Building'].concat(NAMES.map(labelOf)));
+  check('34 building facts, the three pied-a-terre ones among them', [NAMES.length, ['totalShares', 'buildingTaxBase', 'taxYear'].every(n => NAMES.includes(n)), NAMES.includes('unitShares')], [34, true, false]);
   const nyu0 = readCsv(path.join(dir, 'NYC units.csv')).rows[0], njh0 = readCsv(path.join(dir, 'NJ houses.csv')).rows[0];
   check('the NYC buildings file has the three pied-a-terre columns (by their money group)', ['Total shares', 'Assessed value (from the tax bill)', 'Tax year'].map(l => nyb.rows[0].includes(l)), [true, true, true]);
   check('unitShares is a column of the NYC units file, not the buildings file; NJ houses get none of the four', [nyu0.includes('Shares (this unit)'), nyb.rows[0].includes('Shares (this unit)'),

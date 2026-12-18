@@ -147,6 +147,7 @@ if (require.main === module) (async () => {
     newdev: () => '/workspace/new-dev/',
     calendar: () => '/workspace/calendar/',
     cheat: () => '/workspace/cheat-sheet/',
+    building: () => { const b = (table('buildings') || []).filter(x => x.facts && Object.keys(x.facts).length)[0] || (table('buildings') || [])[0]; return '/workspace/building/?id=' + (b ? b.id : 'none'); },
     site: () => '/workspace/site/',
     errors: () => '/workspace/match/',
     tools: () => '/workspace/tools/',

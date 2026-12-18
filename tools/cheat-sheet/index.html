@@ -29,6 +29,9 @@
 .cs-team b{font:700 calc(8.2pt * var(--cs-scale)) var(--sans);}
 .cs-only{margin-top:.04in;font:800 calc(7pt * var(--cs-scale)) var(--sans);letter-spacing:.16em;text-transform:uppercase;}
 .cs-body{flex:1;columns:2;column-gap:.32in;margin-top:.16in;}
+.cs-half{break-after:avoid;break-inside:avoid;margin:0 0 .08in;padding-top:.05in;border-top:1.6pt solid var(--navy);font:400 calc(17pt * var(--cs-scale))/1.1 var(--serif);}
+/* a half's heading and its first section are one block, so a heading never sits alone at the foot of a column */
+.cs-first{break-inside:avoid;}
 .cs-sec{break-inside:avoid;margin-bottom:.16in;}
 .cs-sec h3{margin:0 0 .05in;padding-bottom:.03in;border-bottom:.6pt solid var(--ui-rule);font:800 calc(8pt * var(--cs-scale)) var(--sans);letter-spacing:.14em;text-transform:uppercase;}
 .cs-sec dl{margin:0;display:grid;grid-template-columns:1.25in 1fr;gap:.035in .12in;}
@@ -36,7 +39,7 @@
 .cs-sec dd{margin:0;white-space:pre-line;overflow-wrap:anywhere;}
 .cs-sec dd.blank{border-bottom:.5pt solid var(--ui-rule);min-height:1.1em;}
 .cs-foot{display:flex;justify-content:space-between;margin-top:.1in;padding-top:.06in;border-top:.6pt solid var(--ui-rule);font:400 calc(7pt * var(--cs-scale)) var(--body);}
-.cs-pied{margin:.06in 0 0;font:700 calc(8pt * var(--cs-scale))/1.4 var(--sans);}
+.cs-pied{margin:0 0 .06in;font:700 calc(8pt * var(--cs-scale))/1.4 var(--sans);}
 .cs-empty{margin:auto;text-align:center;font:400 12pt/1.5 var(--body);max-width:5in;}
 .cs-empty b{display:block;font:400 18pt var(--serif);margin-bottom:.1in;}
 #jobLink{display:inline-block;margin-top:8px;font:700 11px var(--sans);color:var(--ink);}
@@ -134,17 +137,19 @@ function sheet(job) {
     return '<div class="cs"><div class="cs-empty"><b>Pick a listing</b>' + esc(state.msg || 'Choose one in the panel, or open the cheat sheet from a job\'s Facts card.') + '</div></div>';
   }
   const core = job.core || {};
-  // the sections and their words come from GVC_CHEAT, the same renderer the screen page uses; "The money" also carries the pied-a-terre line (decision 54)
+  // the sections and their words come from GVC_CHEAT, the same renderer the screen page uses, in two halves (The apartment, The building);
+  // Board and building rules carries the pied-a-terre line (decision 54) and is made when the building has no rule rows
   const pied = C.piedText(C.piedATerre(core, job));
-  const parts = C.sections(job, { blanks: state.blanks });
-  if (pied) {
-    let money = parts.find(s => s.title === 'The money');
-    if (!money) { money = { title: 'The money', rows: [] }; parts.splice(Math.min(1, parts.length), 0, money); }
-    money.pied = pied;
-  }
-  const secs = parts.map(s => '<section class="cs-sec"><h3>' + esc(s.title) + '</h3>' + (s.rows.length ? '<dl>' + s.rows.map(r =>
-    '<dt>' + esc(r.label) + '</dt><dd' + (r.text ? '' : ' class="blank"') + '>' + esc(r.text) + '</dd>').join('') + '</dl>' : '') +
-    (s.pied ? '<p class="cs-pied">' + esc(s.pied) + '</p>' : '') + '</section>').join('');
+  const parts = C.withPied(C.sections(job, { blanks: state.blanks }), pied);
+  let half = null;
+  const secs = parts.map(s => {
+    const first = s.half !== half;
+    const head = first ? '<div class="cs-half" role="heading" aria-level="2">' + esc((C.HALVES.find(h => h.key === s.half) || {}).title || '') + '</div>' : '';
+    half = s.half;
+    const body = '<section class="cs-sec"><h3>' + esc(s.title) + '</h3>' + (s.pied ? '<p class="cs-pied">' + esc(s.pied) + '</p>' : '') + (s.rows.length ? '<dl>' + s.rows.map(r =>
+      '<dt>' + esc(r.label) + '</dt><dd' + (r.text ? '' : ' class="blank"') + '>' + esc(r.text) + '</dd>').join('') + '</dl>' : '') + '</section>';
+    return first ? '<div class="cs-first">' + head + body + '</div>' : body;
+  }).join('');
   const place = [core.neighborhood, core.city && core.city !== core.neighborhood ? core.city : null, job.market].filter(Boolean).join(' · ');
   const team = agentsOf(core).map(a => '<div><b>' + esc(a.name) + '</b> ' + esc(a.mobile || a.phone || '') + '</div>').join('');
   const today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });

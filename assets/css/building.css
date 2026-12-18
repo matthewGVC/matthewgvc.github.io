@@ -1,0 +1,36 @@
+/* The building page (workspace/building/, R2 2c). Point of view: an agent in a lobby with a buyer, one hand free. The building's
+   costs lead and are the largest type on the page; everything unknown is one quiet line, never a wall of blanks. One centred column. */
+.bd{max-width:720px;margin:0 auto;padding:8px 0 48px}
+.bd-head{padding-bottom:16px;border-bottom:2px solid var(--gvc-navy)}
+.bd-head h1{font:400 34px/1.1 var(--gvc-font-display);overflow-wrap:anywhere}
+.bd-sub{margin:8px 0 0;font-size:14px;line-height:1.4;color:var(--gvc-text-2)}
+.bd-sec{margin-top:32px}
+.bd-sec > h2{font:400 22px/1.2 var(--gvc-font-display);padding-top:10px;border-top:1px solid var(--gvc-line-strong);margin-bottom:6px}
+.bd-sec dl{margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.bd-row{padding:10px 0;border-bottom:1px solid var(--gvc-line)}
+.bd-sec dt{font:800 11px/1.3 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:3px}
+.bd-sec dd{margin:0;font:600 16px/1.4 var(--gvc-font-body);white-space:pre-line;overflow-wrap:anywhere}
+/* the costs lead: a navy rule, two columns on a wide screen, the answer in the display face */
+.bd-sec.is-costs{margin-top:24px}
+.bd-sec.is-costs > h2{border-top:0;padding-top:0;font-size:26px}
+.bd-sec.is-costs dd{font:400 22px/1.25 var(--gvc-font-display);color:var(--gvc-navy)}
+.bd-sec.is-costs .bd-row{padding:12px 0}
+/* what we don't know yet: muted, one line per section */
+.bd-unk{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--gvc-text-2)}   /* --gvc-text-2 on the paper ground: 8.0:1 */
+.bd-empty{margin:24px 0 0;font:600 16px/1.4 var(--gvc-font-body);color:var(--gvc-text-2)}
+/* who is for sale in it: short, one line each, both targets at least 44px tall */
+.bd-now ul,.bd-before ul{list-style:none;margin:0;padding:0}
+.bd-now li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--gvc-line)}
+.bd-now a{display:flex;align-items:center;min-height:48px;color:var(--gvc-text);text-decoration:none}
+.bd-unit{flex:1 1 auto;gap:10px;min-width:0}
+.bd-unit b{font:600 16px/1.3 var(--gvc-font-body);overflow-wrap:anywhere}
+.bd-unit small{font-size:13px;color:var(--gvc-text-2)}
+.bd-now a.bd-cs{flex:none;color:var(--gvc-link);font-size:14px;font-weight:600;padding:0 4px}
+.bd-now a:hover b,.bd-before a:hover{text-decoration:underline;text-underline-offset:2px}
+.bd-before li{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid var(--gvc-line);font-size:15px}
+.bd-before a{color:var(--gvc-text);text-decoration:none;display:flex;align-items:center;min-height:44px}
+.bd-before span{color:var(--gvc-text-2);font-size:13px}
+.bd-edit{margin:32px 0 0;font-size:13px;color:var(--gvc-text-2)}
+.bd a:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+@media (min-width:640px){ .bd-sec.is-costs dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px} }
+@media (max-width:720px){ .bd-head h1{font-size:26px} }

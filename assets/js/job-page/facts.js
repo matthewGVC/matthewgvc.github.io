@@ -3,7 +3,8 @@
 
      GVC_JP.facts.html(ctx)       → the card's HTML
      GVC_JP.facts.wire(host, ctx) → its clicks
-     The header links to the screen Cheat Sheet (workspace/cheat-sheet/?listing=<slug>, same tab), on New York listings only (GVC_MARKETS.cheatSheet). Grouped extras
+     The header links to the screen Cheat Sheet (workspace/cheat-sheet/?listing=<slug>, same tab), on New York listings only (GVC_MARKETS.cheatSheet),
+     and, beside it, "The building" (workspace/building/?id=<building id>) when the listing's place has a building (ctx.row.building). Grouped extras
      (GVC_FACTS.GROUPS: board rules, money, building) each get their own closed section after Extras.
        ctx = { kind, table, row, job, canFacts, W, I, esc }   canFacts: owner, admin and ops (stage 5, decision 43)
 
@@ -13,7 +14,7 @@
        (GVC_FACTS.homeOf: "Change it in Elliman first" or "Change it in Asana"). A fact neither holds
        (shown() marks it firstHand) has an editor for the three roles: "Typed here until Elliman or Asana
        has it", saved as a `form` entry (a feed value outranks it), never as Matt's.
-     - the 29 building facts (GVC_FACTS.BUILDING_FACTS) on a unit whose place has a building (ctx.row.building,
+     - the 34 building facts (GVC_FACTS.BUILDING_FACTS) on a unit whose place has a building (ctx.row.building,
        loaded by the page): the "Building" chip, and an editor with two buttons, "Save for the whole building"
        (save_building, logged in building_changes) and "Only this unit" (the unit's own value, kept as Matt's).
        A unit's own value shows "Overrides the building's …" and a "Use the building's" button that drops it.
@@ -123,7 +124,7 @@
       var mine = list.filter(function (f) { return f.tier !== 'core' && f.group === g.key; });
       return mine.length ? section('fx fg', g.label, mine, ctx).replace('<details ', '<details data-group="' + g.key + '" ') : '';
     }).join('');
-    return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2>Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a>' : '') + '</div>' +
+    return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2>Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<span class="fh-links">' + (ctx.row.building && ctx.row.building.id ? '<a class="b sm" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a></span>' : '') + '</div>' +
       ((core.map(function (f) { return row(f, ctx); }).join('')) ? '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' : (section('fx', 'Extras', extra, ctx) || groups ? '' : '<p class="soft" id="noFacts">No facts on file yet.</p>')) +
       section('fx', 'Extras', extra, ctx) + groups + '</div>';
   }

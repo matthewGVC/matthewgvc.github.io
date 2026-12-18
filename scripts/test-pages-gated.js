@@ -101,6 +101,12 @@ const state = page => page.evaluate(() => ({
     check('a site lead on ' + p + ' ends up on the site page', t.page.url().replace(BASE, ''), '/workspace/site/');
     await t.ctx.close();
   }
+  // the building page (R2): every view that has the Cheat Sheet is let in (owner, admin, marketing, ops, a New York agent); the shared sign-in is refused
+  for (const [who, ok] of [['owner', true], ['admin', true], ['marketing', true], ['ops', true], ['agent', true], ['shared', false]]) {
+    t = await openPage(browser, who, '/workspace/building/');
+    check(who + ' on /workspace/building/: ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
+    await t.ctx.close();
+  }
   // Add a property to Drive: ops let in, admin refused (the same people the database lets ask for a folder)
   t = await openPage(browser, 'ops', '/workspace/add-place/');
   check('ops on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });

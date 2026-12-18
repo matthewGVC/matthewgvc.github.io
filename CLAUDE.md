@@ -316,6 +316,13 @@ Both draw from `assets/js/cheat-sheet.js`. An NYC deal's seller and seller's att
 `deal_sellers` (migration 0031): personal sign-ins see them on screen, the shared sign-in never does, and they
 are **never printed** or used anywhere else. `scripts/test-seller-readers.js` lists the only files allowed to read
 them; don't add one without a reason.
+The sheet is two halves, **The apartment** and **The building** (Building costs, Board and building rules, About the
+building, Keys and management); a row is the building's when its field is a building fact (`GVC_FACTS.BUILDING_FACTS`,
+which now includes bikes and waitlists) or one of the seven listing fields that describe the building. A building has a page
+of its own, `workspace/building/?id=<building id>` (`assets/js/building-page.js`): read-only, one search away (Ctrl K and the
+Cheat Sheet's own search list buildings first), and never sellers, attorneys, buyers, prices or offers. It works only from the
+listings `GVC_SEES.inList` leaves for that person, so an agent sees nothing from a closed listing, neither the Before list nor
+a fact taken from one; `GVC_CHEAT.buildingRows` builds its facts.
 
 ### Adding a new tool
 Follow the project skill `.claude/skills/building-gvc-tools/` (Claude loads it automatically):

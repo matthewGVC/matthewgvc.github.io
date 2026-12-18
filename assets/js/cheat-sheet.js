@@ -7,10 +7,15 @@
    page is workspace/cheat-sheet/. Nothing here reads the seller table: seller lines are screen
    only and never printed (decision 53).
 
-     GVC_CHEAT.SECTIONS                the sections and which facts each holds
+     GVC_CHEAT.HALVES, GVC_CHEAT.SECTIONS
+                                       the two halves (The apartment, The building) and the sections, in the order both
+                                       pages draw them, each with its half: Details, The money | Building costs, Board and
+                                       building rules, About the building, Keys and management (R2)
+     GVC_CHEAT.buildingRows(building, listings)
+                                       the building half with no apartment behind it, for the building page (see its comment)
      GVC_CHEAT.words(f, core)          one shown fact as text ('' when it has nothing to say)
      GVC_CHEAT.sections(job, { blanks })
-                                       [{ title, rows: [{ name, label, text, blank }] }] from
+                                       [{ title, half, rows: [{ name, label, text, blank }] }] from
                                        GVC_FACTS.shown(core, job); a row with no words is left off
                                        unless blanks is true (then blank: true); a section with no
                                        rows is left off
@@ -21,6 +26,8 @@
                                        missing, zero or not a number; the year is optional
                                        (null when it is not there).
      GVC_CHEAT.piedText(p)             the printed and on-screen line for piedATerre's answer
+     GVC_CHEAT.withPied(secs, line)    sections() with the line set as .pied on Board and building rules, the section created
+                                       (rows: []) in its place when the building has no rule rows; no line, no change
      GVC_CHEAT.pick(rows, { closed })  the picker's list: NYC deals Prep through In contract, by
                                        place name; closed: true adds Sold, Rented, Off market and
                                        Archived. A pitch is not a deal and is left out.
@@ -45,13 +52,20 @@
   var F = isNode ? require('./job-facts.js') : browser.GVC_FACTS;
   var MK = isNode ? require('./markets.js') : browser.GVC_MARKETS;
 
+  /* The two halves, then the sections in the order both pages draw them. A row is the building's when its field is a
+     building fact (it has a group in job-facts.js) or is one of SEVEN_LISTING_FIELDS, the listing fields that describe the
+     building; every other row is the apartment's (R2, 2a). buildingRows reads this same constant. */
+  var HALVES = [{ key: 'apartment', title: 'The apartment' }, { key: 'building', title: 'The building' }];
   var SECTIONS = [
-    { title: 'The apartment', names: ['price', 'rent', 'beds', 'baths', 'sqft', 'exteriorSqft', 'outdoorSpace', 'rooms', 'layoutType', 'floor', 'exposures', 'views', 'ceilingHeight'] },
-    { title: 'The money', names: ['maintenance', 'commonCharges', 'taxesMonthly', 'maxFinancing', 'flipTax', 'assessments', 'assessmentBreakdown', 'assessmentPurpose', 'maintenanceSurcharge', 'taxDeduction', 'amenityFee', 'utilities'] },
-    { title: 'Board and building rules', group: 'rules' },
-    { title: 'The building', names: ['propertyType', 'yearBuilt', 'stories', 'buildingUnits', 'buildingStaff', 'storage', 'parking', 'schoolDistrict', 'buildingFeatures'] },
-    { title: 'Keys and management', names: ['keys', 'managementContacts', 'buildingNotes', 'openHouses'] }
+    { title: 'Details', half: 'apartment', names: ['price', 'rent', 'beds', 'baths', 'sqft', 'exteriorSqft', 'outdoorSpace', 'rooms', 'layoutType', 'floor', 'exposures', 'views', 'ceilingHeight', 'openHouses'] },
+    { title: 'The money', half: 'apartment', names: ['maintenance', 'commonCharges', 'taxesMonthly', 'assessments'] },
+    { title: 'Building costs', half: 'building', names: ['flipTax', 'maxFinancing', 'assessmentPurpose', 'assessmentBreakdown', 'maintenanceSurcharge', 'taxDeduction', 'amenityFee', 'utilities'] },
+    { title: 'Board and building rules', half: 'building', group: 'rules' },
+    { title: 'About the building', half: 'building', names: ['propertyType', 'yearBuilt', 'stories', 'buildingUnits', 'buildingStaff', 'storage', 'parking', 'schoolDistrict', 'buildingFeatures'] },
+    { title: 'Keys and management', half: 'building', names: ['keys', 'managementContacts', 'buildingNotes'] }
   ];
+  /* the listing fields (stored per listing, not building facts) that describe the building: flip tax, financing allowed, property type, year built, stories, parking, building features */
+  var SEVEN_LISTING_FIELDS = ['flipTax', 'maxFinancing', 'propertyType', 'yearBuilt', 'stories', 'parking', 'buildingFeatures'];
 
   /* the picker's stages: GVC_WS's STAGES order (Prep, Live, Accepted offer, In contract), then what its
      isArchived calls archived (Sold, Rented, Off market, Archived). Pitch is neither: it is not a deal. */
@@ -91,7 +105,58 @@
         if (!w && !blanks) return;
         rows.push({ name: f.name, label: f.label.replace(' (%)', ''), text: w, blank: !w });
       });
-      if (rows.length) out.push({ title: s.title, rows: rows });
+      if (rows.length) out.push({ title: s.title, half: s.half, rows: rows });
+    });
+    return out;
+  }
+
+  /* The building's own sections, with no apartment behind them (the building page, R2 2c). building = { facts } or null;
+     listings = the listings the viewer may see in that building (jobs shaped like sections()'s: { slug, label, market, kind, stage, core }),
+     already cut by who-sees: only the ones whose stage is in LIVE are read. Returns the building half of SECTIONS, same order:
+       [{ title, half: 'building', rows: [{ name, label, text, blank, from, values }] }]
+     A building fact always has a row: its value, or text 'Not known yet' with blank true (an empty line is a prompt to ask).
+     One of the seven listing fields has a row only when a live listing has a value; text is the value read as the Cheat Sheet
+     reads it. Flip tax and financing allowed say where they came from (text '2% of the price (from our listing 12E)', from '12E') and,
+     when two live apartments disagree, list both (text 'v1 (from our listing 12E)' / 'v2 (from our listing 4A)' on separate lines, from null); values is
+     [{ text, from }] for every apartment that has one. The other five take the first live listing's value (from null, values []).
+     Nothing else is taken from a listing. */
+  function buildingRows(building, listings) {
+    var bf = (building && building.facts) || {};
+    var live = (listings || []).filter(function (l) { return l && LIVE.indexOf(l.stage) !== -1; });
+    var fromFor = function (l) { var c = l.core || {}; return String(c.unit || l.label || l.slug || '').trim(); };
+    var perListing = live.map(function (l) {
+      var core = l.core || {}, byName = {};
+      F.shown(core, l).forEach(function (f) { byName[f.name] = f; });
+      return { from: fromFor(l), core: core, byName: byName };
+    });
+    var out = [];
+    SECTIONS.forEach(function (s) {
+      if (s.half !== 'building') return;
+      var names = s.group ? F.FIELDS.filter(function (f) { return f.group === s.group; }).map(function (f) { return f.name; }) : s.names;
+      var rows = [];
+      names.forEach(function (n) {
+        var def = F.FIELDS.filter(function (f) { return f.name === n; })[0];
+        if (!def) return;
+        var label = def.label.replace(' (%)', '');
+        if (F.BUILDING_FACTS.indexOf(n) !== -1) {
+          var rec = bf[n], v = rec && typeof rec === 'object' && !Array.isArray(rec) && 'value' in rec ? rec.value : rec;
+          var w = words({ name: n, kind: def.kind, value: v }, {});
+          rows.push({ name: n, label: label, text: w || 'Not known yet', blank: !w, from: null, values: [] });
+          return;
+        }
+        var vals = [];
+        perListing.forEach(function (p) {
+          var f = p.byName[n], t = f ? words(f, p.core) : '';
+          if (t) vals.push({ text: t, from: p.from });
+        });
+        if (!vals.length) return;
+        var named = n === 'flipTax' || n === 'maxFinancing', text, from = null;
+        if (!named) text = vals[0].text;
+        else if (vals.every(function (x) { return x.text === vals[0].text; })) { from = vals[0].from; text = vals[0].text + (from ? ' (from our listing ' + from + ')' : ''); }
+        else text = vals.map(function (x) { return x.text + (x.from ? ' (from our listing ' + x.from + ')' : ''); }).join('\n');
+        rows.push({ name: n, label: label, text: text, blank: false, from: from, values: named ? vals : [] });
+      });
+      if (rows.length) out.push({ title: s.title, half: s.half, rows: rows });
     });
     return out;
   }
@@ -115,6 +180,25 @@
     return { pct: pct, pctText: Number((pct * 100).toFixed(2)) + '%', share: Math.round(pct * base), year: year };
   }
 
+  /* The pied-a-terre line belongs to Board and building rules (the building half). Give sections() back with that section
+     carrying the line as .pied; when the building has no rule rows the section is created (rows: []) at its place in the
+     model's order, so the line always has a home, on screen and in print. No line: the sections as they were. */
+  var RULES_TITLE = 'Board and building rules';
+  function withPied(secs, line) {
+    var out = (secs || []).slice();
+    if (!line) return out;
+    var rank = function (t) { for (var i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].title === t) return i; return SECTIONS.length; };
+    var at = -1, i;
+    for (i = 0; i < out.length; i++) if (out[i].title === RULES_TITLE) at = i;
+    if (at === -1) {
+      at = out.length;
+      for (i = 0; i < out.length; i++) if (rank(out[i].title) > rank(RULES_TITLE)) { at = i; break; }
+      out.splice(at, 0, { title: RULES_TITLE, half: 'building', rows: [] });
+    }
+    out[at] = Object.assign({}, out[at], { pied: line });
+    return out;
+  }
+
   /* the one place the words for this figure live (Matt, question 1: no year, no applies-or-not verdict) */
   function piedText(p) {
     if (!p) return '';
@@ -128,5 +212,5 @@
       .sort(function (a, b) { return nm(a).localeCompare(nm(b), 'en', { numeric: true, sensitivity: 'base' }); });
   }
 
-  return { SECTIONS: SECTIONS, LIVE: LIVE, CLOSED: CLOSED, words: words, sections: sections, piedATerre: piedATerre, piedText: piedText, pick: pick };
+  return { HALVES: HALVES, SECTIONS: SECTIONS, SEVEN_LISTING_FIELDS: SEVEN_LISTING_FIELDS, buildingRows: buildingRows, LIVE: LIVE, CLOSED: CLOSED, words: words, sections: sections, piedATerre: piedATerre, piedText: piedText, withPied: withPied, pick: pick };
 });

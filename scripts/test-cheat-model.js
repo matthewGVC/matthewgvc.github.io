@@ -370,6 +370,13 @@ check('buildingRows: a unit with no unit number is named by its label, then its 
 check('buildingRows: no building, no listings: every building fact is "Not known yet"; a building with plain (unwrapped) values reads them too', [C.buildingRows(null, null).every(s => s.rows.every(r => r.blank)), list('Board and building rules', C.buildingRows({ facts: { petPolicy: 'Cats' } }, [])).filter(r => r.name === 'petPolicy').map(r => r.text)], [true, ['Cats']]);
 check('buildingRows: the three pied-a-terre inputs are not rows here either', C.buildingRows(building, []).some(s => s.rows.some(r => ['totalShares', 'buildingTaxBase', 'taxYear'].includes(r.name))), false);
 
+/* ---------- withPied: the pied-a-terre line has a place in Board and building rules ---------- */
+const WP = C.withPied(C.sections(JOBS.coop), 'LINE');
+check('withPied sets the line on Board and building rules, nothing else changes, the input is not touched', [WP.map(s => [s.title, s.pied || null]), C.sections(JOBS.coop).some(s => s.pied)], [[['Details', null], ['The money', null], ['Building costs', null], ['Board and building rules', 'LINE'], ['About the building', null], ['Keys and management', null]], false]);
+check('withPied makes the section when the building has no rule rows, in its place in the order, half building, no rows', C.withPied(C.sections(JOBS.rental), 'LINE').map(s => [s.title, s.half, s.pied || null, s.rows.length > 0]),
+  [['Details', 'apartment', null, true], ['The money', 'apartment', null, true], ['Board and building rules', 'building', 'LINE', false], ['About the building', 'building', null, true], ['Keys and management', 'building', null, true]]);
+check('withPied with no line changes nothing; with no sections it makes the one section', [C.withPied(C.sections(JOBS.coop), '').length, C.withPied(C.sections(JOBS.coop), null).some(s => s.pied), C.withPied([], 'LINE').map(s => s.title)], [6, false, ['Board and building rules']]);
+
 /* ---------- words ---------- */
 const w = (name, value, core) => C.words(Object.assign({ name, kind: (F.FIELDS.find(f => f.name === name) || {}).kind }, { value }), core || {});
 check('words: money, percent, baths with halves, sq ft, a 0 sq ft, lists, text', [w('price', 2250000), w('maxFinancing', 75), w('baths', 2, { halfBaths: 1 }), w('sqft', 1200), w('sqft', 0), w('views', ['Park', 'River']), w('buildingFeatures', ['Doorman', 'Gym']), w('keys', 'Doorman')],

@@ -145,15 +145,23 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   await t.page.waitForTimeout(150);
   // taken from the tool before its sections moved into GVC_CHEAT (the same job, the old inline code)
   check('the printed rows are what the tool drew before the move (snapshot)', await secs(t.page),
-    [['The apartment', [['Price', '$2,250,000'], ['Beds', '2'], ['Baths', '2 + 1 half'], ['Sq ft', '1,200 sq ft']]], ['The money', [['Utilities', 'Heat included']]],
-      ['Board and building rules', [['Pets', 'Cats and small dogs']]], ['The building', [['Property type', 'Co-op'], ['Units in the building', '120']]], ['Keys and management', [['Keys', 'Keys with the doorman']]]]);
+    [['Details', [['Price', '$2,250,000'], ['Beds', '2'], ['Baths', '2 + 1 half'], ['Sq ft', '1,200 sq ft']]], ['Building costs', [['Utilities', 'Heat included']]],
+      ['Board and building rules', [['Pets', 'Cats and small dogs']]], ['About the building', [['Property type', 'Co-op'], ['Units in the building', '120']]], ['Keys and management', [['Keys', 'Keys with the doorman']]]]);
+  check('the printed sheet has a heading per half: The apartment before Details, The building before Building costs, nothing else', await t.page.$$eval('.cs-body > *', els => els.map(e => e.classList.contains('cs-half') ? 'half:' + e.textContent : e.querySelector('h3').textContent)),
+    ['half:The apartment', 'Details', 'half:The building', 'Building costs', 'Board and building rules', 'About the building', 'Keys and management']);
   check('no pied-a-terre line when the numbers are not there', await t.page.$$eval('.cs-pied', e => e.length), 0);
   const withPied = SNAP(Object.assign({}, building, { facts: Object.assign({}, building.facts, { totalShares: rec(45605, 'Matt'), buildingTaxBase: rec(19170000, 'Matt'), taxYear: rec(2025, 'Matt') }) }));
   withPied.core.unitShares = 2350;
   await t.page.evaluate(job => window.__render(job), withPied);
   await t.page.waitForTimeout(150);
-  check('"The money" carries the pied-a-terre line, and the rest of the sheet is unchanged', [await t.page.$$eval('.cs-sec', ss => ss.filter(s => s.querySelector('h3').textContent === 'The money').map(s => s.querySelector('.cs-pied').textContent)),
-    (await secs(t.page)).map(x => x[0])], [['Unit\'s share of the assessed value: $987,819 (5.15% of the shares)'], ['The apartment', 'The money', 'Board and building rules', 'The building', 'Keys and management']]);
+  check('"Board and building rules" carries the pied-a-terre line first, with the rules, and the rest of the sheet is unchanged', [await t.page.$$eval('.cs-sec', ss => ss.filter(s => s.querySelector('h3').textContent === 'Board and building rules').map(s => [s.querySelector('.cs-pied').textContent, s.children[1].className, s.querySelectorAll('dt').length])),
+    (await secs(t.page)).map(x => x[0])], [[['Unit\'s share of the assessed value: $987,819 (5.15% of the shares)', 'cs-pied', 1]], ['Details', 'Building costs', 'Board and building rules', 'About the building', 'Keys and management']]);
+  const noRules = SNAP(Object.assign({}, building, { facts: Object.assign({}, building.facts, { petPolicy: undefined, totalShares: rec(45605, 'Matt'), buildingTaxBase: rec(19170000, 'Matt'), taxYear: rec(2025, 'Matt') }) }));
+  noRules.core.unitShares = 2350;
+  await t.page.evaluate(job => window.__render(job), noRules);
+  await t.page.waitForTimeout(150);
+  check('a building with no rule rows still gets Board and building rules for the pied-a-terre line, between Building costs and About the building, no rows', [(await secs(t.page)).map(x => x[0]), await t.page.$$eval('.cs-sec', ss => ss.filter(s => s.querySelector('h3').textContent === 'Board and building rules').map(s => [s.querySelector('.cs-pied').textContent.slice(0, 20), s.querySelectorAll('dt').length]))],
+    [['Details', 'Building costs', 'Board and building rules', 'About the building', 'Keys and management'], [['Unit\'s share of the ', 0]]]);
   check('the printed sheet\'s sub line says Active where the stored stage is Live, as the screen does', (await t.page.$eval('.cs-sub', e => e.textContent)).split(' · ').slice(-1), ['Active']);
   const sheetText = await t.page.evaluate(() => document.body.innerText);
   check('the printed page shows no seller or attorney text', /seller|attorney/i.test(sheetText), false);

@@ -55,6 +55,7 @@
     cheat: [
       { id: 'search', target: '#csSearch', title: 'Find a listing', text: 'Type an address or a unit, then press Enter to open the first match, or pick one from the list.' },
       { id: 'closed', target: '#csClosedL', views: ['owner', 'full', 'ops'], title: 'Sold and archived', text: 'The list shows New York listings that are live now. Tick this to include the sold and archived ones.' },
+      { id: 'halves', target: '#csBar', title: 'Apartment and building', text: 'Two halves: this apartment\'s own numbers, and the building\'s costs, rules and keys, the same for every apartment in it. Tap one to jump to it.' },
       { id: 'sellers', target: '#csSellers', title: 'Seller and attorney', can: 'readSellers', text: 'Who is selling and who their attorney is. For the team to read on screen only: it is never printed.' },
       { id: 'jobLink', target: '#csJobLink', title: 'Change a fact', text: 'This page only reads. To change a fact, open the listing\'s job page.' },
       { id: 'print', target: '#csPrint', title: 'Print', text: 'Opens the one-page printed sheet for this listing.' }

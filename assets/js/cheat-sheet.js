@@ -26,6 +26,8 @@
                                        missing, zero or not a number; the year is optional
                                        (null when it is not there).
      GVC_CHEAT.piedText(p)             the printed and on-screen line for piedATerre's answer
+     GVC_CHEAT.withPied(secs, line)    sections() with the line set as .pied on Board and building rules, the section created
+                                       (rows: []) in its place when the building has no rule rows; no line, no change
      GVC_CHEAT.pick(rows, { closed })  the picker's list: NYC deals Prep through In contract, by
                                        place name; closed: true adds Sold, Rented, Off market and
                                        Archived. A pitch is not a deal and is left out.
@@ -178,6 +180,25 @@
     return { pct: pct, pctText: Number((pct * 100).toFixed(2)) + '%', share: Math.round(pct * base), year: year };
   }
 
+  /* The pied-a-terre line belongs to Board and building rules (the building half). Give sections() back with that section
+     carrying the line as .pied; when the building has no rule rows the section is created (rows: []) at its place in the
+     model's order, so the line always has a home, on screen and in print. No line: the sections as they were. */
+  var RULES_TITLE = 'Board and building rules';
+  function withPied(secs, line) {
+    var out = (secs || []).slice();
+    if (!line) return out;
+    var rank = function (t) { for (var i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].title === t) return i; return SECTIONS.length; };
+    var at = -1, i;
+    for (i = 0; i < out.length; i++) if (out[i].title === RULES_TITLE) at = i;
+    if (at === -1) {
+      at = out.length;
+      for (i = 0; i < out.length; i++) if (rank(out[i].title) > rank(RULES_TITLE)) { at = i; break; }
+      out.splice(at, 0, { title: RULES_TITLE, half: 'building', rows: [] });
+    }
+    out[at] = Object.assign({}, out[at], { pied: line });
+    return out;
+  }
+
   /* the one place the words for this figure live (Matt, question 1: no year, no applies-or-not verdict) */
   function piedText(p) {
     if (!p) return '';
@@ -191,5 +212,5 @@
       .sort(function (a, b) { return nm(a).localeCompare(nm(b), 'en', { numeric: true, sensitivity: 'base' }); });
   }
 
-  return { HALVES: HALVES, SECTIONS: SECTIONS, SEVEN_LISTING_FIELDS: SEVEN_LISTING_FIELDS, buildingRows: buildingRows, LIVE: LIVE, CLOSED: CLOSED, words: words, sections: sections, piedATerre: piedATerre, piedText: piedText, pick: pick };
+  return { HALVES: HALVES, SECTIONS: SECTIONS, SEVEN_LISTING_FIELDS: SEVEN_LISTING_FIELDS, buildingRows: buildingRows, LIVE: LIVE, CLOSED: CLOSED, words: words, sections: sections, piedATerre: piedATerre, piedText: piedText, withPied: withPied, pick: pick };
 });

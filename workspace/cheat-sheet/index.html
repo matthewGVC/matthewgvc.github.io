@@ -18,9 +18,9 @@
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <link rel="stylesheet" href="../../assets/css/skeleton.css">
 <style>
-/* the Cheat Sheet on screen (stage 7, decisions 48-54; design pass 12-11).
-   Point of view: John is on the phone with a buyer's agent. The answers he is asked for most come first, big, and tap to the
-   full line below; everything else follows in the order a call goes: money, board rules, keys and management, then the apartment and building. */
+/* the Cheat Sheet on screen (stage 7, decisions 48-54; design pass 12-11; two halves, R2).
+   Point of view: John is on the phone with a buyer's agent, and the apartment's own numbers come first. The sheet is two things, and the
+   page says so at a glance: The apartment is flat on the page, The building is a white card under a navy band, with its own costs, rules and keys. */
 .cs-find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:center;margin-bottom:20px}
 .cs-find .search,.cs-ff .search{width:100%;min-width:0;min-height:44px;height:44px}
 .cs-find .search input,.cs-ff .search input{height:100%}
@@ -51,23 +51,17 @@
 .cs-team a{color:var(--gvc-link);text-decoration:none;display:inline-block;padding:12px 0;font-weight:600}
 .cs-team a:hover{text-decoration:underline;text-underline-offset:2px}
 .cs-main > * + *{margin-top:20px}
-/* quick answers: what buyers' agents ask first. Each tile jumps to its line in the full sheet. */
-.cs-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.cs-qa{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:88px;padding:12px 14px;text-align:left;border:0;border-radius:var(--r-m);background:var(--gvc-card);box-shadow:var(--shadow-1);cursor:pointer;color:var(--gvc-text);font-family:var(--gvc-font-body)}
-.cs-qa:hover{background:var(--gvc-accent-soft)}
-.cs-qa .lbl{color:var(--gvc-text-2)}
-.cs-qa .v{font:700 17px/1.3 var(--gvc-font-body);overflow-wrap:anywhere;white-space:pre-line}
-.cs-qa .v.num{font:400 30px/1.1 var(--gvc-font-display)}
-/* "Not on file" steps back so the real answers stand out: no card, a dashed hairline, small light type (still AA: muted is 4.5:1) */
-.cs-qa.none .v{font-size:14px;font-weight:400;color:var(--gvc-muted)}
-.cs-qa.none .lbl{color:var(--gvc-muted)}
-.cs-qa.none{background:transparent;box-shadow:none;outline:1px dashed var(--gvc-line-strong);outline-offset:-1px}
-.cs-pied{font:600 16px/1.4 var(--gvc-font-body);background:var(--gvc-accent-soft);border-radius:var(--r-m);padding:12px 16px;border-left:4px solid var(--gvc-accent)}
+/* the Apartment | Building bar: two links that jump to a half; it stays under the top bar on a phone */
+.cs-bar{position:sticky;top:0;z-index:20;padding:8px 0;background:var(--gvc-page)}
+.cs-bar .seg{display:flex;width:100%}
+.cs-bar .seg a{flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:44px;font-size:14px}
+/* the pied-a-terre line: first in Board and building rules */
+.cs-pied{margin:0 0 12px;font:600 16px/1.4 var(--gvc-font-body);background:var(--gvc-accent-soft);border-radius:var(--r-m);padding:12px 16px;border-left:4px solid var(--gvc-accent)}
 .cs-pied::before{content:"Pied-à-terre";display:block;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:4px}
 /* the seller and attorney: screen only, never printed (decision 53); a calm strip, because it is not what a call asks for */
 .cs-sellers{padding:12px 16px}
 .cs-sellers .card-h{margin-bottom:8px}
-.cs-sellers h2{font-size:15px}
+.cs-sellers h3{font-size:15px}
 .cs-sellers .cs-small{margin:0;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2)}
 .cs-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
 .cs-sellers .lbl{margin-bottom:4px}
@@ -77,23 +71,31 @@
 .cs-ff{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .cs-ff .search{flex:1 1 280px;min-width:0}
 .cs-ffn{font-size:13px;color:var(--gvc-text-2)}
+/* the two halves. The apartment: flat on the page, a navy rule under a serif heading. The building: a white card under a navy band. */
+.cs-half + .cs-half{margin-top:40px}
+.cs-hh{display:flex;align-items:baseline;justify-content:space-between;gap:4px 16px;flex-wrap:wrap}
+.cs-hh h2{font:400 26px/1.15 var(--gvc-font-display)}
+.cs-half[data-half="apartment"] .cs-hh{padding-bottom:8px;border-bottom:2px solid var(--gvc-navy);margin-bottom:12px}
+.cs-half[data-half="building"]{background:var(--gvc-card);border-radius:var(--r-m);box-shadow:var(--shadow-1);overflow:hidden}
+.cs-half[data-half="building"] .cs-hh{padding:14px 16px;background:var(--gvc-primary-bg);color:var(--gvc-primary-fg)}
+.cs-hh a{color:var(--gvc-primary-fg);font-weight:600;font-size:14px;display:inline-block;padding:12px 0;margin:-12px 0;text-underline-offset:2px}
+.cs-half[data-half="building"] > section{padding:0 16px}
+.cs-half[data-half="building"] > section:last-child{padding-bottom:16px}
 /* the fact sections: flat, ruled, one under the other; a fact is its label over its answer */
-.cs-secs > section + section{margin-top:28px}
-.cs-secs h2{font-size:20px;padding-top:10px;border-top:1px solid var(--gvc-line-strong);margin-bottom:8px}
+.cs-half > section + section{margin-top:28px}
+.cs-half > section > h3{font-size:20px;padding-top:10px;border-top:1px solid var(--gvc-line-strong);margin-bottom:8px}
+.cs-half[data-half="building"] > section:first-of-type > h3{border-top:0;padding-top:16px}
 .cs-secs dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 32px}
-.cs-row{padding:10px 0;border-bottom:1px solid var(--gvc-line);scroll-margin-top:80px;border-radius:6px}
+.cs-row{padding:10px 0;border-bottom:1px solid var(--gvc-line)}
 .cs-secs dt{font:800 11px/1.3 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:3px}
 .cs-secs dd{margin:0;font:600 16px/1.4 var(--gvc-font-body);white-space:pre-line;overflow-wrap:anywhere}
-.cs-row.hit{background:var(--gvc-accent-soft);box-shadow:0 0 0 6px var(--gvc-accent-soft),0 0 0 8px var(--gvc-focus)}
-.cs-row:focus{outline:none}
+.cs-half > .cs-sellers{margin-top:28px}
 .cs-links{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}
 .cs-links .b{height:44px}
-.cs-qa:focus-visible,.cs-list button:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+.cs-list button:focus-visible,.cs-hh a:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
 @media (max-width:900px){ .cs-two{grid-template-columns:minmax(0,1fr)} .cs-secs dl{grid-template-columns:minmax(0,1fr)} }
-@media (max-width:720px){ .cs-find{grid-template-columns:minmax(0,1fr)} .cs-head h2{font-size:26px} .cs-quick{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .cs-qa{padding:10px 12px} .cs-qa .v{font-size:16px} .cs-qa .v.num{font-size:26px} .cs-team{flex-direction:column} }
-@media (prefers-reduced-motion:no-preference){ .cs-row{transition:background-color .3s} }
-/* Ctrl+P on this page never prints the seller or the attorney (decision 53) */
-@media print{ .cs-sellers{display:none !important} .cs-find,.cs-ff,.cs-quick{display:none !important} }
+@media (max-width:720px){ .cs-find{grid-template-columns:minmax(0,1fr)} .cs-head h2{font-size:26px} .cs-team{flex-direction:column} .cs-bar{top:52px} .cs-hh h2{font-size:24px} }
+@media print{ .cs-sellers{display:none !important} .cs-find,.cs-ff,.cs-bar{display:none !important} }
 </style>
 </head>
 <body data-nav="cheat" data-page="cheat" data-root="../" data-walk="cheat">
@@ -224,69 +226,67 @@
       body = '<div class="cs-two"><div><div class="lbl">Seller</div><p data-raw>' + (s.sellers ? esc(s.sellers) : 'None on file') + '</p></div>' +
         '<div><div class="lbl">Seller\'s attorney</div>' + (att || contact ? '<p data-raw>' + att + (att && contact ? '<br>' : '') + contact + '</p>' : '<p>None on file</p>') + '</div></div>';
     }
-    return '<section class="card cs-sellers" id="csSellers"><div class="card-h"><h2>Seller and attorney</h2><div class="cs-small">On screen only. Never printed.</div></div>' + body + '</section>';
+    return '<section class="card cs-sellers" id="csSellers"><div class="card-h"><h3>Seller and attorney</h3><div class="cs-small">On screen only. Never printed.</div></div>' + body + '</section>';
   }
 
-  /* the answers asked for first: [the facts to look for, in order; the first one this listing has wins], and the name the tile wears */
-  var QUICK = [
-    { names: ['maintenance', 'commonCharges'] }, { names: ['flipTax'] }, { names: ['maxFinancing'], label: 'Max financing' },
-    { names: ['petPolicy'] }, { names: ['trustPurchase'], label: 'Trust purchase' }, { names: ['managementContacts'], label: 'Managing agent' }
-  ];
-  /* the order a call goes (the printed sheet keeps the model's own order) */
-  var ORDER = ['The money', 'Board and building rules', 'Keys and management', 'The apartment', 'The building'];
-  function quickAnswers(job) {
-    var rows = {};
-    C.sections(job, { blanks: true }).forEach(function (s) { s.rows.forEach(function (r) { rows[r.name] = r; }); });
-    var tiles = QUICK.map(function (q) {
-      var hit = q.names.map(function (n) { return rows[n]; }).filter(Boolean);
-      var r = hit.filter(function (x) { return !x.blank; })[0] || hit[0];
-      if (!r) return '';
-      return '<button type="button" class="cs-qa' + (r.blank ? ' none' : '') + '" data-jump="' + esc(r.name) + '"><span class="lbl">' + esc(q.label || r.label) + '</span><span class="v' + (/^\$[\d,.]+$/.test(r.text) ? ' num' : '') + '" data-raw>' + esc(r.blank ? 'Not on file' : r.text) + '</span></button>';
-    }).join('');
-    return tiles ? '<div class="cs-quick" id="csQuick" role="group" aria-label="Quick answers">' + tiles + '</div>' : '';
+  /* one section: its heading, the pied-a-terre line when it carries it, and its rows */
+  function secHtml(s) {
+    return '<section><h3>' + esc(s.title) + '</h3>' + (s.pied ? '<div class="cs-pied" id="csPied">' + esc(s.pied) + '</div>' : '') +
+      (s.rows.length ? '<dl>' + s.rows.map(function (r) { return '<div class="cs-row"><dt>' + esc(r.label) + '</dt><dd data-raw>' + esc(r.text) + '</dd></div>'; }).join('') + '</dl>' : '') + '</section>';
   }
   function sheet(job) {
-    var core = job.core || {}, secs = C.sections(job).sort(function (a, b) { return ORDER.indexOf(a.title) - ORDER.indexOf(b.title); }), pied = C.piedText(C.piedATerre(core, job));
+    var core = job.core || {}, pied = C.piedText(C.piedATerre(core, job)), secs = C.withPied(C.sections(job), pied);
     var place = [core.neighborhood, core.city && core.city !== core.neighborhood ? core.city : null].filter(Boolean).join(' · ');
     var team = agentsOf(core).map(function (a) { var ph = a.mobile || a.phone; return '<div><b>' + esc(a.name) + '</b> ' + (ph ? telLink(ph) : '') + '</div>'; }).join('');
     var chip = job.stage ? '<span class="chip ' + (/contract|accepted/i.test(job.stage) ? 'contract' : job.stage === 'Live' ? 'live' : /sold|rented/i.test(job.stage) ? 'sold' : 'pre') + '">' + esc(W.stageWord(job.stage, job.kind)) + '</span>' : '';
+    // the two halves, in the model's order: the apartment, then (its end holding the seller block) the building
+    var sellers = sellerBlock(job), halves = C.HALVES.map(function (h) {
+      var mine = secs.filter(function (s) { return s.half === h.key; });
+      var extra = h.key === 'apartment' ? sellers : '';
+      if (!mine.length && !extra) return null;
+      var link = h.key === 'building' && job.building && job.building.id ? '<a href="../building/?id=' + encodeURIComponent(job.building.id) + '" id="csBuildingLink">Open the building</a>' : '';
+      return { key: h.key, html: '<div class="cs-half" id="' + (h.key === 'apartment' ? 'csApartment' : 'csBuilding') + '" data-half="' + h.key + '"><div class="cs-hh"><h2>' + esc(h.title) + '</h2>' + link + '</div>' + mine.map(secHtml).join('') + extra + '</div>' };
+    }).filter(Boolean);
+    var bar = halves.length > 1 ? '<div class="cs-bar" id="csBar"><nav class="seg" aria-label="Apartment and building"><a href="#csApartment" data-half="apartment">Apartment</a><a href="#csBuilding" data-half="building">Building</a></nav></div>' : '';
     return '<div class="cs-head"><div><h2>' + esc(nameOf(job)) + '</h2><div class="cs-sub">' + chip + '<span>' + esc([place, job.market].filter(Boolean).join(' · ')) + '</span></div></div>' +
-      (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') + '</div>' +
-      (secs.length ? quickAnswers(job) : '') +
-      (pied ? '<div class="cs-pied" id="csPied">' + esc(pied) + '</div>' : '') +
+      (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') + '</div>' + bar +
       (secs.length ? '<div class="cs-ff"><label class="search"><i class="ph ph-funnel" aria-hidden="true"></i><input id="csFact" type="search" placeholder="Find a fact on this sheet: pets, flip tax, trust" aria-label="Find a fact on this sheet" autocomplete="off"></label><span class="cs-ffn" id="csFactN" aria-live="polite"></span></div>' +
-        '<div class="cs-secs" id="csSecs">' + secs.map(function (s) {
-        return '<section><h2>' + esc(s.title) + '</h2><dl>' + s.rows.map(function (r) { return '<div class="cs-row" id="csf-' + esc(r.name) + '" tabindex="-1"><dt>' + esc(r.label) + '</dt><dd data-raw>' + esc(r.text) + '</dd></div>'; }).join('') + '</dl></section>';
-      }).join('') + '</div>' : '<div class="card empty"><b>No facts on this listing yet</b>Fill them in on its Facts card. <a class="link" href="' + jobHref(job.slug, '#factsHost') + '">Open the job page</a></div>') +
-      sellerBlock(job) +
+        '<div class="cs-secs" id="csSecs">' + halves.map(function (h) { return h.html; }).join('') + '</div>' : '<div class="card empty"><b>No facts on this listing yet</b>Fill them in on its Facts card. <a class="link" href="' + jobHref(job.slug, '#factsHost') + '">Open the job page</a></div>' + sellers) +
       '<div class="cs-links"><a class="b" id="csJobLink" href="' + jobHref(job.slug, '#factsHost') + '">Change a fact on the job page</a>' +
       '<a class="b primary" id="csPrint" target="_blank" rel="noopener" href="../../tools/cheat-sheet/?listing=' + encodeURIComponent(job.slug) + '"><i class="ph ph-printer" aria-hidden="true"></i>Print</a></div>';
   }
 
-  /* a quick answer jumps to its line below and lights it for a moment */
-  var lit = null;
-  function jump(name) {
-    var ff = $('csFact'); if (ff && ff.value) { ff.value = ''; filterFacts(); }
-    var row = document.getElementById('csf-' + name); if (!row) return;
-    if (lit) { clearTimeout(lit.t); lit.row.classList.remove('hit'); }
-    row.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    row.classList.add('hit'); row.focus({ preventScroll: true });
-    lit = { row: row, t: setTimeout(function () { row.classList.remove('hit'); lit = null; }, 3000) };
-  }
-  /* find a fact on this sheet: rows that don't match go, and so does a section left with none */
+  /* find a fact on this sheet: rows that don't match go, and so does a section left with none; a half's heading goes when none of its
+     sections is left. The seller block is no fact section: the filter leaves it as it is. */
   function filterFacts() {
     var ff = $('csFact'); if (!ff) return;
     var words = ff.value.toLowerCase().split(/\s+/).filter(Boolean), n = 0, total = 0;
-    document.querySelectorAll('#csSecs .cs-row').forEach(function (r) {
-      var hit = !words.length || words.every(function (w) { return r.textContent.toLowerCase().indexOf(w) !== -1; });
-      r.hidden = !hit; total++; if (hit) n++;
+    var match = function (el) { return !words.length || words.every(function (w) { return el.textContent.toLowerCase().indexOf(w) !== -1; }); };
+    document.querySelectorAll('#csSecs .cs-row').forEach(function (r) { var hit = match(r); r.hidden = !hit; total++; if (hit) n++; });
+    document.querySelectorAll('#csSecs section:not(.cs-sellers)').forEach(function (sec) {
+      var pied = sec.querySelector('.cs-pied'), piedHit = !!pied && !!words.length && match(pied);   // the pied-a-terre line counts as a fact, so a section holding only it still matches
+      if (pied) { total++; if (!words.length || piedHit) n++; }
+      sec.hidden = !!words.length && !piedHit && !sec.querySelector('.cs-row:not([hidden])');
     });
-    document.querySelectorAll('#csSecs section').forEach(function (sec) { sec.hidden = !sec.querySelector('.cs-row:not([hidden])'); });
+    document.querySelectorAll('#csSecs .cs-half').forEach(function (h) {
+      var any = !!h.querySelector('section:not(.cs-sellers):not([hidden])'), hh = h.querySelector('.cs-hh');
+      if (hh) hh.hidden = !any;
+      h.hidden = !any && !h.querySelector('.cs-sellers');
+    });
     $('csFactN').textContent = words.length ? (n ? n + ' of ' + total + ' facts' : 'No fact on this sheet matches that.') : '';
   }
   $('csMain').addEventListener('input', function (e) { if (e.target.id === 'csFact') filterFacts(); });
   $('csMain').addEventListener('keydown', function (e) { if (e.target.id === 'csFact' && e.key === 'Escape') { e.target.value = ''; filterFacts(); } });
-  $('csMain').addEventListener('click', function (e) { var b = e.target.closest('button[data-jump]'); if (b) jump(b.dataset.jump); });
+  // the bar: a tap jumps to that half (the address keeps its listing, no hash is added)
+  $('csMain').addEventListener('click', function (e) {
+    var a = e.target.closest('#csBar a[data-half]'); if (!a) return;
+    e.preventDefault();
+    var ff = $('csFact'); if (ff && ff.value) { ff.value = ''; filterFacts(); }
+    var half = document.getElementById(a.getAttribute('href').slice(1)), bar = $('csBar'); if (!half) return;
+    // land with the half's heading just under the sticky bar (and the phone's top bar above it)
+    var y = half.getBoundingClientRect().top + window.pageYOffset - (parseFloat(getComputedStyle(bar).top) || 0) - bar.offsetHeight - 8;
+    window.scrollTo({ top: Math.max(0, y), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
 
   // the page couldn't draw: the shell's plain line, never the code message (the sheet's own area for one listing, the page's gate for the rest)
   function failed(e, host) { GVC_SHELL.couldntLoad({ host: host || GATE, hide: host ? null : BOARD, title: 'The Cheat Sheet couldn\'t load', e: e, needs: NEEDS }); }

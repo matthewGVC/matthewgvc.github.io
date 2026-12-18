@@ -119,6 +119,21 @@ target window, estimated and past listing dates, and when Asana last touched it.
 `LINKS` map in `assets/js/dev-pipeline.js`, by exact name only. A failed read writes one line to the log and stores nothing.
 `node helper/pipeline.js now` reads once by hand (it ignores the run file, never the caps). Test: `node scripts/test-pipeline.js`.
 
+## The deal records import (stage R5 first half, migration 0040: `deals/`)
+
+Run by hand, never on a schedule: `node helper/deals/import.js` reads the two New York deal files (Google Sheets, one tab per deal, read-only
+scope) and shows what it would write, as counts and positions only: never a name, an address, a price or a tab's title. It is a dry run
+unless `--apply` is added. The two file ids live in `deals.json` in the helper's home (keys `nyc-progress` and `nyc-closed`), not in the repo.
+`deals/guard.js` is the list of labels that are kept and the shapes and words that are refused (Social Security numbers, tax IDs and account
+numbers are left out by design); `deals/parse.js` reads one tab; `deals/import.js` writes `deal_records` and `deal_parties`.
+`--apply` needs the tables and a backup under an hour old that was taken after the migration, so that it lists both tables:
+`node helper/backup.js --no-files --out exports\supabase-backup-<date>-<time>-before-deals`, then the import straight away, both from the
+main checkout. A record the owner has corrected is never overwritten, a tab that has left its file is marked gone and kept, and nothing is
+deleted. Caps in code: 1,500 requests to Google a run, 700 tabs a file, one request every 1.1 seconds, three tries a tab (a full run is about
+520 requests and ten minutes; Google's Sheets reads are free). Each run saves its counts to `exports\deals-import-<date>-<time>.json`, and
+ends with exit code 1 if anything was stopped, failed, unread or unparsed. It writes nothing to Asana, Drive or Google.
+Tests: `node scripts/test-deals-parse.js`, `test-deals-import.js`, `test-deals-readers.js`.
+
 ## Install (once per PC)
 
 ```bash

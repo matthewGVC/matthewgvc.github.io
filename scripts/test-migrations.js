@@ -133,7 +133,7 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0040' ? ['deal_parties', 'deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -2331,6 +2331,119 @@ const UNCONFIRMED = ['tvfake'];
     })(), [{ dev_project_id: null }]);
     await db.query(`delete from public.dev_projects where slug = 'edge'`);
     await db.query(`delete from public.dev_pipeline`);
+  }
+
+  /* ---------- 0040: the deal records: who reads, who writes, the owner's correction, no private numbers ---------- */
+  if (UPTO >= '0040') {
+    const F40 = fs.readdirSync(DIR).find(f => /^0040_.*\.sql$/.test(f));
+    const G40 = require('../helper/deals/guard.js');
+    const W40 = ['matt', 'adminu', 'karl', 'helper', 'mktg', 'teamrole', 'team', 'stranger', 'anon'];
+    const cnt = async (who, t) => { try { return (await as(who, 'select count(*)::int n from public.' + t)).rows[0].n; } catch (e) { return 'denied'; } };
+    const rec = async idv => (await db.query('select version, corrected_at is not null corrected, gone_at is not null gone, sale_price from public.deal_records where id = $1', [idv])).rows[0];
+    check('0040: both tables have row level security, and every policy is to authenticated', [(await db.query(`select relname, relrowsecurity r from pg_class where relname in ('deal_records', 'deal_parties') order by 1`)).rows,
+      (await db.query(`select tablename t, cmd, count(*)::int n from pg_policies where tablename in ('deal_records', 'deal_parties') and roles::text = '{authenticated}' group by 1, 2 order by 1, 2`)).rows,
+      (await db.query(`select count(*)::int n from pg_policies where tablename in ('deal_records', 'deal_parties') and roles::text <> '{authenticated}'`)).rows[0].n],
+      [[{ relname: 'deal_parties', r: true }, { relname: 'deal_records', r: true }],
+        [{ t: 'deal_parties', cmd: 'DELETE', n: 2 }, { t: 'deal_parties', cmd: 'INSERT', n: 2 }, { t: 'deal_parties', cmd: 'SELECT', n: 1 }, { t: 'deal_parties', cmd: 'UPDATE', n: 2 },
+          { t: 'deal_records', cmd: 'INSERT', n: 1 }, { t: 'deal_records', cmd: 'SELECT', n: 1 }, { t: 'deal_records', cmd: 'UPDATE', n: 2 }], 0]);
+    const mk = async tab => (await as('helper', `insert into public.deal_records (source, source_tab, address, unit, sale_price, terms) values ('nyc-closed', $1, '100 Example Street', '4A', 1000000, '{"commission":"5%"}') returning id, version, corrected_at`, [tab])).rows[0];
+    const d1 = await mk('Made Up Tab');
+    check('0040: a record the helper inserts starts at version 1, not corrected', [d1.version, d1.corrected_at], [1, null]);
+    await as('helper', `insert into public.deal_parties (deal_id, role, position, name) values ($1, 'purchaser', 1, 'Jo Buyer'), ($1, 'seller', 1, 'Pat Example')`, [d1.id]);
+    const reads = {}; for (const w of W40) reads[w] = [await cnt(w, 'deal_records'), await cnt(w, 'deal_parties')];
+    check('0040: the owner, an admin, ops and the helper read the records and their people; marketing, an agent, the shared sign-in and a stranger read none; anon is denied', reads,
+      { matt: [1, 2], adminu: [1, 2], karl: [1, 2], helper: [1, 2], mktg: [0, 0], teamrole: [0, 0], team: [0, 0], stranger: [0, 0], anon: ['denied', 'denied'] });
+    const may = {}; for (const w of W40) { try { may[w] = (await as(w, 'select public.may_read_deals() r')).rows[0].r; } catch (e) { may[w] = 'denied'; } }
+    check('0040: may_read_deals says the same, and anon cannot call it', may, { matt: true, adminu: true, karl: true, helper: true, mktg: false, teamrole: false, team: false, stranger: false, anon: 'denied' });
+    const ins = {}; for (const w of W40) ins[w] = await fails(w, `insert into public.deal_records (source, source_tab) values ('nyc-progress', $1)`, ['ins-' + w]);
+    check('0040: the helper alone inserts a record (the owner corrects, he does not add)', ins, { matt: true, adminu: true, karl: true, helper: false, mktg: true, teamrole: true, team: true, stranger: true, anon: true });
+    check('0040: one record per file and tab; the file, side, kind, market and people\'s role must be on their lists; terms must be an object',
+      [await fails('helper', `insert into public.deal_records (source, source_tab) values ('nyc-closed', 'Made Up Tab')`), await fails('helper', `insert into public.deal_records (source, source_tab) values ('somewhere', 'x')`),
+        await fails('helper', `insert into public.deal_records (source, source_tab, side) values ('nyc-closed', 'x1', 'sell')`), await fails('helper', `insert into public.deal_records (source, source_tab, kind) values ('nyc-closed', 'x2', 'house')`),
+        await fails('helper', `insert into public.deal_records (source, source_tab, market) values ('nyc-closed', 'x3', 'Texas')`), await fails('helper', `insert into public.deal_parties (deal_id, role, position, name) values ($1, 'neighbour', 1, 'x')`, [d1.id]),
+        await fails('helper', `insert into public.deal_records (source, source_tab, terms) values ('nyc-closed', 'x4', '[1]')`), await fails('helper', `insert into public.deal_parties (deal_id, role, position, name) values ($1, 'seller', 1, 'twice')`, [d1.id])],
+      Array(8).fill(true));
+
+    // an uncorrected record: the helper changes it, nobody else but the owner does
+    check('0040: an admin, ops, marketing, an agent, the shared sign-in, a stranger and anon change no record and no person',
+      [await Promise.all(['adminu', 'karl', 'mktg', 'teamrole', 'team', 'stranger', 'anon'].map(w => refused(w, `update public.deal_records set sale_price = 1 where id = $1 returning id`, [d1.id]))),
+        await Promise.all(['adminu', 'karl', 'mktg', 'teamrole', 'team', 'stranger', 'anon'].map(w => refused(w, `update public.deal_parties set name = 'x' where deal_id = $1 returning id`, [d1.id]))),
+        await Promise.all(['adminu', 'karl', 'mktg', 'teamrole'].map(w => refused(w, `delete from public.deal_parties where deal_id = $1 returning id`, [d1.id]))),
+        await Promise.all(['adminu', 'karl', 'mktg', 'teamrole'].map(w => fails(w, `insert into public.deal_parties (deal_id, role, position, name) values ($1, 'manager', 1, 'x')`, [d1.id])))],
+      [Array(7).fill(true), Array(7).fill(true), Array(4).fill(true), Array(4).fill(true)]);
+    await as('helper', `update public.deal_records set sale_price = 1100000, source_hash = 'h1' where id = $1`, [d1.id]);
+    check('0040: the helper changes an uncorrected record: the version goes up and it stays uncorrected', await rec(d1.id), { version: 2, corrected: false, gone: false, sale_price: '1100000' });
+    check('0040: the helper cannot mark a record corrected himself', await fails('helper', `update public.deal_records set corrected_at = now() where id = $1`, [d1.id]), true);
+    check('0040: the helper replaces an uncorrected record\'s people', [(await as('helper', `delete from public.deal_parties where deal_id = $1 returning id`, [d1.id])).rows.length,
+      await fails('helper', `insert into public.deal_parties (deal_id, role, position, name, ours) values ($1, 'purchaser', 1, 'Jo Buyer', false), ($1, 'seller_agent', 1, 'Jamie Lister', true)`, [d1.id]), (await rec(d1.id)).corrected], [2, false, false]);
+    check('0040: no one deletes a record: the owner, the helper and an admin', await Promise.all(['matt', 'helper', 'adminu'].map(w => refused(w, `delete from public.deal_records where id = $1 returning id`, [d1.id]))), [true, true, true]);
+
+    // the owner's correction
+    await as('matt', `update public.deal_records set sale_price = 1200000 where id = $1`, [d1.id]);
+    check('0040: the owner corrects a record: it is marked corrected, with his id and a new version', [await rec(d1.id), (await db.query('select updated_by from public.deal_records where id = $1', [d1.id])).rows[0].updated_by === id.matt],
+      [{ version: 3, corrected: true, gone: false, sale_price: '1200000' }, true]);
+    check('0040: from then on the helper changes nothing on it: not the record, not its people, not its gone mark',
+      [await refused('helper', `update public.deal_records set sale_price = 5 where id = $1 returning id`, [d1.id]), await refused('helper', `update public.deal_records set gone_at = now() where id = $1 returning id`, [d1.id]),
+        await refused('helper', `update public.deal_parties set name = 'x' where deal_id = $1 returning id`, [d1.id]), await refused('helper', `delete from public.deal_parties where deal_id = $1 returning id`, [d1.id]),
+        await fails('helper', `insert into public.deal_parties (deal_id, role, position, name) values ($1, 'manager', 1, 'x')`, [d1.id]), (await rec(d1.id)).sale_price, (await db.query('select count(*)::int n from public.deal_parties where deal_id = $1', [d1.id])).rows[0].n],
+      [true, true, true, true, true, '1200000', 2]);
+    check('0040: the helper cannot clear the mark, and the owner\'s own attempt to clear it only stamps it again', [await refused('helper', `update public.deal_records set corrected_at = null where id = $1 returning id`, [d1.id]),
+      (await as('matt', `update public.deal_records set corrected_at = null where id = $1 returning corrected_at is not null c`, [d1.id])).rows], [true, [{ c: true }]]);
+    const d2 = await mk('Second Made Up Tab'), d3 = await mk('Third Made Up Tab'), d4 = await mk('Fourth Made Up Tab');
+    await as('helper', `insert into public.deal_parties (deal_id, role, position, name) values ($1, 'seller', 1, 'Pat Example'), ($2, 'seller', 1, 'Sam Example'), ($3, 'seller', 1, 'Lee Example')`, [d2.id, d3.id, d4.id]);
+    await as('matt', `update public.deal_parties set name = 'Pat Q. Example' where deal_id = $1`, [d2.id]);
+    await as('matt', `insert into public.deal_parties (deal_id, role, position, name) values ($1, 'purchaser', 1, 'Jo Buyer')`, [d3.id]);
+    await as('matt', `delete from public.deal_parties where deal_id = $1`, [d4.id]);
+    check('0040: the owner changing, adding or removing a person marks that record corrected too', [(await rec(d2.id)).corrected, (await rec(d3.id)).corrected, (await rec(d4.id)).corrected], [true, true, true]);
+    const d5 = await mk('Fifth Made Up Tab');
+    await as('helper', `update public.deal_records set gone_at = now() where id = $1`, [d5.id]);
+    check('0040: the helper marks an uncorrected record gone, and it is still there', await rec(d5.id), { version: 2, corrected: false, gone: true, sale_price: '1000000' });
+
+    // a place that goes leaves the record, unlinked
+    const b40 = (await db.query(`insert into public.buildings (key, label, market) values ('seed-40', 'Made Up Building', 'NYC') returning id`)).rows[0].id;
+    await as('helper', `update public.deal_records set building_id = $2 where id = $1`, [d5.id, b40]);
+    await db.query('delete from public.buildings where id = $1', [b40]);
+    const b41 = (await db.query(`insert into public.buildings (key, label, market) values ('seed-40b', 'Made Up Building Two', 'NYC') returning id`)).rows[0].id;
+    const d6 = await mk('Sixth Made Up Tab');
+    await as('helper', `update public.deal_records set building_id = $2 where id = $1`, [d6.id, b41]);
+    const ownerDeleted = (await as('matt', 'delete from public.buildings where id = $1 returning id', [b41])).rows.length;
+    check('0040: a building the owner himself deletes unlinks its record without marking it corrected (only his own change of a record is a correction)',
+      [ownerDeleted, (await db.query('select building_id, corrected_at from public.deal_records where id = $1', [d6.id])).rows], [1, [{ building_id: null, corrected_at: null }]]);
+    check('0040: a building deleted leaves its record, unlinked', (await db.query('select building_id from public.deal_records where id = $1', [d5.id])).rows, [{ building_id: null }]);
+
+    // private numbers: the database refuses exactly what the helper's guard refuses
+    const SAMPLES = ['123-45-6789', 'SS 123 45 6789', '123456789', 'id 987654321 on file', '4111 1111 1111 1111', '4111-1111-1111-1111', '3782 8224 6310 005', '123456789012', 'wire 000123456789012',
+      '123.45.6789', 'her 123\u201345\u20136789', '123\u201445\u20146789', '123 456 789', '123-456-789', 'no. 12-3456789 on file', '123-45.6789', '123.45-6789', '123 45\u20136789',
+      '212 555 0100', '$2,350.00 2019', '10022 1234', '123.45 6789', '1-2345678',
+      '212.555.0100', '212-555-0100', '(212) 555-0100', '2125550100', '212.555.0100 / 917.555.0199', '$1,250,000', '1250000', '9/14/2012', '2012-09-14', '10301203587', 'New York, NY 10022-1234',
+      '100 Example Street', '12345678', '1234567890', 'pat@example.com', 'Upon Board Approval'];
+    const jsSays = SAMPLES.map(v => G40.SHAPES.some(r => r.test(v)));
+    const sqlSays = [], inTerms = [], inPeople = [];
+    for (let i = 0; i < SAMPLES.length; i++) {
+      sqlSays.push(await fails('helper', `insert into public.deal_records (source, source_tab, address) values ('nyc-progress', $1, $2)`, ['shape-' + i, SAMPLES[i]]));
+      inTerms.push(await fails('helper', `insert into public.deal_records (source, source_tab, terms) values ('nyc-progress', $1, $2::jsonb)`, ['terms-' + i, JSON.stringify({ taxes: SAMPLES[i], rooms: '4' })]));
+      inPeople.push(await fails('helper', `insert into public.deal_parties (deal_id, role, position, phone) values ($1, 'closing_agent', $2, $3)`, [d5.id, 100 + i, SAMPLES[i]]));
+    }
+    check('0040: the samples hold both kinds (twenty refused, nineteen kept)', [jsSays.filter(Boolean).length, jsSays.filter(x => !x).length], [20, 19]);
+    check('0040: a record\'s own columns refuse exactly the number shapes the guard refuses', sqlSays, jsSays);
+    check('0040: so do a record\'s terms', inTerms, jsSays);
+    check('0040: so do a person\'s columns', inPeople, jsSays);
+    check('0040: two harmless neighbours never join into a refused shape (a 5-digit unit beside a 4-digit share count)', await fails('helper', `insert into public.deal_records (source, source_tab, address, unit, property_name) values ('nyc-progress', 'join', '12345', '6789', '1234')`), false);
+    check('0040: deal_text_ok cannot be called by anon, and all four functions are there', [await fails('anon', `select public.deal_text_ok('x')`), (await db.query(`select count(*)::int n from pg_proc where proname in ('may_read_deals', 'deal_record_stamp', 'deal_party_stamp', 'deal_text_ok')`)).rows[0].n], [true, 4]);
+    check('0040: the owner cannot write one either', await fails('matt', `update public.deal_records set address = '123-45-6789' where id = $1`, [d2.id]), true);
+
+    // run again, and the way back
+    const again40 = []; for (let i = 0; i < 2; i++) { try { await db.exec(fs.readFileSync(path.join(DIR, F40), 'utf8')); again40.push(null); } catch (e) { again40.push(e.message); } }
+    check('0040: the file runs twice more without an error, and the records and their marks are as they were', [again40, await rec(d1.id), (await db.query(`select count(*)::int n from pg_policies where tablename in ('deal_records', 'deal_parties')`)).rows[0].n],
+      [[null, null], { version: 4, corrected: true, gone: false, sale_price: '1200000' }, 11]);
+    const U40 = path.join(__dirname, '..', 'supabase', 'undo', '0040_undo.sql');
+    check('0040: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+    const undone40 = []; for (let i = 0; i < 2; i++) { try { await db.exec(fs.readFileSync(U40, 'utf8')); undone40.push(null); } catch (e) { undone40.push(e.message); } }
+    check('0040: the undo applies, twice, and leaves no table, function or policy of it', [undone40, (await db.query(`select count(*)::int n from information_schema.tables where table_name in ('deal_records', 'deal_parties')`)).rows[0].n,
+      (await db.query(`select count(*)::int n from pg_proc where proname in ('may_read_deals', 'deal_record_stamp', 'deal_party_stamp', 'deal_text_ok')`)).rows[0].n], [[null, null], 0, 0]);
+    check('0040: the undo leaves the seller table of 0031 alone', (await db.query(`select count(*)::int n from information_schema.tables where table_name in ('deal_sellers', 'deal_seller_changes')`)).rows[0].n, 2);
+    let back40 = null; try { await db.exec(fs.readFileSync(path.join(DIR, F40), 'utf8')); } catch (e) { back40 = e.message; }
+    check('0040: the file applies again after its undo, to two empty tables', [back40, (await db.query('select (select count(*) from public.deal_records)::int a, (select count(*) from public.deal_parties)::int b')).rows[0]], [null, { a: 0, b: 0 }]);
   }
 
   /* ---------- 0041: the site role: a stranger to every table, two functions, TJ's invite ---------- */

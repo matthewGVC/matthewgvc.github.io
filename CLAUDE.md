@@ -330,6 +330,16 @@ Cheat Sheet's own search list buildings first), and never sellers, attorneys, bu
 listings `GVC_SEES.inList` leaves for that person, so an agent sees nothing from a closed listing, neither the Before list nor
 a fact taken from one; `GVC_CHEAT.buildingRows` builds its facts.
 
+### Deal records
+The team's private deal records (D153) live in two tables, `deal_records` and `deal_parties` (migration 0040): one row per deal
+sheet, with its terms, price and dates, and the buyers, sellers, attorneys and agents on it. Only the owner, admins, ops and the
+helper's account read them; no page shows them yet, and names never go in a list, a search, a printed piece or an export.
+`scripts/test-deals-readers.js` lists the only files allowed to name the tables; don't add one without a reason. A person's Social
+Security number, tax ID and account numbers are left out by design (Matt, 2026-12-18): their lines are not on the kept list
+(`helper/deals/guard.js`), and the importer and the tables refuse their usual shapes. The import is run by hand,
+`node helper/deals/import.js` (a dry run that shows counts only; `--apply` writes, after a fresh backup); `helper/README.md` has the steps.
+Client names and prices stay in the database: none in the repo, a test, a commit message, a log or a doc.
+
 ### Adding a new tool
 Follow the project skill `.claude/skills/building-gvc-tools/` (Claude loads it automatically):
 questions to settle first, copy-exact templates, the wiring checklist, and

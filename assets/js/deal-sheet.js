@@ -44,11 +44,17 @@
      termRows(rec, w, sentOnly)      every other kept term that has a value, in the table's order: [[key, label, value]];
                                      sentOnly keeps the rows whose sent is true
      PAIRS                           the printed sheet's party cells, two to a row, in the paper form's fixed order
+     PRINT_HEAD / PRINT_ORDER        the printed sheet's own order: the four head figures (a strip), then the other sent terms
+                                     in this order (a print order only: the screen's Terms and dates order is TERMS). A sent
+                                     key PRINT_ORDER does not name follows at the end, never dropped
      sheetForPrint(rec, people, w)   the printed transaction sheet as plain data, nothing drawn and nothing escaped:
-                                     { label, title, sub, team, pairs: [[cell, cell]], deal: [[key, label, value]], foot, fit }
+                                     { label, title, sub, team, pairs: [[cell, cell]], head: [[key, label, value]], deal: [[key, label, value]], foot, fit }
+                                       head   the strip of head figures (sale price, shares, contract signed, closing), those that exist
+                                       deal   the other sent terms in print order; Proposed closing is left out when it shows the closing date
                                        cell   { role, label, people: [{ name, firm, address, lines: [{ label, value }], small }] }
-                                              (no people: the page draws a dash)
-                                       fit    'roomy' | 'even' | 'full': how much is on the page, so a sparse deal is set larger
+                                              (no people: the page says "None listed")
+                                       fit    'roomy' | 'even' | 'full': how much is on the page (wrapped party lines and wrapped terms
+                                              counted), so a sparse deal is set larger and a long one never larger than fits
                                      What a person prints depends on the role they hold, because this page is sent outside the team:
                                        a seller or purchaser     the name only
                                        one of ours               the name and "The GVC Team"
@@ -294,6 +300,20 @@
   }
 
   /* ---------- the printed transaction sheet ---------- */
+  var PRINT_HEAD = ['salePrice', 'shares', 'signedContract', 'closingDate'];
+  var PRINT_ORDER = ['proposedClosing',
+    'maintenance', 'commonCharges', 'taxes', 'assessment', 'flipTax', 'flipTaxPaidBy', 'mansionTax', 'capitalContribution',
+    'financing', 'financingAmount', 'financingContingency',
+    'type', 'rooms', 'bedrooms', 'baths', 'commonInterest',
+    'inclusions', 'exclusions'];
+  /* the sent terms in the printed order; a key the order does not name follows at the end; Proposed closing is dropped when it is the closing date */
+  function printOrder(rows, closing) {
+    var at = function (k) { var i = PRINT_ORDER.indexOf(k); return i === -1 ? PRINT_ORDER.length : i; };
+    return rows.map(function (r, i) { return { r: r, i: i }; })
+      .sort(function (a, b) { return at(a.r[0]) - at(b.r[0]) || a.i - b.i; })
+      .map(function (x) { return x.r; })
+      .filter(function (r) { return !(r[0] === 'proposedClosing' && closing && r[2] === closing); });
+  }
   var PAIRS = [['seller', 'purchaser'], ['seller_attorney', 'purchaser_attorney'], ['seller_agent', 'buyer_agent'], ['manager', 'closing_agent']];
   var UNDER = { manager: ['manager_assistant', 'Assistant'] };   // the managing agent's assistant sits in the managing agent's cell
   var CLIENTS = ['seller', 'purchaser'];
@@ -319,8 +339,12 @@
     var more = under ? inRole(people, under[0]).map(function (p) { return printPerson(p, under[1]); }).filter(Boolean) : [];
     return { role: role, label: mine.length > 1 ? r[2] : r[1], people: mine.concat(more) };
   }
+  /* lines a text takes in a half-width cell: about 34 characters a line (fewer for the larger name and for a value beside its label) */
+  function wrap(s, width) { s = txt(s); return s ? Math.max(1, Math.ceil(s.length / width)) : 0; }
   function cellLines(c) {
-    return 1 + (c.people.length ? c.people.reduce(function (n, p) { return n + 1 + (p.small ? 1 : 0) + (p.firm ? 1 : 0) + (p.address ? 1 : 0) + p.lines.length; }, 0) : 1);
+    return 1 + (c.people.length ? c.people.reduce(function (n, p) {
+      return n + wrap(p.name, 29) + (p.small ? 1 : 0) + wrap(p.firm, 34) + wrap(p.address, 34) + p.lines.reduce(function (m, l) { return m + Math.max(1, wrap(l.value, 27)); }, 0);
+    }, 0) : 1);
   }
 
   function sheetForPrint(d, people, w) {
@@ -330,11 +354,12 @@
     var merged = {}; Object.keys(d).forEach(function (k) { merged[k] = d[k]; });
     if (!held(d.address) && !held(d.property_name)) merged.property_name = building;
     var pairs = PAIRS.map(function (pr) { return pr.map(function (role) { return printCell(people, role); }); });
-    var deal = headRows(d, w).concat(termRows(d, w, true));
+    var head = headRows(d, w), closing = (head.filter(function (x) { return x[0] === 'closingDate'; })[0] || [])[2];
+    var deal = printOrder(termRows(d, w, true), closing);
     var lines = pairs.reduce(function (n, pr) { return n + Math.max(cellLines(pr[0]), cellLines(pr[1])); }, 0) +
-      Math.ceil(deal.reduce(function (n, x) { return n + 1 + Math.floor(String(x[2]).length / 48); }, 0) / 2);
+      (head.length ? 2 : 0) + Math.ceil(deal.reduce(function (n, x) { return n + 1 + Math.floor(String(x[2]).length / 48); }, 0) / 2);
     return { label: 'Transaction sheet', title: title(merged), sub: [named ? building : '', kindWords(d.kind)].filter(Boolean).join(' \u00b7 '),
-      team: [TEAM, FIRM], pairs: pairs, deal: deal, foot: TEAM + ' \u00b7 ' + FIRM, fit: lines <= 18 ? 'roomy' : lines <= 30 ? 'even' : 'full' };
+      team: [TEAM, FIRM], pairs: pairs, head: head, deal: deal, foot: TEAM + ' \u00b7 ' + FIRM, fit: lines <= 18 ? 'roomy' : lines <= 30 ? 'even' : 'full' };
   }
 
   var PHONES = [['office', 'Office'], ['cell', 'Cell'], ['home', 'Home'], ['phone', 'Phone']];
@@ -362,5 +387,5 @@
   }
 
   return { TERMS: TERMS, ROLES: ROLES, sideWords: sideWords, kindWords: kindWords, dateWords: dateWords, openWords: openWords, peopleGroups: peopleGroups, contacts: contacts, marketPart: marketPart, sourceWords: sourceWords, title: title,
-    softLine: softLine, groups: groups, matches: matches, termText: termText, headRows: headRows, termRows: termRows, PAIRS: PAIRS, sheetForPrint: sheetForPrint, day: day, isId: isId, tel: tel, mail: mail, inProgress: inProgress };
+    softLine: softLine, groups: groups, matches: matches, termText: termText, headRows: headRows, termRows: termRows, PAIRS: PAIRS, PRINT_HEAD: PRINT_HEAD, PRINT_ORDER: PRINT_ORDER, sheetForPrint: sheetForPrint, day: day, isId: isId, tel: tel, mail: mail, inProgress: inProgress };
 });

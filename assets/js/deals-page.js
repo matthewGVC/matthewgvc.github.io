@@ -176,8 +176,8 @@
     var title = DS.title(has(d.address) || has(d.property_name) ? d : Object.assign({}, d, { property_name: building }));
     return '<article class="ds dl-screen" id="dsMain"><a class="ds-back" id="dsBack" href="./">Back to deal records</a>' +
       '<header class="ds-head"><div class="ds-headline">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + '</div>' +
-        '<div class="ds-print"><button class="b ghost" type="button" id="dsPrint">Print the transaction sheet</button>' +
-        '<p class="ds-hint">Opens your printer. Choose Save as PDF to send it; set Margins to None.</p></div></header>' +
+        '<div class="ds-print"><button class="b" type="button" id="dsPrint">Print the transaction sheet</button>' +
+        '<p class="ds-hint">Choose Save as PDF to send it. Set Margins to None.</p></div></header>' +
       (head.length ? '<section class="ds-sec ds-deal" id="dsDeal"><h2>The deal</h2><dl>' + head.map(function (x) { return '<div class="ds-fact" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
       (ppl || terms.length ? '<div class="ds-cols">' + ppl +
         (terms.length ? '<section class="ds-sec ds-terms" id="dsTerms"><h2>Terms and dates</h2><dl>' + terms.map(function (x) { return '<div class="ds-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') + '</div>' : '') +
@@ -187,20 +187,22 @@
 
   /* ---------- the printed transaction sheet: drawn hidden with the deal, shown only in print ---------- */
   function sheetPerson(p) {
-    return '<div class="ts-person">' + (p.small ? '<p class="ts-small">' + esc(p.small) + '</p>' : '') + raw('p', 'ts-name', p.name) +
+    return '<div class="ts-person' + (p.small ? ' ts-under' : '') + '">' + (p.small ? '<p class="ts-small">' + esc(p.small) + '</p>' : '') + raw('p', 'ts-name', p.name) +
       (p.firm ? raw('p', 'ts-firm', p.firm) : '') + (p.address ? raw('p', 'ts-addr', p.address) : '') +
       (p.lines.length ? '<dl class="ts-lines">' + p.lines.map(function (c) { return '<div><dt>' + esc(c.label) + '</dt>' + raw('dd', '', c.value) + '</div>'; }).join('') + '</dl>' : '') + '</div>';
   }
   function sheetCell(c) {
     return '<div class="ts-cell" data-role="' + esc(c.role) + '"><h4>' + esc(c.label) + '</h4>' +
-      (c.people.length ? c.people.map(sheetPerson).join('') : '<p class="ts-none" aria-label="Nobody on the sheet">\u2014</p>') + '</div>';
+      (c.people.length ? c.people.map(sheetPerson).join('') : '<p class="ts-none">None listed</p>') + '</div>';
   }
   function sheetHtml(sheet) {
     return '<div class="dl-print"><div class="ts" id="tsSheet" data-fit="' + esc(sheet.fit) + '">' +
       '<header class="ts-head"><div class="ts-what"><p class="ts-label">' + esc(sheet.label) + '</p>' + raw('p', 'ts-title', sheet.title) + (sheet.sub ? raw('p', 'ts-sub', sheet.sub) : '') + '</div>' +
       '<p class="ts-team"><b>' + esc(sheet.team[0]) + '</b>' + esc(sheet.team[1]) + '</p></header>' +
-      '<section class="ts-sec" id="tsParties"><h3>The parties</h3><div class="ts-grid">' + sheet.pairs.map(function (pr) { return '<div class="ts-pair">' + pr.map(sheetCell).join('') + '</div>'; }).join('') + '</div></section>' +
-      (sheet.deal.length ? '<section class="ts-sec" id="tsDeal"><h3>The deal</h3><dl class="ts-deal">' + sheet.deal.map(function (x) { return '<div class="ts-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
+      '<section class="ts-sec" id="tsParties"><h3>The parties</h3>' + sheet.pairs.map(function (pr) { return '<div class="ts-pair">' + pr.map(sheetCell).join('') + '</div>'; }).join('') + '</section>' +
+      (sheet.head.length || sheet.deal.length ? '<section class="ts-sec" id="tsDeal"><h3>The deal</h3>' +
+        (sheet.head.length ? '<dl class="ts-strip">' + sheet.head.map(function (x) { return '<div class="ts-fig" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl>' : '') +
+        (sheet.deal.length ? '<dl class="ts-deal">' + sheet.deal.map(function (x) { return '<div class="ts-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl>' : '') + '</section>' : '') +
       '<footer class="ts-foot"><span>' + esc(sheet.foot) + '</span><span>Printed <span id="tsDate">' + esc(today()) + '</span></span></footer></div></div>';
   }
   /* the day of printing, by the person's own clock: written at the draw, on the button and on every print (Ctrl P, a page left open overnight) */
@@ -208,7 +210,7 @@
   function stamp() { var el = global.document && global.document.getElementById('tsDate'); if (el) el.textContent = today(); }
   if (global.addEventListener) global.addEventListener('beforeprint', stamp);
   /* the sheet's faces are not on the screen page, so they are asked for at the draw: a first print never falls back to another face */
-  var FACES = ['400 12px "Playfair Display"', '400 12px "Raleway"', '700 12px "Raleway"', '700 12px "Nunito Sans"', '800 12px "Nunito Sans"'];
+  var FACES = ['400 12px "Playfair Display"', '400 12px "Raleway"', '500 12px "Raleway"', '700 12px "Raleway"', '700 12px "Nunito Sans"', '800 12px "Nunito Sans"'];
   function wirePrint(host) {
     var btn = host.querySelector('#dsPrint');
     if (!btn) return;

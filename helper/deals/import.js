@@ -136,10 +136,11 @@ async function run(o) {
       try { parsed = parseSheet(grid); } catch (e) { n.unparsed.push(at); continue; }
       if (!parsed) { if ((grid || []).some(r => (r || []).some(c => c !== '' && c !== null && c !== undefined))) n.notSheets++; else n.empty++; continue; }
       if (G.private(tab)) { n.titleRefused++; continue; }
+      let want;
+      try { want = shape(source, tab, parsed, cache); } catch (e) { n.unparsed.push(at); continue; }
       n.parsed++;
       n.valuesDropped += parsed.dropped.values; n.labelsDropped += parsed.dropped.labels;
       n.sides[parsed.side || 'unknown']++;
-      const want = shape(source, tab, parsed, cache);
       n.people += want.people.length;
       if (want.record.place_id) n.placesMatched++;
       if (want.record.building_id) n.buildingsMatched++;

@@ -106,11 +106,10 @@ const TERMS = Object.assign({},
 const TERM_KEYS = [...new Set(Object.values(TERMS))];
 const ROLES = [...new Set(Object.values(BLOCKS))];
 
-/* The shapes that are never kept. The migration's deal_text_ok() holds the same seven, in Postgres's spelling, and
+/* The shapes that are never kept. The migration's deal_text_ok() holds the same six, in Postgres's spelling, and
    scripts/test-migrations.js runs one list of samples through both. */
 const SHAPES = [
-  /(^|\D)\d{3}[- ]\d{2}[- ]\d{4}(\D|$)/,                       // 123-45-6789, 123 45 6789
-  /(^|\D)\d{3}([.\u2013\u2014])\d{2}\2\d{4}(\D|$)/,             // 123.45.6789, or with a long dash
+  /(^|\D)\d{3}[-. \u2013\u2014]\d{2}[-. \u2013\u2014]\d{4}(\D|$)/,   // 123-45-6789, 123 45 6789, 123.45.6789, a long dash, or any mix of them
   /(^|\D)\d{3}([-. \u2013\u2014])\d{3}\2\d{3}(\D|$)/,           // 123 456 789, 123-456-789
   /(^|\D)\d{2}-\d{7}(\D|$)/,                                   // 12-3456789, a tax ID
   /(^|\D)\d{9}(\D|$)/,                                         // 123456789 standing alone

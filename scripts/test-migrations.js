@@ -2413,7 +2413,7 @@ const UNCONFIRMED = ['tvfake'];
 
     // private numbers: the database refuses exactly what the helper's guard refuses
     const SAMPLES = ['123-45-6789', 'SS 123 45 6789', '123456789', 'id 987654321 on file', '4111 1111 1111 1111', '4111-1111-1111-1111', '3782 8224 6310 005', '123456789012', 'wire 000123456789012',
-      '123.45.6789', 'her 123\u201345\u20136789', '123\u201445\u20146789', '123 456 789', '123-456-789', 'no. 12-3456789 on file',
+      '123.45.6789', 'her 123\u201345\u20136789', '123\u201445\u20146789', '123 456 789', '123-456-789', 'no. 12-3456789 on file', '123-45.6789', '123.45-6789', '123 45\u20136789',
       '212 555 0100', '$2,350.00 2019', '10022 1234', '123.45 6789', '1-2345678',
       '212.555.0100', '212-555-0100', '(212) 555-0100', '2125550100', '212.555.0100 / 917.555.0199', '$1,250,000', '1250000', '9/14/2012', '2012-09-14', '10301203587', 'New York, NY 10022-1234',
       '100 Example Street', '12345678', '1234567890', 'pat@example.com', 'Upon Board Approval'];
@@ -2424,7 +2424,7 @@ const UNCONFIRMED = ['tvfake'];
       inTerms.push(await fails('helper', `insert into public.deal_records (source, source_tab, terms) values ('nyc-progress', $1, $2::jsonb)`, ['terms-' + i, JSON.stringify({ taxes: SAMPLES[i], rooms: '4' })]));
       inPeople.push(await fails('helper', `insert into public.deal_parties (deal_id, role, position, phone) values ($1, 'closing_agent', $2, $3)`, [d5.id, 100 + i, SAMPLES[i]]));
     }
-    check('0040: the samples hold both kinds (fifteen refused, twenty-one kept)', [jsSays.filter(Boolean).length, jsSays.filter(x => !x).length], [15, 21]);
+    check('0040: the samples hold both kinds (twenty refused, nineteen kept)', [jsSays.filter(Boolean).length, jsSays.filter(x => !x).length], [20, 19]);
     check('0040: a record\'s own columns refuse exactly the number shapes the guard refuses', sqlSays, jsSays);
     check('0040: so do a record\'s terms', inTerms, jsSays);
     check('0040: so do a person\'s columns', inPeople, jsSays);

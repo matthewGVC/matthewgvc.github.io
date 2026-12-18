@@ -20,8 +20,9 @@ function check(name, got, want) {
 /* ---------- the guard ---------- */
 const REFUSED = ['123.45.6789', '123\u201345\u20136789', '123 456 789', '123-456-789', '12-3456789', 123456789012, 1e21, 12345678901234567890,
   '123-45-6789', 'SS 123 45 6789', 'her number is 123-45-6789.', '123456789', 'id 987654321 on file', '4111 1111 1111 1111',
-  '4111-1111-1111-1111', '3782 8224 6310 005', '123456789012', 'wire to 000123456789012'];
-const KEPT = ['212 555 0100', '$2,350.00 2019', '10022 1234', 12345678901, 2125550100, 0.0725,
+  '4111-1111-1111-1111', '3782 8224 6310 005', '123456789012', 'wire to 000123456789012',
+  '123-45.6789', '123.45 6789', '123 45\u20136789', 'x 123.45.6789 on file', 'no. 12-3456789 here', 'ref 123 456 789.', '$2,350.00 2019'];
+const KEPT = ['212 555 0100', '$2,350.00 in 2019', '10022 1234', 12345678901, 2125550100, 0.0725,
   '212.555.0100', '212-555-0100', '(212) 555-0100', '2125550100', '212.555.0100 / 917.555.0199', '$1,250,000', '1250000', '1,250,000.00',
   '9/14/2012', '2012-09-14', '10301203587', '49AB1234567', 'New York, NY 10022-1234', '100 Example Street', '2% of the price', '350', '0.4512',
   'Upon Board Approval', 'pat@example.com', '12345678', '1234567890'];
@@ -140,7 +141,16 @@ check('co-op: the terms, as the sheet words them', c.terms, { propertyName: 'Exa
   const long = parseSheet([['ADDRESS:', '1 Example Street'], ['Seller(s):', 'Pat Example'], ['Address:', '5 Elm Street'], ['', 'Apt 3'], ['', 'Springfield, NY 10001'], ['', 'a third loose line'], ['', 'a fourth'],
     ['Purchaser(s):', 'Jo Buyer'], ['License:', 'x', 'Cell:', '917.555.0111'], ['', '', 'Cell:', '917.555.0112'], ['Address:', '9 Oak Road', 'Cell:', '917.555.0113']]);
   check('hostile: an address runs on for two rows and no further', long.parties[0].address, '5 Elm Street, Apt 3, Springfield, NY 10001');
-  check('hostile: after an unkept label nothing is filed under the block until its next kept line', [long.parties[1].cell, long.parties[1].address], ['917.555.0113', '9 Oak Road']);
+  check('an unkept label closes its own row only: the block\'s contact line on the next row is still its own', [long.parties[1].cell, long.parties[1].address], ['917.555.0112', '9 Oak Road']);
+  const odd = parseSheet([['ADDRESS:', '1 Example Street'], ['Seller(s):', 'Pat Example', 'SSN Cell:', '12345678', 'Tax Phone:', '5550100'], ['Constructor:', 'x'], ['__proto__:', 'y'], ['toString:', 'z'],
+    ['Purchaser(s):', 'Jo Buyer', 'Other Contact:', 'Sam Other'], ['', '', 'Cell:', '917.555.0114'], ['', 'sam@example.com'], ['License #:', 'x'], ['', '', 'Cell:', '917.555.0118'], ['Firm:', 'Buyer LLC', 'Cell:', '917.555.0115'],
+    ['Seller\'s Attorney:', 'Lee Lawyer'], ['Address:', '5 Elm Street'], [], ['', 'a stray line']]);
+  check('hostile: a line named for a private number is nobody\'s initials line', [odd.parties[0].cell, odd.parties[0].phone], ['', '']);
+  check('hostile: a label that is a built-in word opens nothing', odd.parties.map(p => p.role), ['seller', 'purchaser', 'seller_attorney']);
+  check('hostile: after an Other Contact beside a block, the contact lines under it are not the block\'s; an email under the block\'s own name is', [odd.parties[1].cell, odd.parties[1].email, odd.parties[1].firm], ['917.555.0115', 'sam@example.com', 'Buyer LLC']);
+  check('hostile: an empty row ends an address', odd.parties[2].address, '5 Elm Street');
+  const box = parseSheet([['ADDRESS:', '1 Example Street'], ['Seller(s):', 'Pat Example', 'Notes:', 'call after six', 'Cell:', '917.555.0116'], ['', 'pat@example.com'], ['', '', 'Cell:', '917.555.0117']]);
+  check('a notes box beside a block: its own row is not read, and the block goes on below it', [box.parties[0].email, box.parties[0].cell], ['pat@example.com', '917.555.0117']);
   check('hostile: the block after them is still read', hostile.parties.find(p => p.role === 'buyer_agent').cell, '917.555.0107');
 }
 const by = (p, role) => p.parties.filter(x => x.role === role);

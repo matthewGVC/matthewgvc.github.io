@@ -6,13 +6,28 @@
      Who may ask is GVC_SEES.can(who, 'folders') (who-sees.js: owner and ops, Matt, 2026-12-11: "Me and ops,
      agents shouldn't need it"; the database's may_ask_folder() says the same). Nothing here tests a role.
      GVC_FOLDER_REQUEST.tidy(s)            → the text trimmed, runs of spaces made one
-     GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId })
+     GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId, startListing, pointPerson })
                                            → the folder_requests row to insert, every text tidied the same way
                                              everywhere (the database's one-open-ask-per-place index compares the
-                                             strings, so the scan, the Errors line and the page must agree)
+                                             strings, so the scan, the Errors line and the page must agree).
+                                             start_listing and point_person (migration 0044) are on the row only
+                                             for startListing with a point person and no propertyId; every other
+                                             row is the one it always was
      GVC_FOLDER_REQUEST.STATES             → the request's states in plain words
 
-   No Drive, no network, no document. Loads in the browser and in Node.
+   Start a listing (R6, part 1). The page's switch is one sync_state row, kind START_KIND, whose detail names the
+   markets it is on for: "on:NYC" or "on:NYC,NJ" (sync_state has no other place for them). Both ends use these:
+     GVC_FOLDER_REQUEST.startWord(markets)       → that detail, known markets only in markets.js order, or null for none
+     GVC_FOLDER_REQUEST.startMarkets(row, now)   → the markets a sync_state row is on for: [] unless it is ok, says
+                                                   on and was checked within START_FRESH_MS (15 minutes), so a
+                                                   stopped desktop app closes the form by itself
+     GVC_FOLDER_REQUEST.STEPS                    → the three lines a listing ask moves through, in order
+     GVC_FOLDER_REQUEST.stepStates(req)          → each line's state for a request: done, doing, wait or failed
+     GVC_FOLDER_REQUEST.LIVE_STAGES / CLOSED_STAGES → the stages a deal is open in, and the ones it is over in
+                                                   (the stage check of migration 0025; a test holds them to it)
+   Nothing writes that sync_state row yet: the desktop app's part comes with the Asana task (part 2).
+
+   No Drive, no network, no document. Loads in the browser and in Node (markets.js beside it).
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -21,6 +36,8 @@
   else global.GVC_FOLDER_REQUEST = api;
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
+  var inNode = typeof module === 'object' && module.exports && typeof require === 'function';
+  function mk() { return inNode ? require('./markets.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_MARKETS; }
 
   function tidy(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
 
@@ -28,10 +45,46 @@
     o = o || {};
     var row = { market: o.market, type: o.type === 'rental' ? 'rental' : 'resale', address: tidy(o.address), unit: tidy(o.unit) || null, town: tidy(o.town) || null };
     if (o.propertyId) row.property_id = o.propertyId;
+    else if (o.startListing === true && tidy(o.pointPerson)) { row.start_listing = true; row.point_person = tidy(o.pointPerson); }
     return row;
   }
 
+  var START_KIND = 'start-listing', START_FRESH_MS = 15 * 60 * 1000;
+  function known(list) {
+    var codes = mk().CODES, want = (Array.isArray(list) ? list : []).map(String);
+    return codes.filter(function (c) { return want.indexOf(c) !== -1; });
+  }
+  function startWord(markets) { var m = known(markets); return m.length ? 'on:' + m.join(',') : null; }
+  function startMarkets(row, now) {
+    if (!row || row.ok !== true || typeof row.detail !== 'string') return [];
+    var m = /^on:([A-Z]+(?:,[A-Z]+)*)$/.exec(row.detail), at = Date.parse(row.checked_at);
+    var t = now == null ? Date.now() : +new Date(now);
+    if (!m || !isFinite(at) || Math.abs(t - at) >= START_FRESH_MS) return [];
+    return known(m[1].split(','));
+  }
+
+  /* a listing ask's three lines. `step` is the desktop app's own word for how far it has got (0044): none yet,
+     folder, sending (the Asana task is being asked for), task, listing */
+  var STEPS = [
+    { key: 'folder', name: 'Folder', done: 'Folder made', doing: 'Making the folder', failed: 'The folder was not made' },
+    { key: 'task', name: 'Asana task', done: 'Asana task made', doing: 'Making the Asana task', failed: 'The Asana task was not made' },
+    { key: 'listing', name: 'Listing', done: 'Listing ready', doing: 'Getting the listing ready', failed: 'The listing is not ready' }
+  ];
+  var REACHED = { folder: 1, sending: 1, task: 2, listing: 3 };
+  function stepStates(req) {
+    var n = (req && REACHED[req.step]) || 0, failed = !!req && req.status === 'failed', over = !!req && req.status === 'done';
+    if (over && !n) n = 1;   // done with no step: the folder was made and the listing was never started
+    return STEPS.map(function (s, i) {
+      if (i < n) return 'done';
+      if (i > n) return 'wait';
+      return failed ? 'failed' : over ? 'wait' : 'doing';
+    });
+  }
+
+  var LIVE_STAGES = ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract'], CLOSED_STAGES = ['Sold', 'Rented', 'Off market', 'Archived'];
+
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
-  return { tidy: tidy, rowOf: rowOf, STATES: STATES };
+  return { tidy: tidy, rowOf: rowOf, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
+    STEPS: STEPS, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

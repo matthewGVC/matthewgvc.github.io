@@ -45,6 +45,18 @@
        the page then says Asana was partly updated and that asking again finishes it, and never "Nothing changed".
    helper/stage-prove.js (the proof on the test listing) is the only other caller of writeStage.
 
+   Start a listing's switch (R6, part 1; migration 0044). Built and tested by itself, and NOTHING HERE CALLS IT YET: the
+   call inside writeWaiting comes with the code that makes a listing's Asana task (part 2), so no file on the PC can
+   open the page's form before the task can be made. This file still creates nothing in Asana.
+     - The switch is %USERPROFILE%\.gvc-helper\start-listing.json, read at use: on only when the file is an object
+       whose `on` is exactly true and whose `markets` is a list naming at least one known market
+       ({ "on": true, "markets": ["NYC"] }). Anything else is off. It ships off: no such file is made by any code here.
+     - sayStartSwitch upserts one sync_state row (kind 'start-listing', detail 'on:NYC' or 'on:NYC,NJ') at most once a
+       minute, with a once-a-minute memory of its own (never SAID). While the switch is off it writes NOTHING, not
+       even 'off': the page needs the row within 15 minutes, so a row that goes stale closes the form by itself.
+     readStartSwitch(file) → { on, markets }; startSwitchFile(home); startWord(sw) → the detail, or null while off;
+     await sayStartSwitch(db, sw, at, state) → true when the row was written
+
      await writeWaiting({ db, cfg, fetch, home?, now? }) → { done, failed }
      await writeStage(taskGid, projectGid, { status, section }, { call, allowed?, sections? })   (a word, or a list of words that mean one place)
                                   → { before: { status, section, stage }, wrote: { status, section } }
@@ -70,6 +82,7 @@ const BATCH = 20;
 const fs = require('fs'), path = require('path');
 const MAP = require('../assets/js/asana-map.js');
 const MOVES = require('../assets/js/stage-moves.js');
+const FR = require('../assets/js/folder-request.js');
 const ROSTER = require('./roster.js');
 const { findField } = require('./asana/allow.js');
 
@@ -364,6 +377,29 @@ async function sayStageSwitch(db, sw, at, state) {
   catch (e) { state.at = 0; return false; }
 }
 
+/* ---------- start a listing's switch (part 1: nothing calls its writer yet, see the header) ---------- */
+const START_SAID = { at: 0 };      // when the start-listing word last went to sync_state (its own memory, never SAID)
+function readStartSwitch(file) {
+  const off = { on: false, markets: [] };
+  try {
+    const j = JSON.parse(fs.readFileSync(typeof file === 'function' ? file() : file, 'utf8'));
+    if (!j || typeof j !== 'object' || Array.isArray(j) || j.on !== true || !Array.isArray(j.markets)) return off;
+    const word = FR.startWord(j.markets.filter(m => typeof m === 'string'));
+    return word ? { on: true, markets: word.slice(3).split(',') } : off;
+  } catch (e) { return off; }
+}
+function startSwitchFile(home) { return path.join(home || require('./config.js').home(), 'start-listing.json'); }
+function startWord(sw) { return sw && sw.on === true ? FR.startWord(sw.markets) : null; }
+/* the word for the page: one row upserted, at most once a minute, and nothing at all while the switch is off */
+async function sayStartSwitch(db, sw, at, state) {
+  const word = startWord(sw);
+  state = state || START_SAID;
+  if (!word || typeof db.upsert !== 'function' || (state.at && Math.abs(at.getTime() - state.at) < STAGE_SAY_MS)) return false;
+  state.at = at.getTime();
+  try { await db.upsert('sync_state', [{ kind: FR.START_KIND, checked_at: at.toISOString(), ok: true, detail: word }], 'kind'); return true; }
+  catch (e) { state.at = 0; return false; }
+}
+
 /* one stage row, already claimed: the row's own tests, its property for the project, then writeStage with the compare */
 async function writeStageRow(w, x) {
   if (stageTooOld(w, x.at)) throw stop('Took too long', STAGE_SAY.old);
@@ -439,4 +475,5 @@ async function writeWaiting(o) {
 }
 
 module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
-  writeStage, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS };
+  writeStage, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
+  readStartSwitch, startSwitchFile, startWord, sayStartSwitch };

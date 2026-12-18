@@ -9,6 +9,7 @@ const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-asana-write-'));
 process.env.GVC_HELPER_HOME = HOME;
 const AW = require('../helper/asana-write.js');
 const MOVES = require('../assets/js/stage-moves.js');
+const FRQ = require('../assets/js/folder-request.js');
 let pass = 0, fail = 0;
 function check(name, got, want) {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -400,12 +401,40 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       fs.writeFileSync(path.join(h, 'stage-write.json'), DEALS); await go('2026-12-18T15:01:00.000Z');
       fs.unlinkSync(path.join(h, 'stage-write.json')); await go('2026-12-18T15:02:01.000Z');
       check('sync_state: the word follows the file: on+deals, then off', d.said.slice(1).map(x => [x[1][0].detail, x[1][0].ok, x[1][0].checked_at]), [['on+deals', true, '2026-12-18T15:01:00.000Z'], ['off', true, '2026-12-18T15:02:01.000Z']]);
-      check('sync_state: every word said is one the page and ask_stage know, or off', d.said.map(x => x[1][0].detail).every(x => x === 'off' || MOVES.isOn(x)), true);
+      check('sync_state: every word said is one the page and ask_stage know, or off (the start-listing row has its own words, held below)', d.said.filter(x => x[1][0].kind !== FRQ.START_KIND).map(x => x[1][0].detail).every(x => x === 'off' || MOVES.isOn(x)), true);
       const none = fakeDb([], []); await AW.writeWaiting({ db: none, cfg: {}, fetch: () => { throw new Error('asked'); }, home: h, stageState: { at: 0 } });
       check('sync_state: with no Asana sign-in nothing is said, so the door stays shut', none.said, []);
       const bad = fakeDb([], []); bad.upsert = async () => { throw new Error('database away'); }; const st2 = { at: 0 };
       const rb = await AW.writeWaiting({ db: bad, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: h, now: NOW, stageState: st2 });
       check('sync_state: a failed write never stops the run, and is tried again next time', [rb, st2.at], [{ done: 0, failed: 0 }, 0]); }
+
+    /* start a listing's switch (R6 part 1): read strictly, said only while on, and called by nothing yet */
+    { const sHome = json => { const d = fs.mkdtempSync(path.join(HOME, 'sl-')); if (json !== undefined) fs.writeFileSync(path.join(d, 'start-listing.json'), json); return d; };
+      const rd = json => AW.readStartSwitch(AW.startSwitchFile(sHome(json))), OFF = { on: false, markets: [] };
+      check('start switch: the file is start-listing.json in the desktop app\'s own folder', path.basename(AW.startSwitchFile(HOME)), 'start-listing.json');
+      check('start switch: no file, a broken file, on without markets, a market nobody knows, "true" as text: all off',
+        [rd(undefined), rd('{oops'), rd('{"on":true}'), rd('{"on":true,"markets":[]}'), rd('{"on":true,"markets":["CT"]}'), rd('{"on":"true","markets":["NYC"]}'), rd('{"on":true,"markets":"NYC"}'), rd('[]'), rd('{"on":false,"markets":["NYC"]}')], Array(9).fill(OFF));
+      check('start switch: on names its markets, known ones only, in the markets\' own order', [rd('{"on":true,"markets":["NYC"]}'), rd('{"on":true,"markets":["FL","NYC","CT",7,"NYC"]}')], [{ on: true, markets: ['NYC'] }, { on: true, markets: ['NYC', 'FL'] }]);
+      check('start switch: the word is on: and the markets, and there is no word for off', [AW.startWord({ on: true, markets: ['NYC'] }), AW.startWord({ on: true, markets: ['NYC', 'NJ'] }), AW.startWord({ on: false, markets: ['NYC'] }), AW.startWord(null)], ['on:NYC', 'on:NYC,NJ', null, null]);
+      const T0 = new Date('2026-12-18T15:00:00.000Z'), at = s => new Date(T0.getTime() + s * 1000);
+      const d = fakeDb([], []), st = { at: 0 }, on = rd('{"on":true,"markets":["NYC","NJ"]}');
+      const wrote = [await AW.sayStartSwitch(d, on, at(0), st), await AW.sayStartSwitch(d, on, at(30), st), await AW.sayStartSwitch(d, on, at(60), st)];
+      check('start switch: said once a minute on its own memory, one row on the kind key', [wrote, d.said], [[true, false, true],
+        [['sync_state', [{ kind: 'start-listing', checked_at: '2026-12-18T15:00:00.000Z', ok: true, detail: 'on:NYC,NJ' }], 'kind'], ['sync_state', [{ kind: 'start-listing', checked_at: '2026-12-18T15:01:00.000Z', ok: true, detail: 'on:NYC,NJ' }], 'kind']]]);
+      check('start switch: the page reads that row as those markets while it is fresh, and as none once it is 15 minutes old',
+        [FRQ.startMarkets(d.said[0][1][0], at(60)), FRQ.startMarkets(d.said[0][1][0], at(15 * 60)), FRQ.startMarkets({ kind: 'start-listing', ok: true, detail: 'on', checked_at: T0.toISOString() }, T0), FRQ.startMarkets({ kind: 'start-listing', ok: false, detail: 'on:NYC', checked_at: T0.toISOString() }, T0)], [['NYC', 'NJ'], [], [], []]);
+      const none = fakeDb([], []), stOff = { at: 0 };
+      check('start switch: no file means no write, not even "off", and no memory of one', [await AW.sayStartSwitch(none, rd(undefined), at(0), stOff), await AW.sayStartSwitch(none, rd('{"on":false,"markets":["NYC"]}'), at(120), stOff), none.said, stOff.at], [false, false, [], 0]);
+      const bad = fakeDb([], []); bad.upsert = async () => { throw new Error('database away'); }; const stBad = { at: 0 };
+      check('start switch: a failed write is not thrown and is tried again next time', [await AW.sayStartSwitch(bad, on, at(0), stBad), stBad.at], [false, 0]);
+      // part 1 is dark: with the file on, the writer's run says the stage switch and nothing about listings, with a sign-in or without one
+      const hOn = sHome('{"on":true,"markets":["NYC","NJ","FL"]}');
+      const run = fakeDb([], [PROP]); await AW.writeWaiting({ db: run, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: hOn, now: NOW, stageState: { at: 0 } });
+      const noTok = fakeDb([], []); await AW.writeWaiting({ db: noTok, cfg: {}, fetch: () => { throw new Error('asked'); }, home: hOn, stageState: { at: 0 } });
+      check('start switch: nothing calls it yet. With the file on, a run writes no start-listing row; with no Asana sign-in it writes nothing at all', [run.said.map(x => x[1][0].kind), noTok.said], [['stage-write'], []]);
+      const body = awSrc.slice(awSrc.indexOf("'use strict'"));
+      check('start switch: sayStartSwitch is written once and called nowhere, and the writer\'s run never reads the file',
+        [(body.match(/sayStartSwitch\(/g) || []).length, /function sayStartSwitch\(/.test(body), /readStartSwitch|startSwitchFile|start-listing/.test(body.slice(body.indexOf('async function writeWaiting'), body.indexOf('module.exports')))], [1, true, false]); }
 
     /* the runner: the 15-second look, and a restart */
     { const { asanaJobs, asanaWritePoll } = require('../helper/runner.js');

@@ -361,6 +361,26 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('the maker names no Asana verb', /asana\.com|'(PUT|POST)'|\/stories/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'folder-make.js'), 'utf8')), false);
   }
 
+  /* ---------- a request to start a listing (0044, R6 part 1): a folder only, no step, Asana never ---------- */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-fstart-')), sw = path.join(dir, 'folder-asana.json');
+    fs.writeFileSync(sw, JSON.stringify({ on: true, only: [], tick: true }));
+    fs.writeFileSync(path.join(dir, 'start-listing.json'), JSON.stringify({ on: true, markets: ['NYC', 'NJ', 'FL'] }));   // a file nothing here reads
+    const root = drive(), T = baseTables(), before = tree(root);
+    const r = await run(root, T, { market: 'NYC', address: '1 Test St', unit: '4A', start_listing: true, point_person: 'some-agent', step: null, task_gid: null, listing_id: null }, { switchFile: sw });
+    const plain = await run(drive(), baseTables(), { market: 'NYC', address: '1 Test St', unit: '4A' }, { switchFile: sw });
+    check('a start_listing request makes the folder and its starter folders, exactly as a folder-only one does', [r.req.status, newOnes(before, tree(root)), r.req.result.path, r.req.message],
+      ['done', [NYB + '/1 Test St/', NYB + '/1 Test St/4A/'].concat(STARTER.map(x => NYB + '/1 Test St/4A/' + x)).sort(), plain.req.result.path, plain.req.message]);
+    check('a start_listing request: no step, task or listing is ever set, in the row or in any write', [[r.req.step, r.req.task_gid, r.req.listing_id],
+      r.db.calls.filter(c => c[0] === 'update' && ['step', 'task_gid', 'listing_id', 'start_listing', 'point_person'].some(k => k in c[2])).length], [[null, null, null], 0]);
+    const shape = w => w.db.calls.map(c => [c[0], c[1], Object.keys(c[0] === 'update' ? c[2] : [].concat(c[2])[0]).sort()]);
+    check('a start_listing request: its writes are the same as a folder-only request\'s (the claim, the place, the done mark)', shape(r), shape(plain));
+    check('a start_listing request: Asana is never called, even with the folder switch on, and no properties row is made', [r.steps.length, T.properties.length], [0, 0]);
+    check('a start_listing request: the log says a listing was asked for, and a folder-only one does not', [r.logs.filter(x => /a listing was asked for/.test(x)).length, plain.logs.filter(x => /listing/.test(x)).length], [1, 0]);
+    const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'folder-make.js'), 'utf8'), code = src.slice(src.indexOf("'use strict'"));
+    check('the maker reads no start-listing switch file and sets no step (part 2\'s work)', [/start-listing|startSwitch/.test(code), /\bstep\s*:|task_gid|listing_id/.test(code)], [false, false]);
+  }
+
   /* ---------- the queue, recover, a missing table, an old market ---------- */
   {
     const T = baseTables();
@@ -419,6 +439,21 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('resolveCI matches case-blind and returns the real spelling', [await FW.resolveCI(D, NJR, ['colts neck', '19 colt\'s gait ln']), await FW.resolveCI(D, NJR, ['Brielle'])], [NJR + '/Colts Neck/19 Colt\'s Gait Ln', null]);
     check('folder-request: the same tidying everywhere (who may ask is who-sees.js, tested by test-who-sees.js)', [FR.rowOf({ market: 'NYC', type: 'rental', address: '  1  Main   St ', unit: ' 4A ', town: '' })],
       [{ market: 'NYC', type: 'rental', address: '1 Main St', unit: '4A', town: null }]);
+    const base44 = { market: 'NYC', type: 'resale', address: '1 Test St', unit: null, town: null };
+    check('folder-request: a listing ask carries start_listing and its point person; without a point person, without the flag, or for a deal that exists, the row is the one it always was',
+      [FR.rowOf({ market: 'NYC', address: '1 Test St', startListing: true, pointPerson: ' some-agent ' }), FR.rowOf({ market: 'NYC', address: '1 Test St', startListing: true }), FR.rowOf({ market: 'NYC', address: '1 Test St', pointPerson: 'some-agent' }),
+        FR.rowOf({ market: 'NYC', address: '1 Test St', startListing: 'yes', pointPerson: 'some-agent' }), FR.rowOf({ market: 'NYC', address: '1 Test St', startListing: true, pointPerson: 'some-agent', propertyId: 'p1' })],
+      [Object.assign({}, base44, { start_listing: true, point_person: 'some-agent' }), base44, base44, base44, Object.assign({}, base44, { property_id: 'p1' })]);
+    const stages25 = (/properties_stage_check check \(stage in\s*\(([^)]*)\)/.exec(fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0025_places.sql'), 'utf8')) || ['', ''])[1].split(',').map(x => x.trim().replace(/'/g, ''));
+    check('folder-request: the open and the over stages are, together, exactly the stages the database allows (0025), and the over ones are the workspace\'s archived ones',
+      [FR.LIVE_STAGES.concat(FR.CLOSED_STAGES).sort(), FR.LIVE_STAGES.filter(s => FR.CLOSED_STAGES.indexOf(s) !== -1), FR.CLOSED_STAGES], [stages25.slice().sort(), [], ['Sold', 'Rented', 'Off market', 'Archived']]);
+    const sw44 = (d, mins) => FR.startMarkets({ kind: 'start-listing', ok: true, detail: d, checked_at: new Date(Date.now() - (mins || 0) * 60000).toISOString() });
+    check('folder-request: the switch row names its markets; a stale, odd or unknown one is none', [sw44('on:NYC'), sw44('on:NJ,NYC'), sw44('on:NYC', 16), sw44('on'), sw44('off'), sw44('on:CT'), sw44('on:nyc'), FR.startMarkets(null), FR.startMarkets({ ok: true, detail: 'on:NYC' })],
+      [['NYC'], ['NYC', 'NJ'], [], [], [], [], [], [], []]);
+    const st44 = (step, status) => FR.stepStates({ step: step || null, status }).join(' ');
+    check('folder-request: a listing ask\'s three lines follow its step and status',
+      [st44(null, 'waiting'), st44(null, 'working'), st44('folder', 'working'), st44('sending', 'working'), st44('task', 'working'), st44('listing', 'done'), st44(null, 'failed'), st44('sending', 'failed'), st44('task', 'failed'), st44(null, 'done')],
+      ['doing wait wait', 'doing wait wait', 'done doing wait', 'done doing wait', 'done done doing', 'done done done', 'failed wait wait', 'done failed wait', 'done done failed', 'done wait wait']);
   }
 
   /* ---------- load order: neither file needs the other first ---------- */

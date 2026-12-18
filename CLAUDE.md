@@ -347,7 +347,7 @@ managers; an ops manager's reads carry their own markets). Its list finds a deal
 `assets/js/deal-sheet.js`, held to the kept list by `node scripts/test-deal-sheet.js`). A listing's page has a quiet **Deal sheet** line at
 the foot of Stages and dates for the same people (`assets/js/job-page/deal-link.js`). The gate comes before every read, nothing from the
 tables goes into storage or the Ctrl K search, and it is never printed or exported yet (the printed transaction sheet is a later slice).
-`scripts/test-deals-readers.js` lists the only files allowed to name the tables (those two scripts are the only pages' readers); don't add one without a reason. A person's Social
+`scripts/test-deals-readers.js` lists the only files allowed to name the tables (the page and the listing line are the only two readers); don't add one without a reason. A person's Social
 Security number, tax ID and account numbers are left out by design (Matt, 2026-12-18): their lines are not on the kept list
 (`helper/deals/guard.js`), and the importer and the tables refuse their usual shapes. The import is run by hand,
 `node helper/deals/import.js` (a dry run that shows counts only; `--apply` writes, after a fresh backup); `helper/README.md` has the steps.

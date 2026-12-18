@@ -53,6 +53,10 @@ check('date words, an in-progress record: closing, else in contract since, else 
   DS.dateWords({ source: 'nyc-progress', closing_date: '2027-02-03', contract_date: '2026-11-03' }, fmt),
   DS.dateWords({ source: 'nyc-progress', contract_date: '2026-11-03' }, fmt),
   DS.dateWords({ source: 'nyc-progress' }, fmt)], ['In progress, closing D(2027-02-03)', 'In progress, in contract since D(2026-11-03)', 'In progress']);
+check('date words, a record whose source is neither file says nothing (never "Closed")', [DS.dateWords({ source: 'elsewhere', closing_date: '2024-03-14' }, fmt), DS.dateWords({}, fmt), DS.dateWords(null, fmt), DS.dateWords({ source: 'constructor' }, fmt)], ['', '', '', '']);
+check('open words, for rows already under In progress: no repeat of the heading', [
+  DS.openWords({ source: 'nyc-progress', closing_date: '2027-02-03', contract_date: '2026-11-03' }, fmt), DS.openWords({ source: 'nyc-progress', contract_date: '2026-11-03' }, fmt), DS.openWords({ source: 'nyc-progress' }, fmt)],
+  ['Closing D(2027-02-03)', 'In contract since D(2026-11-03)', '']);
 check('where it came from', [DS.sourceWords({ source: 'nyc-closed', source_tab: '12E' }), DS.sourceWords({ source: 'nyc-progress', source_tab: ' 100 Example 4A ' }), DS.sourceWords({ source: 'nyc-closed' }), DS.sourceWords({ source: 'elsewhere', source_tab: 'x' })],
   ['From the closed-deals sheet, tab 12E', 'From the in-progress sheet, tab 100 Example 4A', 'From the closed-deals sheet', '']);
 check('the title: address and apartment; the building\'s name when there is no address; a plain line when there is neither (never the tab)', [
@@ -60,15 +64,18 @@ check('the title: address and apartment; the building\'s name when there is no a
   DS.title({ address: '  ', unit: '', source_tab: 'TAB NAME' }), DS.title(null)], ['100 Example St, 4A', '100 Example St', 'Example House, 9C', 'No address on the sheet', 'No address on the sheet']);
 check('the soft line: side, kind, date words; unknown parts are left out, not dashed', [
   DS.softLine({ source: 'nyc-closed', side: 'list', kind: 'coop', closing_date: '2024-03-14' }, fmt), DS.softLine({ source: 'nyc-closed', closing_date: '2024-03-14' }, fmt), DS.softLine({ source: 'nyc-progress', side: 'both' }, fmt)],
-  ['We listed it \u00b7 Co-op \u00b7 Closed D(2024-03-14)', 'Closed D(2024-03-14)', 'Both sides \u00b7 In progress']);
+  ['We listed it \u00b7 Co-op \u00b7 Closed D(2024-03-14)', 'Closed D(2024-03-14)', 'Both sides']);
+check('the soft line of an in-progress record never says "In progress" (the list\'s heading does)', [
+  DS.softLine({ source: 'nyc-progress', side: 'list', kind: 'coop', contract_date: '2026-11-03' }, fmt), DS.softLine({ source: 'nyc-progress', closing_date: '2027-02-03' }, fmt), DS.softLine({ source: 'nyc-progress' }, fmt)],
+  ['We listed it \u00b7 Co-op \u00b7 In contract since D(2026-11-03)', 'Closing D(2027-02-03)', '']);
 
 /* ---------- the groups ---------- */
 const R = (id, o) => Object.assign({ id, source: 'nyc-closed', address: id + ' Example St' }, o);
 const g = DS.groups([
   R('a', { closing_date: '2024-03-14' }), R('b', { closing_date: '2023-01-05' }), R('c', { closing_date: '2024-01-02' }), R('d', {}), R('e', { source: 'nyc-progress', contract_date: '2026-11-03' }),
   R('f', { source: 'nyc-progress', closing_date: '2027-02-03' }), R('g', { source: 'nyc-progress' }), R('h', { address: '9 Example St' }), R('i', { source: 'nyc-progress', contract_date: '2026-12-01' })]);
-check('groups: In progress first, then each year newest first, then No closing date', g.map(x => x.title), ['In progress', '2027', '2024', '2023', 'No closing date']);
-check('groups: a year keeps the order its rows came in; an in-progress record with a closing date sits under its year', g.map(x => x.rows.map(r => r.id).join('')), ['ieg', 'f', 'ac', 'b', 'hd']);
+check('groups: In progress first, then each year newest first, then No closing date', g.map(x => x.title), ['In progress', '2024', '2023', 'No closing date']);
+check('groups: a year keeps the order its rows came in; an in-progress record sits under In progress whatever its dates (newest contract first), never under a year', g.map(x => x.rows.map(r => r.id).join('')), ['iefg', 'ac', 'b', 'hd']);
 check('groups: nothing in, nothing out', [DS.groups([]), DS.groups(null)], [[], []]);
 
 /* ---------- the search: an address, never a person ---------- */
@@ -96,6 +103,35 @@ check('an email is a mailto: link only when it looks like one, with its parts UR
   DS.mail('x@example.com"onmouseover="y'), DS.mail('<pat@example.com>'), DS.mail('pat@example.com (home)')],
   ['mailto:pat@example.com', 'mailto:pat%2Bdeal@example.com', 'mailto:pat%3Fsubject%3Dx%26body%3Dy@example.com', '', '', '', '', '', '', '', '']);
 check('an id is a uuid or it is not an id', [DS.isId('0d0d0000-0000-4000-8000-000000000001'), DS.isId('0d0d0000-0000-4000-8000-00000000000z'), DS.isId('0d0d0000-0000-4000-8000-000000000001&select=*'), DS.isId(''), DS.isId(null)], [true, false, false, false, false]);
+
+/* ---------- the people, by side ---------- */
+const P = (role, position, o) => Object.assign({ role, position, name: role + position }, o);
+const CAST = [P('closing_agent', 1), P('purchaser', 1), P('seller', 2), P('seller', 1), P('buyer_agent', 1), P('seller_agent', 1), P('manager_assistant', 1), P('manager', 1), P('purchaser_attorney', 1), P('seller_attorney', 1)];
+const shape = gs => gs.map(x => [x.title, x.roles.map(r => r.role)]);
+check('people, we listed it: Other side (purchaser\'s attorney, buyer\'s agent, purchaser), Our side (seller\'s attorney, seller\'s agent, seller), then Building', shape(DS.peopleGroups(CAST, 'list')), [
+  ['Other side', ['purchaser_attorney', 'buyer_agent', 'purchaser']], ['Our side', ['seller_attorney', 'seller_agent', 'seller']], ['Building', ['manager', 'manager_assistant', 'closing_agent']]]);
+check('people, we brought the buyer: the same, mirrored', shape(DS.peopleGroups(CAST, 'buy')), [
+  ['Other side', ['seller_attorney', 'seller_agent', 'seller']], ['Our side', ['purchaser_attorney', 'buyer_agent', 'purchaser']], ['Building', ['manager', 'manager_assistant', 'closing_agent']]]);
+check('people, both sides or an unknown side: no side headings, the sheet\'s own role order', [both(CAST, 'both'), both(CAST, null), both(CAST, 'nonsense')], Array(3).fill([['', DS.ROLES.map(r => r[0])]]));
+function both(c, s) { return shape(DS.peopleGroups(c, s)); }
+check('people: a role with nobody in it is not drawn, a group with nobody in it is not drawn, a person with nothing on them is not drawn', [
+  shape(DS.peopleGroups([P('seller', 1), P('manager', 1), P('buyer_agent', 1, { name: '  ' })], 'list')), shape(DS.peopleGroups([P('manager', 1)], 'buy')), shape(DS.peopleGroups([], 'list')), shape(DS.peopleGroups(null, null))],
+  [[['Our side', ['seller']], ['Building', ['manager']]], [['Building', ['manager']]], [], []]);
+check('people: several in a role say the plural once, in position order; one says the singular', (() => { const r = DS.peopleGroups([P('seller', 2, { name: 'B' }), P('seller', 1, { name: 'A' }), P('purchaser', 1)], 'list'); return r.map(g => g.roles.map(x => [x.label, x.people.map(p => p.name)])); })(),
+  [[['Purchaser', ['purchaser1']]], [['Sellers', ['A', 'B']]]]);
+check('people: every role the import keeps is drawn in every grouping', ['list', 'buy', 'both'].map(s => DS.peopleGroups(GUARD.ROLES.map(r => P(r, 1)), s).reduce((n, g) => n.concat(g.roles.map(r => r.role)), []).sort()), Array(3).fill(GUARD.ROLES.slice().sort()));
+check('people: a person who is ours is drawn even with no other word', DS.peopleGroups([{ role: 'seller_agent', position: 1, ours: true }], 'list').length, 1);
+
+/* ---------- a person\'s lines ---------- */
+check('contacts: phones first (office, cell, home, phone), then email, then fax; a real number or address is a link, a fax never', DS.contacts({ fax: '212-555-0113', email: 'pat@example.com', phone: '212-555-0104', home: '212-555-0103', cell: '212-555-0102', office: '212-555-0101' }).map(c => [c.label, c.value, c.href]), [
+  ['Office', '212-555-0101', 'tel:2125550101'], ['Cell', '212-555-0102', 'tel:2125550102'], ['Home', '212-555-0103', 'tel:2125550103'], ['Phone', '212-555-0104', 'tel:2125550104'], ['Email', 'pat@example.com', 'mailto:pat@example.com'], ['Fax', '212-555-0113', '']]);
+check('contacts: a phone or email that is not one stays plain and is labelled Note, never Phone or Email', DS.contacts({ phone: 'call the office', home: '212-555-0101 ext 4', email: 'not an email' }).map(c => [c.label, c.value, c.href]), [
+  ['Note', '212-555-0101 ext 4', ''], ['Note', 'call the office', ''], ['Note', 'not an email', '']]);
+check('contacts: nothing in, nothing out', [DS.contacts({}), DS.contacts(null), DS.contacts({ office: '  ', email: '' })], [[], [], []]);
+
+/* ---------- the market part of a read ---------- */
+check('market part: every state is none, some states are in.(), none or a bad name is null (no read)', [DS.marketPart({ markets: null }), DS.marketPart({ markets: ['NYC'] }), DS.marketPart({ markets: ['NJ', 'FL'] }), DS.marketPart({ markets: [] }), DS.marketPart({}), DS.marketPart({ markets: ['nyc)&x=1'] }), DS.marketPart({ markets: ['NYC', 'a,b'] }), DS.marketPart(null)],
+  ['', '&market=in.(NYC)', '&market=in.(NJ,FL)', null, null, null, '&market=in.(NYC)', null]);
 
 /* ---------- the file names no table: only the two readers do (scripts/test-deals-readers.js) ---------- */
 const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'deal-sheet.js'), 'utf8');

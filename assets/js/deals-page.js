@@ -27,11 +27,10 @@
   'use strict';
 
   var CAP = 1000;
+  var FOLD_AT = 30;
   var LIST = 'id,source,market,side,address,unit,property_name,kind,closing_date,contract_date,place_id,gone_at';
   var DEAL = 'id,source,source_tab,market,side,address,unit,property_name,kind,sale_price,shares,closing_date,contract_date,terms,place_id,corrected_at';
   var PEOPLE = 'role,position,name,firm,address,office,cell,home,fax,phone,email,ours';
-  var NUMBERS = [['office', 'Office'], ['cell', 'Cell'], ['home', 'Home'], ['phone', 'Phone']];
-  var MARKET = /^[A-Z]{2,4}$/;
 
   var esc = function (s) { return global.GVC_ESC ? global.GVC_ESC(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   function rest(path) { return global.GVC_PROPS.call('/rest/v1' + path); }
@@ -48,13 +47,6 @@
     }, function () { return null; });
   }
 
-  /* the market part of a read: '' for a person who sees every state, null for one who sees none (no read at all) */
-  function marketPart(S) {
-    if (S.markets === null) return '';
-    var list = (S.markets || []).filter(function (m) { return MARKET.test(m); });
-    return list.length ? '&market=in.(' + list.join(',') + ')' : null;
-  }
-
   function printLine(text) { return '<p class="dl-print">' + esc(text) + '</p>'; }
   function failedHtml(what) {
     return '<div class="card empty dl-screen" id="dlFailed" role="alert"><b>' + esc(what) + '</b>Check your connection, then try again.<div><button class="b" type="button" id="dlRetry">Try again</button></div></div>';
@@ -62,17 +54,27 @@
 
   /* ---------- the list ---------- */
   function rowHtml(DS, r) {
-    return '<li><a class="dl-row" href="?id=' + encodeURIComponent(r.id) + '">' + raw('b', '', DS.title(r)) + raw('small', '', DS.softLine(r, fmt)) + '</a></li>';
+    var soft = DS.softLine(r, fmt);
+    return '<li><a class="dl-row" href="?id=' + encodeURIComponent(r.id) + '">' + raw('b', '', DS.title(r)) + (soft ? raw('small', '', soft) : '') + '</a></li>';
+  }
+  function yearHtml(DS, g, fold, open) {
+    var items = '<ul>' + g.rows.map(function (r) { return rowHtml(DS, r); }).join('') + '</ul>';
+    if (!fold) return '<section class="dl-year" data-year="' + esc(g.key) + '"><h2>' + esc(g.title) + '</h2>' + items + '</section>';
+    return '<details class="dl-year" data-year="' + esc(g.key) + '"' + (open ? ' open' : '') + '><summary>' + esc(g.title + ' (' + g.rows.length + ')') + '</summary>' + items + '</details>';
   }
   function listHtml(DS, rows) {
-    var groups = DS.groups(rows);
+    var groups = DS.groups(rows), fold = rows.length > FOLD_AT, newest = true;
     return '<div class="dl dl-screen" id="dlMain"><header class="dl-head"><h1>Deal records</h1>' +
       '<label class="sr" for="dlSearch">Search an address</label>' +
       '<input class="inp dl-search" id="dlSearch" type="search" placeholder="Search an address" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
       '</header>' +
       (rows.length >= CAP ? '<p class="dl-note" id="dlCap">Showing the newest 1,000.</p>' : '') +
       (groups.length ? groups.map(function (g) {
-        return '<section class="dl-year" data-year="' + esc(g.key) + '"><h2>' + esc(g.title) + '</h2><ul>' + g.rows.map(function (r) { return rowHtml(DS, r); }).join('') + '</ul></section>';
+        // over 30 records each year folds (native details), the newest year open; In progress is always open and is no fold
+        if (g.key === 'open') return yearHtml(DS, g, false);
+        var open = fold && newest && g.key !== 'none';
+        if (open) newest = false;
+        return yearHtml(DS, g, fold, open);
       }).join('') : '<p class="dl-note" id="dlEmpty">No deal records yet.</p>') +
       '<p class="dl-note" id="dlNoMatch" role="status" hidden>No deal at that address in the record.</p></div>' +
       printLine('Deal records are not printed from this list.');
@@ -82,8 +84,14 @@
     if (!input) return;
     var byId = {}; rows.forEach(function (r) { byId[r.id] = r; });
     var norm = global.GVC_ADDR && global.GVC_ADDR.normalize;
+    var main = host.querySelector('#dlMain');
     input.addEventListener('input', function () {
-      var q = input.value, any = false;
+      var q = input.value, any = false, flat = q.trim() !== '';
+      main.classList.toggle('dl-flat', flat);   // while there is something typed the results are one flat list: no headings, no folds
+      host.querySelectorAll('details.dl-year').forEach(function (d) {
+        if (flat) { if (!d.hasAttribute('data-was')) d.setAttribute('data-was', d.open ? '1' : '0'); d.open = true; }
+        else if (d.hasAttribute('data-was')) { d.open = d.getAttribute('data-was') === '1'; d.removeAttribute('data-was'); }
+      });
       host.querySelectorAll('.dl-year').forEach(function (sec) {
         var shown = 0;
         sec.querySelectorAll('li').forEach(function (li) {
@@ -97,7 +105,7 @@
     });
   }
   function list(host, S) {
-    var DS = global.GVC_DEAL_SHEET, mp = marketPart(S);
+    var DS = global.GVC_DEAL_SHEET, mp = DS.marketPart(S);
     host.setAttribute('data-view', 'list');
     if (mp === null) {   // an ops manager with no market: the empty state, and no read
       host.removeAttribute('aria-busy');
@@ -154,17 +162,9 @@
   }
 
   function personHtml(DS, p) {
-    var lines = [];
-    NUMBERS.forEach(function (n) {
-      if (!has(p[n[0]])) return;
-      var href = DS.tel(p[n[0]]);
-      lines.push('<li><span class="ds-k">' + n[1] + '</span>' + (href ? '<a href="' + esc(href) + '" data-raw>' + esc(String(p[n[0]]).trim()) + '</a>' : raw('span', 'ds-v', String(p[n[0]]).trim())) + '</li>');
+    var lines = DS.contacts(p).map(function (c) {
+      return '<li><span class="ds-k">' + esc(c.label) + '</span>' + (c.href ? '<a href="' + esc(c.href) + '" data-raw>' + esc(c.value) + '</a>' : raw('span', 'ds-v', c.value)) + '</li>';
     });
-    if (has(p.fax)) lines.push('<li><span class="ds-k">Fax</span>' + raw('span', 'ds-v', String(p.fax).trim()) + '</li>');   // a fax number is never a link
-    if (has(p.email)) {
-      var m = DS.mail(p.email);
-      lines.push('<li><span class="ds-k">Email</span>' + (m ? '<a href="' + esc(m) + '" data-raw>' + esc(String(p.email).trim()) + '</a>' : raw('span', 'ds-v', String(p.email).trim())) + '</li>');
-    }
     var name = has(p.name) ? raw('span', '', String(p.name).trim()) : '';
     var ours = p.ours ? (name ? ' ' : '') + '<span class="ds-ours">GVC</span>' : '';
     return '<div class="ds-person">' + (name || ours ? '<p class="ds-name">' + name + ours + '</p>' : '') +
@@ -172,14 +172,16 @@
       (has(p.address) ? raw('p', 'ds-addr', String(p.address).trim()) : '') +
       (lines.length ? '<ul class="ds-lines">' + lines.join('') + '</ul>' : '') + '</div>';
   }
-  function peopleHtml(DS, people) {
-    var blocks = DS.ROLES.map(function (r) {
-      var mine = people.filter(function (p) { return p && p.role === r[0]; }).sort(function (a, b) { return (+a.position || 0) - (+b.position || 0); });
-      mine = mine.filter(function (p) { return p.ours || ['name', 'firm', 'address', 'office', 'cell', 'home', 'fax', 'phone', 'email'].some(function (f) { return has(p[f]); }); });
-      if (!mine.length) return '';
-      return '<div class="ds-role" data-role="' + esc(r[0]) + '"><h3>' + esc(mine.length > 1 ? r[2] : r[1]) + '</h3>' + mine.map(function (p) { return personHtml(DS, p); }).join('') + '</div>';
+  function roleHtml(DS, r) {
+    return '<div class="ds-role" data-role="' + esc(r.role) + '"><h4>' + esc(r.label) + '</h4>' + r.people.map(function (p) { return personHtml(DS, p); }).join('') + '</div>';
+  }
+  /* People, by side when the record says which side we were on (the grouping is deal-sheet.js's, from the record's side alone) */
+  function peopleHtml(DS, people, side) {
+    var body = DS.peopleGroups(people, side).map(function (g) {
+      var roles = g.roles.map(function (r) { return roleHtml(DS, r); }).join('');
+      return g.title ? '<div class="ds-grp" data-group="' + esc(g.key) + '"><h3>' + esc(g.title) + '</h3>' + roles + '</div>' : roles;
     }).join('');
-    return blocks ? '<section class="ds-sec" id="dsPeople"><h2>People</h2><div class="ds-roles">' + blocks + '</div></section>' : '';
+    return body ? '<section class="ds-sec ds-people" id="dsPeople"><h2>People</h2>' + body + '</section>' : '';
   }
 
   function dealHtml(DS, d, people) {
@@ -187,20 +189,20 @@
     var named = has(d.address);   // the building's name is the title when there is no address: it is not said twice
     var building = has(d.property_name) ? String(d.property_name).trim() : has(t.propertyName) ? String(t.propertyName).trim() : '';
     var sub = [named ? building : '', DS.kindWords(d.kind), DS.sideWords(d.side)].filter(Boolean).join(' \u00b7 ');
-    var head = headRows(DS, d), terms = termRows(DS, d);
+    var head = headRows(DS, d), terms = termRows(DS, d), ppl = peopleHtml(DS, people, d.side);
     var from = DS.sourceWords(d), fixed = d.corrected_at ? 'Corrected by Matt' : '';
     var title = DS.title(has(d.address) || has(d.property_name) ? d : Object.assign({}, d, { property_name: building }));
     return '<article class="ds dl-screen" id="dsMain"><a class="ds-back" id="dsBack" href="./">Back to deal records</a>' +
       '<header class="ds-head">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + '</header>' +
       (head.length ? '<section class="ds-sec ds-deal" id="dsDeal"><h2>The deal</h2><dl>' + head.map(function (x) { return '<div class="ds-fact" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
-      (terms.length ? '<section class="ds-sec" id="dsTerms"><h2>Terms and dates</h2><dl>' + terms.map(function (x) { return '<div class="ds-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
-      peopleHtml(DS, people) +
+      (ppl || terms.length ? '<div class="ds-cols">' + ppl +
+        (terms.length ? '<section class="ds-sec ds-terms" id="dsTerms"><h2>Terms and dates</h2><dl>' + terms.map(function (x) { return '<div class="ds-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') + '</div>' : '') +
       (from || fixed ? '<p class="ds-from" id="dsFrom" data-raw>' + esc([from, fixed].filter(Boolean).join('. ') + '.') + '</p>' : '') +
       '</article>' + printLine('The transaction sheet is not printed from here yet.');
   }
 
   function deal(host, S, id) {
-    var DS = global.GVC_DEAL_SHEET, mp = marketPart(S);
+    var DS = global.GVC_DEAL_SHEET, mp = DS.marketPart(S);
     host.setAttribute('data-view', 'deal');
     if (!DS.isId(id) || mp === null) return Promise.resolve(missing(host));   // checked before any request
     global.GVC_SKEL.show(host, 'line', 8);

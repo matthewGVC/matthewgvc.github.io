@@ -3460,12 +3460,13 @@ function part(n) {
     const q = (u, k) => new URLSearchParams(u.split('?')[1] || '').get(k);
     const lineOf = page => page.$$eval('#dealSheetHost .dsl a', a => a.map(x => [x.textContent, x.getAttribute('href')]));
     const OPS_NY = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] }, OPS_NJ = { name: 'Ops Shore', initials: 'OS', role: 'ops', market: 'NJ', markets: ['NJ'] };
-    const WANT = [['Deal sheet: in progress, in contract since 3 Nov 2026', '../deals/?id=' + DID(2)], ['Deal sheet: closed 14 Mar 2019', '../deals/?id=' + DID(1)]];
+    const WANT = [['Deal sheet \u00b7 in progress, in contract since 3 Nov 2026', '../deals/?id=' + DID(2)], ['Deal sheet \u00b7 closed 14 Mar 2019', '../deals/?id=' + DID(1)]];
 
     t = await open(browser, { path: LISTING, rows: dealRows() });
     p = t.page;
     let du = dealUrls(t);
     check('deal sheet line, owner: one line per record at the listing\'s place, newest first, each linking to the deal sheet', await lineOf(p), WANT);
+    check('deal sheet line: the whole line is the one link, and it reads as a link (underlined)', await p.$$eval('#dealSheetHost .dsl', l => l.map(x => [x.children.length, x.firstElementChild.tagName, x.firstElementChild.textContent === x.textContent, getComputedStyle(x.firstElementChild).textDecorationLine])), [[1, 'A', true, 'underline'], [1, 'A', true, 'underline']]);
     check('deal sheet line: it sits at the foot of the Stages and dates card', await p.evaluate(() => { const h = document.getElementById('dealSheetHost'); return [h.parentElement.id, h === h.parentElement.lastElementChild]; }), ['stagesCard', true]);
     check('deal sheet line: one read, of the records at this place only; never the people', [du.length, du.map(u => u.split('?')[0])], [1, ['deal_records']]);
     check('deal sheet line, on its URL: this place, still in its file, four columns (no name, no price), ten at most, no market filter for the owner',

@@ -7,8 +7,8 @@
 
    For a person who can readDeals (GVC_SEES: the owner, an admin, an ops manager) and nobody else, on a listing that
    has a place: one read of deal_records at that place (id, source and the two dates only; at most 10; an ops
-   manager's read carries their own markets). Each record found is one quiet line, "Deal sheet: closed 14 Mar 2024",
-   linking to the deal sheet on screen (workspace/deals/). No names, no price. No rows, or a read that failed: nothing
+   manager's read carries their own markets). Each record found is one quiet line, "Deal sheet \u00b7 closed 14 Mar 2024"
+   (the whole line is the link), going to the deal sheet on screen (workspace/deals/). No names, no price. No rows, or a read that failed: nothing
    at all. The host is not drawn and the read is not made for anyone else; it asks ctx.me, so the owner's View as is
    honoured. Hidden in print (workspace/job/index.html). The words are assets/js/deal-sheet.js.
    ============================================================ */
@@ -16,7 +16,6 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
   var COLS = 'id,source,closing_date,contract_date';
-  var MARKET = /^[A-Z]{2,4}$/;
   var S = { id: null, rows: [], asked: false };
 
   function sees(ctx) { return global.GVC_SEES && ctx.me && !ctx.me.checkFailed && ctx.me.role ? global.GVC_SEES.of(ctx.me) : null; }
@@ -24,19 +23,13 @@
     var who = sees(ctx);
     return ctx.kind === 'listing' && !ctx.dev && !!(ctx.row && ctx.row.place_id) && !!global.GVC_DEAL_SHEET && !!who && who.can('readDeals') && who.pageAllowed('deals');
   }
-  /* '' for a person who sees every state, null for one who sees none (no read at all) */
-  function marketPart(who) {
-    if (who.markets === null) return '';
-    var list = (who.markets || []).filter(function (m) { return MARKET.test(m); });
-    return list.length ? '&market=in.(' + list.join(',') + ')' : null;
-  }
 
   function lines(ctx) {
     var DS = global.GVC_DEAL_SHEET, esc = ctx.esc, W = ctx.W;
     if (S.id !== ctx.row.id || !S.rows.length) return '';
     return S.rows.map(function (r) {
       var words = DS.dateWords(r, W.fmtDayYear);
-      return '<p class="dsl"><a href="../deals/?id=' + encodeURIComponent(r.id) + '">Deal sheet: ' + esc(words.charAt(0).toLowerCase() + words.slice(1)) + '</a></p>';
+      return '<p class="dsl"><a href="../deals/?id=' + encodeURIComponent(r.id) + '">Deal sheet' + (words ? ' \u00b7 ' + esc(words.charAt(0).toLowerCase() + words.slice(1)) : '') + '</a></p>';
     }).join('');
   }
 
@@ -50,7 +43,7 @@
     var id = ctx.row.id;
     if (S.id !== id) S = { id: id, rows: [], asked: false };
     if (S.asked) return;   // read once per listing: a redraw paints what is already known (html above)
-    var who = sees(ctx), mp = marketPart(who), DS = global.GVC_DEAL_SHEET;
+    var DS = global.GVC_DEAL_SHEET, who = sees(ctx), mp = DS.marketPart(who);
     S.asked = true;
     if (mp === null) return;
     global.GVC_PROPS.call('/rest/v1/deal_records?place_id=eq.' + encodeURIComponent(ctx.row.place_id) + '&gone_at=is.null&select=' + COLS + '&limit=10' + mp).then(function (rows) {

@@ -73,10 +73,14 @@ const PARTIES = [   // out of order on purpose: the page puts the roles in the s
   party('coop', 'manager', 1, { name: 'Morgan Sample', firm: 'Sample Management Co', office: '212-555-0107', fax: '212-555-0117' }),
   party('coop', 'purchaser_attorney', 1, { name: 'Jamie Sample', firm: 'Example & Example PC', office: '212-555-0104' }),
   party('coop', 'seller_attorney', 1, { name: 'Alex Sample', firm: 'Sample & Sample LLP', address: '1 Example Plaza, New York', office: '212-555-0103', fax: '212-555-0113', email: 'alex@example.com' }),
+  party('condo', 'purchaser', 1, { name: 'Lou Sample', cell: '212-555-0121' }),
+  party('condo', 'seller_attorney', 1, { name: 'Kim Sample', office: '212-555-0122' }),
+  party('y23', 'seller', 1, { name: 'Max Sample' }),
+  party('y23', 'purchaser', 1, { name: 'Ned Sample' }),
   party('sparse', 'seller_attorney', 1, { firm: 'Sample & Sample LLP', phone: 'call the office', email: 'not an email' }),
   party('hostile', 'seller', 1, { name: '<script>window.__x=3</script>', firm: '<img src=x onerror="window.__x=4">', email: 'x@example.com"onmouseover="window.__x=5', office: '212-555-0100<b>' })
 ];
-const NAMES = /Pat Sample|Sam Sample|Robin Sample|Alex Sample|Jamie Sample|Avery Sample|Jordan Sample|Morgan Sample|Lee Sample|Casey Sample|Sample & Sample|Example & Example|Sample Realty|Sample Management/;
+const NAMES = /Pat Sample|Sam Sample|Lou Sample|Kim Sample|Max Sample|Ned Sample|Robin Sample|Alex Sample|Jamie Sample|Avery Sample|Jordan Sample|Morgan Sample|Lee Sample|Casey Sample|Sample & Sample|Example & Example|Sample Realty|Sample Management/;
 const PRICES = /1,250,000|1250000|2,000,000|2000000|1,300,000|1300000|see rider/;
 
 const WHO = {
@@ -159,13 +163,15 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('the list\'s read asks for no price, no shares, no terms, no tab title and no person', param(dr[0], 'select').split(',').filter(c => /^(sale_price|shares|terms|source_tab|name|firm|address_line|email|phone|cell|home|office|fax|role|ours|\*)$/.test(c)), []);
   check('the list\'s columns are the ones the page says it reads', await p.evaluate(() => [GVC_DEALS.LIST, GVC_DEALS.DEAL, GVC_DEALS.PEOPLE, GVC_DEALS.CAP]), [LIST_SELECT, DEAL_SELECT, PEOPLE_SELECT, 1000]);
   check('the tab says GVC Workspace, and the one heading is Deal records', [await p.title(), await texts(p, 'h1')], ['GVC Workspace', ['Deal records']]);
-  check('grouped by year of closing, newest first; In progress first and No closing date last', await texts(p, '.dl-year > h2'), ['In progress', '2027', '2024', '2023', '2022', 'No closing date']);
+  check('grouped by year of closing, newest first; In progress first and No closing date last', await texts(p, '.dl-year > h2'), ['In progress', '2024', '2023', '2022', 'No closing date']);
+  check('a list of 30 or fewer is all open as it was: headings, no folds', [await has(p, 'details'), await has(p, 'summary'), await p.$$eval('.dl-year', s => s.map(x => x.tagName))], [false, false, Array(5).fill('SECTION')]);
   check('each group\'s rows: the address and apartment in weight (a record that left its file is not drawn)', await p.$$eval('.dl-year', s => s.map(x => [...x.querySelectorAll('.dl-row b')].map(b => b.textContent))), [
-    ['300 Example Blvd, 2B', '500 Example Pl'], ['400 Sample Rd'], ['100 Example St, 4A', '12 West 9 Street, 7C', '5 Shore Example Rd'], ['200 Sample Ave, PH', 'No address on the sheet'],
+    ['400 Sample Rd', '300 Example Blvd, 2B', '500 Example Pl'], ['100 Example St, 4A', '12 West 9 Street, 7C', '5 Shore Example Rd'], ['200 Sample Ave, PH', 'No address on the sheet'],
     ['<img src=x onerror="window.__x=1">, "><b>bold</b>'], ['Sample Court']]);
-  check('the soft line: our side, co-op or condo, the date words; an unknown side or kind is left out', await p.$$eval('.dl-row', a => a.map(x => x.querySelector('small').textContent)), [
-    'We listed it \u00b7 Co-op \u00b7 In progress, in contract since 3 Nov 2026', 'In progress', 'In progress, closing 3 Feb 2027', 'We listed it \u00b7 Co-op \u00b7 Closed 14 Mar 2024', 'We brought the buyer \u00b7 Condo \u00b7 Closed 5 Jan 2024',
+  check('the soft line: our side, co-op or condo, the date words; an unknown side or kind is left out; rows under In progress never repeat those words (the heading says them), and with no date there is no line at all', await p.$$eval('.dl-row', a => a.map(x => x.querySelector('small') ? x.querySelector('small').textContent : '')), [
+    'Closing 3 Feb 2027', 'We listed it \u00b7 Co-op \u00b7 In contract since 3 Nov 2026', '', 'We listed it \u00b7 Co-op \u00b7 Closed 14 Mar 2024', 'We brought the buyer \u00b7 Condo \u00b7 Closed 5 Jan 2024',
     'Closed 5 May 2024', 'Both sides \u00b7 Closed 30 Jun 2023', 'Closed 1 Feb 2023', 'Closed 4 Apr 2022', 'Closed']);
+  check('an in-progress record with a closing date sits under In progress, not under its year', await p.$$eval('.dl-year[data-year="open"] .dl-row b', b => b.map(x => x.textContent).filter(x => x === '400 Sample Rd')), ['400 Sample Rd']);
   check('a row is a link to its deal', await p.$eval('.dl-year[data-year="2024"] .dl-row', a => a.getAttribute('href')), '?id=' + D.coop);
   let body = await bodyText(p), html = await p.content();
   check('the list holds no name, no price and no tab title', [NAMES.test(html), PRICES.test(html), /SECRET TAB TITLE|tab coop|100 Example 4A/.test(html)], [false, false, false]);
@@ -272,7 +278,8 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       check('the people\'s read, on its URL: this deal, by position, 100 at most, the twelve columns', [param(dr[1], 'deal_id'), param(dr[1], 'order'), param(dr[1], 'limit'), param(dr[1], 'select')], ['eq.' + D.coop, 'position', '100', PEOPLE_SELECT]);
       check('the tab still says GVC Workspace, and no address is in the page\'s title', [await p.title(), await p.evaluate(() => document.title)], ['GVC Workspace', 'GVC Workspace']);
       check('the heading: the address and apartment; under it the building, co-op, our side', [await texts(p, '.ds-head h1'), await texts(p, '.ds-sub')], [['100 Example St, 4A'], ['Example House \u00b7 Co-op \u00b7 We listed it']]);
-      check('the parts, in the sheet\'s order', await p.$$eval('#dsMain > *', e => e.map(x => x.id || x.className)), ['dsBack', 'ds-head', 'dsDeal', 'dsTerms', 'dsPeople', 'dsFrom']);
+      check('the parts, in the sheet\'s order', await p.$$eval('#dsMain > *', e => e.map(x => x.id || x.className)), ['dsBack', 'ds-head', 'dsDeal', 'ds-cols', 'dsFrom']);
+      check('inside the columns: People, then Terms and dates', await p.$$eval('.ds-cols > *', e => e.map(x => x.id)), ['dsPeople', 'dsTerms']);
       check('The deal: price, shares, contract, closing, each from its own column', await p.$$eval('#dsDeal .ds-fact', e => e.map(x => [x.dataset.term, x.querySelector('dt').textContent, x.querySelector('dd').textContent])),
         [['salePrice', 'Sale price', '$1,250,000'], ['shares', 'Shares', '450'], ['signedContract', 'Contract signed', '10 Jan 2024'], ['closingDate', 'Closing', '14 Mar 2024']]);
       check('Terms and dates: every other kept term, in the table\'s order and under its labels; a head term is not drawn again, an unknown key is not drawn at all',
@@ -281,17 +288,23 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
           ['inclusions', 'Inclusions', 'Washer, dryer, all window treatments'], ['acceptedOffer', 'Accepted offer', '1 Dec 2023'], ['interviewDate', 'Board interview', 'week of 2/12'], ['boardApproved', 'Board approved', '20 Feb 2024']]);
       check('the terms keep the table\'s order', await p.$$eval('#dsTerms .ds-row', e => e.map(x => x.dataset.term)), DS.TERMS.map(x => x[0]).filter(k => ['askingPrice', 'maintenance', 'flipTax', 'commission', 'financing', 'inclusions', 'acceptedOffer', 'interviewDate', 'boardApproved'].includes(k)));
       check('the unknown key\'s value is nowhere on the page', (await p.content()).includes('NOT A KEPT TERM'), false);
-      check('People: one block per role in the sheet\'s order, the heading plural when there are several', await p.$$eval('.ds-role', e => e.map(x => [x.dataset.role, x.querySelector('h3').textContent])), [
-        ['seller', 'Sellers'], ['purchaser', 'Purchaser'], ['seller_attorney', 'Seller\'s attorney'], ['purchaser_attorney', 'Purchaser\'s attorney'], ['seller_agent', 'Seller\'s agent'], ['buyer_agent', 'Buyer\'s agent'],
-        ['manager', 'Managing agent'], ['manager_assistant', 'Managing agent\'s assistant'], ['closing_agent', 'Closing agent']]);
+      check('People of a deal we listed: Other side, Our side, Building, each holding its roles in order, the role heading plural when there are several', await p.$$eval('.ds-grp', g => g.map(x => [x.querySelector('h3').textContent, [...x.querySelectorAll('.ds-role')].map(r => [r.dataset.role, r.querySelector('h4').textContent])])), [
+        ['Other side', [['purchaser_attorney', 'Purchaser\'s attorney'], ['buyer_agent', 'Buyer\'s agent'], ['purchaser', 'Purchaser']]],
+        ['Our side', [['seller_attorney', 'Seller\'s attorney'], ['seller_agent', 'Seller\'s agent'], ['seller', 'Sellers']]],
+        ['Building', [['manager', 'Managing agent'], ['manager_assistant', 'Managing agent\'s assistant'], ['closing_agent', 'Closing agent']]]]);
+      check('several people in one role: the role heading once, each person a name row (a paragraph, never a heading), the second with a 1px line above and 16px between', await p.$eval('.ds-role[data-role="seller"]', r => { const ps = [...r.querySelectorAll('.ds-person')], cs = getComputedStyle(ps[1]);
+        return [r.querySelectorAll('h4').length, r.querySelectorAll('h1,h2,h3,h4,h5,h6').length, ps.map(x => x.querySelector('.ds-name').tagName), cs.borderTopWidth, cs.borderTopStyle, parseFloat(cs.marginTop) + parseFloat(cs.paddingTop), getComputedStyle(ps[0]).borderTopWidth, getComputedStyle(ps[0].querySelector('.ds-name')).fontSize]; }),
+        [1, 1, ['P', 'P'], '1px', 'solid', 16, '0px', '16px']);
       check('people within a role are in the sheet\'s position order', await texts(p, '.ds-role[data-role="seller"] .ds-name'), ['Pat Sample', 'Sam Sample']);
       check('a person: name first, the firm beneath, the address, then each number that exists with its label, then the email', await p.$eval('.ds-role[data-role="seller_attorney"] .ds-person', x => [...x.children].map(c => c.className + ': ' + c.innerText.replace(/\s+/g, ' ').trim())),
-        ['ds-name: Alex Sample', 'ds-firm: Sample & Sample LLP', 'ds-addr: 1 Example Plaza, New York', 'ds-lines: Office 212-555-0103 Fax 212-555-0113 Email alex@example.com']);
+        ['ds-name: Alex Sample', 'ds-firm: Sample & Sample LLP', 'ds-addr: 1 Example Plaza, New York', 'ds-lines: Office 212-555-0103 Email alex@example.com Fax 212-555-0113']);
       check('a number is a tel: link of its digits; a fax is plain text; an email is a mailto: link', await p.$$eval('.ds-role[data-role="seller_attorney"] .ds-lines li', l => l.map(x => [x.querySelector('.ds-k').textContent, (x.querySelector('a') || {}).href || null])),
-        [['Office', 'tel:2125550103'], ['Fax', null], ['Email', 'mailto:alex@example.com']]);
+        [['Office', 'tel:2125550103'], ['Email', 'mailto:alex@example.com'], ['Fax', null]]);
       check('a number with words in it stays plain text; an email with a plus is encoded in its link', await p.$$eval('.ds-role[data-role="seller"] .ds-person:first-of-type .ds-lines li', l => l.map(x => [x.querySelector('.ds-k').textContent, x.querySelector('a') ? x.querySelector('a').getAttribute('href') : 'plain: ' + x.querySelector('.ds-v').textContent])),
-        [['Home', 'plain: 212-555-0101 ext 4'], ['Email', 'mailto:pat%2Bdeal@example.com']]);
-      check('an email that is not one stays plain text', await p.$$eval('.ds-role[data-role="manager_assistant"] .ds-lines li', l => l.map(x => [!!x.querySelector('a'), x.querySelector('.ds-v').textContent])), [[false, 'lee at example dot com']]);
+        [['Note', 'plain: 212-555-0101 ext 4'], ['Email', 'mailto:pat%2Bdeal@example.com']]);
+      check('an email that is not one stays plain text and is labelled Note, never Email', await p.$$eval('.ds-role[data-role="manager_assistant"] .ds-lines li', l => l.map(x => [x.querySelector('.ds-k').textContent, !!x.querySelector('a'), x.querySelector('.ds-v').textContent])), [['Note', false, 'lee at example dot com']]);
+      check('a contact line: the label in a 56px column, the value beside it, 44px to tap with no padding stacked on the height', await p.$eval('.ds-role[data-role="seller_attorney"] .ds-lines li', li => { const k = li.querySelector('.ds-k').getBoundingClientRect(), a = li.querySelector('a').getBoundingClientRect(), cs = getComputedStyle(li), h4 = getComputedStyle(li.closest('.ds-role').querySelector('h4'));
+        return [Math.round(a.left - k.left), Math.round(li.getBoundingClientRect().height), Math.round(a.height), cs.paddingTop + cs.paddingBottom, h4.fontSize]; }), [56, 44, 44, '0px0px', '12px']);
       check('our own agent\'s line says GVC', await texts(p, '.ds-role[data-role="seller_agent"] .ds-name'), ['Avery Sample GVC']);
       check('the last line: the file and tab it came from, and that it was corrected', await texts(p, '#dsFrom'), ['From the closed-deals sheet, tab 100 Example 4A. Corrected by Matt.']);
       check('a link back to the list, and no link to a listing', [await p.$eval('#dsBack', a => [a.textContent, a.getAttribute('href')]), await p.$$eval('#dsMain a[href*="job/"]', a => a.length)], [['Back to deal records', './'], 0]);
@@ -307,13 +320,30 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       sideways: document.documentElement.scrollWidth > window.innerWidth, over: [...document.querySelectorAll('.ds *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).length,
       col: Math.round(b.width), centred: Math.abs((b.left - mn.left) - (mn.right - b.right)) <= 2, tap: [...document.querySelectorAll('.ds a')].map(a => Math.round(a.getBoundingClientRect().height)),
       cards: document.querySelectorAll('.ds .card, .ds table, .ds img, .ds svg, .ds .ph, .ds .chip').length }; });
-    check('a deal at ' + name + ': no sideways scroll, nothing past the right edge, one column no wider than 720', [m.sideways, m.over, m.col <= 720], [false, 0, true]);
+    check('a deal at ' + name + ': no sideways scroll, nothing past the right edge, one column no wider than 720', [m.sideways, m.over, m.col <= (name === 'desktop' ? 1040 : 720)], [false, 0, true]);
     check('a deal at ' + name + ': every link (back, each number, each email) is at least 44 px tall', m.tap.filter(h => h < 44), []);
     check('a deal at ' + name + ': a document, not a dashboard: no card, table, picture, icon or pill inside it', m.cards, 0);
     if (name === 'desktop') check('a deal on a desktop: the column is centred', m.centred, true);
+    const lay = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), pe = r('#dsPeople'), te = r('#dsTerms'), row = document.querySelector('#dsTerms .ds-row'), dt = row.querySelector('dt'), dd = row.querySelector('dd'),
+      cs = getComputedStyle(dd), edge = e => ['Top', 'Bottom'].some(s => parseFloat(getComputedStyle(e)['border' + s + 'Width']) >= 2 && getComputedStyle(e)['border' + s + 'Style'] !== 'none');
+      return { beside: te.left >= pe.right - 1, below: te.top >= pe.bottom - 1, ratio: Math.round(pe.width / te.width * 10), labels: Math.round(dt.getBoundingClientRect().width / dd.getBoundingClientRect().width * 100), dd: [cs.fontSize, cs.fontWeight], dtPad: getComputedStyle(dt).paddingTop,
+        heavy: [...document.querySelectorAll('main, main *')].filter(edge).map(e => e.className), peopleFirst: pe.top < te.top + 1 || te.left > pe.left }; });
+    check('a deal at ' + name + ': ' + (name === 'desktop' ? 'people on the left and terms on the right, 7 parts to 5' : 'one column, people above terms'), name === 'desktop' ? [lay.beside, lay.ratio] : [lay.below], name === 'desktop' ? [true, 14] : [true]);
+    check('a deal at ' + name + ': terms in 4fr and 7fr columns, the value 15px at weight 600, the label 1px down so baselines sit together', [lay.labels, lay.dd, lay.dtPad], [57, ['15px', '600'], '1px']);
+    check('a deal at ' + name + ': one heavy navy rule on the page (under the header), not two', lay.heavy, ['ds-head']);
     check('a deal at ' + name + ': no page errors', t.errors, []);
     await t.ctx.close();
   }
+  t = await open({ query: '?id=' + D.coop, viewport: { width: 900, height: 900 } });
+  check('a deal at 900 wide (under 960): still one column, people above terms', await t.page.evaluate(() => document.querySelector('#dsTerms').getBoundingClientRect().top >= document.querySelector('#dsPeople').getBoundingClientRect().bottom - 1), true);
+  await t.ctx.close();
+  // the other sides: derived from the record's side alone
+  t = await open({ query: '?id=' + D.condo });
+  check('a deal we brought the buyer on: the mirror (the seller\'s side is Other side, ours holds the purchaser)', await t.page.$$eval('.ds-grp', g => g.map(x => [x.querySelector('h3').textContent, [...x.querySelectorAll('.ds-role')].map(r => r.dataset.role)])), [['Other side', ['seller_attorney']], ['Our side', ['purchaser']]]);
+  await t.ctx.close();
+  t = await open({ query: '?id=' + D.y23 });
+  check('a deal with both sides: no side headings, the sheet\'s own role order', [await has(t.page, '.ds-grp'), await t.page.$$eval('.ds-role', r => r.map(x => x.dataset.role))], [false, ['seller', 'purchaser']]);
+  await t.ctx.close();
 
   /* ---------- a sparse deal: absent parts are absent ---------- */
   t = await open({ query: '?id=' + D.sparse, viewport: { width: 390, height: 844 } });
@@ -322,7 +352,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('a price that is only the sheet\'s words is shown as written; no shares, no dates', await p.$$eval('#dsDeal .ds-fact', e => e.map(x => [x.querySelector('dt').textContent, x.querySelector('dd').textContent])), [['Sale price', 'see rider']]);
   check('no other term: no Terms and dates part at all', await has(p, '#dsTerms'), false);
   check('one person with no name: the firm, and a number and an email that are not ones stay plain text', [await p.$$eval('.ds-role', e => e.map(x => x.dataset.role)), await has(p, '.ds-name'), await texts(p, '.ds-firm'),
-    await p.$$eval('.ds-lines li', l => l.map(x => [x.querySelector('.ds-k').textContent, !!x.querySelector('a'), x.querySelector('.ds-v').textContent]))], [['seller_attorney'], false, ['Sample & Sample LLP'], [['Phone', false, 'call the office'], ['Email', false, 'not an email']]]);
+    await p.$$eval('.ds-lines li', l => l.map(x => [x.querySelector('.ds-k').textContent, !!x.querySelector('a'), x.querySelector('.ds-v').textContent]))], [['seller_attorney'], false, ['Sample & Sample LLP'], [['Note', false, 'call the office'], ['Note', false, 'not an email']]]);
   check('not corrected: the last line is the file and tab alone', await texts(p, '#dsFrom'), ['From the closed-deals sheet, tab Sample Court.']);
   check('a sparse deal on a phone: no sideways scroll, no page errors', [await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), t.errors], [false, []]);
   await t.ctx.close();
@@ -373,9 +403,28 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   t = await open({ records: [] });
   check('no records: the plain line, and no search to miss in', [await texts(t.page, '#dlEmpty'), await t.page.$eval('#dlNoMatch', e => e.hidden)], [['No deal records yet.'], true]);
   await t.ctx.close();
+  const FOLD = Array.from({ length: 34 }, (_, i) => rec('coop', { id: id(6000 + i), address: (i + 1) + ' Fold Example St', closing_date: (2020 + (i % 5)) + '-0' + (1 + (i % 9)) + '-15' })).concat([
+    rec('open', { id: id(6100), source: 'nyc-progress', address: '1 Open Example St', contract_date: '2026-11-03' }), rec('open', { id: id(6101), source: 'nyc-progress', address: '2 Open Example St' }), rec('blank', { id: id(6102), address: '1 Nodate Example St' })]);
   const many = Array.from({ length: 1003 }, (_, i) => rec('coop', { id: id(5000 + i), address: (i + 1) + ' Example St', closing_date: '20' + String(10 + (i % 15)).padStart(2, '0') + '-01-15' }));
   t = await open({ records: many });
   check('at the cap the page says so, and draws no more than 1,000 rows', [await texts(t.page, '#dlCap'), await t.page.$$eval('.dl-row', r => r.length)], [['Showing the newest 1,000.'], 1000]);
+  await t.ctx.close();
+
+  /* ---------- a long list folds by year ---------- */
+  t = await open({ records: FOLD, viewport: { width: 390, height: 844 } });
+  p = t.page;
+  const yr = async () => p.$$eval('details.dl-year', d => d.map(x => [x.querySelector('summary').textContent, x.open]));
+  check('over 30 records: each year is a details reading "2024 (6)", only the newest open; the group with no date is folded too', await yr(), [['2024 (6)', true], ['2023 (7)', false], ['2022 (7)', false], ['2021 (7)', false], ['2020 (7)', false], ['No closing date (1)', false]]);
+  check('over 30 records: In progress is a plain open section with its heading, not a details', await p.$eval('.dl-year[data-year="open"]', s => [s.tagName, s.querySelector('h2').textContent, s.querySelectorAll('li').length, !!s.querySelector('summary')]), ['SECTION', 'In progress', 2, false]);
+  check('over 30 records: every summary is 44px tall, and the closed years show no rows', [await p.$$eval('summary', s => s.map(x => Math.round(x.getBoundingClientRect().height))), await p.$$eval('details.dl-year:not([open]) .dl-row', r => r.filter(x => x.checkVisibility()).length)], [Array(6).fill(44), 0]);
+  await p.click('summary:has-text("2023 (7)")');
+  check('a year opens on its summary', (await yr()).map(x => x[1]), [true, true, false, false, false, false]);
+  await p.fill('#dlSearch', 'Fold Example'); await p.waitForTimeout(80);
+  check('while the search has text: one flat list, every year open, no summary or heading to see, only the matches', await p.evaluate(() => [[...document.querySelectorAll('details.dl-year')].every(d => d.open), [...document.querySelectorAll('summary, .dl-year > h2')].filter(e => e.offsetParent !== null).length,
+    [...document.querySelectorAll('.dl-row')].filter(e => e.offsetParent !== null).length]), [true, 0, 34]);
+  await p.fill('#dlSearch', ''); await p.waitForTimeout(80);
+  check('clearing the search puts the folds back as they were', await yr(), [['2024 (6)', true], ['2023 (7)', true], ['2022 (7)', false], ['2021 (7)', false], ['2020 (7)', false], ['No closing date (1)', false]]);
+  check('a long list: no sideways scroll, no page errors', [await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), t.errors], [false, []]);
   await t.ctx.close();
 
   /* ---------- the list on a phone ---------- */
@@ -393,7 +442,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   if (SHOTS) {
     const CLEAN = RECORDS.filter(r => [D.hostile, D.gone, D.nj].indexOf(r.id) === -1);
     const PHONE = { width: 390, height: 844 }, DESK = { width: 1280, height: 900 };
-    for (const [file, o] of [['deals-list-phone.png', { viewport: PHONE }], ['deals-list-desktop.png', { viewport: DESK }], ['deal-coop-phone.png', { viewport: PHONE, query: '?id=' + D.coop }], ['deal-coop-desktop.png', { viewport: DESK, query: '?id=' + D.coop }],
+    for (const [file, o] of [['deals-list-phone.png', { viewport: PHONE }], ['deals-list-desktop.png', { viewport: DESK }], ['deals-list-folded-phone.png', { viewport: PHONE, records: FOLD }], ['deal-coop-phone.png', { viewport: PHONE, query: '?id=' + D.coop }], ['deal-coop-desktop.png', { viewport: DESK, query: '?id=' + D.coop }],
       ['deal-sparse-phone.png', { viewport: PHONE, query: '?id=' + D.sparse }], ['deals-notforyou-phone.png', { viewport: PHONE, who: 'agent' }]]) {
       t = await open(Object.assign({ records: CLEAN }, o));
       await shot(t.page, file);

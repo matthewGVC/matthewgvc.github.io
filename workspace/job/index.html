@@ -313,8 +313,8 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 /* the Deal sheet line at the foot of Stages and dates (deal-link.js, R5): one quiet line, never printed */
 .dsl{margin:12px 0 0;font-size:13px;line-height:1.4}
 .dsl + .dsl{margin-top:0}
-.dsl a{color:var(--gvc-link);font-weight:600;text-decoration:none}
-.dsl a:hover{text-decoration:underline;text-underline-offset:2px}
+.dsl a{color:var(--gvc-link);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.dsl a:hover{text-decoration-thickness:2px}
 @media (max-width:640px){ .dsl a{display:inline-flex;align-items:center;min-height:44px} .dsl{margin-top:4px} }
 @media print{#dealSheetHost{display:none !important}}
 </style>

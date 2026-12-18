@@ -1,6 +1,7 @@
 /* The office board: a page of its own, made to be left on a TV. A 16:9 stage sits in the middle of whatever screen it
    is given; one unit, --u, is a hundredth of the stage's width, and every size below is a multiple of it, so the board
-   is the same picture at 720p, 1080p and 4K. Nothing is smaller than 1.5u (28.8px on a 1080p screen).
+   is the same picture at 720p, 1080p and 4K. Nothing is smaller than 1.5u (28.8px on a 1080p screen), but for the
+   footer's "Last updated" line while the connection is down: 1.2u, bold (see .foot .who below).
 
    The reel is a run of full-screen scenes (assets/js/tv-reel.js orders them, assets/js/tv.js draws them) over one
    Paper footer that never leaves. A scene takes its colours from its stage (.p-...), arrives with one move, and then
@@ -196,13 +197,14 @@ body { display: block; overflow: hidden; background: var(--ink); color: var(--pa
 /* the state's name with the clock beside it. While the connection is down the clock gives way to "Last updated …",
    which is twice the clock's width: on the same line it ran into the stage counts at a two-digit hour (and at any
    hour once a stage held ten deals), so it sits on a line of its own under the name, where it needs no more width
-   than the name and the clock did. */
+   than the name and the clock did. It is set a step smaller than the name (1.2u against 1.5u), still bold, so the
+   line under the name does not compete with it. */
 .foot .who { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: calc(var(--u)*1.2); row-gap: calc(var(--u)*.6); min-width: 0; }
 .foot .who .stale { grid-column: 1 / -1; }
 .foot .cap { font-size: calc(var(--u)*1.5); letter-spacing: .1em; }
 .foot h1 { margin: 0; color: var(--ink); }
 .foot .time { font-variant-numeric: tabular-nums; color: var(--ink-soft); }
-.foot .stale { font-family: var(--sans-body); font-weight: 700; font-size: calc(var(--u)*1.5); line-height: 1; white-space: nowrap; color: var(--ink); }
+.foot .stale { font-family: var(--sans-body); font-weight: 700; font-size: calc(var(--u)*1.2); line-height: 1; white-space: nowrap; color: var(--ink); }
 .pipe { display: flex; align-items: center; gap: calc(var(--u)*.3); flex: none; }
 .seg { position: relative; padding: calc(var(--u)*.62) calc(var(--u)*.6) calc(var(--u)*.52); color: var(--ink-soft); transition: background .35s var(--hard), color .35s var(--hard); }
 .seg em { font-style: normal; margin-left: .7em; font-variant-numeric: tabular-nums; }

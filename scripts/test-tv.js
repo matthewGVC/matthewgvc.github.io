@@ -178,7 +178,9 @@ async function measure(page) {
       const inScene = scene && scene.contains(el);
       if (!inScene && !footEl.contains(el)) continue;
       const size = parseFloat(getComputedStyle(el).fontSize); min = Math.min(min, size / u);
-      if (size < 1.5 * u - .25) out.bad.push('under 1.5u (' + (size / u).toFixed(2) + 'u): ' + t.textContent.trim().slice(0, 30));
+      // nothing on the board is under 1.5u, but for the footer's "Last updated" line: 1.2u, bold, so it does not compete with the state's name above it (tv.css)
+      const floor = el.id === 'stale' ? 1.2 : 1.5;
+      if (size < floor * u - .25) out.bad.push('under ' + floor + 'u (' + (size / u).toFixed(2) + 'u): ' + t.textContent.trim().slice(0, 30));
       if (el.closest('.crop')) continue;   // the giant unit glyph is cropped by the frame on purpose
       const box = inScene ? wall : foot, r = document.createRange(); r.selectNodeContents(t);
       // display type is set tighter than its line box: allow for the empty part of the box above and below the ink
@@ -368,6 +370,8 @@ function part(n) {
     await page.evaluate(() => document.querySelectorAll('#pipe .seg em').forEach((e) => { e.textContent = '88'; }));
     const busy = await measure(page), busyGap = await gapTo();
     ok('NJ, network down: the widest time still fits when every stage holds a two-digit count', busy.bad.length === 0 && busyGap >= 1, busy.bad.join('; ') + ' gap ' + busyGap.toFixed(2) + 'u');
+    check('NJ, network down: "Last updated" is set at 1.2u, bold, a step under the state\'s name (1.5u), on its own line below it', await page.evaluate(() => { const u = document.getElementById('tv').getBoundingClientRect().width / 100, s = document.getElementById('stale'), n = document.getElementById('state'), cs = getComputedStyle(s);
+      return [(parseFloat(cs.fontSize) / u).toFixed(2), +cs.fontWeight >= 700, (parseFloat(getComputedStyle(n).fontSize) / u).toFixed(2), s.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1]; }), ['1.20', true, '1.50', true]);
     check('NJ: no console errors', page.errs, []);
     await page.context().close();
   }

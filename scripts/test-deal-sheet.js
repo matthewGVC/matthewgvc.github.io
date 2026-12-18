@@ -5,7 +5,9 @@
    that file for those two lists only (nothing in it reads a database or a sheet) and holds the page's label table
    and role list to them, so nothing kept can lack a plain name. Then the words themselves: the side, co-op or
    condo, the date words by file, the groups of the list, the address search, and the links a number or an email
-   may carry. Made-up addresses and people only.
+   may carry. Then the printed transaction sheet (sheetForPrint), which is sent outside the team: its fixed pairs, who
+   prints with what, and the terms that are sent and never sent, each never-sent key pinned by name. Made-up addresses
+   and people only.
 
    Plain Node:  node scripts/test-deal-sheet.js
    ============================================================ */
@@ -132,6 +134,75 @@ check('contacts: nothing in, nothing out', [DS.contacts({}), DS.contacts(null), 
 /* ---------- the market part of a read ---------- */
 check('market part: every state is none, some states are in.(), none or a bad name is null (no read)', [DS.marketPart({ markets: null }), DS.marketPart({ markets: ['NYC'] }), DS.marketPart({ markets: ['NJ', 'FL'] }), DS.marketPart({ markets: [] }), DS.marketPart({}), DS.marketPart({ markets: ['nyc)&x=1'] }), DS.marketPart({ markets: ['NYC', 'a,b'] }), DS.marketPart(null)],
   ['', '&market=in.(NYC)', '&market=in.(NJ,FL)', null, null, null, '&market=in.(NYC)', null]);
+
+/* ---------- the lines of The deal, shared by the screen and the print ---------- */
+check('head rows: each from its own column, written by the writers; an empty column falls back to the sheet\'s own words', [
+  DS.headRows({ sale_price: 1250000, shares: 1450, contract_date: '2024-01-10', closing_date: '2024-03-14', terms: { salePrice: 'x', shares: 'y' } }, W),
+  DS.headRows({ terms: { salePrice: 'see rider', closingDate: ' on or about June ' } }, W), DS.headRows({}, W), DS.headRows(null)], [
+  [['salePrice', 'Sale price', '$1,250,000'], ['shares', 'Shares', '1,450'], ['signedContract', 'Contract signed', 'D(2024-01-10)'], ['closingDate', 'Closing', 'D(2024-03-14)']],
+  [['salePrice', 'Sale price', 'see rider'], ['closingDate', 'Closing', 'on or about June']], [], []]);
+check('term rows: every other kept term with a value, in the table\'s order; a head term, an empty one and an unknown key are not rows',
+  DS.termRows({ terms: { boardApproved: '2/20/2024', mystery: 'x', salePrice: '1', maintenance: '1900', commission: '5', rooms: ' ' } }, W), [['maintenance', 'Maintenance', '$1,900'], ['commission', 'Commission', '5'], ['boardApproved', 'Board approved', 'D(2024-02-20)']]);
+check('term rows, sent only: the never-sent rows are gone', DS.termRows({ terms: { boardApproved: '2/20/2024', maintenance: '1900', commission: '5' } }, W, true), [['maintenance', 'Maintenance', '$1,900']]);
+
+/* ---------- the printed transaction sheet: what leaves the team ---------- */
+const NEVER = ['askingPrice', 'commission', 'referral', 'listingNumber', 'exclusiveDate', 'acceptedOffer', 'transactionSheetOut', 'dueDiligenceOut', 'contractsOut', 'rfcDone', 'boardPackageSent', 'boardPackageSubmitted', 'interviewDate', 'boardApproved'];
+const SENT = ['propertyName', 'salePrice', 'shares', 'signedContract', 'closingDate', 'commonInterest', 'maintenance', 'commonCharges', 'taxes', 'assessment', 'flipTax', 'flipTaxPaidBy', 'mansionTax', 'capitalContribution',
+  'financing', 'financingAmount', 'financingContingency', 'inclusions', 'exclusions', 'type', 'rooms', 'bedrooms', 'baths', 'proposedClosing'];
+check('every term the import keeps says, with a plain true or false, whether it is sent', GUARD.TERM_KEYS.filter(k => { const row = DS.TERMS.filter(t => t[0] === k)[0]; return !row || row.length !== 4 || (row[3] !== true && row[3] !== false); }), []);
+check('the never-sent terms, by name: commission, referral, the asking price, the listing\'s number and date, the team\'s progress dates', DS.TERMS.filter(t => t[3] === false).map(t => t[0]).sort(), NEVER.slice().sort());
+check('the sent terms, by name', DS.TERMS.filter(t => t[3] === true).map(t => t[0]).sort(), SENT.slice().sort());
+check('the deal\'s own dates are sent: contract signed, proposed closing, closing', ['signedContract', 'proposedClosing', 'closingDate'].map(k => DS.TERMS.filter(t => t[0] === k)[0][3]), [true, true, true]);
+
+const allTerms = {}; GUARD.TERM_KEYS.forEach(k => { allTerms[k] = 'v-' + k; }); allTerms.mystery = 'v-mystery';
+const FULLREC = { source: 'nyc-closed', source_tab: 'TABNAME', side: 'list', address: '100 Example St', unit: '4A', property_name: 'Example House', kind: 'coop', corrected_at: '2026-12-18T10:00:00Z', terms: allTerms };
+const PRO = { firm: 'Sample & Sample LLP', address: '1 Example Plaza', office: '212-555-0103 x12', cell: '917-555-0700', home: '212-555-0701', fax: '212-555-0113', phone: 'call the desk', email: 'not quite an email' };
+const CASTP = [P('closing_agent', 1, PRO), P('purchaser', 1, PRO), P('seller', 2, PRO), P('seller', 1, PRO), P('buyer_agent', 1, PRO), P('seller_agent', 1, Object.assign({ ours: true }, PRO)), P('manager_assistant', 1, PRO), P('manager', 1, PRO),
+  P('purchaser_attorney', 1, PRO), P('seller_attorney', 1, PRO)];
+const sheet = DS.sheetForPrint(FULLREC, CASTP, W), flat = JSON.stringify(sheet);
+check('the sheet\'s heading: its label, the address and apartment, the building and Co-op beneath (never our side), the team at the right, the footer', [sheet.label, sheet.title, sheet.sub, sheet.team, sheet.foot],
+  ['Transaction sheet', '100 Example St, 4A', 'Example House \u00b7 Co-op', ['The GVC Team', 'Douglas Elliman'], 'The GVC Team \u00b7 Douglas Elliman']);
+check('with no address the building\'s name is the title and is not said again beneath', (() => { const s = DS.sheetForPrint({ property_name: 'Sample Court', kind: 'condo' }, [], W); return [s.title, s.sub]; })(), ['Sample Court', 'Condo']);
+check('with neither, the plain title, and the building from the sheet\'s own words when only they hold it', [DS.sheetForPrint({}, [], W).title, DS.sheetForPrint({ terms: { propertyName: 'Example House' } }, [], W).title], ['No address on the sheet', 'Example House']);
+check('the pairs, fixed and in the paper form\'s order, whichever side the team was on', ['list', 'buy', 'both', null].map(side => DS.sheetForPrint(Object.assign({}, FULLREC, { side }), CASTP, W).pairs.map(pr => pr.map(c => c.role))),
+  Array(4).fill([['seller', 'purchaser'], ['seller_attorney', 'purchaser_attorney'], ['seller_agent', 'buyer_agent'], ['manager', 'closing_agent']]));
+check('the pairs hold every kept role once: eight cells, and the assistant under the managing agent', [DS.PAIRS.reduce((a, b) => a.concat(b), []).concat(['manager_assistant']).sort(), sheet.pairs[3][0].people.map(p => [p.small, p.name])], [GUARD.ROLES.slice().sort(), [['', 'manager1'], ['Assistant', 'manager_assistant1']]]);
+check('a cell is headed by its role, plural when several are printed', sheet.pairs.map(pr => pr.map(c => c.label)), [['Sellers', 'Purchaser'], ['Seller\'s attorney', 'Purchaser\'s attorney'], ['Seller\'s agent', 'Buyer\'s agent'], ['Managing agent', 'Closing agent']]);
+check('several people in a role are listed in position order', sheet.pairs[0][0].people.map(p => p.name), ['seller1', 'seller2']);
+check('a seller and a purchaser print by name only: no firm, address, number or email', sheet.pairs[0].map(c => c.people.map(p => [p.name, p.firm, p.address, p.lines])), [[['seller1', '', '', []], ['seller2', '', '', []]], [['purchaser1', '', '', []]]]);
+check('a professional prints name, firm, address, then the office, phone, fax and email columns, each under its column\'s label and exactly as written', (() => { const p = sheet.pairs[1][0].people[0]; return [p.name, p.firm, p.address, p.lines.map(l => [l.label, l.value])]; })(),
+  ['seller_attorney1', 'Sample & Sample LLP', '1 Example Plaza', [['Office', '212-555-0103 x12'], ['Phone', 'call the desk'], ['Fax', '212-555-0113'], ['Email', 'not quite an email']]]);
+check('nobody\'s cell or home number is anywhere on the sheet, and no line is labelled Note, Cell or Home', [/917-555-0700|212-555-0701/.test(flat), /"label":"(Note|Cell|Home)"/.test(flat)], [false, false]);
+check('one of ours prints the name and The GVC Team, nothing else', sheet.pairs[2][0].people, [{ name: 'seller_agent1', firm: 'The GVC Team', address: '', lines: [], small: '' }]);
+check('the printed name: the firm when there is no name; one of ours with no name is The GVC Team alone; a person with neither is skipped', DS.sheetForPrint({}, [
+  { role: 'seller', position: 1, firm: 'Example Holdings LLC', address: '9 Private Rd' }, { role: 'seller_agent', position: 1, ours: true, cell: '917-555-0700' }, { role: 'buyer_agent', position: 1, office: '212-555-0100' },
+  { role: 'purchaser_attorney', position: 1, firm: 'Sample & Sample LLP', office: '212-555-0100' }], W).pairs.map(pr => pr.map(c => c.people.map(p => [p.name, p.firm, p.lines.length]))),
+  [[[['Example Holdings LLC', '', 0]], []], [[], [['Sample & Sample LLP', '', 1]]], [[['The GVC Team', '', 0]], []], [[], []]]);
+check('a role with nobody is an empty cell (the page says None listed), never left off', DS.sheetForPrint({}, [], W).pairs.map(pr => pr.map(c => [c.role, c.people.length])),
+  [[['seller', 0], ['purchaser', 0]], [['seller_attorney', 0], ['purchaser_attorney', 0]], [['seller_agent', 0], ['buyer_agent', 0]], [['manager', 0], ['closing_agent', 0]]]);
+check('an assistant with no managing agent: the cell shows the assistant alone, under the small label', DS.sheetForPrint({}, [P('manager_assistant', 1)], W).pairs[3][0], { role: 'manager', label: 'Managing agent', people: [{ name: 'manager_assistant1', firm: '', address: '', lines: [], small: 'Assistant' }] });
+const PRINT = ['proposedClosing', 'maintenance', 'commonCharges', 'taxes', 'assessment', 'flipTax', 'flipTaxPaidBy', 'mansionTax', 'capitalContribution', 'financing', 'financingAmount', 'financingContingency', 'type', 'rooms', 'bedrooms', 'baths', 'commonInterest', 'inclusions', 'exclusions'];
+check('The deal opens with the four head figures (the strip), then every sent term in the printed order; nothing twice', [sheet.head.map(x => x[0]), sheet.deal.map(x => x[0])], [['salePrice', 'shares', 'signedContract', 'closingDate'], PRINT]);
+check('the printed order is data and names every sent term that is not a head figure, once (so none can be dropped by it)', [DS.PRINT_ORDER, DS.PRINT_ORDER.slice().sort(), DS.TERMS.filter(t => t[2] !== 'head' && t[3] === true).map(t => t[0]).sort()], [PRINT, PRINT.slice().sort(), PRINT.slice().sort()]);
+check('the print order does not change the screen\'s Terms and dates order', DS.termRows({ terms: { exclusions: 'x', proposedClosing: '1/2/2027', maintenance: '1', commonInterest: '2' } }, W, true).map(x => x[0]), ['commonInterest', 'maintenance', 'exclusions', 'proposedClosing']);
+check('Proposed closing is not printed when it shows the same date as Closing; a different date, or no closing, keeps it', [
+  DS.sheetForPrint({ closing_date: '2026-12-01', terms: { proposedClosing: '12/1/2026' } }, [], W).deal.map(x => x[0]), DS.sheetForPrint({ closing_date: '2026-12-01', terms: { proposedClosing: '12/15/2026' } }, [], W).deal.map(x => x[0]),
+  DS.sheetForPrint({ terms: { proposedClosing: '12/15/2026' } }, [], W).deal.map(x => x[0])], [[], ['proposedClosing'], ['proposedClosing']]);
+check('a sent key the print order does not name follows at the end, never dropped', (() => { const row = ['zzExtra', 'Extra', '', true]; DS.TERMS.push(row); try { return DS.sheetForPrint({ terms: { zzExtra: 'x', exclusions: 'y', maintenance: '1' } }, [], W).deal.map(x => x[0]); } finally { DS.TERMS.pop(); } })(), ['maintenance', 'exclusions', 'zzExtra']);
+check('each never-sent term, though it has a value, is nowhere on the sheet', NEVER.filter(k => flat.indexOf('v-' + k) !== -1 || sheet.deal.some(x => x[0] === k)), []);
+check('each sent term\'s value is on the sheet (the building in the heading)', SENT.filter(k => k !== 'propertyName' && flat.indexOf('v-' + k) === -1), []);
+check('a key the table does not know, the source line and "Corrected by" are nowhere on the sheet', [/v-mystery/.test(flat), /TABNAME|closed-deals|Corrected|nyc-closed/.test(flat)], [false, false]);
+check('a row with no flag is not printed (strictly true, not merely truthy)', (() => { const row = DS.TERMS.filter(t => t[0] === 'maintenance')[0], was = row[3]; let out = [];
+  try { row[3] = undefined; out.push(DS.sheetForPrint({ terms: { maintenance: '1900' } }, [], W).deal.length); row[3] = 'yes'; out.push(DS.sheetForPrint({ terms: { maintenance: '1900' } }, [], W).deal.length); } finally { row[3] = was; }
+  out.push(DS.sheetForPrint({ terms: { maintenance: '1900' } }, [], W).deal.length); return out; })(), [0, 0, 1]);
+check('hostile text comes back as the same plain text, for the page to escape: the sheet is data, it builds no markup', (() => { const s = DS.sheetForPrint({ address: '<img src=x onerror=1>', terms: { inclusions: '<script>x</script>' } }, [{ role: 'seller', position: 1, name: '"><b>x</b>' }], W);
+  return [s.title, s.deal[0][2], s.pairs[0][0].people[0].name]; })(), ['<img src=x onerror=1>', '<script>x</script>', '"><b>x</b>']);
+check('how much is on the page: a sparse deal is roomy, a usual one even, the fullest full', [DS.sheetForPrint({ sale_price: 1, contract_date: '2026-01-02', closing_date: '2026-03-04' }, [P('seller', 1), P('purchaser', 1)], W).fit,
+  DS.sheetForPrint({ sale_price: 1, terms: { maintenance: '1', taxes: '2', financing: '3' } }, [P('seller', 1), P('purchaser', 1), P('seller_attorney', 1, PRO), P('purchaser_attorney', 1, PRO), P('buyer_agent', 1, PRO)], W).fit, sheet.fit], ['roomy', 'even', 'full']);
+const lp = (role, n) => P(role, 1, { name: 'Bartholomew Alexander Sample-Example III', firm: 'Sample Example & Associates International Legal Services LLP', address: n + '200 Example Boulevard, Suite 4500, North Example Heights, New York, NY 10099', office: '212-555-0100 ext 4455', email: 'bartholomew.alexander@sample-example-associates.example' });
+const shortP = role => P(role, 1, { name: 'Sam', firm: 'Firm', address: '1 St', office: '212-555-0100', email: 'a@b.co' });
+check('how much is on the page counts wrapped party lines too: the same deal with long names, firms and addresses is set smaller than with short ones, and never larger than fits', ['seller_attorney', 'purchaser_attorney', 'buyer_agent', 'manager'].map((r, i, all) => all.slice(0, i + 1)).map(rs => [DS.sheetForPrint({ sale_price: 1 }, rs.map(shortP), W).fit, DS.sheetForPrint({ sale_price: 1 }, rs.map(r => lp(r, 1)), W).fit]),
+  [['roomy', 'even'], ['roomy', 'even'], ['roomy', 'even'], ['even', 'full']]);
 
 /* ---------- the file names no table: only the two readers do (scripts/test-deals-readers.js) ---------- */
 const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'deal-sheet.js'), 'utf8');

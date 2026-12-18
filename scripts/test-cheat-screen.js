@@ -294,7 +294,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('the unit\'s own facts are there too, no blank lines on screen', [val('Price'), val('Beds'), dl.every(r => r[1] !== '')], ['$2,250,000', '2', true]);
   check('the pied-a-terre line: $987,819, 5.15% of the shares, no year, no verdict', await text(p, '#csPied'), 'Unit\'s share of the assessed value: $987,819 (5.15% of the shares)');
   check('the place, stage and agent show', [(await text(p, '.cs-sub')).includes('Testville'), (await text(p, '.cs-sub')).includes('Active'), (await text(p, '#csTeam')).includes('Elyse B. Gutman')], [true, true, true]);
-  check('two halves, apartment first: The apartment, then The building (h2), the seller block last in the apartment half', [await p.$$eval('#csSecs h2', els => els.map(e => e.textContent)), await p.$$eval('#csApartment > section > h3, #csApartment > section .card-h h3', els => els.map(e => e.textContent))],
+  check('two halves, apartment first: The apartment, then The building (h2), the seller block last in the apartment half', [await p.$$eval('#csSecs h2', els => els.map(e => e.textContent)), await p.$$eval('#csApartment > section > h3, #csApartment > section summary', els => els.map(e => e.textContent))],
     [['The apartment', 'The building'], ['Details', 'Seller and attorney']]);
   check('the building half in the model\'s order, no money here (this made-up unit has none)', await p.$$eval('#csBuilding > section > h3', els => els.map(e => e.textContent)), ['Board and building rules', 'About the building', 'Keys and management']);
   check('the first facts on screen are the apartment\'s own: Details opens the page, Price first, before any building row', await p.evaluate(() => {
@@ -308,15 +308,24 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     const bar = document.getElementById('csBar'), head = document.querySelector('.cs-head'), ff = document.querySelector('.cs-ff');
     return [[...bar.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]), !!(head.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING), !!(bar.compareDocumentPosition(ff) & Node.DOCUMENT_POSITION_FOLLOWING), bar.querySelector('nav').getAttribute('aria-label')]; }),
     [[['Apartment', '#csApartment'], ['Building', '#csBuilding']], true, true, 'Apartment and building']);
-  check('the Building heading opens the building page by its id (the page itself comes next)', [await p.$eval('#csBuildingLink', a => a.getAttribute('href')), await text(p, '#csBuildingLink')], ['../building/?id=b-1', 'Open the building']);
+  check('the Building heading opens the building page by its id (the page itself comes next)', [await p.$eval('#csBuildingLink', a => a.getAttribute('href')), await text(p, '#csBuildingLink')], ['../building/?id=b-1', 'Building page']);
+  const cur = () => p.$$eval('#csBar a', as => as.filter(a => a.getAttribute('aria-current') === 'true').map(a => a.textContent));
+  check('the bar shows the half you are in: Apartment at the top of the page, marked with aria-current and a navy underline', [await cur(), await p.$eval('#csBar a[data-half="apartment"]', a => { const c = getComputedStyle(a); return [c.borderBottomWidth, c.borderBottomColor]; })], [['Apartment'], ['3px', 'rgb(0, 39, 58)']]);
+  check('the bar: both tabs are at least 48px tall, and on a wide screen it is at most 320px wide', await p.evaluate(() => [[...document.querySelectorAll('#csBar a')].map(a => Math.round(a.getBoundingClientRect().height) >= 48), document.getElementById('csBar').getBoundingClientRect().width <= 320]), [[true, true], true]);
   await p.setViewportSize({ width: 1400, height: 420 });   // short enough that the page has somewhere to scroll
   await p.click('#csBar a[data-half="building"]');
   await p.waitForTimeout(500);
   check('a tap on Building brings that half to the top of the screen, and the address gains no hash', [await p.evaluate(() => Math.round(document.getElementById('csBuilding').getBoundingClientRect().top) < 200), new URL(p.url()).hash], [true, '']);
+  check('the bar follows the scroll: Building is the one marked once its half is up the screen', await cur(), ['Building']);
+  await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300);
+  check('...and scrolling back to the top marks Apartment again (from the scroll position, no tap)', await cur(), ['Apartment']);
+  await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await p.waitForTimeout(300);
+  check('...and scrolling to the foot marks Building', await cur(), ['Building']);
   await p.click('#csBar a[data-half="apartment"]');
   await p.waitForTimeout(500);
   check('...and a tap on Apartment brings the apartment back', await p.evaluate(() => Math.round(document.getElementById('csApartment').getBoundingClientRect().top) < 200), true);
   check('Print opens the printed sheet for this listing, in a new tab', [await p.$eval('#csPrint', a => a.getAttribute('href')), await p.$eval('#csPrint', a => a.target)], ['../../tools/cheat-sheet/?listing=1-example-tower-4a', '_blank']);
+  check('the fact filter says what it finds in few words, and the whole placeholder fits at 375px', await (async () => { await p.setViewportSize({ width: 375, height: 800 }); const r = await p.$eval('#csFact', i => { const c = getComputedStyle(i), cv = document.createElement('canvas').getContext('2d'); cv.font = c.fontWeight + ' ' + c.fontSize + ' ' + c.fontFamily; return [i.placeholder, cv.measureText(i.placeholder).width <= i.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)]; }); await p.setViewportSize({ width: 1400, height: 900 }); return r; })(), ['Find a fact: pets, flip tax', true]);
   check('the job-page link goes to its Facts card', await p.$eval('#csJobLink', a => a.getAttribute('href')), '../job/?listing=1-example-tower-4a#factsHost');
   check('read-only: no inputs but the two searches and the switch', await p.$$eval('main input, main textarea, main select', els => els.map(e => e.id).sort()), ['csClosed', 'csFact', 'csSearch']);
   check('the menu is there, with Cheat Sheet marked', [await p.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await p.$eval('.nav a[aria-current="page"]', a => a.textContent.trim())],
@@ -349,6 +358,9 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('no page errors (sheet)', t.errors, []);
 
   /* ---------- the seller and attorney block ---------- */
+  check('the seller and attorney block is closed on load (a buyer may be looking at the screen): one line, "Seller and attorney", its lines out of sight', [await p.$eval('#csSellersD', d => d.open), await p.isVisible('#csSellers summary'), await text(p, '#csSellers summary'), await p.isVisible('#csSellers p'), await p.isVisible('#csSellers')], [false, true, 'Seller and attorney', false, true]);
+  await p.click('#csSellers summary');
+  check('a tap on it opens the lines (and the summary has the 48px target)', [await p.$eval('#csSellersD', d => d.open), await p.isVisible('#csSellers p'), await p.$eval('#csSellers summary', e => Math.round(e.getBoundingClientRect().height))], [true, true, 48]);
   check('owner: the seller and the attorney show, phone and email as links', [(await text(p, '#csSellers')).includes('Pat Example'), (await text(p, '#csSellers')).includes('Alex Lawyer'),
     await p.$eval('#csSellers a[href^="tel:"]', a => a.getAttribute('href')), await p.$eval('#csSellers a[href^="mailto:"]', a => a.getAttribute('href')), (await text(p, '#csSellers')).includes('On screen only. Never printed.')],
     [true, true, 'tel:2125550100', 'mailto:alex@example.com', true]);
@@ -356,7 +368,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('the seller table was asked for by the deal\'s id', t.reads.filter(r => /deal_sellers/.test(r)), ['GET deal_sellers?property_id=eq.1-example-tower-4a&select=sellers,attorney_name,attorney_firm,attorney_phone,attorney_email,version,updated_at']);
   await p.emulateMedia({ media: 'print' });
   const printed = await bodyText(p);
-  check('Ctrl+P prints no seller or attorney text, and the block is not shown', [TEXT_SELLER.test(printed), await p.isVisible('#csSellers')], [false, false]);
+  check('Ctrl+P prints no seller or attorney text, and the block is not shown (even opened)', [TEXT_SELLER.test(printed), await p.isVisible('#csSellers'), await p.$eval('#csSellers', e => getComputedStyle(e).display)], [false, false, 'none']);
   check('...and the facts still print', printed.includes('Cats and small dogs'), true);
   await p.emulateMedia({ media: 'screen' });
   await t.ctx.close();
@@ -458,7 +470,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   /* review fix: words typed by the team show as typed; the page's own words still get the swaps */
   t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', seller: { sellers: 'DE Pat Example', attorney_name: 'Alex Lawyer', attorney_firm: 'DE Smith LLP', attorney_phone: '', attorney_email: '', version: 1, updated_at: '2026-12-10T15:00:00Z' }, factText: 'DE board approval' });
   p = t.page;
-  check('a firm, a seller and a fact value typed with "DE" show as typed', await p.evaluate(() => [document.querySelector('.cs-sellers').innerText.includes('DE Smith LLP'), document.querySelector('.cs-sellers').innerText.includes('DE Pat Example'), [...document.querySelectorAll('#csSecs dd')].some(d => d.textContent === 'DE board approval')]), [true, true, true]);
+  check('a firm, a seller and a fact value typed with "DE" show as typed', await p.evaluate(() => [document.querySelector('.cs-sellers').textContent.includes('DE Smith LLP'), document.querySelector('.cs-sellers').textContent.includes('DE Pat Example'), [...document.querySelectorAll('#csSecs dd')].some(d => d.textContent === 'DE board approval')]), [true, true, true]);
   check('page chrome still gets the swaps', await p.evaluate(() => { const e = document.createElement('p'); e.id = 'swapProbe'; e.textContent = 'DE says'; const m = document.createElement('p'); m.id = 'rawProbe'; m.setAttribute('data-raw', ''); m.textContent = 'DE says'; document.getElementById('csMain').append(e, m); return new Promise(r => setTimeout(() => r([e.textContent, m.textContent]), 200)); }), ['Elliman says', 'DE says']);
   check('no page errors (raw words)', t.errors, []);
   await t.ctx.close();
@@ -472,7 +484,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   // a listing in no building: no building link, no pied-a-terre line, and with only its own facts the bar still has both halves if it has both
   t = await open({ path: '/workspace/cheat-sheet/?listing=2-sample-court-2b' });
   p = t.page;
-  check('a listing with no place: no "Open the building" link, no pied-a-terre line', [await p.$('#csBuildingLink'), await p.$('#csPied')], [null, null]);
+  check('a listing with no place: no "Building page" link, no pied-a-terre line', [await p.$('#csBuildingLink'), await p.$('#csPied')], [null, null]);
   check('...its own facts still fall in the right half: price and beds in The apartment, property type in The building', await p.evaluate(() => [[...document.querySelectorAll('#csApartment dt')].map(d => d.textContent), [...document.querySelectorAll('#csBuilding dt')].map(d => d.textContent)]), [['Price', 'Beds'], ['Property type']]);
   await t.ctx.close();
   // no listing open: no bar (as no seller block)
@@ -493,8 +505,9 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     const s = document.getElementById('csSearch').getBoundingClientRect(), main = document.getElementById('csMain').getBoundingClientRect(), b = document.querySelector('#csPrint').getBoundingClientRect();
     return [s.top < main.top, Math.round(main.left) === Math.round(document.getElementById('csFind').getBoundingClientRect().left), b.height >= 44];
   }), [true, true, true]);
+  await p.click('#csSellers summary');   // closed on load: open it so its links have a height to measure
   check('phone: every tap target on the sheet is 44px or more (the bar, both searches, the switch, the building link, the agent and seller phone links)', await p.evaluate(() =>
-    [...document.querySelectorAll('#csBar a, #csSearch, #csFact, #csClosedL, #csBuildingLink, #csTeam a, #csSellers a, #csPrint, #csJobLink')].filter(e => Math.round(e.getBoundingClientRect().height) < 44 && !(e.id === 'csBuildingLink' && e.getBoundingClientRect().height + 24 >= 44)).map(e => e.id || e.className)), []);
+    [...document.querySelectorAll('#csBar a, #csSearch, #csFact, #csClosedL, #csBuildingLink, #csTeam a, #csSellers summary, #csSellers a, #csPrint, #csJobLink')].filter(e => Math.round(e.getBoundingClientRect().height) < 44 && !(e.id === 'csBuildingLink' && e.getBoundingClientRect().height + 24 >= 44)).map(e => e.id || e.className)), []);
   check('phone: the apartment\'s own numbers are on the first screen, under the bar, and the bar is the one thing that sticks (under the top bar)', await p.evaluate(() => {
     const row = document.querySelector('#csApartment .cs-row').getBoundingClientRect(), bar = document.getElementById('csBar'), cs = getComputedStyle(bar);
     return [row.top < 700, cs.position, cs.top, bar.getBoundingClientRect().top < row.top]; }), [true, 'sticky', '52px', true]);

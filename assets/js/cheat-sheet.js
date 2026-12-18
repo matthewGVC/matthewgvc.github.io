@@ -116,8 +116,8 @@
        [{ title, half: 'building', rows: [{ name, label, text, blank, from, values }] }]
      A building fact always has a row: its value, or text 'Not known yet' with blank true (an empty line is a prompt to ask).
      One of the seven listing fields has a row only when a live listing has a value; text is the value read as the Cheat Sheet
-     reads it. Flip tax and financing allowed say where they came from (text '2% of the price, from 12E', from '12E') and,
-     when two live apartments disagree, list both (text 'v1, from 12E' / 'v2, from 4A' on separate lines, from null); values is
+     reads it. Flip tax and financing allowed say where they came from (text '2% of the price (from our listing 12E)', from '12E') and,
+     when two live apartments disagree, list both (text 'v1 (from our listing 12E)' / 'v2 (from our listing 4A)' on separate lines, from null); values is
      [{ text, from }] for every apartment that has one. The other five take the first live listing's value (from null, values []).
      Nothing else is taken from a listing. */
   function buildingRows(building, listings) {
@@ -152,8 +152,8 @@
         if (!vals.length) return;
         var named = n === 'flipTax' || n === 'maxFinancing', text, from = null;
         if (!named) text = vals[0].text;
-        else if (vals.every(function (x) { return x.text === vals[0].text; })) { from = vals[0].from; text = vals[0].text + (from ? ', from ' + from : ''); }
-        else text = vals.map(function (x) { return x.text + (x.from ? ', from ' + x.from : ''); }).join('\n');
+        else if (vals.every(function (x) { return x.text === vals[0].text; })) { from = vals[0].from; text = vals[0].text + (from ? ' (from our listing ' + from + ')' : ''); }
+        else text = vals.map(function (x) { return x.text + (x.from ? ' (from our listing ' + x.from + ')' : ''); }).join('\n');
         rows.push({ name: n, label: label, text: text, blank: false, from: from, values: named ? vals : [] });
       });
       if (rows.length) out.push({ title: s.title, half: s.half, rows: rows });

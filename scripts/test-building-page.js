@@ -1,12 +1,12 @@
 /* ============================================================
    Browser test for the building page (workspace/building/, assets/js/building-page.js, assets/css/building.css), plan R2 section 2c.
 
-   What it holds the page to: the building's facts with the unknown ones as one quiet line per section; "from 12E" on flip tax and
-   financing, both values when two apartments disagree; Here now without Pitch or a buy-side deal; and THE CUT: an agent gets
+   What it holds the page to: the building's facts with the unknown ones as one quiet line per section; "(from our listing 12E)" on flip tax and
+   financing, both values when two apartments disagree; Our listings here now without Pitch or a buy-side deal; and THE CUT: an agent gets
    nothing from a closed listing (not the Before list, not a fact taken from one), the owner sees Before with a year; no seller,
    attorney, buyer, price or offer text anywhere in the page even though the made-up rows carry a price (and the seller table is
    never read); a building with no facts; a malformed id makes no request at all; an id that matches nothing; 390 px wide with no
-   sideways scroll; and the "Change a fact from any of its listings" line for owner, admin and ops only.
+   sideways scroll; and the "To change a fact, open one of the listings above." line for owner, admin and ops only.
    Made-up buildings, listings, sellers and prices only; Supabase is mocked by request interception.
 
      BASE=http://localhost:8097 node scripts/test-building-page.js
@@ -30,7 +30,7 @@ const B1 = '0b1d0000-0000-4000-8000-000000000001', B2 = '0b1d0000-0000-4000-8000
 const BUILDINGS = [
   { id: B1, key: 'example-tower', label: '1 Example Tower', version: 3, facts: {
     petPolicy: rec('Cats and small dogs'), keys: rec('Keys with the doorman'), utilities: rec('Heat included'), bikes: rec('Bike room, six month waitlist'),
-    managementContacts: rec('Pat Manager, 212-555-0101'), buildingNotes: rec('Roof deck closes at 10 pm'), totalShares: rec(45605), buildingTaxBase: rec(19170000) } },
+    managementContacts: rec('Pat Manager, 212-555-0101'), buildingUnits: rec(120), buildingNotes: rec('Roof deck closes at 10 pm'), totalShares: rec(45605), buildingTaxBase: rec(19170000) } },
   { id: B2, key: 'empty-hall', label: '8 Empty Hall', version: 1, facts: {} },
   { id: B3, key: 'long-hall', label: '9 Long Hall', version: 1, facts: { managementContacts: rec('Management' + 'x'.repeat(140)), petPolicy: rec('P' + 'y'.repeat(120)) } }
 ];
@@ -106,18 +106,24 @@ const WHO = {
     ['Cats and small dogs', 'Keys with the doorman', 'Heat included', 'Bike room, six month waitlist', 'Roof deck closes at 10 pm']);
   check('the building\'s management contacts are shown, as the Cheat Sheet shows them', await rowOf(p, 'managementContacts'), 'Pat Manager, 212-555-0101');
   check('the costs lead: Building costs is the first section, then the rules, then About, then Keys', await p.$$eval('.bd-sec[data-sec]', s => s.map(x => x.dataset.sec)), ['Building costs', 'Board and building rules', 'About the building', 'Keys and management']);
-  check('flip tax and financing say which apartment they came from', [await rowOf(p, 'flipTax'), await rowOf(p, 'maxFinancing')], ['2% of the price, from 12E', '75%, from 12E']);
+  check('flip tax and financing say which apartment they came from', [await rowOf(p, 'flipTax'), await rowOf(p, 'maxFinancing')], ['2% of the price (from our listing 12E)', '75% (from our listing 12E)']);
   check('the other listing fields come from a live listing (year built), and a closed listing\'s stories and parking are not there', [await rowOf(p, 'yearBuilt'), await rowOf(p, 'stories'), await rowOf(p, 'parking')], ['1931', null, null]);
+  check('the one muted line under the name, from what is known (type, year, units; stories only from a live listing)', [await texts(p, '#bdSub'), await p.$$eval('.bd-head h1 + #bdSub', e => e.length)], [['Co-op · 1931 · 120 units'], 1]);
+  check('the headings read Our listings here now and Our past listings, and the link back reads Back to the Cheat Sheet where a building is missing', [await texts(p, '#bdHere h2'), await texts(p, '#bdBefore h2')], [['Our listings here now'], ['Our past listings']]);
+  const col = await p.evaluate(() => { const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number), lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }, L = a => 0.2126 * lin(a[0]) + 0.7152 * lin(a[1]) + 0.0722 * lin(a[2]);
+    const fg = rgb(getComputedStyle(document.querySelector('.bd-unk')).color), bg = rgb(getComputedStyle(document.body).backgroundColor), x = L(fg), y = L(bg); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); });
+  check('the "Not known yet" line has at least 4.5:1 contrast on the page ground', col >= 4.5, true);
   const unk = await texts(p, '.bd-unk');
   check('unknown facts are quiet: one muted "Not known yet:" line per section, never a row of their own', [unk.filter(x => /^Not known yet: /.test(x)).length >= 3, await p.$$eval('dd', d => d.filter(x => /Not known yet/.test(x.textContent)).length), await p.$$eval('.bd-row', r => r.filter(x => /Not known yet/.test(x.textContent)).length)], [true, 0, 0]);
-  check('a long unknown list is cut to six and says how many more', unk.some(x => /^Not known yet: [^,]+(, [^,]+){5}, and \d+ more$/.test(x)), true);
+  check('a long unknown list names four and says how many more', unk.some(x => /^Not known yet: [^,]+(, [^,]+){3}, and \d+ more$/.test(x)) && unk.every(x => (x.match(/,/g) || []).length <= 4), true);
+  check('the unknown line names what a buyer asks first (subletting, bike storage is known here) and leaves none past four', unk.filter(x => /subletting/.test(x)).map(x => x.indexOf('subletting') < 30), [true]);
   check('that line is lower-cased and lists the section\'s unknown facts (pets are known, subletting is not)', [unk.some(x => /^Not known yet: .*subletting/.test(x)), unk.some(x => /pets/.test(x))], [true, false]);
   check('Here now: the live listings (Prep, Live, In contract), by apartment, with no Pitch and no buy-side deal, each with its job page and Cheat Sheet', [
     await texts(p, '#bdHere .bd-unit b'), await p.$$eval('#bdHere .bd-unit', a => a.map(x => x.getAttribute('href'))), await p.$$eval('#bdHere .bd-cs', a => a.map(x => x.getAttribute('href')))],
     [['4A', '6D', '12E'], ['../job/?listing=ex-4a', '../job/?listing=ex-6d', '../job/?listing=ex-12e'], ['../cheat-sheet/?listing=ex-4a', '../cheat-sheet/?listing=ex-6d', '../cheat-sheet/?listing=ex-12e']]);
   check('Here now says the stage in the workspace words (Live reads Active)', await texts(p, '#bdHere .bd-unit small'), ['In contract', 'Prep', 'Active']);
   check('Before (the owner): the closed apartment and the year of its closing', await texts(p, '#bdBefore li'), ['5C 2024']);
-  check('the owner sees the one editing line, and the page has no input or button to edit with', [await texts(p, '#bdEdit'), await p.$$eval('.bd input,.bd textarea,.bd select,.bd button', e => e.length)], [['Change a fact from any of its listings'], 0]);
+  check('the owner sees the one editing line, and the page has no input or button to edit with', [await texts(p, '#bdEdit'), await p.$$eval('.bd input,.bd textarea,.bd select,.bd button', e => e.length)], [['To change a fact, open one of the listings above.'], 0]);
   const html = await p.content();
   check('no seller, attorney, buyer, offer or price anywhere in the page, though the rows hold a price', [TEXT_SELLER.test(await bodyText(p)), PRICE_WORDS.some(w => html.includes(w)), /Valet|99 |888,000|900,000/.test(await bodyText(p))], [false, false, false]);
   check('only buildings, places, properties and the member check were read: never the seller table, and the other building\'s listing is not asked for', [t.reads.some(x => /deal_sellers|deal_seller_changes/.test(x)), (await bodyText(p)).includes('Other Place')], [false, false]);
@@ -130,7 +136,7 @@ const WHO = {
   const at = await bodyText(p);
   check('an agent: no Before, no word of the sold apartment, and a closed listing\'s facts (9% flip tax, 90% financing, 99 stories, parking) never reach the page',
     [await p.$('#bdBefore'), /5C|2024|9% of|90%|99|Valet|Sold/.test(at), await rowOf(p, 'stories'), await rowOf(p, 'parking')], [null, false, null, null]);
-  check('an agent still has the building\'s facts and Here now, from the live listings only', [await rowOf(p, 'petPolicy'), await rowOf(p, 'flipTax'), await texts(p, '#bdHere .bd-unit b')], ['Cats and small dogs', '2% of the price, from 12E', ['4A', '6D', '12E']]);
+  check('an agent still has the building\'s facts and Here now, from the live listings only', [await rowOf(p, 'petPolicy'), await rowOf(p, 'flipTax'), await texts(p, '#bdHere .bd-unit b')], ['Cats and small dogs', '2% of the price (from our listing 12E)', ['4A', '6D', '12E']]);
   check('an agent sees not a word about editing', [await p.$('#bdEdit'), /change a fact|edit/i.test(at)], [null, false]);
   check('an agent: no seller, attorney or price text, and no page errors', [TEXT_SELLER.test(at), PRICE_WORDS.some(w => (/./.test(w) && at.includes(w))), t.errors], [false, false, []]);
   await t.ctx.close();
@@ -142,16 +148,27 @@ const WHO = {
     ['Cats and small dogs', ['Nothing for sale here right now.'], false, null]);
   await t.ctx.close();
 
+  /* ---------- the line under the name: stories and units, one of each ---------- */
+  t = await open({ props: PROPS.map(x => x.id === 'ex-12e' ? Object.assign({}, x, { core: Object.assign({}, x.core, { stories: 14 }) }) : x) });
+  check('the line under the name carries stories from a live listing', await texts(t.page, '#bdSub'), ['Co-op · 1931 · 14 stories · 120 units']);
+  await t.ctx.close();
+  t = await open({ props: PROPS.map(x => x.id === 'ex-12e' ? Object.assign({}, x, { core: Object.assign({}, x.core, { stories: 1, propertyType: undefined, yearBuilt: undefined }) }) : x) });
+  check('a gap in the facts is left out, joined cleanly, and a singular reads singular', await texts(t.page, '#bdSub'), ['Co-op · 1 story · 120 units']);
+  await t.ctx.close();
+  t = await open({ query: '?id=' + B3 });
+  check('a building with none of the four known has no line under the name', await t.page.$('#bdSub'), null);
+  await t.ctx.close();
+
   /* ---------- two apartments that disagree ---------- */
   t = await open({ props: PROPS.map(x => x.id === 'ex-4a' ? Object.assign({}, x, { core: Object.assign({}, x.core, { flipTax: '3% of the price' }) }) : x) });
   p = t.page;
-  check('two live apartments that disagree on flip tax: both are shown, each with its apartment', await rowOf(p, 'flipTax'), '2% of the price, from 12E\n3% of the price, from 4A');
+  check('two live apartments that disagree on flip tax: both are shown, each with its apartment', await rowOf(p, 'flipTax'), '2% of the price (from our listing 12E)\n3% of the price (from our listing 4A)');
   await t.ctx.close();
 
   /* ---------- who sees the editing line ---------- */
   for (const [who, line] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['agent', false]]) {
     t = await open({ who });
-    check(who + ': the editing line is ' + (line ? 'there' : 'not there'), [await p_has(t.page, '#bdEdit'), /Change a fact from any/.test(await bodyText(t.page))], [line, line]);
+    check(who + ': the editing line is ' + (line ? 'there' : 'not there'), [await p_has(t.page, '#bdEdit'), /To change a fact/.test(await bodyText(t.page))], [line, line]);
     check(who + ': Before is ' + (who === 'agent' ? 'hidden' : 'there'), await p_has(t.page, '#bdBefore'), who !== 'agent');
     await t.ctx.close();
   }
@@ -160,19 +177,26 @@ const WHO = {
   /* ---------- a building with no facts at all ---------- */
   t = await open({ query: '?id=' + B2 });
   p = t.page;
-  check('a building with no facts says so in one line, and still lists Here now', [await texts(p, '#bdNoFacts'), await p.$$eval('.bd-sec[data-sec]', s => s.length), await texts(p, '#bdHere .bd-unit b')], [['Nothing is on file about this building yet.'], 0, ['1A']]);
+  check('a building with no facts says so in one line, and still lists Here now', [await texts(p, '#bdNoFacts'), await p.$$eval('.bd-sec[data-sec]', s => s.length), await texts(p, '#bdHere .bd-unit b')], [['Nothing on file yet. Open one of its listings and add what you learn: flip tax, financing, pets.'], 0, ['1A']]);
+  check('with no facts, Our listings here now comes before the nothing-on-file line, and there is no edit line', [await p.$eval('#bdHere', e => !!(e.compareDocumentPosition(document.getElementById('bdNoFacts')) & Node.DOCUMENT_POSITION_FOLLOWING)), await p.$('#bdEdit')], [true, null]);
+  await t.ctx.close();
+  t = await open({ query: '?id=' + B2, who: 'agent' });
+  check('with no facts, an agent (who may not edit) reads the plain line', await texts(t.page, '#bdNoFacts'), ['Nothing on file for this building yet.']);
+  await t.ctx.close();
+  t = await open({ query: '?id=' + B2 });
+  p = t.page;
   check('that page is not a wall of blanks', (await bodyText(p)).split('Not known yet').length - 1, 0);
   await t.ctx.close();
 
   /* ---------- an id that is not an id, a missing id, and an id that matches nothing ---------- */
   for (const [name, query] of [['a malformed id', '?id=not-an-id'], ['a nearly-uuid id', '?id=0b1d0000-0000-4000-8000-00000000000z'], ['an injected id', '?id=' + encodeURIComponent(B1 + '&select=*')], ['no id', '']]) {
     t = await open({ query });
-    check(name + ': the one line and a way back, with no building, place or listing request made', [await texts(t.page, '#bdNone b'), await t.page.$eval('#bdNone a', a => a.getAttribute('href')), buildingReads(t.reads)], [['That building isn\'t in the workspace.'], '../cheat-sheet/', []]);
+    check(name + ': the one line and a way back, with no building, place or listing request made', [await texts(t.page, '#bdNone b'), await t.page.$eval('#bdNone a', a => a.getAttribute('href')), buildingReads(t.reads)], [['We don\'t have this building yet.'], '../cheat-sheet/', []]);
     check(name + ': no page errors', t.errors, []);
     await t.ctx.close();
   }
   t = await open({ query: '?id=' + NOPE });
-  check('an id that matches no building: the same line and link', [await texts(t.page, '#bdNone b'), await t.page.$eval('#bdNone a', a => a.getAttribute('href')), await p_has(t.page, '.bd')], [['That building isn\'t in the workspace.'], '../cheat-sheet/', false]);
+  check('an id that matches no building: the same line and link', [await texts(t.page, '#bdNone b'), await t.page.$eval('#bdNone a', a => a.getAttribute('href')), await p_has(t.page, '.bd')], [['We don\'t have this building yet.'], '../cheat-sheet/', false]);
   await t.ctx.close();
 
   /* ---------- a read that fails says so in plain words ---------- */

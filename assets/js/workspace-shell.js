@@ -401,8 +401,10 @@
       var bldP = whoP.then(function (w) {
         var S0 = global.GVC_SEES && w && !w.checkFailed && w.role ? global.GVC_SEES.of(w) : null;
         if (!S0 || !S0.pageAllowed('building')) return { rows: [], withB: false };
-        var gaveUp = new Promise(function (res) { setTimeout(function () { res([]); }, 3000); });
-        return Promise.race([ask('/buildings?select=id,label,key&order=label.asc&limit=500').then(null, function () { return []; }), gaveUp]).then(function (rows) { return { rows: rows, withB: true }; });
+        // given up on after 3 s for THIS search, but the read is not thrown away: a late answer fills the cache below (so the next search finds buildings)
+        var read = ask('/buildings?select=id,label,key&order=label.asc&limit=500').then(null, function () { return []; });
+        var gaveUp = new Promise(function (res) { setTimeout(function () { res(null); }, 3000); });
+        return Promise.race([read, gaveUp]).then(function (rows) { return rows ? { rows: rows, withB: true } : { rows: [], withB: true, late: read }; });
       }, function () { return { rows: [], withB: false }; });
       searchRows = Promise.all([
         whoP,
@@ -429,8 +431,10 @@
           o.hay = o.hay.toLowerCase();
           return o;
         });
-        var blds = bs.filter(function (b) { return b && b.id; }).map(function (b) { var nm = b.label || b.key || 'Building'; return { building: true, href: 'building/?id=' + encodeURIComponent(b.id), name: nm, meta: ['Building'], hay: nm.toLowerCase() }; });
-        out = blds.concat(out); out.withBuildings = withB;
+        var asRows = function (list) { return list.filter(function (b) { return b && b.id; }).map(function (b) { var nm = b.label || b.key || 'Building'; return { building: true, href: 'building/?id=' + encodeURIComponent(b.id), name: nm, meta: ['Building'], hay: nm.toLowerCase() }; }); };
+        out = asRows(bs).concat(out); out.withBuildings = withB;
+        // a buildings read that was given up on after 3 s fills the cached list when it lands: it is never cached as empty for the whole page load
+        if (r[4].late) { var list = out; r[4].late.then(function (late) { var add = asRows(late || []); if (add.length) Array.prototype.unshift.apply(list, add); }); }
         return out;
       }).then(null, function () { searchRows = null; return failed(); });
       return searchRows;

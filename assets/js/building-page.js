@@ -10,13 +10,12 @@
    THE CUT IS THE WHOLE SAFETY OF THIS PAGE. The building's listings are read with the Cheat Sheet's own columns, built with
    buildJobs ({ archived: true }, so closed ones carry their closed date), kept only on the sell side, then cut by
    GVC_SEES inList. Every part of the page uses ONLY the rows left after that cut: the building's rows (GVC_CHEAT.buildingRows),
-   Here now (the Cheat Sheet's LIVE rule) and Before. An agent's cut leaves live listings only, so nothing from a closed listing
+   Our listings here now (the Cheat Sheet's LIVE rule) and Our past listings. An agent's cut leaves live listings only, so nothing from a closed listing
    reaches an agent. The rows carry a price; it is never drawn. Never on this page: sellers, attorneys, buyers, prices, offers.
    The building's management and staff contacts are building facts and are shown, as the Cheat Sheet shows them to the same people.
    It reads buildings, places and properties and nothing else (scripts/test-seller-readers.js keeps it off the seller table).
 
-   Unknown facts are quiet: the known ones are drawn, and each section's unknown ones are one muted line ("Not known yet: pets,
-   sublets"), so a mostly empty building does not read as a broken page. A building with nothing known says so in one line.
+   Unknown facts are quiet: the known ones are drawn, and each section's unknown ones are one muted line ("Not known yet: flip tax, pets, and 3 more", at most four named), so a mostly empty building does not read as a broken page. A building with nothing known says so in one line.
    Needs: markets.js, who-sees.js, job-facts.js, cheat-sheet.js, workspace-data.js, skeleton.js, supabase-config.js.
    ============================================================ */
 (function (global) {
@@ -24,7 +23,9 @@
 
   // the Cheat Sheet's columns (workspace/cheat-sheet/index.html): what buildJobs reads of a listing
   var COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
-  var UNK_MAX = 6;   // the muted line names this many unknown facts, then "and 3 more": it stays one quiet line
+  var UNK_MAX = 4;   // the muted line names this many unknown facts, then "and 3 more": it stays one quiet line
+  // the order a buyer asks in: these come first in a section's unknown line, the rest follow in the model's order
+  var ASKED = ['flipTax', 'maxFinancing', 'petPolicy', 'subletPolicy', 'storage', 'bikes'];
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var esc = function (s) { return global.GVC_ESC ? global.GVC_ESC(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
@@ -36,7 +37,7 @@
   function lower(s) { return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
 
   function none() {
-    return '<div class="card empty" id="bdNone"><b>That building isn\'t in the workspace.</b>Check the address, or <a class="link" href="../cheat-sheet/">find it from a listing on the Cheat Sheet</a>.</div>';
+    return '<div class="card empty" id="bdNone"><b>We don\'t have this building yet.</b><a class="link" href="../cheat-sheet/">Back to the Cheat Sheet</a></div>';
   }
 
   /* the listings this person may see in that building, cut by who-sees: the only rows the rest of the page may use */
@@ -50,9 +51,19 @@
 
   function sectionHtml(sec, i) {
     var known = sec.rows.filter(function (r) { return !r.blank; }), unk = sec.rows.filter(function (r) { return r.blank; });
+    var rank = function (r) { var k = ASKED.indexOf(r.name); return k === -1 ? ASKED.length : k; };
+    unk = unk.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) { return rank(a.r) - rank(b.r) || a.i - b.i; }).map(function (x) { return x.r; });
     return '<section class="bd-sec' + (sec.title === 'Building costs' ? ' is-costs' : '') + '" data-sec="' + esc(sec.title) + '"><h2>' + esc(sec.title) + '</h2>' +
       (known.length ? '<dl>' + known.map(function (r) { return '<div class="bd-row" data-name="' + esc(r.name) + '"><dt>' + esc(r.label) + '</dt><dd>' + esc(r.text) + '</dd></div>'; }).join('') + '</dl>' : '') +
       (unk.length ? '<p class="bd-unk">Not known yet: ' + esc(unk.slice(0, UNK_MAX).map(function (r) { return lower(r.label); }).join(', ') + (unk.length > UNK_MAX ? ', and ' + (unk.length - UNK_MAX) + ' more' : '')) + '</p>' : '') + '</section>';
+  }
+
+  // "Co-op · 1931 · 14 stories · 120 units": the known ones among the four, in that order
+  function subLine(secs) {
+    var by = {};
+    secs.forEach(function (s) { s.rows.forEach(function (r) { if (!r.blank) by[r.name] = String(r.text).trim(); }); });
+    var plural = function (v, one, many) { return v + ' ' + (v === '1' ? one : many); };
+    return [by.propertyType, by.yearBuilt, by.stories ? plural(by.stories, 'story', 'stories') : '', by.buildingUnits ? plural(by.buildingUnits, 'unit', 'units') : ''].filter(Boolean).join(' \u00b7 ');
   }
 
   function draw(S, building, cut) {
@@ -64,18 +75,19 @@
     var live = cut.filter(function (x) { return C.LIVE.indexOf(x.row.stage) !== -1; }).sort(function (a, b) { return byName(a.row, b.row); });
     var before = S.archived ? cut.filter(function (x) { return C.CLOSED.indexOf(x.row.stage) !== -1; }).sort(function (a, b) { return byName(a.row, b.row); }) : [];
     var href = function (r) { return '../job/?listing=' + encodeURIComponent(r.slug); };
-    var html = '<div class="bd" id="bdMain"><header class="bd-head"><h1>' + esc(building.label || building.key || 'Building') + '</h1></header>' +
-      (knownN ? secs.map(sectionHtml).join('') : '<p class="bd-empty" id="bdNoFacts">Nothing is on file about this building yet.</p>') +
-      '<section class="bd-sec bd-now" id="bdHere"><h2>Here now</h2>' +
+    var hereHtml = '<section class="bd-sec bd-now" id="bdHere"><h2>Our listings here now</h2>' +
       (live.length ? '<ul>' + live.map(function (x) {
         return '<li><a class="bd-unit" href="' + esc(href(x.row)) + '"><b>' + esc(unitOf(x.row)) + '</b><small>' + esc(W.stageWord(x.row.stage, x.row.kind)) + '</small></a>' +
           '<a class="bd-cs" href="../cheat-sheet/?listing=' + encodeURIComponent(x.row.slug) + '">Cheat Sheet</a></li>';
-      }).join('') + '</ul>' : '<p class="bd-unk">Nothing for sale here right now.</p>') + '</section>' +
-      (before.length ? '<section class="bd-sec bd-before" id="bdBefore"><h2>Before</h2><ul>' + before.map(function (x) {
+      }).join('') + '</ul>' : '<p class="bd-unk">Nothing for sale here right now.</p>') + '</section>';
+    var beforeHtml = before.length ? '<section class="bd-sec bd-before" id="bdBefore"><h2>Our past listings</h2><ul>' + before.map(function (x) {
         var yr = x.job.closedOn ? String(x.job.closedOn).slice(0, 4) : '';
         return '<li><a href="' + esc(href(x.row)) + '">' + esc(unitOf(x.row)) + '</a>' + (yr ? '<span>' + esc(yr) + '</span>' : '') + '</li>';
-      }).join('') + '</ul></section>' : '') +
-      (S.can('editFacts') ? '<p class="bd-edit" id="bdEdit">Change a fact from any of its listings</p>' : '') + '</div>';
+      }).join('') + '</ul></section>' : '';
+    var sub = subLine(secs);
+    var html = '<div class="bd" id="bdMain"><header class="bd-head"><h1>' + esc(building.label || building.key || 'Building') + '</h1>' + (sub ? '<p class="bd-sub" id="bdSub">' + esc(sub) + '</p>' : '') + '</header>' +
+      (knownN ? secs.map(sectionHtml).join('') + hereHtml + beforeHtml + (S.can('editFacts') ? '<p class="bd-edit" id="bdEdit">To change a fact, open one of the listings above.</p>' : '')
+        : hereHtml + '<p class="bd-empty" id="bdNoFacts">' + (S.can('editFacts') ? 'Nothing on file yet. Open one of its listings and add what you learn: flip tax, financing, pets.' : 'Nothing on file for this building yet.') + '</p>' + beforeHtml) + '</div>';
     return { html: html, known: knownN, unknown: unkN, here: live.length, before: before.length };
   }
 

@@ -29,7 +29,9 @@
 .cs-team b{font:700 calc(8.2pt * var(--cs-scale)) var(--sans);}
 .cs-only{margin-top:.04in;font:800 calc(7pt * var(--cs-scale)) var(--sans);letter-spacing:.16em;text-transform:uppercase;}
 .cs-body{flex:1;columns:2;column-gap:.32in;margin-top:.16in;}
-.cs-half{break-after:avoid;break-inside:avoid;margin:0 0 .08in;padding-top:.04in;border-top:1.6pt solid var(--navy);font:400 calc(13pt * var(--cs-scale))/1.1 var(--serif);}
+.cs-half{break-after:avoid;break-inside:avoid;margin:0 0 .08in;padding-top:.05in;border-top:1.6pt solid var(--navy);font:400 calc(17pt * var(--cs-scale))/1.1 var(--serif);}
+/* a half's heading and its first section are one block, so a heading never sits alone at the foot of a column */
+.cs-first{break-inside:avoid;}
 .cs-sec{break-inside:avoid;margin-bottom:.16in;}
 .cs-sec h3{margin:0 0 .05in;padding-bottom:.03in;border-bottom:.6pt solid var(--ui-rule);font:800 calc(8pt * var(--cs-scale)) var(--sans);letter-spacing:.14em;text-transform:uppercase;}
 .cs-sec dl{margin:0;display:grid;grid-template-columns:1.25in 1fr;gap:.035in .12in;}
@@ -141,10 +143,12 @@ function sheet(job) {
   const parts = C.withPied(C.sections(job, { blanks: state.blanks }), pied);
   let half = null;
   const secs = parts.map(s => {
-    const head = s.half !== half ? '<div class="cs-half" role="heading" aria-level="2">' + esc((C.HALVES.find(h => h.key === s.half) || {}).title || '') + '</div>' : '';
+    const first = s.half !== half;
+    const head = first ? '<div class="cs-half" role="heading" aria-level="2">' + esc((C.HALVES.find(h => h.key === s.half) || {}).title || '') + '</div>' : '';
     half = s.half;
-    return head + '<section class="cs-sec"><h3>' + esc(s.title) + '</h3>' + (s.pied ? '<p class="cs-pied">' + esc(s.pied) + '</p>' : '') + (s.rows.length ? '<dl>' + s.rows.map(r =>
+    const body = '<section class="cs-sec"><h3>' + esc(s.title) + '</h3>' + (s.pied ? '<p class="cs-pied">' + esc(s.pied) + '</p>' : '') + (s.rows.length ? '<dl>' + s.rows.map(r =>
       '<dt>' + esc(r.label) + '</dt><dd' + (r.text ? '' : ' class="blank"') + '>' + esc(r.text) + '</dd>').join('') + '</dl>' : '') + '</section>';
+    return first ? '<div class="cs-first">' + head + body + '</div>' : body;
   }).join('');
   const place = [core.neighborhood, core.city && core.city !== core.neighborhood ? core.city : null, job.market].filter(Boolean).join(' · ');
   const team = agentsOf(core).map(a => '<div><b>' + esc(a.name) + '</b> ' + esc(a.mobile || a.phone || '') + '</div>').join('');

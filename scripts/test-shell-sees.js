@@ -110,6 +110,7 @@ async function open(browser, o) {
     if (table === 'claim_member') { const k = o.state ? o.state.who : o.who, w = k ? whoOf(k) : null; return json(200, w && w.site ? { role: 'site' } : null); }
     if (table === 'my_member') { const k = o.state ? o.state.who : o.who, w = k ? whoOf(k) : null; return json(200, w && w.site ? [{ name: w.name, initials: w.initials, role: w.role, market: w.market, markets: w.markets }] : []); }
     if (o.failTable === table) return json(400, { message: 'unavailable' });
+    if (o.slowTable === table) await new Promise(res => setTimeout(res, 3600));   // a read that lands after the search has given up on it (3 s)
     if (o.tables && o.tables[table]) return json(200, o.tables[table]);
     if (DATA[table]) return json(200, DATA[table]);
     return json(200, []);
@@ -360,6 +361,16 @@ function part(n) {
   await go(t, 'overview');
   hrefs = await search(t, 'example');
   check('Ctrl K: a failed buildings read leaves the job search working (no building, no "couldn\'t load")', [hrefs.length, hrefs.filter(h => /building\//.test(h)).length, (await t.page.$eval('#wsSearchRes', e => e.textContent)).includes('couldn\'t load')], [7, 0, false]);
+  await t.ctx.close();
+  t = await open(browser, { who: 'katie', tables: MANY, slowTable: 'buildings' });
+  await go(t, 'overview');
+  await search(t, 'example');
+  await t.page.waitForTimeout(3000);   // the search waits up to 3 s for the buildings, then goes on without them
+  hrefs = await t.page.$$eval('#wsSearchRes a', as => as.map(a => a.getAttribute('href')));
+  check('Ctrl K: a buildings read that takes longer than 3 s is given up on for that search (jobs only, no error)', [hrefs.length, hrefs.filter(h => /building\//.test(h)).length, t.log.errors], [7, 0, []]);
+  await t.page.waitForTimeout(1800);
+  hrefs = await search(t, 'example');
+  check('Ctrl K: ...but the late answer fills the cache, so the next search finds buildings (not cached as empty for the page)', [hrefs.length, hrefs.slice(0, 3).filter(h => /building\/\?id=0b1d0000/.test(h)).length, t.log.urls.filter(u => /^buildings/.test(u)).length], [8, 3, 1]);
   await t.ctx.close();
   for (const who of ['nicole', 'shared']) {
     t = await open(browser, { who, tables: { buildings: [1, 2].map(BLD), properties: [prop('f1', 'example-f', '1 Example Beach', who === 'nicole' ? 'FL' : 'NYC', 'Live')] } });

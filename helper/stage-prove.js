@@ -8,8 +8,8 @@
      node helper/stage-prove.js          the first proof: to In Prep to List, to Active, paused, withdrawn, lost, back,
                                          then back to where the task started. It never enters Accepted Offer or In
                                          Contract. It refuses while stage-write.json says on (it comes before the switch).
-     node helper/stage-prove.js deals    the second proof, only after Matt has said Ayuen was told: it enters Accepted
-                                         Offer EXACTLY ONCE (that move is known to make four subtasks for Ayuen and to
+     node helper/stage-prove.js deals    the second proof, only after Matt has said the ops manager was told: it enters Accepted
+                                         Offer EXACTLY ONCE (that move is known to make four subtasks for the ops manager and to
                                          email him), takes that as the new baseline, makes "fell through" (to Active),
                                          then puts the task back. It refuses when stage-write.json already says deals,
                                          and when a deals proof has entered before (stage-prove-deals.json in the
@@ -132,8 +132,8 @@ async function prove(o) {
     try { r = await AW.writeStage(TASK, PROJECT, { status: target.status, section: target.section }, { call, sections }); }
     catch (e) {
       const wrote = e && e.wrote && e.wrote.status ? ' The status had been written.' : '';
-      steps.push({ label, ok: false, error: AW.plainReason(e) });
-      say(n + '. ' + label + ': FAILED. ' + AW.plainReason(e) + '.' + wrote);
+      steps.push({ label, ok: false, error: AW.fullReason(e) });
+      say(n + '. ' + label + ': FAILED. ' + AW.fullReason(e) + '.' + wrote);
       stopped = label + ' failed'; return false;
     }
     const now = await read();
@@ -143,7 +143,7 @@ async function prove(o) {
     say(n + '. ' + label + ': ' + (r.wrote.status ? 'status written' : 'status already right') + ', ' + (r.wrote.section ? 'section moved' : 'section already right') + '. Now: ' + where(now) + '.');
     if (opts && opts.entry === true) {
       /* the one entry into Accepted Offer: what it made is expected, listed, and becomes the baseline */
-      diffs.filter(d => !/not where this step/.test(d)).forEach(d => { caused.push(d); say('   Entering Accepted Offer did this (expected, left for Matt or Ayuen to clear): ' + d); });
+      diffs.filter(d => !/not where this step/.test(d)).forEach(d => { caused.push(d); say('   Entering Accepted Offer did this (expected, left for Matt or the ops manager to clear): ' + d); });
       if (!landed(now, target)) { found.push(diffs[0]); stopped = label + ' did not land'; steps[steps.length - 1].ok = false; return false; }
       steps[steps.length - 1].ok = true;
       base = now; return true;
@@ -161,7 +161,7 @@ async function prove(o) {
       await step('The deal fell through (to Active)', MOVES.of('fell-through'));
     }
   } catch (e) {
-    stopped = AW.plainReason(e); found.push('The proof stopped: ' + stopped);
+    stopped = AW.fullReason(e); found.push('The proof stopped: ' + stopped);
     say('The proof stopped: ' + stopped + '.');
   } finally {
     /* always: put the task back where it started (no status at the start: the field is cleared) */
@@ -177,7 +177,7 @@ async function prove(o) {
         if (!diffs.length) say('   Followers, subtasks and completion unchanged.');
       }
     } catch (e) {
-      say('Putting the task back FAILED: ' + AW.plainReason(e) + '.');
+      say('Putting the task back FAILED: ' + AW.fullReason(e) + '.');
     }
     if (!restored) say('THE TASK IS NOT BACK WHERE IT STARTED. Before the helper is restarted, set it in Asana by hand to: ' + where(start) + '.');
   }
@@ -185,7 +185,7 @@ async function prove(o) {
   const ok = !stopped && !found.length && restored;
   say('');
   if (ok) say(mode === 'deals'
-    ? 'The second proof was quiet after the one entry. Check the watching inbox, then look at the task in Asana. The subtasks the entry made are listed above for Matt or Ayuen to clear.'
+    ? 'The second proof was quiet after the one entry. Check the watching inbox, then look at the task in Asana. The subtasks the entry made are listed above for Matt or the ops manager to clear.'
     : 'The first proof was quiet: ' + steps.length + ' moves and the way back, nothing added or changed. Check the watching inbox, then look at the task in Asana.');
   else say('The proof was NOT clean' + (stopped ? ' (' + stopped + ')' : '') + '. Leave the switch as it is and tell Matt.' + (found.length ? '\n' + found.map(f => '  - ' + f).join('\n') : ''));
   return { ok, restored, steps, differences: found, caused, start, end, entered };

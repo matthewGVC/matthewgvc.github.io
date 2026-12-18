@@ -155,11 +155,16 @@ exit ends it). Run it from the main repo folder.
   section. At most four calls (read the task, read the project's sections once per run, the status, the section) and
   nothing else: it never completes a task, adds a follower, comments or creates anything. Before it writes, Asana's own
   state decides: a status that is already the move's is not written again (so a half-done move is finished by asking
-  again), and otherwise Asana's stage now must be one the move is allowed from, else the row fails "Asana had already
-  changed". A completed task, a task not in the listing's project, or a missing option or section fails before any
-  write. A stage row older than 10 minutes is failed ("Took too long") and never written, whatever the switch says; a
-  stage row left working when the helper stops is failed at the next start, never run again. A failed row's reason is
-  shown to the team, so it is plain words: no code, no full stop, "the desktop app".
+  again, but only while the task still sits in a section the move is allowed from), and otherwise Asana's stage now
+  must be one the move is allowed from, else the row fails "Asana already shows a different status". A completed task,
+  a task not in the listing's project, or a missing option or section fails before any write. A stage row older than
+  10 minutes is failed ("took too long") and never written, whatever the switch says; a stage row left working when
+  the helper stops is failed at the next start, never run again. A failed row's reason is shown to the team after
+  "Asana could not be updated: ", so it is one of `STAGE_SAY` in `asana-write.js` and nothing else: lower-case first
+  (or "Asana"), no full stop at the end, no code. The fuller reason (which option or section was missing) goes to the
+  log. When the status was written and the section move failed, the row stores exactly "partly updated" and the page
+  says "Asana was partly updated. Try again to finish."; the page adds "Nothing changed." only after a reason that
+  means nothing was written (not after "partly updated", nor after one ending "Check Asana").
   - **The switch is `%USERPROFILE%\.gvc-helper\stage-write.json`, and it ships off: no code makes the file.** It is read
     at use (each run, each 15-second look, each row), never from `config.json`. On only when the file is an object whose
     `on` is exactly `true`; `"deals": true` counts only when exactly `true` and only with `on` (then a listing in
@@ -174,8 +179,8 @@ exit ends it). Run it from the main repo folder.
     and writes only through `writeStage`). `node helper/stage-prove.js` makes each move once (to In Prep to List, to
     Active, paused, withdrawn, lost, back) and then puts the task back where it started, reading the task after each
     and stopping at the first change in its followers, subtasks or completion; it never enters Accepted Offer or In
-    Contract and refuses while the file says on. `node helper/stage-prove.js deals`, only after Matt has said Ayuen was
-    told, enters Accepted Offer exactly once (that makes four subtasks for Ayuen and emails him), then makes "fell
+    Contract and refuses while the file says on. `node helper/stage-prove.js deals`, only after Matt has said the ops manager
+    was told, enters Accepted Offer exactly once (that makes four subtasks for him and emails him), then makes "fell
     through" and puts the task back; it refuses when the file already says deals, and when
     `stage-prove-deals.json` in the helper's home says an entry was already made. Both refuse while the helper
     answers, always try to put the task back, delete nothing and print a plain line per step. If a move does fire a

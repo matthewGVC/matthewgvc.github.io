@@ -126,7 +126,7 @@ function asanaJobs(cfg, client, syncNow, opts) {
     if (first) {
       first = false;
       await client.update('asana_writes', { status: 'working', field: 'stage' },
-        { status: 'failed', done_at: new Date().toISOString(), error: 'The desktop app restarted mid-change; check Asana' }).catch(() => {});
+        { status: 'failed', done_at: new Date().toISOString(), error: require('./asana-write.js').STAGE_SAY.restart }).catch(() => {});
       for (const k of require('./asana-write.js').WORKSPACE_KEYS) await client.update('asana_writes', { status: 'working', field: k }, { status: 'waiting' }).catch(() => {});
     }
     let r = null, failed = null;

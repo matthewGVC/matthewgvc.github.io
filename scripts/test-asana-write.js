@@ -227,12 +227,13 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const writes = a => a.calls.filter(c => !/^GET /.test(c));
     const home = json => { const d = fs.mkdtempSync(path.join(HOME, 'sw-')); if (json !== undefined) fs.writeFileSync(path.join(d, 'stage-write.json'), json); return d; };
     const PROP = { id: 'p9', asana_gid: 't9', asana: { projectGid: 'P1', status: 'Active' } };
-    const stageRow = (move, extra) => Object.assign({ id: 'sr1', status: 'waiting', property_id: 'p9', change_id: null, task_gid: 't9', field: 'stage', asana_field: 'Listing Status', value: move, asked_by: 'Ayuen', asked_at: FRESH }, extra || {});
+    const stageRow = (move, extra) => Object.assign({ id: 'sr1', status: 'waiting', property_id: 'p9', change_id: null, task_gid: 't9', field: 'stage', asana_field: 'Listing Status', value: move, asked_by: 'Avery Sample', asked_at: FRESH }, extra || {});
     const run = async (a, rows, json, extra) => {
-      const d = fakeDb(rows, [PROP]);
-      const res = await AW.writeWaiting(Object.assign({ db: d, cfg: { asanaToken: 'tok' }, fetch: a.fetch, home: home(json), now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve() }, extra || {}));
-      return { res, d, row: d.rows[0] };
+      const d = fakeDb(rows, [PROP]), logged = [];
+      const res = await AW.writeWaiting(Object.assign({ db: d, cfg: { asanaToken: 'tok' }, fetch: a.fetch, home: home(json), now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: m => logged.push(m) }, extra || {}));
+      return { res, d, row: d.rows[0], logged };
     };
+    const SAY = AW.STAGE_SAY;
     const ON = '{"on":true}', DEALS = '{"on":true,"deals":true}';
 
     /* writeStage by itself */
@@ -255,17 +256,28 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('writeStage: a missing option is refused before any write', await refuses({ options: OPTS.filter(x => x[0] !== 'o-grave') }), ['Asana\'s Listing Status has no choice called graveyard', []]);
     check('writeStage: an option Asana has switched off counts as missing', await refuses({}, { status: 'coming soon', section: 'in prep to list' }), ['Asana\'s Listing Status has no choice called coming soon', []]);
     check('writeStage: a missing section is refused before any write (the status is not set first)', await refuses({ sections: SECS.filter(s => s[0] !== 's-grave') }), ['Asana\'s project has no section called graveyard', []]);
-    check('writeStage: a stage the move is not allowed from is refused before any write', await refuses({}, MOVES.of('back'), { allowed: s => MOVES.allowedFrom('back', s, false) }), ['Asana had already changed', []]);
+    check('writeStage: a stage the move is not allowed from is refused before any write', await refuses({}, MOVES.of('back'), { allowed: s => MOVES.allowedFrom('back', s, false) }), ['Asana already shows a different status', []]);
     check('writeStage: no target section, nothing is asked', await refuses({}, { status: 'active' }), ['There is no section to move the task to', []]);
     a = stageAsana({ status: 'TOTM', section: '🪦 Graveyard' });
     w = await AW.writeStage('t9', 'P1', MOVES.of('paused'), { call: a.call, sections: new Map(), allowed: () => false });
     check('writeStage: already there: one read, nothing written', [a.calls, w.wrote], [['GET /tasks/t9'], { status: false, section: false }]);
     a = stageAsana({ status: '🪦 Graveyard', section: '🟢 Active' });
-    w = await AW.writeStage('t9', 'P1', MOVES.of('lost'), { call: a.call, sections: new Map(), allowed: () => false });
-    check('writeStage: the status is already the move\'s: the section move alone (a half-done move is finished, whatever the stage)', [writes(a), w.wrote, a.st.section], [['POST /sections/s-grave/addTask'], { status: false, section: true }, '🪦 Graveyard']);
+    const lostFrom = s => MOVES.allowedFrom('lost', s, false);
+    w = await AW.writeStage('t9', 'P1', MOVES.of('lost'), { call: a.call, sections: new Map(), allowed: lostFrom });
+    check('writeStage: the status is already the move\'s and the task still sits in a section the move is allowed from: the section move alone finishes the half-done move', [writes(a), w.wrote, a.st.section], [['POST /sections/s-grave/addTask'], { status: false, section: true }, '🪦 Graveyard']);
+    check('writeStage: a half-done move is not finished from a section the move is not allowed from (Leads, a closed deal\'s, no section at all): refused, nothing written',
+      [await refuses({ status: '🪦 Graveyard', section: '👋 Leads' }, MOVES.of('lost'), { allowed: lostFrom }), await refuses({ status: '🪦 Graveyard', section: 'Post-Closing' }, MOVES.of('lost'), { allowed: lostFrom }),
+        await refuses({ status: 'In Prep to List', section: '🟢 Active' }, MOVES.of('back'), { allowed: s => MOVES.allowedFrom('back', s, false) }), await refuses({ status: '🪦 Graveyard', section: '🟢 Active' }, MOVES.of('lost'), { allowed: () => false })],
+      Array(4).fill(['Asana already shows a different status', []]));
+    check('writeStage: a half-done move out of a deal section waits for "deals" like any other move from there', [await refuses({ status: '🪦 Graveyard', section: '🤝 Accepted Offer/Attorney Review' }, MOVES.of('lost'), { allowed: lostFrom }),
+      await (async () => { const x = stageAsana({ status: '🪦 Graveyard', section: '🤝 Accepted Offer/Attorney Review' }); await AW.writeStage('t9', 'P1', MOVES.of('lost'), { call: x.call, sections: new Map(), allowed: s => MOVES.allowedFrom('lost', s, true) }); return [writes(x), x.st.section]; })()],
+      [['Asana already shows a different status', []], [['POST /sections/s-grave/addTask'], '🪦 Graveyard']]);
+    a = stageAsana({ status: '🪦 Graveyard', section: '👋 Leads' });
+    w = await AW.writeStage('t9', 'P1', MOVES.of('lost'), { call: a.call, sections: new Map() });
+    check('writeStage: with no compare given (the proof on the test listing) the section move is made as before', [writes(a), w.wrote], [['POST /sections/s-grave/addTask'], { status: false, section: true }]);
     a = stageAsana({ failAdd: 500 });
     { let e = null; try { await AW.writeStage('t9', 'P1', MOVES.of('lost'), { call: a.call, sections: new Map() }); } catch (x) { e = x; }
-      check('writeStage: a failed section move after the status says so, and is not retried', [e && e.message, e && e.wrote, writes(a), a.st], ['Asana took the new status but the task was not moved to its section; try again', { status: true, section: false }, ['PUT /tasks/t9', 'POST /sections/s-grave/addTask'], { status: '🪦 Graveyard', section: '🟢 Active' }]); }
+      check('writeStage: a failed section move after the status says so, and is not retried', [e && e.message, e && e.said, e && e.wrote, writes(a), a.st], ['Asana took the new status but the task was not moved to its section; try again', 'partly updated', { status: true, section: false }, ['PUT /tasks/t9', 'POST /sections/s-grave/addTask'], { status: '🪦 Graveyard', section: '🟢 Active' }]); }
     a = stageAsana({ failPut: true });
     check('writeStage: a failed status write stops there (no section move)', [await (async () => { try { await AW.writeStage('t9', 'P1', MOVES.of('lost'), { call: a.call, sections: new Map() }); } catch (e) { return e.message; } })(), writes(a)], ['Asana answered 500', ['PUT /tasks/t9']]);
     a = stageAsana({ status: 'In Prep to List', section: '🛠️ In Prep to List' });
@@ -311,25 +323,44 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       [{ done: 1, failed: 0 }, 'done', null, ['GET /tasks/t9', 'GET /projects/P1/sections', 'PUT /tasks/t9', 'POST /sections/s-grave/addTask'], { status: '🪦 Graveyard', section: '🪦 Graveyard' }, [{ id: 'p9' }]]);
     const fails = async (o, row, json, extra) => { const x = stageAsana(o), y = await run(x, [row || stageRow('lost')], json || ON, extra); return [y.res, y.row.status, y.row.error, writes(x)]; };
     const FAILED = { done: 0, failed: 1 };
-    check('queue: a completed task fails without a write', await fails({ completed: true }), [FAILED, 'failed', 'The Asana task is marked complete', []]);
-    check('queue: a task not in the project fails without a write', await fails({ noMember: true }), [FAILED, 'failed', 'The Asana task is not in its listings project', []]);
-    check('queue: a changed stage fails without a write', await fails({ status: '🪦 Graveyard', section: '🪦 Graveyard' }, stageRow('paused')), [FAILED, 'failed', 'Asana had already changed', []]);
-    check('queue: back is refused from a listing Asana shows as Active', await fails({}, stageRow('back')), [FAILED, 'failed', 'Asana had already changed', []]);
-    check('queue: an old row fails without a call (the switch on)', await (async () => { const x = stageAsana({}), y = await run(x, [stageRow('lost', { asked_at: OLD })], ON); return [y.res, y.row.status, y.row.error, x.calls]; })(), [FAILED, 'failed', 'Took too long', []]);
-    check('queue: an old row fails the same with the switch off', await (async () => { const x = stageAsana({}), y = await run(x, [stageRow('lost', { asked_at: OLD })], undefined); return [y.res, y.row.status, y.row.error, x.calls]; })(), [FAILED, 'failed', 'Took too long', []]);
-    check('queue: an old working row is failed too; a young one is left', await (async () => { const y = await run(stageAsana({}), [stageRow('lost', { asked_at: OLD, status: 'working' }), stageRow('lost', { id: 'sr2', status: 'working' })], ON); return y.d.rows.map(x => [x.status, x.error || null]); })(), [['failed', 'Took too long'], ['working', null]]);
-    check('queue: a row with no time on it is never written', await fails({}, stageRow('lost', { asked_at: null })), [FAILED, 'failed', 'Took too long', []]);
+    check('queue: a completed task fails without a write', await fails({ completed: true }), [FAILED, 'failed', 'the Asana task is marked complete', []]);
+    check('queue: a task not in the project fails without a write', await fails({ noMember: true }), [FAILED, 'failed', 'this listing\'s Asana link has changed. Tell Matt', []]);
+    check('queue: a changed stage fails without a write', await fails({ status: '🪦 Graveyard', section: '🪦 Graveyard' }, stageRow('paused')), [FAILED, 'failed', 'Asana already shows a different status', []]);
+    check('queue: back is refused from a listing Asana shows as Active', await fails({}, stageRow('back')), [FAILED, 'failed', 'Asana already shows a different status', []]);
+    check('queue: a half-done move whose task someone has since put in another section (Leads; a closed deal\'s) is not finished: the row fails with nothing written',
+      [await fails({ status: '🪦 Graveyard', section: '👋 Leads' }), await fails({ status: 'TOTM', section: 'Post-Closing' }, stageRow('paused')), await fails({ status: 'In Prep to List', section: '🟢 Active' }, stageRow('back'))],
+      Array(3).fill([FAILED, 'failed', 'Asana already shows a different status', []]));
+    check('queue: a half-done move out of a deal section is not finished while the file says only on, and is with deals', [await fails({ status: '🪦 Graveyard', section: '🤝 Accepted Offer/Attorney Review' }),
+      await (async () => { const x = stageAsana({ status: '🪦 Graveyard', section: '🤝 Accepted Offer/Attorney Review' }), y = await run(x, [stageRow('lost')], DEALS); return [y.row.status, writes(x)]; })()],
+      [[FAILED, 'failed', 'Asana already shows a different status', []], ['done', ['POST /sections/s-grave/addTask']]]);
+    check('queue: a missing option or section: the row says only that Asana doesn\'t have that status set up, and the missing word goes to the log, not the row',
+      await (async () => { const out = []; for (const o of [{ options: OPTS.filter(x => x[0] !== 'o-grave') }, { sections: SECS.filter(s => s[0] !== 's-grave') }, { noField: true }]) { const x = stageAsana(o), y = await run(x, [stageRow('lost')], ON); out.push([y.row.status, y.row.error, writes(x), y.logged]); } return out; })(),
+      [['failed', 'Asana doesn\'t have that status set up. Tell Matt', [], ['A stage change failed (Asana doesn\'t have that status set up. Tell Matt): Asana\'s Listing Status has no choice called graveyard']],
+        ['failed', 'Asana doesn\'t have that status set up. Tell Matt', [], ['A stage change failed (Asana doesn\'t have that status set up. Tell Matt): Asana\'s project has no section called graveyard']],
+        ['failed', 'Asana doesn\'t have that status set up. Tell Matt', [], ['A stage change failed (Asana doesn\'t have that status set up. Tell Matt): The Asana task has no Listing Status field']]]);
+    check('queue: an old row fails without a call (the switch on)', await (async () => { const x = stageAsana({}), y = await run(x, [stageRow('lost', { asked_at: OLD })], ON); return [y.res, y.row.status, y.row.error, x.calls]; })(), [FAILED, 'failed', 'took too long', []]);
+    check('queue: an old row fails the same with the switch off', await (async () => { const x = stageAsana({}), y = await run(x, [stageRow('lost', { asked_at: OLD })], undefined); return [y.res, y.row.status, y.row.error, x.calls]; })(), [FAILED, 'failed', 'took too long', []]);
+    check('queue: an old working row is failed too, saying to check Asana (it may have been stopped part-way, so the page will not say "Nothing changed"); a young one is left', await (async () => { const y = await run(stageAsana({}), [stageRow('lost', { asked_at: OLD, status: 'working' }), stageRow('lost', { id: 'sr2', status: 'working' })], ON); return y.d.rows.map(x => [x.status, x.error || null]); })(), [['failed', 'took too long. Check Asana'], ['working', null]]);
+    check('queue: a row with no time on it is never written', await fails({}, stageRow('lost', { asked_at: null })), [FAILED, 'failed', 'took too long', []]);
     check('queue: the old-row read is two small reads by equality', (await run(stageAsana({}), [], undefined)).d.reads.filter(x => x[1].field === 'stage'), [['asana_writes', { field: 'stage', status: 'waiting' }, null], ['asana_writes', { field: 'stage', status: 'working' }, null]]);
-    check('queue: a failed section move after the status: the row fails saying so', await fails({ failAdd: 500 }), [FAILED, 'failed', 'Asana took the new status but the task was not moved to its section; try again', ['PUT /tasks/t9', 'POST /sections/s-grave/addTask']]);
+    check('queue: a failed section move after the status: the row\'s reason is exactly "partly updated" (the words the job page reads to say Asana was partly updated), and the fuller reason is logged',
+      await (async () => { const x = stageAsana({ failAdd: 500 }), y = await run(x, [stageRow('lost')], ON); return [y.res, y.row.status, y.row.error, writes(x), x.st, y.logged]; })(),
+      [FAILED, 'failed', 'partly updated', ['PUT /tasks/t9', 'POST /sections/s-grave/addTask'], { status: '🪦 Graveyard', section: '🟢 Active' }, ['A stage change failed (partly updated): Asana took the new status but the task was not moved to its section; try again']]);
+    check('queue: "partly updated" is stored only when the status was written: a failed status write, or a failed section move with the status already there, is not it',
+      [(await fails({ failPut: true }))[2], (await fails({ status: '🪦 Graveyard', section: '🟢 Active', failAdd: 500 }))[2]], ['Asana did not accept the change', 'Asana did not accept the change']);
+    { const page = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'job-page', 'stage-ask.js'), 'utf8');
+      check('queue: the two reasons the job page reads for itself are spelled there as they are stored here (partly updated; a reason ending "Check Asana")',
+        [SAY.partly, page.includes('var PARTLY = \'' + SAY.partly + '\''), [SAY.restart, SAY.oldWorking].every(s => / Check Asana$/.test(s)), /var UNSURE = \/ Check Asana\$\/;/.test(page),
+          Object.keys(SAY).filter(k => k !== 'restart' && k !== 'oldWorking' && / Check Asana$/.test(SAY[k]))], ['partly updated', true, true, true, []]); }
     check('queue: asked again after that, the section move alone finishes it', await (async () => { const x = stageAsana({ status: '🪦 Graveyard', section: '🟢 Active' }), y = await run(x, [stageRow('lost')], ON); return [y.row.status, writes(x), x.st.section]; })(), ['done', ['POST /sections/s-grave/addTask'], '🪦 Graveyard']);
     check('queue: already there: done with nothing written', await (async () => { const x = stageAsana({ status: 'Listing Removed', section: '🪦 Graveyard' }), y = await run(x, [stageRow('withdrawn')], ON); return [y.res, y.row.status, x.calls]; })(), [{ done: 1, failed: 0 }, 'done', ['GET /tasks/t9']]);
     check('queue: a move word the table lacks, another Asana field, a property that is gone, another task, no project: each fails without a call',
       [await fails({}, stageRow('Sold')), await fails({}, stageRow(['lost'])), await fails({}, stageRow('lost', { asana_field: '📍 Zip' })), await fails({}, stageRow('lost', { property_id: 'nobody' })), await fails({}, stageRow('lost', { task_gid: 't8' })),
         await (async () => { const x = stageAsana({}), d = fakeDb([stageRow('lost')], [{ id: 'p9', asana_gid: 't9', asana: {} }]); await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: x.fetch, home: home(ON), now: NOW, stageState: { at: 0 } }); return [d.rows[0].error, x.calls.length]; })()].map(x => x.length === 4 ? [x[2], x[3].length] : x),
-      [['The workspace does not know that change', 0], ['The workspace does not know that change', 0], ['The workspace does not write that as a stage', 0], ['The listing is no longer in the workspace', 0], ['The listing is linked to a different Asana task now', 0], ['The workspace does not know which Asana project this listing is in', 0]]);
+      Array(6).fill(['this listing\'s Asana link has changed. Tell Matt', 0]));
     /* the deal stages wait for "deals" in the file */
     const AO = { status: 'Accepted Offer', section: '🤝 Accepted Offer/Attorney Review' };
-    check('queue: on without deals: a listing Asana shows in Accepted Offer is not moved', [await fails(AO, stageRow('lost')), await fails(AO, stageRow('fell-through'))].map(x => [x[1], x[2], x[3].length]), [['failed', 'Asana had already changed', 0], ['failed', 'Asana had already changed', 0]]);
+    check('queue: on without deals: a listing Asana shows in Accepted Offer is not moved', [await fails(AO, stageRow('lost')), await fails(AO, stageRow('fell-through'))].map(x => [x[1], x[2], x[3].length]), [['failed', 'Asana already shows a different status', 0], ['failed', 'Asana already shows a different status', 0]]);
     check('queue: on with deals: fell through goes to Active, lost to Graveyard', await (async () => { const out = []; for (const m of ['fell-through', 'lost']) { const x = stageAsana(AO), y = await run(x, [stageRow(m)], DEALS); out.push([y.row.status, x.st]); } return out; })(),
       [['done', { status: '🟢 Active', section: '🟢 Active' }], ['done', { status: '🪦 Graveyard', section: '🪦 Graveyard' }]]);
     /* switched off between the read and the row: not claimed */
@@ -344,14 +375,23 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: both, home: home(undefined), now: NOW, stageState: { at: 0 } });
       check('queue: off, a field edit beside a stage row is written as ever and the stage row is left', [res, d.rows.map(y => y.status), calls, x.calls.length], [{ done: 1, failed: 0 }, ['waiting', 'done'], ['GET', 'PUT'], 0]); }
 
-    /* every reason a person can be shown: plain, no code, no full stop at the end, never "helper" */
-    check('reasons: the shared request\'s words are made plain for the page', ['Asana refused the helper\'s token for this task', 'Asana answered 500', 'Asana couldn\'t be reached', 'The Asana task is gone', 'Asana is busy; try again in a few minutes', 'Ends in a stop. '].map(m => AW.plainReason(new Error(m))),
-      ['Asana refused the desktop app\'s sign-in for this task', 'Asana did not accept the change', 'Asana couldn\'t be reached', 'The Asana task is gone', 'Asana is busy; try again in a few minutes', 'Ends in a stop']);
+    /* every reason a person can be shown: one of STAGE_SAY, reading on after "Asana could not be updated: " */
+    check('reasons: the shared request\'s words are made plain for the page, and anything unknown is never shown as it came',
+      ['Asana refused the helper\'s token for this task', 'Asana answered 500', 'Asana couldn\'t be reached', 'The Asana task is gone', 'Asana is busy; try again in a few minutes', 'Ends in a stop. ', 'fetch failed: ECONNRESET at helper/asana-write.js:1', ''].map(m => AW.plainReason(new Error(m))),
+      ['Asana refused the change. Tell Matt', 'Asana did not accept the change', 'Asana couldn\'t be reached', 'the Asana task is gone', 'Asana is busy. Try again in a few minutes', 'something went wrong. Tell Matt', 'something went wrong. Tell Matt', 'something went wrong. Tell Matt']);
+    check('reasons: a `said` that is not one of the list is not trusted', [AW.plainReason(Object.assign(new Error('x'), { said: 'The helper broke.' })), AW.plainReason(Object.assign(new Error('x'), { said: SAY.partly }))], ['something went wrong. Tell Matt', 'partly updated']);
+    check('reasons: the full reason (the log\'s and the proof\'s) keeps the detail, without "helper" or a full stop', ['Asana refused the helper\'s token for this task', 'Asana answered 500', 'Asana\'s project has no section called graveyard', 'Ends in a stop. '].map(m => AW.fullReason(new Error(m))),
+      ['Asana refused the desktop app\'s sign-in for this task', 'Asana did not accept the change', 'Asana\'s project has no section called graveyard', 'Ends in a stop']);
+    check('reasons: each one reads on after the colon: it starts lower-case or with "Asana", has no full stop at the end, and shows no word of the workspace\'s insides, no code and no number',
+      Object.keys(SAY).filter(k => !/^(?:[a-z]|Asana\b)/.test(SAY[k]) || /[.!?;:\s]$/.test(SAY[k]) || /helper|workspace|field|section|project|option|choice|token|sign-in|gid|row|queue|\d/i.test(SAY[k])), []);
+    check('reasons: the words Matt asked for', [SAY.changed, SAY.setup, SAY.link, SAY.old, SAY.complete, SAY.restart],
+      ['Asana already shows a different status', 'Asana doesn\'t have that status set up. Tell Matt', 'this listing\'s Asana link has changed. Tell Matt', 'took too long', 'the Asana task is marked complete', 'the desktop app restarted mid-change. Check Asana']);
     check('reasons: a refused sign-in or a server error on a stage row is stored in those words', [(await fails({ failPut: true }))[2], await (async () => { const d = fakeDb([stageRow('lost')], [PROP]); await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: async () => ({ ok: false, status: 403 }), home: home(ON), now: NOW, stageState: { at: 0 } }); return d.rows[0].error; })()],
-      ['Asana did not accept the change', 'Asana refused the desktop app\'s sign-in for this task']);
+      ['Asana did not accept the change', 'Asana refused the change. Tell Matt']);
     { const stageCode = awSrc.slice(awSrc.indexOf('/* ---------- a listing\'s stage'), awSrc.indexOf('async function writeWaiting'));
-      const said = [...stageCode.matchAll(/new Error\(('(?:[^'\\]|\\.)*')/g)].map(m => m[1].slice(1, -1).replace(/\\'/g, "'")).concat(['Took too long']);
-      check('reasons: none written in the stage code ends in a full stop, says helper or shows a number', [said.length > 10, said.filter(s => /[.!]\s*$|helper|\d/i.test(s))], [true, []]); }
+      const said = [...stageCode.matchAll(/(?:new Error|stop)\(('(?:[^'\\]|\\.)*')/g)].map(m => m[1].slice(1, -1).replace(/\\'/g, "'"));
+      check('reasons: no full reason written in the stage code ends in a full stop, says helper or shows a number', [said.length > 10, said.filter(s => /[.!]\s*$|helper|\d/i.test(s))], [true, []]);
+      check('reasons: every refusal in the stage code that a row can store names one of the list (no row reason is written out by hand)', [(stageCode.match(/\bstop\(/g) || []).length > 12, [...stageCode.matchAll(/\bstop\((?:'(?:[^'\\]|\\.)*'|[^,()]+|[^)]*?\)\[0\]), ([^)]+)\)/g)].map(m => m[1]).filter(s => !/^STAGE_SAY\.[a-z]+$/i.test(s) && s !== 'said')], [true, []]); }
 
     /* the switch's word in sync_state: one row, at most once a minute */
     { const st = { at: 0 }, d = fakeDb([], [PROP]), h = home(ON), go = now => AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: h, now, stageState: st });
@@ -378,7 +418,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const fetchBoth = async (url, init) => (/\/tasks\/t1/.test(url) ? { ok: true, status: 200, json: async () => ({ data: init.method === 'GET' ? TASK : {} }) } : x.fetch(url, init));
       const job = asanaJobs({ asanaToken: 'tok', home: h }, d, null, { fetch: fetchBoth }).asanaWrite;
       const first = await job();
-      check('restart: a working stage row is failed, not queued again, and Asana is never called for it', [d.rows[0].status, d.rows[0].error, x.calls.length], ['failed', 'The desktop app restarted mid-change; check Asana', 0]);
+      check('restart: a working stage row is failed, not queued again, and Asana is never called for it', [d.rows[0].status, d.rows[0].error, x.calls.length], ['failed', 'the desktop app restarted mid-change. Check Asana', 0]);
       check('restart: a working field edit is queued again and written, as before', [d.rows[1].status, first.done], ['done', 1]);
       d.rows.push(stageRow('paused', { id: 'sr3', status: 'working', asked_at: new Date().toISOString() }));
       await job();

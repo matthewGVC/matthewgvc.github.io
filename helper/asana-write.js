@@ -28,16 +28,21 @@
        no such file is made by any code here.
      - While off, stage rows are left out of the writer's read and of the runner's 15-second look (queueFilter), so
        they are never claimed.
-     - A stage row older than 10 minutes is marked failed ("Took too long") on every run, whatever the switch says,
-       and is never written.
+     - A stage row older than 10 minutes is marked failed ("took too long"; one left working, "took too long. Check
+       Asana") on every run, whatever the switch says, and is never written.
      - Before writing, Asana's own state decides: (a) the status is already the move's: the status write is skipped,
-       and with the section also right the row is done with nothing written (this is how a half-done move is
-       finished); (b) otherwise Asana's stage now (asana-map.js stageOf) must be one the move is allowed from, the
-       deal stages only with `deals`, else the row fails "Asana had already changed".
+       and with the section also right the row is done with nothing written. With only the section left (a half-done
+       move) the section move alone finishes it, but only when the section the task sits in is one the move is
+       allowed from (a task someone has since put elsewhere is left alone); (b) otherwise Asana's stage now
+       (asana-map.js stageOf) must be one the move is allowed from, the deal stages only with `deals`. Either way a
+       refusal fails the row "Asana already shows a different status" with nothing written.
      - Each run says what the switch is in sync_state (kind 'stage-write', detail 'on', 'on+deals' or 'off'), at most
        once a minute; the page and ask_stage need 'on' within 15 minutes, so a stopped helper closes the door.
-     - A stage row's failure reason is shown to the team on the job page: plain words, no full stop at the end, no
-       code, and "the desktop app", never "helper".
+     - A stage row's failure reason is shown to the team on the job page after "Asana could not be updated: ", so it
+       is one of STAGE_SAY's and nothing else: it starts lower-case (or with "Asana"), has no full stop at the end and
+       no word of the workspace's insides. The fuller reason (which option or section was missing, say) goes to the
+       log. When the status was written and the section move failed, the row's reason is exactly "partly updated":
+       the page then says Asana was partly updated and that asking again finishes it, and never "Nothing changed".
    helper/stage-prove.js (the proof on the test listing) is the only other caller of writeStage.
 
      await writeWaiting({ db, cfg, fetch, home?, now? }) → { done, failed }
@@ -46,6 +51,7 @@
                                     (status null clears the field: the proof's restore only)
      stageCaller(cfg) → the proof's Asana call (null with no token)
      stageRecord(call, taskGid, projectGid) → what the proof compares: name, completed, status, section, followers, subtasks (two GETs)
+     plainReason(e) → a stage row's stored reason (one of STAGE_SAY); fullReason(e) → the log's and the proof's words
      readStageSwitch(file) → { on, deals }; stageSwitchFile(home); stageWord(sw); queueFilter(sw); WORKSPACE_KEYS
      asanaCall({ token, fetch, sleep }) → (method, path, body) → data: the request (a 429 waits and tries again, up to 3 times), shared with
                                     asana-name-fix.js and asana-backfill.js (the only other files that change Asana)
@@ -201,8 +207,43 @@ function stageWord(sw) { return sw && sw.on === true ? (sw.deals === true ? 'on+
 /* the queue's read: only the workspace's field edits, and stage rows only while the switch is on */
 function queueFilter(sw) { return 'field=in.(' + WORKSPACE_KEYS.concat(sw && sw.on === true ? ['stage'] : []).join(',') + ')'; }
 
-/* a reason the team reads on the job page: plain, no code, no full stop at the end, never "helper" */
+/* every reason a stage row can store. The job page shows it after "Asana could not be updated: ", so each starts
+   lower-case (or with "Asana"), ends without a full stop and uses no word of the workspace's insides. The page reads
+   two of them for itself (assets/js/job-page/stage-ask.js; a test holds both ends to these words): `partly` means the
+   status was written and the section was not, and a reason ending "Check Asana" means nobody knows what was written.
+   After every other reason nothing was written, and the page says so. */
+const STAGE_SAY = {
+  changed: 'Asana already shows a different status',
+  setup: 'Asana doesn\'t have that status set up. Tell Matt',
+  link: 'this listing\'s Asana link has changed. Tell Matt',
+  complete: 'the Asana task is marked complete',
+  old: 'took too long',
+  oldWorking: 'took too long. Check Asana',
+  restart: 'the desktop app restarted mid-change. Check Asana',
+  partly: 'partly updated',
+  refused: 'Asana refused the change. Tell Matt',
+  no: 'Asana did not accept the change',
+  away: 'Asana couldn\'t be reached',
+  busy: 'Asana is busy. Try again in a few minutes',
+  gone: 'the Asana task is gone',
+  wrong: 'something went wrong. Tell Matt'
+};
+/* a refusal: `message` is the full reason (the log's and the proof's), `said` the row's (one of STAGE_SAY) */
+function stop(message, said) { const e = new Error(message); e.said = said; return e; }
+
+/* a stage row's stored reason: always one of STAGE_SAY, whatever was thrown */
 function plainReason(e) {
+  const S = STAGE_SAY, said = e && e.said, t = String((e && e.message) || e || '').trim();
+  if (said && Object.keys(S).some(k => S[k] === said)) return said;
+  if (/refused the helper/i.test(t)) return S.refused;
+  if (/^Asana answered \d+/.test(t)) return S.no;
+  if (/^Asana couldn.t be reached/.test(t)) return S.away;
+  if (/^Asana is busy/.test(t)) return S.busy;
+  if (/^The Asana task is gone/.test(t)) return S.gone;
+  return S.wrong;
+}
+/* the full reason, for the log and the proof (never stored in a row): plain, no full stop at the end, never "helper" */
+function fullReason(e) {
   let t = String((e && e.message) || e || '').trim();
   if (/refused the helper/i.test(t)) t = 'Asana refused the desktop app\'s sign-in for this task';
   else if (/^Asana answered \d+/.test(t)) t = 'Asana did not accept the change';
@@ -223,8 +264,10 @@ function stageShape(task, projectGid) {
      3. PUT the task's Listing Status option (null clears it, the proof's restore only)
      4. POST the task into the section
    Every refusal comes before any write: a completed task, a task not in that project, no Listing Status field, a
-   stage the move is not allowed from (opts.allowed), a missing option, a missing section. When the status is written
-   and the section move fails, the error says so (err.wrote.status is true): asking again finishes it. */
+   stage the move is not allowed from (opts.allowed), a half-done move whose task now sits in a section the move is
+   not allowed from (opts.allowed again, asked about the section's stage), a missing option, a missing section. When
+   the status is written and the section move fails, the error says so (err.wrote.status is true, err.said is
+   STAGE_SAY.partly): asking again finishes it. */
 async function writeStage(taskGid, projectGid, target, opts) {
   const o = opts || {}, call = o.call;
   if (typeof call !== 'function') throw new Error('There is no Asana sign-in to write with');
@@ -235,9 +278,9 @@ async function writeStage(taskGid, projectGid, target, opts) {
   const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS);
   const now = stageShape(task, projectGid);
   const before = { status: now.shape.fields[STAGE_FIELD], section: now.shape.section, stage: MAP.stageOf(now.shape).stage || null };
-  if (!task || task.completed) throw new Error('The Asana task is marked complete');
-  if (!now.member) throw new Error('The Asana task is not in its listings project');
-  if (!now.field) throw new Error('The Asana task has no Listing Status field');
+  if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
+  if (!now.member) throw stop('The Asana task is not in its listings project', STAGE_SAY.link);
+  if (!now.field) throw stop('The Asana task has no Listing Status field', STAGE_SAY.setup);
   // a word, or a list of words that mean the same place (the proof's Accepted Offer, whose option and section names differ)
   const words = v => [].concat(v).map(MAP.norm).filter(Boolean);
   const wantStatus = target.status === null || target.status === undefined ? null : words(target.status);
@@ -247,17 +290,20 @@ async function writeStage(taskGid, projectGid, target, opts) {
   const sameSection = wantSection.indexOf(MAP.norm(before.section)) !== -1;
   const wrote = { status: false, section: false };
   if (sameStatus && sameSection) return { before, wrote };
-  if (!sameStatus && typeof o.allowed === 'function' && o.allowed(before.stage) !== true) throw new Error('Asana had already changed');
+  if (!sameStatus && typeof o.allowed === 'function' && o.allowed(before.stage) !== true) throw stop(STAGE_SAY.changed, STAGE_SAY.changed);
+  // the status is already the move's and only the section is left (a half-done move): it is finished only from a
+  // section the move is allowed from. A task someone has since moved elsewhere (or one with no section) is left alone.
+  if (sameStatus && typeof o.allowed === 'function' && o.allowed(MAP.STAGES[MAP.norm(before.section)] || null) !== true) throw stop(STAGE_SAY.changed, STAGE_SAY.changed);
   let option = null, section = null;
   if (!sameStatus && wantStatus !== null) {
     option = (now.field.enum_options || []).find(x => x && x.gid && x.enabled !== false && wantStatus.indexOf(MAP.norm(x.name)) !== -1) || null;
-    if (!option) throw new Error('Asana\'s Listing Status has no choice called ' + [].concat(target.status)[0]);
+    if (!option) throw stop('Asana\'s Listing Status has no choice called ' + [].concat(target.status)[0], STAGE_SAY.setup);
   }
   if (!sameSection) {
     const key = String(projectGid);
     if (!cache.has(key)) cache.set(key, (await call('GET', '/projects/' + encodeURIComponent(projectGid) + '/sections?opt_fields=name')) || []);
     section = cache.get(key).find(x => x && x.gid && wantSection.indexOf(MAP.norm(x.name)) !== -1) || null;
-    if (!section) throw new Error('Asana\'s project has no section called ' + [].concat(target.section)[0]);
+    if (!section) throw stop('Asana\'s project has no section called ' + [].concat(target.section)[0], STAGE_SAY.setup);
   }
   if (!sameStatus) {
     await call('PUT', '/tasks/' + gid, { data: { custom_fields: { [now.field.gid]: option ? option.gid : null } } });
@@ -266,7 +312,7 @@ async function writeStage(taskGid, projectGid, target, opts) {
   if (!sameSection) {
     try { await call('POST', '/sections/' + encodeURIComponent(section.gid) + '/addTask', { data: { task: String(taskGid) } }); }
     catch (e) {
-      const err = wrote.status ? new Error('Asana took the new status but the task was not moved to its section; try again') : e;
+      const err = wrote.status ? stop('Asana took the new status but the task was not moved to its section; try again', STAGE_SAY.partly) : e;
       err.wrote = wrote; err.before = before;
       throw err;
     }
@@ -302,7 +348,8 @@ async function failOldStageRows(db, at) {
     const rows = await db.select('asana_writes', { field: 'stage', status }, 'id,status,asked_at', { order: 'asked_at.asc', limit: STAGE_OLD_READ });
     for (const w of rows || []) {
       if (!stageTooOld(w, at)) continue;
-      const hit = await db.update('asana_writes', { id: w.id, status }, { status: 'failed', done_at: at.toISOString(), error: 'Took too long' });
+      // a waiting row was never started, so nothing was written; a working one may have been stopped part-way
+      const hit = await db.update('asana_writes', { id: w.id, status }, { status: 'failed', done_at: at.toISOString(), error: status === 'working' ? STAGE_SAY.oldWorking : STAGE_SAY.old });
       if (hit && hit.length) n++;
     }
   }
@@ -319,16 +366,16 @@ async function sayStageSwitch(db, sw, at, state) {
 
 /* one stage row, already claimed: the row's own tests, its property for the project, then writeStage with the compare */
 async function writeStageRow(w, x) {
-  if (stageTooOld(w, x.at)) throw new Error('Took too long');
-  if (w.asana_field !== STAGE_FIELD) throw new Error('The workspace does not write that as a stage');
+  if (stageTooOld(w, x.at)) throw stop('Took too long', STAGE_SAY.old);
+  if (w.asana_field !== STAGE_FIELD) throw stop('The workspace does not write that as a stage', STAGE_SAY.link);
   const word = typeof w.value === 'string' ? w.value : '', move = MOVES.of(word);
-  if (!move) throw new Error('The workspace does not know that change');
+  if (!move) throw stop('The workspace does not know that change', STAGE_SAY.link);
   const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,asana_gid,asana', { limit: 1 }) : [];
   const p = props && props[0];
-  if (!p) throw new Error('The listing is no longer in the workspace');
-  if (!w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw new Error('The listing is linked to a different Asana task now');
+  if (!p) throw stop('The listing is no longer in the workspace', STAGE_SAY.link);
+  if (!w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', STAGE_SAY.link);
   const projectGid = p.asana && p.asana.projectGid;
-  if (!projectGid) throw new Error('The workspace does not know which Asana project this listing is in');
+  if (!projectGid) throw stop('The workspace does not know which Asana project this listing is in', STAGE_SAY.link);
   return writeStage(w.task_gid, projectGid, { status: move.status, section: move.section },
     { call: x.call, sections: x.sections, allowed: stage => MOVES.allowedFrom(word, stage, x.sw.deals === true) });
 }
@@ -382,6 +429,8 @@ async function writeWaiting(o) {
     } catch (e) {
       // if this status write fails too the row would stay 'working' until the helper restarts: try it once more
       const patch = { status: 'failed', done_at: now(), error: w.field === 'stage' ? plainReason(e) : String(e.message).slice(0, 300) };
+      // a stage row stores only the words the team reads; the full reason (which option or section, say) goes to the log
+      if (w.field === 'stage' && fullReason(e) !== patch.error) { try { (o.log || console.log)('A stage change failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* the log is never why a row is left working */ } }
       await db.update('asana_writes', { id: w.id }, patch).catch(() => db.update('asana_writes', { id: w.id }, patch)).catch(() => {});
       failed++;
     }
@@ -390,4 +439,4 @@ async function writeWaiting(o) {
 }
 
 module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
-  writeStage, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, WORKSPACE_KEYS };
+  writeStage, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS };

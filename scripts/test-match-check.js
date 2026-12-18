@@ -257,8 +257,16 @@ check('M13: ticked ahead of its date on a batch day', has(M.check(Object.assign(
 /* ---------- M14: section vs Listing Status ---------- */
 const totm = { stage: 'Off market', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'TOTM', section: '🪦 Graveyard', stageFromStatus: 'Off market', stageFromSection: 'Off market' } };
-check('M14: Graveyard section, TOTM status', has(M.check(job(totm), ctx()), 'M14').map(m => [m.text, m.values]),
-  [['Asana\'s section is 🪦 Graveyard but its Listing Status is TOTM.', { section: '🪦 Graveyard', status: 'TOTM' }]]);
+// D158: Asana has no TOTM or Listing Removed section, so a paused or withdrawn listing sits in Graveyard and its status says which
+const offIn = (status, section) => Object.assign({}, totm, { asana: { status, section, stageFromStatus: 'Off market', stageFromSection: 'Off market' } });
+check('M14: Graveyard section, TOTM status → no line (there is no TOTM section)', has(M.check(job(totm), ctx()), 'M14').length, 0);
+check('M14: Graveyard section, Listing Removed status → no line', [has(M.check(job(offIn('Listing Removed', '🪦 Graveyard')), ctx()), 'M14').length, M.sectionDisagrees('Listing Removed', 'Graveyard', 'Off market', 'Off market')], [0, false]);
+check('M14: Graveyard status in the Graveyard section → agree, as before', M.sectionDisagrees('Graveyard', '🪦 Graveyard', 'Off market', 'Off market'), false);
+check('M14: an off-market pair in any other section still flags (Listing Removed status in a made-up TOTM section)', has(M.check(job(offIn('Listing Removed', 'TOTM')), ctx()), 'M14').map(m => [m.text, m.values]),
+  [['Asana\'s section is TOTM but its Listing Status is Listing Removed.', { section: 'TOTM', status: 'Listing Removed' }]]);
+check('M14: a Graveyard status in another off-market section is still a disagreement by the rule', M.sectionDisagrees('Graveyard', 'TOTM', 'Off market', 'Off market'), true);
+check('M14: TOTM status in a Listing Removed section still flags, and so does a different stage (TOTM status, Active section)',
+  [M.sectionDisagrees('TOTM', 'Listing Removed', 'Off market', 'Off market'), M.sectionDisagrees('TOTM', 'Active', 'Off market', 'Live'), has(M.check(job(Object.assign({}, totm, { asana: { status: 'TOTM', section: 'Active', stageFromStatus: 'Off market', stageFromSection: 'Live' } })), ctx()), 'M14').length], [true, true, 1]);
 check('M14: In Contract section, Fully Executed status → agree', has(M.check(job({ stage: 'In contract', de_stage: 'In contract',
   asana: { status: 'Fully Executed/Board Package', section: 'In Contract', stageFromStatus: 'In contract', stageFromSection: 'In contract' } }), ctx()), 'M14').length, 0);
 check('M14: Leads section, Lead status → agree', M.sectionDisagrees('Lead', 'Leads', 'Pitch', 'Pitch'), false);

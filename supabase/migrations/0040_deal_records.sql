@@ -16,9 +16,10 @@
 --   the helper can do nothing to it. Nobody deletes a record (the way back is the undo file).
 --
 --   Never stored: a Social Security number, a tax ID, a card or account number. The helper keeps only a fixed list
---   of fields (helper/deals/guard.js) and drops a value with one of those shapes; the checks below refuse the same
---   four shapes, so one that slipped past the helper still could not be stored:
---     123-45-6789 or 123 45 6789 · nine digits standing alone · four groups of digits like a card · 12 or more digits in a row
+--   of fields (helper/deals/guard.js) and drops a value with one of those shapes; deal_text_ok() below refuses the
+--   same seven shapes for both tables, so one that slipped past the helper still could not be stored:
+--     123-45-6789 or 123 45 6789 · 123.45.6789 (or with a long dash) · 123 456 789 (three threes) · 12-3456789 ·
+--     nine digits standing alone · four groups of digits like a card · 12 or more digits in a row
 --   (scripts/test-migrations.js runs one list of samples through guard.js and through these checks.)
 --
 --   Kept keys of deal_records.terms (guard.js TERM_KEYS): propertyName, shares, commonInterest, salePrice,
@@ -40,6 +41,21 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.may_read_deals() from public, anon;
 grant  execute on function public.may_read_deals() to authenticated;
+
+-- ---------- the number shapes that are never stored ----------
+-- false when the text holds one; the two tables' checks call it with their text columns joined by ' | '
+create or replace function public.deal_text_ok(t text) returns boolean
+language sql immutable set search_path = public as $$
+  select t !~ '(^|[^0-9])[0-9]{3}[- ][0-9]{2}[- ][0-9]{4}([^0-9]|$)'
+     and t !~ '(^|[^0-9])[0-9]{3}([.–—])[0-9]{2}\2[0-9]{4}([^0-9]|$)'
+     and t !~ '(^|[^0-9])[0-9]{3}([-. –—])[0-9]{3}\2[0-9]{3}([^0-9]|$)'
+     and t !~ '(^|[^0-9])[0-9]{2}-[0-9]{7}([^0-9]|$)'
+     and t !~ '(^|[^0-9])[0-9]{9}([^0-9]|$)'
+     and t !~ '(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}[- ][0-9]{3,4}([^0-9]|$)'
+     and t !~ '[0-9]{12,}'
+$$;
+revoke execute on function public.deal_text_ok(text) from public, anon;
+grant  execute on function public.deal_text_ok(text) to authenticated;
 
 -- ---------- the records ----------
 create table if not exists public.deal_records (
@@ -68,10 +84,9 @@ create table if not exists public.deal_records (
   corrected_at  timestamptz,
   gone_at       timestamptz,
   constraint deal_records_source_tab_key unique (source, source_tab),
-  constraint deal_records_no_private_numbers check (
-    (coalesce(source_tab, '') || ' | ' || coalesce(address, '') || ' | ' || coalesce(unit, '') || ' | ' ||
-     coalesce(property_name, '') || ' | ' || terms::text)
-    !~ '((^|[^0-9])[0-9]{3}[- ][0-9]{2}[- ][0-9]{4}([^0-9]|$)|(^|[^0-9])[0-9]{9}([^0-9]|$)|(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}[- ][0-9]{3,4}([^0-9]|$)|[0-9]{12,})')
+  constraint deal_records_no_private_numbers check (public.deal_text_ok(
+    coalesce(source_tab, '') || ' | ' || coalesce(address, '') || ' | ' || coalesce(unit, '') || ' | ' ||
+    coalesce(property_name, '') || ' | ' || terms::text))
 );
 comment on table public.deal_records is
   'One row per tab of a team deal file (0040, D153). Read by the owner, admins, ops and the helper only. The helper imports; the owner corrects. Never a Social Security number, tax ID or account number.';
@@ -96,23 +111,24 @@ create table if not exists public.deal_parties (
   email     text,
   ours      boolean not null default false,
   constraint deal_parties_deal_role_position_key unique (deal_id, role, position),
-  constraint deal_parties_no_private_numbers check (
-    (coalesce(name, '') || ' | ' || coalesce(firm, '') || ' | ' || coalesce(address, '') || ' | ' || coalesce(office, '') || ' | ' ||
-     coalesce(cell, '') || ' | ' || coalesce(home, '') || ' | ' || coalesce(fax, '') || ' | ' || coalesce(phone, '') || ' | ' || coalesce(email, ''))
-    !~ '((^|[^0-9])[0-9]{3}[- ][0-9]{2}[- ][0-9]{4}([^0-9]|$)|(^|[^0-9])[0-9]{9}([^0-9]|$)|(^|[^0-9])[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}[- ][0-9]{3,4}([^0-9]|$)|[0-9]{12,})')
+  constraint deal_parties_no_private_numbers check (public.deal_text_ok(
+    coalesce(name, '') || ' | ' || coalesce(firm, '') || ' | ' || coalesce(address, '') || ' | ' || coalesce(office, '') || ' | ' ||
+    coalesce(cell, '') || ' | ' || coalesce(home, '') || ' | ' || coalesce(fax, '') || ' | ' || coalesce(phone, '') || ' | ' || coalesce(email, '')))
 );
 comment on table public.deal_parties is
   'The people and firms on a deal record (0040): sellers, purchasers, attorneys, agents, the managing agent and the closing agent. Read by the owner, admins, ops and the helper only.';
 
 -- ---------- stamps ----------
 -- A record: who changed it and when, a version, and the corrected mark when the owner is the one changing it.
+-- Only his own statement counts (trigger depth 1): a place or building he deletes unlinks its records through the
+-- foreign key, and that is not a correction.
 create or replace function public.deal_record_stamp() returns trigger
 language plpgsql set search_path = public as $$
 begin
   new.updated_at := now();
   new.updated_by := auth.uid();
   if tg_op = 'UPDATE' then new.version := old.version + 1; end if;
-  if public.member_role() = 'owner' then new.corrected_at := now(); end if;
+  if public.member_role() = 'owner' and pg_trigger_depth() = 1 then new.corrected_at := now(); end if;
   return new;
 end $$;
 drop trigger if exists deal_record_stamp on public.deal_records;

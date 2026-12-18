@@ -23,8 +23,9 @@
    One row per tab, known by its file and title. A tab that changed is written again; one no longer in its file is
    marked gone, never deleted; a record the owner has corrected is never touched (if it was marked gone before he
    corrected it, it stays so). A record's hash is cleared first and written last, so a run that stopped halfway
-   leaves a record the next run does again. The command ends with exit code 1 when a write failed or the run
-   stopped early.
+   leaves a record the next run does again. The command ends with exit code 1 when a write failed, a tab
+   or file could not be read or parsed, or the run stopped early. A record's hash also covers the place and
+   building it matched, so a record is written again when the workspace later gains its place.
 
    Caps: 700 tabs a file, 1,500 requests to Google a run, one request at a time at least 1.1 seconds apart
    (Google allows one user 60 reads a minute). About 520 requests and 10 minutes for the two files.
@@ -116,6 +117,8 @@ async function run(o) {
     let titles;
     try { const t = await ask(() => o.sheets.tabs(id)); if (!t) break; titles = t.tabs; }
     catch (e) { n.unread.push(source + ' (the file)'); continue; }
+    // a file that answers with no tabs at all is not believed: its records would all be marked gone
+    if (!titles.length) { n.unread.push(source + ' (the file)'); continue; }
     if (titles.length > caps.tabs) { n.stopped = source + ' has more than ' + caps.tabs + ' tabs.'; break; }
     n.files++;
     const seen = new Set();
@@ -204,9 +207,10 @@ if (require.main === module) {
   const { createClient } = require('../supabase.js');
   const { createSheets } = require('../budget/sheets.js');
   const a = process.argv.slice(2);
-  const cfg = loadConfig(), db = createClient(cfg), sheets = createSheets(cfg);
-  const exportsDir = path.join(__dirname, '..', '..', 'exports');
   const stop = line => { console.log(line); process.exit(1); };
+  let cfg, db, sheets;
+  try { cfg = loadConfig(); db = createClient(cfg); sheets = createSheets(cfg); } catch (e) { stop('The helper\'s settings could not be read.'); }
+  const exportsDir = path.join(__dirname, '..', '..', 'exports');
   let ids = null;
   try { ids = JSON.parse(fs.readFileSync(path.join(cfg.home, 'deals.json'), 'utf8')); } catch (e) { /* said below */ }
   if (!ids || !SOURCES.some(s => ids[s])) stop('No deal files are named yet: deals.json in the helper\'s home is missing or empty.');
@@ -218,9 +222,10 @@ if (require.main === module) {
     if (apply) {
       const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
       const file = path.join(exportsDir, 'deals-import-' + stamp + '.json');
-      fs.writeFileSync(file, JSON.stringify(Object.assign({ at: new Date().toISOString() }, n), null, 2));
-      console.log('counts saved to ' + file);
+      let saved = true;
+      try { fs.writeFileSync(file, JSON.stringify(Object.assign({ at: new Date().toISOString() }, n), null, 2)); } catch (e) { saved = false; }
+      console.log(saved ? 'counts saved to ' + file : 'The counts could not be saved to exports: copy the lines above.');
     }
-    if (n.stopped || n.failed.length) process.exit(1);
+    if (n.stopped || n.failed.length || n.unread.length || n.unparsed.length) process.exit(1);
   }, e => stop('IMPORT FAILED: ' + (e && e.plain ? e.message : 'an error the import does not print (it could quote a row).')));
 }

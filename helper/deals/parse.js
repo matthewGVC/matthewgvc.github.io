@@ -48,14 +48,10 @@ function day(v) {
   return +m[1] < 1980 || +m[1] > 2100 ? null : m[1] + '-' + m[2] + '-' + m[3];
 }
 
-/* the first cell to the right of (r, c) that holds anything, within `reach` columns, unless a label comes first */
-function rightOf(row, c, reach) {
-  for (let i = c + 1; i <= c + reach && i < row.length; i++) {
-    const v = row[i];
-    if (v === '' || v === null || v === undefined) continue;
-    return G.label(v) ? '' : v;
-  }
-  return '';
+/* the cell just right of column c, unless it is empty or itself a label */
+function rightOf(row, c) {
+  const v = row[c + 1];
+  return v === '' || v === null || v === undefined || G.label(v) ? '' : v;
 }
 
 function parseSheet(grid) {
@@ -84,15 +80,15 @@ function parseSheet(grid) {
   const put = (field, v) => { const t = keep(v); if (t && block && !block[field]) block[field] = t; };
 
   grid.forEach((row, r) => {
-    const l = G.label(row[LC]), v = rightOf(row, LC, 1);
-    let top = false;
+    const l = G.label(row[LC]), v = rightOf(row, LC), bare = !G.text(row[LC]);
+    let top = false, closed = false;   // closed: this row belongs to a label that is not kept, so nothing on it is filed
 
     // the sheet's own address and apartment: the first "ADDRESS:" before any block, and the "APT." beside it
     if (!seenBlock && !out.address && l === 'address') {
       out.address = keep(v);
       for (let c = LC + 1; c < row.length; c++) {
         const a = G.label(row[c]);
-        if (a && APT.test(a)) { out.unit = keep(rightOf(row, c, 1)); break; }
+        if (a && APT.test(a)) { out.unit = keep(rightOf(row, c)); break; }
       }
       top = true;
     }
@@ -103,14 +99,14 @@ function parseSheet(grid) {
       else if (G.DROPPED_BLOCKS.includes(l)) { block = null; sub = null; dropped.labels++; }
       else if (G.TERMS[l]) { block = null; sub = null; term(G.TERMS[l], v); }
       else if (G.SUBS[l] && block) { sub = G.SUBS[l]; put(sub, v); }
-      else { sub = null; dropped.labels++; }   // a label that is not kept: its value is never read
+      else { sub = null; closed = true; dropped.labels++; }   // a label that is not kept: its value is never read, nor its contact lines
+    } else if (!bare) {
+      sub = null; closed = true;                                             // loose text in the label column ("Tax ID", no colon): the row is not read
     } else if (block && sub === 'address' && G.text(v)) {
       const t = keep(v);
       if (t) block.address = block.address ? block.address + ', ' + t : t;   // an address runs on to the next row
     } else if (block && sub === 'name' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(G.text(v))) {
       put('email', v);                                                       // a bare email under a name
-    } else if (G.text(row[LC]) && !G.text(v) && !l) {
-      sub = null;                                                            // loose text in the label column
     }
 
     // everything right of the value: contact lines for the open block, and terms wherever they sit
@@ -118,13 +114,14 @@ function parseSheet(grid) {
       if (c === LC) continue;
       const a = G.label(row[c]);
       if (!a) continue;
-      const val = rightOf(row, c, 1);
+      const val = rightOf(row, c);
       const own = a.match(INITIALS);
       if (top && APT.test(a)) continue;
-      if (c > LC && block && G.CONTACTS[a]) put(G.CONTACTS[a], val);
+      if (c > LC && G.DROPPED_BLOCKS.includes(a)) { closed = true; dropped.labels++; }   // "Other Contact:" beside a block: the rest of the row is theirs
+      else if (c > LC && block && G.CONTACTS[a]) { if (!closed) put(G.CONTACTS[a], val); }
       else if (c > LC && block && own) {
         if (OURS.test(a)) block.ours = true;        // our own agents' numbers are not copied
-        else put(G.CONTACTS[own[2]], val);
+        else if (!closed) put(G.CONTACTS[own[2]], val);
       } else if (G.TERMS[a] && !(a in G.SUBS)) term(G.TERMS[a], val);
       else if (!counted.has(r + ',' + c)) { counted.add(r + ',' + c); dropped.labels++; }
     }

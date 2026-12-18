@@ -18,17 +18,21 @@ function check(name, got, want) {
 }
 
 /* ---------- the guard ---------- */
-const REFUSED = ['123-45-6789', 'SS 123 45 6789', 'her number is 123-45-6789.', '123456789', 'id 987654321 on file', '4111 1111 1111 1111',
+const REFUSED = ['123.45.6789', '123\u201345\u20136789', '123 456 789', '123-456-789', '12-3456789', 123456789012, 1e21, 12345678901234567890,
+  '123-45-6789', 'SS 123 45 6789', 'her number is 123-45-6789.', '123456789', 'id 987654321 on file', '4111 1111 1111 1111',
   '4111-1111-1111-1111', '3782 8224 6310 005', '123456789012', 'wire to 000123456789012'];
-const KEPT = ['212.555.0100', '212-555-0100', '(212) 555-0100', '2125550100', '212.555.0100 / 917.555.0199', '$1,250,000', '1250000', '1,250,000.00',
+const KEPT = ['212 555 0100', '$2,350.00 2019', '10022 1234', 12345678901, 2125550100, 0.0725,
+  '212.555.0100', '212-555-0100', '(212) 555-0100', '2125550100', '212.555.0100 / 917.555.0199', '$1,250,000', '1250000', '1,250,000.00',
   '9/14/2012', '2012-09-14', '10301203587', '49AB1234567', 'New York, NY 10022-1234', '100 Example Street', '2% of the price', '350', '0.4512',
   'Upon Board Approval', 'pat@example.com', '12345678', '1234567890'];
 check('guard: each private number shape is refused', REFUSED.map(v => G.private(v)), REFUSED.map(() => true));
 check('guard: ordinary values are kept (phones, prices, dates, license numbers, zip+4, shares)', KEPT.map(v => G.private(v)), KEPT.map(() => false));
 check('guard: the words are refused wherever they sit', ['SSN on file', 'Social Security to follow', 'Tax ID 12-3456', 'routing 0210', 'Account # 4455', 'acct 99', 'EIN pending',
-  'her soc sec is on file', 'Soc. Sec to follow', 'taxpayer ID pending', 'ABA # 0210', 'see account no 44', 'the account number follows', 'call re: ssn', 'buyer gave TAXID'].map(v => G.private(v)), Array(15).fill(true));
+  'Bank account 1234567890 Chase', 'passport on file', 'DOB 1/2/1960', 'date of birth to follow', "driver's license attached", 'IBAN to follow',
+  'her soc sec is on file', 'Soc. Sec to follow', 'taxpayer ID pending', 'ABA # 0210', 'see account no 44', 'the account number follows', 'call re: ssn', 'buyer gave TAXID'].map(v => G.private(v)), Array(21).fill(true));
 check('guard: a number cell is read to ten significant digits, so a computed fraction is not taken for a long number', [G.clean(0.05000000000000001), G.clean(0.1 + 0.2), G.clean(1250000), G.clean(123456789012), G.private(0.05000000000000001)], ['0.05', '0.3', '1250000', '', false]);
-check('guard: words that only look alike are kept', ['Accountant: Pat Example', 'Seinfeld', 'Taxes included', 'Protein'].map(v => G.private(v)), Array(4).fill(false));
+check('guard: words that only look alike are kept', ['Accountant: Pat Example', 'Seinfeld', 'Taxes included', 'Protein', 'On account of the board', 'Dobson & Co', 'Swift Realty', 'wire at closing'].map(v => G.private(v)), Array(8).fill(false));
+check('guard: an eleven-digit number cell keeps every digit', G.clean(12345678901), '12345678901');
 check('guard: clean trims, squeezes spaces and empties a refused value', [G.clean('  Pat   Example '), G.clean('123-45-6789'), G.clean(''), G.clean(null), G.clean(350)], ['Pat Example', '', '', '', '350']);
 check('guard: a label is a short cell ending in a colon, lower-cased, curly apostrophes straightened',
   [G.label('Sale Price:'), G.label("SELLER’S BROKER:"), G.label('Send Just Listed Card::'), G.label('Sale Price'), G.label(12), G.label('x'.repeat(50) + ':')],
@@ -111,6 +115,28 @@ check('co-op: the terms, as the sheet words them', c.terms, { propertyName: 'Exa
 {
   const bare = parseSheet([['ADDRESS:', '100 Example Street', 'Apt.:', '4A'], ['Seller(s):', 'Pat Example'], ["Seller's Agents:", '', 'JC Cell:', '212.555.0106'], ['', '', 'JG Cell:', '212.555.0105'], ["Buyer's Agents:", 'Casey Other']]);
   check('side: our agents\' block holding nothing but their initials lines still tells the side, and is not kept as a person', [bare.side, bare.parties.map(p => p.role)], ['list', ['seller', 'buyer_agent']]);
+}
+{
+  // rows that belong to something not kept: nothing on them, and nothing under them, is filed with the block above
+  const hostile = parseSheet([
+    ['ADDRESS:', '100 Example Street', 'Apt.:', '4A'],
+    ['Seller(s):', 'Pat Example', 'Other Contact:', 'Robin Helper', 'Cell:', '917.555.0199'],
+    ['Address:', '2 Main Street'],
+    ['Tax ID', '12-3456789'],
+    ['DOB', '01/02/1960'],
+    ['', 'New York, NY 10001'],
+    ['Occupation', 'Surgeon'],
+    ['Purchaser(s):', 'Jo Buyer'],
+    ['Co-Purchaser:', 'Lee Example', 'Cell:', '917.555.0101', 'Email:', 'lee@example.com'],
+    ['Passport', 'pat@example.com'],
+    ["Buyer's Agents:", 'Casey Other', 'Cell:', '917.555.0107']
+  ]);
+  const seller = hostile.parties.find(p => p.role === 'seller'), buyer = hostile.parties.find(p => p.role === 'purchaser');
+  check('hostile: an "Other Contact" beside a block gives the block none of its numbers', [seller.cell, seller.name], ['', 'Pat Example']);
+  check('hostile: a row with loose text in the label column ends the address and is never read into it', seller.address, '2 Main Street');
+  check('hostile: a label that is not kept gives the block above none of its contact lines, and loose text is no bare email', [buyer.cell, buyer.email, buyer.name], ['', '', 'Jo Buyer']);
+  check('hostile: nothing of the unkept rows is anywhere in what is kept', /12-3456789|1960|Surgeon|Robin|Lee Example|0199|0101|lee@|pat@/.test(JSON.stringify([hostile.parties, hostile.terms, hostile.address])), false);
+  check('hostile: the block after them is still read', hostile.parties.find(p => p.role === 'buyer_agent').cell, '917.555.0107');
 }
 const by = (p, role) => p.parties.filter(x => x.role === role);
 check('co-op: the people, in the sheet\'s order', c.parties.map(p => p.role + ' ' + p.position),

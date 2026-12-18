@@ -2403,10 +2403,18 @@ const UNCONFIRMED = ['tvfake'];
     const b40 = (await db.query(`insert into public.buildings (key, label, market) values ('seed-40', 'Made Up Building', 'NYC') returning id`)).rows[0].id;
     await as('helper', `update public.deal_records set building_id = $2 where id = $1`, [d5.id, b40]);
     await db.query('delete from public.buildings where id = $1', [b40]);
+    const b41 = (await db.query(`insert into public.buildings (key, label, market) values ('seed-40b', 'Made Up Building Two', 'NYC') returning id`)).rows[0].id;
+    const d6 = await mk('Sixth Made Up Tab');
+    await as('helper', `update public.deal_records set building_id = $2 where id = $1`, [d6.id, b41]);
+    const ownerDeleted = (await as('matt', 'delete from public.buildings where id = $1 returning id', [b41])).rows.length;
+    check('0040: a building the owner himself deletes unlinks its record without marking it corrected (only his own change of a record is a correction)',
+      [ownerDeleted, (await db.query('select building_id, corrected_at from public.deal_records where id = $1', [d6.id])).rows], [1, [{ building_id: null, corrected_at: null }]]);
     check('0040: a building deleted leaves its record, unlinked', (await db.query('select building_id from public.deal_records where id = $1', [d5.id])).rows, [{ building_id: null }]);
 
     // private numbers: the database refuses exactly what the helper's guard refuses
     const SAMPLES = ['123-45-6789', 'SS 123 45 6789', '123456789', 'id 987654321 on file', '4111 1111 1111 1111', '4111-1111-1111-1111', '3782 8224 6310 005', '123456789012', 'wire 000123456789012',
+      '123.45.6789', 'her 123\u201345\u20136789', '123\u201445\u20146789', '123 456 789', '123-456-789', 'no. 12-3456789 on file',
+      '212 555 0100', '$2,350.00 2019', '10022 1234', '123.45 6789', '1-2345678',
       '212.555.0100', '212-555-0100', '(212) 555-0100', '2125550100', '212.555.0100 / 917.555.0199', '$1,250,000', '1250000', '9/14/2012', '2012-09-14', '10301203587', 'New York, NY 10022-1234',
       '100 Example Street', '12345678', '1234567890', 'pat@example.com', 'Upon Board Approval'];
     const jsSays = SAMPLES.map(v => G40.SHAPES.some(r => r.test(v)));
@@ -2416,11 +2424,12 @@ const UNCONFIRMED = ['tvfake'];
       inTerms.push(await fails('helper', `insert into public.deal_records (source, source_tab, terms) values ('nyc-progress', $1, $2::jsonb)`, ['terms-' + i, JSON.stringify({ taxes: SAMPLES[i], rooms: '4' })]));
       inPeople.push(await fails('helper', `insert into public.deal_parties (deal_id, role, position, phone) values ($1, 'closing_agent', $2, $3)`, [d5.id, 100 + i, SAMPLES[i]]));
     }
-    check('0040: the samples hold both kinds (nine refused, sixteen kept)', [jsSays.filter(Boolean).length, jsSays.filter(x => !x).length], [9, 16]);
+    check('0040: the samples hold both kinds (fifteen refused, twenty-one kept)', [jsSays.filter(Boolean).length, jsSays.filter(x => !x).length], [15, 21]);
     check('0040: a record\'s own columns refuse exactly the number shapes the guard refuses', sqlSays, jsSays);
     check('0040: so do a record\'s terms', inTerms, jsSays);
     check('0040: so do a person\'s columns', inPeople, jsSays);
     check('0040: two harmless neighbours never join into a refused shape (a 5-digit unit beside a 4-digit share count)', await fails('helper', `insert into public.deal_records (source, source_tab, address, unit, property_name) values ('nyc-progress', 'join', '12345', '6789', '1234')`), false);
+    check('0040: deal_text_ok cannot be called by anon, and all four functions are there', [await fails('anon', `select public.deal_text_ok('x')`), (await db.query(`select count(*)::int n from pg_proc where proname in ('may_read_deals', 'deal_record_stamp', 'deal_party_stamp', 'deal_text_ok')`)).rows[0].n], [true, 4]);
     check('0040: the owner cannot write one either', await fails('matt', `update public.deal_records set address = '123-45-6789' where id = $1`, [d2.id]), true);
 
     // run again, and the way back
@@ -2431,7 +2440,7 @@ const UNCONFIRMED = ['tvfake'];
     check('0040: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
     const undone40 = []; for (let i = 0; i < 2; i++) { try { await db.exec(fs.readFileSync(U40, 'utf8')); undone40.push(null); } catch (e) { undone40.push(e.message); } }
     check('0040: the undo applies, twice, and leaves no table, function or policy of it', [undone40, (await db.query(`select count(*)::int n from information_schema.tables where table_name in ('deal_records', 'deal_parties')`)).rows[0].n,
-      (await db.query(`select count(*)::int n from pg_proc where proname in ('may_read_deals', 'deal_record_stamp', 'deal_party_stamp')`)).rows[0].n], [[null, null], 0, 0]);
+      (await db.query(`select count(*)::int n from pg_proc where proname in ('may_read_deals', 'deal_record_stamp', 'deal_party_stamp', 'deal_text_ok')`)).rows[0].n], [[null, null], 0, 0]);
     check('0040: the undo leaves the seller table of 0031 alone', (await db.query(`select count(*)::int n from information_schema.tables where table_name in ('deal_sellers', 'deal_seller_changes')`)).rows[0].n, 2);
     let back40 = null; try { await db.exec(fs.readFileSync(path.join(DIR, F40), 'utf8')); } catch (e) { back40 = e.message; }
     check('0040: the file applies again after its undo, to two empty tables', [back40, (await db.query('select (select count(*) from public.deal_records)::int a, (select count(*) from public.deal_parties)::int b')).rows[0]], [null, { a: 0, b: 0 }]);

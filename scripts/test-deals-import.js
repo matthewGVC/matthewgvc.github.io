@@ -274,6 +274,14 @@ const FILES = () => ({
     check('a tab whose own title holds a private number is refused', [n.titleRefused, n.parsed], [1, 0]);
   }
 
+  {
+    const db = fakeDb(), files = FILES();
+    await I.run(base({ sheets: fakeSheets(files), db, apply: true }));
+    files.C = {};
+    const n = await I.run(base({ sheets: fakeSheets(files), db, apply: true }));
+    check('a file that answers with no tabs at all is not believed: nothing is marked gone', [n.gone, n.unread, db.t.deal_records.filter(r => r.gone_at).length], [0, ['nyc-closed (the file)'], 0]);
+  }
+
   /* ---------- places ---------- */
   {
     const GP = require('../assets/js/places.js');

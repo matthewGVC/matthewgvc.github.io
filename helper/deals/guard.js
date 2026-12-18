@@ -17,16 +17,20 @@
      ROLES                → every role a people row may have (the migration's check lists the same)
      clean(value)         → the trimmed text, or '' when the value must not be kept
      private(value)       → true when a value holds a number shaped like a Social Security number
-                            (3-2-4 digits with dashes or spaces, or 9 digits standing alone), a
-                            card number (four groups of digits) or a run of 12 or more digits
+                            (3-2-4 digits, 3-3-3, or 9 digits standing alone), a tax ID (2-7 digits), a
+                            card number (four groups of digits) or a run of 12 or more digits, or one
+                            of the words that go with them (SSN, tax ID, account number, passport, …)
 
    The same number shapes are refused by check constraints on the tables (the deal records migration), so a
-   value that slipped past this file would still not be stored.
+   value that slipped past this file would still not be stored. Known limit: a number cell loses a leading
+   zero before it gets here, so a nine-digit number typed as a number and starting with 0 arrives as eight.
    ============================================================ */
 'use strict';
 
-// a number cell comes from Google as a raw double: ten significant digits, so a computed 0.05000000000000001 reads as 0.05
-const text = v => (v === null || v === undefined ? '' : String(typeof v === 'number' && isFinite(v) ? +v.toPrecision(10) : v)).replace(/\s+/g, ' ').trim();
+// a number cell comes from Google as a raw double. A whole number is written out digit for digit (never as 1e+21, which
+// would hide a long run); a fraction is read to ten significant digits, so a computed 0.05000000000000001 reads as 0.05
+const digits = n => (Number.isInteger(n) ? (Math.abs(n) < 1e21 ? String(n) : BigInt(n).toString()) : String(+n.toPrecision(10)));
+const text = v => (v === null || v === undefined ? '' : typeof v === 'number' && isFinite(v) ? digits(v) : String(v)).replace(/\s+/g, ' ').trim();
 
 /* a label is a short text cell that ends in a colon: "Sale Price:", "SELLER'S BROKER:", "Send Just Listed Card::" */
 function label(cell) {
@@ -102,14 +106,18 @@ const TERMS = Object.assign({},
 const TERM_KEYS = [...new Set(Object.values(TERMS))];
 const ROLES = [...new Set(Object.values(BLOCKS))];
 
-/* The shapes that are never kept. The migration's check constraints hold the same four, in Postgres's spelling. */
+/* The shapes that are never kept. The migration's deal_text_ok() holds the same seven, in Postgres's spelling, and
+   scripts/test-migrations.js runs one list of samples through both. */
 const SHAPES = [
-  /(^|\D)\d{3}[- ]\d{2}[- ]\d{4}(\D|$)/,                 // 123-45-6789, 123 45 6789
-  /(^|\D)\d{9}(\D|$)/,                                   // 123456789 standing alone
-  /(^|\D)\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{3,4}(\D|$)/,      // a card number in groups
-  /\d{12,}/                                              // any run of 12 or more digits
+  /(^|\D)\d{3}[- ]\d{2}[- ]\d{4}(\D|$)/,                       // 123-45-6789, 123 45 6789
+  /(^|\D)\d{3}([.\u2013\u2014])\d{2}\2\d{4}(\D|$)/,             // 123.45.6789, or with a long dash
+  /(^|\D)\d{3}([-. \u2013\u2014])\d{3}\2\d{3}(\D|$)/,           // 123 456 789, 123-456-789
+  /(^|\D)\d{2}-\d{7}(\D|$)/,                                   // 12-3456789, a tax ID
+  /(^|\D)\d{9}(\D|$)/,                                         // 123456789 standing alone
+  /(^|\D)\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{3,4}(\D|$)/,            // a card number in groups
+  /\d{12,}/                                                    // any run of 12 or more digits
 ];
-const WORDS = /\b(ssn\b|social security|soc\.? ?sec\b|tax ?id\b|taxpayer id|ein\b|routing\b|aba ?#|acct\b|account ?(#|no\b|number))/i;
+const WORDS = /\b(ssn\b|social security|soc\.? ?sec\b|tax ?id\b|taxpayer id|ein\b|routing\b|aba ?#|iban\b|acct\b|account ?(#|no\b|number|\d)|passport|dob\b|date of birth|driver'?s? ?licen[cs]e)/i;
 
 function isPrivate(v) {
   const t = text(v);

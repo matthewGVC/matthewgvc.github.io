@@ -148,6 +148,49 @@ exit ends it). Run it from the main repo folder.
   A job's agents go to the `🧑‍💼 Point Person` text field as initials (`asana-map.js`); only an
   owner's, admin's or ops manager's edit is queued (0029; 0034 dropped the shared sign-in). It
   writes field values only: it never assigns, comments or completes, so it notifies no one.
+- A listing's stage (R3, D158; migration 0043): "Something changed" on a New York listing's page asks the database
+  (`ask_stage`) for one `asana_writes` row whose field is `stage` and whose value is a move word of
+  `assets/js/stage-moves.js` (lost, withdrawn, paused, back, fell-through). The same writer does Asana's two steps on
+  the listing's task (`writeStage` in `asana-write.js`): set the Listing Status option, then move the task to its
+  section. At most four calls (read the task, read the project's sections once per run, the status, the section) and
+  nothing else: it never completes a task, adds a follower, comments or creates anything. Before it writes, Asana's own
+  state decides: a status that is already the move's is not written again (so a half-done move is finished by asking
+  again, but only while the task still sits in a section the move is allowed from), and otherwise Asana's stage now
+  must be one the move is allowed from, else the row fails "Asana already shows a different status". A completed task,
+  a task not in the listing's project, or a missing option or section fails before any write. A stage row older than
+  10 minutes is failed ("took too long") and never written, whatever the switch says; a stage row left working when
+  the helper stops is failed at the next start, never run again. A failed row's reason is shown to the team after
+  "Asana could not be updated: ", so it is one of `STAGE_SAY` in `asana-write.js` and nothing else: lower-case first
+  (or "Asana"), no full stop at the end, no code. The fuller reason (which option or section was missing) goes to the
+  log. When the status was written and the section move failed, the row stores exactly "partly updated" and the page
+  says "Asana was partly updated. Try again to finish."; the page adds "Nothing changed." only after a reason that
+  means nothing was written (not after "partly updated", nor after one ending "Check Asana").
+  - **The switch is `%USERPROFILE%\.gvc-helper\stage-write.json`, and it ships off: no code makes the file.** It is read
+    at use (each run, each 15-second look, each row), never from `config.json`. On only when the file is an object whose
+    `on` is exactly `true`; `"deals": true` counts only when exactly `true` and only with `on` (then a listing in
+    Accepted Offer or In Contract may be moved). A missing or unreadable file, or anything else, is off. While off,
+    stage rows are left out of the writer's read and of the 15-second look, so they are never claimed. Each run of the
+    writer says the switch's word in `sync_state` (kind `stage-write`, detail `on`, `on+deals` or `off`) at most once a
+    minute; the page and `ask_stage` need `on` within 15 minutes, so a stopped helper closes the door by itself.
+    To switch on (only after the first proof was quiet), the file holds `{ "on": true }`; after the second proof,
+    `{ "on": true, "deals": true }`. To switch off, delete the file or write `{ "on": false }`. No restart is needed.
+  - **The proof, before the switch** (`stage-prove.js`; it works only on the test listing's task, 1221427282771698 in
+    NYC Listings, checks the name starts with "1 Test St", takes nothing else from the command line, reads no database
+    and writes only through `writeStage`). `node helper/stage-prove.js` makes each move once (to In Prep to List, to
+    Active, paused, withdrawn, lost, back) and then puts the task back where it started, reading the task after each
+    and stopping at the first change in its followers, subtasks or completion; it never enters Accepted Offer or In
+    Contract and refuses while the file says on. `node helper/stage-prove.js deals`, only after Matt has said the ops manager
+    was told, enters Accepted Offer exactly once (that makes four subtasks for him and emails him), then makes "fell
+    through" and puts the task back; it refuses when the file already says deals, and when
+    `stage-prove-deals.json` in the helper's home says an entry was already made. Both refuse while the helper
+    answers, always try to put the task back, delete nothing and print a plain line per step. If a move does fire a
+    project rule, that rule's email or subtask has gone out before the script can stop.
+    **Order of a run:** (1) backup, `node helper/backup.js`; (2) stop the helper: `Stop-ScheduledTask "GVC Helper"`,
+    then end the process still on port 47610; (3) the proof, with a second Asana login watching its inbox; (4) look at
+    the task in Asana and confirm it is back where it started (if the script says it was not put back, fix the task
+    by hand before anything else); (5) `Start-ScheduledTask "GVC Helper"` and check the process's start time; (6) read
+    `helper.log`. Only a quiet proof is followed by the switch file. Tests: `node scripts/test-asana-write.js`,
+    `node scripts/test-stage-prove.js` (both use a made-up Asana; neither touches the network).
 - Facts backup (stage 5, decisions 40-41; `facts-backup.js`): every night at 2:45, one dated folder
   `exports\facts-backup\<YYYY-MM-DD>\` of CSV files per market (buildings, units or houses, and for NYC `sellers.csv`: the sellers and their
   attorneys from `deal_sellers`, stage 7; on this PC only), each

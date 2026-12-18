@@ -553,6 +553,20 @@ check('recent changes skip Asana milestone suggestions', W.recentChanges([{ at: 
 /* a rental's stages in lease words, shown only (overhaul 6) */
 check('rental words', [W.stageWord('In contract', 'rental'), W.stageWord('Accepted offer', 'rental'), W.stageWord('In contract', 'sale'), W.stageWord('Live', 'rental')],
   ['Lease signed', 'Application accepted', 'In contract', 'Live']);
+/* R3: why a listing is off the market, read from Asana's status (never stored); only a caller that passes `asana` gets the reason */
+check('offReason: Graveyard is lost, Listing Removed withdrawn, TOTM paused, whatever the case or the emoji in front',
+  [W.offReason({ status: 'Graveyard' }), W.offReason({ status: '🪦 graveyard' }), W.offReason({ status: 'Listing Removed' }), W.offReason({ status: 'TOTM' }), W.offReason({ status: 'totm', section: '🪦 Graveyard' })],
+  ['lost', 'lost', 'withdrawn', 'paused', 'paused']);
+check('offReason: with no status a Graveyard section is lost; any other section, another status, or nothing at all is null',
+  [W.offReason({ section: '🪦 Graveyard' }), W.offReason({ status: '', section: 'Graveyard' }), W.offReason({ section: 'Active' }), W.offReason({ status: 'Active', section: 'Graveyard' }), W.offReason({}), W.offReason(null), W.offReason(undefined)],
+  ['lost', 'lost', null, null, null, null, null]);
+check('stageWord with the asana object: Off market says why',
+  [W.stageWord('Off market', 'sale', { status: 'Graveyard' }), W.stageWord('Off market', 'sale', { status: 'Listing Removed' }), W.stageWord('Off market', 'rental', { status: 'TOTM' })],
+  ['Off market · lost', 'Off market · withdrawn', 'Off market · paused']);
+check('stageWord with the asana object: no reason known, or another stage, is the plain word (a rental keeps its lease words)',
+  [W.stageWord('Off market', 'sale', { status: 'Active' }), W.stageWord('Off market', 'sale', {}), W.stageWord('Live', 'sale', { status: 'Graveyard' }), W.stageWord('In contract', 'rental', { status: 'TOTM' })],
+  ['Off market', 'Off market', 'Live', 'Lease signed']);
+check('stageWord without the third argument is as before', [W.stageWord('Off market', 'sale'), W.stageWord('Off market'), W.stageWord('Off market', 'sale', null)], ['Off market', 'Off market', 'Off market']);
 check('a rental in contract shows Lease signed on the lists', W.buildJobs({ properties: [{ id: 'r1', slug: 'r', label: 'R', kind: 'rental', market: 'NJ', stage: 'In contract', core: {} }], pitches: [], devProjects: [], changes: [] }, TODAY)[0].phase, 'Lease signed');
 
 /* a development that is one house (D141): its house listing folds into it */

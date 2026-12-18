@@ -194,7 +194,7 @@
       data.claims = null;
       if (r[6]) { data.claims = {}; r[6].forEach(function (c) { data.claims[c.owner_table + '|' + c.owner_id + '|' + c.key] = c; }); }
       data.lastSync = (r[7] || []).reduce(function (m, x) { return x && x.started_at && Date.parse(x.started_at) > Date.parse(m || 0) ? x.started_at : m; }, '');
-      // only the marketing team and admins claim and fix (Matt, 10-23); the database says the same
+      // the marketing team and admins claim and fix any line (Matt, 10-23); an ops manager the lines on listings in their own markets (R3, migration 0043: mayFix below); the database says the same
       // what this person sees (stage 8): the owner, admins and marketing everything, ops their states' lines; an agent has no Errors page
       data.sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE;
       $('guideLink').hidden = !guideOk();   // the Guide is only linked where this person may open it
@@ -237,18 +237,18 @@
     if (it.deUrl && fix !== 'DE') meta.push(ext('de', it.deUrl, 'Open on DE'));
     // the long link stays off the line (it pushed Copy and Dismiss onto a row of their own); hover shows it
     if (it.paste) meta.push('<button class="lnk" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy the link to paste</button>');
-    var cl = claimOf(it), waiting = false;
+    var cl = claimOf(it), waiting = false, fixer = mayFix(it);
     if (cl && cl.fixed_at && !(Date.parse(data.lastSync) > Date.parse(cl.fixed_at))) {
       waiting = true;
       meta.unshift('<span class="claim">Fixed by ' + esc(cl.fixed_name || 'someone') + ' ' + esc(W.fmtDay(cl.fixed_at)) + ' · waiting for the next sync</span>');
-      if (data.canFix) meta.push('<button class="lnk" type="button" data-unfix>Undo</button>');
+      if (fixer) meta.push('<button class="lnk" type="button" data-unfix>Undo</button>');
     } else if (cl && cl.fixed_at) {
       meta.unshift('<span class="claim still">Still wrong after ' + esc(cl.fixed_name || 'someone') + ' marked it fixed ' + esc(W.fmtDay(cl.fixed_at)) + '</span>');
-      if (data.canFix) meta.push('<button class="lnk do" type="button" data-fix>Mark fixed</button>');
+      if (fixer) meta.push('<button class="lnk do" type="button" data-fix>Mark fixed</button>');
     } else if (cl && cl.claimed_at) {
       meta.unshift('<span class="claim">' + esc(cl.claimed_name || 'Someone') + ' is on it</span>');
-      if (data.canFix) meta.push('<button class="lnk do" type="button" data-fix>Mark fixed</button><button class="lnk" type="button" data-unclaim>Unclaim</button>');
-    } else if (it.id && data.claims && data.canFix) {
+      if (fixer) meta.push('<button class="lnk do" type="button" data-fix>Mark fixed</button><button class="lnk" type="button" data-unclaim>Unclaim</button>');
+    } else if (it.id && data.claims && fixer) {
       meta.push('<button class="lnk do" type="button" data-claim>I\'m on it</button>');
     }
     // M35: where its folder request stands, and Make it for the owner and ops managers
@@ -289,6 +289,14 @@
     if (data) render();
   });
 
+  /* who gets a line's claim buttons: the marketing team and admins on every line; an ops manager on a line that belongs to a
+     listing (never a development's own line) in one of their markets. can_fix_error() in the database is the same rule. */
+  function mayFix(it) {
+    if (data.canFix) return true;
+    if (!it.id || !data.sees.can('fixOwnErrors') || (it.table || 'properties') !== 'properties') return false;
+    var row = data.properties.filter(function (x) { return x.id === it.id; })[0];
+    return !!(row && row.market && (data.sees.markets || []).indexOf(row.market) !== -1);
+  }
   function claimOf(it) { return it.id && data.claims ? data.claims[(it.table || 'properties') + '|' + it.id + '|' + it.key] || null : null; }
 
   /* I'm on it / Mark fixed / Unclaim / Undo: one row per error in match_claims; the database
@@ -307,7 +315,8 @@
     P.call('/rest/v1/match_claims?on_conflict=owner_table,owner_id,key', {
       method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: JSON.stringify(body)
     }).then(function () { busy = false; return load(); }, function (e) {
-      busy = false; msg.textContent = /row-level security|permission/i.test(e.message) ? 'Only the marketing team and admins can do this.' : e.message;
+      busy = false; msg.textContent = !/row-level security|permission/i.test(e.message) ? e.message
+        : data.sees.can('fixOwnErrors') ? 'You can do this on listings in your own market. The marketing team and admins do the rest.' : 'Only the marketing team and admins can do this.';
       li.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
     });
   }

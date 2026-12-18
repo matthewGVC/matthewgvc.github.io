@@ -113,6 +113,7 @@ async function open(browser, opts) {
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T.lead_door_names || []) });
     }
     if (m === 'POST' && table === 'save_lead_door' && opts.leadSaveFail) { writes.push('POST save_lead_door (failed)'); return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: opts.leadSaveFail }) }); }
+    if (m === 'POST' && table === 'match_claims' && opts.refuseClaims) { writes.push('POST match_claims (refused)'); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'new row violates row-level security policy for table "match_claims"' }) }); }
     if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
     if (opts.missing && opts.missing.indexOf(table) !== -1) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.' + table + '" does not exist' }) });
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
@@ -605,7 +606,7 @@ function part(n) {
   /* decision 43, by role: Link to a job is the owner's, admins' and ops managers' (canLink); Mark fixed, Undo and Unclaim keep their roles (canFix);
      Not ours and Ignore are drawn for everyone */
   // stage 8: ops (given NYC) see only the NYC loose line (old: every loose line, with a market-less ops and team member); an agent sees no loose line at all (old: Not ours and Ignore)
-  for (const [role, link, fix, aside] of [['owner', true, true, ['Not ours', 'Ignore']], ['admin', true, true, ['Not ours', 'Ignore']], ['ops', true, false, ['Ignore']], ['marketing', false, true, ['Not ours', 'Ignore']], ['team', false, false, []]]) {
+  for (const [role, link, fix, aside] of [['owner', true, true, ['Not ours', 'Ignore']], ['admin', true, true, ['Not ours', 'Ignore']], ['ops', true, true, ['Ignore']], ['marketing', false, true, ['Not ours', 'Ignore']], ['team', false, false, []]]) {   // R3: the New York ops manager fixes the claimed line, which is on a New York listing
     t = await open(browser, { path: '/workspace/match/', rows: handRows({ match_claims: [
       { owner_table: 'properties', owner_id: 'p1', key: 'M3', claimed_name: 'Matt Bloomfield', claimed_at: iso(NOW - 864e5) }] }), members: [{ name: 'Someone', initials: 'S', role, market: 'NYC' }] });
     check('errors, ' + role + ': Link to a job ' + (link ? 'shown' : 'not shown') + ', Mark fixed ' + (fix ? 'shown' : 'not shown') + ', ' + (aside.length ? aside.join(' and ') : 'no loose line'),
@@ -1152,9 +1153,10 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { rows: ROM, path: '/workspace/job/?listing=619-sample-ave-brielle' });
   await t.page.waitForSelector('.steps .step', { timeout: 5000 }).catch(() => {});
-  check('D88 job page: the stage track is the stages it reached, then Off market (current)',
+  check('D88 job page: the stage track is the stages it reached, then Off market with why (R3: Asana\'s status is Graveyard, so "lost"), current',
     await t.page.$$eval('.steps .step', els => els.map(e => e.textContent.replace(/[\d\s]+\w{3}$/, '').replace(/^\d+/, '').trim() + (e.classList.contains('cur') ? '*' : ''))).catch(() => null),
-    ['Pitch', 'Prep', 'Live', 'Off market*']);
+    ['Pitch', 'Prep', 'Live', 'Off market · lost*']);
+  check('R3 job page: the chip beside the name says why too', await t.page.$eval('.hd h1 .chip', c => [c.textContent.trim(), c.className]).catch(() => null), ['Off market · lost', 'chip off']);
   check('D88 job page: the Asana card shows Off market', await t.page.$eval('#asanaCard .chip', c => [c.textContent.trim(), c.className]).catch(() => null), ['Off market', 'chip off']);
   check('D88 job page: no page errors', t.errors, []);
   await t.ctx.close();
@@ -1253,6 +1255,23 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: CL(), members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] });
   check('errors: the marketing team may claim', (await lineOf('M12:g7'))[2], ["I'm on it", 'Dismiss']);
+  await t.ctx.close();
+  // R3 (migration 0043): an ops manager claims and fixes the lines of listings in their own markets, never a development's own line
+  for (const [mk, mks] of [['NYC', ['NYC']], ['NJ', ['NJ', 'FL']]]) {
+    const R3 = CL();
+    t = await open(browser, { path: '/workspace/match/', rows: R3, members: [{ name: 'Ops Sample', initials: 'OS', role: 'ops', market: mk, markets: mks }] });
+    const seen = await t.page.$$eval('.mline', (ls, a) => ls.map(li => [li.dataset.table || 'properties', li.dataset.id, [...li.querySelectorAll('[data-claim],[data-fix],[data-unclaim],[data-unfix]')].length > 0]), null);
+    const mkOf = id => (R3.properties.find(x => x.id === id) || {}).market;
+    check('errors, ops ' + mk + ': every line on a listing in their markets has its claim button, and no other line has one',
+      [seen.filter(s => s[1]).length > 0, seen.filter(s => s[1] && s[2] !== (s[0] === 'properties' && mks.includes(mkOf(s[1])))).map(s => s.join(' '))], [true, []]);
+    if (mk === 'NYC') check('errors, ops NYC: the claimed New York line offers Mark fixed and Unclaim, the fixed one Undo', [(await lineOf('M3'))[2], (await lineOf('M7:drive'))[2].includes('Undo')], [['Mark fixed', 'Unclaim', 'Dismiss'], true]);
+    if (mk === 'NJ') check('errors, ops NJ and FL: a development\'s own line is drawn with no claim button', seen.filter(s => s[0] === 'dev_projects').map(s => s[2]).concat(seen.some(s => s[0] === 'dev_projects')), [false, true].slice(seen.some(s => s[0] === 'dev_projects') ? 0 : 1));
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: '/workspace/match/', rows: CL(), members: [{ name: 'Ops Sample', initials: 'OS', role: 'ops', market: 'NYC', markets: ['NYC'] }], refuseClaims: true });
+  await t.page.click('.mline[data-key="M3"] [data-fix]');
+  await t.page.waitForTimeout(400);
+  check('errors, ops: a refusal from the database says whose it is in plain words', await t.page.$eval('.mline[data-key="M3"] .msg', m => m.textContent), 'You can do this on listings in your own market. The marketing team and admins do the rest.');
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: rowsFor(), missing: ['match_claims'] });
   check('errors: before 0011, no claim buttons and nothing breaks', [(await lineOf('M3'))[2], t.errors], [['Dismiss'], []]);

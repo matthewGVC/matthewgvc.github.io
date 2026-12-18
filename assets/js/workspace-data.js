@@ -91,6 +91,8 @@
                                address, else null
                              { type: 'asana', gid, name, market }
      chipOf(stage)        → the chip class for a stage ('live', 'contract', 'sold', 'off', else 'pre')
+     offReason(asana)     → why a listing is off the market, from Asana's status: 'lost' | 'withdrawn' | 'paused' | null (R3)
+     stageWord(stage, kind, asana?) → the stage as shown (a rental's lease words); with `asana`, Off market says why
      Off market (D88): a listing taken off the market is a job like any other;
      its steps are the stages it reached (from its deal dates and stage moves)
      then Off market, its chip and timeline bar are 'off', it is neither live nor
@@ -212,7 +214,24 @@
   var REACHED = [['Live', 'listedOn'], ['Accepted offer', 'acceptedOfferOn'], ['In contract', 'contractOn']];
   /* a rental's stages in lease words, for showing only: the stage itself stays Asana's (overhaul 6, D132) */
   var RENT_WORD = { 'Accepted offer': 'Application accepted', 'In contract': 'Lease signed' };
-  function stageWord(stage, kind) { return kind === 'rental' && RENT_WORD[stage] ? RENT_WORD[stage] : stage; }
+  /* why a listing is off the market (R3, D158), read from Asana's own words and never stored: Asana's statuses Graveyard, Listing
+     Removed and TOTM all become the one stage Off market (asana-map.js), and the status word is kept on the listing as asana.status.
+     'lost' (Graveyard), 'withdrawn' (Listing Removed), 'paused' (TOTM); with no status, a Graveyard section is 'lost'; else null. */
+  function offReason(asana) {
+    var st = String((asana && asana.status) || '').toLowerCase();
+    if (st.indexOf('graveyard') !== -1) return 'lost';
+    if (st.indexOf('listing removed') !== -1) return 'withdrawn';
+    if (st.indexOf('totm') !== -1) return 'paused';
+    if (!st.trim() && String((asana && asana.section) || '').toLowerCase().indexOf('graveyard') !== -1) return 'lost';
+    return null;
+  }
+  /* the third argument is optional, the listing's `asana` object: with it an Off market stage says why ("Off market · lost").
+     Only the job page passes it; every other caller gets the plain word, as before. */
+  function stageWord(stage, kind, asana) {
+    if (kind === 'rental' && RENT_WORD[stage]) return RENT_WORD[stage];
+    var why = stage === 'Off market' && asana ? offReason(asana) : null;
+    return why ? stage + ' · ' + why : stage;
+  }
 
   function stepsOf(kind, stage, ms, done) {
     if (stage === 'Off market') {
@@ -853,6 +872,6 @@
   return { devAgentIds: devAgentIds, keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
-    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, fmtWhen: fmtWhen, money: money,
+    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, fmtWhen: fmtWhen, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };
 });

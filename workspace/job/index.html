@@ -25,6 +25,36 @@
 .hd h1{line-height:1.15;display:flex;gap:12px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
 .hd .sub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:14px;color:var(--ink-soft)}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
+/* "Something changed" (stage-ask.js): a quiet text link at the right of the Stages and dates card's header, the one
+   <dialog> it opens (a popover under it; a sheet from the bottom on a phone), and under the listing's name the line
+   that says how the ask went */
+.sa{position:relative;display:flex;align-items:center;gap:8px;margin-left:auto}
+.sa:empty,#stageLineHost:empty{display:none}
+.sa-trig{display:inline-flex;align-items:center;gap:5px;min-height:44px;margin:-12px 0;padding:0 2px;border:0;background:none;font:600 13.5px/1.2 var(--sans-body);color:var(--ink-soft);cursor:pointer}
+.sa-trig:hover:not([disabled]),.sa-trig[aria-expanded="true"]{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.sa-trig:focus-visible,.sa-row:focus-visible,.sa-say:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+.sa-trig[disabled]{opacity:.6;cursor:not-allowed}
+.sa-chev{flex:none;transition:transform .15s}
+.sa-trig[aria-expanded="true"] .sa-chev{transform:rotate(180deg)}
+.sa .sa-pre,.sa-line .sa-pre{font-size:13px;color:var(--ink-soft)}
+.sa-line{font-size:13.5px;color:var(--ink-soft);margin-top:8px;max-width:44em}
+.sa-line.bad{color:var(--danger)}
+.sa-sheet{position:absolute;inset:calc(100% + 14px) 0 auto auto;z-index:30;margin:0;width:320px;max-width:calc(100vw - 32px);padding:6px 16px 8px;border:0;border-radius:var(--r-m);background:var(--gvc-card);color:var(--ink);box-shadow:var(--shadow-2)}
+.sa-sheet::backdrop{background:color-mix(in srgb, var(--ink) 45%, transparent)}
+.sa-h{margin:0;padding:12px 0 10px;font:700 16px/1.3 var(--sans-body);color:var(--ink);overflow-wrap:anywhere}
+.sa-rows{display:grid}
+.sa-row{display:flex;align-items:center;width:100%;min-height:56px;padding:0;border:0;border-top:1px solid var(--rule);background:none;font:500 17px/1.25 var(--sans-body);color:var(--ink);text-align:left;cursor:pointer}
+.sa-row:hover{text-decoration:underline;text-underline-offset:3px}
+.sa-row.sa-cancel{color:var(--ink-soft)}
+.sa-say{margin:0;padding:14px 0 0;font:500 17px/1.4 var(--sans-body);color:var(--ink);overflow-wrap:anywhere}
+.sa-note{margin:6px 0 0;font-size:13px;color:var(--ink-soft)}
+.sa-yn{display:flex;gap:8px;margin:16px 0 8px}
+.sa-yn .b{flex:1 1 0;height:auto;min-height:48px;padding:6px 12px;white-space:normal;text-align:center}
+@media (max-width:640px){
+  .sa-sheet{position:fixed;inset:auto 0 0 0;width:100%;max-width:100%;max-height:85vh;overflow:auto;padding:8px 16px calc(12px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
+  .sa-line button.linkb{display:inline-block;padding:10px 0}
+}
+@media (prefers-reduced-motion:reduce){ .sa-chev{transition:none} }
 .hd > .acts{flex:1 0 100%}   /* always their own row under the title, however many there are */
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}
 .facts .k{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
@@ -307,10 +337,12 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 <script defer src="../../assets/js/ws-collapse.js"></script>
 <script src="../../assets/js/folder-link.js"></script>
 <script src="../../assets/js/match-link.js"></script>
+<script src="../../assets/js/stage-moves.js"></script>
 <script src="../../assets/js/job-page/save.js"></script>
 <script src="../../assets/js/job-page/facts.js"></script>
 <script src="../../assets/js/job-page/sellers.js"></script>
 <script src="../../assets/js/job-page/agents.js"></script>
+<script src="../../assets/js/job-page/stage-ask.js"></script>
 <script src="../../assets/js/job-page/log.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
 <script src="../../assets/js/job-page/showings.js"></script>
@@ -703,7 +735,8 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
       (ck || '<p class="soft" style="font-size:13px;margin-top:12px">No checklist read yet.</p>') + '</div>';
   }
 
-  function steps() {
+  /* `ask` is "Something changed" (stage-ask.js, R3): the link at the right of this card's header on a New York listing */
+  function steps(ask) {
     var j = state.job;
     if (kind === 'dev' || state.dev) return '';   // a single-house development's sale shows in its milestones (D141)
     // every date the deal has, done or planned, under the stages: the one place a person looks for "when" (they left the Asana card in stage 11b)
@@ -712,11 +745,11 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
       var ahead = d.on > today;   // today's date has happened: the same line datesOf draws for "planned"
       return '<li' + (ahead ? ' class="ahead"' : '') + '><span class="k">' + esc(d.label) + '</span><span class="v">' + esc(W.fmtDayYear(d.on)) + '</span></li>';
     }).join('') + '</ul>' : '';
-    return '<div class="card" id="stagesCard" data-collapse="off" style="margin-top:24px"><div class="card-h"><div><h2>Stages and dates</h2></div></div><div class="steps-wrap"><div class="steps">' +
+    return '<div class="card" id="stagesCard" data-collapse="off" style="margin-top:24px"><div class="card-h"><div><h2>Stages and dates</h2></div>' + (ask ? '<div class="sa" id="stageAskHost">' + ask.control + '</div>' : '') + '</div><div class="steps-wrap"><div class="steps">' +
       j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
         var d = s === 'Pitch' ? (j.pitchedOn || j.done.Pitch) : j.done[s];
-        return '<div class="step ' + cls + '"><span class="dot">' + (cls === 'done' ? I('check') : (i + 1)) + '</span>' + esc(W.stageWord(s, j.kind)) + '<span class="d">' + (d ? esc(W.fmtDay(d)) : '') + '</span></div>';
+        return '<div class="step ' + cls + '"><span class="dot">' + (cls === 'done' ? I('check') : (i + 1)) + '</span>' + esc(W.stageWord(s, j.kind, state.row.asana)) + '<span class="d">' + (d ? esc(W.fmtDay(d)) : '') + '</span></div>';
       }).join('') + '</div></div>' + dates + '</div>';
   }
 
@@ -796,12 +829,15 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if (kind === 'listing' && !JP.slim) right.push(asanaCard());
     // a development shows its phase (dev-milestones.js stage word); the step its build is on (Asana's schedule) is the hover
     var dj = kind === 'dev' ? j : dv ? state.devJob : null;
-    var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + esc(dj.stage) + '</span>' : '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind)) + '</span>';
-    page('<div class="hd"><div><h1>' + esc(j.name) + ' ' + stage + '</h1><div class="sub">' + sub.join(' · ') + '</div>' + 
+    var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + esc(dj.stage) + '</span>' : '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind, r.asana)) + '</span>';
+    // "Something changed" (stage-ask.js, R3): on a New York listing, a link in the Stages and dates card's header (steps(sa)) and its line under the name; both hosts stay empty everywhere else
+    var sa = kind === 'listing' && !dv && JP.stageAsk ? JP.stageAsk.html(c) : null;
+    page('<div class="hd"><div><h1>' + esc(j.name) + ' ' + stage + '</h1>' +
+      (sa ? '<div id="stageLineHost">' + sa.line + '</div>' : '') + '<div class="sub">' + sub.join(' · ') + '</div>' + 
       // the folder's path itself isn't shown (Open folder and the Drive links reach it); only a problem with it is; an agent has no folder tools
       (JP.slim ? '' : !r.drive_folder ? '<div class="path" style="margin-top:8px">No Drive folder linked yet</div>' : r.folder_state === 'broken' ? '<div class="path" style="margin-top:8px"><span class="chip stale">Drive folder moved or renamed</span></div>' : '') +
       '<p class="soft" id="actMsg" role="status" style="font-size:13px;margin-top:6px"></p></div>' + acts + '</div>' +
-      '<div id="topHost">' + tiles() + '</div>' + steps() + (kind === 'listing' && !JP.slim ? JP.deals.html(c) : '') +
+      '<div id="topHost">' + tiles() + '</div>' + steps(sa) + (kind === 'listing' && !JP.slim ? JP.deals.html(c) : '') +
       // one Marketing materials card near the top, under the facts: every piece, its status and its files (Matt, 11-03);
       // a development that is one house adds what else its own folder holds
       (kind === 'listing' ? '<div id="kitHost">' + JP.kit.html(c, '<div class="mt-sub" id="fpHost">' + JP.floorplans.html(c) + '</div>' +
@@ -821,6 +857,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if ($('factsHost')) JP.facts.wire($('factsHost'), c);
     if ($('sellersHost')) JP.sellers.wire($('sellersHost'), Object.assign({}, c, { dev: dv }));
     if ($('agentsHost')) JP.agents.wire($('agentsHost'), c);
+    if ($('stageAskHost')) JP.stageAsk.wire(c);
     if (!JP.shared) JP.log.wire($('logHost'), c);   // the shared sign-in reads the notes and adds none
     if ($('showingsHost')) JP.showings.wire($('showingsHost'), c);
     // the Drive cards: each reads on its own and fails on its own, never blocking the rest

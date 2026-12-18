@@ -381,7 +381,8 @@ function req(method, p, headers, body) {
     const withDb = (rows, jobs) => { const db = mkDb(rows); const ran = []; const r = createRunner({ jobs: Object.assign({ asanaWrite: async () => { ran.push('write'); } }, jobs), last: quiet, pollWaiting: asanaWritePoll({ asanaToken: 'x' }, db) }); return { db, ran, r }; };
     const w1 = withDb([{ id: 1, status: 'waiting' }]);
     await w1.r.poll(pollNow);
-    check('poll: a waiting row starts the writer now, from one cheap read of one row', [w1.ran, w1.db.seen], [['write'], [['asana_writes', { status: 'waiting' }, 'id', { limit: 1 }]]]);
+    // (R3: the read names the writer's own field keys; a listing's stage rows join it only while the stage switch is on, test-asana-write.js)
+    check('poll: a waiting row starts the writer now, from one cheap read of one row', [w1.ran, w1.db.seen], [['write'], [['asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: ['field=in.(agentIds,lotSize,zip,county,mapsUrl,listingUrl)'] }]]]);
     check('poll: the run is recorded for /health', w1.r.lastRuns().asanaWrite, { at: pollNow.toISOString(), ok: true });
     const w2 = withDb([{ id: 1, status: 'done' }, { id: 2, status: 'working' }]);
     await w2.r.poll(pollNow);

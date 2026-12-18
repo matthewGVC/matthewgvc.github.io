@@ -422,7 +422,7 @@
     if (t !== shownTime) { shownTime = t; $('time').textContent = t; }
     var stale = $('stale'), on = offline && !!updatedAt;
     if (on) stale.textContent = 'Last updated ' + clock(updatedAt);
-    // the line takes the clock's place while the connection is down
+    // the line takes the clock's place while the connection is down (tv.css sets it on its own line, under the state's name)
     if (stale.hidden === on) { stale.hidden = !on; $('time').hidden = on; }
   }
 

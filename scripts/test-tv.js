@@ -178,7 +178,9 @@ async function measure(page) {
       const inScene = scene && scene.contains(el);
       if (!inScene && !footEl.contains(el)) continue;
       const size = parseFloat(getComputedStyle(el).fontSize); min = Math.min(min, size / u);
-      if (size < 1.5 * u - .25) out.bad.push('under 1.5u (' + (size / u).toFixed(2) + 'u): ' + t.textContent.trim().slice(0, 30));
+      // nothing on the board is under 1.5u, but for the footer's "Last updated" line: 1.2u, bold, so it does not compete with the state's name above it (tv.css)
+      const floor = el.id === 'stale' ? 1.2 : 1.5;
+      if (size < floor * u - .25) out.bad.push('under ' + floor + 'u (' + (size / u).toFixed(2) + 'u): ' + t.textContent.trim().slice(0, 30));
       if (el.closest('.crop')) continue;   // the giant unit glyph is cropped by the frame on purpose
       const box = inScene ? wall : foot, r = document.createRange(); r.selectNodeContents(t);
       // display type is set tighter than its line box: allow for the empty part of the box above and below the ink
@@ -349,6 +351,27 @@ function part(n) {
     await page.waitForFunction(() => !document.getElementById('stale').hidden, null, { timeout: 8000 });
     const down = await measure(page);
     ok('NJ, network down: "Last updated 10:42 AM" takes the clock\'s place and the footer still fits', /^Last updated \d{1,2}:\d{2} [AP]M$/.test(await page.locator('#stale').innerText()) && !(await page.locator('#time').isVisible()) && down.bad.length === 0, (await page.locator('#stale').innerText()) + ' ' + down.bad.join('; '));
+    /* that check used to pass or fail by the hour the test ran at: "Last updated 11:38 AM" is wider than "Last updated 9:05 AM", and on
+       one line with "New Jersey" it ran into the stage counts. So the widest line any time of day can make is found and put up (the page's
+       clock is this test's, so nothing repaints it), then every stage is given a two-digit count, and the footer is measured each time. */
+    const widest = await page.evaluate(() => {
+      const s = document.getElementById('stale'); let best = ['', 0];
+      for (let h = 1; h <= 12; h++) for (let m = 0; m < 60; m++) for (const ap of ['AM', 'PM']) {
+        s.textContent = 'Last updated ' + h + ':' + String(m).padStart(2, '0') + ' ' + ap;
+        const w = s.getBoundingClientRect().width;
+        if (w > best[1]) best = [s.textContent, w];
+      }
+      s.textContent = best[0];
+      return best[0];
+    });
+    const gapTo = () => page.evaluate(() => (document.getElementById('pipe').getBoundingClientRect().left - document.querySelector('#foot .left').getBoundingClientRect().right) / (document.getElementById('tv').getBoundingClientRect().width / 100));
+    const wide = await measure(page), wideGap = await gapTo();
+    ok('NJ, network down: the widest time of day (' + widest + ') fits, clear of the stage counts', /^Last updated 1[0-2]:\d\d [AP]M$/.test(widest) && wide.bad.length === 0 && wideGap >= 1, widest + ' ' + wide.bad.join('; ') + ' gap ' + wideGap.toFixed(2) + 'u');
+    await page.evaluate(() => document.querySelectorAll('#pipe .seg em').forEach((e) => { e.textContent = '88'; }));
+    const busy = await measure(page), busyGap = await gapTo();
+    ok('NJ, network down: the widest time still fits when every stage holds a two-digit count', busy.bad.length === 0 && busyGap >= 1, busy.bad.join('; ') + ' gap ' + busyGap.toFixed(2) + 'u');
+    check('NJ, network down: "Last updated" is set at 1.2u, bold, a step under the state\'s name (1.5u), on its own line below it', await page.evaluate(() => { const u = document.getElementById('tv').getBoundingClientRect().width / 100, s = document.getElementById('stale'), n = document.getElementById('state'), cs = getComputedStyle(s);
+      return [(parseFloat(cs.fontSize) / u).toFixed(2), +cs.fontWeight >= 700, (parseFloat(getComputedStyle(n).fontSize) / u).toFixed(2), s.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1]; }), ['1.20', true, '1.50', true]);
     check('NJ: no console errors', page.errs, []);
     await page.context().close();
   }

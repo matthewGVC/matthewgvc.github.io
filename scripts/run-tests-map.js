@@ -17,6 +17,7 @@ const fs = require('fs'), path = require('path');
 /* Tests that read the repo wide, by walking folders. */
 const EXTRA = {
   'test-seller-readers.js': ['assets/', 'workspace/', 'tools/', 'helper/', 'scripts/'],
+  'test-deals-readers.js': ['assets/', 'workspace/', 'tools/', 'helper/', 'scripts/', 'supabase/', 'email/', 'listing-rules/'],
   'check-tools.js': ['tools/', 'assets/js/', 'assets/css/'],
   'test-import-symbols.js': ['assets/js/', 'helper/'],
 };

@@ -2,6 +2,10 @@
    SINCE YOU LAST LOOKED (stage R4) — the Overview's few sentences about what
    changed on the listings a person answers for.
 
+   Why this file never reads a row's note or its values: they hold prices, people's names and
+   addresses. A row gives its listing, its time, its field and its source, and whether it had a
+   value before; the sentences are built from those alone.
+
    Pure: no page, no network. The Overview hands it the change rows it has
    already read and the listings this person may see (who-sees.js decides
    those); `node scripts/test-since.js` checks it.
@@ -20,13 +24,17 @@
                           back than the oldest row of a full read ('cut');
                           otherwise 'since'.
      GVC_SINCE.when(span, now) → 'since yesterday', 'since Tuesday', 'in the last 7 days' ...
+     GVC_SINCE.heading(span, now) → { title, span }  the block's heading, told honestly: 'In the last 7 days'
+                          (a first visit or a capped window) or 'In the last 3 days' (a window the read cut
+                          short) with no span; otherwise 'Since you last looked' and the span 'since Tuesday'.
      GVC_SINCE.lines(o)   o = { jobs, asana, changes, from, now, stageWord, dateKeys, factNames }
                           jobs: the built listings ({ id, name, href, stage, kind, createdAt });
                           asana: { id: the listing's raw asana object } (why it is off the market).
                           → [{ id, name, href, text, at }] newest first, one line a listing.
                           `text` is the sentence without the name; it never holds a figure or a person.
-     GVC_SINCE.fold(lines) → { top, rest, over }  five lines, then up to fifteen more behind
-                          the fold; over = there were more than twenty.
+     GVC_SINCE.fold(lines) → { top, rest, over }  three lines, then up to seventeen more behind
+                          the fold (only when two or more would be hidden: one extra is just shown);
+                          over = there were more than twenty.
 
    What a change row gives: its listing, its time, its field and its source; for a stage row the
    two stage words; and for every row whether there was a value before. Nothing else of a row is
@@ -42,7 +50,7 @@
 
   var DAY = 864e5, WEEK = 7 * DAY;
   var FULL = 2000;            // the Overview's read of the newest change rows; a read this long may have left older rows behind
-  var TOP = 5, MOST = 20;
+  var TOP = 3, MOST = 20;
   var DROP_SOURCE = { seed: 1, match: 1, folder: 1, doc: 1 };
   var STAGE_SOURCE = { Asana: 1, DE: 1, Matt: 1 };   // a stage row from anywhere else is a backfill
   var WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -101,8 +109,8 @@
     if (field.indexOf('piece:') === 0) return 'piece';
     if (field === 'agentIds') return 'agents';
     if (field === 'suggestedAgentIds') return null;   // Asana's guess earns no words
-    if (o.dateKeys[field]) return 'date';
-    if (o.factNames[field]) return 'detail';
+    if (has(o.dateKeys, field)) return 'date';
+    if (has(o.factNames, field)) return 'detail';
     return null;
   }
   function read(c, o) {
@@ -127,16 +135,30 @@
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function join(parts) { return parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1]; }
 
-  /* the kinds in the order they lead a line: [kind, the words alone, the words after a lead] */
+  /* the kinds in the order they lead a line. A lead is a sentence after the name; a tail is a noun phrase for "... also changed."
+     (a piece is never in a tail: it has a sentence of its own) */
   var ORDER = ['stage', 'price', 'piece', 'agents', 'date', 'detail'];
-  function words(kind, g, lead) {
+  function lead(kind, g) {
     var n = g.n[kind];
-    if (kind === 'stage') return 'moved to ' + g.stage;
-    if (kind === 'price') return (g.rentOnly ? 'rent' : 'price') + (lead ? ' changed' : '');
-    if (kind === 'piece') return lead ? (n === 1 ? 'a new piece is ready' : n + ' new pieces are ready') : count(n, 'a new piece', 'new pieces');
-    if (kind === 'agents') return 'agents' + (lead ? ' changed' : '');
-    if (kind === 'date') return count(n, 'a date', 'dates') + (lead ? ' changed' : '');
-    return (n === 1 ? '1 detail' : n + ' details') + (lead ? ' updated' : '');
+    if (kind === 'stage') return 'moved to ' + g.stage + '.';
+    if (kind === 'price') return 'the ' + (g.rentOnly ? 'rent' : 'price') + ' changed.';
+    if (kind === 'piece') return n === 1 ? 'has a new piece ready.' : 'has ' + n + ' new pieces ready.';
+    if (kind === 'agents') return 'has new agents.';
+    if (kind === 'date') return n === 1 ? 'had a date change.' : 'had ' + n + ' date changes.';
+    return n === 1 ? 'had 1 detail updated.' : 'had ' + n + ' details updated.';
+  }
+  function tail(kind, g) {
+    var n = g.n[kind];
+    if (kind === 'price') return g.rentOnly ? 'rent' : 'price';
+    if (kind === 'agents') return 'agents';
+    if (kind === 'date') return count(n, 'a date', 'dates');
+    return n === 1 ? '1 detail' : n + ' details';
+  }
+
+  function heading(sp, now) {
+    var w = when(sp, now);
+    if (w.indexOf('since') === 0) return { title: 'Since you last looked', span: w };
+    return { title: cap(w), span: '' };
   }
 
   function lines(o) {
@@ -175,8 +197,10 @@
       if (g.n.price) { g.n.price = 1; g.rentOnly = !fields.price; }
       var has1 = ORDER.filter(function (k) { return g.n[k]; });
       if (!has1.length) return;
-      var text = words(has1[0], g, true) + '.';
-      if (has1.length > 1) text += ' ' + cap(join(has1.slice(1).map(function (k) { return words(k, g, false); }))) + ' also changed.';
+      var rest = has1.slice(1), text = lead(has1[0], g);
+      var plain = rest.filter(function (k) { return k !== 'piece'; });
+      if (plain.length) text += ' ' + cap(join(plain.map(function (k) { return tail(k, g); }))) + ' also changed.';
+      if (rest.indexOf('piece') !== -1) text += g.n.piece === 1 ? ' A new piece is also ready.' : ' ' + g.n.piece + ' new pieces are also ready.';
       out.push({ id: id, name: j.name, href: j.href, text: text, at: g.at[has1[0]] });
     });
     out.sort(function (a, b) { return (b.at - a.at) || (String(a.name) < String(b.name) ? -1 : 1); });
@@ -185,8 +209,10 @@
 
   function fold(list) {
     list = list || [];
+    // one line over the top is shown, not folded: a control for a single line is more than the line
+    if (list.length <= TOP + 1) return { top: list.slice(), rest: [], over: false };
     return { top: list.slice(0, TOP), rest: list.slice(TOP, MOST), over: list.length > MOST };
   }
 
-  return { start: start, span: span, when: when, lines: lines, fold: fold, TOP: TOP, MOST: MOST, FULL: FULL };
+  return { start: start, span: span, when: when, heading: heading, lines: lines, fold: fold, TOP: TOP, MOST: MOST, FULL: FULL };
 });

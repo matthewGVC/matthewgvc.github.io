@@ -84,6 +84,17 @@ function store(init, broken) {
   check('7 calendar days back inside the cap: never the same weekday as today', said(NOW - 6.9 * DAY, few), ['since', 'in the last 7 days']);
 }
 
+/* ---------- the heading says what the window really is ---------- */
+{
+  const few = [{ at: ago(1) }];
+  const full = n => Array.from({ length: SN.FULL }, (x, i) => ({ at: ago(n * i / (SN.FULL - 1)) }));
+  const head = (from, rows) => SN.heading(SN.span(from, NOW, rows), NOW);
+  check('heading: a first visit or a capped window is the last 7 days, no span', [head(NOW - 7 * DAY, few), head(NOW - 30 * DAY, few)], [{ title: 'In the last 7 days', span: '' }, { title: 'In the last 7 days', span: '' }]);
+  check('heading: a read cut short says how far it reaches, no span', [head(NOW - 6 * DAY, full(2.5)), head(NOW - 6 * DAY, full(0.2))], [{ title: 'In the last 3 days', span: '' }, { title: 'In the last day', span: '' }]);
+  check('heading: otherwise the span sits beside it', [head(NOW - 2 * DAY, few), head(NOW - 20 * 36e5, few), head(NOW - 3 * 36e5, few)],
+    [{ title: 'Since you last looked', span: 'since Wednesday' }, { title: 'Since you last looked', span: 'since yesterday' }, { title: 'Since you last looked', span: 'since earlier today' }]);
+}
+
 /* ---------- the lines ---------- */
 const job = (id, name, over) => Object.assign({ id, name, href: 'job/?listing=' + id, stage: 'Live', kind: 'sale', createdAt: ago(200) }, over);
 const row = (id, field, days, over) => Object.assign({ property_id: id, field, at: ago(days), source: 'Asana', old_value: 'a', new_value: 'b' }, over);
@@ -103,7 +114,7 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   check('stage: there and back is no line',
     run([job('a', 'x')], [row('a', 'stage', 5, { old_value: 'Live', new_value: 'In contract' }), row('a', 'stage', 1, { old_value: 'In contract', new_value: 'Live' })]), []);
   check('stage: there and back, with a price change: the price leads',
-    texts(run([job('a', 'x')], [row('a', 'stage', 5, { old_value: 'Live', new_value: 'In contract' }), row('a', 'stage', 1, { old_value: 'In contract', new_value: 'Live' }), row('a', 'price', 2)])), ['x price changed.']);
+    texts(run([job('a', 'x')], [row('a', 'stage', 5, { old_value: 'Live', new_value: 'In contract' }), row('a', 'stage', 1, { old_value: 'In contract', new_value: 'Live' }), row('a', 'price', 2)])), ['x the price changed.']);
   check('stage: a first sighting (no old value) is not a move', run([A], [row('a', 'stage', 2, { old_value: null, new_value: 'In contract' })]), []);
   check('stage: a row with no new value is not a move', run([A], [row('a', 'stage', 2, { old_value: 'Live', new_value: null })]), []);
   check('stage: a backfill (the desktop app\'s row) is not a move', run([A], [row('a', 'stage', 2, { old_value: 'Live', new_value: 'In contract', source: 'Helper' })]), []);
@@ -117,24 +128,28 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
 {
   const J = [job('a', 'x')];
   const one = (field, over) => texts(run(J, [row('a', field, 1, over)]));
-  check('price', one('price'), ['x price changed.']);
-  check('rent', one('rent'), ['x rent changed.']);
-  check('a piece (no old value is still a piece made)', one('piece:showsheet', { old_value: null, source: 'Helper' }), ['x a new piece is ready.']);
-  check('two pieces', texts(run(J, [row('a', 'piece:showsheet', 1, { old_value: null }), row('a', 'piece:brochure', 2, { old_value: null }), row('a', 'piece:showsheet', 3, { old_value: null })])), ['x 2 new pieces are ready.']);
-  check('agents', one('agentIds'), ['x agents changed.']);
+  check('price', one('price'), ['x the price changed.']);
+  check('rent', one('rent'), ['x the rent changed.']);
+  check('a piece (no old value is still a piece made)', one('piece:showsheet', { old_value: null, source: 'Helper' }), ['x has a new piece ready.']);
+  check('two pieces', texts(run(J, [row('a', 'piece:showsheet', 1, { old_value: null }), row('a', 'piece:brochure', 2, { old_value: null }), row('a', 'piece:showsheet', 3, { old_value: null })])), ['x has 2 new pieces ready.']);
+  check('agents', one('agentIds'), ['x has new agents.']);
   check('Asana\'s suggested agents earn no words', one('suggestedAgentIds'), []);
-  check('a date', one('ccOn'), ['x a date changed.']);
-  check('two dates', texts(run(J, [row('a', 'ccOn', 1), row('a', 'closedOn', 1), row('a', 'ccOn', 2)])), ['x 2 dates changed.']);
-  check('one detail', one('beds'), ['x 1 detail updated.']);
-  check('three details (a field changed twice is one)', texts(run(J, [row('a', 'beds', 1), row('a', 'baths', 1), row('a', 'sqft', 2), row('a', 'beds', 3)])), ['x 3 details updated.']);
-  check('every kind after a lead, in order, lower case, with counts',
+  check('a date', one('ccOn'), ['x had a date change.']);
+  check('two dates', texts(run(J, [row('a', 'ccOn', 1), row('a', 'closedOn', 1), row('a', 'ccOn', 2)])), ['x had 2 date changes.']);
+  check('one detail', one('beds'), ['x had 1 detail updated.']);
+  check('three details (a field changed twice is one)', texts(run(J, [row('a', 'beds', 1), row('a', 'baths', 1), row('a', 'sqft', 2), row('a', 'beds', 3)])), ['x had 3 details updated.']);
+  check('every kind after a lead, in the plan\'s order as noun phrases; a piece in the tail has a sentence of its own',
     texts(run([job('a', 'x', { stage: 'In contract' })], [row('a', 'beds', 1), row('a', 'ccOn', 1), row('a', 'listedOn', 1), row('a', 'agentIds', 1), row('a', 'piece:showsheet', 1, { old_value: null }), row('a', 'rent', 1), row('a', 'stage', 1, { old_value: 'Live' })])),
-    ['x moved to In contract. Rent, a new piece, agents, 2 dates and 1 detail also changed.']);
-  check('a piece leading', texts(run(J, [row('a', 'piece:showsheet', 1, { old_value: null }), row('a', 'piece:brochure', 1, { old_value: null }), row('a', 'agentIds', 2), row('a', 'beds', 2), row('a', 'baths', 2)])), ['x 2 new pieces are ready. Agents and 2 details also changed.']);
+    ['x moved to In contract. Rent, agents, 2 dates and 1 detail also changed. A new piece is also ready.']);
+  check('a piece in the tail: its own sentence, never "Price and a new piece also changed"', [texts(run(J, [row('a', 'price', 1), row('a', 'piece:showsheet', 2, { old_value: null })])), texts(run(J, [row('a', 'price', 1), row('a', 'piece:showsheet', 2, { old_value: null }), row('a', 'piece:brochure', 2, { old_value: null })]))], [['x the price changed. A new piece is also ready.'], ['x the price changed. 2 new pieces are also ready.']]);
+  check('a piece leading', texts(run(J, [row('a', 'piece:showsheet', 1, { old_value: null }), row('a', 'piece:brochure', 1, { old_value: null }), row('a', 'agentIds', 2), row('a', 'beds', 2), row('a', 'baths', 2)])), ['x has 2 new pieces ready. Agents and 2 details also changed.']);
   check('a null old value is a first sighting for every kind but a piece',
     ['price', 'rent', 'agentIds', 'ccOn', 'beds'].map(f => run(J, [row('a', f, 1, { old_value: null })]).length).concat(run(J, [row('a', 'price', 1, { old_value: undefined })]).length), [0, 0, 0, 0, 0, 0]);
   check('the dropped sources', ['seed', 'match', 'folder', 'doc'].map(s => run(J, [row('a', 'price', 1, { source: s }), row('a', 'piece:showsheet', 1, { source: s })]).length), [0, 0, 0, 0]);
   check('a row with no field, and fields that earn nothing', run(J, [row('a', null, 1), row('a', '', 1), row('a', 'label', 1), row('a', 'asana name', 1), row('a', 'milestone_hints', 1), row('a', 'match', 1), row('a', 'made-up', 1), row('a', 'toString', 1), row('a', 'constructor', 1)]), []);
+  // a field named like an Object method is neither a date nor a detail, whether the key lists come as arrays or as plain objects
+  check('own properties only: constructor, toString, __proto__ and hasOwnProperty are never a date or a detail',
+    [DATE_KEYS, DATE_KEYS.reduce((m, k) => (m[k] = true, m), {})].map(dk => run(J, ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf'].map(f => row('a', f, 1)), { dateKeys: dk, factNames: FACT_NAMES.reduce((m, k) => (m[k] = true, m), {}) }).length), [0, 0]);
   check('a row before the window, a row ahead of the clock, a row with no time', run(J, [row('a', 'price', 8), row('a', 'price', -1), row('a', 'price', 1, { at: null })]), []);
   check('a property id outside the set yields nothing', run(J, [row('zz', 'price', 1), { field: 'price', at: ago(1), source: 'Asana', old_value: 1, pitch_id: 'q1' }, { field: 'price', at: ago(1), source: 'Asana', old_value: 1, dev_project_id: 'd1' }]), []);
   check('no rows, no listings: nothing', [run(J, []), run([], [row('a', 'price', 1)]), SN.lines()], [[], [], []]);
@@ -150,15 +165,16 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   // one line a listing, newest first by the leading change's time
   const J = ['a', 'b', 'c'].map(id => job(id, 'Listing ' + id));
   const ls = run(J, [row('a', 'beds', 0.5), row('a', 'price', 4), row('b', 'price', 2), row('c', 'beds', 3), row('c', 'baths', 1)]);
-  check('one line a listing, newest first by its leading change', texts(ls), ['Listing c 2 details updated.', 'Listing b price changed.', 'Listing a price changed. 1 detail also changed.']);
+  check('one line a listing, newest first by its leading change', texts(ls), ['Listing c had 2 details updated.', 'Listing b the price changed.', 'Listing a the price changed. 1 detail also changed.']);
 }
 {
   const many = n => Array.from({ length: n }, (x, i) => job('j' + i, 'Listing ' + i));
   const rows = n => many(n).map((j, i) => row(j.id, 'price', 1 + i / 100));
   const f = n => { const r = SN.fold(run(many(n), rows(n))); return [r.top.length, r.rest.length, r.over]; };
-  check('the fold: five, then the rest, never more than twenty', [f(0), f(3), f(5), f(6), f(9), f(20), f(21), f(40)],
-    [[0, 0, false], [3, 0, false], [5, 0, false], [5, 1, false], [5, 4, false], [5, 15, false], [5, 15, true], [5, 15, true]]);
-  check('the fold keeps the order', SN.fold(run(many(7), rows(7))).rest.map(l => l.name), ['Listing 5', 'Listing 6']);
+  check('the fold: three, then the rest, only when two or more would be hidden, never more than twenty', [f(0), f(3), f(4), f(5), f(6), f(9), f(20), f(21), f(40)],
+    [[0, 0, false], [3, 0, false], [4, 0, false], [3, 2, false], [3, 3, false], [3, 6, false], [3, 17, false], [3, 17, true], [3, 17, true]]);
+  check('the fold keeps the order', SN.fold(run(many(7), rows(7))).rest.map(l => l.name), ['Listing 3', 'Listing 4', 'Listing 5', 'Listing 6']);
+  check('TOP is three', SN.TOP, 3);
 }
 
 /* ---------- nothing a person shouldn't read: figures and names planted everywhere a row could hold them ---------- */
@@ -174,7 +190,7 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   const bad = ls.filter(l => /\d{4,}/.test(l.text) || l.text.indexOf('$') !== -1 || NAMES.some(n => l.text.indexOf(n) !== -1) || /undefined|null|NaN|\[object/.test(l.text));
   check('planted prices and names: a line for every listing, and no sentence holds a run of four digits, a "$" or a planted name', [ls.length, bad], [J.length + 1, []]);
   check('planted: the listing with every field says each kind once',
-    ls.filter(l => l.id === 'all').map(l => l.text), ['moved to In contract. Price, a new piece, agents, ' + DATE_KEYS.length + ' dates and ' + FACT_NAMES.filter(f => f !== 'price' && f !== 'rent').length + ' details also changed.']);
+    ls.filter(l => l.id === 'all').map(l => l.text), ['moved to In contract. Price, agents, ' + DATE_KEYS.length + ' dates and ' + FACT_NAMES.filter(f => f !== 'price' && f !== 'rent').length + ' details also changed. A new piece is also ready.']);
   // a stage row's planted values are compared, never printed
   check('planted: a stage row whose values are not stage words prints only the listing\'s own stage', texts(run([job('s', 'x', { stage: 'In contract' })], [row('s', 'stage', 1, plant)])), ['x moved to In contract.']);
   // by behaviour: a row whose free-text column and other values throw when read still makes its line

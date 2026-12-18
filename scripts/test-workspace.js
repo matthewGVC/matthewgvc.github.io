@@ -86,6 +86,7 @@ async function open(browser, opts) {
     if (!opts.folded) await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them (opts.folded: a first visit, cards as they start)
   }
   if (!opts.drive) await page.addInitScript(() => { delete window.showDirectoryPicker; });
+  for (const code of opts.init || []) await page.addInitScript(code);   // a script run before the page's own, to break one of its parts on purpose
   const T = opts.rows || rowsFor();
   await page.route('**/rest/v1/**', async r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
@@ -2129,8 +2130,8 @@ function part(n) {
 
   /* ---------- R4: "Since you last looked" on the Overview, and an ops manager's "N listings need you" ---------- */
   if (part(12)) {
-    const KATIE = { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }, AYUEN = { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] };
-    const KARL = { name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }, SHARED = { name: 'GVC Team', initials: 'GT', role: 'shared' };
+    const KATIE = { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }, AYUEN = { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] };   // Katie's and Ayuen's names are the roster matches "Only my jobs" and her own listings need; the others' need none
+    const KARL = { name: 'Fern Floridian', initials: 'FF', role: 'ops', market: 'FL' }, SHARED = { name: 'GVC Team', initials: 'GT', role: 'shared' };
     const L = (id, addr, over) => Object.assign({ id, slug: id, label: addr, kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1, core: { address: addr }, folder_state: 'linked', drive_folder: 'f', created_at: iso(NOW - 200 * 864e5) }, over);
     const PLANT = 'Dana Planted paid $9,999,999';
     const ch = (id, field, days, over) => Object.assign({ id: 'r' + id + field + days, property_id: id, at: iso(NOW - days * 864e5), field, old_value: PLANT, new_value: PLANT, note: PLANT, source: 'Asana' }, over);
@@ -2147,13 +2148,15 @@ function part(n) {
       return R;
     };
     const lines = pg => pg.$$eval('#sinceList li', els => els.filter(e => getComputedStyle(e).display !== 'none').map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    const every = pg => pg.$$eval('#sinceList li', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));   // the ones behind the fold too
+    const head = pg => pg.evaluate(() => [document.querySelector('#since h2') && document.querySelector('#since h2').textContent, document.getElementById('sinceWhen') && document.getElementById('sinceWhen').textContent]);
     const kept = pg => pg.evaluate(() => [localStorage.getItem('gvc.since.matt@example.com'), sessionStorage.getItem('gvc.since.from.matt@example.com')]);
     const XSS = '<img src=x onerror="window.__xss=1">';
-    const OWNER_LINES = ['7 Closed Ct moved to Sold.', '20 Sample Ave 7B rent changed.', XSS + ' is new on the board.', '12 Sample Lane 1 detail updated.', '100 Example St 4A moved to In contract. Price also changed.'];
+    const OWNER_LINES = ['7 Closed Ct moved to Sold.', '20 Sample Ave 7B the rent changed.', XSS + ' is new on the board.', '12 Sample Lane had 1 detail updated.', '100 Example St 4A moved to In contract. Price also changed.'];
 
     /* the owner: the whole book, newest first, one line a listing */
     t = await open(browser, { rows: SR() });
-    check('since, owner: one line a listing, newest first; a first visit says the last 7 days', [await lines(t.page), await text(t.page, '#sinceWhen'), await text(t.page, '#since h2')], [OWNER_LINES, 'in the last 7 days', 'Since you last looked']);
+    check('since, owner: one line a listing, newest first, three before the fold and the rest behind it; a first visit says in its heading that it is the last 7 days, with no span', [await lines(t.page), await every(t.page), await head(t.page), await text(t.page, '#sinceMore')], [OWNER_LINES.slice(0, 3), OWNER_LINES, ['In the last 7 days', null], 'Show 2 more']);
     check('since: the first thing in the board, before the jobs and the side column; a plain section, never a card (a card starts folded)',
       await t.page.evaluate(() => { const s = document.getElementById('since'); return [s.parentNode.id, s.previousElementSibling, s.nextElementSibling.className, s.tagName, s.classList.contains('card'), s.querySelectorAll('.card,.chip,.ph,[data-collapse]').length, document.querySelectorAll('#since').length]; }),
       ['board', null, 'split', 'SECTION', false, 0, 1]);
@@ -2167,19 +2170,19 @@ function part(n) {
     check('since: this browser keeps the last look (now) and this tab its window start (7 days back)', [Math.abs(+first[0] - Date.now()) < 60e3, Math.abs(+first[1] - (Date.now() - 7 * 864e5)) < 60e3], [true, true]);
     /* the market switch cuts it; the search and "Only my jobs" do not */
     await t.page.click('#mkt button[data-v="NJ"]');
-    check('since: the market switch cuts it', await lines(t.page), ['12 Sample Lane 1 detail updated.']);
+    check('since: the market switch cuts it', await lines(t.page), ['12 Sample Lane had 1 detail updated.']);
     await t.page.click('#mkt button[data-v="FL"]');
     check('since: Florida', await lines(t.page), [XSS + ' is new on the board.']);
     await t.page.click('#mkt button[data-v=""]');
     await t.page.fill('#wsSearch', 'zzzz');
-    check('since: the search does not cut it', [await t.page.$$eval('#jobs a.pj', e => e.length), await lines(t.page)], [0, OWNER_LINES]);
+    check('since: the search does not cut it', [await t.page.$$eval('#jobs a.pj', e => e.length), await lines(t.page)], [0, OWNER_LINES.slice(0, 3)]);
     await t.page.fill('#wsSearch', '');
     /* the page's own re-read (a task saved): the lines hold still */
     await t.page.fill('#newTask', 'A made-up task'); await t.page.click('#addBtn');
     await t.page.waitForFunction(() => document.getElementById('newTask').value === ''); await t.page.waitForTimeout(400);
-    check('since: the page\'s own re-read keeps the window and the lines', [await kept(t.page), await lines(t.page), await text(t.page, '#sinceWhen')], [first, OWNER_LINES, 'in the last 7 days']);
+    check('since: the page\'s own re-read keeps the window and the lines', [await kept(t.page), await every(t.page), await head(t.page)], [first, OWNER_LINES, ['In the last 7 days', null]]);
     await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
-    check('since: the same tab reloaded keeps them too', [await kept(t.page), await lines(t.page)], [first, OWNER_LINES]);
+    check('since: the same tab reloaded keeps them too', [await kept(t.page), await every(t.page)], [first, OWNER_LINES]);
     /* the next visit: from the last look, and nothing has changed since, so there is no block at all */
     await t.page.evaluate(() => sessionStorage.removeItem('gvc.since.from.matt@example.com'));
     await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
@@ -2189,12 +2192,13 @@ function part(n) {
     await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
     const two = new Date(Date.now() - 2.5 * 864e5), back = Math.round((new Date(new Date().setHours(0, 0, 0, 0)) - new Date(new Date(two).setHours(0, 0, 0, 0))) / 864e5);
     check('since: a last look two days ago says the weekday and leaves out what came before (the price leads: the stage move is older)',
-      [await lines(t.page), await text(t.page, '#sinceWhen')], [OWNER_LINES.slice(0, 3).concat(['100 Example St 4A price changed.']), back <= 6 ? 'since ' + two.toLocaleDateString('en-US', { weekday: 'long' }) : 'in the last 7 days']);
+      [await lines(t.page), await head(t.page)], [OWNER_LINES.slice(0, 3).concat(['100 Example St 4A the price changed.']), back <= 6 ? ['Since you last looked', 'since ' + two.toLocaleDateString('en-US', { weekday: 'long' })] : ['In the last 7 days', null]]);
+    check('since, a heading with a span: the span is 13px with a 10px gap beside the heading', await t.page.evaluate(() => { const w = document.getElementById('sinceWhen'); return w ? [getComputedStyle(w).fontSize, getComputedStyle(w.parentNode).columnGap] : null; }), back <= 6 ? ['13px', '10px'] : null);
     /* View as: the previewed person's block from a fixed 7 days; nothing read from or written to storage */
     await t.page.evaluate(() => { sessionStorage.removeItem('gvc.since.from.matt@example.com'); localStorage.removeItem('gvc.since.matt@example.com'); sessionStorage.setItem('gvc.viewas', 'agent-nyc'); });
     await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
-    check('since, View as an agent: her own open listing only, the last 7 days, nothing stored', [await lines(t.page), await text(t.page, '#sinceWhen'), await kept(t.page), await t.page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter(k => /^gvc\.since/.test(k)))],
-      [['100 Example St 4A moved to In contract. Price also changed.'], 'in the last 7 days', [null, null], []]);
+    check('since, View as an agent: her own open listing only, the last 7 days, nothing stored', [await lines(t.page), await head(t.page), await kept(t.page), await t.page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter(k => /^gvc\.since/.test(k)))],
+      [['100 Example St 4A moved to In contract. Price also changed.'], ['In the last 7 days', null], [null, null], []]);
     await t.ctx.close();
 
     /* an agent: only their own listings, and never how a deal ended */
@@ -2207,7 +2211,7 @@ function part(n) {
       await t.ctx.close(); }
     /* an ops manager: every listing in their markets, closed ones too */
     t = await open(browser, { rows: SR(), members: [AYUEN] });
-    check('since, ops (New York): the market\'s whole book, the Sold one too, nothing of another state\'s', await lines(t.page), ['7 Closed Ct moved to Sold.', '20 Sample Ave 7B rent changed.', '100 Example St 4A moved to In contract. Price also changed.']);
+    check('since, ops (New York): the market\'s whole book, the Sold one too, nothing of another state\'s', await lines(t.page), ['7 Closed Ct moved to Sold.', '20 Sample Ave 7B the rent changed.', '100 Example St 4A moved to In contract. Price also changed.']);
     await t.page.check('#mine');
     check('since, ops: "Only my jobs" cuts the jobs list, never the block', [await t.page.$$eval('#jobs a.pj', e => e.length), (await lines(t.page)).length], [0, 3]);
     await t.ctx.close();
@@ -2226,7 +2230,7 @@ function part(n) {
       const ctx = await browser.newContext(); await ctx.addInitScript(() => { try { localStorage.removeItem('gvc.words.raw'); } catch (e) { /* about:blank */ } });
       const pg = await ctx.newPage();
       await pg.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
-      await pg.route('**/rest/v1/**', r => { const table = new URL(r.request().url()).pathname.split('/').pop(); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] : R[table] || []) }); });
+      await pg.route('**/rest/v1/**', r => { const table = new URL(r.request().url()).pathname.split('/').pop(); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [{ name: 'Owen Ownerson', initials: 'OO', role: 'owner' }] : R[table] || []) }); });
       await pg.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
       await pg.route('http://localhost:47610/**', r => r.abort());
       await pg.goto(BASE + '/workspace/', { waitUntil: 'networkidle' }); await pg.waitForTimeout(400);
@@ -2236,13 +2240,13 @@ function part(n) {
     /* five lines, then a fold that stays open; never more than twenty */
     const MANY = (n, mine) => { const R = rowsFor({ changes: [] }); for (let i = 0; i < n; i++) { const id = 'm' + String(i).padStart(2, '0'); R.properties.push(L(id, (i + 1) + ' Many Mews', mine ? { core: { address: (i + 1) + ' Many Mews', agentIds: ['katie-cook'] } } : {})); R.changes.push(ch(id, 'beds', 1 + i / 100)); } return R; };
     t = await open(browser, { rows: MANY(23), viewport: { width: 375, height: 812 } });
-    check('since, 23 listings changed: five lines and "and 15 more"', [(await lines(t.page)).length, (await lines(t.page))[0], await text(t.page, '#sinceMore'), await visible(t.page, '#sinceMore')], [5, '1 Many Mews 1 detail updated.', 'and 15 more', true]);
+    check('since, 23 listings changed: three lines and "Show 17 more"', [(await lines(t.page)).length, (await lines(t.page))[0], await text(t.page, '#sinceMore'), await visible(t.page, '#sinceMore')], [3, '1 Many Mews had 1 detail updated.', 'Show 17 more', true]);
     check('since, on a phone: every line and the fold are at least 44px high, and nothing scrolls sideways',
       [await t.page.$$eval('#sinceList li a, #sinceMore', els => els.filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().height)).filter(h => h < 44)), await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)], [[], true]);
     await t.page.click('#sinceMore');
     check('since: the fold opens in place: twenty lines, then "and more" as a link to Resell; the button is gone and the keyboard is on the first opened line',
       [(await lines(t.page)).length, (await lines(t.page))[20], await t.page.$eval('#sinceList li:last-child a', a => a.getAttribute('href')), await visible(t.page, '#sinceMore'), await t.page.evaluate(() => document.activeElement.textContent)],
-      [21, 'and more', 'jobs/', false, '6 Many Mews 1 detail updated.']);
+      [21, 'and more', 'jobs/', false, '4 Many Mews had 1 detail updated.']);
     await t.page.fill('#wsSearch', 'many');
     check('since: it stays open across a redraw', [(await lines(t.page)).length, await visible(t.page, '#sinceMore')], [21, false]);
     await t.ctx.close();
@@ -2251,7 +2255,27 @@ function part(n) {
     check('since, a person with no Resell page: "and more" is plain text', [(await lines(t.page))[20], await t.page.$$eval('#sinceList li:last-child a', e => e.length)], ['and more', 0]);
     await t.ctx.close();
     t = await open(browser, { rows: MANY(6) });
-    check('since, six: "and 1 more", and no "and more" behind it', [await text(t.page, '#sinceMore'), await t.page.$$eval('#sinceList li', e => e.length)], ['and 1 more', 6]);
+    check('since, six: "Show 3 more", and no "and more" behind it', [await text(t.page, '#sinceMore'), await t.page.$$eval('#sinceList li', e => e.length), (await lines(t.page)).length], ['Show 3 more', 6, 3]);
+    await t.ctx.close();
+    t = await open(browser, { rows: MANY(4) });
+    check('since, four: one line over the top is shown, not folded: four lines, no control', [(await lines(t.page)).length, await t.page.$('#sinceMore'), await t.page.$$eval('#sinceList li.x5', e => e.length)], [4, null, 0]);
+    await t.ctx.close();
+    t = await open(browser, { rows: MANY(5) });
+    check('since, five: two would be hidden, so there is a fold: "Show 2 more"', [(await lines(t.page)).length, await text(t.page, '#sinceMore')], [3, 'Show 2 more']);
+    await t.ctx.close();
+    /* typing in the search does not do the block's work again: the same elements stay, and the fold stays open */
+    t = await open(browser, { rows: MANY(8) });
+    await t.page.evaluate(() => { window.__sinceEl = document.getElementById('sinceList'); window.__sinceSec = document.getElementById('since'); });
+    await t.page.fill('#wsSearch', 'ma'); await t.page.fill('#wsSearch', 'man'); await t.page.fill('#wsSearch', 'zzzz'); await t.page.fill('#wsSearch', '');
+    check('since: typing in the search leaves the block\'s own elements where they were (nothing rebuilt)', await t.page.evaluate(() => [window.__sinceEl === document.getElementById('sinceList'), window.__sinceSec === document.getElementById('since')]), [true, true]);
+    await t.page.click('#sinceMore'); await t.page.fill('#wsSearch', 'x'); await t.page.fill('#wsSearch', '');
+    check('since: opened, then typing: the same list, still open', await t.page.evaluate(() => [window.__sinceEl === document.getElementById('sinceList'), document.getElementById('since').classList.contains('all'), document.querySelectorAll('#sinceList li').length]), [true, true, 8]);
+    await t.ctx.close();
+    /* a failure in the block takes the block away, never the board */
+    t = await open(browser, { rows: SR(), init: ['(function () { var broken = { start: function () { return { from: 0 }; }, span: function () { throw new Error("span"); }, lines: function () { throw new Error("lines"); }, fold: function () {}, heading: function () {}, when: function () {}, TOP: 3, MOST: 20, FULL: 2000 }; Object.defineProperty(window, "GVC_SINCE", { get: function () { return broken; }, set: function () {}, configurable: true }); })();'] });
+    check('since: a block that throws is left out; the board, the lead and the page all draw', [await t.page.$('#since'), await t.page.$$eval('#jobs a.pj', e => e.length), await text(t.page, '#lead') !== null, await visible(t.page, '#board'), await t.page.$('#couldntLoad'), t.errors], [null, 6, true, true, null, []]);
+    await t.page.fill('#wsSearch', 'Sample');
+    check('since: and it stays out through a redraw, the search still working', [await t.page.$('#since'), await t.page.$$eval('#jobs a.pj', e => e.length) > 0, t.errors], [null, true, []]);
     await t.ctx.close();
 
     /* ----- an ops manager's lead line: "N listings need you" ----- */
@@ -2275,10 +2299,12 @@ function part(n) {
       return R;
     };
     t = await open(browser, { rows: NR(), members: [AYUEN] });
-    check('needs you, ops: the count is the whole text of the link, which keeps its place and goes to Errors', [await text(t.page, '#mmTotal'), await t.page.$eval('#mmTotal', a => a.getAttribute('href')), await t.page.$eval('#mmTotal', a => a.nextElementSibling.id)], ['5 listings need you', 'match/', 'mmNames']);
-    check('needs you, ops: up to three names (most lines first, then by name), each kept as typed, then the rest counted', [await text(t.page, '#mmNames'), await t.page.$$eval('#mmNames [data-raw]', els => els.map(e => e.textContent))],
-      [': 100 Example St 4A, 20 Sample Ave 7B, 30 Unclaimed Way and 2 more', ['100 Example St 4A', '20 Sample Ave 7B', '30 Unclaimed Way']]);
-    check('needs you, ops: the whole lead line', await text(t.page, '#lead'), '10 jobs · 5 listings need you: 100 Example St 4A, 20 Sample Ave 7B, 30 Unclaimed Way and 2 more');
+    check('needs you, ops: the count is the whole text of the link, which keeps its place and goes to Errors', [await text(t.page, '#mmTotal'), await t.page.$eval('#mmTotal', a => a.getAttribute('href')), await t.page.$eval('#lead', p => p.nextElementSibling.id)], ['5 listings need you', 'match/', 'mmNames']);
+    check('needs you, ops: the first two names (most lines first, then by name) on a line of their own, each kept as typed, then the rest counted', [await text(t.page, '#mmNames'), await t.page.$$eval('#mmNames [data-raw]', els => els.map(e => e.textContent))],
+      ['100 Example St 4A, 20 Sample Ave 7B and 3 more', ['100 Example St 4A', '20 Sample Ave 7B']]);
+    check('needs you, ops: the lead is one line, the names beneath it: no colon, no pulled-in margin, one line cut with an ellipsis, 14.5px in the second text colour',
+      [await text(t.page, '#lead'), await t.page.evaluate(() => { const n = document.getElementById('mmNames'), c = getComputedStyle(n), l = document.getElementById('lead').getBoundingClientRect(), r = n.getBoundingClientRect(); return [c.fontSize, c.whiteSpace, c.textOverflow, c.overflow, c.marginLeft, r.top >= l.bottom - 1]; })],
+      ['10 jobs · 5 listings need you', ['14.5px', 'nowrap', 'ellipsis', 'hidden', '0px', true]]);
     check('needs you, ops: one small read of the live claims, never who claimed', t.urls.filter(u => /match_claims/.test(u)),
       ['GET /rest/v1/match_claims?select=owner_table,owner_id,key,claimed_at,fixed_at&or=(claimed_at.not.is.null,fixed_at.not.is.null)&order=updated_at.desc&limit=200']);
     await t.page.fill('#wsSearch', 'zzzz');
@@ -2290,13 +2316,17 @@ function part(n) {
     await t.ctx.close();
     { const R = rowsFor({ changes: [] }); R.properties[3].match = M(line('M7:drive'));
       t = await open(browser, { rows: R, members: [KARL] });
-      check('needs you, ops with one: "1 listing needs you", its name as text', [await text(t.page, '#mmTotal'), await text(t.page, '#mmNames'), await t.page.evaluate(() => window.__xss || null), await t.page.$$eval('#mmNames [data-raw] *', n => n.length)], ['1 listing needs you', ': ' + XSS, null, 0]);
+      check('needs you, ops with one: "1 listing needs you", its name as text', [await text(t.page, '#mmTotal'), await text(t.page, '#mmNames'), await t.page.evaluate(() => window.__xss || null), await t.page.$$eval('#mmNames [data-raw] *', n => n.length)], ['1 listing needs you', XSS, null, 0]);
       await t.ctx.close(); }
     t = await open(browser, { rows: rowsFor(), members: [KARL] });
     check('needs you, ops with none: the link is exactly what it was (the development\'s line still counts there), and no names', [await text(t.page, '#mmTotal'), await t.page.$eval('#mmTotal', a => a.getAttribute('href')), await t.page.$('#mmNames')], ['1 error', 'match/', null]);
     await t.ctx.close();
     t = await open(browser, { rows: NR() });
     check('needs you: the owner\'s "N errors" is unchanged (every line, closed deals, Matt\'s own and claimed ones too), no names, no claims read', [await text(t.page, '#mmTotal'), await t.page.$('#mmNames'), t.reads.filter(x => / match_claims$/.test(x)).length], ['16 errors', null, 0]);
+    await t.ctx.close();
+    /* a failure in the new count falls back to the Errors link as it was */
+    t = await open(browser, { rows: NR(), members: [AYUEN], init: ['(function () { var f = String.prototype.localeCompare; String.prototype.localeCompare = function () { if (new Error().stack.indexOf("needsYou") !== -1) throw new Error("needsYou"); return f.apply(this, arguments); }; })();'] });
+    check('needs you: a count that throws falls back to "N errors" (as the owner sees it, for this person\'s own listings), no names, the board draws', [/^\d+ errors?$/.test(await text(t.page, '#mmTotal')), await t.page.$('#mmNames'), await t.page.$$eval('#jobs a.pj', e => e.length) > 0, await t.page.$('#couldntLoad'), t.errors], [true, null, true, null, []]);
     await t.ctx.close();
     t = await open(browser, { rows: NR(), members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
     check('needs you: an admin\'s "N errors" is unchanged', [await text(t.page, '#mmTotal'), await t.page.$('#mmNames')], ['16 errors', null]);

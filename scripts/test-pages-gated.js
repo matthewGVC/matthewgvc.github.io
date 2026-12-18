@@ -4,7 +4,8 @@
      (a) static: every workspace/<page>/index.html and workspace/index.html has a data-page the rules know
          (GVC_SEES.of(owner).pages); workspace/tv/ (its own page, its own login) is exempt; workspace/add-place/ has data-page add-place (owner and ops, who-sees.js)
      (b) browser, real pages (Resell, Tools, Add a property, and Errors for an agent): an agent and the shared sign-in get the refusal line and a
-         hidden <main> (Errors too); the owner is let in; ops let in and admin refused on Add a property.
+         hidden <main> (Errors too); the owner is let in; ops let in and admin refused on Add a property; the deal records for the owner,
+         an admin and ops only.
          The other pages are covered by (a) (every page has a data-page the rules know, the owner's list) and by the GATE table
          in test-shell-sees.js (who is let in or refused, on a fixture page).
 
@@ -106,6 +107,14 @@ const state = page => page.evaluate(() => ({
     t = await openPage(browser, who, '/workspace/building/');
     check(who + ' on /workspace/building/: ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
     await t.ctx.close();
+  }
+  // the deal sheet on screen (R5): the owner, an admin and an ops manager are let in; marketing, an agent and the shared sign-in are refused
+  for (const [who, ok] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['agent', false], ['shared', false]]) {
+    for (const p of ['/workspace/deals/', '/workspace/deals/?id=0d0d0000-0000-4000-8000-000000000001']) {
+      t = await openPage(browser, who, p);
+      check(who + ' on ' + p + ': ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
+      await t.ctx.close();
+    }
   }
   // Add a property to Drive: ops let in, admin refused (the same people the database lets ask for a folder)
   t = await openPage(browser, 'ops', '/workspace/add-place/');

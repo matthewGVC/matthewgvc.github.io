@@ -310,6 +310,13 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 @media (max-width:640px){ .steps{min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:18px} .step::before{display:none} }
 /* the seller and attorney are never printed, not even by Ctrl+P on this page (stage 7, decision 53) */
 @media print{#sellersHost{display:none !important}}
+/* the Deal sheet line at the foot of Stages and dates (deal-link.js, R5): one quiet line, never printed */
+.dsl{margin:12px 0 0;font-size:13px;line-height:1.4}
+.dsl + .dsl{margin-top:0}
+.dsl a{color:var(--gvc-link);font-weight:600;text-decoration:none}
+.dsl a:hover{text-decoration:underline;text-underline-offset:2px}
+@media (max-width:640px){ .dsl a{display:inline-flex;align-items:center;min-height:44px} .dsl{margin-top:4px} }
+@media print{#dealSheetHost{display:none !important}}
 </style>
 </head>
 <body data-nav="resell" data-root="../" data-page="job">
@@ -343,6 +350,8 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 <script src="../../assets/js/job-page/sellers.js"></script>
 <script src="../../assets/js/job-page/agents.js"></script>
 <script src="../../assets/js/job-page/stage-ask.js"></script>
+<script src="../../assets/js/deal-sheet.js"></script>
+<script src="../../assets/js/job-page/deal-link.js"></script>
 <script src="../../assets/js/job-page/log.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
 <script src="../../assets/js/job-page/showings.js"></script>
@@ -750,7 +759,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
         var d = s === 'Pitch' ? (j.pitchedOn || j.done.Pitch) : j.done[s];
         return '<div class="step ' + cls + '"><span class="dot">' + (cls === 'done' ? I('check') : (i + 1)) + '</span>' + esc(W.stageWord(s, j.kind, state.row.asana)) + '<span class="d">' + (d ? esc(W.fmtDay(d)) : '') + '</span></div>';
-      }).join('') + '</div></div>' + dates + '</div>';
+      }).join('') + '</div></div>' + dates + (JP.dealSheet ? JP.dealSheet.html(ctx()) : '') + '</div>';   // the Deal sheet line (deal-link.js, R5): its host is here only for a person who may read the deal sheet
   }
 
   /* S13: the folder's Drive link, from the helper, else last night's scan, else the G: path (GVC_JP.drive) */
@@ -858,6 +867,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if ($('sellersHost')) JP.sellers.wire($('sellersHost'), Object.assign({}, c, { dev: dv }));
     if ($('agentsHost')) JP.agents.wire($('agentsHost'), c);
     if ($('stageAskHost')) JP.stageAsk.wire(c);
+    if ($('dealSheetHost')) JP.dealSheet.wire($('dealSheetHost'), c);
     if (!JP.shared) JP.log.wire($('logHost'), c);   // the shared sign-in reads the notes and adds none
     if ($('showingsHost')) JP.showings.wire($('showingsHost'), c);
     // the Drive cards: each reads on its own and fails on its own, never blocking the rest

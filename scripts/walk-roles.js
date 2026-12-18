@@ -27,7 +27,7 @@ function newestBackup() {
   return path.join(dir, all[0]);
 }
 const BACKUP = process.env.BACKUP ? path.resolve(ROOT, process.env.BACKUP) : newestBackup();
-const PRIVATE = /seller/;   // the sellers' tables: never read from the backup, never shown
+const PRIVATE = /seller|^deal_/;   // the sellers' tables, and every table whose name starts deal_ (the team's private deal records): never read from the backup, never shown
 const cache = {};
 function table(name) {
   if (PRIVATE.test(name)) return [];

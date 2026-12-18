@@ -19,7 +19,9 @@ const NAMES = ['deal_records', 'deal_parties', 'may_read_deals'];
 const ALLOWED = [
   'supabase/migrations/0040_deal_records.sql',
   'helper/deals/import.js',     // the hand-run import: the only writer
-  'helper/backup.js'
+  'helper/backup.js',
+  'assets/js/deals-page.js',              // the deal sheet on screen (workspace/deals/): its gate comes before every read
+  'assets/js/job-page/deal-link.js'       // a listing's "Deal sheet" line: ids and dates only, for the same people
 ];
 const SKIP_DIRS = new Set(['node_modules', 'docs', 'exports', '.git', '.claude', '.superpowers']);
 const SKIP_PATHS = ['supabase/undo'];

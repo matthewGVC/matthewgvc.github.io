@@ -207,7 +207,9 @@ function part(n) {
     ['katie', 'resell', false], ['katie', 'newdev', false], ['katie', 'match', false], ['nicole', 'match', false], ['katie', 'guide', false], ['shared', 'guide', false], ['shared', 'match', false], ['shared', 'cheat', false],
     ['nicole', 'cheat', false], ['nicole', 'tools', false], ['nicole', 'resell', false], ['karl', 'cheat', false], ['james', 'cheat', false],
     ['matt', 'tools', true], ['nicole', 'newdev', true], ['ayuen', 'cheat', true], ['ayuen', 'guide', true], ['katie', 'cheat', true], ['katie', 'building', true], ['ayuen', 'building', true], ['jonathan', 'building', true], ['shared', 'building', false], ['nicole', 'building', false], ['james', 'building', false], ['katie', 'job', true], ['shared', 'job', true],
-    ['shared', 'overview', true], ['shared', 'calendar', true], ['ayuen', 'match', true], ['jonathan', 'match', true], ['jonathan', 'guide', true]
+    ['shared', 'overview', true], ['shared', 'calendar', true], ['ayuen', 'match', true], ['jonathan', 'match', true], ['jonathan', 'guide', true],
+    // the deal sheet on screen (R5): the owner, an admin and ops managers; marketing shares the admin's view and is still refused
+    ['matt', 'deals', true], ['jonathan', 'deals', true], ['ayuen', 'deals', true], ['james', 'deals', true], ['sydney', 'deals', false], ['katie', 'deals', false], ['nicole', 'deals', false], ['shared', 'deals', false]
   ];
   for (const [who, page, ok] of GATE) {
     t = await open(browser, { who });
@@ -275,16 +277,17 @@ function part(n) {
   if (part(3)) {
   const FOOT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };
   const PLAT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 1, nicole: 1, shared: 0 };   // Platforms we use: every person, not the shared sign-in
+  const DEALS = { matt: 1, jonathan: 1, sydney: 0, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };   // Deal records (R5): the owner, an admin and ops managers; never marketing, an agent or the shared sign-in
   for (const who of Object.keys(WHO)) {
     t = await open(browser, { who });
     await go(t, 'overview');
     const f = await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => [a.dataset.foot, a.hidden, getComputedStyle(a).display === 'none']));
-    check(who + ': footer ' + (FOOT[who] ? 'has' : 'has no') + ' Guide and Tasks links, ' + (PLAT[who] ? 'and' : 'nor') + ' Platforms', f, [['guide', !FOOT[who], !FOOT[who]], ['platforms', !PLAT[who], !PLAT[who]], ['tasks', !FOOT[who], !FOOT[who]]]);
+    check(who + ': footer ' + (FOOT[who] ? 'has' : 'has no') + ' Guide and Tasks links, ' + (PLAT[who] ? 'and' : 'nor') + ' Platforms, ' + (DEALS[who] ? 'and' : 'and no') + ' Deal records', f, [['guide', !FOOT[who], !FOOT[who]], ['platforms', !PLAT[who], !PLAT[who]], ['deals', !DEALS[who], !DEALS[who]], ['tasks', !FOOT[who], !FOOT[who]]]);
     await t.ctx.close();
   }
   t = await open(browser, { who: null });
   await go(t, 'overview');
-  check('no role: footer has no Guide, Platforms or Tasks link', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true, true]);
+  check('no role: footer has no Guide, Platforms, Deal records or Tasks link', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true, true, true]);
   await t.ctx.close();
   }
 
@@ -449,7 +452,7 @@ function part(n) {
   check('view as, picking Katie: the menu still says "Signed in as" the owner, not Katie', mn.first, 'Signed in as Matt Bloomfield');
   check('view as, picking Katie: the menu marks only her as current, and offers "Back to my view" first', [mn.views.filter(v => v.current === 'true').map(v => v.key), mn.views[0]], [['agent-nyc'], { key: '', label: 'Back to my view', current: null }]);
   await closeMenuNow(t.page);
-  check('view as, picking Katie: the footer is an agent\'s (Platforms, no Guide or Tasks link)', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, false, true]);
+  check('view as, picking Katie: the footer is an agent\'s (Platforms, no Guide, Deal records or Tasks link)', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, false, true, true]);
   await go(t, 'job');
   check('view as: the key survives a move to another workspace page in the same tab (bar and name still Katie)', [(await barOf(t.page) || {}).text, (await whoNow(t.page)).name, await keyNow(t.page)], [BAR_KATIE, 'Katie Cook', 'agent-nyc']);
   // the real answer underneath is never changed: take the key away in the page and ask again
@@ -666,7 +669,7 @@ function part(n) {
     await t.page.waitForTimeout(300);
     return t.page.url();
   };
-  for (const pg of ['overview', 'job', 'guide', 'platforms', 'tools', 'match', 'newdev', 'calendar', 'resell', 'cheat', 'building', 'add-place']) {
+  for (const pg of ['overview', 'job', 'guide', 'platforms', 'tools', 'match', 'newdev', 'calendar', 'resell', 'cheat', 'building', 'add-place', 'deals']) {
     t = await open(browser, { who: 'tj' });
     check('a site lead on ' + pg + ' is sent to the site page, not shown a refusal', SITE_URL.test(await landed(t, pg)), true);
     await t.ctx.close();
@@ -689,7 +692,7 @@ function part(n) {
   check('a site lead on a desktop: the page\'s column starts at the left edge of the window (no empty sidebar gutter)', cd.mainLeft < 40, true);
   check('a site lead: the members read came back empty and my_member told who he is (the name is on the account button)', [t.log.writes.some(w => /my_member/.test(w)), t.log.writes.some(w => /claim_member/.test(w)), await t.page.$eval('#wsMeAv', e => e.textContent)], [true, true, 'TV']);
   check('a site lead: no search button, Ctrl K opens nothing', [await t.page.$eval('#wsSearchBtn', b => b.hidden && getComputedStyle(b).display === 'none'), await (async () => { await t.page.keyboard.press('Control+k'); await t.page.waitForTimeout(300); return !!(await t.page.$('#wsSearchPop')); })()], [true, false]);
-  check('a site lead: no sync rows, and the footer has no Guide, Platforms or Tasks link', [(await syncState(t.page)).allHidden, await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden))], [true, [true, true, true]]);
+  check('a site lead: no sync rows, and the footer has no Guide, Platforms, Deal records or Tasks link', [(await syncState(t.page)).allHidden, await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden))], [true, [true, true, true, true]]);
   await t.page.click('#wsMe');
   check('a site lead: the account menu is his name and Sign out (no Connect Drive, no View as, no tour)', await t.page.$$eval('#wsMenu > *', es => es.map(e => (e.tagName + ':' + e.textContent.trim()).replace(/\s+/g, ' '))), ['P:Signed in as TJ Verdiglione', 'BUTTON:Sign out']);
   check('a site lead: no read of any job table from the shell', t.log.reads.filter(r => /properties|pitches|dev_projects|members/.test(r.replace(/^GET /, ''))).filter(r => !/members/.test(r)), []);

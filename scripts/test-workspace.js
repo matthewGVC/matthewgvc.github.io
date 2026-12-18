@@ -254,7 +254,7 @@ function part(n) {
   check('avatar initials', await text(p, '#wsMe'), 'MB');
   check('nav: Overview, Resell, New Dev, Calendar, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools']);
   check('footer: links to the rest of the site', await p.$$eval('.foot .foot-links a', els => els.map(e => [e.textContent, e.getAttribute('href')])),
-    [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Platforms we use', './platforms/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
+    [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Platforms we use', './platforms/'], ['Deal records', './deals/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
   check('the header says Synced N min ago (Overview)', [await text(p, '#wsFootAsana'), await p.$eval('#wsFootAsana', e => e.title), await p.$eval('#wsFootAsana', e => e.className)], ['Synced 1 min ago', 'Synced 1 min ago', 'pill-ok']);
   check('mismatch count on the row', (await text(p, 'a.pj[href*="100-example"] .pj-e')).includes('3 errors'), true);
   check('mismatch total in the header', [await text(p, '#mmTotal'), await p.$eval('#mmTotal', a => a.getAttribute('href'))], ['4 errors', 'match/']);
@@ -481,7 +481,7 @@ function part(n) {
   check('match: roster drift uses the latest People read only', [(await text(mp, '.mg[data-kind="roster"]')).includes('Eve Newcomer is in Asana'), (await text(mp, '.mg[data-kind="roster"]')).includes('Old Person')], [true, false]);
   check('match: total in the header, the overview count', (await text(mp, '#lead')).startsWith('4 errors on jobs'), true);
   check('match: footer links resolve from a sub-page', await mp.$$eval('.foot .foot-links a', els => els.map(e => e.href.replace(location.origin, ''))),
-    ['/workspace/guide/', '/listing-rules/', '/workspace/platforms/', '/workspace/#tasks', 'mailto:matthew@gvcrealestateteam.com']);
+    ['/workspace/guide/', '/listing-rules/', '/workspace/platforms/', '/workspace/deals/', '/workspace/#tasks', 'mailto:matthew@gvcrealestateteam.com']);
   // the side panel is the same on every page: the Drive row shows its state, but no read-only banner here
   check('match: the Drive row as on every page, no read-only banner', [await visible(mp, '#wsDrive'), await visible(mp, '.banner')], [true, false]);
   check('match: the nav count, from the page', await mp.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '4');
@@ -1597,12 +1597,12 @@ function part(n) {
     for (const [label, m, foot] of [['agent', { name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }, ['platforms']], ['shared sign-in', { name: 'GVC Team', initials: 'GT', role: 'shared' }, []]]) {
       const tn = await open(browser, { members: [m] });
       check('Overview, ' + label + ': no to-do, sync-run or sync-state reads (it hides what they hold)', NOREADS.map(r => tn.reads.filter(x => x === r).length), [0, 0, 0]);
-      check('Overview, ' + label + ': the footer has no Tasks or Guide link (Platforms for a person only)', await tn.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), foot);
+      check('Overview, ' + label + ': the footer has no Tasks, Guide or Deal records link (Platforms for a person only)', await tn.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), foot);
       await tn.ctx.close();
     }
     {
       const to = await open(browser, { members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
-      check('Overview, owner: still reads to-dos and both sync runs, and has the Tasks and Guide links', [NOREADS.map(r => to.reads.filter(x => x === r).length > 0), await to.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot))], [[true, true, true], ['guide', 'platforms', 'tasks']]);
+      check('Overview, owner: still reads to-dos and both sync runs, and has the Tasks, Guide and Deal records links', [NOREADS.map(r => to.reads.filter(x => x === r).length > 0), await to.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot))], [[true, true, true], ['guide', 'platforms', 'deals', 'tasks']]);
       // the tour: the shared sign-in's calendar step doesn't promise feedback; the agent's own-first step doesn't mention a line that may not be drawn
       check('tour wording: the shared sign-in gets a read-only calendar step; "the thin line" is gone; VERSION 8 (new developments)', await to.page.evaluate(() => {
         const st = GVC_WALK.STEPS.overview, one = id => st.filter(x => x.id === id)[0];
@@ -1611,7 +1611,7 @@ function part(n) {
       check('tour wording: the job tour opens on the Stages and dates card', await to.page.evaluate(() => { const j = GVC_WALK.STEPS.job[0]; return [j.id, j.target, j.text]; }), ['stages', '#stagesCard', 'The job\'s stages, and under them every date the deal has, done or planned.']);
       await to.ctx.close();
       const tm = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
-      check('Overview, ops: Tasks, Guide and Platforms links in the footer (the Overview draws Tasks), no sync reads', [await tm.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), tm.reads.filter(x => x === 'GET sync_runs' || x === 'GET sync_state').length], [['guide', 'platforms', 'tasks'], 0]);
+      check('Overview, ops: Tasks, Guide, Platforms and Deal records links in the footer (the Overview draws Tasks), no sync reads', [await tm.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), tm.reads.filter(x => x === 'GET sync_runs' || x === 'GET sync_state').length], [['guide', 'platforms', 'deals', 'tasks'], 0]);
       await tm.ctx.close();
       const tg = await open(browser, { path: '/workspace/match/', members: [{ name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }] });
       check('Errors, agent: refused, and no link to the Guide anywhere on the page', [await tg.page.$$eval('a[href*="guide/"]', as => as.filter(a => !a.hidden && a.offsetParent !== null).length), await tg.page.$$eval('.ws-refuse', e => e.length)], [0, 1]);

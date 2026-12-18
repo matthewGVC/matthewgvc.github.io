@@ -1,0 +1,68 @@
+/* The deal sheet on screen (workspace/deals/, R5). Point of view: the paper deal sheet, read top to bottom on a phone. The address is
+   the title, the deal is a short block of facts, the terms are a quiet list of label and value, the people are grouped by role.
+   One centred column on the page ground: no cards, no rules between rows, only a hairline over each part. */
+.dl,.ds{max-width:720px;margin:0 auto;padding:8px 0 48px}
+.dl-print{display:none}
+
+/* ---------- the list: a calm index ---------- */
+.dl-head{padding-bottom:16px;border-bottom:2px solid var(--gvc-navy)}
+.dl-head h1,.ds-head h1{font:400 34px/1.1 var(--gvc-font-display);overflow-wrap:anywhere}
+.dl-search{display:block;width:100%;height:44px;margin-top:16px;font-size:16px}   /* 16px: a phone does not zoom the page on focus */
+.dl-note{margin:20px 0 0;font-size:14px;line-height:1.5;color:var(--gvc-text-2)}
+.dl-year{margin-top:32px}
+.dl-year[hidden],.dl-year li[hidden]{display:none}
+.dl-year > h2{font:400 22px/1.2 var(--gvc-font-display);margin-bottom:4px}
+.dl-year ul{list-style:none;margin:0;padding:0}
+.dl-year li{border-top:1px solid var(--gvc-line)}
+.dl-row{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:60px;padding:8px 0;color:var(--gvc-text);text-decoration:none}
+.dl-row b{font:600 16px/1.3 var(--gvc-font-body);overflow-wrap:anywhere}
+.dl-row small{font-size:13px;line-height:1.4;color:var(--gvc-text-2)}   /* --gvc-text-2 on the page ground: 8.0:1 */
+.dl-row:hover b{text-decoration:underline;text-underline-offset:2px}
+
+/* ---------- one deal: the sheet ---------- */
+.ds-back{display:inline-flex;align-items:center;min-height:44px;color:var(--gvc-link);font:600 14px var(--gvc-font-body);text-decoration:none}
+.ds-back:hover{text-decoration:underline;text-underline-offset:2px}
+.ds-head{padding-bottom:16px;border-bottom:2px solid var(--gvc-navy)}
+.ds-sub{margin:8px 0 0;font-size:14px;line-height:1.4;color:var(--gvc-text-2);overflow-wrap:anywhere}
+.ds-sec{margin-top:32px}
+.ds-sec > h2{font:400 22px/1.2 var(--gvc-font-display);padding-top:10px;border-top:1px solid var(--gvc-line-strong);margin-bottom:8px}
+.ds-sec dl{margin:0}
+.ds-sec dt{color:var(--gvc-text-2)}
+.ds-sec dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+/* The deal: the few facts everyone asks for, the answers in the display face */
+.ds-deal{margin-top:24px}
+.ds-deal > h2{border-top:0;padding-top:0}
+.ds-deal dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.ds-fact dt{font:800 11px/1.3 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px}
+.ds-fact dd{font:400 22px/1.25 var(--gvc-font-display);color:var(--gvc-navy)}
+/* Terms and dates: label, then value, side by side; no lines between them */
+.ds-row{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;padding:6px 0}
+.ds-row dt{font-size:14px;line-height:1.45}
+.ds-row dd{font:600 15px/1.45 var(--gvc-font-body)}
+/* People: the role is a small heading, the name leads, each number and the email is one line to tap */
+.ds-roles{display:grid;grid-template-columns:minmax(0,1fr);gap:24px 32px}
+.ds-role h3{font:800 11px/1.3 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:6px}
+.ds-person + .ds-person{margin-top:16px}
+.ds-person p{margin:0;overflow-wrap:anywhere}
+.ds-name{font:600 16px/1.35 var(--gvc-font-body)}
+.ds-ours{color:var(--gvc-text-2);font-weight:500;font-size:13px}
+.ds-name span + .ds-ours{margin-left:2px}
+.ds-firm,.ds-addr{font-size:14px;line-height:1.45;color:var(--gvc-text-2)}
+.ds-lines{list-style:none;margin:4px 0 0;padding:0}
+.ds-lines li{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;min-height:44px;font-size:15px}
+.ds-k{font-size:13px;color:var(--gvc-text-2)}
+.ds-lines a{display:flex;align-items:center;min-height:44px;color:var(--gvc-link);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.ds-lines a:hover{text-decoration:underline;text-underline-offset:2px}
+.ds-v{overflow-wrap:anywhere}
+.ds-from{margin:40px 0 0;font-size:13px;line-height:1.5;color:var(--gvc-text-2);overflow-wrap:anywhere}
+.dl a:focus-visible,.ds a:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+@media (min-width:640px){
+  .ds-deal dl{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .ds-roles{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:720px){ .dl-head h1,.ds-head h1{font-size:26px} }
+/* never printed: the list and the sheet stay on the screen, and the page says so in one line */
+@media print{
+  .dl-screen,#gate{display:none !important}
+  .dl-print{display:block;font:500 14px/1.5 var(--gvc-font-body);color:var(--gvc-text)}
+}

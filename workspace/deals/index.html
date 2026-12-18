@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GVC Workspace</title>
+<meta name="description" content="The team's past deals, found by address and read as the deal sheet.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+<link rel="stylesheet" href="../../assets/css/skeleton.css">
+<link rel="stylesheet" href="../../assets/css/deals.css">
+</head>
+<body data-nav="" data-page="deals" data-root="../">
+<main class="wrap">
+  <div id="gate" hidden></div>
+  <div id="board"></div>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/job-facts.js"></script>
+<script src="../../assets/js/cheat-sheet.js"></script>
+<script src="../../assets/js/dev-milestones.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/places.js"></script>
+<script src="../../assets/js/skeleton.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script src="../../assets/js/address-aliases.js"></script>
+<script src="../../assets/js/deal-sheet.js"></script>
+<script src="../../assets/js/deals-page.js"></script>
+<script>
+/* The deal sheet on screen: the team's past deals by address, and one deal laid out as the paper sheet (assets/js/deals-page.js).
+   Read-only, for the owner, admins and ops managers. The script runs its own gate before any read; nothing here names a table. */
+(function () {
+  'use strict';
+  // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_SKEL', 'GVC_ADDR', 'GVC_DEAL_SHEET', 'GVC_DEALS'];
+  var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
+  if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The deal records couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The deal records couldn\'t load', needs: NEEDS });
+  var P = window.GVC_PROPS, shell = GVC_SHELL.mount({ noDrive: true });
+  function failed(e) { GVC_SKEL.done(BOARD); GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The deal records couldn\'t load', e: e, needs: NEEDS }); }
+  function load() {
+    GATE.hidden = true; BOARD.hidden = false;
+    GVC_SHELL.onTeam().then(function (ok) {
+      if (ok === null) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty"><b>Couldn\'t check your account</b>' + GVC_ESC(GVC_SHELL.CANT_CHECK) + '</div>'; return; }
+      if (!ok) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty"><b>Not on the team list</b>' + GVC_ESC(GVC_SHELL.NOT_ON_TEAM) + '</div>'; return; }
+      return GVC_DEALS.mount(BOARD, new URLSearchParams(location.search).get('id'));   // no id: the list; any id: that one deal (checked before it is asked for)
+    }).catch(failed);
+  }
+  if (P.signedIn()) load();
+  else {
+    BOARD.hidden = true; GATE.hidden = false;
+    GATE.innerHTML = '<div class="card empty"><b>Sign in to open the deal records</b>Use your team account.<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">Sign in</button></div></div>';
+    document.getElementById('gateBtn').addEventListener('click', function () {
+      P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } });
+    });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,273 @@
+/* ============================================================
+   THE DEAL SHEET'S WORDS (stage R5, second half): every label, order and sentence the deal sheet on screen uses.
+   Pure (no page, no network, no database name), so `node scripts/test-deal-sheet.js` holds it to the list of what
+   the import keeps: a kept term or role can never lack a plain name here.
+
+     GVC_DEAL_SHEET.TERMS            one row per kept term: [key, label, kind]
+                                       kind 'head'  drawn in the heading or under The deal, never again below
+                                            'money' a bare whole number reads as dollars ("2500000" → $2,500,000)
+                                            'date'  a bare date reads as the workspace writes dates ("9/14/12" → 14 Sep 2012)
+                                            ''      shown as the sheet words it
+                                     Anything else a term holds is shown exactly as written.
+     GVC_DEAL_SHEET.ROLES            the people blocks in the sheet's own order: [role, one, many]
+     sideWords(side)                 'We listed it' | 'We brought the buyer' | 'Both sides' | ''
+     kindWords(kind)                 'Co-op' | 'Condo' | ''
+     dateWords(rec, fmt)             "Closed 14 Mar 2024" | "Closed" | "In progress, closing 3 Feb 2027" |
+                                     "In progress, in contract since 3 Nov 2026" | "In progress" | '' (a record whose
+                                     source is neither file says nothing)   (fmt writes a date)
+     openWords(rec, fmt)             the same for a record under the list's In progress heading, without repeating it:
+                                     "Closing 3 Feb 2027" | "In contract since 3 Nov 2026" | ''
+     sourceWords(rec)                "From the closed-deals sheet, tab 12E"
+     title(rec)                      the address and apartment; else the building's name; else "No address on the sheet"
+     softLine(rec, fmt)              the list's one soft line: side · co-op or condo · the date words (openWords for an in-progress record)
+     groups(rows)                    the list's groups, in order: In progress (every in-progress record, whatever its dates),
+                                     each year (newest first), No closing date
+     peopleGroups(people, side)      the deal's people laid out by side, from the record's side alone: side 'list' gives Other
+                                     side (purchaser's attorney, buyer's agent, purchaser), Our side (seller's attorney,
+                                     seller's agent, seller), Building (managing agent, assistant, closing agent); 'buy' mirrors
+                                     it; 'both' or unknown gives one untitled group in the sheet's own role order. A role with
+                                     nobody in it, and a group with no role, is left out. [{ key, title, roles: [{ role, label, people }] }]
+     contacts(person)                a person's lines: phones (office, cell, home, phone), then email, then fax:
+                                     [{ label, value, href }]; a phone or email that is not one is labelled Note and has no href
+     marketPart(S)                   the market part of a read for GVC_SEES answer S: '' for a person who sees every state,
+                                     '&market=in.(NYC,NJ)' for one who sees some, null for one who sees none (no read at all)
+     matches(rec, q, normalize)      true when every word of q is in the record's address, apartment or building name
+                                     (never a person: a record handed to the list holds none)
+     termText(key, value, w)         a term's value as shown (w = { money, date } writers; left out, as written)
+     isId(id)                        shaped like a uuid
+     tel(text) / mail(text)          the link a number or an email may carry, or '' when it is not one
+   ============================================================ */
+(function (global, factory) {
+  'use strict';
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else global.GVC_DEAL_SHEET = api;
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
+
+  var TERMS = [
+    // the heading and The deal
+    ['propertyName', 'Building', 'head'],
+    ['salePrice', 'Sale price', 'head'],
+    ['shares', 'Shares', 'head'],
+    ['signedContract', 'Contract signed', 'head'],
+    ['closingDate', 'Closing', 'head'],
+    // the terms, as the paper sheet runs
+    ['askingPrice', 'Asking price', 'money'],
+    ['commonInterest', 'Common interest', ''],
+    ['maintenance', 'Maintenance', 'money'],
+    ['commonCharges', 'Common charges', 'money'],
+    ['taxes', 'Real estate tax', 'money'],
+    ['assessment', 'Assessment', ''],
+    ['flipTax', 'Flip tax', ''],
+    ['flipTaxPaidBy', 'Flip tax paid by', ''],
+    ['mansionTax', 'Mansion tax', ''],
+    ['capitalContribution', 'Capital contribution', ''],
+    ['commission', 'Commission', ''],
+    ['referral', 'Referral', ''],
+    ['financing', 'Financing', ''],
+    ['financingAmount', 'Amount financed', 'money'],
+    ['financingContingency', 'Financing contingency', ''],
+    ['inclusions', 'Inclusions', ''],
+    ['exclusions', 'Exclusions', ''],
+    ['type', 'Type', ''],
+    ['rooms', 'Rooms', ''],
+    ['bedrooms', 'Bedrooms', ''],
+    ['baths', 'Bathrooms', ''],
+    ['listingNumber', 'Listing number', ''],
+    ['exclusiveDate', 'Listed on', 'date'],
+    // the dates, in the order a deal meets them
+    ['acceptedOffer', 'Accepted offer', 'date'],
+    ['transactionSheetOut', 'Transaction sheet sent', 'date'],
+    ['dueDiligenceOut', 'Due diligence sent', 'date'],
+    ['contractsOut', 'Contracts sent', 'date'],
+    ['rfcDone', 'RFC done', 'date'],
+    ['boardPackageSent', 'Board package sent', 'date'],
+    ['boardPackageSubmitted', 'Board package submitted', 'date'],
+    ['interviewDate', 'Board interview', 'date'],
+    ['boardApproved', 'Board approved', 'date'],
+    ['proposedClosing', 'Proposed closing', 'date']
+  ];
+
+  var ROLES = [
+    ['seller', 'Seller', 'Sellers'],
+    ['purchaser', 'Purchaser', 'Purchasers'],
+    ['seller_attorney', 'Seller\'s attorney', 'Seller\'s attorneys'],
+    ['purchaser_attorney', 'Purchaser\'s attorney', 'Purchaser\'s attorneys'],
+    ['seller_agent', 'Seller\'s agent', 'Seller\'s agents'],
+    ['buyer_agent', 'Buyer\'s agent', 'Buyer\'s agents'],
+    ['manager', 'Managing agent', 'Managing agents'],
+    ['manager_assistant', 'Managing agent\'s assistant', 'Managing agent\'s assistants'],
+    ['closing_agent', 'Closing agent', 'Closing agents']
+  ];
+
+  var SIDE = { list: 'We listed it', buy: 'We brought the buyer', both: 'Both sides' };
+  var KIND = { coop: 'Co-op', condo: 'Condo' };
+  var SOURCE = { 'nyc-closed': 'the closed-deals sheet', 'nyc-progress': 'the in-progress sheet' };
+  var PROGRESS = 'nyc-progress';
+  var MARKET = /^[A-Z]{2,4}$/;
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  function own(map, key) { return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : ''; }
+  function txt(v) { return v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); }
+  function isId(id) { return typeof id === 'string' && UUID.test(id); }
+
+  function sideWords(side) { return own(SIDE, side); }
+  function kindWords(kind) { return own(KIND, kind); }
+  function inProgress(rec) { return !!rec && rec.source === PROGRESS; }
+
+  function dateWords(rec, fmt) {
+    rec = rec || {};
+    var f = fmt || function (d) { return String(d); };
+    if (rec.source === 'nyc-closed') return rec.closing_date ? 'Closed ' + f(rec.closing_date) : 'Closed';
+    if (!inProgress(rec)) return '';
+    if (rec.closing_date) return 'In progress, closing ' + f(rec.closing_date);
+    if (rec.contract_date) return 'In progress, in contract since ' + f(rec.contract_date);
+    return 'In progress';
+  }
+
+  function openWords(rec, fmt) {
+    rec = rec || {};
+    var f = fmt || function (d) { return String(d); };
+    if (rec.closing_date) return 'Closing ' + f(rec.closing_date);
+    if (rec.contract_date) return 'In contract since ' + f(rec.contract_date);
+    return '';
+  }
+
+  function sourceWords(rec) {
+    rec = rec || {};
+    var file = own(SOURCE, rec.source), tab = txt(rec.source_tab);
+    if (!file) return '';
+    return 'From ' + file + (tab ? ', tab ' + tab : '');
+  }
+
+  function title(rec) {
+    rec = rec || {};
+    var a = txt(rec.address), u = txt(rec.unit), n = txt(rec.property_name);
+    var base = a || n;
+    if (!base) return 'No address on the sheet';
+    return u ? base + ', ' + u : base;
+  }
+
+  function softLine(rec, fmt) {
+    return [sideWords(rec && rec.side), kindWords(rec && rec.kind), inProgress(rec) ? openWords(rec, fmt) : dateWords(rec, fmt)].filter(Boolean).join(' \u00b7 ');
+  }
+
+  /* In progress first (every record of the in-progress file, with or without a closing date), then each year of closing,
+     newest first, then the closed file's records with no closing date. Rows keep the order they came in inside a year. */
+  function groups(rows) {
+    var open = [], none = [], years = {}, order = [];
+    (rows || []).forEach(function (r) {
+      var y = r && r.closing_date ? String(r.closing_date).slice(0, 4) : '';
+      if (inProgress(r)) open.push(r);
+      else if (/^\d{4}$/.test(y)) { if (!years[y]) { years[y] = []; order.push(y); } years[y].push(r); }
+      else none.push(r);
+    });
+    var byTitle = function (a, b) { return title(a).localeCompare(title(b), 'en', { numeric: true, sensitivity: 'base' }); };
+    open.sort(function (a, b) { return String(b.contract_date || '').localeCompare(String(a.contract_date || '')) || byTitle(a, b); });
+    none.sort(byTitle);
+    order.sort().reverse();
+    var out = [];
+    if (open.length) out.push({ key: 'open', title: 'In progress', rows: open });
+    order.forEach(function (y) { out.push({ key: y, title: y, rows: years[y] }); });
+    if (none.length) out.push({ key: 'none', title: 'No closing date', rows: none });
+    return out;
+  }
+
+  /* the address, the apartment and the building's name, as typed and as the address rules spell them */
+  function matches(rec, q, normalize) {
+    var words = txt(q).toLowerCase();
+    if (!words) return true;
+    rec = rec || {};
+    var n = typeof normalize === 'function' ? normalize : function (s) { return String(s).toLowerCase(); };
+    var parts = [txt(rec.address), txt(rec.unit), txt(rec.property_name)];
+    var hay = ' ' + parts.join(' ').toLowerCase() + ' ' + parts.map(function (p) { return p ? n(p) : ''; }).join(' ') + ' ';
+    var asTyped = words.split(' '), spelled = txt(n(words)).split(' ');
+    var all = function (list) { return list.length > 0 && list.every(function (w) { return hay.indexOf(w) !== -1; }); };
+    return all(asTyped) || all(spelled);
+  }
+
+  /* "9/14/2012", "9/14/12", "2012-09-14" → "2012-09-14"; anything else → '' (the import's own rule for a date) */
+  function day(v) {
+    var s = txt(v), m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) {
+      m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+      if (!m) return '';
+      var y = m[3].length === 2 ? (Number(m[3]) > 50 ? '19' : '20') + m[3] : m[3];
+      m = [null, y, ('0' + m[1]).slice(-2), ('0' + m[2]).slice(-2)];
+    }
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return '';
+    return +m[1] < 1980 || +m[1] > 2100 ? '' : m[1] + '-' + m[2] + '-' + m[3];
+  }
+
+  function kindOf(key) { var row = TERMS.filter(function (t) { return t[0] === key; })[0]; return row ? row[2] : null; }
+
+  function termText(key, value, w) {
+    var s = txt(value), kind = kindOf(key);
+    w = w || {};
+    if (!s) return '';
+    if ((kind === 'date' || key === 'signedContract' || key === 'closingDate') && w.date && day(s)) return w.date(day(s));
+    if ((kind === 'money' || key === 'salePrice') && w.money && /^\$?\d{1,3}(,?\d{3})*$/.test(s)) return w.money(Number(s.replace(/[$,]/g, '')));
+    return s;
+  }
+
+  /* a number is a link only when it is nothing but a number: 7 to 15 digits, and no letters (an extension stays plain text) */
+  function tel(v) {
+    var s = txt(v), digits = s.replace(/\D/g, '');
+    if (!s || !/^[\d\s().+\-\u2013]+$/.test(s) || digits.length < 7 || digits.length > 15) return '';
+    return 'tel:' + digits;
+  }
+  function mail(v) {
+    var s = txt(v);
+    if (!/^[^\s@<>"'()]+@[^\s@<>"'()]+\.[^\s@<>"'()]+$/.test(s)) return '';   // one @, a dot after it, no space, quote or bracket
+    var at = s.lastIndexOf('@');
+    return 'mailto:' + encodeURIComponent(s.slice(0, at)) + '@' + encodeURIComponent(s.slice(at + 1));
+  }
+
+  var HOLDS = ['name', 'firm', 'address', 'office', 'cell', 'home', 'fax', 'phone', 'email'];
+  var ORDER = ROLES.map(function (r) { return r[0]; });
+  var OTHER = ['purchaser_attorney', 'buyer_agent', 'purchaser'], OURS = ['seller_attorney', 'seller_agent', 'seller'], BUILDING = ['manager', 'manager_assistant', 'closing_agent'];
+
+  function peopleGroups(people, side) {
+    var plan = side === 'list' ? [['other', 'Other side', OTHER], ['ours', 'Our side', OURS], ['building', 'Building', BUILDING]]
+      : side === 'buy' ? [['other', 'Other side', OURS], ['ours', 'Our side', OTHER], ['building', 'Building', BUILDING]]
+      : [['', '', ORDER]];
+    var list = (people || []).filter(function (p) { return p && (p.ours || HOLDS.some(function (f) { return txt(p[f]) !== ''; })); });
+    return plan.map(function (g) {
+      var roles = g[2].map(function (key) {
+        var r = ROLES.filter(function (x) { return x[0] === key; })[0];
+        var mine = list.filter(function (p) { return p.role === key; }).sort(function (a, b) { return (+a.position || 0) - (+b.position || 0); });
+        return mine.length ? { role: key, label: mine.length > 1 ? r[2] : r[1], people: mine } : null;
+      }).filter(Boolean);
+      return { key: g[0], title: g[1], roles: roles };
+    }).filter(function (g) { return g.roles.length; });
+  }
+
+  var PHONES = [['office', 'Office'], ['cell', 'Cell'], ['home', 'Home'], ['phone', 'Phone']];
+  function contacts(p) {
+    var out = [];
+    p = p || {};
+    PHONES.forEach(function (n) {
+      var v = txt(p[n[0]]);
+      if (!v) return;
+      var href = tel(v);
+      out.push(href ? { label: n[1], value: v, href: href } : { label: 'Note', value: v, href: '' });
+    });
+    var e = txt(p.email);
+    if (e) { var m = mail(e); out.push(m ? { label: 'Email', value: e, href: m } : { label: 'Note', value: e, href: '' }); }
+    var fax = txt(p.fax);
+    if (fax) out.push({ label: 'Fax', value: fax, href: '' });   // a fax number is never a link
+    return out;
+  }
+
+  function marketPart(S) {
+    if (!S) return null;
+    if (S.markets === null) return '';
+    var list = (S.markets || []).filter(function (m) { return MARKET.test(m); });
+    return list.length ? '&market=in.(' + list.join(',') + ')' : null;
+  }
+
+  return { TERMS: TERMS, ROLES: ROLES, sideWords: sideWords, kindWords: kindWords, dateWords: dateWords, openWords: openWords, peopleGroups: peopleGroups, contacts: contacts, marketPart: marketPart, sourceWords: sourceWords, title: title,
+    softLine: softLine, groups: groups, matches: matches, termText: termText, day: day, isId: isId, tel: tel, mail: mail, inProgress: inProgress };
+});

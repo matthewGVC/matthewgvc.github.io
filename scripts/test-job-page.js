@@ -195,10 +195,10 @@ const DOC_HTML = '<p>100 Example St - 4A</p><table><tr><td>Price</td><td>$2,350,
 const MAMMOTH_URL = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
 
 async function open(browser, opts) {
-  const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 } } : {});
+  const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 } : {});
   if (opts.drive) await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
-  const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [], asks = [];
+  const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [], asks = [], urls = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   if (!opts.firstVisit) await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them (firstVisit: the page's own defaults)
@@ -221,6 +221,8 @@ async function open(browser, opts) {
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     reads.push(m + ' ' + table);
+    urls.push(table + u.search);   // the whole request, for the checks that must prove what was asked for (the answers below look at eq. only)
+    if ((opts.abortTables || []).indexOf(table) !== -1) return r.abort();
     if (opts.readAborted && table === 'properties') return r.abort();   // the connection drops mid-read
     if (opts.readRefused && table === 'properties') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The library said no to that.' }) });
     // stage 8: an agent or an ops manager is scoped to their own state, so the stub gives them New York unless a test says otherwise
@@ -297,7 +299,7 @@ async function open(browser, opts) {
   // opts.noSettle: don't wait for the page to go quiet (a redraw test opens a menu before the folder read lands)
   await page.goto(BASE + opts.path, opts.noSettle ? {} : { waitUntil: 'networkidle' });
   if (!opts.noSettle) await page.waitForTimeout(300);
-  return { page, errors, saves, bsaves, ssaves, reads, writes, asks, ctx, T };
+  return { page, errors, saves, bsaves, ssaves, reads, writes, asks, urls, ctx, T };
 }
 const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
@@ -326,7 +328,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 7;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7];   // (26, "Something changed", is about 90 seconds: a shard of its own)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1];   // (26, "Something changed", is about 90 seconds: a shard of its own; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -3442,6 +3444,82 @@ function part(n) {
       await t.ctx.close();
     }
   }
+  }
+
+  /* ---------- the Deal sheet line (R5, deal-link.js): at the foot of Stages and dates, for the people who may read the deal sheet ---------- */
+  if (part(27)) {
+    const DID = n => '0d0d0000-0000-4000-8000-' + String(n).padStart(12, '0');
+    const dealRows = (over) => { const x = rowsFor(); x.properties[0].place_id = 'pl1'; (x.places = x.places || []).push({ id: 'pl1', building_id: null, buildings: null });
+      x.deal_records = [
+        { id: DID(1), source: 'nyc-closed', market: 'NYC', place_id: 'pl1', closing_date: '2019-03-14', contract_date: '2019-01-10', sale_price: 1250000, address: '100 Example St', unit: '4A' },
+        { id: DID(2), source: 'nyc-progress', market: 'NYC', place_id: 'pl1', closing_date: null, contract_date: '2026-11-03' },
+        { id: DID(3), source: 'nyc-closed', market: 'NYC', place_id: 'pl-other', closing_date: '2020-02-02', contract_date: null }];
+      x.deal_parties = [{ deal_id: DID(1), role: 'seller', position: 1, name: 'Pat Sample' }];
+      return Object.assign(x, over || {}); };
+    const dealUrls = x => x.urls.filter(u => /^deal_(records|parties)\b/.test(u)).map(decodeURIComponent);
+    const q = (u, k) => new URLSearchParams(u.split('?')[1] || '').get(k);
+    const lineOf = page => page.$$eval('#dealSheetHost .dsl a', a => a.map(x => [x.textContent, x.getAttribute('href')]));
+    const OPS_NY = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] }, OPS_NJ = { name: 'Ops Shore', initials: 'OS', role: 'ops', market: 'NJ', markets: ['NJ'] };
+    const WANT = [['Deal sheet \u00b7 in progress, in contract since 3 Nov 2026', '../deals/?id=' + DID(2)], ['Deal sheet \u00b7 closed 14 Mar 2019', '../deals/?id=' + DID(1)]];
+
+    t = await open(browser, { path: LISTING, rows: dealRows() });
+    p = t.page;
+    let du = dealUrls(t);
+    check('deal sheet line, owner: one line per record at the listing\'s place, newest first, each linking to the deal sheet', await lineOf(p), WANT);
+    check('deal sheet line: the whole line is the one link, and it reads as a link (underlined)', await p.$$eval('#dealSheetHost .dsl', l => l.map(x => [x.children.length, x.firstElementChild.tagName, x.firstElementChild.textContent === x.textContent, getComputedStyle(x.firstElementChild).textDecorationLine])), [[1, 'A', true, 'underline'], [1, 'A', true, 'underline']]);
+    check('deal sheet line: it sits at the foot of the Stages and dates card', await p.evaluate(() => { const h = document.getElementById('dealSheetHost'); return [h.parentElement.id, h === h.parentElement.lastElementChild]; }), ['stagesCard', true]);
+    check('deal sheet line: one read, of the records at this place only; never the people', [du.length, du.map(u => u.split('?')[0])], [1, ['deal_records']]);
+    check('deal sheet line, on its URL: this place, still in its file, four columns (no name, no price), ten at most, no market filter for the owner',
+      [q(du[0], 'place_id'), q(du[0], 'gone_at'), q(du[0], 'select'), q(du[0], 'limit'), q(du[0], 'market')], ['eq.pl1', 'is.null', 'id,source,closing_date,contract_date', '10', null]);
+    check('deal sheet line: no name and no price on the page from it', /Pat Sample|1,250,000|1250000/.test(await p.evaluate(() => document.getElementById('stagesCard').innerText)), false);
+    await p.evaluate(() => window.dispatchEvent(new Event('resize'))); await p.click('#stagesCard'); await settle(p);
+    check('deal sheet line: still there after the page settles, and still one read', [(await lineOf(p)).length, dealUrls(t).length], [2, 1]);
+    await p.emulateMedia({ media: 'print' });
+    check('deal sheet line: hidden in print', await p.isVisible('#dealSheetHost'), false);
+    await p.emulateMedia({ media: 'screen' });
+    check('deal sheet line: no page errors, and the job tour still finds its targets', [t.errors, await p.evaluate(() => GVC_WALK.missing('job', { role: 'owner' }))], [[], []]);
+    await t.ctx.close();
+
+    t = await open(browser, { path: LISTING, rows: dealRows(), members: [{ name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }] });
+    check('deal sheet line, admin: the lines, with no market filter', [await lineOf(t.page), dealUrls(t).map(u => q(u, 'market'))], [WANT, [null]]);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: dealRows(), members: [OPS_NY] });
+    check('deal sheet line, a New York ops manager: the lines, and the read carries their market', [await lineOf(t.page), dealUrls(t).map(u => q(u, 'market'))], [WANT, ['in.(NYC)']]);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: dealRows(), members: [OPS_NJ] });
+    check('deal sheet line, an ops manager of another state (the listing is not theirs to open): no line and no request', [await lineOf(t.page), dealUrls(t)], [[], []]);
+    await t.ctx.close();
+
+    for (const [who, member] of [['an agent', { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], ['marketing', { name: 'Sydney', initials: 'S', role: 'marketing' }], ['the shared sign-in', { name: 'Team (shared)', initials: 'GVC', role: 'shared' }]]) {
+      t = await open(browser, { path: LISTING, rows: dealRows(), members: [member] });
+      check('deal sheet line, ' + who + ': no host, no line, and no request to either deal table', [await t.page.$('#dealSheetHost'), await t.page.$$eval('.dsl', e => e.length), dealUrls(t), /Deal sheet/.test(await t.page.evaluate(() => document.body.innerText))], [null, 0, [], false]);
+      await t.ctx.close();
+    }
+    t = await open(browser, { path: LISTING, rows: dealRows(), init: () => sessionStorage.setItem('gvc.viewas', 'agent-nyc') });
+    check('deal sheet line, the owner viewing as an agent: no host and no request', [await t.page.$('#dealSheetHost'), dealUrls(t)], [null, []]);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: dealRows(), init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') });
+    check('deal sheet line, the owner viewing as the New York ops manager: drawn and read as theirs', [(await lineOf(t.page)).length, dealUrls(t).map(u => q(u, 'market'))], [2, ['in.(NYC)']]);
+    await t.ctx.close();
+
+    t = await open(browser, { path: LISTING, rows: Object.assign(rowsFor(), { deal_records: dealRows().deal_records }) });
+    check('deal sheet line: a listing with no place asks for nothing and draws nothing', [await t.page.$('#dealSheetHost'), dealUrls(t)], [null, []]);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: dealRows({ deal_records: [] }) });
+    check('deal sheet line: no record at the place: nothing is drawn', [await t.page.$eval('#dealSheetHost', h => h.innerHTML), /Deal sheet/.test(await t.page.evaluate(() => document.body.innerText)), t.errors], ['', false, []]);
+    await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: dealRows(), abortTables: ['deal_records'] });
+    check('deal sheet line: a read that fails draws nothing and says nothing', [await t.page.$eval('#dealSheetHost', h => h.innerHTML), /Deal sheet|couldn't/i.test(await t.page.evaluate(() => document.getElementById('stagesCard').innerText)), t.errors], ['', false, []]);
+    await t.ctx.close();
+    t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b', rows: dealRows() });
+    check('deal sheet line: a pitch has none and asks for nothing', [await t.page.$('#dealSheetHost'), dealUrls(t)], [null, []]);
+    await t.ctx.close();
+
+    t = await open(browser, { path: LISTING, rows: dealRows(), phone: true });
+    p = t.page;
+    check('deal sheet line on a phone: each line is at least 44 px to tap, and nothing runs past the card', await p.evaluate(() => { const c = document.getElementById('stagesCard').getBoundingClientRect(); return [...document.querySelectorAll('.dsl a')].map(a => { const r = a.getBoundingClientRect(); return r.height >= 44 && r.right <= c.right + 1; }); }), [true, true]);
+    if (process.env.SHOTS) await p.locator('#stagesCard').screenshot({ path: require('path').join(process.env.SHOTS, 'job-dealsheet-line-phone.png') });
+    await t.ctx.close();
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

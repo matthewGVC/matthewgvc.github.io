@@ -290,6 +290,13 @@ Matt's account menu has **View as**: the workspace pages drawn as Jonathan, an o
 for that browser tab only). It changes what is drawn, never what the database allows, so anything that stamps a name on a
 save uses `GVC_PROPS.realName(who)`, never `who.name`.
 
+### Since you last looked
+The Overview opens on a few plain sentences about what changed on the listings a person answers for (an agent's own, an ops manager's
+markets, the whole book for the owner, admins and marketing), one line a listing, and nothing at all when nothing changed. The rules are
+`assets/js/since.js` (`node scripts/test-since.js`): it reads only a change row's listing, time, field and source, never a price, a name or
+the row's note, and it makes no read of its own. The last look is kept in the browser only (`gvc.since.<email>`), never under View as. An
+ops manager's lead line says "N listings need you" with up to three names; everyone else's "N errors" is as it was.
+
 ### Platforms we use
 `workspace/platforms/` (footer link, every person on the team) lists every app and site the team works in, from
 `assets/js/platforms.js`, with each one's icon saved in `assets/logos/platforms/`. When the team starts or stops using

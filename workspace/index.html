@@ -98,6 +98,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   .pj-d{grid-column:2 / -1;grid-row:2}
   .pj-m,.pj .faces{display:none}
 }
+#mmNames{margin:4px 0 0;font-size:14.5px;line-height:1.4;color:var(--gvc-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* the names an ops manager's lead line counts, on a line of their own */
 </style>
 </head>
 <body data-nav="overview" data-page="overview" data-root="./" data-walk="overview">
@@ -164,6 +165,7 @@ a.up-i:hover .up-n{text-decoration:underline}
 <script src="../assets/js/dev-build.js"></script>
 <script src="../assets/js/dev-milestones.js"></script>
 <script src="../assets/js/workspace-data.js"></script>
+<script src="../assets/js/since.js"></script>
 <script src="../assets/js/places.js"></script>
 <script src="../assets/js/skeleton.js"></script>
 <script src="../assets/js/workspace-shell.js"></script>
@@ -245,13 +247,20 @@ a.up-i:hover .up-n{text-decoration:underline}
         return rest('/calendar_events?select=id,kind,starts_at,property_id,agent_ids&kind=in.(listing_showing,buyer_showing,open_house)&cancelled=is.false' +
           '&agent_ids=cs.' + encodeURIComponent('{' + rosterId + '}') + '&starts_at=gte.' + encodeURIComponent(from.toISOString()) + '&starts_at=lt.' + encodeURIComponent(to.toISOString()) +
           '&order=starts_at.asc&limit=30').then(function (rows) { return rows || []; }, function () { return null; });
+      }),
+      // an ops manager's "N listings need you" leaves out a line someone has claimed or marked fixed: the live claims only (Unclaim and Undo
+      // empty a row and leave it), the newest 200, never who. Nobody else's Overview asks; a failed read counts every line.
+      mine.then(function () {
+        if (!opsNeeds()) return null;
+        return rest('/match_claims?select=owner_table,owner_id,key,claimed_at,fixed_at&or=(claimed_at.not.is.null,fixed_at.not.is.null)&order=updated_at.desc&limit=200')
+          .then(function (rows) { return rows || []; }, function () { return null; });
       })
     ]).then(function (r) {
       var first = !data;
-      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: r[6] || [], requests: r[7] || [], showings: r[8] };
+      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: r[6] || [], requests: r[7] || [], showings: r[8], claims: r[9] };
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('up')); }
-        applyView(); home(); render(); tasks(); leadWarn();
+        applyView(); home(); sinceStart(); render(); tasks(); leadWarn();
       } catch (e) { return failed(e); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
@@ -366,8 +375,86 @@ a.up-i:hover .up-n{text-decoration:underline}
     var total = W.overviewStats(js).total, errs = all.reduce(function (c, j) { return c + errN(j); }, 0);
     // an agent's count is their own deals first: the team's total is not the number they opened the page for
     var mine = S.view === 'agent' ? js.filter(S.isMine).length : 0;
-    $('lead').innerHTML = esc((mine ? mine + ' of yours · ' : '') + total + ' job' + (total === 1 ? '' : 's') + (mine ? ' on the team' : '') + (f.market ? ' in ' + f.market : '')) +
-      (errs && S.pageAllowed('match') ? ' · <a class="link" id="mmTotal" href="match/">' + errs + ' error' + (errs === 1 ? '' : 's') + '</a>' : '');
+    // an ops manager with listings waiting on them reads those, by name, in the same place and with the same link (R4)
+    // a failure in the new count never costs the lead: it falls back to the Errors link as it was
+    var need = [], link = '', names = $('mmNames');
+    try { need = needsYou(); } catch (e) { need = []; }
+    if (names) names.parentNode.removeChild(names);
+    if (need.length && S.pageAllowed('match')) {
+      link = ' · <a class="link" id="mmTotal" href="match/">' + (need.length === 1 ? '1 listing needs you' : need.length + ' listings need you') + '</a>';
+      var nm = need.slice(0, 2).map(function (j) { return '<span data-raw>' + esc(j.name) + '</span>'; });
+      names = document.createElement('p'); names.id = 'mmNames';
+      names.innerHTML = need.length > 2 ? nm.join(', ') + ' and ' + (need.length - 2) + ' more' : nm.join(' and ');
+    } else if (errs && S.pageAllowed('match')) link = ' · <a class="link" id="mmTotal" href="match/">' + errs + ' error' + (errs === 1 ? '' : 's') + '</a>';
+    $('lead').innerHTML = esc((mine ? mine + ' of yours · ' : '') + total + ' job' + (total === 1 ? '' : 's') + (mine ? ' on the team' : '') + (f.market ? ' in ' + f.market : '')) + link;
+    if (names) $('lead').parentNode.insertBefore(names, $('lead').nextSibling);   // directly beneath the lead
+  }
+
+  /* ---------- an ops manager's "N listings need you" (R4) ---------- */
+  // the person who fixes the Errors lines of their own markets' listings and no one else's: who-sees.js's two capabilities say so
+  function opsNeeds() { return !!S && S.can('fixOwnErrors') && !S.can('fixErrors'); }
+  /* the listings this person answers for (R4): a listing or rental as the board builds it (never a pitch, a development or its units, an Archived one,
+     our own purchase), closed ones too, that this person may list, in the market picked. The search and "Only my jobs" do not cut it. */
+  var theirs = null;   // worked out once per data load, market and view, not per keystroke in the search
+  function theirListings() {
+    if (theirs && theirs.d === data && theirs.m === f.market && theirs.v === S.view) return theirs.js;
+    var js = built().filter(keep).filter(function (j) { return (j.type === 'listing' || j.type === 'rental') && inMarket(j); });
+    theirs = { d: data, m: f.market, v: S.view, js: js };
+    return js;
+  }
+  // open listings with an Errors line that is this person's to settle: not one of Matt's own lines, not one somebody has claimed or marked fixed
+  function needsYou() {
+    if (!opsNeeds()) return [];
+    var live = null;
+    if (data.claims) { live = {}; data.claims.forEach(function (c) { if (c && (c.claimed_at || c.fixed_at)) live[c.owner_table + '|' + c.owner_id + '|' + c.key] = true; }); }
+    var n = function (j) {
+      return (j.match || []).filter(function (m) {
+        return S.errorInScope(m, j) && !m.toMatt && !(live && live[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
+      }).length;
+    };
+    return theirListings().filter(function (j) { return !j.closed; }).map(function (j) { return [j, n(j)]; }).filter(function (x) { return x[1]; })
+      .sort(function (a, b) { return (b[1] - a[1]) || String(a[0].name).localeCompare(String(b[0].name)); }).map(function (x) { return x[0]; });
+  }
+
+  /* ---------- Since you last looked (R4): a few sentences on what changed on this person's listings, absent when nothing did ---------- */
+  var sinceFrom = null, sinceAll = false;
+  // this tab's window: from the last look this browser remembers for the person. Nothing is kept for a person on their way to another home, or under View as.
+  function sinceStart() {
+    var SN = window.GVC_SINCE;
+    sinceFrom = null;
+    if (!SN || !who || !S || S.view === 'shared' || redirected) return;
+    var local = null, session = null;
+    try { local = window.localStorage; session = window.sessionStorage; } catch (e) { /* no storage: the last 7 days */ }
+    sinceFrom = SN.start({ local: local, session: session, email: who.email || who.name, now: Date.now(), preview: !!who.preview }).from;
+  }
+  var sinceSig = null;   // what the block on the page was drawn from: the data, the market, the view and whether the fold is open
+  function noSince() { var el = $('since'); if (el && el.parentNode) el.parentNode.removeChild(el); sinceSig = null; }
+  function since() {
+    var el = $('since');
+    // typing in the search changes none of these: the block stays as it is
+    if (sinceSig && sinceSig.d === data && sinceSig.m === f.market && sinceSig.v === S.view && sinceSig.a === sinceAll && sinceSig.has === !!el) return;
+    var SN = window.GVC_SINCE, ls = [], sp = null, now = Date.now();
+    if (SN && sinceFrom !== null && S.view !== 'shared') {
+      var js = theirListings();
+      if (S.view === 'agent') js = js.filter(S.isMine);
+      var asana = {}; data.properties.forEach(function (p) { asana[p.id] = p.asana; });
+      sp = SN.span(sinceFrom, now, data.changes);
+      ls = SN.lines({ jobs: js, asana: asana, changes: data.changes, from: sp.from, now: now, stageWord: W.stageWord,
+        dateKeys: Object.keys(W.DATE_LABEL), factNames: ((window.GVC_FACTS || {}).FIELDS || []).map(function (x) { return x.name; }) });
+    }
+    sinceSig = { d: data, m: f.market, v: S.view, a: sinceAll, has: false };
+    if (!ls.length) { if (el) el.parentNode.removeChild(el); return; }
+    var fd = SN.fold(ls), hd = SN.heading(sp, now), x5 = fd.top.length;
+    // the name is the listing's own (never rewritten); the sentence beside it is page text, so the stored Live reads Active
+    var line = function (l, i) { return '<li' + (i >= x5 ? ' class="x5"' : '') + '><a class="since-l" href="' + esc(l.href) + '"><b data-raw>' + esc(l.name) + '</b> <span>' + esc(l.text) + '</span></a></li>'; };
+    var h = '<div class="since-h"><h2 id="since-h">' + esc(hd.title) + '</h2>' + (hd.span ? '<span id="sinceWhen">' + esc(hd.span) + '</span>' : '') + '</div>' +
+      '<ul id="sinceList">' + fd.top.concat(fd.rest).map(line).join('') +
+      (fd.over ? '<li class="x5 since-end">' + (S.pageAllowed('resell') ? '<a class="since-l" href="jobs/">and more</a>' : 'and more') + '</li>' : '') + '</ul>' +
+      (fd.rest.length ? '<button class="since-more" id="sinceMore" type="button">Show ' + fd.rest.length + ' more</button>' : '');
+    if (!el) { el = document.createElement('section'); el.id = 'since'; el.setAttribute('aria-labelledby', 'since-h'); BOARD.insertBefore(el, BOARD.firstChild); }
+    el.className = sinceAll ? 'since all' : 'since';   // the fold stays open across a redraw
+    el.innerHTML = h;
+    sinceSig.has = true;
   }
 
   /* ---------- a job's one line ---------- */
@@ -524,6 +611,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     $('jobs').innerHTML = list(rs);
     $('archived').innerHTML = f.archived ? archivedList(archivedNow().filter(pass)) : '';
     upcoming(deals.filter(inMarket));
+    try { since(); } catch (e) { noSince(); }   // a failure in the block takes the block away, never the board
   }
 
   /* Show archived: a list under the live one, one row per archived deal (not per place), newest close first */
@@ -586,6 +674,11 @@ a.up-i:hover .up-n{text-decoration:underline}
   var restOpen = false;
   $('jobs').addEventListener('toggle', function (e) { if (e.target.id === 'restBox') restOpen = e.target.open; }, true);
   $('up').addEventListener('click', function (e) { if (e.target.closest('.up-more')) { upAll = true; this.classList.add('all'); } });
+  BOARD.addEventListener('click', function (e) {
+    if (!e.target.closest('#sinceMore')) return;
+    sinceAll = true; $('since').classList.add('all'); if (sinceSig) sinceSig.a = true;
+    var next = $('since').querySelector('li.x5 a'); if (next) next.focus();   // the button is gone: the keyboard goes on to the first line it opened
+  });
   $('tlist').addEventListener('click', function (e) {
     var b = e.target.closest('[data-done]'); if (!b) return;
     b.disabled = true;

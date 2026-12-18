@@ -1,7 +1,9 @@
 /* ============================================================
    Browser tests for "Add a property to Drive" (workspace/add-place/, stage 9, Task 4) and the Resell page's link to it.
    Supabase is mocked by request interception (made-up rows; nothing real); the folder_requests table is a list the
-   test moves along by hand, as Matt's desktop would.
+   test moves along by hand, as Matt's desktop would. The second half is Start a listing (R6 part 1): the same page
+   when the sync_state row 'start-listing' names a market, with the test's own answers for that row and for the
+   buildings, houses and listings the form checks against.
 
      BASE=http://localhost:8090 node scripts/test-add-place.js
    ============================================================ */
@@ -21,16 +23,24 @@ const NYC = { name: 'Ayuen', initials: 'AG', role: 'ops', market: 'NYC' };
 
 async function open(browser, opts) {
   opts = opts || {};
-  const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 } } : {});
+  const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : {});
   if (!opts.plain) await ctx.addInitScript(() => { try { localStorage.setItem('gvc.words.raw', '1'); } catch (e) { /* about:blank */ } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
-  const errors = [], writes = [], T = { folder_requests: opts.requests || [] };
+  const errors = [], writes = [], reads = [], T = { folder_requests: opts.requests || [] };
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => { window.__jobPollMs = 100; });
+  if (opts.slowMs) await page.addInitScript(ms => { window.__jobSlowMs = ms; }, opts.slowMs);
+  if (opts.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewas);
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    if (m === 'GET') reads.push(table + decodeURIComponent(u.search));
+    // Start a listing's own reads (the switch row and what the workspace already knows): the test's answers, nothing real
+    if (table === 'sync_state' && /start-listing/.test(u.search)) return json(r, 200, opts.sw ? [{ kind: 'start-listing', ok: opts.sw.ok !== false, detail: opts.sw.detail, checked_at: opts.sw.at || new Date().toISOString() }] : []);
+    if (table === 'buildings' && /select=id,label,market/.test(u.search)) return json(r, 200, opts.buildings || []);
+    if (table === 'places' && /select=address,town,market/.test(u.search)) return json(r, 200, opts.places || []);
+    if (table === 'properties' && /asana_gid,core/.test(decodeURIComponent(u.search))) return json(r, 200, opts.props || []);
     if (table === 'members') return json(r, 200, [opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }]);
     if (table === 'folder_requests' && m === 'POST') {
       const body = JSON.parse(r.request().postData() || '{}');
@@ -52,7 +62,7 @@ async function open(browser, opts) {
   await page.route('http://localhost:47610/**', r => r.abort());
   await page.goto(BASE + (opts.path || '/workspace/add-place/'), { waitUntil: 'networkidle' });
   await page.waitForTimeout(300);
-  return { page, errors, writes, T, ctx };
+  return { page, errors, writes, reads, T, ctx };
 }
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
@@ -198,6 +208,252 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await t.page.click('[data-mkt="NYC"]'); await t.page.fill('#apAddress', '153 E57');
   check('no em or en dash shown on the page', (await t.page.evaluate(() => document.body.innerText)).match(/[\u2013\u2014]/g), null);
   await t.ctx.close();
+
+  /* ==========================================================================================================
+     Start a listing (R6 part 1). The switch is the sync_state row 'start-listing'; nothing writes it yet, so every
+     answer here is the test's own. Off (no row, or a stale one) the page is the one tested above.
+     ========================================================================================================== */
+  const mine = (t, re) => t.reads.filter(x => re.test(x));
+  const KNOWN = [/^buildings\?select=id,label,market/, /^places\?select=address,town,market/, /^properties\?select=id,label,kind,stage,market,side,asana_gid,core->>address/];
+  const ON_NYC = { detail: 'on:NYC' }, ON_ALL = { detail: 'on:NYC,NJ,FL' };
+  const BUILDINGS = [{ id: 'b1', label: '1 Test St', market: 'NYC' }, { id: 'b2', label: '1 Test St', market: 'NYC' }, { id: 'b3', label: '12 Test Ave', market: 'NYC' }, { id: 'b4', label: null, market: 'NYC' }, { id: 'b5', label: '1 Test Blvd', market: 'FL' }];
+  const PLACES = [{ address: '1 Test Ln', town: 'Testville', market: 'NJ' }, { address: '1 Test Ln', town: 'Testville', market: 'NJ' }, { address: '1 Test Ct', town: 'Otherton', market: 'NJ' }, { address: '1 Test Way', town: null, market: 'FL' }];
+  let dealN = 0;
+  const deal = o => Object.assign({ id: 'p' + (++dealN), label: '1 Test St - 4A', kind: 'sale', stage: 'Live', market: 'NYC', side: 'list', asana_gid: '1200000000000001', address: '1 Test St', unit: '4A', city: null }, o);
+  const startForm = async (p, o) => {
+    o = o || {};
+    if (o.market) await p.click('[data-mkt="' + o.market + '"]');
+    if (o.type) await p.click('[data-type="' + o.type + '"]');
+    await p.fill('#apAddress', o.address === undefined ? '1 Test St' : o.address); await p.fill('#apUnit', o.unit === undefined ? '4A' : o.unit);
+    if (o.town !== undefined) await p.fill('#apTown', o.town);
+    await p.selectOption('#apLead', { index: 1 });
+    return p.inputValue('#apLead');
+  };
+  const lines = p => p.$$eval('#apSteps li', e => e.map(x => x.dataset.state + ':' + x.querySelector('.ap-step').textContent));
+  const goState = p => p.$eval('#apGo', b => [b.disabled, b.textContent.trim()]);
+
+  /* ---------- switch off: today's page, one small read, nothing else ---------- */
+  t = await open(browser);
+  p = t.page;
+  check('off: the switch is read once, by its kind', mine(t, /^sync_state\?/).filter(x => /start-listing/.test(x)), ['sync_state?kind=eq.start-listing&select=kind,checked_at,ok,detail&limit=1']);
+  check('off: the buildings, houses and listings are not read', KNOWN.map(re => mine(t, re).length), [0, 0, 0]);
+  await p.click('[data-mkt="NYC"]');
+  check('off: the title, the lead line, the fields in their order and the button are today\'s', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 44), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p), await p.$('select'), await p.$('#apSug'), await p.$('#apStop'), await p.getAttribute('#form', 'aria-label')],
+    ['Add a property to Drive', 'For a building or property with no job yet. ', ['Market', 'It is a', 'Address', 'Unit', 'Where it goes'], [true, 'Make the folder'], null, null, null, 'Add a property to Drive']);
+  await t.ctx.close();
+  t = await open(browser, { sw: { detail: 'on:NYC', at: new Date(Date.now() - 16 * 60000).toISOString() }, buildings: BUILDINGS });
+  await t.page.click('[data-mkt="NYC"]');
+  check('off: a switch row older than 15 minutes reads as off', [await text(t.page, 'h1'), await goState(t.page), KNOWN.map(re => mine(t, re).length)], ['Add a property to Drive', [true, 'Make the folder'], [0, 0, 0]]);
+  await t.ctx.close();
+  for (const [name, sw] of [['says off', { detail: 'off' }], ['is not ok', { detail: 'on:NYC', ok: false }], ['names no market the workspace knows', { detail: 'on:CT' }], ['says on with no market', { detail: 'on' }]]) {
+    t = await open(browser, { sw });
+    await t.page.click('[data-mkt="NYC"]');
+    check('off: a switch row that ' + name + ' reads as off', [await text(t.page, 'h1'), (await goState(t.page))[1]], ['Add a property to Drive', 'Make the folder']);
+    await t.ctx.close();
+  }
+
+  /* ---------- switch on for New York only: the other markets keep today's fields and button ---------- */
+  t = await open(browser, { sw: ON_NYC, buildings: BUILDINGS, places: PLACES });
+  p = t.page;
+  check('on: no page errors', t.errors, []);
+  check('on: the three reads are made once each, ordered and capped at 1,000; houses are asked for only where a market files by house; closed stages are left out',
+    KNOWN.map(re => mine(t, re)), [['buildings?select=id,label,market&order=label.asc&limit=1000'], ['places?select=address,town,market&market=in.(NJ,FL)&order=address.asc&limit=1000'],
+      ['properties?select=id,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
+  await p.click('[data-mkt="NJ"]');
+  check('on for NYC: New Jersey still gets today\'s page', [await text(p, 'h1'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), (await goState(p))[1], await p.$('select')], ['Add a property to Drive', ['Market', 'It is a', 'Address', 'Unit', 'Town', 'Where it goes'], 'Make the folder', null]);
+  await p.fill('#apAddress', '1 Test Ln'); await p.fill('#apTown', 'Testville'); await p.click('#apGo');
+  await p.waitForSelector('#apState');
+  check('on for NYC: a New Jersey ask is the folder-only row, with no listing asked for, and reads as a folder ask', [t.writes, await text(p, '#apState'), await p.$('#apSteps')], [[{ market: 'NJ', type: 'resale', address: '1 Test Ln', unit: null, town: 'Testville' }], 'Waiting to be made: 1 Test Ln', null]);
+  await t.ctx.close();
+
+  t = await open(browser, { sw: ON_NYC, buildings: BUILDINGS, places: PLACES, plain: true, viewport: { width: 1280, height: 900 } });
+  p = t.page;
+  await p.click('[data-mkt="NYC"]');
+  check('on: New York gets Start a listing: the title, the lead line, the fields top to bottom, the button off until it can go', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 19), await p.getAttribute('#form', 'aria-label'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p)],
+    ['Start a listing', 'For a new listing. ', 'Start a listing', ['Market', 'Address', 'Unit', 'It is a', 'Point person', 'Where it goes'], [true, 'Start the listing']]);
+  check('on: the point person list starts unchosen and offers only people of that market or every market, each an agent Asana can name',
+    await p.$$eval('#apLead option', (o, mk) => [o[0].value, o[0].textContent, o.length > 2, [...o].slice(1).every(x => { const a = window.GVC_AGENT(x.value); return a && (!a.market || a.market === mk) && Object.values(window.GVC_ROSTER_INITIALS).includes(a.id) && x.textContent === a.name; })], 'NYC'), ['', 'Choose an agent', true, true]);
+  /* the list under the address */
+  check('on: nothing is suggested before two letters', [await p.$('#apSug button'), await p.evaluate(() => getComputedStyle(document.getElementById('apSug')).display)], [null, 'none']);
+  await p.fill('#apAddress', '1 te');
+  check('on: buildings the workspace knows in this market that match, a repeat shown once, another market\'s left out', [await text(p, '#apSugL'), await p.$$eval('#apSug button', e => e.map(x => x.textContent))], ['Already in the workspace', ['1 Test St']]);
+  await p.fill('#apAddress', 'test');
+  check('on: a match anywhere in the address counts', await p.$$eval('#apSug button', e => e.map(x => x.textContent)), ['1 Test St', '12 Test Ave']);
+  await p.click('#apSug button >> nth=1');
+  check('on: picking one fills the address as stored, moves on to the unit, and the list goes', [await p.inputValue('#apAddress'), await p.evaluate(() => document.activeElement.id), await p.$('#apSug button')], ['12 Test Ave', 'apUnit', null]);
+  await p.fill('#apAddress', '77 New St');
+  check('on: an address the workspace has never seen is always allowed', [await p.$('#apSug button'), await text(p, '#apPath')], [null, 'This makes GVC - New York/Building Information/77 New St, with Photos, Photos/1 Raw and Floorplan inside.']);
+  /* the button */
+  await p.fill('#apUnit', '4A');
+  check('on: with no point person the button stays off', (await goState(p))[0], true);
+  const lead = await startForm(p, { address: '1 Test' });
+  check('on: with a point person it can go, and a longer stored address is still offered', [(await goState(p))[0], !!lead, await p.$$eval('#apSug button', e => e.map(x => x.textContent))], [false, true, ['1 Test St']]);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/start-listing-form-1280.png', fullPage: true });
+  await p.fill('#apAddress', '1 Test St');
+  await p.click('[data-type="rental"]');
+  check('on: a redraw keeps what was typed and chosen', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apLead'), (await goState(p))[0]], ['1 Test St', '4A', lead, false]);
+  await p.click('#apGo');
+  await p.waitForSelector('#apSteps');
+  check('on: the row sent asks for a listing, with its point person and its kind', t.writes, [{ market: 'NYC', type: 'rental', address: '1 Test St', unit: '4A', town: null, start_listing: true, point_person: lead }]);
+  /* the three lines */
+  const row = t.T.folder_requests[0];
+  check('lines: waiting, the first line is under way and says Drive can be slow', [await text(p, '#apState'), await lines(p), await text(p, '#apSteps li .ap-why'), await p.$('#apGo'), await p.$('#apAgain')],
+    ['Starting the listing: 1 Test St - 4A', ['doing:Making the folder', 'wait:Asana task', 'wait:Listing'], 'Drive can take a few minutes to hand back a new folder\'s link.', null, null]);
+  const step = async (patch, want) => { Object.assign(row, patch); await p.waitForFunction(w => [...document.querySelectorAll('#apSteps li')].map(x => x.dataset.state).join() === w, want); return lines(p); };
+  check('lines: working is the same line', await step({ status: 'working' }, 'doing,wait,wait'), ['doing:Making the folder', 'wait:Asana task', 'wait:Listing']);
+  check('lines: folder made, the Asana task under way', await step({ step: 'folder' }, 'done,doing,wait'), ['done:Folder made', 'doing:Making the Asana task', 'wait:Listing']);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/start-listing-progress-1280.png', fullPage: true });
+  Object.assign(row, { step: 'sending' }); await p.waitForTimeout(350);
+  check('lines: while the task is being asked for the lines stay as they are', await lines(p), ['done:Folder made', 'doing:Making the Asana task', 'wait:Listing']);
+  check('lines: task made, the listing under way', await step({ step: 'task', task_gid: '1200000000000009' }, 'done,done,doing'), ['done:Folder made', 'done:Asana task made', 'doing:Getting the listing ready']);
+  check('lines: the page never shows the task\'s id or a step\'s inside word', (await p.evaluate(() => document.getElementById('form').innerText)).match(/1200000000000009|sending|task_gid/), null);
+  check('lines: all three done, then Open the listing', [await step({ step: 'listing', status: 'done', listing_id: '11111111-2222-3333-4444-555555555555', result: { path: 'GVC - New York/Building Information/1 Test St/4A', url: 'https://drive.google.com/drive/folders/NEWF' } }, 'done,done,done'),
+    await text(p, '#apState'), await p.$eval('#apListing', a => [a.textContent.trim(), a.getAttribute('href'), a.target]), await text(p, '#apAgain')],
+    [['done:Folder made', 'done:Asana task made', 'done:Listing ready'], 'Listing ready: 1 Test St - 4A', ['Open the listing', '../job/?listing=11111111-2222-3333-4444-555555555555', ''], 'Start another']);
+  await p.click('#apAgain');
+  check('lines: Start another gives a clean form, the market kept', [await p.inputValue('#apAddress'), await p.inputValue('#apLead'), await pressed(p, '[data-mkt="NYC"]'), await text(p, 'h1')], ['', '', 'true', 'Start a listing']);
+  await t.ctx.close();
+
+  /* ---------- a line that fails ---------- */
+  for (const [at, want] of [[null, ['failed:The folder was not made', 'wait:Asana task', 'wait:Listing']], ['sending', ['done:Folder made', 'failed:The Asana task was not made', 'wait:Listing']], ['task', ['done:Folder made', 'done:Asana task made', 'failed:The listing is not ready']]]) {
+    t = await open(browser, { sw: ON_NYC, member: NYC });
+    p = t.page;
+    const who = await startForm(p);
+    await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    Object.assign(t.T.folder_requests[0], { status: 'failed', step: at, message: 'Look in Asana for this listing\'s task before trying again. Ask Matt.' });
+    await p.waitForFunction(() => document.querySelector('#apSteps li[data-state="failed"]'));
+    check('failed at ' + (at || 'the folder') + ': that line says why and what to do, with Try again', [await lines(p), await p.$$eval('#apSteps [data-note]', e => e.map(x => x.textContent)), await text(p, '#apState'), await text(p, '#apAgain'), await p.$('#apListing')],
+      [want, ['Look in Asana for this listing\'s task before trying again. Ask Matt.'], 'Not finished: 1 Test St - 4A', 'Try again', null]);
+    await p.click('#apAgain');
+    check('failed at ' + (at || 'the folder') + ': Try again keeps what was typed, and asks afresh with a new row', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apLead'), (await goState(p))[0], await (async () => { await p.click('#apGo'); await p.waitForSelector('#apSteps'); return t.writes.length; })(), t.T.folder_requests.length],
+      ['1 Test St', '4A', who, false, 2, 2]);
+    await t.ctx.close();
+  }
+
+  /* ---------- slow: six minutes (shortened here), then the page stops waiting ---------- */
+  t = await open(browser, { sw: ON_NYC, member: NYC, slowMs: 500 });
+  p = t.page;
+  await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+  check('slow: nothing is said before the time is up', await p.$('#apSlow'), null);
+  await p.waitForSelector('#apSlow');
+  check('slow: the sentence, the lines as they stood, and a way on', [await text(p, '#apSlow'), await lines(p), await text(p, '#apAgain')],
+    ['This is taking longer than usual. It will finish on its own; look in Resell in a few minutes.', ['doing:Making the folder', 'wait:Asana task', 'wait:Listing'], 'Start another']);
+  const before = mine(t, /^folder_requests\?id=/).length;
+  await p.waitForTimeout(400);
+  check('slow: the page has stopped asking', mine(t, /^folder_requests\?id=/).length, before);
+  await t.ctx.close();
+  t = await open(browser, { member: NYC, slowMs: 300 });
+  p = t.page;
+  await p.fill('#apAddress', '1 Test St'); await p.click('#apGo'); await p.waitForSelector('#apState'); await p.waitForTimeout(600);
+  t.T.folder_requests[0].status = 'working';
+  await p.waitForFunction(() => /Making the folder/.test(document.getElementById('apState').textContent));
+  check('slow: a folder-only ask is followed as it always was, with no time limit', [await text(p, '#apState'), await p.$('#apSlow')], ['Making the folder: 1 Test St', null]);
+  await t.ctx.close();
+
+  /* ---------- joining an open ask, and a request that ends with no listing ---------- */
+  t = await open(browser, { sw: ON_NYC, member: NYC, requests: [{ id: 'fr7', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', status: 'working', start_listing: false, asked_at: new Date().toISOString(), message: null, result: {} }] });
+  p = t.page;
+  await startForm(p); await p.click('#apGo');
+  await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent);
+  const polls = mine(t, /^folder_requests\?id=/).length;
+  await p.waitForTimeout(350);
+  check('join: a folder already being made for the address is said plainly, the form stays, and nothing is waited for', [await text(p, '#apErr'), await p.$('#apSteps'), await p.$('#apState'), await p.inputValue('#apAddress'), mine(t, /^folder_requests\?id=/).length - polls],
+    ['A folder is already being made for this address. Start the listing when it is done.', null, null, '1 Test St', 0]);
+  await t.ctx.close();
+  t = await open(browser, { sw: ON_NYC, member: NYC, requests: [{ id: 'fr8', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', status: 'working', start_listing: true, point_person: 'some-agent', step: 'folder', asked_at: new Date().toISOString(), message: null, result: {} }] });
+  p = t.page;
+  await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+  check('join: a listing already asked for here is shown where it stands, and says so', [await lines(p), await text(p, '[data-joined]')], [['done:Folder made', 'doing:Making the Asana task', 'wait:Listing'], 'This listing was already asked for. Here is where it stands.']);
+  await t.ctx.close();
+  t = await open(browser, { sw: ON_NYC, member: NYC });
+  p = t.page;
+  await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+  Object.assign(t.T.folder_requests[0], { status: 'done', result: { path: 'GVC - New York/Building Information/1 Test St/4A', url: 'https://drive.google.com/drive/folders/NEWF', asana: null } });
+  await p.waitForFunction(() => /^Folder made/.test(document.getElementById('apState').textContent));
+  check('done with no step: the folder is there and the page says the listing was not started', [await text(p, '#apState'), await p.$$eval('[data-note]', e => e.map(x => x.textContent)), await p.$('#apSteps'), await p.$('#apListing'), await text(p, '#apOpen'), await text(p, '#apAgain')],
+    ['Folder made: 1 Test St - 4A', ['The listing was not started: starting listings is switched off just now.'], null, null, 'Open folder', 'Start another']);
+  await t.ctx.close();
+
+  /* ---------- the two stops ---------- */
+  const stopFor = async (props, form, sw) => {
+    const x = await open(browser, { sw: sw || ON_ALL, props, places: PLACES });
+    await startForm(x.page, Object.assign({ market: 'NYC' }, form));
+    const out = [await text(x.page, '#apStop'), (await goState(x.page))[0], await x.page.$eval('#apStop a', a => [a.textContent, a.getAttribute('href')]).catch(() => null)];
+    await x.ctx.close();
+    return out;
+  };
+  const CLEAR = ['', false, null], PITCH = ['This address is already a pitch. Move the pitch on in Asana.', true, null];
+  {
+    const x = await open(browser, { sw: ON_ALL });
+    await startForm(x.page, { market: 'NYC', address: 'Test St' });
+    check('stop: an address with no street number is asked for one, once, where the folder is told, and cannot go', [await text(x.page, '#apPath'), await text(x.page, '#apStop'), (await goState(x.page))[0]], ['Start the address with its number, like 153 E57.', '', true]);
+    check('stop: and should the folder rule ever take one, the listing still does not start without a number', await x.page.evaluate(() => /if \(!\/\^\\d\/\.test\(a\)\) return \{ text: 'Start the address with its street number/.test([...document.scripts].map(s => s.textContent).join(''))), true);
+    await x.ctx.close();
+  }
+  check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This listing is already in the workspace. Open 1 Test St - 4A', true, ['Open 1 Test St - 4A', '../job/?listing=live1']]);
+  check('stop: the address and unit are compared as the sync compares them (spelling, "Apt")', await stopFor([deal({ id: 'live2', address: '1 Test Street', unit: 'Apt 4A', stage: 'In contract' })]).then(r => r[2]), ['Open 1 Test St - 4A', '../job/?listing=live2']);
+  check('stop: an older row that keeps its unit in the address line still counts', (await stopFor([deal({ id: 'live3', address: '1 Test St, Apt 4A', unit: null, stage: 'Prep' })]))[1], true);
+  check('stop: another unit, the other kind, another market, our own purchase and a closed deal stop nothing',
+    [await stopFor([deal({ unit: '5B' })]), await stopFor([deal({ kind: 'rental' })]), await stopFor([deal({ market: 'FL' })]), await stopFor([deal({ side: 'buy' })]), await stopFor([deal({ stage: 'Sold' }), deal({ stage: 'Archived' })])], [CLEAR, CLEAR, CLEAR, CLEAR, CLEAR]);
+  check('stop: a rental stops a rental', (await stopFor([deal({ kind: 'rental' })], { type: 'rental' }))[1], true);
+  check('stop: a pitch with its own Asana task stops it; a pitch with none does not (the sync turns it into the listing)', [await stopFor([deal({ stage: 'Pitch' })]), await stopFor([deal({ stage: 'Pitch', asana_gid: null })])], [PITCH, CLEAR]);
+  check('stop: where a market files a sale under its town, another town\'s same address stops nothing and the same town\'s does',
+    [await stopFor([deal({ market: 'NJ', address: '1 Test Ln', unit: null, city: 'Otherton', label: '1 Test Ln' })], { market: 'NJ', address: '1 Test Ln', unit: '', town: 'Testville' }),
+      (await stopFor([deal({ market: 'NJ', address: '1 Test Ln', unit: null, city: 'Testville NJ', label: '1 Test Ln' })], { market: 'NJ', address: '1 Test Ln', unit: '', town: 'Testville' }))[1]], [CLEAR, true]);
+
+  /* ---------- houses: the suggestion fills the town too ---------- */
+  t = await open(browser, { sw: ON_ALL, places: PLACES, buildings: BUILDINGS });
+  p = t.page;
+  await p.click('[data-mkt="NJ"]'); await p.fill('#apAddress', '1 test');
+  check('houses: New Jersey suggests its houses with their towns, a repeat once, no building and no other market\'s house', await p.$$eval('#apSug button', e => e.map(x => x.textContent)), ['1 Test Ln, Testville', '1 Test Ct, Otherton']);
+  await p.click('#apSug button >> nth=0');
+  check('houses: picking one fills the address and the town as stored', [await p.inputValue('#apAddress'), await p.inputValue('#apTown'), await text(p, '#apPath')], ['1 Test Ln', 'Testville', 'This makes GVC - New Jersey/1. Residential Sales/1. Resale/Testville/1 Test Ln, with Photos, Photos/1 Raw and Floorplan inside.']);
+  await p.click('[data-mkt="FL"]'); await p.fill('#apAddress', '1 test');
+  check('houses: Florida suggests its own', await p.$$eval('#apSug button', e => e.map(x => x.textContent)), ['1 Test Way']);
+  await t.ctx.close();
+
+  /* ---------- who gets it: each role, and under View as ---------- */
+  for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+    t = await open(browser, { sw: ON_ALL, member: { name: 'Some One', initials: 'SO', role, market: 'NYC' } });
+    check('on, role ' + role + (may ? ': the new form, and the three reads' : ': refused by the shell, no form, and none of the three reads'),
+      [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), await visible(t.page, 'select#apLead'), KNOWN.map(re => mine(t, re).length)], may ? [true, false, true, [1, 1, 1]] : [false, true, false, [0, 0, 0]]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { sw: ON_ALL, viewas: 'agent-nyc' });
+  check('View as an agent: refused as an agent is, and the three reads are not made', [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), KNOWN.map(re => mine(t, re).length)], [false, true, [0, 0, 0]]);
+  await t.ctx.close();
+  t = await open(browser, { sw: ON_ALL, viewas: 'ops-nyc' });
+  check('View as New York\'s ops manager: the new form, on their market', [await text(t.page, 'h1'), await pressed(t.page, '[data-mkt="NYC"]'), (await goState(t.page))[1]], ['Start a listing', 'true', 'Start the listing']);
+  await t.ctx.close();
+
+  /* ---------- the database says no; plain words; 390 and 375 px ---------- */
+  t = await open(browser, { sw: ON_NYC, member: NYC, refuse: true });
+  p = t.page;
+  await startForm(p); await p.click('#apGo');
+  await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent);
+  check('on: a refusal reads as one plain sentence, and the form stays', [await text(p, '#apErr'), await p.inputValue('#apAddress')], ['Only the owner and ops managers can make a folder.', '1 Test St']);
+  await t.ctx.close();
+  for (const width of [390, 375]) {
+    t = await open(browser, { sw: ON_NYC, member: NYC, plain: true, buildings: BUILDINGS, props: [deal({ id: 'live9', address: '12 Test Ave', unit: '4A', label: '12 Test Ave - 4A' })], viewport: { width, height: 1250 } });
+    p = t.page;
+    await p.fill('#apAddress', '1 Test'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 });
+    const fits = () => p.evaluate(() => { const W = document.documentElement.clientWidth, out = [];
+      document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5)) out.push(e.tagName + '.' + e.className); }); return [document.documentElement.scrollWidth <= W + 1, out]; });
+    const taps = () => p.evaluate(() => [...document.querySelectorAll('#form button, #form input, #form select, #form a.b')].filter(e => e.getClientRects().length)
+      .map(e => { const r = e.getBoundingClientRect(); return [r.width >= 43.5 && r.height >= 43.5, e.id || e.textContent.trim()]; }).filter(x => !x[0]));
+    check(width + ' px, the form with its suggestions: no sideways scroll, nothing wider than the screen, every control 44 px or more', [await fits(), await taps()], [[true, []], []]);
+    if (process.env.SHOTS && width === 390) await p.screenshot({ path: process.env.SHOTS + '/start-listing-form-390.png', fullPage: true });
+    await p.fill('#apAddress', '12 Test Ave');
+    check(width + ' px, with a stop showing: still fits', [await fits(), (await text(p, '#apStop')).slice(0, 41)], [[true, []], 'This listing is already in the workspace.']);
+    check(width + ' px: the form never says helper, DE or a check code, shows no dash, and has no "Loading" on screen', (await p.evaluate(() => document.querySelector('main').innerText)).match(/\bhelper\b|\bDE\b|\bM\d{1,2}\b|[\u2013\u2014]|Loading/i), null);
+    await p.fill('#apAddress', '1 Test St'); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    Object.assign(t.T.folder_requests[0], { status: 'failed', step: 'folder', message: 'Asana did not answer. Try again in a few minutes.' });
+    await p.waitForFunction(() => document.querySelector('#apSteps li[data-state="failed"]'));
+    check(width + ' px, the three lines with one failed: fits, Try again is 44 px', [await fits(), await taps()], [[true, []], []]);
+    check(width + ' px: the lines never say helper, DE or a check code, and show no dash', (await p.evaluate(() => document.querySelector('main').innerText)).match(/\bhelper\b|\bDE\b|\bM\d{1,2}\b|[\u2013\u2014]/i), null);
+    if (process.env.SHOTS && width === 390) await p.screenshot({ path: process.env.SHOTS + '/start-listing-progress-390.png', fullPage: true });
+    await t.ctx.close();
+  }
 
   await browser.close();
   if (failures.length) {

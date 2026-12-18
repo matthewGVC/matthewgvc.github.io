@@ -7,6 +7,10 @@
                                        a 409 means one is already open for the place, so it is found and shown (joined: true)
      GVC_FOLDER_ASK.find(o)          → Promise<request | null>, the newest for { propertyId } or { market, address, unit }
      GVC_FOLDER_ASK.get(id)          → Promise<request | null>
+     GVC_FOLDER_ASK.startSwitch()    → Promise<markets[]>: the markets Start a listing is on for, from the sync_state row
+                                       'start-listing' (one small read; [] when it is missing, stale, off or unreadable).
+                                       send() carries startListing and pointPerson to the row only when the page passes them,
+                                       which it does only for a market this names
      GVC_FOLDER_ASK.open(req)        → true while waiting or working
      GVC_FOLDER_ASK.stateWord(req)   → "Waiting to be made" · "Making the folder" · "Made" · "Not made"
      GVC_FOLDER_ASK.notes(req)       → the sentences under a finished request (its message, "The Drive link isn't ready yet.",
@@ -40,6 +44,10 @@
       return (r || []).filter(function (x) { return tidy(x.address).toLowerCase() === a && tidy(x.unit).toLowerCase() === u; })[0] || null;
     }, function () { return null; });
   }
+  function startSwitch() {
+    return P().call('/rest/v1/sync_state?kind=eq.' + FR().START_KIND + '&select=kind,checked_at,ok,detail&limit=1')
+      .then(function (r) { return FR().startMarkets(r && r[0]); }, function () { return []; });
+  }
   function send(o) {
     var row = FR().rowOf(o);
     return P().call('/rest/v1/folder_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) }).then(function (r) {
@@ -52,5 +60,5 @@
       throw e;
     });
   }
-  global.GVC_FOLDER_ASK = { send: send, find: find, get: get, open: open, stateWord: stateWord, notes: notes, NO_LINK: NO_LINK, STEP: STEP };
+  global.GVC_FOLDER_ASK = { send: send, find: find, get: get, startSwitch: startSwitch, open: open, stateWord: stateWord, notes: notes, NO_LINK: NO_LINK, STEP: STEP };
 })(window);

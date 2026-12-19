@@ -2627,14 +2627,18 @@ const UNCONFIRMED = ['tvfake'];
       return (await db.query(`insert into public.properties (slug, label, market, stage, side, asana_gid, core) values ($1, $2, $3, $4, $5, $6, '{}') returning id`,
         ['43-test-' + (++n43), '43 Test St ' + n43, o.market, stage, o.side, o.gid])).rows[0].id;
     };
-    const ask = (who, pid, move) => as(who, 'select public.ask_stage($1, $2) r', [pid, move]).then(r => r.rows[0].r, e => e.message);
+    /* This Postgres keeps time to the millisecond (the real one to the microsecond), so two stage rows written one
+       after the other can carry the same asked_at; their order, here and in ask_stage's own "newest row", is then
+       left to their random ids. Every stage row this section writes therefore waits for the clock's next millisecond. */
+    const tick = async out => { const t0 = Date.now(); while (Date.now() <= t0 + 1) await new Promise(r => setTimeout(r, 1)); return out; };
+    const ask = (who, pid, move) => as(who, 'select public.ask_stage($1, $2) r', [pid, move]).then(r => r.rows[0].r, e => e.message).then(tick);
     const said = out => typeof out === 'string' ? out : 'asked';
     const sw = (detail, ok, minsAgo) => db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ('stage-write', now() - make_interval(mins => $3), $2, $1)
       on conflict (kind) do update set checked_at = excluded.checked_at, ok = excluded.ok, detail = excluded.detail`, [detail, ok !== false, minsAgo || 0]);
     const stageRows = async pid => (await db.query(`select field, asana_field, value, asked_by, status, error, change_id, task_gid from public.asana_writes where property_id = $1 and field = 'stage' order by asked_at, id`, [pid])).rows;
     const clear = () => db.query(`delete from public.asana_writes where field = 'stage'`);
     const put = (pid, o) => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by, status, error, asked_at)
-      values ($1, 'g', 'stage', 'Listing Status', to_jsonb($2::text), $3, $4, $5, now() - make_interval(mins => $6))`, [pid, o.move || 'lost', o.by || 'Someone Else', o.status || 'done', o.error || null, o.mins || 0]);
+      values ($1, 'g', 'stage', 'Listing Status', to_jsonb($2::text), $3, $4, $5, now() - make_interval(mins => $6))`, [pid, o.move || 'lost', o.by || 'Someone Else', o.status || 'done', o.error || null, o.mins || 0]).then(tick);
 
     /* who may ask, and what is written */
     await sw('on');

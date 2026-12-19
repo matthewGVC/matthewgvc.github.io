@@ -66,9 +66,9 @@
   /* a listing ask's three lines. `step` is the desktop app's own word for how far it has got (0044): none yet,
      folder, sending (the Asana task is being asked for), task, listing */
   var STEPS = [
-    { key: 'folder', name: 'Folder', done: 'Folder made', doing: 'Making the folder', failed: 'The folder was not made' },
-    { key: 'task', name: 'Asana task', done: 'Asana task made', doing: 'Making the Asana task', failed: 'The Asana task was not made' },
-    { key: 'listing', name: 'Listing', done: 'Listing ready', doing: 'Getting the listing ready', failed: 'The listing is not ready' }
+    { key: 'folder', name: 'Make the folder', done: 'Folder made', doing: 'Making the folder', failed: 'The folder was not made' },
+    { key: 'task', name: 'Make the Asana task', done: 'Asana task made', doing: 'Making the Asana task', failed: 'The Asana task was not made' },
+    { key: 'listing', name: 'Get the listing ready', done: 'Listing made', doing: 'Getting the listing ready', failed: 'The listing is not ready' }
   ];
   var REACHED = { folder: 1, sending: 1, task: 2, listing: 3 };
   function stepStates(req) {

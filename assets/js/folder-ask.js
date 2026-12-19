@@ -8,7 +8,7 @@
      GVC_FOLDER_ASK.find(o)          → Promise<request | null>, the newest for { propertyId } or { market, address, unit }
      GVC_FOLDER_ASK.get(id)          → Promise<request | null>
      GVC_FOLDER_ASK.startSwitch()    → Promise<markets[]>: the markets Start a listing is on for, from the sync_state row
-                                       'start-listing' (one small read; [] when it is missing, stale, off or unreadable).
+                                       'start-listing' (one small read, made by the page only for someone who may ask; [] when it is missing, stale, off or unreadable).
                                        send() carries startListing and pointPerson to the row only when the page passes them,
                                        which it does only for a market this names
      GVC_FOLDER_ASK.open(req)        → true while waiting or working

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GVC Workspace</title>
-<meta name="description" content="Make the Drive folder for a building or property that has no job yet.">
+<meta name="description" content="Make the Drive folder for a building or property, or start a new listing where that is switched on.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
@@ -45,6 +45,8 @@
 .ap-stop{font-size:14px;color:var(--danger);margin:0}
 .ap-stop:empty{display:none}
 .ap-stop a{color:inherit;font-weight:700}
+.ap-need{font-size:13px;color:var(--ink);margin:0}
+.ap-need:empty{display:none}
 .ap-steps{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
 .ap-steps li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:12px;align-items:start;font-size:15px;color:var(--ink-soft)}
 .ap-dot{width:12px;height:12px;border-radius:50%;margin-top:4px;box-shadow:inset 0 0 0 1.5px var(--rule)}
@@ -108,6 +110,9 @@
     lead: 'For a new listing. This makes its folder on the shared drive and its Asana task, and the listing\'s page is then ready to fill in. <a href="../guide/">How we name and file</a>' };
   var JOINED_FOLDER = 'A folder is already being made for this address. Start the listing when it is done.';
   var NOT_STARTED = 'The listing was not started: starting listings is switched off just now.';
+  var NEED = 'Choose the point person to start.', LEAVE = 'You can leave this page. It carries on.';
+  // what a screen reader is told beside each of a listing ask's lines (the dot says it to the eye)
+  var SAID = { done: 'Done', doing: 'In progress', wait: 'Waiting', failed: 'Not made' };
   var SLOW = 'This is taking longer than usual. It will finish on its own; look in Resell in a few minutes.';
 
   function gate(title, text, button) {
@@ -140,7 +145,7 @@
   function sugHtml() {
     var s = suggestions();
     if (!s.length) return '';
-    return '<span class="lbl" id="apSugL">Already in the workspace</span><div class="ap-sug-list" role="group" aria-labelledby="apSugL">' + s.map(function (x, i) {
+    return '<span class="lbl" id="apSugL">Did you mean</span><div class="ap-sug-list" role="group" aria-labelledby="apSugL">' + s.map(function (x, i) {
       return '<button class="b ghost" type="button" data-sug="' + i + '">' + esc(x.address + (x.town ? ', ' + x.town : '')) + '</button>'; }).join('') + '</div>';
   }
   /* the two stops: an address with no street number, and a live listing (or a pitch with its own Asana task) of that
@@ -162,12 +167,14 @@
   }
   function stopHtml(s) { return s ? esc(s.text) + (s.href ? ' <a href="' + esc(s.href) + '">' + esc(s.link) + '</a>' : '') : ''; }
   function ready(w, s) { return !!w.path && (!starting() || (!!f.lead && !s)); }
+  // the button's reason, said only when the point person is the one thing missing
+  function needWord(w, s) { return starting() && w.path && !s && !f.lead ? NEED : ''; }
 
   function formHtml() {
     var w = plan(), needTown = FP.townRequired(f.market, f.type), on = starting(), s = on ? stopOf() : null;
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
         MK.CODES.map(function (c) { return '<button type="button" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
-    var type = '<div class="ap-row"><span class="lbl" id="apTypeL">It is a</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
+    var type = '<div class="ap-row"><span class="lbl" id="apTypeL">' + (on ? 'Sale or rental' : 'It is a') + '</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
         '<button type="button" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>';
     var address = '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="For example 153 E57" value="' + esc(f.address) + '"></label>' +
         '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="For example 8F" value="' + esc(f.unit) + '"></label></div>';
@@ -181,14 +188,19 @@
     }
     var people = leads();
     if (f.lead && !people.some(function (a) { return a.id === f.lead; })) f.lead = '';
-    return '<div class="ap-form">' + market + address + '<div class="ap-sug" id="apSug">' + sugHtml() + '</div>' + hint + type + town +
+    // the stop sits right under the address it is about, then how to write one, then the matches
+    return '<div class="ap-form">' + market + address + '<p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p>' +
+      '<p class="ap-hint" id="apHow">Start with the street number, like 1 Test St. Leave Unit blank for a house or a whole building.</p>' +
+      '<div class="ap-sug" id="apSug">' + sugHtml() + '</div>' + type + town +
       '<label class="ap-row"><span class="lbl">Point person</span><select class="inp" id="apLead"><option value="">Choose an agent</option>' +
         people.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === f.lead ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></label>' +
+      '<p class="ap-need" id="apNeed">' + esc(needWord(w, s)) + '</p>' +
       '<p class="ap-hint">The agent who leads the listing. Every other fact is filled in on the listing\'s page.</p>' + where +
-      '<p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p>' +
-      '<div><button class="b primary" type="button" id="apGo"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + 'Start the listing</button></div>' + error;
+      '<div><button class="b primary" type="button" id="apGo" aria-describedby="apNeed"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + 'Start the listing</button></div>' + error;
   }
   function placeOf() { return req.address + (req.unit ? ' - ' + req.unit : ''); }
+  // the place in a listing ask's own sentences, as people write it (a folder's or a task's name is the rule's, never this)
+  function placeSaid() { return req.address + (req.unit ? ', ' + req.unit : ''); }
   function statusHtml() {
     var res = req.result || {}, url = res.url, notes = ASK.notes(req), out = '';
     out += '<p class="ap-state' + (req.status === 'failed' ? ' bad' : '') + '" id="apState" data-state="' + esc(req.status) + '" role="status"><b>' + esc(ASK.stateWord(req)) + '</b>: ' + esc(placeOf()) + '</p>';
@@ -205,28 +217,52 @@
       '<button class="b" type="button" id="apCopy">' + GVC_ICON('link') + 'Copy Drive link</button>';
   }
   /* a listing ask: three lines finishing in turn, from the request's step and status */
+  function madeListing() { return req.status === 'done' && req.step === 'listing' && !!req.listing_id; }
+  function startView() {
+    var open = ASK.open(req), failed = req.status === 'failed', made = madeListing(), states = FR.stepStates(req), tail = '';
+    if (open && !slow) tail += '<p class="ap-note" id="apLeave">' + esc(LEAVE) + '</p>';
+    if (copied) tail += '<p class="ap-note" data-joined>' + esc(copied) + '</p>';
+    if (slow && open) tail += '<p class="ap-note" id="apSlow" role="status">' + esc(SLOW) + '</p>';
+    tail += '<div class="ap-acts">';
+    if (made) tail += '<a class="b primary" id="apListing" href="../job/?listing=' + esc(encodeURIComponent(req.listing_id)) + '">' + GVC_ICON('arrow') + 'Open the listing</a>';
+    if (!open || slow) tail += '<button class="b' + (failed ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (failed ? 'Try again' : 'Start another') + '</button>';
+    return { bad: failed, status: req.status, tail: tail + '</div>',
+      title: '<b>' + (failed ? 'Not finished' : made ? 'Listing ready' : 'Starting the listing') + '</b>: ' + esc(placeSaid()),
+      lines: FR.STEPS.map(function (s, i) {
+        var st = states[i], word = st === 'done' ? s.done : st === 'doing' ? s.doing : st === 'failed' ? s.failed : s.name;
+        return { key: s.key, state: st, html: '<span class="ap-dot" aria-hidden="true"></span><span><span class="ap-step">' + esc(word) + '</span> <span class="visually-hidden" data-said>' + SAID[st] + '</span>' +
+          (st === 'failed' ? '<span class="ap-why" data-note>' + esc(req.message || 'It stopped here. Try again, or ask Matt.') + '</span>' : '') +
+          (st === 'doing' && i === 0 ? '<span class="ap-why">Drive can take a few minutes to hand back a new folder\'s link.</span>' : '') + '</span>' };
+      }) };
+  }
   function startHtml() {
-    var res = req.result || {}, open = ASK.open(req), failed = req.status === 'failed', made = req.status === 'done' && req.step === 'listing' && req.listing_id, out = '';
-    if (req.status === 'done' && !made) {   // the folder was made and no listing was started (the switch went off meanwhile)
-      out += '<p class="ap-state" id="apState" data-state="done" role="status"><b>Folder made</b>: ' + esc(placeOf()) + '</p><p class="ap-note" data-note>' + esc(NOT_STARTED) + '</p>';
+    var res = req.result || {}, out = '';
+    if (req.status === 'done' && !madeListing()) {   // the folder was made and no listing was started (the switch went off meanwhile)
+      out += '<p class="ap-state" id="apState" data-state="done" role="status"><b>Folder made</b>: ' + esc(placeSaid()) + '</p><p class="ap-note" data-note>' + esc(NOT_STARTED) + '</p>';
       if (res.path) out += '<p class="ap-path" style="margin-top:12px">' + esc(res.path) + '</p>';
       return out + '<div class="ap-acts">' + folderActs(res.url) + '<button class="b' + (res.url ? ' ghost' : ' primary') + '" type="button" id="apAgain">Start another</button></div><p class="ap-note" id="apCopied" role="status">' + esc(copied) + '</p>';
     }
-    var states = FR.stepStates(req), title = failed ? 'Not finished' : made ? 'Listing ready' : 'Starting the listing';
-    out += '<p class="ap-state' + (failed ? ' bad' : '') + '" id="apState" data-state="' + esc(req.status) + '" role="status"><b>' + title + '</b>: ' + esc(placeOf()) + '</p><ol class="ap-steps" id="apSteps">';
-    FR.STEPS.forEach(function (s, i) {
-      var st = states[i], word = st === 'done' ? s.done : st === 'doing' ? s.doing : st === 'failed' ? s.failed : s.name;
-      out += '<li data-step="' + s.key + '" data-state="' + st + '"><span class="ap-dot" aria-hidden="true"></span><span><span class="ap-step">' + esc(word) + '</span>' +
-        (st === 'failed' ? '<span class="ap-why" data-note>' + esc(req.message || 'It stopped before this was done.') + '</span>' : '') +
-        (st === 'doing' && i === 0 ? '<span class="ap-why">Drive can take a few minutes to hand back a new folder\'s link.</span>' : '') + '</span></li>';
+    var v = startView();
+    lineHtml = v.lines.map(function (l) { return l.html; });
+    return '<p class="ap-state' + (v.bad ? ' bad' : '') + '" id="apState" data-state="' + esc(v.status) + '">' + v.title + '</p>' +
+      '<ol class="ap-steps" id="apSteps" aria-live="polite" data-req="' + esc(String(req.id)) + '">' +
+      v.lines.map(function (l) { return '<li data-step="' + l.key + '" data-state="' + l.state + '">' + l.html + '</li>'; }).join('') + '</ol><div id="apTail">' + v.tail + '</div>';
+  }
+  /* a listing ask already on screen is changed line by line, never drawn again: a screen reader is told what changes
+     inside a list only while that list stays where it is */
+  var lineHtml = [];
+  function startMove() {
+    var ol = $('apSteps'), st = $('apState'), tail = $('apTail');
+    if (!ol || !st || !tail || ol.getAttribute('data-req') !== String(req.id) || (req.status === 'done' && !madeListing())) return false;
+    var v = startView();
+    st.className = 'ap-state' + (v.bad ? ' bad' : ''); st.setAttribute('data-state', v.status); st.innerHTML = v.title;
+    v.lines.forEach(function (l, i) {
+      var li = ol.children[i];
+      if (lineHtml[i] === l.html && li.getAttribute('data-state') === l.state) return;
+      li.setAttribute('data-state', l.state); li.innerHTML = l.html; lineHtml[i] = l.html;
     });
-    out += '</ol>';
-    if (copied) out += '<p class="ap-note" data-joined>' + esc(copied) + '</p>';
-    if (slow && open) out += '<p class="ap-note" id="apSlow" role="status">' + esc(SLOW) + '</p>';
-    out += '<div class="ap-acts">';
-    if (made) out += '<a class="b primary" id="apListing" href="../job/?listing=' + esc(encodeURIComponent(req.listing_id)) + '">' + GVC_ICON('arrow') + 'Open the listing</a>';
-    if (!open || slow) out += '<button class="b' + (failed ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (failed ? 'Try again' : 'Start another') + '</button>';
-    return out + '</div>';
+    tail.innerHTML = v.tail;
+    return true;
   }
   function head() {
     var h = starting() ? START : TODAY;
@@ -235,7 +271,7 @@
   function paint() {
     var box = $('form'), keep = document.activeElement && document.activeElement.id;
     head();
-    box.innerHTML = req ? (req.start_listing === true ? startHtml() : statusHtml()) : formHtml();
+    if (!(req && req.start_listing === true && startMove())) box.innerHTML = req ? (req.start_listing === true ? startHtml() : statusHtml()) : formHtml();
     var again = keep && $(keep);
     if (again && again.focus) again.focus();
   }
@@ -245,6 +281,7 @@
     if (p) { p.textContent = w.path ? w.text : w.why; p.classList.toggle('soft', !w.path); }
     if (on && $('apSug')) $('apSug').innerHTML = sugHtml();
     if (on && $('apStop')) $('apStop').innerHTML = stopHtml(s);
+    if (on && $('apNeed')) $('apNeed').textContent = needWord(w, s);
     if (g) g.disabled = !ready(w, s);
   }
 
@@ -304,7 +341,7 @@
         else if (on && x.joined && req.start_listing !== true) { req = null; err = JOINED_FOLDER; }   // nothing to wait for: the folder ask is someone else's
         else if (x.joined) copied = on ? 'This listing was already asked for. Here is where it stands.' : 'This folder was already asked for. Here is where it stands.';
         paint(); follow();
-      }, function (er) { busy = false; err = er.message || 'The request didn\'t go through.'; paint(); });
+      }, function (er) { busy = false; err = er.message || (on ? 'That didn\'t go through. Try again in a minute.' : 'The request didn\'t go through.'); paint(); });
     });
     box.addEventListener('input', function (e) {
       var k = { apAddress: 'address', apUnit: 'unit', apTown: 'town', apLead: 'lead' }[e.target.id];
@@ -342,11 +379,14 @@
     return readKnown().then(function () { GVC_SKEL.done($('form')); draw(); });
   }
   function load() {
-    // the switch is one small read beside the account check; if it is slow or fails the page is the folder-only one
-    var sw = Promise.race([ASK.startSwitch(), new Promise(function (ok) { setTimeout(function () { ok([]); }, 2500); })]);
     return P.whoAmI().then(function (me) {
       if (me && me.checkFailed) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
-      return sw.then(function (markets) { return show(me || { role: null }, markets); });
+      me = me || { role: null };
+      // the switch is one small read, made only once the person is known to be someone who may ask (a person who is
+      // refused makes no read); if it is slow or fails the page is the folder-only one
+      if (!GVC_SEES.can(me, 'folders')) return show(me, []);
+      return Promise.race([ASK.startSwitch(), new Promise(function (ok) { setTimeout(function () { ok([]); }, 2500); })])
+        .then(function (markets) { return show(me, markets); });
     }, function () { gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK); });
   }
 

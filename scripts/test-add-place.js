@@ -231,6 +231,13 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   };
   const lines = p => p.$$eval('#apSteps li', e => e.map(x => x.dataset.state + ':' + x.querySelector('.ap-step').textContent));
   const goState = p => p.$eval('#apGo', b => [b.disabled, b.textContent.trim()]);
+  // what a screen reader is told beside each line, and whether those words are kept off the screen without being hidden from it
+  const said = p => p.$$eval('#apSteps [data-said]', e => e.map(x => x.textContent));
+  const saidUnseen = p => p.$$eval('#apSteps [data-said]', e => e.length === 3 && e.every(x => { const c = getComputedStyle(x), r = x.getBoundingClientRect(); return c.position === 'absolute' && r.width <= 1 && r.height <= 1 && c.display !== 'none' && c.visibility !== 'hidden' && !x.closest('[aria-hidden]'); }));
+  const SAID = { done: 'Done', doing: 'In progress', wait: 'Waiting', failed: 'Not made' };
+  // a request that fails with nothing to say for itself (the page's own fallback sentence)
+  const failSend = async p => { await p.evaluate(() => { window.GVC_FOLDER_ASK.send = () => Promise.reject({}); }); await p.click('#apGo'); await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent); return text(p, '#apErr'); };
+  const swReads = t => mine(t, /^sync_state\?kind=eq\.start-listing/).length;
 
   /* ---------- switch off: today's page, one small read, nothing else ---------- */
   t = await open(browser);
@@ -240,6 +247,11 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await p.click('[data-mkt="NYC"]');
   check('off: the title, the lead line, the fields in their order and the button are today\'s', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 44), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p), await p.$('select'), await p.$('#apSug'), await p.$('#apStop'), await p.getAttribute('#form', 'aria-label')],
     ['Add a property to Drive', 'For a building or property with no job yet. ', ['Market', 'It is a', 'Address', 'Unit', 'Where it goes'], [true, 'Make the folder'], null, null, null, 'Add a property to Drive']);
+  await p.fill('#apAddress', '1 Test St');
+  check('off: the hint under the address is today\'s, the new form\'s own lines are not there, and a request that fails with no reason says today\'s sentence',
+    [await p.$$eval('#form .ap-hint', e => e.map(x => x.textContent)), await p.$('#apHow'), await p.$('#apNeed'), await p.getAttribute('#apGo', 'aria-describedby'), await failSend(p)],
+    [['Write the address as Asana does. Leave the unit blank for a house or a whole building.'], null, null, null, 'The request didn\'t go through.']);
+  check('the page\'s description is true with the switch off or on, and promises no Asana task', await p.$eval('meta[name="description"]', m => m.content), 'Make the Drive folder for a building or property, or start a new listing where that is switched on.');
   await t.ctx.close();
   t = await open(browser, { sw: { detail: 'on:NYC', at: new Date(Date.now() - 16 * 60000).toISOString() }, buildings: BUILDINGS });
   await t.page.click('[data-mkt="NYC"]');
@@ -270,13 +282,16 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   p = t.page;
   await p.click('[data-mkt="NYC"]');
   check('on: New York gets Start a listing: the title, the lead line, the fields top to bottom, the button off until it can go', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 19), await p.getAttribute('#form', 'aria-label'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p)],
-    ['Start a listing', 'For a new listing. ', 'Start a listing', ['Market', 'Address', 'Unit', 'It is a', 'Point person', 'Where it goes'], [true, 'Start the listing']]);
+    ['Start a listing', 'For a new listing. ', 'Start a listing', ['Market', 'Address', 'Unit', 'Sale or rental', 'Point person', 'Where it goes'], [true, 'Start the listing']]);
+  check('on: under the Address and Unit row come the stop, then how to write an address, then the matches', [await p.$$eval('#form .ap-form > *', e => { const i = e.findIndex(x => x.classList.contains('ap-two')); return e.slice(i + 1, i + 4).map(x => x.id); }), await text(p, '#apHow')],
+    [['apStop', 'apHow', 'apSug'], 'Start with the street number, like 1 Test St. Leave Unit blank for a house or a whole building.']);
+  check('on: with more than the point person missing, the button gives no reason yet', [await text(p, '#apNeed'), await visible(p, '#apNeed')], ['', false]);
   check('on: the point person list starts unchosen and offers only people of that market or every market, each an agent Asana can name',
     await p.$$eval('#apLead option', (o, mk) => [o[0].value, o[0].textContent, o.length > 2, [...o].slice(1).every(x => { const a = window.GVC_AGENT(x.value); return a && (!a.market || a.market === mk) && Object.values(window.GVC_ROSTER_INITIALS).includes(a.id) && x.textContent === a.name; })], 'NYC'), ['', 'Choose an agent', true, true]);
   /* the list under the address */
   check('on: nothing is suggested before two letters', [await p.$('#apSug button'), await p.evaluate(() => getComputedStyle(document.getElementById('apSug')).display)], [null, 'none']);
   await p.fill('#apAddress', '1 te');
-  check('on: buildings the workspace knows in this market that match, a repeat shown once, another market\'s left out', [await text(p, '#apSugL'), await p.$$eval('#apSug button', e => e.map(x => x.textContent))], ['Already in the workspace', ['1 Test St']]);
+  check('on: buildings the workspace knows in this market that match, a repeat shown once, another market\'s left out', [await text(p, '#apSugL'), await p.$$eval('#apSug button', e => e.map(x => x.textContent))], ['Did you mean', ['1 Test St']]);
   await p.fill('#apAddress', 'test');
   check('on: a match anywhere in the address counts', await p.$$eval('#apSug button', e => e.map(x => x.textContent)), ['1 Test St', '12 Test Ave']);
   await p.click('#apSug button >> nth=1');
@@ -285,9 +300,12 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   check('on: an address the workspace has never seen is always allowed', [await p.$('#apSug button'), await text(p, '#apPath')], [null, 'This makes GVC - New York/Building Information/77 New St, with Photos, Photos/1 Raw and Floorplan inside.']);
   /* the button */
   await p.fill('#apUnit', '4A');
-  check('on: with no point person the button stays off', (await goState(p))[0], true);
+  check('on: with only the point person missing the button stays off and says why, under the list of agents, and the button is tied to that sentence',
+    [(await goState(p))[0], await text(p, '#apNeed'), await visible(p, '#apNeed'), await p.getAttribute('#apGo', 'aria-describedby'), await p.evaluate(() => document.getElementById('apNeed').getBoundingClientRect().top >= document.getElementById('apLead').getBoundingClientRect().bottom && document.getElementById('apNeed').getBoundingClientRect().bottom <= document.getElementById('apGo').getBoundingClientRect().top)],
+    [true, 'Choose the point person to start.', true, 'apNeed', true]);
   const lead = await startForm(p, { address: '1 Test' });
   check('on: with a point person it can go, and a longer stored address is still offered', [(await goState(p))[0], !!lead, await p.$$eval('#apSug button', e => e.map(x => x.textContent))], [false, true, ['1 Test St']]);
+  check('on: once a point person is chosen the reason goes', [await text(p, '#apNeed'), await visible(p, '#apNeed')], ['', false]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/start-listing-form-1280.png', fullPage: true });
   await p.fill('#apAddress', '1 Test St');
   await p.click('[data-type="rental"]');
@@ -298,24 +316,32 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   /* the three lines */
   const row = t.T.folder_requests[0];
   check('lines: waiting, the first line is under way and says Drive can be slow', [await text(p, '#apState'), await lines(p), await text(p, '#apSteps li .ap-why'), await p.$('#apGo'), await p.$('#apAgain')],
-    ['Starting the listing: 1 Test St - 4A', ['doing:Making the folder', 'wait:Asana task', 'wait:Listing'], 'Drive can take a few minutes to hand back a new folder\'s link.', null, null]);
+    ['Starting the listing: 1 Test St, 4A', ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Get the listing ready'], 'Drive can take a few minutes to hand back a new folder\'s link.', null, null]);
+  check('lines: the list is what a screen reader hears: it is polite, each line carries its state in words kept off the screen, the dots are hidden from it, and the title is no status of its own',
+    [await p.getAttribute('#apSteps', 'aria-live'), await said(p), await saidUnseen(p), await p.$$eval('#apSteps .ap-dot', e => e.length === 3 && e.every(x => x.getAttribute('aria-hidden') === 'true')), await p.getAttribute('#apState', 'role')],
+    ['polite', ['In progress', 'Waiting', 'Waiting'], true, true, null]);
+  check('lines: while it runs, the line right under them says the page can be left', [await text(p, '#apLeave'), await p.$eval('#apSteps', e => e.nextElementSibling.firstElementChild.id)], ['You can leave this page. It carries on.', 'apLeave']);
+  await p.evaluate(() => { document.getElementById('apSteps').__kept = true; document.querySelector('#apSteps li:nth-child(3)').firstElementChild.__kept = true; });
+  const kept = () => p.evaluate(() => [document.getElementById('apSteps').__kept === true, document.querySelector('#apSteps li:nth-child(3)').firstElementChild.__kept === true]);
   const step = async (patch, want) => { Object.assign(row, patch); await p.waitForFunction(w => [...document.querySelectorAll('#apSteps li')].map(x => x.dataset.state).join() === w, want); return lines(p); };
-  check('lines: working is the same line', await step({ status: 'working' }, 'doing,wait,wait'), ['doing:Making the folder', 'wait:Asana task', 'wait:Listing']);
-  check('lines: folder made, the Asana task under way', await step({ step: 'folder' }, 'done,doing,wait'), ['done:Folder made', 'doing:Making the Asana task', 'wait:Listing']);
+  check('lines: working is the same line', await step({ status: 'working' }, 'doing,wait,wait'), ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Get the listing ready']);
+  check('lines: folder made, the Asana task under way', await step({ step: 'folder' }, 'done,doing,wait'), ['done:Folder made', 'doing:Making the Asana task', 'wait:Get the listing ready']);
+  check('lines: a change is made inside the list that is already there (one drawn again is never announced), a line that did not change is left alone, and the words follow', [await kept(), await said(p), await text(p, '#apLeave')], [[true, true], ['Done', 'In progress', 'Waiting'], 'You can leave this page. It carries on.']);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/start-listing-progress-1280.png', fullPage: true });
   Object.assign(row, { step: 'sending' }); await p.waitForTimeout(350);
-  check('lines: while the task is being asked for the lines stay as they are', await lines(p), ['done:Folder made', 'doing:Making the Asana task', 'wait:Listing']);
+  check('lines: while the task is being asked for the lines stay as they are', await lines(p), ['done:Folder made', 'doing:Making the Asana task', 'wait:Get the listing ready']);
   check('lines: task made, the listing under way', await step({ step: 'task', task_gid: '1200000000000009' }, 'done,done,doing'), ['done:Folder made', 'done:Asana task made', 'doing:Getting the listing ready']);
   check('lines: the page never shows the task\'s id or a step\'s inside word', (await p.evaluate(() => document.getElementById('form').innerText)).match(/1200000000000009|sending|task_gid/), null);
   check('lines: all three done, then Open the listing', [await step({ step: 'listing', status: 'done', listing_id: '11111111-2222-3333-4444-555555555555', result: { path: 'GVC - New York/Building Information/1 Test St/4A', url: 'https://drive.google.com/drive/folders/NEWF' } }, 'done,done,done'),
     await text(p, '#apState'), await p.$eval('#apListing', a => [a.textContent.trim(), a.getAttribute('href'), a.target]), await text(p, '#apAgain')],
-    [['done:Folder made', 'done:Asana task made', 'done:Listing ready'], 'Listing ready: 1 Test St - 4A', ['Open the listing', '../job/?listing=11111111-2222-3333-4444-555555555555', ''], 'Start another']);
+    [['done:Folder made', 'done:Asana task made', 'done:Listing made'], 'Listing ready: 1 Test St, 4A', ['Open the listing', '../job/?listing=11111111-2222-3333-4444-555555555555', ''], 'Start another']);
+  check('lines: at the end it is still the same list, every line says Done, and the line about leaving has gone', [(await kept())[0], await said(p), await p.$('#apLeave')], [true, ['Done', 'Done', 'Done'], null]);
   await p.click('#apAgain');
   check('lines: Start another gives a clean form, the market kept', [await p.inputValue('#apAddress'), await p.inputValue('#apLead'), await pressed(p, '[data-mkt="NYC"]'), await text(p, 'h1')], ['', '', 'true', 'Start a listing']);
   await t.ctx.close();
 
   /* ---------- a line that fails ---------- */
-  for (const [at, want] of [[null, ['failed:The folder was not made', 'wait:Asana task', 'wait:Listing']], ['sending', ['done:Folder made', 'failed:The Asana task was not made', 'wait:Listing']], ['task', ['done:Folder made', 'done:Asana task made', 'failed:The listing is not ready']]]) {
+  for (const [at, want] of [[null, ['failed:The folder was not made', 'wait:Make the Asana task', 'wait:Get the listing ready']], ['sending', ['done:Folder made', 'failed:The Asana task was not made', 'wait:Get the listing ready']], ['task', ['done:Folder made', 'done:Asana task made', 'failed:The listing is not ready']]]) {
     t = await open(browser, { sw: ON_NYC, member: NYC });
     p = t.page;
     const who = await startForm(p);
@@ -323,12 +349,21 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     Object.assign(t.T.folder_requests[0], { status: 'failed', step: at, message: 'Look in Asana for this listing\'s task before trying again. Ask Matt.' });
     await p.waitForFunction(() => document.querySelector('#apSteps li[data-state="failed"]'));
     check('failed at ' + (at || 'the folder') + ': that line says why and what to do, with Try again', [await lines(p), await p.$$eval('#apSteps [data-note]', e => e.map(x => x.textContent)), await text(p, '#apState'), await text(p, '#apAgain'), await p.$('#apListing')],
-      [want, ['Look in Asana for this listing\'s task before trying again. Ask Matt.'], 'Not finished: 1 Test St - 4A', 'Try again', null]);
+      [want, ['Look in Asana for this listing\'s task before trying again. Ask Matt.'], 'Not finished: 1 Test St, 4A', 'Try again', null]);
+    check('failed at ' + (at || 'the folder') + ': the failed line is told as Not made, in the same list, and the page no longer says it carries on', [await said(p), await p.getAttribute('#apSteps', 'aria-live'), await p.$('#apLeave')], [want.map(w => SAID[w.split(':')[0]]), 'polite', null]);
     await p.click('#apAgain');
     check('failed at ' + (at || 'the folder') + ': Try again keeps what was typed, and asks afresh with a new row', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apLead'), (await goState(p))[0], await (async () => { await p.click('#apGo'); await p.waitForSelector('#apSteps'); return t.writes.length; })(), t.T.folder_requests.length],
       ['1 Test St', '4A', who, false, 2, 2]);
     await t.ctx.close();
   }
+
+  t = await open(browser, { sw: ON_NYC, member: NYC });
+  p = t.page;
+  await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+  Object.assign(t.T.folder_requests[0], { status: 'failed', step: 'folder', message: null });
+  await p.waitForFunction(() => document.querySelector('#apSteps li[data-state="failed"]'));
+  check('failed with no reason given: the line says where it stopped and what to do', await p.$$eval('#apSteps [data-note]', e => e.map(x => x.textContent)), ['It stopped here. Try again, or ask Matt.']);
+  await t.ctx.close();
 
   /* ---------- slow: six minutes (shortened here), then the page stops waiting ---------- */
   t = await open(browser, { sw: ON_NYC, member: NYC, slowMs: 500 });
@@ -336,8 +371,8 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
   check('slow: nothing is said before the time is up', await p.$('#apSlow'), null);
   await p.waitForSelector('#apSlow');
-  check('slow: the sentence, the lines as they stood, and a way on', [await text(p, '#apSlow'), await lines(p), await text(p, '#apAgain')],
-    ['This is taking longer than usual. It will finish on its own; look in Resell in a few minutes.', ['doing:Making the folder', 'wait:Asana task', 'wait:Listing'], 'Start another']);
+  check('slow: the sentence (in place of the line about leaving), the lines as they stood, and a way on', [await text(p, '#apSlow'), await p.$('#apLeave'), await lines(p), await text(p, '#apAgain')],
+    ['This is taking longer than usual. It will finish on its own; look in Resell in a few minutes.', null, ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Get the listing ready'], 'Start another']);
   const before = mine(t, /^folder_requests\?id=/).length;
   await p.waitForTimeout(400);
   check('slow: the page has stopped asking', mine(t, /^folder_requests\?id=/).length, before);
@@ -363,7 +398,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   t = await open(browser, { sw: ON_NYC, member: NYC, requests: [{ id: 'fr8', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', status: 'working', start_listing: true, point_person: 'some-agent', step: 'folder', asked_at: new Date().toISOString(), message: null, result: {} }] });
   p = t.page;
   await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
-  check('join: a listing already asked for here is shown where it stands, and says so', [await lines(p), await text(p, '[data-joined]')], [['done:Folder made', 'doing:Making the Asana task', 'wait:Listing'], 'This listing was already asked for. Here is where it stands.']);
+  check('join: a listing already asked for here is shown where it stands, and says so', [await lines(p), await text(p, '[data-joined]')], [['done:Folder made', 'doing:Making the Asana task', 'wait:Get the listing ready'], 'This listing was already asked for. Here is where it stands.']);
   await t.ctx.close();
   t = await open(browser, { sw: ON_NYC, member: NYC });
   p = t.page;
@@ -371,7 +406,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   Object.assign(t.T.folder_requests[0], { status: 'done', result: { path: 'GVC - New York/Building Information/1 Test St/4A', url: 'https://drive.google.com/drive/folders/NEWF', asana: null } });
   await p.waitForFunction(() => /^Folder made/.test(document.getElementById('apState').textContent));
   check('done with no step: the folder is there and the page says the listing was not started', [await text(p, '#apState'), await p.$$eval('[data-note]', e => e.map(x => x.textContent)), await p.$('#apSteps'), await p.$('#apListing'), await text(p, '#apOpen'), await text(p, '#apAgain')],
-    ['Folder made: 1 Test St - 4A', ['The listing was not started: starting listings is switched off just now.'], null, null, 'Open folder', 'Start another']);
+    ['Folder made: 1 Test St, 4A', ['The listing was not started: starting listings is switched off just now.'], null, null, 'Open folder', 'Start another']);
   await t.ctx.close();
 
   /* ---------- the two stops ---------- */
@@ -401,6 +436,15 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     [await stopFor([deal({ market: 'NJ', address: '1 Test Ln', unit: null, city: 'Otherton', label: '1 Test Ln' })], { market: 'NJ', address: '1 Test Ln', unit: '', town: 'Testville' }),
       (await stopFor([deal({ market: 'NJ', address: '1 Test Ln', unit: null, city: 'Testville NJ', label: '1 Test Ln' })], { market: 'NJ', address: '1 Test Ln', unit: '', town: 'Testville' }))[1]], [CLEAR, true]);
 
+  {
+    const x = await open(browser, { sw: ON_ALL, props: [deal({ id: 'live4' })] });
+    await x.page.click('[data-mkt="NYC"]'); await x.page.fill('#apAddress', '1 Test St'); await x.page.fill('#apUnit', '4A');
+    check('stop: the stop sits between the Address and Unit row and the hint under it, and while it shows the button does not blame the point person',
+      [(await text(x.page, '#apStop')).slice(0, 41), await x.page.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return r('#apStop').top >= r('.ap-two').bottom && r('#apStop').bottom <= r('#apHow').top && r('#apHow').bottom <= r('#apType').top; }), await text(x.page, '#apNeed'), (await goState(x.page))[0]],
+      ['This listing is already in the workspace.', true, '', true]);
+    await x.ctx.close();
+  }
+
   /* ---------- houses: the suggestion fills the town too ---------- */
   t = await open(browser, { sw: ON_ALL, places: PLACES, buildings: BUILDINGS });
   p = t.page;
@@ -415,12 +459,12 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   /* ---------- who gets it: each role, and under View as ---------- */
   for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { sw: ON_ALL, member: { name: 'Some One', initials: 'SO', role, market: 'NYC' } });
-    check('on, role ' + role + (may ? ': the new form, and the three reads' : ': refused by the shell, no form, and none of the three reads'),
-      [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), await visible(t.page, 'select#apLead'), KNOWN.map(re => mine(t, re).length)], may ? [true, false, true, [1, 1, 1]] : [false, true, false, [0, 0, 0]]);
+    check('on, role ' + role + (may ? ': the new form, the switch read once and the three reads' : ': refused by the shell, no form, and no read of the switch or of the three'),
+      [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), await visible(t.page, 'select#apLead'), swReads(t), KNOWN.map(re => mine(t, re).length)], may ? [true, false, true, 1, [1, 1, 1]] : [false, true, false, 0, [0, 0, 0]]);
     await t.ctx.close();
   }
   t = await open(browser, { sw: ON_ALL, viewas: 'agent-nyc' });
-  check('View as an agent: refused as an agent is, and the three reads are not made', [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), KNOWN.map(re => mine(t, re).length)], [false, true, [0, 0, 0]]);
+  check('View as an agent: refused as an agent is, and neither the switch nor the three are read', [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), swReads(t), KNOWN.map(re => mine(t, re).length)], [false, true, 0, [0, 0, 0]]);
   await t.ctx.close();
   t = await open(browser, { sw: ON_ALL, viewas: 'ops-nyc' });
   check('View as New York\'s ops manager: the new form, on their market', [await text(t.page, 'h1'), await pressed(t.page, '[data-mkt="NYC"]'), (await goState(t.page))[1]], ['Start a listing', 'true', 'Start the listing']);
@@ -432,6 +476,11 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await startForm(p); await p.click('#apGo');
   await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent);
   check('on: a refusal reads as one plain sentence, and the form stays', [await text(p, '#apErr'), await p.inputValue('#apAddress')], ['Only the owner and ops managers can make a folder.', '1 Test St']);
+  await t.ctx.close();
+  t = await open(browser, { sw: ON_NYC, member: NYC });
+  p = t.page;
+  await startForm(p);
+  check('on: a request that fails with no reason says so and what to do, and the form stays', [await failSend(p), await p.inputValue('#apAddress'), await p.$('#apSteps')], ['That didn\'t go through. Try again in a minute.', '1 Test St', null]);
   await t.ctx.close();
   for (const width of [390, 375]) {
     t = await open(browser, { sw: ON_NYC, member: NYC, plain: true, buildings: BUILDINGS, props: [deal({ id: 'live9', address: '12 Test Ave', unit: '4A', label: '12 Test Ave - 4A' })], viewport: { width, height: 1250 } });

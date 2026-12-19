@@ -108,6 +108,27 @@ open asks for one place are refused.
 Migration 0033 has run (2026-12-12). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
 `test-launch-cleanup.js`.
 
+### Start a listing, part 1 (R6; migration 0044, not run yet): built, switched off, writes nothing to Asana
+
+The plan is one form that makes a new listing's folder and its Asana task, with the sync then making the listing from
+that task as it does for every listing. Only the first half is built:
+
+- **Migration 0044** (`supabase/migrations/0044_start_listing.sql`, undo in `supabase/undo/0044_undo.sql`) gives
+  `folder_requests` five columns: `start_listing`, `point_person` (a roster id), and three only this app may fill,
+  `step`, `task_gid` and `listing_id` (the table's stamp empties them on every insert). It also takes 0040's two stamp
+  trigger functions off the API. Back up, then run it before the page's switch is ever turned on.
+- **The maker treats a `start_listing` request as a folder-only one.** It makes the folder, sets no `step`, reads no
+  switch file for it and never calls Asana; its log line says a listing was asked for.
+- **The switch's writer exists and nothing calls it.** `asana-write.js` has `readStartSwitch` (the file would be
+  `%USERPROFILE%\.gvc-helper\start-listing.json`, `{ "on": true, "markets": ["NYC"] }`) and `sayStartSwitch` (one
+  `sync_state` row, kind `start-listing`, detail `on:NYC`, at most once a minute, and nothing at all while off). No run
+  reads the file or writes the row, so making the file today changes nothing, and the page stays "Add a property to
+  Drive". The call goes into `writeWaiting` in part 2, with the code that makes the Asana task, so the form can never
+  open before the task can be made. No code makes the file.
+
+Part 2 (the task, the sync for that one task, linking the folder) waits on Matt's answers and a proof on a made-up
+listing. Tests: `test-folder-make.js`, `test-asana-write.js`, `test-add-place.js`, `test-migrations.js`.
+
 ## The pipeline read (stage R1, migration 0039: `pipeline.js`)
 
 Once a day at 4:30, with the Asana token and the helper account, the helper reads Jonathan's Asana project ND Pipeline (read-only:

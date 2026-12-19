@@ -221,6 +221,12 @@ A job with no folder gets **Make its folder** on its page; a building or propert
 here** line (M35, from the nightly scan's decision-25 pass), add a `folder_requests` row (migration 0033). Only Matt and
 ops may ask; Matt's desktop helper (`helper/folder-make.js`) makes the folder and its starter folders by the rule and
 only ever makes folders, and its quiet Asana step is switched by `%USERPROFILE%\.gvc-helper\folder-asana.json` (the Drive Link fill is on; the subtask tick is off).
+**Start a listing** (R6, part 1) is built into the same page and switched off: when the `sync_state` row `start-listing` is fresh and names a
+market, `workspace/add-place/` becomes one form for a new listing there (address with the buildings or houses the workspace knows, unit, sale or
+rental, point person), stops at a listing that already exists, and follows three lines (folder, Asana task, listing). Nothing writes that row yet
+and nothing makes the Asana task: the desktop app's writer for the row is in `helper/asana-write.js` but is not called, and a request that asks
+for a listing (`start_listing`, migration 0044, not run yet) only gets its folder. So today the page is "Add a property to Drive", plus one small
+`sync_state` read made only for the people who may ask. The words and rules both ends share are in `assets/js/folder-request.js`.
 `node helper/scan.js --would-go` shows what the scan would ask for and changes nothing. Details: `helper/README.md`.
 
 ### Making a job's pieces through the desktop helper

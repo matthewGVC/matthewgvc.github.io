@@ -17,6 +17,11 @@
    to 3 minutes for Drive's real id, record the place and link the deal, and (only while folder-asana.json lets it)
    do the quiet Asana step. Anything that stops it marks the request failed with the sentence that says why.
 
+   A request may ask to start a listing (start_listing with a point_person; migration 0044, R6 part 1). Making the
+   listing's Asana task is not built yet, so such a request is worked exactly as a folder-only one: the folder is
+   made, no step, task_gid or listing_id is ever set, no switch file is read for it and Asana is not called. The log
+   says a listing was asked for.
+
    It ONLY ever makes folders (fs.mkdirSync): it never renames, moves or deletes anything, never opens paperwork,
    never makes a missing market root, and never names an Asana verb (asana-write.js's writeFolderStep does that,
    reached through `call`). Rows are kept as the record (a handful a month): there is no clean().
@@ -267,7 +272,7 @@ function createMaker(o) {
       await setStatus(mine, { status: 'done', finished_at: now().toISOString(), message: r.notes.join(' ') || null,
         result: { path: r.path, url: r.url, place_id: r.place_id, asana: r.asana } });
     } catch (e) { log('folder request ' + mine.id + ': the folder ' + r.path + ' exists, but its done mark could not be written: ' + e.message); }
-    log('made folder ' + r.path);
+    log('made folder ' + r.path + (mine.start_listing === true ? ' (a listing was asked for; listings are not started from here yet)' : ''));
     return { done: mine.id, path: r.path };
   }
 

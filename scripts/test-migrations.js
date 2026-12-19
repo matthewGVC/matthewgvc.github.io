@@ -1611,6 +1611,7 @@ const UNCONFIRMED = ['tvfake'];
     const noAsk = {};
     for (const w of ['adminu', 'mktg', 'teamrole', 'team', 'agentu', 'stranger', 'anon']) noAsk[w] = !!(await askErr33(w, '37 Folder St ' + w, null));
     check('0033: admin, marketing, a team member, the shared sign-in, an agent, a stranger and anon may not ask', noAsk, { adminu: true, mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
+    if (UPTO >= '0044') check('0033: an ask made the old way is a folder ask (0044\'s columns default to no listing, no step, no task)', [r33.start_listing, r33.point_person, r33.step, r33.task_gid, r33.listing_id], [false, null, null, null, null]);
     check('0033: a person cannot pretend to be the helper by sending its name', (await ask33('matt', '38 Folder St', null, true)).rows[0].asked_name === 'Spoofed', false);
 
     /* one open ask per place, a NULL unit included */
@@ -2626,14 +2627,18 @@ const UNCONFIRMED = ['tvfake'];
       return (await db.query(`insert into public.properties (slug, label, market, stage, side, asana_gid, core) values ($1, $2, $3, $4, $5, $6, '{}') returning id`,
         ['43-test-' + (++n43), '43 Test St ' + n43, o.market, stage, o.side, o.gid])).rows[0].id;
     };
-    const ask = (who, pid, move) => as(who, 'select public.ask_stage($1, $2) r', [pid, move]).then(r => r.rows[0].r, e => e.message);
+    /* This Postgres keeps time to the millisecond (the real one to the microsecond), so two stage rows written one
+       after the other can carry the same asked_at; their order, here and in ask_stage's own "newest row", is then
+       left to their random ids. Every stage row this section writes therefore waits for the clock's next millisecond. */
+    const tick = async out => { const t0 = Date.now(); while (Date.now() <= t0 + 1) await new Promise(r => setTimeout(r, 1)); return out; };
+    const ask = (who, pid, move) => as(who, 'select public.ask_stage($1, $2) r', [pid, move]).then(r => r.rows[0].r, e => e.message).then(tick);
     const said = out => typeof out === 'string' ? out : 'asked';
     const sw = (detail, ok, minsAgo) => db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ('stage-write', now() - make_interval(mins => $3), $2, $1)
       on conflict (kind) do update set checked_at = excluded.checked_at, ok = excluded.ok, detail = excluded.detail`, [detail, ok !== false, minsAgo || 0]);
     const stageRows = async pid => (await db.query(`select field, asana_field, value, asked_by, status, error, change_id, task_gid from public.asana_writes where property_id = $1 and field = 'stage' order by asked_at, id`, [pid])).rows;
     const clear = () => db.query(`delete from public.asana_writes where field = 'stage'`);
     const put = (pid, o) => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by, status, error, asked_at)
-      values ($1, 'g', 'stage', 'Listing Status', to_jsonb($2::text), $3, $4, $5, now() - make_interval(mins => $6))`, [pid, o.move || 'lost', o.by || 'Someone Else', o.status || 'done', o.error || null, o.mins || 0]);
+      values ($1, 'g', 'stage', 'Listing Status', to_jsonb($2::text), $3, $4, $5, now() - make_interval(mins => $6))`, [pid, o.move || 'lost', o.by || 'Someone Else', o.status || 'done', o.error || null, o.mins || 0]).then(tick);
 
     /* who may ask, and what is written */
     await sw('on');
@@ -2823,6 +2828,98 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.dev_projects where slug = '43-test-dev'`);
     await db.query(`delete from public.sync_state where kind = 'stage-write'`);
     for (const [k] of PEOPLE) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0044: start a listing, part 1: folder_requests' five columns, the stamp, 0040's two trigger functions, and the undo ---------- */
+  if (UPTO >= '0044') {
+    const F44 = fs.readdirSync(DIR).find(f => /^0044_.*\.sql$/.test(f));
+    const SQL44 = fs.readFileSync(path.join(DIR, F44), 'utf8');
+    const U44 = path.join(__dirname, '..', 'supabase', 'undo', '0044_undo.sql');
+    const undo44 = fs.readFileSync(U44, 'utf8');
+    const msg44 = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const cols44 = async () => (await db.query(`select column_name c from information_schema.columns where table_name = 'folder_requests' and column_name in ('start_listing', 'point_person', 'step', 'task_gid', 'listing_id') order by 1`)).rows.map(r => r.c);
+    const px44 = async fn => (await db.query(`select has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn])).rows;
+    const stamp44 = async () => (await db.query(`select prosrc s from pg_proc where proname = 'folder_requests_stamp'`)).rows[0].s;
+    const sig44 = async () => JSON.stringify([await cols44(), (await db.query(`select conname from pg_constraint where conrelid = 'public.folder_requests'::regclass order by 1`)).rows.map(r => r.conname),
+      (await db.query(`select policyname, qual, with_check from pg_policies where tablename = 'folder_requests' order by 1`)).rows, await stamp44(), (await db.query('select count(*)::int n from public.folder_requests')).rows[0].n]);
+    const pol33 = (await db.query(`select policyname, qual, with_check from pg_policies where tablename = 'folder_requests' order by 1`)).rows;
+
+    // the 0040 section above undoes and re-applies 0040, which gives its two functions their default rights back: 0044 goes on top again, as a numbered run leaves it
+    await db.exec(SQL44);
+    check('0044: the five columns are there', await cols44(), ['listing_id', 'point_person', 'start_listing', 'step', 'task_gid']);
+    check('0044: the policies and the two helpers are 0033\'s, untouched', [pol33.map(p => p.policyname), /may_ask_folder|may_read_folder_requests|create policy|drop policy/.test(SQL44.replace(/^--.*$/gm, ''))],
+      [['askers add folder requests', 'helper works folder requests', 'owner clears folder requests', 'readers read folder requests'], false]);
+
+    /* a plain ask is as it was */
+    const plain = (await as('matt', `insert into public.folder_requests (market, type, address, unit) values ('NYC', 'resale', '44 Plain St', '2B') returning *`)).rows[0];
+    check('0044: a folder-only ask is not a listing ask, and its new columns are empty', [plain.start_listing, plain.point_person, plain.step, plain.task_gid, plain.listing_id, plain.status], [false, null, null, null, null, 'waiting']);
+
+    /* a listing ask, and what an asker can never set */
+    const SPOOF = `insert into public.folder_requests (market, type, address, unit, start_listing, point_person, step, task_gid, listing_id, status) values ('NYC', 'rental', $1, $2, true, 'some-agent', 'task', '1200000000000001', gen_random_uuid(), 'done') returning *`;
+    const st = (await as('matt', SPOOF, ['44 Start St', '3C'])).rows[0];
+    check('0044: the owner asks for a listing: the type and point person are kept; the step, the task and the listing sent with it are emptied, and it waits',
+      [st.start_listing, st.type, st.point_person, st.step, st.task_gid, st.listing_id, st.status, st.asked_by], [true, 'rental', 'some-agent', null, null, null, 'waiting', id.matt]);
+    const stK = (await as('karl', SPOOF, ['45 Start St', null])).rows[0];
+    check('0044: an ops manager asks the same way, and the desktop app\'s own account cannot hand itself a task on insert either', [[stK.start_listing, stK.step, stK.task_gid, stK.listing_id],
+      (await as('helper', SPOOF, ['46 Start St', null])).rows.map(r => [r.start_listing, r.step, r.task_gid, r.listing_id])[0]], [[true, null, null, null], [true, null, null, null]]);
+    const no44 = {};
+    for (const w of ['adminu', 'mktg', 'teamrole', 'team', 'agentu', 'stranger', 'anon']) no44[w] = !!(await msg44(w, `insert into public.folder_requests (market, type, address, start_listing, point_person) values ('NYC', 'resale', $1, true, 'some-agent')`, ['47 Start St ' + w]));
+    check('0044: who may ask is unchanged: admin, marketing, a team member, the shared sign-in, an agent, a stranger and anon may not start a listing', no44, { adminu: true, mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
+    check('0044: one open ask per place still holds across the two kinds (a listing ask where a folder is being made is refused, and the other way round)',
+      [/folder_requests_open_place/.test(await msg44('matt', `insert into public.folder_requests (market, type, address, unit, start_listing, point_person) values ('NYC', 'resale', '44 plain st', '2b', true, 'some-agent')`) || ''),
+        /folder_requests_open_place/.test(await msg44('karl', `insert into public.folder_requests (market, type, address, unit) values ('NYC', 'resale', '44 START ST', '3c')`) || '')], [true, true]);
+
+    /* the checks */
+    const p44 = (await db.query(`insert into public.properties (slug, label, core) values ('44-deal-st', '44 Deal St', '{}') returning id`)).rows[0].id; added28++;
+    check('0044: a listing ask needs a point person, and never names a deal that exists', [
+      /folder_requests_start_listing_check/.test(await msg44('matt', `insert into public.folder_requests (market, type, address, start_listing) values ('NYC', 'resale', '48 Start St', true)`) || ''),
+      /folder_requests_start_listing_check/.test(await msg44('matt', `insert into public.folder_requests (market, type, address, start_listing, point_person, property_id) values ('NYC', 'resale', '48 Start St', true, 'some-agent', $1)`, [p44]) || ''),
+      await msg44('matt', `insert into public.folder_requests (market, type, address, property_id) values ('NYC', 'resale', '49 Start St', $1)`, [p44])], [true, true, null]);
+    check('0044: a point person is a roster id by shape (lower case, digits and hyphens), nothing else',
+      [/point_person_check/.test(await msg44('matt', `insert into public.folder_requests (market, type, address, start_listing, point_person) values ('NYC', 'resale', '50 Start St', true, 'Some Agent')`) || ''),
+        /point_person_check/.test(await msg44('matt', `insert into public.folder_requests (market, type, address, start_listing, point_person) values ('NYC', 'resale', '50 Start St', true, '')`) || '')], [true, true]);
+
+    /* only the desktop app moves a request along */
+    const upd44 = {};
+    for (const w of ['matt', 'karl', 'adminu', 'agentu']) { try { upd44[w] = (await as(w, `update public.folder_requests set step = 'task', task_gid = '1200000000000002' where id = $1`, [st.id])).affectedRows || 0; } catch (e) { upd44[w] = 'refused'; } }
+    check('0044: nobody but the desktop app sets a step or a task (the asker and the owner included)', upd44, { matt: 0, karl: 0, adminu: 0, agentu: 0 });
+    const lid = (await db.query('select gen_random_uuid() u')).rows[0].u;
+    const walk = [];
+    for (const s of ['folder', 'sending', 'task', 'listing']) walk.push((await as('helper', `update public.folder_requests set step = $2 where id = $1 returning step`, [st.id, s])).rows[0].step);
+    check('0044: the desktop app walks the steps, stores the task and the listing', [walk, (await as('helper', `update public.folder_requests set task_gid = '1200000000000003', listing_id = $2, status = 'done' where id = $1 returning task_gid, listing_id, status`, [st.id, lid])).rows],
+      [['folder', 'sending', 'task', 'listing'], [{ task_gid: '1200000000000003', listing_id: lid, status: 'done' }]]);
+    check('0044: a step that is not one of the four, and a task id that is not digits, are refused', [
+      /folder_requests_step_check/.test(await msg44('helper', `update public.folder_requests set step = 'done' where id = $1`, [st.id]) || ''),
+      /folder_requests_task_gid_check/.test(await msg44('helper', `update public.folder_requests set task_gid = 'x; drop' where id = $1`, [st.id]) || '')], [true, true]);
+    check('0044: the asker reads the step, the task and the listing of their own ask (the read policy is 0033\'s)', (await as('karl', 'select step, task_gid, listing_id from public.folder_requests where id = $1', [st.id])).rows, [{ step: 'listing', task_gid: '1200000000000003', listing_id: lid }]);
+
+    /* the trigger functions */
+    for (const fn of ['deal_record_stamp', 'deal_party_stamp', 'folder_requests_stamp']) check('0044: ' + fn + ' is executable by neither anon nor authenticated', await px44(fn), [{ a: false, u: false }]);
+    check('0044: nobody calls 0040\'s two stamp functions through the API', [await fails('matt', 'select public.deal_record_stamp()'), await fails('helper', 'select public.deal_party_stamp()'), await fails('anon', 'select public.deal_record_stamp()')], [true, true, true]);
+    const d44 = (await as('helper', `insert into public.deal_records (source, source_tab, address, unit) values ('nyc-progress', 't44', '1 Test St', '4A') returning id, updated_by, updated_at is not null t`)).rows[0];
+    check('0044: and their triggers still stamp a record', [d44.updated_by, d44.t], [id.helper, true]);
+    await db.query('delete from public.deal_records where id = $1', [d44.id]);
+
+    /* run again, and the way back */
+    const s44 = await sig44();
+    let again44 = null; try { await db.exec(SQL44); await db.exec(SQL44); } catch (e) { again44 = e.message; }
+    check('0044: running it twice more changes nothing (columns, checks, policies, the stamp, the rows)', [again44, await sig44() === s44], [null, true]);
+    check('0044: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+    let u44 = null; try { await db.exec(undo44); await db.exec(undo44); } catch (e) { u44 = e.message; }
+    check('0044: the undo applies, twice: the columns and their checks are gone, the stamp is 0033\'s again, and every ask is still there as a folder ask',
+      [u44, await cols44(), (await db.query(`select count(*)::int n from pg_constraint where conrelid = 'public.folder_requests'::regclass and conname ~ 'start_listing|point_person|step_check|task_gid'`)).rows[0].n, /task_gid/.test(await stamp44()),
+        (await db.query(`select status, type from public.folder_requests where id = $1`, [st.id])).rows], [null, [], 0, false, [{ status: 'done', type: 'rental' }]]);
+    check('0044: after the undo the stamp still stamps, its own rights are still 0035\'s, and 0040\'s two functions can be called again as 0040 left them',
+      [(await as('matt', `insert into public.folder_requests (market, type, address, status) values ('FL', 'resale', '51 Start St', 'done') returning status, asked_by`)).rows, await px44('folder_requests_stamp'), await px44('deal_record_stamp'), await px44('deal_party_stamp'),
+        JSON.stringify((await db.query(`select policyname, qual, with_check from pg_policies where tablename = 'folder_requests' order by 1`)).rows) === JSON.stringify(pol33)],
+      [[{ status: 'waiting', asked_by: id.matt }], [{ a: false, u: false }], [{ a: true, u: true }], [{ a: true, u: true }], true]);
+    let b44 = null; try { await db.exec(SQL44); } catch (e) { b44 = e.message; }
+    check('0044: 0044 applies again after the undo, with its rules back', [b44, await cols44(), await px44('deal_record_stamp'),
+      (await as('karl', SPOOF, ['52 Start St', null])).rows.map(r => [r.start_listing, r.step, r.task_gid])[0]], [null, ['listing_id', 'point_person', 'start_listing', 'step', 'task_gid'], [{ a: false, u: false }], [true, null, null]]);
+
+    // leave the tables as they were found
+    await db.query(`delete from public.folder_requests where address ~* '^(4[4-9]|5[0-2]) (plain|start) st'`);
+    await db.query('delete from public.properties where id = $1', [p44]); added28--;
   }
 
   /* ---------- the switch: the shared account stops ---------- */

@@ -366,7 +366,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       check('People of a deal we listed: Other side, Our side, Building, each holding its roles in order, the role heading plural when there are several', await p.$$eval('.ds-grp', g => g.map(x => [x.querySelector('h3').textContent, [...x.querySelectorAll('.ds-role')].map(r => [r.dataset.role, r.querySelector('h4').textContent])])), [
         ['Other side', [['purchaser_attorney', 'Purchaser\'s attorney'], ['buyer_agent', 'Buyer\'s agent'], ['purchaser', 'Purchaser']]],
         ['Our side', [['seller_attorney', 'Seller\'s attorney'], ['seller_agent', 'Seller\'s agent'], ['seller', 'Sellers']]],
-        ['Building', [['manager', 'Managing agent'], ['manager_assistant', 'Managing agent\'s assistant'], ['closing_agent', 'Closing agent']]]]);
+        ['Building', [['manager', 'Managing agent'], ['manager_assistant', 'Assistant'], ['closing_agent', 'Closing agent']]]]);
       check('several people in one role: the role heading once, each person a name row (a paragraph, never a heading), the second with a 1px line above and 16px between', await p.$eval('.ds-role[data-role="seller"]', r => { const ps = [...r.querySelectorAll('.ds-person')], cs = getComputedStyle(ps[1]);
         return [r.querySelectorAll('h4').length, r.querySelectorAll('h1,h2,h3,h4,h5,h6').length, ps.map(x => x.querySelector('.ds-name').tagName), cs.borderTopWidth, cs.borderTopStyle, parseFloat(cs.marginTop) + parseFloat(cs.paddingTop), getComputedStyle(ps[0]).borderTopWidth, getComputedStyle(ps[0].querySelector('.ds-name')).fontSize]; }),
         [1, 1, ['P', 'P'], '1px', 'solid', 16, '0px', '16px']);

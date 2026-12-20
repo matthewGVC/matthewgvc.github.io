@@ -29,7 +29,7 @@
                                      each year (newest first), No closing date
      peopleGroups(people, side)      the deal's people laid out by side, from the record's side alone: side 'list' gives Other
                                      side (purchaser's attorney, buyer's agent, purchaser), Our side (seller's attorney,
-                                     seller's agent, seller), Building (managing agent, assistant, closing agent); 'buy' mirrors
+                                     seller's agent, seller), Building (managing agent, assistant, closing agent; an assistant with an elliman.com or gvcrealestateteam.com email is ours and follows our agent under Our side); 'buy' mirrors
                                      it; 'both' or unknown gives one untitled group in the sheet's own role order. A role with
                                      nobody in it, and a group with no role, is left out. [{ key, title, roles: [{ role, label, people }] }]
      contacts(person)                a person's lines: phones (office, cell, home, phone), then email, then fax:
@@ -123,7 +123,7 @@
     ['seller_agent', 'Seller\'s agent', 'Seller\'s agents'],
     ['buyer_agent', 'Buyer\'s agent', 'Buyer\'s agents'],
     ['manager', 'Managing agent', 'Managing agents'],
-    ['manager_assistant', 'Managing agent\'s assistant', 'Managing agent\'s assistants'],
+    ['manager_assistant', 'Assistant', 'Assistants'],
     ['closing_agent', 'Closing agent', 'Closing agents']
   ];
 
@@ -229,6 +229,7 @@
 
   function kindOf(key) { var row = TERMS.filter(function (t) { return t[0] === key; })[0]; return row ? row[2] : null; }
 
+  var AMBIGUOUS = ['assessment', 'capitalContribution', 'financingAmount'];
   function termText(key, value, w) {
     var s = txt(value), kind = kindOf(key);
     w = w || {};
@@ -236,6 +237,7 @@
     if ((kind === 'date' || key === 'signedContract' || key === 'closingDate') && w.date && day(s)) return w.date(day(s));
     if ((kind === 'money' || key === 'salePrice') && w.money && /^\$?\d{1,3}(,?\d{3})*(\.\d{1,2})?$/.test(s)) {
       var n = Number(s.replace(/[$,]/g, ''));
+      if (AMBIGUOUS.indexOf(key) !== -1 && s.indexOf('$') === -1 && n < 100) return s;   // a bare 1, 2 or 1.5 there is a percent or a count of months: never dollars
       return n % 1 ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : w.money(n);
     }
     return s;
@@ -265,18 +267,22 @@
   }
 
   var HOLDS = ['name', 'firm', 'address', 'office', 'cell', 'home', 'fax', 'phone', 'email'];
+  /* the sheet's "Assistant" line is stored as the managing agent's assistant wherever it sits; it is ours when the email is the team's own */
+  var OUR_MAIL = /@([a-z0-9-]+\.)*(elliman\.com|gvcrealestateteam\.com)$/i;
+  function ourAssistant(p) { return !!p && p.role === 'manager_assistant' && OUR_MAIL.test(txt(p.email)); }
   var ORDER = ROLES.map(function (r) { return r[0]; });
   var OTHER = ['purchaser_attorney', 'buyer_agent', 'purchaser'], OURS = ['seller_attorney', 'seller_agent', 'seller'], BUILDING = ['manager', 'manager_assistant', 'closing_agent'];
 
   function peopleGroups(people, side) {
-    var plan = side === 'list' ? [['other', 'Other side', OTHER], ['ours', 'Our side', OURS], ['building', 'Building', BUILDING]]
-      : side === 'buy' ? [['other', 'Other side', OURS], ['ours', 'Our side', OTHER], ['building', 'Building', BUILDING]]
+    var withOurs = function (keys) { var i = keys.indexOf(keys.indexOf('seller_agent') !== -1 ? 'seller_agent' : 'buyer_agent'); return keys.slice(0, i + 1).concat(['+manager_assistant'], keys.slice(i + 1)); };   // our assistant follows our agent
+    var plan = side === 'list' ? [['other', 'Other side', OTHER], ['ours', 'Our side', withOurs(OURS)], ['building', 'Building', BUILDING]]
+      : side === 'buy' ? [['other', 'Other side', OURS], ['ours', 'Our side', withOurs(OTHER)], ['building', 'Building', BUILDING]]
       : [['', '', ORDER]];
     var list = (people || []).map(real).filter(function (p) { return p && (p.ours || HOLDS.some(function (f) { return txt(p[f]) !== ''; })); });
     return plan.map(function (g) {
-      var roles = g[2].map(function (key) {
-        var r = ROLES.filter(function (x) { return x[0] === key; })[0];
-        var mine = list.filter(function (p) { return p.role === key; }).sort(function (a, b) { return (+a.position || 0) - (+b.position || 0); });
+      var roles = g[2].map(function (k) {
+        var key = k.charAt(0) === '+' ? k.slice(1) : k, r = ROLES.filter(function (x) { return x[0] === key; })[0];
+        var mine = list.filter(function (p) { return p.role === key && (key !== 'manager_assistant' || g[0] === '' || ourAssistant(p) === (k !== key)); }).sort(function (a, b) { return (+a.position || 0) - (+b.position || 0); });
         return mine.length ? { role: key, label: mine.length > 1 ? r[2] : r[1], people: mine } : null;
       }).filter(Boolean);
       return { key: g[0], title: g[1], roles: roles };
@@ -346,10 +352,12 @@
   function inRole(people, role) {
     return (people || []).map(real).filter(function (p) { return p && p.role === role; }).sort(function (a, b) { return (+a.position || 0) - (+b.position || 0); });
   }
-  function printCell(people, role) {
+  /* an assistant with the team's own email sits in our agent's cell and prints as one of ours; any other assistant stays under the managing agent */
+  function printCell(people, role, ourSide) {
     var r = ROLES.filter(function (x) { return x[0] === role; })[0], under = own(UNDER, role);
     var mine = inRole(people, role).map(function (p) { return printPerson(p, ''); }).filter(Boolean);
-    var more = under ? inRole(people, under[0]).map(function (p) { return printPerson(p, under[1]); }).filter(Boolean) : [];
+    var more = under ? inRole(people, under[0]).filter(function (p) { return !ourAssistant(p); }).map(function (p) { return printPerson(p, under[1]); }).filter(Boolean) : [];
+    if (ourSide) more = more.concat(inRole(people, 'manager_assistant').filter(ourAssistant).map(function (p) { return printPerson(Object.assign({}, p, { ours: true }), 'Assistant'); }).filter(Boolean));
     return { role: role, label: mine.length > 1 ? r[2] : r[1], people: mine.concat(more) };
   }
   /* lines a text takes in a half-width cell: about 34 characters a line (fewer for the larger name and for a value beside its label) */
@@ -366,7 +374,8 @@
     var building = held(d.property_name) ? txt(d.property_name) : held(t.propertyName) ? txt(t.propertyName) : '';
     var merged = {}; Object.keys(d).forEach(function (k) { merged[k] = d[k]; });
     if (!held(d.address) && !held(d.property_name)) merged.property_name = building;
-    var pairs = PAIRS.map(function (pr) { return pr.map(function (role) { return printCell(people, role); }); });
+    var ourAgent = d.side === 'buy' ? 'buyer_agent' : 'seller_agent';   // the agent cell on our side; our own assistant sits in it
+    var pairs = PAIRS.map(function (pr) { return pr.map(function (role) { return printCell(people, role, role === ourAgent); }); });
     var head = headRows(d, w), closing = (head.filter(function (x) { return x[0] === 'closingDate'; })[0] || [])[2];
     var deal = printOrder(termRows(d, w, true), closing);
     var lines = pairs.reduce(function (n, pr) { return n + Math.max(cellLines(pr[0]), cellLines(pr[1])); }, 0) +

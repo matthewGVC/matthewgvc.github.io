@@ -195,7 +195,7 @@ const DOC_HTML = '<p>100 Example St - 4A</p><table><tr><td>Price</td><td>$2,350,
 const MAMMOTH_URL = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
 
 async function open(browser, opts) {
-  const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 } : {});
+  const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 } : process.env.SHOTS ? { deviceScaleFactor: 2 } : {});
   if (opts.drive) await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
   const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [], asks = [], urls = [];
@@ -3629,6 +3629,17 @@ function part(n) {
       check('R3c: View as an agent draws nothing', await (async () => { const x = await see({ prop: grave(), sw: BK }, { init: () => sessionStorage.setItem('gvc.viewas', 'agent-nyc') }); const r = [await has(x.page, '#stageAskBtn'), await has(x.page, '#stageBringBack')]; await x.ctx.close(); return r; })(), [0, 0]);
 
       // plain words, and the walkthrough's targets are unchanged
+      if (process.env.SHOTS) {   // screenshots (made-up rows, two pixels to the pixel): SHOTS=<folder> node scripts/test-job-page.js
+        const shot = async (pg, name, sel) => { await pg.mouse.move(2, 2); await (sel ? pg.locator(sel).screenshot({ path: process.env.SHOTS + '/r3c-' + name + '.png' }) : pg.screenshot({ path: process.env.SHOTS + '/r3c-' + name + '.png' })); };
+        const phone = async (o, steps, name) => { const x = await see(o, { phone: true }); await x.page.setViewportSize({ width: 390, height: 844 }); await x.page.evaluate(() => document.getElementById('stagesCard').scrollIntoView({ block: 'center' })); await steps(x.page); await shot(x.page, name); await x.ctx.close(); };
+        await phone({ prop: grave({ offFrom: 'Live' }), sw: BK }, async pg => { await pg.click('#stageAskBtn'); }, 'bring-back-phone-390');
+        await phone({ prop: grave({ offFrom: 'Live' }), sw: BK }, async pg => { await pick(pg, 'back-prep'); }, 'bring-back-confirm-phone-390');
+        await phone({ prop: deal('In contract'), sw: BK }, async pg => { await pg.click('#stageAskBtn'); }, 'fell-through-sale-phone-390');
+        await phone({ prop: deal('In contract', { kind: 'rental' }), sw: BK }, async pg => { await pg.click('#stageAskBtn'); }, 'fell-through-rental-phone-390');
+        await phone({ prop: grave({ offFrom: 'Live' }), sw: BK, writes: [wr('back-active', 'done', { done_at: OLDMIN(1) })] }, async () => {}, 'moved-in-asana-phone-390');
+        await phone({ prop: grave(), sw: SW('on') }, async () => {}, 'quiet-line-phone-390');
+        { const x = await see({ prop: grave({ offFrom: 'Live' }), sw: BK }); await x.page.setViewportSize({ width: 1280, height: 800 }); await x.page.evaluate(() => document.getElementById('stagesCard').scrollIntoView({ block: 'center' })); await x.page.click('#stageAskBtn'); await shot(x.page, 'bring-back-popover-1280'); await x.ctx.close(); }
+      }
       check('R3c: the plain words hold in every new string: no helper, desktop app, check code or table name, and no dash', await (async () => { const out = []; for (const [o, mv] of [[{ prop: grave(), sw: BK }, 'back-active'], [{ prop: deal('In contract'), sw: BK }, null]]) { const x = await see(o); if (mv) await pick(x.page, mv); else await x.page.click('#stageAskBtn'); out.push(await x.page.evaluate(() => { const s = document.getElementById('stagesCard').innerText; return [/helper|desktop app|\bM\d{1,2}\b|ask_stage|asana_writes|\bDE\b/.test(s), /[–—]/.test(s)]; })); await x.ctx.close(); } return out; })(), [[false, false], [false, false]]);
     }
   }

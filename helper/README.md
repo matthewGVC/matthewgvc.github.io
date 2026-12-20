@@ -248,7 +248,7 @@ exit ends it). Run it from the main repo folder.
   - **The switch is `%USERPROFILE%\.gvc-helper\stage-write.json`; no code makes the file.** It is read
     at use (each run, each 15-second look, each row), never from `config.json`. On only when the file is an object whose
     `on` is exactly `true`; the one other key it reads is `back`, which counts only with `on` and only when exactly `true` (the loud
-    moves; every other key is ignored). As shipped the file holds `{ "on": true }`: the take-off is on and the loud moves are off. A missing or unreadable file, or anything else, is off. While off,
+    moves; every other key is ignored). Since 2026-12-20 the file holds `{ "on": true, "back": true }`: the take-off and the loud moves are on (`{ "on": true }` alone leaves the loud moves off). A missing or unreadable file, or anything else, is off. While off,
     stage rows are left out of the writer's read and of the 15-second look, so they are never claimed. Each run of the
     writer says the switch's word in `sync_state` (kind `stage-write`, detail `off`, `on` or `on+back`) at most once a minute; the page
     and `ask_stage` need `on` or `on+back` within 15 minutes for a take-off and `on+back` for a loud move, so a stopped helper closes
@@ -275,7 +275,7 @@ exit ends it). Run it from the main repo folder.
     `node scripts/test-stage-prove.js` (both use a made-up Asana; neither touches the network).
   - **The bring-back proof, the one noisy proof** (`back-prove.js`; like `stage-prove.js` it works only on the test listing's task,
     takes nothing from the command line, reads no database and writes only through `writeStage`). It moves the test listing out of the
-    Graveyard into In Prep to List, which fires Asana's rules: about ten subtasks and the emails on them. It checks first, by a read,
+    Graveyard into In Prep to List, which fires Asana's rules: about twenty subtasks (twenty when it was run on 2026-12-20) and the emails on them. It checks first, by a read,
     that the task's name starts with "1 Test St", that it is not complete and that it is in the Graveyard, then makes the one move, reads
     the task 5, 15, 30 and 60 seconds after it, and reports what Asana did (subtasks, who they went to, the status, followers). It passes
     when the only call that was not a read was that one section move; what Asana's rules did is reported, never a failure. It refuses

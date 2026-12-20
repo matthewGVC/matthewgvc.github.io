@@ -65,7 +65,7 @@ const run = async (a, extra) => {
   {
     const a = asana(), x = await run(a);
     check('a clean run: one task made, three looks (5, 15, 30 s after), and it passes', [x.r && x.r.ok, x.r && x.r.made, x.naps, a.posts().length], [true, true, [5000, 10000, 15000], 1]);
-    check('the one write is the create call, into the private project, for the made-up listing', [a.writes().map(c => c[0] + ' ' + c[1]), a.posts()[0][2].data.name, a.posts()[0][2].data.memberships[0].project], [['POST /tasks'], '1 Test St - 4A', PRIV]);
+    check('the one write is the create call, into the private project, for the made-up listing', [a.writes().map(c => c[0] + ' ' + c[1]), a.posts()[0][2].data.name, a.posts()[0][2].data.memberships[0].project, a.posts()[0][2].data.projects], [['POST /tasks'], '1 Test St - 4A', PRIV, [PRIV]]);
     check('it never touches the real project but to read its fields', a.calls.filter(c => c[1].indexOf(REAL) !== -1).map(c => c[0] + ' ' + c[1]), ['GET /projects/' + REAL + '/custom_field_settings', 'GET /projects/' + REAL + '/sections']);
     check('every gid it prints is masked, and the task is left (no delete, no edit)', [x.said.join('\n').indexOf(PRIV), x.said.join('\n').indexOf('g-made-000111'), /\.\.\./.test(x.said.join('')) || /…/.test(x.said.join('')), a.writes().length], [-1, -1, true, 1]);
     check('its count file is its own, in the helper\'s home, at one', JSON.parse(fs.readFileSync(path.join(x.home, 'start-prove-count.json'), 'utf8')).n, 1);

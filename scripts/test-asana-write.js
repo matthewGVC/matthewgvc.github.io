@@ -582,7 +582,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('creator: one task is made; the step goes to sending before it and the task is saved after', [r1, steps], [['ok', { gid: 'g-new', sentLink: false }], ['sending', 'created g-new']]);
     check('creator: the two project reads, then one post, and nothing else', a1.calls.map(c => c[0] + ' ' + c[1]), ['GET /projects/PRJ-1/custom_field_settings', 'GET /projects/PRJ-1/sections', 'POST /tasks']);
     check('creator: the post names the task as the folder is named, puts it in the project\'s In Prep to List section with that status, and sends only the sale fields',
-      a1.posts()[0][2], { data: { name: '1 Test St - 4A', memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd0', fR: 'r0', fT: 't0', fP: 'JG' } } });
+      a1.posts()[0][2], { data: { name: '1 Test St - 4A', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd0', fR: 'r0', fT: 't0', fP: 'JG' } } });
     check('creator: no assignee, follower, note, comment or subtask is ever sent', /assignee|followers|notes|html_notes|subtasks|stories/.test(JSON.stringify(a1.posts()[0][2])), false);
     check('creator: the count is added before the post (the post sees it already added) and is one for one task', [todayCount(cf1)], [1]);
     let seenAtPost = null; const cf2 = countFile();
@@ -590,7 +590,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('creator: the count file already says one when the post is made', seenAtPost, 1);
     const rental = asana(); await go(rental, hooks([], { req: REQ({ type: 'rental', unit: '', town: 'Red Bank', market: 'NJ' }) }));
     check('creator: a rental is "(Rental)", Landlord and For Rent; the market\'s full name is the State; a town Asana has is the City/Hood',
-      rental.posts()[0][2].data, { name: '1 Test St (Rental)', memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd3', fR: 'r1', fT: 't1', fC: 'c0', fP: 'JG' } });
+      rental.posts()[0][2].data, { name: '1 Test St (Rental)', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd3', fR: 'r1', fT: 't1', fC: 'c0', fP: 'JG' } });
     const odd = asana(); await go(odd, hooks([], { req: REQ({ town: 'Nowhere' }) }));
     check('creator: a town Asana has no choice for is left out (never created)', Object.keys(odd.posts()[0][2].data.custom_fields).indexOf('fC'), -1);
     const withLink = asana(); const rl = await go(withLink, hooks([], { driveLink: 'https://drive.example/f/1' }));

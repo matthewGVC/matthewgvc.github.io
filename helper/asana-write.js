@@ -463,6 +463,9 @@ async function writeWaiting(o) {
   const sw = readStageSwitch(swFile);
   try { failed += await failOldStageRows(db, clock()); } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   await sayStageSwitch(db, sw, clock(), o.stageState || SAID);
+  // Start a listing's switch, said to the page beside the stage one (and only from a home the app knows: a file that is not there says nothing)
+  const startFile = o.startFile || ((o.home || (o.cfg && o.cfg.home)) ? startSwitchFile(o.home || o.cfg.home) : null);
+  if (startFile) await sayStartSwitch(db, readStartSwitch(startFile), clock(), o.startState);
   const rows = await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw)] });
   for (const w of rows) {
     const isStage = w.field === 'stage';

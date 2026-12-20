@@ -469,14 +469,18 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('start switch: no file means no write, not even "off", and no memory of one', [await AW.sayStartSwitch(none, rd(undefined), at(0), stOff), await AW.sayStartSwitch(none, rd('{"on":false,"markets":["NYC"]}'), at(120), stOff), none.said, stOff.at], [false, false, [], 0]);
       const bad = fakeDb([], []); bad.upsert = async () => { throw new Error('database away'); }; const stBad = { at: 0 };
       check('start switch: a failed write is not thrown and is tried again next time', [await AW.sayStartSwitch(bad, on, at(0), stBad), stBad.at], [false, 0]);
-      // part 1 is dark: with the file on, the writer's run says the stage switch and nothing about listings, with a sign-in or without one
+      // the run says the start-listing switch beside the stage one, once a minute, only with a sign-in, and nothing at all while the file is off
       const hOn = sHome('{"on":true,"markets":["NYC","NJ","FL"]}');
       const run = fakeDb([], props()); await AW.writeWaiting({ db: run, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: hOn, now: NOW, stageState: { at: 0 } });
       const noTok = fakeDb([], []); await AW.writeWaiting({ db: noTok, cfg: {}, fetch: () => { throw new Error('asked'); }, home: hOn, stageState: { at: 0 } });
-      check('start switch: nothing calls it yet. With the file on, a run writes no start-listing row; with no Asana sign-in it writes nothing at all', [run.said.map(x => x[1][0].kind), noTok.said], [['stage-write'], []]);
-      const body = awSrc.slice(awSrc.indexOf("'use strict'"));
-      check('start switch: sayStartSwitch is written once and called nowhere, and the writer\'s run never reads the file',
-        [(body.match(/sayStartSwitch\(/g) || []).length, /function sayStartSwitch\(/.test(body), /readStartSwitch|startSwitchFile|start-listing/.test(body.slice(body.indexOf('async function writeWaiting'), body.indexOf('module.exports')))], [1, true, false]); }
+      check('start switch: with the file on, a run says it (one start-listing row, beside the stage one); with no Asana sign-in it writes nothing at all', [run.said.map(x => x[1][0].kind + ':' + x[1][0].detail), noTok.said], [['stage-write:off', 'start-listing:on:NYC,NJ,FL'], []]);
+      const body = awSrc.slice(awSrc.indexOf("'use strict'")), wbody = body.slice(body.indexOf('async function writeWaiting'), body.indexOf('module.exports'));
+      check('start switch: sayStartSwitch is written once and called once, inside writeWaiting, after the check for a sign-in and after the stage switch\'s word',
+        [(body.match(/sayStartSwitch\(/g) || []).length, /function sayStartSwitch\(/.test(body), (wbody.match(/sayStartSwitch\(/g) || []).length, wbody.indexOf('if (!token)') < wbody.indexOf('sayStartSwitch(') && wbody.indexOf('sayStageSwitch(') < wbody.indexOf('sayStartSwitch(')], [2, true, 1, true]);
+      // a file that is off or missing says nothing, and the run goes on; the writer's one memory is its own (never the stage switch's)
+      const offRun = fakeDb([], props()); await AW.writeWaiting({ db: offRun, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: sHome('{"on":false,"markets":["NYC"]}'), now: NOW, stageState: { at: 0 }, startState: { at: 0 } });
+      const noFile = fakeDb([], props()); await AW.writeWaiting({ db: noFile, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: sHome(undefined), now: NOW, stageState: { at: 0 }, startState: { at: 0 } });
+      check('start switch: with the file off or missing a run writes no start-listing row, not even off', [offRun.said.map(x => x[1][0].kind), noFile.said.map(x => x[1][0].kind)], [['stage-write'], ['stage-write']]); }
 
     /* the runner: the 15-second look, and a restart */
     { const { asanaJobs, asanaWritePoll } = require('../helper/runner.js');

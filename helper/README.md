@@ -108,14 +108,13 @@ open asks for one place are refused.
 Migration 0033 has run (2026-12-12). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
 `test-launch-cleanup.js`.
 
-### Start a listing (R6; migration 0044, not run yet): built, switched off
+### Start a listing (R6; migration 0044, applied): built, switched off
 
 One form makes a new listing's folder and its Asana task, and the sync then makes the listing from that task as it does for every
 listing. Asana stays the master of which listings exist: the form never writes a `properties` row.
 
 - **Migration 0044** (`supabase/migrations/0044_start_listing.sql`, undo in `supabase/undo/0044_undo.sql`) gives `folder_requests` five
-  columns: `start_listing`, `point_person` (a roster id), and three only this app may fill, `step`, `task_gid` and `listing_id`. Back
-  up, then run it before the page's switch is ever turned on.
+  columns: `start_listing`, `point_person` (a roster id), and three only this app may fill, `step`, `task_gid` and `listing_id`. It is applied.
 - **The switch** is `%USERPROFILE%\.gvc-helper\start-listing.json`, `{ "on": true, "markets": ["NYC"] }`. `writeWaiting` reads it beside the
   stage switch and says it to the page (one `sync_state` row, kind `start-listing`, detail `on:NYC`, at most once a minute, nothing
   while off). It is the same commit that lets the app make the task, so the form never opens before the task can be made. With the
@@ -123,15 +122,17 @@ listing. Asana stays the master of which listings exist: the form never writes a
   file does not name ends "The listing was not started: starting listings is not on for this market."). No code makes the file.
 - **Six steps** (`folder-make.js` `makeListing`, with `createListingTask`, `checkBefore` and `syncOneTask` in `asana-write.js`):
   1. before anything is made: the request's own task is read (gone in Asana = the request fails, never a second task); a request left
-     at `sending` with no task id, or one in the last hour, is refused ("look in Asana first"); three requests for the place in an hour
-     are refused; the sync's own matching (`matchTask`) is run on the address's listings, so a taken address, a tie or an old record
-     stops the request in the sync's words before any folder is made; a live task already in Asana (an earlier request's, or one the
+     at `sending` with no task id, or one in the last hour, is refused ("look in Asana first"); the sync's own matching (`matchTask`) is
+     run on the address's listings, so a taken address, a tie or an old record stops the request in the sync's words before any folder
+     is made; after that, three FAILED requests for the address in an hour are refused ("This keeps failing"); a live task already in Asana (an earlier request's, or one the
      scan has cached for that address) is adopted.
   2. the folder, by the same rules (an earlier non-buy-side deal's folder at the place is the folder; a folder already at the exact path
-     with files is kept for a listing, not a stop); its path and link are saved on the request (`result.partial`) with step `folder`.
+     with files is kept for a listing, not a stop, unless a deal of any side already owns that exact folder; an earlier deal's folder must
+     be on the drive or no task is made); its path and link are saved on the request (`result.partial`) with step `folder`.
   3. the task: two project reads, the day's count written to `start-listing-count.json` BEFORE the call (ten a day), step `sending`
-     written before the one create call, then `task_gid` and step `task`. A refusal from Asana (4xx) puts the step back to `folder`;
-     a 5xx or no answer leaves it at `sending` and says the task may have been made. The Drive Link goes in the create call while
+     written before the one create call, then `task_gid` and step `task`. Only a plain refusal (400, 401, 403, 404, 409, 422, 429) puts the step back to `folder`;
+     any other answer (408, 418, a 5xx) or none leaves it at `sending` and says the task may have been made, and the page draws no retry for it.
+     A count file that is there but unreadable counts as the cap reached. The Drive Link goes in the create call while
      `folder-asana.json` is on.
   4. the sync of that one task (`runAsana('task', …)`, waits 60 s for the slot and 90 s for the run; a timeout is not a failure).
   5. the folder linked to the new listing's row when it has none, and the Drive Link filled when it was left out of the create call.

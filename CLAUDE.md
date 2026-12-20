@@ -227,8 +227,9 @@ rental, point person), stops at a listing that already exists, and follows three
 row from `%USERPROFILE%\.gvc-helper\start-listing.json` (`{"on":true,"markets":["NYC"]}`, made by hand, off by default) and, only while the file is on for the
 request's market, makes the folder, then one Asana task (`createListingTask` in `helper/asana-write.js`, ten a day, a count written before each call),
 then asks the sync for that one task and links the folder to the listing it makes (`makeListing` and `finishTasks` in `helper/folder-make.js`; migration 0044,
-not run yet). Asana stays the master of which listings exist: the page never writes a listing, and one request never makes two tasks. With the file off the
-page is "Add a property to Drive" and a listing request is a folder only. `node helper/start-prove.js <project gid>` proves the creator on a private
+applied). Asana stays the master of which listings exist: the page never writes a listing, and one request never makes two tasks. A stop after the create call
+that cannot be told from a made task ("sending") is never asked again and the page draws no retry for it; a damaged daily-count file counts as the cap reached.
+With the file off the page is "Add a property to Drive" and a listing request is a folder only; with it on for the market, the page is the new form and the steps above run. `node helper/start-prove.js <project gid>` proves the creator on a private
 Asana project of Matt's (the gid on the command line only, never in the repo). The words and rules both ends share are in `assets/js/folder-request.js`.
 `node helper/scan.js --would-go` shows what the scan would ask for and changes nothing. Details: `helper/README.md`.
 

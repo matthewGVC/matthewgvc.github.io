@@ -262,6 +262,12 @@ const offIn = (status, section) => Object.assign({}, totm, { asana: { status, se
 check('M14: Graveyard section, TOTM status → no line (there is no TOTM section)', has(M.check(job(totm), ctx()), 'M14').length, 0);
 check('M14: Graveyard section, Listing Removed status → no line', [has(M.check(job(offIn('Listing Removed', '🪦 Graveyard')), ctx()), 'M14').length, M.sectionDisagrees('Listing Removed', 'Graveyard', 'Off market', 'Off market')], [0, false]);
 check('M14: Graveyard status in the Graveyard section → agree, as before', M.sectionDisagrees('Graveyard', '🪦 Graveyard', 'Off market', 'Off market'), false);
+// R3b, D164: the workspace moves a task into the Graveyard and Asana's own rule then sets the status to Graveyard (the same word for lost, withdrawn and paused)
+check('M14: after a move made here: Graveyard status in the Graveyard section → no line (the stored reason does not change either word)', [has(M.check(job(offIn('Graveyard', '🪦 Graveyard')), ctx()), 'M14').length, M.sectionDisagrees('Graveyard', '🪦 Graveyard', 'Off market', 'Off market')], [0, false]);
+check('M14: in the second or two before Asana\'s rule runs (the section is Graveyard, the status is still Active) the line shows, as expected: it is the alarm if the rule ever stops',
+  has(M.check(job(Object.assign({}, totm, { stage: 'Live', asana: { status: 'Active', section: '🪦 Graveyard', stageFromStatus: 'Live', stageFromSection: 'Off market', offWhy: 'lost', offWhyAt: '2026-12-18T15:00:00.000Z' } })), ctx()), 'M14').map(m => m.values),
+  [{ section: '🪦 Graveyard', status: 'Active' }]);
+check('M14: TOTM and Listing Removed in the Graveyard are still no line (unchanged)', [M.sectionDisagrees('TOTM', '🪦 Graveyard', 'Off market', 'Off market'), M.sectionDisagrees('Listing Removed', '🪦 Graveyard', 'Off market', 'Off market')], [false, false]);
 check('M14: an off-market pair in any other section still flags (Listing Removed status in a made-up TOTM section)', has(M.check(job(offIn('Listing Removed', 'TOTM')), ctx()), 'M14').map(m => [m.text, m.values]),
   [['Asana\'s section is TOTM but its Listing Status is Listing Removed.', { section: 'TOTM', status: 'Listing Removed' }]]);
 check('M14: a Graveyard status in another off-market section is still a disagreement by the rule', M.sectionDisagrees('Graveyard', 'TOTM', 'Off market', 'Off market'), true);

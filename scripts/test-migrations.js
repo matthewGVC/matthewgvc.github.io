@@ -2678,19 +2678,14 @@ const UNCONFIRMED = ['tvfake'];
     const byStage = {};
     for (const s of STAGES43) byStage[s] = await mk43(s);
     await sw('on');
-    check('0043: the two refusals say which: a stage the move is not allowed from, and a deal stage while the switch says only "on"',
-      [await ask('matt', byStage['Off market'], 'lost'), await ask('matt', byStage.Live, 'back'), await ask('matt', byStage.Sold, 'lost'), await ask('matt', byStage['Accepted offer'], 'fell-through'), await ask('matt', byStage['In contract'], 'lost')],
-      ['not from this stage', 'not from this stage', 'not from this stage', 'switched off', 'switched off']);
-    await sw('on+deals');
-    check('0043: with "on+deals" a deal that fell through, or was lost from In contract, is asked', [said(await ask('matt', byStage['Accepted offer'], 'fell-through')), said(await ask('matt', byStage['In contract'], 'lost'))], ['asked', 'asked']);
     await clear();
 
     /* the switch: on, and heard from in the last 15 minutes */
     const sw43 = async (set) => { await set(); const r = said(await ask('matt', live, 'lost')); await clear(); return r; };
-    check('0043: the switch must be there, ok, saying on or on+deals, and checked within 15 minutes', [
+    check('0043: the switch must be there, ok, saying on, and checked within 15 minutes', [
       await sw43(() => db.query(`delete from public.sync_state where kind = 'stage-write'`)), await sw43(() => sw('off')), await sw43(() => sw('on', false)), await sw43(() => sw('ON')), await sw43(() => sw(null)),
-      await sw43(() => sw('on', true, 16)), await sw43(() => sw('on+deals', true, 16)), await sw43(() => sw('on', true, 14)), await sw43(() => sw('on+deals', true, 14)), await sw43(() => sw('on'))],
-      ['switched off', 'switched off', 'switched off', 'switched off', 'switched off', 'switched off', 'switched off', 'asked', 'asked', 'asked']);
+      await sw43(() => sw('on', true, 16)), await sw43(() => sw('on', true, 14)), await sw43(() => sw('on'))],
+      ['switched off', 'switched off', 'switched off', 'switched off', 'switched off', 'switched off', 'asked', 'asked']);
     check('0043: another kind of check saying "on" is not the switch', await sw43(async () => { await db.query(`delete from public.sync_state where kind = 'stage-write'`); await db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ('stage-write-other', now(), true, 'on')`); }), 'switched off');
     await db.query(`delete from public.sync_state where kind = 'stage-write-other'`);
     await sw('on');
@@ -2748,10 +2743,6 @@ const UNCONFIRMED = ['tvfake'];
     await put(off, { move: 'lost', status: 'failed', mins: 1 });
     door.push(await ask('matt', off, 'lost'));
     check('0043: every other test still applies through the door: the switch, the role, the market, the move word, a row being worked on', door, ['switched off', 'not allowed', 'not allowed', 'bad move', 'busy']);
-    await clear();
-    const offDeal = byStage['In contract'];
-    await put(offDeal, { move: 'fell-through', status: 'failed', mins: 30 });
-    check('0043: through the door a listing still stored in a deal stage needs "on+deals" too', [await ask('matt', offDeal, 'fell-through'), (await sw('on+deals'), said(await ask('matt', offDeal, 'fell-through')))], ['switched off', 'asked']);
     await clear();
     await sw('on');
 

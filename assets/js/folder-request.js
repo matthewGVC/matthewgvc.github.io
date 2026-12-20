@@ -68,7 +68,7 @@
   var STEPS = [
     { key: 'folder', name: 'Make the folder', done: 'Folder made', doing: 'Making the folder', failed: 'The folder was not made' },
     { key: 'task', name: 'Make the Asana task', done: 'Asana task made', doing: 'Making the Asana task', failed: 'The Asana task was not made' },
-    { key: 'listing', name: 'Get the listing ready', done: 'Listing made', doing: 'Getting the listing ready', failed: 'The listing is not ready' }
+    { key: 'listing', name: 'Make the listing', done: 'Listing made', doing: 'Making the listing', failed: 'The listing is not ready' }
   ];
   var REACHED = { folder: 1, sending: 1, task: 2, listing: 3 };
   function stepStates(req) {

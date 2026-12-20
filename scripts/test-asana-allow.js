@@ -183,6 +183,14 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   check('findField: the Zip alias, asked either way', [(allow.findField(ff, '📍 Zip') || {}).gid, (allow.findField(ff, '📍 Zip Code') || {}).gid, (allow.findField([{ gid: 'q', name: '📍 Zip' }], '📍 Zip Code') || {}).gid], ['z', 'z', 'q']);
   check('findField: case does not matter, a missing field is null', [(allow.findField(ff, '📍 city/hood') || {}).gid, allow.findField(ff, 'Listing Copy'), allow.findField(null, 'x')], ['h', null, null]);
   check('the name fix is not in helper/asana/', fs.existsSync(path.join(helperDir, 'asana', 'asana-name-fix.js')), false);
+  // R6 part 2: the new-listing task is made in asana-write.js and nowhere else; the proof reaches it only through the creator and the shared reads
+  check('CREATE_FIELDS: exactly the seven fields a new listing is made with, each a kept field name', [allow.CREATE_FIELDS, allow.CREATE_FIELDS.filter(n => allow.KEPT_FIELDS.indexOf(n) === -1)],
+    [['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person'], []]);
+  const proof = path.join(helperDir, 'start-prove.js');
+  if (fs.existsSync(proof)) {
+    const ps = fs.readFileSync(proof, 'utf8');
+    check('start-prove.js is not a writer: no Asana address, no asanaCall and no write verb (it calls the creator and reads through the shared caller)', [/app\.asana\.com|\basanaCall\b/.test(ps), writeVerb(ps), writers.indexOf('start-prove.js')], [false, false, -1]);
+  }
 
   const mkRes = (body, status, headers) => ({ ok: !status || status < 400, status: status || 200, headers: { get: k => (headers || {})[k.toLowerCase()] || null }, json: async () => body });
   const cfg = { asanaToken: 'tok-secret-123' };

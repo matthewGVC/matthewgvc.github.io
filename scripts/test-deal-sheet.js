@@ -88,9 +88,14 @@ check('search never looks at anything but the address, apartment and building na
 
 /* ---------- a term's value as shown ---------- */
 const W = { money: n => '$' + n.toLocaleString('en-US'), date: d => 'D(' + d + ')' };
-check('a money term that is a bare whole number reads as dollars; anything else is as written', [
+check('a money term that is a bare number reads as dollars; anything else is as written', [
   DS.termText('askingPrice', '2500000', W), DS.termText('maintenance', '$1,900', W), DS.termText('maintenance', '1900.50', W), DS.termText('maintenance', '1,900 incl. electric', W), DS.termText('commission', '6', W), DS.termText('flipTax', '2', W)],
-  ['$2,500,000', '$1,900', '1900.50', '1,900 incl. electric', '6', '2']);
+  ['$2,500,000', '$1,900', '$1,900.50', '1,900 incl. electric', '6', '2']);
+check('a bare money number shows as dollars, cents only when it has them; words stay as written; the writer rounds nothing it was not given', [
+  DS.termText('maintenance', '2129.63', W), DS.termText('maintenance', '2129.60', W), DS.termText('maintenance', '1900.00', W), DS.termText('maintenance', '$1,100/mo. thru July 2026', W), DS.termText('financingAmount', 'ALL CASH', W),
+  DS.termText('commonCharges', '$1,180.5', W), DS.termText('assessment', '210', W), DS.termText('capitalContribution', '5000', W), DS.termText('commission', '2% of the purchase price', W), DS.termText('maintenance', '12.345', W)],
+  ['$2,129.63', '$2,129.60', '$1,900', '$1,100/mo. thru July 2026', 'ALL CASH', '$1,180.50', '$210', '$5,000', '2% of the purchase price', '12.345']);
+check('a term that is a placeholder shows as written', [DS.termText('financingContingency', 'N/A', W), DS.termRows({ terms: { financingContingency: 'N/A', maintenance: '2129.63' } }, W, true)], ['N/A', [['maintenance', 'Maintenance', '$2,129.63'], ['financingContingency', 'Financing contingency', 'N/A']]]);
 check('a date term that is a bare date reads as the workspace writes dates; anything else is as written', [
   DS.termText('acceptedOffer', '9/14/12', W), DS.termText('boardApproved', '2024-02-29', W), DS.termText('interviewDate', 'week of 9/14', W), DS.termText('boardApproved', '2/30/2024', W), DS.termText('inclusions', '9/14/12', W), DS.termText('closingDate', '3/14/2024', W)],
   ['D(2012-09-14)', 'D(2024-02-29)', 'week of 9/14', '2/30/2024', '9/14/12', 'D(2024-03-14)']);
@@ -178,9 +183,27 @@ check('the printed name: the firm when there is no name; one of ours with no nam
   { role: 'seller', position: 1, firm: 'Example Holdings LLC', address: '9 Private Rd' }, { role: 'seller_agent', position: 1, ours: true, cell: '917-555-0700' }, { role: 'buyer_agent', position: 1, office: '212-555-0100' },
   { role: 'purchaser_attorney', position: 1, firm: 'Sample & Sample LLP', office: '212-555-0100' }], W).pairs.map(pr => pr.map(c => c.people.map(p => [p.name, p.firm, p.lines.length]))),
   [[[['Example Holdings LLC', '', 0]], []], [[], [['Sample & Sample LLP', '', 1]]], [[['The GVC Team', '', 0]], []], [[], []]]);
+const GHOST = [{ role: 'buyer_agent', position: 1, name: 'N/A', firm: 'na' }, { role: 'seller_attorney', position: 1, name: 'None', firm: '-' }, { role: 'purchaser', position: 1, name: 'TBD' }, { role: 'seller', position: 1, name: 'Pat Sample', firm: 'N/A' }, { role: 'manager', position: 1, name: '' }];
+check('people: a party whose name and firm are all placeholders is no party (on screen)', DS.peopleGroups(GHOST, 'list').map(g => g.roles.map(r => [r.role, r.people.map(p => p.name)])), [[[['seller', ['Pat Sample']]]]].map(x => x[0]));
+check('people: a placeholder-only party prints as None listed; a real name keeps its cell and loses a placeholder firm', DS.sheetForPrint({}, GHOST, W).pairs.map(pr => pr.map(c => [c.role, c.people.map(p => [p.name, p.firm])])),
+  [[['seller', [['Pat Sample', '']]], ['purchaser', []]], [['seller_attorney', []], ['purchaser_attorney', []]], [['seller_agent', []], ['buyer_agent', []]], [['manager', []], ['closing_agent', []]]]);
+check('people: one of ours with a placeholder name is still drawn, as The GVC Team', DS.sheetForPrint({}, [{ role: 'seller_agent', position: 1, ours: true, name: 'N/A' }], W).pairs[2][0].people, [{ name: 'The GVC Team', firm: '', address: '', lines: [], small: '' }]);
 check('a role with nobody is an empty cell (the page says None listed), never left off', DS.sheetForPrint({}, [], W).pairs.map(pr => pr.map(c => [c.role, c.people.length])),
   [[['seller', 0], ['purchaser', 0]], [['seller_attorney', 0], ['purchaser_attorney', 0]], [['seller_agent', 0], ['buyer_agent', 0]], [['manager', 0], ['closing_agent', 0]]]);
 check('an assistant with no managing agent: the cell shows the assistant alone, under the small label', DS.sheetForPrint({}, [P('manager_assistant', 1)], W).pairs[3][0], { role: 'manager', label: 'Managing agent', people: [{ name: 'manager_assistant1', firm: '', address: '', lines: [], small: 'Assistant' }] });
+/* the "Assistant" line: ours when its email is the team's, otherwise the building's */
+const OURS_A = (email) => P('manager_assistant', 1, { name: 'Test Person', email });
+check('the assistant role is labelled plainly Assistant', DS.ROLES.filter(r => r[0] === 'manager_assistant')[0].slice(1), ['Assistant', 'Assistants']);
+check('screen: an assistant at elliman.com or gvcrealestateteam.com (any case or subdomain) is under Our side after our agent; anyone else stays under Building',
+  [['test.person@elliman.com'], ['TEST.PERSON@Mail.GVCRealEstateTeam.com'], ['pat@example.com'], ['pat@notelliman.com'], ['']].map(([e]) => shape(DS.peopleGroups([P('seller_agent', 1), P('manager', 1), OURS_A(e)], 'list'))),
+  [0, 1].map(() => [['Our side', ['seller_agent', 'manager_assistant']], ['Building', ['manager']]]).concat([2, 3, 4].map(() => [['Our side', ['seller_agent']], ['Building', ['manager', 'manager_assistant']]])));
+check('screen: on a buyer-side deal our assistant follows the buyer\'s agent; never on the other side', shape(DS.peopleGroups([P('buyer_agent', 1), P('seller_agent', 1), OURS_A('test.person@elliman.com')], 'buy')), [['Other side', ['seller_agent']], ['Our side', ['buyer_agent', 'manager_assistant']]]);
+const pa = DS.sheetForPrint({ side: 'list' }, [P('manager', 1), P('seller_agent', 1, { ours: true }), OURS_A('test.person@elliman.com'), P('manager_assistant', 2, { name: 'Other Person', email: 'o@example.com', cell: '917-555-0700', office: '212-555-0100' })], W);
+check('print: our assistant is one of ours (name, The GVC Team, no lines) in our agent\'s cell; the other assistant stays under the managing agent with an office line and never a cell', [pa.pairs[2][0].people, pa.pairs[3][0].people.map(p => [p.small, p.name, p.lines.map(l => l.label)])],
+  [[{ name: 'seller_agent1', firm: 'The GVC Team', address: '', lines: [], small: '' }, { name: 'Test Person', firm: 'The GVC Team', address: '', lines: [], small: 'Assistant' }], [['', 'manager1', []], ['Assistant', 'Other Person', ['Office', 'Email']]]]);
+check('print: on a buyer-side deal our assistant is in the buyer\'s agent cell', DS.sheetForPrint({ side: 'buy' }, [OURS_A('test.person@elliman.com')], W).pairs.map(pr => pr.map(c => c.people.length)), [[0, 0], [0, 0], [0, 1], [0, 0]]);
+check('a bare 1, 2 or 1.5 in assessment, capital contribution or amount financed is never dollars; a bare 2500 is, and a $ figure always', [['assessment', '2'], ['capitalContribution', '1.5'], ['financingAmount', '80'], ['assessment', '2500'], ['capitalContribution', '$2'], ['maintenance', '2']].map(([k, v]) => DS.termText(k, v, W)),
+  ['2', '1.5', '80', W.money(2500), W.money(2), W.money(2)]);
 const PRINT = ['proposedClosing', 'maintenance', 'commonCharges', 'taxes', 'assessment', 'flipTax', 'flipTaxPaidBy', 'mansionTax', 'capitalContribution', 'financing', 'financingAmount', 'financingContingency', 'type', 'rooms', 'bedrooms', 'baths', 'commonInterest', 'inclusions', 'exclusions'];
 check('The deal opens with the four head figures (the strip), then every sent term in the printed order; nothing twice', [sheet.head.map(x => x[0]), sheet.deal.map(x => x[0])], [['salePrice', 'shares', 'signedContract', 'closingDate'], PRINT]);
 check('the printed order is data and names every sent term that is not a head figure, once (so none can be dropped by it)', [DS.PRINT_ORDER, DS.PRINT_ORDER.slice().sort(), DS.TERMS.filter(t => t[2] !== 'head' && t[3] === true).map(t => t[0]).sort()], [PRINT, PRINT.slice().sort(), PRINT.slice().sort()]);

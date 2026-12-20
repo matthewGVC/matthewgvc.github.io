@@ -133,6 +133,26 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('429 for ever: three retries, then failed in plain words', [r2, b2.calls.length, waits2, d2.rows[0].error], [{ done: 0, failed: 1 }, 4, [4000, 30000, 2000], 'Asana is busy; try again in a few minutes']);
   }
 
+  /* asanaCall's errors carry `status` when Asana answered (the listing's creator tells a refusal from "nobody knows" by it); their messages are as they were */
+  {
+    const say = (status, o) => AW.asanaCall(Object.assign({ token: 'tok', sleep: async () => {}, fetch: async () => (status === 'down' ? Promise.reject(new Error('net')) : { ok: status < 400, status, headers: { get: () => null }, json: async () => ({ data: { ok: 1 } }) }) }, o || {}))('GET', '/x')
+      .then(v => ['ok', v], e => [e.message, e.status === undefined ? 'none' : e.status, !!e.slow]);
+    check('asanaCall: each error carries the answer\'s status, and an unreachable Asana carries none',
+      [await say(200), await say(401), await say(403), await say(404), await say(400), await say(422), await say(500), await say(502), await say(429), await say('down')],
+      [['ok', { ok: 1 }], ['Asana refused the helper\'s token for this task', 401, false], ['Asana refused the helper\'s token for this task', 403, false], ['The Asana task is gone', 404, false], ['Asana answered 400', 400, false],
+        ['Asana answered 422', 422, false], ['Asana answered 500', 500, false], ['Asana answered 502', 502, false], ['Asana is busy; try again in a few minutes', 429, false], ['Asana couldn\'t be reached', 'none', false]]);
+    // tries and maxWait: the creator's caller asks twice and waits at most 10 s, so one call is at most 70 s
+    const seen = []; let n = 0;
+    const two = AW.asanaCall({ token: 'tok', tries: 2, maxWait: 10, sleep: async ms => { seen.push(ms); }, fetch: async () => { n++; return { ok: false, status: 429, headers: { get: () => '90' } }; } });
+    const e2 = await two('GET', '/x').catch(e => e);
+    check('asanaCall: tries 2 and maxWait 10: two asks, one wait of ten seconds, then busy with status 429', [n, seen, e2.status], [2, [10000], 429]);
+    // a budget (the `until` time): a wait longer than what is left, or a call that starts after it, is "slow" and sends nothing more
+    let t = 1000, asked = 0;
+    const budget = AW.asanaCall({ token: 'tok', clock: () => t, sleep: async ms => { t += ms; }, fetch: async () => { asked++; return { ok: false, status: 429, headers: { get: () => '5' } }; } });
+    const e3 = await budget('GET', '/x', undefined, 1000 + 3000).catch(e => e), e4 = await budget('GET', '/x', undefined, 500).catch(e => e);
+    check('asanaCall: a 429 wait longer than the budget left stops it as slow, and a call past the budget sends nothing', [e3.slow, e3.status === undefined, asked, e4.slow, asked], [true, true, 1, true, 1]);
+  }
+
   /* the status write to 'failed' is tried a second time when it throws, so a row is not left 'working' until a restart */
   {
     const d = fakeDb([{ id: 's1', status: 'waiting', task_gid: 'gone', field: 'zip', asana_field: '📍 Zip', value: '07730' }]);
@@ -311,7 +331,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('switch: its word for the page is on or off, and "on+deals" opens nothing', [AW.stageWord(sw(ON)), AW.stageWord(sw(STRAY)), AW.stageWord(sw('{"on":1}')), AW.stageWord(null), AW.stageWord({ deals: true })].concat([MOVES.isOn('off'), MOVES.isOn('on+deals'), MOVES.ON]), ['on', 'on', 'off', 'off', 'off', false, false, ['on']]);
     check('switch: the default file is stage-write.json in the helper\'s home (this test\'s own folder), never config.json', AW.stageSwitchFile(), path.join(HOME, 'stage-write.json'));
     const awSrc = fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana-write.js'), 'utf8');
-    check('switch: the writer never makes the file, and reads no config.json', [/writeFileSync|appendFileSync|mkdirSync/.test(awSrc), /config\.json'/.test(awSrc)], [false, false]);
+    check('switch: the writer never makes the file, and reads no config.json', [/appendFileSync|mkdirSync/.test(awSrc), (awSrc.match(/writeFileSync/g) || []).length, /config\.json'/.test(awSrc)], [false, 1, false]);   // the only file it writes is the daily count's (one function: one more, or one given back)
 
     /* the queue: off, a missing file and each malformed file mean no call and no claim */
     const offs = [undefined].concat(BAD), offOut = [];
@@ -449,14 +469,18 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('start switch: no file means no write, not even "off", and no memory of one', [await AW.sayStartSwitch(none, rd(undefined), at(0), stOff), await AW.sayStartSwitch(none, rd('{"on":false,"markets":["NYC"]}'), at(120), stOff), none.said, stOff.at], [false, false, [], 0]);
       const bad = fakeDb([], []); bad.upsert = async () => { throw new Error('database away'); }; const stBad = { at: 0 };
       check('start switch: a failed write is not thrown and is tried again next time', [await AW.sayStartSwitch(bad, on, at(0), stBad), stBad.at], [false, 0]);
-      // part 1 is dark: with the file on, the writer's run says the stage switch and nothing about listings, with a sign-in or without one
+      // the run says the start-listing switch beside the stage one, once a minute, only with a sign-in, and nothing at all while the file is off
       const hOn = sHome('{"on":true,"markets":["NYC","NJ","FL"]}');
       const run = fakeDb([], props()); await AW.writeWaiting({ db: run, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: hOn, now: NOW, stageState: { at: 0 } });
       const noTok = fakeDb([], []); await AW.writeWaiting({ db: noTok, cfg: {}, fetch: () => { throw new Error('asked'); }, home: hOn, stageState: { at: 0 } });
-      check('start switch: nothing calls it yet. With the file on, a run writes no start-listing row; with no Asana sign-in it writes nothing at all', [run.said.map(x => x[1][0].kind), noTok.said], [['stage-write'], []]);
-      const body = awSrc.slice(awSrc.indexOf("'use strict'"));
-      check('start switch: sayStartSwitch is written once and called nowhere, and the writer\'s run never reads the file',
-        [(body.match(/sayStartSwitch\(/g) || []).length, /function sayStartSwitch\(/.test(body), /readStartSwitch|startSwitchFile|start-listing/.test(body.slice(body.indexOf('async function writeWaiting'), body.indexOf('module.exports')))], [1, true, false]); }
+      check('start switch: with the file on, a run says it (one start-listing row, beside the stage one); with no Asana sign-in it writes nothing at all', [run.said.map(x => x[1][0].kind + ':' + x[1][0].detail), noTok.said], [['stage-write:off', 'start-listing:on:NYC,NJ,FL'], []]);
+      const body = awSrc.slice(awSrc.indexOf("'use strict'")), wbody = body.slice(body.indexOf('async function writeWaiting'), body.indexOf('module.exports'));
+      check('start switch: sayStartSwitch is written once and called once, inside writeWaiting, after the check for a sign-in and after the stage switch\'s word',
+        [(body.match(/sayStartSwitch\(/g) || []).length, /function sayStartSwitch\(/.test(body), (wbody.match(/sayStartSwitch\(/g) || []).length, wbody.indexOf('if (!token)') < wbody.indexOf('sayStartSwitch(') && wbody.indexOf('sayStageSwitch(') < wbody.indexOf('sayStartSwitch(')], [2, true, 1, true]);
+      // a file that is off or missing says nothing, and the run goes on; the writer's one memory is its own (never the stage switch's)
+      const offRun = fakeDb([], props()); await AW.writeWaiting({ db: offRun, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: sHome('{"on":false,"markets":["NYC"]}'), now: NOW, stageState: { at: 0 }, startState: { at: 0 } });
+      const noFile = fakeDb([], props()); await AW.writeWaiting({ db: noFile, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: sHome(undefined), now: NOW, stageState: { at: 0 }, startState: { at: 0 } });
+      check('start switch: with the file off or missing a run writes no start-listing row, not even off', [offRun.said.map(x => x[1][0].kind), noFile.said.map(x => x[1][0].kind)], [['stage-write'], ['stage-write']]); }
 
     /* the runner: the 15-second look, and a restart */
     { const { asanaJobs, asanaWritePoll } = require('../helper/runner.js');
@@ -516,6 +540,123 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('folder step: no call ever posts a comment (the fake throws on /stories)', [].concat(f.calls).some(c => /stories/.test(c[1])), false);
     check('folderCaller: none without a token', [AW.folderCaller({}), typeof AW.folderCaller({ asanaToken: 't' })], [null, 'function']);
     check('the queue\'s FIELDS list is unchanged (the Drive Link is written outside it on purpose)', AW.FIELDS.includes(DF), false);
+  }
+
+  /* ---------- a new listing's Asana task (R6 part 2): the creator, against a faked Asana ---------- */
+  {
+    const MAPJ = require('../assets/js/asana-map.js');
+    const PRJ = 'PRJ-1', person = ROS.initials.JG, INITIALS = MAPJ.pointPersonOf([person], ROS.initials, ROS.roster, '');
+    const opts = (id, names) => names.map((n, i) => ({ gid: id + i, name: n, enabled: true }));
+    const FIELDS = () => [
+      { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List', 'Sold']) },
+      { gid: 'fD', name: 'Deal Side', resource_subtype: 'enum', enum_options: opts('d', ['List Side', 'Direct', 'Buy Side', 'Landlord', 'Tenant']) },
+      { gid: 'fR', name: 'Sale/Rent', resource_subtype: 'enum', enum_options: opts('r', ['For Sale', 'For Rent', 'For Sale or Rent', 'Other']) },
+      { gid: 'fT', name: '📍 State', resource_subtype: 'enum', enum_options: opts('t', ['New York', 'New Jersey', 'Florida', 'Colorado', 'Multiple']) },
+      { gid: 'fC', name: '📍 City/Hood', resource_subtype: 'enum', enum_options: opts('c', ['Red Bank', 'Midtown']) },
+      { gid: 'fL', name: '🛜 Google Drive Link', resource_subtype: 'text' },
+      { gid: 'fP', name: PPF, resource_subtype: 'text' }];
+    const SECTIONS = [{ gid: 'sec0', name: 'Active' }, { gid: 'sec1', name: '🟡  In Prep to List' }];
+    const REQ = (x) => Object.assign({ id: 'q1', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, point_person: person, asked_at: '2026-12-20T15:00:00Z' }, x || {});
+    /* a made-up Asana: the project's fields and sections, a post that makes task g-new, and a failure to ask for */
+    const asana = o => {
+      o = o || {}; const calls = [], fields = o.fields || FIELDS();
+      const call = async (method, p, body, until) => {
+        calls.push([method, p.replace(/\?.*/, ''), body || null, until]);
+        if (o.onCall) await o.onCall(method, p);
+        if (until !== undefined && Date.now() > until) throw Object.assign(new Error('Asana was slow'), { slow: true });   // as asanaCall does
+        if (/custom_field_settings/.test(p)) { if (o.failSettings) throw o.failSettings; return fields.map(f => ({ custom_field: f })); }
+        if (/\/sections/.test(p)) return o.sections || SECTIONS;
+        if (method === 'POST') { if (o.failPost) throw o.failPost; return o.postData === undefined ? { gid: 'g-new' } : o.postData; }
+        return {};
+      };
+      return { call, calls, posts: () => calls.filter(c => c[0] === 'POST') };
+    };
+    const countFile = () => path.join(fs.mkdtempSync(path.join(HOME, 'cnt-')), 'start-listing-count.json');
+    const hooks = (steps, extra) => Object.assign({ onSending: async () => { steps.push('sending'); }, onCreated: async g => { steps.push('created ' + g); }, onReset: async () => { steps.push('reset'); }, log: () => {} }, extra || {});
+    const go = (a, o) => AW.createListingTask(a.call, Object.assign({ req: REQ(), project: PRJ, countFile: countFile(), dailyCap: 10, initials: ROS.initials, roster: ROS.roster }, o)).then(v => ['ok', v], e => ['stop', e.message]);
+    const todayCount = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).n; } catch (e) { return 0; } };
+
+    check('creator: the point person here is initials text', INITIALS, 'JG');
+    const steps = [], a1 = asana(), cf1 = countFile();
+    const r1 = await go(a1, hooks(steps, { countFile: cf1 }));
+    check('creator: one task is made; the step goes to sending before it and the task is saved after', [r1, steps], [['ok', { gid: 'g-new', sentLink: false }], ['sending', 'created g-new']]);
+    check('creator: the two project reads, then one post, and nothing else', a1.calls.map(c => c[0] + ' ' + c[1]), ['GET /projects/PRJ-1/custom_field_settings', 'GET /projects/PRJ-1/sections', 'POST /tasks']);
+    check('creator: the post names the task as the folder is named, puts it in the project\'s In Prep to List section with that status, and sends only the sale fields',
+      a1.posts()[0][2], { data: { name: '1 Test St - 4A', memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd0', fR: 'r0', fT: 't0', fP: 'JG' } } });
+    check('creator: no assignee, follower, note, comment or subtask is ever sent', /assignee|followers|notes|html_notes|subtasks|stories/.test(JSON.stringify(a1.posts()[0][2])), false);
+    check('creator: the count is added before the post (the post sees it already added) and is one for one task', [todayCount(cf1)], [1]);
+    let seenAtPost = null; const cf2 = countFile();
+    await go(asana({ onCall: async (m) => { if (m === 'POST') seenAtPost = todayCount(cf2); } }), hooks([], { countFile: cf2 }));
+    check('creator: the count file already says one when the post is made', seenAtPost, 1);
+    const rental = asana(); await go(rental, hooks([], { req: REQ({ type: 'rental', unit: '', town: 'Red Bank', market: 'NJ' }) }));
+    check('creator: a rental is "(Rental)", Landlord and For Rent; the market\'s full name is the State; a town Asana has is the City/Hood',
+      rental.posts()[0][2].data, { name: '1 Test St (Rental)', memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd3', fR: 'r1', fT: 't1', fC: 'c0', fP: 'JG' } });
+    const odd = asana(); await go(odd, hooks([], { req: REQ({ town: 'Nowhere' }) }));
+    check('creator: a town Asana has no choice for is left out (never created)', Object.keys(odd.posts()[0][2].data.custom_fields).indexOf('fC'), -1);
+    const withLink = asana(); const rl = await go(withLink, hooks([], { driveLink: 'https://drive.example/f/1' }));
+    check('creator: the Drive link goes in the create call only when it is handed in, and then says so', [withLink.posts()[0][2].data.custom_fields.fL, rl[1].sentLink, a1.posts()[0][2].data.custom_fields.fL], ['https://drive.example/f/1', true, undefined]);
+    // the name must read as the address by the sync's own rule
+    const bad = asana(); const rb = await go(bad, hooks([], { req: REQ({ address: 'Test St' }) }));
+    check('creator: a name that does not read as an address with a street number sends nothing', [rb, bad.posts().length], [['stop', AW.START_SAY.nameBad], 0]);
+
+    // each field's choice is found by exact name: none, two or a disabled one fails naming the field, nothing is guessed
+    const without = n => FIELDS().filter(f => f.name !== n), twice = () => { const f = FIELDS(); f[3].enum_options.push({ gid: 'dup', name: 'new york', enabled: true }); return f; };
+    const off = () => { const f = FIELDS(); f[0].enum_options[1].enabled = false; return f; }, noOpt = () => { const f = FIELDS(); f[1].enum_options = f[1].enum_options.filter(o => o.name !== 'List Side'); return f; };
+    const notText = () => { const f = FIELDS(); f[6].resource_subtype = 'enum'; return f; };
+    const fails = async (fields, name) => { const a = asana({ fields }); const r = await go(a, hooks([])); return [r[0], r[0] === 'stop' && r[1].indexOf(name) !== -1 && /Nothing was made/.test(r[1]), a.posts().length]; };
+    check('creator: a missing field, a choice Asana has twice, switched off or not at all, and a point person field that is not text: each fails naming the field, nothing is posted',
+      [await fails(without('Deal Side'), 'Deal Side'), await fails(twice(), '📍 State'), await fails(off(), 'Listing Status'), await fails(noOpt(), 'Deal Side'), await fails(notText(), PPF)],
+      [['stop', true, 0], ['stop', true, 0], ['stop', true, 0], ['stop', true, 0], ['stop', true, 0]]);
+    const oneSec = await go(asana({ sections: [{ gid: 'x', name: 'Active' }] }), hooks([])), twoSec = await go(asana({ sections: SECTIONS.concat([{ gid: 'y', name: 'in prep to list' }]) }), hooks([]));
+    check('creator: a missing section, or two of it, fails and posts nothing', [oneSec, twoSec[0]], [['stop', 'The Asana listings project has no single "In Prep to List" section. Nothing was made. Ask Matt.'], 'stop']);
+    const nobody = await go(asana(), hooks([], { req: REQ({ point_person: 'not-on-the-roster' }) }));
+    check('creator: a point person the roster cannot place fails and posts nothing', nobody[0], 'stop');
+
+    // failures: a refusal puts the request back and gives the count back; anything else keeps sending and never posts again
+    const S = AW.START_SAY, st4 = e => Object.assign(new Error('Asana answered ' + e), { status: e });
+    for (const [what, err, resets, say] of [['a 400', st4(400), true, S.refused], ['a 403', st4(403), true, S.refused], ['a 429', Object.assign(new Error('busy'), { status: 429 }), true, S.busy],
+      ['a 408', st4(408), false, S.maybe], ['a 418', st4(418), false, S.maybe], ['a 409', st4(409), true, S.refused], ['a 422', st4(422), true, S.refused],
+      ['a 500 (it carries a status)', st4(500), false, S.maybe], ['a 503', st4(503), false, S.maybe], ['no answer (no status)', new Error('Asana couldn\'t be reached'), false, S.maybe], ['a slow call', Object.assign(new Error('Asana was slow'), { slow: true }), false, S.maybe]]) {
+      const sp = [], a = asana({ failPost: err }), cf = countFile(), r = await go(a, hooks(sp, { countFile: cf }));
+      check('creator: ' + what + ': ' + (resets ? 'the request goes back to no step and the count is given back' : 'it stays at sending, the count stays, and it is never run again'),
+        [r, sp, todayCount(cf), a.posts().length], [['stop', say], resets ? ['sending', 'reset'] : ['sending'], resets ? 0 : 1, 1]);
+    }
+    const notSaved = [], aN = asana(), rN = await go(aN, hooks(notSaved, { onCreated: async () => { throw new Error('database away'); } }));
+    check('creator: the task made but not saved on its request: it says it may have been made, never resets, and never posts again', [rN, notSaved, aN.posts().length], [['stop', S.maybe], ['sending'], 1]);
+    const noGid = await go(asana({ postData: {} }), hooks([]));
+    check('creator: an answer with no task id is "may have been made"', noGid, ['stop', S.maybe]);
+    for (const [what, e, say] of [['404 on a project read', st4(404), S.noProject], ['a slow read', Object.assign(new Error('x'), { slow: true }), S.slow], ['an unreachable read', new Error('Asana couldn\'t be reached'), S.away]]) {
+      const sp = [], a = asana({ failSettings: e }), cf = countFile(), r = await go(a, hooks(sp, { countFile: cf }));
+      check('creator: ' + what + ' says so in its own words and makes nothing (no step, no count, no post)', [r, sp, todayCount(cf), a.posts().length], [['stop', say], [], 0, 0]);
+    }
+    const noProj = await go(asana(), hooks([], { project: null }));
+    check('creator: no project for the market makes nothing', noProj[0], 'stop');
+    // the daily cap
+    const cfc = countFile(); fs.writeFileSync(cfc, JSON.stringify({ day: require('../helper/fub/counts.js').nyDay(new Date()), n: 10 }));
+    const aC = asana(), rC = await go(aC, hooks([], { countFile: cfc }));
+    check('creator: at the daily cap of ten nothing is sent', [rC, aC.posts().length, todayCount(cfc)], [['stop', 'Ten listings were started today. Ask Matt.'], 0, 10]);
+    // a count file that is there but cannot be read counts as the cap reached; a missing one is zero
+    const cfd = countFile(); fs.writeFileSync(cfd, '{not json');
+    const aD = asana(), rD = await go(aD, hooks([], { countFile: cfd }));
+    check('creator: a damaged count file fails closed in plain words, and nothing is sent', [rD, aD.posts().length, fs.readFileSync(cfd, 'utf8')], [['stop', AW.START_SAY.countBad], 0, '{not json']);
+    const cfu = countFile(); fs.mkdirSync(cfu); const aU = asana(), rU = await go(aU, hooks([], { countFile: cfu }));
+    check('creator: a count file that cannot be read at all (it is a folder) fails closed too', [rU, aU.posts().length], [['stop', AW.START_SAY.countBad], 0]);
+    const cfm = countFile(), aM = asana(), rM = await go(aM, hooks([], { countFile: cfm }));
+    check('creator: a missing count file is zero: one post and a count of one', [rM[0], aM.posts().length, todayCount(cfm)], ['ok', 1, 1]);
+    const cf1b = countFile(); fs.writeFileSync(cf1b, JSON.stringify({ day: '2020-01-01', n: 10 }));
+    check('creator: yesterday\'s count is a new day', (await go(asana(), hooks([], { countFile: cf1b })))[0], 'ok');
+    const cfp = countFile(), p1 = await go(asana(), hooks([], { countFile: cfp, dailyCap: 1 })), p2 = await go(asana(), hooks([], { countFile: cfp, dailyCap: 1 }));
+    check('creator: a cap of one (the proof\'s) lets one through and stops the second', [p1[0], p2], ['ok', ['stop', 'A listing was already started today. Ask Matt.']]);
+    // budgets
+    const aSlow = asana({ onCall: () => new Promise(r => setTimeout(r, 30)) });
+    const rS = await go(aSlow, hooks([], { budgetMs: 1 }));
+    check('creator: past its budget a project read is "Asana was slow" and nothing is sent', [rS[0] === 'stop' ? rS[1] : rS, aSlow.posts().length], [S.slow, 0]);
+    check('creator: each project read is given the budget\'s end, so a wait never outlasts it', typeof aSlow.calls[0][3], 'number');
+    check('creator: the caller is the two-ask one, none without a token', [AW.creatorCaller({}), typeof AW.creatorCaller({ asanaToken: 't' })], [null, 'function']);
+    check('creator: every sentence it can show is plain: no helper, no code, no DE, no gid', Object.keys(S).filter(k => /helper|\bDE\b|gid|\bM\d+\b/i.test(S[k])), []);
+    // the pattern for a read: the number, a space, % for digits only; the leading digits then % when hyphenated or lettered
+    check('creator: the address pattern keeps 1 from reaching 10 or 100, and takes a hyphenated or lettered number whole', ['1 Test St', '12 Main St', '37-10 Test St', '12A Test St', 'Test St', '  7   Test St'].map(AW.addressPattern), ['1 %', '12 %', '37%', '12%', null, '7 %']);
+    check('creator: one task per run: the creator makes the post once and nothing in it can post again', (fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana-write.js'), 'utf8').match(/call\('POST', '\/tasks'/g) || []).length, 1);
   }
 
   console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

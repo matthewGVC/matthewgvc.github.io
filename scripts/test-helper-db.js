@@ -202,6 +202,22 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
     check('where: anything but a plain comparison is refused', [await throwsName(() => c6.select('calendar_events', {}, '*', { where: ['or=(a.eq.1)'] })), await throwsName(() => c6.remove('calendar_events', {}, { where: ['starts_at=neq.x'] }))], ['Error', 'Error']);
   }
 
+  /* the pattern search (R6): `<target>=ilike.<digits>[ ]%`, on a plain column or on core->>address, and nothing wider */
+  {
+    const fk = fakeSupabase({ properties: [], asana_tasks: [] });
+    const c7 = createClient(CFG, { fetch: fk.fetch });
+    const last = t => fk.log.filter(l => l.indexOf('/' + t + '?') !== -1).pop();
+    await c7.select('properties', { market: 'NYC' }, 'id', { where: ['core->>address=ilike.12 %'], limit: 200 });
+    check('ilike: the street number, one space and % is sent on core->>address, % as *', /\/properties\?market=eq\.NYC&core-%3E%3Eaddress=ilike\.12%20\*&select=id/.test(last('properties')), true);
+    await c7.select('asana_tasks', {}, 'gid', { where: ['name=ilike.37%'], limit: 200 });
+    check('ilike: a plain column and the leading digits then % are sent', /\/asana_tasks\?name=ilike\.37\*&select=gid/.test(last('asana_tasks')), true);
+    const bad = w => throwsName(() => c7.select('asana_tasks', {}, '*', { where: [w] }));
+    check('ilike: a value with a second space, two %, a letter, a % in the middle or no % is refused',
+      [await bad('name=ilike.12 3 %'), await bad('name=ilike.1%%'), await bad('name=ilike.a%'), await bad('name=ilike.1%2'), await bad('name=ilike.12'), await bad('name=ilike.%'), await bad('name=ilike.12  %')], ['Error', 'Error', 'Error', 'Error', 'Error', 'Error', 'Error']);
+    check('ilike: a third target (another json path, or a column with anything after it) is refused',
+      [await bad('core->>city=ilike.12%'), await bad('core->>address;x=ilike.12%'), await bad('name;drop=ilike.12%'), await bad('Name=ilike.12%')], ['Error', 'Error', 'Error', 'Error']);
+  }
+
   /* every table the migrations create is in the backup, or named here as one the helper cannot read (its policies allow only a person) */
   {
     const EXCLUDE = ['invites', 'google_tokens', 'screen_logins'];   // owner-only or server-only: the helper's account cannot select them

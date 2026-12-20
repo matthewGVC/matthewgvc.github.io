@@ -1143,6 +1143,25 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   check('PD units.houses leaves a purchase out', globalThis.GVC_JP.units.houses([{ slug: 'h', stage: 'Prep', core: BROWN }, { slug: 'b', stage: 'Live', side: 'buy', core: BROWN }])
     .map(u => u.jobUrl), ['../job/?listing=h']);
 
+  /* ---------- R6. A task the desktop app makes for "Start a listing" becomes exactly one listing, in the place the folder step recorded
+     (the app makes the place, then the task; the one-task sync then finds the place by the task's name and makes the row). ---------- */
+  {
+    const { findOrMakePlace } = require('../helper/place-store.js');
+    const AWR = require('../helper/asana-write.js');
+    const name = AWR.taskNameOf({ address: '1 Test St', unit: '4A', type: 'resale', market: 'NYC' });
+    const task = omTask('g-r6', name, 'In Prep to List', [], { projectGid: NYC, market: 'NYC', permalink: 'https://app.asana.com/0/' + NYC + '/g-r6', fields: { '🧑‍💼 Point Person': 'AB' } });
+    const dR6 = omDb();
+    const cacheR6 = { places: [], buildings: [] };
+    const place = await findOrMakePlace(dR6, cacheR6, { core: { address: '1 Test St', unit: '4A', city: null }, market: 'NYC', devId: null });
+    const placesBefore = dR6.T.places.length;
+    const oR6 = await omApply(dR6, [task]);
+    const rows = dR6.T.properties.filter(p => p.asana_gid === 'g-r6');
+    check('R6 a made task becomes exactly one listing, a deal on the folder step\'s place (no second place)', [rows.length, oR6.created, rows[0] && rows[0].place_id === place.id, dR6.T.places.length === placesBefore, rows[0] && rows[0].stage, rows[0] && rows[0].side],
+      [1, 1, true, true, 'Prep', 'list']);
+    const o2 = await omApply(dR6, [task]);
+    check('R6 the next run makes no second listing', [dR6.T.properties.filter(p => p.asana_gid === 'g-r6').length, o2.created], [1, 0]);
+  }
+
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');
     failures.forEach(f => console.log('  FAIL ' + f));

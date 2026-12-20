@@ -49,17 +49,30 @@
        Asana" (nobody knows what was written).
    helper/stage-prove.js (the proof on the test listing) is the only other caller of writeStage.
 
-   Start a listing's switch (R6, part 1; migration 0044). Built and tested by itself, and NOTHING HERE CALLS IT YET: the
-   call inside writeWaiting comes with the code that makes a listing's Asana task (part 2), so no file on the PC can
-   open the page's form before the task can be made. This file still creates nothing in Asana.
+   Start a listing (R6, migration 0044; docs/superpowers/plans/2026-12-18-2300-r6-born-in-the-workspace.md). This file holds the ONE
+   place the desktop app creates anything in Asana: a listing's task, made only for a request the person asked for on the Start a
+   listing page, only while the switch below says on for that request's market.
      - The switch is %USERPROFILE%\.gvc-helper\start-listing.json, read at use: on only when the file is an object
        whose `on` is exactly true and whose `markets` is a list naming at least one known market
        ({ "on": true, "markets": ["NYC"] }). Anything else is off. It ships off: no such file is made by any code here.
-     - sayStartSwitch upserts one sync_state row (kind 'start-listing', detail 'on:NYC' or 'on:NYC,NJ') at most once a
-       minute, with a once-a-minute memory of its own (never SAID). While the switch is off it writes NOTHING, not
-       even 'off': the page needs the row within 15 minutes, so a row that goes stale closes the form by itself.
+     - writeWaiting says the switch to the page through sayStartSwitch: one sync_state row (kind 'start-listing', detail 'on:NYC' or
+       'on:NYC,NJ') at most once a minute, with a once-a-minute memory of its own (never SAID), after the check for an Asana sign-in. While the
+       switch is off it writes NOTHING, not even 'off': the page needs the row within 15 minutes, so a row that goes stale closes the form by itself.
      readStartSwitch(file) → { on, markets }; startSwitchFile(home); startWord(sw) → the detail, or null while off;
      await sayStartSwitch(db, sw, at, state) → true when the row was written
+     - The task: helper/folder-make.js works a request through six steps and calls the pieces here (it holds no Asana call itself):
+         checkBefore(call, req, rows, o)      step 1: refuse, or adopt a task an earlier request made or the sync already cached; only GETs
+         createListingTask(call, o)           step 3: the two project reads, the daily count, then ONE post of ONE task; never edits it after
+         syncOneTask(o)                       step 4's wait: the sync of that one task in the one-at-a-time slot (helper/inflight.js, kind 'task')
+         creatorCaller(cfg)                   the caller for both: two asks and a wait of at most ten seconds
+       One Asana task per request, ever: the request's step goes to 'sending' BEFORE the post; a refusal (a 4xx answer) puts it back so the
+       request may post again; a server error or no answer at all leaves 'sending' and the request is never run again; a task made by an
+       earlier request is adopted (by its gid), never made twice; a task deleted in Asana fails the request and is never made again.
+       The task is made with Listing Status and the section both "In Prep to List" (Asana's own rule sets the status from the section, so
+       the same value is a no-op for it), Deal Side, Sale/Rent, State, City/Hood when Asana has that name, Point Person as initials text and
+       the Drive link only when its folder link is known and folder-asana.json is on; no assignee, follower, note, comment or subtask.
+       Asana's own rules in the listings project then make the usual checklist and tell the people on it (Matt, 2026-12-20: yes).
+       The proof, helper/start-prove.js, runs createListingTask in a private project of its own and makes at most one task a run.
 
      await writeWaiting({ db, cfg, fetch, home?, now? }) → { done, failed }
      await writeStage(taskGid, projectGid, { section }, { call, allowed?, sections? })   (a word, or a list of words that mean one place)
@@ -120,28 +133,39 @@ function valueFor(field, value) {
 }
 
 /* the one Asana request both writers make (this file and asana-name-fix.js), with plain errors:
-   asanaCall({ token, fetch }) → (method, path, body) → the answer's data */
+   asanaCall({ token, fetch, sleep?, tries?, maxWait?, clock? }) → (method, path, body, until?) → the answer's data
+   Every error carries `status` when Asana answered (401 and 403, 404, any other not-ok answer, 429 when it stayed busy) and has
+   none when Asana could not be reached: the listing's creator tells a refusal (4xx) from "nobody knows" by it. `tries` is the number
+   of asks in all (4 by default) and `maxWait` the longest a 429 wait may be in seconds (30 by default); the creator uses 2 and 10, so one
+   call takes 70 seconds at most. `until` (a time in ms, the creator's budget) caps every wait and every ask to what is left of it, and
+   a call that starts after it throws an error with `slow` true and nothing is sent. Existing callers read only `e.message`. */
 function asanaCall(o) {
   const token = o.token, doFetch = o.fetch || globalThis.fetch;
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
-  return async (method, path, body) => {
+  const attempts = o.tries > 0 ? o.tries : 4, maxWait = o.maxWait >= 0 ? o.maxWait : 30, clock = o.clock || Date.now;
+  const err = (message, status, extra) => Object.assign(new Error(message), status === undefined ? {} : { status }, extra || {});
+  return async (method, path, body, until) => {
     let r;
-    // a 429 (Asana's rate limit) waits the Retry-After seconds (2 when Asana doesn't say, never more than 30) and asks again, up to three times,
-    // the way helper/asana/client.js does: one busy moment must not fail a teammate's edit for good
+    const left = () => (until === undefined ? Infinity : until - clock());
+    // a 429 (Asana's rate limit) waits the Retry-After seconds (2 when Asana doesn't say, never more than maxWait) and asks again, up to
+    // `attempts` asks in all, the way helper/asana/client.js does: one busy moment must not fail a teammate's edit for good
     for (let tries = 0; ; tries++) {
+      if (left() <= 0) throw err('Asana was slow', undefined, { slow: true });
       try {
         r = await doFetch(BASE + path, { method, headers: { authorization: 'Bearer ' + token, accept: 'application/json', 'content-type': 'application/json' },
-          body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) });
-      } catch (e) { throw new Error('Asana couldn\'t be reached'); }
+          body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(Math.max(1, Math.min(30000, left()))) });
+      } catch (e) { throw err(left() <= 0 ? 'Asana was slow' : 'Asana couldn\'t be reached', undefined, left() <= 0 ? { slow: true } : {}); }
       if (r.status !== 429) break;
-      if (tries >= 3) throw new Error('Asana is busy; try again in a few minutes');
+      if (tries + 1 >= attempts) throw err('Asana is busy; try again in a few minutes', 429);
       const said = String((r.headers && r.headers.get && r.headers.get('retry-after')) || '').trim();
       const wait = said === '' ? NaN : Number(said);
-      await sleep(Math.min(Number.isFinite(wait) && wait >= 0 ? wait : 2, 30) * 1000);
+      const ms = Math.min(Math.min(Number.isFinite(wait) && wait >= 0 ? wait : 2, 30), maxWait) * 1000;
+      if (ms > left()) throw err('Asana was slow', undefined, { slow: true });
+      await sleep(ms);
     }
-    if (r.status === 401 || r.status === 403) throw new Error('Asana refused the helper\'s token for this task');
-    if (r.status === 404) throw new Error('The Asana task is gone');
-    if (!r.ok) throw new Error('Asana answered ' + r.status);
+    if (r.status === 401 || r.status === 403) throw err('Asana refused the helper\'s token for this task', r.status);
+    if (r.status === 404) throw err('The Asana task is gone', 404);
+    if (!r.ok) throw err('Asana answered ' + r.status, r.status);
     return (await r.json()).data;
   };
 }
@@ -439,6 +463,9 @@ async function writeWaiting(o) {
   const sw = readStageSwitch(swFile);
   try { failed += await failOldStageRows(db, clock()); } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   await sayStageSwitch(db, sw, clock(), o.stageState || SAID);
+  // Start a listing's switch, said to the page beside the stage one (and only from a home the app knows: a file that is not there says nothing)
+  const startFile = o.startFile || ((o.home || (o.cfg && o.cfg.home)) ? startSwitchFile(o.home || o.cfg.home) : null);
+  if (startFile) await sayStartSwitch(db, readStartSwitch(startFile), clock(), o.startState);
   const rows = await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw)] });
   for (const w of rows) {
     const isStage = w.field === 'stage';
@@ -485,6 +512,254 @@ async function writeWaiting(o) {
   return { done, failed };
 }
 
+/* ---------- a new listing's Asana task (R6 part 2: the header says the rules) ---------- */
+const MK = require('../assets/js/markets.js');
+const LINK = require('./asana/link.js');
+const NY = require('./fub/counts.js');
+const { CREATE_FIELDS } = require('./asana/allow.js');
+
+const START_DAILY = 10;            // listings started in a New York day, over every market (the proof's own file holds one a day)
+const START_STATUS = 'In Prep to List';
+const START_SECTION = 'In Prep to List';
+const START_FIELD_OPTS = 'custom_field.name,custom_field.gid,custom_field.resource_subtype,custom_field.enum_options.name,custom_field.enum_options.gid,custom_field.enum_options.enabled';
+const CHECK_MS = 30000, READ_MS = 60000;   // step 1's reads share one budget, step 3's two project reads and the count another
+const EARLIER_TASKS = 3;            // earlier requests whose task is looked at
+const KEEPS_FAILING = 3, FAILING_MS = 60 * 60000;
+const READ_CAP = 200;               // a pattern read that fills this is too wide to trust
+
+/* every sentence a person can be shown from starting a listing: plain, and nothing here says "helper", a check code or "DE" */
+const START_SAY = {
+  slow: 'Asana was slow. Nothing was made. Try again.',
+  away: 'Asana couldn\'t be reached. Nothing was made. Try again.',
+  maybe: 'The Asana task may have been made. Check Asana before trying again.',
+  deleted: 'The Asana task was deleted in Asana. Ask Matt.',
+  look: 'Look in Asana for this listing\'s task before trying again. Ask Matt.',
+  failing: 'This keeps failing. Ask Matt.',
+  noProject: 'Asana does not show the listings project to this account. Ask Matt.',
+  nameBad: 'Nothing was made in Asana: the task\'s name would not read as this address. Ask Matt.',
+  wide: 'Too many listings match this address. Ask Matt.',
+  taken: 'That listing already exists.',
+  tie: 'More than one older record at this address would match. Ask Matt.',
+  old: 'An older record of this address has no Asana task, and the sync would attach the new task to it. Ask Matt to link or archive it first.',
+  unsaved: 'The Asana task was found but not saved. Try again.',
+  noSignIn: 'Asana is not signed in on this computer. Nothing was made. Ask Matt.',
+  noNumber: 'The address needs a street number. Nothing was made.',
+  refused: 'Asana refused the new task. Nothing was made. Ask Matt.',
+  busy: 'Asana is busy. Nothing was made. Try again in a few minutes.',
+  countBad: 'Today\'s count of started listings could not be read. Nothing was made. Ask Matt.',
+  notSent: 'The database was away, so nothing was sent to Asana. Try again.'
+};
+const capSay = cap => (cap === START_DAILY ? 'Ten listings were started today. Ask Matt.' : cap === 1 ? 'A listing was already started today. Ask Matt.' : cap + ' listings were started today. Ask Matt.');
+
+/* the caller the creator uses: two asks and a wait of at most ten seconds, so one call takes at most 70 */
+function creatorCaller(cfg, fetch) {
+  const token = cfg && cfg.asanaToken;
+  return token ? asanaCall({ token, fetch, tries: 2, maxWait: 10 }) : null;
+}
+
+/* a time budget: a read that starts after it, or outlasts it, is "Asana was slow" and nothing was made */
+function makeBudget(ms, clock) {
+  const now = clock || Date.now, until = now() + ms;
+  return { until, left: () => until - now(), over: () => now() >= until,
+    race(p) {
+      let timer;
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(stop(START_SAY.slow)), Math.max(1, until - now())); });
+      return Promise.race([Promise.resolve(p), late]).finally(() => clearTimeout(timer));
+    } };
+}
+
+/* what was thrown by a read made before anything was made, as a sentence */
+function readFailure(e, project) {
+  if (e && e.said) return e;
+  if (e && e.slow) return stop(START_SAY.slow);
+  if (e && e.status === 404 && project) return stop(START_SAY.noProject);
+  if (e && e.status === undefined) return stop(START_SAY.away);
+  if (e && (e.status === 401 || e.status === 403)) return stop(START_SAY.refused);
+  return stop(START_SAY.away);
+}
+
+/* the task's name, as the folder's: the rule's, never GVC_NAME.nameOf's shorthand */
+function taskNameOf(req) {
+  const unit = FR.tidy(req.unit);
+  return FR.tidy(req.address) + (unit ? ' - ' + unit : '') + (req.type === 'rental' ? ' (Rental)' : '');
+}
+const coreOf = req => ({ address: FR.tidy(req.address), unit: FR.tidy(req.unit), city: FR.tidy(req.town) });
+const kindOf = req => (req.type === 'rental' ? 'rental' : 'sale');
+
+/* the pattern a read for this address uses: the street number then one space then % when the number is digits only ("12 %", so "1 %"
+   never reaches 10 or 100), the leading digits then % when it is hyphenated or lettered ("37%", "12%"); null with no street number */
+function addressPattern(address) {
+  const m = /^(\d+)(.*)$/.exec(FR.tidy(address));
+  if (!m) return null;
+  return m[2] === '' || /^\s/.test(m[2]) ? m[1] + ' %' : m[1] + '%';
+}
+
+/* ----- step 1: refuse, or adopt, before anything is made. `rows` are what the desktop app has read from the database:
+     { requests, properties, tasks }, and `placeId` is not needed here. Returns { adopt: { gid, own, cached } | null }, or throws a stop
+     with the sentence to show. The only Asana calls are GETs of a task an earlier request made (one for the request's own row, three for
+     earlier ones). o.budget is step 1's one budget (reads and calls together); o.now the clock; o.driveLink the link as it would be sent. */
+async function checkBefore(call, req, rows, o) {
+  o = o || {};
+  const b = o.budget || makeBudget(CHECK_MS), now = typeof o.now === 'function' ? +o.now() : Date.now();
+  const lc = s => FR.tidy(s).toLowerCase();
+  const getTask = async gid => {
+    try { return (await call('GET', '/tasks/' + encodeURIComponent(gid) + '?opt_fields=name,completed', undefined, b.until)) || {}; }
+    catch (e) { if (e && e.status === 404) return null; throw readFailure(e, false); }
+  };
+  // the request's own row (the app puts a stopped request back in the queue)
+  if (req.task_gid) {
+    if (!(await getTask(req.task_gid))) throw stop(START_SAY.deleted);
+    return { adopt: { gid: String(req.task_gid), own: true } };
+  }
+  if (req.step === 'sending') throw stop(START_SAY.look);
+  const here = r => r && r.id !== req.id && r.market === req.market && lc(r.address) === lc(req.address) && lc(r.unit) === lc(req.unit) && (r.type || 'resale') === (req.type || 'resale');
+  const props = (rows.properties || []);
+  const earlier = (rows.requests || []).filter(here);
+  // earlier requests that hold a task and whose task is not yet a listing (a listing holding it means that request is finished business)
+  const held = earlier.filter(r => r.task_gid && !props.some(p => String(p.asana_gid || '') === String(r.task_gid)))
+    .sort((x, y) => (Date.parse(y.asked_at) || 0) - (Date.parse(x.asked_at) || 0)).slice(0, EARLIER_TASKS);
+  for (const r of held) if (await getTask(r.task_gid)) return { adopt: { gid: String(r.task_gid), own: false, from: r.id } };
+  if (earlier.some(r => r.step === 'sending' && !r.task_gid && now - (Date.parse(r.asked_at) || 0) < FAILING_MS)) throw stop(START_SAY.look);
+  // its properties rows (every stage), by the sync's own match
+  if (props.length >= READ_CAP) throw stop(START_SAY.wide);
+  const task = { gid: 'new-listing', name: taskNameOf(req), fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale' } };
+  if (o.driveLink) task.fields['🛜 Google Drive Link'] = o.driveLink;
+  const withCore = props.map(p => Object.assign({}, p, { core: { address: p.address, unit: p.unit, city: p.city, driveLink: p.driveLink } }));
+  const m = LINK.matchTask(task, { properties: withCore, pitches: [] }, 'listing');
+  if (m.taken) throw stop(START_SAY.taken);
+  // "keeps failing": only earlier requests for this address that FAILED in the last hour, and only once the listing is known not to exist
+  const mine = Date.parse(req.asked_at) || now;
+  if (earlier.filter(r => r.status === 'failed' && mine - (Date.parse(r.asked_at) || 0) <= FAILING_MS && (Date.parse(r.asked_at) || 0) <= mine).length >= KEEPS_FAILING) throw stop(START_SAY.failing);
+  if (m.tie) throw stop(START_SAY.tie);
+  if (m.propertyId) throw stop(START_SAY.old);
+  // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
+  const tasks = rows.tasks || [];
+  if (tasks.length >= READ_CAP) throw stop(START_SAY.wide);
+  const hits = tasks.filter(t => t && t.property_id == null && t.ignored !== true && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameAddress(t.name, coreOf(req)) &&
+    LINK.saleRentOf(t) === kindOf(req) && (LINK.ACTIVE.indexOf(MAP.stageOf(t).stage) !== -1 || MAP.stageOf(t).stage === 'Pitch'))
+    .sort((x, y) => { const a = LINK.ACTIVE.indexOf(MAP.stageOf(x).stage), c = LINK.ACTIVE.indexOf(MAP.stageOf(y).stage);
+      return (a === -1 ? 9 : a) - (c === -1 ? 9 : c) || String(y.modified_at || '').localeCompare(String(x.modified_at || '')); });
+  if (hits.length) return { adopt: { gid: String(hits[0].gid), own: false, cached: true } };
+  return { adopt: null };
+}
+
+/* an option of an enum field by its exact name, case folded: none, two, or a disabled one fails by the field's name */
+function optionGid(field, name) {
+  const want = String(name).trim().toLowerCase();
+  const all = (field.enum_options || []).filter(x => String(x.name).trim().toLowerCase() === want);
+  const ok = all.filter(x => x.enabled !== false);
+  if (all.length === 1 && ok.length === 1) return ok[0].gid;
+  throw stop('Asana\'s ' + field.name + ' setting has no single choice "' + name + '" that can be used. Nothing was made. Ask Matt.');
+}
+const noField = name => stop('The Asana listings project has no ' + name + ' field. Nothing was made. Ask Matt.');
+
+/* the project's field list and sections, read once each: the two project reads of step 3 (and of the proof) */
+async function readProject(call, project, until) {
+  const gid = encodeURIComponent(project);
+  try {
+    const settings = (await call('GET', '/projects/' + gid + '/custom_field_settings?opt_fields=' + START_FIELD_OPTS, undefined, until)) || [];
+    const sections = (await call('GET', '/projects/' + gid + '/sections?opt_fields=name', undefined, until)) || [];
+    return { fields: settings.map(s => s && s.custom_field).filter(Boolean), sections };
+  } catch (e) { throw readFailure(e, true); }
+}
+
+/* the create call's body, from what the project says: { data, sentLink }. Throws a stop (nothing made) for a missing field, a choice Asana
+   lacks or has twice or switched off, a name that does not read as the address, or a point person the roster cannot place. */
+function buildCreate(req, project, read, o) {
+  o = o || {};
+  const name = taskNameOf(req), core = coreOf(req);
+  if (!LINK.hasNumber(name) || !LINK.sameAddress(name, core)) throw stop(START_SAY.nameBad);
+  const find = n => findField(read.fields, n);
+  const need = n => find(n) || (() => { throw noField(n); })();
+  const rental = kindOf(req) === 'rental', market = MK.get(req.market);
+  if (!market || !market.name) throw stop('The market is not known here. Nothing was made.');
+  const fields = {};
+  const status = need('Listing Status'); fields[status.gid] = optionGid(status, START_STATUS);
+  const side = need('Deal Side'); fields[side.gid] = optionGid(side, rental ? 'Landlord' : 'List Side');
+  const sr = need('Sale/Rent'); fields[sr.gid] = optionGid(sr, rental ? 'For Rent' : 'For Sale');
+  const st = need('📍 State'); fields[st.gid] = optionGid(st, market.name);
+  const town = FR.tidy(req.town), city = find('📍 City/Hood');
+  if (town && city && (city.enum_options || []).some(x => String(x.name).trim().toLowerCase() === town.toLowerCase())) fields[city.gid] = optionGid(city, town);
+  const pp = need('🧑‍💼 Point Person');
+  const initials = MAP.pointPersonOf([req.point_person], o.initials || ROSTER.rosterInitials(), o.roster || ROSTER.roster(), '');
+  if (!initials || initials.error) throw stop((initials && initials.error) || 'The point person is not on the roster. Nothing was made.');
+  if ((pp.resource_subtype || pp.type) !== 'text') throw stop('Asana\'s ' + pp.name + ' field is not a text field here. Nothing was made. Ask Matt.');
+  fields[pp.gid] = valueFor(pp, initials);
+  // the Drive link goes in the create call only when the folder's link is known and the folder switch lets it (the caller decides: o.driveLink)
+  const dl = find(DRIVE_FIELD);
+  let sentLink = false;
+  if (o.driveLink && dl && (dl.resource_subtype || dl.type) === 'text') { fields[dl.gid] = valueFor(dl, o.driveLink); sentLink = true; }
+  const wantSection = MAP.norm(START_SECTION);
+  const sections = (read.sections || []).filter(s => s && s.gid && MAP.norm(s.name) === wantSection);
+  if (sections.length !== 1) throw stop('The Asana listings project has no single "' + START_SECTION + '" section. Nothing was made. Ask Matt.');
+  return { data: { name, memberships: [{ project: String(project), section: sections[0].gid }], custom_fields: fields }, sentLink };
+}
+
+/* the daily count: one file { day, n } (a New York day), added to BEFORE the post and given back when Asana refuses */
+function readCount(file, at) {
+  const today = NY.nyDay(at);
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? { day: today, n: 0 } : { day: today, n: 0, bad: true }; }   // no file: none made yet; one that can't be read: fail closed
+  try { const j = JSON.parse(text); if (j && Number.isInteger(j.n) && j.n >= 0 && typeof j.day === 'string') return j.day === today ? { day: today, n: j.n } : { day: today, n: 0 }; } catch (e) { /* damaged */ }
+  return { day: today, n: 0, bad: true };
+}
+function writeCount(file, c) { fs.writeFileSync(file, JSON.stringify(c)); }
+
+/* ----- step 3: the task. o: { req, project, countFile, dailyCap, onSending, onCreated, onReset, driveLink, now, log, budgetMs, initials, roster }
+     → { gid, sentLink }, or throws a stop. Never edits the task afterwards: no status, section, comment, follower or subtask. */
+const RESETS = [400, 401, 403, 404, 409, 422, 429];
+async function createListingTask(call, o) {
+  const req = o.req, clock = typeof o.now === 'function' ? () => +o.now() : Date.now;
+  const log = o.log || (() => {}), cap = o.dailyCap > 0 ? o.dailyCap : START_DAILY;
+  const b = makeBudget(o.budgetMs || READ_MS, clock);
+  if (!o.project) throw stop(START_SAY.noProject);
+  const read = await readProject(call, o.project, b.until);
+  const built = buildCreate(req, o.project, read, o);
+  // the count first, then the post: a crash between the two costs one of the ten, never an extra task
+  const at = new Date(clock()), c = readCount(o.countFile, at);
+  if (c.bad) throw stop(START_SAY.countBad);
+  if (c.n >= cap) throw stop(capSay(cap));
+  try { writeCount(o.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(START_SAY.notSent); }
+  const giveBack = () => { try { const x = readCount(o.countFile, at); if (x.bad) return; writeCount(o.countFile, { day: x.day, n: Math.max(0, x.n - 1) }); } catch (e) { /* the count only ever errs on the safe side */ } };
+  try { await o.onSending(); } catch (e) { giveBack(); throw stop(START_SAY.notSent); }
+  let data;
+  try { data = await call('POST', '/tasks', { data: built.data }); }
+  catch (e) {
+    if (e && RESETS.indexOf(e.status) !== -1) {
+      // Asana answered and plainly refused: nothing was made, so the request may post again (any other answer, 408 and 418 too, stays 'sending')
+      try { await o.onReset(); } catch (x) { log('start a listing: could not put the request back before the post: ' + x.message); }
+      giveBack();
+      throw stop(e.status === 429 ? START_SAY.busy : START_SAY.refused);
+    }
+    // a server error, or no answer at all: nobody knows, so it stays 'sending' and never posts again
+    throw stop(START_SAY.maybe);
+  }
+  const gid = data && data.gid ? String(data.gid) : '';
+  if (!gid) throw stop(START_SAY.maybe);
+  try { await o.onCreated(gid); }
+  catch (e) { log('start a listing: the task ' + gid + ' was made but could not be saved on its request: ' + e.message); throw stop(START_SAY.maybe); }
+  return { gid, sentLink: built.sentLink };
+}
+
+/* ----- step 4's wait: the sync of that one task, run in the one-at-a-time slot. Waiting for the slot is bounded (slotMs, 60 s); a
+     gave-up wait leaves the queued run to check its cancelled flag and do nothing. The slot is held until the sync settles, even after
+     the wait gives up (syncMs, 90 s), so a plain run never joins this one. → { res } | { slow: true } | { threw: error }. */
+async function syncOneTask(o) {
+  const run = o.runAsana || require('./inflight.js').runAsana;
+  const slotMs = o.slotMs || 60000, syncMs = o.syncMs || 90000;
+  let cancelled = false, started, begin;
+  const began = new Promise(r => { begin = r; });
+  const whole = run('task', async () => { if (cancelled) return null; started = true; begin(); return o.sync(o.gid, o.market); });
+  const wait = (p, ms) => { let timer; return Promise.race([p.then(v => ({ v }), e => ({ e })), new Promise(r => { timer = setTimeout(() => r({ late: true }), ms); })]).finally(() => clearTimeout(timer)); };
+  const got = await wait(began, slotMs);
+  if (got.late && !started) { cancelled = true; whole.catch(() => {}); return { slow: true }; }
+  const fin = await wait(whole, syncMs);
+  if (fin.late) { whole.catch(() => {}); return { slow: true }; }
+  if (fin.e) return { threw: fin.e };
+  return { res: fin.v };
+}
+
 module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
   writeStage, keepWhy, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
-  readStartSwitch, startSwitchFile, startWord, sayStartSwitch };
+  readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
+  creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, START_SAY, START_DAILY, CREATE_FIELDS };

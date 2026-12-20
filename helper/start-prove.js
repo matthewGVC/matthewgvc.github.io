@@ -1,0 +1,143 @@
+/* ============================================================
+   START PROVE — the proof that making a new listing's Asana task works and is quiet (R6, part 2).
+
+     node helper/start-prove.js <project gid>
+
+   Matt makes a PRIVATE Asana project with himself as its only member (the token's own user) and gives its gid here, on the
+   command line only: it is never kept in the repo, a test, a log or the helper's config, and this script refuses any gid it
+   finds anywhere in `cfg.asana` (so the real listings projects can never be named). It then:
+     1. reads /users/me and the project, and refuses unless the project is exactly private (not "private_to_team", not
+        public) with exactly one member, who is that user;
+     2. reads the custom fields of the private project and of the real NYC listings project (reads only) and refuses
+        unless the seven fields the creator fills, and the options it picks, have the same gids in both;
+     3. makes ONE task, through the same creator the helper uses (createListingTask in asana-write.js: its own count
+        file, start-prove-count.json, with a cap of one a day), for a made-up listing, "1 Test St - 4A";
+     4. instead of the sync, reads the task back at 0 s and then 5, 15 and 30 s later, and passes only if no follower,
+        subtask or comment appeared (Asana's own rules, if any, fire in those seconds).
+   The task is left in the private project: nothing is edited, moved or deleted. It writes no database row, no
+   properties row and no folder, makes at most one task a run, and prints every gid masked.
+   Nothing here can write by itself: this file holds no Asana address and no write verb; the one write is the creator's.
+
+     prove({ gid, cfg, call, home, say, sleep, now }) → { ok, made, looks, differences }
+     main(argv, deps)   the command line; deps are a test's stand-ins
+   ============================================================ */
+'use strict';
+
+const path = require('path');
+const AW = require('./asana-write.js');
+const ROSTER = require('./roster.js');
+const { differences } = require('./stage-prove.js');
+const { findField } = require('./asana/allow.js');
+
+const LOOKS = [5, 15, 30];   // seconds after the task is made
+const USAGE = 'node helper/start-prove.js <project gid>   (the gid of a private Asana project with only you in it)';
+const mask = g => { const s = String(g == null ? '' : g); return s.length <= 5 ? '…' : s.slice(0, 2) + '…' + s.slice(-3); };
+
+/* every string and number anywhere inside a config value, so a gid cannot hide in a nested object */
+function everyValue(x, out) {
+  out = out || [];
+  if (x && typeof x === 'object') Object.keys(x).forEach(k => everyValue(x[k], out));
+  else if (x !== null && x !== undefined) out.push(String(x));
+  return out;
+}
+
+function gidOf(argv) {
+  const a = (argv || []).slice();
+  if (a.length !== 1 || !/^\d{6,}$/.test(a[0])) throw new Error('This proof takes one private project\'s gid and nothing else.\n' + USAGE);
+  return a[0];
+}
+
+async function prove(o) {
+  const say = o.say || console.log, call = o.call, cfg = o.cfg || {}, gid = String(o.gid || '');
+  const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
+  if (!/^\d{6,}$/.test(gid)) throw new Error('This proof takes one private project\'s gid.\n' + USAGE);
+  if (!o.home) throw new Error('The helper\'s home folder is not known.');
+  if (typeof call !== 'function') throw new Error('The helper has no Asana token, so there is nothing to prove with.');
+
+  /* the guards, before anything is made */
+  if (everyValue(cfg.asana).indexOf(gid) !== -1) throw new Error('Project ' + mask(gid) + ' is one the helper already works in (it is in its Asana settings). The proof runs on a private project only. Nothing was done.');
+  const me = await call('GET', '/users/me?opt_fields=gid,name');
+  if (!me || !me.gid) throw new Error('Asana did not say who the token belongs to. Nothing was done.');
+  const proj = await call('GET', '/projects/' + encodeURIComponent(gid) + '?opt_fields=privacy_setting,public,members.gid,owner.gid');
+  if (!proj) throw new Error('Asana did not return project ' + mask(gid) + '. Nothing was done.');
+  if (proj.privacy_setting !== 'private') throw new Error('Project ' + mask(gid) + ' is not private (it is "' + String(proj.privacy_setting) + '"). The proof runs on a private project with only you in it. Nothing was done.');
+  if (proj.public === true) throw new Error('Project ' + mask(gid) + ' is public. Nothing was done.');
+  const members = (proj.members || []).map(m => String(m && m.gid));
+  if (members.length !== 1) throw new Error('Project ' + mask(gid) + ' has ' + members.length + ' members; it must have exactly one, you. Nothing was done.');
+  if (members[0] !== String(me.gid)) throw new Error('Project ' + mask(gid) + '\'s one member is not the token\'s own user. Nothing was done.');
+
+  /* the same fields as the real project: reads only */
+  const realGid = cfg.asana && cfg.asana.listings && cfg.asana.listings.NYC;
+  if (!realGid) throw new Error('The helper does not know the New York listings project, so the fields cannot be compared. Nothing was done.');
+  const mine = await AW.readProject(call, gid), real = await AW.readProject(call, String(realGid));
+  const req = { market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', point_person: Object.keys(ROSTER.rosterInitials()).map(k => ROSTER.rosterInitials()[k])[0] };
+  const initials = ROSTER.rosterInitials(), roster = ROSTER.roster();
+  let a, b;
+  try {
+    a = AW.buildCreate(req, gid, mine, { initials, roster });
+    b = AW.buildCreate(req, String(realGid), real, { initials, roster });
+  } catch (e) { throw new Error('The private project cannot be used: ' + AW.fullReason(e) + ' Nothing was done.'); }
+  const differs = [];
+  const fa = a.data.custom_fields, fb = b.data.custom_fields;
+  AW.CREATE_FIELDS.forEach(n => {
+    const x = findField(mine.fields, n), y = findField(real.fields, n);
+    if (!x || !y) { differs.push(n + ' is missing'); return; }
+    if (String(x.gid) !== String(y.gid)) differs.push(n + ' is a different field');
+  });
+  // the fields the create call fills are keyed by field gid, so equal objects mean the same fields and the same picked choices
+  if (JSON.stringify(Object.keys(fa).sort().map(k => [k, fa[k]])) !== JSON.stringify(Object.keys(fb).sort().map(k => [k, fb[k]]))) differs.push('a choice has a different gid');
+  if (differs.length) throw new Error('The private project\'s fields are not the real project\'s' + (differs.length ? ' (' + differs.join('; ') + ')' : '') + '. Nothing was done.');
+
+  say('The proof, on private project ' + mask(gid) + ' (one member, the token\'s own user; fields and choices match the New York listings project).');
+  const countFile = path.join(o.home, 'start-prove-count.json');
+  let made;
+  try {
+    made = await AW.createListingTask(call, { req, project: gid, countFile, dailyCap: 1, now: o.now, log: () => {}, initials, roster,
+      // no database row exists to say where the task has got to: the proof keeps nothing
+      onSending: async () => {}, onCreated: async () => {}, onReset: async () => {} });
+  } catch (e) {
+    say('The task was NOT made: ' + AW.fullReason(e));
+    return { ok: false, made: false, looks: [], differences: ['The task was not made: ' + AW.fullReason(e)] };
+  }
+  say('One task made: ' + mask(made.gid) + '. It is left where it is.');
+
+  /* instead of the sync: read it back, at once and then 5, 15 and 30 seconds later */
+  const read = () => AW.stageRecord(call, made.gid, gid);
+  const start = await read();
+  say('Right after it is made: ' + start.followers.length + ' follower(s), ' + start.subtasks.length + ' subtask(s), ' + start.comments + ' comment(s), status ' + (start.status || '(none)') + ', section ' + (start.section || '(none)') + '.');
+  const found = [], looks = [];
+  if (start.subtasks.length) found.push('Right away: ' + start.subtasks.length + ' subtask(s) already exist');
+  if (start.comments) found.push('Right away: ' + start.comments + ' comment(s) already exist');
+  if (start.followers.length > 1) found.push('Right away: ' + start.followers.length + ' followers (only the maker was expected)');
+  let at = 0;
+  for (const s of LOOKS) {
+    await sleep((s - at) * 1000); at = s;
+    const now = await read();
+    const diffs = differences(start, now);
+    looks.push({ seconds: s, status: now.status, section: now.section, differences: diffs });
+    say('At ' + s + ' s the status is ' + (now.status || '(none)') + ' and the section is ' + (now.section || '(none)') + '.');
+    if (diffs.length) diffs.forEach(d => { found.push('At ' + s + ' s: ' + d); say('   DIFFERENCE: ' + d); });
+    else say('   Followers, subtasks, comments and completion unchanged.');
+  }
+  const ok = !found.length;
+  say('');
+  say('The task stays in the private project; nothing was edited, moved or deleted.');
+  say(ok ? 'The proof was quiet: one task, 3 looks, nothing added.' : 'The proof was NOT clean. Leave the switch off and tell Matt.\n' + found.map(f => '  - ' + f).join('\n'));
+  return { ok, made: true, looks, differences: found };
+}
+
+async function main(argv, deps) {
+  const d = deps || {};
+  const gid = gidOf(argv);
+  let cfg = d.cfg, home = d.home, call = d.call;
+  if (!d.call) {
+    cfg = require('./config.js').loadConfig();
+    home = home || cfg.home || require('./config.js').home();
+    call = AW.creatorCaller(cfg);
+  }
+  return prove({ gid, cfg, call, home, say: d.say, sleep: d.sleep, now: d.now });
+}
+
+if (require.main === module) main(process.argv.slice(2)).then(r => process.exit(r.ok ? 0 : 1)).catch(e => { console.log(e.message); process.exit(1); });
+
+module.exports = { prove, main, gidOf, everyValue, mask, LOOKS };

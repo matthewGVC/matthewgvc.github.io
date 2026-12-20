@@ -221,12 +221,16 @@ A job with no folder gets **Make its folder** on its page; a building or propert
 here** line (M35, from the nightly scan's decision-25 pass), add a `folder_requests` row (migration 0033). Only Matt and
 ops may ask; Matt's desktop helper (`helper/folder-make.js`) makes the folder and its starter folders by the rule and
 only ever makes folders, and its quiet Asana step is switched by `%USERPROFILE%\.gvc-helper\folder-asana.json` (the Drive Link fill is on; the subtask tick is off).
-**Start a listing** (R6, part 1) is built into the same page and switched off: when the `sync_state` row `start-listing` is fresh and names a
+**Start a listing** (R6) is built into the same page and switched off: when the `sync_state` row `start-listing` is fresh and names a
 market, `workspace/add-place/` becomes one form for a new listing there (address with the buildings or houses the workspace knows, unit, sale or
-rental, point person), stops at a listing that already exists, and follows three lines (folder, Asana task, listing). Nothing writes that row yet
-and nothing makes the Asana task: the desktop app's writer for the row is in `helper/asana-write.js` but is not called, and a request that asks
-for a listing (`start_listing`, migration 0044, not run yet) only gets its folder. So today the page is "Add a property to Drive", plus one small
-`sync_state` read made only for the people who may ask. The words and rules both ends share are in `assets/js/folder-request.js`.
+rental, point person), stops at a listing that already exists, and follows three lines (folder, Asana task, listing). The desktop app writes that
+row from `%USERPROFILE%\.gvc-helper\start-listing.json` (`{"on":true,"markets":["NYC"]}`, made by hand, off by default) and, only while the file is on for the
+request's market, makes the folder, then one Asana task (`createListingTask` in `helper/asana-write.js`, ten a day, a count written before each call),
+then asks the sync for that one task and links the folder to the listing it makes (`makeListing` and `finishTasks` in `helper/folder-make.js`; migration 0044,
+applied). Asana stays the master of which listings exist: the page never writes a listing, and one request never makes two tasks. A stop after the create call
+that cannot be told from a made task ("sending") is never asked again and the page draws no retry for it; a damaged daily-count file counts as the cap reached.
+With the file off the page is "Add a property to Drive" and a listing request is a folder only; with it on for the market, the page is the new form and the steps above run. `node helper/start-prove.js <project gid>` proves the creator on a private
+Asana project of Matt's (the gid on the command line only, never in the repo). The words and rules both ends share are in `assets/js/folder-request.js`.
 `node helper/scan.js --would-go` shows what the scan would ask for and changes nothing. Details: `helper/README.md`.
 
 ### Making a job's pieces through the desktop helper
@@ -249,7 +253,9 @@ that can grow past a few thousand rows, needs a cap in code and a cost estimate 
 that runs each minute never reads a whole table (Matt, 2026-12-14, after the calendar job used up the Claude credit and
 the database's traffic allowance). `node scripts/test-usage.js` checks the guard. When the API credit is out, `claude-via.json` in
 the helper's home sends the questions through the Claude Code signed in on the PC instead, at 150 a day, with the calendar job
-resting, until the date in the file (`helper/claude-via.js`, `node scripts/test-claude-via.js`).
+resting, until the date in the file (`helper/claude-via.js`, `node scripts/test-claude-via.js`). Starting a listing makes an Asana
+task (free, but a task is a real record the team sees): ten a day, counted in `start-listing-count.json` before each call, and a
+listing request's sync and reads are one task's worth (`finishTasks` reads at most 20 rows and never syncs).
 
 ### Follow Up Boss (read-only)
 `helper/fub/read.js` is the only way this project talks to Follow Up Boss, and it can only read: one request function, the

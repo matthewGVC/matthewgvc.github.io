@@ -651,6 +651,14 @@ function optionGid(field, name) {
   if (all.length === 1 && ok.length === 1) return ok[0].gid;
   throw stop('Asana\'s ' + field.name + ' setting has no single choice "' + name + '" that can be used. Nothing was made. Ask Matt.');
 }
+/* the one thing the proof may leave out: a text field of the real project that a private project cannot hold (Asana keeps some fields to the project
+   that made them). Only a name in CREATE_FIELDS that is not one of the five choice fields; a choice field here throws. Default: none. */
+const CHOICE_FIELDS = ['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood'];
+function skippedOf(o) {
+  const list = (o && o.skipFields) || [];
+  list.forEach(n => { if (CREATE_FIELDS.indexOf(n) === -1 || CHOICE_FIELDS.indexOf(n) !== -1) throw new Error('Only a text field can be left out of a new listing\'s task, not ' + n + '.'); });
+  return list;
+}
 const noField = name => stop('The Asana listings project has no ' + name + ' field. Nothing was made. Ask Matt.');
 
 /* the project's field list and sections, read once each: the two project reads of step 3 (and of the proof) */
@@ -667,6 +675,7 @@ async function readProject(call, project, until) {
    lacks or has twice or switched off, a name that does not read as the address, or a point person the roster cannot place. */
 function buildCreate(req, project, read, o) {
   o = o || {};
+  const skip = skippedOf(o);
   const name = taskNameOf(req), core = coreOf(req);
   if (!LINK.hasNumber(name) || !LINK.sameAddress(name, core)) throw stop(START_SAY.nameBad);
   const find = n => findField(read.fields, n);
@@ -680,15 +689,18 @@ function buildCreate(req, project, read, o) {
   const st = need('📍 State'); fields[st.gid] = optionGid(st, market.name);
   const town = FR.tidy(req.town), city = find('📍 City/Hood');
   if (town && city && (city.enum_options || []).some(x => String(x.name).trim().toLowerCase() === town.toLowerCase())) fields[city.gid] = optionGid(city, town);
-  const pp = need('🧑‍💼 Point Person');
+  const ppName = '🧑‍💼 Point Person';
+  if (skip.indexOf(ppName) === -1) {
+  const pp = need(ppName);
   const initials = MAP.pointPersonOf([req.point_person], o.initials || ROSTER.rosterInitials(), o.roster || ROSTER.roster(), '');
   if (!initials || initials.error) throw stop((initials && initials.error) || 'The point person is not on the roster. Nothing was made.');
   if ((pp.resource_subtype || pp.type) !== 'text') throw stop('Asana\'s ' + pp.name + ' field is not a text field here. Nothing was made. Ask Matt.');
   fields[pp.gid] = valueFor(pp, initials);
+  }
   // the Drive link goes in the create call only when the folder's link is known and the folder switch lets it (the caller decides: o.driveLink)
   const dl = find(DRIVE_FIELD);
   let sentLink = false;
-  if (o.driveLink && dl && (dl.resource_subtype || dl.type) === 'text') { fields[dl.gid] = valueFor(dl, o.driveLink); sentLink = true; }
+  if (skip.indexOf(DRIVE_FIELD) === -1 && o.driveLink && dl && (dl.resource_subtype || dl.type) === 'text') { fields[dl.gid] = valueFor(dl, o.driveLink); sentLink = true; }
   const wantSection = MAP.norm(START_SECTION);
   const sections = (read.sections || []).filter(s => s && s.gid && MAP.norm(s.name) === wantSection);
   if (sections.length !== 1) throw stop('The Asana listings project has no single "' + START_SECTION + '" section. Nothing was made. Ask Matt.');
@@ -762,4 +774,4 @@ async function syncOneTask(o) {
 module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
   writeStage, keepWhy, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
-  creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, START_SAY, START_DAILY, CREATE_FIELDS };
+  creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };

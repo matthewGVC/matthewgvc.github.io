@@ -23,7 +23,7 @@ const FIELDS = (o) => [
   { gid: 'fR', name: 'Sale/Rent', resource_subtype: 'enum', enum_options: opts('r', ['For Sale', 'For Rent']) },
   { gid: 'fT', name: '📍 State', resource_subtype: 'enum', enum_options: opts((o && o.stateId) || 't', ['New York', 'New Jersey', 'Florida']) },
   { gid: 'fC', name: '📍 City/Hood', resource_subtype: 'enum', enum_options: opts('c', ['Red Bank']) },
-  { gid: 'fL', name: '🛜 Google Drive Link', resource_subtype: 'text' }, { gid: (o && o.pointGid) || 'fP', name: '🧑‍💼 Point Person', resource_subtype: 'text' }];
+  { gid: 'fL', name: '🛜 Google Drive Link', resource_subtype: 'text' }, { gid: (o && o.pointGid) || 'fP', name: '🧑‍💼 Point Person', resource_subtype: 'text' }].filter(f => !(o && o.without && o.without.indexOf(f.name) !== -1));
 
 /* a made-up Asana: users/me, the two projects, one task made on a POST, and its read-backs. o: project { privacy_setting, public, members }, mineFields,
    rule (a function that runs a moment after the task is made and may add a follower, subtask or comment) */
@@ -71,6 +71,29 @@ const run = async (a, extra) => {
     check('its count file is its own, in the helper\'s home, at one', JSON.parse(fs.readFileSync(path.join(x.home, 'start-prove-count.json'), 'utf8')).n, 1);
     check('it writes no other file in the home (no properties row, no folder, no switch file)', fs.readdirSync(x.home), ['start-prove-count.json']);
   }
+  /* Point Person lives only in the real project: the private one lacks it, so the task is made without it */
+  {
+    const a = asana({ mineFields: { without: ['🧑‍💼 Point Person'] } }), x = await run(a);
+    const sent = a.posts()[0] && a.posts()[0][2].data.custom_fields;
+    check('a text field missing from the private project only: passes, one task, and the POST body lacks it', [x.r && x.r.ok, a.posts().length, !!sent && !('fP' in sent), Object.keys(sent || {}).length], [true, 1, true, 4]);
+    check('it says so in plain words', x.said.indexOf('Point Person is a field that lives only in the real project, so the test task is made without it. The six other fields and their choices match.') !== -1, true);
+  }
+  {
+    const a = asana(), x = await run(a);
+    check('with every field present the real path sends all seven fields (Drive link unsent) and no skip note', [Object.keys(a.posts()[0][2].data.custom_fields).indexOf('fP') !== -1, x.said.join('').indexOf('lives only') === -1], [true, true]);
+  }
+  /* skipFields in the creator: default none; only a text field; a choice field throws */
+  {
+    const AW = require('../helper/asana-write.js');
+    const read = { fields: FIELDS(), sections: [{ gid: 'sec1', name: '🟡 In Prep to List' }] };
+    const req = { market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', point_person: Object.values(require('../helper/roster.js').rosterInitials())[0] };
+    const o = { initials: require('../helper/roster.js').rosterInitials(), roster: require('../helper/roster.js').roster() };
+    const plain = AW.buildCreate(req, PRIV, read, o), none = AW.buildCreate(req, PRIV, read, Object.assign({ skipFields: [] }, o)), skipped = AW.buildCreate(req, PRIV, read, Object.assign({ skipFields: ['🧑‍💼 Point Person'] }, o));
+    check('by default every field is sent, including the point person', 'fP' in plain.data.custom_fields && JSON.stringify(plain) === JSON.stringify(none), true);
+    check('skipFields leaves only the named text field out', [Object.keys(skipped.data.custom_fields).indexOf('fP'), Object.keys(skipped.data.custom_fields).length], [-1, Object.keys(plain.data.custom_fields).length - 1]);
+    const thrown = n => { try { AW.buildCreate(req, PRIV, read, Object.assign({ skipFields: [n] }, o)); return 'no throw'; } catch (e) { return /Only a text field/.test(e.message) ? 'threw' : e.message; } };
+    check('a choice field (or any other name) in skipFields throws', ['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', 'Something else'].map(thrown), ['threw', 'threw', 'threw', 'threw', 'threw', 'threw']);
+  }
   /* the single-task limit: a second run the same day refuses at the cap and makes nothing */
   {
     const a = asana(), home = fs.mkdtempSync(path.join(HOME, 'h-'));
@@ -96,6 +119,8 @@ const run = async (a, extra) => {
     check('a gid found anywhere in cfg.asana (even nested) is refused before Asana is asked anything', [/already works in/.test(x.err), a.calls.length], [true, 0]);
   }
   await refused('a field with a different gid (the point person)', asana({ mineFields: { pointGid: 'fOther' } }), null, /different field|different gid/);
+  await refused('a choice field missing from the private project (the state)', asana({ mineFields: { without: ['📍 State'] } }), null, /missing/);
+  await refused('a choice field missing from the private project (the status)', asana({ mineFields: { without: ['Listing Status'] } }), null, /missing/);
   await refused('a picked choice with a different gid (the state)', asana({ mineFields: { stateId: 'zz' } }), null, /different gid/);
   {
     const a = asana(), x = await run(a, { cfg: { asana: { listings: {} } } });

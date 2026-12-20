@@ -1,0 +1,127 @@
+/* ============================================================
+   The proof for starting a listing (helper/start-prove.js; R6 part 2).
+     node scripts/test-start-prove.js
+   Asana is a made-up stand-in here: nothing leaves this PC, the helper's home is a folder of this test's own, and the
+   project numbers are made up (never a real private project's).
+   ============================================================ */
+const fs = require('fs'), path = require('path'), os = require('os');
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-start-prove-'));
+process.env.GVC_HELPER_HOME = HOME;
+const SP = require('../helper/start-prove.js');
+let pass = 0, fail = 0;
+function check(name, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  ok ? pass++ : fail++;
+  if (!ok) console.log('  FAIL ' + name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got));
+}
+
+const PRIV = '9990000000000001', REAL = '9990000000000002', ME = 'u-me';
+const opts = (id, names) => names.map((n, i) => ({ gid: id + i, name: n, enabled: true }));
+const FIELDS = (o) => [
+  { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List']) },
+  { gid: 'fD', name: 'Deal Side', resource_subtype: 'enum', enum_options: opts('d', ['List Side', 'Direct', 'Buy Side', 'Landlord']) },
+  { gid: 'fR', name: 'Sale/Rent', resource_subtype: 'enum', enum_options: opts('r', ['For Sale', 'For Rent']) },
+  { gid: 'fT', name: '📍 State', resource_subtype: 'enum', enum_options: opts((o && o.stateId) || 't', ['New York', 'New Jersey', 'Florida']) },
+  { gid: 'fC', name: '📍 City/Hood', resource_subtype: 'enum', enum_options: opts('c', ['Red Bank']) },
+  { gid: 'fL', name: '🛜 Google Drive Link', resource_subtype: 'text' }, { gid: (o && o.pointGid) || 'fP', name: '🧑‍💼 Point Person', resource_subtype: 'text' }];
+
+/* a made-up Asana: users/me, the two projects, one task made on a POST, and its read-backs. o: project { privacy_setting, public, members }, mineFields,
+   rule (a function that runs a moment after the task is made and may add a follower, subtask or comment) */
+function asana(o) {
+  o = o || {};
+  const calls = [], st = { made: null, followers: [{ gid: ME, name: 'Me' }], subtasks: [], stories: [], section: 'sec1' };
+  const call = async (method, p, body) => {
+    const bare = p.split('?')[0];
+    calls.push([method, bare, body || null]);
+    if (method === 'GET' && bare === '/users/me') return { gid: ME, name: 'Me' };
+    if (method === 'GET' && bare === '/projects/' + PRIV) return Object.assign({ gid: PRIV, privacy_setting: 'private', public: false, members: [{ gid: ME }] }, o.project || {});
+    if (method === 'GET' && bare === '/projects/' + PRIV + '/custom_field_settings') return FIELDS(o.mineFields).map(f => ({ custom_field: f }));
+    if (method === 'GET' && bare === '/projects/' + REAL + '/custom_field_settings') return FIELDS().map(f => ({ custom_field: f }));
+    if (method === 'GET' && /\/sections$/.test(bare)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }];
+    if (method === 'POST' && bare === '/tasks') { st.made = 'g-made-000111'; return { gid: st.made }; }
+    if (st.made && bare === '/tasks/' + st.made) return { gid: st.made, name: '1 Test St - 4A', completed: false, followers: JSON.parse(JSON.stringify(st.followers)),
+      memberships: [{ project: { gid: PRIV }, section: { gid: 'sec1', name: '🟡 In Prep to List' } }],
+      custom_fields: [{ gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_value: { gid: 's1', name: 'In Prep to List' }, enum_options: opts('s', ['Active', 'In Prep to List']) }] };
+    if (st.made && bare === '/tasks/' + st.made + '/subtasks') return JSON.parse(JSON.stringify(st.subtasks));
+    if (st.made && bare === '/tasks/' + st.made + '/stories') return JSON.parse(JSON.stringify(st.stories));
+    throw new Error('not a call the proof may make: ' + method + ' ' + bare);
+  };
+  return { call, calls, st, posts: () => calls.filter(c => c[0] === 'POST'), writes: () => calls.filter(c => c[0] !== 'GET') };
+}
+const cfgOf = x => Object.assign({ asana: { listings: { NYC: REAL, NJ: '9990000000000003', FL: '9990000000000004' }, posts: '9990000000000005', nested: { deep: ['9990000000000006'] } } }, x || {});
+const run = async (a, extra) => {
+  const said = [], naps = [], o = Object.assign({ gid: PRIV, cfg: cfgOf(), call: a.call, home: fs.mkdtempSync(path.join(HOME, 'h-')), say: s => said.push(s), sleep: async ms => { naps.push(ms); if (a.st.made && a.onNap) a.onNap(naps.length, a.st); } }, extra || {});
+  let r = null, err = null;
+  try { r = await SP.prove(o); } catch (e) { err = e.message; }
+  return { r, err, said, naps, home: o.home };
+};
+
+(async () => {
+  /* the command line takes one project number and nothing else */
+  const bad = argv => { try { return SP.gidOf(argv); } catch (e) { return /one private project/.test(e.message) ? 'refused' : e.message; } };
+  check('the command line takes exactly one project gid (digits)', [bad([PRIV]), bad([]), bad([PRIV, 'again']), bad(['abc']), bad(['--project', PRIV]), bad(['12'])], [PRIV, 'refused', 'refused', 'refused', 'refused', 'refused']);
+
+  /* a clean run */
+  {
+    const a = asana(), x = await run(a);
+    check('a clean run: one task made, three looks (5, 15, 30 s after), and it passes', [x.r && x.r.ok, x.r && x.r.made, x.naps, a.posts().length], [true, true, [5000, 10000, 15000], 1]);
+    check('the one write is the create call, into the private project, for the made-up listing', [a.writes().map(c => c[0] + ' ' + c[1]), a.posts()[0][2].data.name, a.posts()[0][2].data.memberships[0].project], [['POST /tasks'], '1 Test St - 4A', PRIV]);
+    check('it never touches the real project but to read its fields', a.calls.filter(c => c[1].indexOf(REAL) !== -1).map(c => c[0] + ' ' + c[1]), ['GET /projects/' + REAL + '/custom_field_settings', 'GET /projects/' + REAL + '/sections']);
+    check('every gid it prints is masked, and the task is left (no delete, no edit)', [x.said.join('\n').indexOf(PRIV), x.said.join('\n').indexOf('g-made-000111'), /\.\.\./.test(x.said.join('')) || /…/.test(x.said.join('')), a.writes().length], [-1, -1, true, 1]);
+    check('its count file is its own, in the helper\'s home, at one', JSON.parse(fs.readFileSync(path.join(x.home, 'start-prove-count.json'), 'utf8')).n, 1);
+    check('it writes no other file in the home (no properties row, no folder, no switch file)', fs.readdirSync(x.home), ['start-prove-count.json']);
+  }
+  /* the single-task limit: a second run the same day refuses at the cap and makes nothing */
+  {
+    const a = asana(), home = fs.mkdtempSync(path.join(HOME, 'h-'));
+    await run(a, { home });
+    const b = asana(), y = await run(b, { home });
+    check('a second run the same day makes no second task', [y.r && y.r.ok, y.r && y.r.made, b.posts().length, y.said.join(' ').indexOf('A listing was already started today') !== -1], [false, false, 0, true]);
+  }
+  /* each refusal, before anything is made */
+  const refused = async (what, a, extra, re) => {
+    const x = await run(a, extra);
+    check(what + ': refused before any task is made', [re.test(x.err || ''), a.posts().length, a.writes().length], [true, 0, 0]);
+    return x;
+  };
+  await refused('a public project', asana({ project: { public: true, privacy_setting: 'private' } }), null, /public/);
+  await refused('a project private to a team', asana({ project: { privacy_setting: 'private_to_team' } }), null, /not private/);
+  await refused('a project public to the workspace', asana({ project: { privacy_setting: 'public_to_workspace' } }), null, /not private/);
+  await refused('a project with no privacy setting', asana({ project: { privacy_setting: undefined } }), null, /not private/);
+  await refused('a project with two members', asana({ project: { members: [{ gid: ME }, { gid: 'u-other' }] } }), null, /2 members/);
+  await refused('a project with no members', asana({ project: { members: [] } }), null, /0 members/);
+  await refused('a project whose only member is another user', asana({ project: { members: [{ gid: 'u-other' }] } }), null, /not the token's own user/);
+  {
+    const a = asana(), x = await run(a, { cfg: cfgOf({ asana: { listings: { NYC: REAL }, deep: { x: [PRIV] } } }) });
+    check('a gid found anywhere in cfg.asana (even nested) is refused before Asana is asked anything', [/already works in/.test(x.err), a.calls.length], [true, 0]);
+  }
+  await refused('a field with a different gid (the point person)', asana({ mineFields: { pointGid: 'fOther' } }), null, /different field|different gid/);
+  await refused('a picked choice with a different gid (the state)', asana({ mineFields: { stateId: 'zz' } }), null, /different gid/);
+  {
+    const a = asana(), x = await run(a, { cfg: { asana: { listings: {} } } });
+    check('no New York listings project known: refused, nothing made', [/cannot be compared/.test(x.err), a.posts().length], [true, 0]);
+    const b = asana(), y = await run(b, { call: null });
+    check('no Asana token: refused', /no Asana token/.test(y.err), true);
+  }
+  /* what a rule that fires afterwards looks like */
+  for (const [what, fn, re] of [['a follower', st => st.followers.push({ gid: 'u2', name: 'Teammate' }), /follower was added/], ['a subtask', st => st.subtasks.push({ gid: 'k1', name: 'Take photos', completed: false }), /subtask was made/], ['a comment', st => st.stories.push({ type: 'comment' }), /comment/]]) {
+    const a = asana(); a.onNap = (n, st) => { if (n === 2) fn(st); };
+    const x = await run(a);
+    check('quiet fails when ' + what + ' appears by the second look', [x.r.ok, x.r.differences.some(d => re.test(d)), a.posts().length], [false, true, 1]);
+  }
+  {
+    const a = asana(); a.st.subtasks.push({ gid: 'k0', name: 'Take photos', completed: false });
+    const x = await run(a);
+    check('a subtask already there at once (the rule fired on creation) fails the proof', [x.r.ok, x.r.differences.some(d => /Right away/.test(d))], [false, true]);
+  }
+  /* the file itself */
+  {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'start-prove.js'), 'utf8'), code = src.slice(src.indexOf("'use strict'"));
+    check('the file holds no write verb, no Asana address and no raw caller', [/'(POST|PUT|PATCH|DELETE)'|\b(POST|PUT|PATCH|DELETE)\b|app\.asana\.com|asanaCall|\bfetch\(/.test(code), /\bfs\./.test(code)], [false, false]);
+    check('no project number is written in the file', /\b\d{12,}\b/.test(src), false);
+    const repoText = ['helper/start-prove.js', 'scripts/test-start-prove.js', 'helper/README.md', 'CLAUDE.md'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+    check('the files name only this test\'s made-up numbers', (repoText.match(/\b\d{12,}\b/g) || []).filter(n => !(n.length === 16 && n.startsWith('9990')) && !/^12\d{14}$/.test(n)), []);
+  }
+  if (fail) { console.log(pass + ' passed, ' + fail + ' failed'); process.exit(1); }
+  console.log(pass + ' passed');
+})().catch(e => { console.log('  FAIL ' + (e.stack || e)); process.exit(1); });

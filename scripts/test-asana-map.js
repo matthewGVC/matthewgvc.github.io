@@ -327,27 +327,25 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
   const SM = require('../assets/js/stage-moves.js');
   check('exports: norm and the stage table (the move table holds no copy of either)', [typeof M.norm, typeof M.STAGES, M.STAGES['graveyard'], M.norm('🪦 Graveyard'), M.norm('In Prep to List'), M.norm('Accepted Offer/Attorney Review')],
     ['function', 'object', 'Off market', 'graveyard', 'in prep to list', 'accepted offer/attorney review']);
-  check('stage moves: the five moves', Object.keys(SM.MOVES).sort(), ['back', 'fell-through', 'lost', 'paused', 'withdrawn']);
+  check('stage moves: the three moves, all reasons for the one Graveyard section', [Object.keys(SM.MOVES).sort(), Object.values(SM.MOVES).map(m => m.section)], [['lost', 'paused', 'withdrawn'], ['graveyard', 'graveyard', 'graveyard']]);
   check('stage moves: the menu order names every move once', SM.ORDER.slice().sort(), Object.keys(SM.MOVES).sort());
   for (const [k, m] of Object.entries(SM.MOVES)) {
-    check('stage move ' + k + ': its status and section words are keys of the stage table, written as norm() writes them',
-      [Object.prototype.hasOwnProperty.call(M.STAGES, m.status), Object.prototype.hasOwnProperty.call(M.STAGES, m.section), M.norm(m.status) === m.status, M.norm(m.section) === m.section], [true, true, true, true]);
-    check('stage move ' + k + ': status and section both read back as the stage it ends in (' + m.to + ')', [M.STAGES[m.status], M.STAGES[m.section], M.stageOf(st(m.status, m.section)).stage], [m.to, m.to, m.to]);
+    check('stage move ' + k + ': no status is written, and the section word is a key of the stage table, written as norm() writes it',
+      [Object.prototype.hasOwnProperty.call(m, 'status'), Object.prototype.hasOwnProperty.call(M.STAGES, m.section), M.norm(m.section) === m.section], [false, true, true]);
+    check('stage move ' + k + ': the section reads back as the stage it ends in (' + m.to + ')', [M.STAGES[m.section], M.stageOf(st(m.section, m.section)).stage], [m.to, m.to]);
     check('stage move ' + k + ': every stage it is allowed from is a stored stage the table can produce, and never the one it ends in',
       m.from.filter(s => Object.values(M.STAGES).indexOf(s) === -1 || s === m.to), []);
   }
-  check('stage moves: the words (status, section) for each move', Object.fromEntries(Object.entries(SM.MOVES).map(([k, m]) => [k, [m.status, m.section]])),
-    { lost: ['graveyard', 'graveyard'], withdrawn: ['listing removed', 'graveyard'], paused: ['totm', 'graveyard'], back: ['in prep to list', 'in prep to list'], 'fell-through': ['active', 'active'] });
   check('stage moves: a name with an emoji in front matches once normed (made-up emoji but for the Graveyard one)',
     ['🪦 Graveyard', '✅ Active', 'TOTM', 'Listing Removed', '📝 In Prep to List'].map(M.norm), ['graveyard', 'active', 'totm', 'listing removed', 'in prep to list']);
-  check('stage moves: from Prep or Live, the three ways off; from Off market, back; nothing from a Pitch, a closed or an archived listing',
-    [SM.movesFrom('Prep', false), SM.movesFrom('Live', false), SM.movesFrom('Off market', false), SM.movesFrom('Pitch', true), SM.movesFrom('Sold', true), SM.movesFrom('Rented', true), SM.movesFrom('Archived', true), SM.movesFrom(null, true)],
-    [['lost', 'withdrawn', 'paused'], ['lost', 'withdrawn', 'paused'], ['back'], [], [], [], [], []]);
-  check('stage moves: a deal stage offers nothing until the switch says on+deals, then fell through first and the three ways off',
-    [SM.movesFrom('Accepted offer', false), SM.movesFrom('In contract', false), SM.movesFrom('Accepted offer', true), SM.movesFrom('In contract', true), SM.movesFrom('In contract'), SM.movesFrom('In contract', 'yes')],
-    [[], [], ['fell-through', 'lost', 'withdrawn', 'paused'], ['fell-through', 'lost', 'withdrawn', 'paused'], [], []]);
-  check('stage moves: the switch words', [SM.isOn('on'), SM.isOn('on+deals'), SM.isOn('off'), SM.isOn('ON'), SM.isOn(null), SM.hasDeals('on'), SM.hasDeals('on+deals'), SM.of('lost') === SM.MOVES.lost, SM.of('toString'), SM.allowedFrom('toString', 'Live', true)],
-    [true, true, false, false, false, false, true, true, null, false]);
+  check('stage moves: from Prep or Live, the three ways off; nothing from anywhere else (Off market, a deal stage, a Pitch, a closed or an archived listing, none)',
+    [SM.movesFrom('Prep'), SM.movesFrom('Live'), SM.movesFrom('Off market'), SM.movesFrom('Accepted offer'), SM.movesFrom('In contract'), SM.movesFrom('Pitch'), SM.movesFrom('Sold'), SM.movesFrom('Rented'), SM.movesFrom('Archived'), SM.movesFrom(null)],
+    [['lost', 'withdrawn', 'paused'], ['lost', 'withdrawn', 'paused'], [], [], [], [], [], [], [], []]);
+  check('stage moves: back and fell-through are gone, and no second argument opens a deal stage', [SM.of('back'), SM.of('fell-through'), SM.allowedFrom('back', 'Off market'), SM.allowedFrom('fell-through', 'In contract', true), SM.allowedFrom('lost', 'In contract', true), SM.movesFrom('In contract', true)],
+    [null, null, false, false, false, []]);
+  check('stage moves: the stages that get the quiet line (their way out is Asana\'s), none of which is offered a move', [SM.ASANA_ONLY, SM.ASANA_ONLY.map(s => SM.movesFrom(s).length)], [['Off market', 'Accepted offer', 'In contract'], [0, 0, 0]]);
+  check('stage moves: the switch word is "on" only', [SM.isOn('on'), SM.isOn('on+deals'), SM.isOn('off'), SM.isOn('ON'), SM.isOn(null), SM.hasDeals, SM.needsDeals, SM.DEAL_STAGES, SM.of('lost') === SM.MOVES.lost, SM.of('toString'), SM.allowedFrom('toString', 'Live')],
+    [true, false, false, false, false, undefined, undefined, undefined, true, null, false]);
 }
 
 if (failures.length) {

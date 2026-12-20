@@ -9,8 +9,11 @@
 
    It works on ONE task and cannot be pointed at another: 1221427282771698 (the test listing) in the NYC Listings project 1209188026968555, and it
    first checks by a read that the task's name starts with "1 Test St", that it is not complete, and that it is in the Graveyard (stage Off market,
-   section Graveyard); otherwise it refuses and nothing is written. It takes no task, project or file from the command line. It refuses while
-   the desktop app answers on 127.0.0.1:47610 (stop it first, the usual routine) and while stage-write.json says back (the proof comes before the flag).
+   section Graveyard); otherwise it refuses and nothing is written. It takes no task, project or file from the command line.
+   Two refusals before Asana is asked anything: (1) while the desktop app answers on 127.0.0.1:47610 (stop it first, the usual routine), and
+   (2) while stage-write.json has the second key `back` (the sw.back test; the page's word on+back). It does NOT refuse on `on` alone (sw.on):
+   the quiet take-off switch is on in production, and the proof must run with it on and the desktop app stopped. The proof comes before
+   the loud moves are switched on, never after.
    It reads no database and holds no Asana address, verb or path of its own: the one write is asana-write.js's writeStage (a section move; no
    status is ever written), every read its stageRecord, and what counts as the section move is asked of the writer too (isSectionMove).
 

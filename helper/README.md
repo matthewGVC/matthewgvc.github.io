@@ -143,7 +143,9 @@ listing. Asana stays the master of which listings exist: the form never writes a
   taken back to waiting by `recover` or `reclaim`.
 - **Proof on a private project:** `node helper/start-prove.js <project gid>` (the gid on the command line only, never in the repo).
   It refuses any project that is not private with the token's own user as its only member, or whose gid is anywhere in `cfg.asana`,
-  or whose fields differ from the real project's; makes at most one task, reads it back three times and leaves it.
+  or whose fields differ from the real project's (one allowance: a text field that lives only in the real project, Point Person,
+  may be missing from the private one; the task is then made without it, via `skipFields`, which can name only a text field);
+  makes at most one task, reads it back three times and leaves it.
 - **The money rule:** the creator is held to ten a day (`START_DAILY`) by a count file written before each call; the Claude and
   Asana-read caps elsewhere are untouched.
 

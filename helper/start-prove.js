@@ -9,7 +9,10 @@
      1. reads /users/me and the project, and refuses unless the project is exactly private (not "private_to_team", not
         public) with exactly one member, who is that user;
      2. reads the custom fields of the private project and of the real NYC listings project (reads only) and refuses
-        unless the seven fields the creator fills, and the options it picks, have the same gids in both;
+        unless the seven fields the creator fills, and the options it picks, have the same gids in both. One exception: a TEXT
+        field that lives only in the real project (Asana keeps the Point Person field to the project that made it) may be
+        missing from the private one; the test task is then made without it and the two bodies are compared without it.
+        A missing choice field, a different gid, or a field missing from the real project still refuses;
      3. makes ONE task, through the same creator the helper uses (createListingTask in asana-write.js: its own count
         file, start-prove-count.json, with a cap of one a day), for a made-up listing, "1 Test St - 4A";
      4. instead of the sync, reads the task back at 0 s and then 5, 15 and 30 s later, and passes only if no follower,
@@ -72,27 +75,35 @@ async function prove(o) {
   const mine = await AW.readProject(call, gid), real = await AW.readProject(call, String(realGid));
   const req = { market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', point_person: Object.keys(ROSTER.rosterInitials()).map(k => ROSTER.rosterInitials()[k])[0] };
   const initials = ROSTER.rosterInitials(), roster = ROSTER.roster();
-  let a, b;
-  try {
-    a = AW.buildCreate(req, gid, mine, { initials, roster });
-    b = AW.buildCreate(req, String(realGid), real, { initials, roster });
-  } catch (e) { throw new Error('The private project cannot be used: ' + AW.fullReason(e) + ' Nothing was done.'); }
-  const differs = [];
-  const fa = a.data.custom_fields, fb = b.data.custom_fields;
+  const differs = [], skip = [];
   AW.CREATE_FIELDS.forEach(n => {
     const x = findField(mine.fields, n), y = findField(real.fields, n);
-    if (!x || !y) { differs.push(n + ' is missing'); return; }
+    if (!y) { differs.push(n + ' is missing'); return; }
+    if (!x) {
+      if ((y.resource_subtype || y.type) === 'text' && AW.CHOICE_FIELDS.indexOf(n) === -1) skip.push(n); else differs.push(n + ' is missing');
+      return;
+    }
     if (String(x.gid) !== String(y.gid)) differs.push(n + ' is a different field');
   });
-  // the fields the create call fills are keyed by field gid, so equal objects mean the same fields and the same picked choices
-  if (JSON.stringify(Object.keys(fa).sort().map(k => [k, fa[k]])) !== JSON.stringify(Object.keys(fb).sort().map(k => [k, fb[k]]))) differs.push('a choice has a different gid');
-  if (differs.length) throw new Error('The private project\'s fields are not the real project\'s' + (differs.length ? ' (' + differs.join('; ') + ')' : '') + '. Nothing was done.');
+  if (differs.length) throw new Error('The private project\'s fields are not the real project\'s (' + differs.join('; ') + '). Nothing was done.');
+  let a, b;
+  try {
+    a = AW.buildCreate(req, gid, mine, { initials, roster, skipFields: skip });
+    b = AW.buildCreate(req, String(realGid), real, { initials, roster, skipFields: skip });
+  } catch (e) { throw new Error('The private project cannot be used: ' + AW.fullReason(e) + ' Nothing was done.'); }
+  const fa = a.data.custom_fields, fb = b.data.custom_fields;
+  // the fields the create call fills are keyed by field gid, so equal objects mean the same fields and the same picked choices (a skipped field is in neither body)
+  if (JSON.stringify(Object.keys(fa).sort().map(k => [k, fa[k]])) !== JSON.stringify(Object.keys(fb).sort().map(k => [k, fb[k]]))) throw new Error('The private project\'s fields are not the real project\'s (a choice has a different gid). Nothing was done.');
 
   say('The proof, on private project ' + mask(gid) + ' (one member, the token\'s own user; fields and choices match the New York listings project).');
+  if (skip.length) {
+    const label = n => n.replace(/^[^A-Za-z]+/, ''), words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
+    say(skip.map(label).join(' and ') + (skip.length === 1 ? ' is a field that lives' : ' are fields that live') + ' only in the real project, so the test task is made without ' + (skip.length === 1 ? 'it' : 'them') + '. The ' + words[AW.CREATE_FIELDS.length - skip.length] + ' other fields and their choices match.');
+  }
   const countFile = path.join(o.home, 'start-prove-count.json');
   let made;
   try {
-    made = await AW.createListingTask(call, { req, project: gid, countFile, dailyCap: 1, now: o.now, log: () => {}, initials, roster,
+    made = await AW.createListingTask(call, { req, project: gid, countFile, dailyCap: 1, now: o.now, log: () => {}, initials, roster, skipFields: skip,
       // no database row exists to say where the task has got to: the proof keeps nothing
       onSending: async () => {}, onCreated: async () => {}, onReset: async () => {} });
   } catch (e) {

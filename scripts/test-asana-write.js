@@ -615,6 +615,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     // failures: a refusal puts the request back and gives the count back; anything else keeps sending and never posts again
     const S = AW.START_SAY, st4 = e => Object.assign(new Error('Asana answered ' + e), { status: e });
     for (const [what, err, resets, say] of [['a 400', st4(400), true, S.refused], ['a 403', st4(403), true, S.refused], ['a 429', Object.assign(new Error('busy'), { status: 429 }), true, S.busy],
+      ['a 408', st4(408), false, S.maybe], ['a 418', st4(418), false, S.maybe], ['a 409', st4(409), true, S.refused], ['a 422', st4(422), true, S.refused],
       ['a 500 (it carries a status)', st4(500), false, S.maybe], ['a 503', st4(503), false, S.maybe], ['no answer (no status)', new Error('Asana couldn\'t be reached'), false, S.maybe], ['a slow call', Object.assign(new Error('Asana was slow'), { slow: true }), false, S.maybe]]) {
       const sp = [], a = asana({ failPost: err }), cf = countFile(), r = await go(a, hooks(sp, { countFile: cf }));
       check('creator: ' + what + ': ' + (resets ? 'the request goes back to no step and the count is given back' : 'it stays at sending, the count stays, and it is never run again'),
@@ -634,6 +635,14 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const cfc = countFile(); fs.writeFileSync(cfc, JSON.stringify({ day: require('../helper/fub/counts.js').nyDay(new Date()), n: 10 }));
     const aC = asana(), rC = await go(aC, hooks([], { countFile: cfc }));
     check('creator: at the daily cap of ten nothing is sent', [rC, aC.posts().length, todayCount(cfc)], [['stop', 'Ten listings were started today. Ask Matt.'], 0, 10]);
+    // a count file that is there but cannot be read counts as the cap reached; a missing one is zero
+    const cfd = countFile(); fs.writeFileSync(cfd, '{not json');
+    const aD = asana(), rD = await go(aD, hooks([], { countFile: cfd }));
+    check('creator: a damaged count file fails closed in plain words, and nothing is sent', [rD, aD.posts().length, fs.readFileSync(cfd, 'utf8')], [['stop', AW.START_SAY.countBad], 0, '{not json']);
+    const cfu = countFile(); fs.mkdirSync(cfu); const aU = asana(), rU = await go(aU, hooks([], { countFile: cfu }));
+    check('creator: a count file that cannot be read at all (it is a folder) fails closed too', [rU, aU.posts().length], [['stop', AW.START_SAY.countBad], 0]);
+    const cfm = countFile(), aM = asana(), rM = await go(aM, hooks([], { countFile: cfm }));
+    check('creator: a missing count file is zero: one post and a count of one', [rM[0], aM.posts().length, todayCount(cfm)], ['ok', 1, 1]);
     const cf1b = countFile(); fs.writeFileSync(cf1b, JSON.stringify({ day: '2020-01-01', n: 10 }));
     check('creator: yesterday\'s count is a new day', (await go(asana(), hooks([], { countFile: cf1b })))[0], 'ok');
     const cfp = countFile(), p1 = await go(asana(), hooks([], { countFile: cfp, dailyCap: 1 })), p2 = await go(asana(), hooks([], { countFile: cfp, dailyCap: 1 }));

@@ -215,7 +215,12 @@ function createMaker(o) {
     const earlier = L ? await L.before(place) : null;
 
     let finalPath, finalAbs, url = null;
-    if (earlier) { finalPath = earlier.path; url = earlier.url || null; }
+    if (earlier) {
+      // the earlier deal's folder must really be there before an Asana task is made for it
+      if (!fs.existsSync(root) || !fs.existsSync(path.resolve(root, ...String(earlier.path).split(/[\\/]+/).filter(Boolean))))
+        throw fail('The folder for this address could not be found on the drive. Ask Matt.');
+      finalPath = earlier.path; url = earlier.url || null;
+    }
     else {
       const m = mkt.get(market);
       if (!m || typeof m.needsTownFolder !== 'boolean' || typeof m.buildingFolders !== 'boolean') throw fail('The folder rule for ' + (market || 'this market') + ' isn\'t known here. Nothing was made.');
@@ -239,6 +244,8 @@ function createMaker(o) {
       if (exactReal) {
         if (!onlyStarters(path.resolve(root, ...exactReal.split('/')))) {
           if (!L) throw fail('There\'s already a folder here: ' + exactReal + '. Nothing was made.');
+          // ...unless some deal (any side, any place) already owns that folder: then it is not ours to keep
+          if (L.owned && L.owned(exactReal)) throw fail('There\'s already a folder here: ' + exactReal + '. Nothing was made.');
           keep = true;   // a listing keeps the folder that is there: no mkdir, no starter folders, nothing moved or renamed
         }
         adopted = exactReal;   // an interrupted request finishes; a case-different empty folder is the same
@@ -348,6 +355,9 @@ function createMaker(o) {
     const project = LS.project && LS.project(mine.market);
     if (!project) throw fail(S.noProject);
     let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false;
+    let allProps = [];
+    const normPath = x => String(x || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase();
+    const owned = pth => allProps.some(p => p.drive_folder && normPath(p.drive_folder) === normPath(pth));
     const before = async place => {
       const b = AW.makeBudget(LS.checkMs || 30000);
       const read = p => b.race(p);
@@ -356,6 +366,7 @@ function createMaker(o) {
         properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,drive_folder,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
         tasks: await read(db.select('asana_tasks', { project_gid: String(project), kind: 'listing', ignored: false }, 'gid,name,section,fields,modified_at,property_id,ignored', { where: ['name=ilike.' + pattern], order: 'modified_at.desc', limit: 200 }))
       };
+      allProps = rows.properties || [];
       const earlier = earlierFolder(rows.properties, place);
       const found = await AW.checkBefore(call, mine, rows, { budget: b, now, driveLink: earlier && earlier.url });
       if (found.adopt) {
@@ -369,7 +380,7 @@ function createMaker(o) {
       }
       return earlier;
     };
-    const r = await make(mine, { before });
+    const r = await make(mine, { before, owned });
     // step 2 done: the path and link are kept on the row, where finishTasks reads them after a stop
     await setStatus(mine, task ? { result: { partial: true, path: r.path, url: r.url } } : { step: 'folder', result: { partial: true, path: r.path, url: r.url } });
     // step 3: the task, once and only once

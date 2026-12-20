@@ -546,6 +546,7 @@ const START_SAY = {
   noNumber: 'The address needs a street number. Nothing was made.',
   refused: 'Asana refused the new task. Nothing was made. Ask Matt.',
   busy: 'Asana is busy. Nothing was made. Try again in a few minutes.',
+  countBad: 'Today\'s count of started listings could not be read. Nothing was made. Ask Matt.',
   notSent: 'The database was away, so nothing was sent to Asana. Try again.'
 };
 const capSay = cap => (cap === START_DAILY ? 'Ten listings were started today. Ask Matt.' : cap === 1 ? 'A listing was already started today. Ask Matt.' : cap + ' listings were started today. Ask Matt.');
@@ -619,8 +620,6 @@ async function checkBefore(call, req, rows, o) {
     .sort((x, y) => (Date.parse(y.asked_at) || 0) - (Date.parse(x.asked_at) || 0)).slice(0, EARLIER_TASKS);
   for (const r of held) if (await getTask(r.task_gid)) return { adopt: { gid: String(r.task_gid), own: false, from: r.id } };
   if (earlier.some(r => r.step === 'sending' && !r.task_gid && now - (Date.parse(r.asked_at) || 0) < FAILING_MS)) throw stop(START_SAY.look);
-  const mine = Date.parse(req.asked_at) || now;
-  if (earlier.filter(r => mine - (Date.parse(r.asked_at) || 0) <= FAILING_MS && (Date.parse(r.asked_at) || 0) <= mine).length >= KEEPS_FAILING) throw stop(START_SAY.failing);
   // its properties rows (every stage), by the sync's own match
   if (props.length >= READ_CAP) throw stop(START_SAY.wide);
   const task = { gid: 'new-listing', name: taskNameOf(req), fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale' } };
@@ -628,6 +627,9 @@ async function checkBefore(call, req, rows, o) {
   const withCore = props.map(p => Object.assign({}, p, { core: { address: p.address, unit: p.unit, city: p.city, driveLink: p.driveLink } }));
   const m = LINK.matchTask(task, { properties: withCore, pitches: [] }, 'listing');
   if (m.taken) throw stop(START_SAY.taken);
+  // "keeps failing": only earlier requests for this address that FAILED in the last hour, and only once the listing is known not to exist
+  const mine = Date.parse(req.asked_at) || now;
+  if (earlier.filter(r => r.status === 'failed' && mine - (Date.parse(r.asked_at) || 0) <= FAILING_MS && (Date.parse(r.asked_at) || 0) <= mine).length >= KEEPS_FAILING) throw stop(START_SAY.failing);
   if (m.tie) throw stop(START_SAY.tie);
   if (m.propertyId) throw stop(START_SAY.old);
   // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
@@ -696,13 +698,16 @@ function buildCreate(req, project, read, o) {
 /* the daily count: one file { day, n } (a New York day), added to BEFORE the post and given back when Asana refuses */
 function readCount(file, at) {
   const today = NY.nyDay(at);
-  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && j.day === today && Number.isInteger(j.n) && j.n >= 0) return { day: today, n: j.n }; } catch (e) { /* none, or damaged: a new day */ }
-  return { day: today, n: 0 };
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? { day: today, n: 0 } : { day: today, n: 0, bad: true }; }   // no file: none made yet; one that can't be read: fail closed
+  try { const j = JSON.parse(text); if (j && Number.isInteger(j.n) && j.n >= 0 && typeof j.day === 'string') return j.day === today ? { day: today, n: j.n } : { day: today, n: 0 }; } catch (e) { /* damaged */ }
+  return { day: today, n: 0, bad: true };
 }
 function writeCount(file, c) { fs.writeFileSync(file, JSON.stringify(c)); }
 
 /* ----- step 3: the task. o: { req, project, countFile, dailyCap, onSending, onCreated, onReset, driveLink, now, log, budgetMs, initials, roster }
      → { gid, sentLink }, or throws a stop. Never edits the task afterwards: no status, section, comment, follower or subtask. */
+const RESETS = [400, 401, 403, 404, 409, 422, 429];
 async function createListingTask(call, o) {
   const req = o.req, clock = typeof o.now === 'function' ? () => +o.now() : Date.now;
   const log = o.log || (() => {}), cap = o.dailyCap > 0 ? o.dailyCap : START_DAILY;
@@ -712,15 +717,16 @@ async function createListingTask(call, o) {
   const built = buildCreate(req, o.project, read, o);
   // the count first, then the post: a crash between the two costs one of the ten, never an extra task
   const at = new Date(clock()), c = readCount(o.countFile, at);
+  if (c.bad) throw stop(START_SAY.countBad);
   if (c.n >= cap) throw stop(capSay(cap));
   try { writeCount(o.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(START_SAY.notSent); }
-  const giveBack = () => { try { const x = readCount(o.countFile, at); writeCount(o.countFile, { day: x.day, n: Math.max(0, x.n - 1) }); } catch (e) { /* the count only ever errs on the safe side */ } };
+  const giveBack = () => { try { const x = readCount(o.countFile, at); if (x.bad) return; writeCount(o.countFile, { day: x.day, n: Math.max(0, x.n - 1) }); } catch (e) { /* the count only ever errs on the safe side */ } };
   try { await o.onSending(); } catch (e) { giveBack(); throw stop(START_SAY.notSent); }
   let data;
   try { data = await call('POST', '/tasks', { data: built.data }); }
   catch (e) {
-    if (e && typeof e.status === 'number' && e.status >= 400 && e.status <= 499) {
-      // Asana answered and refused: nothing was made, so the request may post again
+    if (e && RESETS.indexOf(e.status) !== -1) {
+      // Asana answered and plainly refused: nothing was made, so the request may post again (any other answer, 408 and 418 too, stays 'sending')
       try { await o.onReset(); } catch (x) { log('start a listing: could not put the request back before the post: ' + x.message); }
       giveBack();
       throw stop(e.status === 429 ? START_SAY.busy : START_SAY.refused);

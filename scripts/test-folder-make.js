@@ -507,6 +507,13 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const r3 = await go(REQ({ asked_at: SYSNEW() }), T3, f3);
       check('keeps failing: three requests for the place in the last hour refuse the fourth', [r3.req.status, r3.req.message, f3.posts().length], ['failed', S.failing, 0]);
     }
+    // ---- three earlier successes are not "keeps failing": the listing exists, and it says so
+    {
+      const T = tables(), fake = asanaFake(); for (let i = 0; i < 3; i++) T.folder_requests.push({ id: 'd' + i, market: 'NYC', address: '1 Test St', unit: '4A', type: 'resale', status: 'done', step: 'listing', task_gid: 'gd' + i, start_listing: true, asked_at: new Date(Date.now() - (5 + i) * 60000 - 1000).toISOString() });
+      T.properties.push({ id: 'live1', market: 'NYC', place_id: 'pl-old', side: 'list', stage: 'Live', kind: 'sale', asana_gid: 'gd0', address: '1 Test St', unit: '4A', city: null, drive_folder: null, driveLink: null });
+      const r = await go(REQ({ asked_at: SYSNEW() }), T, fake);
+      check('keeps failing: three earlier successes at this address say the listing already exists, not "keeps failing"', [r.req.status, r.req.message, fake.posts().length], ['failed', S.taken, 0]);
+    }
     // ---- older records at the address: each of the sync's answers, in its own words, refused before the folder is made
     {
       const row = (id, x) => Object.assign({ id, market: 'NYC', place_id: 'pl-old', side: 'list', stage: 'Sold', kind: 'sale', asana_gid: 'gold-' + id, address: '1 Test St', unit: '4A', city: null, drive_folder: null, driveLink: null }, x || {});
@@ -543,7 +550,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     {
       const earlier = x => Object.assign({ id: 'old', market: 'NYC', place_id: null, side: 'list', stage: 'Sold', kind: 'sale', asana_gid: 'gold', address: '1 Test St', unit: '4A', city: null, drive_folder: NYB + '/1 Test St/Earlier', driveLink: null }, x || {});
       const withPlace = async () => { const T = tables(); await run(drive(), T, { market: 'NYC', address: '1 Test St', unit: '4A' }); T.folder_requests.length = 0; return T; };   // a place the workspace knows
-      const T = await withPlace(), fake = asanaFake(), root1 = drive(), b1 = tree(root1); T.properties.push(earlier({ place_id: T.places[0].id }));
+      const T = await withPlace(), fake = asanaFake(), root1 = drive([NYB + '/1 Test St/Earlier']), b1 = tree(root1); T.properties.push(earlier({ place_id: T.places[0].id }));
       const r = await go(REQ(), T, fake, null, root1);
       check('folder: an earlier non-buy-side deal at the place with a folder is the folder: nothing made, its path is kept', [r.req.status, r.req.result && r.req.result.path, newOnes(b1, tree(root1)), forbidden.length], ['done', NYB + '/1 Test St/Earlier', [], 0]);
       check('folder: and the new listing is linked to a folder only when it ends with none', [T.properties.find(p => p.id === 'new-g-new').drive_folder], [NYB + '/1 Test St/Earlier']);
@@ -553,6 +560,19 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const T2b = await withPlace(), f2b = asanaFake(); T2b.properties.push(earlier({ place_id: T2b.places[0].id, side: 'buy' }));
       const r2b = await go(REQ(), T2b, f2b, { sync: { folder: null } });
       check('folder: after a buy-side one the new row ends with no folder, so step 5 links it', [r2b.req.status, T2b.properties.find(p => p.id === 'new-g-new').drive_folder], ['done', NYB + '/1 Test St/4A']);
+      // an earlier deal's folder that is gone from the drive: no task is made, in plain words
+      const T1m = await withPlace(), f1m = asanaFake(), root1m = drive(); T1m.properties.push(earlier({ place_id: T1m.places[0].id }));
+      const r1m = await go(REQ(), T1m, f1m, null, root1m);
+      check('folder: an earlier deal\'s folder that is not on the drive: failed in plain words and no task is posted', [r1m.req.status, r1m.req.message, f1m.posts().length], ['failed', 'The folder for this address could not be found on the drive. Ask Matt.', 0]);
+      const T1n = await withPlace(), f1n = asanaFake(), root1n = drive([NYB + '/1 Test St/Earlier']); T1n.properties.push(earlier({ place_id: T1n.places[0].id }));
+      fs.rmSync(path.join(root1n, ...NYB.split('/')), { recursive: true, force: true });
+      const r1n = await go(REQ(), T1n, f1n, null, root1n);
+      check('folder: the drive itself not there: the same plain words and no task is posted', [r1n.req.status, f1n.posts().length, /could not be found on the drive|isn.t there/.test(r1n.req.message || '')], ['failed', 0, true]);
+      // a non-empty folder at the exact path that another row (any side) already owns is not kept; an unowned one is
+      const root3o = drive([NYB + '/1 Test St/4A/Photos', 'file:' + NYB + '/1 Test St/4A/Photos/a.jpg']);
+      const T3o = tables(), f3o = asanaFake(), b3o = tree(root3o); T3o.properties.push(earlier({ id: 'buy1', side: 'buy', asana_gid: 'gbuy', drive_folder: (NYB + '/1 Test St/4A').toUpperCase().replace(/\//g, '\\') }));
+      const r3o = await go(REQ(), T3o, f3o, null, root3o);
+      check('folder: a folder at the exact path that a buy-side row already owns is refused ("already a folder here"), nothing made, no task', [r3o.req.status, /already a folder here: /.test(r3o.req.message || ''), newOnes(b3o, tree(root3o)), f3o.posts().length], ['failed', true, [], 0]);
       const root3 = drive([NYB + '/1 Test St/4A/Photos', 'file:' + NYB + '/1 Test St/4A/Photos/a.jpg']);
       const T3 = tables(), f3 = asanaFake(), b3 = tree(root3), r3 = await go(REQ(), T3, f3, null, root3);
       check('folder: a folder already at the exact path with files in it is kept for a listing: no mkdir, no starter folders, nothing moved', [r3.req.status, r3.req.result.path, newOnes(b3, tree(root3)), forbidden.length], ['done', NYB + '/1 Test St/4A', [], 0]);

@@ -704,7 +704,8 @@ function buildCreate(req, project, read, o) {
   const wantSection = MAP.norm(START_SECTION);
   const sections = (read.sections || []).filter(s => s && s.gid && MAP.norm(s.name) === wantSection);
   if (sections.length !== 1) throw stop('The Asana listings project has no single "' + START_SECTION + '" section. Nothing was made. Ask Matt.');
-  return { data: { name, memberships: [{ project: String(project), section: sections[0].gid }], custom_fields: fields }, sentLink };
+  // Asana refuses a new task with memberships alone ("You should specify one of workspace, parent, projects": the proof, 2026-12-20), so the project is named too
+  return { data: { name, projects: [String(project)], memberships: [{ project: String(project), section: sections[0].gid }], custom_fields: fields }, sentLink };
 }
 
 /* the daily count: one file { day, n } (a New York day), added to BEFORE the post and given back when Asana refuses */

@@ -44,8 +44,8 @@
      waiting or working, under 10 minutes old   "Avery marked it lost at 3:40 pm. Asana is updating." ("brought it back to Active",
                                                 "marked the deal as fallen through"; for a rental, "the application")
      done, until the stage has changed          take-off: "Asana has been updated. The stage here follows shortly."
-                                                bring-back or fell through: "Moved in Asana at <time>." (done_at, else asked_at; no claim
-                                                about the present)
+                                                bring-back or fell through: "Moved in Asana at <time>. This page catches up in a few minutes."
+                                                (done_at, else asked_at; no claim about the present)
      failed, under a day old                    "Asana could not be updated: <reason>." then "Nothing changed." only when
                                                 nothing was written, and Try again, which asks for the same move again
                                                 (a new row: the page cannot change one). Try again for a take-off: while the stage is Prep,
@@ -53,10 +53,10 @@
    The reason is the desktop app's own words (helper/asana-write.js, STAGE_SAY). Two kinds the page reads for itself:
    exactly "the reason could not be saved. Try again" (Asana was never called) is shown as "The reason could not be saved, so Asana was not told.
    Try again."; and after a reason ending "Check Asana" (nobody knows what was written), or a failure with no reason at all,
-   "Nothing changed." is left off. Two more it reads for itself, as whole sentences: a deal move whose stage has changed ("It has
-   already been moved in Asana. Nothing changed.") and a bring-back whose task has left the Graveyard ("It is not in Asana's
-   Graveyard any more. Nothing changed."). A leftover row of a retired move (back, fell-through: R3's) is worded by RETIRED, shown
-   with no Try again (the database refuses those words now).
+   "Nothing changed." is left off. Three more it reads for itself, as whole sentences: a deal move whose stage has changed ("It has
+   already been moved in Asana. Nothing changed."), a bring-back whose task has left the Graveyard ("It is not in Asana's Graveyard
+   any more. Nothing changed. Check where it is in Asana.") and a move that may have landed ("Asana did not answer, so the move may or
+   may not have happened. Check Asana before trying again."). A row whose value is not a known move draws nothing.
    While a line is waiting the page reads that one row again every few seconds (for 10 minutes at most) and reloads
    once the listing's stage has changed.
 
@@ -81,37 +81,36 @@
     'withdrawn': { label: 'The seller withdrew it', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
     'paused':    { label: 'Off the market for now', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now' },
     /* the moves that email people (R3c, D165): each says in its own sentence what Asana then does, so none takes WILL. `rental` gives the word
-       for a rental (the sheet shows an Accepted offer as "Application accepted"); `trigger` is the header link's words */
-    'back-active': { label: 'Back to Active', says: function (n) { return n + ' goes back to Active. Asana rebuilds its checklist and emails the team.'; }, yes: 'Yes, bring it back to Active', did: 'brought it back to Active', trigger: 'Bring it back' },
-    'back-prep':   { label: 'Back to In Prep to List', says: function (n) { return n + ' goes back to In Prep to List. Asana rebuilds its checklist and emails the team.'; }, yes: 'Yes, bring it back to In Prep to List', did: 'brought it back to In Prep to List', trigger: 'Bring it back' },
+       for a rental (the sheet shows an Accepted offer as "Application accepted"); `trigger` is the header link's words. "should" stays in the
+       two deal sentences only: the deal move's Asana rule has not been watched yet (change it to a plain statement once it has). */
+    'back-active': { label: 'Back to Active', says: function (n) { return n + ' goes back to Active. Asana rebuilds its checklist and emails the team.'; }, yes: 'Yes, bring it back', did: 'brought it back to Active', trigger: 'Bring it back' },
+    'back-prep':   { label: 'Back to In Prep to List', says: function (n) { return n + ' goes back to In Prep to List. Asana rebuilds its checklist and emails the team.'; }, yes: 'Yes, bring it back', did: 'brought it back to In Prep to List', trigger: 'Bring it back' },
     'deal-fell-through': { label: 'The deal fell through', trigger: 'The deal fell through', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
       says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active. Asana should rebuild its Active checklist and email the team.'; },
-      rental: { label: 'The application fell through', trigger: 'The application fell through', yes: 'Yes, the application fell through', did: 'marked the application as fallen through',
+      rental: { label: 'Application fell through', trigger: 'Application fell through', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
         says: function (n) { return 'The application on ' + n + ' fell through. It goes back to Active. Asana should rebuild its Active checklist and email the team.'; } } }
   };
-  var TWO_SETS = ' It already has a checklist, so there will be two. Nothing here deletes the old one.';
-  /* R3's two moves that are gone. A leftover row for one is still worded (never offered, never retried) */
-  var RETIRED = { 'back': 'asked for it to come back', 'fell-through': 'asked for the deal to go back to Active' };
+  var TWO_SETS = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
   var WILL = ' The workspace moves the task in Asana. Nobody is emailed.';
   var NOTE = 'Elliman\'s site is not changed by this.';
   /* the stored reasons the page reads for itself (helper/asana-write.js STAGE_SAY; scripts/test-asana-write.js holds both ends to them) */
   var KEEP = 'the reason could not be saved. Try again';
   var MOVED = 'it has already been moved in Asana';             // a deal move whose stage has changed (STAGE_SAY.moved)
   var NOTGRAVE = 'it is not in Asana\'s Graveyard any more';     // a bring-back whose task has left the Graveyard (STAGE_SAY.notGrave)
+  var MAYBE = 'Asana did not answer. Check Asana';              // a move that may have landed (STAGE_SAY.awayMaybe)
   var UNSURE = / Check Asana$/;
-  var OLD_PARTLY = 'partly updated';   // an old row from before R3b (the status was written, the section was not): no such row is made now
   /* ask_stage's refusals, in plain words */
   var SAID = {
     'switched off': 'This is switched off right now. Change it in Asana instead.',
     'busy': 'Asana is being updated for this listing right now. Try again in a few minutes.',
     'too many': 'That is ten changes in an hour. Try again later, or change it in Asana.',
     'not from this stage': 'This listing has moved on since the page loaded. Reload the page.',
-    'not this listing': 'This listing can\'t be changed here. Change it in Asana.',
-    'bad move': 'This listing can\'t be changed here. Change it in Asana.'
+    'not this listing': 'This listing cannot be changed here. Change it in Asana.',
+    'bad move': 'This listing cannot be changed here. Change it in Asana.'
   };
-  var JUST_DONE = 'That was just done. Give it ten minutes.';   // ask_stage's busy for a loud move the page did not know about
+  var JUST_DONE = 'This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.';   // ask_stage's busy for a loud move the page did not know about
   var TRY_STAGES = ['Prep', 'Live', 'Off market'];   // the stages Try again is drawn for after a failed take-off (ask_stage's retry door)
-  var NOT_SENT = 'The change didn\'t go through. Try again.';
+  var NOT_SENT = 'The change did not go through. Try again.';
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var st = fresh(null);
@@ -134,7 +133,8 @@
     return !see.markets || see.markets.indexOf(r.market) !== -1;   // an ops manager: their own markets only (the database says the same)
   }
   /* a move's words, with the rental ones for a rental listing */
-  function wordOf(move, ctx) { var w = WORDS[move]; return w && w.rental && ctx && ctx.row && ctx.row.kind === 'rental' ? w.rental : w; }
+  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; return w && w.rental && ctx && ctx.row && ctx.row.kind === 'rental' ? w.rental : w; }
+  function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function loud(move) { return !!(SM() && SM().of(move) && SM().of(move).loud); }
   /* the workspace's copy of the Asana task is complete: nothing can be done from here (the writer refuses a completed task as well) */
   function completed(ctx) { return !!(ctx.row && ctx.row.asana && ctx.row.asana.completed === true); }
@@ -166,15 +166,14 @@
     var d = new Date(iso), h = d.getHours(), m = d.getMinutes();
     return isNaN(d) ? '' : (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' am' : ' pm');
   }
-  function moveOf(w) { var v = w && w.value; return typeof v === 'string' && (WORDS[v] || RETIRED[v]) ? v : null; }
+  function moveOf(w) { var v = w && w.value; return own(WORDS, v) ? v : null; }
   /* what a failed row says: a whole sentence for the three reasons the page reads for itself, else the reason and whether nothing was written */
   function failed(w) {
     var raw = String((w && w.error) || '').trim().replace(/[.\s]+$/, '');
     if (raw === KEEP) return 'The reason could not be saved, so Asana was not told. Try again.';
-    if (raw === OLD_PARTLY) return 'Asana was only partly updated. Check the task in Asana.';
     if (raw === MOVED) return 'It has already been moved in Asana. Nothing changed.';
-    if (raw === NOTGRAVE) return 'It is not in Asana\'s Graveyard any more. Nothing changed.';
-    if (RETIRED[w && w.value]) return 'Asana could not be updated: this change can no longer be made here. Move it in Asana.';
+    if (raw === NOTGRAVE) return 'It is not in Asana\'s Graveyard any more. Nothing changed. Check where it is in Asana.';
+    if (raw === MAYBE) return 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.';
     var t = global.GVC_WORDS ? global.GVC_WORDS.plain(raw) : raw;
     if (!t) return 'Asana could not be updated: no reason was given.';
     return 'Asana could not be updated: ' + t + '.' + (UNSURE.test(raw) ? '' : ' Nothing changed.');
@@ -186,14 +185,14 @@
     if (!w || !move || !ctx.row || w.property_id !== ctx.row.id) return null;
     if (w.status === 'waiting' || w.status === 'working') {
       if (age(w.asked_at) >= WAIT_MS) return null;
-      return { kind: 'waiting', move: move, text: firstName(w.asked_by) + ' ' + (wordOf(move, ctx) || { did: RETIRED[move] }).did + (clock(w.asked_at) ? ' at ' + clock(w.asked_at) : '') + '. Asana is updating.' };
+      return { kind: 'waiting', move: move, text: firstName(w.asked_by) + ' ' + wordOf(move, ctx).did + (clock(w.asked_at) ? ' at ' + clock(w.asked_at) : '') + '. Asana is updating.' };
     }
     if (w.status === 'failed') return age(w.asked_at) < DAY_MS ? { kind: 'failed', move: move, text: failed(w) } : null;
     if (w.status === 'done') {
       var to = SM() && SM().of(move) ? SM().of(move).to : null;
       if (ctx.row.stage === to || age(w.done_at || w.asked_at) >= WAIT_MS) return null;   // the stage has changed (or this is old news): nothing to say
       // a loud move says only what was done and when, with no claim about the present
-      if (loud(move)) { var when = clock(w.done_at || w.asked_at); return { kind: 'done', move: move, text: 'Moved in Asana' + (when ? ' at ' + when : '') + '.' }; }
+      if (loud(move)) { var when = clock(w.done_at || w.asked_at); return { kind: 'done', move: move, text: 'Moved in Asana' + (when ? ' at ' + when : '') + '. This page catches up in a few minutes.' }; }
       return { kind: 'done', move: move, text: 'Asana has been updated. The stage here follows shortly.' };
     }
     return null;
@@ -209,7 +208,7 @@
     var first = from === 'Prep' ? 'back-prep' : from === 'Live' ? 'back-active' : null;
     return first ? [first].concat(back.filter(function (k) { return k !== first; })) : back;
   }
-  function rowLabel(ctx, k, list) {
+  function rowLabel(ctx, k) {
     var from = global.GVC_WS && global.GVC_WS.offFrom ? global.GVC_WS.offFrom(ctx.row.asana) : null;
     var where = SM().of(k).group === 'back' && ((from === 'Prep' && k === 'back-prep') || (from === 'Live' && k === 'back-active'));
     return wordOf(k, ctx).label + (where ? ' (where it was)' : '');
@@ -237,7 +236,7 @@
   /* what the open dialog holds: the rows, or (once a row is chosen) the one confirm step */
   function sheetHtml(ctx) {
     var esc = ctx.esc, name = ctx.job.name, off = st.busy ? ' disabled' : '';
-    if (st.asking && WORDS[st.asking]) {
+    if (own(WORDS, st.asking)) {
       return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' +
         '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>' +
         '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(wordOf(st.asking, ctx).yes) + '</button>' +
@@ -245,7 +244,7 @@
     }
     var list = sheetOrder(ctx, movesOf(ctx)), back = list.length && SM().of(list[0]).group === 'back';
     return '<h3 class="sa-h" id="stageSheetH">' + esc(back ? 'Where does ' + name + ' go back to?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
-      list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + esc(rowLabel(ctx, k, list)) + '</button>'; }).join('') +
+      list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + esc(rowLabel(ctx, k)) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
   }
   /* the quiet line: how a listing comes back, or a deal that falls through, is done in Asana. For the people who may see the control; no button.
@@ -263,7 +262,7 @@
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
      failed loud move, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
-    if (RETIRED[l.move] || !fits(ctx) || !may(ctx) || completed(ctx)) return false;
+    if (!fits(ctx) || !may(ctx) || completed(ctx)) return false;
     if (loud(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
     return switchOn(st.sw, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1;
   }
@@ -350,7 +349,7 @@
 
   /* the one call. Never under View as: the buttons that reach it are drawn disabled there, and this refuses as well. */
   function send(ctx, move) {
-    if (st.busy || !WORDS[move] || (ctx.me && ctx.me.preview)) return;
+    if (st.busy || !own(WORDS, move) || (ctx.me && ctx.me.preview)) return;
     var inSheet = !!(sheet() && sheet().open);
     st.busy = true; st.msg = '';
     paint(ctx);
@@ -364,7 +363,7 @@
     };
     call('/rest/v1/rpc/ask_stage', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_move: move }) }).then(function (r) {
       var row = Array.isArray(r) ? r[0] : r;
-      // the answer is the row that was added; if it didn't come back whole, read it
+      // the answer is the row that was added; if it did not come back whole, read it
       if (row && row.property_id === ctx.row.id && row.status) { st.write = row; after(); }
       else readWrite(ctx).then(after);
     }, function (e) {

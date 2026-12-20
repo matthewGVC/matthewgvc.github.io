@@ -3303,10 +3303,10 @@ function part(n) {
       c = await line({ writes: [wr('withdrawn', 'working')] });
       check('stage ask: one being worked on reads the same way', /^Avery marked it withdrawn at .+\. Asana is updating\.$/.test(c.out[0]), true);
       await c.x.ctx.close();
-      check('stage ask: the waiting line by move: off the market for now; a leftover row of a retired move (a deal that fell through, back on) is still worded; and with no name on the row, "Someone"',
-        [await lineOnly({ writes: [wr('paused', 'waiting')] }), await lineOnly({ prop: { stage: 'In contract' }, writes: [wr('fell-through', 'waiting')] }), await lineOnly({ prop: { stage: 'Off market' }, writes: [wr('back', 'waiting')] }), await lineOnly({ writes: [wr('lost', 'waiting', { asked_by: null })] })]
+      check('stage ask: the waiting line by move: off the market for now; and with no name on the row, "Someone"',
+        [await lineOnly({ writes: [wr('paused', 'waiting')] }), await lineOnly({ writes: [wr('lost', 'waiting', { asked_by: null })] })]
           .map(s => String(s).replace(/ at \d{1,2}:\d{2} (am|pm)\./, ' at T.')),
-        ['Avery took it off the market for now at T. Asana is updating.', 'Avery asked for the deal to go back to Active at T. Asana is updating.', 'Avery asked for it to come back at T. Asana is updating.', 'Someone marked it lost at T. Asana is updating.']);
+        ['Avery took it off the market for now at T. Asana is updating.', 'Someone marked it lost at T. Asana is updating.']);
       c = await line({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 11 * 60e3) })] });
       check('stage ask: a waiting ask older than 10 minutes shows no line (it is never written)', c.out[0], null);
       await c.x.ctx.close();
@@ -3335,15 +3335,10 @@ function part(n) {
       check('stage ask: Try again on that asks for the same move once more', c.x.asks, [{ p_id: 'p1', p_move: 'lost' }]);
       await c.x.ctx.close();
       check('stage ask: only those exact words are read as that: a longer reason that merely starts the same way is shown as a reason', await failedLine(SAY.keep + ' and more'), 'Asana could not be updated: the reason could not be saved. Try again and more. Nothing changed.');
-      c = await line({ prop: { stage: 'Off market' }, writes: [wr('lost', 'failed', { error: 'partly updated' })] });
-      check('stage ask: a leftover row from before (the status written, the section not) says so in one line: Asana was only partly updated and to check the task, with no "Nothing changed"',
-        [c.out[0], /Nothing changed|could not be updated/.test(c.out[0])], ['Asana was only partly updated. Check the task in Asana. Try again', false]);
-      await c.x.ctx.close();
-      // a leftover row for a retired move: worded, never retried (the database refuses those words)
-      for (const [move, stage] of [['back', 'Off market'], ['fell-through', 'In contract'], ['fell-through', 'Live']]) {
+      // a row whose value is not a known move (R3's old words, or anything else) draws nothing: no line, no Try again, no quiet line
+      for (const [move, stage] of [['back', 'Off market'], ['fell-through', 'In contract'], ['constructor', 'Live'], ['toString', 'Live']]) {
         c = await line({ prop: { stage }, writes: [wr(move, 'failed', { error: SAY.changed })] });
-        check('stage ask: a failed ' + move + ' row (a retired move) on ' + stage + ' says it can no longer be made here and to move it in Asana, with no Try again', [c.out[0], c.out[1]],
-          ['Asana could not be updated: this change can no longer be made here. Move it in Asana.', 0]);
+        check('stage ask: a failed row whose value (' + move + ') is not a known move draws no line and no Try again', [c.out[0], c.out[1]], [null, 0]);
         await c.x.ctx.close();
       }
       // Try again only while a move is still offered, or the listing is Off market
@@ -3390,7 +3385,7 @@ function part(n) {
       check('stage ask: refusals in plain words: switched off, busy, too many, moved on, not allowed, and anything else',
         [await no('switched off'), await no('busy'), await no('too many'), await no('not from this stage'), await no('not allowed'), await no('relation "asana_writes" exploded at line 7')].map(x => x[0]),
         ['This is switched off right now. Change it in Asana instead.', 'Asana is being updated for this listing right now. Try again in a few minutes.', 'That is ten changes in an hour. Try again later, or change it in Asana.',
-          'This listing has moved on since the page loaded. Reload the page.', 'Only the owner, admins and ops managers can change this.', 'The change didn\'t go through. Try again.']);
+          'This listing has moved on since the page loaded. Reload the page.', 'Only the owner, admins and ops managers can change this.', 'The change did not go through. Try again.']);
       check('stage ask: a refusal is announced, the popover is taken away and the focus goes back to the trigger', (await no('busy')).slice(1), [0, 'alert', false, 'stageAskBtn']);
     }
 
@@ -3503,9 +3498,9 @@ function part(n) {
       const deal = (stage, over) => Object.assign({ stage, asana: A0 }, over || {});
       const ctl = async (o, extra) => { const x = await see(o, extra); const r = [(await has(x.page, '#stageAskBtn')) ? await text(x.page, '#stageAskBtn') : null, await has(x.page, '#stageBringBack'), await has(x.page, '#stageLine')]; const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : r; };
       const QUIET = ['Off market', 'Accepted offer', 'In contract'];
-      const T_OFF = 'Take it off the market', T_BACK = 'Bring it back', T_DEAL = 'The deal fell through', T_APP = 'The application fell through';
+      const T_OFF = 'Take it off the market', T_BACK = 'Bring it back', T_DEAL = 'The deal fell through', T_APP = 'Application fell through';
 
-      check('R3c: with on+back the trigger says what it does by stage: Take it off the market, Bring it back, The deal fell through (and, for a rental, The application fell through); and no quiet line where a control is',
+      check('R3c: with on+back the trigger says what it does by stage: Take it off the market, Bring it back, The deal fell through (and, for a rental, Application fell through); and no quiet line where a control is',
         [await ctl({ sw: BK }), await ctl({ prop: grave(), sw: BK }), await ctl({ prop: deal('Accepted offer'), sw: BK }), await ctl({ prop: deal('In contract'), sw: BK }), await ctl({ prop: deal('In contract', { kind: 'rental' }), sw: BK }), await ctl({ prop: deal('Accepted offer', { kind: 'rental' }), sw: BK })],
         [[T_OFF, 0, 0], [T_BACK, 0, 0], [T_DEAL, 0, 0], [T_DEAL, 0, 0], [T_APP, 0, 0], [T_APP, 0, 0]]);
       check('R3c: the switch table: at "on" the take-off shows and nothing new (Off market and the deal stages show the quiet line, no control); stale, off or missing shows no control at all and the quiet line where it applies',
@@ -3528,9 +3523,9 @@ function part(n) {
       // the confirm sentences: their own, never WILL; the two-sets sentence only with an open step
       const OPEN = [{ block: 'Prep', steps: [{ name: 'Photos', done: true }, { name: 'Floorplan', done: false }] }], SHUT = [{ block: 'Prep', steps: [{ name: 'Photos', done: true }] }];
       const conf = async (o, move) => { const x = await see(o); await pick(x.page, move); const r = [await text(x.page, '#stageConfirmText'), await text(x.page, '#stageConfirmNote'), await text(x.page, '#stageYes')]; await x.ctx.close(); return r; };
-      const BA = NAME + ' goes back to Active. Asana rebuilds its checklist and emails the team.', BP = NAME + ' goes back to In Prep to List. Asana rebuilds its checklist and emails the team.', TWO = ' It already has a checklist, so there will be two. Nothing here deletes the old one.';
+      const BA = NAME + ' goes back to Active. Asana rebuilds its checklist and emails the team.', BP = NAME + ' goes back to In Prep to List. Asana rebuilds its checklist and emails the team.', TWO = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
       check('R3c: the bring-back confirm sentences and Yes: their own words, no WILL, and the note about Elliman\'s site',
-        [await conf({ prop: grave(), sw: BK }, 'back-active'), await conf({ prop: grave(), sw: BK }, 'back-prep')], [[BA, NOTE, 'Yes, bring it back to Active'], [BP, NOTE, 'Yes, bring it back to In Prep to List']]);
+        [await conf({ prop: grave(), sw: BK }, 'back-active'), await conf({ prop: grave(), sw: BK }, 'back-prep')], [[BA, NOTE, 'Yes, bring it back'], [BP, NOTE, 'Yes, bring it back']]);
       check('R3c: the two-sets sentence appears with at least one open step in the stored checklist, and not with none done-only or none at all',
         [await conf({ prop: grave({ checklist: OPEN }), sw: BK }, 'back-active'), await conf({ prop: grave({ checklist: SHUT }), sw: BK }, 'back-active'), await conf({ prop: grave({ checklist: [] }), sw: BK }, 'back-prep'), await conf({ prop: grave({ checklist: OPEN }), sw: BK }, 'back-prep')].map(x => x[0]),
         [BA + TWO, BA, BP, BP + TWO]);
@@ -3553,7 +3548,7 @@ function part(n) {
       await t.ctx.close();
       check('R3c: a rental: the sentence, the Yes and the waiting line say application', await (async () => { const x = await see({ prop: deal('Accepted offer', { kind: 'rental' }), sw: BK }); await x.page.click('#stageAskBtn');
         const r = [await text(x.page, '#stageConfirmText'), await text(x.page, '#stageYes')]; await x.page.click('#stageYes'); await x.page.waitForSelector('#stageLine'); r.push(/^Avery marked the application as fallen through at /.test(await text(x.page, '#stageLine'))); await x.ctx.close(); return r; })(),
-        [FTR, 'Yes, the application fell through', true]);
+        [FTR, 'Yes, it fell through', true]);
       // a bring-back, picked and sent
       t = await see({ prop: grave({ offFrom: 'Prep' }), sw: BK }); p = t.page;
       await pick(p, 'back-prep'); await p.click('#stageYes'); await p.waitForSelector('#stageLine');
@@ -3577,8 +3572,8 @@ function part(n) {
         [[null, 0, 1], [null, 0, 1], [T_BACK, 0, 1], [T_BACK, 0, 0], [T_BACK, 0, 1], [T_BACK, 0, 0], [T_BACK, 0, 1], [T_BACK, 0, 1], [null, 0, 1], [null, 0, 1], [null, 0, 1], [T_DEAL, 0, 1]]);
       // the done line for a new move
       const doneLine = async (o) => { const x = await see(o); const r = [await text(x.page, '#stageLine'), await has(x.page, '#stageRetry')]; await x.ctx.close(); return r; };
-      const MOVED_AT = /^Moved in Asana at \d{1,2}:\d{2} (am|pm)\.$/;
-      check('R3c: a done new move says only "Moved in Asana at <time>." (done_at, else asked_at), with no Try again, until the stage first equals the move\'s target; the plain take-off done line is unchanged',
+      const MOVED_AT = /^Moved in Asana at \d{1,2}:\d{2} (am|pm)\. This page catches up in a few minutes\.$/;
+      check('R3c: a done new move says only "Moved in Asana at <time>. This page catches up in a few minutes." (done_at, else asked_at), with no Try again, until the stage first equals the move\'s target; the plain take-off done line is unchanged',
         [(await doneLine({ prop: grave(), sw: BK, writes: [wr('back-active', 'done', { done_at: OLDMIN(1) })] })).map((x, i) => i ? x : MOVED_AT.test(x)), (await doneLine({ prop: grave(), sw: BK, writes: [wr('back-prep', 'done', { asked_at: OLDMIN(3), done_at: null })] })).map((x, i) => i ? x : MOVED_AT.test(x)),
           await doneLine({ prop: Object.assign({ stage: 'Live' }), sw: BK, writes: [wr('back-active', 'done', { done_at: OLDMIN(1) })] }), await doneLine({ prop: deal('In contract'), sw: BK, writes: [wr('deal-fell-through', 'done', { done_at: OLDMIN(1) })] }).then(x => [MOVED_AT.test(x[0]), x[1]]),
           await doneLine({ prop: grave(), sw: BK, writes: [wr('lost', 'done', { done_at: OLDMIN(1) })] })],
@@ -3591,7 +3586,7 @@ function part(n) {
         [await fl({ prop: grave(), sw: BK, writes: [wr('back-active', 'failed', { error: 'it is not in Asana\'s Graveyard any more' })] }), await fl({ prop: grave(), sw: BK, writes: [wr('back-active', 'failed', { error: 'Asana did not answer. Check Asana' })] }),
           await fl({ prop: deal('In contract'), sw: BK, writes: [wr('deal-fell-through', 'failed', { error: 'it has already been moved in Asana' })] }), await fl({ prop: deal('In contract'), sw: BK, writes: [wr('deal-fell-through', 'failed', { error: 'the Asana task is marked complete' })] }),
           await fl({ prop: grave(), sw: BK, writes: [wr('back-prep', 'failed', { error: 'that change is switched off right now. Change it in Asana' })] })],
-        [['Asana could not be updated: It is not in Asana\'s Graveyard any more. Nothing changed. Try again'.replace('Asana could not be updated: ', ''), 1, 1], ['Asana could not be updated: Asana did not answer. Check Asana. Try again', 1, 1], ['It has already been moved in Asana. Nothing changed. Try again', 1, 1],
+        [['It is not in Asana\'s Graveyard any more. Nothing changed. Check where it is in Asana. Try again', 1, 1], ['Asana did not answer, so the move may or may not have happened. Check Asana before trying again. Try again', 1, 1], ['It has already been moved in Asana. Nothing changed. Try again', 1, 1],
           ['Asana could not be updated: the Asana task is marked complete. Nothing changed. Try again', 1, 1], ['Asana could not be updated: that change is switched off right now. Change it in Asana. Nothing changed. Try again', 1, 1]]);
       check('R3c: no Try again for a failed loud row when the stage has left its start, the task is complete, the switch is only on, or the move is not offered; a failed take-off row has none on a completed task',
         [await fl({ sw: BK, writes: [wr('back-active', 'failed', { error: 'x' })] }), await fl({ prop: grave({ completed: true }), sw: BK, writes: [wr('back-active', 'failed', { error: 'x' })] }), await fl({ prop: grave(), sw: SW('on'), writes: [wr('back-active', 'failed', { error: 'x' })] }),
@@ -3603,10 +3598,10 @@ function part(n) {
       const refused = async (o, move, msg) => { const x = await see(o, { askFail: msg }); if (move) await pick(x.page, move); else await x.page.click('#stageAskBtn'); await x.page.click('#stageYes'); await settle(x.page);
         const r = await text(x.page, '#stageMsg'); await x.ctx.close(); return r; };
       const rb = { prop: grave(), sw: BK }, rd = { prop: deal('In contract'), sw: BK };
-      check('R3c: ask_stage refusals for a loud move in plain words: busy reads "That was just done. Give it ten minutes." when the page had no waiting row; the others as before',
+      check('R3c: ask_stage refusals for a loud move in plain words: busy reads "This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong." when the page had no waiting row; the others as before',
         [await refused(rb, 'back-active', 'busy'), await refused(rd, null, 'busy'), await refused(rb, 'back-prep', 'switched off'), await refused(rd, null, 'too many'), await refused(rd, null, 'not from this stage'), await refused(rb, 'back-active', 'not this listing'), await refused(rb, 'back-active', 'bad move'), await refused(rd, null, 'weird'), await refused({ sw: BK }, 'lost', 'busy')],
-        ['That was just done. Give it ten minutes.', 'That was just done. Give it ten minutes.', 'This is switched off right now. Change it in Asana instead.', 'That is ten changes in an hour. Try again later, or change it in Asana.', 'This listing has moved on since the page loaded. Reload the page.',
-          'This listing can\'t be changed here. Change it in Asana.', 'This listing can\'t be changed here. Change it in Asana.', 'The change didn\'t go through. Try again.', 'Asana is being updated for this listing right now. Try again in a few minutes.']);
+        ['This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.', 'This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.', 'This is switched off right now. Change it in Asana instead.', 'That is ten changes in an hour. Try again later, or change it in Asana.', 'This listing has moved on since the page loaded. Reload the page.',
+          'This listing cannot be changed here. Change it in Asana.', 'This listing cannot be changed here. Change it in Asana.', 'The change did not go through. Try again.', 'Asana is being updated for this listing right now. Try again in a few minutes.']);
 
       // who sees it: the same people as the take-off; an agent and marketing nothing
       check('R3c: an admin and a New York ops manager get the same controls; marketing and an agent get no control and no quiet line',
@@ -3617,9 +3612,9 @@ function part(n) {
       // View as: the same function as the real control, with the real switch, stage, section and completed state; only the previewed person and the in-flight rule differ
       const AS = () => sessionStorage.setItem('gvc.viewas', 'ops-nyc');
       const va = async (o) => { const x = await see(o, { init: AS }); const r = [(await has(x.page, '#stageAskBtn')) ? await x.page.$eval('#stageAskBtn', b => [b.disabled, b.textContent]) : null, await has(x.page, '#stageAskPreview'), await has(x.page, '#stageBringBack'), await has(x.page, '#stageSheet')]; await x.ctx.close(); return r; };
-      check('R3c: View as draws what the real control would, disabled with Preview only: Bring it back, The deal fell through, The application fell through, Take it off the market',
+      check('R3c: View as draws what the real control would, disabled with Preview only: Bring it back, The deal fell through, Application fell through, Take it off the market',
         [await va({ prop: grave(), sw: BK }), await va({ prop: deal('In contract'), sw: BK }), await va({ prop: deal('Accepted offer', { kind: 'rental' }), sw: BK }), await va({ sw: BK })],
-        [[[true, 'Bring it back'], 1, 0, 0], [[true, 'The deal fell through'], 1, 0, 0], [[true, 'The application fell through'], 1, 0, 0], [[true, 'Take it off the market'], 1, 0, 0]]);
+        [[[true, 'Bring it back'], 1, 0, 0], [[true, 'The deal fell through'], 1, 0, 0], [[true, 'Application fell through'], 1, 0, 0], [[true, 'Take it off the market'], 1, 0, 0]]);
       check('R3c: View as shows the quiet line where the real viewer would (switch at on, stale, off, a completed task, an Off market listing outside the Graveyard) and never a disabled Bring it back the real viewer could not see',
         [await va({ prop: grave(), sw: SW('on') }), await va({ prop: grave(), sw: SW('on+back', { checked_at: iso(real - 16 * 60e3) }) }), await va({ prop: grave(), sw: SW('off') }), await va({ prop: grave({ completed: true }), sw: BK }), await va({ prop: grave({ section: '🟢 Active' }), sw: BK }), await va({ prop: deal('In contract'), sw: SW('on') })],
         Array(6).fill([null, 0, 1, 0]));
@@ -3640,6 +3635,12 @@ function part(n) {
         await phone({ prop: grave(), sw: SW('on') }, async () => {}, 'quiet-line-phone-390');
         { const x = await see({ prop: grave({ offFrom: 'Live' }), sw: BK }); await x.page.setViewportSize({ width: 1280, height: 800 }); await x.page.evaluate(() => document.getElementById('stagesCard').scrollIntoView({ block: 'center' })); await x.page.click('#stageAskBtn'); await shot(x.page, 'bring-back-popover-1280'); await x.ctx.close(); }
       }
+      check('R3c: at 390 wide no Yes button, trigger or sheet row wraps onto a second line (bring back to each target, the deal, the application)', await (async () => { const out = [];
+        for (const [o, mv] of [[{ prop: grave({ offFrom: 'Live' }), sw: BK }, 'back-active'], [{ prop: grave({ offFrom: 'Live' }), sw: BK }, 'back-prep'], [{ prop: deal('In contract'), sw: BK }, null], [{ prop: deal('In contract', { kind: 'rental' }), sw: BK }, null]]) {
+          const x = await see(o, { phone: true }); await x.page.setViewportSize({ width: 390, height: 844 }); await x.page.evaluate(() => document.getElementById('stagesCard').scrollIntoView({ block: 'center' }));
+          const wraps = () => x.page.evaluate(() => [].slice.call(document.querySelectorAll('#stageAskBtn, #stageYes, #stageNo, .sa-row')).filter(b => { const r = document.createRange(); r.selectNodeContents(b); const tops = {}; [].slice.call(r.getClientRects()).forEach(q => { if (q.width > 1) tops[Math.round(q.top / 4)] = 1; }); return Object.keys(tops).length > 1; }).map(b => b.textContent));
+          out.push(await wraps()); if (mv) await pick(x.page, mv); else await x.page.click('#stageAskBtn'); out.push(await wraps()); await x.ctx.close(); }
+        return out; })(), [[], [], [], [], [], [], [], []]);
       check('R3c: the plain words hold in every new string: no helper, desktop app, check code or table name, and no dash', await (async () => { const out = []; for (const [o, mv] of [[{ prop: grave(), sw: BK }, 'back-active'], [{ prop: deal('In contract'), sw: BK }, null]]) { const x = await see(o); if (mv) await pick(x.page, mv); else await x.page.click('#stageAskBtn'); out.push(await x.page.evaluate(() => { const s = document.getElementById('stagesCard').innerText; return [/helper|desktop app|\bM\d{1,2}\b|ask_stage|asana_writes|\bDE\b/.test(s), /[–—]/.test(s)]; })); await x.ctx.close(); } return out; })(), [[false, false], [false, false]]);
     }
   }

@@ -281,7 +281,9 @@
      Graveyard (read 2026-12-18: there is no TOTM or Listing Removed section). So TOTM or Listing Removed in Graveyard is
      not a disagreement, there being no other section they could sit in; every other pair of different names is flagged.
      (R3b, D164: after a move made in the workspace, for a second or two the section is Graveyard while the status is still the old
-     one, until Asana's own rule sets it: that one pass is flagged, and rightly, since it is the alarm if that rule ever stops working.) ---------- */
+     one, until Asana's own rule sets it: that one pass is flagged, and rightly, since it is the alarm if that rule ever stops working. R3c, D165:
+     the same holds after a bring-back or a deal that fell through, when the section is Active or In Prep to List while the status still reads Graveyard
+     or a deal stage.) ---------- */
   function sectionDisagrees(status, section, fromStatus, fromSection) {
     if (!status || !section || !fromStatus || !fromSection) return false;
     if (fromStatus !== fromSection) return true;

@@ -303,6 +303,20 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('stageRecord: reads only, and gives what the proof compares (comments counted from the one response, system stories not counted)', rec, { name: '1 Test St - 1A', completed: false, inProject: true, status: '🟢 Active', section: '🟢 Active', stage: 'Live',
       followers: [{ gid: 'f1', name: 'A' }, { gid: 'f2', name: 'B' }], subtasks: [{ gid: '1', name: 'a', completed: true }, { gid: '2', name: 'b', completed: false }], comments: 2 });
 
+    { // stageRecord(call, gid, project, { who: true }): subtasks asked for their assignee, stories for their subtype; the default record is unchanged
+      const mk = () => { const asked = [];
+        const call = async (m, p) => { asked.push(m + ' ' + p.replace(/^\/tasks\/t9/, '').replace(/^.*\?opt_fields=/, p.indexOf('?') === -1 ? '' : '?'));
+          if (/subtasks/.test(p)) return [{ gid: '2', name: 'b', completed: false, assignee: { name: 'Pat' } }, { gid: '1', name: 'a', completed: true, assignee: null }];
+          if (/stories/.test(p)) return [{ type: 'comment', resource_subtype: 'comment_added' }, { type: 'system', resource_subtype: 'section_changed' }, { type: 'system', resource_subtype: 'section_changed' }];
+          return Object.assign(await stageAsana({}).call(m, p), { followers: [] }); };
+        return { asked, call }; };
+      const p1 = mk(), plain = await AW.stageRecord(p1.call, 't9', 'P1'), p2 = mk(), who = await AW.stageRecord(p2.call, 't9', 'P1', { who: true });
+      check('stageRecord: with no option the subtasks and stories are asked for as before, and the record has no assignee and no story count',
+        [p1.asked.slice(1), plain.subtasks.some(s => 'assignee' in s), 'stories' in plain], [['GET ?name,completed', 'GET ?type'], false, false]);
+      check('stageRecord: with { who: true } subtasks are asked for name,completed,assignee.name and stories for type,resource_subtype; the record gains assignee on each subtask and a story count by subtype',
+        [p2.asked.slice(1), who.subtasks.map(s => s.assignee), who.stories, who.comments], [['GET ?name,completed,assignee.name', 'GET ?type,resource_subtype'], [null, 'Pat'], { comment_added: 1, section_changed: 2 }, 1]);
+      check('stageRecord: only GETs, with or without the option', p1.asked.concat(p2.asked).every(x => /^GET /.test(x)), true); }
+
     /* keepWhy: the reason, kept in the listing's own asana before the move; never throws */
     { const at = new Date('2026-12-18T15:00:00.000Z'), logged = [];
       let d = fakeDb([], props());

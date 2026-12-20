@@ -79,7 +79,8 @@
                                   → { before: { status, section, stage }, wrote: { section } }   (a section move only: no status is ever written)
      await keepWhy(db, p, word, at?) → true when the reason is stored, false when it could not be (never throws)
      stageCaller(cfg) → the proof's Asana call (null with no token)
-     stageRecord(call, taskGid, projectGid) → what the proof compares: name, completed, status, section, followers, subtasks, comments (three GETs)
+     stageRecord(call, taskGid, projectGid, { who? }) → what the proof compares: name, completed, status, section, followers, subtasks, comments (three GETs);
+                                  with { who: true } (the bring-back proof only) each subtask also says who it is assigned to and `stories` counts by subtype
      plainReason(e) → a stage row's stored reason (one of STAGE_SAY); fullReason(e) → the log's and the proof's words
      readStageSwitch(file) → { on }; stageSwitchFile(home); stageWord(sw) → 'on' or 'off'; queueFilter(sw); WORKSPACE_KEYS
      asanaCall({ token, fetch, sleep }) → (method, path, body) → data: the request (a 429 waits and tries again, up to 3 times), shared with
@@ -365,18 +366,19 @@ function stageCaller(cfg, fetch) { return folderCaller(cfg, fetch); }
 /* what the proof (helper/stage-prove.js) records and compares, read with two GETs and nothing written:
    { name, completed, status, section, stage, followers: [{ gid, name }], subtasks: [{ gid, name, completed }], comments }
    (comments is the number of comment stories in the task's one response: system stories such as a section change do not count) */
-async function stageRecord(call, taskGid, projectGid) {
+async function stageRecord(call, taskGid, projectGid, opts) {
+  const who = !!(opts && opts.who);   // only the bring-back proof asks who each subtask is assigned to and what kind of story each is
   const gid = encodeURIComponent(taskGid);
   const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + ',followers.name');
-  const subs = await call('GET', '/tasks/' + gid + '/subtasks?opt_fields=name,completed');
-  const stories = await call('GET', '/tasks/' + gid + '/stories?opt_fields=type');
+  const subs = await call('GET', '/tasks/' + gid + '/subtasks?opt_fields=name,completed' + (who ? ',assignee.name' : ''));
+  const stories = await call('GET', '/tasks/' + gid + '/stories?opt_fields=type' + (who ? ',resource_subtype' : ''));
   const now = stageShape(task, projectGid);
   const by = (a, b) => String(a.gid).localeCompare(String(b.gid));
-  return { name: String((task && task.name) || ''), completed: !!(task && task.completed), inProject: !!now.member,
+  return Object.assign({ name: String((task && task.name) || ''), completed: !!(task && task.completed), inProject: !!now.member,
     status: now.shape.fields[STAGE_FIELD], section: now.shape.section, stage: MAP.stageOf(now.shape).stage || null,
     followers: ((task && task.followers) || []).map(f => ({ gid: String(f.gid), name: String(f.name || '') })).sort(by),
-    subtasks: (subs || []).map(s => ({ gid: String(s.gid), name: String(s.name || ''), completed: !!s.completed })).sort(by),
-    comments: (stories || []).filter(x => x && x.type === 'comment').length };
+    subtasks: (subs || []).map(s => Object.assign({ gid: String(s.gid), name: String(s.name || ''), completed: !!s.completed }, who ? { assignee: s.assignee && s.assignee.name ? String(s.assignee.name) : null } : {})).sort(by),
+    comments: (stories || []).filter(x => x && x.type === 'comment').length }, who ? { stories: (stories || []).reduce((n, x) => { const k = String((x && x.resource_subtype) || (x && x.type) || 'unknown'); n[k] = (n[k] || 0) + 1; return n; }, {}) } : {});
 }
 
 const stageTooOld = (w, at) => { const t = Date.parse(w && w.asked_at); return !Number.isFinite(t) || at.getTime() - t > STAGE_OLD_MS; };

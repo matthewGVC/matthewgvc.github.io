@@ -24,7 +24,7 @@ const NYC = { name: 'Ayuen', initials: 'AG', role: 'ops', market: 'NYC' };
 
 async function open(browser, opts) {
   opts = opts || {};
-  const ctx = await browser.newContext(Object.assign(process.env.SHOTS ? { deviceScaleFactor: 2 } : {}, opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : {}));
+  const ctx = await browser.newContext(Object.assign(process.env.SHOTS ? { deviceScaleFactor: 2 } : {}, opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : process.env.SHOTW ? { viewport: { width: +process.env.SHOTW, height: 900 } } : {}));
   if (!opts.plain) await ctx.addInitScript(() => { try { localStorage.setItem('gvc.words.raw', '1'); } catch (e) { /* about:blank */ } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
@@ -279,7 +279,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   check('on for NYC: a New Jersey ask is the folder-only row, with no listing asked for, and reads as a folder ask', [t.writes, await text(p, '#apState'), await p.$('#apSteps')], [[{ market: 'NJ', type: 'resale', address: '1 Test Ln', unit: null, town: 'Testville' }], 'Waiting to be made: 1 Test Ln', null]);
   await t.ctx.close();
 
-  t = await open(browser, { sw: ON_NYC, buildings: BUILDINGS, places: PLACES, plain: true, viewport: { width: 1280, height: 900 } });
+  t = await open(browser, { sw: ON_NYC, buildings: BUILDINGS, places: PLACES, plain: true, viewport: { width: +process.env.SHOTW || 1280, height: 900 } });
   p = t.page;
   await p.click('[data-mkt="NYC"]');
   check('on: New York gets Start a listing: the title, the lead line, the fields top to bottom, the button off until it can go', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 19), await p.getAttribute('#form', 'aria-label'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p)],
@@ -307,7 +307,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   const lead = await startForm(p, { address: '1 Test' });
   check('on: with a point person it can go, and a longer stored address is still offered', [(await goState(p))[0], !!lead, await p.$$eval('#apSug button', e => e.map(x => x.textContent))], [false, true, ['1 Test St']]);
   check('on: once a point person is chosen the reason goes', [await text(p, '#apNeed'), await visible(p, '#apNeed')], ['', false]);
-  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/start-listing-form-1280.png', fullPage: true });
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-form-' + (process.env.SHOTW || 1280) + '.png', fullPage: true });
   await p.fill('#apAddress', '1 Test St');
   await p.click('[data-type="rental"]');
   check('on: a redraw keeps what was typed and chosen', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apLead'), (await goState(p))[0]], ['1 Test St', '4A', lead, false]);
@@ -329,7 +329,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   check('lines: working is the same line', await step({ status: 'working' }, 'doing,wait,wait'), ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Make the listing']);
   check('lines: folder made, the Asana task under way', await step({ step: 'folder' }, 'done,doing,wait'), ['done:Folder made', 'doing:Making the Asana task', 'wait:Make the listing']);
   check('lines: a change is made inside the list that is already there (one drawn again is never announced), a line that did not change is left alone, and the words follow', [await kept(), await said(p), await text(p, '#apLeave')], [[true, true], ['Done', 'In progress', 'Waiting'], 'You can leave this page. It carries on.']);
-  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-progress-1280.png', fullPage: true });
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-progress-' + (process.env.SHOTW || 1280) + '.png', fullPage: true });
   Object.assign(row, { step: 'sending' }); await p.waitForTimeout(350);
   check('lines: while the task is being asked for the lines stay as they are', await lines(p), ['done:Folder made', 'doing:Making the Asana task', 'wait:Make the listing']);
   check('lines: task made, the listing under way', await step({ step: 'task', task_gid: '1200000000000009' }, 'done,done,doing'), ['done:Folder made', 'done:Asana task made', 'doing:Making the listing']);
@@ -338,7 +338,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     await text(p, '#apState'), await p.$eval('#apListing', a => [a.textContent.trim(), a.getAttribute('href'), a.target]), await text(p, '#apAgain')],
     [['done:Folder made', 'done:Asana task made', 'done:Listing made'], 'Listing ready: 1 Test St, 4A', ['Open the listing', '../job/?listing=11111111-2222-3333-4444-555555555555', ''], 'Start another']);
   check('lines: at the end it is still the same list, every line says Done, and the line about leaving has gone', [(await kept())[0], await said(p), await p.$('#apLeave')], [true, ['Done', 'Done', 'Done'], null]);
-  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-done-1280.png', fullPage: true });
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-done-' + (process.env.SHOTW || 1280) + '.png', fullPage: true });
   check('lines: done, one quiet line under the three lines says the checklist is in Asana and the team has been emailed', [await text(p, '#apDoneNote'), await p.$eval('#apSteps', e => e.nextElementSibling.firstElementChild.id)], ['The checklist is in Asana and your teammates have been emailed.', 'apDoneNote']);
   await p.click('#apAgain');
   check('lines: Start another gives a clean form, the market kept', [await p.inputValue('#apAddress'), await p.inputValue('#apLead'), await pressed(p, '[data-mkt="NYC"]'), await text(p, 'h1')], ['', '', 'true', 'Start a listing']);
@@ -380,7 +380,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   check('failed at sending: no button of any kind is drawn (no Try again, no Start another), and it says how to find the task', [await p.$$eval('#form button, #form a.b', e => e.length), await p.$$eval('#apSteps [data-find]', e => e.map(x => x.textContent))],
     [0, ['Open Asana and search for this address. If the task is there, ask Matt to finish the listing.']]);
   check('failed at sending: the message is 15px in ink and the step name is not red', await p.evaluate(() => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--ink)'; const ink = getComputedStyle(probe).color; probe.remove(); const w = document.querySelector('#apSteps li[data-state="failed"] .ap-why'), n = document.querySelector('#apSteps li[data-state="failed"] .ap-step'); return [getComputedStyle(w).fontSize, getComputedStyle(w).color === ink, getComputedStyle(n).color === ink]; }), ['15px', true, true]);
-  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-failed-sending-1280.png', fullPage: true });
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-failed-sending-' + (process.env.SHOTW || 1280) + '.png', fullPage: true });
   check('the half-made result a listing ask keeps while it runs is nothing to the page until it is done', await p.evaluate(() => [GVC_FOLDER_ASK.result({ status: 'working', result: { partial: true, path: 'x' } }), GVC_FOLDER_ASK.result({ status: 'failed', result: { partial: true, path: 'x' } }), GVC_FOLDER_ASK.result({ status: 'done', result: { path: 'x' } }), GVC_FOLDER_ASK.notes({ status: 'done', result: { partial: true, path: 'x' } })]),
     [{}, {}, { path: 'x' }, ['The Drive link isn\'t ready yet.']]);
   await t.ctx.close();

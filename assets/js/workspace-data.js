@@ -223,11 +223,14 @@
      'lost' (Graveyard), 'withdrawn' (Listing Removed), 'paused' (TOTM); with no status, a Graveyard section is 'lost'; else null.
      (After a move made here Asana's status reads Graveyard for all three reasons, so without the stored word each would read lost.) */
   var OFF_WHY = ['lost', 'withdrawn', 'paused'];
+  var WHY_SAY = { paused: 'for now' };   // how a reason reads after "Off market · " (lost and withdrawn read as they are stored)
   function offReason(asana) {
     var sec = String((asana && asana.section) || '').toLowerCase();
     var kept = asana && asana.offWhy;
-    if (typeof kept === 'string' && OFF_WHY.indexOf(kept) !== -1 && sec.indexOf('graveyard') !== -1) return kept;
     var st = String((asana && asana.status) || '').toLowerCase();
+    // Asana's own TOTM beats a stored word: a move made here always leaves the status reading Graveyard, so TOTM on a Graveyard
+    // task means a person set it by hand in Asana after the move, and that is newer than the word stored here
+    if (typeof kept === 'string' && OFF_WHY.indexOf(kept) !== -1 && sec.indexOf('graveyard') !== -1) return st.indexOf('totm') !== -1 ? 'paused' : kept;
     if (st.indexOf('graveyard') !== -1) return 'lost';
     if (st.indexOf('listing removed') !== -1) return 'withdrawn';
     if (st.indexOf('totm') !== -1) return 'paused';
@@ -239,7 +242,7 @@
   function stageWord(stage, kind, asana) {
     if (kind === 'rental' && RENT_WORD[stage]) return RENT_WORD[stage];
     var why = stage === 'Off market' && asana ? offReason(asana) : null;
-    return why ? stage + ' · ' + why : stage;
+    return why ? stage + ' · ' + (WHY_SAY[why] || why) : stage;
   }
 
   function stepsOf(kind, stage, ms, done) {

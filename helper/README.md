@@ -184,11 +184,11 @@ exit ends it). Run it from the main repo folder.
   A job's agents go to the `🧑‍💼 Point Person` text field as initials (`asana-map.js`); only an
   owner's, admin's or ops manager's edit is queued (0029; 0034 dropped the shared sign-in). It
   writes field values only: it never assigns, comments or completes, so it notifies no one.
-- A listing's stage (R3 and R3b, D158 and D164; migration 0045): "Something changed" on a New York listing's page asks the
+- A listing's stage (R3 and R3b, D158 and D164; migration 0045): "Take it off the market" on a New York listing's page asks the
   database (`ask_stage`) for one `asana_writes` row whose field is `stage` and whose value is a reason word of
   `assets/js/stage-moves.js`: lost, withdrawn or paused. All three are one move, the listing's task into Asana's Graveyard
   section, allowed only from a listing Prep or Live (nothing brings a listing back from here: that is done in Asana, which
-  then makes its checklist again, and nothing leaves a deal stage from here). Asana cannot hold the three reasons (it has
+  then rebuilds its checklist and tells the team, and nothing leaves a deal stage from here). Asana cannot hold the three reasons (it has
   no Listing Removed status and no TOTM section, and its own rule, "Section/Status Sync", sets the Listing Status from the
   section a second or two after a move), so the writer does two things, in this order:
   1. `keepWhy` stores the reason in the listing's own `properties.asana` (`offWhy`, one of the three words, and `offWhyAt`,
@@ -209,7 +209,7 @@ exit ends it). Run it from the main repo folder.
   failed at the next start, never run again. A failed row's reason is shown to the team after "Asana could not be updated: ",
   so it is one of `STAGE_SAY` in `asana-write.js` and nothing else: lower-case first (or "Asana"), no full stop at the end, no
   code. The fuller reason (which section was missing) goes to the log. The page reads two kinds for itself: the reason that
-  could not be saved (Asana was never called, so it says only "That could not be saved. Try again.") and any ending "Check
+  could not be saved (Asana was never called, so the page says "The reason could not be saved, so Asana was not told. Try again.") and any ending "Check
   Asana" (nobody knows what was written); it adds "Nothing changed." after every other.
   - **The switch is `%USERPROFILE%\.gvc-helper\stage-write.json`, and it ships off: no code makes the file.** It is read
     at use (each run, each 15-second look, each row), never from `config.json`. On only when the file is an object whose

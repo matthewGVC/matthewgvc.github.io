@@ -2,7 +2,7 @@
    STAGE MOVES — the one way a New York listing leaves the market from the workspace (R3 and R3b, D158 and D164).
 
    One table, read by everything that needs it, so the page, the database and the desktop app cannot drift:
-     - the job page's "Something changed" menu (assets/js/job-page/stage-ask.js) offers a listing only the moves
+     - the job page's "Take it off the market" menu (assets/js/job-page/stage-ask.js) offers a listing only the moves
        allowed from its stored stage;
      - ask_stage() (migration 0045) holds an SQL copy of `from`; scripts/test-migrations.js holds that copy to this file;
      - the desktop app's writer turns a move into ONE write to Asana, the move into the Graveyard section, and checks
@@ -18,7 +18,7 @@
    (it has no Listing Removed status and no TOTM section), so the desktop app keeps the reason itself, in the listing's
    properties.asana.offWhy, and every move goes to the Graveyard section.
 
-   Nothing here brings a listing back: that is done in Asana, which then makes its checklist again. ASANA_ONLY are the
+   Nothing here brings a listing back: that is done in Asana, which then rebuilds its checklist and tells the team. ASANA_ONLY are the
    stages that get a quiet line saying so (the job page): a listing off the market, and one in a deal stage, whose way
    out is Asana's too.
 

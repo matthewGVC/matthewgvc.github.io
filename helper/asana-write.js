@@ -419,6 +419,8 @@ async function writeStageRow(w, x) {
   if (!w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', STAGE_SAY.link);
   const projectGid = p.asana && p.asana.projectGid;
   if (!projectGid) throw stop('The workspace does not know which Asana project this listing is in', STAGE_SAY.link);
+  // The reason is stored before the "already moved on" refusal on purpose. A word left on a listing that was never moved is not shown
+  // (the page needs Off market to show it) and the sync drops it after ten minutes.
   const keep = x.keepWhy || keepWhy;
   if (!(await keep(x.db, p, word, x.at, x.log))) throw stop('The reason could not be saved', STAGE_SAY.keep);
   return writeStage(w.task_gid, projectGid, { section: move.section },

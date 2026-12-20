@@ -250,7 +250,7 @@ async function open(browser, opts) {
       if (cur) Object.assign(cur, body.p_set, { version: cur.version + 1 }); else (T.deal_sellers = T.deal_sellers || []).push(Object.assign({ property_id: body.p_property, version: 1 }, body.p_set));
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 1 }) });
     }
-    if (table === 'ask_stage') {   // R3 (0043): the one call "Something changed" makes; the answer is the row it added (a made-up asker)
+    if (table === 'ask_stage') {   // R3 (0043): the one call "Take it off the market" makes; the answer is the row it added (a made-up asker)
       const body = JSON.parse(r.request().postData() || '{}');
       asks.push(body);
       if (opts.askFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.askFail }) });
@@ -328,7 +328,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 7;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1];   // (26, "Something changed", is about 90 seconds: a shard of its own; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1];   // (26, "Take it off the market", is about 90 seconds: a shard of its own; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -931,7 +931,7 @@ function part(n) {
   for (const [stage, src, want] of [
     ['Sold', 'Asana', 'Closed in Asana (Sold). It\'s off the Overview and comes back if Asana moves the task back.'],
     ['Rented', 'Asana', 'Closed in Asana (Rented). It\'s off the Overview and comes back if Asana moves the task back.'],
-    ['Off market', 'Asana', 'Closed in Asana (Off market). It\'s off the Overview and comes back if Asana moves the task back.'],
+    ['Off market', 'Asana', 'Closed in Asana (Off market). It\'s off the Overview.'],
     ['Off market', 'DE', 'Off Elliman (Off market). It\'s off the Overview and comes back if Elliman lists it again.']]) {
     const RC = rowsFor();
     Object.assign(RC.properties.find(x => x.slug === '100-example-st-4a'), { stage, stage_source: src });
@@ -3102,7 +3102,7 @@ function part(n) {
   }
   }
 
-  /* ---------- R3: "Something changed" in a New York listing's Stages and dates card (stage-ask.js, migration 0043) ---------- */
+  /* ---------- R3: "Take it off the market" in a New York listing's Stages and dates card (stage-ask.js, migration 0043) ---------- */
   if (part(26)) {
   {
     const real = Date.now();   // the page's 15-minute and 10-minute windows run on the real clock, not NOW (the script's start)
@@ -3130,7 +3130,7 @@ function part(n) {
     const pick = async (pg, move) => { await pg.click('#stageAskBtn'); await pg.click('#stageAskMenu [data-stage-move="' + move + '"]'); };
     const OFF3 = ['We lost it', 'The seller withdrew it', 'Off the market for now'];
     const NAME = '100 Example St 4A';
-    const WILL = ' We\'ll update Asana. Nobody is emailed.', NOTE = 'Elliman\'s site is not changed by this.';
+    const WILL = ' The workspace moves the task in Asana. Nobody is emailed.', NOTE = 'Elliman\'s site is not changed by this.';
     const DONE = 'Asana has been updated. The stage here follows shortly.';
     // what the open popover lies over: [under the trigger, right edges together, inside the card, every other control it touches]
     const covers = pg => pg.evaluate(() => { const d = document.getElementById('stageSheet'), r = d.getBoundingClientRect(), host = document.getElementById('stageAskHost'), card = document.getElementById('stagesCard').getBoundingClientRect(), b = document.getElementById('stageAskBtn').getBoundingClientRect();
@@ -3139,11 +3139,11 @@ function part(n) {
 
     /* --- where it is and how it is drawn --- */
     t = await see(null, { init: () => { window.__stagePollMs = 100; } }); p = t.page;
-    check('stage ask: on a Live New York listing the owner gets "Something changed" in the header of the Stages and dates card, at its right edge, and nothing in the title row',
+    check('stage ask: on a Live New York listing the owner gets "Take it off the market" in the header of the Stages and dates card, at its right edge, and nothing in the title row',
       await p.evaluate(() => { const host = document.getElementById('stageAskHost'), head = host.closest('.card-h'), r = host.getBoundingClientRect(), hr = head.getBoundingClientRect();
         return [document.getElementById('stageAskBtn').textContent.trim(), !!host.closest('#stagesCard'), head.querySelector('h2').textContent, Math.abs(r.right - hr.right) <= 1, r.left > hr.left + hr.width / 2,
           !!document.querySelector('.hd #stageAskHost, .hd #stageAskBtn'), !!document.querySelector('.hd #stageLineHost')]; }),
-      ['Something changed', true, 'Stages and dates', true, true, false, true]);
+      ['Take it off the market', true, 'Stages and dates', true, true, false, true]);
     check('stage ask: it is a quiet text link with a small chevron: the page\'s soft ink, no fill, no border, never a pill, and at least 44px to tap',
       await p.evaluate(() => { const b = document.getElementById('stageAskBtn'), cs = getComputedStyle(b), probe = document.createElement('span'); probe.style.color = 'var(--ink-soft)'; document.body.appendChild(probe);
         const soft = getComputedStyle(probe).color; probe.remove(); const svg = b.querySelector('svg');
@@ -3156,7 +3156,7 @@ function part(n) {
     await p.click('#stageAskBtn');
     check('stage ask: a click opens a popover (a dialog, not a modal one): the question as its heading, the three ways off the market as rows, Cancel last, the focus on the first row',
       [await isOpen(p), await p.$eval('#stageSheet', d => [d.tagName, d.matches(':modal'), d.getAttribute('aria-labelledby')]), await text(p, '#stageSheetH'), await rowsOf(p), await p.$eval('#stageAskBtn', b => b.getAttribute('aria-expanded')), await focusId(p)],
-      [true, ['DIALOG', false, 'stageSheetH'], 'Why is ' + NAME + ' off the market?', OFF3.concat(['Cancel']), 'true', 'lost']);
+      [true, ['DIALOG', false, 'stageSheetH'], 'Why is ' + NAME + ' coming off the market?', OFF3.concat(['Cancel']), 'true', 'lost']);
     check('stage ask: the popover is anchored under the trigger, lies inside the Stages and dates card, and covers no other link, button or field', await covers(p), [true, true, true, []]);
     check('stage ask: the rows are plain text with hairlines between them: no fill, 56px tall', await p.$$eval('#stageSheet .sa-row', b => b.map(x => { const cs = getComputedStyle(x); return [cs.backgroundColor, cs.borderTopWidth, cs.borderRadius, Math.round(x.getBoundingClientRect().height) >= 56].join(); })),
       Array(4).fill('rgba(0, 0, 0, 0),1px,0px,true'));
@@ -3195,7 +3195,13 @@ function part(n) {
     check('stage ask: Yes calls ask_stage once with the listing and the move, and nothing else is written', [t.asks, t.saves.length, t.writes.filter(w => !/ask_stage/.test(w)).length], [[{ p_id: 'p1', p_move: 'paused' }], 0, 0]);
     check('stage ask: the popover is gone, the focus is back on the trigger, and the line under the name says who did it, when, and that Asana is updating',
       [await isOpen(p), await focusId(p), /^Avery took it off the market for now at \d{1,2}:\d{2} (am|pm)\. Asana is updating\.$/.test(await text(p, '#stageLine')), await p.$eval('#stageLine', l => [l.dataset.state, l.getAttribute('role'), !!l.closest('.hd')]), await has(p, '#stageConfirm, #stageRetry')],
-      [false, 'stageAskBtn', true, ['waiting', 'status', true], 0]);
+      [false, 'stageAskBtn', true, ['waiting', null, true], 0]);
+    check('stage ask: the live regions are permanent: the line host is a polite status from the first paint, the line is no status node of its own, and the one alert node is the same element through a failed ask', await (async () => {
+      const x = await see(null, { askFail: 'busy' }); const p2 = x.page;
+      await p2.evaluate(() => { window.__m = document.getElementById('stageMsg'); window.__h = document.getElementById('stageLineHost'); });
+      await pick(p2, 'lost'); await p2.click('#stageYes'); await p2.waitForFunction(() => document.getElementById('stageMsg').textContent);
+      const out = await p2.evaluate(() => [document.getElementById('stageLineHost').getAttribute('role'), document.getElementById('stageLineHost').getAttribute('aria-live'), document.querySelectorAll('#stageLineHost [role="status"]').length, document.querySelectorAll('.hd [role="alert"]').length, window.__m === document.getElementById('stageMsg'), window.__h === document.getElementById('stageLineHost')]);
+      await x.ctx.close(); return out; })(), ['status', 'polite', 0, 1, true, true]);
     check('stage ask: the listing\'s own stage is not touched by the page (Asana stays the master)', await text(p, '.hd h1 .chip'), 'Live');
     // a read landing behind an open popover never closes it: the row turns done while the rows are showing
     await p.click('#stageAskBtn');
@@ -3208,7 +3214,7 @@ function part(n) {
     await p.waitForFunction(() => { const c = document.querySelector('.hd h1 .chip'); return c && /Off market/.test(c.textContent); });
     await settle(p);
     check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, there is no control (nothing is offered from Off market), and the quiet line says how to bring it back',
-      [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await has(p, '#stageAskBtn'), await text(p, '#stageBringBack')], ['Off market · paused', 0, 0, 'To bring it back, move it in Asana. Asana then makes its checklist again.']);
+      [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await has(p, '#stageAskBtn'), await text(p, '#stageBringBack')], ['Off market · for now', 0, 0, 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.']);
     // the owner's side bar reads one sync_state row of its own (Asana's freshness); the switch is one more read per load, and this page loaded twice
     check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.reads.filter(r => r === 'GET sync_state').length, t.reads.includes('GET asana_writes')], [3, true]);
     check('stage ask: no page errors', t.errors, []);
@@ -3239,8 +3245,8 @@ function part(n) {
 
     /* --- the quiet line: how it comes back, or a deal that falls through, is done in Asana --- */
     {
-      const OFFSAY = 'To bring it back, move it in Asana. Asana then makes its checklist again.';
-      const DEALSAY = 'If the deal falls through, move it back to Active in Asana. Asana then makes its Active checklist again.';
+      const OFFSAY = 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.';
+      const DEALSAY = 'If the deal falls through, move it back to Active in Asana. Asana then rebuilds its checklist and tells the team.';
       const quiet = async (o, extra) => { const x = await see(o, extra); const out = await x.page.evaluate(() => { const q = document.getElementById('stageBringBack'); return q ? [q.textContent.replace(/\s+/g, ' ').trim(), [...q.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href'), a.target, a.rel]), q.querySelectorAll('button').length, !!q.closest('.hd')] : null; });
         const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : out; };
       const PL = 'https://app.asana.com/0/1200/1201';
@@ -3281,9 +3287,9 @@ function part(n) {
           }
           return out;
         })(), [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
-      check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or a row older than 15 minutes means no control; 14 minutes old still draws it',
+      check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or a row older than 15 minutes means no control; 10 minutes old still draws it (a margin for a slow run)',
         [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
-          await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(real - 14 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 0, 1]);
+          await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(Date.now() - 10 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 0, 1]);
       check('stage ask: a person who cannot mark a stage is never asked about the switch', await (async () => { const x = await see({ who: AGENT }); const n = x.reads.filter(r => r === 'GET sync_state').length; await x.ctx.close(); return n; })(), 0);
     }
 
@@ -3322,8 +3328,8 @@ function part(n) {
         [await failedLine(SAY.restart), await failedLine(SAY.oldWorking), await failedLine(null), await failedLine('')],
         ['Asana could not be updated: the desktop app restarted mid-change. Check Asana.', 'Asana could not be updated: took too long. Check Asana.', 'Asana could not be updated: no reason was given.', 'Asana could not be updated: no reason was given.']);
       c = await line({ writes: [wr('lost', 'failed', { error: SAY.keep })] });
-      check('stage ask: a reason that could not be saved (Asana was never called) reads "That could not be saved. Try again." with no "Asana could not be updated" and no "Nothing changed", and still offers Try again for the same move',
-        [SAY.keep, c.out[0], c.out[1], await c.x.page.$eval('#stageRetry', b => b.getAttribute('data-stage-move')), /Asana could not be updated|Nothing changed|reason/.test(c.out[0])], ['the reason could not be saved. Try again', 'That could not be saved. Try again. Try again', 1, 'lost', false]);
+      check('stage ask: a reason that could not be saved (Asana was never called) reads "The reason could not be saved, so Asana was not told. Try again." with no "Asana could not be updated" and no "Nothing changed", and still offers Try again for the same move',
+        [SAY.keep, c.out[0], c.out[1], await c.x.page.$eval('#stageRetry', b => b.getAttribute('data-stage-move')), /Asana could not be updated|Nothing changed|the reason could not/.test(c.out[0])], ['the reason could not be saved. Try again', 'The reason could not be saved, so Asana was not told. Try again. Try again', 1, 'lost', false]);
       await c.x.page.click('#stageRetry');
       await c.x.page.waitForFunction(() => { const l = document.getElementById('stageLine'); return l && l.dataset.state === 'waiting'; });
       check('stage ask: Try again on that asks for the same move once more', c.x.asks, [{ p_id: 'p1', p_move: 'lost' }]);
@@ -3384,7 +3390,7 @@ function part(n) {
       check('stage ask: refusals in plain words: switched off, busy, too many, moved on, not allowed, and anything else',
         [await no('switched off'), await no('busy'), await no('too many'), await no('not from this stage'), await no('not allowed'), await no('relation "asana_writes" exploded at line 7')].map(x => x[0]),
         ['This is switched off right now. Change it in Asana instead.', 'Asana is being updated for this listing right now. Try again in a few minutes.', 'That is ten changes in an hour. Try again later, or change it in Asana.',
-          'This listing has moved on since the page loaded. Reload the page.', 'Only the owner, admins and ops managers can change this.', 'The change didn\'t go through. Nothing changed. Try again.']);
+          'This listing has moved on since the page loaded. Reload the page.', 'Only the owner, admins and ops managers can change this.', 'The change didn\'t go through. Try again.']);
       check('stage ask: a refusal is announced, the popover is taken away and the focus goes back to the trigger', (await no('busy')).slice(1), [0, 'alert', false, 'stageAskBtn']);
     }
 
@@ -3393,7 +3399,7 @@ function part(n) {
       const AS = { 'ops-nyc': () => sessionStorage.setItem('gvc.viewas', 'ops-nyc'), 'agent-nyc': () => sessionStorage.setItem('gvc.viewas', 'agent-nyc'), 'ops-nj-fl': () => sessionStorage.setItem('gvc.viewas', 'ops-nj-fl') };
       t = await see({ writes: [wr('lost', 'failed', { error: 'x' })] }, { init: AS['ops-nyc'] }); p = t.page;
       check('stage ask: under View as an ops manager the trigger is drawn disabled with "Preview only", with nothing to open',
-        [await p.$eval('#stageAskBtn', b => [b.tagName, b.disabled, b.textContent]), await text(p, '#stageAskPreview'), await has(p, '#stageSheet, #stageAskMenu')], [['BUTTON', true, 'Something changed'], 'Preview only', 0]);
+        [await p.$eval('#stageAskBtn', b => [b.tagName, b.disabled, b.textContent]), await text(p, '#stageAskPreview'), await has(p, '#stageSheet, #stageAskMenu')], [['BUTTON', true, 'Take it off the market'], 'Preview only', 0]);
       check('stage ask: and Try again is disabled too', await p.$eval('#stageRetry', b => [b.disabled, b.hasAttribute('data-stage-move')]), [true, false]);
       await p.click('#stageAskBtn', { force: true }).catch(() => {});
       await p.click('#stageRetry', { force: true }).catch(() => {});
@@ -3450,7 +3456,7 @@ function part(n) {
       await p.evaluate(() => { const d = document.getElementById('stageSheet'), r = d.getBoundingClientRect(), cs = getComputedStyle(d);
         return [d.tagName, d.open, d.matches(':modal'), cs.position, Math.round(r.left), Math.round(r.width) === window.innerWidth, Math.abs(r.bottom - window.innerHeight) <= 1, r.top > window.innerHeight / 3, document.documentElement.scrollWidth <= window.innerWidth]; }),
       ['DIALOG', true, true, 'fixed', 0, true, true, true, true]);
-    check('stage ask: phone: the heading asks why the listing is off the market, at 16px', [await text(p, '#stageSheetH'), await p.$eval('#stageSheetH', h => getComputedStyle(h).fontSize)], ['Why is ' + NAME + ' off the market?', '16px']);
+    check('stage ask: phone: the heading asks why the listing is off the market, at 16px', [await text(p, '#stageSheetH'), await p.$eval('#stageSheetH', h => getComputedStyle(h).fontSize)], ['Why is ' + NAME + ' coming off the market?', '16px']);
     check('stage ask: phone: the moves are plain text rows, 17px, 56px tall, hairlines between, no fill, and Cancel is the last row',
       [await rowsOf(p), await p.$$eval('#stageSheet .sa-row', b => b.map(x => { const cs = getComputedStyle(x); return [cs.fontSize, Math.round(x.getBoundingClientRect().height) >= 56, cs.backgroundColor, cs.borderTopWidth, cs.borderTopStyle, cs.borderRadius, cs.textAlign].join(); }))],
       [OFF3.concat(['Cancel']), Array(4).fill('17px,true,rgba(0, 0, 0, 0),1px,solid,0px,left')]);

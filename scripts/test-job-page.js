@@ -3131,7 +3131,7 @@ function part(n) {
     const OFF3 = ['We lost it', 'The seller withdrew it', 'Off the market for now'];
     const NAME = '100 Example St 4A';
     const WILL = ' We\'ll update Asana. Nobody is emailed.', NOTE = 'Elliman\'s site is not changed by this.';
-    const DONE = 'Asana has been updated. The stage here follows in a minute.';
+    const DONE = 'Asana has been updated. The stage here follows shortly.';
     // what the open popover lies over: [under the trigger, right edges together, inside the card, every other control it touches]
     const covers = pg => pg.evaluate(() => { const d = document.getElementById('stageSheet'), r = d.getBoundingClientRect(), host = document.getElementById('stageAskHost'), card = document.getElementById('stagesCard').getBoundingClientRect(), b = document.getElementById('stageAskBtn').getBoundingClientRect();
       const hit = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter(e => !host.contains(e) && !e.contains(host) && e.getClientRects().length).filter(e => { const x = e.getBoundingClientRect(); return x.width && x.height && x.left < r.right && x.right > r.left && x.top < r.bottom && x.bottom > r.top; });
@@ -3156,7 +3156,7 @@ function part(n) {
     await p.click('#stageAskBtn');
     check('stage ask: a click opens a popover (a dialog, not a modal one): the question as its heading, the three ways off the market as rows, Cancel last, the focus on the first row',
       [await isOpen(p), await p.$eval('#stageSheet', d => [d.tagName, d.matches(':modal'), d.getAttribute('aria-labelledby')]), await text(p, '#stageSheetH'), await rowsOf(p), await p.$eval('#stageAskBtn', b => b.getAttribute('aria-expanded')), await focusId(p)],
-      [true, ['DIALOG', false, 'stageSheetH'], 'What changed on ' + NAME + '?', OFF3.concat(['Cancel']), 'true', 'lost']);
+      [true, ['DIALOG', false, 'stageSheetH'], 'Why is ' + NAME + ' off the market?', OFF3.concat(['Cancel']), 'true', 'lost']);
     check('stage ask: the popover is anchored under the trigger, lies inside the Stages and dates card, and covers no other link, button or field', await covers(p), [true, true, true, []]);
     check('stage ask: the rows are plain text with hairlines between them: no fill, 56px tall', await p.$$eval('#stageSheet .sa-row', b => b.map(x => { const cs = getComputedStyle(x); return [cs.backgroundColor, cs.borderTopWidth, cs.borderRadius, Math.round(x.getBoundingClientRect().height) >= 56].join(); })),
       Array(4).fill('rgba(0, 0, 0, 0),1px,0px,true'));
@@ -3207,8 +3207,8 @@ function part(n) {
     Object.assign(t.T.properties[0], { stage: 'Off market', asana: Object.assign({}, t.T.properties[0].asana, { status: 'TOTM', section: 'Graveyard', stageFromStatus: 'Off market' }) });
     await p.waitForFunction(() => { const c = document.querySelector('.hd h1 .chip'); return c && /Off market/.test(c.textContent); });
     await settle(p);
-    check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, and the only row now is the way back',
-      [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await moves(p)], ['Off market · paused', 0, ['It\'s back']]);
+    check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, there is no control (nothing is offered from Off market), and the quiet line says how to bring it back',
+      [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await has(p, '#stageAskBtn'), await text(p, '#stageBringBack')], ['Off market · paused', 0, 0, 'To bring it back, move it in Asana. Asana then makes its checklist again.']);
     // the owner's side bar reads one sync_state row of its own (Asana's freshness); the switch is one more read per load, and this page loaded twice
     check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.reads.filter(r => r === 'GET sync_state').length, t.reads.includes('GET asana_writes')], [3, true]);
     check('stage ask: no page errors', t.errors, []);
@@ -3217,25 +3217,49 @@ function part(n) {
     /* --- each move's own sentence and its own Yes --- */
     {
       const said = async (o, move) => { const x = await see(o); await pick(x.page, move); const s = [await text(x.page, '#stageConfirmText'), await text(x.page, '#stageConfirmNote'), await text(x.page, '#stageYes')]; await x.ctx.close(); return s; };
-      check('stage ask: the confirm sentence and the Yes for withdrawn, off the market for now, back and a deal that fell through',
-        [await said(null, 'withdrawn'), await said(null, 'paused'), await said({ prop: { stage: 'Off market' } }, 'back'), await said({ prop: { stage: 'In contract' }, sw: SW('on+deals') }, 'fell-through')],
-        [['The seller withdrew ' + NAME + '.' + WILL, NOTE, 'Yes, the seller withdrew it'], [NAME + ' is off the market for now.' + WILL, NOTE, 'Yes, off the market for now'],
-          [NAME + ' is back. It goes to Prep.' + WILL, NOTE, 'Yes, it\'s back'], ['The deal on ' + NAME + ' fell through. It goes back to Active.' + WILL, NOTE, 'Yes, the deal fell through']]);
+      check('stage ask: the confirm sentence and the Yes for lost, withdrawn and off the market for now',
+        [await said(null, 'lost'), await said(null, 'withdrawn'), await said(null, 'paused')],
+        [['We lost ' + NAME + '.' + WILL, NOTE, 'Yes, we lost it'], ['The seller withdrew ' + NAME + '.' + WILL, NOTE, 'Yes, the seller withdrew it'], [NAME + ' is off the market for now.' + WILL, NOTE, 'Yes, off the market for now']]);
+      check('stage ask: no sentence says a listing is back or that a deal fell through', await (async () => { const x = await see(null); await x.page.click('#stageAskBtn'); const t1 = await x.page.$eval('#stageSheet', d => d.textContent); await x.ctx.close();
+        return /back|fell through|fell-through|Active/i.test(t1); })(), false);
     }
 
-    /* --- the moves by stored stage, and the deal stages behind the second proof --- */
+    /* --- the moves by stored stage: Prep and Live only; Off market and the deal stages get the quiet line and no control --- */
     {
       const by = async (stage, sw) => { const x = await see({ prop: { stage }, sw }); const m = (await has(x.page, '#stageAskBtn')) ? await moves(x.page) : null; const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : m; };
-      const DEAL4 = ['The deal fell through'].concat(OFF3);
-      check('stage ask: by stage: Prep and Live get the three ways off, Off market gets It\'s back, a closed or archived listing gets no control',
-        [await by('Prep'), await by('Live'), await by('Off market'), await by('Sold'), await by('Rented'), await by('Archived')], [OFF3, OFF3, ['It\'s back'], null, null, null]);
-      check('stage ask: Accepted offer and In contract offer nothing while the switch says only "on", and the deal moves once it says "on+deals"',
-        [await by('Accepted offer'), await by('In contract'), await by('Accepted offer', SW('on+deals')), await by('In contract', SW('on+deals')), await by('Live', SW('on+deals'))], [null, null, DEAL4, DEAL4, OFF3]);
-      // the tallest it gets (four moves and Cancel): still inside the card, still over no other control
-      const x = await see({ prop: { stage: 'In contract' }, sw: SW('on+deals') });
+      check('stage ask: by stage: Prep and Live get the three reasons; Off market, a deal stage, a closed or an archived listing get no control',
+        [await by('Prep'), await by('Live'), await by('Off market'), await by('Accepted offer'), await by('In contract'), await by('Sold'), await by('Rented'), await by('Archived')], [OFF3, OFF3, null, null, null, null, null, null]);
+      check('stage ask: the word "on+deals" opens nothing, even on Prep and Live and a deal stage', [await by('Live', SW('on+deals')), await by('Prep', SW('on+deals')), await by('In contract', SW('on+deals'))], [null, null, null]);
+      // the tallest it gets (three reasons and Cancel): still inside the card, still over no other control
+      const x = await see(null);
       await x.page.click('#stageAskBtn');
-      check('stage ask: with four moves the popover still lies inside the card and covers no other control', [(await rowsOf(x.page)).length].concat((await covers(x.page)).slice(2)), [5, true, []]);
+      check('stage ask: with three reasons the popover still lies inside the card and covers no other control', [(await rowsOf(x.page)).length].concat((await covers(x.page)).slice(2)), [4, true, []]);
       await x.ctx.close();
+    }
+
+    /* --- the quiet line: how it comes back, or a deal that falls through, is done in Asana --- */
+    {
+      const OFFSAY = 'To bring it back, move it in Asana. Asana then makes its checklist again.';
+      const DEALSAY = 'If the deal falls through, move it back to Active in Asana. Asana then makes its Active checklist again.';
+      const quiet = async (o, extra) => { const x = await see(o, extra); const out = await x.page.evaluate(() => { const q = document.getElementById('stageBringBack'); return q ? [q.textContent.replace(/\s+/g, ' ').trim(), [...q.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href'), a.target, a.rel]), q.querySelectorAll('button').length, !!q.closest('.hd')] : null; });
+        const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : out; };
+      const PL = 'https://app.asana.com/0/1200/1201';
+      const withLink = (stage, link) => ({ prop: { stage, asana: Object.assign({}, rowsFor().properties[0].asana, { permalink: link }) } });
+      check('stage ask: Off market: the quiet line, its own wording, "move it in Asana" a link to the task (opens in a new tab), no button, under the name',
+        await quiet(withLink('Off market', PL)), [OFFSAY, [['move it in Asana', PL, '_blank', 'noopener']], 0, true]);
+      check('stage ask: Accepted offer and In contract: the deal line, its own wording, "move it back to Active in Asana" the link',
+        [await quiet(withLink('Accepted offer', PL)), await quiet(withLink('In contract', PL))], Array(2).fill([DEALSAY, [['move it back to Active in Asana', PL, '_blank', 'noopener']], 0, true]));
+      check('stage ask: with no permalink, or one that is not on app.asana.com or not https, the same words show as plain text with no link',
+        [await quiet(withLink('Off market', null)), await quiet(withLink('Off market', 'https://evil.example/app.asana.com/')), await quiet(withLink('In contract', 'http://app.asana.com/0/1/2')), await quiet(withLink('Off market', 'javascript:alert(1)'))],
+        [[OFFSAY, [], 0, true], [OFFSAY, [], 0, true], [DEALSAY, [], 0, true], [OFFSAY, [], 0, true]]);
+      check('stage ask: not drawn on Prep, Live, Sold, Rented or Archived', await (async () => { const out = []; for (const st of ['Prep', 'Live', 'Sold', 'Rented', 'Archived']) out.push(await quiet({ prop: { stage: st } })); return out; })(), Array(5).fill(null));
+      check('stage ask: drawn for the same people as the control (the owner, an admin, a New York ops manager), not marketing or an agent',
+        [await quiet({ prop: { stage: 'Off market' }, who: ADMIN }), await quiet({ prop: { stage: 'Off market' }, who: OPS }), await quiet({ prop: { stage: 'Off market' }, who: MKT }), await quiet({ prop: { stage: 'Off market' }, who: AGENT })].map(x => x && x[0]),
+        [OFFSAY, OFFSAY, null, null]);
+      check('stage ask: not tied to the switch: drawn with the switch off or missing; not for a buy side, a listing with no task, or a New Jersey listing',
+        [await quiet({ prop: { stage: 'Off market' }, sw: null }), await quiet({ prop: { stage: 'Off market' }, sw: SW('off') }), await quiet({ prop: { stage: 'Off market', side: 'buy' } }), await quiet({ prop: { stage: 'Off market', asana_gid: null } })].map(x => x && x[0]),
+        [OFFSAY, OFFSAY, null, null]);
+      check('stage ask: the quiet line is drawn once, and the plain words hold (no helper, no code)', await (async () => { const x = await see({ prop: { stage: 'Off market' } }); const out = await x.page.evaluate(() => [document.querySelectorAll('#stageBringBack').length, /helper|desktop app|\bM\d{1,2}\b|ask_stage|asana_writes/i.test(document.getElementById('stageLineHost').textContent)]); await x.ctx.close(); return out; })(), [1, false]);
     }
 
     /* --- who, which listing, and the switch --- */
@@ -3257,9 +3281,9 @@ function part(n) {
           }
           return out;
         })(), [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
-      check('stage ask: by the switch: no row, "off", not ok, another word, or a row older than 15 minutes means no control; 14 minutes old still draws it',
+      check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or a row older than 15 minutes means no control; 14 minutes old still draws it',
         [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
-          await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on', { checked_at: iso(real - 14 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 1]);
+          await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(real - 14 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 0, 1]);
       check('stage ask: a person who cannot mark a stage is never asked about the switch', await (async () => { const x = await see({ who: AGENT }); const n = x.reads.filter(r => r === 'GET sync_state').length; await x.ctx.close(); return n; })(), 0);
     }
 
@@ -3273,10 +3297,10 @@ function part(n) {
       c = await line({ writes: [wr('withdrawn', 'working')] });
       check('stage ask: one being worked on reads the same way', /^Avery marked it withdrawn at .+\. Asana is updating\.$/.test(c.out[0]), true);
       await c.x.ctx.close();
-      check('stage ask: the waiting line by move: off the market for now, a deal that fell through, back on; and with no name on the row, "Someone"',
+      check('stage ask: the waiting line by move: off the market for now; a leftover row of a retired move (a deal that fell through, back on) is still worded; and with no name on the row, "Someone"',
         [await lineOnly({ writes: [wr('paused', 'waiting')] }), await lineOnly({ prop: { stage: 'In contract' }, writes: [wr('fell-through', 'waiting')] }), await lineOnly({ prop: { stage: 'Off market' }, writes: [wr('back', 'waiting')] }), await lineOnly({ writes: [wr('lost', 'waiting', { asked_by: null })] })]
           .map(s => String(s).replace(/ at \d{1,2}:\d{2} (am|pm)\./, ' at T.')),
-        ['Avery took it off the market for now at T. Asana is updating.', 'Avery marked the deal as fallen through at T. Asana is updating.', 'Avery marked it back on at T. Asana is updating.', 'Someone marked it lost at T. Asana is updating.']);
+        ['Avery took it off the market for now at T. Asana is updating.', 'Avery asked for the deal to go back to Active at T. Asana is updating.', 'Avery asked for it to come back at T. Asana is updating.', 'Someone marked it lost at T. Asana is updating.']);
       c = await line({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 11 * 60e3) })] });
       check('stage ask: a waiting ask older than 10 minutes shows no line (it is never written)', c.out[0], null);
       await c.x.ctx.close();
@@ -3292,19 +3316,41 @@ function part(n) {
       const failedLine = async (error, o) => String(await lineOnly(Object.assign({ writes: [wr('lost', 'failed', { error })] }, o || {}))).replace(/ Try again$/, '');
       check('stage ask: the reasons as stored read on after the colon, and "Nothing changed." follows each one that means nothing was written',
         [await failedLine(SAY.setup), await failedLine(SAY.link), await failedLine(SAY.old), await failedLine(SAY.complete), await failedLine(SAY.changed + '.')],
-        ['Asana could not be updated: Asana doesn\'t have that status set up. Tell Matt. Nothing changed.', 'Asana could not be updated: this listing\'s Asana link has changed. Tell Matt. Nothing changed.',
+        ['Asana could not be updated: Asana doesn\'t have that section set up. Tell Matt. Nothing changed.', 'Asana could not be updated: this listing\'s Asana link has changed. Tell Matt. Nothing changed.',
           'Asana could not be updated: took too long. Nothing changed.', 'Asana could not be updated: the Asana task is marked complete. Nothing changed.', 'Asana could not be updated: Asana already shows a different status. Nothing changed.']);
       check('stage ask: "Nothing changed." is never said when it is not known that nothing was written: a restart mid-change, a row left working too long, a failure with no reason',
         [await failedLine(SAY.restart), await failedLine(SAY.oldWorking), await failedLine(null), await failedLine('')],
         ['Asana could not be updated: the desktop app restarted mid-change. Check Asana.', 'Asana could not be updated: took too long. Check Asana.', 'Asana could not be updated: no reason was given.', 'Asana could not be updated: no reason was given.']);
-      c = await line({ prop: { stage: 'Off market' }, writes: [wr('lost', 'failed', { error: SAY.partly })] });
-      check('stage ask: a half-done move (the status written, the section not; the reason stored is exactly "partly updated") says Asana was partly updated and to try again to finish, never "Nothing changed", and still offers Try again for the same move after the read brought the new stage back (the database\'s retry door)',
-        [SAY.partly, c.out[0], c.out[1], await c.x.page.$eval('#stageRetry', b => b.getAttribute('data-stage-move')), /Nothing changed|could not be updated|partly updated:/.test(c.out[0])], ['partly updated', 'Asana was partly updated. Try again to finish. Try again', 1, 'lost', false]);
+      c = await line({ writes: [wr('lost', 'failed', { error: SAY.keep })] });
+      check('stage ask: a reason that could not be saved (Asana was never called) reads "That could not be saved. Try again." with no "Asana could not be updated" and no "Nothing changed", and still offers Try again for the same move',
+        [SAY.keep, c.out[0], c.out[1], await c.x.page.$eval('#stageRetry', b => b.getAttribute('data-stage-move')), /Asana could not be updated|Nothing changed|reason/.test(c.out[0])], ['the reason could not be saved. Try again', 'That could not be saved. Try again. Try again', 1, 'lost', false]);
       await c.x.page.click('#stageRetry');
       await c.x.page.waitForFunction(() => { const l = document.getElementById('stageLine'); return l && l.dataset.state === 'waiting'; });
-      check('stage ask: Try again on a half-done move asks for that move once more', c.x.asks, [{ p_id: 'p1', p_move: 'lost' }]);
+      check('stage ask: Try again on that asks for the same move once more', c.x.asks, [{ p_id: 'p1', p_move: 'lost' }]);
       await c.x.ctx.close();
-      check('stage ask: only those exact words are read as half-done: a longer reason that merely starts the same way is shown as a reason', await failedLine('partly updated the wrong thing'), 'Asana could not be updated: partly updated the wrong thing. Nothing changed.');
+      check('stage ask: only those exact words are read as that: a longer reason that merely starts the same way is shown as a reason', await failedLine(SAY.keep + ' and more'), 'Asana could not be updated: the reason could not be saved. Try again and more. Nothing changed.');
+      c = await line({ prop: { stage: 'Off market' }, writes: [wr('lost', 'failed', { error: 'partly updated' })] });
+      check('stage ask: a leftover row from before (the status written, the section not) says so in one line: Asana was only partly updated and to check the task, with no "Nothing changed"',
+        [c.out[0], /Nothing changed|could not be updated/.test(c.out[0])], ['Asana was only partly updated. Check the task in Asana. Try again', false]);
+      await c.x.ctx.close();
+      // a leftover row for a retired move: worded, never retried (the database refuses those words)
+      for (const [move, stage] of [['back', 'Off market'], ['fell-through', 'In contract'], ['fell-through', 'Live']]) {
+        c = await line({ prop: { stage }, writes: [wr(move, 'failed', { error: SAY.changed })] });
+        check('stage ask: a failed ' + move + ' row (a retired move) on ' + stage + ' says it can no longer be made here and to move it in Asana, with no Try again', [c.out[0], c.out[1]],
+          ['Asana could not be updated: this change can no longer be made here. Move it in Asana.', 0]);
+        await c.x.ctx.close();
+      }
+      // Try again only while a move is still offered, or the listing is Off market
+      c = await line({ prop: { stage: 'In contract' }, writes: [wr('lost', 'failed', { error: SAY.changed })] });
+      check('stage ask: a failed lost row on a listing that has since moved into a deal stage keeps its line and has no Try again, no control; the deal quiet line shows', [c.out[0], c.out[1], c.out[2], await has(c.x.page, '#stageBringBack')],
+        ['Asana could not be updated: Asana already shows a different status. Nothing changed.', 0, 0, 1]);
+      await c.x.ctx.close();
+      c = await line({ prop: { stage: 'Off market' }, writes: [wr('lost', 'failed', { error: SAY.old })] });
+      check('stage ask: and on Off market (a half-finished ask may have been read back) it keeps Try again, with no control and the quiet line', [c.out[1], c.out[2], await has(c.x.page, '#stageBringBack')], [1, 0, 1]);
+      await c.x.ctx.close();
+      c = await line({ prop: { stage: 'Prep' }, writes: [wr('lost', 'failed', { error: SAY.old })] });
+      check('stage ask: on Prep it keeps Try again', c.out[1], 1);
+      await c.x.ctx.close();
       c = await line({ writes: [wr('lost', 'failed', { error: 'x', asked_at: iso(real - 25 * 3600e3) })] });
       check('stage ask: a failed ask older than a day shows nothing', c.out.slice(0, 2), [null, 0]);
       await c.x.ctx.close();
@@ -3404,7 +3450,7 @@ function part(n) {
       await p.evaluate(() => { const d = document.getElementById('stageSheet'), r = d.getBoundingClientRect(), cs = getComputedStyle(d);
         return [d.tagName, d.open, d.matches(':modal'), cs.position, Math.round(r.left), Math.round(r.width) === window.innerWidth, Math.abs(r.bottom - window.innerHeight) <= 1, r.top > window.innerHeight / 3, document.documentElement.scrollWidth <= window.innerWidth]; }),
       ['DIALOG', true, true, 'fixed', 0, true, true, true, true]);
-    check('stage ask: phone: the heading asks what changed on the listing, at 16px', [await text(p, '#stageSheetH'), await p.$eval('#stageSheetH', h => getComputedStyle(h).fontSize)], ['What changed on ' + NAME + '?', '16px']);
+    check('stage ask: phone: the heading asks why the listing is off the market, at 16px', [await text(p, '#stageSheetH'), await p.$eval('#stageSheetH', h => getComputedStyle(h).fontSize)], ['Why is ' + NAME + ' off the market?', '16px']);
     check('stage ask: phone: the moves are plain text rows, 17px, 56px tall, hairlines between, no fill, and Cancel is the last row',
       [await rowsOf(p), await p.$$eval('#stageSheet .sa-row', b => b.map(x => { const cs = getComputedStyle(x); return [cs.fontSize, Math.round(x.getBoundingClientRect().height) >= 56, cs.backgroundColor, cs.borderTopWidth, cs.borderTopStyle, cs.borderRadius, cs.textAlign].join(); }))],
       [OFF3.concat(['Cancel']), Array(4).fill('17px,true,rgba(0, 0, 0, 0),1px,solid,0px,left')]);

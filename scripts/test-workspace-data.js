@@ -560,6 +560,18 @@ check('offReason: Graveyard is lost, Listing Removed withdrawn, TOTM paused, wha
 check('offReason: with no status a Graveyard section is lost; any other section, another status, or nothing at all is null',
   [W.offReason({ section: '🪦 Graveyard' }), W.offReason({ status: '', section: 'Graveyard' }), W.offReason({ section: 'Active' }), W.offReason({ status: 'Active', section: 'Graveyard' }), W.offReason({}), W.offReason(null), W.offReason(undefined)],
   ['lost', 'lost', null, null, null, null, null]);
+/* R3b: the word the workspace stored wins while it exists; Asana's status is used only when there is none */
+check('offReason: a stored word wins over every Asana status, while the section is the Graveyard (the status reads Graveyard after a move made here)',
+  [W.offReason({ offWhy: 'withdrawn', status: 'Graveyard', section: '🪦 Graveyard' }), W.offReason({ offWhy: 'paused', status: 'Graveyard', section: '🪦 Graveyard' }), W.offReason({ offWhy: 'lost', status: 'TOTM', section: 'Graveyard' }),
+    W.offReason({ offWhy: 'paused', section: '🪦 Graveyard' }), W.offReason({ offWhy: 'withdrawn', status: 'Listing Removed', section: '🪦 Graveyard' })],
+  ['withdrawn', 'paused', 'lost', 'paused', 'withdrawn']);
+check('offReason: a stored word is ignored when the section is not the Graveyard, when it is none of the three words, or is not text; every old case reads as before',
+  [W.offReason({ offWhy: 'withdrawn', status: 'Active', section: '🟢 Active' }), W.offReason({ offWhy: 'withdrawn', status: 'Graveyard' }), W.offReason({ offWhy: 'sold', status: 'TOTM', section: 'Graveyard' }), W.offReason({ offWhy: 'Lost', status: 'Listing Removed', section: 'Graveyard' }),
+    W.offReason({ offWhy: ['lost'], status: 'TOTM', section: 'Graveyard' }), W.offReason({ offWhy: null, status: 'TOTM', section: 'Graveyard' }), W.offReason({ offWhy: 'lost', section: 'Active' })],
+  [null, 'lost', 'paused', 'withdrawn', 'paused', 'paused', null]);
+check('stageWord with the stored word: Off market says it, whatever Asana\'s status reads; another stage never does',
+  [W.stageWord('Off market', 'sale', { offWhy: 'withdrawn', status: 'Graveyard', section: '🪦 Graveyard' }), W.stageWord('Off market', 'rental', { offWhy: 'paused', status: 'Graveyard', section: '🪦 Graveyard' }), W.stageWord('Live', 'sale', { offWhy: 'lost', status: 'Active', section: '🟢 Active' })],
+  ['Off market · withdrawn', 'Off market · paused', 'Live']);
 check('stageWord with the asana object: Off market says why',
   [W.stageWord('Off market', 'sale', { status: 'Graveyard' }), W.stageWord('Off market', 'sale', { status: 'Listing Removed' }), W.stageWord('Off market', 'rental', { status: 'TOTM' })],
   ['Off market · lost', 'Off market · withdrawn', 'Off market · paused']);

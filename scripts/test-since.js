@@ -123,6 +123,7 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   check('stage: the stored Live is written as it is stored (the page shows it as Active)', texts(run([job('a', 'x')], [row('a', 'stage', 2, { old_value: 'Prep', new_value: 'Live' })])), ['x moved to Live.']);
   check('stage: a rental\'s own words', texts(run([job('a', 'x', { stage: 'In contract', kind: 'rental' })], [row('a', 'stage', 2, { old_value: 'Live' })])), ['x moved to ' + WS.stageWord('In contract', 'rental') + '.']);
   check('stage: off the market says why, from the listing\'s own Asana row', texts(run([job('a', 'x', { stage: 'Off market' })], [row('a', 'stage', 2, { old_value: 'Live', new_value: 'Off market' })], { asana: { a: { status: 'Graveyard' } } })), ['x moved to Off market · lost.']);
+  check('stage: a withdrawn move made here reads "Off market · withdrawn", though Asana\'s own status reads Graveyard', texts(run([job('a', 'x', { stage: 'Off market' })], [row('a', 'stage', 2, { old_value: 'Live', new_value: 'Off market' })], { asana: { a: { status: 'Graveyard', section: '🪦 Graveyard', offWhy: 'withdrawn', offWhyAt: '2026-12-18T15:00:00.000Z' } } })), ['x moved to Off market · withdrawn.']);
   check('stage: Sold', texts(run([job('a', 'x', { stage: 'Sold' })], [row('a', 'stage', 2, { old_value: 'In contract', new_value: 'Sold' })])), ['x moved to Sold.']);
 }
 {

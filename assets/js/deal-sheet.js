@@ -6,7 +6,7 @@
 
      GVC_DEAL_SHEET.TERMS            one row per kept term: [key, label, kind, sent]
                                        kind 'head'  drawn in the heading or under The deal, never again below
-                                            'money' a bare whole number reads as dollars ("2500000" → $2,500,000)
+                                            'money' a bare number reads as dollars ("2500000" → $2,500,000; "2129.63" → $2,129.63, cents only when it has them)
                                             'date'  a bare date reads as the workspace writes dates ("9/14/12" → 14 Sep 2012)
                                             ''      shown as the sheet words it
                                      Anything else a term holds is shown exactly as written.
@@ -84,11 +84,11 @@
     ['maintenance', 'Maintenance', 'money', true],
     ['commonCharges', 'Common charges', 'money', true],
     ['taxes', 'Real estate tax', 'money', true],
-    ['assessment', 'Assessment', '', true],
+    ['assessment', 'Assessment', 'money', true],
     ['flipTax', 'Flip tax', '', true],
     ['flipTaxPaidBy', 'Flip tax paid by', '', true],
     ['mansionTax', 'Mansion tax', '', true],
-    ['capitalContribution', 'Capital contribution', '', true],
+    ['capitalContribution', 'Capital contribution', 'money', true],
     ['commission', 'Commission', '', false],
     ['referral', 'Referral', '', false],
     ['financing', 'Financing', '', true],
@@ -234,7 +234,10 @@
     w = w || {};
     if (!s) return '';
     if ((kind === 'date' || key === 'signedContract' || key === 'closingDate') && w.date && day(s)) return w.date(day(s));
-    if ((kind === 'money' || key === 'salePrice') && w.money && /^\$?\d{1,3}(,?\d{3})*$/.test(s)) return w.money(Number(s.replace(/[$,]/g, '')));
+    if ((kind === 'money' || key === 'salePrice') && w.money && /^\$?\d{1,3}(,?\d{3})*(\.\d{1,2})?$/.test(s)) {
+      var n = Number(s.replace(/[$,]/g, ''));
+      return n % 1 ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : w.money(n);
+    }
     return s;
   }
 
@@ -251,6 +254,16 @@
     return 'mailto:' + encodeURIComponent(s.slice(0, at)) + '@' + encodeURIComponent(s.slice(at + 1));
   }
 
+  /* a placeholder the paper sheet types where nobody is: "N/A", "NA", "None", "-", "TBD". In a party's name, firm or contact lines it is
+     no content at all; in a term it is information and is shown as written */
+  var PLACEHOLDER = /^(n\/?a|none|tbd|[-\u2013\u2014]+)\.?$/i;
+  function blank(v) { var s = txt(v); return PLACEHOLDER.test(s) ? '' : s; }
+  function real(p) {
+    if (!p) return p;
+    var o = {}; Object.keys(p).forEach(function (k) { o[k] = HOLDS.indexOf(k) !== -1 ? blank(p[k]) : p[k]; });
+    return o;
+  }
+
   var HOLDS = ['name', 'firm', 'address', 'office', 'cell', 'home', 'fax', 'phone', 'email'];
   var ORDER = ROLES.map(function (r) { return r[0]; });
   var OTHER = ['purchaser_attorney', 'buyer_agent', 'purchaser'], OURS = ['seller_attorney', 'seller_agent', 'seller'], BUILDING = ['manager', 'manager_assistant', 'closing_agent'];
@@ -259,7 +272,7 @@
     var plan = side === 'list' ? [['other', 'Other side', OTHER], ['ours', 'Our side', OURS], ['building', 'Building', BUILDING]]
       : side === 'buy' ? [['other', 'Other side', OURS], ['ours', 'Our side', OTHER], ['building', 'Building', BUILDING]]
       : [['', '', ORDER]];
-    var list = (people || []).filter(function (p) { return p && (p.ours || HOLDS.some(function (f) { return txt(p[f]) !== ''; })); });
+    var list = (people || []).map(real).filter(function (p) { return p && (p.ours || HOLDS.some(function (f) { return txt(p[f]) !== ''; })); });
     return plan.map(function (g) {
       var roles = g[2].map(function (key) {
         var r = ROLES.filter(function (x) { return x[0] === key; })[0];
@@ -331,7 +344,7 @@
     return out;
   }
   function inRole(people, role) {
-    return (people || []).filter(function (p) { return p && p.role === role; }).sort(function (a, b) { return (+a.position || 0) - (+b.position || 0); });
+    return (people || []).map(real).filter(function (p) { return p && p.role === role; }).sort(function (a, b) { return (+a.position || 0) - (+b.position || 0); });
   }
   function printCell(people, role) {
     var r = ROLES.filter(function (x) { return x[0] === role; })[0], under = own(UNDER, role);

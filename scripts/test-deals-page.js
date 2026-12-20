@@ -119,8 +119,9 @@ const LONG_PARTIES = FULL_PARTIES.map(x => Object.assign({}, x, { id: 'long' + x
   [2, 3, 4, 5].map(n => party('long', 'purchaser_attorney', n, pro(n, { name: 'Purchaser Counsel ' + n, firm: 'Example & Example PC' }))),
   [2, 3].map(n => party('long', 'manager', n, pro(n, { name: 'Manager ' + n, firm: 'Sample Management Co' }))));
 // a sparse deal: two parties and three lines
-const THIN = rec('thin', { side: 'buy', address: '18 Sample Lane', unit: '3B', kind: 'condo', sale_price: 985000, contract_date: '2026-11-20', closing_date: '2027-02-12' });
-const THIN_PARTIES = [party('thin', 'seller', 1, { name: 'Oakley Sample' }), party('thin', 'purchaser', 1, { name: 'Perry Sample' })];
+const THIN = rec('thin', { side: 'buy', address: '18 Sample Lane', unit: '3B', kind: 'condo', sale_price: 985000, contract_date: '2026-11-20', closing_date: '2027-02-12', terms: { maintenance: '2129.63', financingContingency: 'N/A' } });
+// a buyer's agent whose only content is "N/A" is nobody; a bare money number reads as dollars, a placeholder term as written
+const THIN_PARTIES = [party('thin', 'seller', 1, { name: 'Oakley Sample' }), party('thin', 'purchaser', 1, { name: 'Perry Sample' }), party('thin', 'buyer_agent', 1, { name: 'N/A', firm: 'n/a' })];
 // the most a deal can hold and still be set at each larger size: both must still be one page
 const EDGE18 = rec('edge18', { address: '31 Example Mews', unit: '2', kind: 'coop', sale_price: 640000, shares: 210, contract_date: '2026-09-01', closing_date: '2026-12-01',
   terms: { maintenance: '1100', taxes: '$4,000 a year', flipTax: '1%', financing: '80%' } });
@@ -510,10 +511,14 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   await p.emulateMedia({ media: 'print' });
   await p.evaluate(() => document.fonts.ready);
   check('a sparse deal (two parties, three lines): one page, every pair still drawn, None listed where a role has nobody', [thin.pages, (await cellsOf(p)).map(c => c[1].slice(1).join(''))], [1, ['Oakley Sample', 'Perry Sample', 'None listed', 'None listed', 'None listed', 'None listed', 'None listed', 'None listed']]);
+  check('print: a placeholder-only party is None listed; a bare money term is dollars with cents; a placeholder term is as written', [await p.$eval('.ts-cell[data-role="buyer_agent"]', e => e.textContent.replace(/^Buyer.s agent/, '')),
+    await p.$eval('#tsDeal .ts-row[data-term="maintenance"] dd', e => e.textContent), await p.$eval('#tsDeal .ts-row[data-term="financingContingency"] dd', e => e.textContent)], ['None listed', '$2,129.63', 'N/A']);
+  check('screen: the placeholder-only party draws no role; the money term and the placeholder term read the same', [await p.$$eval('#dsMain .ds-role[data-role="buyer_agent"]', e => e.length), await p.$eval('#dsMain .ds-row[data-term="maintenance"] dd', e => e.textContent),
+    await p.$eval('#dsMain .ds-row[data-term="financingContingency"] dd', e => e.textContent)], [0, '$2,129.63', 'N/A']);
   check('None listed is weight 500, at the body size, in navy (it faxes), not a dash', await p.$eval('.ts-none', e => { const c = getComputedStyle(e), b = getComputedStyle(document.querySelector('.ts')); return [c.fontWeight, c.fontSize === b.fontSize, c.color, e.textContent]; }), ['500', true, 'rgb(0, 39, 58)', 'None listed']);
   check('a sparse deal is set larger, never small type at the top of an empty page: body 11pt or more, the title 27pt or more, the footer at the foot of the paper', await p.evaluate(() => { const ts = document.querySelector('.ts'), pt = s => parseFloat(getComputedStyle(document.querySelector(s)).fontSize) * .75, f = document.querySelector('.ts-foot').getBoundingClientRect();
     return [ts.dataset.fit, pt('.ts') >= 11, pt('.ts-title') >= 27, pt('.ts-name') >= 12.5, f.bottom > 1000 && f.bottom <= 1056]; }), ['roomy', true, true, true, true]);
-  check('a sparse deal: its three lines are the strip, three figures sharing the row, and there are no rows beneath', [await p.$$eval('.ts-fig', e => e.map(x => [x.querySelector('dt').textContent, x.querySelector('dd').textContent])), await p.$$eval('.ts-row', e => e.length), await p.$$eval('.ts-fig', e => { const w = e.map(x => Math.round(x.getBoundingClientRect().width)); return Math.max(...w) - Math.min(...w) <= 1; })], [[['Sale price', '$985,000'], ['Contract signed', '20 Nov 2026'], ['Closing', '12 Feb 2027']], 0, true]);
+  check('a sparse deal: its three lines are the strip, three figures sharing the row, and two term rows beneath (maintenance and the contingency)', [await p.$$eval('.ts-fig', e => e.map(x => [x.querySelector('dt').textContent, x.querySelector('dd').textContent])), await p.$$eval('.ts-row', e => e.length), await p.$$eval('.ts-fig', e => { const w = e.map(x => Math.round(x.getBoundingClientRect().width)); return Math.max(...w) - Math.min(...w) <= 1; })], [[['Sale price', '$985,000'], ['Contract signed', '20 Nov 2026'], ['Closing', '12 Feb 2027']], 2, true]);
   if (SHOTS) { fs.writeFileSync(path.join(SHOTS, 'ts-sparse.pdf'), thin.pdf); await p.screenshot({ path: path.join(SHOTS, 'ts-sparse.png') }); }
   await t.ctx.close();
   for (const [key, fit] of [['edge18', 'roomy'], ['edge30', 'even']]) {

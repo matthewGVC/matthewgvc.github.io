@@ -178,7 +178,8 @@ async function writePeople(client, people, now) {
    keepWhy), and this read only carries them forward. Both keys are left out unless set (never null), so an existing
    row compares equal and nothing is rewritten. They carry while the task's section is the Graveyard, while the section
    is empty or absent (a partial read), and for WHY_FRESH_MS after they were written (the move may not have landed
-   yet); on any other read they are dropped. `at` is the time of the read (tests pass their own). */
+   yet); on any other read they are dropped. offFrom (R3c, D165) is the stage it left, Prep or Live, written by the same
+   write and carried under the same rule (and only while offWhy is). `at` is the time of the read (tests pass their own). */
 const WHY_FRESH_MS = 10 * 60000;
 function snapshotOf(t, prev, at) {
   const f = t.fields || {}, status = f['Listing Status'] || null;
@@ -198,7 +199,12 @@ function snapshotOf(t, prev, at) {
   if (typeof why === 'string' && why && typeof whyAt === 'string' && whyAt) {
     const sec = t.section ? MAP.norm(t.section) : '';
     const since = (at === undefined ? Date.now() : at) - Date.parse(whyAt);
-    if (!sec || sec === 'graveyard' || since < WHY_FRESH_MS) { out.offWhy = why; out.offWhyAt = whyAt; }
+    if (!sec || sec === 'graveyard' || since < WHY_FRESH_MS) {
+      out.offWhy = why; out.offWhyAt = whyAt;
+      // offFrom (R3c, D165): the stage the listing left, carried under exactly the same rule, and only Prep or Live
+      const from = prev && prev.offFrom;
+      if (from === 'Prep' || from === 'Live') out.offFrom = from;
+    }
   }
   return out;
 }

@@ -85,6 +85,7 @@
     'not this listing': 'This listing can\'t be changed here. Change it in Asana.',
     'bad move': 'This listing can\'t be changed here. Change it in Asana.'
   };
+  var TRY_STAGES = ['Prep', 'Live', 'Off market'];   // the stages Try again is drawn for after a failed take-off (ask_stage's retry door)
   var NOT_SENT = 'The change didn\'t go through. Try again.';
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -107,10 +108,11 @@
     if (!see || !see.can('markStage')) return false;
     return !see.markets || see.markets.indexOf(r.market) !== -1;   // an ops manager: their own markets only (the database says the same)
   }
-  function switchOn(sw) { return !!(sw && sw.ok === true && SM().isOn(sw.detail) && age(sw.checked_at) < FRESH_MS); }
+  /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family */
+  function switchOn(sw, move) { return !!(sw && sw.ok === true && SM().isOn(sw.detail, move) && age(sw.checked_at) < FRESH_MS); }
   function movesOf(ctx) {
-    if (!fits(ctx) || !may(ctx) || !switchOn(st.sw)) return [];
-    return SM().movesFrom(ctx.row.stage);
+    if (!fits(ctx) || !may(ctx)) return [];
+    return SM().movesFrom(ctx.row.stage).filter(function (k) { return WORDS[k] && switchOn(st.sw, k); });
   }
 
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || 'Someone'; }
@@ -184,14 +186,14 @@
     var esc = ctx.esc, out = '', l = lineOf(ctx);
     if (l) {
       var retry = '';
-      // Try again: only while a move is still offered for the listing's stage (or it is Off market, a half-finished ask may have been read back), and never for a retired word
-      if (l.kind === 'failed' && !RETIRED[l.move] && fits(ctx) && may(ctx) && switchOn(st.sw) && (SM().movesFrom(ctx.row.stage).length || ctx.row.stage === 'Off market')) {
+      // Try again for a take-off: while the stage is Prep, Live or Off market (a half-finished ask may have been read back), never for a retired word
+      if (l.kind === 'failed' && !RETIRED[l.move] && fits(ctx) && may(ctx) && switchOn(st.sw, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1) {
         retry = ctx.me && ctx.me.preview ? ' <button class="linkb" type="button" id="stageRetry" disabled>Try again</button> <span class="sa-pre">Preview only</span>'
           : ' <button class="linkb" type="button" id="stageRetry" data-stage-move="' + esc(l.move) + '"' + (st.busy ? ' disabled' : '') + '>Try again</button>';
       }
       out += '<p class="sa-line' + (l.kind === 'failed' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
-    return out + bringBackHtml(ctx);
+    return l ? out : out + bringBackHtml(ctx);   // the quiet line is never drawn beside a line under the name
   }
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */

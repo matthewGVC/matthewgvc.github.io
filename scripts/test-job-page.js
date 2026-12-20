@@ -3213,7 +3213,7 @@ function part(n) {
     Object.assign(t.T.properties[0], { stage: 'Off market', asana: Object.assign({}, t.T.properties[0].asana, { status: 'TOTM', section: 'Graveyard', stageFromStatus: 'Off market' }) });
     await p.waitForFunction(() => { const c = document.querySelector('.hd h1 .chip'); return c && /Off market/.test(c.textContent); });
     await settle(p);
-    check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, there is no control (nothing is offered from Off market), and the quiet line says how to bring it back',
+    check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, there is no control (the switch says on, not on+back: no way back is offered), and the quiet line says how to bring it back',
       [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await has(p, '#stageAskBtn'), await text(p, '#stageBringBack')], ['Off market · for now', 0, 0, 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.']);
     // the owner's side bar reads one sync_state row of its own (Asana's freshness); the switch is one more read per load, and this page loaded twice
     check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.reads.filter(r => r === 'GET sync_state').length, t.reads.includes('GET asana_writes')], [3, true]);
@@ -3348,11 +3348,11 @@ function part(n) {
       }
       // Try again only while a move is still offered, or the listing is Off market
       c = await line({ prop: { stage: 'In contract' }, writes: [wr('lost', 'failed', { error: SAY.changed })] });
-      check('stage ask: a failed lost row on a listing that has since moved into a deal stage keeps its line and has no Try again, no control; the deal quiet line shows', [c.out[0], c.out[1], c.out[2], await has(c.x.page, '#stageBringBack')],
-        ['Asana could not be updated: Asana already shows a different status. Nothing changed.', 0, 0, 1]);
+      check('stage ask: a failed lost row on a listing that has since moved into a deal stage keeps its line and has no Try again, no control, and no quiet line beside the line', [c.out[0], c.out[1], c.out[2], await has(c.x.page, '#stageBringBack')],
+        ['Asana could not be updated: Asana already shows a different status. Nothing changed.', 0, 0, 0]);
       await c.x.ctx.close();
       c = await line({ prop: { stage: 'Off market' }, writes: [wr('lost', 'failed', { error: SAY.old })] });
-      check('stage ask: and on Off market (a half-finished ask may have been read back) it keeps Try again, with no control and the quiet line', [c.out[1], c.out[2], await has(c.x.page, '#stageBringBack')], [1, 0, 1]);
+      check('stage ask: and on Off market (a half-finished ask may have been read back) it keeps Try again, with no control and no quiet line beside the line', [c.out[1], c.out[2], await has(c.x.page, '#stageBringBack')], [1, 0, 0]);
       await c.x.ctx.close();
       c = await line({ prop: { stage: 'Prep' }, writes: [wr('lost', 'failed', { error: SAY.old })] });
       check('stage ask: on Prep it keeps Try again', c.out[1], 1);

@@ -2907,6 +2907,8 @@ const UNCONFIRMED = ['tvfake'];
     const U45 = path.join(__dirname, '..', 'supabase', 'undo', '0045_undo.sql');
     const undo45 = fs.readFileSync(U45, 'utf8');
     const SM = require('../assets/js/stage-moves.js');
+    // 0045 is a past migration: its list is the three take-off words and does not follow the move table (which gained moves in 0046)
+    const MOVES45 = ['lost', 'withdrawn', 'paused'];
     // the 0043 block above puts 0043's body back for its own checks: 0045 goes on top again, as a numbered run leaves it
     await db.exec(SQL45);
     for (const [k, role, nm, mk] of [['ops45', 'ops', 'Ops New York 45', ['NYC']], ['agent45', 'team', 'Agent New York 45', ['NYC']]]) {
@@ -2933,9 +2935,9 @@ const UNCONFIRMED = ['tvfake'];
     /* the move table: the SQL copy is stage-moves.js's, word for word, and in what it lets through */
     const sqlMoves = {};
     for (const m of SQL45.matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
-    check('0045: the SQL move table names stage-moves.js\'s three moves, from Prep and Live only', [sqlMoves, Object.keys(SM.MOVES)],
-      [Object.fromEntries(Object.keys(SM.MOVES).map(k => [k, SM.MOVES[k].from])), ['lost', 'withdrawn', 'paused']]);
-    check('0045: every one of them is allowed from Prep and Live and nowhere else', Object.keys(SM.MOVES).map(k => SM.MOVES[k].from), Array(3).fill(['Prep', 'Live']));
+    check('0045: the SQL move table names the three take-off moves, from Prep and Live only', [sqlMoves, Object.keys(sqlMoves)],
+      [Object.fromEntries(MOVES45.map(k => [k, SM.MOVES[k].from])), MOVES45]);
+    check('0045: every one of them is allowed from Prep and Live and nowhere else', MOVES45.map(k => SM.MOVES[k].from), Array(3).fill(['Prep', 'Live']));
     check('0045: no v_deal, no deal stage and no "on+deals" survives in the function', /v_deal|Accepted offer|In contract|on\+deals/.test(SQL45.replace(/^--.*$/gm, '')), false);
 
     await sw('on');
@@ -2943,9 +2945,9 @@ const UNCONFIRMED = ['tvfake'];
     const by45 = {};
     for (const s of STAGES45) by45[s] = await mk45(s);
     const got = {}, want = {};
-    for (const move of Object.keys(SM.MOVES).concat(['back', 'fell-through'])) for (const s of STAGES45) {
+    for (const move of MOVES45.concat(['back', 'fell-through'])) for (const s of STAGES45) {
       got[move + ' from ' + s] = said(await ask('matt', by45[s], move)) === 'asked';
-      want[move + ' from ' + s] = SM.allowedFrom(move, s);
+      want[move + ' from ' + s] = MOVES45.indexOf(move) !== -1 && SM.allowedFrom(move, s);
       await clear();
     }
     check('0045: every move from every stored stage is allowed exactly where stage-moves.js allows it (and back and fell-through nowhere)', got, want);

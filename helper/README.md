@@ -207,40 +207,54 @@ exit ends it). Run it from the main repo folder.
   A job's agents go to the `🧑‍💼 Point Person` text field as initials (`asana-map.js`); only an
   owner's, admin's or ops manager's edit is queued (0029; 0034 dropped the shared sign-in). It
   writes field values only: it never assigns, comments or completes, so it notifies no one.
-- A listing's stage (R3 and R3b, D158 and D164; migration 0045): "Take it off the market" on a New York listing's page asks the
-  database (`ask_stage`) for one `asana_writes` row whose field is `stage` and whose value is a reason word of
-  `assets/js/stage-moves.js`: lost, withdrawn or paused. All three are one move, the listing's task into Asana's Graveyard
-  section, allowed only from a listing Prep or Live (nothing brings a listing back from here: that is done in Asana, which
-  then rebuilds its checklist and tells the team, and nothing leaves a deal stage from here). Asana cannot hold the three reasons (it has
-  no Listing Removed status and no TOTM section, and its own rule, "Section/Status Sync", sets the Listing Status from the
-  section a second or two after a move), so the writer does two things, in this order:
-  1. `keepWhy` stores the reason in the listing's own `properties.asana` (`offWhy`, one of the three words, and `offWhyAt`,
-     the time), re-reading the row and updating by version, three tries on a conflict. If that cannot be saved the row
-     fails ("the reason could not be saved. Try again") and **nothing is sent to Asana**.
+- A listing's stage (R3, R3b and R3c, D158, D164 and D165; migrations 0045 and 0046): the link in the header of a New York listing's
+  Stages and dates card asks the database (`ask_stage`) for one `asana_writes` row whose field is `stage` and whose value is a move
+  word of `assets/js/stage-moves.js`. There are three moves and each is ONE move of the listing's task into one Asana section:
+  the take-off (lost, withdrawn or paused: into the Graveyard, from a listing in Prep or Live), Bring it back (back-active or
+  back-prep: into Active or In Prep to List, from an Off market listing whose task sits in the Graveyard section) and the deal or
+  application that fell through (deal-fell-through: into Active, from Accepted offer or In contract). Asana's own rules do the rest.
+  Bring it back and the deal that fell through are LOUD: Asana then rebuilds the checklist and emails the team (Matt, 2026-12-20: one such
+  move is fine), so they need the switch's second word (below), and nothing leaves a deal stage or the Graveyard without it.
+  Asana cannot hold the three take-off reasons (it has no Listing Removed status and no TOTM section, and its own rule, "Section/Status
+  Sync", sets the Listing Status from the section a second or two after a move), so the take-off does two things, in this order:
+  1. `keepWhy` stores the reason in the listing's own `properties.asana` (`offWhy`, one of the three words, `offWhyAt`, the time,
+     and `offFrom`, the stage it left, Prep or Live), re-reading the row and updating by version, three tries on a conflict. If that
+     cannot be saved the row fails ("the reason could not be saved. Try again") and **nothing is sent to Asana**. A loud move
+     stores no reason first.
   2. `writeStage` moves the task: at most three calls (read the task, read the project's sections once per run, add the
      task to the section) and nothing else. **The Listing Status is never written**, and it never completes a task, adds a
-     follower, comments or creates anything. A task already in the Graveyard moves nothing (the reason is still stored).
-     Otherwise Asana's own stage now must be one the move is allowed from (Prep or Live), else the row fails "Asana already
-     shows a different status"; a completed task, a task not in the listing's project, or a missing section fails before any
-     write.
+     follower, comments or creates anything. A task already in the target section moves nothing (the reason is still stored).
+     Otherwise the move's own start is tested: Asana's stage now for a take-off and the deal move (else "Asana already shows a
+     different status", or for the deal move "it has already been moved in Asana"), and the section alone for a bring-back
+     (`fromSection`: the task must still be in the Graveyard, else "it is not in Asana's Graveyard any more"; a status can lag a
+     section move). A completed task, a task not in the listing's project, or a missing section fails before any write.
+     A POST that may have landed (no answer, a server error of 5xx, or a body that would not parse; a 4xx is a plain refusal) fails
+     the row as `awayMaybe` ("Asana did not answer. Check Asana"), never as a plain failure. After a bring-back's move landed, and only
+     when the listing's own read held any, the writer then clears `offWhy`, `offWhyAt` and `offFrom` (`clearWhy`; it never throws).
   The row is then marked done and that is all: **no sync is requested**. The stage here follows from the sync's next events
   read (every 55 seconds), once Asana's rule has set the status, so the page says "The stage here follows shortly." The sync
-  (`snapshotOf` in `asana/apply.js`) carries `offWhy` and `offWhyAt` forward while the task sits in the Graveyard (or its
+  (`snapshotOf` in `asana/apply.js`) carries `offWhy`, `offWhyAt` and `offFrom` forward while the task sits in the Graveyard (or its
   section is empty or absent), and for 10 minutes after they were written; on any other read it drops them. The sync's own
   save is version-checked, so a copy read before the word was written can never wipe it. A stage row older than 10 minutes is
   failed ("took too long") and never written, whatever the switch says; a stage row left working when the helper stops is
   failed at the next start, never run again. A failed row's reason is shown to the team after "Asana could not be updated: ",
   so it is one of `STAGE_SAY` in `asana-write.js` and nothing else: lower-case first (or "Asana"), no full stop at the end, no
-  code. The fuller reason (which section was missing) goes to the log. The page reads two kinds for itself: the reason that
-  could not be saved (Asana was never called, so the page says "The reason could not be saved, so Asana was not told. Try again.") and any ending "Check
-  Asana" (nobody knows what was written); it adds "Nothing changed." after every other.
-  - **The switch is `%USERPROFILE%\.gvc-helper\stage-write.json`, and it ships off: no code makes the file.** It is read
+  code. The fuller reason (which section was missing) goes to the log. The page reads four kinds for itself: the reason that
+  could not be saved (Asana was never called, so the page says "The reason could not be saved, so Asana was not told. Try again."),
+  `moved` ("It has already been moved in Asana. Nothing changed."), `notGrave` ("It is not in Asana's Graveyard any more. Nothing changed.
+  Check where it is in Asana.") and `awayMaybe` ("Asana did not answer, so the move may or may not have happened. Check Asana before
+  trying again."); any other ending "Check Asana" (nobody knows what was written) is shown without "Nothing changed.", and it adds
+  "Nothing changed." after every other.
+  - **The switch is `%USERPROFILE%\.gvc-helper\stage-write.json`; no code makes the file.** It is read
     at use (each run, each 15-second look, each row), never from `config.json`. On only when the file is an object whose
-    `on` is exactly `true`; every other key is ignored. A missing or unreadable file, or anything else, is off. While off,
+    `on` is exactly `true`; the one other key it reads is `back`, which counts only with `on` and only when exactly `true` (the loud
+    moves; every other key is ignored). As shipped the file holds `{ "on": true }`: the take-off is on and the loud moves are off. A missing or unreadable file, or anything else, is off. While off,
     stage rows are left out of the writer's read and of the 15-second look, so they are never claimed. Each run of the
-    writer says the switch's word in `sync_state` (kind `stage-write`, detail `on` or `off`) at most once a minute; the page
-    and `ask_stage` need `on` within 15 minutes, so a stopped helper closes the door by itself.
-    To switch on (only after the proof was quiet), the file holds `{ "on": true }`. To switch off, delete the file or write
+    writer says the switch's word in `sync_state` (kind `stage-write`, detail `off`, `on` or `on+back`) at most once a minute; the page
+    and `ask_stage` need `on` or `on+back` within 15 minutes for a take-off and `on+back` for a loud move, so a stopped helper closes
+    the door by itself. A loud row that reaches the writer while `back` is not set fails "that change is switched off right now" and is
+    never left waiting. To switch the take-off on (only after the proof was quiet), the file holds `{ "on": true }`; to add the loud moves
+    (only after `back-prove.js` below was clean and Matt said so), `{ "on": true, "back": true }`. To switch off, delete the file or write
     `{ "on": false }`. No restart is needed.
   - **The proof, before the switch** (`stage-prove.js`; it works only on the test listing's task, 1221427282771698 in
     NYC Listings, checks the name starts with "1 Test St", takes nothing else from the command line, reads no database
@@ -259,6 +273,18 @@ exit ends it). Run it from the main repo folder.
     the task in Asana; (5) `Start-ScheduledTask "GVC Helper"` and check the process's start time; (6) read
     `helper.log`. Only a quiet proof is followed by the switch file. Tests: `node scripts/test-asana-write.js`,
     `node scripts/test-stage-prove.js` (both use a made-up Asana; neither touches the network).
+  - **The bring-back proof, the one noisy proof** (`back-prove.js`; like `stage-prove.js` it works only on the test listing's task,
+    takes nothing from the command line, reads no database and writes only through `writeStage`). It moves the test listing out of the
+    Graveyard into In Prep to List, which fires Asana's rules: about ten subtasks and the emails on them. It checks first, by a read,
+    that the task's name starts with "1 Test St", that it is not complete and that it is in the Graveyard, then makes the one move, reads
+    the task 5, 15, 30 and 60 seconds after it, and reports what Asana did (subtasks, who they went to, the status, followers). It passes
+    when the only call that was not a read was that one section move; what Asana's rules did is reported, never a failure. It refuses
+    while the desktop app answers and while the switch file has `back`; it does not mind `on` (the take-off is on in production).
+    **Order of a run:** (1) tell Matt what will be moved and who is emailed; (2) backup, `node helper/backup.js`; (3) stop the
+    desktop app (stop the task, then end the process still on port 47610); (4) `node helper/back-prove.js`; (5) start the desktop app
+    again and check the process's start time; (6) read `helper.log`. **It never reruns itself:** a rerun needs the task put back in
+    the Graveyard by hand and Matt told again. The test listing is then left in In Prep to List holding a second checklist; deleting
+    the extra subtasks is Matt's call, by hand in Asana. Test: `node scripts/test-back-prove.js` (a made-up Asana; no network).
 - Facts backup (stage 5, decisions 40-41; `facts-backup.js`): every night at 2:45, one dated folder
   `exports\facts-backup\<YYYY-MM-DD>\` of CSV files per market (buildings, units or houses, and for NYC `sellers.csv`: the sellers and their
   attorneys from `deal_sellers`, stage 7; on this PC only), each

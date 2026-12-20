@@ -93,6 +93,8 @@
      chipOf(stage)        → the chip class for a stage ('live', 'contract', 'sold', 'off', else 'pre')
      offReason(asana)     → why a listing is off the market: the reason the workspace stored (asana.offWhy) while the section is the
                             Graveyard, else Asana's status: 'lost' | 'withdrawn' | 'paused' | null (R3, R3b)
+     offFrom(asana)       → the stage a listing was taken off the market from, 'Prep' or 'Live', kept beside the reason (asana.offFrom) and
+                            read only while the section is the Graveyard; else null (R3c)
      stageWord(stage, kind, asana?) → the stage as shown (a rental's lease words); with `asana`, Off market says why
      Off market (D88): a listing taken off the market is a job like any other;
      its steps are the stages it reached (from its deal dates and stage moves)
@@ -236,6 +238,13 @@
     if (st.indexOf('totm') !== -1) return 'paused';
     if (!st.trim() && sec.indexOf('graveyard') !== -1) return 'lost';
     return null;
+  }
+  /* the stage a listing was taken off the market from (R3c, D165), for Bring it back's "(where it was)": the desktop app stores it beside the
+     reason (asana.offFrom, Prep or Live). Read under the same guard as the reason: only while the section is the Graveyard. A listing taken off
+     before R3c, or by hand in Asana, has none: null, and the person chooses. */
+  function offFrom(asana) {
+    var sec = String((asana && asana.section) || '').toLowerCase(), from = asana && asana.offFrom;
+    return (from === 'Prep' || from === 'Live') && sec.indexOf('graveyard') !== -1 ? from : null;
   }
   /* the third argument is optional, the listing's `asana` object: with it an Off market stage says why ("Off market · lost").
      Only the job page passes it; every other caller gets the plain word, as before. */
@@ -884,6 +893,6 @@
   return { devAgentIds: devAgentIds, keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
-    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, fmtWhen: fmtWhen, money: money,
+    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };
 });

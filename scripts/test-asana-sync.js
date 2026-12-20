@@ -283,6 +283,20 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     check('offWhy: a stored word with no time, or a time that is not one, is not carried on a read that would drop it', [has(snapshotOf(task('🟢 Active'), { offWhy: 'lost', offWhyAt: 'soon' }, T0)), has(snapshotOf(task('🟢 Active'), { offWhy: 'lost', offWhyAt: '' }, T0))], [[false, false], [false, false]]);
     check('offWhy: every other key of the snapshot is as before whether or not it carries a reason', Object.keys(snapshotOf(task('🪦 Graveyard'), withWhy(ago(60)), T0)).filter(k => !/^offWhy/.test(k)), Object.keys(bare));
 
+    /* offFrom (R3c, D165): the stage the listing left, Prep or Live, carried under exactly offWhy's rule */
+    const withFrom = (at, from) => Object.assign(withWhy(at), from === undefined ? {} : { offFrom: from });
+    check('offFrom: omitted unless set (never null), so an existing row compares equal; carried and dropped by exactly the cases that carry and drop offWhy',
+      [snapshotOf(task('🪦 Graveyard'), withWhy(ago(60)), T0).offFrom, 'offFrom' in bare, 'offFrom' in snapshotOf(task('🟢 Active'), { checklist: [] }, T0),
+        JSON.stringify(snapshotOf(task('🪦 Graveyard'), withFrom(ago(60), 'Live'), T0)) === JSON.stringify(Object.assign({}, snapshotOf(task('🪦 Graveyard'), withWhy(ago(60)), T0), { offFrom: 'Live' }))],
+      [undefined, false, false, true]);
+    check('offFrom: carried while the section is the Graveyard (any spelling), empty or absent, and while under ten minutes old on any section; dropped on an old read of any other section',
+      [['🪦 Graveyard', 'Graveyard', '', null, undefined].map(sec => snapshotOf(task(sec), withFrom(ago(60), 'Prep'), T0).offFrom), [0, 3, 9.9].map(m => snapshotOf(task('🛠️ In Prep to List'), withFrom(ago(m), 'Live'), T0).offFrom),
+        [10, 11, 600].map(m => 'offFrom' in snapshotOf(task('🛠️ In Prep to List'), withFrom(ago(m), 'Live'), T0)), ['offFrom' in snapshotOf(task('🟢 Active'), withFrom(ago(60), 'Live'), T0), 'offFrom' in snapshotOf(task('🤝 Accepted Offer/Attorney Review'), withFrom(ago(60), 'Live'), T0)]],
+      [Array(5).fill('Prep'), Array(3).fill('Live'), [false, false, false], [false, false]]);
+    check('offFrom: only Prep or Live is kept (any other word, a number or an empty string is dropped); it needs the reason beside it, as offWhy does',
+      [['Off market', 'Accepted offer', '', 7, null].map(v => 'offFrom' in snapshotOf(task('🪦 Graveyard'), withFrom(ago(60), v), T0)), 'offFrom' in snapshotOf(task('🪦 Graveyard'), { offFrom: 'Live' }, T0)], [Array(5).fill(false), false]);
+    check('offFrom: the snapshot\'s other keys are as before', Object.keys(snapshotOf(task('🪦 Graveyard'), withFrom(ago(60), 'Live'), T0)).filter(k => !/^off/.test(k)), Object.keys(bare));
+
     /* the sync's own save is checked by version: a copy read before the app wrote the word loses to it, and the next run does it again with the word in hand */
     w = world();
     status(find(w, '9000000000023'), 'Active');
@@ -292,6 +306,11 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     out = await applyRun({ client: db, run: await read(w, { full: false, since: '2026-10-20T12:30:00.000Z' }), now: NOW });
     db.conflictOn = null;
     check('offWhy: a stale-version save conflicts, is logged, and never wipes the stored reason', [out.errors.some(e => e.what === 'conflict'), P('9000000000023').asana.offWhy, P('9000000000023').asana.offWhyAt], [true, 'paused', stored.offWhyAt]);
+    { const w2 = world(); status(find(w2, '9000000000023'), 'Active');
+      const r2 = P('9000000000023'), kept = Object.assign({}, r2.asana, withFrom(new Date(NOW.getTime() - 3600000).toISOString(), 'Live'));
+      r2.asana = kept; db.conflictOn = r2.id;
+      const o2 = await applyRun({ client: db, run: await read(w2, { full: false, since: '2026-10-20T12:30:00.000Z' }), now: NOW }); db.conflictOn = null;
+      check('offFrom: a stale-version save never wipes it either', [o2.errors.some(e => e.what === 'conflict'), P('9000000000023').asana.offFrom], [true, 'Live']); }
   }
 
   /* ================= pitches follow Asana (D55) ================= */

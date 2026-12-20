@@ -572,6 +572,13 @@ check('offReason: a stored word is ignored when the section is not the Graveyard
   [W.offReason({ offWhy: 'withdrawn', status: 'Active', section: '🟢 Active' }), W.offReason({ offWhy: 'withdrawn', status: 'Graveyard' }), W.offReason({ offWhy: 'sold', status: 'TOTM', section: 'Graveyard' }), W.offReason({ offWhy: 'Lost', status: 'Listing Removed', section: 'Graveyard' }),
     W.offReason({ offWhy: ['lost'], status: 'TOTM', section: 'Graveyard' }), W.offReason({ offWhy: null, status: 'TOTM', section: 'Graveyard' }), W.offReason({ offWhy: 'lost', section: 'Active' })],
   [null, 'lost', 'paused', 'withdrawn', 'paused', 'paused', null]);
+/* R3c: the stage a listing left, kept beside the reason: Prep or Live, only while the section is the Graveyard */
+check('offFrom: Prep or Live while the section is the Graveyard (any spelling of it); every other value, a missing section, another section or no asana gives null',
+  [W.offFrom({ offFrom: 'Prep', section: '🪦 Graveyard' }), W.offFrom({ offFrom: 'Live', section: 'Graveyard' }), W.offFrom({ offFrom: 'Live', status: 'Graveyard', section: 'graveyard' }),
+    W.offFrom({ offFrom: 'Live' }), W.offFrom({ offFrom: 'Live', section: '🟢 Active' }), W.offFrom({ offFrom: 'Off market', section: 'Graveyard' }), W.offFrom({ offFrom: 'live', section: 'Graveyard' }), W.offFrom({ offFrom: ['Live'], section: 'Graveyard' }),
+    W.offFrom({ offFrom: null, section: 'Graveyard' }), W.offFrom({ section: 'Graveyard' }), W.offFrom({}), W.offFrom(null), W.offFrom(undefined)],
+  ['Prep', 'Live', 'Live', null, null, null, null, null, null, null, null, null, null]);
+check('offFrom: offReason is unchanged by it (a stored offFrom changes no reason)', [W.offReason({ offFrom: 'Live', section: '🪦 Graveyard' }), W.offReason({ offWhy: 'paused', offFrom: 'Prep', status: 'Graveyard', section: '🪦 Graveyard' })], ['lost', 'paused']);
 check('stageWord with the stored word: Off market says it, whatever Asana\'s status reads; another stage never does',
   [W.stageWord('Off market', 'sale', { offWhy: 'withdrawn', status: 'Graveyard', section: '🪦 Graveyard' }), W.stageWord('Off market', 'rental', { offWhy: 'paused', status: 'Graveyard', section: '🪦 Graveyard' }), W.stageWord('Live', 'sale', { offWhy: 'lost', status: 'Active', section: '🟢 Active' })],
   ['Off market · withdrawn', 'Off market · for now', 'Live']);

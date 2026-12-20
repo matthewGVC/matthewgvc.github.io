@@ -265,6 +265,35 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   db.conflictOn = null;
   check('conflict: skipped and logged', [P('9000000000023').stage, out.errors.some(e => e.what === 'conflict')], ['Prep', true]);
 
+  /* ================= the reason a listing is off the market (R3b, D164): offWhy and offWhyAt ================= */
+  {
+    const { snapshotOf, WHY_FRESH_MS } = require('../helper/asana/apply.js');
+    const T0 = Date.parse('2026-12-18T15:00:00.000Z'), ago = n => new Date(T0 - n * 60000).toISOString();
+    const task = section => ({ gid: 'tw', name: '1 Test St', fields: { 'Listing Status': 'Active' }, section });
+    const has = x => ['offWhy' in x, 'offWhyAt' in x];
+    const withWhy = (at, why) => ({ offWhy: why || 'lost', offWhyAt: at });
+    const bare = snapshotOf(task('🟢 Active'), undefined, T0);
+    check('offWhy: with no previous snapshot, or one that holds no reason, neither key is there (never null), and an existing row compares equal, so nothing is rewritten',
+      [has(bare), has(snapshotOf(task('🟢 Active'), { checklist: [] }, T0)), JSON.stringify(snapshotOf(task('🟢 Active'), bare, T0)) === JSON.stringify(bare), has(snapshotOf(task('🟢 Active'), { offWhy: null, offWhyAt: null }, T0)), has(snapshotOf(task('🟢 Active'), { offWhy: 'lost' }, T0))],
+      [[false, false], [false, false], true, [false, false], [false, false]]);
+    check('offWhy: carried forward while the section is the Graveyard (the emoji text), empty or absent (a partial read)',
+      ['🪦 Graveyard', 'Graveyard', '', null, undefined].map(sec => snapshotOf(task(sec), withWhy(ago(60), 'withdrawn'), T0)).map(x => [x.offWhy, x.offWhyAt]), Array(5).fill(['withdrawn', ago(60)]));
+    check('offWhy: carried while under ten minutes old on any section (the move may not have landed yet), dropped from ten minutes on', [WHY_FRESH_MS, ...[0, 3, 9.9, 10, 11, 600].map(m => has(snapshotOf(task('🛠️ In Prep to List'), withWhy(ago(m)), T0)).every(Boolean))], [600000, true, true, true, false, false, false]);
+    check('offWhy: dropped on a read of a section that is not the Graveyard once it is old (it was moved back by hand)', [has(snapshotOf(task('🟢 Active'), withWhy(ago(60)), T0)), has(snapshotOf(task('🤝 Accepted Offer/Attorney Review'), withWhy(ago(60)), T0))], [[false, false], [false, false]]);
+    check('offWhy: a stored word with no time, or a time that is not one, is not carried on a read that would drop it', [has(snapshotOf(task('🟢 Active'), { offWhy: 'lost', offWhyAt: 'soon' }, T0)), has(snapshotOf(task('🟢 Active'), { offWhy: 'lost', offWhyAt: '' }, T0))], [[false, false], [false, false]]);
+    check('offWhy: every other key of the snapshot is as before whether or not it carries a reason', Object.keys(snapshotOf(task('🪦 Graveyard'), withWhy(ago(60)), T0)).filter(k => !/^offWhy/.test(k)), Object.keys(bare));
+
+    /* the sync's own save is checked by version: a copy read before the app wrote the word loses to it, and the next run does it again with the word in hand */
+    w = world();
+    status(find(w, '9000000000023'), 'Active');
+    const row = P('9000000000023'), stored = Object.assign({}, row.asana, withWhy(new Date(NOW.getTime() - 3600000).toISOString(), 'paused'));
+    row.asana = stored;
+    db.conflictOn = row.id;
+    out = await applyRun({ client: db, run: await read(w, { full: false, since: '2026-10-20T12:30:00.000Z' }), now: NOW });
+    db.conflictOn = null;
+    check('offWhy: a stale-version save conflicts, is logged, and never wipes the stored reason', [out.errors.some(e => e.what === 'conflict'), P('9000000000023').asana.offWhy, P('9000000000023').asana.offWhyAt], [true, 'paused', stored.offWhyAt]);
+  }
+
   /* ================= pitches follow Asana (D55) ================= */
   w = world();
   status(find(w, '9000000000901'), 'In Prep to List');

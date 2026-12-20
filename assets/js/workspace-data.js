@@ -91,7 +91,8 @@
                                address, else null
                              { type: 'asana', gid, name, market }
      chipOf(stage)        → the chip class for a stage ('live', 'contract', 'sold', 'off', else 'pre')
-     offReason(asana)     → why a listing is off the market, from Asana's status: 'lost' | 'withdrawn' | 'paused' | null (R3)
+     offReason(asana)     → why a listing is off the market: the reason the workspace stored (asana.offWhy) while the section is the
+                            Graveyard, else Asana's status: 'lost' | 'withdrawn' | 'paused' | null (R3, R3b)
      stageWord(stage, kind, asana?) → the stage as shown (a rental's lease words); with `asana`, Off market says why
      Off market (D88): a listing taken off the market is a job like any other;
      its steps are the stages it reached (from its deal dates and stage moves)
@@ -214,15 +215,26 @@
   var REACHED = [['Live', 'listedOn'], ['Accepted offer', 'acceptedOfferOn'], ['In contract', 'contractOn']];
   /* a rental's stages in lease words, for showing only: the stage itself stays Asana's (overhaul 6, D132) */
   var RENT_WORD = { 'Accepted offer': 'Application accepted', 'In contract': 'Lease signed' };
-  /* why a listing is off the market (R3, D158), read from Asana's own words and never stored: Asana's statuses Graveyard, Listing
-     Removed and TOTM all become the one stage Off market (asana-map.js), and the status word is kept on the listing as asana.status.
-     'lost' (Graveyard), 'withdrawn' (Listing Removed), 'paused' (TOTM); with no status, a Graveyard section is 'lost'; else null. */
+  /* why a listing is off the market (R3 and R3b, D158 and D164). Asana's statuses Graveyard, Listing Removed and TOTM all become
+     the one stage Off market (asana-map.js), and Asana cannot hold the reason, so when someone says it here the desktop app keeps
+     the word on the listing (asana.offWhy: lost, withdrawn or paused, written before the task is moved into the Graveyard).
+     THE WORKSPACE'S STORED WORD WINS while it exists (and the section is the Graveyard, and it is one of the three words); Asana's
+     status word is used only when there is none, which is a listing someone moved in Asana by hand:
+     'lost' (Graveyard), 'withdrawn' (Listing Removed), 'paused' (TOTM); with no status, a Graveyard section is 'lost'; else null.
+     (After a move made here Asana's status reads Graveyard for all three reasons, so without the stored word each would read lost.) */
+  var OFF_WHY = ['lost', 'withdrawn', 'paused'];
+  var WHY_SAY = { paused: 'for now' };   // how a reason reads after "Off market · " (lost and withdrawn read as they are stored)
   function offReason(asana) {
+    var sec = String((asana && asana.section) || '').toLowerCase();
+    var kept = asana && asana.offWhy;
     var st = String((asana && asana.status) || '').toLowerCase();
+    // Asana's own TOTM beats a stored word: a move made here always leaves the status reading Graveyard, so TOTM on a Graveyard
+    // task means a person set it by hand in Asana after the move, and that is newer than the word stored here
+    if (typeof kept === 'string' && OFF_WHY.indexOf(kept) !== -1 && sec.indexOf('graveyard') !== -1) return st.indexOf('totm') !== -1 ? 'paused' : kept;
     if (st.indexOf('graveyard') !== -1) return 'lost';
     if (st.indexOf('listing removed') !== -1) return 'withdrawn';
     if (st.indexOf('totm') !== -1) return 'paused';
-    if (!st.trim() && String((asana && asana.section) || '').toLowerCase().indexOf('graveyard') !== -1) return 'lost';
+    if (!st.trim() && sec.indexOf('graveyard') !== -1) return 'lost';
     return null;
   }
   /* the third argument is optional, the listing's `asana` object: with it an Off market stage says why ("Off market · lost").
@@ -230,7 +242,7 @@
   function stageWord(stage, kind, asana) {
     if (kind === 'rental' && RENT_WORD[stage]) return RENT_WORD[stage];
     var why = stage === 'Off market' && asana ? offReason(asana) : null;
-    return why ? stage + ' · ' + why : stage;
+    return why ? stage + ' · ' + (WHY_SAY[why] || why) : stage;
   }
 
   function stepsOf(kind, stage, ms, done) {

@@ -172,12 +172,19 @@ async function writePeople(client, people, now) {
 }
 
 /* the allowlisted snapshot kept on the job; both stages kept for M14 (D69),
-   statusSince (the day Asana's stage last changed to this one) for M1's grace (S8) */
-function snapshotOf(t, prev) {
+   statusSince (the day Asana's stage last changed to this one) for M1's grace (S8).
+   offWhy and offWhyAt (R3b, D164) are the reason a listing is off the market (lost, withdrawn or paused), which Asana
+   cannot hold: the desktop app writes them just BEFORE it moves the task into the Graveyard (helper/asana-write.js
+   keepWhy), and this read only carries them forward. Both keys are left out unless set (never null), so an existing
+   row compares equal and nothing is rewritten. They carry while the task's section is the Graveyard, while the section
+   is empty or absent (a partial read), and for WHY_FRESH_MS after they were written (the move may not have landed
+   yet); on any other read they are dropped. `at` is the time of the read (tests pass their own). */
+const WHY_FRESH_MS = 10 * 60000;
+function snapshotOf(t, prev, at) {
   const f = t.fields || {}, status = f['Listing Status'] || null;
   const st = s => { const r = MAP.stageOf(s); return r.stage || null; };
   const stage = st(t);
-  return {
+  const out = {
     gid: t.gid, name: t.name, permalink: t.permalink || null, market: t.market || null, projectGid: t.projectGid || null,
     section: t.section || null, status,
     stageFromStatus: status ? st({ fields: { 'Listing Status': status, 'Sale/Rent': f['Sale/Rent'] } }) : null,
@@ -187,6 +194,13 @@ function snapshotOf(t, prev) {
     statusSince: stage ? GM.statusSince(t.history, stage, f['Sale/Rent']) : null,
     checklist: t.subtasks ? MAP.checklistOf(t.subtasks) : ((prev && prev.checklist) || [])
   };
+  const why = prev && prev.offWhy, whyAt = prev && prev.offWhyAt;
+  if (typeof why === 'string' && why && typeof whyAt === 'string' && whyAt) {
+    const sec = t.section ? MAP.norm(t.section) : '';
+    const since = (at === undefined ? Date.now() : at) - Date.parse(whyAt);
+    if (!sec || sec === 'graveyard' || since < WHY_FRESH_MS) { out.offWhy = why; out.offWhyAt = whyAt; }
+  }
+  return out;
 }
 
 async function writeRun(o, sr, out, now) {
@@ -470,7 +484,7 @@ async function writeRun(o, sr, out, now) {
     }
     if (!eq(core, p.core)) patch.core = core;
 
-    const snap = snapshotOf(t, p.asana);
+    const snap = snapshotOf(t, p.asana, Date.parse(now));
     if (p.asana && p.asana.gone) changes.push(log(own, null, null, null, 'Asana task back'));
     if (!eq(snap, p.asana)) patch.asana = snap;
     const ms = MAP.datesOf(t, t.history, now), old = p.milestones || {};
@@ -672,4 +686,4 @@ async function writeRun(o, sr, out, now) {
   for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_tasks', rows.slice(i, i + 500), 'gid');
 }
 
-module.exports = { applyRun, snapshotOf };
+module.exports = { applyRun, snapshotOf, WHY_FRESH_MS };

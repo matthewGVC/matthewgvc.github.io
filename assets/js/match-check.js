@@ -279,7 +279,9 @@
   /* ---------- M14 (D69, changed by D158): names can differ ("Lead" in "Leads"); stages can't. Within Off market the
      status says why the listing is off (TOTM, Listing Removed, Graveyard), and Asana has one section for all three,
      Graveyard (read 2026-12-18: there is no TOTM or Listing Removed section). So TOTM or Listing Removed in Graveyard is
-     not a disagreement, there being no other section they could sit in; every other pair of different names is flagged ---------- */
+     not a disagreement, there being no other section they could sit in; every other pair of different names is flagged.
+     (R3b, D164: after a move made in the workspace, for a second or two the section is Graveyard while the status is still the old
+     one, until Asana's own rule sets it: that one pass is flagged, and rightly, since it is the alarm if that rule ever stops working.) ---------- */
   function sectionDisagrees(status, section, fromStatus, fromSection) {
     if (!status || !section || !fromStatus || !fromSection) return false;
     if (fromStatus !== fromSection) return true;

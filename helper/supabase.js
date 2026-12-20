@@ -24,6 +24,9 @@
      await db.select('calendar_events', {}, 'event_key', { where: ['starts_at=gt.2027-12-13T00:00:00.000Z'] })
      await db.remove('calendar_events', {}, { where: ['starts_at=gt.2027-12-13T00:00:00.000Z'] })
          → where: extra filters that aren't "equals", each '<column>=<gt|gte|lt|lte>.<value>'
+     await db.select('asana_tasks', {}, 'gid,name', { where: ['name=ilike.12 %'], limit: 200 })
+         → where also takes '<column>=ilike.<digits>%' or '<digits> %' (a street number, then anything), on a plain column or on
+           core->>address, and nothing else: the value is digits, at most one space and one trailing %
 
    Errors carry .status (404 = the table doesn't exist yet).
    ============================================================ */
@@ -84,6 +87,11 @@ function createClient(cfg, opts) {
     return (where || []).map(w => {
       const i = /^([a-z_][a-z0-9_]*)=in\.\(([A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)*)\)$/.exec(String(w));
       if (i) return i[1] + '=in.(' + i[2] + ')';
+      // a name or an address that starts with these digits: the one pattern search, `<target>=ilike.<digits>[ ]%` (R6). The
+      // target is a plain column or the one json path core->>address, and the value is only digits, at most one space, one
+      // trailing % (sent as *): nothing a person typed can widen it
+      const l = /^(core->>address|[a-z_][a-z0-9_]*)=ilike\.([0-9]+ ?%)$/.exec(String(w));
+      if (l) return encodeURIComponent(l[1]) + '=ilike.' + encodeURIComponent(l[2].replace('%', '*'));
       const m = /^([a-z_][a-z0-9_]*)=(gt|gte|lt|lte)\.(.+)$/.exec(String(w));
       if (!m) throw new Error('Not a filter the helper knows: ' + w);
       return m[1] + '=' + m[2] + '.' + encodeURIComponent(m[3]);

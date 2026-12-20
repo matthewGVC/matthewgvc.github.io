@@ -120,28 +120,39 @@ function valueFor(field, value) {
 }
 
 /* the one Asana request both writers make (this file and asana-name-fix.js), with plain errors:
-   asanaCall({ token, fetch }) → (method, path, body) → the answer's data */
+   asanaCall({ token, fetch, sleep?, tries?, maxWait?, clock? }) → (method, path, body, until?) → the answer's data
+   Every error carries `status` when Asana answered (401 and 403, 404, any other not-ok answer, 429 when it stayed busy) and has
+   none when Asana could not be reached: the listing's creator tells a refusal (4xx) from "nobody knows" by it. `tries` is the number
+   of asks in all (4 by default) and `maxWait` the longest a 429 wait may be in seconds (30 by default); the creator uses 2 and 10, so one
+   call takes 70 seconds at most. `until` (a time in ms, the creator's budget) caps every wait and every ask to what is left of it, and
+   a call that starts after it throws an error with `slow` true and nothing is sent. Existing callers read only `e.message`. */
 function asanaCall(o) {
   const token = o.token, doFetch = o.fetch || globalThis.fetch;
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
-  return async (method, path, body) => {
+  const attempts = o.tries > 0 ? o.tries : 4, maxWait = o.maxWait >= 0 ? o.maxWait : 30, clock = o.clock || Date.now;
+  const err = (message, status, extra) => Object.assign(new Error(message), status === undefined ? {} : { status }, extra || {});
+  return async (method, path, body, until) => {
     let r;
-    // a 429 (Asana's rate limit) waits the Retry-After seconds (2 when Asana doesn't say, never more than 30) and asks again, up to three times,
-    // the way helper/asana/client.js does: one busy moment must not fail a teammate's edit for good
+    const left = () => (until === undefined ? Infinity : until - clock());
+    // a 429 (Asana's rate limit) waits the Retry-After seconds (2 when Asana doesn't say, never more than maxWait) and asks again, up to
+    // `attempts` asks in all, the way helper/asana/client.js does: one busy moment must not fail a teammate's edit for good
     for (let tries = 0; ; tries++) {
+      if (left() <= 0) throw err('Asana was slow', undefined, { slow: true });
       try {
         r = await doFetch(BASE + path, { method, headers: { authorization: 'Bearer ' + token, accept: 'application/json', 'content-type': 'application/json' },
-          body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) });
-      } catch (e) { throw new Error('Asana couldn\'t be reached'); }
+          body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(Math.max(1, Math.min(30000, left()))) });
+      } catch (e) { throw err(left() <= 0 ? 'Asana was slow' : 'Asana couldn\'t be reached', undefined, left() <= 0 ? { slow: true } : {}); }
       if (r.status !== 429) break;
-      if (tries >= 3) throw new Error('Asana is busy; try again in a few minutes');
+      if (tries + 1 >= attempts) throw err('Asana is busy; try again in a few minutes', 429);
       const said = String((r.headers && r.headers.get && r.headers.get('retry-after')) || '').trim();
       const wait = said === '' ? NaN : Number(said);
-      await sleep(Math.min(Number.isFinite(wait) && wait >= 0 ? wait : 2, 30) * 1000);
+      const ms = Math.min(Math.min(Number.isFinite(wait) && wait >= 0 ? wait : 2, 30), maxWait) * 1000;
+      if (ms > left()) throw err('Asana was slow', undefined, { slow: true });
+      await sleep(ms);
     }
-    if (r.status === 401 || r.status === 403) throw new Error('Asana refused the helper\'s token for this task');
-    if (r.status === 404) throw new Error('The Asana task is gone');
-    if (!r.ok) throw new Error('Asana answered ' + r.status);
+    if (r.status === 401 || r.status === 403) throw err('Asana refused the helper\'s token for this task', r.status);
+    if (r.status === 404) throw err('The Asana task is gone', 404);
+    if (!r.ok) throw err('Asana answered ' + r.status, r.status);
     return (await r.json()).data;
   };
 }

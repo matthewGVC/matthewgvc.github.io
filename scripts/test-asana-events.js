@@ -393,6 +393,28 @@ async function check1(o) {
     check('an events run doesn\'t swallow a plain read; a second events check shares the first', [await ev1, await pl, await ev2], ['e1', 'p2', 'e1']);
   }
 
+  /* the one-task sync of a new listing (R6): kind 'task' covers nothing. No kind joins it, it joins none, and everything waits its turn */
+  {
+    const order = []; let rel;
+    const gate = new Promise(r => { rel = r; });
+    const t1 = runAsana('task', async () => { order.push('task1 start'); await gate; order.push('task1 end'); return 't1'; });
+    const pl = runAsana('plain', async () => { order.push('plain'); return 'p'; });
+    const ev = runAsana('events', async () => { order.push('events'); return 'e'; });
+    const t2 = runAsana('task', async () => { order.push('task2'); return 't2'; });
+    await new Promise(r => setImmediate(r));
+    check('a plain read, an events run and a second task sync do not join a running task sync: they wait', order, ['task1 start']);
+    rel();
+    const got = [await t1, await pl, await ev, await t2];
+    check('then each runs its own, and a task sync never returned another run\'s answer', got, ['t1', 'p', 'e', 't2']);
+    let rel3;
+    const gate3 = new Promise(r => { rel3 = r; });
+    const pl3 = runAsana('plain', async () => { await gate3; return 'p3'; });
+    const tk = runAsana('task', async () => 'task-ran');
+    const pl4 = runAsana('plain', async () => 'p4');
+    rel3();
+    check('a task sync waits for a running plain read and does not join it, and a later plain joiner still joins the plain read it met', [await pl3, await tk, await pl4], ['p3', 'task-ran', 'p3']);
+  }
+
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');
     failures.forEach(f => console.log('  FAIL ' + f));

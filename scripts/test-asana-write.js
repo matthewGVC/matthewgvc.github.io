@@ -133,6 +133,26 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('429 for ever: three retries, then failed in plain words', [r2, b2.calls.length, waits2, d2.rows[0].error], [{ done: 0, failed: 1 }, 4, [4000, 30000, 2000], 'Asana is busy; try again in a few minutes']);
   }
 
+  /* asanaCall's errors carry `status` when Asana answered (the listing's creator tells a refusal from "nobody knows" by it); their messages are as they were */
+  {
+    const say = (status, o) => AW.asanaCall(Object.assign({ token: 'tok', sleep: async () => {}, fetch: async () => (status === 'down' ? Promise.reject(new Error('net')) : { ok: status < 400, status, headers: { get: () => null }, json: async () => ({ data: { ok: 1 } }) }) }, o || {}))('GET', '/x')
+      .then(v => ['ok', v], e => [e.message, e.status === undefined ? 'none' : e.status, !!e.slow]);
+    check('asanaCall: each error carries the answer\'s status, and an unreachable Asana carries none',
+      [await say(200), await say(401), await say(403), await say(404), await say(400), await say(422), await say(500), await say(502), await say(429), await say('down')],
+      [['ok', { ok: 1 }], ['Asana refused the helper\'s token for this task', 401, false], ['Asana refused the helper\'s token for this task', 403, false], ['The Asana task is gone', 404, false], ['Asana answered 400', 400, false],
+        ['Asana answered 422', 422, false], ['Asana answered 500', 500, false], ['Asana answered 502', 502, false], ['Asana is busy; try again in a few minutes', 429, false], ['Asana couldn\'t be reached', 'none', false]]);
+    // tries and maxWait: the creator's caller asks twice and waits at most 10 s, so one call is at most 70 s
+    const seen = []; let n = 0;
+    const two = AW.asanaCall({ token: 'tok', tries: 2, maxWait: 10, sleep: async ms => { seen.push(ms); }, fetch: async () => { n++; return { ok: false, status: 429, headers: { get: () => '90' } }; } });
+    const e2 = await two('GET', '/x').catch(e => e);
+    check('asanaCall: tries 2 and maxWait 10: two asks, one wait of ten seconds, then busy with status 429', [n, seen, e2.status], [2, [10000], 429]);
+    // a budget (the `until` time): a wait longer than what is left, or a call that starts after it, is "slow" and sends nothing more
+    let t = 1000, asked = 0;
+    const budget = AW.asanaCall({ token: 'tok', clock: () => t, sleep: async ms => { t += ms; }, fetch: async () => { asked++; return { ok: false, status: 429, headers: { get: () => '5' } }; } });
+    const e3 = await budget('GET', '/x', undefined, 1000 + 3000).catch(e => e), e4 = await budget('GET', '/x', undefined, 500).catch(e => e);
+    check('asanaCall: a 429 wait longer than the budget left stops it as slow, and a call past the budget sends nothing', [e3.slow, e3.status === undefined, asked, e4.slow, asked], [true, true, 1, true, 1]);
+  }
+
   /* the status write to 'failed' is tried a second time when it throws, so a row is not left 'working' until a restart */
   {
     const d = fakeDb([{ id: 's1', status: 'waiting', task_gid: 'gone', field: 'zip', asana_field: '📍 Zip', value: '07730' }]);

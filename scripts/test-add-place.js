@@ -9,6 +9,7 @@
    ============================================================ */
 'use strict';
 const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
 const BASE = process.env.BASE || 'http://localhost:8080';
 
 let pass = 0;
@@ -23,7 +24,7 @@ const NYC = { name: 'Ayuen', initials: 'AG', role: 'ops', market: 'NYC' };
 
 async function open(browser, opts) {
   opts = opts || {};
-  const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : {});
+  const ctx = await browser.newContext(Object.assign(process.env.SHOTS ? { deviceScaleFactor: 2 } : {}, opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : {}));
   if (!opts.plain) await ctx.addInitScript(() => { try { localStorage.setItem('gvc.words.raw', '1'); } catch (e) { /* about:blank */ } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
@@ -327,7 +328,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   check('lines: working is the same line', await step({ status: 'working' }, 'doing,wait,wait'), ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Get the listing ready']);
   check('lines: folder made, the Asana task under way', await step({ step: 'folder' }, 'done,doing,wait'), ['done:Folder made', 'doing:Making the Asana task', 'wait:Get the listing ready']);
   check('lines: a change is made inside the list that is already there (one drawn again is never announced), a line that did not change is left alone, and the words follow', [await kept(), await said(p), await text(p, '#apLeave')], [[true, true], ['Done', 'In progress', 'Waiting'], 'You can leave this page. It carries on.']);
-  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/start-listing-progress-1280.png', fullPage: true });
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-progress-1280.png', fullPage: true });
   Object.assign(row, { step: 'sending' }); await p.waitForTimeout(350);
   check('lines: while the task is being asked for the lines stay as they are', await lines(p), ['done:Folder made', 'doing:Making the Asana task', 'wait:Get the listing ready']);
   check('lines: task made, the listing under way', await step({ step: 'task', task_gid: '1200000000000009' }, 'done,done,doing'), ['done:Folder made', 'done:Asana task made', 'doing:Getting the listing ready']);
@@ -336,12 +337,13 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     await text(p, '#apState'), await p.$eval('#apListing', a => [a.textContent.trim(), a.getAttribute('href'), a.target]), await text(p, '#apAgain')],
     [['done:Folder made', 'done:Asana task made', 'done:Listing made'], 'Listing ready: 1 Test St, 4A', ['Open the listing', '../job/?listing=11111111-2222-3333-4444-555555555555', ''], 'Start another']);
   check('lines: at the end it is still the same list, every line says Done, and the line about leaving has gone', [(await kept())[0], await said(p), await p.$('#apLeave')], [true, ['Done', 'Done', 'Done'], null]);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-done-1280.png', fullPage: true });
   await p.click('#apAgain');
   check('lines: Start another gives a clean form, the market kept', [await p.inputValue('#apAddress'), await p.inputValue('#apLead'), await pressed(p, '[data-mkt="NYC"]'), await text(p, 'h1')], ['', '', 'true', 'Start a listing']);
   await t.ctx.close();
 
   /* ---------- a line that fails ---------- */
-  for (const [at, want] of [[null, ['failed:The folder was not made', 'wait:Make the Asana task', 'wait:Get the listing ready']], ['sending', ['done:Folder made', 'failed:The Asana task was not made', 'wait:Get the listing ready']], ['task', ['done:Folder made', 'done:Asana task made', 'failed:The listing is not ready']]]) {
+  for (const [at, want] of [[null, ['failed:The folder was not made', 'wait:Make the Asana task', 'wait:Get the listing ready']], ['sending', ['done:Folder made', 'failed:Make the Asana task', 'wait:Get the listing ready']], ['task', ['done:Folder made', 'done:Asana task made', 'failed:The listing is not ready']]]) {
     t = await open(browser, { sw: ON_NYC, member: NYC });
     p = t.page;
     const who = await startForm(p);
@@ -365,14 +367,46 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   check('failed with no reason given: the line says where it stopped and what to do', await p.$$eval('#apSteps [data-note]', e => e.map(x => x.textContent)), ['It stopped here. Try again, or ask Matt.']);
   await t.ctx.close();
 
-  /* ---------- slow: six minutes (shortened here), then the page stops waiting ---------- */
+  /* ---------- a request that stopped at 'sending': the task may have been made, so the page says only what the app said ---------- */
+  t = await open(browser, { sw: ON_NYC, member: NYC });
+  p = t.page;
+  await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+  Object.assign(t.T.folder_requests[0], { status: 'failed', step: 'sending', message: 'The Asana task may have been made. Check Asana before trying again.' });
+  await p.waitForFunction(() => document.querySelector('#apSteps li[data-state="failed"]'));
+  check('failed at sending: its own message alone, and never "The Asana task was not made"', [await p.$$eval('#apSteps [data-note]', e => e.map(x => x.textContent)), (await p.evaluate(() => document.getElementById('form').innerText)).indexOf('was not made'), await lines(p)],
+    [['The Asana task may have been made. Check Asana before trying again.'], -1, ['done:Folder made', 'failed:Make the Asana task', 'wait:Get the listing ready']]);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-failed-sending-1280.png', fullPage: true });
+  check('the half-made result a listing ask keeps while it runs is nothing to the page until it is done', await p.evaluate(() => [GVC_FOLDER_ASK.result({ status: 'working', result: { partial: true, path: 'x' } }), GVC_FOLDER_ASK.result({ status: 'failed', result: { partial: true, path: 'x' } }), GVC_FOLDER_ASK.result({ status: 'done', result: { path: 'x' } }), GVC_FOLDER_ASK.notes({ status: 'done', result: { partial: true, path: 'x' } })]),
+    [{}, {}, { path: 'x' }, ['The Drive link isn\'t ready yet.']]);
+  await t.ctx.close();
+  t = await open(browser, { sw: ON_NYC, member: NYC });
+  p = t.page;
+  await startForm(p);
+  check('the lead says Asana makes its usual checklist and tells the people on it, and the page waits nine minutes before the slow words', [await text(p, '#apIntro'), /window\.__jobSlowMs \|\| 540000/.test(fs.readFileSync(path.join(__dirname, '..', 'workspace', 'add-place', 'index.html'), 'utf8'))],
+    ['For a new listing. This makes its folder on the shared drive and its Asana task, and the listing\'s page is then ready to fill in. Asana makes its usual checklist and tells the people on it. How we name and file', true]);
+  await t.ctx.close();
+  t = await open(browser, { sw: ON_NYC, member: NYC, requests: [{ id: 'fr9', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', status: 'working', start_listing: true, point_person: 'some-agent', step: 'task', task_gid: 'g1', asked_at: new Date().toISOString(), message: null, result: { partial: true, path: 'x', url: 'https://u' } }] });
+  p = t.page;
+  await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+  check('join: Try again meeting a listing whose task is made and is still being finished says so, and shows no folder from the half-made result', [await text(p, '[data-joined]'), await p.$('#apOpen'), await lines(p)],
+    ['This listing is still being made. Give it a few minutes.', null, ['done:Folder made', 'done:Asana task made', 'doing:Getting the listing ready']]);
+  await t.ctx.close();
+  t = await open(browser, { sw: ON_NYC, member: NYC });
+  p = t.page;
+  await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+  Object.assign(t.T.folder_requests[0], { status: 'done', message: 'The listing was not started: starting listings is not on for this market.', result: { path: 'GVC - New York/Building Information/1 Test St/4A', url: 'https://drive.google.com/drive/folders/NEWF', asana: null } });
+  await p.waitForFunction(() => /^Folder made/.test(document.getElementById('apState').textContent));
+  check('done with no step and a message from the app: the page says that, not the switch\'s words', await p.$$eval('[data-note]', e => e.map(x => x.textContent)), ['The listing was not started: starting listings is not on for this market.']);
+  await t.ctx.close();
+
+  /* ---------- slow: nine minutes (shortened here), then the page stops waiting ---------- */
   t = await open(browser, { sw: ON_NYC, member: NYC, slowMs: 500 });
   p = t.page;
   await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
   check('slow: nothing is said before the time is up', await p.$('#apSlow'), null);
   await p.waitForSelector('#apSlow');
   check('slow: the sentence (in place of the line about leaving), the lines as they stood, and a way on', [await text(p, '#apSlow'), await p.$('#apLeave'), await lines(p), await text(p, '#apAgain')],
-    ['This is taking longer than usual. It will finish on its own; look in Resell in a few minutes.', null, ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Get the listing ready'], 'Start another']);
+    ['This is taking longer than usual. It will finish on its own, within half an hour; look in Resell then.', null, ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Get the listing ready'], 'Start another']);
   const before = mine(t, /^folder_requests\?id=/).length;
   await p.waitForTimeout(400);
   check('slow: the page has stopped asking', mine(t, /^folder_requests\?id=/).length, before);

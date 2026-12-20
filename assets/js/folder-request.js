@@ -25,7 +25,7 @@
      GVC_FOLDER_REQUEST.stepStates(req)          → each line's state for a request: done, doing, wait or failed
      GVC_FOLDER_REQUEST.LIVE_STAGES / CLOSED_STAGES → the stages a deal is open in, and the ones it is over in
                                                    (the stage check of migration 0025; a test holds them to it)
-   Nothing writes that sync_state row yet: the desktop app's part comes with the Asana task (part 2).
+   The desktop app writes that sync_state row (asana-write.js, from start-listing.json, off by default) beside the code that makes the task.
 
    No Drive, no network, no document. Loads in the browser and in Node (markets.js beside it).
    ============================================================ */

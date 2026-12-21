@@ -152,6 +152,22 @@ listing. Asana stays the master of which listings exist: the form never writes a
 Tests: `test-folder-make.js`, `test-asana-write.js`, `test-asana-events.js`, `test-start-prove.js`, `test-add-place.js`,
 `test-migrations.js`.
 
+## When Asana is tidied (D167: `asana/ask.js`, `asana/homes.js`, `asana/apply.js`)
+
+- **Nothing is called gone until Asana is asked.** At the 3:00 full read, a listing whose task did not come back is asked about by
+  itself (`GET /tasks/<gid>`, project ids only). It is marked gone only when the task is deleted (404), or is in no listing project (a 403
+  counts: its own project was just read in full, so it has left it). Any other answer changes nothing. At most 60 questions a night, 40
+  of them listings, and 40 for the pipeline read; three failures in a row end the asking. `asana-asked.json` in the
+  helper's home keeps the day each was last asked; deleting it is harmless. `sync_runs.totals.asked` has the counts, and the log one line.
+- **The cached line of a gone task is set aside:** `asana_tasks.ignored` true and section "Gone from Asana", so no picker, Errors list or
+  Start a listing offers it. If the task comes back, the read undoes it. A line a person ignored keeps its own section and stays ignored.
+- **"[Duplicate]" in a task's name:** it makes no listing and is listed nowhere. A listing it holds stays as it is and is marked gone.
+- **Known homes** (an entry of `LINKS` in `assets/js/dev-pipeline.js` with a lot): such a task never makes a listing. Errors lists it as "same address".
+- **A listing relinked to another task of the same home** keeps its dates, suggested agents and checklist (`properties.asana.kept`)
+  until the new task has its own: a date in its field, a Point Person, a ticked step.
+
+Tests: `test-asana-ask.js`, `test-asana-cleanup.js`, `test-pipeline.js`.
+
 ## The pipeline read (stage R1, migration 0039: `pipeline.js`)
 
 Once a day at 4:30, with the Asana token and the helper account, the helper reads Jonathan's Asana project ND Pipeline (read-only:
@@ -159,7 +175,8 @@ the sections, then the tasks, three pages of 100 at most, one run a New York day
 upserts one `dev_pipeline` row per line: name, section, town, state (the workspace's market, NYC, NJ or FL, or null), homes, company,
 target window, estimated and past listing dates, and when Asana last touched it. Only six custom fields are kept, picked by gid
 (`asana.pipelineFields` in `config.js`); every other field, the notes and the comments never leave the keeper (`asana/allow.js`
-`keepPipelineTask`). A line Asana stops returning gets `gone_at` and keeps its row. Which development a line belongs to comes from the
+`keepPipelineTask`). A line Asana stops returning is asked about, gets `gone_at` only when it is deleted or has left the project, and keeps its row;
+an answer with no lines at all is a failed read. Which development a line belongs to comes from the
 `LINKS` map in `assets/js/dev-pipeline.js`, by exact name only. A failed read writes one line to the log and stores nothing.
 `node helper/pipeline.js now` reads once by hand (it ignores the run file, never the caps). Test: `node scripts/test-pipeline.js`.
 

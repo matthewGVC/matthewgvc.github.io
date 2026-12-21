@@ -89,8 +89,12 @@
      land row and the loose tasks naming it → milestone_hints (confirmed keys
      and hints Matt turned down, asana_map.dismissed, left out), next_milestone (+ family, slips, construction, early ticks),
      and schedule = { tasks } when the read gave one that differs (D110; a failed read keeps the last).
-   - a full read that no longer has a linked task: the job stays and
-     `asana.gone` is set (Match turns it into M2 "Asana task gone").
+   - a full read that no longer has a listing's task asks Asana about that one task (ask.js, 60 questions a
+     run at most, 40 of them listings; o.asana and o.home, and with neither nothing is asked or marked). Only when it is deleted, or in
+     no listing project, does the job, which always stays, get `asana.gone` (Match's M2 "Asana task gone") and the task's cached line get set aside
+     (ignored, section "Gone from Asana"); totals.asked = { asked, waiting, gone }. All of D167's rules:
+     a task named "[Duplicate]" makes nothing and freezes a listing it holds; a pipeline task of a known home (homes.js) makes no
+     listing; another task behind a listing keeps the old dates, agents and checklist (keptOf).
    - match: after the run, GVC_MATCH.check on every staged listing (and each
      linked development, from its 🚧 tasks) is stored in `match` where it
      changed (helper/match-store.js), found / cleared logged as source 'match'.

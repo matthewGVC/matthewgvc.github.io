@@ -8,7 +8,7 @@
      GVC_TOMAKE.items(row, job, docs, today) → [{ kind, text, next }]
         kind: folder · missing · ticked · stale · making · post
         next: true on the one thing to do next (never a folder line, never one being made)
-     GVC_TOMAKE.facts(row, job) → { state, text } or null (a deal under contract)
+     GVC_TOMAKE.facts(row, job, today) → { state, text } or null (a deal under contract)
         state: check · missing · unconfirmed · safe
      GVC_TOMAKE.lists({ jobs, rows, documents, today }) → { make, none, readOn }
         make / none: [{ job, items, facts }] in the order they are shown; readOn: the newest folder read among them
@@ -148,7 +148,11 @@
     return empty(v) || F.deBlank(name, v, de.baths) ? null : v;
   }
 
-  function facts(row, job) {
+  /* A listing in Elliman's feed has its page read again every week (helper/de/page-facts.js). One not read for longer has dropped out of
+     the feed, so what is kept here may be old */
+  var READ_DAYS = 10;
+
+  function facts(row, job, today) {
     if (!making(job)) return null;
     var core = row.core || {}, rental = row.kind === 'rental', kind = F.homeKind(row, row.market), printed = SJ.FIELDS(row);
     var costs = rental ? [] : F.costsFor(row.market, row.core && row.core.propertyType), costWord = {};
@@ -191,6 +195,7 @@
     if (!row.de_listing_id) say('unconfirmed', 'No Elliman listing linked: check the facts before printing');
     // never synced, or relinked since: what is here is another listing's
     else if (!row.match || !F.isListingUrl((row.de || {}).listingUrl, row.de_listing_id)) say('unconfirmed', 'Not checked yet');
+    else if (row.de.pageFactsAt && String(row.de.pageFactsAt).slice(0, 10) < dayBefore(today, READ_DAYS)) say('unconfirmed', 'Not read from Elliman since ' + shortDay(String(row.de.pageFactsAt).slice(0, 10)));
     else {
       var confirm = [price, 'beds', 'baths', 'halfBaths'].concat(costs.map(function (c) { return c.name; }),
         ['yearBuilt', 'sqft', 'lotSize'].filter(function (n) { return printed.indexOf(n) !== -1; }));
@@ -230,7 +235,7 @@
       if (!row || (j.type !== 'listing' && j.type !== 'rental') || !hasStage(j)) return;
       var at = String((row.scan || {}).scannedAt || '');
       if (at > readOn) readOn = at;
-      all.push({ job: j, row: row, items: items(row, j, docs[j.id], o.today), facts: facts(row, j) });
+      all.push({ job: j, row: row, items: items(row, j, docs[j.id], o.today), facts: facts(row, j, o.today) });
     });
     sorted(all);
     var out = function (x) { return { job: x.job, items: x.items, facts: x.facts }; };

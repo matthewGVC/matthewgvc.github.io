@@ -40,7 +40,7 @@ function listing(over) {
 }
 const jobsOf = (rows, documents, requests) => W.buildJobs({ properties: rows, documents: documents || [], changes: [], pitches: [], devProjects: [] }, TODAY, { requests: requests || [], agentName: x => x });
 const itemsOf = (row, docs, requests) => T.items(row, jobsOf([row], docs, requests)[0], docs, TODAY).map(x => (x.next ? '*' : '') + x.text);
-const factsOf = row => { const x = T.facts(row, jobsOf([row])[0]); return x && x.state + ': ' + x.text; };
+const factsOf = row => { const x = T.facts(row, jobsOf([row])[0], TODAY); return x && x.state + ': ' + x.text; };
 const scan = (pieces, health) => ({ scan: { scannedAt: READ, pieces: Object.assign({}, PIECES, pieces), health: health || COUNTS(10) } });
 
 /* ---------- what to make ---------- */
@@ -90,7 +90,7 @@ check('contract signed post: the thirtieth day, the day after, a date to come, d
 check('under contract: a missing or old piece is not asked for', [withJob(deal('2026-10-01', false, scan({ showsheet: [] })), STALE), withJob(listing({ row: Object.assign({ stage: 'Accepted offer' }, scan({ showsheet: [] })) }), STALE)], [[], []]);
 
 /* ---------- the facts ---------- */
-check('facts: all Elliman\'s own', T.facts(listing(), jobsOf([listing()])[0]), { state: 'safe', text: 'Facts match Elliman' });
+check('facts: all Elliman\'s own', T.facts(listing(), jobsOf([listing()])[0], TODAY), { state: 'safe', text: 'Facts match Elliman' });
 check('facts: none for a deal under contract', factsOf(deal('2026-12-12')), null);
 const m = (code, values, key) => ({ code, key: key || code, text: 'x', values });
 const withMatch = (ls, over) => { const r = listing(over); r.match = { list: ls }; return r; };
@@ -138,12 +138,14 @@ check('changed: the feed says another price than the one kept', factsOf(listing(
 check('dropped: a monthly cost the public page no longer gives; one it still gives; a page never read', [factsOf(listing({ de: { pageFactsHas: ['yearBuilt'] } })), factsOf(listing({ de: { pageFactsHas: ['maintenance'] } })), factsOf(listing({ de: { pageFactsAt: undefined } }))],
   ['unconfirmed: Not confirmed by Elliman: maintenance', 'safe: Facts match Elliman', 'unconfirmed: Not confirmed by Elliman: maintenance']);
 check('relinked: the figures are another listing\'s until the next sync; a longer number is another listing too', ['900002', '90000', '9000011'].map(id => factsOf(listing({ row: { de_listing_id: id } }))), Array(3).fill('unconfirmed: Not checked yet'));
+check('dropped out of Elliman\'s feed: its page not read for more than ten days', ['2026-12-11', '2026-12-10', '2026-11-23'].map(d => factsOf(listing({ de: { pageFactsAt: d + 'T12:00:00Z' } }))),
+  ['safe: Facts match Elliman', 'unconfirmed: Not read from Elliman since Dec 10', 'unconfirmed: Not read from Elliman since Nov 23']);
 check('never synced', factsOf(listing({ row: { de: null } })), 'unconfirmed: Not checked yet');
 check('half baths: none here, one on Elliman', [factsOf(listing({ vals: { halfBaths: 0 }, src: { halfBaths: { Matt: 0, DE: 1 } } })), factsOf(listing({ vals: { halfBaths: null }, de: { halfBaths: 1 } }))], Array(2).fill('unconfirmed: Not confirmed by Elliman: half baths'));
 check('a $0 price or cost is a blank; a studio\'s 0 beds is not', [factsOf(listing({ vals: { price: 0 } })), factsOf(listing({ vals: { maintenance: 0 } })), factsOf(listing({ vals: { beds: 0 } }))], ['missing: Missing price', 'missing: Missing maintenance', 'safe: Facts match Elliman']);
 
 /* each compared fact on its own: one Elliman lacks is never safe, one that is empty is said, and each agent check counts */
-['price', 'beds', 'baths', 'halfBaths', 'maintenance'].forEach(n => check('compared: ' + n, T.facts(listing({ src: { [n]: { Asana: 3 } } }), jobsOf([listing()])[0]).state, 'unconfirmed'));
+['price', 'beds', 'baths', 'halfBaths', 'maintenance'].forEach(n => check('compared: ' + n, T.facts(listing({ src: { [n]: { Asana: 3 } } }), jobsOf([listing()])[0], TODAY).state, 'unconfirmed'));
 check('compared: year built', factsOf(listing({ vals: { yearBuilt: 1950 }, src: { yearBuilt: { Asana: 1950 } } })), 'unconfirmed: Not confirmed by Elliman: year built');
 check('compared: a condo\'s taxes', factsOf(listing({ vals: { commonCharges: 1, taxesMonthly: null }, core: { propertyType: 'Condo' } })), 'missing: Missing taxes');
 check('missing: price, beds', [factsOf(listing({ vals: { price: null } })), factsOf(listing({ vals: { beds: null } }))], ['missing: Missing price', 'missing: Missing beds']);

@@ -20,6 +20,9 @@
        A unit's own value shows "Overrides the building's …" and a "Use the building's" button that drops it.
        A unit with no building shows none of this.
 
+   From the earlier listing (R7, D166): on a live listing, for the same three roles, the home's facts this listing lacks and
+   the newest closed listing of ours made before it has, each with Use it (the card's own save). Nothing is copied unasked.
+
    Each fact: its value, its source badge, the other sources' different
    values on a quiet line, and the warning sign while Matt's value differs
    from DE's (else Asana's). Owner, admin and ops click a value to edit it inline:
@@ -31,6 +34,7 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
   var F = function () { return global.GVC_FACTS; };
+  var earlierOpen = false;   // the earlier listing's facts, kept open while they are used one by one
   var open = null;   // { name, text, typo, msg } the field being edited, kept across a reload
 
   function words(kind, v, W) {
@@ -117,6 +121,30 @@
       list.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table></details>';
   }
 
+  /* what the newest closed, sell-side listing made before this one can still tell about the home: { deal, facts: [{ name, label, kind, value }] } or null */
+  function earlier(ctx, list) {
+    var GP = global.GVC_PLACES, r = ctx.row, live = function (d) { return GP.LIVE.indexOf(d.stage) !== -1; };
+    if (!ctx.canFacts || ctx.kind !== 'listing' || r.side === 'buy' || !live(r)) return null;
+    var deal = (ctx.deals || []).filter(function (d) { return d.id !== r.id && d.stage && !live(d) && d.side !== 'buy' && !GP.lostPitch(d) && d.created_at < r.created_at; })
+      .sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; })[0];
+    if (!deal) return null;
+    var blank = function (v) { return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length); };
+    var names = GP.placeFacts(), was = deal.core || {};
+    var facts = list.filter(function (f) {
+      return names.indexOf(f.name) !== -1 && f.name !== 'keys' && !(r.building && F().BUILDING_FACTS.indexOf(f.name) !== -1) && blank(f.value) && !blank(was[f.name]);
+    }).map(function (f) { return { name: f.name, label: f.label, kind: f.kind, value: was[f.name] }; });
+    return facts.length ? { deal: deal, facts: facts } : null;
+  }
+  function earlierHtml(ctx, list) {
+    var e = earlier(ctx, list), W = ctx.W, esc = ctx.esc;
+    if (!e) return '';
+    var ms = e.deal.milestones || {}, on = ms.closedOn || ms.listedOn, year = String((on && on.on) || on || e.deal.created_at).slice(0, 4);
+    return '<details class="fx" id="earlierFacts"' + (earlierOpen ? ' open' : '') + '><summary>' + esc('From the earlier listing (' + W.stageWord(e.deal.stage, e.deal.kind) + ', ' + year + ')') + '</summary>' +
+      '<p class="fo">These may be out of date. Check each one before you use it.</p><table class="ft"><tbody>' + e.facts.map(function (f) {
+        return '<tr data-earlier-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td><span class="fv">' + esc(words(f.kind, f.value, W)) + '</span><div class="fbtn"><button class="b sm" type="button" data-use="' + esc(f.name) + '" aria-label="Use ' + esc(f.label) + ' from the earlier listing">Use it</button></div></td></tr>';
+      }).join('') + '</tbody></table><p class="fmsg" id="earlierMsg" role="alert"></p></details>';
+  }
+
   function html(ctx) {
     var list = F().shown(ctx.row.core || {}, ctx.row);
     var core = list.filter(function (f) { return f.tier === 'core'; }), extra = list.filter(function (f) { return f.tier !== 'core' && !f.group; });
@@ -126,7 +154,7 @@
     }).join('');
     return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2>Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<span class="fh-links">' + (ctx.row.building && ctx.row.building.id ? '<a class="b sm" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a></span>' : '') + '</div>' +
       ((core.map(function (f) { return row(f, ctx); }).join('')) ? '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' : (section('fx', 'Extras', extra, ctx) || groups ? '' : '<p class="soft" id="noFacts">No facts on file yet.</p>')) +
-      section('fx', 'Extras', extra, ctx) + groups + '</div>';
+      section('fx', 'Extras', extra, ctx) + groups + earlierHtml(ctx, list) + '</div>';
   }
 
   /* the new core with Matt's value for one field (and half baths when the baths text gave one); for one of
@@ -164,6 +192,23 @@
             var m = global.document.getElementById('fMsg');
             if (m) m.textContent = e.message;
             else if (!e.conflict) host.querySelector('#factsCard').insertAdjacentHTML('beforeend', '<p class="fmsg" role="alert">' + ctx.esc(e.message) + '</p>');
+          });
+      });
+    });
+    var was = host.querySelector('#earlierFacts');
+    if (was) was.addEventListener('toggle', function () { earlierOpen = was.open; });
+    host.querySelectorAll('[data-use]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var e = earlier(ctx, all), f = e && e.facts.filter(function (x) { return x.name === b.dataset.use; })[0];
+        if (!f) return;
+        var core = JP.clone(r.core || {}), off = function (on) { host.querySelectorAll('[data-use]').forEach(function (x) { x.disabled = on; }); };
+        withValue(core, f.name, f.value, r);
+        earlierOpen = true; off(true);
+        JP.save(table, r, { core: core }, [{ field: f.name, old_value: null, new_value: f.value, note: 'From the earlier listing.' }])
+          .then(function () { return JP.reload(); }, function (er) {
+            var m = global.document.getElementById('earlierMsg');
+            if (m) m.textContent = er.message;
+            if (!er.conflict) off(false);
           });
       });
     });

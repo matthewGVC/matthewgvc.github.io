@@ -188,6 +188,21 @@ const bGoogle = { built_from: J.builtFrom('brochure', {}, brochureRow, { via: 'h
 check('brochure: G: build, read through Google: dates not compared',
   ST.stale(bGoogle, brochureRow, { files: googleDates, editedPaths: Object.keys(googleDates), clock: 'google' }).state, 'fresh');
 check('brochure: the same, read from G:: a new date counts', ST.stale(bGoogle, brochureRow, { files: googleDates, editedPaths: Object.keys(googleDates) }).changes.map(c => c.now), ['file updated on Drive']);
+// a fresh folder (D166): a record made before it began is no record
+{
+  const fr = x => job({ row: Object.assign({ drive_folder: 'GVC - New York/Building Information/100 Example St/4A/2026 listing', scan: { fresh: { since: '2026-12-10T15:00:00.000Z', own: true } } }, x || {}) });
+  const made = (madeAt, built_at) => Object.assign({}, d0, { output: Object.assign({}, d0.output, { madeAt }), built_at });
+  const say = (d, row, o) => ST.stale(d, row, o || {}).state;
+  check('fresh folder: made before, at the instant, after', ['2026-12-10T14:59:59Z', '2026-12-10T15:00:00.000Z', '2026-12-11T00:00:00Z'].map(x => say(made(x), fr())), ['none', 'fresh', 'fresh']);
+  check('fresh folder: madeAt is asked before built_at; built_at alone will do; neither is before', [say(made('2026-12-01T00:00:00Z', '2026-12-12T00:00:00Z'), fr()), say(made(undefined, '2026-12-12T00:00:00Z'), fr()), say(made(), fr())], ['none', 'fresh', 'none']);
+  check('fresh folder: an old record with a file in the new folder is untracked', say(made('2026-12-01T00:00:00Z'), fr(), { fileFound: true }), 'untracked');
+  check('fresh folder: the old folder linked again, every record counts', say(made('2026-12-01T00:00:00Z'), fr({ drive_folder: 'GVC - New York/Building Information/100 Example St/4A' })), 'fresh');
+  check('counts: no record never does; no fresh folder always does', [ST.counts(null, fr()), ST.counts(made(), r0), ST.counts(made('2026-12-01T00:00:00Z'), fr())], [false, true, false]);
+  // the TV page has no drive-rules.js
+  const w = {}, src = require('fs').readFileSync(require.resolve('../assets/js/piece-stale.js'), 'utf8');
+  new Function('window', 'module', src)(Object.assign(w, { GVC_SHEETJOB: S, GVC_FACTS: require('../assets/js/job-facts.js') }), undefined);
+  check('without drive-rules.js the rule is skipped, never an error', w.GVC_STALE.stale(made('2026-12-01T00:00:00Z'), fr(), {}).state, 'fresh');
+}
 console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
 if (failures.length) {
   console.log('\n  ' + failures.join('\n\n  ') + '\n');

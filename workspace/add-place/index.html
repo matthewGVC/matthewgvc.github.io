@@ -115,6 +115,8 @@
   /* Start a listing (R6 part 1): the markets the switch row names, what the workspace already knows there, and whether a
      listing ask has outrun its six minutes. With no fresh switch row all three stay empty and the page is the folder-only one. */
   var startOn = [], known = { buildings: [], places: [], deals: [] }, slow = false;
+  // a fresh folder for the listing the stop names (door A, D166): the one being confirmed, then the one asked for; and each street number's listings, read once
+  var sure = null, freshFor = null, there = {};
   var TODAY = { title: $('apTitle').textContent, lead: $('apIntro').innerHTML, label: $('form').getAttribute('aria-label') };
   var START = { title: 'Start a listing', label: 'Start a listing',
     lead: 'Makes the folder and the Asana task, then the listing\'s page is ready to fill in. <a href="../guide/">How we name and file</a>' };
@@ -123,6 +125,7 @@
   var MAIL = 'Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', DONE_NOTE = 'The checklist is in Asana and your teammates have been emailed.', FIND = 'Open Asana and search for this address. If the task is there, ask Matt to finish the listing.';
   var START_MAYBE = 'The Asana task may have been made. Check Asana before trying again.';
   var NEED = 'Choose the point person to start.', LEAVE = 'You can leave this page. It carries on.';
+  var OLDER = 'This address had an older folder. It is untouched, and the new listing has its own folder inside it.';
   // what a screen reader is told beside each of a listing ask's lines (the dot says it to the eye)
   var SAID = { done: 'Done', doing: 'In progress', wait: 'Waiting', failed: 'Not made' };
   var SLOW = 'This is taking longer than usual. It will finish on its own, within half an hour; look in Resell then.', STILL = 'This listing is still being made. Give it a few minutes.';
@@ -160,20 +163,62 @@
     return '<span class="lbl" id="apSugL">Did you mean</span><div class="ap-sug-list" role="group" aria-labelledby="apSugL">' + s.map(function (x, i) {
       return '<button class="b ghost" type="button" data-sug="' + i + '">' + esc(x.address + (x.town ? ', ' + x.town : '')) + '</button>'; }).join('') + '</div>';
   }
+  // is a listing at the address, unit and town typed (a town missing on either side passes)
+  function atHome() {
+    var a = FR.tidy(f.address), unit = ADDR.unitKey(f.unit), town = FP.townRequired(f.market, f.type) ? townKey(f.town) : '';
+    return function (r) {
+      var u = P.unitOf({ address: r.address, unit: r.unit }), t = townKey(r.city);
+      return !!u.address && ADDR.sameStreet(u.address, a) && ADDR.unitKey(u.unit) === unit && (!t || !town || t === town);
+    };
+  }
+  /* the listings at the street number typed, closed ones too: one read a number, newest first; [] until it lands, or when it fails */
+  function readThere() {
+    var m = /^(\d+)\s+\S/.exec(FR.tidy(f.address)), key = m && f.market + '|' + m[1];
+    if (!key || there[key]) return;
+    there[key] = [];
+    P.call('/rest/v1/properties?select=id,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city&market=eq.' + f.market +
+      '&core->>address=ilike.' + m[1] + encodeURIComponent(' ') + '*&order=created_at.desc&limit=50').then(function (r) { there[key] = r || []; if (!req) refresh(); }, function () { /* the page then promises only the rule's path */ });
+  }
+  function earlierHere() {
+    var m = /^\d+/.exec(FR.tidy(f.address));
+    return ((m && there[f.market + '|' + m[0]]) || []).filter(function (r) { return r.side !== 'buy' && r.stage; }).filter(atHome());
+  }
+  /* where a new listing's folder goes: the home's own folder when an earlier listing is on it, else the rule's; and what is made there */
+  function whereHtml(w, s) {
+    if (!w.path) return { path: w.why, note: '' };
+    if (!starting()) return { path: w.text, note: '' };
+    if (s) return { path: w.path, note: '' };
+    var fresh = GVC_DRIVE_RULES.freshName(f.type === 'rental' ? 'rental' : 'sale', FR.nyYear());
+    var last = earlierHere().filter(function (r) { return r.folder_state === 'linked' && r.drive_folder; })[0];
+    if (last && FR.fits({ market: f.market, type: f.type, unit: f.unit }, last.drive_folder) === 'ok')
+      return { path: GVC_DRIVE_RULES.freshBase(last.drive_folder), note: 'This address has an earlier listing. The new one gets its own ' + fresh + ' folder, inside the same ' + (FR.tidy(f.unit) ? 'apartment ' : '') + 'folder.' };
+    return { path: w.path, note: 'If there is already a folder for this home, the new one gets its own ' + fresh + ' folder inside it.' };
+  }
+  // the newest earlier listing of this kind is only off the market: it may be the same one coming back
+  function backHtml(s) {
+    var kind = f.type === 'rental' ? 'rental' : 'sale', last = s ? null : earlierHere().filter(function (r) { return (r.kind || 'sale') === kind; })[0];
+    return last && last.stage === 'Off market' ? 'The earlier listing is off the market. If this is the same listing coming back, bring it back instead. <a href="../job/?listing=' + esc(encodeURIComponent(last.id)) + '">Open ' + esc(last.label || 'the listing') + '</a>' : '';
+  }
+  /* under the stop: a clean year folder for the listing already here, when it is in Prep and its folder is one the standard keeps it in */
+  function freshHtml(s) {
+    var r = s && s.listing, a = r && r.folder_state === 'linked' && !FR.onThisYears(r, FR.nyYear()) ? ASK.fresh(r) : null;
+    if (!a || !a.confirm) { sure = null; return ''; }
+    if (sure !== r.id) { sure = null; return '<button class="b" type="button" id="apFreshGo">' + GVC_ICON('folder') + 'Start a fresh folder for it</button>'; }
+    return '<p class="ap-need" id="apSure" tabindex="-1">' + esc(a.confirm) + '</p><div class="ap-acts"><button class="b primary" type="button" id="apFreshYes"' + (busy ? ' disabled' : '') + '>Make the fresh folder</button>' +
+      '<button class="b" type="button" id="apFreshNo"' + (busy ? ' disabled' : '') + '>Cancel</button></div>';
+  }
   /* the two stops: an address with no street number, and a live listing (or a pitch with its own Asana task) of that
      kind already at that address and unit. Compared as the sync compares, with what the browser has. */
   function stopOf() {
     var a = FR.tidy(f.address);
     if (!a || !plan().path) return null;   // the path box already says what is missing
     if (!/^\d/.test(a)) return { text: 'Start the address with its street number, like 153 E57. A listing can\'t be started without one.' };
-    var kind = f.type === 'rental' ? 'rental' : 'sale', unit = ADDR.unitKey(f.unit), town = FP.townRequired(f.market, f.type) ? townKey(f.town) : '';
+    var kind = f.type === 'rental' ? 'rental' : 'sale', here = atHome();
     var at = known.deals.filter(function (r) {
-      if (r.market !== f.market || r.side === 'buy' || (r.kind || 'sale') !== kind || FR.LIVE_STAGES.indexOf(r.stage) === -1) return false;
-      var u = P.unitOf({ address: r.address, unit: r.unit }), t = townKey(r.city);
-      return !!u.address && ADDR.sameStreet(u.address, a) && ADDR.unitKey(u.unit) === unit && (!t || !town || t === town);
+      return r.market === f.market && r.side !== 'buy' && (r.kind || 'sale') === kind && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && here(r);
     });
     var listing = at.filter(function (r) { return r.stage !== 'Pitch'; })[0], pitch = at.filter(function (r) { return r.stage === 'Pitch' && r.asana_gid; })[0];
-    if (listing) return { text: 'This listing is already in the workspace.', href: '../job/?listing=' + encodeURIComponent(listing.id), link: 'Open ' + (listing.label || 'the listing') };
+    if (listing) return { text: 'This listing is already in the workspace.', href: '../job/?listing=' + encodeURIComponent(listing.id), link: 'Open ' + (listing.label || 'the listing'), listing: listing };
     if (pitch) return { text: 'This address is already a pitch. Move the pitch on in Asana.' };
     return null;
   }
@@ -184,6 +229,7 @@
 
   function formHtml() {
     var w = plan(), needTown = FP.townRequired(f.market, f.type), on = starting(), s = on ? stopOf() : null;
+    if (on) readThere();
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
         MK.CODES.map(function (c) { return '<button type="button" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
     var type = '<div class="ap-row"><span class="lbl" id="apTypeL">' + (on ? 'Sale or rental' : 'It is a') + '</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
@@ -192,7 +238,7 @@
         '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="For example 8F" value="' + esc(f.unit) + '"></label></div>';
     var hint = '<p class="ap-hint">Write the address as Asana does. Leave the unit blank for a house or a whole building.</p>';
     var town = needTown ? '<label class="ap-row"><span class="lbl">Town</span><input class="inp" id="apTown" maxlength="80" autocomplete="off" value="' + esc(f.town) + '"></label>' : '';
-    var where = '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(w.path ? w.text : w.why) + '</p></div>';
+    var go = whereHtml(w, s), where = '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(go.path) + '</p>' + (on ? '<p class="ap-note" id="apInside">' + esc(go.note) + '</p>' : '') + '</div>';
     var error = '<p class="ap-err" id="apErr" role="alert">' + esc(err) + '</p></div>';
     if (!on) {
       return '<div class="ap-form">' + market + type + address + hint + town + where +
@@ -201,7 +247,7 @@
     var people = leads();
     if (f.lead && !people.some(function (a) { return a.id === f.lead; })) f.lead = '';
     // the stop sits right under the address it is about, then how to write one, then the matches
-    return '<div class="ap-form">' + market + address + '<p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p>' +
+    return '<div class="ap-form">' + market + address + '<p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p><div class="ap-sug" id="apFresh">' + freshHtml(s) + '</div><p class="ap-need" id="apBack">' + backHtml(s) + '</p>' +
       '<p class="ap-hint" id="apHow">Start with the street number, like 1 Test St. Leave Unit blank for a house or a whole building.</p>' +
       '<div class="ap-sug" id="apSug">' + sugHtml() + '</div>' + type + town +
       '<label class="ap-row"><span class="lbl">Point person</span><select class="inp" id="apLead"><option value="">Choose an agent</option>' +
@@ -218,8 +264,9 @@
     out += '<p class="ap-state' + (req.status === 'failed' ? ' bad' : '') + '" id="apState" data-state="' + esc(req.status) + '" role="status"><b>' + esc(ASK.stateWord(req)) + '</b>: ' + esc(placeOf()) + '</p>';
     notes.forEach(function (n) { out += '<p class="ap-note" data-note>' + esc(n) + '</p>'; });
     if (req.status === 'done' && res.path) out += '<p class="ap-path" style="margin-top:12px">' + esc(res.path) + '</p>';
-    out += '<div class="ap-acts">' + folderActs(url);
-    if (!ASK.open(req)) out += '<button class="b' + (req.status === 'done' && url ? ' ghost' : ' primary') + '" type="button" id="apAgain">' + (req.status === 'failed' ? 'Try again' : 'Add another') + '</button>';
+    if (freshFor && req.status === 'done') out += '<div class="ap-acts"><a class="b primary" id="apListing" href="../job/?listing=' + esc(encodeURIComponent(freshFor.id)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(freshFor.label || 'the listing') + '</a>';
+    else out += '<div class="ap-acts">' + folderActs(url);
+    if (!ASK.open(req) && !(freshFor && req.status === 'done')) out += '<button class="b' + (req.status === 'done' && url ? ' ghost' : ' primary') + '" type="button" id="apAgain">' + (req.status === 'failed' ? 'Try again' : 'Add another') + '</button>';
     out += '</div><p class="ap-note" id="apCopied" role="status">' + esc(copied) + '</p>';
     return out;
   }
@@ -234,6 +281,8 @@
     var open = ASK.open(req), failed = req.status === 'failed', made = madeListing(), states = FR.stepStates(req), tail = '';
     if (open && !slow) tail += '<p class="ap-note" id="apLeave">' + esc(LEAVE) + '</p>';
     if (made) tail += '<p class="ap-note" id="apDoneNote">' + esc(DONE_NOTE) + '</p>';
+    if (made && ASK.result(req).path) tail += '<p class="ap-path" id="apMade" style="margin-top:12px">' + esc(ASK.result(req).path) + '</p>';
+    if (made && ASK.result(req).olderFolder) tail += '<p class="ap-note" id="apOlder">' + esc(OLDER) + '</p>';
     if (copied) tail += '<p class="ap-note" data-joined>' + esc(copied) + '</p>';
     if (slow && open) tail += '<p class="ap-note" id="apSlow" role="status">' + esc(SLOW) + '</p>';
     tail += '<div class="ap-acts">';
@@ -281,7 +330,7 @@
     return true;
   }
   function head() {
-    var h = starting() ? START : TODAY;
+    var h = starting() || freshFor ? START : TODAY;
     if ($('apTitle').textContent !== h.title) { $('apTitle').textContent = h.title; $('apIntro').innerHTML = h.lead; $('form').setAttribute('aria-label', h.label); }
   }
   function paint() {
@@ -293,10 +342,14 @@
   }
   // what typing changes, without a redraw (focus stays put): the path, the matches, the stop and the button
   function refresh() {
-    var w = plan(), p = $('apPath'), g = $('apGo'), on = starting(), s = on ? stopOf() : null;
-    if (p) { p.textContent = w.path ? w.text : w.why; p.classList.toggle('soft', !w.path); }
+    var w = plan(), p = $('apPath'), g = $('apGo'), on = starting(), s = on ? stopOf() : null, go = whereHtml(w, s);
+    if (on) readThere();
+    if (p) { p.textContent = go.path; p.classList.toggle('soft', !w.path); }
     if (on && $('apSug')) $('apSug').innerHTML = sugHtml();
+    if (on && $('apInside')) $('apInside').textContent = go.note;
     if (on && $('apStop')) $('apStop').innerHTML = stopHtml(s);
+    if (on && $('apFresh')) $('apFresh').innerHTML = freshHtml(s);
+    if (on && $('apBack')) $('apBack').innerHTML = backHtml(s);
     if (on && $('apNeed')) $('apNeed').textContent = needWord(w, s);
     if (g) g.disabled = !ready(w, s);
   }
@@ -335,13 +388,31 @@
       if (e.target.closest('#apAgain')) {
         var failed = req && req.status === 'failed';
         if (timer) { clearInterval(timer); timer = null; }
-        req = null; copied = ''; slow = false;
+        req = null; freshFor = null; copied = ''; slow = false;
         if (!failed) f.address = f.unit = f.town = f.lead = '';
         paint(); return;
       }
       if (e.target.closest('#apCopy')) {
         var u = (req.result || {}).url;
         (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { copied = 'Copied the Drive link.'; }, function () { copied = u; }).then(function () { var c = $('apCopied'); if (c) c.textContent = copied; });
+        return;
+      }
+      if (e.target.closest('#apFreshGo, #apFreshNo')) {
+        var st = stopOf(), yes = !!e.target.closest('#apFreshGo');
+        sure = yes && st && st.listing ? st.listing.id : null; err = ''; paint();
+        var to = $(yes ? 'apSure' : 'apFreshGo'); if (to) to.focus();
+        return;
+      }
+      if (e.target.closest('#apFreshYes') && !busy) {
+        var l = (stopOf() || {}).listing;
+        if (!l) return;
+        busy = true; err = ''; paint();
+        ASK.send({ market: l.market, type: l.kind === 'rental' ? 'rental' : 'resale', address: l.address, unit: l.unit, town: l.city, propertyId: l.id, fresh: true }).then(function (x) {
+          busy = false; sure = null; req = x.req; freshFor = req ? l : null;
+          if (!req) err = 'It was asked for, but the page can\'t find it. Reload the page.';
+          else if (x.joined) copied = 'This folder was already asked for. Here is where it stands.';
+          paint(); follow();
+        }, function (er) { busy = false; err = er.message || 'That didn\'t go through. Try again in a minute.'; paint(); });
         return;
       }
       var go = e.target.closest('#apGo');
@@ -378,7 +449,7 @@
     return Promise.all([
       get('/rest/v1/buildings?select=id,label,market&order=label.asc&limit=1000'),
       houses.length ? get('/rest/v1/places?select=address,town,market&market=in.(' + houses.join(',') + ')&order=address.asc&limit=1000') : [],
-      get('/rest/v1/properties?select=id,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000')
+      get('/rest/v1/properties?select=id,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000')
     ]).then(function (r) { known = { buildings: r[0], places: r[1], deals: r[2] }; });
   }
 

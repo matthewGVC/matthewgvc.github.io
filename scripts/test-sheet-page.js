@@ -401,6 +401,15 @@ function part(n) {
   check('team: Get PDF is the file in Drive', await t.page.$eval('#jobBar a[data-get]', a => a.href).catch(() => null), 'https://drive.google.com/file/d/S1/view');
   await t.ctx.close();
 
+  // made before the listing's fresh folder began (D166): no Get PDF for a teammate or an ops manager, no Open for the owner
+  for (const [role, sel] of [['team', '[data-get]'], ['ops', '[data-get]'], ['owner', '[data-open]']]) for (const [at, want] of [['2026-12-01T00:00:00Z', false], ['2026-12-20T00:00:00Z', true]]) {
+    const R = rowsFor({ documents: [{ property_id: 'p1', tool: 'showsheet', version: 2, state: {}, output: { name: 's.pdf', url: 'https://drive.google.com/file/d/S1/view', via: 'helper', madeAt: at } }] }), j = R.properties.find(x => x.id === 'p1');
+    j.drive_folder += '/2026 listing'; j.scan = Object.assign({}, j.scan, { fresh: { since: '2026-12-10T15:00:00Z', own: true } });
+    t = await open(browser, { rows: R, members: [{ name: 'Some One', initials: 'SO', role, market: 'NYC' }] });
+    check('fresh folder, ' + role + ': a PDF made ' + (want ? 'since is' : 'before is not') + ' offered', (await t.page.$('#jobBar a' + sel)) !== null, want);
+    await t.ctx.close();
+  }
+
   // the helper couldn't: its sentence on the bar
   t = await open(browser, { rows: Object.assign(rowsFor({}), { piece_requests: [{ id: 'f1', property_id: 'p1', tool: 'showsheet', status: 'failed', asked_at: '2026-10-22T10:00:00Z', message: 'The job\'s Drive folder isn\'t on this computer.' }] }) });
   check('helper refusal: shown on the bar', (await text(t.page, '#jobBar')).includes('The helper couldn\'t make it: The job\'s Drive folder isn\'t on this computer.'), true);

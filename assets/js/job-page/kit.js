@@ -24,7 +24,7 @@
 
    Never a file's own name on the card: "Updated 5 Dec · 24 photos", "Made 3 Nov · A5 · 6
    older versions". The track's states: done (file and tick) · fileOpen (file, Asana open) ·
-   tickedNoFile · notStarted · notUsed (signage in NYC: no row) · tracked (video, tracked only).
+   tickedNoFile · notHere (ticked before the listing's fresh folder began) · notStarted · notUsed (signage in NYC: no row) · tracked (video, tracked only).
    Drawn from last night's scan at once, then live from Drive when it is connected here. Open
    goes to the file's own page on drive.google.com when Drive is read through Google, else shows
    it from Drive (desktop); Copy Drive link asks the helper (POST /drive-link), else uses the
@@ -38,7 +38,7 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
   var STATE = {
-    done: ['Done', 'made dot'], fileOpen: ['File, Asana open', 'stale'], tickedNoFile: ['Ticked, no file', 'stale'],
+    done: ['Done', 'made dot'], fileOpen: ['File, Asana open', 'stale'], tickedNoFile: ['Ticked, no file', 'stale'], notHere: ['Not in this folder yet', ''],
     notStarted: ['Not started', ''], notUsed: ['Not used here', ''], tracked: ['Tracked only', '']
   };
   var ICON = { floorplan: 'file', photos: 'photo', showsheet: 'file', brochure: 'file', postcard: 'file', signage: 'file', video: 'file', openhouse: 'file' };
@@ -558,7 +558,7 @@
 
   function rowsHtml(pieces, ctx, live) {
     var r = ctx.row, esc = ctx.esc, I = ctx.I, D = JP.drive;
-    var t = global.GVC_KIT.track({ kind: r.kind, market: r.market, pieces: pieces, checklist: (r.asana || {}).checklist, match: r.match });
+    var t = global.GVC_KIT.track({ kind: r.kind, market: r.market, pieces: pieces, checklist: (r.asana || {}).checklist, match: r.match, fresh: global.GVC_DRIVE_RULES.freshOf(r) });
     current = {};
     var out = [], counted = 0, done = 0;
     // an agent sees a tile for each piece that exists and one line naming the rest (stage 11b: less is more)
@@ -582,13 +582,19 @@
 
   /* the Marketing card: every row at once, from last night's scan (no files when the folder isn't
      linked) until Drive is read here, then from Drive. inner: the floorplans, photos and posts below. */
+  /* an agent has no Folder card: when this listing was moved to a fresh folder, the way back to the folder it had (never a
+     closed listing's: fresh.own, D166) sits here */
+  function earlierFiles(ctx) {
+    var f = ctx.slim ? global.GVC_DRIVE_RULES.freshOf(ctx.row) : null;
+    return f && f.own && DRIVE_LINK.test(f.earlierUrl || '') ? '<a class="b sm" data-earlier href="' + ctx.esc(asMe(f.earlierUrl)) + '" target="_blank" rel="noopener">Earlier files</a>' : '';
+  }
   function html(ctx, inner) {
     var m = JP.drive.mode(ctx);
     var x = rowsHtml(m === 'none' ? {} : (ctx.row.scan && ctx.row.scan.pieces) || {}, ctx, false);
     var note = m === 'none' ? 'Link the job\'s Drive folder to see its files.' : m === 'checking' ? 'Checking Drive…' : m === 'live' ? 'Reading the folder…' : '';
     return '<div class="card" id="kitCard" data-open><div class="card-h"><div><h2>Marketing materials</h2>' + (ctx.slim ? '' : '<p>Each piece: made or not, up to date or not, and its files.</p>') + '</div>' +
       // someone who only opens the files gets no tally: their tiles are the pieces that exist, and a count of tracked steps would not match them
-      (ctx.slim ? '' : '<span class="chip" id="kitCount" title="The pieces tracked in Asana or made here">' + x.done + ' of ' + x.of + ' tracked done</span>') + '</div>' +
+      (ctx.slim ? earlierFiles(ctx) : '<span class="chip" id="kitCount" title="The pieces tracked in Asana or made here">' + x.done + ' of ' + x.of + ' tracked done</span>') + '</div>' +
       (note ? '<p class="soft' + (m === 'none' ? '' : ' skel-wait') + '" data-reading>' + note + '</p>' : '') + (m === 'scan' ? '<p class="soft"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open these files.</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
       '<p class="soft" id="kitMsg" role="status" style="font-size:13px;margin-top:8px">' + ctx.esc(JP.drive.msgs.kit || '') + '</p>' + (inner || '') + '</div>';
   }

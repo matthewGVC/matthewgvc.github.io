@@ -22,6 +22,12 @@
    A Pitch-stage deal always asks Sale or Rental first (its kind is only the default); any other deal uses its kind.
    Developments and their houses never get it (decision 21).
 
+   Start a fresh folder (R7, D166; owner and ops): a listing in Prep gets a clean year folder ("5A/2026 listing") inside the
+   one it has, after a sentence that says so and a second press. Not drawn once it is on this year's, unless an older listing
+   is on the same folder; a folder the standard would not keep it in says so instead. With no folder linked, it is offered
+   only where Make its folder stopped at the home's old folder (result.existing). While a listing is on a year folder the
+   card shows Earlier files and the place's past listings.
+
    The tree shows readable folders only (two levels open), each with its
    file count and newest date, never a file's name (Matt, 11-03); loose top files as a count; paperwork as one
    greyed "Docs\ · never read" line. No paperwork name is ever shown.
@@ -176,7 +182,7 @@
   }
 
   /* ---------- Make its folder ---------- */
-  var mk = { pid: null, seed: null, req: null, type: null, town: '', busy: false, msg: '', note: '', timer: null };
+  var mk = { pid: null, seed: null, req: null, type: null, town: '', busy: false, msg: '', note: '', sure: false, older: null, timer: null };
 
   function dealTown(row) {
     var f = (row.asana && row.asana.fields) || {};
@@ -189,7 +195,7 @@
   }
   function seed(ctx) {
     var r = ctx.row;
-    if (mk.pid !== r.id) { mk = { pid: r.id, seed: null, req: null, type: null, town: dealTown(r), busy: false, msg: '', note: '', timer: mk.timer }; }
+    if (mk.pid !== r.id) { mk = { pid: r.id, seed: null, req: null, type: null, town: dealTown(r), busy: false, msg: '', note: '', sure: false, older: null, timer: mk.timer }; }
     if (mk.seed !== ctx.folderReq) { mk.seed = ctx.folderReq; mk.req = ctx.folderReq || null; }
     if (!mk.type) mk.type = r.kind === 'rental' ? 'rental' : 'resale';
   }
@@ -201,6 +207,21 @@
     // the name is the rule's, made from the deal's address and unit (the desktop reads the Asana label, which the same rule writes)
     return global.GVC_FOLDER_PREVIEW.of(c.address ? { market: r.market, type: mk.type, address: c.address, unit: c.unit, town: mk.town }
       : { market: r.market, type: mk.type, name: r.label, address: r.label, town: mk.town });
+  }
+  /* the fresh folder this card may offer: { confirm }, { stop } or null. older: is an earlier listing on this same folder */
+  function onYears(r) { return global.GVC_FOLDER_REQUEST.onThisYears(r, global.GVC_FOLDER_REQUEST.nyYear()); }
+  function freshOffer(ctx) {
+    var r = ctx.row, req = mk.req, none = mode(ctx) === 'none';
+    if (!ctx.canFolder || ctx.kind !== 'listing' || ctx.dev || (!none && onYears(r) && !mk.older)) return null;
+    return global.GVC_FOLDER_ASK.fresh(r, none && req && req.status === 'failed' ? global.GVC_FOLDER_ASK.result(req).existing : null);
+  }
+  function freshHtml(ctx) {
+    var f = freshOffer(ctx), esc = ctx.esc, off = mk.busy ? ' disabled' : '';
+    if (!f) return '';
+    if (f.stop) return '<p class="fmk-note" data-fresh-stop>' + esc(f.stop) + '</p>';
+    if (!mk.sure) return '<div><button class="b" type="button" id="fmkFresh">' + ctx.I('folder') + (mode(ctx) === 'none' ? 'Start a fresh folder inside it' : 'Start a fresh folder') + '</button></div>';
+    return '<div class="fmk-form"><p class="fmk-state" id="fmkSure" tabindex="-1">' + esc(f.confirm) + '</p><div class="fbtn"><button class="b primary" type="button" id="fmkYes"' + off + '>Make the fresh folder</button>' +
+      '<button class="b" type="button" id="fmkNo"' + off + '>Cancel</button></div></div>';
   }
   function makeHtml(ctx) {
     var esc = ctx.esc, r = ctx.row, ask = global.GVC_FOLDER_ASK, req = mk.req, out = '';
@@ -224,6 +245,7 @@
         '<div><button class="b primary" type="button" id="fmkGo"' + (w.path && !mk.busy ? '' : ' disabled') + '>' + ctx.I('folder') + 'Make its folder</button></div>';
       out += '</div>';
     }
+    if (!live) out += freshHtml(ctx);
     if (mk.note) out += '<p class="fnote" role="status">' + esc(mk.note) + '</p>';
     if (mk.msg) out += '<p class="fmsg" role="alert">' + esc(mk.msg) + '</p>';
     return out;
@@ -256,21 +278,31 @@
     var box = host.querySelector('#folderMake');
     if (!box) return;
     var ask = global.GVC_FOLDER_ASK;
+    var send = function (o) {
+      mk.busy = true; mk.msg = ''; mk.note = ''; paintMake(host, ctx);
+      ask.send(o).then(function (x) {
+        mk.busy = false; mk.sure = false; mk.req = x.req;
+        if (x.joined) mk.note = 'This folder was already asked for. Here is where it stands.';
+        paintMake(host, ctx); poll(host, ctx);
+      }, function (er) {
+        mk.busy = false; mk.msg = er.message || 'The request didn\'t go through.'; paintMake(host, ctx);
+      });
+    };
     box.addEventListener('click', function (e) {
+      var fresh = e.target.closest('#fmkFresh, #fmkNo');
+      if (fresh) { mk.sure = fresh.id === 'fmkFresh'; mk.msg = ''; paintMake(host, ctx); var to = box.querySelector(mk.sure ? '#fmkSure' : '#fmkFresh'); if (to) to.focus(); return; }
+      if (e.target.closest('#fmkYes') && !mk.busy) {
+        var q = ctx.row, qc = q.core || {};
+        send({ market: q.market, type: q.kind === 'rental' ? 'rental' : 'resale', address: qc.address || q.label, unit: qc.unit, town: dealTown(q), propertyId: q.id, fresh: true });
+        return;
+      }
       var t = e.target.closest('[data-ftype]');
       if (t) { mk.type = t.dataset.ftype; mk.msg = ''; mk.note = ''; paintMake(host, ctx); var again = box.querySelector('[data-ftype="' + mk.type + '"]'); if (again) again.focus(); return; }
       var go = e.target.closest('#fmkGo');
       if (!go || go.disabled || mk.busy) return;
       var r = ctx.row, c = r.core || {}, w = wanted(ctx);
       if (!w.path) return;
-      mk.busy = true; mk.msg = ''; mk.note = ''; paintMake(host, ctx);
-      ask.send({ market: r.market, type: mk.type, address: c.address || r.label, unit: c.unit, town: mk.town, propertyId: r.id }).then(function (x) {
-        mk.busy = false; mk.req = x.req;
-        if (x.joined) mk.note = 'This folder was already asked for. Here is where it stands.';
-        paintMake(host, ctx); poll(host, ctx);
-      }, function (er) {
-        mk.busy = false; mk.msg = er.message || 'The request didn\'t go through.'; paintMake(host, ctx);
-      });
+      send({ market: r.market, type: mk.type, address: c.address || r.label, unit: c.unit, town: mk.town, propertyId: r.id });
     });
     box.addEventListener('input', function (e) {
       if (e.target.id !== 'fmkTown') return;
@@ -280,6 +312,27 @@
       if (g) g.disabled = !w.path || mk.busy;
     });
     poll(host, ctx);
+    // on this year's folder already: only an older listing linked to the same one (by hand) lets this one have the next
+    var row = ctx.row;
+    if (mk.older === null && row.stage === 'Prep' && mode(ctx) !== 'none' && onYears(row)) {
+      mk.older = false;
+      global.GVC_PROPS.call('/rest/v1/properties?drive_folder=eq.' + encodeURIComponent(row.drive_folder) + '&folder_state=eq.linked&select=id,created_at&limit=20').then(function (list) {
+        if (mk.pid !== row.id || !(list || []).some(function (x) { return x.id !== row.id && x.created_at < row.created_at; })) return;
+        mk.older = true;
+        if (host.isConnected) paintMake(host, ctx);
+      }, function () { /* no answer: nothing is offered */ });
+    }
+  }
+
+  /* while the listing is on a year folder of its own: the folder before it, and the place's past listings */
+  function earlierHtml(ctx) {
+    var f = global.GVC_DRIVE_RULES.freshOf(ctx.row), esc = ctx.esc;
+    if (!f) return '';
+    var url = DRIVE_URL.test(f.earlierUrl || '') ? f.earlierUrl : '';
+    var past = JP.deals.rows(ctx.deals, ctx.row.id).past.filter(function (d) { return d.type === 'Sale' || d.type === 'Rental'; }).map(function (d) {
+      return '<a href="../job/?listing=' + encodeURIComponent(d.slug) + '">' + esc(d.word + ' ' + d.year) + '</a>'; }).join(', ');
+    return (url ? '<div class="fbtn"><a class="b sm" data-earlier href="' + esc(global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(url) : url) + '" target="_blank" rel="noopener">Earlier files</a></div>' : '') +
+      (past ? '<p class="fnote" data-earlier-here>Earlier here: ' + past + '</p>' : '');
   }
 
   function html(ctx) {
@@ -291,7 +344,7 @@
     else body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
     return '<div class="card" id="folderCard"><div class="card-h"><div><h2>Folder</h2></div>' +
       (r.drive_folder ? '<button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button>' : '') + '</div>' +
-      (r.drive_folder ? '<div class="path">' + esc(gPath(r)) + '</div>' : '') + mismatchLines(ctx) +
+      (r.drive_folder ? '<div class="path">' + esc(gPath(r)) + '</div>' : '') + earlierHtml(ctx) + mismatchLines(ctx) +
       '<div id="folderBody">' + body + '</div>' + (ctx.canFolder && ctx.kind === 'listing' ? '<div class="fmk" id="folderMake">' + makeHtml(ctx) + '</div>' : '') + '<p class="soft" id="folderMsg" role="status" style="font-size:13px;margin-top:8px">' + esc(msgs.folder || '') + '</p></div>';
   }
 

@@ -50,6 +50,9 @@ check('the brochure row gets the clock too', (K.judgeAll(Object.assign({}, ctx, 
   { via: 'helper', photos: ['01', '02'].map(n => ({ path: 'Photos/Edited/' + n + '.jpg', modified: '2026-12-02T10:00:00Z' })) }) }] }), { photos: google }, true)
   .filter(x => x.tool === 'brochure')[0] || { s: {} }).s.state, 'fresh');
 
+const freshRow = Object.assign({}, row, { drive_folder: 'GVC - New York/Building Information/100 Example St/PH/2026 listing', scan: { fresh: { since: '2026-12-10T15:00:00Z' } } });
+check('fresh folder: a sheet made before it began reads as not made, a file or none', [{}, { showsheet: [{ name: 'Showsheet - x.pdf', path: 'Showsheet/Showsheet - x.pdf' }] }].map(x => (K.judge(Object.assign({}, ctx, { row: freshRow }), x, true) || {}).state), ['none', 'untracked']);
+
 console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
 if (failures.length) {
   console.log('\n  ' + failures.join('\n\n  ') + '\n');

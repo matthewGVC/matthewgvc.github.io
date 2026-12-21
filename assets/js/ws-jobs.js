@@ -17,7 +17,8 @@
   var P = window.GVC_PROPS, W = window.GVC_WS, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   // a property that belongs to a development (its own sale listing) is new dev, not resell (Matt, 10-29);
   // our own purchases (side 'buy') are on neither
-  var mine = function (j) { return j.type !== 'development' && !j.devProjectId && j.side !== 'buy'; };
+  // except a new development home that has become a listing (D169), in this person's own states
+  var mine = function (j) { return j.type !== 'development' && (!j.devProjectId || (j.ownListing && S.inState(j))) && j.side !== 'buy'; };
   var f = { market: '', type: '', q: '' }, data = null, agentsOf = {}, postsBy = {}, S = null;   // S: what this person sees (GVC_SEES.of(whoAmI()))
   /* column sorting: no column chosen = by stage in the order a deal moves (Prep, Active, Accepted offer, In contract; as the Overview groups them), pitches last, then by name */
   var sort = { key: null, dir: 1 };

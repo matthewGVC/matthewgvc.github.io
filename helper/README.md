@@ -184,7 +184,7 @@ Tests: `test-folder-make.js`, `test-asana-write.js`, `test-asana-events.js`, `te
 - **Known homes** (an entry of `LINKS` in `assets/js/dev-pipeline.js` with a lot): such a task never makes a listing. Errors lists it as "same address".
 - **A listing named "House N" or "N" on a two-home lot's street** joins that development (D169), new or already here, and so does its place when
   it had none; the change log says "Joined the development ...". The development's own house listing is never set from a task that has a unit.
-  A street Asana spells another way goes in `ALSO_SPELLED` (`asana/link.js`), never in `dev-addresses.js`.
+  A street Asana spells another way goes in `ALSO_SPELLED` (`asana/link.js`; a task made again reads it too, so it finds its own row), never in `dev-addresses.js`.
 - **A build step Asana still has open** (`overview.asanaOpen`, kept by each read) is never ticked by the date of a South Street file (`scan.js`);
   a tick the folder had given goes, with "Still open in Asana" in the log. What Matt ticked stays.
 - **A listing relinked to another task of the same home** keeps its dates, suggested agents and checklist (`properties.asana.kept`)

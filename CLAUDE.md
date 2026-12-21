@@ -304,7 +304,7 @@ The New Dev board groups by state and draws the lines in life order, with the pi
 One rule in `assets/js/workspace-data.js` decides where a home shows (D169). `HOMES` names every house development and how many homes it has
 (**a new house development is one line there**; one it doesn't name, like Casa Avenida, is untouched). A home folds into its development while its
 listing is at Prep and its Asana task sits in TJ New Dev; from then on it is a listing (`ownListing`). Once every home is a listing the
-development is `homesListed`: `onceEach` takes it off the Overview and the New Dev rows, and the board names it at the foot of its state
+development is `homesListed`: `onceEach` takes it off the Overview and the New Dev rows, and the board names it right after its state's rows
 ("Now a listing: ..."). An agent may not list a sold home, so a lot with one sold and one for sale stays a development for them until it is set to
 Finished. Another state's listed home shows to an ops manager on the Overview only: ask `S.inState(job)` for "my state's listings". The Sunday email's building-work line is
 the one place a listed home's development still shows. On a two-home lot the pages link to each other (`lotHomes`). The completion date is the workspace's

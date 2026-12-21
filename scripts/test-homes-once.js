@@ -21,7 +21,7 @@ function check(name, got, want) {
 const NOW = Date.now(), iso = n => new Date(NOW + n * 864e5).toISOString(), day = n => iso(n).slice(0, 10);
 const line = (code, text) => ({ list: [{ code, key: code + ':drive', text, values: { a: 1 }, since: day(-2), who: [] }], dismissed: {} });
 const home = (id, slug, label, dev, stage, unit, over) => Object.assign({ id, slug, label, kind: 'sale', side: 'list', market: 'NJ', stage, stage_source: 'Asana', version: 1, dev_project_id: dev, place_id: null, created_at: iso(-90),
-  core: { address: label.split(' (')[0], unit, city: 'Red Bank', agentIds: ['marli'] }, unit, agent_ids: ['marli'], milestones: {}, est: null, documents: [], de: null, de_listing_id: null, asana_gid: id.replace(/\D/g, '') + '77',
+  core: { address: label.split(' (')[0], unit, city: 'Red Bank', agentIds: ['marli-silver'] }, unit, agent_ids: ['marli-silver'], milestones: {}, est: null, documents: [], de: null, de_listing_id: null, asana_gid: id.replace(/\D/g, '') + '77',
   asana: { section: 'TJ New Dev' }, asana_section: 'TJ New Dev', folder_state: 'linked', drive_folder: 'x/' + slug, scan: {}, match: { list: [], dismissed: {} } }, over);
 const dev = (id, slug, label, over) => Object.assign({ id, slug, label, market: 'NJ', status: 'active', archived_at: null, version: 1, folder_state: 'linked', drive_folder: 'x/' + slug, house_listing_id: null, facts: { kind: 'sfh', town: 'Red Bank' },
   milestones: { landClosed: { done: true, on: '2026-03-01', source: 'Asana' } }, milestone_hints: [], asana_map: {}, overview: {}, units: null, match: { list: [], dismissed: {} } }, over);
@@ -36,7 +36,7 @@ const BOOK = () => ({
     home('o2', '405-old-bridge-rd-house-2', '405 Old Bridge Rd (House 2)', 'dO', 'Live', 'House 2', LISTED),
     home('n1', '20-sample-ave', '20 Sample Ave', null, 'Live', '7B', Object.assign({ market: 'NYC', core: { address: '20 Sample Ave', unit: '7B', agentIds: [] }, agent_ids: [] }, { match: line('M7', 'No Drive link in Asana.') }, LISTED))
   ],
-  calendar_events: [{ id: 'e1', event_key: 'k1', title: 'Hard hat visit', location: null, starts_at: iso(2), ends_at: null, all_day: false, kind: 'listing_showing', cancelled: false, market: 'NJ', agent_ids: ['marli'], place_id: null, property_id: 'u2', notes_feedback: [], changed_at: iso(-1) }]
+  calendar_events: [{ id: 'e1', event_key: 'k1', title: 'Hard hat visit', location: null, starts_at: iso(2), ends_at: null, all_day: false, kind: 'listing_showing', cancelled: false, market: 'NJ', agent_ids: ['marli-silver'], place_id: null, property_id: 'u2', notes_feedback: [], changed_at: iso(-1) }]
 });
 const WHO = {
   matt: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }, marli: { name: 'Marli Silver', initials: 'MS', role: 'team', markets: ['NJ'] }, nyc: { name: 'Karl Example', initials: 'KE', role: 'team', markets: ['NYC'] },
@@ -89,7 +89,7 @@ async function search(page, q) {
     check('Overview: no page errors', t.errs, []);
     /* ---------- the search ---------- */
     check('search: the lot, then its other house with a page of its own; the first house is the lot\'s page', await search(t.page, '304 union'), [['304 Union Ln', 'NJ · Development · Land & plans', 'dev=304-union-ln'], ['304 Union Ln (House 2)', 'NJ · Part of 304 Union Ln', 'listing=304-union-ln-house-2']]);
-    check('search: "304 Union House 2" finds the second house, and the lot by its homes\' names', (await search(t.page, '304 union house 2')).map(x => x[2]), ['dev=304-union-ln', 'listing=304-union-ln-house-2']);
+    check('search: "304 Union House 2" finds the second house first, then the lot by its homes\' names', (await search(t.page, '304 union house 2')).map(x => x[2]), ['listing=304-union-ln-house-2', 'dev=304-union-ln']);
     check('search: 619 Bradley comes up once, as the listing', (await search(t.page, 'bradley')).map(x => x[2]), ['listing=619-bradley-ave']);
     check('search: a two-house development whose page is its own stays, beside its houses', (await search(t.page, 'old bridge')).map(x => x[2]).sort(), ['dev=405-old-bridge-rd', 'listing=405-old-bridge-rd-house-1', 'listing=405-old-bridge-rd-house-2']);
     await t.ctx.close();
@@ -102,36 +102,46 @@ async function search(page, q) {
     check('Calendar: no page errors', t.errs, []);
     await t.ctx.close();
     /* ---------- the way between a lot's pages ---------- */
-    const sub = async page => (await page.waitForSelector('.hd h1'), page.evaluate(() => [document.querySelector('.hd h1').firstChild.textContent.trim(), [...document.querySelectorAll('.hd .sub .lot')].map(a => [a.textContent, a.getAttribute('href')]), (/(Also here:|Part of)/.exec(document.querySelector('.hd .sub').textContent) || [''])[0]]));
+    const sub = async page => (await page.waitForSelector('.hd h1'), page.evaluate(() => [document.querySelector('.hd h1').firstChild.textContent.trim(), [...document.querySelectorAll('.hd .sub .lot')].map(a => [a.textContent, a.getAttribute('href')]), document.querySelector('.hd .sub').textContent.replace(/\s+/g, ' ')]));
     for (const phone of [false, true]) {
       t = await open(browser, 'matt', 'job/?dev=304-union-ln', { phone });
-      check('job page, the lot: titled as House 1, with a link to House 2' + (phone ? ', phone' : ''), await sub(t.page), ['304 Union Ln (House 1)', [['House 2', '?listing=304-union-ln-house-2']], 'Also here:']);
-      check('job page: the link is tall enough to tap and nothing scrolls sideways' + (phone ? ', phone' : ''), await t.page.evaluate(() => [document.querySelector('.hd .lot').getBoundingClientRect().height >= 40, document.documentElement.scrollWidth <= innerWidth]), [true, true]);
+      check('job page, the lot: titled as House 1, with a link to House 2' + (phone ? ', phone' : ''), await sub(t.page), ['304 Union Ln (House 1)', [['House 2', '?listing=304-union-ln-house-2']], 'NJ · Other house: House 2']);
+      check('job page: the link is tall enough to tap and nothing scrolls sideways' + (phone ? ', phone' : ''), await t.page.evaluate(() => [document.querySelector('.hd .lot').getBoundingClientRect().height >= 44, document.documentElement.scrollWidth <= innerWidth]), [true, true]);
       if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/lot-' + (phone ? 'phone' : 'wide') + '.png' });
       await t.ctx.close();
     }
     t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2');
-    check('job page, House 2: part of the lot, with a link back', await sub(t.page), ['304 Union Ln (House 2)', [['304 Union Ln', '?dev=304-union-ln']], 'Part of']);
+    check('job page, House 2: the other house, whose page is the lot\'s, and no second link to it', await sub(t.page), ['304 Union Ln (House 2)', [['House 1', '?dev=304-union-ln']], 'NJ · Other house: House 1']);
     check('job page: no page errors', t.errs, []);
     await t.ctx.close();
     t = await open(browser, 'matt', 'job/?dev=405-old-bridge-rd');
-    check('job page, a lot with no house listing of its own: it links to both', await sub(t.page), ['405 Old Bridge Rd', [['House 1', '?listing=405-old-bridge-rd-house-1'], ['House 2', '?listing=405-old-bridge-rd-house-2']], 'Also here:']);
+    check('job page, a lot with no house listing of its own: it links to both', await sub(t.page), ['405 Old Bridge Rd', [['House 1', '?listing=405-old-bridge-rd-house-1'], ['House 2', '?listing=405-old-bridge-rd-house-2']], 'NJ · Red Bank · Red Bank · Agents: Marli Silver · Houses: House 1, House 2']);
+    await t.ctx.close();
+    t = await open(browser, 'marli', 'job/?dev=405-old-bridge-rd');
+    check('job page, an agent: no way to a closed house', (await sub(t.page))[1], [['House 2', '?listing=405-old-bridge-rd-house-2']]);
+    await t.ctx.close();
+    t = await open(browser, 'matt', 'job/?listing=405-old-bridge-rd-house-2');
+    check('job page, a house on a lot with a page of its own: the other house and the lot, each phrase in one piece', [await sub(t.page), await t.page.$$eval('.hd .sub > *', l => l.map(e => e.textContent.trim()))],
+      [['405 Old Bridge Rd (House 2)', [['House 1', '?listing=405-old-bridge-rd-house-1'], ['405 Old Bridge Rd', '?dev=405-old-bridge-rd']], 'NJ · Other house: House 1 · Part of 405 Old Bridge Rd'], ['NJ', '· Other house: House 1', '· Part of 405 Old Bridge Rd']]);
+    if (process.env.SHOTS) { await t.page.setViewportSize({ width: 390, height: 844 }); await t.page.screenshot({ path: process.env.SHOTS + '/house2-phone.png' }); }
     await t.ctx.close();
     t = await open(browser, 'matt', 'job/?dev=619-bradley');
-    check('job page, one home: the development\'s title, no such line', await sub(t.page), ['619 Bradley', [], '']);
+    check('job page, one home that is a listing: the header says Active, then the build\'s phase', await t.page.$$eval('.hd h1 .chip', l => l.map(c => c.textContent)), ['Active', 'Land & plans']);
+    if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/bradley.png' });
+    check('job page, one home: the development\'s title, no such line', await sub(t.page), ['619 Bradley', [], 'NJ']);
     await t.ctx.close();
-    t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2', { fail: (n, u) => n === 'dev_projects' && /slug,label$/.test(u.searchParams.get('select')) && u.searchParams.has('id') });
-    check('job page: that read failing only leaves the line out', [await sub(t.page), t.errs], [['304 Union Ln (House 2)', [], ''], []]);
+    t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2', { fail: (n, u) => n === 'dev_projects' && /slug,label,house_listing_id$/.test(u.searchParams.get('select')) && u.searchParams.has('id') });
+    check('job page: that read failing only leaves the line out', [await sub(t.page), t.errs], [['304 Union Ln (House 2)', [], 'NJ'], []]);
     await t.ctx.close();
     /* ---------- the book as each person sees it (the plan's section 4) ---------- */
     const mine = list => list.filter(s => s !== '20-sample-ave'), U = '304-union-ln', B = '619-bradley-ave', O2 = '405-old-bridge-rd-house-2';
     const SEES = {   // the Overview, Resell, New Dev's rows, its foot
-      matt: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
-      jonathan: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
-      marketing: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
+      matt: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd (House 2), 619 Bradley Ave'],
+      jonathan: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd (House 2), 619 Bradley Ave'],
+      marketing: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd (House 2), 619 Bradley Ave'],
       marli: [[U, '405-old-bridge-rd', O2, B], [O2, B], [U, '405-old-bridge-rd'], 'Now a listing: 619 Bradley Ave'],
-      ayuen: [[U, O2, B], [], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
-      james: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
+      ayuen: [[U, O2, B], [], [U], 'Now a listing: 405 Old Bridge Rd (House 2), 619 Bradley Ave'],
+      james: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd (House 2), 619 Bradley Ave'],
       nyc: [[], [], [], '']
     };
     for (const who of Object.keys(SEES)) {
@@ -139,9 +149,11 @@ async function search(page, q) {
       t = await open(browser, who, '');
       const links = (await hrefs(t.page, '#jobs a.pj')).filter(h => !/20-sample/.test(h));
       check(who + ', Overview: each home once', [mine(slugsOf(links)), links.length], [want[0], want[0].length]);
+      if (who === 'marli') check('marli, Overview: their own lots are theirs, not under everyone else\'s jobs', await t.page.$eval('#jobs', e => (/your deals\s+(\d+)/i.exec(e.innerText) || [])[1]), '4');
       if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent)], [true, '1 listing needs you']);
       if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', await t.page.$eval('#mmTotal', e => e.textContent), '1 listing needs you');
       const total = ['matt', 'jonathan', 'marketing'].includes(who) ? parseInt(await t.page.$eval('#mmTotal', e => e.textContent), 10) : null;
+      if (process.env.SHOTS && (who === 'matt' || who === 'marli')) for (const w of [1280, 390]) { await t.page.setViewportSize({ width: w, height: 900 }); await t.page.waitForTimeout(150); await t.page.screenshot({ path: process.env.SHOTS + '/ov-' + who + '-' + w + '.png', fullPage: true }); }
       check(who + ', Overview: no page errors', t.errs, []);
       await t.ctx.close();
       if (total !== null) {
@@ -158,7 +170,7 @@ async function search(page, q) {
       check(who + ', New Dev: the rest, and where the listed ones went', [rows, await t.page.$$eval('.nd-listed', l => l.map(p => p.textContent).join())], [want[2], want[3]]);
       // an agent may not list House 1, sold, so 405 Old Bridge Rd stays a development for them (the plan's section 3)
       check(who + ': nothing is on both Resell and New Dev', rows.filter(s => resell.some(r => r.indexOf(s) === 0)), who === 'marli' ? ['405-old-bridge-rd'] : []);
-      if (process.env.SHOTS && who === 'matt') await t.page.screenshot({ path: process.env.SHOTS + '/nd-wide.png' });
+      if (process.env.SHOTS && who === 'matt') { await t.page.screenshot({ path: process.env.SHOTS + '/nd-wide.png' }); await t.page.setViewportSize({ width: 390, height: 900 }); await t.page.screenshot({ path: process.env.SHOTS + '/nd-phone.png', fullPage: true }); }
       check(who + ', New Dev: no page errors', t.errs, []);
       await t.ctx.close();
       check(who + ', the search: 619 Bradley once', await (async () => { t = await open(browser, who, ''); const r = (await search(t.page, 'bradley')).map(x => x[2]); await t.ctx.close(); return r; })(), who === 'nyc' ? [] : ['listing=619-bradley-ave']);

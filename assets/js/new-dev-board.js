@@ -16,9 +16,9 @@
    An NJ or FL agent (GVC_SEES devStates) gets their own state's lines only: no archived toggle, lead sentence or owner controls.
    Reads: dev_projects (the columns below), dev_pipeline (the daily read of ND Pipeline: the live lines only, gone_at null, in gid
    order, at most 300; no rows yet draws the developments alone, a failure only says so, and the stalled-read line goes by the
-   live lines' newest read), then every listing that belongs to a development (HOME_COLS), so each home shows once (D169, GVC_WS.HOMES):
+   live lines' newest read), then the listings of the developments in GVC_WS.HOMES and every house listing (HOME_COLS), so each home shows once (D169):
    folded into its development while its task is in TJ New Dev, and once every home is a listing the development leaves the rows
-   and is named at the foot of its state ("Now a listing: ..."). That read failing draws the developments as they are.
+   and is named after its state's rows ("Now a listing: ..."). That read failing draws the developments as they are.
    A link to #line-<a pipeline line's id> opens the board at that line. For the owner, admins and
    marketing only (who-sees.js leadWarnings), also the lead counts' state and places (leads.js), for one more sentence after the
    headline: which active developments have a place leads come from gone quiet, or that the counts aren't available. A read
@@ -29,7 +29,7 @@
   'use strict';
   var COLS = 'id,slug,label,market,status,facts,overview,milestones,match,next_milestone,house_listing_id,drive_folder,folder_state,asana_project_gid,archived_at,version';
   var PIPE_COLS = 'asana_gid,name,section,town,state,units,window_start,window_end,est_listing,listing_date,done,touched_at,read_at,dev_project_id,lot,gone_at';
-  var HOME_COLS = 'id,slug,label,kind,market,stage,side,match,asana_gid,dev_project_id,unit:core->>unit,agent_ids:core->agentIds,asana_section:asana->>section,est:milestones->estListingOn';
+  var HOME_COLS = 'id,slug,label,kind,market,stage,side,match,asana_gid,dev_project_id,unit:core->>unit,asana_section:asana->>section,gone:asana->>gone,est:milestones->estListingOn';
   var FOLDED = [['paused', 'Paused'], ['finished', 'Finished'], ['archived', 'Archived']];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -88,6 +88,19 @@
 
     function rest(path) { return P.call('/rest/v1' + path); }
     function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
+    /* a two-home lot's houses: { all: their numbers, links: those this person may open }; an agent may not list a closed one */
+    function lotOf(row) {
+      return { all: W.lotHomes(row, houses).map(function (h) { return h.n; }), links: W.lotHomes(row, houses, { open: S.view === 'agent' }) };
+    }
+    /* "House 1 · House 2" under the units, each a link to its listing; a lot only the pipeline names is plain text */
+    function lotHtml(j, lines) {
+      var link = {}, ns = PL.lotsOf(lines);
+      j.lot.links.forEach(function (h) { link[h.n] = h.href; });
+      j.lot.all.forEach(function (n) { if (ns.indexOf(String(n)) === -1) ns.push(String(n)); });
+      ns = ns.sort().filter(function (n) { return link[n] || j.lot.all.indexOf(+n) === -1; });
+      if (ns.length > 1 || (ns.length && link[ns[0]])) return '<div class="nd-lot">' + ns.map(function (n) { return link[n] ? '<a href="../job/' + esc(link[n]) + '">House ' + esc(n) + '</a>' : '<span>House ' + esc(n) + '</span>'; }).join('<i aria-hidden="true">·</i>') + '</div>';
+      return !j.unitsWord && PL.homesWord(lines) ? '<small>' + esc(PL.homesWord(lines)) + '</small>' : '';   // the units line already says how many
+    }
     function build() {
       // an NJ or FL agent sees their own state's developments whatever their status (S.inList would cut a paused or finished one); everyone else as before
       var seen = S.devStates ? function (j) { return !j.archived && S.devStates.indexOf(j.market) !== -1; } : S.inList;
@@ -96,17 +109,19 @@
       houses.forEach(function (h) { var on = h.est && h.est.on ? day(h.est.on) : day(h.est); if (on && on >= today) est[h.id] = on; });
       jobs = all.filter(function (j) { return j.type === 'development'; }).map(function (j) {
         // a folded home's Est. Listing Date still ahead: the target when the pipeline has none ahead
-        return Object.assign(devJob(rowOf[j.id], j, today), { homeEst: (j.homes || []).map(function (h) { return est[h.id]; }).filter(Boolean).sort()[0] || null });
+        return Object.assign(devJob(rowOf[j.id], j, today), { lot: lotOf(rowOf[j.id]), homeEst: (j.homes || []).map(function (h) { return est[h.id]; }).filter(Boolean).sort()[0] || null });
       }).filter(seen);
       // a development whose every home is a listing this person may list leaves the rows
       var mine = all.filter(S.inList), kept = W.onceEach(mine, jobs), byId = {};
+      var over = function (l) { return l.stage === 'Sold' || l.stage === 'Rented'; };
       mine.forEach(function (j) { byId[j.id] = j; });
       listed = jobs.filter(function (j) { return kept.indexOf(j) === -1; }).map(function (j) {
         // each home's own listing: the one for sale, else the last this person may list
         var homes = j.homeRows.map(function (ids) { var ls = ids.map(function (id) { return byId[id]; }).filter(Boolean); return ls.filter(function (l) { return !l.closed; })[0] || ls.pop(); });
-        var one = homes.length === 1 ? homes[0] : null;
+        // one home, or one still to sell: the name and the link are that home's
+        var unsold = homes.filter(function (l) { return !over(l); }), one = homes.length === 1 ? homes[0] : unsold.length === 1 ? unsold[0] : null;
         return { id: j.id, market: j.market, town: j.town, name: one ? one.name : j.name, dev: j.name, href: one ? one.href : j.href, errors: errN(j),
-          sold: homes.every(function (l) { return l.stage === 'Sold' || l.stage === 'Rented'; }) };
+          sold: !unsold.length };
       }).sort(function (a, b) { return a.name.localeCompare(b.name); });
       jobs = kept;
     }
@@ -161,7 +176,7 @@
         '<div class="nd-pl-when">' + fromHtml(r.section, group) + '<span class="nd-win' + (win === 'Target passed' || win === 'No target given' ? ' passed' : '') + '">' + esc(win) + '</span></div>' +
         '<div class="nd-pl-age">' + freshHtml(r) + (nc ? '<span class="nd-nc">Not confirmed</span>' : '') + '</div></li>';
     }
-    /* the foot of a state: the developments whose homes are listings now, one line for those still for sale, one for those all sold */
+    /* after a state's developments under way: those whose homes are listings now, one line for those still for sale, one for those all sold */
     function listedHtml(list) {
       return [['Now a listing', false], ['Sold', true]].map(function (k) {
         var l = list.filter(function (x) { return x.sold === k[1]; });
@@ -177,7 +192,7 @@
         (S.syncs && global.GVC_SYNCB ? '<div class="nd-sync">' + global.GVC_SYNCB(W.syncOf(j)) + '</div>' : '') + '</div>' +
         '<div class="nd-life">' + lifeline(j) + '<p class="nd-now">' + esc(j.stage) +
         (j.next ? ' · <span' + (j.next.overdue ? ' class="over"' : '') + '>' + esc(j.next.label) + (j.next.on ? ', ' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') : '') + '</span>' : '') + '</p></div>' +
-        '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : '<span class="soft">Units not set</span>') + (PL.homesWord(lines) ? '<small>' + esc(PL.homesWord(lines)) + '</small>' : '') + '</div>' +
+        '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : '<span class="soft">Units not set</span>') + lotHtml(j, lines) + '</div>' +
         '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completionOn) ? ' <span class="nd-past">passed</span>' : '') + (j.completionFrom ? '<small class="nd-src">From ' + esc(j.completionFrom) + '</small>' : '') : '') + '</div>' +
         '<div class="nd-err">' + (e ? esc(e + (e === 1 ? ' error' : ' errors')) : '') + '</div></li>';
     }
@@ -254,7 +269,7 @@
           var list = g[k[0]];
           return list.length ? '<details class="card nd-group" data-group="' + k[0] + '"><summary>' + esc(k[1]) + ' <span class="n">' + list.length + '</span></summary><ul class="nd-rows">' + list.map(function (it) { return itemHtml(it, k[0]); }).join('') + '</ul></details>' : '';
         }).join('');
-        return '<div class="nd-state" data-state="' + esc(g.code || '') + '">' + head + under + inPipe + folded + listedHtml(g.listed) + '</div>';
+        return '<div class="nd-state" data-state="' + esc(g.code || '') + '">' + head + under + listedHtml(g.listed) + inPipe + folded + '</div>';
       }).join('') || '<div class="card empty">' + (jobs.length || listed.length || pipe.length ? 'Nothing matches these filters.' : 'No developments yet.') + '</div>';
       var n = shown.length;
       $('ndFoot').textContent = n + ' development' + (n === 1 ? '' : 's');
@@ -270,7 +285,7 @@
       if (id && !li && again && (f.q || f.market)) { f.q = ''; f.market = ''; $('ndQ').value = ''; paintMarkets(); render(); li = document.getElementById(id[1]); }
       if (!li) return;
       var shut = li.closest('details'); if (shut) shut.open = true;
-      li.scrollIntoView({ block: 'center' }); li.focus({ preventScroll: true });
+      li.scrollIntoView({ block: 'center', behavior: 'instant' }); li.focus({ preventScroll: true });
     }
     global.addEventListener('hashchange', function () { if (S) toLine(true); });
     $('ndMkt').addEventListener('click', function (e) {
@@ -289,7 +304,10 @@
     ]).then(function (r) {
       S = r[0]; rows = r[1] || []; pipe = r[2] || [];
       // the homes are a bonus too: a read that fails leaves every development as it is
-      return Promise.all([rows.length ? rest('/properties?select=' + HOME_COLS + '&dev_project_id=not.is.null&stage=not.is.null').then(null, function () { return []; }) : [], readLeads()]);
+      var ids = function (list) { return '(' + list.map(encodeURIComponent).join(',') + ')'; };
+      var lots = rows.filter(function (x) { return W.homesOf(x); }).map(function (x) { return x.id; }), own = rows.map(function (x) { return x.house_listing_id; }).filter(Boolean);
+      var asks = [lots.length ? 'dev_project_id.in.' + ids(lots) : '', own.length ? 'id.in.' + ids(own) : ''].filter(Boolean);
+      return Promise.all([asks.length ? rest('/properties?select=' + HOME_COLS + '&or=(' + asks.join() + ')&stage=not.is.null').then(null, function () { return []; }) : [], readLeads()]);
     }).then(function (r) {
       houses = r[0] || []; leads = r[1];
       build(); paintMarkets(); render();

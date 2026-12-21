@@ -415,7 +415,7 @@
       }, function () { return { rows: [], withB: false }; });
       searchRows = Promise.all([
         whoP,
-        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section&stage=not.is.null'),
+        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,gone:asana->>gone&stage=not.is.null'),
         ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
         ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts,units:overview->units'),   // facts: its kind and town; the units (not the open work) for the phase
         bldP
@@ -439,12 +439,14 @@
           if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Possible return' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].concat((j.homes || []).map(function (h) { return h.name; })).join(' '); }
           else if (j.type === 'pitch') { o.name = j.name || 'Pitch'; o.meta = [j.market, 'Pitch']; o.hay = [j.name, j.market, 'pitch'].join(' '); }
           else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', j.stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, j.stage].join(' '); }
+          // what it goes by: the name it is drawn with and its own address. The rest of `hay` (town, state, a lot's houses) is found but ranks below
+          o.names = (j.type === 'development' || j.type === 'pitch' ? j.name || '' : [o.name, p && p.label, c.address, c.unit].join(' ')).toLowerCase();
           o.hay = o.hay.toLowerCase();
           return o;
         });
         // a home still under its development, with a page of its own
         found.forEach(function (j) { (j.homes || []).forEach(function (h) {
-          if (!j.house || j.house.id !== h.id) out.push({ href: h.href, market: h.market, town: (j.facts && j.facts.town) || '', name: h.name, meta: [h.market, 'Part of ' + j.name], hay: [h.name, h.market].join(' ').toLowerCase() });
+          if (!h.gone && (!j.house || j.house.id !== h.id)) out.push({ href: h.href, market: h.market, town: (j.facts && j.facts.town) || '', name: h.name, meta: [h.market, 'Part of ' + j.name], names: h.name.toLowerCase(), hay: [h.name, h.market].join(' ').toLowerCase() });
         }); });
         var asRows = function (list) { return list.filter(function (b) { return b && b.id; }).map(function (b) { var nm = b.label || b.key || 'Building'; return { building: true, href: 'building/?id=' + encodeURIComponent(b.id), name: nm, meta: ['Building'], hay: nm.toLowerCase() }; }); };
         out = asRows(bs).concat(out); out.withBuildings = withB;
@@ -539,6 +541,8 @@
           if (rows.withBuildings && !withB) { withB = true; input.placeholder = wordsOf().ph; input.setAttribute('aria-label', wordsOf().aria); }
           var hit = rows.filter(function (x) { return words.every(function (w) { return x.hay.indexOf(w) !== -1; }); });
           var bh = hit.filter(function (x) { return x.building; }).slice(0, BUILDINGS_MAX), rest = hit.filter(function (x) { return !x.building; });
+          var named = function (x) { return words.every(function (w) { return x.names.indexOf(w) !== -1; }); };
+          rest = rest.filter(named).concat(rest.filter(function (x) { return !named(x); }));   // each part in the order it was in
           jobs = bh.concat(rest.slice(0, RESULTS_MAX - bh.length));   // buildings first, up to 3 of the 8
           near = null; note = ''; active = first;
           waiting = !failedRead && !!(rows.states && rows.states.length) && words.join('').length >= 3;

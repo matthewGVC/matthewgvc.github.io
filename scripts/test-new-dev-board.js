@@ -282,8 +282,8 @@ const rowOf = (page, slug) => page.evaluate(s => {
     const bravo = await p2.evaluate(() => { const li = document.querySelector('[data-state="FL"] .nd-pl'); return { text: li.innerText.replace(/\s+/g, ' ').trim(), stale: li.querySelector('.nd-fresh').classList.contains('stale') }; });
     check('stale pipeline-only line: Not confirmed, "Not updated since", a passed target says so, the word is muted', [bravo.text, bravo.stale], ['Pipeline Bravo 1 home Pipeline list: DD/Approvals Target passed Not updated since ' + mon(dayOff(-150)) + ' Not confirmed', true]);
     check('pipeline: a gone line and a Closed line are in no group; Charlie (Pause) sits under Paused with the development paused', await p2.evaluate(() => [document.body.textContent.indexOf('Pipeline Gone'), document.body.textContent.indexOf('Pipeline Closed'), [...document.querySelectorAll('[data-state="NJ"] [data-group="paused"] > ul > li')].map(li => li.className + ':' + (li.dataset.slug || li.dataset.line.slice(-2)))]), [-1, -1, ['nd-row:amalfi', 'nd-pl:03']]);
-    const agn = await p2.evaluate(() => { const li = document.querySelector('.nd-row[data-slug="agnes"]'); return { feed: li.querySelector('.nd-feed').textContent.replace(/\s+/g, ' ').trim(), units: li.querySelector('.nd-units small').textContent }; });
-    check('a development with two pipeline lines keeps its row and gains the section word, the target and "2 homes (-1, -2)"', [agn.feed.replace(/ · /g, ' '), agn.units], ['Pipeline list: Imminent aiming ' + mon(dayOff(50)) + ' Updated ' + mon(dayOff(-10)), '2 homes (-1, -2)']);
+    const agn = await p2.evaluate(() => { const li = document.querySelector('.nd-row[data-slug="agnes"]'); return { feed: li.querySelector('.nd-feed').textContent.replace(/\s+/g, ' ').trim(), units: (li.querySelector('.nd-units small') || {}).textContent || null, lot: li.querySelector('.nd-lot').textContent }; });
+    check('a development with two pipeline lines keeps its row and gains the section word, the target and its two houses', [agn.feed.replace(/ · /g, ' '), agn.units, agn.lot], ['Pipeline list: Imminent aiming ' + mon(dayOff(50)) + ' Updated ' + mon(dayOff(-10)), null, 'House 1·House 2']);
     check('one row per development: two lines make no second row, and no invented one', await p2.evaluate(() => document.querySelectorAll('.nd-row[data-slug="agnes"]').length), 1);
     const casa2 = await p2.evaluate(() => document.querySelector('.nd-row[data-slug="casa"] .nd-feed').textContent.replace(/\s+/g, ' ').trim());
     check('a development with a next step shows no target of its own, only the pipeline\'s word and age', casa2.replace(/ · /g, ' '), 'Pipeline list: Active Updated ' + mon(dayOff(-10)));
@@ -395,11 +395,14 @@ const rowOf = (page, slug) => page.evaluate(s => {
       const at = async x => { const o = await open(browser, Object.assign({ devs: homesDevs, houses, pipeline }, x)); await o.page.waitForFunction(() => window.__ndOut); return o; };
       let h = await at({});
       check('homes: a development whose homes are all listings is not drawn; the others are', (await slugs(h.page)).sort(), ['304-union-ln', '610-agnes']);
-      check('homes: it is named at the foot of its state, one home by its own page, two by the development\'s', await listedOf(h.page), [['Now a listing: 405 Old Bridge Rd, 619 Bradley Ave', ['../job/?dev=405-old-bridge-rd', '../job/?listing=b1']]]);
+      check('homes: it is named after its state\'s rows, each by the home still to sell', await listedOf(h.page), [['Now a listing: 619 Bradley Ave, o2 name', ['../job/?listing=b1', '../job/?listing=o2']]]);
       check('homes: it is in no count, and its pipeline line is not drawn', await h.page.evaluate(() => [document.querySelector('.nd-sc').textContent, document.getElementById('ndFoot').textContent, /Pipeline Brad/.test(document.body.textContent)]), ['2 under way, 1 in the pipeline', '2 developments', false]);
       check('homes: Errors count the folded homes\' lines only', (await rowOf(h.page, '304-union-ln')).err, '2 errors');
       check('homes: a passed target gives way to a folded home\'s date ahead, with a pipeline line or none', await h.page.evaluate(() => ['304-union-ln', '610-agnes'].map(s => (document.querySelector('.nd-row[data-slug="' + s + '"] .nd-win') || {}).textContent)), ['aiming ' + mon(dayOff(45)), 'aiming ' + mon(dayOff(45))]);
-      check('homes: one read for the homes, for every development', h.reads.filter(r => /^properties/.test(r)).map(r => [/dev_project_id=not\.is\.null/.test(r), /asana_section/.test(decodeURIComponent(r)), /core,|price/.test(r)]), [[true, true, false]]);
+      check('homes: one read for the homes, of the developments named in HOMES and their house listings', h.reads.filter(r => /^properties/.test(r)).map(r => [/or=\(dev_project_id\.in\.\(u,b,o,n\),id\.in\.\(u1,b1\)\)/.test(decodeURIComponent(r)), /asana_section/.test(decodeURIComponent(r)), /core,|price/.test(r)]), [[true, true, false]]);
+      check('homes: a two-house lot names its houses, each a link, big enough to tap; the count is not said twice', await h.page.evaluate(() => { const u = document.querySelector('.nd-row[data-slug="304-union-ln"] .nd-units'); return [[...u.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]), [...u.querySelectorAll('a')].every(a => a.getBoundingClientRect().height >= 44), /homes/.test(u.textContent)]; }),
+        [[['House 1', '../job/?dev=304-union-ln'], ['House 2', '../job/?listing=u2']], true, false]);
+      check('homes: "Now a listing" follows the developments under way, before the pipeline, at 14px', await h.page.evaluate(() => [[...document.querySelector('.nd-state').children].map(e => e.dataset.group || e.className), getComputedStyle(document.querySelector('.nd-listed')).fontSize]), [['nd-sh', 'active', 'nd-listed', 'pipeline', 'paused'], '14px']);
       check('homes: no page errors', h.errs, []);
       await h.page.fill('#ndQ', 'bradley'); 
       check('homes: the search finds the listed one too', [await slugs(h.page), (await listedOf(h.page)).map(x => x[0])], [[], ['Now a listing: 619 Bradley Ave']]);
@@ -422,7 +425,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
         h = await at({ hash: '#line-99900000000000' + n, phone });
         check('a link to a pipeline line opens its group, scrolls to it and focuses it (' + n + (phone ? ', phone' : '') + ')', await here(h.page), [n, true, true]);
         if (phone && process.env.SHOTS) await h.page.screenshot({ path: process.env.SHOTS + '/new-dev-listed-phone.png', fullPage: true });
-        if (phone) check('homes: nothing scrolls sideways on a phone, and the foot link is tall enough to tap', await h.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.nd-listed a')].every(a => a.getBoundingClientRect().height >= 40)]), [true, true]);
+        if (phone) check('homes: nothing scrolls sideways on a phone, and the foot link is tall enough to tap', await h.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.nd-listed a')].every(a => a.getBoundingClientRect().height >= 44)]), [true, true]);
         await h.ctx.close();
       }
       h = await at({});

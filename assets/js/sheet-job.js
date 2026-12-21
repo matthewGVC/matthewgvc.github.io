@@ -66,7 +66,7 @@
   function typeOf(row) {
     var t = row && row.core && row.core.propertyType;
     if (Array.isArray(t)) t = t[0];
-    if (typeof t === 'string' && /^cond-?op$/i.test(t.trim())) return 'Condop';   // Asana spells it Cond-op (Ayuen, 2026-12-14)
+    if (typeof t === 'string' && t.split(',').some(function (x) { return /^cond-?op$/i.test(x.trim()); })) return 'Condop';   // Asana spells it Cond-op (Ayuen, 2026-12-14), alone or beside others; not asked of L, which the Overview doesn't load
     return typeof t === 'string' && t ? t : null;
   }
   function ownershipOf(row) {
@@ -107,6 +107,7 @@
       out.push('assessments');
       if (coop && own === 'co-op') out.push('maintenance', 'maxFinancing', 'flipTax');
       else out.push('commonCharges', 'taxesMonthly');
+      if (coop && own === 'condo' && typeOf(row) === 'Condop') out.push('maintenance');   // a Condop prints it too (Matt, 2026-12-21)
     }
     if (house) out.push('sqft', 'lotSize', 'parking');
     return out;
@@ -137,7 +138,7 @@
     MONEY.forEach(function (n) { var x = v(n); s[n] = x === null ? '' : (numOf(x) !== null ? money(numOf(x)) : String(x)); });
     if (s.kind === 'rental') MONEY.forEach(function (n) { s[n] = ''; });
     if (s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market))) { s.commonCharges = ''; s.taxesMonthly = ''; }
-    else s.maintenance = '';
+    else if (!L.isCondop(s)) s.maintenance = '';
     var mf = v('maxFinancing');
     // an NYC co-op's line only, as FIELDS says: a condo's max financing (since the cheat sheet, 11-04) stays off the sheet
     if (!(s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market)))) mf = null;

@@ -162,6 +162,7 @@ function syncOwnership(){
   $$('#ownSeg button').forEach(b=>b.classList.toggle('on', b.dataset.v===state.ownership));
   $$('.coop-only').forEach(e=>e.style.display = state.ownership==='co-op'?'':'none');
   $$('.condo-only').forEach(e=>e.style.display = state.ownership==='co-op'?'none':'');
+  if(GVC_LISTING.isCondop(state)) $('#maintField').style.display = '';   // a Condop prints its maintenance too
   $$('.house-only').forEach(e=>{ if(state.ownership !== 'house') e.style.display = 'none'; else if(!nycSheet()) e.style.display = ''; });
   if($('#ccLabel')) $('#ccLabel').textContent = !nycSheet() && state.ownership === 'house' ? 'HOA (monthly)' : 'Common Charges (monthly)';
 }

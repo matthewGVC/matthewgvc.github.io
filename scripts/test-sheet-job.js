@@ -63,6 +63,16 @@ check('co-op fill', [a.market, a.ownership, a.address, a.unit, a.price, a.beds, 
 const condo = job({ core: { propertyType: 'Condo', neighborhood: 'Testville' }, facts: { price: 3100000, commonCharges: 2100, taxesMonthly: 1900 } });
 const b = S.fill(blank(), condo, {}).state;
 check('NYC condo fill', [b.ownership, b.commonCharges, b.taxesMonthly, b.neighborhood], ['condo', '$2,100', '$1,900', 'Testville']);
+/* a Condop keeps the condo sheet and its chip, and prints its maintenance (Matt, 2026-12-21: 401 E89 - 18/19E printed no monthly cost) */
+['Condop', 'Cond-op', 'Cond-op, Residential, Resale'].forEach(t => {
+  const row = job({ core: { propertyType: t }, facts: { price: 1000000, maintenance: 3000, maxFinancing: 80 } }), s = S.fill(blank(), row, {}).state;
+  check(t + ': maintenance is filled and is a printed fact; max financing stays off, as on a condo', [s.ownership, s.maintenance, S.FIELDS(row, 'condo').includes('maintenance'), s.maxFinancing], ['condo', '$3,000', true, '']);
+});
+check('Condop: read without listing.js, which the Overview does not load', (() => { const src = require('fs').readFileSync(require.resolve('../assets/js/sheet-job.js'), 'utf8'), w = { GVC_FACTS: require('../assets/js/job-facts.js'), GVC_MARKETS: require('../assets/js/markets.js'), GVC_DRIVE_RULES: require('../assets/js/drive-rules.js') };
+  new Function('window', 'globalThis', 'module', src)(w, w, undefined); return w.GVC_SHEETJOB.FIELDS(job({ core: { propertyType: 'Cond-op' } })).includes('maintenance'); })(), true);
+check('Condop: common charges and taxes still print when the job has them', (s => [s.maintenance, s.commonCharges, s.taxesMonthly])(S.fill(blank(), job({ core: { propertyType: 'Condop' }, facts: { maintenance: 3000, commonCharges: 100, taxesMonthly: 200 } }), {}).state), ['$3,000', '$100', '$200']);
+check('a condo, a Florida Condop and a Condop rental: no maintenance', [job({ core: { propertyType: 'Condo' }, facts: { maintenance: 3000 } }), job({ row: { market: 'FL' }, core: { propertyType: 'Condop' }, facts: { maintenance: 3000 } }), job({ row: { kind: 'rental' }, core: { propertyType: 'Condop' }, facts: { maintenance: 3000 } })]
+  .map(x => [S.fill(blank(), x, {}).state.maintenance, S.FIELDS(x).includes('maintenance')]), [['', false], ['', false], ['', false]]);
 const r = S.fill(blank(), rental, {}).state;
 check('rental fill: rent in the price line', [r.kind, r.price, r.ownership], ['rental', '$5,000', 'condo']);
 const n = S.fill(blank(), njHouse, {}).state;

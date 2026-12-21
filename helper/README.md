@@ -182,6 +182,11 @@ Tests: `test-folder-make.js`, `test-asana-write.js`, `test-asana-events.js`, `te
   Inside a development's own project it and its steps count for nothing, and in ND Pipeline its line is saved as gone.
 - **A development project that answers with no tasks** changes nothing on that development. One task deleted there does leave its schedule.
 - **Known homes** (an entry of `LINKS` in `assets/js/dev-pipeline.js` with a lot): such a task never makes a listing. Errors lists it as "same address".
+- **A listing named "House N" or "N" on a two-home lot's street** joins that development (D169), new or already here, and so does its place when
+  it had none; the change log says "Joined the development ...". The development's own house listing is never set from a task that has a unit.
+  A street Asana spells another way goes in `ALSO_SPELLED` (`asana/link.js`), never in `dev-addresses.js`.
+- **A build step Asana still has open** (`overview.asanaOpen`, kept by each read) is never ticked by the date of a South Street file (`scan.js`);
+  a tick the folder had given goes, with "Still open in Asana" in the log. What Matt ticked stays.
 - **A listing relinked to another task of the same home** keeps its dates, suggested agents and checklist (`properties.asana.kept`)
   until the new task has its own: a date in its field, a Point Person, a ticked step.
 
@@ -196,7 +201,7 @@ target window, estimated and past listing dates, and when Asana last touched it.
 (`asana.pipelineFields` in `config.js`); every other field, the notes and the comments never leave the keeper (`asana/allow.js`
 `keepPipelineTask`). A line Asana stops returning is asked about, gets `gone_at` only when it is deleted or has left the project, and keeps its row;
 an answer with no lines at all is a failed read. Which development a line belongs to comes from the
-`LINKS` map in `assets/js/dev-pipeline.js`, by exact name only. A failed read writes one line to the log and stores nothing.
+`LINKS` map in `assets/js/dev-pipeline.js`, by the task's gid, else from the listing under a development that has the same gid (a home's task moved here). A failed read writes one line to the log and stores nothing.
 `node helper/pipeline.js now` reads once by hand (it ignores the run file, never the caps). Test: `node scripts/test-pipeline.js`.
 
 ## The deal records import (stage R5 first half, migration 0040: `deals/`)

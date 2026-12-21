@@ -294,10 +294,21 @@ printed. The switch is `newsletter-on.json` there; `helper/README.md` has the ha
 runs one by hand) and stores one row per line in `dev_pipeline` (migration 0039): name, section, town, State, number of homes, company,
 the target window and listing dates, and when Asana last touched it. Money fields, people's names, phone numbers, addresses and the free-text
 notes are never kept: `helper/asana/allow.js` keeps six fields by their Asana gid and drops every other. Which development a line belongs to
-is `LINKS` in `assets/js/dev-pipeline.js`, keyed by the task's gid (not its name); a gid not in it stays unlinked, never matched by guess.
+is `LINKS` in `assets/js/dev-pipeline.js`, keyed by the task's gid (not its name), or, for a home whose own Asana task moved there, that listing's development, by the same gid; any other gid stays
+unlinked, never matched by guess.
 The New Dev board groups by state and draws the lines in life order, with the pipeline's section word and how fresh each line is
 (`assets/js/dev-pipeline.js`; `node scripts/test-dev-pipeline.js`). An NJ or FL agent sees their own state's lines (`devStates` in
 `assets/js/who-sees.js`). It only reads: nothing in the pipeline project is ever written.
+
+### A new development home shows once
+One rule in `assets/js/workspace-data.js` decides where a home shows (D169). `HOMES` names every house development and how many homes it has
+(**a new house development is one line there**; one it doesn't name, like Casa Avenida, is untouched). A home folds into its development while its
+listing is at Prep and its Asana task sits in TJ New Dev; from then on it is a listing (`ownListing`). Once every home is a listing the
+development is `homesListed`: `onceEach` takes it off the Overview and the New Dev rows, and the board names it at the foot of its state
+("Now a listing: ..."). An agent may not list a sold home, so a lot with one sold and one for sale stays a development for them until it is set to
+Finished. Another state's listed home shows to an ops manager on the Overview only: ask `S.inState(job)` for "my state's listings". The Sunday email's building-work line is
+the one place a listed home's development still shows. On a two-home lot the pages link to each other (`lotHomes`). The completion date is the workspace's
+own, else the certificate of occupancy Asana has open, marked "From Asana". `node scripts/run-tests.js test-homes-once.js` walks one made-up book as each person.
 
 ### When Asana is tidied
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself

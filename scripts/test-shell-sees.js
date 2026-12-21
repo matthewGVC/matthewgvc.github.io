@@ -15,6 +15,7 @@
        the Drive connect is in the account menu for everyone else
      - the Errors count is kept per signed-in user and never throws when Errors isn't in the nav
      - Ctrl K: an agent never gets a sold unit or another state's listing, but does get an FL development
+     - the phone's search: an agent's Overview opens on it, and NJ and FL searches end with what is coming to market nearby
 
      BASE=http://localhost:8091 node scripts/test-shell-sees.js
    ============================================================ */
@@ -44,7 +45,8 @@ const WHO = {
 };
 /* a site lead (0041): the database gives him no members row to read, so the mock answers an empty members read, claim_member says site,
    and my_member hands over his row. Kept out of WHO so the loops over every view (nav, footer, sync) are the old views only. */
-const EXTRA = { tj: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'], site: true } };
+const EXTRA = { tj: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'], site: true },
+  nina: { name: 'Nina Jersey', initials: 'NJ', role: 'team', market: 'NJ', markets: null } };   // an NJ agent, for the phone's search
 const whoOf = k => WHO[k] || EXTRA[k] || null;
 const FULL = ['overview', 'resell', 'newdev', 'calendar', 'cheat', 'match', 'tools'];
 const NAVS = {
@@ -146,7 +148,7 @@ async function search(t, q) {
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 3;
-const PART_OF = [3, 3, 1, 3, 3, 3, 3, 2, 2];
+const PART_OF = [3, 3, 1, 3, 3, 3, 3, 2, 2, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -733,6 +735,122 @@ function part(n) {
   await go(t, 'overview');
   await t.page.click('#wsMe');
   check('the owner\'s own menu lists TJ among the people to view as', await t.page.$$eval('#wsMenu [data-viewas]', bs => bs.map(b => b.getAttribute('data-viewas'))), ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl', 'site']);
+  await t.ctx.close();
+  }
+
+  /* ---------- the phone's search: an agent's Overview opens on it, and NJ and FL searches end with what is coming to market nearby ---------- */
+  if (part(9)) {
+  const PHONE = { width: 390, height: 844 }, day = n => new Date(Date.now() + n * 864e5).toISOString();
+  const line = (gid, name, town, state, x) => Object.assign({ asana_gid: gid, name, section: 'Imminent', town, state, units: null, window_start: day(200).slice(0, 10), window_end: day(230).slice(0, 10), est_listing: null, listing_date: null, touched_at: day(-10), read_at: day(0), dev_project_id: null, gone_at: null }, x || {});
+  const LINES = [line('1', 'Loose Brielle House', 'Brielle', 'NJ', { units: 4 }), line('2', 'Belmar Corner', 'Belmar', 'NJ'), line('3', 'Far Surf House', 'Surf City', 'NJ'), line('4', 'Paused Brielle', 'Brielle', 'NJ', { section: 'Pause' }), line('5', 'Delray House', 'Delray Beach', 'FL')];
+  const tables = { dev_pipeline: LINES };
+  const asked = t => t.log.reads.filter(r => /dev_pipeline/.test(r)).length;
+  const find = async (t, q) => { await t.page.fill('#wsFindQ', q); await t.page.waitForSelector('#wsFindRes:not([aria-busy])', { state: 'attached' }); return t.page.evaluate(() => ({
+    heads: [...document.querySelectorAll('#wsFindRes .sgroup')].map(e => e.textContent), rows: [...document.querySelectorAll('#wsFindRes a')].map(a => a.querySelector('b').textContent),
+    note: [...document.querySelectorAll('#wsFindRes p')].map(p => p.textContent) })); };
+  const boxOf = page => page.evaluate(() => { const b = document.getElementById('wsFind'); return b ? { shown: getComputedStyle(b).display !== 'none', first: document.querySelector('main').firstElementChild === b, focused: b.contains(document.activeElement) } : null; });
+
+  t = await open(browser, { who: 'nina', tables, viewport: PHONE });
+  await go(t, 'overview');
+  check('phone: an NJ agent\'s Overview opens on the search, the first thing in the page, without taking the focus', await boxOf(t.page), { shown: true, first: true, focused: false });
+  check('phone: nothing is drawn under it, and the pipeline is not read, until someone types', [await t.page.$eval('#wsFindRes', e => e.innerHTML), asked(t)], ['', 0]);
+  let f = await find(t, 'jersey');
+  check('phone: an NJ agent finds a listing', f.rows, ['30 Jersey Road']);
+  f = await find(t, 'brielle');
+  check('phone: a town shows what is coming to market nearby, nearest first; not the far one, the paused one or Florida\'s', f, { heads: ['Coming to market nearby'], rows: ['Loose Brielle House', 'Belmar Corner'], note: [] });
+  check('phone: a loose line opens the New Dev board', await t.page.$$eval('#wsFindRes a', as => as.map(a => a.getAttribute('href'))), ['../new-dev/', '../new-dev/']);
+  await find(t, 'belmar');
+  check('phone: the pipeline is read once however many searches', asked(t), 1);
+  check('phone: every row and the box are big enough to tap, and a tap does not zoom an iPhone', await t.page.evaluate(() => [[...document.querySelectorAll('#wsFindRes a')].every(a => a.getBoundingClientRect().height >= 44), document.querySelector('.find-l').getBoundingClientRect().height >= 44, parseFloat(getComputedStyle(document.getElementById('wsFindQ')).fontSize) >= 16]), [true, true, true]);
+  check('phone: no row is marked until an arrow key', await t.page.$('#wsFindRes [aria-selected]'), null);
+  await t.page.focus('#wsFindQ'); await t.page.keyboard.press('Enter');
+  check('phone: Enter puts the keyboard away and stays on the page', [await t.page.evaluate(() => document.activeElement.id), /page=overview/.test(t.page.url())], ['', true]);
+  await t.page.focus('#wsFindQ'); await t.page.keyboard.press('ArrowDown');
+  check('phone: an arrow marks the first row', await t.page.$eval('#wsFindRes [aria-selected] b', e => e.textContent), 'Belmar Corner');
+  await t.page.keyboard.press('Escape');
+  check('phone: Escape empties it', [await t.page.inputValue('#wsFindQ'), await t.page.$eval('#wsFindRes', e => e.innerHTML)], ['', '']);
+  await t.page.evaluate(() => document.activeElement.blur());
+  await t.page.click('#wsSearchBtn');
+  check('phone: the header\'s search button goes to that box, never a second one', [await t.page.$('#wsSearchPop'), await t.page.evaluate(() => document.activeElement.id)], [null, 'wsFindQ']);
+  f = await find(t, 'zzzz');
+  check('phone: nothing found says so', f, { heads: [], rows: [], note: ['No job matches that.'] });
+  check('phone: no page errors', t.log.errors, []);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'nicole', tables, viewport: PHONE });
+  await go(t, 'overview');
+  f = await find(t, 'delray beach');
+  check('phone: a Florida agent gets Florida\'s lines', [f.heads, f.rows], [['Coming to market nearby'], ['Delray House']]);
+  f = await find(t, 'brielle');
+  check('phone: and never New Jersey\'s', f.rows, []);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'katie', tables, viewport: PHONE });
+  await go(t, 'overview');
+  check('phone: a New York agent opens on the search too', (await boxOf(t.page)).shown, true);
+  f = await find(t, 'brielle');
+  check('phone: but has no pipeline lines, and the pipeline is never read', [f.rows, asked(t)], [[], 0]);
+  f = await find(t, 'palm');
+  check('phone: and finds no development, in any state (D155)', f, { heads: [], rows: [], note: ['No job or building matches that.'] });
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'nina', tables });
+  await go(t, 'overview');
+  check('a computer: the box is not shown', (await boxOf(t.page)).shown, false);
+  await search(t, 'brielle'); await t.page.waitForSelector('#wsSearchRes:not([aria-busy])');
+  check('a computer: the header\'s search has the same nearby lines, the first one marked', [await t.page.$$eval('#wsSearchRes a b', bs => bs.map(b => b.textContent)), await t.page.$eval('#wsSearchRes [aria-selected] b', b => b.textContent)], [['Loose Brielle House', 'Belmar Corner'], 'Loose Brielle House']);
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForURL(/\/workspace\/new-dev\//);
+  check('a computer: Enter opens the marked line', /\/workspace\/new-dev\//.test(t.page.url()), true);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'matt', tables });
+  await go(t, 'overview');
+  await search(t, 'delray'); await t.page.waitForSelector('#wsSearchRes:not([aria-busy])');
+  check('a computer: the owner\'s header search has them too', await t.page.$$eval('#wsSearchRes a b', bs => bs.map(b => b.textContent)), ['Delray House']);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'nina', tables, slowTable: 'dev_pipeline', viewport: PHONE });
+  await go(t, 'overview');
+  await t.page.fill('#wsFindQ', 'belmar'); await t.page.waitForTimeout(300);
+  f = await find(t, 'surf city');
+  check('phone: an answer to the older words never lands over the newer ones', f.rows, ['Far Surf House']);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'tj', tables, viewport: PHONE });
+  await go(t, 'site');
+  check('phone: a site lead has no search box, and the pipeline is never read', [await boxOf(t.page), asked(t)], [null, 0]);
+  await t.ctx.close();
+
+  for (const who of ['matt', 'jonathan', 'ayuen', 'shared']) {
+    t = await open(browser, { who, tables, viewport: PHONE });
+    await go(t, 'overview');
+    check('phone: ' + who + '\'s Overview has no such box', [await boxOf(t.page), await t.page.evaluate(() => document.body.classList.contains('ws-find'))], [null, false]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { who: 'nina', tables, viewport: PHONE });
+  await go(t, 'calendar');
+  check('phone: only the Overview has it', await boxOf(t.page), null);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'nina', failTable: 'dev_pipeline', viewport: PHONE });
+  await go(t, 'overview');
+  f = await find(t, 'jersey');
+  check('phone: when the pipeline can\'t be read the listings still show, and it says so', f, { heads: [], rows: ['30 Jersey Road'], note: ['Couldn\'t check what\'s coming to market.'] });
+  await find(t, 'jersey road');
+  check('phone: and the next search asks again', asked(t) >= 2, true);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'nina', tables: { dev_pipeline: LINES.map(l => Object.assign({}, l, { read_at: day(-9) })) }, viewport: PHONE });
+  await go(t, 'overview');
+  f = await find(t, 'brielle');
+  check('phone: a list that stopped being read says since when', [f.rows.length, f.note.length, /^The pipeline list hasn't been read since .+\.$/.test(f.note[0] || '')], [2, 1, true]);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'matt', viewas: 'agent-nj', tables, viewport: PHONE });
+  await go(t, 'overview');
+  const vb = await t.page.evaluate(() => { const b = document.getElementById('wsFind'), v = document.getElementById('viewAsBar'); return { bar: !!v, box: !!b, after: !!(b && v && (v.compareDocumentPosition(b) & 4)) }; });
+  check('phone: the owner viewing as an agent sees the box, under the View as bar', vb, { bar: true, box: true, after: true });
   await t.ctx.close();
   }
 

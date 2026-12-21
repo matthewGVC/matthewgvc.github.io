@@ -306,6 +306,14 @@ markets, the whole book for the owner, admins and marketing), one line a listing
 the row's note, and it makes no read of its own. The last look is kept in the browser only (`gvc.since.<email>`), never under View as. An
 ops manager's lead line says "N listings need you" with up to three names; everyone else's "N errors" is as it was.
 
+### The search, and what is coming to market nearby
+One function draws every workspace search (`searchBox` in `assets/js/workspace-shell.js`): the pop-up behind Ctrl K and the header's button, and, on an agent's phone
+(720px and under), the box that opens the Overview. For a person whose New Dev board shows New Jersey or Florida (`comingUp` in `assets/js/markets.js`), a search of three
+letters or more ends with up to four pipeline lines within 10 miles, nearest first; a line whose own
+name or town matches the words shows first, whatever the distance. `assets/js/nearby.js` holds the towns (a town's middle, never an address), which place
+the words mean and the rows; a town it doesn't know is near only itself, so add new ones there (`node scripts/test-nearby.js`). It reads `dev_pipeline` once a page load, on
+the first search, and never for a New York agent.
+
 ### Platforms we use
 `workspace/platforms/` (footer link, every person on the team) lists every app and site the team works in, from
 `assets/js/platforms.js`, with each one's icon saved in `assets/logos/platforms/`. When the team starts or stops using

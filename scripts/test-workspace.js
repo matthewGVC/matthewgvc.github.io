@@ -1510,7 +1510,7 @@ function part(n) {
     await t.page.click('.walk [data-w=next]');
     check('tour: Next moves on, to the agent\'s own deals', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)], ['Step 2 of 5', 'Your deals first']);
     check('tour: the Overview\'s steps, in order (no stat-tiles step; Coming up after the market buttons)', await t.page.evaluate(() => GVC_WALK.STEPS.overview.map(x => x.id)),
-      ['market', 'coming', 'ownFirst', 'jobs', 'search', 'calendar', 'calendarRead', 'errors', 'account']);
+      ['find', 'market', 'coming', 'ownFirst', 'jobs', 'search', 'searchOwn', 'calendar', 'calendarRead', 'errors', 'account']);
     check('tour: the Coming up step points at the Coming up card, which is on the page', await t.page.evaluate(() => [GVC_WALK.STEPS.overview.filter(x => x.id === 'coming')[0].target, !!document.querySelector(GVC_WALK.STEPS.overview.filter(x => x.id === 'coming')[0].target)]), ['#upCard', true]);
     await t.page.click('.walk [data-w=skip]');
     check('tour: Skip closes it and it stays seen', [await t.page.$('.walk'), await t.page.evaluate(() => localStorage.getItem('gvc.walk.overview'))], [null, String(await t.page.evaluate(() => GVC_WALK.VERSION))]);
@@ -1894,6 +1894,15 @@ function part(n) {
     check('phone, 390 px: Coming up sits above the Jobs card', ph.up < ph.jobs, true);
     check('phone, 390 px: Coming up shows three lines with the rest on a button; the row\'s meta line is left off', [ph.lines, ph.all > 3, await text(tk.page, '#up .up-more.m3'), ph.meta], [3, true, (ph.all - 3) + ' more', 'none']);
     check('phone, 390 px: no page errors', tk.errors, []);
+    const boxes = p => p.evaluate(() => [...document.querySelectorAll('main input[type=search], main #wsSearch')].filter(e => e.getClientRects().length).map(e => e.id));
+    check('phone, 390 px: the owner keeps the job list\'s own filter, and has no search box at the top', await boxes(tk.page), ['wsSearch']);
+    await tk.ctx.close();
+    tk = await open(browser, { rows: RK(), members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], viewport: { width: 390, height: 844 } });
+    check('phone, 390 px: an agent has one search box, at the top, and the job list\'s own filter steps aside', await boxes(tk.page), ['wsFindQ']);
+    await tk.page.fill('#wsFindQ', 'a'); await tk.page.waitForSelector('#wsFindRes a, #wsFindRes p');
+    check('phone, 390 px: an agent\'s page does not scroll sideways, with results on show', await tk.page.evaluate(() => document.documentElement.scrollWidth <= 391), true);
+    await tk.page.evaluate(() => GVC_WALK.start('overview', { role: 'team' }));
+    check('phone, 390 px: an agent\'s tour opens on the search', await tk.page.$eval('.walk h3', e => e.textContent), 'Search');
     await tk.ctx.close();
   }
   }

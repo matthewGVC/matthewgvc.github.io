@@ -71,7 +71,7 @@ const PIPE = [
   pl('10', { name: 'Pipeline Foxtrot', state: 'NYC', units: 12 }),
   pl('11', { name: 'Pipeline Golf', state: 'FL', section: 'Active', dev_project_id: 'd1', window_start: dayOff(30), window_end: dayOff(60) })
 ];
-const HOUSES = [{ id: 'h1', match: { list: [{ code: 'M3', key: 'M3:h', text: 'Price differs from Elliman.', values: { p: 1 } }, { code: 'M8', key: 'M8:h', text: 'Showsheet missing.', values: { q: 1 } },
+const HOUSES = [{ id: 'h1', slug: 'agnes-house', label: '610 Test Ave', kind: 'sale', side: 'list', market: 'NJ', stage: 'Prep', dev_project_id: 'd3', match: { list: [{ code: 'M3', key: 'M3:h', text: 'Price differs from Elliman.', values: { p: 1 } }, { code: 'M8', key: 'M8:h', text: 'Showsheet missing.', values: { q: 1 } },
   { code: 'M9', key: 'M9:h', text: 'Dismissed line.', values: { z: 1 } }], dismissed: { 'M9:h': { values: { z: 1 } } } } }];
 
 async function open(browser, opts) {
@@ -87,9 +87,9 @@ async function open(browser, opts) {
     reads.push(table + u.search);
     const body = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
     if (table === 'members') return body([opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);
-    if (table === 'dev_projects') { if (opts.hold) await gate; return body(DEVS); }
+    if (table === 'dev_projects') { if (opts.hold) await gate; return body(opts.devs || DEVS); }
     if (table === 'dev_pipeline') return opts.pipeFail ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }) : body(opts.pipeline || []);
-    if (table === 'properties') return body(HOUSES);
+    if (table === 'properties') return opts.homesFail ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }) : body(opts.houses || HOUSES);
     // stage 11d: the lead counts' state and places (opts.leads = { state, places, fail }); none unless a test gives them
     if (table === 'lead_state' || table === 'lead_door_names') {
       if (opts.leads && opts.leads.fail) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' });
@@ -98,7 +98,7 @@ async function open(browser, opts) {
     return body([]);
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
-  await page.goto(BASE + '/scripts/fixtures/new-dev-board.html');
+  await page.goto(BASE + '/scripts/fixtures/new-dev-board.html' + (opts.hash || ''));
   await page.evaluate(() => { window.__nd = GVC_NEWDEV.mount(document.getElementById('ndHost')).then(r => (window.__ndOut = r)); });
   return { page, ctx, errs, reads, release };
 }
@@ -184,7 +184,6 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('Show archived brings it back, in its own group, in its state', [(await rowOf(p, 'westwood') || {}).group, (await rowOf(p, 'westwood') || {}).state], ['archived', 'NJ']);
     check('the reads: the developments, the pipeline, then the house by id', o.reads.filter(r => /dev_projects|dev_pipeline|properties/.test(r)).map(r => r.split('?')[0]), ['dev_projects', 'dev_pipeline', 'properties']);
     check('the pipeline read asks for the live lines only, in gid order, at most 300', (q => [q.get('gone_at'), q.get('order'), q.get('limit')])(new URLSearchParams(o.reads.find(r => /^dev_pipeline/.test(r)).slice('dev_pipeline'.length))), ['is.null', 'asana_gid', '300']);
-    check('house read is filtered by id', o.reads.some(r => /^properties\?select=id%2Cmatch&id=in\.%28h1%29|^properties\?select=id,match&id=in\.\(h1\)/.test(r)), true);
     const text = await p.evaluate(() => document.body.innerText);
     check('no "DE" or "helper" shown', /\bDE\b|helper/i.test(text), false);
     check('no page errors (owner)', o.errs, []);
@@ -382,6 +381,58 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('phone: a pipeline line is a stack, one column, each inside the screen', await o.page.evaluate(() => [...document.querySelectorAll('.nd-pl')].map(li => [getComputedStyle(li).gridTemplateColumns.split(' ').length, li.getBoundingClientRect().right <= window.innerWidth])).then(x => [...new Set(x.map(String))]), ['1,true']);
     check('no page errors (phone)', o.errs, []);
     await o.ctx.close();
+    /* ---------- a home shows once (D169): folded in TJ New Dev, taken out once every home is a listing ---------- */
+    {
+      const dv = (id, slug, label, over) => Object.assign({ id, slug, label, market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'sfh' }, milestones: { landClosed: done() }, overview: {}, match: { list: [], dismissed: {} } }, over);
+      const hm = (id, dev, unit, stage, over) => Object.assign({ id, slug: id, label: id + ' name', kind: 'sale', side: 'list', market: 'NJ', stage, dev_project_id: dev, unit, asana_gid: '5' + id.replace(/\D/g, ''), asana_section: 'TJ New Dev', agent_ids: null, est: null, match: { list: [], dismissed: {} } }, over);
+      const err = { list: [{ code: 'M6', key: 'M6', text: 'No folder.', values: {} }], dismissed: {} };
+      const homesDevs = [dv('u', '304-union-ln', '304 Union Ln', { house_listing_id: 'u1' }), dv('b', '619-bradley', '619 Bradley', { house_listing_id: 'b1' }), dv('o', '405-old-bridge-rd', '405 Old Bridge Rd'), dv('n', '610-agnes', '610 Agnes')];
+      const houses = [hm('u1', 'u', null, 'Prep', { match: err, est: { on: dayOff(-40) } }), hm('u2', 'u', 'House 2', 'Prep', { match: err, est: { on: dayOff(45) } }), hm('b1', 'b', null, 'Live', { label: '619 Bradley Ave', match: err }),
+        hm('o1', 'o', '1', 'Sold'), hm('o2', 'o', 'House 2', 'Live'), hm('n1', 'n', null, 'Prep', { est: { on: dayOff(45) } })];
+      const pipeline = [pl('21', { dev_project_id: 'u', lot: '1', window_start: dayOff(-90), window_end: dayOff(-60) }), pl('22', { dev_project_id: 'b', name: 'Pipeline Brad' }), pl('23', { name: 'Pipeline Zulu' }), pl('24', { name: 'Pipeline Shut', section: 'Pause' })];
+      const listedOf = page => page.evaluate(() => [...document.querySelectorAll('.nd-listed')].map(p => [p.textContent.replace(/\s+/g, ' ').trim(), [...p.querySelectorAll('a')].map(a => a.getAttribute('href'))]));
+      const slugs = page => page.evaluate(() => [...document.querySelectorAll('.nd-row')].map(r => r.dataset.slug));
+      const at = async x => { const o = await open(browser, Object.assign({ devs: homesDevs, houses, pipeline }, x)); await o.page.waitForFunction(() => window.__ndOut); return o; };
+      let h = await at({});
+      check('homes: a development whose homes are all listings is not drawn; the others are', (await slugs(h.page)).sort(), ['304-union-ln', '610-agnes']);
+      check('homes: it is named at the foot of its state, one home by its own page, two by the development\'s', await listedOf(h.page), [['Now a listing: 405 Old Bridge Rd, 619 Bradley Ave', ['../job/?dev=405-old-bridge-rd', '../job/?listing=b1']]]);
+      check('homes: it is in no count, and its pipeline line is not drawn', await h.page.evaluate(() => [document.querySelector('.nd-sc').textContent, document.getElementById('ndFoot').textContent, /Pipeline Brad/.test(document.body.textContent)]), ['2 under way, 1 in the pipeline', '2 developments', false]);
+      check('homes: Errors count the folded homes\' lines only', (await rowOf(h.page, '304-union-ln')).err, '2 errors');
+      check('homes: a passed target gives way to a folded home\'s date ahead, with a pipeline line or none', await h.page.evaluate(() => ['304-union-ln', '610-agnes'].map(s => (document.querySelector('.nd-row[data-slug="' + s + '"] .nd-win') || {}).textContent)), ['aiming ' + mon(dayOff(45)), 'aiming ' + mon(dayOff(45))]);
+      check('homes: one read for the homes, for every development', h.reads.filter(r => /^properties/.test(r)).map(r => [/dev_project_id=not\.is\.null/.test(r), /asana_section/.test(decodeURIComponent(r)), /core,|price/.test(r)]), [[true, true, false]]);
+      check('homes: no page errors', h.errs, []);
+      await h.page.fill('#ndQ', 'bradley'); 
+      check('homes: the search finds the listed one too', [await slugs(h.page), (await listedOf(h.page)).map(x => x[0])], [[], ['Now a listing: 619 Bradley Ave']]);
+      await h.ctx.close();
+      h = await at({ houses: houses.map(x => x.id === 'b1' || x.id === 'o2' ? Object.assign({}, x, { stage: 'Sold' }) : x) });
+      check('homes: every home sold reads Sold', (await listedOf(h.page)).map(x => x[0]), ['Sold: 405 Old Bridge Rd, 619 Bradley Ave']);
+      await h.ctx.close();
+      h = await at({ member: { name: 'Marli Silver', initials: 'MS', role: 'team', markets: ['NJ'] } });
+      check('homes: an agent, who lists no sold home, keeps that development; a listed one still moves', [(await slugs(h.page)).sort(), (await listedOf(h.page)).map(x => x[0])], [['304-union-ln', '405-old-bridge-rd', '610-agnes'], ['Now a listing: 619 Bradley Ave']]);
+      await h.ctx.close();
+      h = await at({ member: { name: 'Ayuen Gai', initials: 'AG', role: 'ops', markets: ['NYC'] } });
+      check('homes: an ops manager elsewhere sees the same as the owner', [(await slugs(h.page)).sort(), (await listedOf(h.page)).length], [['304-union-ln', '610-agnes'], 1]);
+      await h.ctx.close();
+      h = await at({ homesFail: true });
+      check('homes: their read failing takes no development out', [(await slugs(h.page)).length, await listedOf(h.page), h.errs], [4, [], []]);
+      await h.ctx.close();
+      /* a link to one pipeline line */
+      const here = page => page.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return [a.id.slice(-2), r.top >= 0 && r.bottom <= innerHeight, !a.closest('details') || a.closest('details').open]; });
+      for (const [n, phone] of [['23', false], ['24', false], ['23', true]]) {
+        h = await at({ hash: '#line-99900000000000' + n, phone });
+        check('a link to a pipeline line opens its group, scrolls to it and focuses it (' + n + (phone ? ', phone' : '') + ')', await here(h.page), [n, true, true]);
+        if (phone && process.env.SHOTS) await h.page.screenshot({ path: process.env.SHOTS + '/new-dev-listed-phone.png', fullPage: true });
+        if (phone) check('homes: nothing scrolls sideways on a phone, and the foot link is tall enough to tap', await h.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.nd-listed a')].every(a => a.getBoundingClientRect().height >= 40)]), [true, true]);
+        await h.ctx.close();
+      }
+      h = await at({});
+      await h.page.fill('#ndQ', 'union');
+      await h.page.evaluate(() => { location.hash = '#line-9990000000000024'; });
+      await h.page.waitForTimeout(100);
+      check('the same link pressed on the board itself: the search that hid the line is cleared', [await here(h.page), await h.page.inputValue('#ndQ')], [['24', true, true], '']);
+      await h.ctx.close();
+    }
+
   } finally {
     await browser.close();
   }

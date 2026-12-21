@@ -102,6 +102,10 @@ check('group: Florida: its development and its Active line', [names(G[1], 'under
 check('group: New York shows only because it has something (a paused development)', [names(G[2], 'paused'), G[2].under.length], [['g'], 0]);
 check('group: a development with no market and a line with no state fall under No state yet', [names(G[3], 'under'), names(G[3], 'pipeline')], [['h'], ['l11']]);
 check('group: New York is left out when it has nothing; No state yet too', D.group([dev('a', 'NJ', 'active')], [], { order: ORDER }).map(g => g.code), ['NJ']);
+check('group: a development whose homes are listings is a bucket of its own: counted nowhere, its pipeline lines not drawn, its state still there', (() => {
+  const g = D.group([], [line('l1', 'NJ', 'Imminent', { dev_project_id: 'z' })], { order: ORDER, listed: [dev('z', 'NJ', 'active')] });
+  return [g.map(x => [x.code, x.listed.map(j => j.id), x.under.length, x.pipeline.length]), D.stateCounts(g[0])];
+})(), [[['NJ', ['z'], 0, 0]], '']);
 check('group: no lines at all (before the first read) draws the developments only', D.group([dev('a', 'FL', 'active')], [], { order: ORDER }).map(g => [g.code, g.under.length, g.pipeline.length]), [['FL', 1, 0]]);
 check('group: their own state first', D.group([dev('a', 'NJ', 'active'), dev('b', 'NYC', 'active'), dev('c', 'FL', 'active')], [], { order: ORDER, first: ['NYC'] }).map(g => g.code), ['NYC', 'NJ', 'FL']);
 check('group: two own states keep the list order between them', D.group([dev('a', 'NJ', 'active'), dev('b', 'NYC', 'active'), dev('c', 'FL', 'active')], [], { order: ORDER, first: ['NJ', 'FL'] }).map(g => g.code), ['NJ', 'FL', 'NYC']);

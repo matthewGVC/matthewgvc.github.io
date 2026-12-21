@@ -377,6 +377,17 @@
     dj.mismatches = dj.match.length;
     if (folded.length === 1) dj.price = dj.price || folded[0].job.price;
   }
+  /* a two-home lot's listings, one per home and in order: [{ n, slug }]. The one still for sale or in prep, else the last one;
+     [] for any other development. What a page on the lot links to */
+  function lotHomes(d, props) {
+    var of = {};
+    if (homesOf(d) < 2) return [];
+    (props || []).forEach(function (p) {
+      var n = p.side !== 'buy' && p.stage && p.stage !== 'Archived' && homeNo(d, p);
+      if (n && (!of[n] || ON_SALE.concat('Prep').indexOf(of[n].stage) === -1)) of[n] = p;
+    });
+    return Object.keys(of).sort().map(function (n) { return { n: +n, id: of[n].id, slug: of[n].slug }; });
+  }
   /* `list` without the developments whose every home is a listing among `all`, the jobs this person may see (a person who may not list
      one of them keeps the development) */
   function onceEach(all, list) {
@@ -953,7 +964,7 @@
   }
 
   return { devAgentIds: devAgentIds, keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
-    HOMES: HOMES, onceEach: onceEach, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
+    HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };

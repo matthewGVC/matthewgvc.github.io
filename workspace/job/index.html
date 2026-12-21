@@ -24,6 +24,7 @@
 .hd > div{min-width:0}
 .hd h1{line-height:1.15;display:flex;gap:12px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
 .hd .sub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:14px;color:var(--ink-soft)}
+.hd .sub .lot{display:inline-block;padding:13px 0;margin:-13px 0}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 /* "Take it off the market" (stage-ask.js): a quiet text link at the right of the Stages and dates card's header, the one
    <dialog> it opens (a popover under it; a sheet from the bottom on a phone), and under the listing's name the line
@@ -512,7 +513,10 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         // its StreetEasy link (stage 11, 0030), New York City listings only; a failed read is null, never "no link"
         seOn(row) ? rest('/streeteasy?property_id=eq.' + encodeURIComponent(row.id) + '&select=url,set_by,set_at').catch(function () { return null; }) : Promise.resolve(null),
         // Make its folder (stage 9, 0033): the newest folder request for this deal; unreadable (0033 not run yet) means none
-        kind === 'listing' ? rest('/folder_requests?property_id=eq.' + encodeURIComponent(row.id) + '&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([])
+        kind === 'listing' ? rest('/folder_requests?property_id=eq.' + encodeURIComponent(row.id) + '&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([]),
+        // a two-home lot (D169): the other house, from the page that draws the lot or its first house; the lot, from any other house. Unreadable leaves the line out
+        (dv || (kind === 'dev' && row)) && W.homesOf(dv || row) > 1 ? rest('/properties?dev_project_id=eq.' + encodeURIComponent((dv || row).id) + '&select=id,slug,stage,side,core').catch(function () { return []; })
+          : kind === 'listing' && !dv && row.dev_project_id ? rest('/dev_projects?id=eq.' + encodeURIComponent(row.dev_project_id) + '&select=slug,label').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
         row.building = bld;   // decided from the row: a unit shows building facts only when its place is in a building
@@ -530,6 +534,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         state.doc = state.docs.filter(function (d) { return d && d.tool === 'showsheet'; })[0] || null;
         state.requests = r[7] || [];
         state.houses = r[8] || [];
+        state.lot = r[18] || [];
         state.deals = r[13] || [];
         state.units = JP.units.of(r[9], row.slug);
         // an Elliman unit that is a deal here (helper/dev-units.js, decision 71) opens that deal
@@ -558,7 +563,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         state.job = W.buildJobs(data, today, { archived: true })[0];
         if (dv && state.job) {
           state.devJob = W.buildJobs({ properties: [], pitches: [], devProjects: [dv], changes: r[10] || [] }, today, { archived: true })[0];
-          state.job.name = dv.label;
+          if (W.homesOf(dv) < 2) state.job.name = dv.label;   // on a two-home lot this page is the first house's own
         }
         state.won = (r[2] || [])[0] || null;
         if (!state.job) return missing();   // a listing with no stage yet
@@ -788,6 +793,11 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
       var names = ids.map(function (a) { var x = window.GVC_AGENT && GVC_AGENT(a); return x ? x.name : a; });
       if (names.length) sub.push('Agents: ' + esc(names.join(', ')));
     }
+    var lotLink = function (href, words) { return '<a class="link lot" href="' + esc(href) + '">' + esc(words) + '</a>'; };
+    if (kind === 'dev' || dv) {
+      var others = W.lotHomes(dv || r, state.lot).filter(function (h) { return h.id !== r.id && !(dv && h.n === 1); });
+      if (others.length) sub.push('Also here: ' + others.map(function (h) { return lotLink('?listing=' + encodeURIComponent(h.slug), 'House ' + h.n); }).join(', '));
+    } else if (W.homesOf(state.lot[0]) > 1) sub.push('Part of ' + lotLink('?dev=' + encodeURIComponent(state.lot[0].slug), state.lot[0].label));
     if (j.pitchedOn && kind !== 'pitch') sub.push('Pitched ' + esc(W.fmtDay(j.pitchedOn)));
     // red "Link …" until linked, green "Relink …" once linked; a folder that moved is red "Relink"
     var linkBtn = function (id, what, ok, again) {

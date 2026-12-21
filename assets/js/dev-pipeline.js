@@ -22,7 +22,8 @@
    group(devs, lines, o): devs are the board's development jobs ({ id, market, status: active | dormant | finished | archived }),
    lines the dev_pipeline rows, o = { order: ['NJ','FL','NYC'], first: ['FL'], sort: fn(a, b) over jobs }. Returns the states in
    order (a state with nothing is left out; "No state yet" is last, only when a line has none):
-     { code, under: [{ job, lines }], pipeline: [line], paused: [{ job, lines } | { line }], finished: [...], archived: [...] }
+     { code, under: [{ job, lines }], pipeline: [line], paused: [{ job, lines } | { line }], finished: [...], archived: [...], listed: [job] }
+   listed: o.listed as given, the developments whose every home is now a listing (D169): in no count, their lines not drawn.
    A line whose task is gone from Asana (gone_at) is never drawn. A linked line sits with its development, which sits where the
    workspace's own status puts it, whatever the line's section says. An unlinked line: Pause is paused, Closed and Graveyard are
    archived (the owner's toggle), anything else is "in the pipeline".
@@ -140,8 +141,9 @@
     var by = {};
     var at = function (code) {
       var k = code && order.indexOf(code) !== -1 ? code : '';
-      return by[k] || (by[k] = { code: k || null, under: [], pipeline: [], paused: [], finished: [], archived: [] });
+      return by[k] || (by[k] = { code: k || null, under: [], pipeline: [], paused: [], finished: [], archived: [], listed: [] });
     };
+    (o.listed || []).forEach(function (j) { at(j.market).listed.push(j); });
     var shown = {};
     (devs || []).forEach(function (j) {
       shown[j.id] = true;

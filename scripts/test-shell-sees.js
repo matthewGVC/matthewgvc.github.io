@@ -758,7 +758,7 @@ function part(n) {
   check('phone: an NJ agent finds a listing', f.rows, ['30 Jersey Road']);
   f = await find(t, 'brielle');
   check('phone: a town shows what is coming to market nearby, nearest first; not the far one, the paused one or Florida\'s', f, { heads: ['Coming to market nearby'], rows: ['Loose Brielle House', 'Belmar Corner'], note: [] });
-  check('phone: a loose line opens the New Dev board', await t.page.$$eval('#wsFindRes a', as => as.map(a => a.getAttribute('href'))), ['../new-dev/', '../new-dev/']);
+  check('phone: a loose line opens the New Dev board at itself', await t.page.$$eval('#wsFindRes a', as => as.map(a => a.getAttribute('href'))), ['../new-dev/#line-1', '../new-dev/#line-2']);
   await find(t, 'belmar');
   check('phone: the pipeline is read once however many searches', asked(t), 1);
   check('phone: every row and the box are big enough to tap, and a tap does not zoom an iPhone', await t.page.evaluate(() => [[...document.querySelectorAll('#wsFindRes a')].every(a => a.getBoundingClientRect().height >= 44), document.querySelector('.find-l').getBoundingClientRect().height >= 44, parseFloat(getComputedStyle(document.getElementById('wsFindQ')).fontSize) >= 16]), [true, true, true]);

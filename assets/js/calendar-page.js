@@ -276,7 +276,7 @@
      an event on a closed deal is hidden for an agent by inList, and stays for people who see archived work).
      Only the columns scope and the deal link need: no pitches (an event is tied to a property, never to a pitch), no milestones, scan or Drive state,
      and from the deal's core only the agents' ids. One read of every property, split here into those with a stage and those without. */
-  var PROP_COLS = 'id,slug,label,kind,market,stage,dev_project_id,agent_ids:core->agentIds';
+  var PROP_COLS = 'id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,asana_section:asana->>section';
   var DEV_COLS = 'id,slug,label,market,status,archived_at,house_listing_id';   // status: a possible return or finished development isn't live work (who-sees isLive)
   function readJobs() {
     return Promise.all([
@@ -291,12 +291,12 @@
       });
       global.GVC_WS.buildJobs({ properties: props, pitches: [], devProjects: r[1] || [] }, today, { archived: true }).forEach(function (j) {
         jobsById[j.id] = j;
-        // a one-house development folds its house listing into the development's job: the house's own id finds that job too
-        // (the house is the development's unit: found as a unit, so it is listed only in the house's own state, Q1/Q4 + Q34)
-        if (j.house && j.house.id) {
-          var hp = byId[j.house.id];
-          jobsById[j.house.id] = Object.assign({}, j, { devProjectId: j.devProjectId || j.id, market: (hp && hp.market) || j.market });
-        }
+        // a development folds the homes that aren't listings yet into its own job (D169): each home's id finds that job too
+        // (a home is the development's unit: found as a unit, so it is listed only in its own state, Q1/Q4 + Q34)
+        (j.homes || (j.house ? [j.house] : [])).forEach(function (h) {
+          var hp = byId[h.id];
+          jobsById[h.id] = Object.assign({}, j, { devProjectId: j.devProjectId || j.id, market: (hp && hp.market) || j.market });
+        });
       });
       // properties with no stage aren't built into jobs (they aren't on the Overview): an event tied to one isn't lost
       all.forEach(function (p) { if (!p.stage && !jobsById[p.id]) unbuilt[p.id] = true; });

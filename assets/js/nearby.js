@@ -17,7 +17,7 @@
    What is kept: a live line in one of the person's states that ND Pipeline has as coming (not Active, paused or closed). The section
    decides, not the line's listing date: ND Pipeline uses that column for hoped-for dates too, so a line still marked Imminent can carry
    one that has gone by (The Edge does), and its target is read from its window alone. A line linked to a development is kept only when that development is among devs, and wears its name and page; two lots
-   are one row. A loose line has no page of its own, so it opens the New Dev board.
+   are one row. A loose line has no page of its own, so it opens the New Dev board at its line (#line-<its id>).
    Near is NEAR_MILES in the same state. The words name a place when they end with a town's whole name ("ocean ave sea bright"), else
    when they are the start of one or two towns' names, else it is the towns of the listings found, when they are in one or two.
 
@@ -107,7 +107,7 @@
       g.sort(function (a, b) { return keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0; });
       var d = g[0].dev_project_id ? known[g[0].dev_project_id] : null, homes = g.reduce(function (n, r) { return n + (+r.units > 0 ? +r.units : 0); }, 0);
       return {
-        name: d ? d.name : g[0].name, href: d ? d.href : 'new-dev/', dev: d ? d.id : null, state: g[0].state,
+        name: d ? d.name : g[0].name, href: d ? d.href : 'new-dev/#line-' + g[0].asana_gid, dev: d ? d.id : null, state: g[0].state,
         town: g.map(function (r) { return r.town; }).filter(Boolean)[0] || (d && d.town) || '',
         units: homes || (g.length > 1 ? g.length : 0), when: PL.windowWords(Object.assign({}, g[0], { listing_date: null }), today) || 'No target given',
         confirmed: g.some(function (r) { return PL.confirmed(r, now); }), key: keyOf(g[0])

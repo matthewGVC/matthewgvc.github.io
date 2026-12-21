@@ -110,6 +110,10 @@
     return out;
   }
 
+  /* the Seller Package's boxes for the monthly costs, and the ones this home has (GVC_FACTS.costsFor, the one rule) */
+  var COST_KEY = { maintenance: 'maint', commonCharges: 'cc', taxesMonthly: 'taxes' };
+  function costs(row) { return F.costsFor(row && row.market, F.typeOf(row)); }
+
   function FIELDS(tool, row) {
     if (tool === 'brochure') {
       return [rental(row) ? 'rent' : 'price', 'beds', 'baths', 'halfBaths', 'sqft', 'parking', 'city', 'state', 'zip', 'description'].concat(listFields(row));
@@ -118,8 +122,8 @@
     if (tool === 'postcard-sold') return [soldPrice(row), place(row)];
     if (tool === 'seller') {
       var l = listFields(row).indexOf('features') !== -1 ? ['features'] : ['interiorFeatures'];
-      return ['beds', 'baths', 'halfBaths', 'sqft', 'propertyType', 'yearBuilt', 'taxesMonthly', 'commonCharges', 'description']
-        .concat(l, ['city', 'state', 'zip'], PITCH_FACTS);
+      return ['beds', 'baths', 'halfBaths', 'sqft', 'propertyType', 'yearBuilt', 'description']
+        .concat(costs(row).map(function (c) { return c.name; }), l, ['city', 'state', 'zip'], PITCH_FACTS);
     }
     if (tool === 'pitch-map') return ['mapAddresses'];
     return [];
@@ -171,8 +175,9 @@
       s.address = joinUnit(c.address, c.unit);
       s.city = text(v(row, 'city')); s.state = text(v(row, 'state')); s.zip = text(v(row, 'zip'));
       s.beds = text(v(row, 'beds')); s.baths = bathsText(row); s.sqft = text(v(row, 'sqft'));
-      s.ptype = text(v(row, 'propertyType')); s.year = text(v(row, 'yearBuilt'));
-      s.taxes = figure(v(row, 'taxesMonthly')); s.cc = figure(v(row, 'commonCharges'));
+      s.ptype = F.typeWord(v(row, 'propertyType')); s.year = text(v(row, 'yearBuilt'));
+      Object.keys(COST_KEY).forEach(function (n) { s[COST_KEY[n]] = ''; });
+      costs(row).forEach(function (c) { s[COST_KEY[c.name]] = figure(v(row, c.name)); });   // per month, as the job holds them
       if (v(row, 'description') !== null) s.blurb = String(v(row, 'description'));
       var fl = lists.indexOf('features') !== -1 ? ['features'] : ['interiorFeatures'];
       if (featureList(row, fl).length && listsChanged(row, ctx, fl)) { s.features = featureList(row, fl).join('\n'); redone.push('features'); }
@@ -205,10 +210,11 @@
     if (tool === 'postcard-listed') return [['price', 'price', 'money']];
     if (tool === 'seller') {
       return [['beds', 'beds', 'number'], ['baths', 'baths', 'baths'], ['sqft', 'sqft', 'number'], ['ptype', 'propertyType', 'text'],
-        ['year', 'yearBuilt', 'soft'], ['taxes', 'taxesMonthly', 'money'], ['cc', 'commonCharges', 'money'], ['blurb', 'description', 'text'],
+        ['year', 'yearBuilt', 'soft'], ['blurb', 'description', 'text'],
         ['city', 'city', 'text'], ['state', 'state', 'text'], ['zip', 'zip', 'text'],
         ['priceLow', 'priceLow', 'pitch'], ['priceMid', 'priceMid', 'pitch'], ['priceHigh', 'priceHigh', 'pitch'],
-        ['recBand', 'recBand', 'pitch'], ['comps', 'comps', 'pitch']];
+        ['recBand', 'recBand', 'pitch'], ['comps', 'comps', 'pitch']]
+        .concat(costs(row).map(function (c) { return [COST_KEY[c.name], c.name, 'money']; }));
     }
     return [];
   }

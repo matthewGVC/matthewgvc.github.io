@@ -220,8 +220,7 @@ function pgProperty(n) {
   const specs = [
     ['Property type', state.ptype, 'home'], ['Bedrooms', state.beds, 'bed'], ['Bathrooms', state.baths, 'bath'],
     ['Interior', state.sqft ? state.sqft + ' sq ft' : '', 'ruler'], ['Year built', state.year, ''],
-    ['Taxes', state.taxes ? P.money(state.taxes) + ' / yr' : '', ''],
-    ['Common charges', state.cc ? P.money(state.cc) + ' / mo' : '', '']
+    ...costs().map(c => [c.label, costText(c), ''])
   ].filter(r => r[1]);
   const feats = listOf(state.features);
   const body =

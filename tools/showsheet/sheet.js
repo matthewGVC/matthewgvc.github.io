@@ -142,17 +142,17 @@ function perMonth(v){
   const t = moneyText(v);
   return esc(GVC_LISTING.BARE_MONEY.test(String(v)) && !/(mo|month|yr|year|annual)/i.test(String(v)) ? t + ' / mo' : t);
 }
-/* New Jersey and Florida (S9): taxes quoted yearly (the job keeps them monthly),
-   HOA for a house, common charges for a condo, the lot, an assessment only when
-   there is one. No co-op lines. A rental prints its rent and nothing to carry. */
+/* the ledger's words are set like titles: "Real estate taxes" prints "Real Estate Taxes" */
+function costLabel(c){ return c.label.replace(/\b[a-z]/g, x => x.toUpperCase()); }
+/* New Jersey and Florida (S9): the monthly costs as GVC_FACTS.costsFor names them (taxes
+   yearly; the job keeps them monthly), the lot, an assessment only when there is one.
+   A rental prints its rent and nothing to carry. */
 function ledgerRowsNjFl(){
   const L = [], rent = rentalSheet();
   L.push({lab: rent ? 'Monthly Rent' : 'Asking Price', val: state.price ? esc(displayPrice(state.price)) : '—', lead:true});
-  if(!rent){
-    const tax = GVC_LISTING.monthlyAmount(state.taxesMonthly);
-    if(tax) L.push({lab:'Property Taxes', val: fmtMoney(tax * 12) + ' / yr'});
-    else if(!blankish(state.taxesMonthly)) L.push({lab:'Property Taxes', val: esc(moneyText(state.taxesMonthly))});
-    if(!blankish(state.commonCharges)) L.push({lab: state.ownership === 'house' ? 'HOA' : 'Common Charges', val: perMonth(state.commonCharges)});
+  if(!rent) for(const c of GVC_LISTING.costs(state)){
+    const v = state[c.name], n = c.per === 'yr' ? GVC_LISTING.monthlyAmount(v) : null;
+    if(!blankish(v)) L.push({lab: costLabel(c), val: n ? fmtMoney(n * 12) + ' / yr' : c.per === 'yr' ? esc(moneyText(v)) : perMonth(v)});
   }
   if(!blankish(state.lotSize)) L.push({lab:'Lot Size', val: esc(state.lotSize)});
   if(!rent && !blankish(state.assessments)) L.push({lab:'Assessments', val: esc(moneyText(state.assessments))});
@@ -164,16 +164,10 @@ function ledgerRows(){
   const L = [];
   // every val in this list is escaped here, because renderBack writes them raw
   L.push({lab:'Asking Price', val: state.price ? esc(displayPrice(state.price)) : '—', lead:true});
-  if(state.ownership === 'co-op'){
-    if(!blankish(state.maintenance)){
-      L.push({lab:'Maintenance', val: esc(moneyText(state.maintenance))});
-      L.push({note:'Real estate taxes are included in the monthly maintenance.'});
-      if(!blankish(state.taxDeductible)) L.push({note:`Approximately ${esc(state.taxDeductible)} of maintenance is tax-deductible.`});
-    }
-  } else {
-    if(GVC_LISTING.isCondop(state) && !blankish(state.maintenance)) L.push({lab:'Maintenance', val: esc(moneyText(state.maintenance))});
-    if(!blankish(state.commonCharges)) L.push({lab:'Common Charges', val: esc(moneyText(state.commonCharges))});
-    if(!blankish(state.taxesMonthly)) L.push({lab:'Real Estate Taxes', val: esc(moneyText(state.taxesMonthly))});
+  for(const c of GVC_LISTING.costs(state)) if(!blankish(state[c.name])) L.push({lab: costLabel(c), val: esc(moneyText(state[c.name]))});
+  if(state.ownership === 'co-op' && !blankish(state.maintenance)){
+    L.push({note:'Real estate taxes are included in the monthly maintenance.'});
+    if(!blankish(state.taxDeductible)) L.push({note:`Approximately ${esc(state.taxDeductible)} of maintenance is tax-deductible.`});
   }
   if(!blankish(state.maxFinancing)) L.push({lab:'Max Financing', val: esc(state.maxFinancing)});
   L.push({lab:'Assessments', val: blankish(state.assessments) ? 'None' : esc(moneyText(state.assessments))});

@@ -43,7 +43,6 @@
   'use strict';
   var MK = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./markets.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_MARKETS;   // what differs by market (markets.js)
 
-  var HOUSES = ['Townhouse', 'Single family', 'Other'];
   var IMG = /\.(jpe?g|png|webp|svg)$/i;
   var planPlace = R.planPlace;
 
@@ -63,18 +62,9 @@
   function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
 
   function marketKey(m) { return MK.key(m); }   // 'nyc' | 'nj' | 'fl'; a row with no market is MK.DEFAULT's
-  function typeOf(row) {
-    var t = row && row.core && row.core.propertyType;
-    if (Array.isArray(t)) t = t[0];
-    if (typeof t === 'string' && /^cond-?op$/i.test(t.trim())) return 'Condop';   // Asana spells it Cond-op (Ayuen, 2026-12-14)
-    return typeof t === 'string' && t ? t : null;
-  }
   function ownershipOf(row) {
-    var t = typeOf(row);
-    if (t === 'Co-op') return 'co-op';
-    if (t === 'Condo' || t === 'Condop') return 'condo';
-    if (t && HOUSES.indexOf(t) !== -1) return 'house';
-    return row && MK.houses(row.market) ? 'house' : null;
+    var k = F.homeKind(row, row && row.market);
+    return k === 'condop' ? 'condo' : k;   // a Condop's sheet is a condo's, with its own monthly costs (F.costsFor)
   }
 
   /* the shown value of a job fact (DE > Matt > Asana > …), else what core holds */
@@ -105,9 +95,8 @@
     var out = [rental ? 'rent' : 'price', 'beds', 'baths', 'halfBaths', placeField(row), 'yearBuilt', 'headline', 'interiorFeatures', 'buildingFeatures'];
     if (!rental) {
       out.push('assessments');
-      if (coop && own === 'co-op') out.push('maintenance', 'maxFinancing', 'flipTax');
-      else out.push('commonCharges', 'taxesMonthly');
-      if (coop && own === 'condo' && typeOf(row) === 'Condop') out.push('maintenance');   // a Condop prints it too (Matt, 2026-12-21)
+      F.costsFor(mkt, F.typeOf(row), own).forEach(function (c) { out.push(c.name); });
+      if (coop && own === 'co-op') out.push('maxFinancing', 'flipTax');
     }
     if (house) out.push('sqft', 'lotSize', 'parking');
     return out;
@@ -126,7 +115,7 @@
     s.kind = row.kind === 'rental' ? 'rental' : 'sale';
     var own = ownershipOf(row);
     if (own) s.ownership = own;
-    s.propertyType = typeOf(row) || '';
+    s.propertyType = F.typeWord(row);
     s.address = text(core.address);
     s.unit = text(core.unit);
     s.neighborhood = text(v('neighborhood') || v('city') || '');
@@ -135,10 +124,8 @@
     s.beds = text(v('beds'));
     var baths = v('baths'), half = v('halfBaths');
     s.baths = baths === null ? '' : String(baths) + (numOf(half) > 0 && Number.isInteger(numOf(baths)) ? '.5' : '');
-    MONEY.forEach(function (n) { var x = v(n); s[n] = x === null ? '' : (numOf(x) !== null ? money(numOf(x)) : String(x)); });
-    if (s.kind === 'rental') MONEY.forEach(function (n) { s[n] = ''; });
-    if (s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market))) { s.commonCharges = ''; s.taxesMonthly = ''; }
-    else if (!L.isCondop(s)) s.maintenance = '';
+    MONEY.forEach(function (n) { s[n] = ''; });
+    if (s.kind !== 'rental') F.costsFor(s.market, s.propertyType, s.ownership).forEach(function (c) { var x = v(c.name); s[c.name] = x === null ? '' : (numOf(x) !== null ? money(numOf(x)) : String(x)); });
     var mf = v('maxFinancing');
     // an NYC co-op's line only, as FIELDS says: a condo's max financing (since the cheat sheet, 11-04) stays off the sheet
     if (!(s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market)))) mf = null;

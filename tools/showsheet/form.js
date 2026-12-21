@@ -148,8 +148,6 @@ function syncMarket(){
   $$('#marketSeg button').forEach(b=>b.classList.toggle('on', b.dataset.v===(state.market||'nyc')));
   $$('.njfl-only').forEach(e=>e.style.display = nyc ? 'none' : '');
   $$('.nyc-only').forEach(e=>e.style.display = nyc ? '' : 'none');
-  $('#ccLabel').textContent = !nyc && state.ownership === 'house' ? 'HOA (monthly)' : 'Common Charges (monthly)';
-  $('#taxLabel').textContent = nyc ? 'Real Estate Taxes (monthly)' : 'Property Taxes (monthly; prints yearly)';
 }
 $('#marketSeg').addEventListener('click', e=>{
   const b = e.target.closest('button'); if(!b || b.disabled) return;
@@ -161,10 +159,14 @@ $('#marketSeg').addEventListener('click', e=>{
 function syncOwnership(){
   $$('#ownSeg button').forEach(b=>b.classList.toggle('on', b.dataset.v===state.ownership));
   $$('.coop-only').forEach(e=>e.style.display = state.ownership==='co-op'?'':'none');
-  $$('.condo-only').forEach(e=>e.style.display = state.ownership==='co-op'?'none':'');
-  if(GVC_LISTING.isCondop(state)) $('#maintField').style.display = '';   // a Condop prints its maintenance too
+  // a box for each monthly cost this home has, named as the sheet prints it; the figure typed is always the monthly one
+  const costs = GVC_LISTING.costs(state);
+  $$('[data-cost]').forEach(e=>{
+    const c = costs.find(x=>x.name===e.dataset.cost);
+    e.style.display = c ? '' : 'none';
+    if(c) e.querySelector('label').textContent = costLabel(c) + (c.per==='yr' ? ' (monthly; prints yearly)' : ' (monthly)');
+  });
   $$('.house-only').forEach(e=>{ if(state.ownership !== 'house') e.style.display = 'none'; else if(!nycSheet()) e.style.display = ''; });
-  if($('#ccLabel')) $('#ccLabel').textContent = !nycSheet() && state.ownership === 'house' ? 'HOA (monthly)' : 'Common Charges (monthly)';
 }
 document.addEventListener('input', e=>{
   const f = e.target.dataset && e.target.dataset.field;

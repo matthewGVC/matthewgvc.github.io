@@ -48,7 +48,7 @@
   /* read the doc and save what it says; resolves to a plain sentence */
   function read(ctx, file) {
     var r = ctx.row, F = global.GVC_FACTS;
-    var own = { 'Co-op': 'co-op', Condo: 'condo' }[(r.core || {}).propertyType] || '';
+    var own = { 'Co-op': 'co-op', Condo: 'condo' }[F.typeOf(r)] || '';
     return JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, file.name, { timeoutMs: JP.drive.ms() }).then(function (f) { return f.arrayBuffer(); }))
       .then(function (buf) {
         return mammoth().then(function (m) { return m.convertToHtml({ arrayBuffer: buf }); });

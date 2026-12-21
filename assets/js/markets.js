@@ -29,6 +29,10 @@
      GVC_MARKETS.nycStreets(code) → are street names written the New York way ("East 89th Street": numbered streets, avenues) (NYC)
      GVC_MARKETS.hoodAfterStreet(code) → a name's part after the street must be the City/Hood (NYC); elsewhere it may be any town
      GVC_MARKETS.coopMaintenance(code) → co-op sheets show one monthly maintenance (taxes inside), not common charges + taxes (NYC)
+     GVC_MARKETS.monthlyCosts(code, kind) → the monthly costs and taxes a home has there, in print order: [{ name, label, per }].
+                                    kind: 'co-op' | 'condop' | 'condo' | 'house' | null (not known). name is the job's fact, always held
+                                    per month; per is how a piece prints it ('mo' or 'yr'). Every page and piece asks this
+                                    (GVC_FACTS.costsFor works out the kind), so none can disagree
      GVC_MARKETS.listedEmailNoFile(code) → the Just Listed email is built in DE StudioPro and leaves no file, so its Asana step is checklist-only (NYC, D74)
      GVC_MARKETS.devHousesOnResale(code) → a resale house may sit in a development's folder, so folder suggestions look there too (NJ)
      GVC_MARKETS.comingUp(code)   → does the search show what is coming to market near a place (NJ and FL: Jonathan's pipeline has nothing to say about New York)
@@ -79,6 +83,16 @@
   // ND Pipeline's State field holds full names, so byState takes them as well as the two letters
   var STATE_NAMES = { 'NEW YORK': 'NY', 'NEW JERSEY': 'NJ', 'FLORIDA': 'FL' };
   function byState(st) { var s = String(st || '').trim().toUpperCase(); return BY_STATE[STATE_NAMES[s] || s] || null; }
+  var MAINTENANCE = { name: 'maintenance', label: 'Maintenance', per: 'mo' };
+  var COMMON = { name: 'commonCharges', label: 'Common charges', per: 'mo' }, HOA = { name: 'commonCharges', label: 'HOA', per: 'mo' };
+  var TAXES_MO = { name: 'taxesMonthly', label: 'Real estate taxes', per: 'mo' }, TAXES_YR = { name: 'taxesMonthly', label: 'Property taxes', per: 'yr' };
+  /* New York quotes taxes by the month, and a co-op's or Condop's are inside its maintenance;
+     New Jersey and Florida quote them by the year, and a house there pays an HOA */
+  function monthlyCosts(code, kind) {
+    var coop = kind === 'co-op' || kind === 'condop';
+    if ((BY[code] || BY[DEFAULT]).coopMaintenance) return coop ? [MAINTENANCE] : kind ? [COMMON, TAXES_MO] : [MAINTENANCE, COMMON, TAXES_MO];
+    return [TAXES_YR, coop ? MAINTENANCE : kind === 'condo' ? COMMON : HOA];
+  }
   function flag(k) { return function (code) { var m = get(code); return !!(m && m[k]); }; }
 
   return {
@@ -91,7 +105,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), bringBack: flag('bringBack'),
+    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), bringBack: flag('bringBack'),
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

@@ -60,17 +60,15 @@
   /* Est. Monthly Carrying, and the names of what went into it — the footnote
      lists exactly those, so it never claims taxes or an assessment the total
      does not contain. Takes anything with the sheet's field names. */
-  /* a New York Condop's sheet: a condo's in every way but one, it prints its
-     maintenance (Matt, 2026-12-21) */
-  function isCondop(s) {
-    return !!s && s.ownership === 'condo' && (s.market || 'nyc') === 'nyc' && s.kind !== 'rental' && /^cond-?op$/i.test(String(s.propertyType || '').trim());
-  }
+  /* the monthly costs and taxes this sheet's home has, in print order (GVC_FACTS.costsFor, the one rule) */
+  const facts = () => global.GVC_FACTS || require('../../assets/js/job-facts.js');
+  function costs(s) { return facts().costsFor(s.market, s.propertyType, s.ownership); }
   function carrying(s) {
     const items = [];
     const add = (v, what) => { const n = monthlyAmount(v); if (n) items.push({ n, what }); };
-    // a Condop with maintenance and also charges or taxes: only the maintenance is counted, so nothing can be added twice
-    if (s.ownership === 'co-op' || (isCondop(s) && monthlyAmount(s.maintenance))) add(s.maintenance, 'maintenance');
-    else { add(s.commonCharges, 'common charges'); add(s.taxesMonthly, 'taxes'); }
+    const has = {};
+    costs(s).forEach(c => { has[c.name] = true; });
+    [['maintenance', 'maintenance'], ['commonCharges', 'common charges'], ['taxesMonthly', 'taxes']].forEach(([k, what]) => { if (has[k]) add(s[k], what); });
     add(s.assessments, 'assessments');
     if (!items.length) return null;
     const names = items.map(i => i.what);
@@ -285,7 +283,7 @@
     return f;
   }
 
-  const api = { blankish, moneyNum, fmtMoney, displayPrice, BARE_MONEY, monthlyAmount, moneyText, isCondop, carrying,
+  const api = { blankish, moneyNum, fmtMoney, displayPrice, BARE_MONEY, monthlyAmount, moneyText, costs, carrying,
                 blocksFromHtml, titleOf, read, buildingFrom, residenceFrom, dedupeLines, fixPct };
   global.GVC_LISTING = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

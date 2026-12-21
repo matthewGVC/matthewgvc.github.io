@@ -24,7 +24,7 @@ const SITE = 'gvcrealestateteam.com';
    ============================================================ */
 const state = {
   address:'', city:'', state:'', zip:'',
-  beds:'', baths:'', sqft:'', ptype:'', year:'', taxes:'', cc:'',
+  beds:'', baths:'', sqft:'', ptype:'', year:'', maint:'', taxes:'', cc:'',
   blurb:'', features:'',
   client:'', date:'',
   photos:[], map:null,
@@ -129,6 +129,15 @@ const isFL = () => {
   const st = String(state.state || '').trim().toUpperCase();
   if (st) return st === 'FL';
   return !!(state.version && window.GVC_AGENT && (GVC_AGENT(state.version) || {}).market === 'FL');
+};
+/* The monthly costs this home has (GVC_FACTS.costsFor, the rule every page and piece shares), each with this deck's box
+   for it. The boxes hold what the job holds, a figure per month; taxes print yearly where that is how they are quoted. */
+const COST_BOX = { maintenance:'maint', commonCharges:'cc', taxesMonthly:'taxes' };
+const costs = () => GVC_FACTS.costsFor(isFL() ? 'fl' : state.market, state.ptype).map(c => ({ ...c, box: COST_BOX[c.name] }));
+const costText = c => {
+  const n = GVC_LISTING.monthlyAmount(state[c.box]);
+  if (!n) return '';
+  return P.money(c.per === 'yr' ? n * 12 : n) + ' / ' + c.per;
 };
 const videoMarket = () => (isFL() ? 'fl' : state.market);
 

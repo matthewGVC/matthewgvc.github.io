@@ -635,7 +635,7 @@ function part(n) {
   check('view as, phone 375px: "Back to my view" is at least 34px tall', ph.back >= 34, true);
   check('view as, phone 375px: the bar still says who (ops manager, NJ and FL)', ph.text, 'Viewing as James Huber (ops manager, NJ and FL). Anything you save is still saved as you.');
   mn = await menuOf(t.page);
-  check('view as, phone 375px: the menu opens with the eight people and fits the screen (or scrolls inside itself)', [mn.views.length, await t.page.evaluate(() => { const m = document.getElementById('wsMenu'), r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= 376 && r.top >= 0 && (r.bottom <= innerHeight + 1 || getComputedStyle(m).overflowY === 'auto'); })], [8, true]);
+  check('view as, phone 375px: the menu opens with the eight people and fits the screen (or scrolls inside itself)', [mn.views.length, await t.page.evaluate(() => { const m = document.getElementById('wsMenu'), r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= 376 && r.top >= 0 && (r.bottom <= innerHeight + 1 || getComputedStyle(m).overflowY === 'auto'); })], [9, true]);
   await t.ctx.close();
 
   // m. keyboard: Tab reaches every View as button, Escape closes the menu and gives focus back

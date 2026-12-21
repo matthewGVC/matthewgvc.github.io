@@ -273,7 +273,7 @@ function build(o) {
     });
 
   /* step 4: buy-side deals under contract, one row a place; they never touch the closed ones */
-  const underway = group(contract.map(t => Object.assign({}, t, { kind: 'any' })), null);
+  const underway = group(contract.map(t => Object.assign({}, t, { was: t.kind, kind: 'any' })), null);
 
   /* step 5: the deal sheets, for closed New York sales */
   const rows = lines.concat(kept), sales = rows.filter(r => r.kind === 'sale' && r.spot.market === 'NYC');
@@ -309,7 +309,7 @@ function build(o) {
   function finish(r, state) {
     const ts = r.tasks.slice().sort((a, b) => byGid(a.gid, b.gid)), l = r.line || {}, t0 = ts[0] || {}, market = r.spot.market, closedRow = state === 'closed', d = r.sheet && r.sheet.d;
     const pick = k => { const t = ts.find(x => !blank(x[k])); return t ? t[k] : null; };
-    const row = { market, state, kind: ts.length && r.kind === 'any' ? t0.kind : r.kind, address: l.address || t0.address, unit: r.line ? l.unit || null : pick('unit'), town: str(l.town) || (market === 'NYC' ? null : pick('town')), zip: l.zip || pick('zip') };
+    const row = { market, state, kind: ts.length && r.kind === 'any' ? t0.was : r.kind, address: l.address || t0.address, unit: r.line ? l.unit || null : pick('unit'), town: str(l.town) || (market === 'NYC' ? null : pick('town')), zip: l.zip || pick('zip') };
     const sides = new Set(ts.map(t => t.side));
     row.side = sides.size > 1 ? 'both' : sides.size ? [...sides][0] : (d && d.side) || null;
     row.closed_on = closedRow ? r.on || (r.sheet && r.sheet.on) || null : null;

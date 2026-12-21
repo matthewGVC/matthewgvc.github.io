@@ -108,8 +108,8 @@
       order.sort(function (a, b) { return b.key.localeCompare(a.key); });
       end('none', 'No date', none);
     }
-    return order.map(function (g) {   // a town or a building spelled two ways takes the spelling most of its rows use
-      var best = Object.keys(g.spelled).sort(function (a, b) { return g.spelled[b] - g.spelled[a] || byTitle(a, b); })[0];
+    return order.map(function (g) {   // a town spelled two ways takes the spelling most of its rows use; an address, its fullest one
+      var best = Object.keys(g.spelled).sort(function (a, b) { return (by === 'building' ? b.length - a.length : g.spelled[b] - g.spelled[a]) || byTitle(a, b); })[0];
       return { key: g.key, title: best, rows: g.rows, own: g.own };
     }).concat(last);
   }

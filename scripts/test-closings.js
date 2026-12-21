@@ -34,6 +34,8 @@ function story(name, o) {
   check(name + ': the same rows whatever the order', same, true);
   const counted = b.rows.reduce((n, r) => n + r.asana_gids.length, 0) + b.held.length + b.counts.notSeen;
   if (!o.skipCount) check(name + ': every task is in a row, held or counted, once', counted, inp.tasks.length);
+  const bad = b.rows.filter(r => !(['NYC', 'NJ', 'FL'].includes(r.market) && ['closed', 'contract'].includes(r.state) && ['sale', 'rental'].includes(r.kind) && [null, 'list', 'buy', 'both'].includes(r.side) && r.address && (r.price === null) === (r.price_from === null) && [null, 'list', 'sheet', 'elliman'].includes(r.price_from) && (r.state === 'closed' || (r.closed_on === null && r.price === null))));
+  check(name + ': every row is one the table takes', bad, []);
   b.own = b.rows.filter(r => !/Filler/.test(r.address));
   return b;
 }

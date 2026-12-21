@@ -341,7 +341,7 @@ function part(n) {
   check('a healthy sync has no reason line', [(await pillOf(t.page, '#wsFootSync'))[3], (await pillOf(t.page, '#wsFootAsana'))[3]], [null, null]);
   // the owner's page asks only what the side panel needs (DE run, Asana run, the events check) and whether questions to Claude were stopped, one row each
   const syncUrls = t.urls.filter(u => /sync_runs|sync_state/.test(u));
-  check('the owner's Overview reads one DE run, one Asana run, one events check and one stop of the questions to Claude, each limited to one row', [syncUrls.length, syncUrls.every(u => /limit=1$/.test(u)), syncUrls.filter(u => /sync_state/.test(u)).length], [4, true, 1]);
+  check('the owner\'s Overview reads one DE run, one Asana run, one events check and one stop of the questions to Claude, each limited to one row', [syncUrls.length, syncUrls.every(u => /limit=1$/.test(u)), syncUrls.filter(u => /sync_state/.test(u)).length], [4, true, 1]);
   await t.ctx.close();
 
   t = await open(browser, { rows: rowsFor({ sync_state: [{ kind: 'asana-events', checked_at: iso(NOW - 11 * 60e3), ok: true, detail: null }], sync_runs: [{ kind: 'de', started_at: iso(NOW - 3600e3), ok: true }, { kind: 'asana', started_at: iso(NOW - 6 * 3600e3), ok: true }] }) });

@@ -1033,6 +1033,37 @@ function part(n) {
   check('build: a teammate sees the schedule, never a budget', [!!(await t.page.$('#schedCard')), await t.page.$('#budgetCard'), (await text(t.page, '#attnCard')).includes('estimate'),
     await t.page.$$eval('#ovCard .k', e => e.map(k => k.textContent))], [true, null, false, ['Next on the schedule']]);   // an agent reads what comes next; the work-item and past-target counts are the builders' (build.js, stage 11b)
   await t.ctx.close();
+  /* no two cards on a job's page touch (Matt, 2026-12-21: Marketing materials and Finishes did), at a desk, a small window or a phone,
+     folded as they open; and no two carry the same name */
+  const cardGaps = pg => pg.evaluate(() => {
+    const c = [...document.querySelectorAll('#page .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
+      .map(e => ({ id: e.id || (e.querySelector('h2') || {}).textContent, r: e.getBoundingClientRect() })), bad = [];
+    c.forEach(a => {
+      const under = c.filter(b => b !== a && b.r.top >= a.r.top + 1 && b.r.left < a.r.right && b.r.right > a.r.left).sort((x, y) => x.r.top - y.r.top)[0];
+      const gap = under && Math.round(under.r.top - a.r.bottom);
+      const beside = under && c.some(b => b !== a && b.r.bottom > a.r.bottom && b.r.bottom <= under.r.top);   // a longer card next to it sets where the row below starts
+      if (under && (gap < 16 || (gap > 24 && !beside))) bad.push(a.id + ' > ' + under.id + ': ' + gap);
+    });
+    return bad;
+  });
+  const GH = rowsFor(), GN = rowsFor();
+  GH.dev_projects[0].house_listing_id = 'p1'; GH.properties[0].dev_project_id = 'd1';
+  delete GN.dev_projects[0].schedule; GN.dev_budgets = [];   // no schedule and no budget read yet: nothing to put beside the Schedule
+  GN.dev_projects[0].house_listing_id = 'p1'; GN.properties[0].dev_project_id = 'd1';
+  for (const [name, rows, path] of [['a listing', rowsFor(), LISTING], ['a development', rowsFor(), '/workspace/job/?dev=619-example-ave'],
+    ['one house', GH, '/workspace/job/?dev=619-example-ave'], ['one house, no schedule', GN, '/workspace/job/?dev=619-example-ave']]) {
+    t = await open(browser, { rows, path });
+    await t.page.evaluate(() => { localStorage.removeItem('gvc.collapse.all'); });
+    for (const [w, h] of [[1440, 900], [1000, 800], [390, 844]]) {
+      await t.page.setViewportSize({ width: w, height: h });
+      check('cards: ' + name + ' at ' + w + ', the same gap between every two', await cardGaps(t.page), []);
+    }
+    await t.page.setViewportSize({ width: 1440, height: 900 });
+    check('cards: ' + name + ', no two share a name', await t.page.$$eval('#page .card h2', e => e.map(x => x.textContent.trim()).filter((x, i, a) => a.indexOf(x) !== i)), []);
+    if (name === 'one house, no schedule') check('cards: with nothing beside it, the Schedule is as wide as the cards above it',
+      await t.page.evaluate(() => Math.round(document.getElementById('schedCard').getBoundingClientRect().width - document.getElementById('finCard').getBoundingClientRect().width)), 0);
+    await t.ctx.close();
+  }
   /* D141: a development that is one house is one page: the house's cards on the development's address */
   const R1H = rowsFor();
   R1H.dev_projects[0].house_listing_id = 'p1';

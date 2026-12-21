@@ -19,6 +19,9 @@
    rule can't read or an NJ town with no town folder), renames the folders inside it whose name is old
    (drive-rules.js missingFolders). Errors M32 reads it; helper/backfill/check.js compares the same.
 
+   A listing's own year folder at the top ("2026 listing", drive-rules.js LISTING_FOLDER, D166) belongs to the listing linked to
+   it: the old listing's scan never reads it. scan.fresh is carried from night to night while the listing is on one.
+
    Sidecar and system files (.xmp, .xmpses, desktop.ini, Thumbs.db, ~$ and
    ._ files: drive-rules.js isJunk) are skipped everywhere, never counted.
    Reads names and dates only, never opens a file. It keeps weekly counts and
@@ -77,7 +80,7 @@ const CAND_KEYS = ['candidate', 'candidateAt', 'candidateBy', 'candidateWhy', 'c
 function insideFolders(abs) {
   const out = [];
   const dirs = dir => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.') && !RULES.isPaperwork(e.name)); } catch (e) { return []; } };
-  dirs(abs).forEach(a => { out.push(a.name); dirs(path.join(abs, a.name)).forEach(b => out.push(a.name + '/' + b.name)); });
+  dirs(abs).filter(a => !RULES.LISTING_FOLDER.test(a.name)).forEach(a => { out.push(a.name); dirs(path.join(abs, a.name)).forEach(b => out.push(a.name + '/' + b.name)); });
   return out;
 }
 
@@ -130,6 +133,7 @@ function scanFolder(abs, opts) {
       if (e.name.startsWith('.')) continue;
       if (RULES.isPaperworkFolder(e.name)) continue;          // folders and loose files alike
       const p = path.join(dir, e.name);
+      if (e.isDirectory() && !trail.length && RULES.LISTING_FOLDER.test(e.name)) continue;   // another listing's own folder (D166)
       if (e.isDirectory()) { walk(p, trail.concat(e.name)); continue; }
       let t;
       try { t = fs.statSync(p).mtime; } catch (x) { continue; }
@@ -403,6 +407,7 @@ async function scanAll(o) {
         const abs = path.join(o.driveRoot, ...r.drive_folder.split('/'));
         const keep = {};
         CAND_KEYS.forEach(k => { if (r.scan && r.scan[k] !== undefined) keep[k] = r.scan[k]; });
+        if (RULES.freshOf(r)) keep.fresh = r.scan.fresh;
         patch.scan = Object.assign({ weeks: s.weeks, found: s.found, scannedAt: now.toISOString() }, richScan(abs, treeOf(abs, 4), r), keep);
         if (table === 'properties' && devRows && r.stage && r.asana_gid) {
           try { patch.scan.folderRule = folderRuleOf(r, devRows, o.driveRoot); } catch (e) { /* no rule this night */ }

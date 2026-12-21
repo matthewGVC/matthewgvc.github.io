@@ -68,6 +68,15 @@ function file(root, rel, date) {
   const job3 = path.join(path.dirname(job), 'finals-job');
   file(job3, 'Photos/Finals/a.jpg', '2026-09-06');
   check('Photos/Finals counts', scanFolder(job3, {}).found, { photos: '2026-09-06' });
+  // a listing's own year folder (D166) belongs to that listing: the old one's scan never reads it; a hand-made "2026 Sale" still counts
+  const job6 = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-scan6-'));
+  file(job6, 'Showsheet/old.pdf', '2026-09-01');
+  file(job6, '2026 Sale/Photos/2 Edits/a.jpg', '2026-09-08');
+  file(job6, '2026 listing/Floorplan/new.pdf', '2026-09-15');
+  file(job6, '2026 rental 2/Showsheet/new.pdf', '2026-08-03');
+  check('the scan of the old folder leaves the listing folders out', [scanFolder(job6, {}).found, Object.keys(scanFolder(job6, {}).weeks)], [{ showsheet: '2026-09-01', photos: '2026-09-08' }, ['2026-08-31', '2026-09-07']]);
+  check('its tree only counts them', [treeOf(job6, 4).children.map(c => c.name).sort(), treeOf(job6, 4).otherCount], [['2026 Sale', 'Showsheet'], 2]);
+  check('the listing folder itself is read as a job folder', scanFolder(path.join(job6, '2026 listing'), {}).found, { floorplan: '2026-09-15' });
   // the numbered folders (75): 2 Edits and 5 Finals make the photos piece; Selects alone doesn't
   const job4 = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-scan4-'));
   file(job4, 'Photos/2 Edits/a.jpg', '2026-09-07');
@@ -76,7 +85,7 @@ function file(root, rel, date) {
   file(job5, 'Photos/6 Selects/a.jpg', '2026-09-07');
   file(job5, 'Photos/1 Raw/r.jpg', '2026-09-02');
   check('Photos/6 Selects alone does not', scanFolder(job5, {}).found, {});
-  [job4, job5].forEach(j => fs.rmSync(j, { recursive: true, force: true }));
+  [job4, job5, job6].forEach(j => fs.rmSync(j, { recursive: true, force: true }));
 
 
   /* ---------- scanAll writes the scan and breaks missing links; the stage is Asana's (D50, S8) ---------- */
@@ -424,13 +433,17 @@ function file(root, rel, date) {
   file(fr, NYX + '/100 Example St - 5B/Photos/5 Finals/a.jpg', '2026-10-01');
   file(fr, NYX + '/200 Sample Ave/6C/2026 Sale/Photos/Edits/a.jpg', '2026-10-01');
   file(fr, 'GVC - Florida/New Development/3 - Sample Tower/Floorplan/p.pdf', '2026-10-01');
+  file(fr, NYX + '/100 Example St/4A/2026 listing/Showsheet/s.pdf', '2026-10-10');
+  const FRESH = { since: '2026-10-05T14:00:00.000Z', earlierUrl: 'https://drive.google.com/drive/folders/OLD', own: true };
   const TR = {
     properties: [
       { id: 'r1', version: 1, stage: 'Live', asana_gid: '1', market: 'NYC', label: '100 Example St - 4A', drive_folder: NYX + '/100 Example St/4A', folder_state: 'linked' },
       { id: 'r2', version: 1, stage: 'Live', asana_gid: '2', market: 'NYC', label: '100 Example St - 5B', drive_folder: NYX + '/100 Example St - 5B', folder_state: 'linked' },
       { id: 'r3', version: 1, stage: 'Live', asana_gid: '3', market: 'NYC', label: '200 Sample Ave - 6C', drive_folder: NYX + '/200 Sample Ave/6C/2026 Sale', folder_state: 'linked' },
       { id: 'r4', version: 1, stage: 'Live', asana_gid: '4', market: 'FL', label: '1 Sample Way - 801', dev_project_id: 'dev1', drive_folder: 'GVC - Florida/New Development/3 - Sample Tower', folder_state: 'linked' },
-      { id: 'r5', version: 1, stage: 'Live', asana_gid: null, market: 'NYC', label: '100 Example St - 4A', drive_folder: NYX + '/100 Example St/4A', folder_state: 'linked' }
+      { id: 'r5', version: 1, stage: 'Live', asana_gid: null, market: 'NYC', label: '100 Example St - 4A', drive_folder: NYX + '/100 Example St/4A', folder_state: 'linked' },
+      { id: 'r6', version: 1, stage: 'Prep', asana_gid: '6', market: 'NYC', label: '100 Example St - 4A', drive_folder: NYX + '/100 Example St/4A/2026 listing', folder_state: 'linked', scan: { fresh: FRESH } },
+      { id: 'r7', version: 1, stage: 'Prep', asana_gid: '7', market: 'NYC', label: '100 Example St - 4A', drive_folder: NYX + '/100 Example St/4A', folder_state: 'linked', scan: { fresh: FRESH } }
     ],
     pitches: [], changes: [], sync_runs: [], dev_projects: [{ id: 'dev1', version: 1, drive_folder: 'GVC - Florida/New Development/3 - Sample Tower', folder_state: 'linked', house_listing_id: null }]
   };
@@ -445,6 +458,11 @@ function file(root, rel, date) {
   check('folderRule: the right place, two old names inside', rule('r1'), { want: NYX + '/100 Example St/4A', renames: [{ from: 'Floorplans', to: 'Floorplan' }, { from: 'Photos/Edited', to: 'Photos/2 Edits' }] });
   check('folderRule: a unit stored as its building - unit folder wants the unit folder', rule('r2'), { want: NYX + '/100 Example St/5B', renames: [] });
   check('folderRule: the place under a year folder is wanted as it is; the old name is read inside the year folder', rule('r3').want, NYX + '/200 Sample Ave/6C');
+  const got = id => TR.properties.find(x => x.id === id);
+  check('a fresh folder (D166): `fresh` survives the night, the home is still the wanted place, and each listing sees only its own files',
+    [got('r6').scan.fresh, got('r6').scan.found, rule('r6'), Object.keys(got('r1').scan.found)], [FRESH, { showsheet: '2026-10-10' }, { want: NYX + '/100 Example St/4A', renames: [] }, ['floorplan', 'photos']]);
+  check('back on the old folder, `fresh` is dropped', got('r7').scan.fresh, undefined);
+  check('the scan re-points neither row', ['r1', 'r6'].map(id => got(id).drive_folder), [NYX + '/100 Example St/4A', NYX + '/100 Example St/4A/2026 listing']);
   check('folderRule: a development unit has no folder: want null, no renames', rule('r4'), { want: null, renames: [] });
   check('folderRule: a deal with no Asana task gets none', rule('r5'), undefined);
 

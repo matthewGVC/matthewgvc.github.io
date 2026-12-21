@@ -18,7 +18,7 @@
      (by role, not by view: marketing shares the admin's view but not this page); it is not in their nav.
      pageAllowed(key), syncs, tools, make, archived, budgets,
      errors    'all' | 'markets' | 'none' (an agent has no Errors page, Jonathan 2026-12-17)
-     devStates which states' developments and pipeline lines the New Dev board draws: null = every state (everyone but an agent); an
+     devStates which states' developments and pipeline lines the New Dev board draws, and an agent's lists hold (inList): null = every state (everyone but an agent); an
                agent's is their own markets that are NJ or FL ([] = none: a New York agent has no New Dev). An agent with one gets
                `newdev` in nav and pages (stage R1, Jonathan 2026-12-17); no archived toggle, lead sentence, Errors or owner controls
      leads     which developments' lead counts a person's cards may show (stage 11d): 'all' (owner, admin, marketing), 'open' (ops: the

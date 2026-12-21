@@ -385,7 +385,7 @@ Client names and prices stay in the database: none in the repo, a test, a commit
 
 ### The track record
 `workspace/deals/` opens on every closed deal: a count and a total, by year, building, town or agent, for the same people as the deal
-records (`readDeals`). The rows are `deal_closings` (migration 0047), one per closed deal and per buyer's deal under contract, built whole by
+records (`readDeals`). The rows are `deal_closings` (migration 0048), one per closed deal and per buyer's deal under contract, built whole by
 `helper/deals/closings.js` from the team's sold list ("All Sold", imported by hand into `deal_sold_list`), Asana's listing tasks and the
 deal sheets, and rebuilt each morning at 4:45 (one run a New York day; it reads the database only, so it costs nothing, and stops past
 3,000 rows). When it is unsure it holds a task and names its gid instead of counting a deal twice; the fix is made in Asana or in the sold

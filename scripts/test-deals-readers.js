@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 const NAMES = ['deal_records', 'deal_parties', 'may_read_deals', 'deal_closings', 'deal_sold_list', 'may_read_deal_market'];
 const ALLOWED = [
   'supabase/migrations/0040_deal_records.sql',
-  'supabase/migrations/0047_deal_closings.sql',
+  'supabase/migrations/0048_deal_closings.sql',
   'helper/deals/import.js',     // the hand-run import: the only writer of the deal sheets
   'helper/deals/closings.js',   // the track record: reads them, writes its own two tables
   'helper/backup.js',

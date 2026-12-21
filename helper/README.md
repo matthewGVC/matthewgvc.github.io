@@ -197,7 +197,7 @@ deleted. Caps in code: 1,500 requests to Google a run, 700 tabs a file, one requ
 ends with exit code 1 if anything was stopped, failed, unread or unparsed. It writes nothing to Asana, Drive or Google.
 Tests: `node scripts/test-deals-parse.js`, `test-deals-import.js`, `test-deals-readers.js`.
 
-## The track record (stage R5, migration 0047: `deals/closings.js`)
+## The track record (stage R5, migration 0048: `deals/closings.js`)
 
 One row per closed deal, joined from the team's sold list, Asana's listing tasks and the deal sheets. It runs by itself at 4:45 with the
 Asana token (one run a New York day, kept in `closings-run.json` in the helper's home), reads only the database, and replaces the whole

@@ -12,7 +12,7 @@
 .dl-note{margin:20px 0 0;font-size:14px;line-height:1.5;color:var(--gvc-text-2)}
 .dl-year{margin-top:32px}
 .dl-year[hidden],.dl-year li[hidden]{display:none}
-.dl-year > h2{font:400 22px/1.2 var(--gvc-font-display);margin-bottom:4px}
+.dl-year > h2{font:400 22px/1.2 var(--gvc-font-display);margin-bottom:4px;text-wrap:balance}
 /* a long list folds by year: each year is a native details, its summary 44px tall; typing in the search lays the results out flat */
 .dl-year > summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;list-style:none;font:400 22px/1.2 var(--gvc-font-display)}
 .dl-year > summary::-webkit-details-marker{display:none}
@@ -122,6 +122,7 @@ details .tr-row{padding-right:24px}   /* prices end where the group's total ends
   .dl-year > summary:has(.tr-sum)::after{grid-column:2;grid-row:1 / span 2;align-self:center}
   .dl-year > h2:has(.tr-sum){flex-direction:column;gap:2px}
   .dl-year > h2 .tr-sum{margin:0;text-align:left}
+  details .tr-row{padding-right:0}
   .tr-picks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:8px}
   .tr-picks:not(:has(#trMarket)){grid-template-columns:repeat(2,minmax(0,1fr))}
   .tr-pick select.inp{padding-left:10px;padding-right:24px}

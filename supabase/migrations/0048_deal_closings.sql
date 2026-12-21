@@ -1,5 +1,5 @@
 -- ============================================================
--- 0047 — THE TRACK RECORD (stage R5, second half; Matt 2026-12-21)
+-- 0048 — THE TRACK RECORD (stage R5, second half; Matt 2026-12-21)
 --
 --   deal_sold_list          the "All Sold" tab of the team's sold list, one row per line, as it is. Replaced as a whole
 --                           by each import; read by the desktop helper only.
@@ -20,7 +20,7 @@
 --   Running 0040 again brings its wider read rule back: run this file after it.
 --
 -- Needs 0008, 0025 and 0040. Safe to run more than once. Back up first (node helper/backup.js).
--- The way back is supabase/undo/0047_undo.sql (owner SQL, never a script); run it before 0040's.
+-- The way back is supabase/undo/0048_undo.sql (owner SQL, never a script); run it before 0040's.
 -- ============================================================
 
 -- ---------- who reads ----------
@@ -45,7 +45,7 @@ create table if not exists public.deal_sold_list (
   imported_at timestamptz not null default now()
 );
 comment on table public.deal_sold_list is
-  'The All Sold tab of the team''s sold list (0047), replaced as a whole by each import. Read by the helper only; deal_closings is what a page reads.';
+  'The All Sold tab of the team''s sold list (0048), replaced as a whole by each import. Read by the helper only; deal_closings is what a page reads.';
 
 -- ---------- every closed deal, and buy-side deals under contract ----------
 create table if not exists public.deal_closings (
@@ -73,7 +73,7 @@ create table if not exists public.deal_closings (
   constraint deal_closings_price_has_a_source check ((price is null) = (price_from is null))
 );
 comment on table public.deal_closings is
-  'The track record (0047): one row per closed deal and per buy-side deal under contract. Rebuilt as a whole by helper/deals/closings.js; ids change, so link to nothing here. Read by the owner, admins, the helper, and an ops manager in their own markets.';
+  'The track record (0048): one row per closed deal and per buy-side deal under contract. Rebuilt as a whole by helper/deals/closings.js; ids change, so link to nothing here. Read by the owner, admins, the helper, and an ops manager in their own markets.';
 create index if not exists deal_closings_closed_idx on public.deal_closings (closed_on desc nulls last, id);
 
 -- ---------- the two writers ----------

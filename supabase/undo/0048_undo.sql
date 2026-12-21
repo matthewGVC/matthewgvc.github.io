@@ -1,5 +1,5 @@
 -- ============================================================
--- 0047 UNDO — the way back from 0047 (the track record)
+-- 0048 UNDO — the way back from 0048 (the track record)
 --
 --   Puts 0040's two read rules back (an ops manager reads every market's deal sheets again), then drops
 --   deal_closings and deal_sold_list with every row, the two writers and may_read_deal_market().

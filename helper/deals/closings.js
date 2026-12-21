@@ -22,7 +22,7 @@
      never becomes a town, a unit or an address.
    - Asana's own price is never used: it is usually the asking price.
    - No name of a client, no address and no price is ever printed or logged. Gids and sheet row numbers are.
-   - Written only through replace_deal_sold_list and replace_deal_closings (migration 0047), whole sets at a time.
+   - Written only through replace_deal_sold_list and replace_deal_closings (migration 0048), whole sets at a time.
    - The daily job (04:45) costs nothing: no Claude, Google or Asana call. One run a New York day, kept in
      <home>\closings-run.json and written before the first read. It stops, writing nothing, when a read passes 3,000
      rows, when the sold list is empty, or when Asana was last read in full more than 3 days ago.

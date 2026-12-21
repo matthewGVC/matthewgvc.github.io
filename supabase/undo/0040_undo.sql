@@ -3,7 +3,7 @@
 --
 --   Drops deal_parties and deal_records with every row in them, the two stamp functions, deal_text_ok() and
 --   may_read_deals().
---   Run 0047's undo first.
+--   Run 0048's undo first.
 --   Nothing else in the database names them. BACK UP FIRST (node helper/backup.js): the rows are the import of
 --   the team's deal files plus any correction the owner made, and the corrections exist nowhere else.
 --   Owner SQL: Matt runs it in the Supabase SQL editor, never a script or the helper. It lives in supabase/undo/,

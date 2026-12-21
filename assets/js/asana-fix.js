@@ -1,0 +1,282 @@
+/* ============================================================
+   ASANA FIX — the dates, zip and Elliman link of a listing that are put right from the workspace (R9, D171).
+
+   One table and one set of sentences, read by everything that needs them, so the pages, the database and the desktop app
+   cannot drift:
+     - the listing page's "Change the dates" (assets/js/job-page/dates-ask.js) and the Errors page's "Fix it here";
+     - ask_fix() (migration 0050) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
+     - the desktop app's writer (helper/asana-write.js) sends one edit as ONE write to one Asana task, after comparing Asana with
+       what the person saw. Asana stays the master of every one of these fields.
+
+   An edit is one asana_writes row: field 'fix', asana_field 'Dates and links', value { "<key>": { "from": …, "to": … } }, dates as
+   YYYY-MM-DD, null for blank. When Asana holds something newer the row's `seen` says what, by key.
+
+     KEYS, DATES, has(key), asanaField(key), label(key, kind), formKeys(kind)
+     fits(row)              may this listing be edited at all (not who may: that is GVC_SEES 'fixInAsana' and the market)
+     isOn(sw, market, now)  the sync_state row of kind 'fix-write' allows this market and was checked in the last 15 minutes
+     stored(row)            { key: value or null } as the workspace last read Asana; a field the task lacks is absent
+     refuse(set, row, today) → '' or the one sentence that says why { key: new value } can't be saved
+     ask(set, seen)         → ask_fix's p_set, only what differs from `seen`
+     offerOf(line, row, today) → what an Errors line offers, or null:
+         { options: [{ id, label, input?, use?, set? }], pick, ask?, note?, off }
+         input  the key the person types a date for; use { label, value } a button that fills it; set  the changes made as they are
+         pick   the person must choose one (nothing is picked for them); off  "take it off the market" is the other way out
+     lineOf(rows, stored, kind, now) → the status line { kind, text, act, row } or null; rows newest first
+         kind 'waiting' | 'done' | 'newer' | 'failed' | 'old' | 'unsure'; act 'look' | 'retry' | null
+     overlay(rows, stored, now) → { key: value } the asked dates to show in place of the stored ones
+     caughtUp(row, stored)  the workspace holds everything a refused row's `seen` names: "Look again" may open the form
+     note(value, kind)      the line the history gets; said(e) a refusal by the database in plain words
+     SAY                    every reason the desktop app stores on a failed row; SAID the database's; HINTS the form's
+
+   Works in the browser (window.GVC_ASANA_FIX) and in Node (require).
+   ============================================================ */
+(function (global, factory) {
+  'use strict';
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./words.js'));
+  else global.GVC_ASANA_FIX = factory(global.GVC_WORDS);
+})(typeof window !== 'undefined' ? window : globalThis, function (WORDS) {
+  'use strict';
+
+  var FIELD = 'fix', ASANA_FIELD = 'Dates and links', KIND = 'fix-write';
+  var MIN = 60000, FRESH_MS = 15 * MIN, WAIT_MS = 10 * MIN, DAY_MS = 24 * 60 * MIN;
+  var LINK = 'https://www.elliman.com/';
+  /* past: today or earlier; clear: a deal can fall through; sale: never on a rental */
+  var T = {
+    exclusiveOn:        { asana: '🗓️ Exclusive Date', name: 'Exclusive starts', date: true },
+    exclusiveExpiresOn: { asana: '🗓️ Exclusive Expires', name: 'Exclusive ends', date: true },
+    acceptedOfferOn:    { asana: '🗓️ AO Date', name: 'Offer accepted', rental: 'Application accepted', date: true, past: true, clear: true },
+    contractOn:         { asana: '🗓️ CS Date', name: 'Contract signed', rental: 'Lease signed', date: true, past: true, clear: true },
+    ccOn:               { asana: '🗓️ CC Date', name: 'Contract closing', date: true, clear: true, sale: true },
+    closedOn:           { asana: '🗓️ Closing Date', name: 'Closed', date: true, past: true, clear: true },
+    zip:                { asana: '📍 Zip', name: 'Zip' },
+    listingUrl:         { asana: '🛜 Elliman Link', name: 'Elliman link' }
+  };
+  var KEYS = Object.keys(T), DATES = KEYS.filter(function (k) { return T[k].date; });
+  var FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10, MAX_KEYS = 6;
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function has(k) { return own(T, k); }
+  function asanaField(k) { return has(k) ? T[k].asana : null; }
+  function label(k, kind) { return !has(k) ? '' : kind === 'rental' && T[k].rental ? T[k].rental : T[k].name; }
+  function formKeys(kind) { return DATES.filter(function (k) { return !(T[k].sale && kind === 'rental'); }); }
+  /* "14 Mar 2027", as the date list on a listing's page writes it */
+  function words(d) { var x = String(d).slice(0, 10).split('-'); return +x[2] + ' ' + MON[+x[1] - 1] + ' ' + x[0]; }
+  function realDay(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var d = new Date(s + 'T12:00:00Z');
+    return !isNaN(d) && d.toISOString().slice(0, 10) === s;
+  }
+
+  /* ---------- which listings ---------- */
+  /* a development's home that is not listed yet: Prep in Asana's TJ New Dev section, or with no section (D169) */
+  function underDev(row) { var s = row.asana && row.asana.section; return !!row.dev_project_id && row.stage === 'Prep' && (!s || s === 'TJ New Dev'); }
+  function fits(row) {
+    var a = row && row.asana;
+    return !!(row && row.id && row.market && row.side !== 'buy' && row.stage && row.stage !== 'Archived' && row.asana_gid && a && String(a.gid || '') === String(row.asana_gid) &&
+      !a.gone && !/\[\s*duplicate\s*\]/i.test(String(a.name || '')) && !underDev(row));
+  }
+  function isOn(sw, market, now) {
+    var m = sw && sw.ok === true && /^on:([A-Z,]+)$/.exec(String(sw.detail || '')), at = sw ? Date.parse(sw.checked_at) : NaN;
+    return !!m && !!market && m[1].split(',').indexOf(market) !== -1 && !isNaN(at) && now - at < FRESH_MS;
+  }
+
+  function stored(row) {
+    var f = (row && row.asana && row.asana.fields) || {}, out = {};
+    KEYS.forEach(function (k) {
+      if (!own(f, T[k].asana)) return;
+      var v = f[T[k].asana];
+      if (v === null || v === undefined || v === '') out[k] = null;
+      else out[k] = T[k].date ? String(v).slice(0, 10) : String(v);
+    });
+    return out;
+  }
+  function ask(set, seen) {
+    var out = {};
+    KEYS.forEach(function (k) {
+      if (!own(set, k)) return;
+      var to = set[k] === '' || set[k] === undefined ? null : set[k], from = seen[k] === undefined ? null : seen[k];
+      if (to !== from) out[k] = { from: from, to: to };
+    });
+    return out;
+  }
+
+  /* ---------- what a value may be (ask_fix says the same) ---------- */
+  function refuse(set, row, today) {
+    var keys = Object.keys(set || {}), kind = row && row.kind, now = stored(row), k, v, i;
+    if (!keys.length) return 'Nothing has changed.';
+    if (keys.length > MAX_KEYS || keys.some(function (x) { return !has(x); })) return 'That can\'t be changed here.';
+    var last = (+today.slice(0, 4) + YEARS_AHEAD) + today.slice(4);
+    for (i = 0; i < keys.length; i++) {
+      k = keys[i]; v = set[k];
+      if (k === 'zip') { if (typeof v !== 'string' || !/^\d{5}$/.test(v)) return 'A zip is five digits.'; continue; }
+      if (k === 'listingUrl') {
+        if (typeof v !== 'string' || v.indexOf(LINK) !== 0 || /\s/.test(v)) return 'That isn\'t a link to a page on Elliman\'s site.';
+        if (now.listingUrl) return 'Asana already has an Elliman link.';
+        continue;
+      }
+      if (T[k].sale && kind === 'rental') return 'A rental has no contract closing.';
+      if (v === null) { if (!T[k].clear) return label(k, kind) + ' can be changed but not cleared.'; continue; }
+      if (!realDay(v)) return 'Pick a day for ' + label(k, kind) + '.';
+      if (v < FIRST_DAY || v > last) return 'Check the year for ' + label(k, kind) + ': ' + words(v) + '.';
+      if (T[k].past && v > today) {
+        if (k === 'closedOn') return 'Closed is only for the day it closed.' + (kind === 'rental' ? '' : ' Put the day you expect in Contract closing.');
+        return label(k, kind) + ' can\'t be a day that hasn\'t come yet.';
+      }
+    }
+    var a = own(set, 'exclusiveOn') ? set.exclusiveOn : now.exclusiveOn, b = own(set, 'exclusiveExpiresOn') ? set.exclusiveExpiresOn : now.exclusiveExpiresOn;
+    if ((own(set, 'exclusiveOn') || own(set, 'exclusiveExpiresOn')) && a && b && b < a) return 'The exclusive can\'t end before it starts (' + words(a) + ').';
+    return '';
+  }
+
+  /* ---------- what an Errors line offers ---------- */
+  var BY_FIELD = { 'AO Date': 'acceptedOfferOn', 'CS Date': 'contractOn' };
+  function offerOf(line, row, today) {
+    if (!line || !fits(row)) return null;
+    var v = line.values || {}, kind = row.kind, now = stored(row);
+    var one = function (o, more) { var x = { options: [].concat(o), pick: false, off: false }; Object.keys(more || {}).forEach(function (k) { x[k] = more[k]; }); return x; };
+    switch (line.code) {
+      case 'M9': case 'M27': return one({ id: 'end', label: 'New end date', input: 'exclusiveExpiresOn' }, { off: true });
+      case 'M34': return kind === 'rental' ? null : one([{ id: 'closed', label: 'It closed on', input: 'closedOn' }, { id: 'expect', label: 'New expected closing', input: 'ccOn' }],
+        { pick: true, note: 'This fills in the date. The stage is still changed in Asana.' });
+      case 'M33': {
+        var c = now.closedOn || v.closedOn;
+        if (!c) return null;
+        if (kind === 'rental') return one([{ id: 'clear', label: 'Clear the date', set: { closedOn: null } }, { id: 'closed', label: 'It closed on', input: 'closedOn' }], { pick: true });
+        if (!now.ccOn) return one({ id: 'move', label: 'Move ' + words(c) + ' to Contract closing', set: { closedOn: null, ccOn: c } });
+        if (now.ccOn === c) return one({ id: 'keep', label: 'Clear Closed and keep ' + words(c) + ' in Contract closing', set: { closedOn: null } });
+        return one([{ id: 'keep', label: words(now.ccOn) + ' (Contract closing now)', set: { closedOn: null } }, { id: 'move', label: words(c) + ' (Closed now)', set: { closedOn: null, ccOn: c } }],
+          { pick: true, ask: 'Which day do you expect to close?' });
+      }
+      case 'M5': return one({ id: 'closed', label: label('closedOn', kind), input: 'closedOn', use: realDay(v.de) && v.de <= today ? { label: 'Use Elliman\'s date, ' + words(v.de), value: v.de } : null });
+      case 'M23': { var m = own(BY_FIELD, v.missing) ? BY_FIELD[v.missing] : null; return m ? one({ id: 'date', label: label(m, kind), input: m }) : null; }
+      case 'M24': {
+        var set = {}, names = [];
+        if (v.aoDate) { set.acceptedOfferOn = null; names.push(label('acceptedOfferOn', kind)); }
+        if (v.csDate) { set.contractOn = null; names.push(label('contractOn', kind)); }
+        return names.length ? one({ id: 'clear', label: 'Clear ' + names.join(' and '), set: set }) : null;
+      }
+      case 'M26': return /^\d{5}$/.test(String(v.de || '')) ? one({ id: 'zip', label: 'Use Elliman\'s zip, ' + v.de, set: { zip: String(v.de) } }) : null;
+      case 'M7': return line.key === 'M7:elliman' && String(v.paste || '').indexOf(LINK) === 0 ? one({ id: 'link', label: 'Put the Elliman link in Asana', set: { listingUrl: String(v.paste) } }) : null;
+      default: return null;
+    }
+  }
+
+  /* ---------- the sentences ---------- */
+  /* every reason a failed row can store (the six older fields' rows too). Shown after "Asana could not be updated: ", so each starts lower-case
+     or with "Asana" and ends without a full stop. After every one but `maybe` and `unsure`, nothing was changed. */
+  var SAY = {
+    changed: 'Asana has something newer',
+    initials: 'an agent has no initials in Asana yet. Tell Matt',
+    field: 'the Asana task has no field for that. Tell Matt',
+    number: 'Asana takes only a number there',
+    choice: 'Asana has no such choice. Tell Matt',
+    link: 'this listing\'s Asana link has changed. Tell Matt',
+    duplicate: 'the Asana task is marked as a duplicate. Tell Matt',
+    dark: 'this is switched off right now. Change it in Asana',
+    cap: 'that is all the changes for today. Change it in Asana',
+    count: 'today\'s count of changes could not be read. Tell Matt',
+    old: 'it waited too long',
+    replaced: 'a later change took its place',
+    busy: 'Asana is busy. Try again in a few minutes',
+    gone: 'the Asana task is gone',
+    refused: 'Asana refused the change. Tell Matt',
+    no: 'Asana did not accept the change',
+    unsaved: 'Asana did not save it',
+    away: 'Asana couldn\'t be reached',
+    maybe: 'Asana did not answer. Check Asana',
+    unsure: 'it took too long. Check Asana',
+    wrong: 'something went wrong. Tell Matt'
+  };
+  var SAID = {
+    'switched off': 'This is switched off right now. Change it in Asana instead.',
+    'busy': 'Asana is being updated for this listing right now. Try again in a few minutes.',
+    'too many': 'That is a lot of changes in an hour. Try again later, or change it in Asana.',
+    'not your market': 'You can change dates on listings in your own market.',
+    'not this listing': 'This listing can\'t be changed here. Change it in Asana.',
+    'no field': 'This listing\'s Asana task has no field for that. Tell Matt.',
+    'changed': 'Asana has changed since this page loaded. Reload the page and look again.',
+    'bad date': 'One of the dates can\'t be right. Check them and save again.',
+    'bad value': 'That can\'t be saved here. Change it in Asana.'
+  };
+  var NOT_SENT = 'The change did not go through. Try again.';
+  var HINTS = { ccOn: 'The day you expect to close.', closedOn: 'Only once it has closed.' };
+  var CLOSED_WORDS = { waited: 'Asana\'s new date has not reached this page yet. Look at it in Asana.', reading: 'Reading Asana\'s new date…' };
+
+  function said(e) {
+    var m = String((e && e.message) || '');
+    for (var k in SAID) if (own(SAID, k) && m.indexOf(k) !== -1) return SAID[k];
+    return WORDS && WORDS.refused(e) ? WORDS.REFUSED : NOT_SENT;
+  }
+  function shown(k, v) { return T[k].date ? words(v) : String(v); }
+
+  /* ---------- while and after it is saved ---------- */
+  function age(iso, now) { var t = Date.parse(iso); return isNaN(t) ? Infinity : now - t; }
+  function open(w) { return w.status === 'waiting' || w.status === 'working'; }
+  function landed(w, now) { return w.status === 'done' && age(w.done_at || w.asked_at, now) < WAIT_MS; }
+  function pair(w, k) { return w && w.value && own(w.value, k) ? w.value[k] : null; }
+  function same(a, b) { return (a === undefined || a === '' ? null : a) === (b === undefined || b === '' ? null : b); }
+  /* the stored value is "the old one" for this row's change of k: the row's own from, or the from or to of an earlier save of that key
+     that landed in the last ten minutes. Any other value is Asana's own word since, and is what the page shows. */
+  function isOld(rows, i, k, v, now) {
+    if (same(v, pair(rows[i], k).to)) return false;
+    if (same(v, pair(rows[i], k).from)) return true;
+    return rows.slice(i + 1).some(function (w) { var p = landed(w, now) && pair(w, k); return !!p && (same(v, p.from) || same(v, p.to)); });
+  }
+  function overlay(rows, held, now) {
+    var out = {}, done = {};
+    (rows || []).forEach(function (w, i) {
+      var live = open(w) && age(w.asked_at, now) < WAIT_MS;
+      if (w.field !== FIELD || !(live || landed(w, now))) return;
+      Object.keys(w.value || {}).forEach(function (k) {
+        if (!has(k) || done[k]) return;
+        done[k] = true;
+        if (live || isOld(rows, i, k, held[k], now)) out[k] = pair(w, k).to;
+      });
+    });
+    return out;
+  }
+  function newerText(w, kind) {
+    var s = w.seen && typeof w.seen === 'object' ? w.seen : {}, ks = KEYS.filter(function (k) { return own(s, k); });
+    var has_ = ks.filter(function (k) { return s[k] !== null && s[k] !== ''; }), none = ks.filter(function (k) { return has_.indexOf(k) === -1; });
+    if (!ks.length) return 'Not saved. ' + SAY.changed + '.';
+    return 'Not saved.' + (has_.length ? ' Asana already says ' + has_.map(function (k) { return shown(k, s[k]) + ' for ' + label(k, kind); }).join(' and ') + '.' : '') +
+      (none.length ? ' Asana has nothing for ' + none.map(function (k) { return label(k, kind); }).join(' or ') + ' now.' : '');
+  }
+  var OLD = 'It waited too long, so nothing was sent.', UNSURE = 'We can\'t tell if Asana took it. Check Asana before trying again.';
+  function lineOf(rows, held, kind, now) {
+    var w = (rows || [])[0];
+    if (!w || w.field !== FIELD) return null;
+    var say = function (k, text, act) { return { kind: k, text: text, act: act || null, row: w }; };
+    if (open(w)) {
+      if (age(w.asked_at, now) < WAIT_MS) return say('waiting', 'Saving to Asana. This takes about a minute.');
+      if (age(w.asked_at, now) >= DAY_MS) return null;
+      return w.status === 'waiting' ? say('old', OLD, 'retry') : say('unsure', UNSURE);
+    }
+    if (w.status === 'done') {
+      return landed(w, now) && Object.keys(w.value || {}).some(function (k) { return has(k) && isOld(rows, 0, k, held[k], now); })
+        ? say('done', 'Asana has it. This page catches up in a minute or two.') : null;
+    }
+    if (w.status !== 'failed' || age(w.asked_at, now) >= DAY_MS) return null;
+    var e = String(w.error || '').trim().replace(/[.\s]+$/, '');
+    if (e === SAY.changed) return say('newer', newerText(w, kind), 'look');
+    if (e === SAY.maybe) return say('unsure', 'Asana did not answer. Check Asana before trying again.');
+    if (e === SAY.unsure) return say('unsure', UNSURE);
+    if (e === SAY.old) return say('old', OLD, 'retry');
+    return say('failed', 'Asana could not be updated: ' + (e || SAY.wrong) + '. Nothing changed.', 'retry');
+  }
+  function caughtUp(w, held) { var s = (w && w.seen) || {}; return Object.keys(s).every(function (k) { return same(s[k], held[k]); }); }
+
+  function note(value, kind) {
+    return KEYS.filter(function (k) { return own(value || {}, k); }).map(function (k) {
+      var p = value[k], n = label(k, kind);
+      if (k === 'listingUrl') return n + ' filled in';
+      return p.to === null ? n + ' cleared' + (p.from ? ' (it was ' + shown(k, p.from) + ')' : '')
+        : p.from ? n + ' changed from ' + shown(k, p.from) + ' to ' + shown(k, p.to) : n + ' set to ' + shown(k, p.to);
+    }).join('; ') + ', in Asana';
+  }
+
+  return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, fits: fits, isOn: isOn, stored: stored, ask: ask, refuse: refuse, offerOf: offerOf,
+    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, overlay: overlay, caughtUp: caughtUp, note: note, same: same };
+});

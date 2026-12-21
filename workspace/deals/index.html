@@ -52,10 +52,10 @@
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
   var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_SKEL', 'GVC_ADDR', 'GVC_DEAL_SHEET', 'GVC_TRACK', 'GVC_DEALS'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
-  if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The deal records couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
-  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The deal records couldn\'t load', needs: NEEDS });
+  if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The track record couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The track record couldn\'t load', needs: NEEDS });
   var P = window.GVC_PROPS, shell = GVC_SHELL.mount({ noDrive: true });
-  function failed(e) { GVC_SKEL.done(BOARD); GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The deal records couldn\'t load', e: e, needs: NEEDS }); }
+  function failed(e) { GVC_SKEL.done(BOARD); GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The track record couldn\'t load', e: e, needs: NEEDS }); }
   function load() {
     GATE.hidden = true; BOARD.hidden = false;
     GVC_SHELL.onTeam().then(function (ok) {
@@ -68,7 +68,7 @@
   if (P.signedIn()) load();
   else {
     BOARD.hidden = true; GATE.hidden = false;
-    GATE.innerHTML = '<div class="card empty"><b>Sign in to open the deal records</b>Use your team account.<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">Sign in</button></div></div>';
+    GATE.innerHTML = '<div class="card empty"><b>Sign in to open the track record</b>Use your team account.<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">Sign in</button></div></div>';
     document.getElementById('gateBtn').addEventListener('click', function () {
       P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } });
     });

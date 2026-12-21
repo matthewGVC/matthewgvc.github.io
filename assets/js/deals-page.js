@@ -327,6 +327,15 @@
     if (global.document.fonts && global.document.fonts.load) FACES.forEach(function (f) { global.document.fonts.load(f).catch(function () {}); });
   }
 
+  /* opened from the track record a moment ago: the page's own link goes back to that same entry, so the grouping, the open folds and the
+     place are as they were left. Opened any other way (a copied link), it is a plain link */
+  function wireBack(host) {
+    var a = host.querySelector('#dsBack'), came = null;
+    try { came = new URL(global.document.referrer); } catch (e) { return; }
+    if (!a || came.origin + came.pathname !== global.location.origin + global.location.pathname || came.search || global.history.length < 2) return;
+    a.addEventListener('click', function (e) { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); global.history.back(); });
+  }
+
   function deal(host, S, id, from) {
     var DS = global.GVC_DEAL_SHEET, mp = DS.marketPart(S);
     host.setAttribute('data-view', 'deal');
@@ -346,6 +355,7 @@
         host.removeAttribute('aria-busy');
         host.innerHTML = dealHtml(DS, d, people || [], from);
         wirePrint(host);
+        if (from === 'record') wireBack(host);
         return { view: 'deal' };
       }, failed);
     }, failed);

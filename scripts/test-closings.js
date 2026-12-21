@@ -32,7 +32,7 @@ function story(name, o) {
   const inp = inputs(o), b = X.build(inp);
   const same = [1, 2, 3, 4, 5, 6, 7, 8].every(seed => { const i2 = Object.assign({}, inp); LISTS.forEach((k, n) => { i2[k] = shuffled(inp[k], seed * 31 + n); }); const c = X.build(i2); return JSON.stringify([c.rows, c.held, c.groups, c.gaps]) === JSON.stringify([b.rows, b.held, b.groups, b.gaps]); });
   check(name + ': the same rows whatever the order', same, true);
-  const counted = b.rows.reduce((n, r) => n + r.asana_gids.length, 0) + b.held.length + b.counts.notSeen;
+  const counted = b.rows.reduce((n, r) => n + r.asana_gids.length, 0) + b.held.length + b.counts.notSeen + b.counts.duplicates;
   if (!o.skipCount) check(name + ': every task is in a row, held or counted, once', counted, inp.tasks.length);
   const bad = b.rows.filter(r => !(['NYC', 'NJ', 'FL'].includes(r.market) && ['closed', 'contract'].includes(r.state) && ['sale', 'rental'].includes(r.kind) && [null, 'list', 'buy', 'both'].includes(r.side) && r.address && (r.price === null) === (r.price_from === null) && [null, 'list', 'sheet', 'elliman'].includes(r.price_from) && (r.state === 'closed' || (r.closed_on === null && r.price === null))));
   check(name + ': every row is one the table takes', bad, []);
@@ -145,6 +145,7 @@ const why = b => b.held.map(h => h.why);
   check('...joins that row', brief(b), [['12 Example Street #4A', '2010-06-01', 0], ['12 Example Street #4A', '2025-06-01', 1]]);
   b = story('no date at all', { list: [line('12 Example Street', '4A', '2025-06-01')], tasks: [task('12 Example St - 4A', null), task('14 Sample St - 4A', null), task('16 Sample St - 4A', null), task('16 Sample St - 4A', null)] });
   check('...held where the home has a deal or a twin, else a row with no date', [b.own.filter(r => !r.closed_on).map(r => r.address), b.held.length], [['14 Sample St'], 3]);
+  check('a task marked [Duplicate] is counted, never held or shown', (x => [x.own.length, x.held.length, x.counts.duplicates])(story('duplicate', { tasks: [task('[Duplicate] 12 Example St - 4A', '2026-11-01'), task('12 Example St - 4A', '2026-11-01')] })), [1, 0, 1]);
   check('a closing date still to come is held', why(story('future', { tasks: [task('12 Example St - 4A', '2027-03-01')] })), ['a closing date still to come']);
   check('no Deal Side, or one nobody listed, is held', why(story('sides', { tasks: [task('12 Example St - 4A', '2026-11-01', null, { fields: { 'Deal Side': '' } }), task('14 Example St - 4A', '2026-11-01', 'Referral')] })), Array(2).fill('no Deal Side the record knows'));
   b = story('sales and rentals', { list: [line('12 Example Street', '4A', '2025-06-01')], tasks: [task('12 Example St - 4A', '2025-06-10', 'Tenant'), task('14 Example St - 4A (Rental)', '2026-10-10', 'List Side'), task('16 Example St - 4A', '2026-10-10', 'Landlord')] });
@@ -216,7 +217,7 @@ const why = b => b.held.map(h => h.why);
   check('a refusal from the database is logged by its number, never its words', [await refused({ refuse: true }), await refused({ places: Object.assign(new Error('12 Example Street'), { status: 500 }) })], [[false, 1, '(the database refused it, HTTP 400)'], [false, 0, '(the database refused it, HTTP 500)']]);
 
   check('a much shorter set is refused with its two counts', await refused({ short: true }), [false, 1, '(the new set is more than 20 rows shorter: 700 now, 1 given; --force lets it through)']);
-  check('a fault in the build is not blamed on the database', await refused({ asana_tasks: [null] }), [false, 0, '(something went wrong before the database was asked)']);
+  check('a fault in the build is not blamed on the database', await refused({ asana_tasks: [null] }), [false, 0, '(the database could not be reached, or something failed before it was asked)']);
   { const c2 = db(), early = await go(c2, { now: NOW - 3 * 3600000, force: true }); check('a hand run in the small hours leaves the morning run its turn', [early.r.ok, (await go(c2, { home: early.h })).r.saved], [true, 1]); }
   const raws = raw.slice(0, 2), exportsDir = path.join(dir, 'exports'); fs.mkdirSync(exportsDir);
   const imp = (d, more) => X.importList(Object.assign({ client: d, cfg, raw, at: NOW, roster: ROSTER, initials: INITIALS, exportsDir }, more));

@@ -715,7 +715,12 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('a deal opened from the track record leads back to it', await p.$eval('#dsBack', a => [a.textContent, a.getAttribute('href')]), ['Back to the track record', './']);
   await p.goBack(); await p.waitForSelector('#trBy');
   check('...and the browser\'s Back finds the grouping and the open fold as they were left', [await p.$eval('#trBy', s => s.value), await p.$$eval('details', d => d.map(x => x.open).slice(0, 2))], ['agent', [false, true]]);
+  await p.click('details[open] a.tr-row >> nth=0'); await p.waitForSelector('#dsBack'); await p.click('#dsBack'); await p.waitForSelector('#trBy');
+  check('...and so does the page\'s own link', [await p.$eval('#trBy', s => s.value), await p.$$eval('details', d => d.map(x => x.open).slice(0, 2))], ['agent', [false, true]]);
   check('...with no address in what the browser keeps', /Example|Sample/.test(await p.evaluate(() => JSON.stringify(history.state))), false);
+  await t.ctx.close();
+  t = await tk({ query: '?id=' + D.coop + '&from=record' }); await t.page.click('#dsBack'); await t.page.waitForSelector('#trMain');
+  check('a copied link to a deal still leads back to the track record', await has(t.page, '#trSay'), true);
   await t.ctx.close();
   if (SHOTS) for (const [file, vp, by] of [['track-phone.png', { width: 390, height: 844 }, 'year'], ['track-desktop.png', { width: 1280, height: 900 }, 'year'], ['track-building-phone.png', { width: 390, height: 844 }, 'building'], ['track-building-desktop.png', { width: 1280, height: 900 }, 'building']]) {
     t = await tk({ closings: SOME, viewport: vp }); await t.page.selectOption('#trBy', by); await t.page.screenshot({ path: path.join(SHOTS, file) }); await t.ctx.close();

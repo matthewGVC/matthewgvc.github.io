@@ -37,7 +37,7 @@ const GP = require('../../assets/js/places.js');
 const MAP = require('../../assets/js/asana-map.js');
 const G = require('./guard.js');
 const C = require('../fub/counts.js');
-const { addrOf, saleRentOf } = require('../asana/link.js');
+const { addrOf, saleRentOf, isDuplicate } = require('../asana/link.js');
 const { findPlace } = require('../place-store.js');
 
 const NEAR = 60, AFTER_CONTRACT = 270, SHEET_YEAR = 366;   // days
@@ -164,7 +164,7 @@ function build(o) {
   const held = [], hold = (t, why, w) => { held.push({ gid: t.gid, why, with: (w || []).slice().sort() }); };
   const marketOf = {}; Object.keys(o.listings).forEach(m => { marketOf[o.listings[m]] = m; });
   const props = new Map((o.properties || []).map(p => [p.id, p]));
-  const counts = { list: (o.list || []).length, notSeen: 0 };
+  const counts = { list: (o.list || []).length, notSeen: 0, duplicates: 0 };
 
   /* step 1: the list. Its lines never join each other */
   const lines = (o.list || []).map(l => ({ line: l, kind: 'sale', on: day(l.closed_on), spot: spot(l.market, l.address, l.unit, l.town), tasks: [] }));
@@ -192,6 +192,7 @@ function build(o) {
     const done = stage === 'Sold' || stage === 'Rented', open = stage === 'Accepted offer' || stage === 'In contract';
     if (!done && !(open && side === 'buy')) return;
     if (!o.lastFull || Date.parse(t.last_seen) < Date.parse(o.lastFull)) { counts.notSeen++; return; }
+    if (isDuplicate(t.name)) { counts.duplicates++; return; }   // someone marked it [Duplicate] on purpose: listed nowhere (D167)
     if (!side) return hold(t, 'no Deal Side the record knows');
     const a = readName(t.name, Object.assign({ cityHood: f['📍 City/Hood'] }, about[market]));
     if (a.why) return hold(t, a.why);
@@ -381,11 +382,11 @@ async function gather(o) {
 }
 
 const WHY_LINE = why => Object.keys(why).map(k => why[k] + ' ' + k).join('; ');
-const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '');
+const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '');
 /* an error in words that can be logged: the database's own message may quote a row, so only its two counts are ever taken from it */
 function whyOf(e) {
   if (e && e.plain) return e.message;
-  if (!e || !e.status) return 'something went wrong before the database was asked';
+  if (!e || !e.status) return 'the database could not be reached, or something failed before it was asked';
   const m = /shorter by more than \d+ rows \((\d+) now, (\d+) given\)/.exec(String(e.message || ''));
   return m ? shorterBy(m[1], m[2]) : 'the database refused it, HTTP ' + e.status;
 }

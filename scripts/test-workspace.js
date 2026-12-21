@@ -2413,7 +2413,7 @@ function part(n) {
     const vals = { price: 1000000, beds: 2, baths: 2, maintenance: 2000 };
     const facts = Object.fromEntries(Object.keys(vals).map(k => [k, { value: vals[k], source: 'DE', bySource: { DE: vals[k] } }]));
     const home = (id, name, over) => Object.assign({ id, slug: id, label: id, kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1, folder_state: 'linked', drive_folder: 'f/' + id, side: 'list',
-      created_at: '2026-01-01T12:00:00Z', de_listing_id: 'e' + id, de: { price: 1000000 }, match: { list: [] }, milestones: { listedOn: { on: dayAgo(20) } }, asana: { checklist: [] },
+      created_at: '2026-01-01T12:00:00Z', de_listing_id: '70' + id.slice(1), de: { price: 1000000, beds: 2, baths: 2, listingUrl: 'https://www.elliman.com/x/70' + id.slice(1), pageFactsAt: iso(NOW) }, match: { list: [] }, milestones: { listedOn: { on: dayAgo(20) } }, asana: { checklist: [] },
       core: Object.assign({ address: name, propertyType: 'Co-op', agentIds: ['katie-cook'], facts }, vals),
       scan: { scannedAt: '2026-12-21T17:00:00Z', pieces: { floorplan: [file('plan.pdf')], showsheet: [file('sheet.pdf')], photos: [file('1.jpg')] }, health: { counts: { photos: { usable: 9, raw: 0 } } } } }, over);
     const noSheet = { scan: { scannedAt: '2026-12-21T17:00:00Z', pieces: { floorplan: [file('plan.pdf')] }, health: { counts: { photos: { usable: 0, raw: 4 } } } } };
@@ -2421,7 +2421,7 @@ function part(n) {
       home('m1', '1 Needs Rd', noSheet), home('m2', '2 Ready Rd'),
       home('m3', '3 Jersey Rd', Object.assign({ market: 'NJ', folder_state: 'unlinked', drive_folder: null, stage: 'Prep', de_listing_id: null, milestones: {} })),
       home('m4', '4 Contract Rd', { stage: 'In contract' }), home('m5', '5 House Rd', Object.assign({ dev_project_id: 'd1' }, noSheet)), home('m6', '<img src=x onerror="window.__xss=1">', noSheet),
-      home('s1', '1 Sold Rd', { stage: 'Sold', milestones: { closedOn: { on: dayAgo(20), planned: false } } }), home('s2', '2 Sold Rd', { market: 'NJ', stage: 'Sold', milestones: { closedOn: { on: dayAgo(20), planned: false } } })],
+      home('s1', '1 Sold Rd', { de_listing_id: '801', stage: 'Sold', milestones: { closedOn: { on: dayAgo(20), planned: false } } }), home('s2', '2 Sold Rd', { de_listing_id: '802', market: 'NJ', stage: 'Sold', milestones: { closedOn: { on: dayAgo(20), planned: false } } })],
       piece_requests: [{ property_id: 's1', tool: 'brochure', status: 'working' }] });
     const cardOf = page => page.evaluate(() => {
       const c = document.getElementById('makeCard'); if (!c) return null;

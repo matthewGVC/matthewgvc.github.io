@@ -34,7 +34,8 @@ function listing(over) {
     if (src[n]) core.facts[n].source = Object.keys(src[n])[0];
   });
   return Object.assign({ id: over.id || 'p1', slug: over.id || 'p1', label: over.label || '1 Example St - 1A', kind: 'sale', market: 'NYC', stage: 'Live', folder_state: 'linked', drive_folder: 'x',
-    de_listing_id: 'd1', de: { price: vals.price }, match: { list: [] }, milestones: {}, version: 1,
+    de_listing_id: '900001', de: Object.assign({ listingUrl: 'https://www.elliman.com/x/900001', pageFactsAt: READ, pageFactsPrice: vals.price },
+      Object.fromEntries(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => [n, src[n] ? (src[n].DE === undefined ? null : src[n].DE) : vals[n] === undefined ? null : vals[n]])), over.de), match: { list: [] }, milestones: {}, version: 1,
     scan: { scannedAt: READ, pieces: PIECES, health: COUNTS(10) }, asana: { checklist: [] } }, over.row, { core: Object.assign(core, over.core) });
 }
 const jobsOf = (rows, documents, requests) => W.buildJobs({ properties: rows, documents: documents || [], changes: [], pitches: [], devProjects: [] }, TODAY, { requests: requests || [], agentName: x => x });
@@ -123,12 +124,23 @@ check('unconfirmed: no Elliman listing, and checks that never ran', [factsOf(lis
 check('more than one thing: all said, the first decides', factsOf((() => { const r = listing({ vals: { baths: null }, row: { de_listing_id: null } }); r.match = { list: [m('M3', { asana: 1, de: 2 })] }; return r; })()),
   'check: Check the price · Missing baths · No Elliman listing linked: check the facts before printing');
 
-const rental = (rent, de, row) => listing({ vals: { price: null, maintenance: null, rent }, src: { rent: { Matt: rent } }, row: Object.assign({ kind: 'rental', de: { price: de } }, row) });
+const rental = (rent, de, row) => listing({ vals: { price: null, maintenance: null, rent }, src: { rent: { Matt: rent } }, de: { price: de }, row: Object.assign({ kind: 'rental' }, row) });
 check('a rental: the same rent as Elliman, another, none typed, none on Elliman', [factsOf(rental(5000, 5000)), factsOf(rental(5000, 5500)), factsOf(rental(null, 5000)), factsOf(rental(5000, null))],
   ['safe: Facts match Elliman', 'check: Check the rent', 'missing: Rent not typed in', 'unconfirmed: Not confirmed by Elliman: rent']);
 check('a rental: M3 is about the rent, and no monthly cost is missing', factsOf((() => { const r = rental(5000, 5000); r.match = { list: [m('M3', { asana: 1, de: 2 })] }; return r; })()), 'check: Check the rent');
 check('a rental: no rent and no beds', factsOf(Object.assign(rental(null, 5000), { core: Object.assign({}, rental(null, 5000).core, { beds: null, facts: Object.assign({}, rental(null, 5000).core.facts, { beds: undefined }) }) })), 'missing: Rent not typed in · Missing beds');
 check('a rental: a leftover monthly cost is not printed, so not compared', factsOf((() => { const r = rental(5000, 5000); r.core.facts.taxesMonthly = { value: 900, source: 'Asana', bySource: { Asana: 900 } }; r.core.taxesMonthly = 900; return r; })()), 'safe: Facts match Elliman');
+
+/* Elliman's word is what it says now, for this listing, and never a value it has dropped */
+check('dropped: a price, beds, baths, half baths or sq ft no longer in the feed', ['price', 'beds', 'baths', 'halfBaths'].map(n => factsOf(listing({ de: { [n]: null } }))),
+  ['price', 'beds', 'baths', 'half baths'].map(w => 'unconfirmed: Not confirmed by Elliman: ' + w));
+check('changed: the feed says another price than the one kept', factsOf(listing({ de: { price: 900000 } })), 'unconfirmed: Not confirmed by Elliman: price');
+check('dropped: a monthly cost the public page no longer gives; one it still gives; a page never read', [factsOf(listing({ de: { pageFactsHas: ['yearBuilt'] } })), factsOf(listing({ de: { pageFactsHas: ['maintenance'] } })), factsOf(listing({ de: { pageFactsAt: undefined } }))],
+  ['unconfirmed: Not confirmed by Elliman: maintenance', 'safe: Facts match Elliman', 'unconfirmed: Not confirmed by Elliman: maintenance']);
+check('relinked: the figures are another listing\'s until the next sync; a longer number is another listing too', ['900002', '90000', '9000011'].map(id => factsOf(listing({ row: { de_listing_id: id } }))), Array(3).fill('unconfirmed: Not checked yet'));
+check('never synced', factsOf(listing({ row: { de: null } })), 'unconfirmed: Not checked yet');
+check('half baths: none here, one on Elliman', [factsOf(listing({ vals: { halfBaths: 0 }, src: { halfBaths: { Matt: 0, DE: 1 } } })), factsOf(listing({ vals: { halfBaths: null }, de: { halfBaths: 1 } }))], Array(2).fill('unconfirmed: Not confirmed by Elliman: half baths'));
+check('a $0 price or cost is a blank; a studio\'s 0 beds is not', [factsOf(listing({ vals: { price: 0 } })), factsOf(listing({ vals: { maintenance: 0 } })), factsOf(listing({ vals: { beds: 0 } }))], ['missing: Missing price', 'missing: Missing maintenance', 'safe: Facts match Elliman']);
 
 /* each compared fact on its own: one Elliman lacks is never safe, one that is empty is said, and each agent check counts */
 ['price', 'beds', 'baths', 'halfBaths', 'maintenance'].forEach(n => check('compared: ' + n, T.facts(listing({ src: { [n]: { Asana: 3 } } }), jobsOf([listing()])[0]).state, 'unconfirmed'));

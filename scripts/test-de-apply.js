@@ -360,6 +360,8 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     check('needsPage: read today at the same price', PF.needsPage(job({ pageFactsAt: '2026-10-19T07:00:00Z', pageFactsPrice: 5 }), { price: 5 }, T0), false);
     check('needsPage: price changed since', PF.needsPage(job({ pageFactsAt: '2026-10-19T07:00:00Z', pageFactsPrice: 5 }), { price: 4 }, T0), true);
     check('needsPage: a week old', PF.needsPage(job({ pageFactsAt: '2026-10-13T07:00:00Z', pageFactsPrice: 5 }), { price: 5 }, T0), true);
+    const READ = { pageFactsAt: '2026-10-19T07:00:00Z', pageFactsPrice: 5, listingUrl: 'https://www.elliman.com/x/111' };
+    check('needsPage: linked to another listing since; the same one; no address kept', [PF.needsPage(job(READ), { id: '222', price: 5 }, T0), PF.needsPage(job(READ), { id: '111', price: 5 }, T0), PF.needsPage(job(Object.assign({}, READ, { listingUrl: null })), { id: '222', price: 5 }, T0)], [true, false, false]);
     check('needsPage: six days old', PF.needsPage(job({ pageFactsAt: '2026-10-14T07:00:00Z', pageFactsPrice: 5 }), { price: 5 }, T0), false);
 
     const mk = (core, de) => fakeDb({ properties: [{ id: 'pf', slug: 'pf', stage: 'Live', kind: 'sale', de_listing_id: '900001', de: de || null,
@@ -397,6 +399,19 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     d = mk({ taxesMonthly: 999 });
     await run(d, page);
     check('apply: an earlier-tool value in core is replaced by DE page', [d.T.properties[0].core.taxesMonthly, d.T.properties[0].core.facts.taxesMonthly.source, d.T.properties[0].core.facts.taxesMonthly.bySource.legacy], [1234, 'DE', 999]);
+
+    // relinked to another listing at the same price, its page read that morning: the new page is read; what it gave is kept with the stamp
+    const other = { pageFactsAt: '2026-10-20T01:00:00Z', pageFactsPrice: 1000000, listingUrl: 'https://www.elliman.com/x/800001' };
+    const mine = [Object.assign({}, row('900001'), { listingUrl: 'https://www.elliman.com/x/900001' })];
+    const again = (d, pf, when) => applyRun({ client: d, report: report([{ id: '900001' }]), now: when || NOW, courtesy: gvc, rows: mine, pageFacts: pf });
+    asked = 0; d = mk({}, other);
+    await again(d, page);
+    check('apply: a relinked job\'s new page is read at once', [asked, d.T.properties[0].core.maintenance, d.T.properties[0].de.pageFactsHas.includes('maintenance')], [1, 2345, true]);
+    await again(d, page, new Date('2026-10-21T07:00:00Z'));
+    check('apply: then not again that week, and what the page gave stays with the stamp', [asked, d.T.properties[0].de.pageFactsHas.includes('maintenance')], [1, true]);
+    d = mk({}, other);
+    await again(d, async () => { throw new Error('timeout'); });
+    check('apply: a relinked job whose page couldn\'t be read keeps no stamp from the old listing', d.T.properties[0].de.pageFactsAt, undefined);
 
     // a page that fails to load is logged and skipped, never fatal; the other facts still sync and it is retried next run
     d = mk({ price: 900000 });

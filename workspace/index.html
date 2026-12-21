@@ -680,7 +680,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     var safe = L.make.concat(L.none).some(function (x) { return x.facts && x.facts.state === 'safe'; });
     var el = $('makeCard'), h = '<div class="card-h"><div><h2 id="make-h">To make next</h2></div>' +
       (L.readOn ? '<span class="mk-when">Folders read ' + esc(new Date(L.readOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</span>' : '') + '</div>' +
-      (safe ? '<p class="mk-note">"Facts match Elliman" covers the price or rent, beds, baths, monthly costs and agents. Read the rest before printing.</p>' : '') +
+      (safe ? '<p class="mk-note">"Facts match Elliman" covers the price or rent, beds, baths and monthly costs. Check the agents and read the rest before printing.</p>' : '') +
       (L.make.length ? '<div class="mk" id="makeList">' + L.make.map(makeRow).join('') + '</div>' : '<p class="up-empty">Nothing to make right now.</p>') +
       makeFold('makeNone', 'Nothing to make', L.none.map(makeRow)) +
       makeFold('makeSold', 'Sold and archived', sold.map(function (x) {

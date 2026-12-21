@@ -127,6 +127,7 @@ const WON = ACTIVE.concat(['Sold', 'Rented']);
 const CLOSED = ['Sold', 'Rented', 'Off market'];
 const DE_KEYS = ['price', 'beds', 'baths', 'halfBaths', 'sqft'];
 const MAX_ASKED = 60, MAX_LISTINGS_ASKED = 40;   // questions to Asana about missing tasks, a full read (ask.js)
+const GONE_SECTION = 'Gone from Asana';   // the section of a cached line set aside because its task is gone (D167)
 const NO_PLAN = 'No link plan applied yet: run node helper/asana-sync.js --plan, tick it, then --apply-plan <file>.';
 
 /* equal as JSON whatever the keys' order: Postgres gives jsonb back with its keys in its own order, so a plain
@@ -221,6 +222,9 @@ async function writeRun(o, sr, out, now) {
 
   // one run's places and buildings (place-store.js): a place made here is pushed into it
   const places = { places: await client.select('places'), buildings: await client.select('buildings') };
+  const goneLine = c => !!c.ignored && c.section === GONE_SECTION;
+  const readNow = new Set(run.listings.map(t => t.gid));
+  cacheRows.forEach(c => { if (goneLine(c) && readNow.has(c.gid)) c.ignored = false; });   // the task is back: its line was set aside by the rule below, not by a person
   const cache = new Map(cacheRows.map(r => [r.gid, r]));
   const planBy = o.plan ? new Map(o.plan.rows.map(r => [r.gid, r])) : null;
   const roster = o.roster || require('../roster.js').roster();
@@ -291,7 +295,7 @@ async function writeRun(o, sr, out, now) {
 
   /* ---------- developments first: they say which house rows belong where ---------- */
   const devOfListing = {}, devOfLoose = {};
-  const allListing = new Map(cacheRows.filter(c => c.kind === 'listing')
+  const allListing = new Map(cacheRows.filter(c => c.kind === 'listing' && !goneLine(c))
     .map(c => [c.gid, { gid: c.gid, name: c.name, section: c.section, fields: c.fields || {}, history: c.history || [] }]));
   fresh.forEach((t, g) => allListing.set(g, Object.assign({}, t, { history: t.history || (allListing.get(g) || {}).history || [] })));
 
@@ -676,7 +680,10 @@ async function writeRun(o, sr, out, now) {
 
   /* ---------- absence is not deletion (plan §8a, D167): a listing whose task did not come back is asked about, and marked
      gone only when Asana says the task is deleted or is in no listing project. Starts from the listings, not the cached
-     lines: a line rewritten as 'dev' or 'loose' no longer names its listing. ---------- */
+     lines: a line rewritten as 'dev' or 'loose' no longer names its listing.
+     The task's own cached line is then set aside (ignored, section "Gone from Asana"), so nothing offers or lists it: every
+     reader already skips an ignored line. A line no listing holds is asked about too, and so is one whose listing was marked
+     gone before this rule. The read of a task that comes back writes its real line over it. ---------- */
   if (run.full) {
     const inListings = new Set(Object.values(listingProjects).map(String));
     const wasRead = g => (run.readProjects || []).indexOf(g) !== -1;
@@ -686,16 +693,24 @@ async function writeRun(o, sr, out, now) {
     };
     const missing = props.filter(p => p.asana_gid && p.stage !== 'Archived' && !fresh.has(p.asana_gid) && wasRead(projectOf(p)));
     const lost = missing.filter(p => !(p.asana && p.asana.gone));
+    const taken = new Set(entries.map(e => e.gid)), heldBy = new Set(props.map(p => p.asana_gid).filter(Boolean));
+    const onOffer = g => { const c = cache.get(g); return !!c && c.kind === 'listing' && !c.ignored && !taken.has(g); };
+    const lines = missing.filter(p => p.asana && p.asana.gone).map(p => p.asana_gid)
+      .concat(cacheRows.filter(c => !heldBy.has(c.gid) && wasRead(c.project_gid)).map(c => c.gid)).filter(onOffer);
     const asked = await askAll({ asana: o.asana, home: o.home, key: 'listings', now, max: MAX_ASKED,
-      lists: [{ gids: lost.map(p => p.asana_gid), max: MAX_LISTINGS_ASKED }] });
+      lists: [{ gids: lost.map(p => p.asana_gid), max: MAX_LISTINGS_ASKED }, { gids: lines }] });
     // why a task is gone, or null while it is not known to be
     const goneWhy = gid => { const a = asked.of(gid); return a.state === 'deleted' ? 'deleted in Asana'
       : a.state === 'found' && !a.projects.some(g => inListings.has(g)) ? 'moved out of the listings' : null; };
+    const setAside = gid => client.update('asana_tasks', { gid }, { ignored: true, section: GONE_SECTION });
     let marked = 0;
     for (const p of lost) {
       const why = goneWhy(p.asana_gid);
-      if (why && await markGone(p, why)) marked++;
+      if (!why || !await markGone(p, why)) continue;
+      marked++;
+      if (onOffer(p.asana_gid)) await setAside(p.asana_gid);
     }
+    for (const gid of lines) if (goneWhy(gid)) await setAside(gid);
     out.asked = { asked: asked.asked, waiting: asked.waiting, gone: marked };
   }
 

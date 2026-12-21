@@ -75,6 +75,43 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const r2 = await go(db, [task('g0', '1 Test St')], {});
     check('a task that returns clears the mark', [isGone(db, 'p0'), notes(db, 'p0').pop(), r2.asked.length], [false, 'Asana task back', 5]);
   }
+  /* ================= 3. the cached lines of tasks that are gone ================= */
+  {
+    const aside = (db, g) => [C(db, g).ignored, C(db, g).section];
+    const db = fakeDb({ properties: [listing('p1', 'g1', '1 Test St'), listing('p2', 'g2', '2 Test St', '', { asana: { gid: 'g2', name: '2 Test St', projectGid: NJ, gone: '2026-12-10T08:00:00.000Z' } }),
+      listing('p9', 'g9', '9 Test St', '', { stage: 'Archived' })],
+      asana_tasks: [line('g1', '1 Test St', { property_id: 'p1' }), line('g2', '2 Test St', { property_id: 'p2' }), line('g3', '3 Test St'), line('g4', '4 Test St'), line('g5', '5 Test St'),
+        line('g6', '6 Test St', { ignored: true, section: 'Leads' }), line('g7', '7 Test St', { project_gid: DEVP }), line('g8', '8 Test St', { kind: 'post' }), line('g9', '9 Test St')] });
+    const before = await go(db, [], {}, { run: { full: false } });
+    check('before: a deleted task with no listing is on the Errors list', before.unlinked.map(u => u[0]), ['g3', 'g4', 'g5', 'g7']);
+    const r = await go(db, [], { g4: [NJ], g5: 403 });
+    check('asked: the listing, then the lines on offer', r.asked, ['g1', 'g2', 'g3', 'g4', 'g5']);
+    check('a gone listing\'s line is set aside', [isGone(db, 'p1'), aside(db, 'g1')], [true, [true, GONE]]);
+    check('a listing marked gone before: only its line is marked', [P(db, 'p2').asana.gone, notes(db, 'p2'), aside(db, 'g2')], ['2026-12-10T08:00:00.000Z', [], [true, GONE]]);
+    check('lines with no listing: deleted and moved out are set aside, one still there is not', ['g3', 'g4', 'g5'].map(g => aside(db, g)), [[true, GONE], [false, 'Active'], [true, GONE]]);
+    check('a line a person ignored, another project\'s, a post and an Archived listing\'s are left alone', ['g6', 'g7', 'g8', 'g9'].map(g => aside(db, g)), [[true, 'Leads'], [false, 'Active'], [false, 'Active'], [false, 'Active']]);
+    check('off the Errors list at the next read', (await go(db, [], {}, { run: { full: false } })).unlinked.map(u => u[0]), ['g4', 'g7']);
+    check('not asked about again', (await go(db, [], { g4: [NJ] })).asked, ['g4']);
+    const n = db.T.properties.length;
+    await go(db, [task('g3', '3 Test St'), task('g1', '1 Test St'), task('g6', '6 Test St')], {}, { run: { full: false } });
+    check('back again: the lines are live, the mark clears', [aside(db, 'g3'), aside(db, 'g1'), isGone(db, 'p1')], [[false, 'Active'], [false, 'Active'], false]);
+    check('back with no listing: made as any new task is; the one a person ignored is not', db.T.properties.slice(n).map(p => p.asana_gid), ['g3']);
+  }
+  {
+    const db = fakeDb({ properties: [listing('p1', 'g1', '1 Test St')], asana_tasks: [line('g1', '1 Test St', { property_id: 'p1' })].concat(Array.from({ length: 70 }, (_, i) => line('c' + i, i + 10 + ' Test St'))) });
+    const r = await go(db, [], {});
+    check('60 questions in all', [r.asked.length, r.asked[0], db.T.sync_runs[0].totals.asked], [60, 'g1', { asked: 60, waiting: 11, gone: 1 }]);
+  }
+  {   // a line that is a development's own this run is not touched, and a gone line is no house of a development
+    const dev = { id: 'd1', slug: 'made-up', label: '30 Lot Rd', market: 'NJ', asana_project_gid: DEVP, milestones: {} };
+    const land = line('g3', '30 Lot Rd', { ignored: true, section: GONE, fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'Complete', '🗓️ Closing Date': '2026-06-30' } });
+    const closed = async l => { const db = fakeDb({ dev_projects: [dev], asana_tasks: [l] }); await go(db, [], {}, { run: { full: false, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [] }] } });
+      return !!(db.T.dev_projects[0].milestones || {}).landClosed; };
+    check('a gone land task fills nothing on its development; a living one does', [await closed(land), await closed(Object.assign({}, land, { ignored: false, section: 'Complete' }))], [false, true]);
+    const db = fakeDb({ dev_projects: [dev], asana_tasks: [line('g3', '30 Lot Rd')] });
+    await go(db, [], {}, { run: { devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('g3', 'Pour slab', { projectGid: DEVP })] }] } });
+    check('a line that became a development\'s own keeps its section', [C(db, 'g3').kind, C(db, 'g3').ignored], ['dev', false]);
+  }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

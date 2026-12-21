@@ -1209,6 +1209,25 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     check('R6 the next run makes no second listing', [dR6.T.properties.filter(p => p.asana_gid === 'g-r6').length, o2.created], [1, 0]);
   }
 
+  /* ---------- R9. A date put right from the workspace: the sync brings it back like any other, and an older read never sticks ---------- */
+  {
+    const FXS = require('../assets/js/asana-fix.js'), EE = FXS.asanaField('exclusiveExpiresOn'), CCF = FXS.asanaField('ccOn');
+    const t9 = f => omTask('g-r9', '9 Sample Rd', 'Active', [], { fields: Object.assign({ [EE]: '2026-12-20', [CCF]: null }, f || {}) });
+    const d9 = omDb(); await omApply(d9, [t9()]);
+    const held = () => FXS.stored(omJob(d9, 'g-r9')).exclusiveExpiresOn;
+    const before = held();
+    await omApply(d9, [t9({ [EE]: '2027-06-20' })]); const after = held();
+    await omApply(d9, [t9()]); const late = held();   // a read that began before the write lands last
+    await omApply(d9, [t9({ [EE]: '2027-06-20' })]);
+    check('R9 the saved date comes back; a read begun before it can bring the old one for a moment, and the next read the new', [before, after, late, held(), omJob(d9, 'g-r9').milestones.exclusiveExpiresOn.on], ['2026-12-20', '2027-06-20', '2026-12-20', '2027-06-20', '2027-06-20']);
+    const row = omJob(d9, 'g-r9');
+    row.asana = Object.assign({}, row.asana, { kept: { dates: { ccOn: '2027-02-02' } } });
+    await omApply(d9, [t9({ [EE]: '2027-06-20' })]);
+    const still = (omJob(d9, 'g-r9').asana.kept || {}).dates;
+    await omApply(d9, [t9({ [EE]: '2027-06-20', [CCF]: '2027-03-01' })]);
+    check('R9 a kept date stays a hint until its own field is filled, then goes', [still, omJob(d9, 'g-r9').asana.kept || null, omJob(d9, 'g-r9').milestones.ccOn.on], [{ ccOn: '2027-02-02' }, null, '2027-03-01']);
+  }
+
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');
     failures.forEach(f => console.log('  FAIL ' + f));

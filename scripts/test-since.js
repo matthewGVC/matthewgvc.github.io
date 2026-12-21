@@ -146,6 +146,12 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   check('a piece leading', texts(run(J, [row('a', 'piece:showsheet', 1, { old_value: null }), row('a', 'piece:brochure', 1, { old_value: null }), row('a', 'agentIds', 2), row('a', 'beds', 2), row('a', 'baths', 2)])), ['x has 2 new pieces ready. Agents and 2 details also changed.']);
   check('a null old value is a first sighting for every kind but a piece',
     ['price', 'rent', 'agentIds', 'ccOn', 'beds'].map(f => run(J, [row('a', f, 1, { old_value: null })]).length).concat(run(J, [row('a', 'price', 1, { old_value: undefined })]).length), [0, 0, 0, 0, 0, 0]);
+  { // R9: the desktop app's note after a date was put right in Asana names no field, so only the sync's own line counts
+    const FXN = require('../assets/js/asana-fix.js');
+    const noteRow = row('a', null, 1, { source: 'Helper', old_value: null, new_value: null, note: FXN.note({ exclusiveExpiresOn: { from: '2026-12-20', to: '2027-06-20' } }, 'sale') });
+    const sync = row('a', 'exclusiveExpiresOn', 1, { old_value: '2026-12-20', new_value: '2027-06-20' });
+    check('a date put right from the workspace is counted once', [texts(run(J, [noteRow])), texts(run(J, [noteRow, sync])).length, JSON.stringify(run(J, [noteRow, sync])) === JSON.stringify(run(J, [sync]))], [[], 1, true]);
+  }
   check('the dropped sources', ['seed', 'match', 'folder', 'doc'].map(s => run(J, [row('a', 'price', 1, { source: s }), row('a', 'piece:showsheet', 1, { source: s })]).length), [0, 0, 0, 0]);
   check('a row with no field, and fields that earn nothing', run(J, [row('a', null, 1), row('a', '', 1), row('a', 'label', 1), row('a', 'asana name', 1), row('a', 'milestone_hints', 1), row('a', 'match', 1), row('a', 'made-up', 1), row('a', 'toString', 1), row('a', 'constructor', 1)]), []);
   // a field named like an Object method is neither a date nor a detail, whether the key lists come as arrays or as plain objects

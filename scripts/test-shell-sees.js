@@ -336,7 +336,7 @@ function part(n) {
   hrefs = await search(t, 'palmunit');
   check('agent: another state\'s development unit is not offered', hrefs, []);
   hrefs = await search(t, 'palm');
-  check('agent: an FL development is offered (its row, not its units)', hrefs.map(h => /dev=palm-tower/.test(h)), [true]);
+  check('agent (NYC): another state\'s development is not offered (D155)', hrefs, []);
   hrefs = await search(t, 'maple');
   check('agent: her own state\'s live listing is offered', hrefs.length, 1);
   hrefs = await search(t, 'elm');

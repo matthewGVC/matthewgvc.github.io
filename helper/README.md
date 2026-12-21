@@ -108,7 +108,7 @@ open asks for one place are refused.
 Migration 0033 has run (2026-12-12). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
 `test-launch-cleanup.js`.
 
-### Start a listing (R6; migration 0044, applied): built, switched off
+### Start a listing (R6; migration 0044, applied): on for New York since 2026-12-20
 
 One form makes a new listing's folder and its Asana task, and the sync then makes the listing from that task as it does for every
 listing. Asana stays the master of which listings exist: the form never writes a `properties` row.
@@ -126,16 +126,15 @@ listing. Asana stays the master of which listings exist: the form never writes a
      run on the address's listings, so a taken address, a tie or an old record stops the request in the sync's words before any folder
      is made; after that, three FAILED requests for the address in an hour are refused ("This keeps failing"); a live task already in Asana (an earlier request's, or one the
      scan has cached for that address) is adopted.
-  2. the folder, by the same rules (an earlier non-buy-side deal's folder at the place is the folder; a folder already at the exact path
-     with files is kept for a listing, not a stop, unless a deal of any side already owns that exact folder; an earlier deal's folder must
-     be on the drive or no task is made); its path and link are saved on the request (`result.partial`) with step `folder`.
+  2. the folder, by the same rules (a home that already has a folder gets a year folder inside it, "A fresh folder" below; an earlier deal's
+     folder must be on the drive or no task is made); its path and link are saved on the request (`result.partial`) with step `folder`.
   3. the task: two project reads, the day's count written to `start-listing-count.json` BEFORE the call (ten a day), step `sending`
      written before the one create call, then `task_gid` and step `task`. Only a plain refusal (400, 401, 403, 404, 409, 422, 429) puts the step back to `folder`;
      any other answer (408, 418, a 5xx) or none leaves it at `sending` and says the task may have been made, and the page draws no retry for it.
      A count file that is there but unreadable counts as the cap reached. The Drive Link goes in the create call while
      `folder-asana.json` is on.
   4. the sync of that one task (`runAsana('task', …)`, waits 60 s for the slot and 90 s for the run; a timeout is not a failure).
-  5. the folder linked to the new listing's row when it has none, and the Drive Link filled when it was left out of the create call.
+  5. the folder linked to the new listing's row when it has none, or only the earlier listing's that the sync copied (never over a folder a person linked), and the Drive Link filled when it was left out of the create call.
   6. done: `listing_id`, step `listing`.
   A task made but its listing not yet there stays `working` at step `task`; `finishTasks` (top of every pass, one read of the working
   rows and one of `properties` per row, only while a request waits, never a sync or an Asana read) finishes it when the listing
@@ -148,6 +147,21 @@ listing. Asana stays the master of which listings exist: the form never writes a
   makes at most one task, reads it back three times and leaves it.
 - **The money rule:** the creator is held to ten a day (`START_DAILY`) by a count file written before each call; the Claude and
   Asana-read caps elsewhere are untouched.
+
+### A fresh folder (R7, D166; migration 0047, not applied yet)
+
+A home that comes back gets a clean year folder inside its own folder: `5A/2026 listing` or `5A/2026 rental`, then `2026 listing 2` up to nine.
+The old files are never moved, renamed or read as the new listing's.
+
+- **Which folder is the home's** is `fresh-folder.js` (`homeOf`, `folderHome`, `sameHome`, `oneHome`, `yearFolder`) and `fits` in
+  `assets/js/folder-request.js`, which the pages ask too. A folder another home's listing or pitch is linked in, a building of apartments with no unit
+  given, or a folder that only looks like the home's is a stop in words, before anything is made.
+- **Start a listing** makes it by itself (step 2 above) and keeps the older folder's path on the request (`olderFolder`) for the finished page.
+- **A listing already here** (`makeFresh`): a request with `property_id` and `fresh_folder`, for a sell-side listing in Prep with no piece being made.
+  One versioned write points the listing at the new folder, starts `scan` again with `fresh { since, earlierUrl, own }` and clears the photo picks; two
+  lines go in the change log; then Asana's Drive Link is written if it is blank or still holds the old folder (`writeFolderStep`'s `replaces`), only
+  while `folder-asana.json` is on. A stop partway is finished from the request's `result`. No Claude call; three Asana calls at most.
+- **Make its folder** still stops at an old folder, and keeps its path as `result.existing` so the card can offer the fresh one inside it.
 
 Tests: `test-folder-make.js`, `test-asana-write.js`, `test-asana-events.js`, `test-start-prove.js`, `test-add-place.js`,
 `test-migrations.js`.

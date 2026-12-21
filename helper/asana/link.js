@@ -20,6 +20,7 @@
          "For Sale or Rent", a blank Sale/Rent or a job with no kind match either.
      saleRentOf(task)          → 'sale' | 'rental' | null (both or unknown); a name ending
                                  "(Rental)" is a rental, whatever Sale/Rent says
+     isDuplicate(name)         → the name carries "[Duplicate]"; withoutDuplicate(name) takes it out
      makePlan(run, existing)   → { rows: [{ gid, name, kind, stage, market, tick,
                                    match, why }] }                     S5, D54
          existing = { properties, pitches, devs }
@@ -88,6 +89,9 @@ function saleRentOf(task) {
   const sale = /sale/.test(k), rent = /rent/.test(k);
   return sale && !rent ? 'sale' : rent && !sale ? 'rental' : null;
 }
+/* a task someone marked "[Duplicate]" in its name (any capitals): it never makes, holds or offers a listing (D167) */
+function isDuplicate(name) { return /\[\s*duplicate\s*\]/i.test(String(name || '')); }
+function withoutDuplicate(name) { return String(name || '').replace(/\[\s*duplicate\s*\]/ig, ' ').replace(/\s+/g, ' ').trim(); }
 function kindAgrees(task, row) {
   const k = saleRentOf(task);
   return !k || !row || !row.kind || row.kind === k;
@@ -220,4 +224,4 @@ function readPlanFile(file) {
   return plan;
 }
 
-module.exports = { addrOf, hasNumber, sameAddress, saleRentOf, matchTask, makePlan, writePlanFiles, readPlanFile, devAddresses, devFor, offMarketOf, ACTIVE, IMPORTED_BEFORE };
+module.exports = { addrOf, hasNumber, sameAddress, saleRentOf, kindAgrees, isDuplicate, withoutDuplicate, matchTask, makePlan, writePlanFiles, readPlanFile, devAddresses, devFor, offMarketOf, ACTIVE, IMPORTED_BEFORE };

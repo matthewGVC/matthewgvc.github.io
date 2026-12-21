@@ -285,6 +285,13 @@ The New Dev board groups by state and draws the lines in life order, with the pi
 (`assets/js/dev-pipeline.js`; `node scripts/test-dev-pipeline.js`). An NJ or FL agent sees their own state's lines (`devStates` in
 `assets/js/who-sees.js`). It only reads: nothing in the pipeline project is ever written.
 
+### When Asana is tidied
+Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself
+(`helper/asana/ask.js`, free, at most 60 questions a night and 40 for the pipeline), and its listing is marked gone only when Asana says it is deleted or out of
+the listings; its cached line is then set aside (section "Gone from Asana"). A task with "[Duplicate]" in its name, or one for a home `LINKS` in
+`assets/js/dev-pipeline.js` names with a lot, never makes a listing. A listing a person relinks to another task of the same home keeps its dates, agents
+and checklist until the new task has its own. The app never moves a listing to another task by itself. `node scripts/test-asana-cleanup.js` checks it.
+
 ### The team roster
 Agents' names, titles, phones and emails live in `assets/js/roster.js` (bios in `assets/js/bios.js`),
 but **Asana's 👋 People project is the master**: change a contact there first, then make the roster

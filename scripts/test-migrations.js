@@ -134,7 +134,7 @@ const UNCONFIRMED = ['tvfake'];
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
   check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0040' ? ['deal_parties', 'deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects', 'developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos']));
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -3162,6 +3162,89 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.properties where slug like '46-test-%'`);
     await db.query(`delete from public.sync_state where kind = 'stage-write'`);
     for (const k of ['ops46', 'agent46']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0047: showings written down: who may, the days, removing, feedback on them, and the undo ---------- */
+  if (UPTO >= '0047') {
+    const SQL47 = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(f => /^0047_.*\.sql$/.test(f))), 'utf8');
+    const undo47 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0047_undo.sql'), 'utf8');
+    await db.exec(SQL47);   // an earlier block runs 0041 again by itself, which puts the old add_feedback back
+    const made = [];
+    const mk = async (k, role, roster, active) => {
+      const em = k + '@gvcrealestateteam.com';
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [em])).rows[0].id;
+      await db.query('insert into public.members (user_id, name, initials, role, email, active) values ($1, $2, $3, $4, $5, $6)', [id[k], k, k.slice(0, 2).toUpperCase(), role, em, active !== false]);
+      if (roster) await db.query(`insert into public.invites (email, name, initials, role, roster_id) values ($1, $2, 'XX', $3, $4)`, [em, k, role === 'shared' ? 'team' : role, roster]);
+      made.push(k);
+    };
+    await mk('own47', 'owner'); await mk('adm47', 'admin'); await mk('ops47', 'ops'); await mk('mkt47', 'marketing', 'desk-47'); await mk('on47', 'team', 'agent-47'); await mk('off47', 'team', 'other-47');
+    await mk('sha47', 'shared', 'agent-47'); await mk('sit47', 'site', 'agent-47'); await mk('gone47', 'team', 'agent-47', false);
+    const p47 = (await db.query(`insert into public.properties (slug, label, core, side) values ('47-test-st', '47 Test St', '{"agentIds":["agent-47"]}', 'list') returning id`)).rows[0].id;
+    const day = n => db.query(`select ((now() at time zone 'America/New_York')::date + $1::int)::text d`, [n]).then(r => r.rows[0].d);
+    const today = await day(0);
+    const msg = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const add = async (who, o) => { o = o || {}; try { return (await as(who, 'select * from public.add_showing($1, $2::date, $3, $4, $5)', [o.p || p47, o.day === undefined ? today : o.day, o.by || '', o.text || '', !!o.sep])).rows[0]; } catch (e) { return e.message; } };
+    const ok = r => typeof r === 'object';
+    const lines = key => db.query('select text, by_initials, property_id from public.showing_feedback where event_key = $1 order by created_at', [key]).then(r => r.rows);
+
+    check('0047: the owner, an admin, ops and the listing\'s agent can add one', [ok(await add('own47')), ok(await add('adm47')), ok(await add('ops47')), ok(await add('on47'))], [true, true, true, true]);
+    const no = 'Only the owner, admins, ops managers and the listing\'s agents can add a showing.';
+    check('0047: an agent not on it and marketing can\'t', [await add('off47'), await add('mkt47')], [no, no]);
+    check('0047: the shared sign-in, a site lead, someone switched off, a stranger and nobody signed in can\'t', [/read-only/.test(await add('sha47')), await add('sit47'), await add('gone47'), await add('stranger'), ok(await add('anon'))], [true, 'Not allowed.', 'Sign in to add a showing.', 'Sign in to add a showing.', false]);
+    const bad = 'Pick a day in the last 60 days.';
+    check('0047: tomorrow, 61 days ago and no day are refused; 60 days ago is fine', [await add('own47', { day: await day(1) }), await add('own47', { day: await day(-61) }), await add('own47', { day: null }), ok(await add('own47', { day: await day(-60) }))], [bad, bad, bad, true]);
+    check('0047: a listing that isn\'t there', await add('own47', { p: '00000000-0000-0000-0000-000000000000' }), 'That listing is not in the workspace any more.');
+    const a = await add('on47', { by: '  Pat Example, Example Realty ', text: '  Liked the light. ', sep: true });
+    check('0047: what is stored: the key from the id, trimmed words, the writer\'s own initials, separate', [a.event_key === 'typed:' + a.id, a.shown_by, a.by_initials, a.by_user === id.on47, a.separate], [true, 'Pat Example, Example Realty', 'ON', true, true]);
+    check('0047: its first feedback line came with it', await lines(a.event_key), [{ text: 'Liked the light.', by_initials: 'ON', property_id: p47 }]);
+    check('0047: no words, no line; no name is stored as empty', await (async () => { const b = await add('on47', { text: '   ' }); return [(await lines(b.event_key)).length, b.shown_by]; })(), [0, null]);
+    check('0047: feedback too long saves neither the line nor the showing', await (async () => { const n = async () => (await db.query('select count(*)::int n from public.typed_showings')).rows[0].n; const was = await n(); const r = await add('on47', { text: 'x'.repeat(2001) }); return [ok(r), await n() - was]; })(), [false, 0]);
+    check('0047: a name over 120 letters is refused', ok(await add('on47', { by: 'x'.repeat(121) })), false);
+
+    /* reading, and no way round the functions */
+    const n47 = async w => { try { return (await as(w, 'select count(*)::int n from public.typed_showings where property_id = $1', [p47])).rows[0].n > 0; } catch (e) { return false; } };
+    const reads = []; for (const w of ['own47', 'mkt47', 'off47', 'sha47', 'helper', 'sit47', 'gone47', 'stranger', 'anon']) reads.push(await n47(w));
+    check('0047: whoever reads the calendar reads these; a site lead, a switched-off account, a stranger and nobody signed in don\'t', reads, [true, true, true, true, true, false, false, false, false]);
+    const direct = [];
+    for (const w of ['own47', 'helper', 'on47', 'anon']) direct.push(await fails(w, `insert into public.typed_showings (event_key, property_id, shown_on, by_initials, by_user) values ('typed:x', $1, current_date, 'X', $2)`, [p47, id.on47]),
+      await refused(w, `update public.typed_showings set shown_by = 'x'`), await refused(w, 'delete from public.typed_showings'));
+    check('0047: nobody inserts, changes or deletes one directly', direct, Array(12).fill(true));
+
+    /* feedback on a written showing: the same people as on the calendar's */
+    const fb = (who, key, text) => msg(who, 'select public.add_feedback($1, $2)', [key, text || 'More.']);
+    check('0047: add_feedback takes a written showing: ops and its agent yes; an agent not on it, marketing, shared and a site lead no', [await fb('ops47', a.event_key), await fb('on47', a.event_key), /Only the owner/.test(await fb('off47', a.event_key)), /Only the owner/.test(await fb('mkt47', a.event_key)), /read-only/.test(await fb('sha47', a.event_key)), await fb('sit47', a.event_key)], [null, null, true, true, true, 'Not allowed.']);
+    check('0047: the line carries the listing', (await lines(a.event_key)).every(l => l.property_id === p47), true);
+    await db.query(`insert into public.calendar_events (event_key, title, starts_at, kind, changed_at, agent_ids) values ('cal47', 'Showing', now(), 'listing_showing', now(), '{other-47}')`);
+    check('0047: a calendar showing behaves as before: its own agent yes, another no, a key nobody knows says so', [await fb('off47', 'cal47'), /Only the owner/.test(await fb('on47', 'cal47')), await fb('own47', 'typed:nothing')], [null, true, 'That showing is not on the calendar any more.']);
+
+    /* removing */
+    const rm = (who, r) => msg(who, 'select public.remove_showing($1)', [r.id]);
+    check('0047: a writer can\'t remove one that holds someone else\'s feedback; another agent, shared and a site lead can\'t remove it at all', [await rm('on47', a), /Only the person/.test(await rm('off47', a)), await rm('sha47', a), await rm('sit47', a), /Only the person/.test(await rm('adm47', a))],
+      ['Someone else has added feedback to this showing.', true, 'Not allowed.', 'Not allowed.', true]);
+    check('0047: the owner can, and its lines go with it; a second time says it is gone', [await rm('own47', a), (await lines(a.event_key)).length, await rm('own47', a)], [null, 0, 'That showing is already gone.']);
+    const c = await add('on47', { text: 'Mine.' });
+    check('0047: a writer removes their own', [await rm('on47', c), (await lines(c.event_key)).length], [null, 0]);
+    const d = await add('on47', { text: 'Left behind?' });
+    await db.query('delete from public.properties where id = $1', [p47]);
+    check('0047: a deleted listing takes its written showings and their lines', [(await db.query('select count(*)::int n from public.typed_showings where property_id = $1', [p47])).rows[0].n, (await lines(d.event_key)).length], [0, 0]);
+
+    /* the shape, run again, and the way back */
+    const fn = async () => (await db.query(`select p.proname, p.prosecdef sd, p.proconfig::text cfg, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname in ('add_feedback', 'add_showing', 'remove_showing', 'typed_showing_gone') order by 1`)).rows.map(r => [r.proname, r.sd, r.cfg, r.a, r.n]);
+    const want47 = [['add_feedback', true, '{search_path=public}', true, false], ['add_showing', true, '{search_path=public}', true, false], ['remove_showing', true, '{search_path=public}', true, false], ['typed_showing_gone', true, '{search_path=public}', false, false]];
+    check('0047: every function is security definer with a fixed search path; anon runs none, and nobody runs the trigger\'s', await fn(), want47);
+    let e47 = null; try { await db.exec(SQL47); } catch (e) { e47 = e.message; }
+    check('0047: running it again changes nothing', [e47, await fn()], [null, want47]);
+    const def = async () => (await db.query(`select pg_get_functiondef('public.add_feedback(text,text)'::regprocedure) d`)).rows[0].d.replace(/\r/g, '');   // the files' line endings are not the point
+    const with47 = await def();
+    let u47 = null; try { await db.exec(undo47); await db.exec(undo47); } catch (e) { u47 = e.message; }
+    const undone = await def();
+    await db.exec(fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(f => /^0041_.*\.sql$/.test(f))), 'utf8'));
+    check('0047: the undo applies twice, removes the table and its functions, and add_feedback is exactly 0041\'s again', [u47, (await fn()).map(r => r[0]), (await db.query(`select to_regclass('public.typed_showings')::text t`)).rows[0].t, undone === await def()], [null, ['add_feedback'], null, true]);
+    await db.exec(SQL47);
+    check('0047: it applies again after the undo', [await def() === with47, (await fn()).length], [true, 4]);
+    await db.query(`delete from public.showing_feedback where event_key = 'cal47'`);
+    await db.query(`delete from public.calendar_events where event_key = 'cal47'`);
+    for (const k of made) { await db.query('delete from public.invites where email = $1', [k + '@gvcrealestateteam.com']); await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
   /* ---------- the switch: the shared account stops ---------- */

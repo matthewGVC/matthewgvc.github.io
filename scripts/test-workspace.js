@@ -1823,7 +1823,7 @@ function part(n) {
       [['100 Example St 4A|true', '55 Other St|true', '20 Sample Ave 7B|false', '55 Other St|false', '619 Example Ave|false'], 'Contract closing, late', 'Board interview', 'Board approval', true]);
     check('Coming up, owner: a line opens its job; no team fold for an owner; the card is first in the side column', [await tk.page.$eval('#up .up-i', a => a.getAttribute('href')), await tk.page.$$eval('#up details.up-team', e => e.length), await tk.page.$eval('#side > :first-child', e => e.id)],
       ['job/?listing=100-example-st-residence-4a', 0, 'upCard']);
-    check('Coming up, owner: no calendar_events read (only an agent\'s Overview asks)', tk.reads.filter(x => x === 'GET calendar_events').length, 0);
+    check('Coming up, owner: no read of coming calendar events (only an agent\'s Overview asks)', tk.urls.filter(u => /calendar_events/.test(u) && !/kind=eq\.listing_showing/.test(u)).length, 0);
     check('Overview: search with nothing found says so, and no group headings', [(await (async () => { await tk.page.fill('#wsSearch', 'zzzzz'); return text(tk.page, '#jobs'); })()).includes('No jobs here'), (await ovGroups(tk.page)).length], [true, 0]);
     await tk.ctx.close();
 
@@ -1864,7 +1864,7 @@ function part(n) {
     check('Coming up, agent: their own showing from the Calendar and their own date; no red line for another agent\'s late closing', [(await upLines(tk.page, '#up > .up-i')).map(x => x[0] + '|' + x[2]), (await text(tk.page, '#up > .up-i')).includes('Open house')], [['20 Sample Ave 7B|false', '20 Sample Ave 7B|false'], true]);
     check('Coming up, agent: the rest of the team is one closed line, late ones first', [await text(tk.page, '#up details.up-team > summary'), await tk.page.$eval('#up details.up-team', d => d.open), (await upLines(tk.page, '#up details.up-team .up-i')).map(x => x[0] + '|' + x[2])],
       ['The rest of the team\'s dates (3)', false, ['100 Example St 4A|true', '55 Other St|true', '55 Other St|false']]);
-    const calUrls = tk.urls.filter(u => /calendar_events/.test(u));
+    const calUrls = tk.urls.filter(u => /calendar_events/.test(u) && !/kind=eq\.listing_showing/.test(u));   // the past showings that need feedback are section 13's
     check('Overview, agent: exactly one calendar_events read, their own events only, the next two weeks, showings and open houses', [calUrls.length, /agent_ids=cs\.\{katie-cook\}/.test(calUrls[0] || ''), /kind=in\.\(listing_showing,buyer_showing,open_house\)/.test(calUrls[0] || ''), /limit=30/.test(calUrls[0] || ''), /starts_at=gte\./.test(calUrls[0] || '') && /starts_at=lt\./.test(calUrls[0] || '')], [1, true, true, true, true]);
     await tk.ctx.close();
     tk = await open(browser, { rows: RA, members: [KATIE], missing: ['calendar_events'] });

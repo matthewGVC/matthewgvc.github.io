@@ -94,7 +94,8 @@
       var past = list.filter(function (e) { return !ahead(e); });
       var ul = function (rows) { return '<ul class="cal-list">' + rows.map(function (e) { return rowHtml(e, waits.indexOf(e) !== -1); }).join('') + '</ul>'; };
       host.innerHTML = '<div class="card" id="showingsCard"><div class="card-h"><div><h2>Showings</h2>' + (waits.length ? '<p id="showingsWait">' + esc(S.waitingLine(waits.length)) + '</p>' : '') + '</div>' +
-        '<span class="chip made" id="showingsN">' + list.length + '</span></div>' +
+        (lost ? '' : '<span class="chip made" id="showingsN">' + list.length + '</span>') + '</div>' +
+        '<p class="soft" id="shwNote" role="status"></p>' +
         (lost ? '<p class="soft" id="showingsLost">Couldn\'t load the showings right now. Reload the page.</p>' : '') +
         (!fbOk ? '<p class="soft" id="showingsNoFb">Couldn\'t load the feedback right now. Reload the page.</p>' : '') +
         (mayWrite() ? formHtml() : '') + updateHtml() +
@@ -146,7 +147,9 @@
       lock(true); msg('');
       P.call('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(body) }).then(function () {
         lock(false); closeForm();
-        return read().then(function () { var b = el('#shwAdd'); if (b) b.focus(); }, function () { msg('Saved. Reload the page to see it.'); });
+        // the save went in, but it can't be shown: said outside the form, which has closed, so nobody writes it twice
+        var unseen = function () { var n = el('#shwNote'); if (n) n.textContent = 'Saved. Reload the page to see it.'; };
+        return read().then(function () { var b = el('#shwAdd'); if (!typedOk) unseen(); else if (b) b.focus(); }, unseen);
       }, function (err) { lock(false); msg((err && err.message) || 'That didn\'t save.'); });
     }
     function save(separate) {
@@ -163,13 +166,14 @@
       var box = d && d.querySelector('[data-fbtext]');
       if (box) box.focus();
     }
-    function remove(btn) {
+    function remove(btn, again) {
       var say = btn.parentNode.querySelector('.shw-rmsay'), was = btn.dataset.was || btn.textContent;
       if (!btn.dataset.armed) {
         btn.dataset.armed = '1'; btn.dataset.was = was; btn.textContent = 'Confirm?'; say.textContent = 'This also removes its feedback.';
         setTimeout(function () { if (btn.dataset.armed && !btn.disabled) { delete btn.dataset.armed; btn.textContent = was; say.textContent = ''; } }, 5000);
         return;
       }
+      if (again) return;   // the second half of a double-click never confirms
       btn.disabled = true;
       P.call('/rest/v1/rpc/remove_showing', { method: 'POST', body: JSON.stringify({ p_id: btn.getAttribute('data-shrm') }) })
         .then(function () { return read().catch(function () { say.textContent = 'Removed. Reload the page to see it.'; }); },
@@ -198,7 +202,7 @@
       else if (b.id === 'shwJoin') join(b.getAttribute('data-key'));
       else if (b.id === 'shwUp') showUpdate();
       else if (b.id === 'shwUpCopy') copy();
-      else if (b.hasAttribute('data-shrm')) remove(b);
+      else if (b.hasAttribute('data-shrm')) remove(b, e.detail > 1);
     });
     host.addEventListener('change', function (e) { if (e.target.id === 'shwDay') same(); });
 

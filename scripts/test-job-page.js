@@ -218,7 +218,7 @@ async function open(browser, opts) {
     await page.route('**/assets/js/drive.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: FAKE_DRIVE }));
   }
   const T = opts.rows || rowsFor();
-  await page.route('**/rest/v1/**', r => {
+  await page.route('**/rest/v1/**', async r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     reads.push(m + ' ' + table);
     urls.push(table + u.search);   // the whole request, for the checks that must prove what was asked for (the answers below look at eq. only)
@@ -270,6 +270,7 @@ async function open(browser, opts) {
     if (/^(add_showing|remove_showing|add_feedback)$/.test(table)) {   // stage 11d (0047): the three functions the Showings card calls; what they save is there on the next read
       const body = JSON.parse(r.request().postData() || '{}'), no = (opts.rpcFail || {})[table];
       writes.push(m + ' ' + table + ' ' + r.request().postData());
+      if (opts.rpcSlow) await new Promise(res => setTimeout(res, opts.rpcSlow));
       if (no) return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: no }) });
       const at = new Date().toISOString(), fb = (key, pid, words) => (T.showing_feedback = T.showing_feedback || []).push({ id: 'fb' + T.showing_feedback.length, event_key: key, property_id: pid, text: words, by_initials: 'MB', by_user: 'u1', created_at: at });
       if (table === 'add_showing') {
@@ -2380,6 +2381,27 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()], showing_feedback: typedLine }), refuseTables: ['typed_showings'] });
   check('showings: written ones unread with a calendar: the calendar alone, no add, no mark', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsLost, #shwAdd, #showingsWait, .shw-wait, #showingsGone', e => e.length)], [1, 0]);
+  await t.ctx.close();
+
+  // a save that can't be read back is said where it can be seen, and a hurried hand writes or removes nothing twice
+  for (const table of ['typed_showings', 'calendar_events']) {
+    const refuse = [];
+    t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }), refuseTables: refuse }); p = t.page;
+    await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-9)); refuse.push(table);
+    await p.click('#shwSave'); await settle(p);
+    check('showings form: saved, then ' + table + ' can\'t be read: it says so in view', [await p.isVisible('#shwNote'), await card(p, '#shwNote'), sent(t).length], [true, 'Saved. Reload the page to see it.', 1]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: LISTING, rows: E0(), rpcSlow: 700 }); p = t.page;
+  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dblclick('#shwSave');
+  check('showings form: the buttons rest while it saves', await p.$$eval('#shwSave, #shwCancel', e => e.map(b => b.disabled)), [true, true]);
+  await p.waitForTimeout(900); await settle(p);
+  check('showings form: two quick presses make one showing', sent(t).length, 1);
+  await p.dblclick('[data-shrm]'); await p.waitForTimeout(200);
+  check('showings: a double-click on Remove only asks', [await card(p, '[data-shrm]'), sent(t).length], ['Confirm?', 1]);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING, rows: E0(), refuseTables: ['typed_showings'] });
+  check('showings: unread, so no count beside the heading', await t.page.$('#showingsN'), null);
   await t.ctx.close();
 
   // the owner update: for whoever may add feedback here, and nobody else

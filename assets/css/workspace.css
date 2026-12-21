@@ -526,6 +526,8 @@ span.cal-place{color:var(--gvc-text-2)}
 #shWait li{padding:4px 0;overflow-wrap:anywhere}
 /* a showing written down on the listing (stage 11d): the form, the same-day question, the owner update */
 #showingsCard .cal-meta .shw-wait{height:20px;font-size:11px}
+#shwNote{margin:0 0 12px}
+#shwNote:empty{display:none}
 .shw-new,.shw-up{margin:0 0 12px}
 .shw-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:4px 0 16px;border-bottom:1px solid var(--rule)}
 .shw-form[hidden],.shw-same[hidden]{display:none}

@@ -502,6 +502,15 @@ function part(n) {
   };
   check('Condop: the sheet prints Maintenance and the monthly total, and its box shows; no co-op note or tax-deductible box', await costs('Cond-op'), [[['Maintenance$3,000', 'Est. Monthly Carrying$3,000'], true, false, false], []]);
   check('Condo: no Maintenance line and no box', await costs('Condo'), [[[], false, false, false], []]);
+  // the panel asks for the costs the sheet prints, by the same names, and always for the monthly figure
+  const boxes = async (market, type) => {
+    const rows = rowsFor({}); rows.properties[0].market = market; rows.properties[0].core.propertyType = type;
+    const x = await open(browser, { rows });
+    const got = await x.page.$$eval('[data-cost]', e => e.filter(f => f.style.display !== 'none').map(f => f.querySelector('label').textContent));
+    await x.ctx.close(); return got;
+  };
+  check('panel: a New York condo\'s cost boxes', await boxes('NYC', 'Condo'), ['Common Charges (monthly)', 'Real Estate Taxes (monthly)']);
+  check('panel: a New Jersey house\'s cost boxes', await boxes('NJ', 'Single Family Home'), ['HOA (monthly)', 'Property Taxes (monthly; prints yearly)']);
   // Rebuild: the banner lists what changed since the last build
   const BF = { v: 1, market: 'NYC', kind: 'sale', ownership: 'condo', facts: { price: 4750000, beds: 3, baths: 2, halfBaths: null, neighborhood: 'Testville', yearBuilt: null, headline: null,
     interiorFeatures: ['South exposure', 'Wood floors'], buildingFeatures: ['Pre-war'], assessments: null, commonCharges: 2200, taxesMonthly: 1900 },

@@ -210,11 +210,10 @@
     if (tool === 'postcard-listed') return [['price', 'price', 'money']];
     if (tool === 'seller') {
       return [['beds', 'beds', 'number'], ['baths', 'baths', 'baths'], ['sqft', 'sqft', 'number'], ['ptype', 'propertyType', 'text'],
-        ['year', 'yearBuilt', 'soft'], ['blurb', 'description', 'text'],
+        ['year', 'yearBuilt', 'soft'], ['maint', 'maintenance', 'money'], ['taxes', 'taxesMonthly', 'money'], ['cc', 'commonCharges', 'money'], ['blurb', 'description', 'text'],
         ['city', 'city', 'text'], ['state', 'state', 'text'], ['zip', 'zip', 'text'],
         ['priceLow', 'priceLow', 'pitch'], ['priceMid', 'priceMid', 'pitch'], ['priceHigh', 'priceHigh', 'pitch'],
-        ['recBand', 'recBand', 'pitch'], ['comps', 'comps', 'pitch']]
-        .concat(costs(row).map(function (c) { return [COST_KEY[c.name], c.name, 'money']; }));
+        ['recBand', 'recBand', 'pitch'], ['comps', 'comps', 'pitch']];
     }
     return [];
   }

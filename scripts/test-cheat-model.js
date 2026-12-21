@@ -56,8 +56,7 @@ const SNAP = {
       ["Open houses","Sun 1-3 pm",false]
     ] },
     { title: "The money", rows: [
-      ["Maintenance","$2,100.5",false],
-      ["Taxes per month","$0",false]
+      ["Maintenance","$2,100.5",false]
     ] },
     { title: "Building costs", rows: [
       ["Flip tax","2% of the price",false],
@@ -99,7 +98,6 @@ const SNAP = {
     ] },
     { title: "The money", rows: [
       ["Maintenance","$2,100.5",false],
-      ["Taxes per month","$0",false],
       ["Assessments","",true]
     ] },
     { title: "Building costs", rows: [

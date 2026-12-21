@@ -113,6 +113,28 @@ check('baths is its own kind', F.FIELDS.find(x => x.name === 'baths').kind, 'bat
 check('BADGE', F.BADGE, { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'form', doc: 'doc', legacy: 'earlier tool', Building: 'Building' });
 check('no dashes in labels', F.FIELDS.some(x => /[–—]/.test(x.label)), false);
 
+/* the one rule for monthly costs and taxes (Matt, 2026-12-21: "consistency is KEY"): market by kind, in print order */
+const cost = (m, t, own) => F.costsFor(m, t, own).map(c => c.label + ' / ' + c.per).join(', ');
+[['NYC', 'Co-op', 'Maintenance / mo'], ['NYC', 'Condop', 'Maintenance / mo'], ['NYC', 'Cond-op', 'Maintenance / mo'],
+  ['NYC', 'Condo', 'Common charges / mo, Real estate taxes / mo'], ['NYC', 'Townhouse', 'Common charges / mo, Real estate taxes / mo'],
+  ['NYC', '', 'Maintenance / mo, Common charges / mo, Real estate taxes / mo'],
+  ['NJ', 'Condo', 'Property taxes / yr, Common charges / mo'], ['FL', 'Condo', 'Property taxes / yr, Common charges / mo'],
+  ['NJ', 'Single Family Home', 'Property taxes / yr, HOA / mo'], ['FL', 'Townhouse', 'Property taxes / yr, HOA / mo'], ['NJ', null, 'Property taxes / yr, HOA / mo'],
+  ['NJ', 'Co-op', 'Property taxes / yr, Maintenance / mo'], ['FL', 'Condop', 'Property taxes / yr, Maintenance / mo']
+].forEach(x => check('costs: ' + x[0] + ' ' + (x[1] || 'no type'), cost(x[0], x[1]), x[2]));
+check('costs: a sheet\'s own market key reads the same', cost('nj', 'Condo'), cost('NJ', 'Condo'));
+check('costs: a sheet\'s own ownership wins over the type', [cost('nyc', 'Condo', 'co-op'), cost('nyc', 'Co-op', 'condo'), cost('nyc', '', 'none'), cost('nyc', 'Co-op', 'new-con'), cost('nj', 'Condo', 'house')],
+  ['Maintenance / mo', 'Common charges / mo, Real estate taxes / mo', 'Common charges / mo, Real estate taxes / mo', 'Common charges / mo, Real estate taxes / mo', 'Property taxes / yr, HOA / mo']);
+check('costs: a condo\'s sheet that is a Condop\'s keeps the Condop\'s maintenance', [cost('nyc', 'Condop', 'condo'), cost('fl', 'Co-op', 'condo')], ['Maintenance / mo', 'Property taxes / yr, Maintenance / mo']);
+check('the job page\'s cost boxes are the rule\'s, in every market and type', ['NYC', 'NJ', 'FL'].every(m => ['Co-op', 'Condo', 'Condop', 'Single Family Home', 'Townhouse', ''].every(t =>
+  JSON.stringify(names({ market: m, kind: 'sale', core: { propertyType: t } }).filter(n => ['maintenance', 'commonCharges', 'taxesMonthly'].includes(n)).sort()) === JSON.stringify(F.costsFor(m, t).map(c => c.name).sort()))), true);
+/* a type as it arrives: Asana joins several values */
+check('typeOf: joined values, lists and other spellings', ['Co-op, Residential, Resale', ['Condo', 'Residential'], 'Cond-op, Residential', 'Single Family Home', 'Condominium', 'Single Family Home, Residential, Resale'].map(F.typeOf),
+  ['Co-op', 'Condo', 'Condop', 'Single family', 'Condo', 'Single family']);
+check('typeOf: two different types, or none we know, is never guessed', ['Co-op, Condo', 'Residential, Resale', 'Land', '', null, undefined].map(F.typeOf), ['Co-op, Condo', 'Residential, Resale', 'Land', null, null, null]);
+check('typeWord: what a piece prints keeps the words it was written in', ['Single Family Home', 'Single Family Home, Residential', 'Cond-op', 'Residential, Detached', ''].map(F.typeWord), ['Single Family Home', 'Single Family Home', 'Condop', 'Residential, Detached', '']);
+check('a job reads the same as its type', [F.typeOf({ core: { propertyType: 'Cond-op' } }), F.typeOf({}), F.homeKind({ core: {} }, 'NJ'), F.homeKind({ core: {} }, 'NYC')], ['Condop', null, 'house', null]);
+
 /* shown */
 const get = (list, n) => list.find(x => x.name === n);
 let sh = F.shown({ price: 2250000, beds: 2 }, njHouse);

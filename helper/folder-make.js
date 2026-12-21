@@ -25,13 +25,21 @@
    called (for a market the file does not name the done row says the listing was not started). While it is on for the market
    (o.listing is given), the request goes through six steps, each written to the row's `step` so the page can show its three lines:
      1 refuse or adopt, before anything is made (asana-write.js checkBefore: an earlier request's task, a cached task, an older
-       record of the address), 2 the folder (as below; a folder already there is kept, not a stop, and an earlier deal's folder at the
-       same place is the folder), 3 ONE Asana task (asana-write.js createListingTask: step 'sending' first, then the post, then
+       record of the address; and a live listing of this home under another spelling), 2 the folder (when the home already has one, a
+       clean year folder inside it: below), 3 ONE Asana task (asana-write.js createListingTask: step 'sending' first, then the post, then
        'task' with its gid), 4 the sync of that one task (asana-write.js syncOneTask) and a look for the listing it makes, 5 the
-       folder linked to the new listing, 6 done (listing_id, step 'listing').
+       folder linked to the new listing (in place of the one the sync copied from the earlier listing, never one a person linked), 6 done (listing_id, step 'listing').
    A task that is made but whose listing has not appeared stays 'working' at step 'task'; finishTasks() (the top of each runAll)
    finishes it when the listing shows up and fails it after 30 minutes, and recover() and reclaim() leave it alone. This file
    holds no Asana call: the creator is reached through asana-write.js.
+
+   A home that comes back gets a clean folder of its own inside its old one ("5A/2026 listing", a rental "5A/2026 rental";
+   R7, D166; fresh-folder.js has the rules). Two doors: Start a listing (above), and a request with fresh_folder (migration
+   0047) for a listing in Prep that is already here (makeFresh). freshPlace() picks the old folder for both: the linked one, or
+   the one at the rule's path when it holds something, or a single similar one that is safely this home; none, and the plain
+   folder is made as ever; one that is not surely this one home's is a stop, in words. The listing is then pointed at the new
+   folder in one write that also starts a new `scan` ({ folderUrl, fresh: { since, earlierUrl, own } }). A plain request that stops at
+   an old folder these rules would accept says so in result.existing, so the job page can offer a fresh one inside it.
 
    It ONLY ever makes folders (fs.mkdirSync): it never renames, moves or deletes anything, never opens paperwork,
    never makes a missing market root, and never names an Asana verb (asana-write.js's writeFolderStep does that,
@@ -48,6 +56,8 @@ const FR = require('../assets/js/folder-request.js');
 const AW = require('./asana-write.js');
 const CK = require('./backfill/check.js');
 const PS = require('./place-store.js');
+const FF = require('./fresh-folder.js');
+const GP = require('../assets/js/places.js');
 const JOBF = require('../scripts/job-folders.js');
 
 const EVERY_MS = 15 * 1000;
@@ -67,10 +77,19 @@ const UNLINKED = { 'same address': 'The task is made, but another listing in the
   'more than one job at this address': 'The task is made, but more than one listing here could be it, so it was not linked. Ask Matt.',
   'no street number': 'The task is made, but its address has no street number, so it was not linked. Ask Matt.' };
 
-const fail = msg => Object.assign(new Error(msg), { status: 409 });
+// a fresh folder's stops (D166); fresh-folder.js has the ones about the folder itself
+const NOT_PREP = 'Only a listing in Prep gets a fresh folder. Nothing was made.';
+const PIECE_OPEN = 'A piece is being made for this listing. Nothing was changed. Try again when it is done.';
+const RELINKED = 'The listing\'s folder was changed while this was being made, so it was left alone. Try again.';
+// what the one read of a market's listings and pitches takes: enough to tell whose folder is whose
+const HOME_COLS = 'address:core->>address,unit:core->>unit,city:core->>city';
+const PROP_COLS = 'id,place_id,side,stage,kind,asana_gid,dev_project_id,drive_folder,folder_state,created_at,' + HOME_COLS;
+const PITCH_COLS = 'id,market,drive_folder,folder_state,created_at,' + HOME_COLS;
+
+const fail = FF.fail;
 const lc = s => String(s == null ? '' : s).toLowerCase();
 const tidy = FR.tidy;
-const linkedAlready = r => !!r.drive_folder && r.folder_state !== 'unlinked' && r.folder_state !== 'broken';
+const linkedAlready = FF.linked;
 
 /* a segment that must never reach a path: dot-dot, a separator, a drive letter, a control character, a name Windows
    refuses, a trailing dot or space, a paperwork word */
@@ -126,8 +145,8 @@ function createMaker(o) {
     try { return await db.update('folder_requests', { id: req.id }, patch); }
     catch (e) { return db.update('folder_requests', { id: req.id }, patch); }
   }
-  async function failed(req, msg) {
-    try { await setStatus(req, { status: 'failed', finished_at: now().toISOString(), message: String(msg || 'It stopped.').slice(0, 500) }); }
+  async function failed(req, msg, more) {
+    try { await setStatus(req, Object.assign({ status: 'failed', finished_at: now().toISOString(), message: String(msg || 'It stopped.').slice(0, 500) }, more || {})); }
     catch (e) { log('folder request ' + req.id + ' could not be marked failed: ' + e.message); }
   }
 
@@ -146,40 +165,151 @@ function createMaker(o) {
   const mkdir = abs => { try { fs.mkdirSync(abs); } catch (e) { if (e.code !== 'EEXIST') throw e; } };
 
   /* link a folder to a listing's row (tried again once when someone changed the row meanwhile): the one place a folder is linked to a
-     job, used for a deal asked about by id and for a listing started here (step 5) → { linked, notes } */
-  async function linkRow(row, finalPath) {
+     job, used for a deal asked about by id, for a listing started here (step 5) and for a fresh folder. `x`, all optional:
+       may(fresh)      may this row be linked (default: only one with no folder)? It may throw its own sentence
+       patch(fresh)    more columns for the same write; log(fresh) more `changes` rows for it
+       conflict        the sentence when the row was changed twice under it
+     → { linked, notes } */
+  async function linkRow(row, finalPath, x) {
+    x = x || {};
     const notes = [];
     let linked = null;
     for (let attempt = 0; attempt < 2 && linked === null; attempt++) {
       const fresh = (await db.select('properties', { id: row.id }, '*'))[0];
       if (!fresh) { notes.push('The job isn\'t there any more.'); linked = false; break; }
-      if (linkedAlready(fresh)) { notes.push('Someone linked this job to a folder meanwhile, so its link was left alone.'); linked = false; break; }
+      if (!(x.may ? await x.may(fresh) : !linkedAlready(fresh))) { notes.push('Someone linked this job to a folder meanwhile, so its link was left alone.'); linked = false; break; }
+      const patch = Object.assign({ drive_folder: finalPath, folder_state: 'linked' }, x.patch ? await x.patch(fresh) : {});
+      const log1 = folderChanges(row.id, fresh.drive_folder, finalPath).concat(x.log ? x.log(fresh) : []);
       try {
-        await db.update('properties', { id: row.id }, { drive_folder: finalPath, folder_state: 'linked' }, { version: fresh.version });
-        // source 'Helper' (0017 allows it), not the scan's 'folder': there is no sync run, so no run_id
-        await db.insert('changes', [{ property_id: row.id, at: now().toISOString(), field: 'drive_folder', old_value: fresh.drive_folder || null, new_value: finalPath, source: 'Helper' }]);
+        await db.update('properties', { id: row.id }, patch, { version: fresh.version });
+        await db.insert('changes', log1);
         linked = true;
       } catch (e) {
         if (e.name !== 'ConflictError') throw e;
-        if (attempt === 1) throw fail('Made the folder at ' + finalPath + ', but someone changed the job while it was made, so it wasn\'t linked. Link it from the job page.');
+        if (attempt === 1) throw fail(x.conflict || 'Made the folder at ' + finalPath + ', but someone changed the job while it was made, so it wasn\'t linked. Link it from the job page.');
       }
     }
     return { linked, notes };
   }
+  // source 'Helper' (0017 allows it), not the scan's 'folder': there is no sync run, so no run_id
+  const change = (id, field, was, is) => ({ property_id: id, at: now().toISOString(), field, old_value: was, new_value: is, source: 'Helper' });
+  const folderChanges = (id, was, is) => [change(id, 'drive_folder', was || null, is)];
 
-  /* the quiet Asana step on a task (the switch ships off): the Drive Link fill, and the tick only when `mayTick` and the file says so */
-  async function quiet(req, taskGid, url, mayTick) {
+  /* the quiet Asana step on a task (the switch ships off): the Drive Link fill (over `replaces`, the old folder's link, too, when it is
+     given), and the tick only when `mayTick` and the file says so */
+  async function quiet(req, taskGid, url, mayTick, replaces) {
     const sw = readSwitch(o.switchFile);
     if (!(sw.on || sw.only.indexOf(String(taskGid)) !== -1)) return null;
     try {
       const call = o.call && o.call();
       if (!call) return { skipped: 'No Asana token.' };
-      return await o.writeFolderStep(call, { taskGid, url, tick: mayTick && sw.tick });
+      return await o.writeFolderStep(call, Object.assign({ taskGid, url, tick: mayTick && sw.tick }, replaces ? { replaces } : {}));
     } catch (e) { log('folder request ' + req.id + ': the Asana step failed: ' + e.message); return { error: String(e.message).slice(0, 200) }; }
   }
 
-  /* `L` (a request that starts a listing) is { before(place) → the earlier deal's { path, url } or null }: it runs before anything is
-     made, and a folder already at the exact path is kept as it is (nothing made, moved or renamed) instead of being a stop */
+  const linkOf = p => { try { return o.driveLink(path.resolve(root, ...FF.slashes(p).split('/')), true) || null; } catch (e) { return null; } };
+  /* Drive's real id for a folder just made */
+  async function awaitLink(p) {
+    const tries = Math.max(1, Math.ceil((o.linkMs || LINK_MS) / 1000));
+    for (let i = 0; i < tries; i++) {
+      const url = linkOf(p);
+      if (url) return url;
+      if (i < tries - 1) await sleep(1000);
+    }
+    return null;
+  }
+
+  /* where the rule puts this home, checked safe. c = { market, type, name, town } */
+  async function rulePath(D, c) {
+    const m = mkt.get(c.market);
+    if (!m || typeof m.needsTownFolder !== 'boolean' || typeof m.buildingFolders !== 'boolean') throw fail('The folder rule for ' + (c.market || 'this market') + ' isn\'t known here. Nothing was made.');
+    if (!fs.existsSync(path.join(root, m.drive))) throw fail('Google Drive isn\'t there (no ' + m.drive + '), so nothing was made.');
+    const plan = await FW.planPlace(D, { market: c.market, type: c.type, name: c.name, town: c.town }, mkt);
+    if (!plan.ok) throw fail(/town/i.test(plan.why || '') ? 'This job has no town (Asana\'s City/Hood), and a New Jersey resale is filed under its town. Nothing was made.' : (plan.why || 'The folder can\'t be told.') + ' Nothing was made.');
+    if (plan.townMissing) throw fail('There\'s no ' + plan.town + ' folder under Resale yet. Make the town folder first.');
+    const rootSegs = (m.needsTownFolder && c.type === 'resale' ? m.folders.resale : plan.root).split('/').length;
+    const segs = plan.path.split('/');
+    // path safety, on the strings actually used to build the path
+    segs.slice(rootSegs).forEach(sg => { if (unsafeSegment(sg)) throw fail('"' + sg + '" can\'t be used in a folder name. Make this folder by hand.'); });
+    const abs = path.resolve(root, ...segs), marketAbs = path.resolve(root, m.drive);
+    if (abs.indexOf(marketAbs + path.sep) !== 0) throw fail('That folder would land outside ' + m.drive + '. Nothing was made.');
+    if (!plan.rootThere) throw fail('The ' + plan.root + ' folder isn\'t on Drive, so nothing was made.');
+    return { m, plan, rootSegs };
+  }
+
+  /* the home's plain folder (mkdir only), or the empty one already there; `all` is every similar folder found */
+  function makePlain(m, plan, adopted, all) {
+    const finalPath = adopted || plan.path, finalAbs = path.resolve(root, ...finalPath.split('/'));
+    checkParents(finalAbs);
+    if (adopted) return finalPath;
+    if (m.buildingFolders) {
+      const bReal = plan.buildingExists || plan.building;
+      if (!plan.buildingExists) {
+        const depth = WHERE.NYC_ROOT.split('/').length + 1;
+        const odd = all.find(p => p.split('/').length === depth && lc(p.split('/').pop()) !== lc(plan.building.split('/').pop()));
+        if (odd) throw fail('The building folder is named ' + odd.split('/').pop() + '; rename it first, or make this one by hand.');
+        mkdir(path.resolve(root, ...bReal.split('/')));
+      }
+      if (finalPath !== bReal) mkdir(finalAbs);
+    } else {
+      if (!plan.parentOk && !plan.rootThere) throw fail('The folder this goes in isn\'t on Drive. Nothing was made.');
+      mkdir(finalAbs);
+    }
+    return finalPath;
+  }
+  const realPath = (D, p) => FW.resolveCI(D, path.posix.dirname(p), [path.posix.basename(p)]);
+  const startersIn = p => onlyStarters(path.resolve(root, ...p.split('/')));
+
+  /* ---------- a clean year folder for a home that comes back (R7, D166; fresh-folder.js) ---------- */
+  const freshYear = req => FR.nyYear(req.asked_at);
+  /* every listing and pitch of the market, once a request: whose folder is whose */
+  async function marketRows(market) {
+    return { props: await db.select('properties', { market }, PROP_COLS), pitches: await db.select('pitches', { market }, PITCH_COLS) };
+  }
+  /* the home's old folder on the drive when none is linked: the one at the rule's path when it holds more than starter folders, else a
+     single similar one that is safely this home. → { base (or null), m, plan, adopted, all }; anything unsure throws */
+  async function olderFolder(D, c) {
+    const { m, plan, rootSegs } = await rulePath(D, c);
+    const exact = await realPath(D, plan.path);
+    if (exact && !startersIn(exact)) { FF.oneHome(c, exact); return { base: exact, m, plan }; }
+    const ex = await FW.existingFolders(D, FW.probeRow(c.row, c));
+    // a New Jersey folder under the other type's root is another folder, not a similar one
+    const mine = ex.hits.filter(h => FR.fits(c.fit, h) !== 'other'), others = mine.filter(h => !exact || lc(h) !== lc(exact));
+    if (others.length) {
+      const h = others[0], home = FF.folderHome(c.market, h);
+      const sure = others.length === 1 && !ex.capped && !exact && FR.fits(c.fit, h) === 'ok' && FF.sameHome(home, c.home) && (!m.needsTownFolder || (tidy(home.town) && tidy(c.home.town)));
+      if (!sure) throw fail('There is a folder that looks like this home: ' + h + '. Nothing was made. If it is this home, ask Matt to rename it to ' + plan.path.split('/').slice(m.buildingFolders ? rootSegs : -1).join('/') + ', then try again. If it is another home, ask Matt to make this folder by hand.');
+      FF.oneHome(c, h);
+      return { base: h, m, plan };
+    }
+    if (ex.capped) throw fail('There are several folders with similar names: make this one by hand.');
+    return { base: null, m, plan, adopted: exact, all: ex.all };
+  }
+  /* the folder for both doors. c = { row, own (door A), linked, from, market, type, name, town, home, rows, year }
+     → { path, base, older }: base is the folder the year folder sits in (null: a plain folder), older the one found on the drive */
+  async function freshPlace(D, c) {
+    Object.assign(c, { root, kind: c.type === 'rental' ? 'rental' : 'sale', fit: { market: c.market, type: c.type, unit: c.home.unit }, onlyStarters, checkParents });
+    let base = null, older = null;
+    if (c.linked) {
+      const p = RULES.freshBase(FF.slashes(c.linked)), fit = FR.fits(c.fit, p);
+      if (fit === 'ok') { FF.oneHome(c, p); base = p; }
+      else if (c.own && fit === 'no') throw fail('The folder this listing is linked to isn\'t where the standard keeps a ' + c.kind + ': ' + p + '. Nothing was made. Ask Matt.');
+    }
+    if (!base) {
+      const f = await olderFolder(D, c);
+      if (f.base) base = older = f.base;
+      else {
+        const plain = makePlain(f.m, f.plan, f.adopted, f.all);
+        if (!c.from) return { path: plain, base: null, older: null };
+        base = plain;   // linked under New Jersey's other root: the year folder goes inside this home's folder of the right type
+      }
+    }
+    return { path: FF.yearFolder(c, base), base, older };
+  }
+  const starters = (type, p) => JOBF.run(type === 'rental' ? 'rental' : 'resale', path.resolve(root, ...p.split('/')), true);   // the starter folders only (decision 23)
+
+  /* `L` (a request that starts a listing) is { before() → { rows, linked } }: it runs before anything is made, and the folder is
+     freshPlace's */
   async function make(req, L) {
     const D = FW.driveLister(root);   // a fresh lister for each request: its memo would go stale after our own mkdir
     // ---- the columns the person (or the scan) sent: never a path
@@ -211,80 +341,30 @@ function createMaker(o) {
       place = found;
       name = tidy(req.address) + (tidy(req.unit) ? ' - ' + tidy(req.unit) : '') + (req.type === 'rental' ? ' (Rental)' : '');
     }
-    // ---- a listing's step 1: refuse, or adopt, before anything is made; an earlier deal's folder at this place is the folder
-    const earlier = L ? await L.before(place) : null;
-
-    let finalPath, finalAbs, url = null;
-    if (earlier) {
-      // the earlier deal's folder must really be there before an Asana task is made for it
-      if (!fs.existsSync(root) || !fs.existsSync(path.resolve(root, ...String(earlier.path).split(/[\\/]+/).filter(Boolean))))
-        throw fail('The folder for this address could not be found on the drive. Ask Matt.');
-      finalPath = earlier.path; url = earlier.url || null;
-    }
-    else {
-      const m = mkt.get(market);
-      if (!m || typeof m.needsTownFolder !== 'boolean' || typeof m.buildingFolders !== 'boolean') throw fail('The folder rule for ' + (market || 'this market') + ' isn\'t known here. Nothing was made.');
-      if (!fs.existsSync(path.join(root, m.drive))) throw fail('Google Drive isn\'t there (no ' + m.drive + '), so nothing was made.');
-
-      // ---- name and path, from the rule
-      const plan = await FW.planPlace(D, { market, type: req.type, name, town }, mkt);
-      if (!plan.ok) throw fail(/town/i.test(plan.why || '') ? 'This job has no town (Asana\'s City/Hood), and a New Jersey resale is filed under its town. Nothing was made.' : (plan.why || 'The folder can\'t be told.') + ' Nothing was made.');
-      if (plan.townMissing) throw fail('There\'s no ' + plan.town + ' folder under Resale yet. Make the town folder first.');
-      const rootSegs = (m.needsTownFolder && req.type === 'resale' ? m.folders.resale : plan.root).split('/').length;
-      const segs = plan.path.split('/');
-      // ---- path safety, on the strings actually used to build the path
-      segs.slice(rootSegs).forEach(sg => { if (unsafeSegment(sg)) throw fail('"' + sg + '" can\'t be used in a folder name. Make this folder by hand.'); });
-      const abs = path.resolve(root, ...segs), marketAbs = path.resolve(root, m.drive);
-      if (abs.indexOf(marketAbs + path.sep) !== 0) throw fail('That folder would land outside ' + m.drive + '. Nothing was made.');
-      if (!plan.rootThere) throw fail('The ' + plan.root + ' folder isn\'t on Drive, so nothing was made.');
-
-      // ---- a folder already there
-      const exactReal = await FW.resolveCI(D, path.posix.dirname(plan.path), [path.posix.basename(plan.path)]);
-      let adopted = null, keep = false;
-      if (exactReal) {
-        if (!onlyStarters(path.resolve(root, ...exactReal.split('/')))) {
-          if (!L) throw fail('There\'s already a folder here: ' + exactReal + '. Nothing was made.');
-          // ...unless some deal (any side, any place) already owns that folder: then it is not ours to keep
-          if (L.owned && L.owned(exactReal)) throw fail('There\'s already a folder here: ' + exactReal + '. Nothing was made.');
-          keep = true;   // a listing keeps the folder that is there: no mkdir, no starter folders, nothing moved or renamed
-        }
-        adopted = exactReal;   // an interrupted request finishes; a case-different empty folder is the same
-      }
+    let finalPath, base = null, older = null;
+    if (L) {
+      // ---- a listing's step 1: refuse, or adopt, before anything is made; then its folder
+      const b = await L.before();
+      const put = await freshPlace(D, { row: null, own: false, linked: b.linked, from: null, market, type: req.type, name, town,
+        home: { address: req.address, unit: req.unit, town: req.town }, rows: b.rows, year: freshYear(req) });
+      finalPath = put.path; base = put.base; older = put.older;
+    } else {
+      const { m, plan } = await rulePath(D, { market, type: req.type, name, town });
+      // a stop at a folder already there: for a listing in Prep, say when a fresh folder could go inside it
+      const stop = async msg => { throw Object.assign(fail(msg), { existing: row ? await freshBaseFor(D, row, { market, type: req.type, name, town }) : null }); };
+      const exactReal = await realPath(D, plan.path);
+      if (exactReal && !startersIn(exactReal)) await stop('There\'s already a folder here: ' + exactReal + '. Nothing was made.');
       const ex = await FW.existingFolders(D, FW.probeRow(row, { market, name, town }));
-      const others = ex.hits.filter(h => !adopted || lc(h) !== lc(adopted));
+      const others = ex.hits.filter(h => !exactReal || lc(h) !== lc(exactReal));
       if (others.length) {
         const nyc = market !== 'NYC' && lc(others[0]).indexOf(lc(WHERE.NYC_ROOT)) === 0;
-        throw fail('There\'s already a folder that looks like this one' + (nyc ? ' on the New York drive' : '') + ': ' + others[0] + '. Nothing was made.');
+        await stop('There\'s already a folder that looks like this one' + (nyc ? ' on the New York drive' : '') + ': ' + others[0] + '. Nothing was made.');
       }
       if (ex.capped) throw fail('There are several folders with similar names: make this one by hand.');
-
-      // ---- make the folders (mkdir only)
-      finalPath = adopted || plan.path; finalAbs = path.resolve(root, ...finalPath.split('/'));
-      checkParents(finalAbs);
-      if (!adopted) {
-        if (m.buildingFolders) {
-          const bReal = plan.buildingExists || plan.building;
-          if (!plan.buildingExists) {
-            const depth = WHERE.NYC_ROOT.split('/').length + 1;
-            const odd = ex.all.find(p => p.split('/').length === depth && lc(p.split('/').pop()) !== lc(plan.building.split('/').pop()));
-            if (odd) throw fail('The building folder is named ' + odd.split('/').pop() + '; rename it first, or make this one by hand.');
-            mkdir(path.resolve(root, ...bReal.split('/')));
-          }
-          if (finalPath !== bReal) mkdir(finalAbs);
-        } else {
-          if (!plan.parentOk && !plan.rootThere) throw fail('The folder this goes in isn\'t on Drive. Nothing was made.');
-          mkdir(finalAbs);
-        }
-      }
-      if (!keep) JOBF.run(req.type === 'rental' ? 'rental' : 'resale', finalAbs, true);   // the starter folders only (decision 23)
-
-      // ---- Drive's real id
-      const tries = Math.max(1, Math.ceil((o.linkMs || LINK_MS) / 1000));
-      for (let i = 0; i < tries && !url; i++) {
-        try { url = o.driveLink(finalAbs, true); } catch (e) { url = null; }
-        if (!url && i < tries - 1) await sleep(1000);
-      }
+      finalPath = makePlain(m, plan, exactReal, ex.all);   // an interrupted request finishes; a case-different empty folder is the same
     }
+    starters(req.type, finalPath);
+    const url = await awaitLink(finalPath);
 
     // ---- the place and the deal
     const cache = { places: await db.select('places', {}, '*'), buildings: await db.select('buildings', {}, '*') };
@@ -300,8 +380,89 @@ function createMaker(o) {
 
     // ---- Asana, the quiet way (the switch ships off)
     const asana = row && row.asana_gid ? await quiet(req, row.asana_gid, url, true) : null;
-    return { path: finalPath, url, place_id: placeId, asana, linked, notes };
+    return { path: finalPath, url, place_id: placeId, asana, linked, notes, base, baseUrl: base ? linkOf(base) : null, olderFolder: older };
   }
+
+  /* who may have a fresh folder: a listing in Prep, ours to sell, not a development's. → the sentence that refuses it, or null */
+  async function notFresh(row) {
+    const place = row.place_id ? (await db.select('places', { id: row.place_id }, 'id,dev_project_id'))[0] : null;
+    if (row.dev_project_id || (place && place.dev_project_id)) return DEV_MSG;
+    if (row.side === 'buy') return 'A purchase of ours gets no fresh folder. Nothing was made.';
+    return row.stage === 'Prep' ? null : NOT_PREP;
+  }
+  const homeOfRow = (row, town) => { const h = FF.homeOf(row); return Object.assign(h, { town: h.town || town || '' }); };
+  /* the old folder a fresh one could go inside, for a plain request that stopped at it; null when these rules would refuse it too */
+  async function freshBaseFor(D, row, c) {
+    try {
+      if (await notFresh(row)) return null;
+      const all = await marketRows(c.market), home = homeOfRow(row, c.town);
+      return (await olderFolder(D, Object.assign({ row, root, home, fit: { market: c.market, type: c.type, unit: home.unit }, rows: all.props.concat(all.pitches).filter(r => r.id !== row.id) }, c))).base;
+    } catch (e) { if (e.status !== 409) log('the folder already there could not be looked at: ' + e.message); return null; }
+  }
+
+  /* a fresh folder for a listing already here (a request with fresh_folder) */
+  async function makeFresh(req) {
+    const GONE = 'The job isn\'t there any more.';
+    let row = req.property_id ? (await db.select('properties', { id: req.property_id }, '*'))[0] : null;
+    if (!row) throw fail(GONE);
+    const saved = req.result && req.result.path ? req.result : null;
+    const onIt = r => !!saved && linkedAlready(r) && FF.norm(r.drive_folder) === FF.norm(saved.path);
+    const asanaStep = async r => {
+      // Asana's Drive Link, over the old folder's; an id still unknown writes nothing
+      const old = r.from || r.base, replaces = old ? linkOf(old) : null;
+      const asana = !row.asana_gid ? null : !r.url || (old && !replaces) ? { skipped: 'No Drive link yet, so Asana\'s Drive Link was not changed.' } : await quiet(req, row.asana_gid, r.url, false, replaces);
+      return { path: r.path, url: r.url, place_id: row.place_id || null, asana, notes: [] };
+    };
+    if (onIt(row)) {
+      // stopped after the link: the log lines are a write of their own, so put in any that is missing, then finish, whatever its stage is now
+      const logged = await db.select('changes', { property_id: row.id }, 'field,new_value,source,at', { order: 'at.desc', limit: 200 });
+      const missing = [];
+      if (!logged.some(c => c.field === 'drive_folder' && c.source === 'Helper' && FF.norm(c.new_value) === FF.norm(saved.path))) missing.push(...folderChanges(row.id, saved.was, saved.path));
+      if (saved.picks && !logged.some(c => c.field === 'photo_order' && c.source === 'Helper' && c.at >= String(req.asked_at))) missing.push(pickChange(row.id, saved.picks));
+      if (missing.length) await db.insert('changes', missing);
+      return asanaStep(saved);
+    }
+    const no = await notFresh(row);
+    if (no) throw fail(no);
+    const pieceOpen = async () => (await db.select('piece_requests', { property_id: row.id }, 'id,status')).some(p => p.status === 'waiting' || p.status === 'working');
+    if (await pieceOpen()) throw fail(PIECE_OPEN);
+    const w = CK.wantOf(row, null, []);
+    if (!w) throw fail('The job\'s name can\'t be read, so its folder can\'t be told.');
+    if (w.type === 'build' || w.type === 'newdev') throw fail(DEV_MSG);
+    const market = w.market || row.market, year = freshYear(req), all = await marketRows(market);
+    const others = all.props.filter(r => r.id !== row.id);
+    const from = linkedAlready(row) ? row.drive_folder : null, was = row.drive_folder || null;
+    // already on this year's: nothing to make, unless an older listing holds the same folder (a person linked it by hand)
+    if (from && FR.onThisYears(row, year) && !others.some(r => linkedAlready(r) && FF.norm(r.drive_folder) === FF.norm(from) && Date.parse(r.created_at) < Date.parse(row.created_at)))
+      return { path: from, url: linkOf(from), place_id: row.place_id || null, asana: null, notes: [] };
+    const city = tidy(((row.asana && row.asana.fields) || {})['📍 City/Hood']);
+    const put = await freshPlace(FW.driveLister(root), { row, own: true, linked: from, from, market, type: w.type, name: w.name, town: w.town || null,
+      home: homeOfRow(row, w.town || city), rows: others.concat(all.pitches), year });
+    starters(w.type, put.path);
+    const url = await awaitLink(put.path);
+
+    // the link, in one versioned write. What it needs after a stop is saved on the request first, against the same row version
+    const result = { partial: true, path: put.path, url, from, was, base: put.base };
+    await linkRow(row, put.path, {
+      conflict: RELINKED,
+      may: async r => {
+        if ((r.drive_folder || null) !== was) throw fail(RELINKED);
+        const left = await notFresh(r);
+        if (left) throw fail(left);
+        result.picks = r.photo_hero || (r.photo_order || []).length ? { hero: r.photo_hero || null, order: r.photo_order || [] } : null;
+        await setStatus(req, { result: Object.assign({}, result) });
+        if (await pieceOpen()) throw fail(PIECE_OPEN);
+        return true;
+      },
+      // last night's scan and the photo picks are the old folder's
+      patch: () => Object.assign({ scan: scanOf(url, from ? { earlierUrl: linkOf(from), own: true } : put.base ? { earlierUrl: linkOf(put.base) } : null) }, result.picks ? { photo_hero: null, photo_order: null } : {}),
+      log: () => (result.picks ? [pickChange(row.id, result.picks)] : [])
+    }).then(x => { if (!x.linked) throw fail(GONE); });
+    row = Object.assign({}, row, { drive_folder: put.path });
+    return asanaStep(result);
+  }
+  const scanOf = (folderUrl, fresh) => Object.assign({ folderUrl }, fresh ? { fresh: Object.assign({ since: now().toISOString() }, fresh) } : {});
+  const pickChange = (id, picks) => change(id, 'photo_order', picks, { hero: null, order: [] });
 
   /* ---------- start a listing (R6): the steps after the folder, and the pieces they share ---------- */
   const LS = o.listing || null;
@@ -325,27 +486,22 @@ function createMaker(o) {
     return null;
   }
 
-  /* steps 5 and 6's work: the folder linked to the new row (when it ends with none), the Drive Link filled when it was left out of the
-     create call, and the result a done row carries */
+  /* steps 5 and 6's work: the folder linked to the new row (when it has none, or only the earlier listing's, which the sync copied), the
+     Drive Link filled when it was left out of the create call, and the result a done row carries */
   async function finish(req, row, folder, sentLink) {
     const notes = [];
-    if (!row.drive_folder && folder.path) { const x = await linkRow(row, folder.path); notes.push.apply(notes, x.notes); }
+    if (folder.path && !(linkedAlready(row) && FF.norm(row.drive_folder) === FF.norm(folder.path))) {
+      const x = await linkRow(row, folder.path, {
+        may: async r => !linkedAlready(r) || ((await db.select('changes', { property_id: r.id, field: 'drive_folder' }, 'at,source', { order: 'at.desc', limit: 1 }))[0] || {}).source === 'Asana',
+        patch: () => (folder.base ? { scan: scanOf(folder.url || null, { earlierUrl: folder.baseUrl || null }) } : {})
+      });
+      notes.push.apply(notes, x.notes);
+    }
     const asana = !sentLink && folder.url ? await quiet(req, req.task_gid, folder.url, false) : null;
-    return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes };
+    return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes, olderFolder: folder.olderFolder };
   }
   const doneRow = (r, extra) => Object.assign({ status: 'done', finished_at: now().toISOString(), message: r.notes.join(' ') || null,
-    result: { path: r.path, url: r.url, place_id: r.place_id, asana: r.asana } }, extra || {});
-
-  /* the earlier deal's folder at this place: any row there that is not buy-side and has a folder (the sync's newestOn skips buy-side rows
-     the same way), as { path, url } */
-  function earlierFolder(props, place) {
-    if (!place || !place.id) return null;
-    const mine = (props || []).filter(p => p.place_id === place.id && p.side !== 'buy' && p.drive_folder)[0];
-    if (!mine) return null;
-    let url = null;
-    try { url = o.driveLink(path.resolve(root, ...String(mine.drive_folder).split('/')), true) || null; } catch (e) { url = null; }
-    return { path: mine.drive_folder, url };
-  }
+    result: Object.assign({ path: r.path, url: r.url, place_id: r.place_id, asana: r.asana }, r.olderFolder ? { olderFolder: r.olderFolder } : {}) }, extra || {});
 
   async function makeListing(mine) {
     const S = AW.START_SAY, call = LS.call && LS.call();
@@ -355,20 +511,20 @@ function createMaker(o) {
     const project = LS.project && LS.project(mine.market);
     if (!project) throw fail(S.noProject);
     let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false;
-    let allProps = [];
-    const normPath = x => String(x || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase();
-    const owned = pth => allProps.some(p => p.drive_folder && normPath(p.drive_folder) === normPath(pth));
-    const before = async place => {
+    const home = { address: mine.address, unit: mine.unit, town: mine.town }, kind = mine.type === 'rental' ? 'rental' : 'sale';
+    const before = async () => {
       const b = AW.makeBudget(LS.checkMs || 30000);
       const read = p => b.race(p);
       const rows = {
         requests: await read(db.select('folder_requests', { market: mine.market, start_listing: true }, 'id,market,address,unit,type,status,step,task_gid,asked_at', { order: 'asked_at.desc', limit: 20 })),
-        properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,drive_folder,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
+        properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
         tasks: await read(db.select('asana_tasks', { project_gid: String(project), kind: 'listing', ignored: false }, 'gid,name,section,fields,modified_at,property_id,ignored', { where: ['name=ilike.' + pattern], order: 'modified_at.desc', limit: 200 }))
       };
-      allProps = rows.properties || [];
-      const earlier = earlierFolder(rows.properties, place);
-      const found = await AW.checkBefore(call, mine, rows, { budget: b, now, driveLink: earlier && earlier.url });
+      const all = await read(marketRows(mine.market));
+      // a row that holds this request's own task is this listing, not an earlier one
+      const not = gid => r => !gid || String(r.asana_gid || '') !== String(gid);
+      const same = all.props.filter(r => r.side !== 'buy' && FF.sameHome(FF.homeOf(r), home));
+      const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken: same.filter(not(mine.task_gid)).some(r => GP.LIVE.indexOf(r.stage) !== -1 && (r.kind || 'sale') === kind) });
       if (found.adopt) {
         task = found.adopt;
         // whenever a task is adopted it is saved on this row first, so finishTasks and recover find it after a stop
@@ -378,11 +534,14 @@ function createMaker(o) {
         }
         watch = true;
       }
-      return earlier;
+      const theirs = not(mine.task_gid);
+      const last = same.filter(theirs).filter(linkedAlready).sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0))[0];
+      return { rows: all.props.filter(theirs).concat(all.pitches), linked: last ? last.drive_folder : null };
     };
-    const r = await make(mine, { before, owned });
+    const r = await make(mine, { before });
     // step 2 done: the path and link are kept on the row, where finishTasks reads them after a stop
-    await setStatus(mine, task ? { result: { partial: true, path: r.path, url: r.url } } : { step: 'folder', result: { partial: true, path: r.path, url: r.url } });
+    const folder = { path: r.path, url: r.url, base: r.base, baseUrl: r.baseUrl, olderFolder: r.olderFolder };
+    await setStatus(mine, Object.assign({ result: Object.assign({ partial: true }, folder) }, task ? {} : { step: 'folder' }));
     // step 3: the task, once and only once
     if (!task) {
       const sw = readSwitch(o.switchFile);
@@ -402,7 +561,7 @@ function createMaker(o) {
     // a sync that timed out leaves the task for finishTasks; one that threw or said not ok may still have been overtaken, so look
     const row = sy.slow ? null : await listingOf(task.gid);
     if (!row) { log('a listing was asked for at ' + r.path + ' and its task is made; the listing has not appeared yet'); return { pending: true, path: r.path }; }
-    const f = await finish(mine, row, { path: r.path, url: r.url, place_id: r.place_id }, sentLink);
+    const f = await finish(mine, row, Object.assign({ place_id: r.place_id }, folder), sentLink);
     return Object.assign(f, { listing: true });
   }
 
@@ -414,11 +573,11 @@ function createMaker(o) {
     let r;
     const mode = startMode(mine);
     try {
-      r = mode === 'on' ? await makeListing(mine) : await make(mine);
+      r = mine.fresh_folder === true ? await makeFresh(mine) : mode === 'on' ? await makeListing(mine) : await make(mine);
       if (mode === 'market') r.notes.push(NOT_ON);
     } catch (e) {
       log('folder request ' + mine.id + ' failed: ' + e.message);
-      await failed(mine, mode === 'on' && e.status !== 409 && !('said' in e) ? 'Something went wrong on this computer, so the listing was not finished. Try again, or ask Matt.' : e.message);
+      await failed(mine, mode === 'on' && e.status !== 409 && !('said' in e) ? 'Something went wrong on this computer, so the listing was not finished. Try again, or ask Matt.' : e.message, e.existing ? { result: { existing: e.existing } } : null);
       return { failed: mine.id, message: e.message };
     }
     if (r.pending) return { working: mine.id, path: r.path };
@@ -441,7 +600,7 @@ function createMaker(o) {
       const found = ((await db.select('properties', { asana_gid: String(r.task_gid) }, '*', { limit: 1 })) || [])[0];
       const res = r.result || {};
       if (found && res.partial && res.path) {
-        const f = await finish(r, found, { path: res.path, url: res.url || null }, false);
+        const f = await finish(r, found, res, false);
         await setStatus(r, doneRow(f, { listing_id: found.id, step: 'listing' }));
         log('made folder ' + res.path + ' and started its listing');
         out.push({ done: r.id, path: res.path });

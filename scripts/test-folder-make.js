@@ -58,6 +58,19 @@ function tree(root) {
 }
 const newOnes = (before, after) => after.filter(x => before.indexOf(x) === -1);
 
+/* the columns each table really has, read out of the migrations: a read, a match or a write that names another is refused, as the real one would */
+const COLS = {};
+fs.readdirSync(path.join(__dirname, '..', 'supabase', 'migrations')).sort().forEach(f => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', f), 'utf8').replace(/--.*$/gm, '');
+  for (const m of sql.matchAll(/create table (?:if not exists )?(?:public\.)?(\w+)\s*\(([\s\S]*?)\r?\n\);/gi))
+    COLS[m[1]] = m[2].split('\n').map(l => (/^\s*(\w+)\s+\w/.exec(l) || [])[1]).filter(c => c && !/^(primary|unique|check|constraint|foreign|references|or|and)$/i.test(c));
+  for (const m of sql.matchAll(/alter table (?:only )?(?:public\.)?(\w+)([\s\S]*?);/gi)) {
+    for (const c of m[2].matchAll(/add column (?:if not exists )?(\w+)/gi)) (COLS[m[1]] = COLS[m[1]] || []).push(c[1]);
+    for (const c of m[2].matchAll(/drop column (?:if exists )?(\w+)/gi)) COLS[m[1]] = COLS[m[1]].filter(x => x !== c[1]);
+  }
+});
+const known = (table, names) => names.forEach(n => { if (!COLS[table]) throw new Error('no such table: ' + table); if (COLS[table].indexOf(n) === -1) throw Object.assign(new Error('column ' + table + '.' + n + ' does not exist'), { status: 400 }); });
+
 /* a database in memory, as the helper's supabase.js client sees it */
 function fakeDb(T, o) {
   o = o || {};
@@ -68,21 +81,30 @@ function fakeDb(T, o) {
     async select(table, m, cols, opts) {
       if (o.missing && table === 'folder_requests') throw Object.assign(new Error('GET /rest/v1/' + table + ' failed (404)'), { status: 404 });
       if (!T[table]) T[table] = [];
+      const want = !cols || cols === '*' ? null : cols.split(',').map(c => { const x = /^(?:(\w+):)?(\w+)(?:->>(\w+))?$/.exec(c.trim()); return { as: x[1] || x[3] || x[2], col: x[2], key: x[3] }; });
+      known(table, Object.keys(m || {}).concat((want || []).map(w => w.col)));
       let rows = T[table].filter(r => match(r, m));
       // a `where` line 'core->>address=ilike.1 %' (the real client turns the % into a *): the column's value starts as the pattern says
       ((opts && opts.where) || []).forEach(w => {
         const x = /^([^=]+)=ilike\.(.*)$/.exec(w); if (!x) return;
-        const col = x[1] === 'core->>address' ? 'address' : x[1], re = new RegExp('^' + x[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$', 'i');
-        rows = rows.filter(r => re.test(String(r[col] == null ? '' : r[col])));
+        const col = x[1] === 'core->>address' ? 'address' : x[1], of = r => (col === 'address' && r.core && r.core.address) || r[col], re = new RegExp('^' + x[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$', 'i');
+        rows = rows.filter(r => re.test(String(of(r) == null ? '' : of(r))));
       });
       const od = opts && opts.order && /^(\w+)\.(asc|desc)$/.exec(opts.order);
       if (od) rows = rows.slice().sort((a, b) => (a[od[1]] < b[od[1]] ? -1 : a[od[1]] > b[od[1]] ? 1 : 0) * (od[2] === 'asc' ? 1 : -1));
       if (opts && opts.limit) rows = rows.slice(0, opts.limit);
       db.reads.push([table, m, cols, opts]); db.readRows.push([table, rows.map(r => r.id || r.gid)]);
-      return JSON.parse(JSON.stringify(rows));
+      // a listing in these tests may keep its address beside its other columns, or in `core` as the real one does
+      const cut = r => { const out = {}; want.forEach(w => { out[w.as] = w.key ? ((r.core || {})[w.key] !== undefined ? r.core[w.key] : r[w.key]) : r[w.col]; }); return out; };
+      return JSON.parse(JSON.stringify(want ? rows.map(cut) : rows));
+    },
+    async upsert(table, rows, key) {
+      rows.forEach(r => { known(table, Object.keys(r)); const at = (T[table] = T[table] || []).find(x => x[key] === r[key]); at ? Object.assign(at, r) : T[table].push(Object.assign({}, r)); });
     },
     async update(table, m, patch, opts) {
       db.calls.push(['update', table, patch, opts]);
+      known(table, Object.keys(patch).concat(Object.keys(m)));
+      if (o.onUpdate) o.onUpdate(table, m, patch, T);
       const rows = (T[table] || []).filter(r => match(r, m));
       if (opts && opts.version !== undefined) {
         if (db.conflicts > 0) { db.conflicts--; throw Object.assign(new Error('conflict'), { name: 'ConflictError' }); }
@@ -94,7 +116,9 @@ function fakeDb(T, o) {
     async insert(table, rows) {
       db.calls.push(['insert', table, rows]);
       if (!T[table]) T[table] = [];
-      return [].concat(rows).map(r => { const x = Object.assign({ id: table + '-' + (++seq) }, r); T[table].push(x); return JSON.parse(JSON.stringify(x)); });
+      [].concat(rows).forEach(r => known(table, Object.keys(r)));
+      if (o.onInsert) o.onInsert(table, rows);
+      return [].concat(rows).map(r => { const x = Object.assign({ id: table + '-' + (++seq) }, table === 'properties' ? { version: 1, created_at: '2026-12-21T12:00:00Z' } : {}, r); T[table].push(x); return JSON.parse(JSON.stringify(x)); });
     }
   };
   return db;
@@ -330,6 +354,188 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('no Drive id in time: done, with the path and no link', [r.req.status, r.req.result.path, r.req.result.url], ['done', FLR + '/4 Slow Dr', null]);
   }
 
+  /* ---------- a fresh folder for a listing already here (R7, D166): door A ---------- */
+  {
+    const FF = require('../helper/fresh-folder.js');
+    // which home a folder or a listing is
+    const H = (address, unit, town) => ({ address, unit: unit || '', town: town || '' });
+    const same = [[H('15 East 69th Street', '5A'), H('15 E69', '5A')], [H('19 Colt\'s Gait Ln', '', 'Colts Neck'), H('19 Colts Gait Ln', '', 'Colts Neck')], [H('19 Colt’s Gait Ln'), H('19 Colts Gait Ln')], [H('12 Elm St', '', 'Wall Township'), H('12 Elm Street', '', 'Wall')], [H('1 Test St', 'Apt. 4a'), H('1 Test Street', '4A')]];
+    const differ = [[H('12 Elm Road'), H('12 Elm St')], [H('12 Elm St North'), H('12 Elm St')], [H('12 Elm St', '', 'Wall'), H('12 Elm St', '', 'Brielle')], [H('1 Test St', '4A'), H('1 Test St', '4B')], [H('1 Test St', '4A'), H('1 Test St')], [H('', ''), H('1 Test St')]];
+    check('sameHome: another spelling, either apostrophe, "Township" and "Apt." are the same home', same.map(p => FF.sameHome(p[0], p[1])), same.map(() => true));
+    check('sameHome: another street type, street, town or unit is not', differ.map(p => FF.sameHome(p[0], p[1])), differ.map(() => false));
+    check('folderHome: each market\'s way, less a last year folder', [FF.folderHome('NYC', NYB + '/15 East 69th Street/5A/2026 listing'), FF.folderHome('NYC', NYB + '/15 E69'), FF.folderHome('NJ', NJR + '/Wall/12 Elm St'), FF.folderHome('NJ', NJRENT + '/12 Elm St, Wall NJ'), FF.folderHome('FL', FLR + '/9 Palm Way - 2B/2025 Sale'),
+      FF.folderHome('NJ', NJR + '/Wall'), FF.folderHome('NJ', NYB + '/12 Elm St'), FF.folderHome('NYC', NYB + '/15 E69/5A/Photos')],
+      [H('15 East 69th Street', '5A'), H('15 E69'), H('12 Elm St', '', 'Wall'), H('12 Elm St', '', 'Wall NJ'), H('9 Palm Way', '2B'), null, null, null]);
+    check('fits: this type\'s root and deep enough is ok; New Jersey\'s other root is "other"; the rest is no', [['NYC', 'resale', '4A', NYB + '/1 Test St/4A/2025 listing'], ['NYC', 'resale', '4A', NYB + '/1 Test St'], ['NYC', 'resale', '', NYB + '/1 Test St'], ['NYC', 'resale', '4A', NYB + '/1 Test St/4A/Offers'], ['NJ', 'resale', '', NJR + '/Wall/1 A St'], ['NJ', 'resale', '', NJR + '/Wall'],
+      ['NJ', 'resale', '', NJRENT + '/1 A St'], ['NJ', 'rental', '', NJR + '/Wall/1 A St'], ['NJ', 'rental', '', NYB + '/1 A St'], ['FL', 'rental', '', FLR + '/1 A St'], ['FL', 'resale', '', FLR]].map(x => FR.fits({ market: x[0], type: x[1], unit: x[2] }, x[3])),
+      ['ok', 'no', 'ok', 'no', 'ok', 'no', 'other', 'other', 'no', 'ok', 'no']);
+
+    const HOME = NYB + '/1 Test St/4A', FRESH = HOME + '/2026 listing', NOT_PREP = 'Only a listing in Prep gets a fresh folder. Nothing was made.';
+    const OLD = ['file:' + HOME + '/Photos/2 Edits/a.jpg', 'file:' + HOME + '/Showsheet/s.pdf'];
+    const lst = x => Object.assign({ id: 'pA', slug: 'pA', label: '1 Test St - 4A', market: 'NYC', kind: 'sale', stage: 'Prep', side: 'list', version: 5, created_at: '2026-12-01T00:00:00Z', folder_state: 'linked', drive_folder: HOME, place_id: 'plA', asana_gid: 'gA',
+      core: { address: '1 Test St', unit: '4A' }, asana: { fields: {} }, scan: { found: { showsheet: '2024-01-01' } }, photo_hero: 'Photos/2 Edits/a.jpg', photo_order: ['Photos/2 Edits/a.jpg'] }, x || {});
+    const world = (rows, more) => Object.assign(baseTables(), { properties: rows, pitches: [], piece_requests: [], places: [{ id: 'plA', address: '1 Test St', key: 'k', market: 'NYC', dev_project_id: null }] }, more || {});
+    const ask = x => Object.assign({ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', property_id: 'pA', fresh_folder: true, asked_at: '2026-12-21T15:00:00Z', result: null }, x || {});
+    const NOW = { now: () => new Date('2026-12-21T15:00:05Z') };
+    const fresh = async (dirs, T, x, o) => { const root = drive(dirs), before = tree(root), r = await run(root, T, ask(x), Object.assign({}, NOW, o)); return Object.assign(r, { root, made: newOnes(before, tree(root)), gone: newOnes(tree(root), before), p: T.properties.find(q => q.id === 'pA') }); };
+    const url = p => 'https://drive.google.com/drive/folders/id' + path.basename(p).replace(/\W/g, '') + '0123456789';
+    const nothing = r => [r.req.status, r.made, r.p && r.p.drive_folder, r.db.calls.filter(c => c[1] === 'properties').length];
+
+    {
+      const T = world([lst()]), r = await fresh(OLD, T);
+      check('fresh: a clean year folder with the starter folders, inside the old one, which is untouched', [r.req.status, r.made, r.gone, forbidden], ['done', [FRESH + '/'].concat(STARTER.map(s => FRESH + '/' + s)).sort(), [], []]);
+      check('fresh: the listing points at it, in one versioned write that starts a new scan and clears the photo picks', [r.p.drive_folder, r.p.folder_state, r.p.version, r.p.scan, r.p.photo_hero, r.p.photo_order, r.db.calls.filter(c => c[1] === 'properties').length],
+        [FRESH, 'linked', 6, { folderUrl: url(FRESH), fresh: { since: '2026-12-21T15:00:05.000Z', earlierUrl: url(HOME), own: true } }, null, null, 1]);
+      check('fresh: two lines in the change log: the folder, and the picks as the photo card writes them', T.changes.map(c => [c.property_id, c.field, c.old_value, c.new_value, c.source]),
+        [['pA', 'drive_folder', HOME, FRESH, 'Helper'], ['pA', 'photo_order', { hero: 'Photos/2 Edits/a.jpg', order: ['Photos/2 Edits/a.jpg'] }, { hero: null, order: [] }, 'Helper']]);
+      check('fresh: the done row says where, and starts no listing', [r.req.result, r.req.message, T.properties.length, r.req.task_gid], [{ path: FRESH, url: url(FRESH), place_id: 'plA', asana: null }, null, 1, undefined]);
+      const T0 = world([lst({ photo_hero: null, photo_order: null })]), r0 = await fresh(OLD, T0);
+      check('fresh: with no picks there is no picks line and no picks column in the write', [T0.changes.length, 'photo_hero' in r0.db.calls.find(c => c[1] === 'properties')[2]], [1, false]);
+    }
+    /* each market, and a rental's name */
+    for (const [what, x, dirs, want] of [
+      ['a New York rental', { kind: 'rental', label: '1 Test St - 4A (Rental)' }, OLD, HOME + '/2026 rental'],
+      ['a relist of a relist is a sibling', { drive_folder: HOME + '/2025 listing' }, ['file:' + HOME + '/2025 listing/a.pdf'], FRESH],
+      ['a hand-made "2026 Sale" is not one of ours', { drive_folder: HOME + '/2026 Sale' }, ['file:' + HOME + '/2026 Sale/a.pdf'], FRESH],
+      ['a New Jersey sale', { market: 'NJ', label: '12 Elm St', core: { address: '12 Elm St', city: 'Wall' }, drive_folder: NJR + '/Wall/12 Elm St' }, ['file:' + NJR + '/Wall/12 Elm St/a.pdf'], NJR + '/Wall/12 Elm St/2026 listing'],
+      ['a New Jersey rental', { market: 'NJ', kind: 'rental', label: '12 Elm St', core: { address: '12 Elm St', city: 'Wall' }, drive_folder: NJRENT + '/12 Elm St' }, ['file:' + NJRENT + '/12 Elm St/a.pdf'], NJRENT + '/12 Elm St/2026 rental'],
+      ['a Florida sale', { market: 'FL', label: '9 Palm Way - 2B', core: { address: '9 Palm Way', unit: '2B' }, drive_folder: FLR + '/9 Palm Way - 2B' }, ['file:' + FLR + '/9 Palm Way - 2B/a.pdf'], FLR + '/9 Palm Way - 2B/2026 listing'],
+      ['a rental linked to the home\'s New Jersey sale folder gets its own rental folder, and the sale one is left alone', { market: 'NJ', kind: 'rental', label: '12 Elm St', core: { address: '12 Elm St', city: 'Wall' }, drive_folder: NJR + '/Wall/12 Elm St' }, ['file:' + NJR + '/Wall/12 Elm St/a.pdf', NJRENT + '/9 Other Rd'], NJRENT + '/12 Elm St/2026 rental'],
+      ['a sale linked to the home\'s New Jersey rental folder, the other way round', { market: 'NJ', label: '12 Elm St', core: { address: '12 Elm St', city: 'Wall' }, asana: { fields: { '📍 City/Hood': 'Wall' } }, drive_folder: NJRENT + '/12 Elm St' }, ['file:' + NJRENT + '/12 Elm St/a.pdf', NJR + '/Wall/9 Other Rd'], NJR + '/Wall/12 Elm St/2026 listing']
+    ]) {
+      const from = x.drive_folder || HOME, r = await fresh(dirs, world([lst(x)]));
+      check('fresh: ' + what, [r.req.status, r.req.message, r.p.drive_folder, r.p.scan.fresh && r.p.scan.fresh.earlierUrl, r.p.scan.fresh && r.p.scan.fresh.own], ['done', null, want, url(from), true]);
+    }
+    {
+      const r = await fresh(OLD, world([lst()]), { asked_at: '2027-01-01T03:00:00Z' });
+      check('fresh: the year is the New York year it was asked in', r.p.drive_folder, FRESH);
+    }
+    /* the year folder: adopted while clean, else the next number */
+    {
+      const n = async (dirs, rows) => { const r = await fresh(OLD.concat(dirs), world([lst()].concat(rows || []))); return r.req.status === 'done' ? r.p.drive_folder : r.req.message; };
+      const own = (id, folder, x) => lst(Object.assign({ id, asana_gid: 'g' + id, drive_folder: folder, stage: 'Sold', created_at: '2020-01-01T00:00:00Z' }, x || {}));
+      check('year folder: an empty one, or one with only starter folders, is adopted', [await n([FRESH]), await n([FRESH + '/Photos/1 Raw'])], [FRESH, FRESH]);
+      check('year folder: one with a file, one spelled another way, or one a listing is linked to: the next number', [await n(['file:' + FRESH + '/a.pdf']), await n([HOME + '/2026 LISTING']), await n([FRESH], [own('o1', FRESH)]), await n(['file:' + FRESH + '/a.pdf', 'file:' + FRESH + ' 2/a.pdf'])], [FRESH + ' 2', FRESH + ' 2', FRESH + ' 2', FRESH + ' 3']);
+      check('year folder: nine and no more', await n([''].concat([2, 3, 4, 5, 6, 7, 8, 9]).map(k => 'file:' + FRESH + (k ? ' ' + k : '') + '/a.pdf')), 'There are already nine folders for 2026 here. Ask Matt.');
+      // a person makes the folder in the instant between the look and the mkdir
+      const real = fs.mkdirSync; let raced = 0;
+      fs.mkdirSync = function (p) { if (!raced && path.basename(String(p)) === '2026 listing') { raced++; real.call(fs, p); fs.closeSync(fs.openSync(path.join(p, 'theirs.pdf'), 'w')); } return real.apply(fs, arguments); };
+      const race = await fresh(OLD, world([lst()])); fs.mkdirSync = real;
+      check('year folder: made by a person in that instant, with a file in it: left alone, the next number', [raced, race.p.drive_folder], [1, FRESH + ' 2']);
+    }
+    /* already on this year's folder */
+    {
+      const on = await fresh(OLD.concat('file:' + FRESH + '/a.pdf'), world([lst({ drive_folder: FRESH })]));
+      check('already on this year\'s folder: nothing is made or written, and it ends as done', [on.req.status, on.made, on.db.calls.filter(c => c[1] === 'properties').length, on.req.result.path], ['done', [], 0, FRESH]);
+      const other = at => lst({ id: 'pB', asana_gid: 'gB', stage: 'Sold', drive_folder: FRESH, created_at: at });
+      const older = await fresh(OLD.concat('file:' + FRESH + '/a.pdf'), world([lst({ drive_folder: FRESH }), other('2026-02-01T00:00:00Z')]));
+      check('shared with an older listing (linked by hand): the next one is made for this one, and the older keeps its own', [older.p.drive_folder, older.p.scan.fresh.earlierUrl], [FRESH + ' 2', url(FRESH)]);
+      const newer = await fresh(OLD.concat('file:' + FRESH + '/a.pdf'), world([lst({ drive_folder: FRESH }), other('2026-12-20T00:00:00Z')]));
+      check('shared with a newer listing: this is the one it was made for, so nothing is made', [newer.req.status, newer.made], ['done', []]);
+    }
+    /* who gets none */
+    {
+      for (const st of ['Pitch', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived']) { const r = await fresh(OLD, world([lst({ stage: st })])); check('refused at ' + st, [nothing(r), r.req.message], [['failed', [], HOME, 0], NOT_PREP]); }
+      const buy = await fresh(OLD, world([lst({ side: 'buy' })])), dev = await fresh(OLD, world([lst({ dev_project_id: 'd1' })])), devPl = await fresh(OLD, world([lst()], { places: [{ id: 'plA', dev_project_id: 'd1' }] }));
+      check('refused: our own purchase, a development\'s, a house on a development\'s place', [nothing(buy), nothing(dev)[0], dev.req.message, devPl.req.message], [['failed', [], HOME, 0], 'failed', 'Developments and their houses are made by hand.', 'Developments and their houses are made by hand.']);
+      const gone = await fresh(OLD, world([])), none = await fresh(OLD, world([lst()]), { property_id: null });
+      check('refused: a listing that is gone, or a request that names none', [gone.req.message, gone.made, none.req.message, none.made], ['The job isn\'t there any more.', [], 'The job isn\'t there any more.', []]);
+      const PIECE = 'A piece is being made for this listing. Nothing was changed. Try again when it is done.';
+      for (const st of ['waiting', 'working']) { const r = await fresh(OLD, world([lst()], { piece_requests: [{ id: 'q', property_id: 'pA', status: st }] })); check('refused while a piece is ' + st, [nothing(r), r.req.message], [['failed', [], HOME, 0], PIECE]); }
+      check('a finished piece stops nothing', (await fresh(OLD, world([lst()], { piece_requests: [{ id: 'q', property_id: 'pA', status: 'done' }] }))).req.status, 'done');
+      const Tq = world([lst()]), late = await fresh(OLD, Tq, null, { db: { onUpdate: (t, m, patch, T) => { if (t === 'folder_requests' && patch.result && patch.result.partial) T.piece_requests.push({ id: 'q', property_id: 'pA', status: 'waiting' }); } } });
+      check('a piece asked for just before the link: refused, still on the old folder, and the empty folder is adopted the next time', [late.req.status, late.req.message, late.p.drive_folder, (Tq.piece_requests.length = 0, (await run(late.root, Tq, ask(), NOW)).req.status), Tq.properties[0].drive_folder, fs.readdirSync(path.join(late.root, ...HOME.split('/'))).filter(n => /^2026/.test(n))], ['failed', PIECE, HOME, 'done', FRESH, ['2026 listing']]);
+    }
+    /* a linked folder that is not this home's own */
+    {
+      const wrong = await fresh(['file:' + NYB + '/1 Test St/a.pdf'], world([lst({ drive_folder: NYB + '/1 Test St' })]));
+      check('a linked building folder is not a unit\'s: a stop in words', [wrong.req.message, wrong.made], ['The folder this listing is linked to isn\'t where the standard keeps a sale: ' + NYB + '/1 Test St. Nothing was made. Ask Matt.', []]);
+      const paper = await fresh([HOME + '/Offers'], world([lst({ drive_folder: HOME + '/Offers' })]));
+      check('a paperwork folder is a stop', [paper.req.status, paper.made], ['failed', []]);
+      const lost = await fresh([], world([lst()]));
+      check('a linked folder that is not on the drive is a stop', [lost.req.message, lost.made], ['The folder for this address could not be found on the drive. Ask Matt.', []]);
+      const HOLDS = p => 'This folder holds other homes too: ' + p + '. Nothing was made. Ask Matt to make this one by hand.';
+      const nb = x => Object.assign(lst({ id: 'pN', asana_gid: 'gN', stage: 'Live', core: { address: '1 Test St', unit: '9Z' }, drive_folder: HOME + '/Sub' }), x || {});
+      const held = await fresh(OLD.concat(HOME + '/Sub'), world([lst(), nb()])), pitch = await fresh(OLD, world([lst()], { pitches: [{ id: 'pt', market: 'NYC', drive_folder: HOME, folder_state: 'linked', core: { address: '9 Other St', unit: '1' } }] }));
+      check('another home\'s listing inside it, or another home\'s pitch on it: a stop', [held.req.message, held.made, pitch.req.message], [HOLDS(HOME), [], HOLDS(HOME)]);
+      const ok = await fresh(OLD.concat(HOME + '/Sub'), world([lst(), nb({ folder_state: 'broken' }), lst({ id: 'pS', stage: 'Sold', core: { address: '1 Test Street', unit: 'Apt 4a' } })]));
+      check('a broken link of another home, and this home\'s own older listing, stop nothing', ok.req.status, 'done');
+      const bld = x => lst(Object.assign({ label: '300 Bare Ave', core: { address: '300 Bare Ave' }, drive_folder: NYB + '/300 Bare Ave' }, x));
+      const flats = await fresh([NYB + '/300 Bare Ave/PHB'], world([bld()])), house = await fresh([NYB + '/300 Bare Ave/Photos', 'file:' + NYB + '/300 Bare Ave/a.pdf'], world([bld()]));
+      check('New York with no unit: a building that holds apartments is a stop; a house is not', [flats.req.message, flats.made, house.p.drive_folder], [HOLDS(NYB + '/300 Bare Ave'), [], NYB + '/300 Bare Ave/2026 listing']);
+      const many = Array.from({ length: 1200 }, (_, i) => lst({ id: 'm' + i, asana_gid: 'm' + i, core: { address: (i + 2) + ' Far St', unit: '1' }, drive_folder: NYB + '/' + (i + 2) + ' Far St/1' })).concat(nb());
+      check('more than a thousand listings: the last one still counts', (await fresh(OLD.concat(HOME + '/Sub'), world([lst()].concat(many)))).req.message, HOLDS(HOME));
+    }
+    /* no linked folder: the one at the rule's path, a safely similar one, or a plain folder */
+    {
+      const free = x => lst(Object.assign({ drive_folder: null, folder_state: 'unlinked' }, x));
+      const exact = await fresh(OLD, world([free()]));
+      check('no link: the old folder at the rule\'s path holds the new one; its own link is the earlier one, not "own"', [exact.p.drive_folder, exact.p.scan.fresh], [FRESH, { since: '2026-12-21T15:00:05.000Z', earlierUrl: url(HOME) }]);
+      for (const st of ['unlinked', 'broken']) { const r = await fresh(OLD, world([lst({ folder_state: st, drive_folder: NYB + '/Old/1' })])); check('a folder left on a row marked ' + st + ' is no base and no "own", and is still replaced', [r.p.drive_folder, r.p.folder_state, 'own' in r.p.scan.fresh], [FRESH, 'linked', false]); }
+      const far = NYB + '/1 East Test Street', E = { label: '1 E Test St - 4A', core: { address: '1 E Test St', unit: '4A' } };
+      const like = await fresh(['file:' + far + '/4A/a.pdf'], world([free(E)]));
+      check('no link: a single similar folder that is safely this home holds the new one', [like.req.status, like.p.drive_folder], ['done', far + '/4A/2026 listing']);
+      const LOOKS = (p, n) => 'There is a folder that looks like this home: ' + p + '. Nothing was made. If it is this home, ask Matt to rename it to ' + n + ', then try again. If it is another home, ask Matt to make this folder by hand.';
+      const NJf = x => free(Object.assign({ market: 'NJ', label: '19 Colts Gait Ln', core: { address: '19 Colts Gait Ln', city: 'Colts Neck' }, asana: { fields: { '📍 City/Hood': 'Colts Neck' } } }, x));
+      const apo = await fresh(['file:' + NJR + '/Colts Neck/19 Colt\'s Gait Ln/a.pdf'], world([NJf(), NJf({ id: 'pS', stage: 'Sold', asana_gid: 'gS', core: { address: '19 Colt\'s Gait Ln', city: 'Colts Neck' }, drive_folder: NJR + '/Colts Neck/19 Colt\'s Gait Ln', folder_state: 'linked' })]));
+      check('no link: the apostrophe pair is one home, with the closed listing under the other spelling on it', apo.p.drive_folder, NJR + '/Colts Neck/19 Colt\'s Gait Ln/2026 listing');
+      const town = await fresh(['file:' + NJR + '/Wall/19 Colts Gait Ln/a.pdf', NJR + '/Colts Neck/1 A St'], world([NJf()]));
+      check('no link: the same street in another town is a stop that names the rule\'s name', [town.req.message, town.made], [LOOKS(NJR + '/Wall/19 Colts Gait Ln', '19 Colts Gait Ln'), []]);
+      const two = await fresh(['file:' + NJR + '/Colts Neck/19 Colt\'s Gait Ln/a.pdf', 'file:' + NJR + '/Wall/19 Colts Gait Ln/a.pdf'], world([NJf()]));
+      check('no link: two similar folders are a stop', [two.req.status, two.made], ['failed', []]);
+      const rent = () => NJf({ kind: 'rental' }), noTown = await fresh(['file:' + NJRENT + '/19 Colt\'s Gait Ln/a.pdf'], world([rent()])), withTown = await fresh(['file:' + NJRENT + '/19 Colt\'s Gait Ln, Colts Neck NJ/a.pdf'], world([rent()]));
+      check('no link: a similar New Jersey rental folder must name the town', [noTown.req.status, noTown.made, withTown.p.drive_folder], ['failed', [], NJRENT + '/19 Colt\'s Gait Ln, Colts Neck NJ/2026 rental']);
+      const oth = await fresh(['file:' + NJR + '/Colts Neck/19 Colts Gait Ln/a.pdf', NJRENT + '/9 Other Rd'], world([rent()]));
+      check('no link: a rental whose home was sold before: the sale folder is not a similar one; a plain rental folder, with no fresh mark', [oth.req.status, oth.p.drive_folder, oth.p.scan], ['done', NJRENT + '/19 Colts Gait Ln', { folderUrl: url('19 Colts Gait Ln') }]);
+    }
+    /* "Make its folder" says when a fresh one could go inside the folder it stopped at */
+    {
+      const free = x => lst(Object.assign({ drive_folder: null, folder_state: 'unlinked' }, x)), plain = { fresh_folder: false };
+      const a = await fresh(OLD, world([free()]), plain);
+      check('a plain ask still stops at the old folder, and stores it for the card', [a.req.status, /already a folder here/.test(a.req.message), a.made, a.req.result], ['failed', true, [], { existing: HOME }]);
+      const live = await fresh(OLD, world([free({ stage: 'Live' })]), plain), held = await fresh(OLD, world([free(), lst({ id: 'pN', core: { address: '9 Other St' } })]), plain), nodeal = await fresh(OLD, world([]), { fresh_folder: false, property_id: null });
+      check('it stores nothing past Prep, for a folder another home is on, or with no listing', [live.req.result, held.req.result, nodeal.req.result], [null, null, null]);
+    }
+    /* someone changes the listing meanwhile */
+    {
+      const RELINK = 'The listing\'s folder was changed while this was being made, so it was left alone. Try again.';
+      const go = async (change) => { const T = world([lst()]), root = drive(OLD), req = request(T, ask()), w = maker(root, T, NOW); const sel = w.db.select; let n = 0; w.db.select = async function (t, m) { if (t === 'properties' && m && m.id === 'pA' && ++n === 2) change(T.properties[0]); return sel.apply(this, arguments); }; await w.m.runOne(); return [T.folder_requests.find(x => x.id === req.id).message, T.properties[0].drive_folder]; };
+      check('relinked meanwhile: left alone, in words', await go(p => { p.drive_folder = NYB + '/Elsewhere/1'; p.version++; }), [RELINK, NYB + '/Elsewhere/1']);
+      check('unlinked meanwhile: left alone too', await go(p => { p.drive_folder = null; p.version++; }), [RELINK, null]);
+      check('moved out of Prep meanwhile: not linked', await go(p => { p.stage = 'Live'; p.version++; }), [NOT_PREP, HOME]);
+      const T1 = world([lst()]), c1 = await fresh(OLD, T1, null, { db: { conflicts: 1 } }), T2 = world([lst()]), c2 = await fresh(OLD, T2, null, { db: { conflicts: 2 } });
+      check('one conflict is read again; two end in words, with no line in the log', [c1.p.drive_folder, T1.changes.length, c2.req.message, c2.p.drive_folder, T2.changes.length], [FRESH, 2, RELINK, HOME, 0]);
+    }
+    /* the app stops partway: each request is taken back and finishes */
+    {
+      const T = world([lst()]), r = await fresh(OLD, T, null, { db: { onInsert: t => { if (t === 'changes') throw new Error('stopped'); } } });
+      check('stopped between the link and its log lines: what is needed is on the request', [r.p.drive_folder, T.changes.length, r.req.result.partial, r.req.result.was, r.req.result.from, r.req.result.base], [FRESH, 0, true, HOME, HOME, HOME]);
+      T.properties[0].stage = 'Live'; Object.assign(r.req, { status: 'waiting' });
+      const again = maker(r.root, T, NOW); await again.m.runOne();
+      check('taken back: the lines are put in and it is done, though the listing has left Prep; nothing is linked or made again', [r.req.status, T.changes.map(c => [c.field, c.new_value]), again.db.calls.filter(c => c[1] === 'properties').length], ['done', [['drive_folder', FRESH], ['photo_order', { hero: null, order: [] }]], 0]);
+      Object.assign(r.req, { status: 'waiting', result: { partial: true, path: FRESH, url: url(FRESH), from: HOME, was: HOME, base: HOME, picks: { hero: 'Photos/2 Edits/a.jpg', order: [] } } }); await again.m.runOne();
+      check('taken back once more: no line is written twice', T.changes.length, 2);
+      const T2 = world([lst()]), mid = drive(OLD.concat(FRESH + '/Photos')), r2 = await run(mid, T2, ask({ result: { partial: true, path: FRESH, url: null, from: HOME, was: HOME, base: HOME } }), NOW);
+      check('stopped before the link: the empty folder is adopted', [r2.req.status, T2.properties[0].drive_folder], ['done', FRESH]);
+    }
+    /* Asana's Drive Link */
+    {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-swf-')), sw = path.join(dir, 'folder-asana.json'); fs.writeFileSync(sw, JSON.stringify({ on: true, only: [], tick: true }));
+      const DF = '🛜 Google Drive Link';
+      const go = async (filled, o, T0) => { const calls = [], call = async (m, p, b) => { calls.push(m); if (/subtasks/.test(p)) return [{ gid: 's', name: 'Create New Folder in Teams Files', completed: false }]; if (m === 'GET' && filled === 'down') throw new Error('Asana couldn\'t be reached'); return m === 'GET' ? { custom_fields: [{ gid: 'f', name: DF, resource_subtype: 'text', text_value: filled }] } : (calls.put = b, {}); };
+        const r = await fresh(OLD, T0 || world([lst()]), null, Object.assign({ switchFile: sw, realStep: true, callFn: () => call }, o)); return [r.req.status, calls.join(), calls.put ? Object.values(calls.put.data.custom_fields)[0] : null]; };
+      check('Asana: a field that is blank, or holds the old folder, gets the new link: two reads and one write, never the tick', [await go(''), await go(url(HOME) + '?usp=sharing')], Array(2).fill(['done', 'GET,PUT,GET', url(FRESH)]));
+      check('Asana: a field that holds another folder is left', await go('https://drive.google.com/drive/folders/someoneelse99'), ['done', 'GET,GET', null]);
+      check('Asana: no answer is a note, not a failure', await go('down'), ['done', 'GET', null]);
+      check('Asana: with no Drive id nothing is asked or written', await go('', { noLink: true }), ['done', '', null]);
+      check('Asana: a listing with no task', await go('', null, world([lst({ asana_gid: null })])), ['done', '', null]);
+      const off = await fresh(OLD, world([lst()]));
+      check('Asana: with the switch off it is never called', off.steps.length, 0);
+      check('fresh: with no Drive id the listing is still linked, and the scan says what is known', [(await fresh(OLD, world([lst()]), null, { noLink: true })).p.scan], [{ folderUrl: null, fresh: { since: '2026-12-21T15:00:05.000Z', earlierUrl: null, own: true } }]);
+    }
+    check('fresh: no rename, remove, copy or file write ever ran', forbidden, []);
+  }
+
   /* ---------- the Asana switch (folder-asana.json) ---------- */
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-sw-')), sw = path.join(dir, 'folder-asana.json');
@@ -421,12 +627,18 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     };
     const countFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-fcount-')), 'start-listing-count.json');
     guard.allowWrite = path.join(os.tmpdir(), 'gvc-fcount-');   // the one file a listing's creator may write: its daily count
-    /* the sync, made up: it makes the listing row for the task, in the place the folder step recorded (what the real one does: test-asana-sync.js) */
+    /* the sync, made up: it makes the listing row for the task, in the place the folder step recorded, on the newest other listing's folder there (what the
+       real one does: test-asana-sync.js, and the last checks of "comes back" below run the real one) */
     const syncMakes = (T, x) => {
       x = x || {};
       const f = async (gid, market) => {
         f.calls.push([gid, market]);
-        if (!x.nothing && !x.unlinked) T.properties.push({ id: 'new-' + gid, asana_gid: gid, market, side: 'list', stage: 'Prep', kind: 'sale', place_id: (T.places[T.places.length - 1] || {}).id || null, drive_folder: x.folder || null, folder_state: 'unlinked', version: 1, core: { address: '1 Test St' } });
+        if (!x.nothing && !x.unlinked) {
+          const place = (T.places[T.places.length - 1] || {}).id || null;
+          const from = T.properties.filter(p => place && p.place_id === place && p.side !== 'buy' && p.drive_folder && !/\/\d{4} (listing|rental)( \d)?$/.test(p.drive_folder)).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0], folder = from ? from.drive_folder : null;
+          T.properties.push({ id: 'new-' + gid, asana_gid: gid, market, side: 'list', stage: 'Prep', kind: 'sale', place_id: place, drive_folder: folder, folder_state: folder ? 'linked' : 'unlinked', version: 1, core: { address: '1 Test St' } });
+          if (folder) T.changes.push({ id: 'sync-' + gid, property_id: 'new-' + gid, at: new Date(0).toISOString(), field: 'drive_folder', old_value: null, new_value: folder, source: 'Asana' });
+        }
         if (x.throws) throw new Error('sync broke');
         if (x.notOk) return { ok: false };
         return x.unlinked ? { ok: true, unlinked: [{ gid, why: x.unlinked }] } : { ok: true, unlinked: [] };
@@ -546,42 +758,103 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const T3 = tables(), f3 = asanaFake(); T3.asana_tasks.push(ct({ gid: 'early', modified_at: '2026-12-18T12:00:00Z' }), ct({ gid: 'late', modified_at: '2026-12-19T12:00:00Z' }));
       check('cache: several at the same stage: the newest', (await go(REQ(), T3, f3)).req.task_gid, 'late');
     }
-    // ---- the folder: an earlier deal's folder is the folder; a buy-side one is not; a folder already there is kept; a similar one still stops it
+    // ---- the folder: a home that comes back gets a clean year folder inside its old one (R7, D166)
     {
-      const earlier = x => Object.assign({ id: 'old', market: 'NYC', place_id: null, side: 'list', stage: 'Sold', kind: 'sale', asana_gid: 'gold', address: '1 Test St', unit: '4A', city: null, drive_folder: NYB + '/1 Test St/Earlier', driveLink: null }, x || {});
+      const HOME = NYB + '/1 Test St/4A', FRESH = HOME + '/2026 listing', FILES = ['file:' + HOME + '/Photos/2 Edits/a.jpg'], AT = { asked_at: '2026-12-21T15:00:00Z' };
+      const Q = x => REQ(Object.assign({}, AT, x || {}));
+      const earlier = x => Object.assign({ id: 'old', market: 'NYC', place_id: null, side: 'list', stage: 'Sold', kind: 'sale', asana_gid: 'gold', created_at: '2020-01-01T00:00:00Z', core: { address: '1 Test St', unit: '4A' }, drive_folder: HOME, folder_state: 'linked' }, x || {});
       const withPlace = async () => { const T = tables(); await run(drive(), T, { market: 'NYC', address: '1 Test St', unit: '4A' }); T.folder_requests.length = 0; return T; };   // a place the workspace knows
-      const T = await withPlace(), fake = asanaFake(), root1 = drive([NYB + '/1 Test St/Earlier']), b1 = tree(root1); T.properties.push(earlier({ place_id: T.places[0].id }));
-      const r = await go(REQ(), T, fake, null, root1);
-      check('folder: an earlier non-buy-side deal at the place with a folder is the folder: nothing made, its path is kept', [r.req.status, r.req.result && r.req.result.path, newOnes(b1, tree(root1)), forbidden.length], ['done', NYB + '/1 Test St/Earlier', [], 0]);
-      check('folder: and the new listing is linked to a folder only when it ends with none', [T.properties.find(p => p.id === 'new-g-new').drive_folder], [NYB + '/1 Test St/Earlier']);
-      const T2 = await withPlace(), f2 = asanaFake(), root2 = drive(); T2.properties.push(earlier({ place_id: T2.places[0].id, side: 'buy' }));
-      const r2 = await go(REQ(), T2, f2, null, root2);
-      check('folder: a buy-side deal\'s folder does not count: the folder is made at its own path', [r2.req.status, r2.req.result.path, tree(root2).indexOf(NYB + '/1 Test St/4A/Photos/') !== -1], ['done', NYB + '/1 Test St/4A', true]);
-      const T2b = await withPlace(), f2b = asanaFake(); T2b.properties.push(earlier({ place_id: T2b.places[0].id, side: 'buy' }));
-      const r2b = await go(REQ(), T2b, f2b, { sync: { folder: null } });
-      check('folder: after a buy-side one the new row ends with no folder, so step 5 links it', [r2b.req.status, T2b.properties.find(p => p.id === 'new-g-new').drive_folder], ['done', NYB + '/1 Test St/4A']);
-      // an earlier deal's folder that is gone from the drive: no task is made, in plain words
-      const T1m = await withPlace(), f1m = asanaFake(), root1m = drive(); T1m.properties.push(earlier({ place_id: T1m.places[0].id }));
-      const r1m = await go(REQ(), T1m, f1m, null, root1m);
-      check('folder: an earlier deal\'s folder that is not on the drive: failed in plain words and no task is posted', [r1m.req.status, r1m.req.message, f1m.posts().length], ['failed', 'The folder for this address could not be found on the drive. Ask Matt.', 0]);
-      const T1n = await withPlace(), f1n = asanaFake(), root1n = drive([NYB + '/1 Test St/Earlier']); T1n.properties.push(earlier({ place_id: T1n.places[0].id }));
-      fs.rmSync(path.join(root1n, ...NYB.split('/')), { recursive: true, force: true });
-      const r1n = await go(REQ(), T1n, f1n, null, root1n);
-      check('folder: the drive itself not there: the same plain words and no task is posted', [r1n.req.status, f1n.posts().length, /could not be found on the drive|isn.t there/.test(r1n.req.message || '')], ['failed', 0, true]);
-      // a non-empty folder at the exact path that another row (any side) already owns is not kept; an unowned one is
-      const root3o = drive([NYB + '/1 Test St/4A/Photos', 'file:' + NYB + '/1 Test St/4A/Photos/a.jpg']);
-      const T3o = tables(), f3o = asanaFake(), b3o = tree(root3o); T3o.properties.push(earlier({ id: 'buy1', side: 'buy', asana_gid: 'gbuy', drive_folder: (NYB + '/1 Test St/4A').toUpperCase().replace(/\//g, '\\') }));
-      const r3o = await go(REQ(), T3o, f3o, null, root3o);
-      check('folder: a folder at the exact path that a buy-side row already owns is refused ("already a folder here"), nothing made, no task', [r3o.req.status, /already a folder here: /.test(r3o.req.message || ''), newOnes(b3o, tree(root3o)), f3o.posts().length], ['failed', true, [], 0]);
-      const root3 = drive([NYB + '/1 Test St/4A/Photos', 'file:' + NYB + '/1 Test St/4A/Photos/a.jpg']);
-      const T3 = tables(), f3 = asanaFake(), b3 = tree(root3), r3 = await go(REQ(), T3, f3, null, root3);
-      check('folder: a folder already at the exact path with files in it is kept for a listing: no mkdir, no starter folders, nothing moved', [r3.req.status, r3.req.result.path, newOnes(b3, tree(root3)), forbidden.length], ['done', NYB + '/1 Test St/4A', [], 0]);
-      const root3b = drive([NYB + '/1 Test St/4A/Photos', 'file:' + NYB + '/1 Test St/4A/Photos/a.jpg']);
-      const r3b = await run(root3b, baseTables(), { market: 'NYC', address: '1 Test St', unit: '4A' });
-      check('folder: the same folder still stops a folder-only request ("There is already a folder here")', [r3b.req.status, /already a folder here/.test(r3b.req.message || '')], ['failed', true]);
-      const root4 = drive([NJR + '/Colts Neck/19 Colt\'s Gait Ln']);
-      const T4 = tables(), f4 = asanaFake(), r4 = await go(REQ({ market: 'NJ', address: '19 Colts Gait Ln', town: 'Colts Neck' }), T4, f4, null, root4);
-      check('folder: a similar folder with another spelling still stops a listing, with its own words, before any task', [r4.req.status, /looks like this one/.test(r4.req.message || ''), f4.posts().length], ['failed', true, 0]);
+      const url = p => 'https://drive.google.com/drive/folders/id' + path.basename(p).replace(/\W/g, '') + '0123456789';
+      const newRow = T => T.properties.find(p => /^new-/.test(p.id)) || {};
+      const go2 = async (rows, dirs, q, x) => { const T = await withPlace(), fake = asanaFake(x && x.asana), root = drive(dirs), b = tree(root); rows.forEach(r => T.properties.push(Object.assign({ }, r, r.place_id === 'here' ? { place_id: T.places[0].id } : {}))); const was = JSON.stringify(T.properties);
+        const r = await go(Q(q), T, fake, x, root); return Object.assign(r, { T, fake, made: newOnes(b, tree(root)), gone: newOnes(tree(root), b), n: newRow(T), oldSame: JSON.stringify(T.properties.filter(p => !/^new-/.test(p.id))) === was }); };
+
+      const a = await go2([earlier({ place_id: 'here' })], FILES);
+      check('comes back: a year folder with starters inside the old one, one task, and the old listing and its files untouched', [a.req.status, a.req.message, a.made, a.gone, a.fake.posts().length, a.oldSame],
+        ['done', null, [FRESH + '/'].concat(STARTER.map(s => FRESH + '/' + s)).sort(), [], 1, true]);
+      check('comes back: the new listing is moved off the folder the sync copied, onto its own, with a fresh mark that is not "own"', [a.n.drive_folder, a.n.scan], [FRESH, { folderUrl: url(FRESH), fresh: { since: a.n.scan.fresh.since, earlierUrl: url(HOME) } }]);
+      check('comes back: the change log has the sync\'s copy, then the move', a.T.changes.filter(c => c.property_id === a.n.id).map(c => [c.source, c.old_value, c.new_value]), [['Asana', null, HOME], ['Helper', HOME, FRESH]]);
+      check('comes back: the request keeps the new path; no older folder is named, since a listing here holds it', [a.req.result.path, a.req.result.olderFolder], [FRESH, undefined]);
+      const u = await go2([], FILES);
+      check('an old folder with no listing in the workspace: the same, and the finished page is told of it', [u.req.status, u.n.drive_folder, u.req.result.olderFolder, u.n.scan.fresh.earlierUrl], ['done', FRESH, HOME, url(HOME)]);
+      const none = await go2([], []);
+      check('no old folder: the plain folder, with no fresh mark', [none.n.drive_folder, none.n.scan, none.req.result.olderFolder], [HOME, undefined, undefined]);
+      const rental = await go2([earlier({ stage: 'Live', place_id: 'here' })], FILES, { type: 'rental' });
+      check('a rental beside a live sale gets "2026 rental" inside the home\'s folder', [rental.req.status, rental.n.drive_folder], ['done', HOME + '/2026 rental']);
+      const sib = await go2([earlier({ place_id: 'here', drive_folder: HOME + '/2025 listing', created_at: '2025-01-01T00:00:00Z' }), earlier({ id: 'older', asana_gid: 'g0', place_id: 'here' })], FILES.concat(HOME + '/2025 listing'));
+      check('back a second time: beside the last one\'s year folder', [sib.n.drive_folder, sib.oldSame], [FRESH, true]);
+      const spelt = await go2([earlier({ core: { address: '1 Test Street', unit: 'Apt 4A' } })], FILES);
+      check('a closed listing under another spelling is the same home', [spelt.req.status, spelt.n.drive_folder, spelt.oldSame], ['done', FRESH, true]);
+      const buy = await go2([earlier({ side: 'buy', place_id: 'here' })], FILES);
+      check('our own purchase is no earlier listing, but its folder at the rule\'s path is this home\'s', [buy.n.drive_folder, buy.req.result.olderFolder], [FRESH, HOME]);
+
+      // stops: always before any folder or task
+      const stop = r => [r.req.status, r.req.message, r.made, r.fake.posts().length];
+      const lost = await go2([earlier({ place_id: 'here' })], []);
+      check('the earlier listing\'s folder is not on the drive', stop(lost), ['failed', 'The folder for this address could not be found on the drive. Ask Matt.', [], 0]);
+      const T1n = await withPlace(), f1n = asanaFake(), root1n = drive(FILES); T1n.properties.push(earlier({ place_id: T1n.places[0].id })); fs.rmSync(path.join(root1n, ...NYB.split('/')), { recursive: true, force: true });
+      const r1n = await go(Q(), T1n, f1n, null, root1n);
+      check('the drive itself is not there', [r1n.req.status, f1n.posts().length], ['failed', 0]);
+      const held = await go2([earlier({ place_id: 'here' }), earlier({ id: 'nb', asana_gid: 'gnb', core: { address: '1 Test St', unit: '9Z' } })], FILES);
+      check('another home is linked to the same folder', stop(held), ['failed', 'This folder holds other homes too: ' + HOME + '. Nothing was made. Ask Matt to make this one by hand.', [], 0]);
+      const live = await go2([earlier({ stage: 'Live', core: { address: '1 Test Street', unit: 'Apt 4A' } })], FILES), pitchSt = await go2([earlier({ stage: 'Pitch', core: { address: '1 Test Street', unit: '4A' } })], FILES);
+      check('a live listing under another spelling, which the sync would miss: it already exists', [stop(live), stop(pitchSt)[1]], [['failed', S.taken, [], 0], S.taken]);
+      const NJQ = { market: 'NJ', address: '19 Colts Gait Ln', unit: null, town: 'Colts Neck' };
+      const other = await go2([], ['file:' + NJR + '/Wall/19 Colts Gait Ln/a.pdf', NJR + '/Colts Neck/1 A St'], NJQ);
+      check('a similar folder that may be another home', [stop(other)[0], /^There is a folder that looks like this home: /.test(other.req.message), other.made, other.fake.posts().length], ['failed', true, [], 0]);
+      const like = await go2([], ['file:' + NJR + '/Colts Neck/19 Colt\'s Gait Ln/a.pdf'], NJQ);
+      check('a similar folder that is safely this home (an apostrophe apart) holds the new one', [like.req.status, like.req.result.path, like.req.result.olderFolder], ['done', NJR + '/Colts Neck/19 Colt\'s Gait Ln/2026 listing', NJR + '/Colts Neck/19 Colt\'s Gait Ln']);
+
+      // an earlier link that is not a home's own folder for this type is passed over
+      const deep = await go2([earlier({ place_id: 'here', drive_folder: NYB + '/1 Test St' })], FILES);
+      check('an earlier listing linked to the whole building: passed over for the unit\'s own folder, and the copied link is replaced', [deep.req.status, deep.n.drive_folder, deep.req.result.olderFolder], ['done', FRESH, HOME]);
+      const sale = { id: 'njs', market: 'NJ', core: { address: '12 Elm St', city: 'Wall' }, drive_folder: NJR + '/Wall/12 Elm St' };
+      const nj = await go2([earlier(sale)], ['file:' + NJR + '/Wall/12 Elm St/a.pdf', NJRENT + '/9 Other Rd'], { market: 'NJ', type: 'rental', address: '12 Elm St', unit: null, town: 'Wall' });
+      check('New Jersey: a rental after a sale gets its own plain rental folder; the sale\'s is left alone', [nj.req.status, nj.n.drive_folder, nj.gone, nj.req.result.olderFolder], ['done', NJRENT + '/12 Elm St', [], undefined]);
+
+      // who linked the new row decides whether it is moved
+      const hand = async folder => { const T = await withPlace(), f = asanaFake(), root = drive(FILES); T.properties.push(earlier({ place_id: T.places[0].id }));
+        const make = syncMakes(T); const sync = async (g, m) => { const r = await make(g, m); const n = newRow(T); n.drive_folder = folder; n.folder_state = 'linked'; T.changes.push({ id: 'h', property_id: n.id, at: '2099-01-01T00:00:00Z', field: 'drive_folder', old_value: null, new_value: folder, source: 'Matt' }); return r; };
+        const r = await go(Q(), T, f, { listing: { sync } }, root); return [r.req.status, newRow(T).drive_folder, /Someone linked this job/.test(r.req.message || '')]; };
+      check('a listing a person linked first keeps that folder, even the shared old one, and the note says so', [await hand(NYB + '/Elsewhere/1'), await hand(HOME)], [['done', NYB + '/Elsewhere/1', true], ['done', HOME, true]]);
+
+      // the listing comes late: finishTasks links it from what the request kept
+      const late = await go2([], FILES, null, { sync: { nothing: true } });
+      check('late: the request waits with everything finishTasks needs', [late.req.status, late.req.result], ['working', { partial: true, path: FRESH, url: url(FRESH), base: HOME, baseUrl: url(HOME), olderFolder: HOME }]);
+      late.T.properties.push({ id: 'new-late', asana_gid: 'g-new', market: 'NYC', side: 'list', stage: 'Prep', kind: 'sale', place_id: 'x', version: 1, core: { address: '1 Test St', unit: '4A' }, drive_folder: HOME, folder_state: 'linked' });
+      late.T.changes.push({ id: 'c1', property_id: 'new-late', at: '2026-12-21T15:05:00Z', field: 'drive_folder', new_value: HOME, source: 'Asana' });
+      await late.m.finishTasks();
+      check('late: linked to its own folder in place of the copy, and the finished request names the older folder', [late.req.status, newRow(late.T).drive_folder, newRow(late.T).scan.fresh.earlierUrl, late.req.result.olderFolder], ['done', FRESH, url(HOME), HOME]);
+      // worked again from the start with its own listing already here: neither an earlier listing nor an owner
+      const again = await go2([earlier({ place_id: 'here' }), earlier({ id: 'new-own', asana_gid: 'gown', stage: 'Prep', place_id: 'here', created_at: '2026-12-21T15:01:00Z', drive_folder: FRESH })], FILES.concat(FRESH), { task_gid: 'gown', step: 'folder' }, { sync: { nothing: true }, asana: { tasks: { gown: { gid: 'gown', custom_fields: [] } } } });
+      check('worked again: its own listing does not stop it, or push it to "2026 listing 2"', [again.req.status, again.req.result.path, again.made.filter(x => /listing/.test(x) && x.split('/').length === 6), again.fake.posts().length], ['done', FRESH, [], 0]);
+
+      const root3b = drive(FILES), r3b = await run(root3b, baseTables(), { market: 'NYC', address: '1 Test St', unit: '4A' });
+      check('a folder-only request still stops at the same folder', [r3b.req.status, /already a folder here/.test(r3b.req.message || '')], ['failed', true]);
+
+      // the same, through the sync's real code: one new row, on its own folder, and the old row as it was
+      {
+        const { applyRun } = require('../helper/asana/apply.js');
+        const real = (T, w) => async gid => { const post = w.fake.posts()[0][2].data; const f = { 'Deal Side': post.custom_fields.fD === 'd3' ? 'Landlord' : 'List Side', 'Listing Status': 'In Prep to List', 'Sale/Rent': post.custom_fields.fR === 'r1' ? 'For Rent' : 'For Sale' };
+          return applyRun({ client: w.db(), now: new Date('2026-12-21T15:01:00Z'), roster: [], initials: {}, run: { ok: true, full: false, kind: 'asana', devs: [], loose: [], readProjects: ['PRJ-NYC'],
+            listings: [{ gid, name: post.name, projectGid: 'PRJ-NYC', market: 'NYC', section: 'In Prep to List', assignee: null, completed: false, modifiedAt: '2026-12-21T15:00:30Z', fields: f, history: [] }] } }); };
+        const go3 = async (rows, q) => { const T = await withPlace(); T.asana_tasks.push({ gid: 'marker', project_gid: 'PRJ-NYC', kind: 'listing', ignored: true }); rows.forEach(r => T.properties.push(Object.assign({ version: 1, slug: r.id, label: '1 Test St - 4A', milestones: {} }, r, { place_id: r.place_id === 'here' ? T.places[0].id : r.place_id })));
+          const plain = ps => JSON.stringify(ps.map(p => Object.assign({}, p, { match: 0, version: 0 })));   // the sync's own Errors check is stored on every row it looks at
+          const was = plain(T.properties), fake = asanaFake(), root = drive(FILES), hold = {}; const w = MAKER(root, T, fake, { listing: { sync: (g, m) => real(T, { fake, db: () => hold.db })(g, m) } }); hold.db = w.db;
+          const rq = request(T, Q(q)); await w.m.runOne(); const rr = T.folder_requests.find(x => x.id === rq.id); const added = T.properties.slice(rows.length);
+          return { req: rr, T, added, oldSame: plain(T.properties.slice(0, rows.length)) === was, posts: fake.posts().length }; };
+        const facts = { address: '1 Test St', unit: '4A', beds: 3, facts: { beds: { value: 3, source: 'Matt' } } };
+        for (const [what, rows] of [['nothing here', []], ['a closed one with its own task', [earlier({ place_id: 'here', core: facts })]], ['one off market with its own task', [earlier({ place_id: 'here', stage: 'Off market', core: facts })]],
+          ['a closed one under another spelling', [earlier({ core: { address: '1 Test Street', unit: '4A', beds: 3 } })]], ['an archived one with no task', [earlier({ place_id: 'here', stage: 'Archived', asana_gid: null, core: facts })]]]) {
+          const r = await go3(rows);
+          check('through the real sync, ' + what + ': one task, one new listing on its own folder with none of the old facts, and the old row unchanged', [r.req.status, r.req.message, r.posts, r.added.map(p => [p.asana_gid, p.drive_folder, (p.core || {}).beds]), r.oldSame], ['done', null, 1, [['g-new', FRESH, undefined]], true]);
+        }
+        for (const [what, rows, say] of [['closed with no task', [earlier({ place_id: 'here', stage: 'Off market', asana_gid: null })], S.old], ['live, the same kind', [earlier({ place_id: 'here', stage: 'Live' })], S.taken], ['live under another spelling', [earlier({ stage: 'Live', core: { address: '1 Test Street', unit: '4A' } })], S.taken],
+          ['two with no task', [earlier({ stage: 'Prep', asana_gid: null }), earlier({ id: 'o2', stage: 'Prep', asana_gid: null })], S.tie]]) {
+          const r = await go3(rows);
+          check('through the real sync, ' + what + ': refused before any task', [r.req.status, r.req.message, r.posts, r.added.length, r.oldSame], ['failed', say, 0, 0, true]);
+        }
+      }
     }
     // ---- the caps and the switch
     {

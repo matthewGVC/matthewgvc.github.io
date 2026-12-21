@@ -189,7 +189,8 @@ function asanaCall(o) {
         nobody but the account the helper writes as is on the subtask or on its parent task: completing a task can
         notify the followers of both, so the tick is quiet by construction. Otherwise the subtask is left open.
    It never comments, assigns or follows: no story is ever posted.
-     writeFolderStep(call, { taskGid, url, tick }) → { wrote, ticked, stepOpen, notes } (null with no task gid)
+     writeFolderStep(call, { taskGid, url, tick, replaces }) → { wrote, ticked, stepOpen, notes } (null with no task gid)
+       `replaces` (a fresh folder, D166): the old folder's link; the field is also written when it holds that folder's id
      folderCaller(cfg) → the helper's Asana call for folder-make.js (null with no token), wrapping asanaCall */
 const DRIVE_FIELD = '🛜 Google Drive Link';
 const FOLDER_STEP = /create new folder in teams files/i;
@@ -199,6 +200,8 @@ function folderCaller(cfg, fetch) {
   return token ? asanaCall({ token, fetch }) : null;
 }
 
+// a Drive folder's id in a link (match-check.js folderIdOf reads the same two shapes)
+const driveId = url => (/\/folders\/([\w-]+)/.exec(String(url || '')) || /[?&]id=([\w-]+)/.exec(String(url || '')) || [])[1] || null;
 async function writeFolderStep(call, o) {
   o = o || {};
   if (!o.taskGid || typeof call !== 'function') return null;
@@ -207,8 +210,10 @@ async function writeFolderStep(call, o) {
   const task = await call('GET', '/tasks/' + gid + '?opt_fields=assignee.gid,followers.gid,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.text_value,custom_fields.display_value');
   if (o.url) {
     const field = findField(task.custom_fields, DRIVE_FIELD);
+    const has = field ? String(field.text_value != null ? field.text_value : field.display_value || '').trim() : '';
+    const old = !!o.replaces && !!driveId(o.replaces) && driveId(has) === driveId(o.replaces);
     if (!field) out.notes.push('The Asana task has no ' + DRIVE_FIELD + ' field.');
-    else if (String(field.text_value != null ? field.text_value : field.display_value || '').trim()) out.notes.push('Asana\'s Drive Link already has a value; left as it is.');
+    else if (has && !old) out.notes.push('Asana\'s Drive Link already has a value; left as it is.');
     else {
       await call('PUT', '/tasks/' + gid, { data: { custom_fields: { [field.gid]: valueFor(field, o.url) } } });
       out.wrote = true;
@@ -654,7 +659,8 @@ function addressPattern(address) {
 /* ----- step 1: refuse, or adopt, before anything is made. `rows` are what the desktop app has read from the database:
      { requests, properties, tasks }, and `placeId` is not needed here. Returns { adopt: { gid, own, cached } | null }, or throws a stop
      with the sentence to show. The only Asana calls are GETs of a task an earlier request made (one for the request's own row, three for
-     earlier ones). o.budget is step 1's one budget (reads and calls together); o.now the clock; o.driveLink the link as it would be sent. */
+     earlier ones). o.budget is step 1's one budget (reads and calls together); o.now the clock; o.taken says a live listing of this home and kind is
+     here under another spelling, which the sync's match would miss (folder-make.js looks). */
 async function checkBefore(call, req, rows, o) {
   o = o || {};
   const b = o.budget || makeBudget(CHECK_MS), now = typeof o.now === 'function' ? +o.now() : Date.now();
@@ -680,7 +686,6 @@ async function checkBefore(call, req, rows, o) {
   // its properties rows (every stage), by the sync's own match
   if (props.length >= READ_CAP) throw stop(START_SAY.wide);
   const task = { gid: 'new-listing', name: taskNameOf(req), fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale' } };
-  if (o.driveLink) task.fields['🛜 Google Drive Link'] = o.driveLink;
   const withCore = props.map(p => Object.assign({}, p, { core: { address: p.address, unit: p.unit, city: p.city, driveLink: p.driveLink } }));
   const m = LINK.matchTask(task, { properties: withCore, pitches: [] }, 'listing');
   if (m.taken) throw stop(START_SAY.taken);
@@ -689,6 +694,7 @@ async function checkBefore(call, req, rows, o) {
   if (earlier.filter(r => r.status === 'failed' && mine - (Date.parse(r.asked_at) || 0) <= FAILING_MS && (Date.parse(r.asked_at) || 0) <= mine).length >= KEEPS_FAILING) throw stop(START_SAY.failing);
   if (m.tie) throw stop(START_SAY.tie);
   if (m.propertyId) throw stop(START_SAY.old);
+  if (o.taken) throw stop(START_SAY.taken);
   // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
   const tasks = rows.tasks || [];
   if (tasks.length >= READ_CAP) throw stop(START_SAY.wide);

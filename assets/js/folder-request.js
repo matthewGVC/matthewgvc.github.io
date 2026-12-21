@@ -6,13 +6,20 @@
      Who may ask is GVC_SEES.can(who, 'folders') (who-sees.js: owner and ops, Matt, 2026-12-11: "Me and ops,
      agents shouldn't need it"; the database's may_ask_folder() says the same). Nothing here tests a role.
      GVC_FOLDER_REQUEST.tidy(s)            → the text trimmed, runs of spaces made one
-     GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId, startListing, pointPerson })
+     GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId, startListing, pointPerson, fresh })
                                            → the folder_requests row to insert, every text tidied the same way
                                              everywhere (the database's one-open-ask-per-place index compares the
                                              strings, so the scan, the Errors line and the page must agree).
                                              start_listing and point_person (migration 0044) are on the row only
                                              for startListing with a point person and no propertyId; every other
-                                             row is the one it always was
+                                             row is the one it always was. fresh_folder (0047) is on it only for `fresh`
+                                             with a propertyId: a clean year folder for a listing already here
+     GVC_FOLDER_REQUEST.fits({ market, type, unit }, folder) → where a home's folder sits (its last year folder
+                                             aside): 'ok' under this market's folder for the type, deep enough to be one
+                                             home's; 'other' under New Jersey's folder for the other type; else 'no'.
+                                             The page and the desktop app both ask it before a fresh folder (D166)
+     GVC_FOLDER_REQUEST.onThisYears(row, year) → is the listing already on a year folder of its own kind and that year
+     GVC_FOLDER_REQUEST.nyYear(when)       → the New York year of an instant (now with none)
      GVC_FOLDER_REQUEST.STATES             → the request's states in plain words
 
    Start a listing (R6, part 1). The page's switch is one sync_state row, kind START_KIND, whose detail names the
@@ -44,9 +51,29 @@
   function rowOf(o) {
     o = o || {};
     var row = { market: o.market, type: o.type === 'rental' ? 'rental' : 'resale', address: tidy(o.address), unit: tidy(o.unit) || null, town: tidy(o.town) || null };
-    if (o.propertyId) row.property_id = o.propertyId;
+    if (o.propertyId) { row.property_id = o.propertyId; if (o.fresh === true) row.fresh_folder = true; }
     else if (o.startListing === true && tidy(o.pointPerson)) { row.start_listing = true; row.point_person = tidy(o.pointPerson); }
     return row;
+  }
+
+  function rules() { return inNode ? require('./drive-rules.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_DRIVE_RULES; }
+  function fits(o, folder) {
+    var m = mk().get(o.market), R = rules(), p = R.freshBase(String(folder || '').replace(/[\\/]+/g, '/').replace(/^\/|\/$/g, ''));
+    if (!m) return 'no';
+    var below = function (root) { return root && p.toLowerCase().indexOf(root.toLowerCase() + '/') === 0 ? p.slice(root.length + 1).split('/') : null; };
+    var rental = o.type === 'rental', mine = below(rental ? m.folders.rental : m.folders.resale);
+    if (!mine) return m.folders.rental !== m.folders.resale && below(rental ? m.folders.resale : m.folders.rental) ? 'other' : 'no';
+    if (mine.some(R.isPaperwork)) return 'no';
+    if (m.buildingFolders && tidy(o.unit)) return mine.length === 2 ? 'ok' : 'no';   // a building's own folder is not a unit's
+    return m.needsTownFolder && !rental && mine.length < 2 ? 'no' : 'ok';            // nor is a town's a house's
+  }
+  function nyYear(when) {
+    var t = when == null ? new Date() : new Date(when);
+    return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(isNaN(t) ? new Date() : t));
+  }
+  function onThisYears(row, year) {
+    var R = rules(), last = String((row && row.drive_folder) || '').split(/[\\/]/).pop();
+    return R.LISTING_FOLDER.test(last) && last.indexOf(R.freshName(row.kind, year)) === 0;
   }
 
   var START_KIND = 'start-listing', START_FRESH_MS = 15 * 60 * 1000;
@@ -86,5 +113,5 @@
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
   return { tidy: tidy, rowOf: rowOf, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
-    STEPS: STEPS, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
+    fits: fits, nyYear: nyYear, onThisYears: onThisYears, STEPS: STEPS, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

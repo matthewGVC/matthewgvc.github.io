@@ -180,6 +180,9 @@ function req(method, p, headers, body) {
   check('pipeline: a PC that was off at 4:30 catches up at 8:00, and one that never ran it (a restart) is due', [due(at('2026-10-20T08:00:00'), Object.assign({}, quiet, { pipeline: at('2026-10-19T04:30:05') }), { pipeline: true }), due(at('2026-10-20T08:00:00'), quiet, { pipeline: true })], [['pipeline'], ['pipeline']]);
   check('pipeline: once for a slot, and due again the next morning', [due(at('2026-10-20T23:00:00'), plLast, { pipeline: true }), due(at('2026-10-21T04:31:00'), plLast, { pipeline: true }).filter(k => k === 'pipeline')], [[], ['pipeline']]);
   check('pipeline: it needs no other option; with Asana on it sits beside the Asana slots', [due(at('2026-10-20T04:31:00'), Object.assign({}, quiet, { pipeline: at('2026-10-19T04:30:05') }), { pipeline: true, asana: true }).includes('pipeline')], [true]);
+  const clWas = Object.assign({}, quiet, { closings: at('2026-10-19T04:45:05') }), clNow = Object.assign({}, quiet, { closings: at('2026-10-20T04:45:05') });
+  check('closings: never without the option; not at 4:44, due at 4:46, once for a slot', [due(at('2026-10-20T08:00:00'), clWas, {}).includes('closings'), due(at('2026-10-20T04:44:00'), clWas, { closings: true }), due(at('2026-10-20T04:46:00'), clWas, { closings: true }), due(at('2026-10-20T23:00:00'), clNow, { closings: true })], [false, [], ['closings'], []]);
+  { const all = due(at('2026-10-20T08:00:00'), {}, { asana: true, closings: true }); check('closings: after a night with the PC off, the full Asana read goes first', all.indexOf('asanaFull') !== -1 && all.indexOf('asanaFull') < all.indexOf('closings'), true); }
   check('leads: it needs no Asana option, and sits beside the Asana slots', [due(at('2026-10-20T05:01:00'), Object.assign({}, quiet, { leads: at('2026-10-19T05:00:05') }), { leads: true, asana: true }).includes('leads')], [true]);
   check('facts backup: it needs no Asana option, and with Asana on it sits beside the other slots', [due(at('2026-10-20T02:46:00'), fbLast, { factsBackup: true, asana: true }).includes('factsBackup'),
     require('../helper/schedule.js').TIMES.factsBackup], [true, undefined]);
@@ -738,7 +741,7 @@ function req(method, p, headers, body) {
   check('daily jobs line: the always-on jobs only', dailyJobsLine({}, {}),
     'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45; Asana off until its token is in the config; the Sunday email off until node helper/mail/sign-in.js.');
   check('daily jobs line: everything on', dailyJobsLine({ asanaToken: 't', driveFollowsNames: true }, { budget: true, calendar: true, mail: true }),
-    'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45, Asana every 30 minutes (full 3:00, People 3:15), edits to Asana every minute, the pipeline read 4:30, the budget read hourly, the calendar read once an hour, Drive following Asana renames every minute, the Sunday email 18:00.');
+    'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45, Asana every 30 minutes (full 3:00, People 3:15), edits to Asana every minute, the pipeline read 4:30, the track record 4:45, the budget read hourly, the calendar read once an hour, Drive following Asana renames every minute, the Sunday email 18:00.');
 
   check('daily jobs line: the leads read is named only when the key file exists', [dailyJobsLine({}, { leads: true }).includes('the leads read 5:00 (counts only)'), dailyJobsLine({}, {}).includes('leads')], [true, false]);
   {
@@ -749,7 +752,8 @@ function req(method, p, headers, body) {
   }
 
   {
-    const { pipelineJobs, createRunner } = require('../helper/runner.js');
+    const { pipelineJobs, closingsJobs, createRunner } = require('../helper/runner.js');
+    check('the closings job exists only with the Asana token', [Object.keys(closingsJobs({ home: os.tmpdir() }, {})), Object.keys(closingsJobs({ asanaToken: 't', home: os.tmpdir() }, {}))], [[], ['closings']]);
     check('the pipeline job exists only with the Asana token, and needs no other switch', [Object.keys(pipelineJobs({ home: os.tmpdir() }, {})), Object.keys(pipelineJobs({ asanaToken: 't', home: os.tmpdir() }, {}))], [[], ['pipeline']]);
     const ran = [], r = createRunner({ jobs: { pipeline: async () => { ran.push('pipeline'); return { ok: true }; } }, last: {} });
     await r.tick(new Date(2026, 9, 20, 8, 0, 0));

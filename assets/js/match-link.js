@@ -37,7 +37,7 @@
          its feedback follows; a refusal for the person's role says words.js's one plain sentence.
      openForJob({ row, type: 'asana'|'de', name }) → Promise<boolean>  the other way
          round, from a job page's Link Asana / Link DE (tune-ups 3): the job's
-         candidates (Asana listing tasks not ignored and not another job's; DE
+         candidates (Asana listing tasks not ignored, not another job's and not marked "[Duplicate]"; DE
          listings seen in the last 30 days, featured or the team's, same kind),
          same street first. A job already linked is relinked: the old task or
          listing lets go of it (replace).
@@ -223,12 +223,13 @@
 
   /* ---------- the picker from a job: Link Asana / Link DE ---------- */
   var MONTH = 30 * 864e5;
+  var DUPLICATE = /\[\s*duplicate\s*\]/i;   // the same test as isDuplicate in helper/asana/link.js (D167)
   function jobCandidates(row, type, list, A) {
     var addr = addressOf(row), out = [];
     (list || []).forEach(function (x) {
       var c;
       if (type === 'asana') {
-        if (x.ignored || x.kind !== 'listing' || (x.property_id && x.property_id !== row.id)) return;
+        if (x.ignored || x.kind !== 'listing' || (x.property_id && x.property_id !== row.id) || DUPLICATE.test(x.name || '')) return;
         c = { link: { type: 'asana', gid: x.gid, name: x.name || null, market: row.market || null }, title: x.name || 'Asana task ' + x.gid, sub: x.section || '', street: x.name || '', current: x.gid === row.asana_gid };
       } else {
         var raw = x.raw || {};

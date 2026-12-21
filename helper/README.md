@@ -160,8 +160,10 @@ Tests: `test-folder-make.js`, `test-asana-write.js`, `test-asana-events.js`, `te
   of them listings, and 40 for the pipeline read; three failures in a row end the asking. `asana-asked.json` in the
   helper's home keeps the day each was last asked; deleting it is harmless. `sync_runs.totals.asked` has the counts, and the log one line.
 - **The cached line of a gone task is set aside:** `asana_tasks.ignored` true and section "Gone from Asana", so no picker, Errors list or
-  Start a listing offers it. If the task comes back, the read undoes it. A line a person ignored keeps its own section and stays ignored.
+  Start a listing offers it. What it filled on its development (land closed, listed units) stays. If the task comes back, the read undoes it. A line a person ignored keeps its own section and stays ignored.
 - **"[Duplicate]" in a task's name:** it makes no listing and is listed nowhere. A listing it holds stays as it is and is marked gone.
+  Inside a development's own project it and its steps count for nothing, and in ND Pipeline its line is saved as gone.
+- **A development project that answers with no tasks** changes nothing on that development. One task deleted there does leave its schedule.
 - **Known homes** (an entry of `LINKS` in `assets/js/dev-pipeline.js` with a lot): such a task never makes a listing. Errors lists it as "same address".
 - **A listing relinked to another task of the same home** keeps its dates, suggested agents and checklist (`properties.asana.kept`)
   until the new task has its own: a date in its field, a Point Person, a ticked step.

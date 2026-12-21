@@ -177,6 +177,17 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     check('at most 40 questions a day', [net.log.length - 2, db.T.dev_pipeline.filter(x => x.gone_at).length], [40, 40]);
   }
 
+  /* a line marked "[Duplicate]" is saved as gone, so the board never draws a home twice; without the word it is back (D167) */
+  {
+    const db = fakeDb(), h = home(), at = g => db.T.dev_pipeline.find(x => x.asana_gid === g).gone_at, dup = [task(1), task(2, { name: 'Made Up Line 1 [duplicate]' })];
+    await go(db, network([dup]), { home: h });
+    check('a duplicate is saved as gone', [at('g1'), at('g2')], [null, '2026-12-18T09:30:00.000Z']);
+    await go(db, network([dup]), { home: h, now: NOW + 86400e3 });
+    check('and keeps the first day', at('g2'), '2026-12-18T09:30:00.000Z');
+    await go(db, network([[task(1), task(2)]]), { home: h, now: NOW + 2 * 86400e3 });
+    check('the word off: it is back', at('g2'), null);
+  }
+
   /* a future Listing Date is not stored; a past one is */
   {
     const db = fakeDb();

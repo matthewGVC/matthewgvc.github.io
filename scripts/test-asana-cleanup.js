@@ -103,12 +103,39 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const r = await go(db, [], {});
     check('60 questions in all', [r.asked.length, r.asked[0], db.T.sync_runs[0].totals.asked], [60, 'g1', { asked: 60, waiting: 11, gone: 1 }]);
   }
-  {   // a line that is a development's own this run is not touched, and a gone line is no house of a development
+  {   // a line that is a development's own this run is not touched, and a gone land or house task keeps what it filled
     const dev = { id: 'd1', slug: 'made-up', label: '30 Lot Rd', market: 'NJ', asana_project_gid: DEVP, milestones: {} };
     const land = line('g3', '30 Lot Rd', { ignored: true, section: GONE, fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'Complete', '🗓️ Closing Date': '2026-06-30' } });
-    const closed = async l => { const db = fakeDb({ dev_projects: [dev], asana_tasks: [l] }); await go(db, [], {}, { run: { full: false, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [] }] } });
+    const closed = async l => { const db = fakeDb({ dev_projects: [dev], asana_tasks: [l] }); await go(db, [], {}, { run: { full: false, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('t1', 'Pour slab', { projectGid: DEVP })] }] } });
       return !!(db.T.dev_projects[0].milestones || {}).landClosed; };
-    check('a gone land task fills nothing on its development; a living one does', [await closed(land), await closed(Object.assign({}, land, { ignored: false, section: 'Complete' }))], [false, true]);
+    check('a land task marked gone, now or long ago, still fills its development', [await closed(land), await closed(Object.assign({}, land, { ignored: false, section: 'Complete' }))], [true, true]);
+    {
+      const site = (full, tasks, schedule) => ({ run: { full, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: tasks || [task('t1', 'Pour slab', { projectGid: DEVP })], schedule }] } });
+      const house = Object.assign(line('g4', '30 Lot Rd - House 1'), { fields: { 'Deal Side': 'List Side', 'Listing Status': 'In Contract', '🗓️ Exclusive Date': '2026-03-01', '🗓️ Listing Date': '2026-04-01', '🗓️ CS Date': '2026-05-01' } });
+      const d = fakeDb({ dev_projects: [dev], asana_tasks: [Object.assign({}, land, { ignored: false, section: 'Complete' }), house] }), at = () => { const m = d.T.dev_projects[0].milestones || {}; return ['landClosed', 'listingAgreement', 'listedUnits', 'contractsSales'].map(k => (m[k] || {}).on || null); };
+      const want = ['2026-06-30', '2026-03-01', '2026-04-01', '2026-05-01'];
+      await go(d, [], {}, site(false)); const before = at();
+      await go(d, [], {}, site(true));
+      const night = at(), lines = [C(d, 'g3').section, C(d, 'g4').section];
+      await go(d, [], {}, site(false));
+      check('land and house tasks deleted tonight: the milestones stay that night and at the next half-hourly read', [before, night, lines, at()], [want, want, [GONE, GONE], want]);
+
+      const open = (gid, name, x) => Object.assign({ gid, name, section: 'Permits', parentGid: null, startOn: null, dueOn: '2026-12-01', completed: false, completedAt: null, milestone: false, deps: [], link: null }, x);
+      const tk = (gid, name) => task(gid, name, { projectGid: DEVP, dueOn: '2026-12-01', section: 'Permits' });
+      await go(d, [], {}, site(false, [tk('a', 'Land Closed'), tk('b', 'Dig')], [open('a', 'Land Closed'), open('b', 'Dig')]));
+      const row = () => { const r = d.T.dev_projects[0]; return JSON.stringify([r.milestones, r.schedule, r.overview, r.next_milestone, r.milestone_hints]); }, was = row();
+      check('the schedule is there to lose', d.T.dev_projects[0].schedule.tasks.length, 2);
+      await go(d, [], {}, site(true, [], []));
+      check('a project that answers with no tasks changes nothing', row(), was);
+      await go(d, [], {}, site(false, [tk('a', 'Land Closed')], [open('a', 'Land Closed')]));
+      check('one task deleted there leaves the schedule', d.T.dev_projects[0].schedule.tasks.map(t => t.gid), ['a']);
+      const clean = row();
+      await go(d, [], {}, site(false, [tk('x', '[Duplicate] Land Closed'), tk('a', 'Land Closed')], [open('x', '[DUPLICATE] Land Closed', { dueOn: '2026-11-01' }), open('a', 'Land Closed'),
+        open('x1', 'Its own step', { parentGid: 'x' }), open('x2', 'And that one\'s', { parentGid: 'x1' }), open('a1', 'Sign [duplicate]', { parentGid: 'a' })]));
+      check('a duplicate, its steps and theirs count for nothing on a schedule', row(), clean);
+      await go(d, [], {}, site(true, [tk('x', '[Duplicate] Land Closed')], [open('x', '[Duplicate] Land Closed')]));
+      check('only duplicates left is no tasks', row(), clean);
+    }
     const db = fakeDb({ dev_projects: [dev], asana_tasks: [line('g3', '30 Lot Rd')] });
     await go(db, [], {}, { run: { devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('g3', 'Pour slab', { projectGid: DEVP })] }] } });
     check('a line that became a development\'s own keeps its section', [C(db, 'g3').kind, C(db, 'g3').ignored], ['dev', false]);

@@ -23,6 +23,7 @@
    - listing_date is stored only when it is in the past (ND Pipeline also uses that column for hoped-for dates).
    - A task that no longer comes back is asked about by itself (helper/asana/ask.js, 40 a run at most) and gets gone_at only when Asana
      says it is deleted or no longer in the project (D167); one that returns has it cleared. Rows are never deleted.
+   - A line with "[Duplicate]" in its name is saved as gone, so the board never draws a home twice; without the word it is back.
    - An answer with no lines at all is a failed read: nothing is saved or marked.
    - A failed read writes one line to the helper's log and stores nothing.
 
@@ -34,6 +35,7 @@ const path = require('path');
 const C = require('./fub/counts.js');
 const MK = require('../assets/js/markets.js');
 const { askAll } = require('./asana/ask.js');
+const { isDuplicate } = require('./asana/link.js');
 const { keepPipelineTask, PIPELINE_FIELDS } = require('./asana/allow.js');
 
 const MAX_PAGES = 3, MAX_ASKED = 40;
@@ -92,6 +94,7 @@ async function run(o) {
     const bySlug = new Map(devs.map(d => [d.slug, d]));
     const existing = await client.select('dev_pipeline', {}, 'asana_gid,gone_at');
     const readAt = at.toISOString();
+    const goneAt = new Map(existing.map(r => [r.asana_gid, r.gone_at]));
     const rows = tasks.map(raw => {
       const t = keepPipelineTask(raw, project, fieldGids);
       const link = Object.prototype.hasOwnProperty.call(links, t.gid) ? links[t.gid] : null;
@@ -102,7 +105,8 @@ async function run(o) {
         asana_gid: t.gid, name: plain(t.name), section: t.section, town: plain(t.town), state: market, units: units(t.units),
         company: plain(t.company), window_start: dateOnly(t.startOn), window_end: dateOnly(t.dueOn), est_listing: dateOnly(t.estListing),
         listing_date: listing && listing < today ? listing : null, done: t.completed, touched_at: t.modifiedAt, read_at: readAt,
-        dev_project_id: dev ? dev.id : null, lot: dev && link.lot !== undefined && link.lot !== null ? String(link.lot) : null, gone_at: null
+        dev_project_id: dev ? dev.id : null, lot: dev && link.lot !== undefined && link.lot !== null ? String(link.lot) : null,
+        gone_at: isDuplicate(t.name) ? goneAt.get(t.gid) || readAt : null
       };
     });
     await client.upsert('dev_pipeline', rows, 'asana_gid');

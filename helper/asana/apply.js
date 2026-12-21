@@ -335,12 +335,19 @@ async function writeRun(o, sr, out, now) {
 
   /* ---------- developments first: they say which house rows belong where ---------- */
   const devOfListing = {}, devOfLoose = {};
-  const allListing = new Map(cacheRows.filter(c => c.kind === 'listing' && !goneLine(c))
+  const allListing = new Map(cacheRows.filter(c => c.kind === 'listing')   // a deleted task's line too: what it filled on its development stays
     .map(c => [c.gid, { gid: c.gid, name: c.name, section: c.section, fields: c.fields || {}, history: c.history || [] }]));
   fresh.forEach((t, g) => allListing.set(g, Object.assign({}, t, { history: t.history || (allListing.get(g) || {}).history || [] })));
 
   // a duplicate no listing holds is no house or land task of a development
   const siteTasks = Array.from(allListing.values()).filter(t => !L.isDuplicate(t.name) || props.some(p => p.asana_gid === t.gid));
+
+  // nor does one inside a development's own project count, with the work items under it
+  const noDuplicates = list => {
+    const out = new Set(list.filter(t => L.isDuplicate(t.name)).map(t => t.gid));
+    for (let n = -1; n !== out.size;) { n = out.size; list.forEach(t => { if (t.parentGid && out.has(t.parentGid)) out.add(t.gid); }); }
+    return list.filter(t => !out.has(t.gid));
+  };
 
   for (const d of run.devs || []) {
     let dev = devs.find(x => x.asana_project_gid === d.project.gid);
@@ -350,9 +357,10 @@ async function writeRun(o, sr, out, now) {
       if (target && await save('dev_projects', target, { asana_project_gid: d.project.gid },
         [log({ dev_project_id: target.id }, 'asana_project_gid', null, d.project.gid, 'Linked to Asana: ' + (d.project.name || d.project.gid))])) dev = target;
     }
-    const tasks = d.tasks.map(t => (t.history ? t : Object.assign({}, t, { history: (cache.get(t.gid) || {}).history || [] })));
+    const read = d.tasks.map(t => (t.history ? t : Object.assign({}, t, { history: (cache.get(t.gid) || {}).history || [] })));
+    const tasks = noDuplicates(read), steps = d.schedule ? noDuplicates(d.schedule) : null;
     const batch = MAP.batchDays(tasks);
-    tasks.forEach(t => entries.push(cacheEntry(t, 'dev', { dev_project_id: dev ? dev.id : null,
+    read.forEach(t => entries.push(cacheEntry(t, 'dev', { dev_project_id: dev ? dev.id : null,
       batch_day: !!t.completedAt && batch.indexOf(MAP.localDay(t.completedAt)) !== -1 })));
     if (!dev) continue;
     const addrs = L.devAddresses(dev, d.project);
@@ -362,6 +370,7 @@ async function writeRun(o, sr, out, now) {
     const needles = looseNeedles([dev, { name: d.project.name }]);
     const loose = (run.loose || []).filter(l => namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
+    if (!tasks.length) continue;                        // a project that answers with no tasks is no news: its milestones and schedule stay
     const res = MAP.devHints({ name: d.project.name || dev.label, family: dev.family }, tasks, { houses, lands, loose }, now);
     // one development's patch, from the row as it stands (built again on the fresh row after a version conflict)
     const build = row => {
@@ -395,8 +404,8 @@ async function writeRun(o, sr, out, now) {
           hints.length + ' milestone' + (hints.length === 1 ? '' : 's') + ' suggested from Asana'));
       }
       if (!eq(next, row.next_milestone)) patch.next_milestone = next;
-      const schedule = d.schedule ? { tasks: d.schedule } : row.schedule;
-      if (d.schedule && !eq(schedule, row.schedule)) patch.schedule = schedule;
+      const schedule = steps ? { tasks: steps } : row.schedule;
+      if (steps && !eq(schedule, row.schedule)) patch.schedule = schedule;
       // every open work item with a target date, earliest first (the board's next and overdue); only this key of overview
       const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule) });
       if (!eq(ov, row.overview || {})) patch.overview = ov;

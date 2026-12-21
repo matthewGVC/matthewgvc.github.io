@@ -329,6 +329,12 @@ Matt's account menu has **View as**: the workspace pages drawn as Jonathan, an o
 for that browser tab only). It changes what is drawn, never what the database allows, so anything that stamps a name on a
 save uses `GVC_PROPS.realName(who)`, never `who.name`.
 
+### To make next (marketing's Overview)
+Marketing's Overview opens on **To make next**: each listing's next piece in bold, the rest it needs, and whether its facts can go on a piece ("Facts match
+Elliman", what is missing, or what to check). `assets/js/to-make.js` holds every rule (`node scripts/test-to-make.js`); `GVC_SEES` `marketingHome` says who gets
+it (marketing only). It makes no read of its own and has no buttons: a row opens the listing. Developments and their homes are left off. What a sold listing
+still owes sits at its foot for marketing, and on the Tasks card for everyone else who has one. If its script fails, the card goes and the page stays.
+
 ### Since you last looked
 The Overview opens on a few plain sentences about what changed on the listings a person answers for (an agent's own, an ops manager's
 markets, the whole book for the owner, admins and marketing), one line a listing, and nothing at all when nothing changed. The rules are

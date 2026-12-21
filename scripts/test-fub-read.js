@@ -120,6 +120,27 @@ const err = async f => { try { await f(); return null; } catch (e) { return e; }
     const s2 = []; await newest(() => {}, '-created', { home: home(), sleep: async () => {}, transport: async (key, p) => { s2.push(decodeURIComponent(p)); return ok({ people: [] }); } });
     check('newest can try -created', s2, ['people?fields=id,created&limit=3&sort=-created']);
   }
+  /* 8. taggedEmails: the one read that carries an address (the newsletter link) */
+  {
+    const T = 'Delray Newsletter', person = (id, tags, emails) => ({ id, source: 'Facebook', tags, createdVia: 'API', emails, name: 'NOBODY SHOULD SEE THIS' });
+    const make = pages => { const sent = []; let i = 0; const h = home(); return { h, sent, fub: createFub({ home: h, sleep: async () => {}, transport: async (key, p) => { sent.push(decodeURIComponent(p)); return ok(pages[i++]); } }) }; };
+    const a = make([
+      { _metadata: { total: 3, next: 'abc' }, people: [person(1, [T], [{ value: ' One@Example.COM ', isPrimary: 1, status: 'Valid' }, { value: 'two@example.com', isPrimary: 0, status: 'Invalid' }]), person(2, ['Other'], [{ value: 'no@example.com' }])] },
+      { _metadata: { total: 3 }, people: [person(3, [' delray newsletter '], [])] }]);
+    const got = await a.fub.taggedEmails();
+    check('tagged: the tag and the columns are fixed, and the second page follows next', a.sent, ['people?tags=Delray Newsletter&fields=id,source,tags,createdVia,emails&limit=100', 'people?tags=Delray Newsletter&fields=id,source,tags,createdVia,emails&limit=100&next=abc']);
+    check('tagged: a row without the tag is dropped, addresses are lower case, no name comes along', got, [
+      { id: 1, source: 'Facebook', tags: [T], createdVia: 'API', emails: [{ value: 'one@example.com', primary: true, valid: true }, { value: 'two@example.com', primary: false, valid: false }] },
+      { id: 3, source: 'Facebook', tags: [' delray newsletter '], createdVia: 'API', emails: [] }]);
+    check('tagged: nothing on disk holds an address', fs.readdirSync(a.h).some(f => /example\.com/i.test(fs.readFileSync(path.join(a.h, f), 'utf8'))), false);
+    const bad = async pages => { const e = await err(() => make(pages).fub.taggedEmails()); return e ? [e.code, /example\.com/.test(e.message)] : null; };
+    check('tagged: a short list, a missing total, a repeated place and no people each stop it, with no address in the words', [
+      await bad([{ _metadata: { total: 2 }, people: [person(1, [T], [{ value: 'one@example.com' }])] }]),
+      await bad([{ _metadata: {}, people: [person(1, [T], [{ value: 'one@example.com' }])] }]),
+      await bad([{ _metadata: { total: 1, next: 'x' }, people: [] }, { _metadata: { total: 1, next: 'x' }, people: [] }]),
+      await bad([{ _metadata: { total: 1 } }])], [['other', false], ['other', false], ['other', false], ['other', false]]);
+    check('get still refuses emails after all this', /no personal details/.test((await err(() => make([]).fub.get('people', { fields: 'id,emails' }))).message), true);
+  }
   console.log((fail ? 'FAILED ' : 'ok ') + 'test-fub-read: ' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);
 })();

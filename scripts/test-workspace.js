@@ -339,6 +339,8 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, {});
   check('a healthy sync has no reason line', [(await pillOf(t.page, '#wsFootSync'))[3], (await pillOf(t.page, '#wsFootAsana'))[3]], [null, null]);
+  // the phone's one-word summary: Drive never connected in this browser is not a failed sync
+  check('healthy syncs and no Google Drive: the phone\'s sync button says Synced, in no alarm', await t.page.evaluate(() => [document.querySelector('.sync-mini-l').textContent, document.querySelector('#wsSyncMini .dot').className]), ['Synced', 'dot ok']);
   // the owner's page asks only what the side panel needs (DE run, Asana run, the events check) and whether questions to Claude were stopped, one row each
   const syncUrls = t.urls.filter(u => /sync_runs|sync_state/.test(u));
   check('the owner\'s Overview reads one DE run, one Asana run, one events check and one stop of the questions to Claude, each limited to one row', [syncUrls.length, syncUrls.every(u => /limit=1$/.test(u)), syncUrls.filter(u => /sync_state/.test(u)).length], [4, true, 1]);

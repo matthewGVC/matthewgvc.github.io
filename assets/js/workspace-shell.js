@@ -102,7 +102,7 @@
   }
 
   var DRIVE_LABEL = {
-    connected: ['Drive connected', ''], 'needs-click': ['Reconnect Drive', 'warn'], 'not-connected': ['Connect Drive', 'warn'],
+    connected: ['Drive connected', ''], 'needs-click': ['Reconnect Drive', 'warn'], 'not-connected': ['Connect Drive', 'off'],
     error: ['Drive unavailable', 'warn']
   };
 
@@ -236,7 +236,8 @@
       var rows = ['wsFootSync', 'wsFootAsana', 'wsDrive'].map(function (id) { return doc.getElementById(id); })
         .filter(function (el) { return el && !el.hidden && el.textContent; });
       var bad = rows.some(function (el) { return el.classList.contains('warn'); });
-      var unknown = !bad && rows.some(function (el) { return el.classList.contains('off'); });
+      // a browser that never connected Drive is not a sync that failed: its row offers Connect Drive, and this stays as the syncs are
+      var unknown = !bad && rows.some(function (el) { return el.id !== 'wsDrive' && el.classList.contains('off'); });
       var st = bad ? 'bad' : unknown ? 'off' : 'ok';
       mini.querySelector('.dot').className = 'dot ' + st;
       mini.querySelector('.ph').className = 'ph ' + (st === 'bad' ? 'ph-cloud-warning' : st === 'off' ? 'ph-cloud' : 'ph-cloud-check');

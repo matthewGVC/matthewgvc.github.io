@@ -16,7 +16,7 @@
      GVC_PIPELINE.confirmed(row, now)     false for a line nobody has touched in 60 days ("Not confirmed")
      GVC_PIPELINE.windowWords(row, today) "aiming Jan to Feb 2027", "Target passed", "Listed Oct 2026" or ''
      GVC_PIPELINE.stalled(lines, now)     { since: '14 Dec' } when the newest read is over two days old, else null
-     GVC_PIPELINE.homesWord(lines)        "2 homes (-1, -2)" for the lots of one development's lines, else ''
+     GVC_PIPELINE.homesWord(lines)        "House 1 · House 2" for the lots of one development's lines, else ''
      GVC_PIPELINE.stateCounts(g)          "n under way, n in the pipeline" for one state group
 
    group(devs, lines, o): devs are the board's development jobs ({ id, market, status: active | dormant | finished | archived }),
@@ -108,13 +108,16 @@
     return { since: +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1] };
   }
 
-  /* two lines on one development: "2 homes (-1, -2)" */
+  /* the lots a development's lines name, once each */
+  function lotsOf(lines) {
+    return (lines || []).map(function (r) { return r.lot; }).filter(Boolean).map(String).sort().filter(function (l, i, a) { return l !== a[i - 1]; });
+  }
+  /* two lines on one development: "House 1 · House 2" */
   function homesWord(lines) {
     if (!lines || lines.length < 2) return '';
-    var lots = lines.map(function (r) { return r.lot; }).filter(Boolean).sort();
-    if (lots.length !== lines.length) return lines.length + ' homes';
-    lots = lots.filter(function (l, i) { return l !== lots[i - 1]; });   // a home may have two lines: count the homes
-    return lots.length < 2 ? '' : lots.length + ' homes (' + lots.map(function (l) { return '-' + l; }).join(', ') + ')';
+    if (!lines.every(function (r) { return r.lot; })) return lines.length + ' homes';
+    var lots = lotsOf(lines);   // a home may have two lines: name the homes
+    return lots.length < 2 ? '' : lots.map(function (l) { return 'House ' + l; }).join(' · ');
   }
 
   function sectionKind(section) {
@@ -179,5 +182,5 @@
   }
 
   return { nyDay: today, LINKS: LINKS, STALE_DAYS: STALE_DAYS, freshness: freshness, confirmed: confirmed, windowWords: windowWords, stalled: stalled,
-    homesWord: homesWord, sectionKind: sectionKind, group: group, stateCounts: stateCounts };
+    homesWord: homesWord, lotsOf: lotsOf, sectionKind: sectionKind, group: group, stateCounts: stateCounts };
 });

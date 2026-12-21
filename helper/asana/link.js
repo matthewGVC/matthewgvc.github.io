@@ -93,7 +93,7 @@ function saleRentOf(task) {
 function isDuplicate(name) { return /\[\s*duplicate\s*\]/i.test(String(name || '')); }
 function withoutDuplicate(name) { return String(name || '').replace(/\[\s*duplicate\s*\]/ig, ' ').replace(/\s+/g, ' ').trim(); }
 /* two spellings of one street that the address files must keep apart (dev-addresses.js makes listings from Elliman, and hides Errors
-   lines): only the known-home test (homes.js) reads this list (D169) */
+   lines): only the known-home test (homes.js) and matchTask read this list (D169) */
 const ALSO_SPELLED = [[/\bforeman\b/i, 'Forman']];
 function oneSpelling(street) { return ALSO_SPELLED.reduce((s, x) => s.replace(x[0], x[1]), String(street || '')); }
 function kindAgrees(task, row) {
@@ -112,7 +112,9 @@ function matchTask(task, existing, kind) {
     const byDrive = props.filter(p => !p.asana_gid && p.core && p.core.driveLink === drive && kindAgrees(task, p));
     if (byDrive.length === 1) return { propertyId: byDrive[0].id };
   }
-  const at = props.filter(p => p.stage !== 'Archived' && p.side !== 'buy' && kindAgrees(task, p) && sameAddress(task.name, p.core));
+  // a street spelled two ways is one street here, so a task made again finds its own row (D169)
+  const same = p => sameAddress(task.name, p.core) || sameAddress(oneSpelling(task.name), p.core && Object.assign({}, p.core, { address: oneSpelling(p.core.address) }));
+  const at = props.filter(p => p.stage !== 'Archived' && p.side !== 'buy' && kindAgrees(task, p) && same(p));
   const free = at.filter(p => !p.asana_gid);
   if (kind === 'pitch') {
     const pf = pitches.filter(p => !p.asana_gid && p.outcome === 'open' && sameAddress(task.name, p.core));

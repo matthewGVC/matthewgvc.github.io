@@ -344,21 +344,35 @@
     var m = /^(?:house\s+)?(\d+)$/i.exec(addrUnit(p.core).unit || String(p.unit || '').trim());
     return m ? +m[1] : null;
   }
+  /* a development's own row; its house listing counts even when that row doesn't name the development */
+  function belongs(d, p) { return p.dev_project_id === d.id || (p.id === d.house_listing_id && !p.dev_project_id); }
+  /* its Asana task was deleted, merged away or marked a duplicate: from the row, or the column a small read asks for */
+  function goneOf(p) { return !!((p.asana && p.asana.gone) || p.gone); }
   function inTjList(p) { var s = (p.asana && p.asana.section) || p.asana_section; return !s || s === 'TJ New Dev'; }
   var ON_SALE = ['Live', 'Accepted offer', 'In contract'], LISTED = ['Prep', 'Sold', 'Rented'];   // not Off market: that house is still being built
   /* one development in HOMES: marks its listings' jobs, takes the folded ones out of `jobs` and onto its own */
   function foldHomes(d, props, jobs) {
-    var live = isLiveDev(d), total = homesOf(d), rowsOf = {}, folded = [];
+    var live = isLiveDev(d), total = homesOf(d), rowsOf = {}, folded = [], own = [];
     var dj = jobs.filter(function (j) { return j.type === 'development' && j.id === d.id; })[0];
-    props.filter(function (p) { return p.dev_project_id === d.id && p.side !== 'buy' && p.stage && p.stage !== 'Archived'; }).forEach(function (p) {
+    props.filter(function (p) { return belongs(d, p) && p.side !== 'buy' && p.stage && p.stage !== 'Archived'; }).forEach(function (p) {
       var i = jobs.map(function (j) { return j.id; }).indexOf(p.id), n = homeNo(d, p), fold = !!dj && live && p.stage === 'Prep' && inTjList(p);
-      if (n) (rowsOf[n] = rowsOf[n] || []).push({ id: p.id, stage: p.stage, fold: fold });
+      if (n) (rowsOf[n] = rowsOf[n] || []).push({ id: p.id, stage: p.stage, fold: fold, gone: goneOf(p) });
       if (i === -1) return;
-      if (fold) folded.push({ n: n, job: jobs.splice(i, 1)[0] }); else jobs[i].ownListing = true;
+      if (fold) folded.push({ n: n, job: jobs.splice(i, 1)[0] }); else { jobs[i].ownListing = true; own.push(jobs[i]); }
     });
     if (!dj) return;
+    // a row whose task is gone says nothing about its house while the house has another row; its own entry in `homes` is marked
+    var past = {};
+    Object.keys(rowsOf).forEach(function (n) {
+      var here = rowsOf[n].filter(function (r) { return !r.gone; });
+      if (here.length && here.length < rowsOf[n].length) { rowsOf[n].forEach(function (r) { if (r.gone) past[r.id] = true; }); rowsOf[n] = here; }
+    });
     folded.sort(function (a, b) { return (a.n || 99) - (b.n || 99); });
-    dj.homes = folded.map(function (f) { return { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market }; });
+    dj.homes = folded.map(function (f) {
+      var h = { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market };
+      if (past[h.id]) h.gone = true;
+      return h;
+    });
     var has = function (rows, stages) { return rows.some(function (r) { return !r.fold && stages.indexOf(r.stage) !== -1; }); };
     dj.homeRows = []; dj.homesListed = live;
     for (var k = 1; k <= total; k++) {
@@ -366,27 +380,34 @@
       dj.homeRows.push(rows.map(function (r) { return r.id; }));
       if (!has(rows, ON_SALE) && (rows.some(function (r) { return r.fold; }) || !has(rows, LISTED))) dj.homesListed = false;
     }
+    var takeAgents = function (h) {
+      h.agents.forEach(function (a) { if (dj.agents.indexOf(a) === -1) dj.agents.push(a); });
+      dj.agentIds = (dj.agentIds || []).concat(h.agentIds.filter(function (a) { return (dj.agentIds || []).indexOf(a) === -1; }));
+    };
     folded.forEach(function (f) {
       var h = f.job, first = total > 1 && f.n ? 'House ' + f.n + ': ' : '';
       dj.match = dj.match.concat(h.match.map(function (m) { return Object.assign({}, m, { text: first + m.text, owner: { id: h.id, table: 'properties', name: h.name, asanaUrl: h.asanaUrl } }); }));
-      h.agents.forEach(function (a) { if (dj.agents.indexOf(a) === -1) dj.agents.push(a); });
-      dj.agentIds = (dj.agentIds || []).concat(h.agentIds.filter(function (a) { return (dj.agentIds || []).indexOf(a) === -1; }));
+      takeAgents(h);
       dj.place = dj.place || h.place; dj.asanaUrl = dj.asanaUrl || h.asanaUrl;
       if (h.id === d.house_listing_id) dj.house = { id: h.id, slug: h.slug, href: h.href };
     });
+    own.forEach(takeAgents);   // a home that is a listing now is still on this lot, and so are its agents
     dj.mismatches = dj.match.length;
     if (folded.length === 1) dj.price = dj.price || folded[0].job.price;
   }
-  /* a two-home lot's listings, one per home and in order: [{ n, slug }]. The one still for sale or in prep, else the last one;
-     [] for any other development. What a page on the lot links to */
-  function lotHomes(d, props) {
-    var of = {};
+  /* a two-home lot's houses, in order: [{ n, id, href }], href the page of each house's listing (the house listing's is the lot's own page).
+     One row a house: one whose task isn't gone first, then one still for sale or in prep, then the last one. { open: true } leaves closed
+     houses out (an agent may not list them). [] for any other development. What the pages of a lot, and its row on the board, link to */
+  function lotHomes(d, props, o) {
+    var of = {}, rank = function (p) { return (goneOf(p) ? 0 : 2) + (CLOSED.indexOf(p.stage) === -1 ? 1 : 0); };
     if (homesOf(d) < 2) return [];
     (props || []).forEach(function (p) {
-      var n = p.side !== 'buy' && p.stage && p.stage !== 'Archived' && homeNo(d, p);
-      if (n && (!of[n] || ON_SALE.concat('Prep').indexOf(of[n].stage) === -1)) of[n] = p;
+      var n = belongs(d, p) && p.side !== 'buy' && p.stage && p.stage !== 'Archived' && homeNo(d, p);
+      if (n && (!of[n] || rank(p) > rank(of[n]) || (rank(p) === rank(of[n]) && CLOSED.indexOf(p.stage) !== -1))) of[n] = p;
     });
-    return Object.keys(of).sort().map(function (n) { return { n: +n, id: of[n].id, slug: of[n].slug }; });
+    return Object.keys(of).sort().filter(function (n) { return !(o && o.open && CLOSED.indexOf(of[n].stage) !== -1); }).map(function (n) {
+      return { n: +n, id: of[n].id, href: of[n].id === d.house_listing_id ? '?dev=' + encodeURIComponent(d.slug) : '?listing=' + encodeURIComponent(of[n].slug) };
+    });
   }
   /* `list` without the developments whose every home is a listing among `all`, the jobs this person may see (a person who may not list
      one of them keeps the development) */

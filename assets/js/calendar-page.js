@@ -276,7 +276,7 @@
      an event on a closed deal is hidden for an agent by inList, and stays for people who see archived work).
      Only the columns scope and the deal link need: no pitches (an event is tied to a property, never to a pitch), no milestones, scan or Drive state,
      and from the deal's core only the agents' ids. One read of every property, split here into those with a stage and those without. */
-  var PROP_COLS = 'id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,asana_section:asana->>section';
+  var PROP_COLS = 'id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,asana_section:asana->>section,gone:asana->>gone';
   var DEV_COLS = 'id,slug,label,market,status,archived_at,house_listing_id';   // status: a possible return or finished development isn't live work (who-sees isLive)
   function readJobs() {
     return Promise.all([

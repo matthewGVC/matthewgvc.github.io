@@ -655,6 +655,18 @@ check('a one-house development that is a possible return keeps its house as its 
 
   const casa = { id: 'dC', slug: 'casa-avenida', label: 'Casa Avenida', market: 'FL', milestones: {} };
   const units = build([row('c1', 'dC', '1', 'Live'), row('c2', 'dC', '2', 'Prep')], [casa]);
+  /* the review's safeguards */
+  const G = o => Object.assign({ core: { address: '304 Union Ln', unit: 'House 2', agentIds: [] }, asana: { section: 'Active', gone: '2026-12-20T10:00:00Z' } }, o);
+  check('a house listing that does not point back still folds, unless it names another development', [say(build([row('b1', null, '', 'Prep')], [DEVS.brad])), say(build([row('b1', 'dX', '', 'Prep')], [DEVS.brad]))], [['dev(1)'], ['b1', 'dev']]);
+  const both = build([row('u1', 'dU', 'House 1', 'Live', { asana: { section: 'Active' } }), row('u2', 'dU', 'House 2', 'Prep', { asana: { section: 'TJ New Dev', gone: '2026-12-20T10:00:00Z' } }), row('u9', 'dU', 'House 2', 'Prep', { asana: { section: 'In Prep to List' } })], [DEVS.union]);
+  const lotJ = both.find(j => j.type === 'development');
+  check('a row whose task is gone does not hold its house back when the house has another', [lotJ.homesListed, lotJ.homeRows, lotJ.homes.map(h => [h.id, h.gone])], [true, [['u1'], ['u9']], [['u2', true]]]);
+  check('the same from a read with only the column', build([row('u1', 'dU', 'House 1', 'Live', { asana: { section: 'Active' } }), row('u2', 'dU', 'House 2', 'Prep', { gone: '2026-12-20T10:00:00Z' }), row('u9', 'dU', 'House 2', 'Prep', { asana: { section: 'In Prep to List' } })], [DEVS.union]).find(j => j.type === 'development').homesListed, true);
+  check('the only row a house has counts, gone or not', build([row('u1', 'dU', 'House 1', 'Live', { asana: { section: 'Active' } }), row('u2', 'dU', 'House 2', 'Prep', { asana: { section: 'TJ New Dev', gone: 'x' } })], [DEVS.union]).find(j => j.type === 'development').homesListed, false);
+  check('a lot takes its agents from its listed homes too', build([row('u1', 'dU', 'House 1', 'Prep'), row('u2', 'dU', 'House 2', 'Live', { asana: { section: 'Active' }, core: { address: '304 Union Ln', unit: 'House 2', agentIds: ['agent-z'] } })], [DEVS.union]).find(j => j.type === 'development').agentIds.includes('agent-z'), true);
+  const lh = (ps, o) => W.lotHomes(DEVS.union, ps, o).map(h => [h.n, h.id, h.href]);
+  check('lotHomes: one a house, the one not gone and still for sale first; the house listing by the lot\'s page', lh([row('u1', 'dU', 'House 1', 'Sold'), G(row('u3', 'dU', 'House 2', 'Live')), row('u2', 'dU', 'House 2', 'Prep')].map((p, i) => i === 1 ? Object.assign(p, { asana: { gone: 'x' } }) : p)), [[1, 'u1', '?dev=304-union-ln'], [2, 'u2', '?listing=u2']]);
+  check('lotHomes: an agent is given no closed house', lh([row('u1', 'dU', 'House 1', 'Sold'), row('u2', 'dU', 'House 2', 'Live')], { open: true }), [[2, 'u2', '?listing=u2']]);
   check('a development not in the list is exactly as before', [say(units), units.some(j => 'homes' in j || 'homesListed' in j || 'ownListing' in j)], [['c1', 'c2', 'dev'], false]);
   const LINKS = require('../assets/js/dev-pipeline.js').LINKS, lots = Array.from(new Set(Object.keys(LINKS).filter(g => LINKS[g].lot).map(g => LINKS[g].slug))).sort();
   check('the two-home lots are the ones the pipeline links name', Object.keys(W.HOMES).filter(s => W.HOMES[s] === 2).sort(), lots);

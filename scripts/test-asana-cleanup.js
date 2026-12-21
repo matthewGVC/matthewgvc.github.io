@@ -273,6 +273,10 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     check('a task with a unit never becomes the lot\'s house listing', [none.T.properties[0].dev_project_id, none.T.dev_projects[0].house_listing_id], ['d1', null]);
     const forman = await read(book({ properties: [] }), '315 Forman Ave (House 1)');
     check('Forman is Foreman to this test', forman.T.properties[0].dev_project_id, 'd2');
+    const remade = book({ properties: [listing('p5', null, '315 Foreman Ave', 'House 1', { dev_project_id: 'd2' })] }); await read(remade, '315 Forman Ave (House 1)');
+    check('a task made again under the other spelling takes its own row, never a second one', remade.T.properties.map(p => [p.id, p.asana_gid]), [['p5', 'own2']]);
+    const held = book({ properties: [listing('p5', 'own1', '315 Foreman Ave', 'House 1', { dev_project_id: 'd2' })] });
+    check('and while that row still has a live task, it is the same address', require('../helper/asana/link.js').matchTask(task('own2', '315 Forman Ave (House 1)'), { properties: held.T.properties }, 'listing').taken, 'p5');
     check('and only to this test: the shared address files keep them apart', [require('../assets/js/address-aliases.js').sameStreet('315 Forman Ave', '315 Foreman Ave'), require('../assets/js/dev-addresses.js').of('315-foreman-ave').some(s => /forman/i.test(s))], [false, false]);
 
     const { wantOf } = require('../helper/backfill/check.js'), H1 = db => db.T.properties.find(p => p.id === 'p1');

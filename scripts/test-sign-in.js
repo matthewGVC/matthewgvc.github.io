@@ -165,6 +165,23 @@ const P = require('../assets/js/property-library.js');
       new URL(p3.url()).hash], ['ga', '']);
     check('9b: nothing of Google\'s left in the address or local storage', await p3.evaluate(() => JSON.stringify(localStorage).includes('prt') || location.href.includes('prt')), false);
     await p3.close();
+    /* the site lead's page: an outside person is asked only who they are, and nothing of Google's is kept */
+    const p4 = await browser.newPage(), kept4 = [];
+    await p4.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await p4.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u","email":"builder@example.com"}' }));
+    await p4.route('**/auth/v1/authorize**', r => r.fulfill({ status: 200, contentType: 'text/html', body: 'google' }));
+    await p4.route('**/functions/v1/drive-token', r => { kept4.push(r.request().postData()); r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    await p4.goto(BASE + '/workspace/site/', { waitUntil: 'networkidle' });
+    await p4.click('#gateBtn');
+    await p4.locator('dialog.gvc-signin').waitFor({ state: 'visible', timeout: 5000 });
+    await Promise.all([p4.waitForURL('**/auth/v1/authorize**', { timeout: 5000 }), p4.click('dialog.gvc-signin .gvc-signin-google')]);
+    const go4 = new URL(p4.url());
+    check('site page: Google is asked only who the person is, never for their Drive', [go4.searchParams.get('provider'), go4.searchParams.get('scopes'), go4.searchParams.get('access_type'), new URL(go4.searchParams.get('redirect_to') || 'x:').pathname],
+      ['google', null, null, '/workspace/site/']);
+    await p4.goto(BASE + '/workspace/site/#access_token=ga&refresh_token=gr&expires_in=3600&token_type=bearer&provider_token=pt&provider_refresh_token=prt', { waitUntil: 'networkidle' });
+    check('site page: signed in, with no Drive pass or permission kept', [JSON.parse(await p4.evaluate(() => localStorage.getItem('gvc.props.session')) || '{}').access_token,
+      await p4.evaluate(() => sessionStorage.getItem('gvc.drive.web.token')), kept4], ['ga', null, []]);
+    await p4.close();
     await browser.close();
   } else {
     console.log('  (part 2 skipped: set BASE to a running static server)');

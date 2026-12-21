@@ -160,8 +160,10 @@ The old files are never moved, renamed or read as the new listing's.
 - **A listing already here** (`makeFresh`): a request with `property_id` and `fresh_folder`, for a sell-side listing in Prep with no piece being made.
   One versioned write points the listing at the new folder, starts `scan` again with `fresh { since, earlierUrl, own }` and clears the photo picks; two
   lines go in the change log; then Asana's Drive Link is written if it is blank or still holds the old folder (`writeFolderStep`'s `replaces`), only
-  while `folder-asana.json` is on. A stop partway is finished from the request's `result`. No Claude call; three Asana calls at most.
-- **Make its folder** still stops at an old folder, and keeps its path as `result.existing` so the card can offer the fresh one inside it.
+  while `folder-asana.json` is on. A stop partway is finished from the request's `result`: once the
+  listing is on the new folder a failed last step leaves the request `working`, and it is tried again every ten minutes, three times in all. No Claude call; three Asana calls at most.
+- **Make its folder** still stops at an old folder, and keeps its path as `result.existing` so the card can offer the fresh one inside it; a fresh request that fails for
+  a listing with no link keeps it too.
 
 Tests: `test-folder-make.js`, `test-asana-write.js`, `test-asana-events.js`, `test-start-prove.js`, `test-add-place.js`,
 `test-migrations.js`.

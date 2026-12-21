@@ -122,7 +122,7 @@
     var ask = { nonce: randomHex(), state: randomHex() };
     return global.crypto.subtle.digest('SHA-256', new TextEncoder().encode(ask.nonce)).then(function (buf) {
       var hashed = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-      global.sessionStorage.setItem(SITE_ASK, JSON.stringify(ask));
+      try { global.sessionStorage.setItem(SITE_ASK, JSON.stringify(ask)); } catch (e) { throw new Error('This browser is blocking what signing in needs. Try another browser.'); }
       global.location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
         client_id: CFG.siteGoogleClient, redirect_uri: global.location.origin + '/workspace/site/', response_type: 'id_token',
         scope: 'openid email profile', nonce: hashed, state: ask.state, prompt: 'select_account' }));
@@ -135,7 +135,7 @@
     try { global.history.replaceState(null, '', global.location.pathname + global.location.search); } catch (e) { /* the address keeps the fragment */ }
     try { ask = JSON.parse(global.sessionStorage.getItem(SITE_ASK) || 'null'); global.sessionStorage.removeItem(SITE_ASK); } catch (e) { /* no storage: refused below */ }
     if (!ask || !q.get('id_token') || q.get('state') !== ask.state) return Promise.reject(new Error('Google didn\'t finish signing you in. Try again.'));
-    return auth('token?grant_type=id_token', { provider: 'google', id_token: q.get('id_token'), nonce: ask.nonce }, 15000).then(function (r) {
+    return auth('token?grant_type=id_token', { provider: 'google', id_token: q.get('id_token'), nonce: ask.nonce }, 15000).catch(function () { return { ok: false }; }).then(function (r) {
       if (!r.ok || !r.body.access_token) throw new Error('We couldn\'t sign you in just now. Try again, or ask James.');
       me = null; keepSession(r.body); return true;
     });
@@ -220,6 +220,7 @@
   var EMAIL_KEY = 'gvc.signin.email';
   function askSignIn(reason) {
     if (signedIn()) return Promise.resolve(true);
+    if (outsiderPage()) return siteSignIn().then(function () { return false; }, function () { return false; });   // no team email box here: straight to Google
     var doc = global.document;
     return new Promise(function (resolve) {
       var d = doc.createElement('dialog');

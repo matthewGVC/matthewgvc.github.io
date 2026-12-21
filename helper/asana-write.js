@@ -424,20 +424,26 @@ function stageCaller(cfg, fetch) { return folderCaller(cfg, fetch); }
 
 /* what the proof (helper/stage-prove.js) records and compares, read with two GETs and nothing written:
    { name, completed, status, section, stage, followers: [{ gid, name }], subtasks: [{ gid, name, completed }], comments }
-   (comments is the number of comment stories in the task's one response: system stories such as a section change do not count) */
+   (comments is the number of comment stories in the task's one response: system stories such as a section change do not count)
+   `full` (helper/fix-prove.js) adds: fields { name: value } for every custom field, due, assignee, places (every project and section the task is in)
+   and each subtask's due date */
 async function stageRecord(call, taskGid, projectGid, opts) {
-  const who = !!(opts && opts.who);   // only the bring-back proof asks who each subtask is assigned to and what kind of story each is
+  const who = !!(opts && opts.who), full = !!(opts && opts.full);   // only the bring-back proof asks who each subtask is assigned to and what kind of story each is
   const gid = encodeURIComponent(taskGid);
-  const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + ',followers.name');
-  const subs = await call('GET', '/tasks/' + gid + '/subtasks?opt_fields=name,completed' + (who ? ',assignee.name' : ''));
+  const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + ',followers.name' + (full ? ',due_on,assignee.name,memberships.project.name,' + VALUE_FIELDS : ''));
+  const subs = await call('GET', '/tasks/' + gid + '/subtasks?opt_fields=name,completed' + (who ? ',assignee.name' : '') + (full ? ',due_on' : ''));
   const stories = await call('GET', '/tasks/' + gid + '/stories?opt_fields=type' + (who ? ',resource_subtype' : ''));
   const now = stageShape(task, projectGid);
   const by = (a, b) => String(a.gid).localeCompare(String(b.gid));
   return Object.assign({ name: String((task && task.name) || ''), completed: !!(task && task.completed), inProject: !!now.member,
     status: now.shape.fields[STAGE_FIELD], section: now.shape.section, stage: MAP.stageOf(now.shape).stage || null,
     followers: ((task && task.followers) || []).map(f => ({ gid: String(f.gid), name: String(f.name || '') })).sort(by),
-    subtasks: (subs || []).map(s => Object.assign({ gid: String(s.gid), name: String(s.name || ''), completed: !!s.completed }, who ? { assignee: s.assignee && s.assignee.name ? String(s.assignee.name) : null } : {})).sort(by),
-    comments: (stories || []).filter(x => x && x.type === 'comment').length }, who ? { stories: (stories || []).reduce((n, x) => { const k = String((x && x.resource_subtype) || (x && x.type) || 'unknown'); n[k] = (n[k] || 0) + 1; return n; }, {}) } : {});
+    subtasks: (subs || []).map(s => Object.assign({ gid: String(s.gid), name: String(s.name || ''), completed: !!s.completed }, who ? { assignee: s.assignee && s.assignee.name ? String(s.assignee.name) : null } : {}, full ? { due: s.due_on || null } : {})).sort(by),
+    comments: (stories || []).filter(x => x && x.type === 'comment').length }, who ? { stories: (stories || []).reduce((n, x) => { const k = String((x && x.resource_subtype) || (x && x.type) || 'unknown'); n[k] = (n[k] || 0) + 1; return n; }, {}) } : {}, full ? {
+    fields: ((task && task.custom_fields) || []).reduce((n, f) => { const v = valueOf(f); n[String(f.name)] = v === undefined ? null : v; return n; }, {}),
+    due: (task && task.due_on) || null, assignee: task && task.assignee ? String(task.assignee.name || task.assignee.gid) : null,
+    places: ((task && task.memberships) || []).filter(m => m && m.project).map(m => ({ gid: String(m.project.gid) + '/' + String((m.section && m.section.gid) || ''), project: String(m.project.name || m.project.gid), section: (m.section && m.section.name) || null })).sort(by)
+  } : {});
 }
 
 const stageTooOld = (w, at) => { const t = Date.parse(w && w.asked_at); return !Number.isFinite(t) || at.getTime() - t > STAGE_OLD_MS; };
@@ -1067,5 +1073,5 @@ async function syncOneTask(o) {
 module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
   writeStage, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
-  readFixSwitch, fixSwitchFile, fixReason, FIX_SAY, FIX_DAILY,
+  readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY,
   creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };

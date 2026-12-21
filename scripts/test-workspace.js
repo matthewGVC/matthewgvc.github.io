@@ -1482,19 +1482,24 @@ function part(n) {
     // the hidden attribute must hide whatever display the part's own CSS sets (.seg, .grid3, .health, #mineL ...): the computed style, not only the attribute
     check('agent home: every part left out is really not drawn (computed display none)', await t.page.evaluate(() => ['mkt', 'archL', 'mineL', 'tasks', 'waitCard'].filter(id => { const e = document.getElementById(id); return !e || !e.hidden || getComputedStyle(e).display !== 'none'; })), []);
     check('agent home: the sync parts and Sync now are hidden and not drawn; the main area is drawn', await t.page.evaluate(() => [...['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)), ...document.querySelectorAll('.sync-row')].filter(e => getComputedStyle(e).display !== 'none').length + ':' + getComputedStyle(document.querySelector('main')).display), '0:block');
-    check('agent home: their own job first, then the NYC live deals and the other state\'s development (not its listings)', [agentRows[0], agentRows.slice(1).sort()], ['100 Example St 4A', ['20 Sample Ave 7B', '619 Example Ave', '90 Pitch St 11B']]);
+    check('agent home: their own job first, then the NYC live deals, and no development (D155)', [agentRows[0], agentRows.slice(1).sort()], ['100 Example St 4A', ['20 Sample Ave 7B', '90 Pitch St 11B']]);
     check('agent home: Coming up and the jobs list only (the side column shows, Tasks and Waiting do not, no thin rule)', [await t.page.$$eval('#jobs .own-end', e => e.length), await t.page.evaluate(() => ['archL', 'mkt', 'mineL', 'tasks', 'waitCard'].filter(id => !document.getElementById(id).hidden)), await visible(t.page, '#upCard'), await t.page.evaluate(() => ['stats', 'view', 'typ', 'stg', 'chartWrap', 'asCard', 'deCard'].filter(id => document.getElementById(id)))], [0, [], true, []]);
-    check('agent home: no error count in the header or the lead (they have no Errors page)', [await text(t.page, '#mmTotal'), await text(t.page, '#lead')], [null, '1 of yours · 4 jobs on the team']);
+    check('agent home: no error count in the header or the lead (they have no Errors page)', [await text(t.page, '#mmTotal'), await text(t.page, '#lead')], [null, '1 of yours · 3 jobs on the team']);
     await t.ctx.close();
     {
-      // another state's development shows as its own row (the exception); its units (listings of it) do not
+      // another state's development is not on a New York agent's list (D155), nor are its units
       const RU = rowsFor(); RU.properties.push({ id: 'pu1', slug: '619-unit-2a', label: '619 Unit 2A', kind: 'sale', market: 'NJ', stage: 'Live', stage_source: 'seed', version: 1, dev_project_id: 'd1', core: { address: '619 Example Ave', unit: '2A' }, folder_state: 'linked', drive_folder: 'u' });
       const tu = await open(browser, { rows: RU, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
       const names = await ovNames(tu.page);
-      check('an NYC agent sees the NJ development\'s row and none of its units', [names.includes('619 Example Ave'), names.some(n => /619 Unit|Example Ave 2A|2A/.test(n) && n !== '619 Example Ave')], [true, false]);
+      check('an NYC agent sees neither the NJ development nor its units', [names.length > 0, names.includes('619 Example Ave'), names.some(n => /619 Unit|2A/.test(n))], [true, false, false]);
       await tu.page.fill('#wsSearch', '2A');
       check('an NYC agent searching a unit of another state\'s development finds nothing', await ovNames(tu.page), []);
       await tu.ctx.close();
+      for (const [nm, ini, m, has] of [['Marli Silver', 'MS', 'NJ', true], ['Nicole Melveney', 'NM', 'FL', false]]) {
+        const ta = await open(browser, { rows: rowsFor(), members: [{ name: nm, initials: ini, role: 'team', market: m }] });
+        check('an agent in ' + m + (has ? ' sees' : ' does not see') + ' the NJ development', (await ovNames(ta.page)).includes('619 Example Ave'), has);
+        await ta.ctx.close();
+      }
     }
     t = await open(browser, { rows: RH, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }] });
     check('tour: every step of the Overview tour is on the page', await t.page.evaluate(() => GVC_WALK.missing('overview', { role: 'team' })), []);
@@ -1850,15 +1855,15 @@ function part(n) {
     RA.properties.find(x => x.id === 'p2').core.agentIds = ['katie-cook'];
     tk = await open(browser, { rows: RA, members: [KATIE] });
     check('agent: no page errors', tk.errors, []);
-    check('agent groups: Your deals first, then the state\'s deals by stage; an owner\'s Prep and other states\' listings are not theirs to see', await ovGroups(tk.page), [['own', '1'], ['live', '1'], ['contract', '1'], ['pitch', '1'], ['dev', '1']]);
+    check('agent groups: Your deals first, then the state\'s deals by stage; an owner\'s Prep and other states\' listings are not theirs to see', await ovGroups(tk.page), [['own', '1'], ['live', '1'], ['contract', '1'], ['pitch', '1']]);   // no development: another state's is not theirs (D155)
     check('agent groups: their own deal is in Your deals and nowhere below, and every job is listed once', [await groupNames(tk.page, 'own'), await groupNames(tk.page, 'live'), (await ovNames(tk.page)).slice().sort()],
-      [['20 Sample Ave 7B'], ['55 Other St'], ['100 Example St 4A', '20 Sample Ave 7B', '55 Other St', '619 Example Ave', '90 Pitch St 11B']]);
+      [['20 Sample Ave 7B'], ['55 Other St'], ['100 Example St 4A', '20 Sample Ave 7B', '55 Other St', '90 Pitch St 11B']]);
     const a2 = await keyOf(tk.page, '20 Sample Ave 7B'), a5 = await keyOf(tk.page, '55 Other St'), a1 = await keyOf(tk.page, '100 Example St 4A');
     check('warn words, agent: none on any job, their own included (the warn words are Errors lines)', [a2.warn, a5.warn, a1.warn], ['', '', '']);
     check('error counts, agent: none on a job that is not theirs (the owner sees 4 on 100 Example St)', [a1.errs, a2.errs, await tk.page.$$eval('#jobs .pj-e', e => e.length)], ['', '', 0]);
     check('Coming up, agent: their own showing from the Calendar and their own date; no red line for another agent\'s late closing', [(await upLines(tk.page, '#up > .up-i')).map(x => x[0] + '|' + x[2]), (await text(tk.page, '#up > .up-i')).includes('Open house')], [['20 Sample Ave 7B|false', '20 Sample Ave 7B|false'], true]);
     check('Coming up, agent: the rest of the team is one closed line, late ones first', [await text(tk.page, '#up details.up-team > summary'), await tk.page.$eval('#up details.up-team', d => d.open), (await upLines(tk.page, '#up details.up-team .up-i')).map(x => x[0] + '|' + x[2])],
-      ['The rest of the team\'s dates (4)', false, ['100 Example St 4A|true', '55 Other St|true', '55 Other St|false', '619 Example Ave|false']]);
+      ['The rest of the team\'s dates (3)', false, ['100 Example St 4A|true', '55 Other St|true', '55 Other St|false']]);
     const calUrls = tk.urls.filter(u => /calendar_events/.test(u));
     check('Overview, agent: exactly one calendar_events read, their own events only, the next two weeks, showings and open houses', [calUrls.length, /agent_ids=cs\.\{katie-cook\}/.test(calUrls[0] || ''), /kind=in\.\(listing_showing,buyer_showing,open_house\)/.test(calUrls[0] || ''), /limit=30/.test(calUrls[0] || ''), /starts_at=gte\./.test(calUrls[0] || '') && /starts_at=lt\./.test(calUrls[0] || '')], [1, true, true, true, true]);
     await tk.ctx.close();

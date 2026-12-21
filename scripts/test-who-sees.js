@@ -170,10 +170,10 @@ check('inList: James sees NJ and FL, not NYC (the NYC unit of an FL development 
   ids('james', 'inList'), ['a', 'd', 'u2', 'u3', 'ad']);
 check('inScope: James opens every unit of a development, not NYC standalone', ids('james', 'inScope'), ['a', 'd', 'u1', 'u2', 'u3', 'ad']);
 check('inList: Karl FL only plus the development', ids('karl', 'inList'), ['d', 'u2', 'u3', 'ad']);
-check('inList: Katie live NYC, the FL development row, her own-state unit of it, no FL unit',
-  ids('katie', 'inList'), ['d', 'u1', 'l', 'p']);
+check('inList: Katie live NYC and her own-state unit of the FL development; not the development (D155), no FL unit',
+  ids('katie', 'inList'), ['u1', 'l', 'p']);
 check('inScope: Katie opens the NYC unit of a development whatever its stage and the live FL ones too', ids('katie', 'inScope'), ['d', 'u1', 'u2', 'u3', 'l', 'p']);
-check('inList: Katie\'s list has the FL development row but none of its FL units',
+check('inList: Katie\'s list has none of the FL development\'s FL units',
   all.filter(j => P.katie.inList(j) && j.devProjectId && j.market === 'FL').map(j => j.id), []);
 check('inScope: a sold unit opens for an agent', P.katie.inScope(flUnitSold), true);
 check('inList: a sold unit is not listed for an agent', P.katie.inList(flUnitSold), false);
@@ -185,13 +185,22 @@ check('inList: Archived hidden from an agent', P.katie.inList(nycArchived), fals
 check('inList: Not won hidden from an agent', P.katie.inList(notWon), false);
 check('inList: a pitch an agent is only suggested on still lists', P.katie.inList(nycPitchSuggested), true);
 check('inList: an archived development is hidden from an agent', P.katie.inList(archivedDev), false);
-check('inList: Marli sees her NJ listing and the FL development only', ids('marli', 'inList'), ['a', 'd']);
+check('inList: Marli sees her NJ listing and not the FL development (D155)', ids('marli', 'inList'), ['a']);
+// D155: an agent lists their own state's developments only, and a New York agent none; ops, marketing and the shared sign-in still list every state's
+{
+  const dev = (m) => job({ id: 'dev-' + m, type: 'development', market: m, status: 'active' });
+  const seen = (w) => ['NYC', 'NJ', 'FL'].filter(m => w.inList(dev(m)));
+  check('inList, developments: a New York agent none, a New Jersey agent NJ, a Florida agent FL', [seen(P.katie), seen(P.marli), seen(P.nicole)], [[], ['NJ'], ['FL']]);
+  check('inList, developments: an agent in New York and Florida lists Florida\'s', seen(of({ name: 'X', role: 'team', markets: ['NYC', 'FL'] }, { roster })), ['FL']);
+  check('inList, developments: everyone else as before', ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'karl', 'shared'].map(n => seen(P[n]).length), Array(7).fill(3));
+  check('inList, developments: the view-as agents match', SEES_.PREVIEWS.filter(p => p.who.role === 'team').map(p => [p.key].concat(seen(of(p.who, { roster }))).join()), ['agent-nyc', 'agent-nj,NJ', 'agent-fl,FL']);
+}
 check('inList: Nicole sees the FL development and its live unit; not the sold unit', ids('nicole', 'inList'), ['d', 'u3']);
 check('inList: John same as Katie', ids('john', 'inList'), ids('katie', 'inList'));
 check('inList: shared sees every state, live only, no sold unit, no NYC-unit exclusion',
   ids('shared', 'inList'), ['a', 'd', 'u1', 'u3', 'l', 'p']);
 check('inScope: shared opens a sold unit, not a sold standalone', [P.shared.inScope(flUnitSold), P.shared.inScope(nycSold)], [true, false]);
-check('inList: no-market team member sees only developments and their live units are not listed', ids('nomarket', 'inList'), ['d']);
+check('inList: a team member with no market lists nothing, developments included', ids('nomarket', 'inList'), []);
 check('inScope: no-market team member opens development, any unit', ids('nomarket', 'inScope'), ['d', 'u1', 'u2', 'u3']);
 check('inScope/inList: null role nothing', [ids('nullRole', 'inScope'), ids('nullRole', 'inList')], [[], []]);
 check('inScope/inList: helper nothing', [ids('helper', 'inScope'), ids('helper', 'inList')], [[], []]);

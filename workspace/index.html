@@ -540,7 +540,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     }
     var others = '';
     GROUPS.concat([['other', 'Other']]).forEach(function (G) {
-      // a person who sees one market still sees every market's developments: the heading says so
+      // an ops manager for one market still sees every market's developments: the heading says so (an agent has only their own state's)
       var title = G[0] === 'dev' && S.markets && rest.some(function (g) { return groupOf(g.lead) === 'dev' && S.markets.indexOf(g.lead.market) === -1; }) ? 'Developments, every market' : G[1];
       others += section(title, rest.filter(function (g) { return groupOf(g.lead) === G[0]; }).sort(lead(byRank)), G[0]);
     });

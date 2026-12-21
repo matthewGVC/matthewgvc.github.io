@@ -15,7 +15,7 @@
    too. An archived listing takes no new showing. A development's unit keeps the calendar's card and nothing more.
    A read that fails is said, never drawn as "nothing here". Under View as nothing can be added or removed.
    Titles, locations, names and feedback are the team's own words and are drawn inside data-words="raw".
-   "Copy this week's update" is for the same people: words for the listing's owner, which a person edits and sends from their
+   "This week's update for the owner" is for the same people: words for the listing's owner, which a person edits and sends from their
    own email (Matt, 2026-12-21). Nothing here sends anything.
    Nothing here writes to Google; feedback goes through add_feedback(), a showing through add_showing() and
    remove_showing().
@@ -81,7 +81,7 @@
     }
     function updateHtml() {
       if (!marks() || !mayAdd()) return '';
-      return '<div class="shw-up"><button class="b sm" type="button" id="shwUp">Copy this week\'s update</button><div id="shwUpBox" hidden></div></div>';
+      return '<div class="shw-up"><button class="b sm" type="button" id="shwUp">This week\'s update for the owner</button><div id="shwUpBox" hidden></div></div>';
     }
     function draw() {
       var keys = {}; list.forEach(function (e) { keys[e.event_key] = 1; });
@@ -94,7 +94,7 @@
       var past = list.filter(function (e) { return !ahead(e); });
       var ul = function (rows) { return '<ul class="cal-list">' + rows.map(function (e) { return rowHtml(e, waits.indexOf(e) !== -1); }).join('') + '</ul>'; };
       host.innerHTML = '<div class="card" id="showingsCard"><div class="card-h"><div><h2>Showings</h2>' + (waits.length ? '<p id="showingsWait">' + esc(S.waitingLine(waits.length)) + '</p>' : '') + '</div>' +
-        (lost ? '' : '<span class="chip made" id="showingsN">' + list.length + '</span>') + '</div>' +
+        (!typedOk && !unit ? '' : '<span class="chip made" id="showingsN">' + list.length + '</span>') + '</div>' +
         '<p class="soft" id="shwNote" role="status"></p>' +
         (lost ? '<p class="soft" id="showingsLost">Couldn\'t load the showings right now. Reload the page.</p>' : '') +
         (!fbOk ? '<p class="soft" id="showingsNoFb">Couldn\'t load the feedback right now. Reload the page.</p>' : '') +

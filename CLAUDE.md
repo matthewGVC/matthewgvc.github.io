@@ -250,8 +250,7 @@ Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, 
 A listing's page has a **Showings** card. A showing is a calendar event or one a person wrote down there (`typed_showings`, migration 0047:
 the day and who showed it, never a buyer's name); `assets/js/showings.js` joins the two and holds the one rule for "needs feedback" (ours, not
 cancelled, 1 to 14 days ago, nothing heard; `node scripts/test-showings.js`). The Overview's "3 showings need feedback" line
-(`assets/js/showings-line.js`) and the Sunday email's Showings section count by the same rule. Whoever may add feedback on a listing also has **Copy this
-week's update**: words for the listing's owner, which a person edits and sends from their own email. The workspace sends an owner nothing.
+(`assets/js/showings-line.js`) and the Sunday email's Showings section count by the same rule. Whoever may add feedback on a listing (not on a development's unit) also has **This week's update for the owner**: words for the listing's owner, which a person edits and sends from their own email. The workspace sends an owner nothing.
 
 ### Anything that costs money needs a cap
 Every question the helper asks Claude goes through `helper/usage.js` (300 a day across all jobs; a refusal from Claude's

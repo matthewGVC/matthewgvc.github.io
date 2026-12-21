@@ -2371,6 +2371,8 @@ function part(n) {
     t = await open(browser, { rows: unit(true) });
     check('showings line: a one-house development is, and links to its page', [(await said(t))[0], /dev=619-example-ave/.test(await t.page.getAttribute('#shWait a', 'href') || '')], ['1 showing needs feedback', true]);
     await t.ctx.close();
+    const bought = SW({ calendar_events: [], typed_showings: [wrote('w1', 'p1', -2)] }); bought.properties[0].side = 'buy';
+    check('showings line: a purchase of ours is not counted', (await see(bought))[0], null);
     const many = SW({ calendar_events: [], typed_showings: [] });
     for (let i = 0; i < 7; i++) { many.properties.push(Object.assign({}, many.properties[1], { id: 'm' + i, slug: 'm' + i, core: { address: (30 + i) + ' Many St' }, de_listing_id: null, match: null })); many.typed_showings.push(wrote('m' + i, 'm' + i, -2)); }
     check('showings line: at most five addresses, then "and more"', (await see(many)).slice(0, 2).map(x => Array.isArray(x) ? [x.length, x[5]] : x), ['7 showings need feedback', [6, 'and more']]);
@@ -2378,6 +2380,11 @@ function part(n) {
     check('showings line, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     await t.page.click('#shWait summary');
     if (process.env.SHOTS) await (await t.page.$('#upCard')).screenshot({ path: process.env.SHOTS + '/overview-line.png' });
+    await t.page.click('#mkt [data-v="NYC"]'); await t.page.click('#mkt [data-v=""]');
+    check('showings line: one listing has no fold to keep open', await t.page.$$eval('#shWait details[open]', e => e.length), 0);
+    await t.page.click('#shWait summary'); await t.page.fill('#wsSearch', 'sample');
+    await t.page.waitForTimeout(400);
+    check('showings line: a search redraws the page and leaves the open fold open', await t.page.$$eval('#shWait details[open]', e => e.length), 1);
     await t.ctx.close();
   }
 

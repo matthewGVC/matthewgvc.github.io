@@ -23,6 +23,7 @@
     var S = ctx.S, all = S.can('addFeedback'), out = {};
     if (!all && !(S.view === 'agent' && ctx.rosterId)) return null;
     ctx.jobs.forEach(function (j) {
+      if (j.side === 'buy') return;   // our own purchases are on none of the Overview's lists
       var id = j.type === 'development' ? j.house && j.house.id : j.devProjectId && ctx.houses.indexOf(j.id) === -1 ? null : j.id;
       if (!id || (S.markets && S.markets.indexOf(j.market) === -1)) return;
       if (!all && (j.agentIds || []).indexOf(ctx.rosterId) === -1) return;

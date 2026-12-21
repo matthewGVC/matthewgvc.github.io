@@ -2380,7 +2380,7 @@ function part(n) {
   check('showings: written ones unread and no calendar: it says so, never "none"', [await card(t.page, '#showingsLost'), await t.page.$$eval('#showingsNone, #shwAdd, #showingsGone', e => e.length)], ['Couldn\'t load the showings right now. Reload the page.', 0]);
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()], showing_feedback: typedLine }), refuseTables: ['typed_showings'] });
-  check('showings: written ones unread with a calendar: the calendar alone, no add, no mark', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsLost, #shwAdd, #showingsWait, .shw-wait, #showingsGone', e => e.length)], [1, 0]);
+  check('showings: written ones unread with a calendar: the calendar alone, no count, no add, no mark', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsN, #showingsLost, #shwAdd, #showingsWait, .shw-wait, #showingsGone', e => e.length)], [1, 0]);
   await t.ctx.close();
 
   // a save that can't be read back is said where it can be seen, and a hurried hand writes or removes nothing twice

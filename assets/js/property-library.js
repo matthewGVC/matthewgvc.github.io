@@ -101,12 +101,15 @@
   /* Drive comes with it (overhaul 9b, Matt 11-03): read-only Drive is asked for at sign-in, and
      Google's long-lasting permission is kept by the drive-token server function (0022), which
      hands drive-web.js a fresh pass each hour. { consent: true } asks Google to show its page
-     again, for when that permission is missing. */
+     again, for when that permission is missing.
+     The site lead's page (workspace/site/, 0041) is for a builder's own person, from outside the team, so signing in
+     there asks Google only who they are: never their Drive, and nothing of Google's is kept on the way back. */
   var DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+  function outsiderPage() { return String((global.location && global.location.pathname) || '').indexOf('/workspace/site/') !== -1; }
   function googleSignIn(opts) {
     var here = global.location.origin + global.location.pathname + global.location.search;
-    global.location.assign(CFG.url + '/auth/v1/authorize?provider=google&scopes=' + encodeURIComponent(DRIVE_SCOPE) +
-      '&access_type=offline' + (opts && opts.consent ? '&prompt=consent' : '') + '&redirect_to=' + encodeURIComponent(here));
+    global.location.assign(CFG.url + '/auth/v1/authorize?provider=google' + (outsiderPage() ? '' : '&scopes=' + encodeURIComponent(DRIVE_SCOPE) +
+      '&access_type=offline' + (opts && opts.consent ? '&prompt=consent' : '')) + '&redirect_to=' + encodeURIComponent(here));
   }
   function driveToken(body, access) {
     return fetch(CFG.url + '/functions/v1/drive-token', { method: 'POST',
@@ -119,10 +122,10 @@
     if (!q.get('access_token') || !q.get('refresh_token')) return false;
     keepSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 });
     // Drive's pass for this hour, and the long-lasting permission for the server to keep
-    if (q.get('provider_token')) {
+    if (q.get('provider_token') && !outsiderPage()) {
       try { global.sessionStorage.setItem('gvc.drive.web.token', JSON.stringify({ value: q.get('provider_token'), until: Date.now() + 3500 * 1000 })); } catch (e) { /* this tab only */ }
     }
-    if (q.get('provider_refresh_token')) driveToken({ action: 'store', refresh_token: q.get('provider_refresh_token') }, q.get('access_token')).catch(function () { /* asked again next time */ });
+    if (q.get('provider_refresh_token') && !outsiderPage()) driveToken({ action: 'store', refresh_token: q.get('provider_refresh_token') }, q.get('access_token')).catch(function () { /* asked again next time */ });
     try { global.history.replaceState(null, '', global.location.pathname + global.location.search); } catch (e) { /* the address keeps the fragment */ }
     return true;
   }

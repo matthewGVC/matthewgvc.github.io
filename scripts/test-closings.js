@@ -160,6 +160,8 @@ const why = b => b.held.map(h => h.why);
   check('...none attaches', b.own.map(r => r.deal_id), [null, null, null, null]);
   b = story('a sheet fills what is missing', { tasks: [task('12 Example St - 4A', null, 'Buy Side'), task('14 Example St - 4A', '2026-10-01', 'Buy Side')], records: [sheet('s1', '12 Example Street', '4A', 1500000, '2024-05-01', { contract_date: '2024-01-01' }), sheet('s2', '14 Example Street', '4A', 1600000, '2026-10-20'), sheet('s3', '99 Never Street', '1', 1, '2020-01-01')] });
   check('...a date and a price; a sheet alone makes no row', b.own.map(r => [r.address, r.closed_on, r.price, r.price_from]), [['12 Example St', '2024-05-01', 1500000, 'sheet'], ['14 Example St', '2026-10-01', 1600000, 'sheet']]);
+  b = story('a sheet with a closing still to come', { tasks: [task('12 Example St - 4A', null, 'Buy Side')], records: [sheet('s1', '12 Example Street', '4A', 1500000, '2027-03-01', { source: 'nyc-progress' })] });
+  check('...lends no date to a closed deal', b.own.map(r => [r.closed_on, r.deal_id]), [[null, 's1']]);
   b = story('a closed file\'s sheet over one in progress', { list: [line('12 Example Street', '4A', '2010-01-01')], records: [sheet('s1', '12 Example Street', '4A', 1000000, '2010-01-01', { source: 'nyc-progress' }), sheet('s2', '12 Example Street', '4A', 1000000, '2010-01-01')] });
   check('...the closed one', b.own[0].deal_id, 's2');
 
@@ -194,7 +196,7 @@ const why = b => b.held.map(h => h.why);
 
   const NOW = Date.parse('2026-12-21T09:46:00Z');   // 04:46 in New York
   const db = over => { const t = Object.assign({ sync_runs: [{ started_at: FULL }], deal_sold_list: [line('12 Example Street', '4A', '2025-03-01')], asana_tasks: [task('12 Example St - 4A', '2025-03-10'), task('77 Private Ln - Sample', '2025-03-10')], properties: [], places: [], buildings: [], deal_records: [], deal_parties: [] }, over), calls = [];
-    return { calls, asked: [], select: async function (n, m, c, o) { this.asked.push([n, m, c, o]); if (t[n] instanceof Error) throw t[n]; return t[n]; }, rpc: async (n, a) => { calls.push([n, a]); if (t.refuse) throw Object.assign(new Error('address 12 Example Street is bad'), { status: 400 }); return a.rows.length; } }; };
+    return { calls, asked: [], select: async function (n, m, c, o) { this.asked.push([n, m, c, o]); if (t[n] instanceof Error) throw t[n]; return t[n]; }, rpc: async (n, a) => { calls.push([n, a]); if (t.refuse) throw Object.assign(new Error('address 12 Example Street is bad'), { status: 400 }); if (t.short) throw Object.assign(new Error('Supabase 400: the set is shorter by more than 20 rows (700 now, 1 given)'), { status: 400 }); return a.rows.length; }, count: async n => (t.had || {})[n] || 0 }; };
   const cfg = { asana: { listings: L } }, home = () => fs.mkdtempSync(path.join(dir, 'h'));
   const go = async (c, more) => { const log = [], h = home(), o = Object.assign({ client: c, cfg, home: h, now: NOW, log: m => log.push(m), roster: ROSTER, initials: INITIALS }, more); const r = await X.run(o); return { r, log, h: o.home }; };
 
@@ -213,6 +215,9 @@ const why = b => b.held.map(h => h.why);
     [[false, 0, '(the sold list has not been imported yet)'], [false, 0, '(Asana has not been read in full yet)'], [false, 0, '(Asana was last read in full more than 3 days ago)'], [false, 0, '(asana_tasks has more than 3000 rows)']]);
   check('a refusal from the database is logged by its number, never its words', [await refused({ refuse: true }), await refused({ places: Object.assign(new Error('12 Example Street'), { status: 500 }) })], [[false, 1, '(the database refused it, HTTP 400)'], [false, 0, '(the database refused it, HTTP 500)']]);
 
+  check('a much shorter set is refused with its two counts', await refused({ short: true }), [false, 1, '(the new set is more than 20 rows shorter: 700 now, 1 given; --force lets it through)']);
+  check('a fault in the build is not blamed on the database', await refused({ asana_tasks: [null] }), [false, 0, '(something went wrong before the database was asked)']);
+  { const c2 = db(), early = await go(c2, { now: NOW - 3 * 3600000, force: true }); check('a hand run in the small hours leaves the morning run its turn', [early.r.ok, (await go(c2, { home: early.h })).r.saved], [true, 1]); }
   const raws = raw.slice(0, 2), exportsDir = path.join(dir, 'exports'); fs.mkdirSync(exportsDir);
   const imp = (d, more) => X.importList(Object.assign({ client: d, cfg, raw, at: NOW, roster: ROSTER, initials: INITIALS, exportsDir }, more));
   c = db(); let b = await imp(c); const said = X.report(b).join('\n');
@@ -223,6 +228,9 @@ const why = b => b.held.map(h => h.why);
   fs.writeFileSync(path.join(exportsDir, 'supabase-backup-a', 'manifest.json'), JSON.stringify({ takenAt: new Date(NOW - 60000).toISOString(), tables: { deal_sold_list: 0, deal_closings: 0 } }));
   c = db(); await imp(c, { apply: true });
   check('...then the list goes in first, without its sheet rows, and the set after it', [c.calls.map(x => [x[0], x[1].rows.length, x[1].force]), Object.keys(c.calls[0][1].rows[0])], [[['replace_deal_sold_list', raws.length, false], ['replace_deal_closings', 3, false]], ['market', 'address', 'unit', 'town', 'zip', 'price', 'closed_on']]);
+  c = db({ had: { deal_closings: 700 } });
+  const short = await imp(c, { apply: true }).then(() => null, e => [!!e.plain, /700 now, 3 given/.test(e.message)]);
+  check('...and when either set would be much shorter, neither is written, unless forced', [short, c.calls.length, (await imp(c, { apply: true, shorter: true })).applied, c.calls.length], [[true, true], 0, true, 2]);
   check('an old backup does not do', X.freshBackup(exportsDir, NOW + 2 * 3600000), false);
 
   fs.rmSync(dir, { recursive: true, force: true });

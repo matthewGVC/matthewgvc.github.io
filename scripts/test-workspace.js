@@ -254,7 +254,7 @@ function part(n) {
   check('avatar initials', await text(p, '#wsMe'), 'MB');
   check('nav: Overview, Resell, New Dev, Calendar, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools']);
   check('footer: links to the rest of the site', await p.$$eval('.foot .foot-links a', els => els.map(e => [e.textContent, e.getAttribute('href')])),
-    [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Platforms we use', './platforms/'], ['Deal records', './deals/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
+    [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Platforms we use', './platforms/'], ['Track record', './deals/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
   check('the header says Synced N min ago (Overview)', [await text(p, '#wsFootAsana'), await p.$eval('#wsFootAsana', e => e.title), await p.$eval('#wsFootAsana', e => e.className)], ['Synced 1 min ago', 'Synced 1 min ago', 'pill-ok']);
   check('mismatch count on the row', (await text(p, 'a.pj[href*="100-example"] .pj-e')).includes('3 errors'), true);
   check('mismatch total in the header', [await text(p, '#mmTotal'), await p.$eval('#mmTotal', a => a.getAttribute('href'))], ['4 errors', 'match/']);

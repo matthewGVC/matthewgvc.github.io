@@ -5,7 +5,7 @@
      ./?id=           one deal laid out the way the paper deal sheet is
    A record, not a CRM: no people directory, no search by name, no export.
 
-     GVC_DEALS.mount(host, id, view)   an id: that one deal. No id: view 'sheets' is the sheets' list, else the track record.
+     GVC_DEALS.mount(host, id, view, from)   an id: that one deal (from 'record': its way back is the track record). No id: view 'sheets' is the sheets' list, else the track record.
                                  Resolves with what it drew: { view: 'none' | 'track' | 'list' | 'deal' | 'missing' | 'failed', ... }
 
    THE GATE COMES BEFORE EVERY READ. The page asks who is here (the owner's View as included) and then asks
@@ -68,21 +68,21 @@
   function trackRow(T, DS, r) {
     var soft = T.soft(r, fmt), price = r.state === 'closed' && r.kind === 'sale' ? (Number(r.price) > 0 ? raw('span', 'tr-price', global.GVC_WS.money(r.price)) : '<span class="tr-price tr-none">No price recorded</span>') : '';
     var inside = '<span class="tr-what">' + raw('b', '', DS.title(r)) + (soft ? raw('small', '', soft) : '') + '</span>' + price;
-    return '<li>' + (DS.isId(r.deal_id) ? '<a class="dl-row tr-row" href="?id=' + encodeURIComponent(r.deal_id) + '">' + inside + '</a>' : '<div class="dl-row tr-row">' + inside + '</div>') + '</li>';
+    return '<li>' + (DS.isId(r.deal_id) ? '<a class="dl-row tr-row" href="?id=' + encodeURIComponent(r.deal_id) + '&from=record">' + inside + '</a>' : '<div class="dl-row tr-row">' + inside + '</div>') + '</li>';
   }
   /* { answer: the sentence and its notes, above the choices; list: the deals, under them } */
-  function trackResults(T, DS, rows, f, labels, names) {
+  function trackResults(T, DS, rows, f, labels, names, opened) {
     var norm = global.GVC_ADDR && global.GVC_ADDR.normalize, got = T.filter(rows, f, labels, norm), closed = got.closed, flat = f.q.trim() !== '';
     var items = function (list) { return '<ul>' + list.map(function (r) { return trackRow(T, DS, r); }).join('') + '</ul>'; };
-    var notes = [T.missing(closed, f.kind), f.by === 'agent' && !flat && closed.length ? 'A shared deal is counted under each of its agents.' : '', T.unchecked(closed)].filter(Boolean);
-    var html = '', answer = closed.length ? '<p class="tr-say" id="trSay">' + esc(T.sentence(closed, f.kind)) + '</p>' + (notes.length ? '<p class="dl-note tr-notes" id="trNotes">' + notes.map(esc).join(' ') + '</p>' : '') : '<p class="tr-say" id="trNoMatch">' + (flat ? 'No closed deal matches that.' : f.kind === 'rental' ? 'No rentals here yet.' : 'No closed deals here yet.') + '</p>';
-    if (got.open.length) html += '<section class="dl-year" id="trOpen"><h2>' + (f.kind === 'sale' ? 'Under contract for our buyers' : 'Under way for our tenants') + '</h2>' + items(got.open) + '</section>';
+    var notes = [f.kind === 'sale' && closed.length ? 'Homes we sold and homes we bought for clients.' : '', T.missing(closed, f.kind), f.by === 'agent' && !flat && closed.length ? 'A shared deal is counted under each of its agents.' : '', T.unchecked(closed)].filter(Boolean);
+    var html = '', answer = closed.length ? '<p class="tr-say" id="trSay">' + esc(T.sentence(closed, f.kind)) + '</p>' + (notes.length ? '<p class="dl-note tr-notes" id="trNotes">' + notes.map(esc).join('<br>') + '</p>' : '') : '<p class="tr-say" id="trNoMatch">' + (flat ? 'No closed deal matches that.' : f.kind === 'rental' ? 'No rentals here yet.' : 'No closed deals here yet.') + '</p>';
+    if (got.open.length) html += '<section class="dl-year" id="trOpen"><h2>' + (f.kind === 'sale' ? 'Under contract for our buyers, not counted yet' : 'Under way for our tenants, not counted yet') + '</h2>' + items(got.open) + '</section>';
     if (!closed.length) return { answer: answer, list: html };
     if (flat) return { answer: answer, list: html + '<section class="dl-year" id="trFlat">' + items(closed) + '</section>' };
     var fold = closed.length > FOLD_AT;
     return { answer: answer, list: html + T.groups(closed, f.by, labels, names, norm).map(function (g, i) {
       var head = '<span class="tr-title"' + (g.own ? ' data-raw' : '') + '>' + esc(g.title) + '</span><span class="tr-sum">' + esc(T.groupLine(g.rows, f.kind)) + '</span>';
-      return fold ? '<details class="dl-year" data-group="' + esc(g.key) + '"' + (f.by === 'year' && i === 0 ? ' open' : '') + '><summary>' + head + '</summary>' + items(g.rows) + '</details>'
+      return fold ? '<details class="dl-year" data-group="' + esc(g.key) + '"' + ((opened ? opened.indexOf(i) !== -1 : f.by === 'year' && i === 0) ? ' open' : '') + '><summary>' + head + '</summary>' + items(g.rows) + '</details>'
         : '<section class="dl-year" data-group="' + esc(g.key) + '"><h2>' + head + '</h2>' + items(g.rows) + '</section>';
     }).join('') };
   }
@@ -99,18 +99,25 @@
     (buildings || []).forEach(function (b) { labels[b.id] = b.label; });
     (global.GVC_ROSTER || []).forEach(function (p) { names[p.id] = p.name; });
     var markets = Object.keys(T.MARKETS).filter(function (m) { return rows.some(function (r) { return r.market === m; }); });
-    var f = { kind: 'sale', market: '', by: 'year', q: '' };
+    /* where the person was, for the way back from a deal: the choices, which folds were open (by place, never by name) and the scroll.
+       It sits in this history entry only; what was typed in the search is never kept */
+    var was = (global.history && global.history.state && global.history.state.track) || {}, opened = Array.isArray(was.open) ? was.open : null;
+    var f = { kind: was.kind === 'rental' ? 'rental' : 'sale', market: markets.length > 1 && markets.indexOf(was.market) !== -1 ? was.market : '', by: 'year', q: '' };
+    var can = function () { return T.bys(f.market ? [f.market] : markets); };
+    if (can().some(function (o) { return o[0] === was.by; })) f.by = was.by;
     host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(
       '<div id="trAnswer"></div><label class="sr" for="trSearch">Search an address, building or town</label>' +
       '<input class="inp dl-search" id="trSearch" type="search" placeholder="Search an address, building or town" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
       '<div class="tr-picks">' + pick('trKind', 'Show', [['sale', 'Sales'], ['rental', 'Rentals']]) +
       (markets.length > 1 ? pick('trMarket', 'Market', [['', 'All markets']].concat(markets.map(function (m) { return [m, T.MARKETS[m]]; }))) : '') +
-      pick('trBy', 'Group by', T.bys(markets.length === 1 ? markets[0] : '')) + '</div>') +
+      pick('trBy', 'Group by', can()) + '</div>') +
       (partial ? '<p class="dl-note" id="trCap">Only the newest ' + rows.length.toLocaleString('en-US') + ' are here, so the total is partial.</p>' : '') +
       '<div id="trResults"></div><p class="sr" id="trStatus" role="status"></p></div>' + printLine(TRACK_PRINT);
     var $ = function (id) { return host.querySelector('#' + id); }, out = $('trResults');
     function draw(said) {
-      var got = trackResults(T, DS, rows, f, labels, names);
+      var got = trackResults(T, DS, rows, f, labels, names, opened);
+      opened = null;
+      $('trBy').disabled = f.q.trim() !== '';   // results are one flat list: nothing to group
       $('trAnswer').innerHTML = got.answer; out.innerHTML = got.list;
       if (said) { var s = $('trAnswer').querySelector('#trSay, #trNoMatch'); $('trStatus').textContent = s ? s.textContent : ''; }
     }
@@ -119,12 +126,18 @@
     $('trBy').addEventListener('change', function () { f.by = this.value; draw(true); });
     if ($('trMarket')) $('trMarket').addEventListener('change', function () {
       f.market = this.value;
-      var by = $('trBy'), can = T.bys(f.market);   // no buildings in New Jersey or Florida
-      by.innerHTML = can.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
-      if (!can.some(function (o) { return o[0] === f.by; })) f.by = 'year';
+      var by = $('trBy');   // no buildings in New Jersey or Florida
+      by.innerHTML = can().map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
+      if (!can().some(function (o) { return o[0] === f.by; })) f.by = 'year';
       by.value = f.by; draw(true);
     });
+    $('trKind').value = f.kind; $('trBy').value = f.by; if ($('trMarket')) $('trMarket').value = f.market;
     draw(false);
+    if (was.y) global.scrollTo(0, was.y);
+    global.addEventListener('pagehide', function () {
+      var open = []; out.querySelectorAll('details').forEach(function (d, i) { if (d.open) open.push(i); });
+      try { global.history.replaceState(Object.assign({}, global.history.state, { track: { kind: f.kind, market: f.market, by: f.by, open: f.q.trim() ? null : open, y: f.q.trim() ? 0 : global.scrollY } }), ''); } catch (e) { /* the way back then opens fresh */ }
+    });
   }
   function track(host, S) {
     var mp = global.GVC_DEAL_SHEET.marketPart(S);
@@ -262,22 +275,22 @@
     return body ? '<section class="ds-sec ds-people" id="dsPeople"><h2>People</h2>' + body + '</section>' : '';
   }
 
-  function dealHtml(DS, d, people) {
+  function dealHtml(DS, d, people, from) {
     var t = d.terms && typeof d.terms === 'object' ? d.terms : {};
     var named = has(d.address);   // the building's name is the title when there is no address: it is not said twice
     var building = has(d.property_name) ? String(d.property_name).trim() : has(t.propertyName) ? String(t.propertyName).trim() : '';
     var sub = [named ? building : '', DS.kindWords(d.kind), DS.sideWords(d.side)].filter(Boolean).join(' \u00b7 ');
     var w = writers(), head = DS.headRows(d, w), terms = DS.termRows(d, w), ppl = peopleHtml(DS, people, d.side);
-    var from = DS.sourceWords(d), fixed = d.corrected_at ? 'Corrected by Matt' : '';
+    var source = DS.sourceWords(d), fixed = d.corrected_at ? 'Corrected by Matt' : '';
     var title = DS.title(has(d.address) || has(d.property_name) ? d : Object.assign({}, d, { property_name: building }));
-    return '<article class="ds dl-screen" id="dsMain"><a class="ds-back" id="dsBack" href="?view=sheets">Back to the deal sheets</a>' +
+    return '<article class="ds dl-screen" id="dsMain"><a class="ds-back" id="dsBack" href="' + (from === 'record' ? './">Back to the track record' : '?view=sheets">Back to the deal sheets') + '</a>' +
       '<header class="ds-head"><div class="ds-headline">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + '</div>' +
         '<div class="ds-print"><button class="b" type="button" id="dsPrint">Print the transaction sheet</button>' +
         '<p class="ds-hint">Choose Save as PDF to send it. Set Margins to None.</p></div></header>' +
       (head.length ? '<section class="ds-sec ds-deal" id="dsDeal"><h2>The deal</h2><dl>' + head.map(function (x) { return '<div class="ds-fact" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
       (ppl || terms.length ? '<div class="ds-cols">' + ppl +
         (terms.length ? '<section class="ds-sec ds-terms" id="dsTerms"><h2>Terms and dates</h2><dl>' + terms.map(function (x) { return '<div class="ds-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') + '</div>' : '') +
-      (from || fixed ? '<p class="ds-from" id="dsFrom" data-raw>' + esc([from, fixed].filter(Boolean).join('. ') + '.') + '</p>' : '') +
+      (source || fixed ? '<p class="ds-from" id="dsFrom" data-raw>' + esc([source, fixed].filter(Boolean).join('. ') + '.') + '</p>' : '') +
       '</article>' + sheetHtml(DS.sheetForPrint(d, people, w));
   }
 
@@ -314,7 +327,7 @@
     if (global.document.fonts && global.document.fonts.load) FACES.forEach(function (f) { global.document.fonts.load(f).catch(function () {}); });
   }
 
-  function deal(host, S, id) {
+  function deal(host, S, id, from) {
     var DS = global.GVC_DEAL_SHEET, mp = DS.marketPart(S);
     host.setAttribute('data-view', 'deal');
     if (!DS.isId(id) || mp === null) return Promise.resolve(missing(host));   // checked before any request
@@ -322,7 +335,7 @@
     var failed = function () {
       host.removeAttribute('aria-busy');
       host.innerHTML = failedHtml('That deal couldn\'t load.');
-      host.querySelector('#dlRetry').addEventListener('click', function () { deal(host, S, id); });
+      host.querySelector('#dlRetry').addEventListener('click', function () { deal(host, S, id, from); });
       return { view: 'failed' };
     };
     return rest('/deal_records?id=eq.' + encodeURIComponent(id) + '&gone_at=is.null&select=' + DEAL + mp).then(function (rows) {
@@ -331,17 +344,17 @@
       // the people are asked for only once the record itself came back for this person
       return rest('/deal_parties?deal_id=eq.' + encodeURIComponent(id) + '&order=position&limit=100&select=' + PEOPLE).then(function (people) {
         host.removeAttribute('aria-busy');
-        host.innerHTML = dealHtml(DS, d, people || []);
+        host.innerHTML = dealHtml(DS, d, people || [], from);
         wirePrint(host);
         return { view: 'deal' };
       }, failed);
     }, failed);
   }
 
-  function mount(host, id, view) {
+  function mount(host, id, view, from) {
     return gate().then(function (S) {
       if (!S) { host.removeAttribute('data-view'); host.innerHTML = ''; return { view: 'none' }; }
-      if (id !== null && id !== undefined) return deal(host, S, String(id));
+      if (id !== null && id !== undefined) return deal(host, S, String(id), from);
       return view === 'sheets' ? list(host, S) : track(host, S);
     });
   }

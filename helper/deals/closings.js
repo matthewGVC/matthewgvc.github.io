@@ -312,7 +312,7 @@ function build(o) {
     const row = { market, state, kind: ts.length && r.kind === 'any' ? t0.was : r.kind, address: l.address || t0.address, unit: r.line ? l.unit || null : pick('unit'), town: str(l.town) || (market === 'NYC' ? null : pick('town')), zip: l.zip || pick('zip') };
     const sides = new Set(ts.map(t => t.side));
     row.side = sides.size > 1 ? 'both' : sides.size ? [...sides][0] : (d && d.side) || null;
-    row.closed_on = closedRow ? r.on || (r.sheet && r.sheet.on) || null : null;
+    row.closed_on = closedRow ? r.on || (r.sheet && r.sheet.on && r.sheet.on <= o.today ? r.sheet.on : null) : null;   // a closed deal never shows a day still to come
     row.property_id = pick('gone_id');
     if (row.property_id && o.properties && !props.has(row.property_id)) row.property_id = null;
     const p = props.get(row.property_id) || {};
@@ -382,7 +382,14 @@ async function gather(o) {
 
 const WHY_LINE = why => Object.keys(why).map(k => why[k] + ' ' + k).join('; ');
 const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '');
-const whyOf = e => (e && e.plain ? e.message : 'the database refused it' + (e && e.status ? ', HTTP ' + e.status : ''));
+/* an error in words that can be logged: the database's own message may quote a row, so only its two counts are ever taken from it */
+function whyOf(e) {
+  if (e && e.plain) return e.message;
+  if (!e || !e.status) return 'something went wrong before the database was asked';
+  const m = /shorter by more than \d+ rows \((\d+) now, (\d+) given\)/.exec(String(e.message || ''));
+  return m ? shorterBy(m[1], m[2]) : 'the database refused it, HTTP ' + e.status;
+}
+const shorterBy = (had, n) => 'the new set is more than 20 rows shorter: ' + had + ' now, ' + n + ' given; --force lets it through';
 
 /* the daily job. force: a hand run (`now`), which ignores the run file and the clock; shorter: lets a much shorter set through */
 async function run(o) {
@@ -397,7 +404,8 @@ async function run(o) {
     if (seen && seen.day === today) return { ok: true, skipped: 'Already built today.' };
     if (seen && seen.damaged) { try { fs.writeFileSync(file, JSON.stringify({ day: today })); } catch (e) { /* said below */ } return stop('its run file was damaged; it starts fresh tomorrow'); }
   }
-  try { fs.writeFileSync(file, JSON.stringify({ day: today })); } catch (e) { return stop('its run file could not be written'); }
+  // a hand run in the small hours leaves the morning's run its turn: that one comes after the night's Asana read
+  if (nyClock(at) >= AT[0] * 60 + AT[1]) try { fs.writeFileSync(file, JSON.stringify({ day: today })); } catch (e) { return stop('its run file could not be written'); }
   try {
     const b = build(await gather(Object.assign({}, o, { at: +at })));
     await client.rpc('replace_deal_closings', { rows: b.rows, force: !!o.shorter });
@@ -410,9 +418,14 @@ async function run(o) {
 async function importList(o) {
   const at = o.at || Date.now(), { lines, dropped } = linesOf(o.raw);
   if (!lines.length) throw plain('no line of the tab could be read');
-  if (o.apply && !freshBackup(o.exportsDir, at)) throw plain('no backup from the last hour holds the two track record tables: run node helper/backup.js --out <a new folder in exports> first');
+  if (o.apply && !freshBackup(o.exportsDir, at)) throw plain('no backup from the last hour holds the two track record tables: run node helper/backup.js --out exports/supabase-backup-<date>-<time> first');
   const b = build(await gather(Object.assign({}, o, { at, lines })));
   if (o.apply) {
+    // both sets are measured before either is written, so a refusal never leaves a new list beside an old set
+    if (!o.shorter) for (const [table, n] of [['deal_sold_list', lines.length], ['deal_closings', b.rows.length]]) {
+      const had = await o.client.count(table);
+      if (n < had - 20) throw plain(shorterBy(had, n));
+    }
     await o.client.rpc('replace_deal_sold_list', { rows: lines.map(({ row, ...l }) => l), force: !!o.shorter });
     await o.client.rpc('replace_deal_closings', { rows: b.rows, force: !!o.shorter });
   }

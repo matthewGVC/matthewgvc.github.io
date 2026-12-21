@@ -5,7 +5,7 @@
      GVC_TRACK.filter(rows, f, labels, normalize)   f = { kind: 'sale' | 'rental', market: '' | 'NYC' | 'NJ' | 'FL', q }
                                          → { closed: [...newest first], open: [...] }: the closed rows, and the ones under contract
      sentence(closed, kind)   "612 sales since 2006, $1.24 billion in all." | "21 rentals since 2024." | '' for none
-     missing(closed, kind)    "18 have no price recorded and are not in the total." | ''
+     missing(closed, kind)    "The total leaves out 18 with no price on record." | ''
      sum(rows)                the dollars of closed sales; a rental or a deal under contract never counts
      big(n)                   "$1.24 billion", "$48.2 million", "$985,000": rounded down, so a total never claims more than it is
      groups(closed, by, labels, names, normalize)   by = 'year' | 'building' | 'town' | 'agent' → [{ key, title, rows, own }]
@@ -13,9 +13,9 @@
                               Every row is in one group, so the groups add up to the sentence; by agent, a shared deal is
                               under each of its agents
      groupLine(rows, kind)    "14 sales, $48.2 million"
-     bys(market)              the ways to group that make sense there (a building only where New York is in view)
+     bys(markets)             the ways to group that make sense for the markets in view (a building only with New York)
      soft(row, fmt)           a row's second line: town · side · closing date
-     unchecked(closed)        the line New Jersey and Florida carry until James and Karl have confirmed their lists
+     unchecked(closed)        the line New Jersey and Florida sales carry until James and Karl have confirmed their lists
 
    What Elliman calls a rental's price may be a month's rent, so no dollar is ever shown for a rental.
    ============================================================ */
@@ -48,7 +48,7 @@
     var out = { closed: [], open: [] };
     (rows || []).forEach(function (r) {
       if (r.kind !== f.kind || (f.market && r.market !== f.market)) return;
-      if (!DS.matches({ address: r.address, unit: r.unit, property_name: txt((labels || {})[r.building_id]) + ' ' + town(r) }, f.q, normalize)) return;
+      if (!DS.matches({ address: r.address, unit: r.unit, property_name: txt((labels || {})[r.building_id]) + ' ' + town(r) + ' ' + townKey(town(r)) }, f.q, normalize)) return;
       if (r.state === 'closed') out.closed.push(r); else if (r.state === 'contract') out.open.push(r);
     });
     out.closed.sort(newest);
@@ -65,14 +65,14 @@
   function missing(closed, kind) {
     if (kind !== 'sale') return '';
     var n = closed.filter(function (r) { return !priced(r); }).length;
-    return !n ? '' : n === 1 ? '1 has no price recorded and is not in the total.' : n + ' have no price recorded and are not in the total.';
+    return n ? 'The total leaves out ' + n + ' with no price on record.' : '';
   }
   function groupLine(rows, kind) { var t = kind === 'sale' ? sum(rows) : 0; return many(rows.length, kind) + (t ? ', ' + big(t) : ''); }
 
   function town(r) { return r.market === 'NYC' ? 'New York' : txt(r.town); }
   function townKey(t) { return t.toLowerCase().replace(/\b(township|twp)\b/g, '').replace(/[^a-z]/g, ''); }   // "Redbank" and "Red Bank", "Wall" and "Wall Township"
 
-  function bys(market) { return BY.filter(function (b) { return b[0] !== 'building' || !market || market === 'NYC'; }); }
+  function bys(markets) { return BY.filter(function (b) { return b[0] !== 'building' || markets.indexOf('NYC') !== -1; }); }
 
   function groups(closed, by, labels, names, normalize) {
     var map = {}, order = [], last = [];
@@ -97,7 +97,7 @@
       var once = order.filter(function (g) { return g.rows.length === 1; }).map(function (g) { return g.rows[0]; });
       order = order.filter(function (g) { return g.rows.length > 1; });   // a fold for a single sale says nothing: those share one
       sizes(order);
-      end('once', order.length ? 'Buildings with one' : 'One in each building', once);
+      end('once', 'Buildings with one ' + (closed.length && closed[0].kind === 'rental' ? 'rental' : 'sale'), once);
       end('houses', 'New Jersey and Florida', houses);
     } else if (by === 'town') {
       closed.forEach(function (r) { var t = town(r); if (townKey(t)) put(townKey(t), t, r); else none.push(r); });
@@ -121,8 +121,8 @@
     return [r.market === 'NYC' ? '' : txt(r.town), side(r), r.closed_on ? fmt(r.closed_on) : 'No date'].filter(Boolean).join(' \u00b7 ');
   }
   function unchecked(closed) {
-    var m = UNCHECKED.filter(function (k) { return closed.some(function (r) { return r.market === k; }); });
-    return m.length ? m.map(function (k) { return MARKETS[k]; }).join(' and ') + ': from the team\'s sold list, not checked yet.' : '';
+    var m = UNCHECKED.filter(function (k) { return closed.some(function (r) { return r.market === k && r.kind === 'sale'; }); });
+    return m.length ? m.map(function (k) { return MARKETS[k]; }).join(' and ') + (m.length > 1 ? ' come' : ' comes') + ' from the team\'s sold list and ' + (m.length > 1 ? 'are' : 'is') + ' not checked yet.' : '';
   }
 
   return { MARKETS: MARKETS, filter: filter, sentence: sentence, missing: missing, sum: sum, big: big, groups: groups, groupLine: groupLine, bys: bys, soft: soft, unchecked: unchecked };

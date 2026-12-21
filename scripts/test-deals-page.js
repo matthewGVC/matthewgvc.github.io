@@ -282,7 +282,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   for (const who of ['owner', 'admin', 'ops']) {
     t = await open({ who });
     const s = await state(t.page);
-    check(who + ': let in, the list is drawn, the footer has the Deal records link', [s.hidden, s.refusal, await has(t.page, '#dlMain'), await t.page.$eval('.foot-links [data-foot="deals"]', a => [a.hidden, a.textContent, a.getAttribute('href')])], [false, null, true, [false, 'Deal records', '../deals/']]);
+    check(who + ': let in, the list is drawn, the footer has the Track record link', [s.hidden, s.refusal, await has(t.page, '#dlMain'), await t.page.$eval('.foot-links [data-foot="deals"]', a => [a.hidden, a.textContent, a.getAttribute('href')])], [false, null, true, [false, 'Track record', '../deals/']]);
     await t.ctx.close();
   }
   for (const who of ['agent', 'marketing', 'shared']) {
@@ -654,13 +654,13 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('the track record: one read, of its own table and its own columns, newest first, 1,000 a page, no market filter for the owner', [dr.length, dr[0].split('?')[0], param(dr[0], 'select'), param(dr[0], 'order'), param(dr[0], 'limit'), param(dr[0], 'offset'), param(dr[0], 'market')], [1, 'deal_closings', TRACK_SELECT, 'closed_on.desc.nullslast,id', '1000', null, null]);
   check('its columns are the ones the page says it reads', await p.evaluate(() => GVC_DEALS.TRACK), TRACK_SELECT);
   check('it opens on the answer, by year, with a way to the deal sheets', [await texts(p, 'h1'), await texts(p, '#trSay'), await texts(p, '.tr-title'), await p.$eval('#trSheets', a => a.getAttribute('href')), await p.title()], [['Track record'], ['5 sales since 2006, $10.2 million in all.'], ['2025', '2024', '2006', 'No date'], '?view=sheets', 'GVC Workspace']);
-  check('what is not in the total, and what is not checked, is said', await texts(p, '#trNotes'), ['1 has no price recorded and is not in the total. New Jersey and Florida: from the team\'s sold list, not checked yet.']);
+  check('what is not in the total, and what is not checked, is said', await texts(p, '#trNotes'), ['Homes we sold and homes we bought for clients. The total leaves out 1 with no price on record. New Jersey and Florida come from the team\'s sold list and are not checked yet.']);
   check('a group says its count and total', await texts(p, '.tr-sum'), ['1 sale, $3 million', '2 sales, $1.2 million', '1 sale, $2 million', '1 sale, $4 million']);
-  check('a row with a deal sheet links to it, and no other row is a link', await p.$$eval('#trResults a', a => a.map(x => [x.getAttribute('href'), x.querySelector('b').textContent, x.querySelector('.tr-price').textContent])), [['?id=' + D.coop, '100 Example St, 4A', '$1,250,000']]);
-  check('deals under contract for our buyers sit above, with no price', [await texts(p, '#trOpen h2'), await texts(p, '#trOpen b'), await p.$$eval('#trOpen .tr-price', e => e.length), await p.evaluate(() => !!(document.getElementById('trOpen').compareDocumentPosition(document.querySelector('[data-group]')) & 4))], [['Under contract for our buyers'], ['7 Ledger Example St'], 0, true]);
+  check('a row with a deal sheet links to it, and no other row is a link', await p.$$eval('#trResults a', a => a.map(x => [x.getAttribute('href'), x.querySelector('b').textContent, x.querySelector('.tr-price').textContent])), [['?id=' + D.coop + '&from=record', '100 Example St, 4A', '$1,250,000']]);
+  check('deals under contract for our buyers sit above, with no price', [await texts(p, '#trOpen h2'), await texts(p, '#trOpen b'), await p.$$eval('#trOpen .tr-price', e => e.length), await p.evaluate(() => !!(document.getElementById('trOpen').compareDocumentPosition(document.querySelector('[data-group]')) & 4))], [['Under contract for our buyers, not counted yet'], ['7 Ledger Example St'], 0, true]);
   check('a value from the table is shown as text and marked data-raw', [await p.$$eval('#trResults i', e => e.length), await p.$$eval('#trResults b, #trResults small, #trResults .tr-price:not(.tr-none)', e => e.filter(x => !x.hasAttribute('data-raw')).length)], [0, 0]);
   await p.selectOption('#trBy', 'building');
-  check('by building', await p.$$eval('[data-group]', g => g.map(x => [x.querySelector('.tr-title').textContent, x.querySelectorAll('li').length])), [['Example House', 2], ['Buildings with one', 1], ['New Jersey and Florida', 2]]);
+  check('by building', await p.$$eval('[data-group]', g => g.map(x => [x.querySelector('.tr-title').textContent, x.querySelectorAll('li').length])), [['Example House', 2], ['Buildings with one sale', 1], ['New Jersey and Florida', 2]]);
   await p.selectOption('#trBy', 'agent');
   check('by agent: named from the roster, and a shared deal is explained', [await texts(p, '.tr-title'), /counted under each of its agents/.test((await texts(p, '#trNotes'))[0])], [['John Gasdaska', 'No agent recorded'], true]);
   await p.selectOption('#trBy', 'building'); await p.selectOption('#trMarket', 'NJ');
@@ -669,6 +669,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('rentals: counted, with no dollar anywhere', [await texts(p, '#trSay'), await texts(p, '#trResults small'), /\$|7,?777/.test(await p.$eval('#trResults', e => e.innerText))], [['1 rental in 2024.'], ['We brought the tenant \u00b7 14 Mar 2024'], false]);
   await p.selectOption('#trKind', 'sale'); await p.fill('#trSearch', 'example house');
   check('search by a building: one flat list, and the sentence follows it aloud', [await texts(p, '#trFlat b'), await texts(p, '#trSay'), await p.$eval('#trStatus', e => e.textContent), await p.$$eval('[data-group]', e => e.length)], [['100 Example St, 4A', '100 Example St, 5B'], ['2 sales since 2006, $3.2 million in all.'], '2 sales since 2006, $3.2 million in all.', 0]);
+  check('...with nothing to group while it is typed', await p.$eval('#trBy', s => s.disabled), true);
   await p.fill('#trSearch', 'Pat Sample');
   check('search by a person finds nothing', [await texts(p, '#trNoMatch'), await p.$$eval('#trSay', e => e.length)], [['No closed deal matches that.'], 0]);
   await p.fill('#trSearch', '');
@@ -684,6 +685,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   }
   t = await tk({ who: 'opsNjFl' });
   check('an ops manager: their markets on the URL and on the page', [dealReads(t.reads).map(x => param(x, 'market')), await texts(t.page, '#trResults b')], [['in.(NJ,FL)'], ['4 Ledger Example St', '5 Ledger Example St']]);
+  check('...and no grouping by building without New York', await t.page.$$eval('#trBy option', o => o.map(x => x.value)), ['year', 'town', 'agent']);
   await t.ctx.close();
   t = await tk({ who: 'ops' });
   check('...one market: no market to choose, and nothing said about the other two', [await has(t.page, '#trMarket'), /not checked/.test(await bodyText(t.page))], [false, false]);
@@ -708,7 +710,14 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   const tm = await p.evaluate(() => ({ sideways: document.documentElement.scrollWidth > window.innerWidth, over: [...document.querySelectorAll('.dl *')].filter(e => e.checkVisibility() && !e.closest('.sr') && e.getBoundingClientRect().right > window.innerWidth + 1).length, small: [...document.querySelectorAll('.dl a, .dl summary, .dl select, .dl input')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 43.5).map(e => e.id || e.className) }));
   check('on a phone: no sideways scroll, nothing past the edge, everything to tap 44px', [tm.sideways, tm.over, tm.small], [false, 0, []]);
   await t.ctx.close();
-  if (SHOTS) for (const [file, vp, by] of [['track-phone.png', { width: 390, height: 844 }, 'year'], ['track-desktop.png', { width: 1280, height: 900 }, 'year'], ['track-building-desktop.png', { width: 1280, height: 900 }, 'building']]) {
+  t = await tk({ closings: SOME }); p = t.page;
+  await p.selectOption('#trBy', 'agent'); await p.click('summary >> nth=1'); await p.click('details[open] a.tr-row >> nth=0'); await p.waitForSelector('#dsBack');
+  check('a deal opened from the track record leads back to it', await p.$eval('#dsBack', a => [a.textContent, a.getAttribute('href')]), ['Back to the track record', './']);
+  await p.goBack(); await p.waitForSelector('#trBy');
+  check('...and the browser\'s Back finds the grouping and the open fold as they were left', [await p.$eval('#trBy', s => s.value), await p.$$eval('details', d => d.map(x => x.open).slice(0, 2))], ['agent', [false, true]]);
+  check('...with no address in what the browser keeps', /Example|Sample/.test(await p.evaluate(() => JSON.stringify(history.state))), false);
+  await t.ctx.close();
+  if (SHOTS) for (const [file, vp, by] of [['track-phone.png', { width: 390, height: 844 }, 'year'], ['track-desktop.png', { width: 1280, height: 900 }, 'year'], ['track-building-phone.png', { width: 390, height: 844 }, 'building'], ['track-building-desktop.png', { width: 1280, height: 900 }, 'building']]) {
     t = await tk({ closings: SOME, viewport: vp }); await t.page.selectOption('#trBy', by); await t.page.screenshot({ path: path.join(SHOTS, file) }); await t.ctx.close();
   }
 

@@ -359,7 +359,7 @@ The team's private deal records (D153) live in two tables, `deal_records` and `d
 sheet, with its terms, price and dates, and the buyers, sellers, attorneys and agents on it. Only the owner, admins, ops and the
 helper's account read them, and names never go in a list, a search or an export. Names print in one place only: the
 transaction sheet a person prints from a deal's page (below).
-One page shows them, read-only: `workspace/deals/` (footer link **Deal records**, for `GVC_SEES` `readDeals`: the owner, admins and ops
+One page shows them, read-only: `workspace/deals/` (footer link **Track record**, for `GVC_SEES` `readDeals`: the owner, admins and ops
 managers; an ops manager reads their own markets only, on the page and in the database). It opens on the track record (next section);
 `workspace/deals/?view=sheets` finds a deal sheet by address and holds no name or price;
 `workspace/deals/?id=<record id>` is one deal laid out as the paper sheet (`assets/js/deals-page.js`; the labels and words are

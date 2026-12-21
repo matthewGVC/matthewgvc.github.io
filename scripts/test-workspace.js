@@ -115,6 +115,13 @@ async function open(browser, opts) {
     }
     if (m === 'POST' && table === 'save_lead_door' && opts.leadSaveFail) { writes.push('POST save_lead_door (failed)'); return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: opts.leadSaveFail }) }); }
     if (m === 'POST' && table === 'match_claims' && opts.refuseClaims) { writes.push('POST match_claims (refused)'); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'new row violates row-level security policy for table "match_claims"' }) }); }
+    if (table === 'ask_fix') {   // R9 (0050): "Fix it here"; the answer is the row it added
+      writes.push('POST ask_fix ' + r.request().postData());
+      if (opts.refuseFix) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.refuseFix }) });
+      const b = JSON.parse(r.request().postData()), row = { id: 'fw' + writes.length, property_id: b.p_id, field: 'fix', asana_field: 'Dates and links', value: b.p_set, status: 'waiting', error: null, seen: null, asked_at: new Date().toISOString(), done_at: null };
+      (T.asana_writes = T.asana_writes || []).unshift(row);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
+    }
     if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
     if (opts.missing && opts.missing.indexOf(table) !== -1) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.' + table + '" does not exist' }) });
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
@@ -142,7 +149,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -2483,6 +2490,132 @@ function part(n) {
     t = await open(browser, { rows: HOMES(), members: [SYDNEY], viewport: { width: 375, height: 800 } });
     check('to make, a phone: no sideways scroll, every row and closed list tall enough to tap', await t.page.evaluate(() => [document.documentElement.scrollWidth <= 375, [...document.querySelectorAll('#makeList .mk-r, #makeCard summary')].every(e => e.getBoundingClientRect().height >= 44)]), [true, true]);
     await t.ctx.close();
+  }
+
+  /* ---------- R9 (D171): "Fix it here" on the Errors page (errors-fix.js, asana-fix.js, migration 0050) ---------- */
+  if (part(15)) {
+    const FX = require('../assets/js/asana-fix.js'), real = Date.now(), MATCH = '/workspace/match/', KC = FX.nyDay(real);
+    const plus = n => FX.nyDay(real + n * 864e5), w = FX.words;
+    const L = (code, values, over) => Object.assign({ code, key: code, text: 'The ' + code + ' line.', values, fixAt: 'Asana', who: ['Ann Example'], since: '2026-12-01' }, over || {});
+    // one listing with a line of every kind; o: { list, days, prop, sw, writes }
+    const RS = o => {
+      o = o || {};
+      const T = rowsFor({ dev_projects: [], pitches: [], asana_people: [] }), p = T.properties[0], f = {};
+      FX.KEYS.forEach(k => { f[FX.asanaField(k)] = (o.days || {})[k] || null; });
+      T.properties = [Object.assign(p, { stage: 'In contract', milestones: {}, checklist: null, match: { list: o.list || [], dismissed: {} } }, o.prop || {})];
+      p.asana = Object.assign({}, p.asana, { fields: f }, o.asana || {});
+      T.sync_state = T.sync_state.concat(o.sw === null ? [] : [Object.assign({ kind: 'fix-write', checked_at: iso(real), ok: true, detail: 'on:NYC' }, o.sw || {})]);
+      T.asana_writes = o.writes || [];
+      return T;
+    };
+    const OPS = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] }, MKT = { name: 'Marketing Sample', initials: 'MS', role: 'marketing' };
+    const see = (o, extra) => open(browser, Object.assign({ path: MATCH, rows: RS(o), init: ['window.__datesPollMs = 700;'], members: [(o && o.who) || { name: 'Owner Sample', initials: 'OS', role: 'owner' }] }, extra || {}));
+    const li = k => '.mline[data-key="' + k + '"]', has = (pg, s) => pg.$$eval(s, e => e.length);
+    const asks = x => x.writes.filter(y => /^POST ask_fix /.test(y)).map(y => JSON.parse(y.slice(13)));
+    const form = (pg, k) => pg.$eval(li(k) + ' .fxf', f => f.hidden ? null : [[...f.querySelectorAll('.fxq')].map(x => x.textContent).join(''), [...f.querySelectorAll('.fxo')].map(x => x.querySelector('label').textContent.trim() + (x.querySelector('input[type="date"]') ? ' [date]' : '')), f.querySelector('[data-heresave]').textContent, f.querySelector('[data-heresave]').disabled]).catch(() => 'no form');
+    const shot = async (pg, name) => { if (process.env.SHOTS) await pg.locator('#groups').screenshot({ path: require('path').join(process.env.SHOTS, name + '.png') }); };
+    const P1 = set => [{ p_id: 'p1', p_set: set }];
+
+    /* each line's form, and the one call it makes */
+    const go = async (o, k, act) => {   // [the form, the calls, the line after]
+      const x = await see(o); await x.page.click(li(k) + ' [data-here]');
+      const f = await form(x.page, k); await shot(x.page, 'fix-1280-' + k.replace(/\W/g, '') + (o.tag || ''));
+      if (act) await act(x.page, li(k)); await x.page.click(li(k) + ' [data-heresave]'); await x.page.waitForTimeout(150);
+      const out = [f, asks(x), await text(x.page, li(k) + ' .mnote')]; if (x.errors.length) out.push(x.errors); await x.ctx.close(); return out;
+    };
+    const SAVING = 'Saving to Asana. This takes about a minute.';
+    const date = (i, v) => (pg, l) => pg.fill(l + ' [data-herein="' + i + '"]', v);
+    const Y = plus(-3), T5 = plus(20), T9 = plus(40);
+    check('fix here: M9, a new end date', await go({ list: [L('M9', { expires: Y })], days: { exclusiveOn: '2026-01-05', exclusiveExpiresOn: Y } }, 'M9', date(0, T9)),
+      [['', ['New end date [date]'], 'Save to Asana', true], P1({ exclusiveExpiresOn: { from: Y, to: T9 } }), SAVING]);
+    check('fix here: M27 the same', (await go({ list: [L('M27', { expires: T5 })], days: { exclusiveExpiresOn: T5 } }, 'M27', date(0, T9)))[1], P1({ exclusiveExpiresOn: { from: T5, to: T9 } }));
+    check('fix here: M34, two choices, nothing picked; typing the day picks it', await go({ list: [L('M34', { ccOn: Y })], days: { ccOn: Y } }, 'M34', date(1, T5)),
+      [['', ['It closed on [date]', 'New expected closing [date]'], 'Save to Asana', true], P1({ ccOn: { from: Y, to: T5 } }), SAVING]);
+    check('fix here: M33 with Contract closing empty: moved in one change', await go({ list: [L('M33', { closedOn: T5 })], days: { closedOn: T5 } }, 'M33'),
+      [['', [], 'Move ' + w(T5) + ' to Contract closing', false], P1({ ccOn: { from: null, to: T5 }, closedOn: { from: T5, to: null } }), SAVING]);
+    check('fix here: M33 with both filled: both dates, nothing picked, one change', await go({ tag: 'two', list: [L('M33', { closedOn: T5 })], days: { closedOn: T5, ccOn: T9 } }, 'M33', (pg, l) => pg.check(l + ' input[value="1"]')),
+      [['Which day do you expect to close?', [w(T9) + ' (Contract closing now)', w(T5) + ' (Closed now)'], 'Save to Asana', true], P1({ ccOn: { from: T9, to: T5 }, closedOn: { from: T5, to: null } }), SAVING]);
+    check('fix here: M33 on a rental: clear it, or the day it closed', (await go({ tag: 'rental', prop: { kind: 'rental' }, list: [L('M33', { closedOn: T5 })], days: { closedOn: T5 } }, 'M33', (pg, l) => pg.check(l + ' input[value="0"]')))
+      .slice(0, 2), [['', ['Clear the date', 'It closed on [date]'], 'Save to Asana', true], P1({ closedOn: { from: T5, to: null } })]);
+    check('fix here: M5, Closed, with Elliman\'s date to use', await go({ list: [L('M5', { asana: '2026-11-01', de: '2026-11-12' }, { key: 'M5:closedOn' })], days: { closedOn: '2026-11-01' } }, 'M5:closedOn', (pg, l) => pg.click(l + ' [data-hereuse]')),
+      [['', ['Closed [date]'], 'Save to Asana', true], P1({ closedOn: { from: '2026-11-01', to: '2026-11-12' } }), SAVING]);
+    check('fix here: M23, the one missing date', (await go({ list: [L('M23', { missing: 'CS Date' })] }, 'M23', date(0, Y)))[1], P1({ contractOn: { from: null, to: Y } }));
+    check('fix here: M24, clears the dates it names', (await go({ prop: { stage: 'Live' }, list: [L('M24', { aoDate: '2026-10-01', csDate: '2026-10-20' })], days: { acceptedOfferOn: '2026-10-01', contractOn: '2026-10-20' } }, 'M24')).slice(0, 2),
+      [['', [], 'Clear Offer accepted and Contract signed', false], P1({ acceptedOfferOn: { from: '2026-10-01', to: null }, contractOn: { from: '2026-10-20', to: null } })]);
+    check('fix here: M26, Elliman\'s zip', (await go({ list: [L('M26', { asana: '10022', de: '10021' })], days: { zip: '10022' } }, 'M26')).slice(0, 2), [['', [], 'Use Elliman\'s zip, 10021', false], P1({ zip: { from: '10022', to: '10021' } })]);
+    const URL_ = 'https://www.elliman.com/x/100-example';
+    check('fix here: M7, the Elliman link', (await go({ list: [L('M7', { field: 'Elliman Link', paste: URL_ }, { key: 'M7:elliman' })] }, 'M7:elliman')).slice(0, 2), [['', [], 'Put the Elliman link in Asana', false], P1({ listingUrl: { from: null, to: URL_ } })]);
+
+    /* the line itself */
+    const M9 = { list: [L('M9', { expires: Y })], days: { exclusiveExpiresOn: Y } }, VAL = { exclusiveExpiresOn: { from: Y, to: T9 } };
+    const wr = (status, over) => Object.assign({ id: 'fw1', property_id: 'p1', field: 'fix', asana_field: 'Dates and links', value: VAL, status, error: null, seen: null, asked_at: iso(real - 60e3), done_at: status === 'done' ? iso(real - 30e3) : null }, over || {});
+    t = await see(M9); let p = t.page;
+    check('fix here: the button comes first and "Fix in Asana" stays, second', await p.$$eval(li('M9') + ' .meta > *', e => e.slice(0, 2).map(x => x.textContent.trim())), ['Fix it here', 'Fix in Asana ↗']);
+    await p.click(li('M9') + ' [data-here]');
+    check('fix here: the way out is a link to the listing', await p.$eval(li('M9') + ' .fxn a', a => [a.textContent, a.getAttribute('href')]), ['take it off the market on its page', '../job/?listing=100-example-st-residence-4a']);
+    await p.fill(li('M9') + ' [data-herein]', '2025-01-01'); await p.fill(li('M9') + ' [data-herein]', '2050-01-01'); await p.click(li('M9') + ' [data-heresave]');
+    check('fix here: a date that can\'t be right is said on the line, nothing sent', [await text(p, li('M9') + ' .msg'), asks(t).length], ['Check the year for Exclusive ends: 1 Jan 2050.', 0]);
+    await p.keyboard.press('Escape');
+    check('fix here: Escape shuts it and the focus is back on the button', [await form(p, 'M9'), await p.evaluate(() => document.activeElement.hasAttribute('data-here'))], [null, true]);
+    await p.click(li('M9') + ' [data-here]'); await p.fill(li('M9') + ' [data-herein]', T9); await p.click(li('M9') + ' [data-heresave]'); await p.waitForSelector(li('M9') + ' .fxs');
+    check('fix here: saved: the line stays in place with the words, no button, the focus on them, and no claim is written', [await text(p, li('M9') + ' .mnote'), await has(p, li('M9') + ' [data-here]'), await p.evaluate(() => document.activeElement.className), t.writes.filter(x => /match_claims/.test(x)).length],
+      [SAVING, 0, 'fxs', 0]);
+    await shot(p, 'fix-1280-waiting');
+    await t.ctx.close();
+    t = await see(Object.assign({ writes: [wr('waiting')] }, M9));
+    check('fix here: the waiting line is there after a reload', [await text(t.page, li('M9') + ' .mnote'), await has(t.page, li('M9') + ' [data-here]')], [SAVING, 0]);
+    // read back: the page loads again, and the line, judged afresh, is gone
+    const rows = RS(Object.assign({ writes: [wr('done')] }, M9)); await t.ctx.close();
+    t = await see(null, { rows }); p = t.page;
+    check('fix here: done, not read back yet', await text(p, li('M9') + ' .mnote'), 'Asana has it. This page catches up in a minute or two.');
+    rows.properties[0].asana = Object.assign({}, rows.properties[0].asana, { fields: Object.assign({}, rows.properties[0].asana.fields, { [FX.asanaField('exclusiveExpiresOn')]: T9 }) }); rows.properties[0].match = { list: [], dismissed: {} };
+    await p.waitForFunction(() => !document.querySelector('.mline[data-key="M9"]'));
+    check('fix here: read back: the line goes', [await has(p, '.mline[data-id="p1"]'), t.errors], [0, []]);
+    await t.ctx.close();
+    const line = async over => { const x = await see(Object.assign({ writes: [wr('failed', over)] }, M9)); const v = [await text(x.page, li('M9') + ' .mnote'), await has(x.page, li('M9') + ' [data-here]')]; await x.ctx.close(); return v; };
+    check('fix here: failed, and unsure', [await line({ error: FX.SAY.busy }), await line({ error: FX.SAY.maybe })],
+      [['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Try again', 1], ['Asana did not answer. Check Asana before trying again.', 1]]);
+    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9)); await t.page.click(li('M9') + ' [data-heredo]'); await t.page.waitForTimeout(150);
+    check('fix here: Try again sends it once', asks(t), P1(VAL)); await t.ctx.close();
+    // Asana had something newer: Look again waits for it, then the form opens with both
+    const S = plus(10), nr = RS(Object.assign({ writes: [wr('failed', { error: FX.SAY.changed, seen: { exclusiveExpiresOn: S } })] }, M9));
+    t = await see(null, { rows: nr }); p = t.page; await p.click(li('M9') + ' [data-heredo]');
+    check('fix here: Look again waits first', [await text(p, li('M9') + ' .mnote'), await form(p, 'M9')], ['Reading Asana\'s new date…', null]);
+    nr.properties[0].asana = Object.assign({}, nr.properties[0].asana, { fields: Object.assign({}, nr.properties[0].asana.fields, { [FX.asanaField('exclusiveExpiresOn')]: S }) });
+    await p.waitForSelector(li('M9') + ' .fxf:not([hidden])');
+    check('fix here: then the form, with Asana\'s date and theirs, nothing sent', [await text(p, li('M9') + ' .fxu'), asks(t).length], ['Asana has ' + w(S) + '. You asked for ' + w(T9) + '. Use it', 0]);
+    await t.ctx.close();
+    t = await see(M9, { refuseFix: 'busy' }); p = t.page; await p.click(li('M9') + ' [data-here]'); await p.fill(li('M9') + ' [data-herein]', T9); await p.click(li('M9') + ' [data-heresave]'); await p.waitForTimeout(150);
+    check('fix here: refused by the database: said on the line, the form keeps the date', [await text(p, li('M9') + ' .msg'), await p.$eval(li('M9') + ' [data-herein]', i => i.value)], ['Asana is being updated for this listing right now. Try again in a few minutes.', T9]);
+    await t.ctx.close();
+
+    /* the lines and people without it */
+    const NONE = ['M1', 'M2', 'M14', 'M28', 'M3', 'M4', 'M22', 'M11', 'M17', 'M30', 'M31', 'M32', 'M10', 'M15', 'M21'].map(c => L(c, {})).concat([L('M7', { paste: 'https://drive.google.com/x' }, { key: 'M7:drive' })]);
+    t = await see({ list: NONE });
+    check('fix here: no button on the lines it can\'t answer', [await has(t.page, '[data-here]'), await has(t.page, '#groups .mline') > 10], [0, true]); await t.ctx.close();
+    const n = async (o, extra) => { const x = await see(Object.assign({}, M9, o), extra); const v = await has(x.page, '[data-here]') + (await has(x.page, '.fxs')); await x.ctx.close(); return v; };
+    check('fix here: an ops manager in their market has it; marketing, off, unsaid, stale and another market do not',
+      [await n({ who: OPS }), await n({ who: MKT }), await n({ sw: { detail: 'off' } }), await n({ sw: null }), await n({ sw: { checked_at: iso(real - 16 * 60e3) } }), await n({ sw: { detail: 'on:NJ' } })], [1, 0, 0, 0, 0, 0]);
+    check('fix here: not on a home still under its development', await n({ prop: { dev_project_id: 'd9', stage: 'Prep' }, asana: { section: 'TJ New Dev' } }), 0);
+    check('fix here: the page loads as today when its two reads fail', await (async () => { const x = await see(M9, { missing: ['asana_writes', 'sync_state'] }); const v = [await has(x.page, li('M9')), await has(x.page, '[data-here]'), x.errors]; await x.ctx.close(); return v; })(), [1, 0, []]);
+
+    /* View as */
+    t = await see(Object.assign({ writes: [] }, M9), { init: ['window.__datesPollMs = 700; sessionStorage.setItem("gvc.viewas", "ops-nyc");'] }); p = t.page;
+    check('fix here: View as: drawn disabled, "Preview only"', [await p.$eval('[data-here]', b => b.disabled), await text(p, li('M9') + ' .pre')], [true, 'Preview only']);
+    await p.evaluate(() => { const b = document.querySelector('[data-here]'); b.disabled = false; b.click(); });
+    check('fix here: View as: a forced click opens and sends nothing', [await has(p, '.fxf'), asks(t).length, t.errors], [0, 0, []]);
+    await t.ctx.close();
+    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9), { init: ['sessionStorage.setItem("gvc.viewas", "ops-nyc");'] }); p = t.page;
+    await p.evaluate(() => { const b = document.querySelector('[data-heredo]'); b.disabled = false; b.click(); });
+    check('fix here: View as: nor a forced Try again', asks(t).length, 0); await t.ctx.close();
+
+    /* a phone */
+    for (const [tag, o, k] of [['two', { list: [L('M33', { closedOn: T5 })], days: { closedOn: T5, ccOn: T9 } }, 'M33'], ['M34', { list: [L('M34', { ccOn: Y })], days: { ccOn: Y } }, 'M34'], ['M9', M9, 'M9']]) {
+      t = await see(o, { viewport: { width: 390, height: 844 } }); p = t.page; await p.click(li(k) + ' [data-here]');
+      check('fix here: phone, ' + tag + ': stacked, full width, 44 px targets, nothing sideways', await p.$eval(li(k) + ' .fxf', f => { const r = f.getBoundingClientRect();
+        return [[...f.querySelectorAll('input[type="date"], button')].every(e => { const x = e.getBoundingClientRect(); return x.height >= 44 && (e.classList.contains('lnk') || x.width >= r.width - 2); }), [...f.querySelectorAll('.fxr')].every(e => e.getBoundingClientRect().height >= 44), document.documentElement.scrollWidth <= innerWidth]; }), [true, true, true]);
+      await shot(p, 'fix-390-' + tag); await t.ctx.close();
+    }
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

@@ -483,14 +483,14 @@
         }
         /* M34: a sale's contract closing date (CC Date) is more than 3 days gone and there's no Closing Date */
         if (job.kind !== 'rental' && ccOn && ccOn <= now && !closeOn && days(ccOn, now) > GRACE_CC) {
-          add('M34', 'M34', 'The contract closing date in Asana (CC Date) was ' + fmtDay(ccOn, now) + ' and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date. Matt fixes it in Asana.',
-            { ccOn: ccOn }, 'Asana', ccOn, toMatt());
+          add('M34', 'M34', 'The contract closing date in Asana (CC Date) was ' + fmtDay(ccOn, now) + ' and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date.',
+            { ccOn: ccOn }, 'Asana', ccOn);
         }
       }
       /* M33: Closing Date is filled on the day it closes, so one after today is a mistake (any deal, any stage reached here) */
       if (closeOn && closeOn > now) {
-        add('M33', 'M33', 'Asana\'s Closing Date is ' + fmtDay(closeOn, now) + ', which hasn\'t come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date. Matt fixes it in Asana.',
-          { closedOn: closeOn }, 'Asana', firstFound('M33'), toMatt());
+        add('M33', 'M33', 'Asana\'s Closing Date is ' + fmtDay(closeOn, now) + ', which hasn\'t come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date.',
+          { closedOn: closeOn }, 'Asana', firstFound('M33'));
       }
       /* M24: an AO / CS Date left behind after the listing went back to Live */
       if (stage === 'Live' && a.statusSince) {

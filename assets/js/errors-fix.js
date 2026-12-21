@@ -1,0 +1,210 @@
+/* ============================================================
+   ERRORS PAGE: "Fix it here" (R9, D171). A line whose answer is one of a listing's dates, its zip or its Elliman link gets a small form
+   of its own, beside "Fix in Asana". What each line offers and every sentence are assets/js/asana-fix.js; the change is one ask_fix call (0050),
+   sent on by the desktop app, and the read that brings the date back judges the line again, so nobody presses Mark fixed.
+
+     GVC_ERRORS_FIX.set(ctx)       on each load of the page: ctx = { rows, sw, me, sees, rowOf(id), esc, redraw(it), reload(), today }
+                                   rows: the last day's asana_writes of field 'fix', newest first; sw: the sync_state row 'fix-write'
+     GVC_ERRORS_FIX.parts(it)      → { btn, form, status } the line's pieces of HTML ('' where there is nothing to draw)
+     GVC_ERRORS_FIX.click(b, li, it)   → true when the click was one of its own
+     GVC_ERRORS_FIX.after()        after the lines are drawn: watches what is on its way, and opens a form "Look again" waited for
+
+   Drawn only for a person who may change that listing (GVC_SEES 'fixInAsana' and mayEdit), on a listing that fits, while the switch says its
+   market is on; the status line stays for them when it is off. Under View as the button is disabled, "Preview only", and a forced click sends nothing.
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var C = null, busy = false, timer = null, since = 0, kinds = {}, again = null;   // again: the line "Look again" was pressed on { line, id, row, ready, late }
+  var FAST_MS = 2 * 60000;
+  var FX = function () { return global.GVC_ASANA_FIX; };
+  function keyOf(it) { return it.id + '|' + it.key; }
+
+  /* the listing, what this line offers and the newest changes to the dates it is about; null when this person can't use it here */
+  function about(it) {
+    if (!C || !FX() || !it || !it.id || (it.table || 'properties') !== 'properties' || !C.sees.can('fixInAsana')) return null;
+    var row = C.rowOf(it.id);
+    if (!row || !C.sees.mayEdit(row)) return null;
+    var stored = ((row.match || {}).list || []).filter(function (m) { return (m.key || m.code) === it.key; })[0];
+    var offer = stored && FX().offerOf(stored, row, C.today);
+    if (!offer) return null;
+    var keys = {};
+    offer.options.forEach(function (o) { if (o.input) keys[o.input] = 1; Object.keys(o.set || {}).forEach(function (k) { keys[k] = 1; }); });
+    var mine = (C.rows || []).filter(function (w) { return w.property_id === row.id && Object.keys(w.value || {}).some(function (k) { return keys[k]; }); });
+    var held = FX().stored(row);
+    return { row: row, offer: offer, rows: mine, held: held, on: FX().isOn(C.sw, row.market, Date.now()), line: FX().lineOf(mine, held, row.kind, Date.now()) };
+  }
+  function looking(it) { return again && again.line === keyOf(it) ? again : null; }
+
+  function link(row, words) {
+    var url = String((row.asana && row.asana.permalink) || '');
+    return /^https:\/\/app\.asana\.com\//.test(url) ? '<a class="link" href="' + C.esc(url) + '" target="_blank" rel="noopener">' + C.esc(words) + '</a>' : C.esc(words);
+  }
+  function statusHtml(it, a) {
+    var l = a.line, g = looking(it), W = FX().CLOSED_WORDS;
+    if (g && !g.ready) return '<span class="fxs" tabindex="-1">' + (g.late ? C.esc(W.waited).replace('Look at it in Asana', link(a.row, 'Look at it in Asana')) : C.esc(W.reading)) + '</span>';
+    if (!l) return '';
+    var pre = C.me && C.me.preview;
+    return '<span class="fxs' + (/^(newer|failed|old|unsure)$/.test(l.kind) ? ' bad' : '') + '" tabindex="-1" data-state="' + l.kind + '">' + C.esc(l.text).replace('Check Asana', link(a.row, 'Check Asana')) + '</span>' +
+      (l.act && a.on ? ' <button class="lnk do" type="button" data-heredo="' + l.act + '"' + (pre ? ' disabled' : '') + '>' + (l.act === 'look' ? 'Look again' : 'Try again') + '</button>' + (pre ? ' <span class="pre">Preview only</span>' : '') : '');
+  }
+  function parts(it) {
+    var a = about(it), none = { btn: '', form: '', status: '' };
+    if (!a) return none;
+    kinds[keyOf(it)] = { it: it, kind: a.line && a.line.kind };
+    var free = a.on && !(a.line && (a.line.kind === 'waiting' || a.line.kind === 'done')), pre = C.me && C.me.preview;
+    return { status: statusHtml(it, a),
+      btn: !free ? '' : pre ? '<button class="lnk do" type="button" data-here disabled>Fix it here</button><span class="pre">Preview only</span>' : '<button class="lnk do" type="button" data-here aria-expanded="false">Fix it here</button>',
+      form: free && !pre ? '<div class="fxf" hidden></div>' : '' };
+  }
+
+  /* ---------- the form ---------- */
+  function formHtml(it, a) {
+    var o = a.offer, esc = C.esc, id = 'fx-' + it.id + '-' + it.key.replace(/\W/g, ''), g = looking(it), pick = o.pick;
+    var opts = o.options.map(function (x, i) {
+      var iid = id + '-' + i, w = g && x.input && g.row.value[x.input], own = w && w.to;
+      var use = own ? { label: 'Use it', value: own, say: (a.held[x.input] ? 'Asana has ' + FX().words(a.held[x.input]) + '. ' : '') + 'You asked for ' + FX().words(own) + '. ' } : x.use;
+      var box = x.input ? '<input class="inp" type="date" id="' + iid + '" data-herein="' + i + '"' + (pick ? ' aria-label="' + esc(x.label) + '"' : '') + '>' +
+        (use ? '<span class="fxu">' + esc(use.say || '') + '<button class="lnk" type="button" data-hereuse="' + esc(use.value) + '" data-for="' + iid + '">' + esc(use.label) + '</button></span>' : '') : '';
+      if (pick) return '<div class="fxo"><label class="fxr"><input type="radio" name="' + id + '" value="' + i + '"> <span>' + esc(x.label) + '</span></label>' + box + '</div>';
+      return x.input ? '<div class="fxo"><label for="' + iid + '">' + esc(x.label) + '</label>' + box + '</div>' : '';
+    }).join('');
+    var one = !pick && o.options[0].set;
+    return (o.ask ? '<p class="fxq" id="' + id + '-q">' + esc(o.ask) + '</p>' : '') + '<div class="fxg"' + (pick ? ' role="radiogroup" aria-label="' + esc(o.ask || 'Which is it?') + '"' : '') + '>' + opts + '</div>' +
+      (o.note ? '<p class="fxn">' + esc(o.note) + '</p>' : '') +
+      '<div class="fxb"><button class="b sm primary" type="button" data-heresave' + (one ? '' : ' disabled') + '>' + esc(one ? o.options[0].label : 'Save to Asana') + '</button><button class="b sm" type="button" data-hereoff>Cancel</button></div>' +
+      (o.off && it.href ? '<p class="fxn">If it ended, <a class="link" href="../' + esc(it.href) + '">take it off the market on its page</a>.</p>' : '');
+  }
+  function openForm(li, it, a) {
+    var f = li.querySelector('.fxf'), b = li.querySelector('[data-here]');
+    if (!f || !b || b.disabled) return;
+    f.innerHTML = formHtml(it, a);
+    f.hidden = false; b.setAttribute('aria-expanded', 'true');
+    li.querySelector('.msg').textContent = '';
+    if (!f._fx) { f._fx = true; f.addEventListener('input', function (e) { chose(f, e.target); }); f.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !busy) { e.stopPropagation(); shut(li); } }); }
+    (f.querySelector('input') || f.querySelector('button')).focus();
+  }
+  function shut(li) {
+    var f = li.querySelector('.fxf'), b = li.querySelector('[data-here]');
+    again = null;
+    f.hidden = true; f.innerHTML = ''; li.querySelector('.msg').textContent = '';
+    b.setAttribute('aria-expanded', 'false'); b.focus();
+  }
+  /* typing a date picks its choice; Save comes on once there is something to save */
+  function chose(f, el) {
+    var i = el && el.getAttribute('data-herein'), r = i !== null && f.querySelector('input[type="radio"][value="' + i + '"]');
+    if (r && el.value) r.checked = true;
+    var o = f.querySelector('input[type="radio"]') ? f.querySelector('input[type="radio"]:checked') : { value: '0' };
+    var box = o && f.querySelector('[data-herein="' + o.value + '"]');
+    f.querySelector('[data-heresave]').disabled = !o || !!(box && !box.value);
+    f.closest('.mline').querySelector('.msg').textContent = '';
+  }
+  function setOf(f, a) {
+    var r = f.querySelector('input[type="radio"]'), o = a.offer.options[r ? +f.querySelector('input[type="radio"]:checked').value : 0], set = {};
+    if (o.set) return o.set;
+    set[o.input] = f.querySelector('[data-herein="' + a.offer.options.indexOf(o) + '"]').value || null;
+    return set;
+  }
+
+  function send(li, it, a, set) {
+    var msg = li.querySelector('.msg');
+    if (busy || (C.me && C.me.preview)) return;
+    var p = FX().ask(set, Object.assign({}, a.held, FX().overlay(a.rows, a.held, Date.now())));
+    var no = FX().refuse(set, a.row, C.today) || (Object.keys(p).length ? '' : 'That is what Asana already says.');
+    if (no) { msg.textContent = no; return; }
+    var off = function (on) { [].slice.call(li.querySelectorAll('button')).forEach(function (b) { b.disabled = on; }); };
+    busy = true; msg.textContent = ''; off(true);
+    global.GVC_PROPS.call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: a.row.id, p_set: p }) }).then(function (r) {
+      var w = Array.isArray(r) ? r[0] : r;
+      busy = false; again = null; since = Date.now();
+      if (w && w.id) C.rows = [w].concat(C.rows || []);
+      draw(it, true);
+      watch();
+    }, function (e) { busy = false; off(false); msg.textContent = FX().said(e); });
+  }
+  function draw(it, focus) {
+    var li = C.redraw(it), s = li && focus && li.querySelector('.fxs');
+    if (s) s.focus();
+    return li;
+  }
+
+  function click(b, li, it) {
+    var a = null;
+    if (!['data-here', 'data-hereoff', 'data-hereuse', 'data-heresave', 'data-heredo'].some(function (n) { return b.hasAttribute(n); })) return false;
+    if (busy || (C.me && C.me.preview) || !(a = about(it))) return true;
+    if (b.hasAttribute('data-here')) { if (li.querySelector('.fxf').hidden) openForm(li, it, a); else shut(li); }
+    else if (b.hasAttribute('data-hereoff')) shut(li);
+    else if (b.hasAttribute('data-hereuse')) { var i = global.document.getElementById(b.getAttribute('data-for')); i.value = b.getAttribute('data-hereuse'); i.focus(); chose(li.querySelector('.fxf'), i); }
+    else if (b.hasAttribute('data-heresave')) send(li, it, a, setOf(li.querySelector('.fxf'), a));
+    else if (a.line && a.line.act === 'look') {
+      again = { line: keyOf(it), id: it.id, row: a.line.row, ready: FX().caughtUp(a.line.row, a.held), late: false };
+      since = Date.now();
+      li = draw(it, true);
+      if (again.ready) openForm(li, it, about(it)); else watch();
+    } else if (a.line && a.line.act === 'retry') {
+      var set = {}, v = a.line.row.value || {};
+      Object.keys(v).forEach(function (k) { set[k] = v[k].to; });
+      send(li, it, a, set);
+    }
+    return true;
+  }
+
+  /* ---------- while something is on its way: every 5 seconds for 2 minutes, then every 30, 10 minutes at most ---------- */
+  function openForms() { return !!global.document.querySelector('#groups .fxf:not([hidden]), #groups .dz:not([hidden])'); }
+  function pending() { return Object.keys(kinds).filter(function (k) { return kinds[k].kind === 'waiting' || kinds[k].kind === 'done'; }); }
+  function watch() {
+    clearTimeout(timer); timer = null;
+    if (!pending().length && !(again && !again.ready && !again.late)) return;
+    if (!since) since = Date.now();
+    timer = setTimeout(tick, global.__datesPollMs || (Date.now() - since < FAST_MS ? 5000 : 30000));
+  }
+  function tick() {
+    var was = C;
+    if (Date.now() - since > FX().WAIT_MS) {
+      if (again) { again.late = true; var x = kinds[again.line]; if (x) draw(x.it); }
+      pending().forEach(function (k) { draw(kinds[k].it); });
+      return;
+    }
+    read().then(function (rows) {
+      if (C !== was || busy) return watch();
+      if (rows) C.rows = rows;
+      var ids = {};
+      pending().forEach(function (k) {
+        var p = kinds[k], a = about(p.it), is = a && a.line && a.line.kind;
+        if (is !== p.kind) draw(p.it);
+        if (is === 'done') ids[p.it.id] = 1;
+      });
+      if (again && !again.ready) ids[again.id] = 1;
+      ids = Object.keys(ids);
+      if (!ids.length || openForms()) return watch();
+      // Asana has it (or has something newer): has the workspace read it back? Then the page loads again and the line is judged afresh
+      return global.GVC_PROPS.call('/rest/v1/properties?id=in.(' + ids.map(encodeURIComponent).join(',') + ')&select=id,asana').then(function (list) {
+        if (C !== was || openForms()) return watch();
+        var back = (list || []).some(function (r) {
+          var now = FX().stored(r);
+          if (again && again.id === r.id && !again.ready && FX().caughtUp(again.row, now)) return (again.ready = true);
+          return pending().some(function (k) { var p = kinds[k]; return p.it.id === r.id && p.kind === 'done' && !FX().lineOf(about(p.it).rows, now, null, Date.now()); });
+        });
+        if (back) return C.reload();
+        watch();
+      });
+    }).catch(watch);
+  }
+  // select=*, never the newest column by name: a read must not fail while the database is a step behind
+  function read() {
+    return global.GVC_PROPS.call('/rest/v1/asana_writes?field=eq.fix&select=*&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString()) + '&order=asked_at.desc&limit=200')
+      .catch(function () { return null; });
+  }
+
+  global.GVC_ERRORS_FIX = {
+    read: read,
+    readSwitch: function () { return global.GVC_PROPS.call('/rest/v1/sync_state?kind=eq.fix-write&select=kind,checked_at,ok,detail').then(function (r) { return (r || [])[0] || null; }, function () { return null; }); },
+    set: function (ctx) { C = ctx; kinds = {}; },
+    parts: parts, click: click,
+    after: function () {
+      var g = again, p = g && g.ready && kinds[g.line];
+      if (g && g.ready && !p) again = null;   // Asana's own newer date settled it: the line is gone
+      if (p) { var li = C.redraw(p.it), a = about(p.it); if (li && a && a.on) openForm(li, p.it, a); }
+      watch();
+    }
+  };
+})(window);

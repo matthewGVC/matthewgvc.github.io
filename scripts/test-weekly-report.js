@@ -128,6 +128,47 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
   check('never on: nothing else is read and nothing is drawn', [asked.filter(a => /^lead_(doors|days)$/.test(a.t)).length, />Leads<\/td>/.test(never.html)], [0, false]);
   const noRow = await sendLeads({ state: [] });
   check('no state row: nothing drawn', />Leads<\/td>/.test(noRow.html), false);
+  /* stage 11d part 2: the week's showings. 2026-12-20 is a Sunday; the email goes at 6 PM, 23:00 UTC */
+  const NOW = new Date('2026-12-20T23:00:00Z'), SUN = { today: '2026-12-20', nyToday: '2026-12-20', now: NOW };
+  const quiet = o => prop(Object.assign({ stage: 'Live', milestones: {} }, o));
+  const evt = (key, start, o) => Object.assign({ event_key: key, kind: 'listing_showing', starts_at: start, ends_at: null, cancelled: false, market: 'NJ', property_id: 'p1', notes_feedback: [] }, o);
+  const wrote = (n, day, o) => Object.assign({ id: n, event_key: 'typed:' + n, property_id: 'p1', shown_on: day, separate: false, created_at: day + 'T20:00:00Z', shown_by: 'Pat Example' }, o);
+  const words = html => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+  const showing = (sh, rows, o) => words(R.build(Object.assign({ properties: [quiet()], showings: Object.assign({ events: [], typed: [], feedback: [] }, sh) }, rows), Object.assign({}, SUN, o)).html);
+  const two = showing({ events: [evt('a', '2026-12-18T15:00:00Z'), evt('old', '2026-12-10T15:00:00Z')], typed: [wrote('1', '2026-12-16')], feedback: [{ event_key: 'a', text: 'SECRET WORDS', created_at: '2026-12-19T00:00:00Z' }] });
+  check('showings: the count and how many of this week\'s need feedback (an older one that waits is not counted)', [/1 Test St: 2 showings, 1 needs feedback/.test(two), /SECRET|Pat/.test(two), two.includes(QUIET)], [true, false, false]);
+  check('showings: 2 need feedback; one showing; the second number left off at 0', [/2 showings, 2 need feedback/.test(showing({ typed: [wrote('1', '2026-12-16'), wrote('2', '2026-12-17')] })),
+    /1 Test St: 1 showing(?!,|s)/.test(showing({ events: [evt('a', '2026-12-18T15:00:00Z', { notes_feedback: [{ text: 'NOTE WORDS' }] })] })), /NOTE WORDS/.test(showing({ events: [evt('a', '2026-12-18T15:00:00Z', { notes_feedback: [{ text: 'NOTE WORDS' }] })] }))], [true, true, false]);
+  check('showings: none, or a failed read: no section', [/Showings/.test(showing({})), /Showings/.test(words(R.build({ properties: [quiet()], showings: null }, SUN).html))], [false, false]);
+  const d1 = o => Object.assign({}, dev, { market: 'NJ' }, o);
+  check('showings: a development\'s unit stays out; a one-house development is listed by its house', [
+    /Showings/.test(showing({ typed: [wrote('1', '2026-12-16')] }, { properties: [quiet({ dev_project_id: 'd1' })], devProjects: [d1()] })),
+    /Casa Avenida: 1 showing/.test(showing({ typed: [wrote('1', '2026-12-16')] }, { properties: [quiet({ dev_project_id: 'd1' })], devProjects: [d1({ house_listing_id: 'p1' })] }))], [false, true]);
+  const both = { typed: [wrote('1', '2026-12-16'), wrote('2', '2026-12-16', { property_id: 'p2' })] }, twoProps = { properties: [quiet(), quiet({ id: 'p2', slug: '2-test-st', label: '2 Test St', market: 'NYC', core: { address: '2 Test St' } })] };
+  check('showings: a market\'s edition holds its own', [/2 Test St: 1/.test(showing(both, twoProps)), /1 Test St: 1/.test(showing(both, twoProps, { market: 'NJ' })), /2 Test St/.test(showing(both, twoProps, { market: 'NJ' }))], [true, true, false]);
+  check('endOfDay: the last second of the New York day, winter and summer', [R.endOfDay('2026-12-20').toISOString(), R.endOfDay('2026-07-05').toISOString()], ['2026-12-21T04:59:59.000Z', '2026-07-06T03:59:59.000Z']);
+  // the reads: the fake database keeps to the bounds it is given
+  const T = { calendar_events: [evt('sun', '2026-12-20T19:00:00Z'), evt('later', '2026-12-21T00:30:00Z'), evt('past', '2026-12-04T15:00:00Z')], typed_showings: [wrote('1', '2026-12-06'), wrote('9', '2026-12-05')], showing_feedback: [{ event_key: 'other', property_id: 'p9', created_at: '2026-12-20T21:00:00Z' }, { event_key: 'sun', property_id: 'p1', created_at: '2026-12-20T21:00:00Z' }] };
+  // through the helper's own client (it refuses a filter it doesn't know), over a made-up server that applies the filters it is sent
+  const seen = [], dbS = fail => require('../helper/supabase.js').createClient({ supabaseUrl: 'https://example.invalid', publishableKey: 'k', helperEmail: 'h@example.com', helperPassword: 'x' }, { fetch: async url => {
+    const u = new URL(url), t = u.pathname.split('/').pop(), res = (b, ok) => ({ ok: ok !== false, status: ok === false ? 400 : 200, json: async () => b });
+    if (t === 'token') return res({ access_token: 'a', refresh_token: 'r' });
+    seen.push({ t, cols: u.searchParams.get('select') });
+    if (t === fail) return res({ message: 'down' }, false);
+    const val = (r, k) => /_at$/.test(k) ? Date.parse(r[k]) : String(r[k]), as = (k, v) => /_at$/.test(k) ? Date.parse(v) : v;
+    const rows = t === 'properties' ? [quiet()] : T[t] || [];
+    return res(rows.filter(r => [...u.searchParams].every(([k, v]) => { const m = /^(eq|gte|lte|in)\.(.*)$/.exec(v); if (!m) return true;
+      return m[1] === 'eq' ? String(r[k]) === m[2] : m[1] === 'in' ? m[2].slice(1, -1).split(',').includes(String(r[k])) : m[1] === 'gte' ? val(r, k) >= as(k, m[2]) : val(r, k) <= as(k, m[2]); })));
+  } });
+  const got = (await R.readRows(dbS(), NOW)).showings;
+  check('readRows: the 15 days ending at the instant, and the feedback on those', [got.events.map(e => e.event_key), got.typed.map(e => e.id), got.feedback.map(f => f.event_key)], [['sun'], ['1'], ['sun']]);
+  check('readRows: no title, place, name or feedback text is asked for', seen.filter(a => /calendar_events|typed_showings|showing_feedback/.test(a.t)).some(a => /title|location|shown_by|\btext\b|by_initials|agent/.test(a.cols)), false);
+  const mails = [], send = (db, o) => R.sendWeekly(Object.assign({ cfg: { home }, client: db, mail: { send: async m => { mails.push(words(m.html)); return 'i'; } }, today: '2026-12-20', nyToday: '2026-12-20', now: NOW }, o));
+  await send(dbS());
+  check('sendWeekly at 6 PM on a Sunday finds that Sunday\'s showing', /1 Test St: 1 showing(?!,|s)/.test(mails[0]), true);
+  for (const t of ['calendar_events', 'typed_showings', 'showing_feedback']) { await send(dbS(t)); check('a failed read of ' + t + ': the email goes, with nothing about showings', /Showings/.test(mails.pop()), false); }
+  const back = await R.readRows(dbS(), R.endOfDay('2026-12-06'));
+  check('a past date shows that week (the day itself is not waited on yet)', /1 Test St: 3 showings, 2 need feedback/.test(words(R.build(back, { today: '2026-12-06', now: R.endOfDay('2026-12-06') }).html)), true);
   console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);
 })();

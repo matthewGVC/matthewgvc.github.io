@@ -173,6 +173,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await ev('oh-main', 'open_house', ap.live, "now() + interval '3 days'");            // event market null, deal NJ: on the NJ board
   await ev('oh-prep', 'open_house', ap.prep, "now() + interval '5 days'", { market: 'NYC' });   // event says NYC, the deal is NJ: still NJ's
   await ev('showing', 'listing_showing', ap.live, "now() + interval '2 days'");        // not an open house
+  await sup(`with x as (select gen_random_uuid() i) insert into public.typed_showings (id, event_key, property_id, shown_on, shown_by, by_initials, by_user)
+    select i, 'typed:' || i::text, $1, current_date, $2, 'MB', $3 from x`, [ap.live, SECRET + ' agent', id.matt]);   // 0047: written on the listing's page
   await ev('oh-cancelled', 'open_house', ap.live, "now() + interval '2 days'", { cancelled: true });
   await ev('oh-far', 'open_house', ap.live, "now() + interval '20 days'");
   await ev('oh-past', 'open_house', ap.live, "now() - interval '3 days'");
@@ -623,6 +625,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     ['link_showing', 'select public.link_showing((select id from public.calendar_events limit 1), $1)', [ap.live]],
     ['move_feedback', "select public.move_feedback('oh-main', $1)", [ap.live]],
     ['add_feedback', "select public.add_feedback('oh-main', 'x')", []],
+    ['add_showing', "select public.add_showing($1, (now() at time zone 'America/New_York')::date, 'x', 'x')", [ap.live]],
+    ['remove_showing', 'select public.remove_showing((select id from public.typed_showings limit 1))', []],
     ['save_lead_door', "select public.save_lead_door(null, 'x', 'NJ', null, '{}', '{}', null, false)", []],
     ['delete_lead_door', "select public.delete_lead_door((select id from public.lead_doors where not unnamed limit 1))", []],
     ['store_lead_days', "select public.store_lead_days('{\"version\":1,\"catch_up\":true,\"days\":[]}'::jsonb)", []],

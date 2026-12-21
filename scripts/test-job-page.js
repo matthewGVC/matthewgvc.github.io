@@ -1034,7 +1034,7 @@ function part(n) {
     await t.page.$$eval('#ovCard .k', e => e.map(k => k.textContent))], [true, null, false, ['Next on the schedule']]);   // an agent reads what comes next; the work-item and past-target counts are the builders' (build.js, stage 11b)
   await t.ctx.close();
   /* no two cards on a job's page touch (Matt, 2026-12-21: Marketing materials and Finishes did), at a desk, a small window or a phone,
-     folded as they open; and no two carry the same name */
+     for the owner and for an agent; and no two carry the same name */
   const cardGaps = pg => pg.evaluate(() => {
     const c = [...document.querySelectorAll('#page .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
       .map(e => ({ id: e.id || (e.querySelector('h2') || {}).textContent, r: e.getBoundingClientRect() })), bad = [];
@@ -1050,10 +1050,10 @@ function part(n) {
   GH.dev_projects[0].house_listing_id = 'p1'; GH.properties[0].dev_project_id = 'd1';
   delete GN.dev_projects[0].schedule; GN.dev_budgets = [];   // no schedule and no budget read yet: nothing to put beside the Schedule
   GN.dev_projects[0].house_listing_id = 'p1'; GN.properties[0].dev_project_id = 'd1';
-  for (const [name, rows, path] of [['a listing', rowsFor(), LISTING], ['a development', rowsFor(), '/workspace/job/?dev=619-example-ave'],
+  const AGENT = [{ name: 'Katie Cook', initials: 'KC', role: 'team' }];
+  for (const [name, rows, path, members] of [['a listing', rowsFor(), LISTING], ['a listing, an agent', rowsFor(), LISTING, AGENT], ['one house, an agent', GH, '/workspace/job/?dev=619-example-ave', AGENT], ['a development', rowsFor(), '/workspace/job/?dev=619-example-ave'],
     ['one house', GH, '/workspace/job/?dev=619-example-ave'], ['one house, no schedule', GN, '/workspace/job/?dev=619-example-ave']]) {
-    t = await open(browser, { rows, path });
-    await t.page.evaluate(() => { localStorage.removeItem('gvc.collapse.all'); });
+    t = await open(browser, { rows, path, members });
     for (const [w, h] of [[1440, 900], [1000, 800], [390, 844]]) {
       await t.page.setViewportSize({ width: w, height: h });
       check('cards: ' + name + ' at ' + w + ', the same gap between every two', await cardGaps(t.page), []);

@@ -1,0 +1,478 @@
+/* ============================================================
+   THE TRACK RECORD (stage R5, second half): every closed deal in one set, built from three places.
+
+     1. the team's sold list ("All Sold", imported by hand into deal_sold_list): sales in all three markets
+     2. Asana's listing tasks (asana_tasks): what closed since, both sides, sales and rentals; and buy-side deals
+        under contract
+     3. the deal sheets (deal_records, New York): a sale's side, agents, and a price or date the others lack
+
+     node helper/deals/closings.js --list "<workbook>"            a dry run: what the set would be, in counts
+     node helper/deals/closings.js --list "<workbook>" --apply    replaces the sold list, then the set
+     node helper/deals/closings.js now                            the daily job, by hand
+         --force   goes with --apply or now: lets a set through that really did get more than 20 rows shorter
+
+   build(inputs) is pure and does all the deciding. The whole set is built again every time and nothing is remembered
+   from the last run, so the same inputs give the same rows whatever order they come in, and a mistake is fixed where
+   it is: in Asana, or in the sold list.
+
+   THE RULES
+   - When unsure, hold it: a missing deal is a line in a report, a doubled one is a wrong total in front of a client.
+     A held task is counted by reason in the log and named by its gid in a hand run. It is never guessed at.
+   - A task's name is taken only when every word of it is accounted for (readName): a surname or a note after a dash
+     never becomes a town, a unit or an address.
+   - Asana's own price is never used: it is usually the asking price.
+   - No name of a client, no address and no price is ever printed or logged. Gids and sheet row numbers are.
+   - Written only through replace_deal_sold_list and replace_deal_closings (migration 0047), whole sets at a time.
+   - The daily job (04:45) costs nothing: no Claude, Google or Asana call. One run a New York day, kept in
+     <home>\closings-run.json and written before the first read. It stops, writing nothing, when a read passes 3,000
+     rows, when the sold list is empty, or when Asana was last read in full more than 3 days ago.
+
+   scripts/test-closings.js holds this file to all of it.
+   ============================================================ */
+'use strict';
+
+const fs = require('fs'), path = require('path');
+const A = require('../../assets/js/address-aliases.js');
+const GP = require('../../assets/js/places.js');
+const MAP = require('../../assets/js/asana-map.js');
+const G = require('./guard.js');
+const C = require('../fub/counts.js');
+const { addrOf, saleRentOf } = require('../asana/link.js');
+const { findPlace } = require('../place-store.js');
+
+const NEAR = 60, AFTER_CONTRACT = 270, SHEET_YEAR = 366;   // days
+const MAX_ROWS = 3000, STALE_DAYS = 3, RUN_FILE = 'closings-run.json', AT = [4, 45];
+const SIDES = { 'list side': 'list', 'list (direct)': 'list', 'landlord': 'list', 'buy side': 'buy', 'buy (direct)': 'buy', 'tenant': 'buy', 'direct': 'both', 'both sides': 'both' };
+const MARKET_OF_STATE = { NY: 'NYC', NJ: 'NJ', FL: 'FL' };
+
+/* ---------------- small things ---------------- */
+const blank = v => v === null || v === undefined || String(v).trim() === '';
+const str = v => (blank(v) ? null : String(v).replace(/\s+/g, ' ').trim());
+const day = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+const daysFrom = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);   // b − a
+const near = (a, b) => Math.abs(daysFrom(a, b)) <= NEAR;
+const byGid = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+const norm = s => String(s || '').replace(/[^\p{L}\p{N}\s/&-]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const shapesOk = (...vals) => vals.every(v => blank(v) || !G.SHAPES.some(re => re.test(String(v))));
+const zipOf = v => { const m = /^\s*(\d{5}(?:-\d{4})?)\s*$/.exec(String(v === null || v === undefined ? '' : v)); return m ? m[1] : null; };
+const words = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+
+/* ---------------- reading a task's name ---------------- */
+const TYPE = /^(street|st|avenue|ave|av|road|rd|lane|ln|place|pl|drive|dr|court|ct|boulevard|blvd|way|terrace|ter|circle|cir|parkway|pkwy|square|sq|plaza|plz|highway|hwy|trail|trl|broadway|bowery)$/;
+const COMPASS = /^(n|s|e|w|north|south|east|west|ne|nw|se|sw)$/;
+const UNIT_WORD = /^(unit|apt|apartment|suite|ph|penthouse|floor|house)$/;
+const NYC_TOWN = /^(new york|new york city|nyc|manhattan|brooklyn|queens|bronx|the bronx|staten island)$/;
+const ONE = '(?:[a-z]{0,2}\\d{1,5}[a-z]{0,2}|[a-z]|\\d{1,3}-\\d{1,3}|\\d{1,2}(?:st|nd|rd|th))';
+const UNIT = new RegExp('^(?:(?:unit|apt\\.?|apartment|#)\\s*)?(?:' + ONE + '(?:\\s*[&/]\\s*' + ONE + ')?|(?:ph|penthouse|th)[\\s-]*(?:' + ONE + ')?|garden|(?:house|floor|fl)\\s*\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:floor|fl))$', 'i');
+
+/* a town is only "the same" when both sides name one: GVC_PLACES.sameTown says yes when either is blank */
+const named = t => !GP.sameTown(t, '\u0001');
+const oneTown = (a, b) => named(a) && named(b) && GP.sameTown(a, b);
+
+function streetOk(street, listed) {
+  if (listed && listed.has(A.normalize(street))) return true;   // the team's own list has this street, whatever its shape
+  const w = street.toLowerCase().replace(/[.,]/g, ' ').trim().split(/\s+/);
+  let last = -1;
+  for (let i = 1; i < w.length; i++) if (TYPE.test(w[i])) last = i;
+  if (last > 0 && w.slice(last + 1).every(x => COMPASS.test(x))) return true;
+  const rest = w.slice(1).filter(x => !COMPASS.test(x));
+  if (rest.length === 1) return true;                            // "401 E 89", "176 E71"
+  const s = w.join(' ');
+  return /\spark (n|s|e|w|north|south|east|west)$/.test(s) || /\s(avenue|ave) [a-z]$/.test(s) || /\s(route|rte|rt|highway|hwy) \d+$/.test(s);
+}
+
+/* name → { street, unit, town, zip } or { why }. ctx = { market, cityHood, streets: Set, towns: [] } (the sold list's, in
+   that market). Every word of the name has to land in the street, the unit or the town. */
+function readName(name, ctx) {
+  let s = String(name || '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/[\s,-]*(?:\(\s*rental\s*\)|\brental)\s*$/i, '');
+  let zip = null;
+  const z = /^(.*(?:,|\b(?:NJ|NY|FL|New Jersey|New York|Florida))\s*.*?)[\s,]+(\d{5}(?:-\d{4})?)$/i.exec(s);
+  if (z && !/(?:unit|apt\.?|apartment|#|-)$/i.test(z[1].trim())) { zip = z[2]; s = z[1].trim(); }
+  if (!/\d(?:st|nd|rd|th)?\s+FL$/i.test(s)) s = s.replace(/[\s,]+(?:NJ|NY|FL|New Jersey|Florida)\.?$/i, '');
+  s = s.replace(/([a-z0-9.])\s+((?:unit|apt\.?|apartment|suite|#)\s*[\w-]+)$/i, '$1, $2');   // "4 Example Blvd Unit 12", no comma
+  const a = addrOf(s);
+  if (!/^\d[\dA-Za-z/-]*\s+\S/.test(a.street)) return { why: 'no street number' };
+  if (!streetOk(a.street, ctx.streets)) return { why: 'words in the street that are not the street' };
+  let town = str(a.town);
+  if (town && ctx.market === 'NYC') {
+    if (!NYC_TOWN.test(town.toLowerCase())) return { why: 'a town that is not known' };
+  } else if (town && !(ctx.towns || []).some(t => oneTown(t, town)) && !oneTown(ctx.cityHood, town)) return { why: 'a town that is not known' };
+  const have = words(a.street).concat(words(a.unit), words(a.town));
+  const over = words(s).filter(w => { const i = have.indexOf(w); if (i === -1) return true; have.splice(i, 1); return false; });
+  if (over.some(w => !(a.unit && UNIT_WORD.test(w)))) return { why: 'words left over in the name' };
+  if (a.unit && !UNIT.test(a.unit.trim())) return { why: 'a unit that is more than a unit' };
+  if (!shapesOk(a.street, a.unit, town, s)) return { why: 'a number shaped like a private one' };
+  return { street: a.street, unit: str(a.unit), town: ctx.market === 'NYC' ? null : town, zip };
+}
+
+/* ---------------- one place, and two that look like one ---------------- */
+/* a unit as it is compared: Penthouse is PH, House 1 is 1, 1st is 1 */
+function unitOf(u) {
+  return A.unitKey(String(u || '').replace(/\bpenthouse\b/ig, 'PH').replace(/^\s*house\s+(?=[a-z0-9]+\s*$)/i, '').replace(/^\s*(\d+)(?:st|nd|rd|th)\s*$/i, '$1'));
+}
+function spot(market, address, unit, town) {
+  const u = unitOf(unit);
+  return { market, address, unit: u, parts: String(unit || '').split(/[/&]/).map(unitOf).filter(Boolean), town: market === 'NYC' ? null : town || null, key: GP.placeKey({ address, unit: u }, market) };
+}
+const samePlace = (a, b) => a.market === b.market && a.key === b.key && !!a.key && GP.samePlace(a, b);
+
+function within2(a, b) {   // spelled within two letters of each other
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 2) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length] <= 2;
+}
+const PLAIN_TYPE = /^(street|avenue|road|lane|place|drive|court|boulevard|way|terrace|circle|parkway|square|plaza|highway|hwy|trail)$/;
+function streetWords(address) {
+  const w = A.full(GP.cleanStreet(address)).split(' '), core = w.slice(1).filter(x => !COMPASS.test(x) && !PLAIN_TYPE.test(x));
+  return { no: w[0], words: core.length ? core : w.slice(1) };
+}
+function lookAlike(a, b) {   // a, b: { spot, kind, on }
+  if (a.spot.market !== b.spot.market || a.kind !== b.kind || samePlace(a.spot, b.spot)) return false;
+  if (a.on && b.on && !near(a.on, b.on)) return false;
+  // two homes in one building are two deals; "6B/SR14" and "6B" are one home and its storage room
+  if (a.spot.unit && b.spot.unit && a.spot.unit !== b.spot.unit && !a.spot.parts.some(x => b.spot.parts.indexOf(x) !== -1)) return false;
+  const x = streetWords(a.spot.address), y = streetWords(b.spot.address);
+  return x.no === y.no && x.words.some(p => y.words.some(q => p === q || (!/\d/.test(p + q) && within2(p, q))));
+}
+
+/* ---------------- the sold list ---------------- */
+/* the tab's lines as sold-list.py gives them → { lines, dropped: [{ row, why }] } */
+function linesOf(raw) {
+  const lines = [], dropped = [];
+  (raw || []).forEach(r => {
+    const market = MARKET_OF_STATE[String(r.state || '').trim().toUpperCase()], no = str(r.no), street = str(r.street), price = Number(r.price), on = day(r.closed);
+    const address = no && street ? no + ' ' + street : null, unit = str(r.unit), town = str(r.city);
+    const why = !market ? 'a State other than NY, NJ or FL' : !no || !/^\d/.test(no) ? 'no house number' : !street ? 'no street' : blank(r.price) || !(price > 0) ? 'no price' : !on ? 'no date'
+      : !shapesOk(address, unit, town) ? 'a number shaped like a private one' : null;
+    if (why) dropped.push({ row: r.row, why });
+    else lines.push({ market, address, unit, town, zip: zipOf(r.zip), price, closed_on: on, row: r.row });
+  });
+  return { lines, dropped };
+}
+
+/* ---------------- the whole set ---------------- */
+/* inputs: { list, tasks, properties, places, buildings, records, people, lastFull, today, listings, roster, initials }
+   → { rows, counts, held: [{ gid, why, with }], groups: [[gid]], gaps: [gid], closePairs: [[row, row]] } */
+function build(o) {
+  const held = [], hold = (t, why, w) => { held.push({ gid: t.gid, why, with: (w || []).slice().sort() }); };
+  const marketOf = {}; Object.keys(o.listings).forEach(m => { marketOf[o.listings[m]] = m; });
+  const props = new Map((o.properties || []).map(p => [p.id, p]));
+  const counts = { list: (o.list || []).length, notSeen: 0 };
+
+  /* step 1: the list. Its lines never join each other */
+  const lines = (o.list || []).map(l => ({ line: l, kind: 'sale', on: day(l.closed_on), spot: spot(l.market, l.address, l.unit, l.town), tasks: [] }));
+  const lastDay = lines.reduce((d, r) => (r.on > d ? r.on : d), '');
+  const about = {};
+  ['NYC', 'NJ', 'FL'].forEach(m => { const own = lines.filter(r => r.spot.market === m); about[m] = { market: m, streets: new Set(own.map(r => A.normalize(r.line.address))), towns: own.map(r => r.line.town).filter(Boolean) }; });
+
+  /* our own purchases: a buy-side sale on one of our developments' lots, or beside a TJ New Dev task */
+  const lots = [];
+  (o.places || []).forEach(p => { if (p.dev_project_id && /\|(HOUSE\d+)?$/.test(p.key || '')) lots.push({ market: p.market, street: p.address, town: p.town }); });
+  (o.tasks || []).forEach(t => {
+    if (norm(t.section) !== 'tj new dev' && !(t.history || []).some(h => norm(h.from) === 'tj new dev' || norm(h.to) === 'tj new dev')) return;
+    const a = addrOf(t.name); lots.push({ market: marketOf[t.project_gid], street: a.street, town: a.town });
+  });
+  const ours = t => {
+    const p = props.get(t.gone_id);
+    return (p && p.side === 'buy') || lots.some(l => l.market === t.spot.market && l.street && A.sameStreet(t.spot.address, l.street) && GP.sameTown(t.spot.town, l.town));
+  };
+
+  /* step 0: which tasks count, and what each one says */
+  const closed = [], contract = [];
+  (o.tasks || []).slice().sort((a, b) => byGid(a.gid, b.gid)).forEach(t => {
+    const market = marketOf[t.project_gid], stage = MAP.stageOf(t).stage, f = t.fields || {}, side = SIDES[String(f['Deal Side'] || '').trim().toLowerCase()];
+    if (!market || (t.kind && t.kind !== 'listing')) return;
+    const done = stage === 'Sold' || stage === 'Rented', open = stage === 'Accepted offer' || stage === 'In contract';
+    if (!done && !(open && side === 'buy')) return;
+    if (!o.lastFull || Date.parse(t.last_seen) < Date.parse(o.lastFull)) { counts.notSeen++; return; }
+    if (!side) return hold(t, 'no Deal Side the record knows');
+    const a = readName(t.name, Object.assign({ cityHood: f['📍 City/Hood'] }, about[market]));
+    if (a.why) return hold(t, a.why);
+    const rental = /^(tenant|landlord)$/i.test(String(f['Deal Side']).trim()) || stage === 'Rented' || saleRentOf(t) === 'rental';
+    // the town the name gives, else City/Hood when the sold list knows it; never one for New York
+    const hood = str(f['📍 City/Hood']), town = market === 'NYC' ? null : a.town || (hood && about[market].towns.some(x => oneTown(x, hood)) ? hood : null);
+    const it = { gid: t.gid, side, kind: rental ? 'rental' : 'sale', on: day(f['🗓️ Closing Date']), signed: day(f['🗓️ CS Date']) || day(f['🗓️ AO Date']),
+      address: a.street, unit: a.unit, town, zip: a.zip || zipOf(f['📍 Zip']), gone_id: t.property_id || null, agents: MAP.agentsOf(t, o.initials, o.roster).ids, spot: spot(market, a.street, a.unit, town) };
+    if (side === 'buy' && it.kind === 'sale' && ours(it)) return hold(t, 'our own purchase');   // a tenant's lease is never a purchase
+    if (!done) { if (t.completed_at) return hold(t, 'under contract but ticked complete'); contract.push(it); return; }
+    if (it.on && it.on > o.today) return hold(t, 'a closing date still to come');
+    closed.push(it);
+  });
+  const inOrder = (a, b) => (a.on || '').localeCompare(b.on || '') || byGid(a.gid, b.gid);
+  const all = r => [r.spot].concat(r.tasks.map(t => t.spot));
+  const fits = (it, r) => { const n = all(r).filter(s => samePlace(s, it.spot)).length; return n === all(r).length ? 'yes' : n ? 'part' : 'no'; };
+
+  /* items → rows of one place each. Those that name a town first; one with no town joins only when a single row fits */
+  function group(items, spanOk) {
+    const rows = [], span = (r, it) => !spanOk || spanOk(r.tasks.concat([it]));
+    const put = (list, first) => list.sort(inOrder).forEach(it => {
+      const open = rows.filter(r => r.kind === it.kind && span(r, it)), yes = open.filter(r => fits(it, r) === 'yes'), part = open.filter(r => fits(it, r) === 'part');
+      if (part.length || yes.length > 1) hold(it, 'could be more than one deal', part.concat(yes).map(r => r.tasks[0].gid));
+      else if (yes.length) yes[0].tasks.push(it);
+      else if (first) rows.push({ kind: it.kind, spot: it.spot, tasks: [it] });
+      else late.push(it);
+    });
+    const late = [];
+    put(items.filter(it => it.spot.town), true);
+    put(items.filter(it => !it.spot.town), false);
+    put(late.slice(), true);
+    return rows;
+  }
+
+  /* step 2: closed tasks with a date */
+  const free = [];
+  closed.filter(t => t.on).sort(inOrder).forEach(t => {
+    if (t.kind === 'sale') {
+      const hit = lines.filter(r => samePlace(r.spot, t.spot) && near(r.on, t.on));
+      if (hit.length === 1) { hit[0].tasks.push(t); return; }
+      if (hit.length) return hold(t, 'two lines of the sold list fit it');
+      if (lines.some(r => lookAlike(r, t))) return hold(t, 'the sold list has one much like it');
+      if (t.on <= lastDay && lines.some(r => samePlace(r.spot, t.spot))) return hold(t, 'the sold list has this home on another date');
+    }
+    free.push(t);
+  });
+  const dated = group(free, ts => { const d = ts.map(t => t.on).sort(); return daysFrom(d[0], d[d.length - 1]) <= NEAR; });
+  dated.forEach(r => { r.on = r.tasks.map(t => t.on).sort()[0]; });
+
+  /* step 3: closed tasks with no date, all judged against the rows as they stand now */
+  const undated = closed.filter(t => !t.on), known = lines.concat(dated), alone = [], joins = [];
+  undated.forEach(t => {
+    const at = known.filter(r => r.kind === t.kind && fits(t, r) !== 'no'), follows = r => { const n = daysFrom(t.signed, r.on); return n >= 0 && n <= AFTER_CONTRACT; };
+    const hit = t.signed ? at.filter(follows) : [];
+    if (hit.length === 1 && fits(t, hit[0]) === 'yes') { joins.push([hit[0], t]); return; }
+    if (at.length) return hold(t, 'no closing date, and the home has another deal', at.reduce((l, r) => l.concat(r.tasks.map(x => x.gid)), []));
+    const twins = undated.filter(x => x !== t && x.kind === t.kind && samePlace(x.spot, t.spot));
+    if (twins.length) return hold(t, 'no closing date, and another task like it', twins.map(x => x.gid));
+    if (t.kind === 'sale' && lines.some(r => lookAlike(r, t) && (!t.signed || follows(r)))) return hold(t, 'no closing date, and the sold list has one much like it');
+    alone.push({ kind: t.kind, spot: t.spot, on: null, tasks: [t] });
+  });
+  joins.forEach(j => j[0].tasks.push(j[1]));
+  /* a line or a row that took two tasks which disagree on the town keeps neither guess: both are held */
+  known.forEach(r => {
+    const odd = r.tasks.filter(t => r.tasks.some(x => x !== t && !samePlace(x.spot, t.spot)));
+    if (!odd.length) return;
+    odd.forEach(t => hold(t, 'could be more than one deal', odd.filter(x => x !== t).map(x => x.gid)));
+    r.tasks = r.tasks.filter(t => odd.indexOf(t) === -1);
+  });
+
+  /* rows made from tasks alone: of two that look like one deal spelled two ways, one stays */
+  const first = r => r.tasks.map(t => t.gid).sort(byGid)[0], kept = [];
+  dated.concat(alone).filter(r => r.tasks.length)
+    .sort((a, b) => (b.spot.unit ? 1 : 0) - (a.spot.unit ? 1 : 0) || (b.on ? 1 : 0) - (a.on ? 1 : 0) || byGid(first(a), first(b)))
+    .forEach(r => {
+      const twin = kept.find(k => lookAlike(k, r));
+      if (twin) r.tasks.forEach(t => hold(t, 'much like another deal', [first(twin)]));
+      else kept.push(r);
+    });
+
+  /* step 4: buy-side deals under contract, one row a place; they never touch the closed ones */
+  const underway = group(contract.map(t => Object.assign({}, t, { kind: 'any' })), null);
+
+  /* step 5: the deal sheets, for closed New York sales */
+  const rows = lines.concat(kept), sales = rows.filter(r => r.kind === 'sale' && r.spot.market === 'NYC');
+  const sheets = (o.records || []).filter(d => !d.gone_at && !blank(d.address)).map(d => ({ d, spot: spot('NYC', d.address, d.unit, null), price: d.sale_price === null || d.sale_price === undefined ? null : Number(d.sale_price), on: day(d.closing_date) }));
+  const pairs = [];
+  sheets.forEach(s => {
+    const here = sales.filter(r => samePlace(r.spot, s.spot)), alsoSheets = sheets.filter(x => samePlace(x.spot, s.spot)).length;
+    here.forEach(r => {
+      const price = r.line ? Number(r.line.price) : null, gap = r.on && s.on ? Math.abs(daysFrom(r.on, s.on)) : null;
+      let by = null;
+      if (price !== null && s.price !== null) { if (Math.round(price) === Math.round(s.price) && (gap === null || gap <= SHEET_YEAR)) by = 0; }
+      else if (gap !== null) { if (gap <= NEAR) by = 1; }
+      else if (here.length === 1 && alsoSheets === 1) by = 2;
+      if (by !== null) pairs.push({ s, r, rank: [by, gap === null ? 1e9 : gap, s.d.source === 'nyc-closed' ? 0 : 1] });
+    });
+  });
+  const cmp = (a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2];
+  const best = list => { const l = list.slice().sort(cmp); return l.length === 1 || (l.length > 1 && cmp(l[0], l[1]) < 0) ? l[0] : null; };
+  for (let left = pairs, took = true; took;) {
+    const now = left.filter(p => best(left.filter(q => q.s === p.s)) === p && best(left.filter(q => q.r === p.r)) === p);
+    now.forEach(p => { p.r.sheet = p.s; });
+    took = now.length > 0;
+    left = left.filter(p => !now.some(q => q.s === p.s || q.r === p.r));
+  }
+
+  /* what each field takes */
+  const people = new Map();
+  (o.people || []).filter(p => p.ours !== false).forEach(p => { if (!people.has(p.deal_id)) people.set(p.deal_id, []); people.get(p.deal_id).push(p.name); });
+  const rosterIds = new Set((o.roster || []).map(p => p.id));
+  const byName = (o.roster || []).map(p => { const w = words(p.name); return { id: p.id, first: w[0], last: w[w.length - 1] }; });
+  const idsOf = names => { const out = []; names.forEach(n => String(n || '').split(/\/|,|&|\band\b/i).forEach(s => { const w = words(s), m = w.length > 1 && byName.find(p => p.first === w[0] && w.indexOf(p.last) > 0); if (m && out.indexOf(m.id) === -1) out.push(m.id); })); return out; };
+  const cache = { places: o.places || [], buildings: o.buildings || [] };
+  function finish(r, state) {
+    const ts = r.tasks.slice().sort((a, b) => byGid(a.gid, b.gid)), l = r.line || {}, t0 = ts[0] || {}, market = r.spot.market, closedRow = state === 'closed', d = r.sheet && r.sheet.d;
+    const pick = k => { const t = ts.find(x => !blank(x[k])); return t ? t[k] : null; };
+    const row = { market, state, kind: ts.length && r.kind === 'any' ? t0.kind : r.kind, address: l.address || t0.address, unit: r.line ? l.unit || null : pick('unit'), town: str(l.town) || (market === 'NYC' ? null : pick('town')), zip: l.zip || pick('zip') };
+    const sides = new Set(ts.map(t => t.side));
+    row.side = sides.size > 1 ? 'both' : sides.size ? [...sides][0] : (d && d.side) || null;
+    row.closed_on = closedRow ? r.on || (r.sheet && r.sheet.on) || null : null;
+    row.property_id = pick('gone_id');
+    if (row.property_id && o.properties && !props.has(row.property_id)) row.property_id = null;
+    const p = props.get(row.property_id) || {};
+    row.price = null; row.price_from = null;
+    const soldOn = day(p.closeDate), soldAt = Number(p.closePrice);
+    if (closedRow && r.line) { row.price = Number(l.price); row.price_from = 'list'; }
+    else if (closedRow && row.kind === 'sale' && r.sheet && r.sheet.price > 0) { row.price = r.sheet.price; row.price_from = 'sheet'; }
+    // Elliman's close price, for a sale only (on a lease it may be a month's rent)
+    else if (closedRow && row.kind === 'sale' && soldAt > 0 && soldOn && row.closed_on && near(soldOn, row.closed_on)) { row.price = soldAt; row.price_from = 'elliman'; }
+    const fromSheet = d ? idsOf(people.get(d.id) || []) : [], fromTasks = ts.reduce((x, t) => x.concat(t.agents.filter(i => x.indexOf(i) === -1)), []);
+    row.agents = (fromSheet.length ? fromSheet : fromTasks.length ? fromTasks : p.agentIds || []).filter(i => rosterIds.has(i));
+    const place = findPlace(cache, { core: { address: row.address, unit: row.unit || '', city: row.town }, market });
+    const bKey = GP.buildingKey({ address: row.address }, market), b = bKey && cache.buildings.find(x => x.key === bKey);
+    row.place_id = place ? place.id : null;
+    row.building_id = (place && place.building_id) || (b ? b.id : null);
+    row.deal_id = d ? d.id : null;
+    row.from_list = !!r.line;
+    row.asana_gids = ts.map(t => t.gid);
+    return row;
+  }
+  const out = rows.map(r => finish(r, 'closed')).concat(underway.map(r => finish(r, 'contract')));
+  const mark = r => [r.market, r.state, r.closed_on || '9999', r.address, r.unit || '', r.kind, String(r.price), r.asana_gids.join()].join('|');
+  out.sort((a, b) => (mark(a) < mark(b) ? -1 : mark(a) > mark(b) ? 1 : 0));
+
+  const groups = lines.concat(kept, underway).filter(r => r.tasks.length > 1).map(r => r.tasks.map(t => t.gid).sort(byGid)).sort((a, b) => byGid(a[0], b[0]));
+  const closePairs = [];
+  lines.forEach((a, i) => lines.slice(i + 1).forEach(b => { if (samePlace(a.spot, b.spot) && near(a.on, b.on)) closePairs.push([a.line.row || null, b.line.row || null].sort((x, y) => x - y)); }));
+  held.sort((a, b) => byGid(a.gid, b.gid));
+  const why = {}; held.map(h => h.why).sort().forEach(w => { why[w] = (why[w] || 0) + 1; });
+  const n = f => out.filter(f).length, closedRows = r => r.state === 'closed';
+  Object.assign(counts, { rows: out.length, sales: n(r => closedRows(r) && r.kind === 'sale'), rentals: n(r => closedRows(r) && r.kind === 'rental'), contract: n(r => r.state === 'contract'),
+    byMarket: { NYC: n(r => r.market === 'NYC'), NJ: n(r => r.market === 'NJ'), FL: n(r => r.market === 'FL') }, bySide: { list: n(r => r.side === 'list'), buy: n(r => r.side === 'buy'), both: n(r => r.side === 'both'), none: n(r => !r.side) },
+    joined: lines.reduce((s, r) => s + r.tasks.length, 0), tasksAlone: kept.length, sheets: n(r => r.deal_id), noPrice: n(r => closedRows(r) && r.kind === 'sale' && r.price === null), noAgent: n(r => !r.agents.length), noDate: n(r => closedRows(r) && !r.closed_on),
+    held: held.length, why });
+  return { rows: out, counts, held, groups, closePairs, gaps: kept.filter(r => r.kind === 'sale' && r.on && r.on <= lastDay).reduce((l, r) => l.concat(r.tasks.map(t => t.gid)), []).sort(byGid) };
+}
+
+/* ---------------- running it ---------------- */
+const plain = m => Object.assign(new Error(m), { plain: true });   // a fixed sentence written here: the only kind of error ever printed
+const nyClock = at => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: C.ZONE, hour: '2-digit', minute: '2-digit', hour12: false }).format(at).split(':'); return (+p[0] % 24) * 60 + +p[1]; };
+
+async function read(client, table, match, cols, opts) {
+  const rows = await client.select(table, match, cols, opts);
+  if (rows.length > MAX_ROWS) throw plain(table + ' has more than ' + MAX_ROWS + ' rows');
+  return rows;
+}
+
+/* everything build() needs. lines: the sold list in memory (a hand run), else read from the database */
+async function gather(o) {
+  const { client, cfg } = o, at = o.at;
+  const full = (await client.select('sync_runs', { kind: 'asana', ok: true, 'totals->>full': 'true' }, 'started_at', { order: 'started_at.desc', limit: 1 }))[0];
+  if (!full) throw plain('Asana has not been read in full yet');
+  if (at - Date.parse(full.started_at) > STALE_DAYS * 86400000) throw plain('Asana was last read in full more than ' + STALE_DAYS + ' days ago');
+  const list = o.lines || await read(client, 'deal_sold_list', {}, 'market,address,unit,town,zip,price,closed_on');
+  if (!list.length) throw plain('the sold list has not been imported yet');
+  const R = require('../roster.js');
+  return {
+    list, lastFull: full.started_at, today: C.nyDay(at), listings: cfg.asana.listings, roster: o.roster || R.roster(), initials: o.initials || R.rosterInitials(),
+    tasks: await read(client, 'asana_tasks', { kind: 'listing' }, 'gid,kind,name,section,project_gid,property_id,fields,history,last_seen,completed_at'),
+    properties: await read(client, 'properties', {}, 'id,side,core->closePrice,core->closeDate,core->agentIds'),
+    places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
+    buildings: await read(client, 'buildings', {}, 'id,key,market'),
+    records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at'),
+    people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours')
+  };
+}
+
+const WHY_LINE = why => Object.keys(why).map(k => why[k] + ' ' + k).join('; ');
+const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '');
+const whyOf = e => (e && e.plain ? e.message : 'the database refused it' + (e && e.status ? ', HTTP ' + e.status : ''));
+
+/* the daily job. force: a hand run (`now`), which ignores the run file and the clock; shorter: lets a much shorter set through */
+async function run(o) {
+  const { client, home } = o, log = o.log || (m => console.log(m)), at = new Date(typeof o.now === 'function' ? +o.now() : o.now === undefined ? Date.now() : +o.now), today = C.nyDay(at);
+  const stop = why => { log('track record ' + today + ': not built (' + why + ')'); return { ok: false, aborted: 'The track record was not built (' + why + ').' }; };
+  const file = path.join(home, RUN_FILE);
+  if (!o.force) {
+    if (nyClock(at) < AT[0] * 60 + AT[1]) return { ok: true, skipped: 'Not before 4:45.' };
+    let seen = null;
+    try { seen = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') seen = { damaged: true }; }
+    if (seen && !(seen.damaged) && !/^\d{4}-\d{2}-\d{2}$/.test(seen.day || '')) seen = { damaged: true };
+    if (seen && seen.day === today) return { ok: true, skipped: 'Already built today.' };
+    if (seen && seen.damaged) { try { fs.writeFileSync(file, JSON.stringify({ day: today })); } catch (e) { /* said below */ } return stop('its run file was damaged; it starts fresh tomorrow'); }
+  }
+  try { fs.writeFileSync(file, JSON.stringify({ day: today })); } catch (e) { return stop('its run file could not be written'); }
+  try {
+    const b = build(await gather(Object.assign({}, o, { at: +at })));
+    await client.rpc('replace_deal_closings', { rows: b.rows, force: !!o.shorter });
+    log('track record ' + today + ': ' + oneLine(b.counts));
+    return { ok: true, saved: b.rows.length, counts: b.counts, held: b.held };
+  } catch (e) { return stop(whyOf(e)); }
+}
+
+/* the import: a dry run unless apply */
+async function importList(o) {
+  const at = o.at || Date.now(), { lines, dropped } = linesOf(o.raw);
+  if (!lines.length) throw plain('no line of the tab could be read');
+  if (o.apply && !freshBackup(o.exportsDir, at)) throw plain('no backup from the last hour holds the two track record tables: run node helper/backup.js --out <a new folder in exports> first');
+  const b = build(await gather(Object.assign({}, o, { at, lines })));
+  if (o.apply) {
+    await o.client.rpc('replace_deal_sold_list', { rows: lines.map(({ row, ...l }) => l), force: !!o.shorter });
+    await o.client.rpc('replace_deal_closings', { rows: b.rows, force: !!o.shorter });
+  }
+  return Object.assign(b, { dropped, applied: !!o.apply });
+}
+
+function freshBackup(exportsDir, now) {
+  let dirs = [];
+  try { dirs = fs.readdirSync(exportsDir).filter(d => /^supabase-backup-/.test(d)); } catch (e) { return false; }
+  return dirs.some(d => {
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(exportsDir, d, 'manifest.json'), 'utf8')), age = now - Date.parse(m.takenAt);
+      return age >= 0 && age <= 3600000 && typeof m.tables.deal_sold_list === 'number' && typeof m.tables.deal_closings === 'number';
+    } catch (e) { return false; }
+  });
+}
+
+/* what a hand run prints: counts, gids and sheet row numbers, never an address, a name or a price */
+function report(b) {
+  const c = b.counts, m = c.byMarket, s = c.bySide;
+  return [
+    b.applied === undefined ? 'TRACK RECORD' : b.applied ? 'TRACK RECORD: applied' : 'TRACK RECORD: dry run, nothing written',
+    'sold list lines ' + c.list + (b.dropped ? ', dropped ' + b.dropped.length + b.dropped.map(d => '\n  row ' + d.row + ': ' + d.why).join('') : ''),
+    oneLine(c),
+    'New York ' + m.NYC + ', New Jersey ' + m.NJ + ', Florida ' + m.FL + '; list side ' + s.list + ', buy side ' + s.buy + ', both ' + s.both + ', not recorded ' + s.none,
+    'tasks joined to a line ' + c.joined + ', deals from Asana alone ' + c.tasksAlone + ', with a deal sheet ' + c.sheets,
+    'sales with no price ' + c.noPrice + ', no agent ' + c.noAgent + ', no closing date ' + c.noDate,
+    b.held.length ? 'held (fix the name, date or Deal Side in Asana):' + b.held.map(h => '\n  ' + h.gid + ': ' + h.why + (h.with.length ? ' (with ' + h.with.join(', ') + ')' : '')).join('') : null,
+    b.gaps.length ? 'sales the sold list should have and does not (a gap in it, or a unit spelled another way):\n  ' + b.gaps.join('\n  ') : null,
+    b.groups.length ? 'tasks read as one deal:\n  ' + b.groups.map(g => g.join(' + ')).join('\n  ') : null,
+    b.closePairs.length ? 'lines of the list at one home within 60 days (both are counted): ' + b.closePairs.map(p => 'rows ' + p.join(' and ')).join('; ') : null
+  ].filter(Boolean);
+}
+
+/* the workbook, through sold-list.py: the "All Sold" tab only, read-only, as UTF-8 JSON */
+function readWorkbook(file, python) {
+  const r = require('child_process').spawnSync(python || 'python', ['-I', path.join(__dirname, 'sold-list.py'), file], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, windowsHide: true });
+  if (r.error || r.status !== 0) throw plain('the workbook could not be read' + (r.status === 3 ? ': its "All Sold" tab or its headings are not the ones expected' : r.status === 4 ? ': Python has no openpyxl (pip install openpyxl)' : ''));
+  return JSON.parse(r.stdout);
+}
+
+module.exports = { build, linesOf, readName, run, importList, readWorkbook, report, freshBackup, lookAlike, MAX_ROWS, RUN_FILE };
+
+if (require.main === module) {
+  const a = process.argv.slice(2), i = a.indexOf('--list'), file = i !== -1 ? a[i + 1] : null, shorter = a.includes('--force');
+  const stop = m => { console.log(m); process.exit(1); };
+  if (a[0] !== 'now' && !(file && !/^--/.test(file))) stop('Usage: node helper/deals/closings.js --list "<workbook>" [--apply] [--force]\n       node helper/deals/closings.js now [--force]');
+  let cfg, client;
+  try { cfg = require('../config.js').loadConfig(); client = require('../supabase.js').createClient(cfg); } catch (e) { stop('The helper\'s settings could not be read.'); }
+  if (!client.ready()) stop('No helper account yet, so the database cannot be reached.');
+  const exportsDir = path.join(__dirname, '..', '..', 'exports');
+  (async () => {
+    if (a[0] === 'now') { const r = await run({ client, cfg, home: cfg.home, force: true, shorter }); (r.held || []).forEach(h => console.log('  held ' + h.gid + ': ' + h.why)); return r.ok ? 0 : 1; }
+    const apply = a.includes('--apply'), b = await importList({ client, cfg, raw: readWorkbook(file), apply, shorter, exportsDir });
+    report(b).forEach(l => console.log(l));
+    if (apply) {
+      const out = path.join(exportsDir, 'track-record-' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16) + '.json');
+      fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), counts: b.counts, held: b.held, dropped: b.dropped, groups: b.groups, gaps: b.gaps, closePairs: b.closePairs }, null, 2));
+      console.log('counts saved to ' + out);
+    }
+    return 0;
+  })().then(code => process.exit(code), e => stop('TRACK RECORD FAILED: ' + whyOf(e)));
+}

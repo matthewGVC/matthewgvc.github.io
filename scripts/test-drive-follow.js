@@ -91,6 +91,14 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   r = await go(db);
   check('year folder: the unit is renamed, the year kept', [has(NYC + '/402 E59/11E/2026 Sale/Photos'), c.drive_folder], [true, NYC + '/402 E59/11E/2026 Sale']);
 
+  // a listing's own year folder (D166): the unit is renamed, both rows follow, the year folder keeps its name
+  mk(NYC + '/403 E59/10E/2026 listing/Photos');
+  const old = deal('403 E59 - 10E', NYC + '/403 E59/10E'), again = deal('403 E59 - 11E', NYC + '/403 E59/10E/2026 listing');
+  db = fakeDb([old, again], [said(again, NEW, 'asana name')]);
+  r = await go(db);
+  check('listing folder: the unit is renamed, both rows carried, the year folder kept', [r.renamed.length, has(NYC + '/403 E59/11E/2026 listing/Photos'), old.drive_folder, again.drive_folder],
+    [1, true, NYC + '/403 E59/11E', NYC + '/403 E59/11E/2026 listing']);
+
   // case only: no rename
   mk(NYC + '/403 E59/5h');
   const d = deal('403 E59 - 5H', NYC + '/403 E59/5h');
@@ -329,6 +337,12 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   db = fakeDb([yf], [said(yf)]);
   r = await go(db);
   check('no-unit with a year folder: renamed', [r.renamed.length, has(NYC + '/418 E59/2026 Sale')], [1, true]);
+
+  mk(NYC + '/419 E59/Photos'); mk(NYC + '/419 E59/2026 listing');
+  const lf = deal('420 E59', NYC + '/419 E59');
+  db = fakeDb([lf], [said(lf)]);
+  r = await go(db);
+  check('no-unit with a listing folder: still the building\'s own, renamed', [r.renamed.length, has(NYC + '/420 E59/2026 listing')], [1, true]);
 
   // a place that reads as a place with the word Deal in it can follow
   mk(NYC + '/12 Deal Rd');

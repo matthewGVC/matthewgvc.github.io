@@ -6,7 +6,7 @@
        Only deals with a `changes` row (field "label" or "asana name") newer than `since`.
        No `since` (a first run) does nothing, so what Matt left unticked on the Sheet is
        never renamed by this job. For each such properties row with an Asana task, a stage
-       and a drive_folder: the place folder is drive_folder less a year folder (DEAL_FOLDER);
+       and a drive_folder: the place folder is drive_folder less a year folder (drive-rules.js freshBase);
        the standard's name for it is where.placeFolder's last segment. When the two differ
        (ignoring case), the folder exists, its parent is the very parent the standard wants
        and <parent>/<want> does not exist, the folder is renamed (fs.renameSync). The row's
@@ -43,8 +43,8 @@ const DEFAULT_ROOT = 'G:\\Shared drives';
 const NEWER = 1000;   // the newest label / name changes read per field
 
 const isDir = p => { try { return fs.statSync(p).isDirectory(); } catch (e) { return false; } };
-/* a folder of a building that may be another unit: anything not a standard piece or photo folder */
-const ownFolder = n => RULES.allowedInJob(n) || /^docs?$/i.test(n);
+/* a folder of a building that may be another unit: anything not a standard piece, photo or year folder */
+const ownFolder = n => RULES.allowedInJob(n) || RULES.isYearFolder(n) || /^docs?$/i.test(n);
 const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { return false; } };
 
 /* an error that stops the job until Matt clears the marker */

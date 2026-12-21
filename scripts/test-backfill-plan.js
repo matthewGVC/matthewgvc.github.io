@@ -78,6 +78,10 @@ const placeId = x => 'P:' + x.prop.place_id;
     [{ op: 'db-paths', propertyId: x.prop.id, jobFolder: NY + '/565 WEA/10E/2026 Sale', map: [['Photos/Edited/', 'Photos/2 Edits/']] }]);
   check('a year folder inside a building\'s unit is read', kinds(r), ['rename', 'db-paths']);
 
+  // a listing's own year folder (D166): the place is the unit, and nothing is moved
+  const z = deal({ name: '565 WEA - 10E', market: 'NYC', folder: NY + '/565 WEA/10E/2026 listing' });
+  res = plan(input({ deals: [z], snapshot: snap({ [NY]: [d('565 WEA', d('10E', d('2026 listing', d('Photos'))))] }) }));
+  check('a listing folder is kept: no op', (rowOf(res, placeId(z)) || { ops: [] }).ops, []);
   // the building's name is not the rule: its B: row rewrites drive_folder, keeping /2026 Sale
   const y = deal({ name: '565 WEA - 10E', market: 'NYC', folder: NY + '/565 West End Ave/10E/2026 Sale' });
   res = plan(input({ deals: [y], snapshot: snap({ [NY]: [d('565 West End Ave', tree())] }) }));

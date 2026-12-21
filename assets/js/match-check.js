@@ -130,7 +130,7 @@
           don't count. Values { have }. fixAt Asana, goes to Matt. Key M31:<task gid>.
      M32  Folder name (stage 3): a linked deal whose scan.folderRule.want (the folder the standard
           wants, stored by the nightly scan) isn't its drive_folder less a last year folder
-          (DEAL_FOLDER, as helper/backfill/check.js compares), or whose folderRule.renames isn't
+          (GVC_DRIVE_RULES.freshBase, as helper/backfill/check.js compares), or whose folderRule.renames isn't
           empty. Never for a missing empty folder, a deal with no want (a development's unit) or no
           folder. fixAt Drive, goes to Matt. Key M32:<property id>.
      M33  Closing Date ahead (stage 6, decision 44): Asana's Closing Date is filled only on the
@@ -595,14 +595,14 @@
       var rawPieces = (drive && drive.pieces) || (scan && scan.pieces) || null;
       var byKey = rawPieces && !Array.isArray(rawPieces) && typeof rawPieces === 'object' ? rawPieces : null;   // the nightly scan lists only pieces with files
       var pieces = byKey ? KIT.KEYS : (rawPieces || SCANNED);
-      var steps = [];
+      var steps = [], fresh = libs().R ? libs().R.freshOf(job) : null;   // a listing moved onto a fresh folder: the steps ticked before it aren't missing files (D166)
       (a.checklist || []).forEach(function (b) { (b.steps || []).forEach(function (s) { steps.push(s); }); });
       PIECE_STEPS.forEach(function (ps) {
         if (pieces.indexOf(ps[0]) === -1) return;
         var mine = steps.filter(function (s) { var n = String(s.name || '').toLowerCase(); return !NEVER_FILE.test(n) && ps[1].test(n); });
         if (!mine.length) return;
-        var ticked = mine.some(function (s) { return s.done; }), file = found[ps[0]] || firstSeen(byKey && KIT.realFiles(byKey[ps[0]], ps[0])), label = PIECE_LABEL[ps[0]];
-        if (ticked && !file) {
+        var ticked = mine.some(function (s) { return s.done; }), here = mine.some(function (s) { return s.done && !KIT.tickedBefore(s, fresh); }), file = found[ps[0]] || firstSeen(byKey && KIT.realFiles(byKey[ps[0]], ps[0])), label = PIECE_LABEL[ps[0]];
+        if (here && !file) {
           add('M8', 'M8:' + ps[0], mine[0].name + ' is ticked in Asana; no ' + label + ' in the folder.', { piece: ps[0], step: mine[0].name, ticked: true, file: null }, 'Drive');
         } else if (!ticked && file && days(file, now) > GRACE_FILE) {
           add('M8', 'M8:' + ps[0], label.charAt(0).toUpperCase() + label.slice(1) + ' in the folder since ' + fmtDay(file, now) + '; ' + mine[0].name + ' is still open in Asana.',
@@ -699,10 +699,7 @@
       /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */
       var rule = scan && scan.folderRule;
       if (rule && job.drive_folder && job.folder_state !== 'unlinked' && !graveyard(a)) {
-        var DF = (libs().R && libs().R.DEAL_FOLDER) || /^(19|20)\d{2}\s*[-–]?\s*(sale|rental|purchase)s?$/i;
-        var segs = String(job.drive_folder).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/');
-        if (segs.length > 1 && DF.test(segs[segs.length - 1])) segs.pop();
-        var haveFolder = segs.join('/'), says = [];
+        var haveFolder = libs().R.freshBase(job.drive_folder), says = [];
         if (rule.want && String(rule.want).toLowerCase() !== haveFolder.toLowerCase()) says.push('The folder should be ' + rule.want);
         var rens = (rule.renames || []).filter(function (r) { return r && r.from && r.to; });
         if (rens.length) says.push('Rename ' + rens.map(function (r) { return r.from + ' to ' + r.to; }).join(', ') + ' inside the folder');

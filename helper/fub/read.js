@@ -7,9 +7,10 @@
       the host fixed. There is no argument that changes either, and no other place a request is made.
    2. Only the paths in PATHS are asked, as /v1/<path> or /v1/<path>/<number>.
    3. /people is asked only for the columns in PEOPLE_FIELDS: no names, phones, emails or addresses. A map needs
-      counts, not people. ONE exception, for the Delray newsletter (Matt, 2026-12-21): taggedEmails() returns the
-      email addresses of people with that one tag, for comparing in memory only. The tag and the columns are fixed
-      here, get() still refuses emails, and nothing that calls it may log, store or print an address.
+      counts, not people. ONE exception, for the Delray newsletter (Matt, 2026-12-21: only people who signed up):
+      tickedForms() returns, for a website form sent with the newsletter box ticked, the address typed in it, in memory
+      only. A form without the tick gives nothing. The sites, the words and the types are fixed here, get() still
+      refuses emails, and nothing that calls it may log, store or print an address.
    4. Caps in code (the project's cost rule): at most PER_SECOND requests a second, PER_RUN a run and PER_DAY a
       day (counted in <home>\fub-usage.json: { day, n }, nothing else). A 429 waits what Follow Up Boss asks,
       once; a second 429 stops the run. Nothing here retries in a loop and nothing runs on a timer.
@@ -24,7 +25,7 @@
 
      const fub = createFub();                 reads <home>\fub.json
      await fub.get('stages', { limit: 100 })  → the parsed JSON
-     await fub.taggedEmails()                 → [{ id, emails: [{ value, primary, valid }], source, tags, createdVia }]
+     await fub.tickedForms(sinceMs)           → [{ id, site, created, email }], newest first; id is the event's
      fub.status()                             → { day, today, thisRun, perRun, perDay }
 
      node helper/fub/read.js hello            3 requests: whose key this is, its role, and the limits
@@ -57,9 +58,15 @@ const PATHS = {
 const PEOPLE_FIELDS = ['id', 'created', 'updated', 'createdVia', 'lastActivity', 'stage', 'stageId', 'source', 'sourceId', 'sourceUrl',
   'contacted', 'price', 'timeframeId', 'assignedUserId', 'assignedPondId', 'assignedLenderId', 'tags', 'claimed', 'firstToClaimOffer'];
 
-/* the one read that carries an address: people with this tag, these columns, 100 a page */
-const NEWSLETTER_TAG = 'Delray Newsletter', TAGGED_FIELDS = 'id,source,tags,createdVia,emails', TAGGED_PAGE = 100;
+/* the one read that carries an address: a form from one of these sites whose LAST answer is the newsletter box, ticked.
+   Follow Up Boss keeps a form's answers in the event's description as "label: value" joined by " | "; a box that isn't
+   ticked isn't sent at all. A website form has come as either type (seen 2026-12-21), so both are read. */
+const FORM_SITES = ['casaavenidadelray.com', 'lerevebocaraton.com', 'theedgedelray.com'], FORM_TYPES = ['General Inquiry', 'Registration'];
+const BOX = 'Send me the monthly Delray newsletter. I can unsubscribe at any time.', FORM_PAGE = 100, FORM_PAGES = 3;
 const norm = v => String(v == null ? '' : v).trim().toLowerCase();
+const answers = d => String(d == null ? '' : d).split(' | ');
+const ticked = d => { const last = norm(answers(d).pop()); return last === norm(BOX) + ': on' || last === norm(BOX) + ': yes'; };
+const typedEmail = d => { const m = answers(d).map(a => /^\s*e-?mail(?: address)?\s*\*?\s*:\s*(\S+)\s*$/i.exec(a)).find(Boolean); return m && /^[^\s@|,;<>"]+@[^\s@|,;<>"]+\.[^\s@|,;<>".]{2,}$/.test(m[1]) ? norm(m[1]) : ''; };
 
 const dayOf = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
 const stopped = (why, code) => Object.assign(new Error(why), { stopped: true, code });
@@ -142,6 +149,7 @@ function createFub(o) {
   async function get(p, query) {
     if (over) throw over;
     const clean = checkPath(p);
+    if (/^events(\/|$)/.test(clean)) throw new Error('Forms are read by tickedForms() only: what a person typed is in them.');
     return read(clean, queryOf(clean, query));
   }
 
@@ -160,27 +168,32 @@ function createFub(o) {
     try { return JSON.parse(r.body); } catch (e) { throw Object.assign(new Error('Follow Up Boss sent something that is not JSON for ' + clean), { code: 'other' }); }
   }
 
-  async function taggedEmails() {
-    const stop = why => Object.assign(new Error('The newsletter tag could not be read whole: ' + why), { code: 'other' });
-    const seen = new Map(); let total = null, next = null;
-    for (;;) {
-      const page = await read('people', 'tags=' + encodeURIComponent(NEWSLETTER_TAG) + '&fields=' + encodeURIComponent(TAGGED_FIELDS) + '&limit=' + TAGGED_PAGE + (next ? '&next=' + encodeURIComponent(next) : ''));
-      const rows = page && Array.isArray(page.people) ? page.people : null, meta = (page && page._metadata) || {};
-      if (!rows) throw stop('an answer had no people in it.');
-      if (total === null) { if (typeof meta.total !== 'number') throw stop('no total was given.'); total = meta.total; }
-      rows.forEach(r => { if (r && r.id !== undefined && r.id !== null) seen.set(r.id, r); });
-      if (!meta.next) break;
-      if (meta.next === next) throw stop('the list repeated its place.');
-      next = meta.next;
+  async function tickedForms(sinceMs) {
+    const stop = why => Object.assign(new Error('The website forms could not be read whole: ' + why), { code: 'other' });
+    if (!Number.isFinite(sinceMs)) throw stop('no first day was given.');
+    const seen = new Map();
+    for (const type of FORM_TYPES) {
+      let prev = Infinity, done = false;
+      for (let p = 0; p < FORM_PAGES && !done; p++) {
+        const page = await read('events', 'type=' + encodeURIComponent(type) + '&sort=-created&limit=' + FORM_PAGE + '&offset=' + p * FORM_PAGE);
+        const rows = page && Array.isArray(page.events) ? page.events : null;
+        if (!rows) throw stop('an answer had no forms in it.');
+        for (const e of rows) {
+          const at = e && e.id !== undefined && e.id !== null ? Date.parse(e.created) : NaN;
+          if (!Number.isFinite(at) || at > prev || e.type !== type) throw stop('they came in an order or a kind this doesn\'t know.');
+          prev = at;
+          if (at < sinceMs) { done = true; break; }
+          const site = norm(e.source);
+          if (FORM_SITES.includes(site) && ticked(e.description)) seen.set(e.id, { id: e.id, site, created: at, email: typedEmail(e.description) });
+        }
+        if (rows.length < FORM_PAGE) done = true;
+      }
+      if (!done) throw stop('there were more than ' + FORM_PAGE * FORM_PAGES + ' of one kind.');
     }
-    if (seen.size < total) throw stop(seen.size + ' different people came of ' + total + '.');
-    return [...seen.values()].filter(r => (Array.isArray(r.tags) ? r.tags : []).some(t => norm(t) === norm(NEWSLETTER_TAG))).map(r => ({
-      id: r.id, source: r.source || '', tags: r.tags, createdVia: r.createdVia || '',
-      emails: (Array.isArray(r.emails) ? r.emails : []).filter(e => e && norm(e.value)).map(e => ({ value: norm(e.value), primary: !!e.isPrimary, valid: norm(e.status) !== 'invalid' }))
-    }));
+    return [...seen.values()].sort((a, b) => b.created - a.created);
   }
 
-  return { get, taggedEmails, status: () => ({ day: used.day, today: used.n, thisRun, perRun, perDay, registered: !!(key.system && key.systemKey) }) };
+  return { get, tickedForms, status: () => ({ day: used.day, today: used.n, thisRun, perRun, perDay, registered: !!(key.system && key.systemKey) }) };
 }
 
 /* node helper/fub/read.js hello: first contact. Says whose key this is and what it may do; prints no secret. */

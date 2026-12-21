@@ -410,7 +410,15 @@ Claude account ran out of credit and the database went over its monthly traffic 
 - **Once a day the log gets one line**: `usage on <day>: N questions to Claude of 300 allowed (calendar a, folders b),
   about M database rows read`. `/health` (paired) shows today's count under `usage`. The count is in
   `usage.json` in the helper's home (counts only).
-- **Follow Up Boss, read-only: `fub/read.js`.** Run by hand, never by the tick. GET only, a fixed list of paths, people without
+- **The Delray newsletter sign-ups: `mailerlite/newsletter.js`**, each day at 5:20, once `newsletter-on.json` (`{ "on": true }`, made by hand)
+  is in the helper's home beside `fub.json` and `mailerlite.json`. Whoever ticked the newsletter box on a Delray site's form is added to MailerLite's
+  "Delray Drip Campaign" list. At most 7 requests to Follow Up Boss and 40 to MailerLite a run, both free, nothing retried. By hand:
+  `node helper/mailerlite/newsletter.js look` (what the next run would do, counts only, adds nobody); `add <n>` (after a person has looked at a day with
+  more than 10; `n` must be the number `look` gives); `leave <n>` (a flood of fake forms: the `n` new ones are never added).
+  **Stuck** means MailerLite took someone and doesn't show them: look them up in MailerLite by hand; they are never sent again by themselves, and the count
+  clears once MailerLite shows them or after 60 days. **If `newsletter-ticks.json` is lost or damaged** nobody is added: move the damaged one aside, make a
+  new one holding `{}`, run `look`, and if it would add anyone MailerLite once deleted, `leave` them. Test: `node scripts/test-newsletter.js`.
+- **Follow Up Boss, read-only: `fub/read.js`.** GET only, a fixed list of paths, people without
   personal details, and its own caps (5 a second, 1,500 a run, 3,000 a day, counted in `fub-usage.json` in the helper's home).
   The key is `fub.json` in the helper's home (`{ apiKey, system, systemKey }`), made by Matt. `node helper/fub/read.js hello`
   says whose key it is; `node scripts/test-fub-read.js` checks the fence.

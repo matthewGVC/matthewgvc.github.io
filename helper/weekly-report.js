@@ -199,6 +199,7 @@ function build(rows, opts) {
     return rowsOf(Object.keys(by).map(k => by[k]).sort((a, b) => a.job.name < b.job.name ? -1 : 1).map(g => ({ body: link(g.job) + ': ' +
       g.n + (g.n === 1 ? ' showing' : ' showings') + (g.need ? ', ' + g.need + (g.need === 1 ? ' needs feedback' : ' need feedback') : '') })));
   })();
+  const newsletterBody = rowsOf(rows.newsletter && !market ? [{ body: esc(rows.newsletter) }] : []);   // only when something is wrong
   const marketingBody = rowsOf((Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n })).join(', ') }] : [])
     .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.join(', ')) + ')')).join(', ') }] : []));
 
@@ -224,7 +225,8 @@ function build(rows, opts) {
     sec(L.EMAIL_HEAD, leadsBody, L.EMAIL_NOTE) +
     sec('What changed this week', changedBody) +
     sec('Marketing', marketingBody) +
-    (agendaBody || dealsBody || showingsBody || devBody || leadsBody || changedBody || marketingBody ? '' : '<tr><td style="padding:32px 40px 0;font:15px/1.5 ' + SANS + ';color:' + C.soft + '">A quiet week: nothing to report.</td></tr>') +
+    sec('Needs a look', newsletterBody) +
+    (agendaBody || dealsBody || showingsBody || devBody || leadsBody || changedBody || marketingBody || newsletterBody ? '' : '<tr><td style="padding:32px 40px 0;font:15px/1.5 ' + SANS + ';color:' + C.soft + '">A quiet week: nothing to report.</td></tr>') +
     '<tr><td style="padding:36px 40px 32px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' +
     '<td style="background:' + C.navy + ';padding:12px 22px"><a href="' + SITE + '" style="font:bold 13px/1 ' + SANS + ';letter-spacing:.06em;text-transform:uppercase;color:' + C.paper + ';text-decoration:none">Open the workspace</a></td>' +
     '</tr></table>' +
@@ -286,11 +288,18 @@ async function readShowings(db, now) {
   } catch (e) { return null; }
 }
 
+/* what is wrong with the Delray newsletter's sign-ups, or '': counts only, and it never stops the email */
+function newsletterLine(home, now) {
+  try { return require('./mailerlite/newsletter.js').status(home, now); } catch (e) { return ''; }
+}
+
 // every market in one email for now; per-market editions are stage 13
 async function sendWeekly(o) {
   const to = [].concat(o.cfg.weeklyTo || MATT);
   const now = o.now || new Date();
-  const r = build(await readRows(o.client, now), { now, today: o.today || W.today(), nyToday: o.nyToday || L.nyDay(new Date()) });
+  const rows = await readRows(o.client, now);
+  rows.newsletter = newsletterLine(o.cfg.home, now);
+  const r = build(rows, { now, today: o.today || W.today(), nyToday: o.nyToday || L.nyDay(new Date()) });
   const id = await o.mail.send({ to, subject: r.subject, html: r.html });
   require('fs').writeFileSync(sentFile(o.cfg), JSON.stringify({ at: new Date().toISOString(), to, subject: r.subject }));
   return { to, subject: r.subject, id };

@@ -34,6 +34,7 @@ const TIMES = { de: [7, 0], scan: [2, 0], backup: [2, 30] };
 const ASANA_TIMES = { asanaFull: [3, 0], people: [3, 15] };   // nightly full read, then People
 const FACTS_BACKUP_TIMES = { factsBackup: [2, 45] };         // after the 2:30 database copy; only under opts.factsBackup
 const LEADS_TIMES = { leads: [5, 0] };                         // after the 3:00 and 3:15 Asana reads; only under opts.leads
+const NEWSLETTER_TIMES = { newsletter: [5, 20] };              // after the leads read 5:00; only under opts.newsletter
 const PIPELINE_TIMES = { pipeline: [4, 30] };                  // after the 3:00 and 3:15 Asana reads, before leads 5:00; only under opts.pipeline
 const ASANA_EVERY_MS = 30 * 60 * 1000;                        // the plain read, all day
 const BUDGET_EVERY_MS = 60 * 60 * 1000;                       // the pro-forma sheets, all day
@@ -59,7 +60,7 @@ function lastWeekly(now) {
 
 function due(now, last, opts) {
   const withAsana = !!(opts && opts.asana);
-  const slots = Object.assign({}, TIMES, withAsana ? ASANA_TIMES : {}, opts && opts.factsBackup ? FACTS_BACKUP_TIMES : {}, opts && opts.leads ? LEADS_TIMES : {}, opts && opts.pipeline ? PIPELINE_TIMES : {});
+  const slots = Object.assign({}, TIMES, withAsana ? ASANA_TIMES : {}, opts && opts.factsBackup ? FACTS_BACKUP_TIMES : {}, opts && opts.leads ? LEADS_TIMES : {}, opts && opts.pipeline ? PIPELINE_TIMES : {}, opts && opts.newsletter ? NEWSLETTER_TIMES : {});
   const out = Object.keys(slots).filter(k => {
     const slot = lastSlot(now, slots[k][0], slots[k][1]);
     return !(last && last[k]) || new Date(last[k]) < slot;

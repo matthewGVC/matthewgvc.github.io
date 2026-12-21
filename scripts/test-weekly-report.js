@@ -107,6 +107,18 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
   check('sendWeekly: one email, to Matt alone, and the time kept', [sent.length, sent[0].to, /1 Test St/.test(sent[0].html), r.id, !!R.lastSent({ home })], [1, ['matthew@gvcrealestateteam.com'], true, 'id1', true]);
   await R.sendWeekly({ cfg: { home, weeklyTo: ['a@x.com', 'b@x.com'] }, client: db, mail: { send: async m => { sent.push(m); return 'id2'; } }, today: '2026-11-02' });
   check('weeklyTo in the config adds people', sent[1].to, ['a@x.com', 'b@x.com']);
+  check('no word about the newsletter while it is switched off', /newsletter/i.test(sent[0].html), false);
+  {
+    const nh = fs.mkdtempSync(path.join(os.tmpdir(), 'weekly-n-')), now = new Date('2027-01-10T23:00:00Z'), got = [];
+    const put = (f, d) => fs.writeFileSync(path.join(nh, f), JSON.stringify(d));
+    const mail = { send: async m => { got.push(m.html); return 'n'; } };
+    put('newsletter-on.json', { on: true }); put('newsletter-run.json', { day: '2027-01-10', first: '2026-12-22', lastGood: '2027-01-10', over: 0, stuck: 0, unreadable: 0 });
+    await R.sendWeekly({ cfg: { home: nh }, client: db, mail, now, today: '2027-01-10' });
+    put('newsletter-run.json', { day: '2027-01-10', first: '2026-12-22', lastGood: '2027-01-10', over: 14, stuck: 0, unreadable: 0 });
+    await R.sendWeekly({ cfg: { home: nh }, client: db, mail, now, today: '2027-01-10' });
+    check('the newsletter line shows only when something is wrong', got.map(h => /Delray newsletter sign-ups: 14 came at once/.test(h)), [false, true]);
+    check('a market edition never carries it', /newsletter/i.test(R.build({ properties: [], pitches: [], devProjects: [], changes: [], documents: [], newsletter: 'Delray newsletter sign-ups: x' }, { now, today: '2027-01-10', nyToday: '2027-01-10', market: 'NYC' }).html), false);
+  }
   /* the lead tables as the helper reads them: counts only, the week's days only, and a table that can't be read means no lines */
   const asked = [];
   const fakeLeads = (o) => ({ select: async (t, match, cols, opts) => {

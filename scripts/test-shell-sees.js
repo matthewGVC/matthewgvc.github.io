@@ -790,6 +790,8 @@ function part(n) {
   check('phone: a New York agent opens on the search too', (await boxOf(t.page)).shown, true);
   f = await find(t, 'brielle');
   check('phone: but has no pipeline lines, and the pipeline is never read', [f.rows, asked(t)], [[], 0]);
+  f = await find(t, 'palm');
+  check('phone: and finds no development, in any state (D155)', f, { heads: [], rows: [], note: ['No job matches that.'] });
   await t.ctx.close();
 
   t = await open(browser, { who: 'nina', tables });

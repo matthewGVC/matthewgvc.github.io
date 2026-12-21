@@ -62,6 +62,7 @@ check('stalled: no lines, no rows with a read: nothing to say', [D.stalled([], N
 
 /* two homes */
 check('homes: two lines, two lots', D.homesWord([{ lot: '2' }, { lot: '1' }]), '2 homes (-1, -2)');
+check('homes: two lines on one lot are one home', [D.homesWord([{ lot: '1' }, { lot: '2' }, { lot: '2' }]), D.homesWord([{ lot: '2' }, { lot: '2' }])], ['2 homes (-1, -2)', '']);
 check('homes: two lines with no lots', D.homesWord([{}, {}]), '2 homes');
 check('homes: one line or none says nothing', [D.homesWord([{ lot: '1' }]), D.homesWord([])], ['', '']);
 

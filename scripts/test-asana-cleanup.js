@@ -285,6 +285,16 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const lots = (slug, facts) => unitsOf({ slug, facts }, { houses: [{ id: 'a', side: 'list', stage: 'Prep' }], deRows: [] }), t = u => [u.total, u.left];
     check('a two-home lot has two units, unless its facts say otherwise; one home counts as before', [t(lots('304-union-ln', {})), t(lots('304-union-ln', { units: 3 })), t(lots('619-bradley', {})), t(lots('casa-avenida', {}))], [[2, 2], [3, 3], [1, 1], [1, 1]]);
   }
+  /* ================= 8. the steps Asana has open (D169) ================= */
+  {
+    const dev = { id: 'd1', slug: 'made-up', label: '30 Lot Rd', market: 'NJ', asana_project_gid: DEVP, milestones: {} };
+    const tk = (gid, name, o) => task(gid, name, Object.assign({ projectGid: DEVP, section: 'Closing' }, o));
+    const db = fakeDb({ dev_projects: [dev], asana_tasks: [line('z', 'z', { ignored: true })] });
+    await go(db, [], {}, { run: { full: false, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [tk('a', 'TCO', { dueOn: '2027-03-01' }), tk('b', 'Final TCO', { dueOn: '2027-05-01' }),
+      tk('c', 'Land Closed', { completed: true, completedAt: '2026-06-01T15:00:00.000Z', dueOn: '2026-06-01' }), tk('d', 'Land Closed', { dueOn: '2027-01-01' }), tk('e', 'Groundbreaking')], schedule: null }] } });
+    const o = (db.T.dev_projects[0].overview || {}).asanaOpen || {};
+    check('each open step with its latest date; one also done, left out; one with no date, still open', [o.tco, 'landClosed' in o, o.groundbreaking], ['2027-05-01', false, null]);
+  }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

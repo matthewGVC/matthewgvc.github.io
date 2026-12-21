@@ -420,6 +420,8 @@
     // the build phase Asana's schedule is in goes in the hover (the job page reads schedule; the lists leave it out)
     var B = buildApi(), ph = B && d.schedule ? B.currentPhase(d.schedule) : null;
     var phaseNow = ph ? (ph.section ? B.sectionLabel(ph.section) + ': ' + ph.name : ph.name) : null;
+    // the completion: what the workspace holds; with none, the certificate of occupancy date Asana has open (D169)
+    var tco = !facts.completion && !done('tco') ? day((ov.asanaOpen || {}).tco) : null;
     var phases = M ? M.PHASES.map(function (p) { return p.name; }) : [];
     return {
       id: d.id, slug: d.slug, type: 'development', market: d.market || '', name: d.label, status: status,
@@ -430,7 +432,7 @@
       dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [],
       asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
       next: next, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
-      construction: cons, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || '',
+      construction: cons, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
       last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
     };
   }

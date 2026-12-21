@@ -660,6 +660,15 @@ check('a one-house development that is a possible return keeps its house as its 
   check('the two-home lots are the ones the pipeline links name', Object.keys(W.HOMES).filter(s => W.HOMES[s] === 2).sort(), lots);
 }
 
+/* the completion date (D169): what the workspace holds, else Asana's open certificate of occupancy */
+{
+  const c = o => { const j = W.devJob(Object.assign({ id: 'd', slug: 'x', label: 'X', milestones: {} }, o), TODAY); return [j.completion, j.completionOn, j.completionFrom]; };
+  const open = { overview: { asanaOpen: { tco: '2027-05-01' } } };
+  check('completion: the fact, typed or from a fact sheet, wins', c(Object.assign({ facts: { completion: 'Q4 2027' } }, open)), ['Q4 2027', 'Q4 2027', null]);
+  check('completion: with none, Asana\'s open date, and it says so', c(open), ['1 May 2027', '2027-05-01', 'Asana']);
+  check('completion: nothing open, no date on it, or the certificate ticked: none', [c({}), c({ overview: { asanaOpen: { tco: null } } }), c(Object.assign({ milestones: { tco: { done: true, on: '2026-09-01', source: 'Matt' } } }, open))], Array(3).fill(['', null, null]));
+}
+
 /* places and deals: a deal knows its place, a Lead is a deal at Pitch, and our own purchases stay off the lists */
 {
   const deal = (over) => Object.assign({ id: 'x1', slug: '7-place-st', label: '7 Place St', kind: 'sale', market: 'NJ', stage: 'Live', core: { address: '7 Place St' },

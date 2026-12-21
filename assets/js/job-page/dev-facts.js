@@ -8,7 +8,7 @@
 
    ctx: { row, canEdit, slim, W, esc, me?, loading?, currentRow?() } as the other cards. Each fact shows where it
    came from ("From the fact sheet, checked 8 May"); a note says when the facts may be out of date (the
-   completion has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner
+   completion (GVC_WS.devJob's: the fact, else the date Asana has open, marked From Asana) has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner
    edits a fact in place (save_job facts, source 'Matt') and sets the status: Active, Possible return,
    Finished (save_job status). A version conflict reloads the row and tries once more. No price, ever.
    ============================================================ */
@@ -58,10 +58,12 @@
     if (ctx.slim) return '';
     var esc = ctx.esc;
     if (ctx.loading || !ctx.row) return '<div class="card" id="devFactsCard"><div class="card-h"><div><h2>Development facts</h2></div></div><div id="devFactsSkel"></div></div>';
-    var r = ctx.row, f = r.facts || {}, W = ctx.W, note = stale(f, W.today());
+    var r = ctx.row, f = r.facts || {}, W = ctx.W, job = W.devJob(r, W.today()), note = stale(Object.assign({}, f, { completion: job.completionOn }), W.today());
     var status = r.status || 'active';
-    var rows = FIELDS.filter(function (x) { return ctx.canEdit || (f[x[0]] != null && f[x[0]] !== ''); }).map(function (x) {
-      var k = x[0], v = f[k], has = v != null && v !== '', src = has ? sourceLine(ctx, k) : '', act = '';
+    // the completion is the job's (workspace-data.js devJob): the fact, else the date Asana has open; an edit still starts from the fact
+    var shownOf = function (k) { return k === 'completion' ? job.completion : f[k]; };
+    var rows = FIELDS.filter(function (x) { return ctx.canEdit || shownOf(x[0]) != null && shownOf(x[0]) !== ''; }).map(function (x) {
+      var k = x[0], v = shownOf(k), has = v != null && v !== '', src = !has ? '' : k === 'completion' && job.completionFrom ? 'From ' + job.completionFrom : sourceLine(ctx, k), act = '';
       if (ctx.canEdit) {
         if (editing && editing.key === k) {
           return '<li data-fact="' + k + '"><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +

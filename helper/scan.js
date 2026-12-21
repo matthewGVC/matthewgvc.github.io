@@ -482,7 +482,8 @@ async function scanAll(o) {
    Each development with an ssdg_folder, not archived, active or finished (308 South and 401 Brown are read without a
    Drive folder of their own): helper/dev-ssdg.js lists its folder names and file days (read-only, never a file name).
    Only when the folder was there (exists) does its milestones merge as 'SSDG' and facts.diligence change, so a drive
-   that isn't mounted never wipes anything. One update; a version conflict reads the row again and saves once more.
+   that isn't mounted never wipes anything. A step Asana still has open (overview.asanaOpen, kept by the sync) is never
+   ticked by a folder's file date (D169). One update; a version conflict reads the row again and saves once more.
    Folder names that mean nothing are logged for Matt, never guessed. */
 async function ssdgPass(o) {
   const { client, now, say, out } = o, at = now.toISOString();
@@ -494,12 +495,14 @@ async function ssdgPass(o) {
     if (read.unmapped.length) say('South Street folder names with no meaning yet, ' + (d0.label || d0.slug) + ': ' + read.unmapped.join(', ') + '.');
     let d = d0;
     for (let i = 0; i < 2; i++) {
-      const mg = DEVMS.merge(d.milestones || {}, 'SSDG', read.entries), patch = {}, changes = [];
+      const open = (d.overview || {}).asanaOpen || {}, entries = {};
+      Object.keys(read.entries).forEach(k => { if (!(k in open && read.entries[k].done)) entries[k] = read.entries[k]; });
+      const mg = DEVMS.merge(d.milestones || {}, 'SSDG', entries), patch = {}, changes = [];
       if (mg.changed.length) {
         patch.milestones = mg.milestones;
         mg.changed.filter(c => !(c.was && c.now && c.was.done === c.now.done && c.was.on === c.now.on && c.was.source === c.now.source && !!c.was.inProgress === !!c.now.inProgress)).forEach(c => {
           changes.push({ at, dev_project_id: d.id, field: 'milestones', old_value: c.was, new_value: c.now, source: 'folder',
-            note: (DEV_LABEL[c.key] || c.key) + ': ' + (c.now ? 'From the South Street folder (' + String(c.now.evidence || '').replace(/^ssdg:/, '') + ')' : 'No longer in the South Street folder') });
+            note: (DEV_LABEL[c.key] || c.key) + ': ' + (c.now ? 'From the South Street folder (' + String(c.now.evidence || '').replace(/^ssdg:/, '') + ')' : read.entries[c.key] ? 'Still open in Asana' : 'No longer in the South Street folder') });
         });
       }
       const facts = d.facts || {}, dil = read.diligence.slice();
@@ -511,7 +514,7 @@ async function ssdgPass(o) {
         break;
       } catch (e) {
         if (e.name !== 'ConflictError') throw e;
-        const fresh = i ? null : ((await client.select('dev_projects', { id: d.id }, 'id,slug,label,status,archived_at,ssdg_folder,milestones,facts,version')) || [])[0];
+        const fresh = i ? null : ((await client.select('dev_projects', { id: d.id }, 'id,slug,label,status,archived_at,ssdg_folder,milestones,facts,overview,version')) || [])[0];
         if (!fresh) { say('South Street: ' + (d.label || d.slug) + ' changed while it was read; tried again next night.'); break; }
         d = fresh;
       }

@@ -410,8 +410,8 @@ async function writeRun(o, sr, out, now) {
       if (!eq(next, row.next_milestone)) patch.next_milestone = next;
       const schedule = steps ? { tasks: steps } : row.schedule;
       if (steps && !eq(schedule, row.schedule)) patch.schedule = schedule;
-      // every open work item with a target date, earliest first (the board's next and overdue); only this key of overview
-      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule) });
+      // every open work item with a target date, earliest first (the board's next and overdue), and the milestones Asana has open; only these keys of overview
+      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule), asanaOpen: DEVMS.openIn(tasks, res.mapped, ae.entries) });
       if (!eq(ov, row.overview || {})) patch.overview = ov;
       const mu = matchUpdate(row, GM.check(Object.assign({}, row, { milestones: filled }), { asana: { tasks, early }, now }), now, { dev_project_id: row.id }, sr.id);
       if (mu) { patch.match = mu.match; changes.push(...mu.changes); }

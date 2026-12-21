@@ -16,7 +16,7 @@
      GVC_PIPELINE.confirmed(row, now)     false for a line nobody has touched in 60 days ("Not confirmed")
      GVC_PIPELINE.windowWords(row, today) "aiming Jan to Feb 2027", "Target passed", "Listed Oct 2026" or ''
      GVC_PIPELINE.stalled(lines, now)     { since: '14 Dec' } when the newest read is over two days old, else null
-     GVC_PIPELINE.homesWord(lines)        "2 homes (-1, -2)" for two lines on one development, else ''
+     GVC_PIPELINE.homesWord(lines)        "2 homes (-1, -2)" for the lots of one development's lines, else ''
      GVC_PIPELINE.stateCounts(g)          "n under way, n in the pipeline" for one state group
 
    group(devs, lines, o): devs are the board's development jobs ({ id, market, status: active | dormant | finished | archived }),
@@ -111,7 +111,9 @@
   function homesWord(lines) {
     if (!lines || lines.length < 2) return '';
     var lots = lines.map(function (r) { return r.lot; }).filter(Boolean).sort();
-    return lines.length + ' homes' + (lots.length === lines.length ? ' (' + lots.map(function (l) { return '-' + l; }).join(', ') + ')' : '');
+    if (lots.length !== lines.length) return lines.length + ' homes';
+    lots = lots.filter(function (l, i) { return l !== lots[i - 1]; });   // a home may have two lines: count the homes
+    return lots.length < 2 ? '' : lots.length + ' homes (' + lots.map(function (l) { return '-' + l; }).join(', ') + ')';
   }
 
   function sectionKind(section) {

@@ -122,7 +122,8 @@ listing. Asana stays the master of which listings exist: the form never writes a
   file does not name ends "The listing was not started: starting listings is not on for this market."). No code makes the file.
 - **Six steps** (`folder-make.js` `makeListing`, with `createListingTask`, `checkBefore` and `syncOneTask` in `asana-write.js`):
   1. before anything is made: the request's own task is read (gone in Asana = the request fails, never a second task); a request left
-     at `sending` with no task id, or one in the last hour, is refused ("look in Asana first"); the sync's own matching (`matchTask`) is
+     at `sending` with no task id ends "The Asana task may have been made" whatever the switch says by then, and another one's in the last hour
+     is a refusal ("look in Asana first"); the sync's own matching (`matchTask`) is
      run on the address's listings, so a taken address, a tie or an old record stops the request in the sync's words before any folder
      is made; after that, three FAILED requests for the address in an hour are refused ("This keeps failing"); a live task already in Asana (an earlier request's, or one the
      scan has cached for that address) is adopted.

@@ -731,7 +731,17 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     // ---- 'sending' with no task: look in Asana first; and three failures in an hour
     {
       const T = tables(), fake = asanaFake(), r = await go(REQ({ step: 'sending' }), T, fake);
-      check('sending with no task (the request\'s own row): refused in those words, nothing made, no post', [r.req.status, r.req.message, fake.posts().length, tree(r.root).filter(x => /Test St/.test(x))], ['failed', S.look, 0, []]);
+      check('sending with no task (the request\'s own row): it may have been made, nothing made, no post', [r.req.status, r.req.message, fake.posts().length, tree(r.root).filter(x => /Test St/.test(x))], ['failed', S.maybe, 0, []]);
+      // stopped at 'sending', then the app starts again: the same whatever the switch says by then, and it is never asked again
+      const OFF = { on: false, markets: [] };
+      for (const [what, x] of [['switched off', { listing: { switch: () => OFF } }], ['on for another market only', { listing: { switch: () => ({ on: true, markets: ['FL'] }) } }], ['still on', {}], ['with no start-listing set up at all', { maker: { listing: null } }]]) {
+        const Ts = tables(), fs1 = asanaFake(), root = drive(), w = MAKER(root, Ts, fs1, x), kept = { partial: true, path: NYB + '/1 Test St/4A', url: 'https://u' };
+        Ts.folder_requests.push(Object.assign({ id: 'st', type: 'resale', unit: null, town: null, property_id: null, asked_at: '2026-12-20T09:00:00Z' }, REQ({ step: 'sending', task_gid: null, result: kept }), { status: 'working', started_at: '2026-12-20T09:00:05Z' }));
+        const row = Ts.folder_requests[0];
+        await w.m.recover(); await w.m.runAll(); const first = [row.status, row.step, row.message, row.result];
+        await w.m.recover(); await w.m.runAll();
+        check('stopped at sending, then started again ' + what + ': the task may have been made, said once and left', [first, [row.status, row.step], fs1.calls.length, tree(root).filter(q => /Test St/.test(q)), Ts.properties.length], [['failed', 'sending', S.maybe, kept], ['failed', 'sending'], 0, [], 0]);
+      }
       const T2 = tables(), f2 = asanaFake(); T2.folder_requests.push({ id: 'old2', market: 'NYC', address: '1 Test St', unit: '4A', type: 'resale', status: 'working', step: 'sending', task_gid: null, start_listing: true, asked_at: SYSNEW() });
       const r2 = await go(REQ(), T2, f2);
       check('sending with no task (an earlier request, in the last hour): refused the same way', [r2.req.status, r2.req.message, f2.posts().length], ['failed', S.look, 0]);

@@ -590,6 +590,11 @@ function createMaker(o) {
     if (!req) return null;
     const mine = await claim(req);
     if (!mine) return { skipped: req.id };
+    // stopped while the Asana task was being asked for: it may exist, so this is never asked again, whatever the switch says now
+    if (mine.start_listing === true && mine.step === 'sending' && !mine.task_gid) {
+      await failed(mine, AW.START_SAY.maybe);
+      return { failed: mine.id, message: AW.START_SAY.maybe };
+    }
     let r;
     const mode = startMode(mine);
     try {

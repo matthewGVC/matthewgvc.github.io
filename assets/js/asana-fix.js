@@ -11,6 +11,7 @@
    An edit is one asana_writes row: field 'fix', asana_field 'Dates and links', value { "<key>": { "from": …, "to": … } }, dates as
    YYYY-MM-DD, null for blank. When Asana holds something newer the row's `seen` says what, by key.
 
+     nyDay(ms) New York's day; clearAsk(keys, kind) the question before a date is cleared
      KEYS, DATES, has(key), asanaField(key), label(key, kind), formKeys(kind)
      fits(row)              may this listing be edited at all (not who may: that is GVC_SEES 'fixInAsana' and the market)
      isOn(sw, market, now)  the sync_state row of kind 'fix-write' allows this market and was checked in the last 15 minutes
@@ -63,6 +64,13 @@
   function formKeys(kind) { return DATES.filter(function (k) { return !(T[k].sale && kind === 'rental'); }); }
   /* "14 Mar 2027", as the date list on a listing's page writes it */
   function words(d) { var x = String(d).slice(0, 10).split('-'); return +x[2] + ' ' + MON[+x[1] - 1] + ' ' + x[0]; }
+  /* New York's day, whatever clock the page runs on */
+  function nyDay(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); }
+  /* the one question before a date is cleared */
+  function clearAsk(keys, kind) {
+    var n = keys.map(function (k) { return label(k, kind).toLowerCase(); });
+    return 'Clear the ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' : '') + n[n.length - 1] + ' date' + (n.length > 1 ? 's' : '') + ' in Asana?';
+  }
   function realDay(s) {
     if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     var d = new Date(s + 'T12:00:00Z');
@@ -285,6 +293,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, fits: fits, isOn: isOn, stored: stored, ask: ask, refuse: refuse, offerOf: offerOf,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, nyDay: nyDay, clearAsk: clearAsk, fits: fits, isOn: isOn, stored: stored, ask: ask, refuse: refuse, offerOf: offerOf,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

@@ -169,18 +169,33 @@ const P = require('../assets/js/property-library.js');
     const p4 = await browser.newPage(), kept4 = [];
     await p4.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
     await p4.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u","email":"builder@example.com"}' }));
-    await p4.route('**/auth/v1/authorize**', r => r.fulfill({ status: 200, contentType: 'text/html', body: 'google' }));
+    await p4.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: 'google' }));
+    const spent = []; let idReply = { status: 200, body: '{"access_token":"ga","refresh_token":"gr","expires_in":3600}' };
+    await p4.route('**/auth/v1/token**', r => { spent.push({ url: r.request().url(), body: JSON.parse(r.request().postData()) }); r.fulfill({ status: idReply.status, contentType: 'application/json', body: idReply.body }); });
     await p4.route('**/functions/v1/drive-token', r => { kept4.push(r.request().postData()); r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
     await p4.goto(BASE + '/workspace/site/', { waitUntil: 'networkidle' });
-    await p4.click('#gateBtn');
-    await p4.locator('dialog.gvc-signin').waitFor({ state: 'visible', timeout: 5000 });
-    await Promise.all([p4.waitForURL('**/auth/v1/authorize**', { timeout: 5000 }), p4.click('dialog.gvc-signin .gvc-signin-google')]);
-    const go4 = new URL(p4.url());
-    check('site page: Google is asked only who the person is, never for their Drive', [go4.searchParams.get('provider'), go4.searchParams.get('scopes'), go4.searchParams.get('access_type'), new URL(go4.searchParams.get('redirect_to') || 'x:').pathname],
-      ['google', null, null, '/workspace/site/']);
-    await p4.goto(BASE + '/workspace/site/#access_token=ga&refresh_token=gr&expires_in=3600&token_type=bearer&provider_token=pt&provider_refresh_token=prt', { waitUntil: 'networkidle' });
-    check('site page: signed in, with no Drive pass or permission kept', [JSON.parse(await p4.evaluate(() => localStorage.getItem('gvc.props.session')) || '{}').access_token,
-      await p4.evaluate(() => sessionStorage.getItem('gvc.drive.web.token')), kept4], ['ga', null, []]);
+    const sess4 = () => p4.evaluate(() => (JSON.parse(localStorage.getItem('gvc.props.session')) || {}).access_token || null);
+    const toGoogle = async () => { await Promise.all([p4.waitForURL('https://accounts.google.com/**', { timeout: 5000 }), p4.click('#gateBtn')]); return new URL(p4.url()).searchParams; };
+    const back4 = async hash => { await p4.goto(BASE + '/workspace/site/#' + hash, { waitUntil: 'networkidle' }); };
+    let ask4 = await toGoogle();
+    check('site page: its own Google sign-in, asking only for a name and email', [ask4.get('client_id').split('-')[0], ask4.get('scope'), ask4.get('response_type'), ask4.get('access_type'), new URL(ask4.get('redirect_uri')).pathname],
+      ['753996441136', 'openid email profile', 'id_token', null, '/workspace/site/']);
+    await back4('id_token=note&state=someone-elses');
+    check('site page: an answer this tab never asked for is refused, in plain words, and never sent on', [await sess4(), spent.length, await p4.textContent('#gateMsg')], [null, 0, 'Google didn\'t finish signing you in. Try again.']);
+    ask4 = await toGoogle();
+    await back4('error=access_denied&state=' + ask4.get('state'));
+    check('site page: closing Google\'s page comes back to the button', [await sess4(), await p4.textContent('#gateMsg')], [null, 'Google didn\'t finish signing you in. Try again.']);
+    ask4 = await toGoogle(); idReply = { status: 400, body: '{"msg":"Unacceptable audience in id_token"}' };
+    await back4('id_token=note&state=' + ask4.get('state'));
+    check('site page: a refusal from the database says so without its own words', [await sess4(), await p4.textContent('#gateMsg')], [null, 'We couldn\'t sign you in just now. Try again, or ask James.']);
+    await back4('access_token=ga&refresh_token=gr&expires_in=3600&provider_token=pt&provider_refresh_token=prt');
+    check('site page: a session handed over in the address is not taken', await sess4(), null);
+    ask4 = await toGoogle(); idReply = { status: 200, body: '{"access_token":"ga","refresh_token":"gr","expires_in":3600}' };
+    await back4('id_token=note&state=' + ask4.get('state'));
+    const sent4 = spent[spent.length - 1];
+    check('site page: signed in through Supabase with the one-time number, which Google only saw hashed', [await sess4(), new URL(sent4.url).searchParams.get('grant_type'), sent4.body.provider, sent4.body.id_token,
+      require('crypto').createHash('sha256').update(sent4.body.nonce).digest('hex') === ask4.get('nonce')], ['ga', 'id_token', 'google', 'note', true]);
+    check('site page: nothing of Google\'s kept, and the address is clean', [await p4.evaluate(() => sessionStorage.getItem('gvc.drive.web.token')), kept4, new URL(p4.url()).hash, await p4.evaluate(() => sessionStorage.getItem('gvc.site.ask'))], [null, [], '', null]);
     await p4.close();
     await browser.close();
   } else {

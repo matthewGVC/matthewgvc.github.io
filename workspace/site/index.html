@@ -50,16 +50,24 @@
   var P = window.GVC_PROPS, shell = GVC_SHELL.mount({ noDrive: true });
   function load() {
     GATE.hidden = true; BOARD.hidden = false;
-    GVC_SITE.mount(BOARD).catch(function () { /* the screen says what went wrong */ });
+    GVC_SITE.mount(BOARD).catch(function (e) { if (!P.signedIn()) gate(e && e.message); /* otherwise the screen says what went wrong */ });
   }
-  if (P.signedIn()) load();
-  else {
+  // one button straight to Google (this page's own sign-in, siteSignIn in property-library.js), and what went wrong if it did
+  function gate(why) {
     BOARD.hidden = true; GATE.hidden = false;
-    GATE.innerHTML = '<div class="card empty"><b>Sign in</b>For the GVC team.<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">Sign in</button></div></div>';
+    GATE.innerHTML = '<div class="card empty"><b>The New Jersey builds</b>Sign in with your work Google account.<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn" style="min-height:44px">Sign in with Google</button></div><p id="gateMsg" role="alert" style="margin:12px 0 0"></p><p style="margin:12px 0 0">On the GVC team? <a class="link" href="../">Sign in on the Overview</a>.</p></div>';
+    var msg = document.getElementById('gateMsg');
+    if (why) setTimeout(function () { msg.textContent = why; }, 0);   // after the card is in the page, so a screen reader says it
     document.getElementById('gateBtn').addEventListener('click', function () {
-      P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } });
+      msg.textContent = 'Opening Google\u2026';
+      Promise.resolve().then(P.googleSignIn).catch(function (e) { msg.textContent = e && e.message || 'Google didn\'t open. Try again.'; });
     });
   }
+  // coming Back from Google can bring this page as it was left, still saying it is opening
+  window.addEventListener('pageshow', function (e) { var m = document.getElementById('gateMsg'); if (e.persisted && m) m.textContent = ''; });
+  GATE.hidden = false; GVC_SKEL.show(GATE, 'row', 2);   // while Google's answer is checked
+  P.siteReturned().then(function (back) { if (back) shell.paintMe(); if (P.signedIn()) load(); else gate(); },
+    function (e) { if (P.signedIn()) load(); else gate(e.message); });
 })();
 </script>
 </body>

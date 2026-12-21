@@ -44,6 +44,7 @@ check('nothing in Design', build(row, [F('Floorplan/Unbranded/x v1.png', m1)], [
 check('paperwork name left out', build(row, [F('Floorplan/Design/Signed Contract plan.pdf', m1), F('Floorplan/Design/cubicasa.png', m1)], []).text.includes('Contract'), false);
 check('only paperwork -> nothing', build(row, [F('Floorplan/Design/Offer.pdf', m1)], []).ok, false);
 check('archive left out', build(row, [F('Floorplan/Design/archive/old.png', m1)], []).ok, false);
+check('a marked reference from the scan never sets the version', build(row, [F('Floorplan/Design/a.png', m1), { name: 'ref v9.pdf', design: true, modified: m1 }], []).version, 1);
 check('backslash paths', build(row, [{ path: 'Floorplan\\Design\\a.png', name: 'a.png' }], []).ok, true);
 
 if (failures.length) { console.log(failures.join('\n')); console.log(pass + ' passed, ' + failures.length + ' FAILED'); process.exit(1); }

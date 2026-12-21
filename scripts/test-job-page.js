@@ -54,7 +54,8 @@ function rowsFor() {
         photo_hero: 'Photos/Edited/03.jpg', photo_order: ['Photos/Edited/03.jpg', 'Photos/Edited/99.jpg'],
         scan: { weeks: [], found: {}, scannedAt: iso(NOW - 0.4 * 864e5), folderUrl: 'https://drive.google.com/drive/folders/FOLDER1',
           pieces: { showsheet: [{ name: 'Showsheet - 100 Example St 4A - 2026-10-12.pdf', modified: '2026-10-12T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/SS1/view' }],
-            floorplan: [{ name: 'Floorplan - 100 Example St 4A v2.pdf', modified: '2026-10-09T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/FP2/view' }] },
+            floorplan: [{ name: 'Floorplan - 100 Example St 4A v2.pdf', modified: '2026-10-09T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/FP2/view' },
+              { name: 'ref v9.pdf', modified: '2026-10-08T10:00:00.000Z', archived: false, design: true, url: null }] },
           health: { notes: [{ code: 'pieceAtTop', text: 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.' }],
             counts: { photos: { edited: 6, staged: 1, print: 0, web: 0, raw: 2 }, looseTop: 1 } },
           detailsDoc: { name: '100 Example St 4A details.docx', size: 1234, modified: '2026-10-10T10:00:00.000Z' } } },
@@ -2996,6 +2997,7 @@ function part(n) {
       await p.waitForFunction(() => document.querySelectorAll('button[data-connect-drive]').length >= 3);
       check('Connect Drive: a button.linkb[data-connect-drive] in the Marketing, Floorplans and Photos cards, and no paragraph carries the attribute any more', [
         await p.$$eval('#kitCard button.linkb[data-connect-drive], #fpCard button.linkb[data-connect-drive], #photosCard button.linkb[data-connect-drive]', e => e.length), await p.$$eval('p[data-connect-drive]', e => e.length)], [3, 0]);
+      check('floorplans: last night\'s scan shows the plan, and a reference in Design is no version', [((await text(p, '#fpCard')) || '').includes('v2'), ((await text(p, '#fpCard')) || '').includes('v9')], [true, false]);
       check('Connect Drive: it reads inside its sentence in each card', [await text(p, '#kitCard p:has(button[data-connect-drive])'), await text(p, '#fpCard p:has(button[data-connect-drive])'), await text(p, '#photosCard p:has(button[data-connect-drive])')],
         ['Connect Drive to open these files.', 'Connect Drive to open the floorplans.', 'Connect Drive to see the photos.']);
       check('Connect Drive: a real button (Tab reaches it), with a visible label', await p.$$eval('button[data-connect-drive]', b => b.map(x => [x.tagName, x.type, x.tabIndex >= 0, x.textContent.trim()])), Array(3).fill(['BUTTON', 'button', true, 'Connect Drive']));

@@ -57,6 +57,14 @@ function file(root, rel, date) {
   file(job2, 'Photos/Raws/r.jpg', '2026-09-01');
   file(job2, 'Photos/Photo-1.jpg', '2026-09-05');
   check('photos loose in Photos count', scanFolder(job2, {}).found, { photos: '2026-09-05' });
+  // a reference in Floorplan\\Design is not a floorplan: the Errors checks and the timeline read found
+  const jobR = path.join(path.dirname(job), 'reference-only-job');
+  file(jobR, 'Floorplan/Design/ref.pdf', '2026-09-03');
+  check('a reference in Floorplan/Design is not a found floorplan', scanFolder(jobR, {}).found, {});
+  const jobP = path.join(path.dirname(job), 'reference-and-plan-job');
+  file(jobP, 'Floorplan/Design/ref.pdf', '2026-09-03');
+  file(jobP, 'Floorplan/Unbranded/plan v1.png', '2026-09-08');
+  check('the plan beside it is, with its own date', scanFolder(jobP, {}).found, { floorplan: '2026-09-08' });
   const job3 = path.join(path.dirname(job), 'finals-job');
   file(job3, 'Photos/Finals/a.jpg', '2026-09-06');
   check('Photos/Finals counts', scanFolder(job3, {}).found, { photos: '2026-09-06' });

@@ -85,7 +85,7 @@ check('an unsold job that already has a Just Sold postcard: it is counted', (fin
 
 /* ---------- who is in and out ---------- */
 const sol = mk('10', { stage: 'Sold', scan: { pieces: { showsheet: [{ name: 'a.pdf', modified: '2025-03-04T10:00:00Z', url: URL1 }, { name: 'old.pdf', archived: true, modified: '2020-01-01T00:00:00Z' }], brochure: [{ name: 'b.pdf', modified: '2025-03-05T10:00:00Z' }] } } });
-const off = mk('11', { stage: 'Off market', scan: { pieces: { signage: [{ name: 'g.pdf', modified: '2025-03-06T10:00:00Z' }] } } });
+const off = mk('11', { stage: 'Off market', scan: { pieces: { signage: [{ name: 'g.pdf', modified: '2025-03-06T10:00:00Z' }], floorplan: [{ name: 'ref.pdf', modified: '2025-03-07T10:00:00Z', design: true }] } } });   // a reference is not a file to record
 const out = L.rowsFor({ properties: [sol, off, mk('12', { stage: 'Pitch' }), mk('13', { stage: 'Archived' }), mk('14', { side: 'buy' }), mk('15'), mk('16', { stage: 'Rented' })],
   documents: [], requests: [], devs: [{ id: 'd1', house_listing_id: '15' }] }, kit);
 check('Sold and off market: one row per file found, Recorded as is, archived files left out', out.filter(r => r.state === 'Recorded as is').map(r => [r.job, r.piece, r.date, r.link]),

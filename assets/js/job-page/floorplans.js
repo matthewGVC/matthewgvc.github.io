@@ -35,7 +35,7 @@
     if (/blank/i.test(name)) return 'blank';
     return 'branded';
   }
-  function placeOf(f) { return global.GVC_SHEETJOB.planPlace(f.path || ''); }
+  function placeOf(f) { return f.design ? 'design' : global.GVC_SHEETJOB.planPlace(f.path || ''); }   // the night's scan keeps no path, so it marks a reference itself
   function svg(f) { return /\.svg$/i.test(f.name) ? 1 : 0; }
   /* the file a cell shows: in Branded/ or Unbranded/ the .svg first, else the newest */
   function better(f, cur) {

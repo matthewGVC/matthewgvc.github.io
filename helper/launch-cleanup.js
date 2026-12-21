@@ -86,7 +86,7 @@ function requestResult(requests, propertyId, tool) {
 }
 function scanFile(p, tool) {
   const key = FOLDER_KEY[tool], list = key && ((p.scan && p.scan.pieces) || {})[key];
-  return (list || []).filter(f => f && !f.archived).sort((a, b) => ms(b.modified) - ms(a.modified))[0] || null;
+  return (list || []).filter(f => f && !f.archived && !f.design).sort((a, b) => ms(b.modified) - ms(a.modified))[0] || null;
 }
 
 /* ---------- the rows ---------- */
@@ -102,7 +102,7 @@ function rowsFor(data, kit) {
     const base = { job: jobName(p), market: marketOf(p), stage: p.stage };
     if (CLOSED.indexOf(p.stage) !== -1) {
       Object.keys((p.scan && p.scan.pieces) || {}).forEach(key => {
-        p.scan.pieces[key].filter(f => f && !f.archived).forEach(f => out.push(Object.assign({}, base, {
+        p.scan.pieces[key].filter(f => f && !f.archived && !f.design).forEach(f => out.push(Object.assign({}, base, {
           piece: PIECE[key] || key, state: 'Recorded as is', date: dayOf(f.modified), link: driveUrl(f.url), notes: '' })));
       });
       return;

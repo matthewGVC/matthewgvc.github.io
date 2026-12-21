@@ -137,7 +137,9 @@ function scanFolder(abs, opts) {
       const wk = mondayOf(t);
       weeks[wk] = (weeks[wk] || 0) + 1;
       const day = t.toISOString().slice(0, 10);
+      const reference = RULES.planPlace(trail.concat(e.name).join('/')) === 'design';   // Floorplan/Design holds what a plan is drawn from
       PIECES.forEach(([k, re]) => {
+        if (k === 'floorplan' && reference) return;
         if (trail.some(seg => re.test(seg)) && (!first[k] || day < first[k])) first[k] = day;
       });
       if (trail.length === 1 && /^(photos?|pictures)$/i.test(trail[0]) && /\.(jpe?g|png|tiff?|heic|webp)$/i.test(e.name) && (!loosePhoto || day < loosePhoto)) loosePhoto = day;

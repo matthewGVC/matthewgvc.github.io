@@ -36,9 +36,10 @@
     var p = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
+  function inDesign(f) { return !!f.design || R.planPlace(String(f.path || '')) === 'design'; }   // the night's scan keeps no path, so it marks a reference itself
   function isReference(f) {
     var s = segs(f), name = nameOf(f);
-    if (R.planPlace(String(f.path || '')) !== 'design') return false;
+    if (!inDesign(f)) return false;
     if (s.length > 3 && /^archive$/i.test(s[2])) return false;
     if (!REF.test(name) || /^plan\.json$/i.test(name) || /^run-v.*\.md$/i.test(name)) return false;
     return !s.some(function (x) { return R.hasPaperworkWord(x); });
@@ -55,7 +56,7 @@
     if (!refs.length) return { ok: false, reason: NO_REF };
 
     var top = 0;
-    files.forEach(function (f) { if (R.planPlace(String(f.path || '')) !== 'design') top = Math.max(top, J.versionOf(f)); });
+    files.forEach(function (f) { if (!inDesign(f)) top = Math.max(top, J.versionOf(f)); });
     (recorded || []).forEach(function (x) { top = Math.max(top, +x.version || 0); });
     var version = top + 1;
 

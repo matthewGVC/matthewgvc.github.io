@@ -171,6 +171,7 @@ function ledgerRows(){
       if(!blankish(state.taxDeductible)) L.push({note:`Approximately ${esc(state.taxDeductible)} of maintenance is tax-deductible.`});
     }
   } else {
+    if(GVC_LISTING.isCondop(state) && !blankish(state.maintenance)) L.push({lab:'Maintenance', val: esc(moneyText(state.maintenance))});
     if(!blankish(state.commonCharges)) L.push({lab:'Common Charges', val: esc(moneyText(state.commonCharges))});
     if(!blankish(state.taxesMonthly)) L.push({lab:'Real Estate Taxes', val: esc(moneyText(state.taxesMonthly))});
   }

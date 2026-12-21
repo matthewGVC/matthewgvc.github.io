@@ -54,6 +54,8 @@
     [/\b(is|still|to|once|says|it|Prep,) Live(?![-\w]|\s+[A-Z])/g, '$1 Active'],
     // the daily cap's stop line, without the service's own error text
     [/Claude turned the question down \(\d+: [^)]*credit[^)]*\); nothing asks again until tomorrow/g, 'Claude\'s credit has run out, so its checks are paused until tomorrow'],
+    // the Claude Code on the PC is signed out, and only a person can put that right (a bad key is a 401 too, but says nothing of a sign-in)
+    [/Claude turned the question down \(401: [^)]*(?:log ?in|signed in)[^)]*\); nothing asks again until tomorrow/g, 'Claude is signed out on Matt\'s PC. To sign it in, open PowerShell there and run claude auth login; the checks start again that night'],
     [/Claude turned the question down \([^)]*\); nothing asks again until tomorrow/g, 'Claude could not answer, so its checks are paused until tomorrow']
   ];
   // the Live entries mirror the swaps above without the g flag, so tidy acts on a text that holds one

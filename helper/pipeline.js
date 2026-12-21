@@ -21,7 +21,9 @@
    - state is stored resolved, as the workspace's market code (NYC, NJ, FL) or null: the linked development's market
      when the line has a link, else the line's State field (full names, via GVC_MARKETS.byState), else null.
    - listing_date is stored only when it is in the past (ND Pipeline also uses that column for hoped-for dates).
-   - A task that no longer comes back gets gone_at; one that returns has it cleared. Rows are never deleted.
+   - A task that no longer comes back is asked about by itself (helper/asana/ask.js, 40 a run at most) and gets gone_at only when Asana
+     says it is deleted or no longer in the project (D167); one that returns has it cleared. Rows are never deleted.
+   - An answer with no lines at all is a failed read: nothing is saved or marked.
    - A failed read writes one line to the helper's log and stores nothing.
 
    scripts/test-pipeline.js holds this file to all of the above with a fake Asana and a fake database. */
@@ -31,9 +33,10 @@ const fs = require('fs');
 const path = require('path');
 const C = require('./fub/counts.js');
 const MK = require('../assets/js/markets.js');
+const { askAll } = require('./asana/ask.js');
 const { keepPipelineTask, PIPELINE_FIELDS } = require('./asana/allow.js');
 
-const MAX_PAGES = 3;
+const MAX_PAGES = 3, MAX_ASKED = 40;
 const RUN_FILE = 'pipeline-run.json';
 const nowMs = now => (typeof now === 'function' ? +now() : now !== undefined && now !== null ? +now : Date.now());
 
@@ -82,6 +85,7 @@ async function run(o) {
     sections = await asana.get('/projects/' + project + '/sections', { opt_fields: 'name' }, { maxPages: MAX_PAGES });
     tasks = await asana.get('/projects/' + project + '/tasks', { opt_fields: PIPELINE_FIELDS }, { maxPages: MAX_PAGES });
   } catch (e) { return stop(e && e.message ? e.message : 'Asana could not be read'); }
+  if (!tasks.length) return stop('Asana sent no lines');
 
   try {
     const devs = await client.select('dev_projects', {}, 'id,slug,market');
@@ -101,11 +105,14 @@ async function run(o) {
         dev_project_id: dev ? dev.id : null, lot: dev && link.lot !== undefined && link.lot !== null ? String(link.lot) : null, gone_at: null
       };
     });
-    if (rows.length) await client.upsert('dev_pipeline', rows, 'asana_gid');
+    await client.upsert('dev_pipeline', rows, 'asana_gid');
     const back = new Set(rows.map(r => r.asana_gid));
-    const gone = existing.filter(r => !back.has(r.asana_gid) && !r.gone_at);
+    const missing = existing.filter(r => !back.has(r.asana_gid) && !r.gone_at);
+    const asked = await askAll({ asana, home, key: 'pipeline', lists: [{ gids: missing.map(r => r.asana_gid) }], max: MAX_ASKED, now: at });
+    const gone = missing.filter(r => { const a = asked.of(r.asana_gid); return a.state === 'deleted' || (a.state === 'found' && a.projects.indexOf(String(project)) === -1); });
     for (const r of gone) await client.update('dev_pipeline', { asana_gid: r.asana_gid }, { gone_at: readAt });
-    log('pipeline ' + today + ': saved ' + rows.length + ' lines from ' + sections.length + ' sections' + (gone.length ? ', ' + gone.length + ' gone from Asana' : ''));
+    log('pipeline ' + today + ': saved ' + rows.length + ' lines from ' + sections.length + ' sections' + (gone.length ? ', ' + gone.length + ' gone from Asana' : '') +
+      (missing.length > gone.length ? ', ' + (missing.length - gone.length) + ' missing but not gone' : ''));
     return { ok: true, saved: rows.length, sections: sections.length, gone: gone.length };
   } catch (e) { return stop('the database refused it' + (e && e.status ? ', HTTP ' + e.status : '')); }
 }

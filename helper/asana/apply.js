@@ -112,6 +112,7 @@ const L = require('./link.js');
 const GM = require('../../assets/js/match-check.js');
 const { matchUpdate, storeMatches } = require('../match-store.js');
 const { looseNeedles, namesOne } = require('./read.js');
+const { askAll } = require('./ask.js');
 const DA = require('../../assets/js/dev-addresses.js');
 const GP = require('../../assets/js/places.js');
 const { findOrMakePlace, followRename } = require('../place-store.js');
@@ -125,6 +126,7 @@ const ACTIVE = L.ACTIVE;
 const WON = ACTIVE.concat(['Sold', 'Rented']);
 const CLOSED = ['Sold', 'Rented', 'Off market'];
 const DE_KEYS = ['price', 'beds', 'baths', 'halfBaths', 'sqft'];
+const MAX_ASKED = 60, MAX_LISTINGS_ASKED = 40;   // questions to Asana about missing tasks, a full read (ask.js)
 const NO_PLAN = 'No link plan applied yet: run node helper/asana-sync.js --plan, tick it, then --apply-plan <file>.';
 
 /* equal as JSON whatever the keys' order: Postgres gives jsonb back with its keys in its own order, so a plain
@@ -149,7 +151,7 @@ async function applyRun(o) {
   const listed = () => out.unlinked.filter(u => !(out.ignored && out.ignored.has(u.gid))).map(u => ({ gid: u.gid, name: u.name || null, why: u.why, market: u.market || null }));
   const finish = (ok, errs) => { out.ok = ok; return client.update('sync_runs', { id: sr.id }, {
     finished_at: new Date().toISOString(), ok, changes: out.changes, errors: errs.concat(warned).length ? errs.concat(warned) : null,
-    totals: Object.assign({}, run.totals || {}, kind === 'asana' && ok && run.ok && !out.stopped ? { unlinked: listed() } : {}) }); };
+    totals: Object.assign({}, run.totals || {}, kind === 'asana' && ok && run.ok && !out.stopped ? { unlinked: listed() } : {}, out.asked ? { asked: out.asked } : {}) }); };
 
   if (!run.ok) { await finish(false, [{ what: 'aborted', detail: run.aborted }]); return out; }
   try {
@@ -252,6 +254,8 @@ async function writeRun(o, sr, out, now) {
       return false;
     }
   }
+  const markGone = (p, why) => save('properties', p, { asana: Object.assign({}, p.asana || {}, { gone: now }) },
+    [log({ property_id: p.id }, null, null, null, 'Asana task gone (' + why + ')')]);
   /* a development: one update; a version conflict reads the row again and builds the patch once more */
   async function saveDev(dev, build) {
     for (let i = 0; i < 2; i++) {
@@ -650,9 +654,10 @@ async function writeRun(o, sr, out, now) {
      or not this run read it again (an incremental run skips unchanged tasks, so a task unlinked by hand,
      or one not on the link plan, would otherwise sit unreported; 404 Park S - 6A, 2026-10-21).
      Reported only: nothing is linked or made here. A full read only lists the tasks it read. */
+  const listingProjects = o.asanaListings || require('../config.js').DEFAULTS.asana.listings || {};
   const holds = new Set(props.map(p => p.asana_gid).concat(pitches.map(p => p.asana_gid)).filter(Boolean));
   const marketOf = new Map();
-  Object.entries(o.asanaListings || require('../config.js').DEFAULTS.asana.listings || {}).forEach(([m, g]) => marketOf.set(g, m));
+  Object.entries(listingProjects).forEach(([m, g]) => marketOf.set(g, m));
   props.forEach(p => { if (p.asana && p.asana.projectGid && p.market) marketOf.set(p.asana.projectGid, p.market); });
   run.listings.forEach(t => { if (t.projectGid && t.market) marketOf.set(t.projectGid, t.market); });
   const known = entries.filter(e => e.kind === 'listing').map(e => ({ e, t: fresh.get(e.gid) || e }))
@@ -669,15 +674,29 @@ async function writeRun(o, sr, out, now) {
   // each unlinked task's market, so the Match page's "Link to a job" offers that market's jobs
   out.unlinked.forEach(u => { const t = fresh.get(u.gid); u.market = (t && t.market) || u.market || null; });
 
-  /* ---------- absence is not deletion (plan §8a) ---------- */
+  /* ---------- absence is not deletion (plan §8a, D167): a listing whose task did not come back is asked about, and marked
+     gone only when Asana says the task is deleted or is in no listing project. Starts from the listings, not the cached
+     lines: a line rewritten as 'dev' or 'loose' no longer names its listing. ---------- */
   if (run.full) {
-    for (const c of cacheRows) {
-      if (c.kind !== 'listing' || !c.property_id || fresh.has(c.gid) || (run.readProjects || []).indexOf(c.project_gid) === -1) continue;
-      const p = props.find(x => x.id === c.property_id);
-      if (!p || (p.asana && p.asana.gone)) continue;
-      await save('properties', p, { asana: Object.assign({}, p.asana || {}, { gone: now }) },
-        [log({ property_id: p.id }, null, null, null, 'Asana task gone')]);
+    const inListings = new Set(Object.values(listingProjects).map(String));
+    const wasRead = g => (run.readProjects || []).indexOf(g) !== -1;
+    const projectOf = p => {
+      const c = cache.get(p.asana_gid), snap = p.asana && p.asana.gid === p.asana_gid ? p.asana.projectGid : null;
+      return [snap, c && c.project_gid].find(g => g && inListings.has(String(g))) || listingProjects[p.market] || null;
+    };
+    const missing = props.filter(p => p.asana_gid && p.stage !== 'Archived' && !fresh.has(p.asana_gid) && wasRead(projectOf(p)));
+    const lost = missing.filter(p => !(p.asana && p.asana.gone));
+    const asked = await askAll({ asana: o.asana, home: o.home, key: 'listings', now, max: MAX_ASKED,
+      lists: [{ gids: lost.map(p => p.asana_gid), max: MAX_LISTINGS_ASKED }] });
+    // why a task is gone, or null while it is not known to be
+    const goneWhy = gid => { const a = asked.of(gid); return a.state === 'deleted' ? 'deleted in Asana'
+      : a.state === 'found' && !a.projects.some(g => inListings.has(g)) ? 'moved out of the listings' : null; };
+    let marked = 0;
+    for (const p of lost) {
+      const why = goneWhy(p.asana_gid);
+      if (why && await markGone(p, why)) marked++;
     }
+    out.asked = { asked: asked.asked, waiting: asked.waiting, gone: marked };
   }
 
   /* ---------- Match, from the rows as they now stand (spec §5) ---------- */

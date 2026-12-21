@@ -352,11 +352,12 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   w = world();
   w.tasks[NYC] = w.tasks[NYC].filter(t => t.gid !== '9000000000068');
   const goneId = P('9000000000068').id;
-  out = await applyRun({ client: db, run: await read(w), now: NOW });
+  out = await applyRun({ client: db, run: await read(w), now: NOW, asana: asanaOf(w) });
   const gone = db.T.properties.find(p => p.id === goneId);
   check('absence: the job is kept, stage and all', [!!gone, gone.stage], [true, 'In contract']);
   check('absence: Match says the task is gone', ((gone.match || {}).list || []).filter(m => m.code === 'M2').map(m => m.text), ['Asana task gone.']);
   check('match: found is logged (S14)', db.T.changes.filter(c => c.property_id === goneId && c.source === 'match').map(c => c.note).filter(n => /gone/.test(n)), ['Mismatch found: Asana task gone.']);
+  check('absence: the change log says why', db.T.changes.filter(c => c.property_id === goneId && c.source === 'Asana' && /gone/.test(c.note)).map(c => c.note), ['Asana task gone (deleted in Asana)']);
   check('match: every staged job has a stored result', db.T.properties.filter(p => p.stage).every(p => p.match && Array.isArray(p.match.list) && typeof p.match.dismissed === 'object'), true);
   check('match: the snapshot keeps the status date for M1', 'statusSince' in gone.asana, true);
   gone.match.dismissed = { M3: { values: { asana: 1, de: 2 }, reason: 'test', at: '2026-10-20' } };

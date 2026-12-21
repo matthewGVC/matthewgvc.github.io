@@ -203,9 +203,11 @@ function richScan(abs, tree, r) {
   const pieces = {};
   HEALTH.KEYS.forEach(k => {
     const loose = f => f.path.indexOf('/') === -1 ? 1 : 0;   // a file loose at the top ranks after one in the piece's own folder
-    const list = (h.pieces[k] || []).slice().sort((a, b) => (loose(a) - loose(b)) || (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0)).slice(0, 5);
+    const design = f => k === 'floorplan' && RULES.planPlace(f.path) === 'design';   // a reference a plan is drawn from, never the plan
+    const aside = f => f.archived || design(f) ? 1 : 0;   // these rank last, so they never push the real file off the five
+    const list = (h.pieces[k] || []).slice().sort((a, b) => (aside(a) - aside(b)) || (loose(a) - loose(b)) || (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0)).slice(0, 5);
     if (list.length) pieces[k] = list.map(f => Object.assign({ name: f.name, modified: f.modified, archived: !!f.archived,
-      url: driveLink(path.join(abs, ...f.path.split('/')), false) }, f.path.indexOf('/') === -1 ? { top: true } : {}));
+      url: driveLink(path.join(abs, ...f.path.split('/')), false) }, f.path.indexOf('/') === -1 ? { top: true } : {}, design(f) ? { design: true } : {}));
   });
   return { folderUrl: driveLink(abs, true), pieces, health: { notes: h.notes, counts: h.counts }, detailsDoc: h.detailsDoc };
 }
@@ -510,7 +512,7 @@ async function ssdgPass(o) {
   }
 }
 
-module.exports = { scanFolder, treeOf, devScan, scanAll, ssdgPass, mondayOf, candidateFor, driveLister, wouldGoReport };
+module.exports = { scanFolder, treeOf, richScan, devScan, scanAll, ssdgPass, mondayOf, candidateFor, driveLister, wouldGoReport };
 
 if (require.main === module) {
   const { loadConfig } = require('./config.js');

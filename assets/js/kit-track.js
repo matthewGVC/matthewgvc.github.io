@@ -55,11 +55,11 @@
     if (typeof window !== 'undefined' && window.GVC_DRIVE_RULES) return window.GVC_DRIVE_RULES;
     try { return typeof require === 'function' ? require('./drive-rules.js') : null; } catch (e) { return null; }
   }
-  /* a floorplan piece never counts Floorplan/Design/: those are the references a plan is drawn from */
+  /* a floorplan piece never counts Floorplan/Design/: those are the references a plan is drawn from (the nightly scan's rows carry no path, so it marks them) */
   function realFiles(list, key) {
     var R = rules();
     return (list || []).filter(function (f) {
-      return f && !(R && R.isJunk(f.name)) && !(key === 'floorplan' && R && R.planPlace(f.path) === 'design');
+      return f && !(R && R.isJunk(f.name)) && !(key === 'floorplan' && R && (f.design || R.planPlace(f.path) === 'design'));
     });
   }
 

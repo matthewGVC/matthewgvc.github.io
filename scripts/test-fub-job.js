@@ -83,6 +83,12 @@ const runDaily = (db, fub, h, extra) => J.run(Object.assign({ createFub: fub.fac
     check('a day is the New York day, whatever the clock', [C.nyDay('2026-12-17T03:30:00Z'), C.nyDay('2026-12-17T05:30:00Z'), C.nyDay('2026-07-01T03:59:00Z'), C.nyDay('not a date')], ['2026-12-16', '2026-12-17', '2026-06-30', null]);
     check('the 30 days are the day and the 29 before it', [C.firstOfWindow('2026-12-17'), C.firstOfWindow('2026-03-01')], ['2026-11-18', '2026-01-31']);
     check('byVia: every matched person by how they arrived', C.byVia(STANDARD, DOORS), { u: { api: 1, import: 0, hand: 1 }, a: { api: 2, import: 1, hand: 0 }, b: { api: 1, import: 0, hand: 0 } });
+    {
+      const one = (id, source, tags) => ({ id, created: '2026-12-17T15:00:00Z', createdVia: 'API', source, tags: tags || [] });
+      check('tally: a contact list loaded by API (SOI, Referral) is not leads, unless a named place claims the person', C.tally([one(1, 'SOI'), one(2, ' referral '), one(3, 'soi', ['Facebook Casa']), one(4, 'Somewhere new')], DOORS),
+        [{ door_id: 'b', day: '2026-12-17', n: 1 }, { door_id: 'u', day: '2026-12-17', n: 1 }]);
+      check('byVia still accounts for everyone, contact lists too', C.byVia([one(1, 'SOI'), one(2, 'Referral')], DOORS).u, { api: 2, import: 0, hand: 0 });
+    }
     const out = JSON.stringify([C.tally(STANDARD, DOORS), C.byVia(STANDARD, DOORS)]);
     check('nothing from a person\'s row appears in what counting returns: no tag, source or id', [SECRET.tag, SECRET.source, String(SECRET.id), 'Casa Website', 'Facebook Casa'].filter(t => out.includes(t)), []);
   }

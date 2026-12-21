@@ -25,7 +25,7 @@
    Start a fresh folder (R7, D166; owner and ops): a listing in Prep gets a clean year folder ("5A/2026 listing") inside the
    one it has, after a sentence that says so and a second press. Not drawn once it is on this year's, unless an older listing
    is on the same folder; a folder the standard would not keep it in says so instead. With no folder linked, it is offered
-   only where Make its folder stopped at the home's old folder (result.existing). While a listing is on a year folder the
+   only where a request stopped at the home's old folder (result.existing), and then in place of Make its folder. While a listing is on a year folder the
    card shows Earlier files and the place's past listings.
 
    The tree shows readable folders only (two levels open), each with its
@@ -215,22 +215,24 @@
     if (!ctx.canFolder || ctx.kind !== 'listing' || ctx.dev || (!none && onYears(r) && !mk.older)) return null;
     return global.GVC_FOLDER_ASK.fresh(r, none && req && req.status === 'failed' ? global.GVC_FOLDER_ASK.result(req).existing : null);
   }
-  function freshHtml(ctx) {
-    var f = freshOffer(ctx), esc = ctx.esc, off = mk.busy ? ' disabled' : '';
+  function freshHtml(ctx, f) {
+    var none = mode(ctx) === 'none', esc = ctx.esc, off = mk.busy ? ' disabled' : '';
     if (!f) return '';
     if (f.stop) return '<p class="fmk-note" data-fresh-stop>' + esc(f.stop) + '</p>';
-    if (!mk.sure) return '<div><button class="b" type="button" id="fmkFresh">' + ctx.I('folder') + (mode(ctx) === 'none' ? 'Start a fresh folder inside it' : 'Start a fresh folder') + '</button></div>';
-    return '<div class="fmk-form"><p class="fmk-state" id="fmkSure" tabindex="-1">' + esc(f.confirm) + '</p><div class="fbtn"><button class="b primary" type="button" id="fmkYes"' + off + '>Make the fresh folder</button>' +
+    if (!mk.sure) return '<div><button class="b' + (none ? ' primary' : '') + '" type="button" id="fmkFresh">' + ctx.I('folder') + (none ? 'Start a fresh folder inside it' : 'Start a fresh folder') + '</button></div>';
+    return '<div class="fmk-form"><div class="fmk-form" id="fmkSure" tabindex="-1">' + f.confirm.map(function (x) { return '<p class="fmk-state">' + esc(x) + '</p>'; }).join('') + '</div><div class="fbtn"><button class="b primary" type="button" id="fmkYes"' + off + '>Make the fresh folder</button>' +
       '<button class="b" type="button" id="fmkNo"' + off + '>Cancel</button></div></div>';
   }
   function makeHtml(ctx) {
     var esc = ctx.esc, r = ctx.row, ask = global.GVC_FOLDER_ASK, req = mk.req, out = '';
-    var live = ask.open(req);
-    if (req && (live || req.status === 'failed' || (req.status === 'done' && recent(req)))) {
-      out += '<p class="fmk-state' + (req.status === 'failed' ? ' bad' : '') + '" data-fstate="' + esc(req.status) + '" role="status"><b>' + esc(ask.stateWord(req)) + '</b></p>';
+    var live = ask.open(req), offer = live ? null : freshOffer(ctx), sure = mk.sure && offer && offer.confirm;
+    // while the fresh folder's question is on the card, the request before it says nothing
+    if (req && !sure && (live || req.status === 'failed' || (req.status === 'done' && recent(req)))) {
+      var said = ask.freshState(req, !!earlierUrl(ctx)) || [ask.stateWord(req)];
+      out += '<p class="fmk-state' + (req.status === 'failed' ? ' bad' : '') + '" data-fstate="' + esc(req.status) + '" role="status" tabindex="-1"><b>' + esc(said[0]) + '</b>' + (said[1] ? ' ' + esc(said[1]) : '') + '</p>';
       ask.notes(req).forEach(function (n) { out += '<p class="fmk-note" data-fnote>' + esc(n) + '</p>'; });
     }
-    if (canMake(ctx) && !live && !(req && req.status === 'done' && recent(req))) {
+    if (canMake(ctx) && !live && !(offer && offer.confirm) && !(req && req.status === 'done' && recent(req))) {
       var w = wanted(ctx);
       out += '<div class="fmk-form">';
       if (pitchStage(r)) {
@@ -245,9 +247,9 @@
         '<div><button class="b primary" type="button" id="fmkGo"' + (w.path && !mk.busy ? '' : ' disabled') + '>' + ctx.I('folder') + 'Make its folder</button></div>';
       out += '</div>';
     }
-    if (!live) out += freshHtml(ctx);
+    out += freshHtml(ctx, offer);
     if (mk.note) out += '<p class="fnote" role="status">' + esc(mk.note) + '</p>';
-    if (mk.msg) out += '<p class="fmsg" role="alert">' + esc(mk.msg) + '</p>';
+    if (mk.msg) out += '<p class="fmsg" role="alert" tabindex="-1">' + esc(mk.msg) + '</p>';
     return out;
   }
   function paintMake(host, ctx) {
@@ -278,14 +280,16 @@
     var box = host.querySelector('#folderMake');
     if (!box) return;
     var ask = global.GVC_FOLDER_ASK;
+    // the button that was pressed is gone: a keyboard or a screen reader goes on from what was said
+    var land = function () { var to = box.querySelector(mk.msg ? '.fmsg' : '[data-fstate]'); if (to) to.focus(); };
     var send = function (o) {
       mk.busy = true; mk.msg = ''; mk.note = ''; paintMake(host, ctx);
       ask.send(o).then(function (x) {
         mk.busy = false; mk.sure = false; mk.req = x.req;
         if (x.joined) mk.note = 'This folder was already asked for. Here is where it stands.';
-        paintMake(host, ctx); poll(host, ctx);
+        paintMake(host, ctx); land(); poll(host, ctx);
       }, function (er) {
-        mk.busy = false; mk.msg = er.message || 'The request didn\'t go through.'; paintMake(host, ctx);
+        mk.busy = false; mk.msg = er.message || 'The request didn\'t go through.'; paintMake(host, ctx); land();
       });
     };
     box.addEventListener('click', function (e) {
@@ -325,13 +329,16 @@
   }
 
   /* while the listing is on a year folder of its own: the folder before it, and the place's past listings */
+  function earlierUrl(ctx) {
+    var f = global.GVC_DRIVE_RULES.freshOf(ctx.row);
+    return f && DRIVE_URL.test(f.earlierUrl || '') ? f.earlierUrl : '';
+  }
   function earlierHtml(ctx) {
-    var f = global.GVC_DRIVE_RULES.freshOf(ctx.row), esc = ctx.esc;
-    if (!f) return '';
-    var url = DRIVE_URL.test(f.earlierUrl || '') ? f.earlierUrl : '';
+    var url = earlierUrl(ctx), esc = ctx.esc;
+    if (!global.GVC_DRIVE_RULES.freshOf(ctx.row)) return '';
     var past = JP.deals.rows(ctx.deals, ctx.row.id).past.filter(function (d) { return d.type === 'Sale' || d.type === 'Rental'; }).map(function (d) {
-      return '<a href="../job/?listing=' + encodeURIComponent(d.slug) + '">' + esc(d.word + ' ' + d.year) + '</a>'; }).join(', ');
-    return (url ? '<div class="fbtn"><a class="b sm" data-earlier href="' + esc(global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(url) : url) + '" target="_blank" rel="noopener">Earlier files</a></div>' : '') +
+      return '<a class="tap" href="../job/?listing=' + encodeURIComponent(d.slug) + '">' + esc(d.word + ' ' + d.year) + '</a>'; }).join(', ');
+    return (url ? '<div class="fbtn"><a class="b sm tap" data-earlier href="' + esc(global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(url) : url) + '" target="_blank" rel="noopener">Earlier files</a></div>' : '') +
       (past ? '<p class="fnote" data-earlier-here>Earlier here: ' + past + '</p>' : '');
   }
 

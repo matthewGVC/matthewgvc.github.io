@@ -266,6 +266,7 @@ async function open(browser, opts) {
       if (opts.notAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
       if (opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
       const row = (T[body.p_table] || []).find(x => x.id === body.p_id) || {};
+      if (opts.keepSaves) Object.assign(row, body.p_set, { version: row.version + 1 });   // the page's next read has what was saved
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, body.p_set, { version: row.version + 1 })) });
     }
     if (/^(add_showing|remove_showing|add_feedback)$/.test(table)) {   // stage 11d (0047): the three functions the Showings card calls; what they save is there on the next read
@@ -3913,7 +3914,9 @@ function part(n) {
     const freshOf = (own, x) => Object.assign({ drive_folder: FRESH, scan: { folderUrl: 'https://drive.google.com/drive/folders/NEW1', fresh: Object.assign({ since: '2026-12-10T15:00:00Z', earlierUrl: EARLIER }, own ? { own: true } : {}) } }, x || {});
     const at = async o => { t = await open(browser, Object.assign({ path: FOLD, rows: rows() }, o)); p = t.page; await p.waitForTimeout(150); return t; };
     const btn = () => text(p, '#fmkFresh'), sent = () => t.writes.filter(w => /^POST folder_requests/.test(w)).map(w => JSON.parse(w.slice('POST folder_requests '.length)));
-    const SURE = where => 'This makes a new ' + YEAR + ' listing folder ' + where + ' and points the listing at it. The old files stay where they are. Photos and pieces in the old folder stop showing on the listing\'s page; you\'ll find them under Earlier files.';
+    const SURE = (kind, where) => ['This makes a new, empty ' + YEAR + ' ' + kind + ' folder ' + where + ' and points the listing at it.', 'Nothing is moved or deleted.', 'Photos and pieces already made will leave this page. Open them with Earlier files.'];
+    const sure = () => p.$$eval('#fmkSure p', e => e.map(x => x.textContent)), focus = () => p.evaluate(() => { const a = document.activeElement; return a.id || a.dataset.fstate || a.dataset.use || a.className; });
+    const low = sel => p.$$eval(sel, e => e.filter(x => x.getClientRects().length && x.getBoundingClientRect().height < 43.5).length);
 
     for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false]]) {
       await at({ members: [{ name: 'Some One', initials: 'SO', role }] });
@@ -3922,16 +3925,18 @@ function part(n) {
     }
     await at();
     await p.click('#fmkFresh');
-    check('fresh folder: the first press says what happens, takes focus, sends nothing', [await text(p, '#fmkSure'), await p.evaluate(() => document.activeElement.id), sent()], [SURE('inside ' + HOME), 'fmkSure', []]);
+    check('fresh folder: the first press says what happens, takes focus, sends nothing', [await sure(), await focus(), sent()], [SURE('listing', 'inside this one'), 'fmkSure', []]);
     await p.click('#fmkNo');
     check('fresh folder: Cancel', [await btn(), await p.$('#fmkSure'), sent()], ['Start a fresh folder', null, []]);
     await p.click('#fmkFresh'); if (process.env.SHOTS) await p.locator('#folderCard').screenshot({ path: process.env.SHOTS + '/r7-card.png' });
     await p.click('#fmkYes'); await p.waitForSelector('[data-fstate="waiting"]');
     check('fresh folder: one request, for this listing; the button is gone while it runs', [sent(), await p.$('#fmkFresh')], [[{ market: 'NYC', type: 'resale', address: '30 First Ave', unit: '2C', town: null, property_id: 'p4', fresh_folder: true }], null]);
+    check('fresh folder: waiting says it can be left, and focus is on that line', [await text(p, '[data-fstate]'), await focus()], ['Making a fresh folder. You can leave this page; it carries on.', 'waiting']);
     Object.assign(t.T.folder_requests[0], { status: 'done', finished_at: new Date().toISOString(), result: { path: FRESH, url: 'https://drive.google.com/drive/folders/NEW1', asana: null } });
     Object.assign(t.T.properties.find(x => x.id === 'p4'), freshOf(true));
     await p.waitForSelector('#folderCard [data-earlier]');
     check('fresh folder: done, the page reads the listing again: Earlier files, and no button on this year\'s folder', [await p.$eval('#folderCard [data-earlier]', a => [a.textContent, a.getAttribute('href').split('?')[0]]), await p.$('#fmkFresh'), t.errors], [['Earlier files', EARLIER], null, []]);
+    check('fresh folder: done says what to do next, and where the old files are; Earlier files is 44 px', [await text(p, '[data-fstate="done"]'), await low('#folderCard [data-earlier]')], ['Fresh folder made. It starts empty: copy the new photos in, then make the pieces again. The old files are under Earlier files.', 0]);
     await t.ctx.close();
     for (const [what, x] of [['Live', { stage: 'Live' }], ['Pitch', { stage: 'Pitch' }], ['our own purchase', { side: 'buy' }], ['a development\'s house', { dev_project_id: 'd1' }], ['not linked', { folder_state: 'unlinked' }], ['a broken link', { folder_state: 'broken' }]]) {
       await at({ rows: rows(x) });
@@ -3943,7 +3948,7 @@ function part(n) {
     await t.ctx.close();
     await at({ rows: rows({ market: 'NJ', kind: 'rental', core: { address: '30 First Ave', city: 'Wall' }, drive_folder: 'GVC - New Jersey/1. Residential Sales/1. Resale/Wall/30 First Ave' }) });
     await p.click('#fmkFresh');
-    check('fresh folder: a New Jersey rental on the home\'s sale folder names no path', await text(p, '#fmkSure'), SURE('in this home\'s rental folder').replace('listing folder', 'rental folder'));
+    check('fresh folder: a New Jersey rental on the home\'s sale folder names no path', await sure(), SURE('rental', 'in this home\'s rental folder'));
     await t.ctx.close();
     const twin = created_at => { const R = rows(freshOf(true)); R.properties.push({ id: 'pz', slug: 'z', label: 'z', kind: 'sale', market: 'NYC', stage: 'Sold', created_at, core: { address: '30 First Ave', unit: '2C' }, drive_folder: FRESH, folder_state: 'linked' }); return R; };
     await at({ rows: twin('2026-02-01T00:00:00Z') });
@@ -3956,14 +3961,21 @@ function part(n) {
     check('fresh folder: any other stop offers nothing', await p.$('#fmkFresh'), null);
     await t.ctx.close();
     await at(stopped({ existing: HOME }));
-    const inside = await btn(); await p.click('#fmkFresh');
-    check('fresh folder: stopped at the home\'s old folder: inside it', [inside, await text(p, '#fmkSure')], ['Start a fresh folder inside it', SURE('inside ' + HOME)]);
+    const inside = await btn();
+    check('fresh folder: stopped at the home\'s old folder: that button leads, and Make its folder is not drawn beside it', [await p.$('#fmkGo'), await p.$('#fmkPath'), await p.$eval('#fmkFresh', b => b.classList.contains('primary')), await text(p, '[data-fstate]')], [null, null, true, 'Not made']);
+    await p.click('#fmkFresh');
+    check('fresh folder: inside it, in one paragraph; the earlier request is not drawn under the question', [inside, await sure(), await p.$('[data-fstate]'), await p.$('[data-fnote]')], ['Start a fresh folder inside it', ['This makes a new ' + YEAR + ' listing folder inside ' + HOME + ' and links the listing to it. Files already there stay where they are. The new folder starts empty.'], null, null]);
+    await p.click('#fmkYes'); await p.waitForSelector('[data-fstate="waiting"]');
+    Object.assign(t.T.folder_requests.find(x => x.fresh_folder), { status: 'failed', message: 'A piece is being made.', asked_at: new Date().toISOString(), finished_at: new Date().toISOString(), result: { existing: HOME } });
+    await p.waitForSelector('[data-fstate="failed"]');
+    check('fresh folder: a fresh ask that failed says why and keeps its button', [await text(p, '[data-fstate]'), await text(p, '[data-fnote]'), await btn(), await p.$('#fmkGo')], ['Not made', 'A piece is being made.', 'Start a fresh folder inside it', null]);
     await t.ctx.close();
-    for (const [what, mine, want] of [['a plain ask', false, [null, 'Another folder is being made for this address. Try again in a few minutes.']], ['a fresh one', true, ['Waiting to be made', null]]]) {
+    for (const [what, mine, want] of [['a plain ask', false, [null, 'Another folder is being made for this address. Try again in a few minutes.']], ['a fresh one', true, ['Making a fresh folder. You can leave this page; it carries on.', null]]]) {
       await at();
       t.T.folder_requests = [{ id: 'q2', property_id: 'p4', status: 'waiting', asked_at: iso(NOW), message: null, result: {}, fresh_folder: mine }];
       await p.click('#fmkFresh'); await p.click('#fmkYes'); await p.waitForSelector('#folderMake .fmsg, [data-fstate]');
       check('fresh folder: a 409 from ' + what, [await text(p, '[data-fstate]').catch(() => null), await text(p, '#folderMake .fmsg').catch(() => null)], want);
+      check('fresh folder: focus goes to ' + (mine ? 'where it stands' : 'the refusal'), await focus(), mine ? 'waiting' : 'fmsg');
       await t.ctx.close();
     }
 
@@ -3973,17 +3985,20 @@ function part(n) {
     const TICK = { gid: '1204', checklist: [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn: '2026-12-02' }, { name: 'Brand Floor Plan', done: true, doneOn: '2026-12-02' }] }] };
     const DOC = madeAt => ({ documents: [{ property_id: 'p4', tool: 'brochure', version: 1, built_from: { v: 2, tool: 'brochure', facts: {} }, built_at: madeAt, output: { url: 'https://drive.google.com/file/d/B1/view', via: 'helper', madeAt } }] });
     const again = (own, x, more) => { const R = rows(freshOf(own, x), more); R.properties.push(JSON.parse(JSON.stringify(old))); return R; };
-    await at({ rows: again(true, { asana: TICK }, DOC('2026-12-05T10:00:00Z')) });
+    await at({ keepSaves: true, rows: again(true, { asana: TICK }, DOC('2026-12-05T10:00:00Z')) });
     check('after the move: a step ticked before says "Not in this folder yet", with no warning; the old PDF is not drawn', [await text(p, '#kitCard [data-kit="floorplan"] .kt-st'), await p.$eval('#kitCard [data-kit="floorplan"]', e => e.classList.contains('stale')), await text(p, '#kitCard [data-piece-state="brochure"]'), await p.$('[data-piece-get="brochure"]')], ['Not in this folder yet', false, 'Not made yet', null]);
     check('after the move: Earlier here names the sold listing', [await text(p, '[data-earlier-here]'), await p.$eval('[data-earlier-here] a', a => a.getAttribute('href')), t.errors], ['Earlier here: Sold 2019', '../job/?listing=30-first-ave-2c-2019', []]);
+    check('after the move: Earlier files and the sold listing\'s link are 44 px', await low('#folderCard [data-earlier], [data-earlier-here] a'), 0);
     // the earlier listing's facts
     check('earlier facts: what this listing lacks (it has baths), never the keys or the price', [await text(p, '#earlierFacts summary'), await p.$$eval('[data-earlier-fact]', e => e.map(x => x.dataset.earlierFact)), await p.$eval('#earlierFacts', d => d.open)], ['From the earlier listing (Sold, 2019)', ['beds', 'views'], false]);
     await p.click('#earlierFacts summary');
     check('earlier facts: the warning', await text(p, '#earlierFacts .fo'), 'These may be out of date. Check each one before you use it.');
     if (process.env.SHOTS) await p.locator('#factsCard').screenshot({ path: process.env.SHOTS + '/r7-facts.png' });
-    await p.click('[data-use="views"]'); await p.waitForTimeout(200);
-    if (await p.$('[data-use="beds"]')) await p.click('[data-use="beds"]');
-    await p.waitForTimeout(200);
+    check('earlier facts: Use it is 44 px', await low('[data-use]'), 0);
+    await p.click('[data-use="views"]'); await p.waitForFunction(() => document.activeElement.dataset.use === 'beds', null, { timeout: 5000 }).catch(() => {});
+    check('earlier facts: after one, focus is on the next', await focus(), 'beds');
+    await p.click('[data-use="beds"]'); await p.waitForFunction(() => !document.querySelector('#earlierFacts') && document.activeElement !== document.body, null, { timeout: 5000 }).catch(() => {});
+    check('earlier facts: after the last, focus is on the Facts heading', await p.evaluate(() => [document.activeElement.tagName, document.activeElement.textContent]), ['H2', 'Facts']);
     check('earlier facts: Use it is the card\'s own save, one fact a press; beds as typed, so Elliman or Asana still outranks it', t.saves.map(x => [x.p_id, Object.keys(x.p_set), x.p_changes.map(c => [c.field, c.old_value, c.new_value]), (x.p_set.core.facts[x.p_changes[0].field] || {}).source]), [['p4', ['core'], [['views', null, 'City']], 'Matt'], ['p4', ['core'], [['beds', null, 3]], 'form']]);
     await t.ctx.close();
     await at({ rows: again(true, {}, DOC('2026-12-12T10:00:00Z')) });
@@ -3992,6 +4007,7 @@ function part(n) {
     for (const own of [true, false]) {
       await at({ rows: again(own, { stage: 'Live' }), members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
       check('an agent ' + (own ? 'gets Earlier files for the folder this listing had' : 'gets none when it is a closed listing\'s'), [await p.$$eval('#kitCard [data-earlier]', e => e.map(a => a.getAttribute('href').split('?')[0])), await p.$('#folderCard'), await p.$('#earlierFacts')], [own ? [EARLIER] : [], null, null]);
+      check('an agent\'s Earlier files is 44 px', await low('#kitCard [data-earlier]'), 0);
       await t.ctx.close();
     }
     await at({ rows: again(true, { stage: 'Sold' }) });

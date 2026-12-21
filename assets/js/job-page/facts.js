@@ -141,7 +141,7 @@
     var ms = e.deal.milestones || {}, on = ms.closedOn || ms.listedOn, year = String((on && on.on) || on || e.deal.created_at).slice(0, 4);
     return '<details class="fx" id="earlierFacts"' + (earlierOpen ? ' open' : '') + '><summary>' + esc('From the earlier listing (' + W.stageWord(e.deal.stage, e.deal.kind) + ', ' + year + ')') + '</summary>' +
       '<p class="fo">These may be out of date. Check each one before you use it.</p><table class="ft"><tbody>' + e.facts.map(function (f) {
-        return '<tr data-earlier-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td><span class="fv">' + esc(words(f.kind, f.value, W)) + '</span><div class="fbtn"><button class="b sm" type="button" data-use="' + esc(f.name) + '" aria-label="Use ' + esc(f.label) + ' from the earlier listing">Use it</button></div></td></tr>';
+        return '<tr data-earlier-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td><span class="fv">' + esc(words(f.kind, f.value, W)) + '</span><div class="fbtn"><button class="b sm tap" type="button" data-use="' + esc(f.name) + '" aria-label="Use ' + esc(f.label) + ' from the earlier listing">Use it</button></div></td></tr>';
       }).join('') + '</tbody></table><p class="fmsg" id="earlierMsg" role="alert"></p></details>';
   }
 
@@ -152,7 +152,7 @@
       var mine = list.filter(function (f) { return f.tier !== 'core' && f.group === g.key; });
       return mine.length ? section('fx fg', g.label, mine, ctx).replace('<details ', '<details data-group="' + g.key + '" ') : '';
     }).join('');
-    return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2>Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<span class="fh-links">' + (ctx.row.building && ctx.row.building.id ? '<a class="b sm" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a></span>' : '') + '</div>' +
+    return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2 tabindex="-1">Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<span class="fh-links">' + (ctx.row.building && ctx.row.building.id ? '<a class="b sm" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a></span>' : '') + '</div>' +
       ((core.map(function (f) { return row(f, ctx); }).join('')) ? '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' : (section('fx', 'Extras', extra, ctx) || groups ? '' : '<p class="soft" id="noFacts">No facts on file yet.</p>')) +
       section('fx', 'Extras', extra, ctx) + groups + earlierHtml(ctx, list) + '</div>';
   }
@@ -203,9 +203,15 @@
         if (!f) return;
         var core = JP.clone(r.core || {}), off = function (on) { host.querySelectorAll('[data-use]').forEach(function (x) { x.disabled = on; }); };
         withValue(core, f.name, f.value, r);
+        var nth = Array.prototype.indexOf.call(host.querySelectorAll('[data-use]'), b);
+        // the row that was pressed is gone after a save: go on to the next one, or to the card when that was the last
+        var next = function () {
+          var left = global.document.querySelectorAll('#factsCard [data-use]'), to = left[Math.min(nth, left.length - 1)] || global.document.querySelector('#factsCard h2');
+          if (to) to.focus();
+        };
         earlierOpen = true; off(true);
         JP.save(table, r, { core: core }, [{ field: f.name, old_value: null, new_value: f.value, note: 'From the earlier listing.' }])
-          .then(function () { return JP.reload(); }, function (er) {
+          .then(function () { return JP.reload().then(next); }, function (er) {
             var m = global.document.getElementById('earlierMsg');
             if (m) m.textContent = er.message;
             if (!er.conflict) off(false);

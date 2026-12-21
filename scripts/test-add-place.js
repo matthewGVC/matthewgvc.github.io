@@ -227,9 +227,9 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     o = o || {};
     if (o.market) await p.click('[data-mkt="' + o.market + '"]');
     if (o.type) await p.click('[data-type="' + o.type + '"]');
+    await p.selectOption('#apLead', { index: 1 });   // first: an address already here takes the rest of the form away
     await p.fill('#apAddress', o.address === undefined ? '1 Test St' : o.address); await p.fill('#apUnit', o.unit === undefined ? '4A' : o.unit);
     if (o.town !== undefined) await p.fill('#apTown', o.town);
-    await p.selectOption('#apLead', { index: 1 });
     return p.inputValue('#apLead');
   };
   const lines = p => p.$$eval('#apSteps li', e => e.map(x => x.dataset.state + ':' + x.querySelector('.ap-step').textContent));
@@ -554,20 +554,30 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     const HOME = 'GVC - New York/Building Information/1 Test St/4A', LISTED = x => Object.assign({ id: 'L1', label: '1 Test St - 4A', kind: 'sale', stage: 'Prep', market: 'NYC', side: 'list', asana_gid: 'g', address: '1 Test St', unit: '4A', city: null, drive_folder: HOME, folder_state: 'linked', dev_project_id: null, created_at: '2026-12-01T00:00:00Z' }, x || {});
     const at = async (o, form) => { t = await open(browser, Object.assign({ sw: ON_ALL, member: NYC }, o)); p = t.page; await startForm(p, form); await p.waitForTimeout(150); return t; };
     const btn = () => text(p, '#apFreshGo');
-    const SURE = (what, where) => 'This makes a new ' + YEAR + ' ' + what + ' folder ' + where + ' and points the listing at it. The old files stay where they are. Photos and pieces in the old folder stop showing on the listing\'s page; you\'ll find them under Earlier files.';
+    const SURE = [HOME, 'This makes a new, empty ' + YEAR + ' listing folder inside this one and points the listing at it.', 'Nothing is moved or deleted.', 'Photos and pieces already made will leave this page. Open them with Earlier files.'];
+    const focus = () => p.evaluate(() => document.activeElement.id), sure = () => p.$$eval('#apSure p', e => e.map(x => x.textContent)), shown = ids => p.evaluate(ids => ids.filter(i => (document.getElementById(i) || { getClientRects: () => [] }).getClientRects().length), ids);
+    const REST = ['apLead', 'apPath', 'apMail', 'apGo'];
 
     /* door A: the listing is already here */
     await at({ props: [LISTED()] });
     check('fresh: under the stop, the button; no inside sentence and no other hint while the stop stands', [await text(p, '#apStop'), await btn(), await text(p, '#apInside'), await text(p, '#apBack')], ['This listing is already in the workspace. Open 1 Test St - 4A', 'Start a fresh folder for it', '', '']);
+    check('fresh: nothing from Point person down while the listing is already here; Sale or rental stays', [await shown(REST.concat('apType')), await text(p, '#apFresh .lbl')], [['apType'], null]);
+    await p.click('[data-type="rental"]');
+    check('fresh: the other kind brings the rest back', await shown(REST), REST);
+    await p.click('[data-type="resale"]');
+    await p.fill('#apUnit', '9Z'); const other = await shown(REST); await p.fill('#apUnit', '4A');
+    check('fresh: so does typing another unit, and typing it back takes it away', [other, await shown(REST)], [REST, []]);
     await p.click('#apFreshGo');
-    check('fresh: the first press only says what will happen, and focus goes to it', [await text(p, '#apSure'), await p.evaluate(() => document.activeElement.id), await p.$$eval('#apFresh button', e => e.map(x => x.textContent)), t.writes.length], [SURE('listing', 'inside ' + HOME), 'apSure', ['Make the fresh folder', 'Cancel'], 0]);
+    check('fresh: the first press only says what will happen, and focus goes to it', [await sure(), await focus(), await p.$$eval('#apFresh button', e => e.map(x => x.textContent)), t.writes.length], [SURE, 'apSure', ['Make the fresh folder', 'Cancel'], 0]);
     await p.click('#apFreshNo');
     check('fresh: Cancel puts the button back, sends nothing', [await btn(), await p.$('#apSure'), t.writes.length], ['Start a fresh folder for it', null, 0]);
     await p.click('#apFreshGo'); await p.click('#apFreshYes'); await p.waitForSelector('#apState');
-    check('fresh: one request, for this listing; the page keeps its title', [t.writes, await text(p, '#apState'), await text(p, 'h1')], [[{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, property_id: 'L1', fresh_folder: true }], 'Waiting to be made: 1 Test St - 4A', 'Start a listing']);
+    check('fresh: one request, for this listing; the page keeps its title', [t.writes, await text(p, '#apState'), await text(p, 'h1')], [[{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, property_id: 'L1', fresh_folder: true }], 'Making a fresh folder. You can leave this page; it carries on.', 'Start a listing']);
+    check('fresh: focus is on that line, and the address is under it', [await focus(), await text(p, '#apPlace')], ['apState', '1 Test St - 4A']);
     Object.assign(t.T.folder_requests[0], { status: 'done', result: { path: HOME + '/' + YEAR + ' listing', url: 'https://drive.google.com/drive/folders/F', asana: null } });
     await p.waitForSelector('#apListing');
     check('fresh: made: the path and Open the listing, nothing else to press', [await text(p, '#form .ap-path'), await p.$$eval('#form a.b, #form button', e => e.map(x => [x.textContent.trim(), x.getAttribute('href')])), await text(p, 'h1'), t.errors], [HOME + '/' + YEAR + ' listing', [['Open 1 Test St - 4A', '../job/?listing=L1']], 'Start a listing', []]);
+    check('fresh: made says what to do next; there is no Earlier files here, so it names none', await text(p, '#apState'), 'Fresh folder made. It starts empty: copy the new photos in, then make the pieces again.');
     await t.ctx.close();
     for (const [what, x, form] of [['past Prep', { stage: 'Live' }], ['a pitch stage', { stage: 'Pitch' }], ['not linked', { folder_state: 'unlinked' }], ['broken link', { folder_state: 'broken' }], ['no folder', { drive_folder: null }], ['a development\'s house', { dev_project_id: 'd1' }], ['already on this year\'s', { drive_folder: HOME + '/' + YEAR + ' listing' }], ['linked to the building', { drive_folder: 'GVC - New York/Building Information/1 Test St' }]]) {
       await at({ props: [LISTED(x)] });
@@ -581,8 +591,8 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     const busyReq = x => [Object.assign({ id: 'fr8', market: 'NYC', type: 'rental', address: '1 Test St', unit: '4A', status: 'waiting', property_id: 'L1', message: null, result: {} }, x)];
     for (const [what, x, joined] of [['a plain folder ask', {}, false], ['a fresh one for this listing', { fresh_folder: true }, true]]) {
       await at({ props: [LISTED()], requests: busyReq(x) });
-      await p.click('#apFreshGo'); await p.click('#apFreshYes'); await p.waitForFunction(j => j ? document.getElementById('apState') : (document.getElementById('apErr') || {}).textContent, joined);
-      check('fresh: a 409 from ' + what, joined ? await text(p, '#apCopied') : [await text(p, '#apErr'), await text(p, '#apSure') !== null], joined ? 'This folder was already asked for. Here is where it stands.' : ['Another folder is being made for this address. Try again in a few minutes.', true]);
+      await p.click('#apFreshGo'); await p.click('#apFreshYes'); await p.waitForFunction(j => j ? document.getElementById('apState') : (document.getElementById('apFreshErr') || {}).textContent, joined);
+      check('fresh: a 409 from ' + what, joined ? await text(p, '#apCopied') : [await text(p, '#apFresh #apFreshErr'), await text(p, '#apErr') === '' && await focus() === 'apFreshErr' && await p.$('#apSure') !== null], joined ? 'This folder was already asked for. Here is where it stands.' : ['Another folder is being made for this address. Try again in a few minutes.', true]);
       await t.ctx.close();
     }
     t = await open(browser, { props: [LISTED()], member: NYC }); p = t.page;
@@ -624,10 +634,15 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     await at({ there: [OLD({ id: 'O2', created_at: '2024-01-01T00:00:00Z' }), OLD({ stage: 'Off market' })] });
     check('off market: not when a newer listing of the kind sold', await text(p, '#apBack'), '');
     await t.ctx.close();
+    t = await open(browser, { sw: ON_ALL, there: [OLD({ market: 'NJ', address: '12 Elm St', unit: null, city: null, stage: 'Off market', drive_folder: 'GVC - New Jersey/1. Residential Sales/1. Resale/Wall/12 Elm St' })] }); p = t.page;
+    await p.click('[data-mkt="NJ"]'); await p.fill('#apAddress', '12 Elm St'); await p.fill('#apTown', 'Brielle'); await p.waitForTimeout(150);
+    check('off market outside New York: it is moved back in Asana; its link is 44 px', [await text(p, '#apBack'), await p.$eval('#apBack a', a => a.getBoundingClientRect().height >= 43.5)], ['The earlier listing is off the market. If this is the same listing coming back, move it back in Asana instead. Open 1 Test St - 4A', true]);
+    check('an earlier listing with no town, linked in another town\'s folder, is not promised as the base', (await where())[0], 'GVC - New Jersey/1. Residential Sales/1. Resale/Brielle/12 Elm St');
+    await t.ctx.close();
     // 390 px
     await at({ props: [LISTED()], viewport: { width: 390, height: 844 } });
     await p.click('#apFreshGo');
-    check('fresh 390 px: nothing wider than the screen, every control 44 px', await p.evaluate(() => { const W = document.documentElement.clientWidth; return [[...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > W + 0.5 || r.left < -0.5); }).length, [...document.querySelectorAll('#form button, #form input, #form select')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).length]; }), [0, 0]);
+    check('fresh 390 px: nothing wider than the screen, every control 44 px', await p.evaluate(() => { const W = document.documentElement.clientWidth; return [[...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > W + 0.5 || r.left < -0.5); }).length, [...document.querySelectorAll('#form button, #form input, #form select, #form a')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).length]; }), [0, 0]);
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r7-form-390.png', fullPage: true });
     await t.ctx.close();
   }

@@ -9,7 +9,8 @@
                                        this same listing; any other says ANOTHER (a sale and its rental share an address)
      GVC_FOLDER_ASK.fresh(row, existing) → what a page says before a listing already here gets a fresh year folder (D166):
                                        null when it may not have one (only a sell-side listing in Prep, no development's house),
-                                       { stop } when its linked folder isn't one home's by the standard, else { confirm }.
+                                       { stop } when its linked folder isn't one home's by the standard, else { confirm, folder }:
+                                       the paragraphs, and the folder "this one" is (null when none is meant or it is named in them).
                                        existing: the folder Make its folder stopped at, for a listing with none linked
      GVC_FOLDER_ASK.find(o)          → Promise<request | null>, the newest for { propertyId } or { market, address, unit }
      GVC_FOLDER_ASK.get(id)          → Promise<request | null>
@@ -19,6 +20,8 @@
                                        which it does only for a market this names
      GVC_FOLDER_ASK.open(req)        → true while waiting or working
      GVC_FOLDER_ASK.stateWord(req)   → "Waiting to be made" · "Making the folder" · "Made" · "Not made"
+     GVC_FOLDER_ASK.freshState(req, earlier) → a fresh request's state line, [said first, the rest]; null for any other request and
+                                       for one that failed. earlier: does the page draw an Earlier files button
      GVC_FOLDER_ASK.result(req)      → the request's result, or {} while a listing ask is still going and holds only its half-made one (`partial`)
      GVC_FOLDER_ASK.notes(req)       → the sentences under a finished request (its message, "The Drive link isn't ready yet.",
                                        "Asana's folder step is still open: tick it when you like.")
@@ -37,8 +40,15 @@
     if (!folder || row.stage !== 'Prep' || row.side === 'buy' || row.dev_project_id || !row.market) return null;
     var fit = FR().fits({ market: row.market, type: rental ? 'rental' : 'resale', unit: P().unitOf({ address: c.address, unit: c.unit }).unit }, folder);
     if (fit === 'no') return { stop: 'The folder this listing is linked to isn\'t where the standard keeps a ' + word + ': ' + folder + '. Ask Matt.' };
-    return { confirm: 'This makes a new ' + R.freshName(row.kind, FR().nyYear()) + ' folder ' + (fit === 'other' ? 'in this home\'s ' + word + ' folder' : 'inside ' + R.freshBase(folder)) +
-      ' and points the listing at it. The old files stay where they are. Photos and pieces in the old folder stop showing on the listing\'s page; you\'ll find them under Earlier files.' };
+    var name = R.freshName(row.kind, FR().nyYear()), base = R.freshBase(folder);
+    if (folder === existing) return { folder: null, confirm: ['This makes a new ' + name + ' folder inside ' + base + ' and links the listing to it. Files already there stay where they are. The new folder starts empty.'] };
+    return { folder: fit === 'other' ? null : base, confirm: ['This makes a new, empty ' + name + ' folder ' + (fit === 'other' ? 'in this home\'s ' + word + ' folder' : 'inside this one') + ' and points the listing at it.',
+      'Nothing is moved or deleted.', 'Photos and pieces already made will leave this page. Open them with Earlier files.'] };
+  }
+  function freshState(req, earlier) {
+    if (!req || req.fresh_folder !== true || req.status === 'failed') return null;
+    return open(req) ? ['Making a fresh folder.', 'You can leave this page; it carries on.']
+      : ['Fresh folder made.', 'It starts empty: copy the new photos in, then make the pieces again.' + (earlier ? ' The old files are under Earlier files.' : '')];
   }
   function open(req) { return !!req && (req.status === 'waiting' || req.status === 'working'); }
   function stateWord(req) { return req ? FR().STATES[req.status] || '' : ''; }
@@ -89,5 +99,5 @@
       throw e;
     });
   }
-  global.GVC_FOLDER_ASK = { send: send, fresh: fresh, find: find, get: get, startSwitch: startSwitch, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK, STEP: STEP };
+  global.GVC_FOLDER_ASK = { send: send, fresh: fresh, freshState: freshState, find: find, get: get, startSwitch: startSwitch, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK, STEP: STEP };
 })(window);

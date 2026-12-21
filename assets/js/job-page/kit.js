@@ -586,7 +586,7 @@
      closed listing's: fresh.own, D166) sits here */
   function earlierFiles(ctx) {
     var f = ctx.slim ? global.GVC_DRIVE_RULES.freshOf(ctx.row) : null;
-    return f && f.own && DRIVE_LINK.test(f.earlierUrl || '') ? '<a class="b sm" data-earlier href="' + ctx.esc(asMe(f.earlierUrl)) + '" target="_blank" rel="noopener">Earlier files</a>' : '';
+    return f && f.own && DRIVE_LINK.test(f.earlierUrl || '') ? '<a class="b sm tap" data-earlier href="' + ctx.esc(asMe(f.earlierUrl)) + '" target="_blank" rel="noopener">Earlier files</a>' : '';
   }
   function html(ctx, inner) {
     var m = JP.drive.mode(ctx);

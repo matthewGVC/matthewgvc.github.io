@@ -218,6 +218,9 @@ body[data-page]:not(.who-ready) main::before{content:"";visibility:visible;displ
 .b.sm{height:28px;padding:0 12px;font-size:13px}
 .b[disabled],.b.disabled{opacity:.45;cursor:not-allowed;filter:none;transform:none}
 .b .ph{font-size:16px}
+/* a small button or a link in a sentence that still takes a thumb: 44px tall */
+.tap{min-height:44px}
+a.tap{display:inline-flex;align-items:center}
 .link{color:var(--gvc-link);font:600 13px var(--gvc-font-body);display:inline-flex;align-items:center;gap:4px;text-decoration:none}
 .link:hover{text-decoration:underline;text-underline-offset:2px}
 

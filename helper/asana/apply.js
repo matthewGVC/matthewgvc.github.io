@@ -89,8 +89,12 @@
      land row and the loose tasks naming it → milestone_hints (confirmed keys
      and hints Matt turned down, asana_map.dismissed, left out), next_milestone (+ family, slips, construction, early ticks),
      and schedule = { tasks } when the read gave one that differs (D110; a failed read keeps the last).
-   - a full read that no longer has a linked task: the job stays and
-     `asana.gone` is set (Match turns it into M2 "Asana task gone").
+   - a full read that no longer has a listing's task asks Asana about that one task (ask.js, 60 questions a
+     run at most, 40 of them listings; o.asana and o.home, and with neither nothing is asked or marked). Only when it is deleted, or in
+     no listing project, does the job, which always stays, get `asana.gone` (Match's M2 "Asana task gone") and the task's cached line get set aside
+     (ignored, section "Gone from Asana"); totals.asked = { asked, waiting, gone }. All of D167's rules:
+     a task named "[Duplicate]" makes nothing and freezes a listing it holds; a pipeline task of a known home (homes.js) makes no
+     listing; another task behind a listing keeps the old dates, agents and checklist (keptOf).
    - match: after the run, GVC_MATCH.check on every staged listing (and each
      linked development, from its 🚧 tasks) is stored in `match` where it
      changed (helper/match-store.js), found / cleared logged as source 'match'.
@@ -112,6 +116,8 @@ const L = require('./link.js');
 const GM = require('../../assets/js/match-check.js');
 const { matchUpdate, storeMatches } = require('../match-store.js');
 const { looseNeedles, namesOne } = require('./read.js');
+const { askAll } = require('./ask.js');
+const { knownHomes } = require('./homes.js');
 const DA = require('../../assets/js/dev-addresses.js');
 const GP = require('../../assets/js/places.js');
 const { findOrMakePlace, followRename } = require('../place-store.js');
@@ -125,6 +131,8 @@ const ACTIVE = L.ACTIVE;
 const WON = ACTIVE.concat(['Sold', 'Rented']);
 const CLOSED = ['Sold', 'Rented', 'Off market'];
 const DE_KEYS = ['price', 'beds', 'baths', 'halfBaths', 'sqft'];
+const MAX_ASKED = 60, MAX_LISTINGS_ASKED = 40;   // questions to Asana about missing tasks, a full read (ask.js)
+const GONE_SECTION = 'Gone from Asana';   // the section of a cached line set aside because its task is gone (D167)
 const NO_PLAN = 'No link plan applied yet: run node helper/asana-sync.js --plan, tick it, then --apply-plan <file>.';
 
 /* equal as JSON whatever the keys' order: Postgres gives jsonb back with its keys in its own order, so a plain
@@ -149,7 +157,7 @@ async function applyRun(o) {
   const listed = () => out.unlinked.filter(u => !(out.ignored && out.ignored.has(u.gid))).map(u => ({ gid: u.gid, name: u.name || null, why: u.why, market: u.market || null }));
   const finish = (ok, errs) => { out.ok = ok; return client.update('sync_runs', { id: sr.id }, {
     finished_at: new Date().toISOString(), ok, changes: out.changes, errors: errs.concat(warned).length ? errs.concat(warned) : null,
-    totals: Object.assign({}, run.totals || {}, kind === 'asana' && ok && run.ok && !out.stopped ? { unlinked: listed() } : {}) }); };
+    totals: Object.assign({}, run.totals || {}, kind === 'asana' && ok && run.ok && !out.stopped ? { unlinked: listed() } : {}, out.asked ? { asked: out.asked } : {}) }); };
 
   if (!run.ok) { await finish(false, [{ what: 'aborted', detail: run.aborted }]); return out; }
   try {
@@ -209,6 +217,40 @@ function snapshotOf(t, prev, at) {
   return out;
 }
 
+/* When another task is put behind a listing (a person's Relink changes only asana_gid, so the snapshot still names the old task), the
+   old dates, suggested agents and checklist are kept in properties.asana.kept until the new task has its own (D167):
+     { dates: { key: 'YYYY-MM-DD' }, agents: [id], checklist: [...] }, each key left out when there is nothing to keep.
+   keptOf: what this read starts from. Kept only for the same home (the same address, or the same known lot) and the same sale or rental;
+   any other relink puts a wrong link right, and the wrong home's values must go. */
+function keptOf(p, t, homes) {
+  const prev = p.asana || {};
+  if (!prev.gid || prev.gid === t.gid) return clone(prev.kept) || {};
+  const a = homes.keyOf(prev), b = homes.keyOf(t), was = L.addrOf(L.withoutDuplicate(prev.name));
+  const same = a && b ? a === b : L.sameAddress(L.withoutDuplicate(t.name), { address: was.street, unit: was.unit, city: was.town });
+  if (!same || !L.kindAgrees(t, p)) return {};
+  const kept = {}, dates = {}, ms = p.milestones || {}, agents = (p.core || {}).suggestedAgentIds || [], list = prev.checklist || [];
+  Object.keys(ms).forEach(k => { if (ms[k] && ms[k].on) dates[k] = ms[k].on; });
+  if (Object.keys(dates).length) kept.dates = dates;
+  if (agents.length) kept.agents = agents.slice();
+  if (list.length) kept.checklist = clone(list);
+  return kept;
+}
+/* settleKept: Asana's own value wins and the kept one goes for good. A date is Asana's when its own field is filled (a Listing Date
+   worked out from history is not), the agents when Point Person is filled (the assignee is not), the checklist once a step
+   is ticked among the subtasks sent in THIS read. The off-market date has no field: kept only while Off market with none from the new task. */
+function settleKept(kept, t, stage, ms, now) {
+  const filled = MAP.datesOf(t, [], now), today = MAP.localDay(now), dates = Object.assign({}, kept.dates);
+  Object.keys(dates).forEach(k => {
+    if (filled[k] || (k === 'offMarketOn' && (ms.offMarketOn || stage !== 'Off market'))) delete dates[k];
+    else ms[k] = { on: dates[k], planned: dates[k] > today };
+  });
+  const out = {};
+  if (Object.keys(dates).length) out.dates = dates;
+  if (kept.agents && !String((t.fields || {})['🧑‍💼 Point Person'] || '').trim()) out.agents = kept.agents;
+  if (kept.checklist && !(t.subtasks && MAP.checklistOf(t.subtasks).some(b => b.steps.some(s => s.done)))) out.checklist = kept.checklist;
+  return out;
+}
+
 async function writeRun(o, sr, out, now) {
   const { client, run } = o;
   const props = await client.select('properties');
@@ -219,10 +261,14 @@ async function writeRun(o, sr, out, now) {
 
   // one run's places and buildings (place-store.js): a place made here is pushed into it
   const places = { places: await client.select('places'), buildings: await client.select('buildings') };
+  const goneLine = c => !!c.ignored && c.section === GONE_SECTION;
+  const readNow = new Set(run.listings.map(t => t.gid));
+  cacheRows.forEach(c => { if (goneLine(c) && readNow.has(c.gid)) c.ignored = false; });   // the task is back: its line was set aside by the rule below, not by a person
   const cache = new Map(cacheRows.map(r => [r.gid, r]));
   const planBy = o.plan ? new Map(o.plan.rows.map(r => [r.gid, r])) : null;
   const roster = o.roster || require('../roster.js').roster();
   const initials = o.initials || require('../roster.js').rosterInitials();
+  const homes = knownHomes({ links: o.homes, devs });
   const slugs = { properties: new Set(props.map(p => p.slug)), pitches: new Set(pitches.map(p => p.slug)) };
   const entries = [];
   const fresh = new Map(run.listings.map(t => [t.gid, t]));
@@ -252,6 +298,8 @@ async function writeRun(o, sr, out, now) {
       return false;
     }
   }
+  const markGone = (p, why) => save('properties', p, { asana: Object.assign({}, p.asana || {}, { gone: now }) },
+    [log({ property_id: p.id }, null, null, null, 'Asana task gone (' + why + ')')]);
   /* a development: one update; a version conflict reads the row again and builds the patch once more */
   async function saveDev(dev, build) {
     for (let i = 0; i < 2; i++) {
@@ -287,9 +335,19 @@ async function writeRun(o, sr, out, now) {
 
   /* ---------- developments first: they say which house rows belong where ---------- */
   const devOfListing = {}, devOfLoose = {};
-  const allListing = new Map(cacheRows.filter(c => c.kind === 'listing')
+  const allListing = new Map(cacheRows.filter(c => c.kind === 'listing')   // a deleted task's line too: what it filled on its development stays
     .map(c => [c.gid, { gid: c.gid, name: c.name, section: c.section, fields: c.fields || {}, history: c.history || [] }]));
   fresh.forEach((t, g) => allListing.set(g, Object.assign({}, t, { history: t.history || (allListing.get(g) || {}).history || [] })));
+
+  // a duplicate no listing holds is no house or land task of a development
+  const siteTasks = Array.from(allListing.values()).filter(t => !L.isDuplicate(t.name) || props.some(p => p.asana_gid === t.gid));
+
+  // nor does one inside a development's own project count, with the work items under it
+  const noDuplicates = list => {
+    const out = new Set(list.filter(t => L.isDuplicate(t.name)).map(t => t.gid));
+    for (let n = -1; n !== out.size;) { n = out.size; list.forEach(t => { if (t.parentGid && out.has(t.parentGid)) out.add(t.gid); }); }
+    return list.filter(t => !out.has(t.gid));
+  };
 
   for (const d of run.devs || []) {
     let dev = devs.find(x => x.asana_project_gid === d.project.gid);
@@ -299,18 +357,20 @@ async function writeRun(o, sr, out, now) {
       if (target && await save('dev_projects', target, { asana_project_gid: d.project.gid },
         [log({ dev_project_id: target.id }, 'asana_project_gid', null, d.project.gid, 'Linked to Asana: ' + (d.project.name || d.project.gid))])) dev = target;
     }
-    const tasks = d.tasks.map(t => (t.history ? t : Object.assign({}, t, { history: (cache.get(t.gid) || {}).history || [] })));
+    const read = d.tasks.map(t => (t.history ? t : Object.assign({}, t, { history: (cache.get(t.gid) || {}).history || [] })));
+    const tasks = noDuplicates(read), steps = d.schedule ? noDuplicates(d.schedule) : null;
     const batch = MAP.batchDays(tasks);
-    tasks.forEach(t => entries.push(cacheEntry(t, 'dev', { dev_project_id: dev ? dev.id : null,
+    read.forEach(t => entries.push(cacheEntry(t, 'dev', { dev_project_id: dev ? dev.id : null,
       batch_day: !!t.completedAt && batch.indexOf(MAP.localDay(t.completedAt)) !== -1 })));
     if (!dev) continue;
     const addrs = L.devAddresses(dev, d.project);
-    const atDev = Array.from(allListing.values()).filter(t => addrs.some(x => A.sameStreet(t.name, x)));
+    const atDev = siteTasks.filter(t => addrs.some(x => A.sameStreet(t.name, x)));
     const houses = atDev.filter(t => MAP.isGvcListing(t)), lands = atDev.filter(t => !MAP.isGvcListing(t));
     houses.forEach(h => { devOfListing[h.gid] = dev.id; });
     const needles = looseNeedles([dev, { name: d.project.name }]);
     const loose = (run.loose || []).filter(l => namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
+    if (!tasks.length) continue;                        // a project that answers with no tasks is no news: its milestones and schedule stay
     const res = MAP.devHints({ name: d.project.name || dev.label, family: dev.family }, tasks, { houses, lands, loose }, now);
     // one development's patch, from the row as it stands (built again on the fresh row after a version conflict)
     const build = row => {
@@ -344,8 +404,8 @@ async function writeRun(o, sr, out, now) {
           hints.length + ' milestone' + (hints.length === 1 ? '' : 's') + ' suggested from Asana'));
       }
       if (!eq(next, row.next_milestone)) patch.next_milestone = next;
-      const schedule = d.schedule ? { tasks: d.schedule } : row.schedule;
-      if (d.schedule && !eq(schedule, row.schedule)) patch.schedule = schedule;
+      const schedule = steps ? { tasks: steps } : row.schedule;
+      if (steps && !eq(schedule, row.schedule)) patch.schedule = schedule;
       // every open work item with a target date, earliest first (the board's next and overdue); only this key of overview
       const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule) });
       if (!eq(ov, row.overview || {})) patch.overview = ov;
@@ -356,7 +416,7 @@ async function writeRun(o, sr, out, now) {
     await saveDev(dev, build);
   }
   (run.loose || []).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
-  const listingTasks = Array.from(allListing.values());   // MAP.ownPurchase's TJ New Dev listings
+  const listingTasks = siteTasks;   // MAP.ownPurchase's TJ New Dev listings
 
   /* ---------- listings ---------- */
   const factsOf = t => { const f = MAP.factsOf(t); delete f.kind; return f; };
@@ -469,13 +529,18 @@ async function writeRun(o, sr, out, now) {
     if (Object.keys(facts).length) core.facts = facts;
     const a = L.addrOf(t.name);
     if (a.town && !core.city && !core.neighborhood) core.city = a.town;
-    const agents = MAP.agentsOf(t, initials, roster).ids;
+    // another task behind this listing: what it had stays until the new task has its own (D167)
+    const ms = MAP.datesOf(t, t.history, now), old = p.milestones || {};
+    const kept = settleKept(keptOf(p, t, homes), t, patch.stage || p.stage, ms, now);
+    const agents = kept.agents || MAP.agentsOf(t, initials, roster).ids;
     if (!eq(agents, core.suggestedAgentIds || [])) {
       changes.push(log(own, 'suggestedAgentIds', core.suggestedAgentIds || [], agents));
       if (agents.length) core.suggestedAgentIds = agents; else delete core.suggestedAgentIds;
     }
     // the task's name is the deal's name; a rename to a new unit or street moves the deal, and its place (stage 2)
-    const nf = nameFlow(Object.assign({}, p, { core }), t.name);
+    // (a pipeline task of a known home names it only when it reads exactly "House <lot>" on the listing's own street, D167)
+    const home = homes.of(t.gid);
+    const nf = home && !homes.names(home, t.name, core) ? { label: p.label, core, changes: [], moved: false } : nameFlow(Object.assign({}, p, { core }), t.name);
     core = nf.core;
     nf.changes.forEach(c => changes.push(log(own, c.field, c.old, c.new, c.note)));
     if (nf.label !== p.label) { patch.label = nf.label; changes.push(log(own, 'label', p.label || null, nf.label)); }
@@ -490,10 +555,13 @@ async function writeRun(o, sr, out, now) {
     }
     if (!eq(core, p.core)) patch.core = core;
 
-    const snap = snapshotOf(t, p.asana, Date.parse(now));
+    // another task's checklist is never carried by the snapshot itself: only `kept` may keep it
+    const other = p.asana && p.asana.gid && p.asana.gid !== t.gid;
+    const snap = snapshotOf(t, other ? Object.assign({}, p.asana, { checklist: [] }) : p.asana, Date.parse(now));
+    if (kept.checklist) snap.checklist = kept.checklist;
+    if (Object.keys(kept).length) snap.kept = kept;
     if (p.asana && p.asana.gone) changes.push(log(own, null, null, null, 'Asana task back'));
     if (!eq(snap, p.asana)) patch.asana = snap;
-    const ms = MAP.datesOf(t, t.history, now), old = p.milestones || {};
     if (!eq(ms, old)) {
       patch.milestones = ms;
       Object.keys(Object.assign({}, old, ms)).forEach(k => {
@@ -561,6 +629,12 @@ async function writeRun(o, sr, out, now) {
     const pitch = pitches.find(p => p.asana_gid === t.gid);
     if (prop) entry.property_id = prop.id;
     if (pitch) entry.pitch_id = pitch.id;
+    // marked "[Duplicate]" (D167): makes and links to nothing; a listing it holds freezes and is marked gone once
+    if (L.isDuplicate(t.name)) {
+      if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, 'marked as a duplicate');
+      return;
+    }
+    if (!prop && homes.of(t.gid)) return;               // a home the workspace knows: never a second listing (listed below)
     if (st.unknown) { out.errors.push({ what: 'unknown status', detail: 'Listing Status not known yet: "' + st.unknown + '"', gid: t.gid }); return; }
     if (!hasStatus(t)) {                                // no Listing Status field: facts and snapshot only
       noStatus++;
@@ -639,7 +713,7 @@ async function writeRun(o, sr, out, now) {
   /* tasks left unlinked at the address of a job linked to another task */
   entries.filter(e => e.kind === 'listing' && !e.property_id && !e.pitch_id).forEach(e => {
     const t = fresh.get(e.gid);
-    if (!t || !MAP.isGvcListing(t) || out.unlinked.some(u => u.gid === e.gid)) return;
+    if (!t || L.isDuplicate(t.name) || homes.of(e.gid) || !MAP.isGvcListing(t) || out.unlinked.some(u => u.gid === e.gid)) return;
     if (MAP.stageOf(t).stage === 'Off market' && !L.offMarketOf(t, now).recent) return;   // never a job: not Matt's to link (D88)
     const hit = props.find(p => p.asana_gid && p.asana_gid !== e.gid && p.side !== 'buy' && L.sameAddress(t.name, p.core));
     if (hit) out.unlinked.push({ gid: e.gid, name: t.name, why: 'same address', propertyId: hit.id });
@@ -650,16 +724,24 @@ async function writeRun(o, sr, out, now) {
      or not this run read it again (an incremental run skips unchanged tasks, so a task unlinked by hand,
      or one not on the link plan, would otherwise sit unreported; 404 Park S - 6A, 2026-10-21).
      Reported only: nothing is linked or made here. A full read only lists the tasks it read. */
+  const listingProjects = o.asanaListings || require('../config.js').DEFAULTS.asana.listings || {};
   const holds = new Set(props.map(p => p.asana_gid).concat(pitches.map(p => p.asana_gid)).filter(Boolean));
   const marketOf = new Map();
-  Object.entries(o.asanaListings || require('../config.js').DEFAULTS.asana.listings || {}).forEach(([m, g]) => marketOf.set(g, m));
+  Object.entries(listingProjects).forEach(([m, g]) => marketOf.set(g, m));
   props.forEach(p => { if (p.asana && p.asana.projectGid && p.market) marketOf.set(p.asana.projectGid, p.market); });
   run.listings.forEach(t => { if (t.projectGid && t.market) marketOf.set(t.projectGid, t.market); });
   const known = entries.filter(e => e.kind === 'listing').map(e => ({ e, t: fresh.get(e.gid) || e }))
     .concat(run.full ? [] : cacheRows.filter(c => c.kind === 'listing' && !fresh.has(c.gid)).map(c => ({ e: c, t: c })));
   known.forEach(({ e, t }) => {
-    if (e.ignored || holds.has(e.gid) || out.unlinked.some(u => u.gid === e.gid) || !MAP.isGvcListing(t)) return;
-    const stage = MAP.stageOf(t).stage;
+    if (e.ignored || holds.has(e.gid) || L.isDuplicate(t.name) || out.unlinked.some(u => u.gid === e.gid)) return;
+    const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
+    if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
+      const row = homes.rowOf(home, props);
+      if (CLOSED.indexOf(stage) === -1) out.unlinked.push(Object.assign({ gid: e.gid, name: t.name, why: row ? 'same address' : 'no job yet',
+        market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }, row ? { propertyId: row.id } : {}));
+      return;
+    }
+    if (!MAP.isGvcListing(t)) return;
     const m = stage === 'Pitch' && L.hasNumber(t.name) ? L.matchTask(t, { properties: props, pitches }, 'listing') : {};
     const why = ACTIVE.indexOf(stage) !== -1 ? 'no job yet' : stage !== 'Pitch' ? null : !L.hasNumber(t.name) ? 'no street number'
       : m.taken ? 'same address' : m.tie ? 'more than one job at this address' : 'no job yet';
@@ -669,15 +751,40 @@ async function writeRun(o, sr, out, now) {
   // each unlinked task's market, so the Match page's "Link to a job" offers that market's jobs
   out.unlinked.forEach(u => { const t = fresh.get(u.gid); u.market = (t && t.market) || u.market || null; });
 
-  /* ---------- absence is not deletion (plan §8a) ---------- */
+  /* ---------- absence is not deletion (plan §8a, D167): a listing whose task did not come back is asked about, and marked
+     gone only when Asana says the task is deleted or is in no listing project. Starts from the listings, not the cached
+     lines: a line rewritten as 'dev' or 'loose' no longer names its listing.
+     The task's own cached line is then set aside (ignored, section "Gone from Asana"), so nothing offers or lists it: every
+     reader already skips an ignored line. A line no listing holds is asked about too, and so is one whose listing was marked
+     gone before this rule. The read of a task that comes back writes its real line over it. ---------- */
   if (run.full) {
-    for (const c of cacheRows) {
-      if (c.kind !== 'listing' || !c.property_id || fresh.has(c.gid) || (run.readProjects || []).indexOf(c.project_gid) === -1) continue;
-      const p = props.find(x => x.id === c.property_id);
-      if (!p || (p.asana && p.asana.gone)) continue;
-      await save('properties', p, { asana: Object.assign({}, p.asana || {}, { gone: now }) },
-        [log({ property_id: p.id }, null, null, null, 'Asana task gone')]);
+    const inListings = new Set(Object.values(listingProjects).map(String));
+    const wasRead = g => (run.readProjects || []).indexOf(g) !== -1;
+    const projectOf = p => {
+      const c = cache.get(p.asana_gid), snap = p.asana && p.asana.gid === p.asana_gid ? p.asana.projectGid : null;
+      return [snap, c && c.project_gid].find(g => g && inListings.has(String(g))) || listingProjects[p.market] || null;
+    };
+    const missing = props.filter(p => p.asana_gid && p.stage !== 'Archived' && !fresh.has(p.asana_gid) && wasRead(projectOf(p)));
+    const lost = missing.filter(p => !(p.asana && p.asana.gone));
+    const taken = new Set(entries.map(e => e.gid)), heldBy = new Set(props.map(p => p.asana_gid).filter(Boolean));
+    const onOffer = g => { const c = cache.get(g); return !!c && c.kind === 'listing' && !c.ignored && !taken.has(g); };
+    const lines = missing.filter(p => p.asana && p.asana.gone).map(p => p.asana_gid)
+      .concat(cacheRows.filter(c => !heldBy.has(c.gid) && wasRead(c.project_gid)).map(c => c.gid)).filter(onOffer);
+    const asked = await askAll({ asana: o.asana, home: o.home, key: 'listings', now, max: MAX_ASKED,
+      lists: [{ gids: lost.map(p => p.asana_gid), max: MAX_LISTINGS_ASKED }, { gids: lines }] });
+    // why a task is gone, or null while it is not known to be
+    const goneWhy = gid => { const a = asked.of(gid); return a.state === 'deleted' ? 'deleted in Asana'
+      : a.state === 'found' && !a.projects.some(g => inListings.has(g)) ? 'moved out of the listings' : null; };
+    const setAside = gid => client.update('asana_tasks', { gid }, { ignored: true, section: GONE_SECTION });
+    let marked = 0;
+    for (const p of lost) {
+      const why = goneWhy(p.asana_gid);
+      if (!why || !await markGone(p, why)) continue;
+      marked++;
+      if (onOffer(p.asana_gid)) await setAside(p.asana_gid);
     }
+    for (const gid of lines) if (goneWhy(gid)) await setAside(gid);
+    out.asked = { asked: asked.asked, waiting: asked.waiting, gone: marked };
   }
 
   /* ---------- Match, from the rows as they now stand (spec §5) ---------- */

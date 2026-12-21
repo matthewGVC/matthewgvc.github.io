@@ -538,7 +538,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const r = await go(REQ(), T, fake);
       check('cache: a live task at this address and unit that is no listing yet is adopted (not read again from Asana, not made again)', [r.req.status, r.req.task_gid, fake.posts().length, fake.taskReads().length], ['done', 'ct1', 0, 0]);
       for (const [what, x] of [['a closed-stage task', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Sold', 'Sale/Rent': 'For Sale' }, section: 'Sold' }], ['a buy-side task', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale' } }],
-        ['a rental task for a sale', { name: '1 Test St - 4A (Rental)' }], ['a task another listing already holds', { property_id: 'p9' }], ['a task of another unit', { name: '1 Test St - 9Z' }], ['a task with no sale or rent', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active' } }], ['a task in another project', { project_gid: 'PRJ-NJ' }]]) {
+        ['a rental task for a sale', { name: '1 Test St - 4A (Rental)' }], ['a task another listing already holds', { property_id: 'p9' }], ['a task of another unit', { name: '1 Test St - 9Z' }], ['a task with no sale or rent', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active' } }], ['a task in another project', { project_gid: 'PRJ-NJ' }], ['a task marked as a duplicate', { name: '1 Test St - 4A, [Duplicate]' }]]) {
         const T2 = tables(), f2 = asanaFake(); T2.asana_tasks.push(ct(x));
         const r2 = await go(REQ(), T2, f2);
         check('cache: ' + what + ' stops nothing and is not adopted: a new task is made', [r2.req.status, r2.req.task_gid, f2.posts().length], ['done', 'g-new', 1]);

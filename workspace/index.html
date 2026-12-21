@@ -113,6 +113,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   </div>
 
   <div id="gate" hidden></div>
+  <p id="usageNote" class="banner" role="status" hidden></p>
   <section id="leadWarn" class="banner" role="status" aria-label="Where leads come from" hidden></section>
 
   <div id="board" hidden>
@@ -150,6 +151,7 @@ a.up-i:hover .up-n{text-decoration:underline}
 </main>
 <script src="../assets/js/markets.js"></script>
 <script src="../assets/js/words.js"></script>
+<script src="../assets/js/usage-note.js"></script>
 <script src="../assets/js/supabase-config.js"></script>
 <script src="../assets/js/property-library.js"></script>
 <script src="../assets/js/drive-rules.js"></script>
@@ -260,7 +262,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: r[6] || [], requests: r[7] || [], showings: r[8], claims: r[9] };
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('up')); }
-        applyView(); home(); sinceStart(); render(); tasks(); leadWarn();
+        applyView(); home(); sinceStart(); render(); tasks(); leadWarn(); GVC_USAGE.show($('usageNote'), { can: S.can('seeUsage'), call: P.call, signedOutOnly: true });
       } catch (e) { return failed(e); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page

@@ -40,7 +40,7 @@ const withField = (t, gid, v) => Object.assign({}, t, { custom_fields: t.custom_
 const thirtyEight = () => Array.from({ length: 38 }, (_, i) => task(i + 1));
 
 /* ---- the stand-in network: the sections, and the tasks in pages of up to 100 ---- */
-function network(taskPages, sectionPages) {
+function network(taskPages, sectionPages, one) {   // one: { gid: status | [project gids] } for a task asked for by itself; not named = deleted
   const log = [];
   const fetch = async url => {
     const u = new URL(url); log.push(u.pathname + u.search);
@@ -48,6 +48,11 @@ function network(taskPages, sectionPages) {
     if (u.pathname.endsWith('/sections')) {
       const k = Number(u.searchParams.get('offset') || 0), more = k + 1 < (sectionPages || 1);
       return send({ data: SECTIONS.map((n, i) => ({ gid: 's' + k + '-' + i, name: n })), next_page: more ? { offset: String(k + 1) } : null });
+    }
+    const m = u.pathname.match(/\/tasks\/([^/]+)$/);
+    if (m) {
+      const a = (one || {})[m[1]], status = a === undefined ? 404 : typeof a === 'number' ? a : 200;
+      return { ok: status === 200, status, headers: { get: () => null }, json: async () => ({ data: { gid: m[1], memberships: status === 200 ? a.map(p => ({ project: { gid: p } })) : [] } }) };
     }
     const n = Number(u.searchParams.get('offset') || 0);
     return send({ data: taskPages[n], next_page: n + 1 < taskPages.length ? { offset: String(n + 1) } : null });
@@ -154,6 +159,35 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     check('it returns: gone_at is cleared', [db.T.dev_pipeline.find(x => x.asana_gid === 'g5').gone_at, db.T.dev_pipeline.length], [null, 38]);
   }
 
+  /* a line that did not come back is asked about: gone only when deleted or out of the pipeline project (D167) */
+  {
+    const db = fakeDb(), h = home(), lines = [];
+    await go(db, network([thirtyEight()]), { home: h });
+    const left = ['g1', 'g2', 'g3', 'g4', 'g5'], net = network([thirtyEight().filter(t => left.indexOf(t.gid) === -1)], 1, { g2: ['999'], g3: 403, g4: [PROJECT, '999'], g5: 400 });
+    const r = await go(db, net, { home: h, now: NOW + 86400e3, log: m => lines.push(m) });
+    check('deleted, moved out and out of sight are gone; still there and no clear answer are not', left.map(g => !!db.T.dev_pipeline.find(x => x.asana_gid === g).gone_at), [true, true, true, false, false]);
+    check('five questions, each for the project ids only', net.log.slice(2).map(x => x.split('/').pop()), left.map(g => g + '?opt_fields=memberships.project.gid'));
+    check('the log counts them', [r.gone, lines], [3, ['pipeline 2026-12-19: saved 33 lines from 5 sections, 3 gone from Asana, 2 missing but not gone']]);
+    const w = db.writes.length, l2 = [], none = await go(db, network([[]]), { home: h, now: NOW + 2 * 86400e3, log: m => l2.push(m) });
+    check('an empty answer saves nothing, marks nothing and says so', [none.ok, db.writes.length - w, l2], [false, 0, ['pipeline 2026-12-20: not read (Asana sent no lines)']]);
+  }
+  {
+    const many = Array.from({ length: 60 }, (_, i) => ({ asana_gid: 'old' + i, gone_at: null })), db = fakeDb({ rows: many }), net = network([[task(1)]]);
+    await go(db, net);
+    check('at most 40 questions a day', [net.log.length - 2, db.T.dev_pipeline.filter(x => x.gone_at).length], [40, 40]);
+  }
+
+  /* a line marked "[Duplicate]" is saved as gone, so the board never draws a home twice; without the word it is back (D167) */
+  {
+    const db = fakeDb(), h = home(), at = g => db.T.dev_pipeline.find(x => x.asana_gid === g).gone_at, dup = [task(1), task(2, { name: 'Made Up Line 1 [duplicate]' })];
+    await go(db, network([dup]), { home: h });
+    check('a duplicate is saved as gone', [at('g1'), at('g2')], [null, '2026-12-18T09:30:00.000Z']);
+    await go(db, network([dup]), { home: h, now: NOW + 86400e3 });
+    check('and keeps the first day', at('g2'), '2026-12-18T09:30:00.000Z');
+    await go(db, network([[task(1), task(2)]]), { home: h, now: NOW + 2 * 86400e3 });
+    check('the word off: it is back', at('g2'), null);
+  }
+
   /* a future Listing Date is not stored; a past one is */
   {
     const db = fakeDb();
@@ -190,7 +224,6 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     const l2 = [];
     const r2 = await go(fakeDb({ failWrite: true }), network([thirtyEight()]), { log: m => l2.push(m) });
     check('the database refusing: not saved, with its status in the log', [r2.ok, l2], [false, ['pipeline 2026-12-18: not read (the database refused it, HTTP 500)']]);
-    check('an empty project writes nothing and is no failure', (await (async () => { const d = fakeDb(); const x = await go(d, network([[]])); return [x.ok, x.saved, d.writes.length]; })()), [true, 0, 0]);
   }
 
   console.log(pass + ' passed, ' + fail + ' failed');

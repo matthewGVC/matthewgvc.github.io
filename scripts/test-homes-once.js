@@ -123,6 +123,52 @@ async function search(page, q) {
     t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2', { fail: (n, u) => n === 'dev_projects' && /slug,label$/.test(u.searchParams.get('select')) && u.searchParams.has('id') });
     check('job page: that read failing only leaves the line out', [await sub(t.page), t.errs], [['304 Union Ln (House 2)', [], ''], []]);
     await t.ctx.close();
+    /* ---------- the book as each person sees it (the plan's section 4) ---------- */
+    const mine = list => list.filter(s => s !== '20-sample-ave'), U = '304-union-ln', B = '619-bradley-ave', O2 = '405-old-bridge-rd-house-2';
+    const SEES = {   // the Overview, Resell, New Dev's rows, its foot
+      matt: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
+      jonathan: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
+      marketing: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
+      marli: [[U, '405-old-bridge-rd', O2, B], [O2, B], [U, '405-old-bridge-rd'], 'Now a listing: 619 Bradley Ave'],
+      ayuen: [[U, O2, B], [], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
+      james: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd, 619 Bradley Ave'],
+      nyc: [[], [], [], '']
+    };
+    for (const who of Object.keys(SEES)) {
+      const want = SEES[who];
+      t = await open(browser, who, '');
+      const links = (await hrefs(t.page, '#jobs a.pj')).filter(h => !/20-sample/.test(h));
+      check(who + ', Overview: each home once', [mine(slugsOf(links)), links.length], [want[0], want[0].length]);
+      if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent)], [true, '1 listing needs you']);
+      if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', await t.page.$eval('#mmTotal', e => e.textContent), '1 listing needs you');
+      const total = ['matt', 'jonathan', 'marketing'].includes(who) ? parseInt(await t.page.$eval('#mmTotal', e => e.textContent), 10) : null;
+      check(who + ', Overview: no page errors', t.errs, []);
+      await t.ctx.close();
+      if (total !== null) {
+        t = await open(browser, who, 'match/');
+        check(who + ': the Overview\'s count is the lines on the Errors page', [total, await t.page.$$eval('li.mline', l => l.length)], [5, 5]);
+        await t.ctx.close();
+      }
+      t = await open(browser, who, 'jobs/');
+      const resell = await t.page.$eval('main', m => !m.querySelector('td.nm a')) ? [] : mine(slugsOf(await hrefs(t.page, 'td.nm a')));
+      check(who + ', Resell: the homes that are listings, in their own states', resell, want[1]);
+      await t.ctx.close();
+      t = await open(browser, who, 'new-dev/');
+      const rows = await t.page.$$eval('.nd-row', l => l.map(r => r.dataset.slug).sort());
+      check(who + ', New Dev: the rest, and where the listed ones went', [rows, await t.page.$$eval('.nd-listed', l => l.map(p => p.textContent).join())], [want[2], want[3]]);
+      // an agent may not list House 1, sold, so 405 Old Bridge Rd stays a development for them (the plan's section 3)
+      check(who + ': nothing is on both Resell and New Dev', rows.filter(s => resell.some(r => r.indexOf(s) === 0)), who === 'marli' ? ['405-old-bridge-rd'] : []);
+      if (process.env.SHOTS && who === 'matt') await t.page.screenshot({ path: process.env.SHOTS + '/nd-wide.png' });
+      check(who + ', New Dev: no page errors', t.errs, []);
+      await t.ctx.close();
+      check(who + ', the search: 619 Bradley once', await (async () => { t = await open(browser, who, ''); const r = (await search(t.page, 'bradley')).map(x => x[2]); await t.ctx.close(); return r; })(), who === 'nyc' ? [] : ['listing=619-bradley-ave']);
+    }
+    /* ---------- the Sunday email: once each ---------- */
+    {
+      const bk = BOOK(), r = require('../helper/weekly-report.js').build({ properties: bk.properties, devProjects: bk.dev_projects, changes: [] }, { today: day(0), nyToday: day(0) });
+      const devs = r.html.split('>New developments<')[1] || '', times = (re) => (devs.match(re) || []).length;
+      check('the email: three live listings (the two homes and New York\'s); under New developments only the lot, once; five errors', [r.counts.live, times(/>304 Union Ln</g), times(/>(619 Bradley|405 Old Bridge)/g), r.counts.errors], [3, 1, 0, 5]);
+    }
   } finally {
     await browser.close();
   }

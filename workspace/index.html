@@ -98,6 +98,25 @@ a.up-i:hover .up-n{text-decoration:underline}
   .pj-d{grid-column:2 / -1;grid-row:2}
   .pj-m,.pj .faces{display:none}
 }
+/* To make next: marketing's opening list. One listing a row: what it is, its next piece in bold, and whether its facts can go on it */
+#makeCard{margin-bottom:24px}
+.mk-when,.mk-note{font-size:13px;color:var(--gvc-text-2)}
+.mk-note{margin:0 0 8px;max-width:72ch}
+.mk{display:flex;flex-direction:column;margin:0 -16px}
+.mk-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:4px 24px;align-items:start;min-height:60px;padding:12px 16px;color:var(--gvc-text);text-decoration:none}
+.mk-r + .mk-r::before{content:"";position:absolute;top:0;left:16px;right:16px;border-top:1px solid var(--gvc-line)}
+.mk-r:hover{background:var(--gvc-surface-2)}
+.mk-r:focus-visible{outline-offset:-2px}
+.mk-r > *{min-width:0;overflow-wrap:anywhere}
+.mk-n{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}
+.mk-n b{font:600 15px/1.35 var(--gvc-font-body)}
+.mk-p{display:block;font-size:14.5px;line-height:1.4;color:var(--gvc-text-2)}
+.mk-p b{font-weight:700;color:var(--gvc-text)}
+.mk-f{display:flex;gap:6px;font-size:13px;line-height:1.4;color:var(--gvc-text-2)}
+.mk-p + .mk-f{margin-top:4px}
+.mk-f .ph{flex:none;font-size:16px;line-height:1.15}
+.mk-f.check,.mk-f.missing{color:var(--gvc-status-error-fg)}
+@media (max-width:860px){ .mk-r{grid-template-columns:minmax(0,1fr)} }
 #mmNames{margin:4px 0 0;font-size:14.5px;line-height:1.4;color:var(--gvc-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* the names an ops manager's lead line counts, on a line of their own */
 </style>
 </head>
@@ -171,6 +190,8 @@ a.up-i:hover .up-n{text-decoration:underline}
 <script src="../assets/js/since.js"></script>
 <script src="../assets/js/showings.js"></script>
 <script src="../assets/js/showings-line.js"></script>
+<script src="../assets/js/kit-track.js"></script>
+<script src="../assets/js/to-make.js"></script>
 <script src="../assets/js/places.js"></script>
 <script src="../assets/js/skeleton.js"></script>
 <script src="../assets/js/workspace-shell.js"></script>
@@ -456,7 +477,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       '<ul id="sinceList">' + fd.top.concat(fd.rest).map(line).join('') +
       (fd.over ? '<li class="x5 since-end">' + (S.pageAllowed('resell') ? '<a class="since-l" href="jobs/">and more</a>' : 'and more') + '</li>' : '') + '</ul>' +
       (fd.rest.length ? '<button class="since-more" id="sinceMore" type="button">Show ' + fd.rest.length + ' more</button>' : '');
-    if (!el) { el = document.createElement('section'); el.id = 'since'; el.setAttribute('aria-labelledby', 'since-h'); BOARD.insertBefore(el, BOARD.firstChild); }
+    if (!el) { el = document.createElement('section'); el.id = 'since'; el.setAttribute('aria-labelledby', 'since-h'); BOARD.insertBefore(el, BOARD.querySelector('.split')); }   // under marketing's own card, when it is there
     el.className = sinceAll ? 'since all' : 'since';   // the fold stays open across a redraw
     el.innerHTML = h;
     sinceSig.has = true;
@@ -634,6 +655,52 @@ a.up-i:hover .up-n{text-decoration:underline}
     upcoming(deals.filter(inMarket));
     drawWaits();
     try { since(); } catch (e) { noSince(); }   // a failure in the block takes the block away, never the board
+    toMake();
+  }
+
+  /* ---------- To make next: marketing's card (to-make.js holds every rule), nothing at all for anyone else ---------- */
+  var makeSig = null, makeOpen = {};   // what the card was drawn from (not the search: it doesn't cut the card), and which closed lists were opened
+  function makeRow(x) {
+    var j = x.job, fx = x.facts;
+    return '<a class="mk-r" href="' + esc(j.href) + '"><span class="mk-n"><b data-raw>' + esc(j.name) + '</b><span class="chip ' + j.chip + '">' + esc(j.phase || j.stage) + '</span></span><span>' +
+      (x.items.length ? '<span class="mk-p">' + x.items.map(function (i) { return i.next ? '<b>' + esc(i.text) + '</b>' : esc(i.text); }).join(' · ') + '</span>' : '') +
+      (fx ? '<span class="mk-f ' + fx.state + '">' + I(fx.state === 'safe' ? 'check' : 'alert') + '<span>' + esc(fx.text) + '</span></span>' : '') + '</span></a>';
+  }
+  function makeFold(id, title, rows) {
+    return rows.length ? '<details class="ov-rest" id="' + id + '"' + (makeOpen[id] ? ' open' : '') + '><summary>' + title + ' <span>' + rows.length + '</span></summary><div class="mk">' + rows.join('') + '</div></details>' : '';
+  }
+  // what a sold or archived listing still owes, one row a listing: the lines everyone else has on their Tasks card
+  function archivedOwes() { return W.archivedWork(built({ archived: true, requests: data.requests }).filter(keep).filter(W.isArchived).filter(inMarket), today); }
+  function makeCard() {
+    var L = window.GVC_TOMAKE.lists({ rows: data.properties, documents: data.documents, today: today,
+      jobs: built({ requests: data.requests }).filter(keep).filter(inMarket).filter(function (j) { return !j.closed; }) });
+    var owed = {}, sold = [];
+    archivedOwes().forEach(function (t) { if (!owed[t.href]) sold.push(owed[t.href] = { name: t.job, href: t.href, says: [] }); owed[t.href].says.push(t.text); });
+    sold.sort(byName);
+    var safe = L.make.concat(L.none).some(function (x) { return x.facts && x.facts.state === 'safe'; });
+    var el = $('makeCard'), h = '<div class="card-h"><div><h2 id="make-h">To make next</h2></div>' +
+      (L.readOn ? '<span class="mk-when">Folders read ' + esc(new Date(L.readOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</span>' : '') + '</div>' +
+      (safe ? '<p class="mk-note">"Facts match Elliman" covers the price or rent, beds, baths, monthly costs and agents. Read the rest before printing.</p>' : '') +
+      (L.make.length ? '<div class="mk" id="makeList">' + L.make.map(makeRow).join('') + '</div>' : '<p class="up-empty">Nothing to make right now.</p>') +
+      makeFold('makeNone', 'Nothing to make', L.none.map(makeRow)) +
+      makeFold('makeSold', 'Sold and archived', sold.map(function (x) {
+        return '<a class="mk-r" href="' + esc(x.href) + '"><span class="mk-n"><b data-raw>' + esc(x.name) + '</b></span><span class="mk-p">' + esc(x.says.join(' · ')) + '</span></a>';
+      }));
+    if (!el) {
+      el = document.createElement('section'); el.id = 'makeCard'; el.className = 'card';
+      el.setAttribute('aria-labelledby', 'make-h'); el.setAttribute('data-collapse', 'off');
+      el.addEventListener('toggle', function (e) { makeOpen[e.target.id] = e.target.open; }, true);   // an opened list stays open across a redraw
+      BOARD.insertBefore(el, BOARD.firstChild);
+    }
+    el.innerHTML = h;
+  }
+  function toMake() {
+    var had = !!$('makeCard'), want = S.can('marketingHome') && !!window.GVC_TOMAKE;
+    if (want && had && makeSig && makeSig.d === data && makeSig.m === f.market) return;
+    makeSig = { d: data, m: f.market };
+    try { if (want) makeCard(); } catch (e) { want = false; console.warn('To make next could not be drawn.', e); }
+    if (!want && $('makeCard')) BOARD.removeChild($('makeCard'));   // a failure takes the card away, never the board
+    if (had !== !!$('makeCard')) tasks();   // the sold lines are in one place or the other
   }
 
   /* Show archived: a list under the live one, one row per archived deal (not per place), newest close first */
@@ -663,7 +730,8 @@ a.up-i:hover .up-n{text-decoration:underline}
     // every line but the marketing ones is built from live jobs: a closed deal's folder and Elliman links are the Errors page's business.
     // An archived deal (closed, a hand archive, an Elliman-only sale) still earns its open marketing work (decision 28)
     var live = built().filter(function (j) { return !j.closed; });
-    var archivedJobs = built({ archived: true, requests: data.requests }).filter(keep).filter(W.isArchived);
+    // (for marketing those lines are at the foot of To make next instead, while that card is there)
+    var archivedJobs = $('makeCard') ? [] : built({ archived: true, requests: data.requests }).filter(keep).filter(W.isArchived);
     var flags = W.taskFlags(live).concat(W.archivedWork(archivedJobs, today)).map(function (t) {
       return '<div class="todo-i"><span class="dm"></span><div><a href="' + esc(t.href) + '">' + esc(t.job) + '</a>: ' + esc(t.text) + '<div class="meta"><span class="chip">' + esc(t.market) + '</span>Flagged by the workspace</div></div></div>';
     });

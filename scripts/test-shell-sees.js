@@ -402,7 +402,7 @@ function part(n) {
   /* ---------- "View as": the owner looks at the workspace as a teammate would see it (who-sees.js PREVIEWS) ---------- */
   if (part(7)) {
   const KEY = 'gvc.viewas';
-  const SIX = ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl', 'site'];
+  const SIX = ['admin', 'ops-nyc', 'ops-nj-fl', 'marketing', 'agent-nyc', 'agent-nj', 'agent-fl', 'site'];
   const BAR_KATIE = 'Viewing as Katie Cook (agent, NYC). Anything you save is still saved as you.';
   const setKey = async (tt, key) => { await tt.page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, key]); await tt.page.reload({ waitUntil: 'networkidle' }); };
   const keyNow = page => page.evaluate(k => sessionStorage.getItem(k), KEY);
@@ -431,7 +431,7 @@ function part(n) {
   let mn = await menuOf(t.page);
   check('view as, owner with no key: the menu says "Signed in as" the owner, then a "View as" heading', [mn.first, mn.heads], ['Signed in as Matt Bloomfield', ['View as']]);
   check('view as, owner with no key: the menu lists the six people, none marked as current, and no "Back to my view"', [mn.views.map(v => v.key), mn.views.map(v => v.label), mn.views.some(v => v.current)],
-    [SIX, ['Jonathan Conlon', 'Ayuen Gai', 'James Huber', 'Katie Cook', 'Marli Silver', 'Nicole Melveney', 'TJ Verdiglione'], false]);
+    [SIX, ['Jonathan Conlon', 'Ayuen Gai', 'James Huber', 'Sydney Manno', 'Katie Cook', 'Marli Silver', 'Nicole Melveney', 'TJ Verdiglione'], false]);
   check('view as, owner with no key: no page errors', t.log.errors, []);
   await t.ctx.close();
 
@@ -486,7 +486,7 @@ function part(n) {
   t = await open(browser, { who: 'matt' });
   await go(t, 'overview');
   const PV = await previews(t.page);
-  check('view as: the list in the page is the seven, in order', PV.map(p => p.key), SIX);
+  check('view as: the list in the page is the eight, in order', PV.map(p => p.key), SIX);
   for (const p of PV) {
     if (p.key === 'site') continue;
     await setKey(t, p.key);

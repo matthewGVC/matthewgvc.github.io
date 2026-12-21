@@ -40,7 +40,8 @@ async function go(db, tasks, table, o) {
   } });
   const run = Object.assign({ ok: true, full: true, kind: 'asana', listings: tasks, devs: [], loose: [], readProjects: [NYC, NJ] }, o.run || {});
   const out = await applyRun(Object.assign({ client: db, run, now: new Date(o.now || NOW), roster: [{ id: 'agent-a', name: 'Agent A' }, { id: 'agent-b', name: 'Agent B' }], initials: { AA: 'agent-a', AB: 'agent-b' }, asana }, o.opts || {}));
-  return { out, asked, unlinked: ((db.T.sync_runs[db.T.sync_runs.length - 1].totals || {}).unlinked || []).map(u => [u.gid, u.why, u.propertyId || null]) };
+  const stored = ((db.T.sync_runs[db.T.sync_runs.length - 1].totals || {}).unlinked || []).map(u => u.gid);   // what the Errors page lists
+  return { out, asked, unlinked: out.unlinked.filter(u => stored.indexOf(u.gid) !== -1).map(u => [u.gid, u.why, u.propertyId || null]) };
 }
 const P = (db, id) => db.T.properties.find(p => p.id === id), C = (db, gid) => db.T.asana_tasks.find(c => c.gid === gid);
 const notes = (db, id) => db.T.changes.filter(c => c.property_id === id && c.source === 'Asana' && /^Asana task/.test(c.note || '')).map(c => c.note);
@@ -111,6 +112,49 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const db = fakeDb({ dev_projects: [dev], asana_tasks: [line('g3', '30 Lot Rd')] });
     await go(db, [], {}, { run: { devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('g3', 'Pour slab', { projectGid: DEVP })] }] } });
     check('a line that became a development\'s own keeps its section', [C(db, 'g3').kind, C(db, 'g3').ignored], ['dev', false]);
+  }
+  /* ================= 4. "[Duplicate]" in a task's name ================= */
+  for (const full of [true, false]) {
+    const db = fakeDb({ properties: [listing('p1', 'g1', '1 Test St')], asana_tasks: [line('g1', '1 Test St', { property_id: 'p1' })] }), o = { run: { full } };
+    const was = copy(P(db, 'p1')), tasks = [task('g1', '1 Test St [duplicate]', { section: 'Graveyard', fields: { 'Listing Status': 'Graveyard', '📍 Zip': '00001' } }), task('g2', '[Duplicate] 2 Test St'), task('g3', '1 Test St')];
+    const r = await go(db, tasks, {}, o), now = copy(P(db, 'p1'));
+    const how = full ? ' (full read)' : ' (half-hourly read)';
+    check('a listing whose task is a duplicate freezes and is marked gone' + how, [isGone(db, 'p1'), notes(db, 'p1'), ['label', 'core', 'stage', 'milestones'].filter(k => JSON.stringify(now[k]) !== JSON.stringify(was[k]))], [true, ['Asana task gone (marked as a duplicate)'], []]);
+    check('a duplicate with no listing makes nothing, is not stored as ignored, and is on no list' + how, [db.T.properties.length, C(db, 'g2').ignored, C(db, 'g2').property_id, r.unlinked], [1, false, null, [['g3', 'same address', 'p1']]]);
+    await go(db, tasks, {}, o);
+    check('marked once' + how, notes(db, 'p1').length, 1);
+    await go(db, [task('g1', '1 Test St'), task('g2', '2 Test St'), task('g3', '1 Test St')], {}, o);
+    check('the word off: the mark clears, and the other is a listing again' + how, [isGone(db, 'p1'), notes(db, 'p1').pop(), db.T.properties.map(p => p.asana_gid)], [false, 'Asana task back', ['g1', 'g2']]);
+  }
+  {
+    const db = fakeDb({ asana_tasks: [line('g2', '2 Test St [Duplicate]')] });
+    check('a cached duplicate is on no list at a read that did not touch it', (await go(db, [], {}, { run: { full: false } })).unlinked, []);
+  }
+
+  /* ================= 5. homes the pipeline map already names ================= */
+  {
+    const homes = { h1: { slug: '7-made-up-rd', lot: '1' }, h2: { slug: '7-made-up-rd', lot: '2' }, nolot: { slug: '8-made-up-rd' } }, o = { opts: { homes } };
+    const dev = { id: 'd1', slug: '7-made-up-rd', label: '7 Made Up Rd', market: 'NJ', milestones: {} };
+    const row = (x) => listing('p1', 'own', '7 Made Up Rd', 'House 1', Object.assign({ dev_project_id: 'd1' }, x));
+    const seed = x => fakeDb({ dev_projects: [dev], properties: x === null ? [] : [row(x)], asana_tasks: [line('z', 'z', { ignored: true })] });
+    const own = task('own', '7 Made Up Rd (House 1)');
+    for (const [what, t] of [['"- 1"', task('h1', '7 Made Up Rd - 1')], ['blank Deal Side', task('h1', '7 Made Up Rd - 1', { fields: { 'Deal Side': null } })], ['another street', task('h1', '7 Made Up Avenue - 1')],
+      ['Tenant side', task('h1', '7 Made Up Rd - 1', { fields: { 'Deal Side': 'Tenant' } })], ['Buy Side', task('h1', '7 Made Up Rd - 1', { fields: { 'Deal Side': 'Buy Side' } })], ['a lead', task('h1', '7 Made Up Rd - 1', { section: 'Leads', fields: { 'Listing Status': 'Lead' } })]]) {
+      const db = seed({}), r = await go(db, [own, t], {}, o);
+      check('a known home\'s spare task makes no listing and is listed beside its home: ' + what, [db.T.properties.length, r.unlinked], [1, [['h1', 'same address', 'p1']]]);
+      check('and still is at a half-hourly read: ' + what, (await go(db, [], {}, { run: { full: false }, opts: { homes } })).unlinked, [['h1', 'same address', 'p1']]);
+    }
+    { const db = seed(null), r = await go(db, [task('h2', '7 Made Up Rd - 2')], {}, o); check('a known home with no listing: none is made, and it says so', [db.T.properties.length, r.unlinked], [0, [['h2', 'no job yet', null]]]); }
+    { const db = seed({ dev_project_id: null, core: { address: '7 Made Up Rd', unit: '1' } }), r = await go(db, [task('h1', '7 Made Up Rd - 1')], { own: [NJ] }, o); check('the home\'s listing may be unit "1", found by its street', r.unlinked, [['h1', 'same address', 'p1']]); }
+    { const db = seed({ stage: 'Archived' }), r = await go(db, [task('h1', 'x')], {}, o); check('an Archived one is not the home\'s listing', r.unlinked, [['h1', 'no job yet', null]]); }
+    { const db = seed({}); db.T.asana_tasks.push(line('h1', 'x', { ignored: true })); const r = await go(db, [own, task('h1', 'x')], {}, o); check('one a person ignored stays off the list', r.unlinked, []); }
+    { const db = seed({}); await go(db, [own, task('nolot', '9 Made Up Rd')], {}, o); check('a linked line with no lot is an ordinary task', db.T.properties.length, 2); }
+    const named = async name => { const db = seed({ asana_gid: 'h1' }); await go(db, [task('h1', name)], {}, o); const p = P(db, 'p1'); return [p.label, p.core.address, p.core.unit, p.place_id, p.stage]; };
+    const kept = ['7 Made Up Rd - House 1', '7 Made Up Rd', 'House 1', 'pl-p1', 'Live'];
+    check('relinked to the pipeline\'s task, "- 1" renames nothing', await named('7 Made Up Rd - 1'), kept);
+    check('nor does another street', await named('7 Made Up Avenue (House 1)'), kept);
+    check('nor another house', await named('7 Made Up Rd (House 2)'), kept);
+    check('"House 1" on its own street is used', await named('7 Made Up Road (House 1)'), ['7 Made Up Road (House 1)', '7 Made Up Rd', 'House 1', 'pl-p1', 'Live']);
   }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');

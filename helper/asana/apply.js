@@ -113,6 +113,7 @@ const GM = require('../../assets/js/match-check.js');
 const { matchUpdate, storeMatches } = require('../match-store.js');
 const { looseNeedles, namesOne } = require('./read.js');
 const { askAll } = require('./ask.js');
+const { knownHomes } = require('./homes.js');
 const DA = require('../../assets/js/dev-addresses.js');
 const GP = require('../../assets/js/places.js');
 const { findOrMakePlace, followRename } = require('../place-store.js');
@@ -229,6 +230,7 @@ async function writeRun(o, sr, out, now) {
   const planBy = o.plan ? new Map(o.plan.rows.map(r => [r.gid, r])) : null;
   const roster = o.roster || require('../roster.js').roster();
   const initials = o.initials || require('../roster.js').rosterInitials();
+  const homes = knownHomes({ links: o.homes, devs });
   const slugs = { properties: new Set(props.map(p => p.slug)), pitches: new Set(pitches.map(p => p.slug)) };
   const entries = [];
   const fresh = new Map(run.listings.map(t => [t.gid, t]));
@@ -298,6 +300,9 @@ async function writeRun(o, sr, out, now) {
   const allListing = new Map(cacheRows.filter(c => c.kind === 'listing' && !goneLine(c))
     .map(c => [c.gid, { gid: c.gid, name: c.name, section: c.section, fields: c.fields || {}, history: c.history || [] }]));
   fresh.forEach((t, g) => allListing.set(g, Object.assign({}, t, { history: t.history || (allListing.get(g) || {}).history || [] })));
+
+  // a duplicate no listing holds is no house or land task of a development
+  allListing.forEach((t, g) => { if (L.isDuplicate(t.name) && !props.some(p => p.asana_gid === g)) allListing.delete(g); });
 
   for (const d of run.devs || []) {
     let dev = devs.find(x => x.asana_project_gid === d.project.gid);
@@ -483,7 +488,9 @@ async function writeRun(o, sr, out, now) {
       if (agents.length) core.suggestedAgentIds = agents; else delete core.suggestedAgentIds;
     }
     // the task's name is the deal's name; a rename to a new unit or street moves the deal, and its place (stage 2)
-    const nf = nameFlow(Object.assign({}, p, { core }), t.name);
+    // (a pipeline task of a known home names it only when it reads exactly "House <lot>" on the listing's own street, D167)
+    const home = homes.of(t.gid);
+    const nf = home && !homes.names(home, t.name, core) ? { label: p.label, core, changes: [], moved: false } : nameFlow(Object.assign({}, p, { core }), t.name);
     core = nf.core;
     nf.changes.forEach(c => changes.push(log(own, c.field, c.old, c.new, c.note)));
     if (nf.label !== p.label) { patch.label = nf.label; changes.push(log(own, 'label', p.label || null, nf.label)); }
@@ -569,6 +576,12 @@ async function writeRun(o, sr, out, now) {
     const pitch = pitches.find(p => p.asana_gid === t.gid);
     if (prop) entry.property_id = prop.id;
     if (pitch) entry.pitch_id = pitch.id;
+    // marked "[Duplicate]" (D167): makes and links to nothing; a listing it holds freezes and is marked gone once
+    if (L.isDuplicate(t.name)) {
+      if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, 'marked as a duplicate');
+      return;
+    }
+    if (!prop && homes.of(t.gid)) return;               // a home the workspace knows: never a second listing (listed below)
     if (st.unknown) { out.errors.push({ what: 'unknown status', detail: 'Listing Status not known yet: "' + st.unknown + '"', gid: t.gid }); return; }
     if (!hasStatus(t)) {                                // no Listing Status field: facts and snapshot only
       noStatus++;
@@ -647,7 +660,7 @@ async function writeRun(o, sr, out, now) {
   /* tasks left unlinked at the address of a job linked to another task */
   entries.filter(e => e.kind === 'listing' && !e.property_id && !e.pitch_id).forEach(e => {
     const t = fresh.get(e.gid);
-    if (!t || !MAP.isGvcListing(t) || out.unlinked.some(u => u.gid === e.gid)) return;
+    if (!t || L.isDuplicate(t.name) || homes.of(e.gid) || !MAP.isGvcListing(t) || out.unlinked.some(u => u.gid === e.gid)) return;
     if (MAP.stageOf(t).stage === 'Off market' && !L.offMarketOf(t, now).recent) return;   // never a job: not Matt's to link (D88)
     const hit = props.find(p => p.asana_gid && p.asana_gid !== e.gid && p.side !== 'buy' && L.sameAddress(t.name, p.core));
     if (hit) out.unlinked.push({ gid: e.gid, name: t.name, why: 'same address', propertyId: hit.id });
@@ -667,8 +680,15 @@ async function writeRun(o, sr, out, now) {
   const known = entries.filter(e => e.kind === 'listing').map(e => ({ e, t: fresh.get(e.gid) || e }))
     .concat(run.full ? [] : cacheRows.filter(c => c.kind === 'listing' && !fresh.has(c.gid)).map(c => ({ e: c, t: c })));
   known.forEach(({ e, t }) => {
-    if (e.ignored || holds.has(e.gid) || out.unlinked.some(u => u.gid === e.gid) || !MAP.isGvcListing(t)) return;
-    const stage = MAP.stageOf(t).stage;
+    if (e.ignored || holds.has(e.gid) || L.isDuplicate(t.name) || out.unlinked.some(u => u.gid === e.gid)) return;
+    const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
+    if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
+      const row = homes.rowOf(home, props);
+      if (CLOSED.indexOf(stage) === -1) out.unlinked.push(Object.assign({ gid: e.gid, name: t.name, why: row ? 'same address' : 'no job yet',
+        market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }, row ? { propertyId: row.id } : {}));
+      return;
+    }
+    if (!MAP.isGvcListing(t)) return;
     const m = stage === 'Pitch' && L.hasNumber(t.name) ? L.matchTask(t, { properties: props, pitches }, 'listing') : {};
     const why = ACTIVE.indexOf(stage) !== -1 ? 'no job yet' : stage !== 'Pitch' ? null : !L.hasNumber(t.name) ? 'no street number'
       : m.taken ? 'same address' : m.tie ? 'more than one job at this address' : 'no job yet';

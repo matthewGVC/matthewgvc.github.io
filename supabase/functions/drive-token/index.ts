@@ -44,6 +44,9 @@ Deno.serve(async (req) => {
   let body: { action?: string; refresh_token?: string } = {};
   try { body = await req.json(); } catch (_) { /* empty */ }
 
+  // a builder's site lead (0041) is from outside the team: their Drive is never kept or read here (dropping it is always allowed)
+  if (m.role === 'site' && body.action !== 'forget') return reply(req, 403, { error: 'Not for this sign-in.' });
+
   if (body.action === 'store') {
     if (!body.refresh_token || typeof body.refresh_token !== 'string') return reply(req, 400, { error: 'No permission to keep.' });
     const { error } = await admin.from('google_tokens').upsert({ user_id: user.id, refresh_token: body.refresh_token, updated_at: new Date().toISOString() });

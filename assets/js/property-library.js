@@ -102,30 +102,62 @@
      Google's long-lasting permission is kept by the drive-token server function (0022), which
      hands drive-web.js a fresh pass each hour. { consent: true } asks Google to show its page
      again, for when that permission is missing.
-     The site lead's page (workspace/site/, 0041) is for a builder's own person, from outside the team, so signing in
-     there asks Google only who they are: never their Drive, and nothing of Google's is kept on the way back. */
+     The site lead's page (workspace/site/, 0041) is for a builder's own person, from outside the team, whom the team's
+     Google sign-in turns away. It has one of its own (siteGoogleClient in supabase-config.js), which asks only who they
+     are: Google hands the page a signed note of the name and email (an ID token), Supabase checks it and answers with a
+     session. Never their Drive, and nothing of Google's is kept. */
   var DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
   function outsiderPage() { return String((global.location && global.location.pathname) || '').indexOf('/workspace/site/') !== -1; }
   function googleSignIn(opts) {
+    if (outsiderPage()) return siteSignIn();
     var here = global.location.origin + global.location.pathname + global.location.search;
-    global.location.assign(CFG.url + '/auth/v1/authorize?provider=google' + (outsiderPage() ? '' : '&scopes=' + encodeURIComponent(DRIVE_SCOPE) +
-      '&access_type=offline' + (opts && opts.consent ? '&prompt=consent' : '')) + '&redirect_to=' + encodeURIComponent(here));
+    global.location.assign(CFG.url + '/auth/v1/authorize?provider=google&scopes=' + encodeURIComponent(DRIVE_SCOPE) +
+      '&access_type=offline' + (opts && opts.consent ? '&prompt=consent' : '') + '&redirect_to=' + encodeURIComponent(here));
+  }
+  /* The site page's trip to Google. The one-time number (nonce) goes to Google hashed and to Supabase as it is, so a note
+     made for another visit is refused; the state proves the answer belongs to this tab's own ask. */
+  var SITE_ASK = 'gvc.site.ask';
+  function randomHex() { return Array.prototype.map.call(global.crypto.getRandomValues(new Uint8Array(24)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function siteSignIn() {
+    var ask = { nonce: randomHex(), state: randomHex() };
+    return global.crypto.subtle.digest('SHA-256', new TextEncoder().encode(ask.nonce)).then(function (buf) {
+      var hashed = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      global.sessionStorage.setItem(SITE_ASK, JSON.stringify(ask));
+      global.location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+        client_id: CFG.siteGoogleClient, redirect_uri: global.location.origin + '/workspace/site/', response_type: 'id_token',
+        scope: 'openid email profile', nonce: hashed, state: ask.state, prompt: 'select_account' }));
+    });
+  }
+  /* Back from it: resolves null when this isn't a return, true when signed in, and rejects with plain words when it failed */
+  function takeSiteReturn(h) {
+    var q = new URLSearchParams(h.slice(1)), ask = null;
+    if (!q.get('id_token') && !q.get('error')) return Promise.resolve(null);
+    try { global.history.replaceState(null, '', global.location.pathname + global.location.search); } catch (e) { /* the address keeps the fragment */ }
+    try { ask = JSON.parse(global.sessionStorage.getItem(SITE_ASK) || 'null'); global.sessionStorage.removeItem(SITE_ASK); } catch (e) { /* no storage: refused below */ }
+    if (!ask || !q.get('id_token') || q.get('state') !== ask.state) return Promise.reject(new Error('Google didn\'t finish signing you in. Try again.'));
+    return auth('token?grant_type=id_token', { provider: 'google', id_token: q.get('id_token'), nonce: ask.nonce }, 15000).then(function (r) {
+      if (!r.ok || !r.body.access_token) throw new Error('We couldn\'t sign you in just now. Try again, or ask James.');
+      me = null; keepSession(r.body); return true;
+    });
   }
   function driveToken(body, access) {
     return fetch(CFG.url + '/functions/v1/drive-token', { method: 'POST',
       headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + access, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
+  var siteReturn = Promise.resolve(null);
+  function siteReturned() { return siteReturn; }
   function takeGoogleReturn() {
     var h = String((global.location && global.location.hash) || '');
+    if (outsiderPage()) { siteReturn = takeSiteReturn(h); siteReturn.catch(function () { /* the page says it (siteReturned) */ }); return false; }
     if (h.indexOf('access_token=') === -1) return false;
     var q = new URLSearchParams(h.slice(1));
     if (!q.get('access_token') || !q.get('refresh_token')) return false;
     keepSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 });
     // Drive's pass for this hour, and the long-lasting permission for the server to keep
-    if (q.get('provider_token') && !outsiderPage()) {
+    if (q.get('provider_token')) {
       try { global.sessionStorage.setItem('gvc.drive.web.token', JSON.stringify({ value: q.get('provider_token'), until: Date.now() + 3500 * 1000 })); } catch (e) { /* this tab only */ }
     }
-    if (q.get('provider_refresh_token') && !outsiderPage()) driveToken({ action: 'store', refresh_token: q.get('provider_refresh_token') }, q.get('access_token')).catch(function () { /* asked again next time */ });
+    if (q.get('provider_refresh_token')) driveToken({ action: 'store', refresh_token: q.get('provider_refresh_token') }, q.get('access_token')).catch(function () { /* asked again next time */ });
     try { global.history.replaceState(null, '', global.location.pathname + global.location.search); } catch (e) { /* the address keeps the fragment */ }
     return true;
   }
@@ -902,7 +934,7 @@
   global.GVC_PROPS = {
     asMe: asMe,
     TOOLS: TOOLS, STATUSES: STATUSES,
-    signIn: signIn, signOut: signOut, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, takeGoogleReturn: takeGoogleReturn,
+    signIn: signIn, signOut: signOut, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, takeGoogleReturn: takeGoogleReturn, siteReturned: siteReturned,
     drivePass: function () { return fresh().then(function (s) { return driveToken({ action: 'mint' }, s.access_token); }); },
     list: list, load: load, create: create, findByAddress: findByAddress,
     saveCore: saveCore, saveLabel: saveLabel, mergeCore: mergeCore, saveDoc: saveDoc, saveDocument: saveDocument,

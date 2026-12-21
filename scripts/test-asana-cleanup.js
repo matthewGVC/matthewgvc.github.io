@@ -156,6 +156,62 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     check('nor another house', await named('7 Made Up Rd (House 2)'), kept);
     check('"House 1" on its own street is used', await named('7 Made Up Road (House 1)'), ['7 Made Up Road (House 1)', '7 Made Up Rd', 'House 1', 'pl-p1', 'Live']);
   }
+  /* ================= 6. another task behind the listing (a person relinked it) ================= */
+  {
+    const sub = (name, done) => ({ gid: 's-' + name, name, completed: !!done, completedAt: done ? '2026-12-01T10:00:00.000Z' : null, dueOn: null, assignee: null });
+    const PREP = 'Order Photos', old = [{ block: 'prep', steps: [{ name: PREP, done: true, doneOn: '2026-10-01', who: null }] }];
+    const dates = { exclusiveOn: { on: '2026-09-01', planned: false }, listedOn: { on: '2026-10-05', planned: false }, estListingOn: { on: '2026-12-23', planned: true } };
+    const relinked = x => fakeDb({ properties: [listing('p1', 'new', '1 Test St', '4A', Object.assign({ milestones: dates, core: { address: '1 Test St', unit: '4A', suggestedAgentIds: ['agent-a'], beds: 2 },
+      asana: { gid: 'old', name: '1 Test St - 4A', projectGid: NJ, checklist: old, gone: '2026-12-21T08:00:00.000Z' } }, x))], asana_tasks: [line('new', '1 Test St - 4A')] });
+    const seen = db => { const p = P(db, 'p1'); return [Object.keys(p.milestones).sort(), p.core.suggestedAgentIds || [], (p.asana.checklist[0] || { steps: [] }).steps.map(s => s.done), Object.keys(p.asana.kept || {}).sort()]; };
+    const ALL = [['estListingOn', 'exclusiveOn', 'listedOn'], ['agent-a'], [true], ['agents', 'checklist', 'dates']], NONE = [[], [], [], []];
+    const blank = x => task('new', '1 Test St - 4A', x);
+
+    const db = relinked();
+    await go(db, [blank()]);
+    check('a blank new task: dates, agents and checklist stay', [seen(db), isGone(db, 'p1'), P(db, 'p1').core.beds], [ALL, false, 2]);
+    check('nothing but the mark is logged as changed', db.T.changes.filter(c => c.property_id === 'p1' && c.source === 'Asana').map(c => c.note), ['Asana task back']);
+    for (const [i, day] of ['2026-12-22T14:00:00Z', '2026-12-23T08:00:00Z', '2026-12-24T08:00:00Z'].entries()) {
+      await go(db, [blank(i === 0 ? { subtasks: undefined } : {})], {}, { now: day, run: { full: i !== 0 } });
+      check('later read ' + (i + 1) + ': still there', seen(db), ALL);
+    }
+    check('a planned date that has passed is planned no more', P(db, 'p1').milestones.estListingOn, { on: '2026-12-23', planned: false });
+    const act = { history: [{ type: 'section', at: '2026-12-20T10:00:00.000Z', from: 'In Prep to List', to: 'Active' }], assignee: 'Agent B' };
+    await go(db, [blank(act)]);
+    check('a Listing Date from history and an agent from the assignee are not Asana\'s own', [P(db, 'p1').milestones.listedOn.on, P(db, 'p1').core.suggestedAgentIds], ['2026-10-05', ['agent-a']]);
+    await go(db, [blank({ subtasks: [sub(PREP, false)] })]);
+    check('a new checklist with no tick: the old one stays', seen(db), ALL);
+    await go(db, [blank({ subtasks: [sub(PREP, true), sub('Create Show Sheet', false)], fields: { '🗓️ Listing Date': '2026-12-20', '🧑‍💼 Point Person': 'AB' } })]);
+    check('real values win and the kept ones are dropped', [P(db, 'p1').milestones.listedOn.on, P(db, 'p1').milestones.exclusiveOn.on, P(db, 'p1').core.suggestedAgentIds, P(db, 'p1').asana.checklist[0].steps.map(s => s.done), P(db, 'p1').asana.kept],
+      ['2026-12-20', '2026-09-01', ['agent-b'], [true, false], { dates: { exclusiveOn: '2026-09-01', estListingOn: '2026-12-23' } }]);
+    await go(db, [blank({ subtasks: [sub(PREP, false)], fields: { '🧑‍💼 Point Person': null, '🗓️ Exclusive Date': '2026-12-01', '🗓️ Est. Listing Date': '2027-01-09' } })]);
+    check('dropped for good: a value Asana had and lost does not bring the old one back', [P(db, 'p1').milestones.listedOn, P(db, 'p1').core.suggestedAgentIds, P(db, 'p1').asana.checklist[0].steps.map(s => s.done), P(db, 'p1').asana.kept], [undefined, undefined, [false], undefined]);
+
+    const first = async (t, x) => { const d = relinked(x); await go(d, [t]); return seen(d); };
+    check('subtasks that failed to read are judged as nothing: the old checklist stays, and is still kept', await first(blank({ subtasks: undefined })), ALL);
+    check('one ticked on the first read wins at once', (await first(blank({ subtasks: [sub(PREP, true)] })))[3], ['agents', 'dates']);
+    check('"[Duplicate]" in the old name is the same home', await first(blank(), { asana: { gid: 'old', name: '[Duplicate] 1 Test St - 4A', projectGid: NJ, checklist: old } }), ALL);
+    const other = { asana: { gid: 'old', name: '9 Other St - 1B', projectGid: NJ, checklist: old } };
+    check('a relink to another home keeps nothing', await first(blank(), other), NONE);
+    check('nor the old checklist when the new one failed to read', await first(blank({ subtasks: undefined }), other), NONE);
+    check('a sale relinked to a rental keeps nothing', await first(blank({ fields: { 'Sale/Rent': 'For Rent' } })), NONE);
+    check('a rental relinked to a rental keeps', await first(blank({ fields: { 'Sale/Rent': 'For Rent' } }), { kind: 'rental' }), ALL);
+    check('a blank Sale/Rent agrees', await first(blank({ fields: { 'Sale/Rent': null } })), ALL);
+    check('the same task keeps nothing of its own: Asana\'s blank is a blank', await first(blank(), { asana: { gid: 'new', name: '1 Test St - 4A', projectGid: NJ, checklist: old } }), NONE);
+
+    const off = { milestones: { offMarketOn: { on: '2026-11-01', planned: false } }, stage: 'Off market' }, om = d => (P(d, 'p1').milestones.offMarketOn || {}).on || null;
+    const gy = x => blank(Object.assign({ section: 'Graveyard', fields: { 'Listing Status': 'Graveyard' } }, x));
+    const d1 = relinked(off); await go(d1, [gy()]);
+    const a1 = om(d1); await go(d1, [blank()]); const a2 = om(d1); await go(d1, [gy()]);
+    check('the off-market date stays while Off market, and is dropped for good once back on', [a1, a2, om(d1)], ['2026-11-01', null, null]);
+    const d2 = relinked(off); await go(d2, [gy({ history: [{ type: 'status', at: '2026-12-10T15:00:00.000Z', from: 'Active', to: 'Graveyard' }] })]);
+    check('the new task\'s own off-market date wins', om(d2), '2026-12-10');
+
+    const homes = { h1: { slug: '7-made-up-rd', lot: '1' }, h2: { slug: '7-made-up-rd', lot: '2' } };
+    const lot = async (gid, name, oldGid, oldName) => { const d = fakeDb({ dev_projects: [{ id: 'd1', slug: '7-made-up-rd', label: '7 Made Up Rd', market: 'NJ', milestones: {} }], properties: [listing('p1', gid, '7 Made Up Rd', 'House 1', { milestones: dates, asana: { gid: oldGid, name: oldName, projectGid: NJ, checklist: [] } })], asana_tasks: [line('z', 'z', { ignored: true })] });
+      await go(d, [task(gid, name)], {}, { opts: { homes } }); return Object.keys(P(d, 'p1').milestones).length; };
+    check('the same known lot under another name keeps; another lot does not', [await lot('h1', '7 Made Up Avenue - 1', 'old', '7 Made Up Rd (House 1)'), await lot('own', '7 Made Up Rd (House 1)', 'h1', '7 Made Up Avenue - 1'), await lot('h1', '7 Made Up Rd - 1', 'h2', '7 Made Up Rd - 2')], [3, 3, 0]);
+  }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

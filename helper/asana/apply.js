@@ -213,6 +213,40 @@ function snapshotOf(t, prev, at) {
   return out;
 }
 
+/* When another task is put behind a listing (a person's Relink changes only asana_gid, so the snapshot still names the old task), the
+   old dates, suggested agents and checklist are kept in properties.asana.kept until the new task has its own (D167):
+     { dates: { key: 'YYYY-MM-DD' }, agents: [id], checklist: [...] }, each key left out when there is nothing to keep.
+   keptOf: what this read starts from. Kept only for the same home (the same address, or the same known lot) and the same sale or rental;
+   any other relink puts a wrong link right, and the wrong home's values must go. */
+function keptOf(p, t, homes) {
+  const prev = p.asana || {};
+  if (!prev.gid || prev.gid === t.gid) return clone(prev.kept) || {};
+  const a = homes.keyOf(prev), b = homes.keyOf(t), was = L.addrOf(L.withoutDuplicate(prev.name));
+  const same = a && b ? a === b : L.sameAddress(L.withoutDuplicate(t.name), { address: was.street, unit: was.unit, city: was.town });
+  if (!same || !L.kindAgrees(t, p)) return {};
+  const kept = {}, dates = {}, ms = p.milestones || {}, agents = (p.core || {}).suggestedAgentIds || [], list = prev.checklist || [];
+  Object.keys(ms).forEach(k => { if (ms[k] && ms[k].on) dates[k] = ms[k].on; });
+  if (Object.keys(dates).length) kept.dates = dates;
+  if (agents.length) kept.agents = agents.slice();
+  if (list.length) kept.checklist = clone(list);
+  return kept;
+}
+/* settleKept: Asana's own value wins and the kept one goes for good. A date is Asana's when its own field is filled (a Listing Date
+   worked out from history is not), the agents when Point Person is filled (the assignee is not), the checklist once a step
+   is ticked among the subtasks sent in THIS read. The off-market date has no field: kept only while Off market with none from the new task. */
+function settleKept(kept, t, stage, ms, now) {
+  const filled = MAP.datesOf(t, [], now), today = MAP.localDay(now), dates = Object.assign({}, kept.dates);
+  Object.keys(dates).forEach(k => {
+    if (filled[k] || (k === 'offMarketOn' && (ms.offMarketOn || stage !== 'Off market'))) delete dates[k];
+    else ms[k] = { on: dates[k], planned: dates[k] > today };
+  });
+  const out = {};
+  if (Object.keys(dates).length) out.dates = dates;
+  if (kept.agents && !String((t.fields || {})['🧑‍💼 Point Person'] || '').trim()) out.agents = kept.agents;
+  if (kept.checklist && !(t.subtasks && MAP.checklistOf(t.subtasks).some(b => b.steps.some(s => s.done)))) out.checklist = kept.checklist;
+  return out;
+}
+
 async function writeRun(o, sr, out, now) {
   const { client, run } = o;
   const props = await client.select('properties');
@@ -482,7 +516,10 @@ async function writeRun(o, sr, out, now) {
     if (Object.keys(facts).length) core.facts = facts;
     const a = L.addrOf(t.name);
     if (a.town && !core.city && !core.neighborhood) core.city = a.town;
-    const agents = MAP.agentsOf(t, initials, roster).ids;
+    // another task behind this listing: what it had stays until the new task has its own (D167)
+    const ms = MAP.datesOf(t, t.history, now), old = p.milestones || {};
+    const kept = settleKept(keptOf(p, t, homes), t, patch.stage || p.stage, ms, now);
+    const agents = kept.agents || MAP.agentsOf(t, initials, roster).ids;
     if (!eq(agents, core.suggestedAgentIds || [])) {
       changes.push(log(own, 'suggestedAgentIds', core.suggestedAgentIds || [], agents));
       if (agents.length) core.suggestedAgentIds = agents; else delete core.suggestedAgentIds;
@@ -505,10 +542,13 @@ async function writeRun(o, sr, out, now) {
     }
     if (!eq(core, p.core)) patch.core = core;
 
-    const snap = snapshotOf(t, p.asana, Date.parse(now));
+    // another task's checklist is never carried by the snapshot itself: only `kept` may keep it
+    const other = p.asana && p.asana.gid && p.asana.gid !== t.gid;
+    const snap = snapshotOf(t, other ? Object.assign({}, p.asana, { checklist: [] }) : p.asana, Date.parse(now));
+    if (kept.checklist) snap.checklist = kept.checklist;
+    if (Object.keys(kept).length) snap.kept = kept;
     if (p.asana && p.asana.gone) changes.push(log(own, null, null, null, 'Asana task back'));
     if (!eq(snap, p.asana)) patch.asana = snap;
-    const ms = MAP.datesOf(t, t.history, now), old = p.milestones || {};
     if (!eq(ms, old)) {
       patch.milestones = ms;
       Object.keys(Object.assign({}, old, ms)).forEach(k => {

@@ -17,6 +17,9 @@
   global.GVC_SUPABASE = {
     url: 'https://hoszxrrlfhzbbrzenqvp.supabase.co',
     publishableKey: 'sb_publishable__ZPsjdQMlVWh3q3jbGKCEQ_UCvDnear',
+    /* the site lead's page (workspace/site/) signs in with a Google sign-in of its own, which asks for a name and email
+       only: this is its public client ID. The team's own is set in Supabase (Authentication, Google). */
+    siteGoogleClient: '753996441136-179l9765dofrf5k3u5tmbnrcescf8luc.apps.googleusercontent.com',
     photoBucket: 'property-photos',
     /* photos are downscaled to this on the long edge before upload — well
        past what a Letter page prints at 300dpi, and about 7 MB per

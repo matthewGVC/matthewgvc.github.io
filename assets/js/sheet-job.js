@@ -107,6 +107,7 @@
       out.push('assessments');
       if (coop && own === 'co-op') out.push('maintenance', 'maxFinancing', 'flipTax');
       else out.push('commonCharges', 'taxesMonthly');
+      if (coop && own === 'condo' && typeOf(row) === 'Condop') out.push('maintenance');   // a Condop prints it too (Matt, 2026-12-21)
     }
     if (house) out.push('sqft', 'lotSize', 'parking');
     return out;
@@ -137,7 +138,7 @@
     MONEY.forEach(function (n) { var x = v(n); s[n] = x === null ? '' : (numOf(x) !== null ? money(numOf(x)) : String(x)); });
     if (s.kind === 'rental') MONEY.forEach(function (n) { s[n] = ''; });
     if (s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market))) { s.commonCharges = ''; s.taxesMonthly = ''; }
-    else s.maintenance = '';
+    else if (!L.isCondop(s)) s.maintenance = '';
     var mf = v('maxFinancing');
     // an NYC co-op's line only, as FIELDS says: a condo's max financing (since the cheat sheet, 11-04) stays off the sheet
     if (!(s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market)))) mf = null;

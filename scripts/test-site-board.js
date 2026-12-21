@@ -110,12 +110,17 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
   async function open(opts) {
     const ctx = await browser.newContext(opts.phone ? { viewport: { width: 390, height: 844 } } : { viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
-    const errs = [];
+    const errs = [], asked = []; let claimed = false;
     page.on('pageerror', e => errs.push(String(e)));
     await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
     await page.route('**/rest/v1/**', r => {
       const table = new URL(r.request().url()).pathname.split('/').pop();
       const body = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
+      asked.push(table);
+      if (opts.nobody && table !== 'site_board') return body(table === 'claim_member' ? null : []);
+      if (opts.first && table === 'members') return body([]);
+      if (opts.first && table === 'claim_member') return setTimeout(() => { claimed = true; body({ role: 'site' }); }, 150);
+      if (opts.first && table === 'site_board' && !claimed) return r.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"Not allowed."}' });
       if ((table === 'members' || table === 'my_member') && opts.whoFail) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' });
       if (table === 'members' || table === 'my_member') return body([opts.member || { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] }]);
       if (table === 'site_board') {
@@ -125,7 +130,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
       return body([]);
     });
     await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
-    return { page, ctx, errs };
+    return { page, ctx, errs, asked };
   }
   const fixture = async (o) => {
     await o.page.goto(BASE + '/scripts/fixtures/site-board.html');
@@ -215,6 +220,18 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     o = await open({ whoFail: true, devs: [BARE1] });
     const noWho = await fixture(o);
     check('a failed check of who is here: the couldn\'t-load card, no schedule sentence, nothing else drawn', [!!noWho.failed, await o.page.evaluate(() => (document.querySelector('#couldntLoad b') || {}).textContent || null), await o.page.evaluate(() => /No schedule has been entered/.test(document.body.innerText)), await o.page.evaluate(() => document.querySelectorAll('.st-house, .st-lead').length)], [true, 'The builds couldn\'t load', false, 0]);
+    await o.ctx.close();
+
+    // his very first sign-in: his place on the list is taken first, then the builds are read
+    o = await open({ first: true, devs: [BARE1] });
+    const first = await fixture(o);
+    check('a first sign-in draws the builds, no reload needed', [!!first.failed, (await shape(o.page)).h1], [false, 'New Jersey builds']);
+    await o.ctx.close();
+
+    // a Google account nobody invited: told so, with a way to use another, and the builds are never asked for
+    o = await open({ nobody: true, devs: [BARE1] });
+    await fixture(o);
+    check('an account not on the list: says so, offers another, reads no builds', [await o.page.textContent('#notListed b'), await o.page.textContent('#notListed button'), o.asked.includes('site_board')], ['This Google account isn\'t on the list', 'Use another account', false]);
     await o.ctx.close();
 
     // the phone: 390 wide, nothing past the edge

@@ -212,26 +212,35 @@
     return { html: html, plan: p, states: states, today: today };
   }
 
+  // a Google account nobody invited (his own Gmail, say): reloading would never help, another account might
+  function notListed(host, P) {
+    host.innerHTML = '<div class="card empty" id="notListed"><b>This Google account isn\'t on the list</b>Try your work account, or ask James.<div style="margin-top:14px"><button class="b primary" type="button" style="min-height:44px">Use another account</button></div></div>';
+    host.querySelector('button').addEventListener('click', function () {
+      var again = function () { global.location.reload(); };
+      Promise.resolve().then(P.signOut).then(again, again);
+    });
+  }
   function mount(host, o) {
     o = o || {};
     var P = global.GVC_PROPS, SEES = global.GVC_SEES, SK = global.GVC_SKEL, SHELL = global.GVC_SHELL;
     host.classList.add('st');
     host.innerHTML = '<div class="st-wait" id="stWait"></div>';
     if (SK) SK.show(host.querySelector('#stWait'), 'row', 4);
-    return Promise.all([
-      P.whoAmI().then(function (w) { return { w: w }; }, function (e) { return { w: null, e: e }; }),
-      P.call('/rest/v1/rpc/site_board', { method: 'POST', body: '{}' })
-    ]).then(function (r) {
-      var w = r[0].w;
-      // a failed check of who is here (no role) is never drawn as "no schedule": the page says it couldn't load
-      if (!w || w.checkFailed || !w.role) throw new Error(SHELL && SHELL.CANT_CHECK || 'Couldn\'t check your account just now. Reload the page to try again.');
-      var S = SEES.of(w), today = nyDay(o.now);
+    // one after the other: a first sign-in takes the person's place on the list inside whoAmI, and the builds are refused until it has
+    return P.whoAmI().catch(function () { return null; }).then(function (w) {
+      // a failed check of who is here is never drawn as "no schedule": the page says it couldn't load
+      if (!w || w.checkFailed) throw new Error(SHELL && SHELL.CANT_CHECK || 'Couldn\'t check your account just now. Reload the page to try again.');
+      if (!w.role) throw Object.assign(new Error('not listed'), { notListed: true });
+      return P.call('/rest/v1/rpc/site_board', { method: 'POST', body: '{}' }).then(function (r) { return [w, r]; });
+    }).then(function (r) {
+      var w = r[0], S = SEES.of(w), today = nyDay(o.now);
       // the owner, an admin or ops see every state in the answer; View as (and a real site lead) narrows it to the viewer's own
       var out = render(r[1], { today: today, now: o.now, markets: S && S.markets ? S.markets : null });
       host.innerHTML = out.html;
       return { today: today, states: out.states, lateCount: out.plan.lateCount, houses: out.plan.houses.length, bare: out.plan.bare.length };
     }).catch(function (e) {
-      if (SHELL && SHELL.couldntLoad) SHELL.couldntLoad({ host: host, title: 'The builds couldn\'t load', e: e, needs: ['GVC_PROPS', 'GVC_SEES'] });
+      if (e && e.notListed) notListed(host, P);
+      else if (SHELL && SHELL.couldntLoad) SHELL.couldntLoad({ host: host, title: 'The builds couldn\'t load', e: e, needs: ['GVC_PROPS', 'GVC_SEES'] });
       throw e;
     });
   }

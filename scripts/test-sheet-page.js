@@ -481,6 +481,18 @@ function part(n) {
 
   /* ---------- Rebuild, drafts and the floorplan ---------- */
   if (part(4)) {
+  // a Condop prints its maintenance (Matt, 2026-12-21: 401 E89 - 18/19E printed no monthly cost); a condo with the same fact does not
+  const costs = async type => {
+    const rows = rowsFor({}), r = rows.properties[0];
+    r.core.propertyType = type; delete r.core.commonCharges; delete r.core.taxesMonthly; delete r.core.facts.commonCharges; delete r.core.facts.taxesMonthly;
+    r.core.maintenance = 3000; r.core.facts.maintenance = rec(3000, 'DE');
+    const x = await open(browser, { rows });
+    const got = await x.page.evaluate(() => [[...document.querySelectorAll('.lg-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).filter(s => /Maint|Carrying|Charges|Taxes/.test(s)), document.querySelector('[data-field="maintenance"]').closest('.field').style.display !== 'none',
+      document.querySelector('[data-field="taxDeductible"]').closest('.field').style.display !== 'none', /taxes are included/.test(document.body.textContent)]);
+    const errs = x.errors.slice(); await x.ctx.close(); return [got, errs];
+  };
+  check('Condop: the sheet prints Maintenance and the monthly total, and its box shows; no co-op note or tax-deductible box', await costs('Cond-op'), [[['Maintenance$3,000', 'Est. Monthly Carrying$3,000'], true, false, false], []]);
+  check('Condo: no Maintenance line and no box', await costs('Condo'), [[[], false, false, false], []]);
   // Rebuild: the banner lists what changed since the last build
   const BF = { v: 1, market: 'NYC', kind: 'sale', ownership: 'condo', facts: { price: 4750000, beds: 3, baths: 2, halfBaths: null, neighborhood: 'Testville', yearBuilt: null, headline: null,
     interiorFeatures: ['South exposure', 'Wood floors'], buildingFeatures: ['Pre-war'], assessments: null, commonCharges: 2200, taxesMonthly: 1900 },

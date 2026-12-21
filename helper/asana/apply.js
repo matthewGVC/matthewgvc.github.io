@@ -340,7 +340,7 @@ async function writeRun(o, sr, out, now) {
   fresh.forEach((t, g) => allListing.set(g, Object.assign({}, t, { history: t.history || (allListing.get(g) || {}).history || [] })));
 
   // a duplicate no listing holds is no house or land task of a development
-  allListing.forEach((t, g) => { if (L.isDuplicate(t.name) && !props.some(p => p.asana_gid === g)) allListing.delete(g); });
+  const siteTasks = Array.from(allListing.values()).filter(t => !L.isDuplicate(t.name) || props.some(p => p.asana_gid === t.gid));
 
   for (const d of run.devs || []) {
     let dev = devs.find(x => x.asana_project_gid === d.project.gid);
@@ -356,7 +356,7 @@ async function writeRun(o, sr, out, now) {
       batch_day: !!t.completedAt && batch.indexOf(MAP.localDay(t.completedAt)) !== -1 })));
     if (!dev) continue;
     const addrs = L.devAddresses(dev, d.project);
-    const atDev = Array.from(allListing.values()).filter(t => addrs.some(x => A.sameStreet(t.name, x)));
+    const atDev = siteTasks.filter(t => addrs.some(x => A.sameStreet(t.name, x)));
     const houses = atDev.filter(t => MAP.isGvcListing(t)), lands = atDev.filter(t => !MAP.isGvcListing(t));
     houses.forEach(h => { devOfListing[h.gid] = dev.id; });
     const needles = looseNeedles([dev, { name: d.project.name }]);
@@ -407,7 +407,7 @@ async function writeRun(o, sr, out, now) {
     await saveDev(dev, build);
   }
   (run.loose || []).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
-  const listingTasks = Array.from(allListing.values());   // MAP.ownPurchase's TJ New Dev listings
+  const listingTasks = siteTasks;   // MAP.ownPurchase's TJ New Dev listings
 
   /* ---------- listings ---------- */
   const factsOf = t => { const f = MAP.factsOf(t); delete f.kind; return f; };

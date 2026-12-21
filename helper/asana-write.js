@@ -692,7 +692,7 @@ async function checkBefore(call, req, rows, o) {
   // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
   const tasks = rows.tasks || [];
   if (tasks.length >= READ_CAP) throw stop(START_SAY.wide);
-  const hits = tasks.filter(t => t && t.property_id == null && t.ignored !== true && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameAddress(t.name, coreOf(req)) &&
+  const hits = tasks.filter(t => t && t.property_id == null && t.ignored !== true && !LINK.isDuplicate(t.name) && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameAddress(t.name, coreOf(req)) &&
     LINK.saleRentOf(t) === kindOf(req) && (LINK.ACTIVE.indexOf(MAP.stageOf(t).stage) !== -1 || MAP.stageOf(t).stage === 'Pitch'))
     .sort((x, y) => { const a = LINK.ACTIVE.indexOf(MAP.stageOf(x).stage), c = LINK.ACTIVE.indexOf(MAP.stageOf(y).stage);
       return (a === -1 ? 9 : a) - (c === -1 ? 9 : c) || String(y.modified_at || '').localeCompare(String(x.modified_at || '')); });

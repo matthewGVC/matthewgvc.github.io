@@ -186,7 +186,9 @@ async function syncOnce(o) {
     // since is only for the modified_since query; a full read asks for (and details) every task
     run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked) });
   }
-  const res = await applyRun({ client, run, now, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });
+  const res = await applyRun({ client, run, now, asana, home: o.home || cfg.home, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });
+  if (res.asked && (res.asked.asked || res.asked.waiting)) console.log('asana: asked about ' + res.asked.asked + ' missing task' + (res.asked.asked === 1 ? '' : 's') + ', ' +
+    res.asked.gone + ' listing' + (res.asked.gone === 1 ? '' : 's') + ' marked gone, ' + res.asked.waiting + ' waiting');
   // social posts per job: read whole every run (a few pages); a failure here never fails the sync
   if (o.kind !== 'people' && o.kind !== 'events' && run.ok !== false && cfg.asana && cfg.asana.posts) {
     try {

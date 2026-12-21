@@ -87,8 +87,9 @@ function cliAsk(o) {
           const said = String(j.result || j.subtype || 'no answer').replace(/\s+/g, ' ').slice(0, 120);
           const s = Number(j.api_error_status) || 0;
           if (s === 429 || /usage limit|limit reached|rate limit/i.test(said)) return end(failed(said, 402));
+          if (s === 401) return end(failed('Claude Code on this PC is not signed in', 401));
           if (s >= 400 && s < 500 && s !== 408 && s !== 409) return end(failed(said, s));
-          if (!s && signedOut(said)) return end(failed(said, 401));
+          if (!s && signedOut(said)) return end(failed('Claude Code on this PC is not signed in', 401));
           return end(failed(said, s >= 500 ? s : undefined));
         }
         if (j.structured_output && typeof j.structured_output === 'object') return end(null, j.structured_output);

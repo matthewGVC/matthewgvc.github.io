@@ -339,9 +339,11 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, {});
   check('a healthy sync has no reason line', [(await pillOf(t.page, '#wsFootSync'))[3], (await pillOf(t.page, '#wsFootAsana'))[3]], [null, null]);
-  // the Overview no longer reads sync_runs or sync_state itself: the owner's page asks only what the side panel needs (DE run, Asana run, the events check), one row each
+  // the phone's one-word summary: Drive never connected in this browser is not a failed sync
+  check('healthy syncs and no Google Drive: the phone\'s sync button says Synced, in no alarm', await t.page.evaluate(() => [document.querySelector('.sync-mini-l').textContent, document.querySelector('#wsSyncMini .dot').className]), ['Synced', 'dot ok']);
+  // the owner's page asks only what the side panel needs (DE run, Asana run, the events check) and whether questions to Claude were stopped, one row each
   const syncUrls = t.urls.filter(u => /sync_runs|sync_state/.test(u));
-  check('the Overview makes no sync read of its own: one DE run, one Asana run and one events check, each limited to one row', [syncUrls.length, syncUrls.every(u => /limit=1$/.test(u)), syncUrls.filter(u => /sync_state/.test(u)).length], [3, true, 1]);
+  check('the owner\'s Overview reads one DE run, one Asana run, one events check and one stop of the questions to Claude, each limited to one row', [syncUrls.length, syncUrls.every(u => /limit=1$/.test(u)), syncUrls.filter(u => /sync_state/.test(u)).length], [4, true, 1]);
   await t.ctx.close();
 
   t = await open(browser, { rows: rowsFor({ sync_state: [{ kind: 'asana-events', checked_at: iso(NOW - 11 * 60e3), ok: true, detail: null }], sync_runs: [{ kind: 'de', started_at: iso(NOW - 3600e3), ok: true }, { kind: 'asana', started_at: iso(NOW - 6 * 3600e3), ok: true }] }) });
@@ -458,8 +460,14 @@ function part(n) {
   /* the owner's one line when the desktop app's questions to Claude were stopped for the day (helper/usage.js) */
   {
     const stop = { kind: 'usage', started_at: iso(NOW - 2 * 3600e3), ok: false, errors: [{ detail: 'today\'s limit of 300 questions to Claude is used; the rest wait for tomorrow' }] };
+    const signedOut = { kind: 'usage', started_at: iso(NOW - 2 * 3600e3), ok: false, errors: [{ detail: 'Claude turned the question down (401: Failed to authenticate: this login reached its time limit); nothing asks again until tomorrow' }] };
     const note = async o => { const x = await open(browser, Object.assign({ path: '/workspace/match/' }, o)); await x.page.waitForTimeout(300); const v = await x.page.evaluate(() => { const e = document.getElementById('usageNote'); return e.hidden ? null : e.textContent; }); await x.page.context().close().catch(() => {}); return v; };
     check('match: the owner sees one line when the questions to Claude stopped in the last day', /paused: today's limit of 300 questions to Claude is used.*Nothing is lost/.test(await note({ rows: rowsFor({ sync_runs: [stop] }) }) || ''), true);
+    check('match: a sign-out on the PC says so, and what to run', /signed out on Matt's PC.*claude auth login/.test(await note({ rows: rowsFor({ sync_runs: [signedOut] }) }) || ''), true);
+    check('Overview: the owner sees the sign-out, not the daily limit; nobody else sees either', [
+      /signed out on Matt's PC/.test(await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [signedOut] }) }) || ''),
+      await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [stop] }) }),
+      await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [signedOut] }), members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] })], [true, null, null]);
     check('match: no line with no stop, with an old one, or for anyone but the owner', [
       await note({}),
       await note({ rows: rowsFor({ sync_runs: [Object.assign({}, stop, { started_at: iso(NOW - 30 * 3600e3) })] }) }),

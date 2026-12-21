@@ -65,6 +65,8 @@ const fails = p => p.then(() => null, e => ({ message: e.message, status: e.stat
     check('not signed in: a 401', (await fails(out('q', SCHEMA))).status, 401);
     const out2 = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login' }, []) });
     check('not signed in, said as a result: a 401', (await fails(out2('q', SCHEMA))).status, 401);
+    const out3 = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'success', is_error: true, api_error_status: 401, result: 'Failed to authenticate: this login reached its time limit' }, []) });
+    check('a sign-in that ran out: a 401 in our own words, which the pages know', await fails(out3('q', SCHEMA)), { message: 'Claude Code on this PC is not signed in', status: 401 });
     const crash = Via.cliAsk({ spawn: fakeSpawn('', []) });
     check('nothing printed (a crash): this question fails, the day is not stopped', await fails(crash('q', SCHEMA)), { message: 'Claude Code gave no answer (it ended with code 0)', status: null });
     const retries = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'error_max_structured_output_retries', is_error: true }, []) });

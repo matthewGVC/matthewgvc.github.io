@@ -15,6 +15,8 @@
      status    every request answers this HTTP status (e.g. 401)
      fail      { <projectGid>: status }      that project's task list fails
      failTask  { <taskGid>: status }         that task's subtasks and stories fail
+     elsewhere [rawTask]                     tasks in none of those projects, answered only by GET /tasks/<gid>
+     hidden    { <taskGid>: status }         GET /tasks/<gid> answers this status (403: out of sight)
    modified_since is honoured, like Asana: only tasks modified after it.
    ============================================================ */
 'use strict';
@@ -46,6 +48,11 @@ function replayFetch(dir, over) {
     if ((m = p.match(/^\/tasks\/(\d+|[\w-]+)\/(subtasks|stories)$/)) && o.failTask && o.failTask[m[1]]) return res({ errors: [{ message: 'failed' }] }, o.failTask[m[1]]);
     if ((m = p.match(/^\/tasks\/(\d+|[\w-]+)\/subtasks$/))) return list((o.subtasks && o.subtasks[m[1]]) || []);
     if ((m = p.match(/^\/tasks\/(\d+|[\w-]+)\/stories$/))) return list((o.stories && o.stories[m[1]]) || []);
+    if ((m = p.match(/^\/tasks\/([\w-]+)$/))) {          // one task: found in any project the test built, else deleted
+      if (o.hidden && o.hidden[m[1]]) return res({ errors: [{ message: 'refused' }] }, o.hidden[m[1]]);
+      const hit = [].concat(...Object.values(o.tasks || {}), o.elsewhere || []).find(t => t.gid === m[1]);
+      return hit ? res({ data: hit }) : res({ errors: [{ message: 'not found' }] }, 404);
+    }
     if ((m = p.match(/^\/projects\/(\d+)$/))) {
       const pr = o.projects && o.projects[m[1]];
       return pr ? res({ data: pr }) : res({ errors: [{ message: 'not found' }] }, 404);

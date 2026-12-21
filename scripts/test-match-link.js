@@ -176,6 +176,8 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
     L.jobCandidates(ROWS[0], 'de', DEL, A).map(c => [c.link.id, c.same]), [['9201', true], ['9206', false]]);
   const TASKS = [{ gid: '1', kind: 'listing', name: 'Pheasant Ln 204' }, { gid: '2', kind: 'listing', name: '1006 Pheasant Ln, Wall', property_id: 'p1' },
     { gid: '3', kind: 'listing', name: 'Taken', property_id: 'p2' }, { gid: '4', kind: 'dev', name: 'A dev task' }, { gid: '5', kind: 'listing', name: 'Ignored', ignored: true }];
+  check('job picker: a task marked "[Duplicate]" is never offered', L.jobCandidates(ROWS[0], 'asana', ['1006 Pheasant Ln', '[Duplicate] 1006 Pheasant Ln', '1006 Pheasant Ln [ DUPLICATE ]', '1006 Pheasant Ln - Duplicate Key']
+    .map((name, i) => ({ gid: 'd' + i, kind: 'listing', name, section: 'Active', property_id: null, ignored: false })), A).map(c => c.link.gid).sort(), ['d0', 'd3']);
   const tc = L.jobCandidates(Object.assign({}, ROWS[0], { asana_gid: '2' }), 'asana', TASKS, A);
   check('from the job, Asana: listing tasks not another job\'s; the linked one first', tc.map(c => [c.link.gid, c.current]), [['2', true], ['1', false]]);
   api = fakeApi([['PATCH', '/rest/v1/properties', [{ id: 'p3', version: 2 }]]]);

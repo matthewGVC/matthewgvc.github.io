@@ -10,15 +10,15 @@
    Gmail sign-in is saved (helper/mail/sign-in.js). It goes to weeklyTo in the
    helper's config, Matt alone until he adds the team (11-03).
 
-     sendWeekly({ cfg, client, mail, today? }) → { to, subject, id }
+     sendWeekly({ cfg, client, mail, today?, now? }) → { to, subject, id }
      lastSent(cfg) → when the last one went (weekly-sent.json in the helper's home)
 
-     build({ properties, pitches, devProjects, changes, documents }, { today, market })
+     build({ properties, pitches, devProjects, changes, documents, leads, showings }, { today, market, now })
        → { subject, html, counts }   pure: no fetch, no file, no clock
 
    One email: a navy head with the four figures (live, in contract, closed
    this week, errors open), then, each section only when it has something:
-     For Monday (the agenda, by rules), Deal dates (the next two weeks),
+     For Monday (the agenda, by rules), Deal dates (the next two weeks), Showings (this week's),
      New developments, Leads, What changed this week, Marketing.
    A deal date is in one place only, Deal dates: the agenda doesn't repeat it.
    Bosses get every market; an ops manager's edition is one market. Our own
@@ -27,6 +27,8 @@
    the team's own change-log lines.
    Leads (stage 11d): counts only, in the every-market edition only, from assets/js/leads.js. The week is the 7 days
    ending the day before the last good read's day; opts.nyToday is the real New York day (the read is "old" against it).
+   Showings (stage 11d, part 2): how many each listing had in the week ending at opts.now, and how many of those still need
+   feedback (assets/js/showings.js). Never what was said or who came. A development's unit stays out, as on its own page.
    ============================================================ */
 'use strict';
 
@@ -35,6 +37,7 @@ const B = require('../assets/js/dev-build.js');
 const WORDS = require('../assets/js/words.js');
 const MK = require('../assets/js/markets.js');
 const L = require('../assets/js/leads.js');
+const S = require('../assets/js/showings.js');
 
 const SITE = 'https://matthewgvc.github.io/workspace/';
 const DEAL_KEYS = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn', 'closedOn'];
@@ -179,6 +182,23 @@ function build(rows, opts) {
     if (m === 'ok' && !lines.length) return '';
     return rowsOf((m === 'stale' ? [{ body: muted(esc(L.emailUpdated(readDay, year))) }] : []).concat(lines.map(t => ({ body: esc(t) }))));
   })();
+  /* showings: the week's count per listing; a read that failed (rows.showings null) draws nothing */
+  const showingsBody = (() => {
+    const sh = rows.showings;
+    if (!sh || !opts.now) return '';
+    const houses = new Set((rows.devProjects || []).map(d => d.house_listing_id).filter(Boolean));
+    const owner = {};
+    listings.forEach(j => { if (!j.devProjectId || houses.has(j.id)) owner[j.id] = j; });
+    devs.forEach(j => { if (j.house) owner[j.house.id] = j; });
+    const list = S.join(sh.events, sh.typed), wait = new Set(S.waiting(list, sh.feedback, today)), by = {};
+    S.week(list, opts.now).forEach(e => {
+      if (!owner[e.property_id]) return;
+      const g = by[e.property_id] = by[e.property_id] || { job: owner[e.property_id], n: 0, need: 0 };
+      g.n++; if (wait.has(e)) g.need++;
+    });
+    return rowsOf(Object.keys(by).map(k => by[k]).sort((a, b) => a.job.name < b.job.name ? -1 : 1).map(g => ({ body: link(g.job) + ': ' +
+      g.n + (g.n === 1 ? ' showing' : ' showings') + (g.need ? ', ' + g.need + (g.need === 1 ? ' needs feedback' : ' need feedback') : '') })));
+  })();
   const marketingBody = rowsOf((Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n })).join(', ') }] : [])
     .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.join(', ')) + ')')).join(', ') }] : []));
 
@@ -199,11 +219,12 @@ function build(rows, opts) {
     '</tr></table></td></tr>' +
     sec('For Monday', agendaBody, agenda.length ? agenda.length + ' topic' + (agenda.length === 1 ? '' : 's') : '') +
     sec('Deal dates', dealsBody, 'next two weeks') +
+    sec('Showings', showingsBody, 'this week') +
     sec('New developments', devBody, devs.length + ' in work') +
     sec(L.EMAIL_HEAD, leadsBody, L.EMAIL_NOTE) +
     sec('What changed this week', changedBody) +
     sec('Marketing', marketingBody) +
-    (agendaBody || dealsBody || devBody || leadsBody || changedBody || marketingBody ? '' : '<tr><td style="padding:32px 40px 0;font:15px/1.5 ' + SANS + ';color:' + C.soft + '">A quiet week: nothing to report.</td></tr>') +
+    (agendaBody || dealsBody || showingsBody || devBody || leadsBody || changedBody || marketingBody ? '' : '<tr><td style="padding:32px 40px 0;font:15px/1.5 ' + SANS + ';color:' + C.soft + '">A quiet week: nothing to report.</td></tr>') +
     '<tr><td style="padding:36px 40px 32px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' +
     '<td style="background:' + C.navy + ';padding:12px 22px"><a href="' + SITE + '" style="font:bold 13px/1 ' + SANS + ';letter-spacing:.06em;text-transform:uppercase;color:' + C.paper + ';text-decoration:none">Open the workspace</a></td>' +
     '</tr></table>' +
@@ -216,12 +237,18 @@ const MATT = 'matthew@gvcrealestateteam.com';
 const sentFile = cfg => require('path').join(cfg.home || '', 'weekly-sent.json');
 function lastSent(cfg) { try { return new Date(JSON.parse(require('fs').readFileSync(sentFile(cfg), 'utf8')).at); } catch (e) { return null; } }
 
-async function readRows(db) {
+// the last second of a New York day, for a preview of a past week
+function endOfDay(day) {
+  const next = L.addDays(day, 1);
+  return ['T04:00:00Z', 'T05:00:00Z'].map(t => new Date(Date.parse(next + t) - 1000)).filter(d => L.nyDay(d) === day).pop();
+}
+
+async function readRows(db, now) {
   const [properties, pitches, devProjects, changes, documents] = await Promise.all([
     db.select('properties'), db.select('pitches'), db.select('dev_projects'),
     db.select('changes', null, '*', { order: 'at.desc', limit: 2000 }), db.select('documents').catch(() => [])
   ]);
-  return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents, leads: await readLeads(db) };
+  return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents, leads: await readLeads(db), showings: await readShowings(db, now) };
 }
 
 /* the lead counts, or null when they can't be read (the email then says nothing about leads, and still goes out): the state
@@ -240,10 +267,30 @@ async function readLeads(db) {
   } catch (e) { return null; }
 }
 
+/* the showings of the 15 days ending at `now`, or null when any of it can't be read (the email then says nothing about them).
+   No title, place or name is asked for, and of the workspace's feedback only which showing it is on */
+async function readShowings(db, now) {
+  if (!now) return null;
+  try {
+    const last = L.nyDay(now), first = L.addDays(last, -14), CHUNK = 50;
+    const events = await db.select('calendar_events', { kind: 'listing_showing' }, 'event_key,kind,starts_at,ends_at,cancelled,market,property_id,notes_feedback',
+      { limit: 500, order: 'starts_at.desc', where: ['starts_at=gte.' + first + 'T00:00:00Z', 'starts_at=lte.' + new Date(now).toISOString()] });
+    const typed = await db.select('typed_showings', null, 'id,event_key,property_id,shown_on,separate,created_at',
+      { limit: 500, order: 'shown_on.desc', where: ['shown_on=gte.' + first, 'shown_on=lte.' + last] });
+    const ids = [...new Set(events.concat(typed).map(e => e.property_id).filter(Boolean))], feedback = [];
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const got = await db.select('showing_feedback', null, 'id,event_key,created_at', { where: ['property_id=in.(' + ids.slice(i, i + CHUNK).join(',') + ')'] });
+      got.forEach(f => feedback.push({ event_key: f.event_key, created_at: f.created_at, text: 'said' }));   // a line is never blank (0032), so that it is there is enough
+    }
+    return { events, typed, feedback };
+  } catch (e) { return null; }
+}
+
 // every market in one email for now; per-market editions are stage 13
 async function sendWeekly(o) {
   const to = [].concat(o.cfg.weeklyTo || MATT);
-  const r = build(await readRows(o.client), { today: o.today || W.today(), nyToday: o.nyToday || L.nyDay(new Date()) });
+  const now = o.now || new Date();
+  const r = build(await readRows(o.client, now), { now, today: o.today || W.today(), nyToday: o.nyToday || L.nyDay(new Date()) });
   const id = await o.mail.send({ to, subject: r.subject, html: r.html });
   require('fs').writeFileSync(sentFile(o.cfg), JSON.stringify({ at: new Date().toISOString(), to, subject: r.subject }));
   return { to, subject: r.subject, id };
@@ -265,7 +312,8 @@ async function main(argv) {
   const arg = k => { const i = argv.indexOf(k); return i !== -1 ? argv[i + 1] : null; };
   const market = arg('--market'), today = arg('--date') || W.today();
   if (market && !MK.get(market)) { console.log('Unknown market ' + market + ': use ' + MK.CODES.join(', ')); return; }
-  const r = build(await readRows(db), { today, market, nyToday: L.nyDay(new Date()) });
+  const now = arg('--date') ? endOfDay(today) : new Date();
+  const r = build(await readRows(db, now), { now, today, market, nyToday: L.nyDay(new Date()) });
   const out = path.join(__dirname, '..', 'exports', 'weekly-report-' + today + (market ? '-' + market : '') + '.html');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, r.html);
@@ -273,4 +321,4 @@ async function main(argv) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });
-module.exports = { build, sendWeekly, lastSent };
+module.exports = { build, sendWeekly, lastSent, readRows, endOfDay };

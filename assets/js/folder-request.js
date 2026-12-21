@@ -12,7 +12,7 @@
                                              strings, so the scan, the Errors line and the page must agree).
                                              start_listing and point_person (migration 0044) are on the row only
                                              for startListing with a point person and no propertyId; every other
-                                             row is the one it always was. fresh_folder (0047) is on it only for `fresh`
+                                             row is the one it always was. fresh_folder (0049) is on it only for `fresh`
                                              with a propertyId: a clean year folder for a listing already here
      GVC_FOLDER_REQUEST.fits({ market, type, unit, town }, folder) → where a home's folder sits (its last year folder
                                              aside): 'ok' under this market's folder for the type, exactly as deep as one

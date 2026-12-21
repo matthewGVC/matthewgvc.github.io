@@ -35,7 +35,7 @@
 
    A home that comes back gets a clean folder of its own inside its old one ("5A/2026 listing", a rental "5A/2026 rental";
    R7, D166; fresh-folder.js has the rules). Two doors: Start a listing (above), and a request with fresh_folder (migration
-   0047) for a listing in Prep that is already here (makeFresh). freshPlace() picks the old folder for both: the linked one, or
+   0049) for a listing in Prep that is already here (makeFresh). freshPlace() picks the old folder for both: the linked one, or
    the one at the rule's path when it holds something, or a single similar one that is safely this home; none, and the plain
    folder is made as ever; one that is not surely this one home's is a stop, in words. The listing is then pointed at the new
    folder in one write that also starts a new `scan` ({ folderUrl, fresh: { since, earlierUrl, own } }). A plain request that stops at

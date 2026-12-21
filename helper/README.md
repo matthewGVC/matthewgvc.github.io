@@ -149,7 +149,7 @@ listing. Asana stays the master of which listings exist: the form never writes a
 - **The money rule:** the creator is held to ten a day (`START_DAILY`) by a count file written before each call; the Claude and
   Asana-read caps elsewhere are untouched.
 
-### A fresh folder (R7, D166; migration 0047, not applied yet)
+### A fresh folder (R7, D166; migration 0049, not applied yet)
 
 A home that comes back gets a clean year folder inside its own folder: `5A/2026 listing` or `5A/2026 rental`, then `2026 listing 2` up to nine.
 The old files are never moved, renamed or read as the new listing's.

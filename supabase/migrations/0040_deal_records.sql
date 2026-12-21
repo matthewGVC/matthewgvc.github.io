@@ -31,6 +31,7 @@
 --
 -- Needs 0008 (member_role) and 0025 (places, buildings). Safe to run more than once. Back up first
 -- (node helper/backup.js). The way back is supabase/undo/0040_undo.sql (owner SQL, never a script).
+-- A later file (0047) narrows who reads these two tables, by market: run it again after running this one.
 -- ============================================================
 
 -- ---------- who reads ----------

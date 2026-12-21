@@ -65,9 +65,10 @@
 .facts .v{font:400 22px/1.2 var(--gvc-font-display);margin-top:4px;overflow-wrap:anywhere;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .facts .s{font-size:13px;color:var(--ink-soft);margin-top:4px}
 .facts .src{margin-top:6px}   /* the source chip: its own line in every tile, so values share a baseline */
-.two{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;align-items:start;margin-top:24px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;align-items:start}
 .two > div{min-width:0}
-.one{margin-top:24px}
+/* the page's sections, from the figures down: one gap above each that has something in it, so no two cards touch */
+#topHost ~ *:not(:empty){margin-top:24px}
 .log{list-style:none;margin:0;padding:0}
 .log li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .log li > div{min-width:0;overflow-wrap:anywhere}
@@ -183,13 +184,10 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 .mr{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .mtick{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .mtick .inp{width:auto}
-/* the Marketing materials card (a pitch's Pieces card) sits under the facts, above the Stages */
-#piecesCard,#kitCard{margin-top:24px}
 /* a development at a glance: phones only, where the overview is too long to scan (overhaul 7b-4) */
-#glanceCard{display:none;margin:16px 0 24px}
+#glanceCard{display:none}
 @media (max-width:700px){#glanceCard{display:block}}
-/* leads on a development (stage 11d): straight after the glance card, full width; the host is empty (no gap) unless the card is drawn */
-#leadsHost:not(:empty){margin-top:24px}
+/* leads on a development (stage 11d): straight after the glance card, full width */
 #leadsCard p{margin:0}
 #leadsCard .ld-links{list-style:none;margin:12px 0 0;padding:0}
 #leadsCard .ld-links a{min-height:40px}
@@ -759,7 +757,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
       var ahead = d.on > today;   // today's date has happened: the same line datesOf draws for "planned"
       return '<li' + (ahead ? ' class="ahead"' : '') + '><span class="k">' + esc(d.label) + '</span><span class="v">' + esc(W.fmtDayYear(d.on)) + '</span></li>';
     }).join('') + '</ul>' : '';
-    return '<div class="card" id="stagesCard" data-collapse="off" style="margin-top:24px"><div class="card-h"><div><h2>Stages and dates</h2></div>' + (ask ? '<div class="sa" id="stageAskHost">' + ask.control + '</div>' : '') + '</div><div class="steps-wrap"><div class="steps">' +
+    return '<div class="card" id="stagesCard" data-collapse="off"><div class="card-h"><div><h2>Stages and dates</h2></div>' + (ask ? '<div class="sa" id="stageAskHost">' + ask.control + '</div>' : '') + '</div><div class="steps-wrap"><div class="steps">' +
       j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
         var d = s === 'Pitch' ? (j.pitchedOn || j.done.Pitch) : j.done[s];

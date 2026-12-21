@@ -170,6 +170,13 @@ check('M8: showsheet in the folder 8 days, step open', m8.map(m => m.text), ['Sh
 check('M8: 7 days → grace', has(M.check(job({ asana: { checklist: openSheet }, scan: { found: { floorplan: '2026-08-19', showsheet: '2026-10-13' } } }), ctx()), 'M8').length, 0);
 check('M8: no scan → nothing', has(M.check(job({ scan: null }), ctx()), 'M8').length, 0);
 const KIT = require('../assets/js/kit-track.js');
+{
+  // the night's scan marks a reference in Floorplan/Design/; it is not the plan the step asks for
+  const plan = (done, files) => has(M.check(job({ asana: { checklist: [{ block: 'prep', steps: [{ name: 'Revise/Brand Floorplan', done, doneOn: done ? '2026-08-20' : null, who: null }] }] }, scan: { found: {}, pieces: { floorplan: files } } }), ctx()), 'M8').length;
+  const ref = { name: 'ref.pdf', modified: '2026-08-01T10:00:00Z', design: true }, real = { name: 'plan v1.png', modified: '2026-08-01T10:00:00Z' };
+  check('M8: ticked with only a reference: no floorplan; open with only a reference: nothing to say', [plan(true, [ref]), plan(false, [ref])], [1, 0]);
+  check('M8: ticked with the plan: fine; open with the plan: still open in Asana', [plan(true, [ref, real]), plan(false, [ref, real])], [0, 1]);
+}
 check('M8: step patterns come from GVC_KIT.STEPS', KIT.STEPS.pieces.map(p => p[0]), ['showsheet', 'floorplan', 'photos', 'postcard']);
 const withPostcard = { block: 'prep', steps: [{ name: 'Just Listed Postcard', done: true, doneOn: '2026-09-03', who: null }] };
 const baseSteps = job().asana.checklist;

@@ -76,6 +76,8 @@ check('right drive: none', codes(H.health(tree, { market: 'NJ', driveRoot: 'GVC 
 /* missing things */
 r = H.health(d('x', []), NYC);
 check('empty folder', codes(r), ['noDetails', 'noFloorplan', 'noEdited']);
+r = H.health(d('x', [f('details.docx'), d('Floorplan', [d('Design', [f('ref.pdf')])]), d('Photos', [d('Edited', [f('a.jpg')])])]), NYC);
+check('only a reference in Floorplan/Design: there is no floorplan', codes(r), ['noFloorplan']);
 tree = d('x', [f('details.docx'), d('Floorplan', [f('a.pdf')]), d('Photos', [d('Edited', [f('a.jpg')])])]);
 check('old folder: no versions note', codes(H.health(tree, NYC)), []);
 check('new folder, floorplan with no v1', codes(H.health(tree, Object.assign({ isNew: true }, NYC))), ['noVersions']);
@@ -85,7 +87,7 @@ tree = d('x', [f('details.docx'), d('Floor Plan', [d('Unbranded', [f('x v1.svg')
 r = H.health(tree, Object.assign({ isNew: true }, NYC));
 check('"Floor Plan" is the floorplan folder', [codes(r), r.pieces.floorplan.map((p) => p.path)], [[], ['Floor Plan/Unbranded/x v1.svg']]);
 tree = d('x', [f('details.docx'), d('Floorplan', [d('Design', [f('cubicasa.png')])]), d('Photos', [d('Edited', [f('a.jpg')])])]);
-check('noVersions still raised with only Design/', codes(H.health(tree, Object.assign({ isNew: true }, NYC))), ['noVersions']);
+check('only Design/: there is no floorplan yet', codes(H.health(tree, Object.assign({ isNew: true }, NYC))), ['noFloorplan']);
 tree = d('x', [f('details.docx'), d('Floorplan', [d('v1', [f('a.pdf')])]), d('Photos', [d('Edited', [f('a.jpg')])])]);
 check('new folder with v1', codes(H.health(tree, Object.assign({ isNew: true }, NYC))), []);
 tree = d('x', [f('Offer details.docx'), f('notes.txt')]);

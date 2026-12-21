@@ -4,7 +4,6 @@
    suggestions and Next milestone beside it, then the Budget. Site tokens only.
    ============================================================ */
 #ovHost:not(:empty),.dv-main,#budgetHost:not(:empty){margin-top:24px}
-#unitsCard{margin-bottom:24px}   /* the same gap under Units as between every other card (it collapses with a neighbour's own) */
 
 /* Overview: the figures across the top */
 .ov{padding:0;overflow:hidden}   /* a card of KPI tiles, hairlines between */
@@ -118,6 +117,7 @@
 .blink > div{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px}
 .blink .inp{flex:1 1 260px}
 .blink .soft{font-size:13px}
+.dv-main.solo{grid-template-columns:minmax(0,1fr)}   /* nothing needs attention beside it: the Schedule takes the row */
 @media (max-width:1100px){ .dv-main{grid-template-columns:minmax(0,1fr)} .dv-side{position:static} }
 @media (max-width:640px){
   .blines{grid-template-columns:minmax(0,1fr)}

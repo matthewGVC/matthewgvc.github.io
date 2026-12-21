@@ -142,7 +142,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -1831,7 +1831,7 @@ function part(n) {
       [['100 Example St 4A|true', '55 Other St|true', '20 Sample Ave 7B|false', '55 Other St|false', '619 Example Ave|false'], 'Contract closing, late', 'Board interview', 'Board approval', true]);
     check('Coming up, owner: a line opens its job; no team fold for an owner; the card is first in the side column', [await tk.page.$eval('#up .up-i', a => a.getAttribute('href')), await tk.page.$$eval('#up details.up-team', e => e.length), await tk.page.$eval('#side > :first-child', e => e.id)],
       ['job/?listing=100-example-st-residence-4a', 0, 'upCard']);
-    check('Coming up, owner: no calendar_events read (only an agent\'s Overview asks)', tk.reads.filter(x => x === 'GET calendar_events').length, 0);
+    check('Coming up, owner: no read of coming calendar events (only an agent\'s Overview asks)', tk.urls.filter(u => /calendar_events/.test(u) && !/kind=eq\.listing_showing/.test(u)).length, 0);
     check('Overview: search with nothing found says so, and no group headings', [(await (async () => { await tk.page.fill('#wsSearch', 'zzzzz'); return text(tk.page, '#jobs'); })()).includes('No jobs here'), (await ovGroups(tk.page)).length], [true, 0]);
     await tk.ctx.close();
 
@@ -1872,7 +1872,7 @@ function part(n) {
     check('Coming up, agent: their own showing from the Calendar and their own date; no red line for another agent\'s late closing', [(await upLines(tk.page, '#up > .up-i')).map(x => x[0] + '|' + x[2]), (await text(tk.page, '#up > .up-i')).includes('Open house')], [['20 Sample Ave 7B|false', '20 Sample Ave 7B|false'], true]);
     check('Coming up, agent: the rest of the team is one closed line, late ones first', [await text(tk.page, '#up details.up-team > summary'), await tk.page.$eval('#up details.up-team', d => d.open), (await upLines(tk.page, '#up details.up-team .up-i')).map(x => x[0] + '|' + x[2])],
       ['The rest of the team\'s dates (3)', false, ['100 Example St 4A|true', '55 Other St|true', '55 Other St|false']]);
-    const calUrls = tk.urls.filter(u => /calendar_events/.test(u));
+    const calUrls = tk.urls.filter(u => /calendar_events/.test(u) && !/kind=eq\.listing_showing/.test(u));   // the past showings that need feedback are section 13's
     check('Overview, agent: exactly one calendar_events read, their own events only, the next two weeks, showings and open houses', [calUrls.length, /agent_ids=cs\.\{katie-cook\}/.test(calUrls[0] || ''), /kind=in\.\(listing_showing,buyer_showing,open_house\)/.test(calUrls[0] || ''), /limit=30/.test(calUrls[0] || ''), /starts_at=gte\./.test(calUrls[0] || '') && /starts_at=lt\./.test(calUrls[0] || '')], [1, true, true, true, true]);
     await tk.ctx.close();
     tk = await open(browser, { rows: RA, members: [KATIE], missing: ['calendar_events'] });
@@ -2352,6 +2352,56 @@ function part(n) {
     await t.ctx.close();
     t = await open(browser, { rows: NR(), members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
     check('needs you: an admin\'s "N errors" is unchanged', [await text(t.page, '#mmTotal'), await t.page.$('#mmNames')], ['16 errors', null]);
+    await t.ctx.close();
+  }
+
+  /* ---------- stage 11d part 2: "3 showings need feedback", in Coming up ---------- */
+  if (part(13)) {
+    const day = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() + n * 864e5);
+    const wrote = (n, pid, d) => ({ id: n, event_key: 'typed:' + n, property_id: pid, shown_on: day(d), shown_by: 'Pat', separate: false, created_at: iso(NOW - 864e5) });
+    const cal = (key, pid, d) => ({ event_key: key, kind: 'listing_showing', starts_at: day(d) + 'T17:00:00Z', ends_at: null, cancelled: false, market: 'NYC', property_id: pid, agent_ids: [], notes_feedback: [] });
+    const SW = o => { const R = rowsFor(); Object.assign(R, { calendar_events: [cal('e"1', 'p1', -2)], typed_showings: [wrote('w1', 'p1', -4), wrote('w2', 'p3', -3), wrote('w3', 'p3', -20)], showing_feedback: [] }, o); return R; };
+    const said = async t => [await text(t.page, '#shWait > a, #shWait summary'), await t.page.$$eval('#shWait li', e => e.map(x => x.textContent))];
+    const see = async (rows, members, o) => { const t = await open(browser, Object.assign({ rows, members }, o)); const r = await said(t); r.push(t.urls.filter(u => /typed_showings|showing_feedback/.test(u)).length); if (t.errors.length) r.push(t.errors); await t.ctx.close(); return r; };
+    const katie = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }];
+
+    let t = await open(browser, { rows: SW() });
+    check('showings line: the owner sees all of them, with the addresses in a fold', await said(t), ['3 showings need feedback', ['100 Example St 4A', '12 Sample Lane']]);
+    check('showings line: the feedback is asked for by the waiting ones\' keys, and no feedback text', t.urls.filter(u => /showing_feedback/.test(u)).map(u => [/select=event_key,created_at&/.test(u), /"e\\"1"/.test(u), /typed:w3/.test(u)]), [[true, true, false]]);
+    await t.page.click('#mkt [data-v="NJ"]');
+    check('showings line: a market button narrows it, and one listing is a link to its page', [await said(t), /listing=12-sample-lane/.test(await t.page.getAttribute('#shWait a', 'href'))], [['1 showing needs feedback', []], true]);
+    check('showings line: no page errors', t.errors, []);
+    await t.ctx.close();
+
+    check('showings line: an ops manager, their own states only', (await see(SW(), [{ name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }])).slice(0, 2), ['2 showings need feedback', []]);
+    const named = f => { const R = SW({ typed_showings: [wrote('w1', 'p1', -4), wrote('w2', 'p2', -3)] }); R.properties[0].core = Object.assign({}, R.properties[0].core, f); return R; };
+    check('showings line: an agent, the listings that name them', (await see(named({ agentIds: ['katie-cook'] }), katie)).slice(0, 2), ['2 showings need feedback', []]);
+    check('showings line: a listing that only suggests them is not theirs to answer, and nothing is asked', await see(named({ suggestedAgentIds: ['katie-cook'] }), katie), [null, [], 0]);
+    for (const role of ['marketing', 'shared']) check('showings line: ' + role + ' sees nothing and nothing is asked', await see(SW(), [{ name: 'Some One', initials: 'SO', role }]), [null, [], 0]);
+
+    const heard = SW({ showing_feedback: [{ event_key: 'e"1', created_at: iso(NOW) }, { event_key: 'typed:w1', created_at: iso(NOW) }, { event_key: 'typed:w2', created_at: iso(NOW) }] });
+    check('showings line: nothing waits, nothing drawn', (await see(heard))[0], null);
+    for (const table of ['calendar_events', 'typed_showings', 'showing_feedback']) check('showings line: a failed read of ' + table + ' draws nothing', (await see(SW(), undefined, { missing: [table] }))[0], null);
+
+    const unit = house => { const R = SW({ calendar_events: [], typed_showings: [wrote('w2', 'p3', -3)] }); R.properties[2].dev_project_id = 'd1'; if (house) R.dev_projects[0].house_listing_id = 'p3'; return R; };
+    check('showings line: a development\'s unit is not counted', (await see(unit(false)))[0], null);
+    t = await open(browser, { rows: unit(true) });
+    check('showings line: a one-house development is, and links to its page', [(await said(t))[0], /dev=619-example-ave/.test(await t.page.getAttribute('#shWait a', 'href') || '')], ['1 showing needs feedback', true]);
+    await t.ctx.close();
+    const bought = SW({ calendar_events: [], typed_showings: [wrote('w1', 'p1', -2)] }); bought.properties[0].side = 'buy';
+    check('showings line: a purchase of ours is not counted', (await see(bought))[0], null);
+    const many = SW({ calendar_events: [], typed_showings: [] });
+    for (let i = 0; i < 7; i++) { many.properties.push(Object.assign({}, many.properties[1], { id: 'm' + i, slug: 'm' + i, core: { address: (30 + i) + ' Many St' }, de_listing_id: null, match: null })); many.typed_showings.push(wrote('m' + i, 'm' + i, -2)); }
+    check('showings line: at most five addresses, then "and more"', (await see(many)).slice(0, 2).map(x => Array.isArray(x) ? [x.length, x[5]] : x), ['7 showings need feedback', [6, 'and more']]);
+    t = await open(browser, { rows: SW(), viewport: { width: 375, height: 812 } });
+    check('showings line, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await t.page.click('#shWait summary');
+    if (process.env.SHOTS) await (await t.page.$('#upCard')).screenshot({ path: process.env.SHOTS + '/overview-line.png' });
+    await t.page.click('#mkt [data-v="NYC"]'); await t.page.click('#mkt [data-v=""]');
+    check('showings line: a market with one listing and back leaves the open fold open', await t.page.$$eval('#shWait details[open]', e => e.length), 1);
+    await t.page.fill('#wsSearch', 'sample');
+    await t.page.waitForTimeout(400);
+    check('showings line: a search redraws the page and leaves the open fold open', await t.page.$$eval('#shWait details[open]', e => e.length), 1);
     await t.ctx.close();
   }
 

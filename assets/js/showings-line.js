@@ -1,0 +1,70 @@
+/* ============================================================
+   OVERVIEW: "3 showings need feedback" (stage 11d, part 2).
+
+     GVC_SHOWINGS_LINE.load(ctx) → Promise<[{ job, id, n }]>: the listings with showings that wait for feedback, and how many each
+       ctx.call      GVC_PROPS.call
+       ctx.S         GVC_SEES.of(who)
+       ctx.rosterId  the signed-in person's roster id, or null
+       ctx.jobs      the jobs this person's lists hold (built and scoped)
+       ctx.houses    the house listings that are their development (dev_projects.house_listing_id)
+     GVC_SHOWINGS_LINE.html(items, esc) → '' for none; a link for one listing; a fold with the addresses for more
+
+   For the people who can answer: whoever may add feedback to any showing, on the listings in their own states, and an agent on
+   the listings that name them (not the ones Asana only suggests: they can't add there). Nobody else's Overview asks anything.
+   A development's unit stays out, since its page has no mark to find; a one-house development is found through its house.
+   What waits is assets/js/showings.js's rule. A read that fails gives nothing to draw, never "none". No feedback text is read.
+   Needs: showings.js.
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var DAYS = 15, KEYS = 20, SHOWN = 5;   // 20 keys a request, as the Calendar page
+
+  function listings(ctx) {
+    var S = ctx.S, all = S.can('addFeedback'), out = {};
+    if (!all && !(S.view === 'agent' && ctx.rosterId)) return null;
+    ctx.jobs.forEach(function (j) {
+      if (j.side === 'buy') return;   // our own purchases are on none of the Overview's lists
+      var id = j.type === 'development' ? j.house && j.house.id : j.devProjectId && ctx.houses.indexOf(j.id) === -1 ? null : j.id;
+      if (!id || (S.markets && S.markets.indexOf(j.market) === -1)) return;
+      if (!all && (j.agentIds || []).indexOf(ctx.rosterId) === -1) return;
+      out[id] = j;
+    });
+    return Object.keys(out).length ? out : null;
+  }
+
+  function load(ctx) {
+    var R = global.GVC_SHOWINGS, mine = listings(ctx), now = Date.now();
+    if (!mine) return Promise.resolve([]);
+    var today = R.dayOf(now), from = R.addDays(today, -DAYS);
+    return Promise.all([
+      ctx.call('/rest/v1/calendar_events?select=event_key,kind,starts_at,ends_at,cancelled,market,property_id,notes_feedback&kind=eq.listing_showing&starts_at=gte.' + from +
+        '&starts_at=lte.' + encodeURIComponent(new Date(now).toISOString()) + '&order=starts_at.desc&limit=500'),
+      ctx.call('/rest/v1/typed_showings?select=id,event_key,property_id,shown_on,separate,created_at&shown_on=gte.' + from + '&order=shown_on.desc&limit=500')
+    ]).then(function (r) {
+      var ours = function (e) { return !!mine[e.property_id]; };
+      var list = R.join((r[0] || []).filter(ours), (r[1] || []).filter(ours)), maybe = R.waiting(list, [], today), keys = [], asks = [];
+      maybe.forEach(function (e) { keys.push(e.event_key); if (e.written) keys.push(e.written.event_key); });
+      for (var i = 0; i < keys.length; i += KEYS) {
+        asks.push(ctx.call('/rest/v1/showing_feedback?select=event_key,created_at&event_key=in.(' +
+          encodeURIComponent(keys.slice(i, i + KEYS).map(function (k) { return '"' + k.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }).join(',')) + ')'));
+      }
+      return Promise.all(asks).then(function (parts) {
+        var said = [].concat.apply([], parts).map(function (f) { return { event_key: f.event_key, created_at: f.created_at, text: 'said' }; });   // a line is never blank (0032)
+        var by = {};
+        R.waiting(maybe, said, today).forEach(function (e) { by[e.property_id] = (by[e.property_id] || 0) + 1; });
+        return Object.keys(by).map(function (id) { return { job: mine[id], id: id, n: by[id] }; }).sort(function (a, b) { return a.job.name < b.job.name ? -1 : 1; });
+      });
+    }).catch(function () { return []; });
+  }
+
+  function html(items, esc) {
+    var n = items.reduce(function (t, x) { return t + x.n; }, 0), line = esc(global.GVC_SHOWINGS.waitingLine(n));
+    var link = function (x, words) { return '<a class="link" href="' + esc(x.job.href) + '"' + (words ? '' : ' data-raw') + '>' + (words || esc(x.job.name)) + '</a>'; };
+    if (!n) return '';
+    if (items.length === 1) return link(items[0], line);
+    return '<details><summary>' + line + '</summary><ul>' + items.slice(0, SHOWN).map(function (x) { return '<li>' + link(x) + '</li>'; }).join('') +
+      (items.length > SHOWN ? '<li>and more</li>' : '') + '</ul></details>';
+  }
+
+  global.GVC_SHOWINGS_LINE = { load: load, html: html };
+})(window);

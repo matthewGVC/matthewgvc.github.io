@@ -534,6 +534,31 @@ span.cal-place{color:var(--gvc-text-2)}
 #showingsCard .cal-row + .cal-row{border-top:1px solid var(--rule)}
 #showingsCard .cal-list{margin-bottom:8px}
 #showingsCard .cal-row:not(.cancelled) .cal-time{color:var(--gvc-text)}
+/* the Overview's "3 showings need feedback", in Coming up */
+#shWait{margin:0 0 12px;font-size:14px}
+#shWait summary{cursor:pointer;font-weight:600;color:var(--gvc-link);min-height:24px}
+#shWait ul{list-style:none;margin:4px 0 0;padding:0}
+#shWait li{padding:4px 0;overflow-wrap:anywhere}
+/* a showing written down on the listing (stage 11d): the form, the same-day question, the owner update */
+#showingsCard .cal-meta .shw-wait{height:20px;font-size:11px}
+#shwNote{margin:0 0 12px}
+#shwNote:empty{display:none}
+.shw-new,.shw-up{margin:0 0 12px}
+.shw-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:4px 0 16px;border-bottom:1px solid var(--rule)}
+.shw-form[hidden],.shw-same[hidden]{display:none}
+.shw-form > p{margin:0}
+.shw-form label{display:grid;gap:6px;min-width:0;font:700 13px/1.3 var(--gvc-font-label);color:var(--gvc-text)}
+.shw-form .inp{width:100%}
+.shw-form #shwDay{max-width:12rem}
+#shwHint{font-size:13px;margin-top:-6px}
+.shw-b,.shw-same{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.shw-same p{flex:1 1 100%;margin:0;font-size:14px;overflow-wrap:anywhere}
+.shw-rm{margin:10px 0 0;font-size:12px}
+.shw-rm .cal-rm{padding-left:0;min-height:24px}
+.shw-rmsay{color:var(--gvc-text-2)}
+#shwUpBox{display:grid;gap:8px;justify-items:start}
+#shwUpBox[hidden]{display:none}
+#shwUpBox .inp{width:100%}
 @media (max-width:720px){
   .cal-day{grid-template-columns:minmax(0,1fr);gap:8px 0;padding:16px 0}
   .cal-dh{grid-template-columns:auto auto 1fr;align-items:center;justify-items:start;gap:0 10px}

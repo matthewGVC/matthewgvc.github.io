@@ -7,7 +7,8 @@
                               match the same way, the one listed first wins (by sort, then id). Case and outer spaces are
                               ignored. A person always gets exactly one door.
      tally(rows, doors)     → [{ door_id, day, n }]: only people who arrived by themselves (createdVia API), by door and by
-                              New York day, each person once by id. No name, id, source or tag leaves this file.
+                              New York day, each person once by id, leaving out contact lists loaded by API
+                              (CONTACT_LISTS). No name, id, source or tag leaves this file.
      byVia(rows, doors)     → { <door id>: { api, import, hand } }: how every matched person arrived (for the catch-up's
                               check that a door's people mostly arrived by themselves). "Manually" and anything that is
                               neither API nor Import count as by hand.
@@ -47,16 +48,22 @@ function matchDoor(row, doors) {
   return bySource ? bySource.id : un.id;
 }
 
+/* A person's own contacts, loaded through the API (Marli's, 2026-12-17), are not leads. Only someone no named place
+   claims is skipped, and only in tally: byVia still accounts for everyone. */
+const CONTACT_LISTS = ['soi', 'referral'];
+
 const isApi = row => norm(row && row.createdVia) === 'api';
 
 function tally(rows, doors) {
-  const seen = new Set(), counts = new Map();
+  const seen = new Set(), counts = new Map(), un = (doors || []).find(d => d.unnamed);
   (rows || []).forEach(r => {
     if (!r || r.id === undefined || r.id === null || seen.has(r.id)) return;
     seen.add(r.id);
     const day = nyDay(r.created);
     if (!day || !isApi(r)) return;
-    const k = matchDoor(r, doors) + '|' + day;
+    const door = matchDoor(r, doors);
+    if (door === un.id && CONTACT_LISTS.includes(norm(r.source))) return;
+    const k = door + '|' + day;
     counts.set(k, (counts.get(k) || 0) + 1);
   });
   return [...counts].map(([k, n]) => { const [door_id, day] = k.split('|'); return { door_id, day, n }; })

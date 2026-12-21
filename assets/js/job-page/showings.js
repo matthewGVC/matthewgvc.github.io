@@ -97,6 +97,7 @@
         (!typedOk && !unit ? '' : '<span class="chip made" id="showingsN">' + list.length + '</span>') + '</div>' +
         '<p class="soft" id="shwNote" role="status"></p>' +
         (lost ? '<p class="soft" id="showingsLost">Couldn\'t load the showings right now. Reload the page.</p>' : '') +
+        (!lost && !typedOk && !unit ? '<p class="soft" id="showingsPart">Couldn\'t load the showings the team wrote down. Reload the page.</p>' : '') +
         (!fbOk ? '<p class="soft" id="showingsNoFb">Couldn\'t load the feedback right now. Reload the page.</p>' : '') +
         (mayWrite() ? formHtml() : '') + updateHtml() +
         (!list.length && !lost && !gone.length ? '<p class="soft" id="showingsNone">No showings recorded yet.</p>' : '') +

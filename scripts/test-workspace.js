@@ -2390,8 +2390,8 @@ function part(n) {
     await t.page.click('#shWait summary');
     if (process.env.SHOTS) await (await t.page.$('#upCard')).screenshot({ path: process.env.SHOTS + '/overview-line.png' });
     await t.page.click('#mkt [data-v="NYC"]'); await t.page.click('#mkt [data-v=""]');
-    check('showings line: one listing has no fold to keep open', await t.page.$$eval('#shWait details[open]', e => e.length), 0);
-    await t.page.click('#shWait summary'); await t.page.fill('#wsSearch', 'sample');
+    check('showings line: a market with one listing and back leaves the open fold open', await t.page.$$eval('#shWait details[open]', e => e.length), 1);
+    await t.page.fill('#wsSearch', 'sample');
     await t.page.waitForTimeout(400);
     check('showings line: a search redraws the page and leaves the open fold open', await t.page.$$eval('#shWait details[open]', e => e.length), 1);
     await t.ctx.close();

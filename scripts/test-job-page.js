@@ -2381,6 +2381,7 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()], showing_feedback: typedLine }), refuseTables: ['typed_showings'] });
   check('showings: written ones unread with a calendar: the calendar alone, no count, no add, no mark', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsN, #showingsLost, #shwAdd, #showingsWait, .shw-wait, #showingsGone', e => e.length)], [1, 0]);
+  check('showings: written ones unread with a calendar: it says which ones are missing', await card(t.page, '#showingsPart'), 'Couldn\'t load the showings the team wrote down. Reload the page.');
   await t.ctx.close();
 
   // a save that can't be read back is said where it can be seen, and a hurried hand writes or removes nothing twice

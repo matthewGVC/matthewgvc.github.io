@@ -605,7 +605,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   }
 
   /* "3 showings need feedback" (showings-line.js): read once the board has drawn, for the people who can answer; the market buttons narrow it */
-  var waits = [];
+  var waits = [], waitsOpen = false;
   function showWaits() {
     if (!S || !window.GVC_SHOWINGS_LINE) return;
     GVC_SHOWINGS_LINE.load({ call: P.call, S: S, rosterId: rosterId, jobs: built(), houses: data.devProjects.map(function (d) { return d.house_listing_id; }).filter(Boolean) })
@@ -613,9 +613,11 @@ a.up-i:hover .up-n{text-decoration:underline}
   }
   function drawWaits() {
     var h = waits.length ? GVC_SHOWINGS_LINE.html(waits.filter(function (x) { return inMarket(x.job); }), esc) : '';
-    var open = !!$('shWait').querySelector('details[open]');   // a redraw (a search, a sort) leaves the fold as the person had it
     $('shWait').innerHTML = h; $('shWait').hidden = !h;
-    if (open && $('shWait').querySelector('details')) $('shWait').querySelector('details').open = true;
+    var fold = $('shWait').querySelector('details');
+    if (!fold) return;
+    fold.open = waitsOpen;   // a redraw (a search, a sort, a market) leaves the fold as the person had it
+    fold.addEventListener('toggle', function () { if (fold.isConnected) waitsOpen = fold.open; });
   }
 
   function render() {

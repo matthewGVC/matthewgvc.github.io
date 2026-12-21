@@ -506,7 +506,7 @@
       function paint() {
         var W2 = wordsOf(), typed = !!input.value.trim();
         shown = jobs.concat(near ? near.rows : []);
-        res.removeAttribute('aria-busy');
+        if (waiting) res.setAttribute('aria-busy', 'true'); else res.removeAttribute('aria-busy');
         var rows = shown.map(function (x, i) {
           var head = x.building && (i === 0 || !shown[i - 1].building) ? 'Buildings' : near && i === jobs.length ? near.title : '';
           return (head ? '<div class="sgroup" role="presentation">' + esc(head) + '</div>' : '') + '<a role="option" href="' + esc(root + x.href) + '"' + (i === active ? ' aria-selected="true"' : '') + '><b>' + esc(x.name) + '</b><small>' + esc(x.meta.filter(Boolean).join(' · ')) + '</small></a>';
@@ -514,14 +514,15 @@
         if (!rows) {
           if (o.page && !typed) { res.innerHTML = ''; return; }
           if (typed && waiting) { busy(); return; }
-          rows = '<p>' + (failedRead ? 'The search couldn\'t load. Try again.' : typed ? W2.none : W2.type) + '</p>';
+          rows = '<p role="status">' + (failedRead ? 'The search couldn\'t load. Try again.' : typed ? W2.none : W2.type) + '</p>';
         }
-        res.innerHTML = rows + (note ? '<p class="snote">' + esc(note) + '</p>' : '');
+        res.innerHTML = rows + (note ? '<p class="snote" role="status">' + esc(note) + '</p>' : '');
       }
       function busy() { if (global.GVC_SKEL) global.GVC_SKEL.show(res, 'line', 3); else res.innerHTML = ''; }
       function run() {
         var q = input.value, words = q.toLowerCase().split(/\s+/).filter(Boolean), n = ++asked;   // an answer to an older question never overwrites a newer one
         if (!words.length) { jobs = []; near = null; note = ''; waiting = false; active = first; paint(); return; }
+        res.setAttribute('aria-busy', 'true');
         if (o.page && !shown.length) busy();
         loadSearchRows().then(function (rows) {
           if (n !== asked) return;
@@ -548,7 +549,7 @@
       input.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
-          if (shown.length) { active = active < 0 ? (e.key === 'ArrowDown' ? 0 : shown.length - 1) : (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; paint(); }
+          if (shown.length) { active = active < 0 ? (e.key === 'ArrowDown' ? 0 : shown.length - 1) : (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; paint(); res.querySelector('[aria-selected]').scrollIntoView({ block: 'nearest' }); }
         } else if (e.key === 'Enter') {
           if (shown[active]) global.location.href = root + shown[active].href; else if (o.page) input.blur();
         } else if (e.key === 'Escape' && o.page) { input.value = ''; run(); }

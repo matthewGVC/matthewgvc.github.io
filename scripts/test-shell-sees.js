@@ -745,7 +745,7 @@ function part(n) {
   const LINES = [line('1', 'Loose Brielle House', 'Brielle', 'NJ', { units: 4 }), line('2', 'Belmar Corner', 'Belmar', 'NJ'), line('3', 'Far Surf House', 'Surf City', 'NJ'), line('4', 'Paused Brielle', 'Brielle', 'NJ', { section: 'Pause' }), line('5', 'Delray House', 'Delray Beach', 'FL')];
   const tables = { dev_pipeline: LINES };
   const asked = t => t.log.reads.filter(r => /dev_pipeline/.test(r)).length;
-  const find = async (t, q) => { await t.page.fill('#wsFindQ', q); await t.page.waitForTimeout(700); return t.page.evaluate(() => ({
+  const find = async (t, q) => { await t.page.fill('#wsFindQ', q); await t.page.waitForSelector('#wsFindRes:not([aria-busy])', { state: 'attached' }); return t.page.evaluate(() => ({
     heads: [...document.querySelectorAll('#wsFindRes .sgroup')].map(e => e.textContent), rows: [...document.querySelectorAll('#wsFindRes a')].map(a => a.querySelector('b').textContent),
     note: [...document.querySelectorAll('#wsFindRes p')].map(p => p.textContent) })); };
   const boxOf = page => page.evaluate(() => { const b = document.getElementById('wsFind'); return b ? { shown: getComputedStyle(b).display !== 'none', first: document.querySelector('main').firstElementChild === b, focused: b.contains(document.activeElement) } : null; });
@@ -795,8 +795,29 @@ function part(n) {
   t = await open(browser, { who: 'nina', tables });
   await go(t, 'overview');
   check('a computer: the box is not shown', (await boxOf(t.page)).shown, false);
-  await search(t, 'brielle');
-  check('a computer: the header\'s search has the same nearby lines, and Enter opens the first row', [await t.page.$$eval('#wsSearchRes a b', bs => bs.map(b => b.textContent)), await t.page.$eval('#wsSearchRes [aria-selected] b', b => b.textContent)], [['Loose Brielle House', 'Belmar Corner'], 'Loose Brielle House']);
+  await search(t, 'brielle'); await t.page.waitForSelector('#wsSearchRes:not([aria-busy])');
+  check('a computer: the header\'s search has the same nearby lines, the first one marked', [await t.page.$$eval('#wsSearchRes a b', bs => bs.map(b => b.textContent)), await t.page.$eval('#wsSearchRes [aria-selected] b', b => b.textContent)], [['Loose Brielle House', 'Belmar Corner'], 'Loose Brielle House']);
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForURL(/\/workspace\/new-dev\//);
+  check('a computer: Enter opens the marked line', /\/workspace\/new-dev\//.test(t.page.url()), true);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'matt', tables });
+  await go(t, 'overview');
+  await search(t, 'delray'); await t.page.waitForSelector('#wsSearchRes:not([aria-busy])');
+  check('a computer: the owner\'s header search has them too', await t.page.$$eval('#wsSearchRes a b', bs => bs.map(b => b.textContent)), ['Delray House']);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'nina', tables, slowTable: 'dev_pipeline', viewport: PHONE });
+  await go(t, 'overview');
+  await t.page.fill('#wsFindQ', 'belmar'); await t.page.waitForTimeout(300);
+  f = await find(t, 'surf city');
+  check('phone: an answer to the older words never lands over the newer ones', f.rows, ['Far Surf House']);
+  await t.ctx.close();
+
+  t = await open(browser, { who: 'tj', tables, viewport: PHONE });
+  await go(t, 'site');
+  check('phone: a site lead has no search box, and the pipeline is never read', [await boxOf(t.page), asked(t)], [null, 0]);
   await t.ctx.close();
 
   for (const who of ['matt', 'jonathan', 'ayuen', 'shared']) {

@@ -73,7 +73,7 @@
     }
   };
   /* names people use for a place that sits inside a town */
-  var ALIASES = { NJ: { 'manahawkin': 'stafford', 'ortley beach': 'toms river', 'port monmouth': 'middletown', 'laurence harbor': 'old bridge', 'morganville': 'marlboro' }, FL: {} };
+  var ALIASES = { NJ: { 'manahawkin': 'stafford', 'ortley beach': 'toms river', 'port monmouth': 'middletown', 'laurence harbor': 'old bridge', 'morganville': 'marlboro', 'avon': 'avon-by-the-sea', 'avon by the sea': 'avon-by-the-sea' }, FL: { 'lake worth': 'lake worth beach', 'ft lauderdale': 'fort lauderdale', 'ft. lauderdale': 'fort lauderdale' } };
   /* the state at the end of the words says nothing about the town */
   var STATE_TAIL = { NJ: / (nj|new jersey)$/, FL: / (fl|florida)$/ };
 

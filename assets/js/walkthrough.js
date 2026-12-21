@@ -30,7 +30,7 @@
   var STEPS = {
     overview: [
       // optional: an agent's phone opens on this box; it isn't shown on a computer
-      { id: 'find', target: '#wsFind', views: ['agent'], optional: true, title: 'Search', text: 'Type an address or a town. In New Jersey and Florida it also shows what is coming to market nearby.' },
+      { id: 'find', target: '#wsFind', views: ['agent'], optional: true, title: 'Search', text: 'Type an address or a town to find a job. For New Jersey and Florida agents it also shows what is coming to market nearby.' },
       // optional: drawn only for some people (market buttons: every-state views and James); missing() skips them
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
       { id: 'coming', target: '#upCard', title: 'Coming up', text: 'What is late, in red, then every date in the next two weeks. Click a line to open its job.' },

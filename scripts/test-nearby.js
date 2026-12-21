@@ -36,7 +36,7 @@ const r1 = n => n === null ? null : Math.round(n * 10) / 10;
   check('every New Jersey distance agrees with the outline file (one scale, within 3%)', [names.length > 90, worst < 0.03], [true, true]);
   check('the towns our own work is in are in the table', ['Brielle', 'Sea Bright', 'Belmar', 'Point Pleasant Beach', 'Surf City', 'Spring Lake', 'Long Branch', 'Rumson', 'Fair Haven', 'Red Bank', 'Asbury Park', 'Colts Neck', 'Wall', 'Manahawkin', 'Ortley Beach'].filter(t => N.miles('NJ', t, 'Howell') === null), []);
   check('and Florida\'s', ['Delray Beach', 'Boca Raton', 'Fort Lauderdale', 'West Palm Beach'].filter(t => N.miles('FL', t, 'Jupiter') === null), []);
-  check('every alias leads to a town in the table', Object.keys(N.ALIASES.NJ).filter(a => !N.TOWNS.NJ[N.ALIASES.NJ[a]]), []);
+  check('every alias leads to a town in the table', ['NJ', 'FL'].map(s => Object.keys(N.ALIASES[s]).filter(a => !N.TOWNS[s][N.ALIASES[s][a]])), [[], []]);
 }
 check('miles: the same town is 0, however it is written', [N.miles('NJ', 'Wall Township', 'wall'), N.miles('NJ', 'Brielle', 'BRIELLE')], [0, 0]);
 check('miles: Marlboro keeps its boro', r1(N.miles('NJ', 'Marlboro', 'Morganville')), 0);
@@ -80,6 +80,7 @@ check('else the towns of what was found, when they are one or two', [P('rivervie
 const LIST = E([
   L('Far', 'Surf City'), L('Belmar one', 'Belmar', { units: 1 }), L('Brielle late', 'Brielle', { window_start: '2027-09-15', window_end: '2027-10-15', units: 8, touched_at: '2026-07-01T00:00:00Z' }),
   L('Brielle soon', 'Brielle'), L('No town', ''), L('Linked', 'Brielle', { dev_project_id: 'd1', window_start: '2028-01-15', window_end: '2028-02-15' })]);
+const BEFORE = JSON.stringify(LIST);
 const F = (q, hits, o) => N.find(q, LIST, hits || [], Object.assign({ states: ['NJ'] }, o || {}));
 check('nearest first, then soonest; nothing past 10 miles; a line with no town only by its name', [F('brielle').title, F('brielle').rows.map(r => r.name)], ['Coming to market nearby', ['Brielle soon', 'Brielle late', '12 Sample Ln', 'Belmar one']]);
 check('each row: town, how far, homes, target, not confirmed', F('brielle').rows.map(r => r.meta.join(' · ')), ['Brielle · aiming Jan to Feb 2027', 'Brielle · 8 homes · aiming Sep to Oct 2027 · Not confirmed', 'Brielle · aiming Jan to Feb 2028', 'Belmar, about 5 mi away · 1 home · aiming Jan to Feb 2027']);
@@ -87,7 +88,7 @@ check('a line\'s own name finds it, under the plain heading', [F('no town').titl
 check('a row already on show is not repeated', F('brielle', [], { have: ['job/?dev=12-sample-ln'] }).rows.map(r => r.name), ['Brielle soon', 'Brielle late', 'Belmar one']);
 check('never more than 4', N.find('brielle', E([1, 2, 3, 4, 5, 6].map(n => L('B' + n, 'Brielle'))), [], { states: ['NJ'] }).rows.length, 4);
 check('nothing for two letters, for an unknown word, or when nothing is near', [F('br'), F('zzzz'), F('edison')], [null, null, null]);
-check('nothing changes the lists it was given', LIST.length, 6);
+check('nothing changes the list it was given', JSON.stringify(LIST) === BEFORE, true);
 
 if (failures.length) { console.log(failures.length + ' failed:\n  - ' + failures.join('\n  - ')); process.exit(1); }
 console.log('test-nearby: ' + pass + ' checks passed');

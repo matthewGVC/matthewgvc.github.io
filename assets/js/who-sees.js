@@ -26,6 +26,7 @@
      inState(job) in one of the person's own states (narrower than inList, which keeps an ops manager another state's listed development home, D169),
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search; an agent lists only their devStates' developments, D155),
      eventInScope(ev, job), errorInScope(line, job)
+     mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0050)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
 
    Capabilities. Every page and script that needs to know whether a person may act asks can(); none keeps a role
@@ -56,6 +57,8 @@
                                                  checks the line's market; a development's own lines stay with fixErrors
      marketingHome  marketing                    the Overview opens on "To make next" (assets/js/to-make.js): what to make, and whether the facts can be used. A page
                                                  rule only: it shows nothing the Overview hadn't already read
+     fixInAsana   owner, admin, ops              change a listing's dates in Asana, or put an Errors line right from the line: ask_fix() (0050), which also holds an
+                                                 ops manager to their own markets (the page asks mayEdit(job) too); behind a switch
      readDeals    owner, admin, ops              read a past deal's sheet on screen (workspace/deals/, and its line on a listing's page): the private
                                                  deal tables (0040). An ops manager's reads are narrowed to their own markets by the page
      readTrack    owner, admin, marketing, ops, team   read the track record of closed deals (same page). Without readDeals it comes from a database
@@ -93,6 +96,8 @@
     /* R3 (0043): a listing's leaving the market or coming back is asked for by the people who edit it; an ops manager also
        claims and fixes the Errors lines of listings in their own markets (the page checks the market, as the database does) */
     markStage: EDITORS, fixOwnErrors: ['ops'],
+    /* R9 (0050): a listing's dates, zip and Elliman link, put right in Asana */
+    fixInAsana: EDITORS,
     /* R5: the private deal tables (0040) */
     readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the Overview's "To make next" card */
@@ -177,6 +182,8 @@
        narrower since D155: inList below) */
     function exception(job) { return job.type === 'development' || !!job.devProjectId; }
 
+    function mayEdit(job) { return can(who, 'editFacts') && !!job && marketOk(job.market); }
+
     function inScope(job) {
       if (closed || !job) return false;
       if (!marketOk(job.market) && !exception(job)) return false;
@@ -226,7 +233,7 @@
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap) { return can(who, cap); },
-      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope
+      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, mayEdit: mayEdit
     };
   }
 

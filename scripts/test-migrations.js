@@ -726,7 +726,7 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- 0021: the team edits the facts, and each edit is queued for Asana ---------- */
   if (UPTO >= '0021') {
-    const ap = (await db.query(`insert into public.properties (slug, label, asana_gid, core) values ('21-asana-st', '21 Asana St', 'task21', '{"price": 100}') returning id, version`)).rows[0];
+    const ap = (await db.query(`insert into public.properties (slug, label, market, asana_gid, core) values ('21-asana-st', '21 Asana St', 'FL', 'task21', '{"price": 100}') returning id, version`)).rows[0];
     const save = (who, set, changes, v) => as(who, 'select public.save_job($1, $2, $3, $4, $5) r', ['properties', ap.id, v, JSON.stringify(set), JSON.stringify(changes)]);
     // 0028: the price is read-only and no longer goes to Asana, so the queueing is shown with a zip
     const QF = UPTO >= '0028' ? 'zip' : 'price';
@@ -828,7 +828,7 @@ const UNCONFIRMED = ['tvfake'];
     let seq = 0;
     const addRow = async (slug, core, gid) => {
       added28++;
-      return (await db.query(`insert into public.properties (slug, label, core, asana_gid) values ($1, $1, $2::jsonb, $3) returning id`, [slug + '-' + (++seq), JSON.stringify(core), gid || null])).rows[0];
+      return (await db.query(`insert into public.properties (slug, label, market, core, asana_gid) values ($1, $1, 'FL', $2::jsonb, $3) returning id`, [slug + '-' + (++seq), JSON.stringify(core), gid || null])).rows[0];
     };
     const setCore = (who, rid, core) => msg(who, 'update public.properties set core = $2::jsonb where id = $1', [rid, JSON.stringify(core)]);
     const sj28 = async (who, rid, core, chg) => {
@@ -1939,7 +1939,7 @@ const UNCONFIRMED = ['tvfake'];
       await sj('matt', 'dev_projects', dev99, { archived: true }), await sj('matt', 'dev_projects', dev99, { archived: false }),
       await Promise.all(P6.map(w => sj(w, 'dev_projects', dev99, {}, NOTE)))],
       [[null, NA, NA, NA, NA, NA], null, null, [null, null, null, null, null, null]]);
-    const prop99 = async () => (await q99(`insert into public.properties (slug, label, core) values ($1, '99 SJ', '{}') returning id`, ['99-sj-' + Math.random().toString(36).slice(2)]))[0].id;
+    const prop99 = async () => (await q99(`insert into public.properties (slug, label, market, core) values ($1, '99 SJ', 'FL', '{}') returning id`, ['99-sj-' + Math.random().toString(36).slice(2)]))[0].id;
     const sjP = [];
     for (const w of ['matt', 'adminu', 'karl', 'helper', 'mktg', 'teamrole', 'team']) sjP.push(await sj(w, 'properties', await prop99(), { core: { zip: '10001' } }));
     const sjN = [];
@@ -2128,7 +2128,7 @@ const UNCONFIRMED = ['tvfake'];
       const back37 = await fl37();
       check('0037: the undo applies, twice, and leaves tv_board exactly as 0036 has it (no cover, the test listing back)',
         [u37, live37 !== ref36, await src37() === ref36, back37.properties.some(p => p.de.cover !== undefined), back37.properties.some(p => p.slug === '37-test')], [null, true, true, false, true]);
-      await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8'));
+      for (const f of files.filter(x => x > F36 && x.slice(0, 4) <= UPTO)) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));   // 0036 alone, above, also put its own save_job back
       check('0037: it applies again after the undo, as a fresh run', diff99(await snap99(), h37), []);
       await db.query(`delete from public.calendar_events where event_key like 'tv37#%'`);
       await db.query(`delete from public.pitches where slug like '37-pitch-%'`);
@@ -3372,6 +3372,188 @@ const UNCONFIRMED = ['tvfake'];
     check('0050: the undo applies, twice, and takes the function alone', [u50, (await fn50()).length, (await db.query(`select to_regclass('public.deal_closings')::text t`)).rows[0].t], [null, 0, 'deal_closings']);
     await db.exec(SQL50);
     check('0050: it applies again after the undo', await fn50(), want50);
+  }
+
+  /* ---------- 0051: a listing's dates, zip and Elliman link put right in Asana (R9): ask_fix, `seen`, the ops market rule, the guard, and the undo ---------- */
+  if (UPTO >= '0051') {
+    const F50 = fs.readdirSync(DIR).find(f => /^0051_.*\.sql$/.test(f));
+    const SQL50 = fs.readFileSync(path.join(DIR, F50), 'utf8');
+    const undo50 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0051_undo.sql'), 'utf8');
+    const FX = require('../assets/js/asana-fix.js');
+    const A = k => FX.asanaField(k);
+    await db.exec(SQL50);
+    for (const [k, role, mk] of [['ops50', 'ops', ['NYC']], ['opsnj50', 'ops', ['NJ']], ['opsnone50', 'ops', null], ['agent50', 'team', ['NYC']]]) {
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
+      await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, $4)`, [id[k], k + ' person', role, mk]);
+    }
+    const NYT = (await db.query(`select to_char(now() at time zone 'America/New_York', 'YYYY-MM-DD') d, to_char((now() at time zone 'America/New_York') + interval '1 day', 'YYYY-MM-DD') t, to_char((now() at time zone 'America/New_York') + interval '10 years 1 day', 'YYYY-MM-DD') far`)).rows[0];
+    let n50 = 0;
+    const HELD = { [A('exclusiveOn')]: '2026-01-05', [A('exclusiveExpiresOn')]: '2026-07-05', [A('acceptedOfferOn')]: null, [A('contractOn')]: null, [A('ccOn')]: null, [A('closedOn')]: null, [A('zip')]: '10012', [A('listingUrl')]: null };
+    const mk50 = async o => {
+      o = Object.assign({ market: 'NYC', side: 'list', stage: 'Live', kind: 'sale', gid: '50000' + (++n50), asana: {}, fields: {} }, o || {});
+      const asana = o.asana === null ? null : Object.assign({ gid: o.gid, name: '1 Sample St ' + n50, section: 'Active', fields: Object.assign({}, HELD, o.fields) }, o.asana);
+      return (await db.query(`insert into public.properties (slug, label, market, stage, side, kind, asana_gid, asana, dev_project_id, core) values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, '{}') returning id`,
+        ['50-test-' + n50, '1 Sample St ' + n50, o.market, o.stage, o.side, o.kind, o.gid, asana === null ? null : JSON.stringify(asana), o.dev || null])).rows[0].id;
+    };
+    const ask = (who, pid, set) => as(who, 'select public.ask_fix($1, $2::jsonb) r', [pid, JSON.stringify(set)]).then(r => r.rows[0].r, e => e.message);
+    const said = o => typeof o === 'string' ? o : 'asked';
+    const clear = () => db.query(`delete from public.asana_writes where field = 'fix'`);
+    const once = async (who, pid, set) => { const r = said(await ask(who, pid, set)); await clear(); return r; };
+    const sw = (detail, ok, mins) => db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ('fix-write', now() - make_interval(mins => $3), $2, $1)
+      on conflict (kind) do update set checked_at = excluded.checked_at, ok = excluded.ok, detail = excluded.detail`, [detail, ok !== false, mins || 0]);
+    const put = (pid, value, o) => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by, status, asked_at, done_at)
+      values ($1, 'g', 'fix', 'Dates and links', $2::jsonb, $3, $4, now() - make_interval(mins => $5), now() - make_interval(mins => $6))`, [pid, JSON.stringify(value), o.by || 'Someone Else', o.status || 'done', o.mins || 0, o.doneMins || 0]);
+    const CC = { ccOn: { from: null, to: '2027-03-01' } };
+    const END = to => ({ exclusiveExpiresOn: { from: '2026-07-05', to } });
+
+    /* the SQL's lists are asana-fix.js's */
+    const sqlFields = Object.fromEntries([...SQL50.matchAll(/^\s+'(\w+)',\s+'([^']+)'[,)]/gm)].map(m => [m[1], m[2]]));
+    const list = v => [...((new RegExp(v + '\\s+text\\[\\] := array\\[([^\\]]*)\\]').exec(SQL50) || [])[1] || '').matchAll(/'([^']+)'/g)].map(m => m[1]);
+    check('0051: the SQL\'s keys and fields are asana-fix.js\'s', sqlFields, Object.fromEntries(FX.KEYS.map(k => [k, A(k)])));
+    check('0051: so are the dates that may not be ahead, those that may be cleared, and those a rental lacks', [list('v_past'), list('v_clear'), list('v_sale')], ['past', 'clear', 'sale'].map(w => FX.DATES.filter(k => FX.TABLE[k][w])));
+    check('0051: every refusal the SQL gives has its words', [...new Set([...SQL50.slice(SQL50.indexOf('function public.ask_fix'), SQL50.indexOf('revoke execute on function public.ask_fix')).matchAll(/raise exception '([^']+)'/g)].map(m => m[1]))].filter(m => m !== 'not allowed' && !FX.SAID[m]), []);
+    check('0051: two asks at the same instant take turns (read in the SQL: this database has one connection)', /pg_advisory_xact_lock\(hashtext\('ask_fix:' \|\| p_id::text\)\)/.test(SQL50), true);
+
+    const p1 = await mk50(), nj1 = await mk50({ market: 'NJ' });
+    check('0051: before the desktop app has said anything, every ask is "switched off"', await once('matt', p1, CC), 'switched off');
+    await sw('on:NYC');
+
+    /* who */
+    check('0051: the owner, an admin and a New York ops manager may ask', [await once('matt', p1, CC), await once('adminu', p1, CC), await once('ops50', p1, CC)], ['asked', 'asked', 'asked']);
+    check('0051: ops of another state, and ops with no state, may not', [await once('opsnj50', p1, CC), await once('opsnone50', p1, CC)], ['not your market', 'not your market']);
+    check('0051: nobody else', [await once('mktg', p1, CC), await once('agent50', p1, CC), await once('helper', p1, CC), await once('team', p1, CC), await once('stranger', p1, CC)], Array(5).fill('not allowed'));
+    check('0051: anon can\'t call it', /permission denied/.test(await ask('anon', p1, CC)), true);
+    check('0051: nobody inserts such a row directly', await Promise.all(['matt', 'adminu', 'ops50', 'agent50'].map(w => as(w, `insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g', 'fix', 'Dates and links', '{}')`, [p1]).then(() => 'in', () => 'refused'))), Array(4).fill('refused'));
+
+    /* the row */
+    const row50 = await ask('matt', p1, CC);
+    check('0051: one row, waiting, in the asker\'s name, and it comes back', [row50.field, row50.asana_field, [Object.keys(row50.value), row50.value.ccOn.from, row50.value.ccOn.to], row50.status, row50.change_id, row50.seen, row50.asked_by, (await db.query(`select count(*)::int n from public.asana_writes where field = 'fix'`)).rows[0].n],
+      ['fix', 'Dates and links', [['ccOn'], null, '2027-03-01'], 'waiting', null, null, (await db.query('select name from public.members where user_id = $1', [id.matt])).rows[0].name, 1]);
+    check('0051: a second ask while one waits is "busy", whoever asks', [said(await ask('matt', p1, END('2027-01-05'))), said(await ask('adminu', p1, CC))], ['busy', 'busy']);
+    await clear();
+    await put(p1, CC, { status: 'waiting', mins: 11 });
+    check('0051: one that waited over ten minutes is marked Replaced and the new one goes in', [said(await ask('matt', p1, CC)), (await db.query(`select status, error from public.asana_writes where field = 'fix' order by asked_at`)).rows], ['asked', [{ status: 'failed', error: 'Replaced' }, { status: 'waiting', error: null }]]);
+    await clear();
+    check('0051: asking writes no history and leaves the listing as it was', await (async () => {
+      const q = async () => JSON.stringify([(await db.query('select to_jsonb(p) j from public.properties p where id = $1', [p1])).rows, (await db.query('select count(*)::int n from public.changes')).rows]);
+      const b = await q(); await ask('matt', p1, CC); const a = await q(); await clear(); return a === b; })(), true);
+
+    /* the keys */
+    check('0051: an unknown key, none, more than six, extra words, a number, no from', [await once('matt', p1, { listedOn: { from: null, to: '2026-01-01' } }), await once('matt', p1, {}), await once('matt', p1, Object.fromEntries(FX.KEYS.map(k => [k, { from: null, to: null }]))),
+      await once('matt', p1, { ccOn: { from: null, to: '2027-03-01', note: 'x' } }), await once('matt', p1, { ccOn: { from: null, to: 5 } }), await once('matt', p1, { ccOn: { to: '2027-03-01' } }), await once('matt', p1, [1]), await once('matt', p1, { ccOn: '2027-03-01' })], Array(8).fill('bad value'));
+    check('0051: a change to the same value is no change', await once('matt', p1, END('2026-07-05')), 'bad value');
+
+    /* which listings */
+    const dev50 = (await db.query(`insert into public.dev_projects (slug, label) values ('50-dev', '50 Dev') returning id`)).rows[0].id;
+    const which = [];
+    for (const o of [{ side: 'buy' }, { stage: 'Archived' }, { stage: null }, { gid: null, asana: { gid: null } }, { asana: { gid: 'another' } }, { asana: null }, { asana: { gone: '2026-12-01T00:00:00Z' } }, { asana: { name: '1 Sample St [Duplicate]' } },
+      { dev: dev50, stage: 'Prep', asana: { section: 'TJ New Dev' } }, { dev: dev50, stage: 'Prep', asana: { section: null } }]) which.push(await once('matt', await mk50(o), CC));
+    check('0051: refused: a purchase, archived, no stage, no task, relinked but not yet read, never read, gone, a duplicate, a home still under its development', which, Array(10).fill('not this listing'));
+    check('0051: allowed: a closed listing, and a development\'s home from In Prep to List on', [await once('matt', await mk50({ stage: 'Sold' }), CC), await once('matt', await mk50({ dev: dev50, stage: 'Prep', asana: { section: 'In Prep to List' } }), CC), await once('matt', await mk50({ dev: dev50 }), CC)], ['asked', 'asked', 'asked']);
+    check('0051: a development itself is not a listing', await once('matt', dev50, CC), 'not this listing');
+
+    /* the switch */
+    const withSw = async (a, pid) => { await sw(...a); return once('matt', pid || p1, CC); };
+    check('0051: off, not ok, 16 minutes old, another market, or a word it does not know', [await withSw(['off']), await withSw(['on:NYC', false]), await withSw(['on:NYC', true, 16]), await withSw(['on:NJ']), await withSw(['on']), await withSw(['on:NYC'], nj1), await withSw(['on:'])], Array(7).fill('switched off'));
+    check('0051: two markets', [await withSw(['on:NYC,NJ'], nj1), await withSw(['on:NYC,NJ', true, 14])], ['asked', 'asked']);
+    await sw('on:NYC');
+
+    /* the from */
+    check('0051: a from that is not what the workspace holds is "changed"', [await once('matt', p1, { exclusiveExpiresOn: { from: '2026-08-01', to: '2027-01-05' } }), await once('matt', p1, { exclusiveExpiresOn: { from: null, to: '2027-01-05' } }), await once('matt', p1, { ccOn: { from: '2027-01-01', to: '2027-01-05' } })], Array(3).fill('changed'));
+    check('0051: a date held with a time is read as its day', await once('matt', await mk50({ fields: { [A('ccOn')]: '2027-01-01T00:00:00.000Z' } }), { ccOn: { from: '2027-01-01', to: '2027-01-05' } }), 'asked');
+    await put(p1, END('2027-01-05'), { doneMins: 1 });
+    const second = said(await ask('matt', p1, { exclusiveExpiresOn: { from: '2027-01-05', to: '2027-02-05' } }));
+    await clear();
+    check('0051: a second edit a minute after the first, from our own save, while the workspace still holds the old date: asked', second, 'asked');
+    await put(p1, END('2027-01-05'), { mins: 20, doneMins: 11 });
+    check('0051: ...but not eleven minutes after it', said(await ask('matt', p1, { exclusiveExpiresOn: { from: '2027-01-05', to: '2027-02-05' } })), 'changed');
+    await clear();
+    const cor = await mk50({ fields: { [A('exclusiveExpiresOn')]: '2027-03-14' } });
+    await put(cor, END('2027-01-05'), { doneMins: 2 });
+    check('0051: a correction made in Asana after our save and read back: from the corrected date is asked', said(await ask('matt', cor, { exclusiveExpiresOn: { from: '2027-03-14', to: '2027-02-05' } })), 'asked');
+    await clear();
+    const noF = await mk50(); await db.query(`update public.properties set asana = asana #- $2::text[] where id = $1`, [noF, ['fields', A('ccOn')]]);
+    check('0051: a field the task does not have', await once('matt', noF, CC), 'no field');
+
+    /* what each may be */
+    const val = async (set, o) => once('matt', o ? await mk50(o) : p1, set);
+    const past = {}; for (const k of ['acceptedOfferOn', 'contractOn', 'closedOn']) past[k] = [await val({ [k]: { from: null, to: NYT.d } }), await val({ [k]: { from: null, to: NYT.t } })];
+    check('0051: offer, contract and closed: today is fine, tomorrow is not (New York\'s day)', past, { acceptedOfferOn: ['asked', 'bad date'], contractOn: ['asked', 'bad date'], closedOn: ['asked', 'bad date'] });
+    check('0051: contract closing: any day, never on a rental, 2010 to ten years ahead, a real day', [await val({ ccOn: { from: null, to: '2026-01-01' } }), await val(CC, { kind: 'rental' }), await val({ ccOn: { from: null, to: '2009-12-31' } }), await val({ ccOn: { from: null, to: NYT.far } }),
+      await val({ ccOn: { from: null, to: '2027-02-30' } }), await val({ ccOn: { from: null, to: 'soon' } })], ['asked', 'bad date', 'bad date', 'bad date', 'bad date', 'bad date']);
+    check('0051: the exclusive can\'t end before it starts, sent or stored', [await val(END('2026-01-04')), await val(END('2026-01-05')), await val({ exclusiveOn: { from: '2026-01-05', to: '2026-07-06' } }),
+      await val({ exclusiveOn: { from: '2026-01-05', to: '2026-08-01' }, exclusiveExpiresOn: { from: '2026-07-05', to: '2027-08-01' } })], ['bad date', 'asked', 'bad date', 'asked']);
+    const FULL = Object.fromEntries(FX.DATES.map(k => [A(k), '2026-05-05']));
+    const cl = {}; for (const k of FX.DATES) cl[k] = await val({ [k]: { from: '2026-05-05', to: null } }, { fields: FULL });
+    check('0051: cleared: the four deal dates, never the exclusive\'s', cl, Object.fromEntries(FX.DATES.map(k => [k, FX.TABLE[k].clear ? 'asked' : 'bad date'])));
+    check('0051: the zip is five digits; the Elliman link is Elliman\'s and only fills a blank', [await val({ zip: { from: '10012', to: '10021' } }), await val({ zip: { from: '10012', to: '1002' } }), await val({ zip: { from: '10012', to: null } }),
+      await val({ listingUrl: { from: null, to: 'https://www.elliman.com/a' } }), await val({ listingUrl: { from: null, to: 'https://www.elliman.com.example/a' } }), await val({ listingUrl: { from: 'https://www.elliman.com/b', to: 'https://www.elliman.com/a' } }, { fields: { [A('listingUrl')]: 'https://www.elliman.com/b' } })],
+      ['asked', 'bad value', 'bad value', 'asked', 'bad value', 'bad value']);
+    check('0051: several at once, one of them wrong: none', [await val({ ccOn: { from: null, to: '2027-03-01' }, closedOn: { from: null, to: NYT.t } }), (await db.query(`select count(*)::int n from public.asana_writes where field = 'fix'`)).rows[0].n], ['bad date', 0]);
+    const mattName50 = row50.asked_by;
+    for (let i = 0; i < 20; i++) await put(nj1, CC, { by: mattName50, mins: 50, doneMins: 49 });
+    check('0051: the twenty-first ask in an hour is refused, for that person only', [said(await ask('matt', p1, CC)), said(await ask('adminu', p1, CC))], ['too many', 'asked']);
+    await clear();
+
+    /* `seen` on the six facts, and the ops market rule */
+    const seenOf = async pid => (await db.query(`select field, value, seen from public.asana_writes where property_id = $1 and field <> 'fix' order by field`, [pid])).rows;
+    const job = (who, pid, set, changes) => db.query('select version from public.properties where id = $1', [pid]).then(r => as(who, 'select public.save_job($1, $2, $3, $4, $5) r', ['properties', pid, r.rows[0].version, JSON.stringify(set), JSON.stringify(changes)])).then(() => 'saved', e => e.message);
+    const ZIP = [{ core: { zip: '10021' } }, [{ field: 'zip', old_value: '10012', new_value: '10021' }]];
+    check('0051: a zip edit carries what Asana was last known to hold; a blank one says blank', [await job('matt', p1, ...ZIP), await job('matt', p1, { core: { zip: '10021', listingUrl: 'u' } }, [{ field: 'listingUrl', new_value: 'u' }]), await seenOf(p1)],
+      ['saved', 'saved', [{ field: 'listingUrl', value: 'u', seen: { v: null } }, { field: 'zip', value: '10021', seen: { v: '10012' } }]]);
+    const relinked = await mk50({ asana: { gid: 'another' } }), noCounty = await mk50();
+    await job('matt', relinked, ...ZIP); await job('matt', noCounty, { core: { county: 'Kings' } }, [{ field: 'county', new_value: 'Kings' }]);
+    check('0051: a task not read since it was linked, or a field never read, carries nothing', [(await seenOf(relinked)).map(r => r.seen), (await seenOf(noCounty)).map(r => r.seen)], [[null], [null]]);
+    const opsP = await mk50(), noMkt = await mk50({ market: null });
+    check('0051: ops save the facts of a listing in their own market, and of no other: another state\'s, one with no market, or with no markets of their own', [await job('ops50', opsP, ...ZIP), await job('opsnj50', opsP, ...ZIP), await job('ops50', nj1, ...ZIP), await job('ops50', noMkt, ...ZIP), await job('opsnone50', opsP, ...ZIP)],
+      ['saved', 'not allowed', 'not allowed', 'not allowed', 'not allowed']);
+    check('0051: a field change with nothing set is a fact too; a plain note is as it was; an admin is as before', [await job('opsnj50', opsP, {}, [{ field: 'zip', new_value: '1' }]), await job('opsnj50', opsP, {}, [{ note: 'Called the seller.' }]), await job('adminu', nj1, ...ZIP)], ['not allowed', 'saved', 'saved']);
+    const direct = async who => { await db.query(`delete from public.asana_writes where property_id = $1`, [opsP]); await as(who, `insert into public.changes (property_id, field, new_value, source, user_id) values ($1, 'zip', '"10021"', 'Matt', auth.uid())`, [opsP]); return (await seenOf(opsP)).length; };
+    check('0051: a history row put in directly queues for its own market\'s ops, and nothing for another state\'s', [await direct('ops50'), await direct('opsnj50'), await direct('opsnone50'), await direct('adminu')], [1, 0, 0, 1]);
+
+    /* the guard: a listing's market and its Asana record */
+    const upd = (who, sql) => as(who, sql, [p1]).then(r => r.affectedRows, e => /come from Asana/.test(e.message) ? 'refused' : e.message);
+    const MKT = `update public.properties set market = 'FL' where id = $1`, ASN = `update public.properties set asana = asana || '{"section":"x"}' where id = $1`;
+    const direct2 = {}; for (const w of ['ops50', 'adminu', 'mktg', 'agent50']) direct2[w] = [await upd(w, MKT), await upd(w, ASN)];
+    check('0051: ops, an admin, marketing and an agent can\'t change either', direct2, { ops50: ['refused', 'refused'], adminu: ['refused', 'refused'], mktg: ['refused', 'refused'], agent50: ['refused', 'refused'] });
+    check('0051: the owner, the desktop app and SQL can', [await upd('matt', MKT), await upd('helper', ASN), (await db.query(`update public.properties set market = 'NYC' where id = $1`, [p1])).affectedRows], [1, 1, 1]);
+    const ins = (who, cols, vals) => as(who, `insert into public.properties (slug, label, core${cols}) values ($1, 'New', '{}'${vals})`, ['50-test-ins-' + (++n50)]).then(() => 'in', e => /come from Asana/.test(e.message) ? 'refused' : e.message);
+    check('0051: nor set them on a new row; a tool\'s own new property (address and facts only) still goes in', [await ins('ops50', ', market', `, 'NYC'`), await ins('adminu', ', asana', `, '{"gid":"1"}'`), await ins('ops50', '', ''), await ins('matt', ', market', `, 'NYC'`), await ins('helper', ', market, asana', `, 'NYC', '{}'`)], ['refused', 'refused', 'in', 'in', 'in']);
+    check('0051: the pages\' own direct writes still pass: Link Asana sends only the link', await as('ops50', `update public.properties set asana_gid = 'another2' where id = $1`, [opsP]).then(r => r.affectedRows, e => e.message), 1);
+
+    /* one transaction, a second run, and the way back */
+    const sig50 = async () => JSON.stringify([(await db.query(`select p.proname, md5(p.prosrc) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,
+      (await db.query(`select column_name, data_type from information_schema.columns where table_name = 'asana_writes' order by 1`)).rows]);
+    const s50 = await sig50();
+    await db.exec(SQL50);
+    check('0051: running it again changes nothing', await sig50() === s50, true);
+    check('0051: ask_fix is security definer with its search path pinned; a signed-in person runs it, anon does not', (await db.query(`select p.prosecdef sd, p.proconfig cfg, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p where p.proname = 'ask_fix'`)).rows,
+      [{ sd: true, cfg: ['search_path=public'], a: true, n: false }]);
+    await ask('matt', cor, { exclusiveExpiresOn: { from: '2027-03-14', to: '2027-02-05' } });
+    let u50 = null; try { await db.exec(undo50); await db.exec(undo50); } catch (e) { u50 = e.message; }
+    const s50u = await sig50();
+    check('0051: the undo applies, twice: no ask_fix, no column, the waiting edit failed, another state\'s ops save as before', [u50, /does not exist/.test(await ask('matt', p1, CC)), (await db.query(`select status, error from public.asana_writes where field = 'fix'`)).rows, /"seen"/.test(s50u), await job('opsnj50', opsP, ...ZIP), await upd('adminu', ASN)],
+      [null, true, [{ status: 'failed', error: FX.SAY.dark }], false, 'saved', 1]);
+    // the three rebuilt functions are the ones 0034, 0036 and 0029 wrote, to the letter
+    const srcs = async () => (await db.query(`select proname, prosrc from pg_proc where proname in ('queue_asana_write', 'save_job', 'guard_property_facts') order by 1`)).rows.map(r => r.prosrc.replace(/\r\n/g, '\n'));
+    const fileBody = (f, name) => { const t = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => x.startsWith(f))), 'utf8').replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.' + name + '(')) + 2; return t.slice(i, t.indexOf('$$;', i)); };
+    check('0051: after the undo they are 0029\'s, 0034\'s and 0036\'s to the letter', await srcs(), [fileBody('0029', 'guard_property_facts'), fileBody('0034', 'queue_asana_write'), fileBody('0036', 'save_job')]);
+    // rolled back part-way, nothing of it stays
+    await db.exec('begin'); await db.exec(SQL50); await db.exec('rollback');
+    check('0051: run inside one transaction and rolled back, it leaves nothing', await sig50() === s50u, true);
+    let b50 = null; try { await db.exec(SQL50); } catch (e) { b50 = e.message; }
+    check('0051: it applies again after the undo', [b50, await sig50() === s50], [null, true]);
+    check('0051: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+    // with nothing but 0051's own lines taken out, each rebuilt body is the older one: no other line moved
+    const added = (now, was) => { const a = now.split('\n'), b = was.split('\n'); let i = 0; const extra = []; a.forEach(l => { if (l === b[i]) i++; else extra.push(l); }); return [i === b.length, extra.length > 0]; };
+    check('0051: save_job and the guard keep every older line, in order', [added(fileBody('0051', 'save_job'), fileBody('0036', 'save_job')), added(fileBody('0051', 'guard_property_facts'), fileBody('0029', 'guard_property_facts'))], [[true, true], [true, true]]);
+
+    await db.query(`delete from public.asana_writes where property_id in (select id from public.properties where slug like '50-test-%')`);
+    await db.query(`delete from public.changes where property_id in (select id from public.properties where slug like '50-test-%')`);
+    await db.query(`delete from public.properties where slug like '50-test-%'`);
+    await db.query(`delete from public.dev_projects where slug = '50-dev'`);
+    await db.query(`delete from public.sync_state where kind = 'fix-write'`);
+    for (const k of ['ops50', 'opsnj50', 'opsnone50', 'agent50']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
   /* ---------- the switch: the shared account stops ---------- */

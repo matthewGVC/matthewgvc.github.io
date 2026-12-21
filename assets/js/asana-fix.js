@@ -177,7 +177,6 @@
     cap: 'that is all the changes for today. Change it in Asana',
     count: 'today\'s count of changes could not be read. Tell Matt',
     old: 'it waited too long',
-    replaced: 'a later change took its place',
     busy: 'Asana is busy. Try again in a few minutes',
     gone: 'the Asana task is gone',
     refused: 'Asana refused the change. Tell Matt',

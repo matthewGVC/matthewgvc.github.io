@@ -8,7 +8,7 @@
 'use strict';
 
 const fs = require('fs'), os = require('os'), path = require('path');
-const { scanFolder, mondayOf, scanAll, treeOf, devScan } = require('../helper/scan.js');
+const { scanFolder, mondayOf, scanAll, treeOf, richScan, devScan } = require('../helper/scan.js');
 const { due } = require('../helper/schedule.js');
 
 let pass = 0;
@@ -57,6 +57,14 @@ function file(root, rel, date) {
   file(job2, 'Photos/Raws/r.jpg', '2026-09-01');
   file(job2, 'Photos/Photo-1.jpg', '2026-09-05');
   check('photos loose in Photos count', scanFolder(job2, {}).found, { photos: '2026-09-05' });
+  // a reference in Floorplan\\Design is not a floorplan: the Errors checks and the timeline read found
+  const jobR = path.join(path.dirname(job), 'reference-only-job');
+  file(jobR, 'Floorplan/Design/ref.pdf', '2026-09-03');
+  check('a reference in Floorplan/Design is not a found floorplan', scanFolder(jobR, {}).found, {});
+  const jobP = path.join(path.dirname(job), 'reference-and-plan-job');
+  file(jobP, 'Floorplan/Design/ref.pdf', '2026-09-03');
+  file(jobP, 'Floorplan/Unbranded/plan v1.png', '2026-09-08');
+  check('the plan beside it is, with its own date', scanFolder(jobP, {}).found, { floorplan: '2026-09-08' });
   const job3 = path.join(path.dirname(job), 'finals-job');
   file(job3, 'Photos/Finals/a.jpg', '2026-09-06');
   check('Photos/Finals counts', scanFolder(job3, {}).found, { photos: '2026-09-06' });
@@ -350,6 +358,15 @@ function file(root, rel, date) {
   check('scan: no stream means no links, not an error', [sc.folderUrl, sc.pieces.floorplan.every(f => f.url === null)], [null, true]);
   check('scan: newest 5 per piece, newest first', [sc.pieces.floorplan.length, sc.pieces.floorplan[0].name], [5, 'plan 7.pdf']);
   check('scan: archived flag', sc.pieces.floorplan.filter(f => f.archived).length, 0);
+  {
+    // a reference in Floorplan/Design/ is marked (the stored rows have no path to tell it by), and neither it nor an archived file pushes the real plan off the five
+    const at = d => '2026-10-' + d + 'T10:00:00.000Z', fp = (p, d) => ({ name: p.split('/').pop(), kind: 'file', size: 1000, modified: at(d) });
+    const dir = (name, children) => ({ name, kind: 'directory', children });
+    const job = dir('job', [dir('Floorplan', [
+      dir('Design', ['11', '12', '13', '14', '15'].map(d => fp('reference ' + d + '.pdf', d))), dir('Archive', [fp('plan old.pdf', '16')]), dir('Unbranded', [fp('plan v1.png', '01')])])]);
+    const r = richScan('X:/job', job, { market: 'NYC', drive_folder: 'GVC - New York/x' }).pieces.floorplan;
+    check('scan: the real plan comes first, then references and archived files, each marked', [r.length, r[0].name, !!r[0].design, !!r[0].archived, r.slice(1).every(f => f.design || f.archived)], [5, 'plan v1.png', false, false, true]);
+  }
   check('scan: the loose showsheet is a piece and the health says so', [sc.pieces.showsheet.map(f => f.name), sc.health.notes.some(n => n.code === 'pieceAtTop')], [['Showsheet 2A.pdf'], true]);
   check('scan: brochure under Marketing is found', (sc.pieces.brochure || []).map(f => f.name), ['Brochure.pdf']);
   check('scan: the video piece is the film, never its sidecar', (sc.pieces.video || []).map(f => f.name), ['GVC Video Clips.m4v']);

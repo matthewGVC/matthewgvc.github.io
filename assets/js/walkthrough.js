@@ -70,7 +70,7 @@
       { id: 'overview', target: '#ovHost', title: 'The numbers', text: 'The budget at a glance: what was planned, what is spent, and where it is heading.' },
       { id: 'schedule', target: '#schedHost', title: 'Schedule', text: 'The build\'s dates from its schedule, and what is coming up next.' },
       { id: 'budget', target: '#budgetHost', title: 'Budget', text: 'Spent against estimate, line by line, from the budget sheet.' },
-      { id: 'facts', target: '#devFactsHost', title: 'Facts', views: ['owner', 'full', 'ops'], text: 'The development\'s facts: its town, units, completion and team, each with where it came from.' },
+      { id: 'facts', target: '#devFactsHost', title: 'Development facts', views: ['owner', 'full', 'ops'], text: 'The development\'s facts: its town, units, completion and team, each with where it came from.' },
       { id: 'milestones', target: '#msHost', title: 'Milestones', text: 'Filled in from Asana, the South Street folders and Elliman, with the day each one happened. Matt can untick one that\'s wrong.' },
       { id: 'notes', target: '#logHost', title: 'Notes', views: ['owner', 'full', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
       { id: 'notesOwn', target: '#logHost', title: 'Notes', views: ['agent'], text: 'Add a note for the team.' },

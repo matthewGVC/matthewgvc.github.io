@@ -601,7 +601,7 @@
         if (pieces.indexOf(ps[0]) === -1) return;
         var mine = steps.filter(function (s) { var n = String(s.name || '').toLowerCase(); return !NEVER_FILE.test(n) && ps[1].test(n); });
         if (!mine.length) return;
-        var ticked = mine.some(function (s) { return s.done; }), file = found[ps[0]] || firstSeen(byKey && byKey[ps[0]]), label = PIECE_LABEL[ps[0]];
+        var ticked = mine.some(function (s) { return s.done; }), file = found[ps[0]] || firstSeen(byKey && KIT.realFiles(byKey[ps[0]], ps[0])), label = PIECE_LABEL[ps[0]];
         if (ticked && !file) {
           add('M8', 'M8:' + ps[0], mine[0].name + ' is ticked in Asana; no ' + label + ' in the folder.', { piece: ps[0], step: mine[0].name, ticked: true, file: null }, 'Drive');
         } else if (!ticked && file && days(file, now) > GRACE_FILE) {

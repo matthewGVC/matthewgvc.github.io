@@ -54,7 +54,8 @@ function rowsFor() {
         photo_hero: 'Photos/Edited/03.jpg', photo_order: ['Photos/Edited/03.jpg', 'Photos/Edited/99.jpg'],
         scan: { weeks: [], found: {}, scannedAt: iso(NOW - 0.4 * 864e5), folderUrl: 'https://drive.google.com/drive/folders/FOLDER1',
           pieces: { showsheet: [{ name: 'Showsheet - 100 Example St 4A - 2026-10-12.pdf', modified: '2026-10-12T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/SS1/view' }],
-            floorplan: [{ name: 'Floorplan - 100 Example St 4A v2.pdf', modified: '2026-10-09T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/FP2/view' }] },
+            floorplan: [{ name: 'Floorplan - 100 Example St 4A v2.pdf', modified: '2026-10-09T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/FP2/view' },
+              { name: 'ref v9.pdf', modified: '2026-10-08T10:00:00.000Z', archived: false, design: true, url: null }] },
           health: { notes: [{ code: 'pieceAtTop', text: 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.' }],
             counts: { photos: { edited: 6, staged: 1, print: 0, web: 0, raw: 2 }, looseTop: 1 } },
           detailsDoc: { name: '100 Example St 4A details.docx', size: 1234, modified: '2026-10-10T10:00:00.000Z' } } },
@@ -1032,6 +1033,37 @@ function part(n) {
   check('build: a teammate sees the schedule, never a budget', [!!(await t.page.$('#schedCard')), await t.page.$('#budgetCard'), (await text(t.page, '#attnCard')).includes('estimate'),
     await t.page.$$eval('#ovCard .k', e => e.map(k => k.textContent))], [true, null, false, ['Next on the schedule']]);   // an agent reads what comes next; the work-item and past-target counts are the builders' (build.js, stage 11b)
   await t.ctx.close();
+  /* no two cards on a job's page touch (Matt, 2026-12-21: Marketing materials and Finishes did), at a desk, a small window or a phone,
+     for the owner and for an agent; and no two carry the same name */
+  const cardGaps = pg => pg.evaluate(() => {
+    const c = [...document.querySelectorAll('#page .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
+      .map(e => ({ id: e.id || (e.querySelector('h2') || {}).textContent, r: e.getBoundingClientRect() })), bad = [];
+    c.forEach(a => {
+      const under = c.filter(b => b !== a && b.r.top >= a.r.top + 1 && b.r.left < a.r.right && b.r.right > a.r.left).sort((x, y) => x.r.top - y.r.top)[0];
+      const gap = under && Math.round(under.r.top - a.r.bottom);
+      const beside = under && c.some(b => b !== a && b.r.bottom > a.r.bottom && b.r.bottom <= under.r.top);   // a longer card next to it sets where the row below starts
+      if (under && (gap < 16 || (gap > 24 && !beside))) bad.push(a.id + ' > ' + under.id + ': ' + gap);
+    });
+    return bad;
+  });
+  const GH = rowsFor(), GN = rowsFor();
+  GH.dev_projects[0].house_listing_id = 'p1'; GH.properties[0].dev_project_id = 'd1';
+  delete GN.dev_projects[0].schedule; GN.dev_budgets = [];   // no schedule and no budget read yet: nothing to put beside the Schedule
+  GN.dev_projects[0].house_listing_id = 'p1'; GN.properties[0].dev_project_id = 'd1';
+  const AGENT = [{ name: 'Katie Cook', initials: 'KC', role: 'team' }];
+  for (const [name, rows, path, members] of [['a listing', rowsFor(), LISTING], ['a listing, an agent', rowsFor(), LISTING, AGENT], ['one house, an agent', GH, '/workspace/job/?dev=619-example-ave', AGENT], ['a development', rowsFor(), '/workspace/job/?dev=619-example-ave'],
+    ['one house', GH, '/workspace/job/?dev=619-example-ave'], ['one house, no schedule', GN, '/workspace/job/?dev=619-example-ave']]) {
+    t = await open(browser, { rows, path, members });
+    for (const [w, h] of [[1440, 900], [1000, 800], [390, 844]]) {
+      await t.page.setViewportSize({ width: w, height: h });
+      check('cards: ' + name + ' at ' + w + ', the same gap between every two', await cardGaps(t.page), []);
+    }
+    await t.page.setViewportSize({ width: 1440, height: 900 });
+    check('cards: ' + name + ', no two share a name', await t.page.$$eval('#page .card h2', e => e.map(x => x.textContent.trim()).filter((x, i, a) => a.indexOf(x) !== i)), []);
+    if (name === 'one house, no schedule') check('cards: with nothing beside it, the Schedule is as wide as the cards above it',
+      await t.page.evaluate(() => Math.round(document.getElementById('schedCard').getBoundingClientRect().width - document.getElementById('finCard').getBoundingClientRect().width)), 0);
+    await t.ctx.close();
+  }
   /* D141: a development that is one house is one page: the house's cards on the development's address */
   const R1H = rowsFor();
   R1H.dev_projects[0].house_listing_id = 'p1';
@@ -2996,6 +3028,7 @@ function part(n) {
       await p.waitForFunction(() => document.querySelectorAll('button[data-connect-drive]').length >= 3);
       check('Connect Drive: a button.linkb[data-connect-drive] in the Marketing, Floorplans and Photos cards, and no paragraph carries the attribute any more', [
         await p.$$eval('#kitCard button.linkb[data-connect-drive], #fpCard button.linkb[data-connect-drive], #photosCard button.linkb[data-connect-drive]', e => e.length), await p.$$eval('p[data-connect-drive]', e => e.length)], [3, 0]);
+      check('floorplans: last night\'s scan shows the plan, and a reference in Design is no version', [((await text(p, '#fpCard')) || '').includes('v2'), ((await text(p, '#fpCard')) || '').includes('v9')], [true, false]);
       check('Connect Drive: it reads inside its sentence in each card', [await text(p, '#kitCard p:has(button[data-connect-drive])'), await text(p, '#fpCard p:has(button[data-connect-drive])'), await text(p, '#photosCard p:has(button[data-connect-drive])')],
         ['Connect Drive to open these files.', 'Connect Drive to open the floorplans.', 'Connect Drive to see the photos.']);
       check('Connect Drive: a real button (Tab reaches it), with a visible label', await p.$$eval('button[data-connect-drive]', b => b.map(x => [x.tagName, x.type, x.tabIndex >= 0, x.textContent.trim()])), Array(3).fill(['BUTTON', 'button', true, 'Connect Drive']));

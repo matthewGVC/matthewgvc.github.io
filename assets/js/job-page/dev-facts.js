@@ -1,5 +1,5 @@
 /* ============================================================
-   JOB PAGE: a development's Facts card (new-dev plan, A7). Host id #devFactsHost
+   JOB PAGE: a development's own facts, the Development facts card (new-dev plan, A7). Host id #devFactsHost
    (#factsHost is a listing's Facts card).
 
      GVC_JP.devFacts.html(ctx)        → the card ('' where the page is slim: agents, the shared sign-in)
@@ -57,7 +57,7 @@
   function html(ctx) {
     if (ctx.slim) return '';
     var esc = ctx.esc;
-    if (ctx.loading || !ctx.row) return '<div class="card" id="devFactsCard"><div class="card-h"><div><h2>Facts</h2></div></div><div id="devFactsSkel"></div></div>';
+    if (ctx.loading || !ctx.row) return '<div class="card" id="devFactsCard"><div class="card-h"><div><h2>Development facts</h2></div></div><div id="devFactsSkel"></div></div>';
     var r = ctx.row, f = r.facts || {}, W = ctx.W, note = stale(f, W.today());
     var status = r.status || 'active';
     var rows = FIELDS.filter(function (x) { return ctx.canEdit || (f[x[0]] != null && f[x[0]] !== ''); }).map(function (x) {
@@ -74,7 +74,7 @@
     }).join('');
     var dil = (f.diligence || []).filter(Boolean);
     var house = r.market === 'NJ' && f.kind === 'sfh';
-    return '<div class="card" id="devFactsCard"><div class="card-h"><div><h2>Facts</h2>' +
+    return '<div class="card" id="devFactsCard"><div class="card-h"><div><h2>Development facts</h2>' +
       (house && dil.length ? '<p>From the South Street folders.</p>' : '') + '</div>' +
       (ctx.canEdit ? '<div class="seg" role="group" aria-label="Status" id="dfStatus">' + STATUS.map(function (s) {
         return '<button type="button" data-status="' + s[0] + '" aria-pressed="' + (status === s[0]) + '">' + esc(s[1]) + '</button>';

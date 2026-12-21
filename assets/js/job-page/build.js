@@ -279,9 +279,10 @@
   }
 
   function html(ctx) {
+    var side = attentionHtml(ctx);
     return '<div id="ovHost">' + overviewHtml(ctx) + '</div>' +
-      '<div class="dv-main"><div id="schedHost">' + scheduleHtml(ctx) + '</div>' +
-      '<div class="dv-side"><div id="attnHost">' + attentionHtml(ctx) + '</div></div></div>' +
+      '<div class="dv-main' + (side ? '' : ' solo') + '"><div id="schedHost">' + scheduleHtml(ctx) + '</div>' +
+      (side ? '<div class="dv-side">' + side + '</div>' : '') + '</div>' +
       '<div id="budgetHost">' + budgetHtml(ctx) + '</div>';
   }
 

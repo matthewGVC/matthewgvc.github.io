@@ -41,6 +41,9 @@ check('dots and spaces', R.allowedInJob('Photos/....  /Docs/x.pdf'), false);
 check('rel dot-space', R.rel('Photos/.. /Docs'), null);
 check('folder itself',R.allowedInJob('Photos'), true);
 check('empty', R.allowedInJob(''), false);
+/* a listing's own year folder ("2026 listing", D166) is another listing's, never see-through; a hand-made deal folder still is */
+check('a hand-made deal folder is see-through', ['2026 Rental', '2026 Rental/Photos/a.jpg', '2026 Sale/Showsheet/a.pdf'].map(R.allowedInJob), [true, true, true]);
+check('a listing folder is not', ['2026 rental', '2026 rental/Photos/a.jpg', '2026 listing', '2026 listing 2/Showsheet/a.pdf'].map(R.allowedInJob), [false, false, false, false]);
 check('paperwork names', ['Docs', 'Offers', 'Contracts', 'Contract', 'Deal Sheet', 'Deals', 'Commission', 'Exclusives', 'Closing'].every(R.isPaperworkFolder), true);
 check('not paperwork', R.isPaperworkFolder('Photos'), false);
 check('paper word: mid-name', ['Signed Contract Floorplan.pdf', 'Showsheet - Offer from Buyer.pdf', 'Lease agreement.pdf', 'exclusive.pdf', 'Deals.pdf'].every(R.hasPaperworkWord), true);

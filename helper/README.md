@@ -178,6 +178,23 @@ deleted. Caps in code: 1,500 requests to Google a run, 700 tabs a file, one requ
 ends with exit code 1 if anything was stopped, failed, unread or unparsed. It writes nothing to Asana, Drive or Google.
 Tests: `node scripts/test-deals-parse.js`, `test-deals-import.js`, `test-deals-readers.js`.
 
+## The track record (stage R5, migration 0047: `deals/closings.js`)
+
+One row per closed deal, joined from the team's sold list, Asana's listing tasks and the deal sheets. It runs by itself at 4:45 with the
+Asana token (one run a New York day, kept in `closings-run.json` in the helper's home), reads only the database, and replaces the whole
+set in one go. It writes nothing, and says why in one log line, when the sold list is empty, when Asana was last read in full more than 3
+days ago, when a read passes 3,000 rows, or when the new set is more than 20 rows shorter than the last.
+
+A new sold list goes in by hand (`pip install openpyxl` once):
+
+1. `node helper/deals/closings.js --list "<workbook>"`: a dry run. It reads the "All Sold" tab only and prints counts, sheet row numbers
+   and Asana gids, never an address or a price.
+2. `node helper/backup.js --out exports/supabase-backup-<date>-<time>`
+3. The first command again with `--apply` (and `--force` only when the set really should be more than 20 rows shorter).
+
+A held task is one it was not sure of: correct its name, closing date or Deal Side in Asana and the next morning's run takes it.
+`node helper/deals/closings.js now` builds the set by hand and lists what is held. Test: `node scripts/test-closings.js`.
+
 ## Install (once per PC)
 
 ```bash

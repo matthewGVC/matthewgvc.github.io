@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GVC Workspace</title>
-<meta name="description" content="The team's past deals, found by address and read as the deal sheet.">
+<meta name="description" content="The team's track record, and its past deals read as the deal sheet.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
@@ -42,14 +42,15 @@
 <script src="../../assets/js/workspace-shell.js"></script>
 <script src="../../assets/js/address-aliases.js"></script>
 <script src="../../assets/js/deal-sheet.js"></script>
+<script src="../../assets/js/track-record.js"></script>
 <script src="../../assets/js/deals-page.js"></script>
 <script>
-/* The deal sheet on screen: the team's past deals by address, and one deal laid out as the paper sheet (assets/js/deals-page.js).
+/* The track record, the deal sheets by address, and one deal laid out as the paper sheet (assets/js/deals-page.js).
    Read-only, for the owner, admins and ops managers. The script runs its own gate before any read; nothing here names a table. */
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_SKEL', 'GVC_ADDR', 'GVC_DEAL_SHEET', 'GVC_DEALS'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_SKEL', 'GVC_ADDR', 'GVC_DEAL_SHEET', 'GVC_TRACK', 'GVC_DEALS'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The deal records couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The deal records couldn\'t load', needs: NEEDS });
@@ -60,7 +61,8 @@
     GVC_SHELL.onTeam().then(function (ok) {
       if (ok === null) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty"><b>Couldn\'t check your account</b>' + GVC_ESC(GVC_SHELL.CANT_CHECK) + '</div>'; return; }
       if (!ok) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty"><b>Not on the team list</b>' + GVC_ESC(GVC_SHELL.NOT_ON_TEAM) + '</div>'; return; }
-      return GVC_DEALS.mount(BOARD, new URLSearchParams(location.search).get('id'));   // no id: the list; any id: that one deal (checked before it is asked for)
+      var q = new URLSearchParams(location.search);
+      return GVC_DEALS.mount(BOARD, q.get('id'), q.get('view'));   // any id: that one deal (checked before it is asked for)
     }).catch(failed);
   }
   if (P.signedIn()) load();

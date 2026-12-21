@@ -2,7 +2,7 @@
    Browser test for the deal sheet on screen (workspace/deals/, assets/js/deals-page.js, assets/js/deal-sheet.js,
    assets/css/deals.css), stage R5 second half.
 
-   What it holds the page to:
+   What it holds the page to (the sheets' list is ./?view=sheets; ./ alone is the track record, with its own part below):
      THE GATE  the owner, an admin and an ops manager read; an agent, marketing, the shared sign-in, no role, an unknown
                role, a failed account check, the shell's 20-second fallback and the owner viewing as an agent get no page
                and make NO REQUEST to either deal table. An ops manager's reads carry their own markets; one with no
@@ -174,7 +174,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
     if (opts.viewAs) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewAs);
     if (opts.fastFallback) await page.addInitScript(() => { const st = window.setTimeout; window.setTimeout = function (fn, ms) { return st.call(window, fn, ms === 20000 ? 50 : ms, ...[].slice.call(arguments, 2)); }; });
-    const T = { deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES };
+    const T = { deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
@@ -195,7 +195,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     });
     await page.route('**/auth/v1/user', r => r.fulfill(json({ id: 'u1', email: 'a@example.com' })));
     await page.route('http://localhost:47610/**', r => r.abort());
-    await page.goto(BASE + '/workspace/deals/' + (opts.query || ''), { waitUntil: opts.hang ? 'domcontentloaded' : 'networkidle' });
+    await page.goto(BASE + '/workspace/deals/' + (opts.query || (opts.closings ? '' : '?view=sheets')), { waitUntil: opts.hang ? 'domcontentloaded' : 'networkidle' });
     await page.waitForTimeout(opts.hang ? 900 : 250);
     return { ctx, page, errors, reads, all };
   };
@@ -233,7 +233,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     [param(dr[0], 'select'), param(dr[0], 'gone_at'), param(dr[0], 'order'), param(dr[0], 'limit'), param(dr[0], 'market')], [LIST_SELECT, 'is.null', 'closing_date.desc.nullslast', '1000', null]);
   check('the list\'s read asks for no price, no shares, no terms, no tab title and no person', param(dr[0], 'select').split(',').filter(c => /^(sale_price|shares|terms|source_tab|name|firm|address_line|email|phone|cell|home|office|fax|role|ours|\*)$/.test(c)), []);
   check('the list\'s columns are the ones the page says it reads', await p.evaluate(() => [GVC_DEALS.LIST, GVC_DEALS.DEAL, GVC_DEALS.PEOPLE, GVC_DEALS.CAP]), [LIST_SELECT, DEAL_SELECT, PEOPLE_SELECT, 1000]);
-  check('the tab says GVC Workspace, and the one heading is Deal records', [await p.title(), await texts(p, 'h1')], ['GVC Workspace', ['Deal records']]);
+  check('the tab says GVC Workspace, and the one heading is Deal sheets', [await p.title(), await texts(p, 'h1')], ['GVC Workspace', ['Deal sheets']]);
   check('grouped by year of closing, newest first; In progress first and No closing date last', await texts(p, '.dl-year > h2'), ['In progress', '2024', '2023', '2022', 'No closing date']);
   check('a list of 30 or fewer is all open as it was: headings, no folds', [await has(p, 'details'), await has(p, 'summary'), await p.$$eval('.dl-year', s => s.map(x => x.tagName))], [false, false, Array(5).fill('SECTION')]);
   check('each group\'s rows: the address and apartment in weight (a record that left its file is not drawn)', await p.$$eval('.dl-year', s => s.map(x => [...x.querySelectorAll('.dl-row b')].map(b => b.textContent))), [
@@ -382,7 +382,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
         return [Math.round(a.left - k.left), Math.round(li.getBoundingClientRect().height), Math.round(a.height), cs.paddingTop + cs.paddingBottom, h4.fontSize]; }), [56, 44, 44, '0px0px', '12px']);
       check('our own agent\'s line says GVC', await texts(p, '.ds-role[data-role="seller_agent"] .ds-name'), ['Avery Sample GVC']);
       check('the last line: the file and tab it came from, and that it was corrected', await texts(p, '#dsFrom'), ['From the closed-deals sheet, tab 100 Example 4A. Corrected by Matt.']);
-      check('a link back to the list, and no link to a listing', [await p.$eval('#dsBack', a => [a.textContent, a.getAttribute('href')]), await p.$$eval('#dsMain a[href*="job/"]', a => a.length)], [['Back to deal records', './'], 0]);
+      check('a link back to the list, and no link to a listing', [await p.$eval('#dsBack', a => [a.textContent, a.getAttribute('href')]), await p.$$eval('#dsMain a[href*="job/"]', a => a.length)], [['Back to the deal sheets', '?view=sheets'], 0]);
       check('every value from the sheet is marked data-raw', await p.$$eval('.ds-head h1, .ds-sub, .ds-sec dd, .ds-name span:not(.ds-ours), .ds-firm, .ds-addr, .ds-lines a, .ds-v, #dsFrom', e => e.filter(x => !x.closest('[data-raw]')).length), 0);
       check('nothing to copy, export or edit with: no input, and one button only, the print button', [await p.$$eval('#dsMain input, #dsMain textarea, #dsMain select', e => e.length), await p.$$eval('#dsMain button', e => e.map(x => x.id))], [0, ['dsPrint']]);
       check('the print button: its words, in the header after the title, with one soft line beneath that is not a sub line', await p.$eval('#dsPrint', b => [b.textContent, b.type, !!b.closest('.ds-head'), b.closest('.ds-head').firstElementChild.className, b.parentElement.querySelector('p').textContent, b.parentElement.querySelector('p').className]),
@@ -579,7 +579,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   /* ---------- an id that is not one, is not found, or has left its file ---------- */
   for (const [name, query] of [['a malformed id', '?id=not-an-id'], ['a nearly-uuid id', '?id=' + D.coop.slice(0, -1) + 'z'], ['an injected id', '?id=' + encodeURIComponent(D.coop + '&select=*')], ['an empty id', '?id=']]) {
     t = await open({ query });
-    check(name + ': the plain line and a way back, with no request to either deal table', [await texts(t.page, '#dsNone b'), await t.page.$eval('#dsNone a', a => a.getAttribute('href')), dealReads(t.reads), t.errors], [['That deal is not in the record.'], './', [], []]);
+    check(name + ': the plain line and a way back, with no request to either deal table', [await texts(t.page, '#dsNone b'), await t.page.$eval('#dsNone a', a => a.getAttribute('href')), dealReads(t.reads), t.errors], [['That deal is not in the record.'], '?view=sheets', [], []]);
     check(name + ': no print button, no sheet, and its print line says the same', [await has(t.page, '#dsPrint'), await has(t.page, '.ts'), await t.page.$$eval('.dl-print', e => e.map(x => x.textContent))], [false, false, ['That deal is not in the record.']]);
     await t.ctx.close();
   }
@@ -642,6 +642,75 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     const fg = rgb(getComputedStyle(document.querySelector('.dl-row small')).color), bg = rgb(getComputedStyle(document.body).backgroundColor), x = L(fg), y = L(bg); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); });
   check('the soft line has at least 4.5:1 contrast on the page ground', con >= 4.5, true);
   await t.ctx.close();
+
+  /* ---------- the track record (the page with no view and no id) ---------- */
+  const TRACK_SELECT = 'id,market,state,kind,side,address,unit,town,closed_on,price,agents,building_id,deal_id';
+  const cl = (n, o) => Object.assign({ id: id(7000 + n), market: 'NYC', state: 'closed', kind: 'sale', side: 'list', address: n + ' Ledger Example St', unit: null, town: 'New York', closed_on: '2024-03-14', price: 1000000, agents: [], building_id: null, deal_id: null, property_id: 'SECRETPROP', asana_gids: ['SECRETGID'] }, o);
+  const CLOSINGS = [cl(1, { address: '100 Example St', unit: '4A', price: 1250000, deal_id: D.coop, building_id: 'b1', agents: ['john-gasdaska'] }), cl(2, { address: '100 Example St', unit: '5B', closed_on: '2006-05-01', price: 2000000, building_id: 'b1' }), cl(3, { price: null, side: 'buy' }),
+    cl(4, { market: 'NJ', town: 'Sampleton', closed_on: '2025-01-02', price: 3000000 }), cl(5, { market: 'FL', town: '<i>Palm</i>', closed_on: null, price: 4000000 }), cl(6, { kind: 'rental', side: 'buy', price: 7777 }), cl(7, { state: 'contract', side: 'buy', closed_on: null, price: null })];
+  const tk = o => open(Object.assign({ query: '', closings: CLOSINGS }, o));
+  t = await tk(); p = t.page;
+  dr = dealReads(t.reads);
+  check('the track record: one read, of its own table and its own columns, newest first, 1,000 a page, no market filter for the owner', [dr.length, dr[0].split('?')[0], param(dr[0], 'select'), param(dr[0], 'order'), param(dr[0], 'limit'), param(dr[0], 'offset'), param(dr[0], 'market')], [1, 'deal_closings', TRACK_SELECT, 'closed_on.desc.nullslast,id', '1000', null, null]);
+  check('its columns are the ones the page says it reads', await p.evaluate(() => GVC_DEALS.TRACK), TRACK_SELECT);
+  check('it opens on the answer, by year, with a way to the deal sheets', [await texts(p, 'h1'), await texts(p, '#trSay'), await texts(p, '.tr-title'), await p.$eval('#trSheets', a => a.getAttribute('href')), await p.title()], [['Track record'], ['5 sales since 2006, $10.2 million in all.'], ['2025', '2024', '2006', 'No date'], '?view=sheets', 'GVC Workspace']);
+  check('what is not in the total, and what is not checked, is said', await texts(p, '#trNotes'), ['1 has no price recorded and is not in the total. New Jersey and Florida: from the team\'s sold list, not checked yet.']);
+  check('a group says its count and total', await texts(p, '.tr-sum'), ['1 sale, $3 million', '2 sales, $1.2 million', '1 sale, $2 million', '1 sale, $4 million']);
+  check('a row with a deal sheet links to it, and no other row is a link', await p.$$eval('#trResults a', a => a.map(x => [x.getAttribute('href'), x.querySelector('b').textContent, x.querySelector('.tr-price').textContent])), [['?id=' + D.coop, '100 Example St, 4A', '$1,250,000']]);
+  check('deals under contract for our buyers sit above, with no price', [await texts(p, '#trOpen h2'), await texts(p, '#trOpen b'), await p.$$eval('#trOpen .tr-price', e => e.length), await p.evaluate(() => !!(document.getElementById('trOpen').compareDocumentPosition(document.querySelector('[data-group]')) & 4))], [['Under contract for our buyers'], ['7 Ledger Example St'], 0, true]);
+  check('a value from the table is shown as text and marked data-raw', [await p.$$eval('#trResults i', e => e.length), await p.$$eval('#trResults b, #trResults small, #trResults .tr-price:not(.tr-none)', e => e.filter(x => !x.hasAttribute('data-raw')).length)], [0, 0]);
+  await p.selectOption('#trBy', 'building');
+  check('by building', await p.$$eval('[data-group]', g => g.map(x => [x.querySelector('.tr-title').textContent, x.querySelectorAll('li').length])), [['Example House', 2], ['Buildings with one', 1], ['New Jersey and Florida', 2]]);
+  await p.selectOption('#trBy', 'agent');
+  check('by agent: named from the roster, and a shared deal is explained', [await texts(p, '.tr-title'), /counted under each of its agents/.test((await texts(p, '#trNotes'))[0])], [['John Gasdaska', 'No agent recorded'], true]);
+  await p.selectOption('#trBy', 'building'); await p.selectOption('#trMarket', 'NJ');
+  check('New Jersey: the sentence follows, and grouping by building is gone', [await texts(p, '#trSay'), await p.$$eval('#trBy option', o => o.map(x => x.value)), await p.$eval('#trBy', s => s.value)], [['1 sale in 2025, $3 million in all.'], ['year', 'town', 'agent'], 'year']);
+  await p.selectOption('#trMarket', ''); await p.selectOption('#trKind', 'rental');
+  check('rentals: counted, with no dollar anywhere', [await texts(p, '#trSay'), await texts(p, '#trResults small'), /\$|7,?777/.test(await p.$eval('#trResults', e => e.innerText))], [['1 rental in 2024.'], ['We brought the tenant \u00b7 14 Mar 2024'], false]);
+  await p.selectOption('#trKind', 'sale'); await p.fill('#trSearch', 'example house');
+  check('search by a building: one flat list, and the sentence follows it aloud', [await texts(p, '#trFlat b'), await texts(p, '#trSay'), await p.$eval('#trStatus', e => e.textContent), await p.$$eval('[data-group]', e => e.length)], [['100 Example St, 4A', '100 Example St, 5B'], ['2 sales since 2006, $3.2 million in all.'], '2 sales since 2006, $3.2 million in all.', 0]);
+  await p.fill('#trSearch', 'Pat Sample');
+  check('search by a person finds nothing', [await texts(p, '#trNoMatch'), await p.$$eval('#trSay', e => e.length)], [['No closed deal matches that.'], 0]);
+  await p.fill('#trSearch', '');
+  check('none of it asked for anything more, and nothing is kept', [dealReads(t.reads).length, /Example St|Ledger|deal/i.test(await p.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]))), /SECRET/.test(await p.content()), t.errors], [1, false, false, []]);
+  await p.emulateMedia({ media: 'print' });
+  check('printing it prints one line, no row and no price', [await p.isVisible('#trMain'), await texts(p, '.dl-print'), /\$|Example St/.test(await p.$eval('main', m => m.innerText))], [false, ['The track record is not printed from this page.'], false]);
+  await t.ctx.close();
+
+  for (const o of [{ who: 'agent' }, { who: 'marketing' }, { who: 'shared' }, { who: 'none' }, { who: 'unknown' }, { checkFails: true }, { viewAs: 'agent-nyc' }, { viewAs: 'site' }]) {
+    t = await tk(o);
+    check('the track record as ' + JSON.stringify(o) + ': nothing is drawn and NO request is made', [dealReads(t.reads), t.reads.filter(x => /^buildings\?select=id,label$/.test(x)), await has(t.page, '#trMain'), /Example St|Ledger/.test(await t.page.content())], [[], [], false, false]);
+    await t.ctx.close();
+  }
+  t = await tk({ who: 'opsNjFl' });
+  check('an ops manager: their markets on the URL and on the page', [dealReads(t.reads).map(x => param(x, 'market')), await texts(t.page, '#trResults b')], [['in.(NJ,FL)'], ['4 Ledger Example St', '5 Ledger Example St']]);
+  await t.ctx.close();
+  t = await tk({ who: 'ops' });
+  check('...one market: no market to choose, and nothing said about the other two', [await has(t.page, '#trMarket'), /not checked/.test(await bodyText(t.page))], [false, false]);
+  await t.ctx.close();
+  t = await tk({ who: 'opsNone' });
+  check('...no market: the plain line and no read', [await texts(t.page, '#trEmpty'), dealReads(t.reads)], [['No closed deals for your markets.'], []]);
+  await t.ctx.close();
+  t = await tk({ closings: [] });
+  check('nothing in it: one plain line, no zero total, no controls', [await texts(t.page, '#trEmpty'), await t.page.$$eval('#trSay, #trSearch, select', e => e.length)], [['No closed deals here yet.'], 0]);
+  await t.ctx.close();
+  t = await tk({ fail: 9 });
+  await t.page.waitForSelector('#dlFailed', { timeout: 30000 }).catch(() => {});
+  check('a failed read says so, with Try again', [await texts(t.page, '#dlFailed b'), await has(t.page, '#dlRetry')], [['The track record couldn\'t load.'], true]);
+  await t.ctx.close();
+  const LEDGER = Array.from({ length: 1000 }, (_, i) => cl(i + 100, { closed_on: (2006 + i % 21) + '-02-03' }));
+  t = await tk({ closings: LEDGER });   // the fake ignores the offset, so every page comes back full
+  check('three pages at most, and past them the total says it is partial', [dealReads(t.reads).map(x => param(x, 'offset')), /partial/.test((await texts(t.page, '#trCap'))[0])], [[null, '1000', '2000'], true]);
+  await t.ctx.close();
+  const SOME = LEDGER.slice(0, 60).map((r, i) => Object.assign({}, r, i % 5 ? { building_id: 'b' + (1 + i % 2), agents: [i % 2 ? 'john-gasdaska' : 'katie-cook'], deal_id: D.coop } : { market: i % 2 ? 'NJ' : 'FL', town: 'North Sampleton Beach', address: i + ' Very Long Example Boulevard North' })).concat([CLOSINGS[6]]);
+  t = await tk({ closings: SOME, viewport: { width: 390, height: 844 } }); p = t.page;
+  check('over 30: each group folds, the newest year open', [await p.$$eval('details', d => d.map(x => x.open)).then(d => [d[0], d.slice(1).some(Boolean)]), await p.$$eval('.dl-year > h2', h => h.length)], [[true, false], 1]);
+  const tm = await p.evaluate(() => ({ sideways: document.documentElement.scrollWidth > window.innerWidth, over: [...document.querySelectorAll('.dl *')].filter(e => e.checkVisibility() && !e.closest('.sr') && e.getBoundingClientRect().right > window.innerWidth + 1).length, small: [...document.querySelectorAll('.dl a, .dl summary, .dl select, .dl input')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 43.5).map(e => e.id || e.className) }));
+  check('on a phone: no sideways scroll, nothing past the edge, everything to tap 44px', [tm.sideways, tm.over, tm.small], [false, 0, []]);
+  await t.ctx.close();
+  if (SHOTS) for (const [file, vp, by] of [['track-phone.png', { width: 390, height: 844 }, 'year'], ['track-desktop.png', { width: 1280, height: 900 }, 'year'], ['track-building-desktop.png', { width: 1280, height: 900 }, 'building']]) {
+    t = await tk({ closings: SOME, viewport: vp }); await t.page.selectOption('#trBy', by); await t.page.screenshot({ path: path.join(SHOTS, file) }); await t.ctx.close();
+  }
 
   /* ---------- the review screenshots (SHOTS=<dir>), from the made-up rows above and nothing else ---------- */
   if (SHOTS) {

@@ -239,6 +239,52 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       await go(d, [task(gid, name)], {}, { opts: { homes } }); return Object.keys(P(d, 'p1').milestones).length; };
     check('the same known lot under another name keeps; another lot does not', [await lot('h1', '7 Made Up Avenue - 1', 'old', '7 Made Up Rd (House 1)'), await lot('own', '7 Made Up Rd (House 1)', 'h1', '7 Made Up Avenue - 1'), await lot('h1', '7 Made Up Rd - 1', 'h2', '7 Made Up Rd - 2')], [3, 3, 0]);
   }
+  /* ================= 7. a house joins its lot (D169) ================= */
+  {
+    const homes = { h1: { slug: '7-made-up-rd', lot: '1' }, h2: { slug: '7-made-up-rd', lot: '2' }, f1: { slug: '315-foreman-ave', lot: '1' }, f2: { slug: '315-foreman-ave', lot: '2' } };
+    const devs = () => [{ id: 'd1', slug: '7-made-up-rd', label: '7 Made Up Rd', market: 'NJ', milestones: {}, house_listing_id: 'p1', drive_folder: 'Dev/7 Made Up Rd' },
+      { id: 'd2', slug: '315-foreman-ave', label: '315 Foreman Ave', market: 'NJ', milestones: {} }];
+    const joined = (db, id) => [P(db, id).dev_project_id || null, db.T.changes.filter(c => c.property_id === id && c.field === 'dev_project_id').map(c => c.note)];
+    const book = (o) => fakeDb(Object.assign({ dev_projects: devs(), properties: [listing('p1', 'own1', '7 Made Up Rd', '', { dev_project_id: 'd1' })], places: [{ id: 'pl-p2', key: 'x', address: '7 Made Up Rd', label: 'x', market: 'NJ', dev_project_id: null }], asana_tasks: [line('z', 'z', { ignored: true })] }, o));
+    const read = async (db, name, o) => { await go(db, [task('own2', name, o)], {}, { opts: { homes } }); return db; };
+    const NOTE = 'Joined the development 7 Made Up Rd (the same address)', TOO = NOTE + '. Its place joined too';
+
+    const row = (unit, o) => [listing('p1', 'own1', '7 Made Up Rd', '', { dev_project_id: 'd1' }), listing('p2', 'own2', '7 Made Up Rd', unit, o)];
+    for (const [name, unit] of [['7 Made Up Rd (House 2)', 'House 2'], ['7 Made Up Rd - 2', '2']]) {
+      const db = await read(book({ properties: row(unit) }), name);
+      check('an existing "' + unit + '" joins its lot, and its place with it', [joined(db, 'p2'), db.T.places[0].dev_project_id, db.T.dev_projects[0].house_listing_id], [['d1', [TOO]], 'd1', 'p1']);
+      await read(db, name);
+      check('once: the next read says nothing more', joined(db, 'p2')[1].length, 1);
+    }
+    const kept = book({ properties: row('House 2') }); kept.T.places[0].dev_project_id = 'd1';
+    check('a place that is the lot\'s already is not said to join', joined(await read(kept, '7 Made Up Rd (House 2)'), 'p2'), ['d1', [NOTE]]);
+    check('an apartment number is no house, nor another street, our own purchase or an Archived row', [
+      joined(await read(book({ properties: row('2B') }), '7 Made Up Rd - 2B'), 'p2')[0],
+      joined(await read(book({ properties: [listing('p2', 'own2', '9 Made Up Rd', 'House 2')] }), '9 Made Up Rd (House 2)'), 'p2')[0],
+      joined(await read(book({ properties: row('House 2', { side: 'buy' }) }), '7 Made Up Rd (House 2)'), 'p2')[0],
+      joined(await read(book({ properties: row('House 2', { stage: 'Archived', stage_source: 'Matt' }) }), '7 Made Up Rd (House 2)'), 'p2')[0]], [null, null, null, null]);
+    const arch = book({ properties: row('House 2') }); arch.T.dev_projects[0].archived_at = '2026-10-01';
+    check('an archived development takes nobody in', joined(await read(arch, '7 Made Up Rd (House 2)'), 'p2')[0], null);
+
+    const fresh = await read(book(), '7 Made Up Rd (House 2)'), made = fresh.T.properties[1];
+    check('a new "House 2" is made on its lot', [made.core.unit, joined(fresh, made.id), fresh.T.places.find(x => x.id === made.place_id).dev_project_id], ['House 2', ['d1', [TOO]], 'd1']);
+    const none = book({ properties: [] }); none.T.dev_projects[0].house_listing_id = null;
+    await read(none, '7 Made Up Rd (House 2)');
+    check('a task with a unit never becomes the lot\'s house listing', [none.T.properties[0].dev_project_id, none.T.dev_projects[0].house_listing_id], ['d1', null]);
+    const forman = await read(book({ properties: [] }), '315 Forman Ave (House 1)');
+    check('Forman is Foreman to this test', forman.T.properties[0].dev_project_id, 'd2');
+    check('and only to this test: the shared address files keep them apart', [require('../assets/js/address-aliases.js').sameStreet('315 Forman Ave', '315 Foreman Ave'), require('../assets/js/dev-addresses.js').of('315-foreman-ave').some(s => /forman/i.test(s))], [false, false]);
+
+    const { wantOf } = require('../helper/backfill/check.js'), H1 = db => db.T.properties.find(p => p.id === 'p1');
+    const ask = db => JSON.stringify(wantOf(H1(db), null, db.T.dev_projects, []));
+    const folder = book({ properties: row('House 2') }), was = ask(folder);
+    await read(folder, '7 Made Up Rd (House 2)');
+    check('House 1\'s folder answers the same before and after', ask(folder), was);
+
+    const { unitsOf } = require('../helper/dev-overview.js');
+    const lots = (slug, facts) => unitsOf({ slug, facts }, { houses: [{ id: 'a', side: 'list', stage: 'Prep' }], deRows: [] }), t = u => [u.total, u.left];
+    check('a two-home lot has two units, unless its facts say otherwise; one home counts as before', [t(lots('304-union-ln', {})), t(lots('304-union-ln', { units: 3 })), t(lots('619-bradley', {})), t(lots('casa-avenida', {}))], [[2, 2], [3, 3], [1, 1], [1, 1]]);
+  }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

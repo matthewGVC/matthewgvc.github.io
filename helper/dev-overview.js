@@ -15,7 +15,7 @@
            - one unit per unit key (address-aliases unitKey), as dev-units.js groups them
            - a unit is gone when every row is over 30 days unseen and none is Sold (dev-units.js
              stageOf); a gone unit isn't seen on Elliman, so it counts as left
-           - total = facts.units, else the deals that are listings (side 'list', stage not
+           - total = facts.units, else 2 for a two-home lot (workspace-data.js HOMES), else the deals that are listings (side 'list', stage not
              Archived or Off market; a sold house counts)
            - left = total − contract − sold (never below 0)
            - listedOn = the earliest change moving a unit's deal to Live, else the earliest
@@ -27,6 +27,7 @@
 
 const A = require('../assets/js/address-aliases.js');
 const B = require('../assets/js/dev-build.js');
+const W = require('../assets/js/workspace-data.js');
 const { mapStage } = require('./de/status.js');
 
 const GONE_DAYS = 30, OPEN_MAX = 50;
@@ -78,6 +79,7 @@ function unitsOf(dev, o) {
 
   const facts = (dev && dev.facts) || {};
   const total = Number.isInteger(+facts.units) && +facts.units > 0 ? +facts.units
+    : dev && W.HOMES[dev.slug] > 1 ? W.HOMES[dev.slug]
     : houses.filter(h => h.side === 'list' && h.stage !== 'Archived' && h.stage !== 'Off market').length;
   const contractOn = earliest(changes.filter(c => unitDeals.has(c.property_id) && c.source === 'DE' &&
     ['In contract', 'Archived'].includes(valueOf(c.new_value))).map(c => day(c.at)));

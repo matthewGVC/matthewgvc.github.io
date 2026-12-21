@@ -8,6 +8,8 @@
      H.rowOf(home, props) → the home's listing: list side, not Archived, unit "House <lot>" or "<lot>", linked to that development
                             (first choice) or on its street
      H.names(home, name, core) → the task's name reads exactly "House <lot>" on the listing's own street, so it may name the listing
+     H.lotAt(core)        → the development a listing or task with this address and unit is a house of: "House 2" or "2" on the street of a lot
+                            named in the links, not archived; else null (D169: how a second house joins its lot)
      H.keyOf(task)        → which lot a task is for, by its gid or by a name that reads as one, else null
 
    Such a task never makes a listing, whatever its name or Deal Side: "- 1" would read as unit 1 and make a second House 1.
@@ -26,7 +28,7 @@ function knownHomes(o) {
   const of = gid => { const x = Object.prototype.hasOwnProperty.call(links, gid) ? links[gid] : null; return x && x.lot ? { slug: x.slug, lot: String(x.lot) } : null; };
   const devOf = slug => devs.find(d => d.slug === slug) || null;
   // the development's addresses, its label, and its slug read as an address
-  const onStreet = (slug, street) => !!street && DA.of(slug).concat((devOf(slug) || {}).label || '', slug.replace(/-/g, ' ')).some(s => /^\d/.test(s) && A.sameStreet(s, street));
+  const onStreet = (slug, street) => !!street && DA.of(slug).concat((devOf(slug) || {}).label || '', slug.replace(/-/g, ' ')).some(s => /^\d/.test(s) && A.sameStreet(L.oneSpelling(s), L.oneSpelling(street)));
   const slugs = Array.from(new Set(Object.keys(links).filter(of).map(g => links[g].slug)));
 
   function rowOf(home, props) {
@@ -38,13 +40,17 @@ function knownHomes(o) {
     const a = L.addrOf(name);
     return a.unit.toLowerCase() === 'house ' + home.lot.toLowerCase() && A.sameStreet(a.street, P.unitOf(core || {}).address);
   }
+  function lotAt(core) {
+    const a = P.unitOf(core || {}), slug = /^(house\s+)?\d+$/i.test(String(a.unit || '').trim()) && slugs.find(s => onStreet(s, a.address)), dev = slug && devOf(slug);
+    return dev && !dev.archived_at ? dev : null;
+  }
   function keyOf(task) {
     const h = of(task.gid);
     if (h) return h.slug + '#' + h.lot;
     const a = L.addrOf(L.withoutDuplicate(task.name)), slug = a.unit && slugs.find(s => onStreet(s, a.street));
     return slug ? slug + '#' + lotOf(a.unit) : null;
   }
-  return { of, rowOf, names, keyOf };
+  return { of, rowOf, names, keyOf, lotAt };
 }
 
 module.exports = { knownHomes };

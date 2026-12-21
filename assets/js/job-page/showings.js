@@ -1,71 +1,225 @@
 /* ============================================================
-   JOB PAGE: the Showings card (stage 10, Task 8).
+   JOB PAGE: the Showings card (stage 10, Task 8; stage 11d part 2).
 
      GVC_JP.showings.html(ctx)       → '' (the card draws itself, after it has read the calendar)
-     GVC_JP.showings.wire(host, ctx) → reads this deal's calendar events and its showing feedback,
-                                       then draws the card into host (or leaves host empty)
+     GVC_JP.showings.wire(host, ctx) → reads this deal's showings and their feedback, then draws the card into host
+                                       (or leaves host empty)
        ctx.row   the deal (properties row)
+       ctx.dev   the development, when this listing is its one house
        ctx.kind  'listing': only a listing has showings
 
-   The card shows when the deal has any calendar event or any showing feedback. The coming showings come
-   first, then the past ones, each with its time, title, agents, feedback and the same add box as the
-   Calendar page. Feedback on an event that has left the calendar sits under "Removed from the calendar".
-   Titles, locations and feedback are the team's own words and are drawn inside data-words="raw".
-   Nothing here writes to Google; feedback goes through add_feedback() and is removed one line at a time.
-   Needs: calendar-page.js (GVC_CAL, the parts the Calendar page shares).
+   Showings come from the calendar and from what people write down here (typed_showings, 0047); assets/js/showings.js
+   joins the two and says which wait for feedback. The coming ones come first, then the past ones. Feedback on an event
+   that has left the calendar sits under "Removed from the calendar".
+   Who may add feedback (GVC_CAL.canAdd) may also write a showing down, so for them the card is there on an empty listing
+   too. An archived listing takes no new showing. A development's unit keeps the calendar's card and nothing more.
+   A read that fails is said, never drawn as "nothing here". Under View as nothing can be added or removed.
+   Titles, locations, names and feedback are the team's own words and are drawn inside data-words="raw".
+   Nothing here writes to Google; feedback goes through add_feedback(), a showing through add_showing() and
+   remove_showing().
+   Needs: calendar-page.js (GVC_CAL, the parts the Calendar page shares), showings.js (GVC_SHOWINGS).
    ============================================================ */
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
   var COLS = 'id,event_key,title,location,starts_at,ends_at,all_day,kind,cancelled,market,agent_ids,property_id,notes_feedback';
+  var FB_COLS = 'id,event_key,property_id,text,by_initials,by_user,created_at';
+  var TYPED_COLS = 'id,event_key,property_id,shown_on,shown_by,separate,by_initials,by_user,created_at';
+  var OURS = 'listing_showing', BAD_DAY = 'Pick a day in the last 60 days.';
 
-  function dateWords(ev) {
-    return new Intl.DateTimeFormat('en-US', { timeZone: global.GVC_CAL.zoneOf(ev), weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(ev.starts_at));
-  }
-
-  function rowHtml(ev, who, fbs, deal, esc) {
-    var mine = fbs.filter(function (x) { return x.event_key === ev.event_key; });
-    return '<li class="cal-row' + (ev.cancelled ? ' cancelled' : '') + '"><div class="cal-main">' +
-      '<div class="cal-time">' + esc(dateWords(ev)) + '<br><span class="soft">' + esc(global.GVC_CAL.when(ev)) + '</span></div>' +
-      '<div class="cal-what"><span class="cal-t"><span class="cal-ttl" data-words="raw">' + esc(ev.title) + '</span></span>' +
-      '<div class="cal-meta">' + (ev.cancelled ? '<span class="chip stale">Cancelled</span>' : '') + '<span class="chip made">' + esc(global.GVC_WORDS.kind(ev.kind)) + '</span>' +
-      (ev.location ? '<span class="cal-loc" data-words="raw">' + esc(ev.location) + '</span>' : '') + '</div></div>' +
-      '<div class="cal-side">' + ((ev.agent_ids || []).length ? global.GVC_FACES(ev.agent_ids) : '') + '</div></div>' +
-      '<div class="cal-more">' + global.GVC_CAL.detailHtml(who, ev, mine, deal) + '</div></li>';
-  }
-
-  function draw(host, ctx, events, fbs, who) {
-    var esc = ctx.esc, deal = { agentIds: (ctx.row.core && ctx.row.core.agentIds) || [] };
-    var keys = {}; events.forEach(function (e) { keys[e.event_key] = 1; });
-    var gone = fbs.filter(function (x) { return !keys[x.event_key]; });
-    if (!events.length && !gone.length) { host.innerHTML = ''; return; }
-    var now = Date.now();
-    var next = events.filter(function (e) { return Date.parse(e.ends_at || e.starts_at) >= now; });
-    var past = events.filter(function (e) { return Date.parse(e.ends_at || e.starts_at) < now; }).reverse();
-    var list = function (rows) { return '<ul class="cal-list">' + rows.map(function (e) { return rowHtml(e, who, fbs, deal, esc); }).join('') + '</ul>'; };
-    host.innerHTML = '<div class="card" id="showingsCard"><div class="card-h"><div><h2>Showings</h2></div><span class="chip made" id="showingsN">' + events.length + '</span></div>' +
-      (next.length ? '<h3 class="cal-sub">Coming up</h3>' + list(next) : '') +
-      (past.length ? '<h3 class="cal-sub">Past</h3>' + list(past) : '') +
-      (gone.length ? '<h3 class="cal-sub">Removed from the calendar</h3><ul class="cal-fl" id="showingsGone">' + global.GVC_CAL.removedHtml(gone) + '</ul>' : '') + '</div>';
+  function dateWords(e) {
+    var o = { weekday: 'short', month: 'short', day: 'numeric' };
+    o.timeZone = e.typed ? 'UTC' : global.GVC_CAL.zoneOf(e);
+    return new Intl.DateTimeFormat('en-US', o).format(new Date(e.typed ? e.day + 'T00:00:00Z' : e.starts_at));
   }
 
   function wire(host, ctx) {
-    if (!host || !ctx || ctx.kind !== 'listing' || !ctx.row || !global.GVC_CAL) return;
-    var id = encodeURIComponent(ctx.row.id), P = global.GVC_PROPS, who = null, events = [], fbs = [];
+    if (!host || !ctx || ctx.kind !== 'listing' || !ctx.row || !global.GVC_CAL || !global.GVC_SHOWINGS) return;
+    var CAL = global.GVC_CAL, S = global.GVC_SHOWINGS, P = global.GVC_PROPS, esc = ctx.esc, row = ctx.row, id = encodeURIComponent(row.id);
+    var unit = !!row.dev_project_id && !ctx.dev;
+    var deal = { agentIds: (row.core && row.core.agentIds) || [] };
+    var list = [], fbs = [], fbOk = true, typedOk = true, who = null, busy = false;
+
+    function today() { return S.dayOf(Date.now(), row.market); }
+    function preview() { return !!(who && who.me && who.me.preview); }
+    function mayAdd() { return !preview() && CAL.canAdd(who, {}, deal); }
+    function mayWrite() { return mayAdd() && !unit && typedOk && row.stage !== 'Archived'; }
+    function marks() { return !unit && typedOk && fbOk; }
+    function el(sel) { return host.querySelector(sel); }
+
+    /* ---------- drawing ---------- */
+    function removeHtml(e) {
+      var w = e.typed ? e : e.written;
+      if (!w || preview() || !CAL.canRemove(who, w)) return '';
+      return '<p class="shw-rm"><button class="cal-rm" type="button" data-shrm="' + esc(w.id) + '">' + (e.typed ? 'Remove' : 'Remove what was written here') + '</button> <span class="shw-rmsay" role="alert"></span></p>';
+    }
+    function rowHtml(e, waits) {
+      var keys = [e.event_key].concat(e.written ? [e.written.event_key] : []);
+      var mine = fbOk ? fbs.filter(function (x) { return keys.indexOf(x.event_key) !== -1; }) : null;
+      return '<li class="cal-row' + (e.cancelled ? ' cancelled' : '') + '"><div class="cal-main">' +
+        '<div class="cal-time">' + esc(dateWords(e)) + (e.typed ? '' : '<br><span class="soft">' + esc(CAL.when(e)) + '</span>') + '</div>' +
+        '<div class="cal-what"><span class="cal-t"><span class="cal-ttl"' + (e.typed && !e.shown_by ? '' : ' data-words="raw"') + '>' + esc(e.typed ? e.shown_by || 'Showing' : e.title) + '</span></span>' +
+        '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Cancelled</span>' : '') + (waits ? '<span class="chip pre shw-wait">Needs feedback</span>' : '') +
+        '<span class="chip made">' + esc(global.GVC_WORDS.kind(e.kind)) + '</span>' +
+        (e.location ? '<span class="cal-loc" data-words="raw">' + esc(e.location) + '</span>' : '') + '</div></div>' +
+        '<div class="cal-side">' + ((e.agent_ids || []).length ? global.GVC_FACES(e.agent_ids) : '') + '</div></div>' +
+        '<div class="cal-more">' + CAL.detailHtml(preview() ? null : who, e, mine, deal) + removeHtml(e) + '</div></li>';
+    }
+    function formHtml() {
+      var t = today();
+      return '<div class="shw-new"><button class="b sm" type="button" id="shwAdd">Add a showing</button>' +
+        '<div class="shw-form" id="shwForm" hidden>' +
+        '<label><span>Day</span><input class="inp" type="date" id="shwDay" min="' + S.addDays(t, -60) + '" max="' + t + '"></label>' +
+        '<label><span>Who showed it (agent and firm)</span><input class="inp" type="text" id="shwBy" maxlength="120" autocomplete="off"></label>' +
+        '<label><span>What did they say?</span><textarea class="inp" id="shwText" maxlength="2000" aria-describedby="shwHint"></textarea></label>' +
+        '<p class="soft" id="shwHint">No buyer names.</p>' +
+        '<div class="shw-same" id="shwSame" role="status" hidden></div>' +
+        '<div class="shw-b"><button class="b sm primary" type="button" id="shwSave">Save</button><button class="b sm" type="button" id="shwCancel">Cancel</button></div>' +
+        '<p class="cal-msg" id="shwMsg" role="alert"></p></div></div>';
+    }
+    function updateHtml() {
+      if (!S.UPDATE_ON || !marks() || !mayAdd()) return '';
+      return '<div class="shw-up"><button class="b sm" type="button" id="shwUp">Copy this week\'s update</button><div id="shwUpBox" hidden></div></div>';
+    }
+    function draw() {
+      var keys = {}; list.forEach(function (e) { keys[e.event_key] = 1; });
+      var gone = fbs.filter(function (x) { return !keys[x.event_key] && !/^typed:/.test(x.event_key); });
+      var lost = !typedOk && !unit && !list.length;
+      if (!list.length && !gone.length && !lost && !mayWrite()) { host.innerHTML = ''; return; }
+      var kept = readForm(), now = Date.now(), waits = marks() ? S.waiting(list, fbs, today()) : [];
+      var ahead = function (e) { return !e.typed && Date.parse(e.ends_at || e.starts_at) >= now; };
+      var next = list.filter(ahead).sort(function (a, b) { return Date.parse(a.starts_at) - Date.parse(b.starts_at); });
+      var past = list.filter(function (e) { return !ahead(e); });
+      var ul = function (rows) { return '<ul class="cal-list">' + rows.map(function (e) { return rowHtml(e, waits.indexOf(e) !== -1); }).join('') + '</ul>'; };
+      host.innerHTML = '<div class="card" id="showingsCard"><div class="card-h"><div><h2>Showings</h2>' + (waits.length ? '<p id="showingsWait">' + esc(S.waitingLine(waits.length)) + '</p>' : '') + '</div>' +
+        '<span class="chip made" id="showingsN">' + list.length + '</span></div>' +
+        (lost ? '<p class="soft" id="showingsLost">Couldn\'t load the showings right now. Reload the page.</p>' : '') +
+        (!fbOk ? '<p class="soft" id="showingsNoFb">Couldn\'t load the feedback right now. Reload the page.</p>' : '') +
+        (mayWrite() ? formHtml() : '') + updateHtml() +
+        (!list.length && !lost && !gone.length ? '<p class="soft" id="showingsNone">No showings recorded yet.</p>' : '') +
+        (next.length ? '<h3 class="cal-sub">Coming up</h3>' + ul(next) : '') +
+        (past.length ? '<h3 class="cal-sub">Past</h3>' + ul(past) : '') +
+        (gone.length ? '<h3 class="cal-sub">Removed from the calendar</h3><ul class="cal-fl" id="showingsGone">' + CAL.removedHtml(gone) + '</ul>' : '') + '</div>';
+      if (kept && el('#shwForm')) { openForm(kept); }
+    }
+
+    /* ---------- the form ---------- */
+    // what is half written survives a redraw (feedback added on another row meanwhile)
+    function readForm() {
+      var f = el('#shwForm');
+      return f && !f.hidden ? { day: el('#shwDay').value, by: el('#shwBy').value, text: el('#shwText').value } : null;
+    }
+    function openForm(v) {
+      el('#shwForm').hidden = false; el('#shwAdd').hidden = true;
+      el('#shwDay').value = v ? v.day : today();
+      if (v) { el('#shwBy').value = v.by; el('#shwText').value = v.text; }
+      same();
+    }
+    function closeForm() {
+      var f = el('#shwForm'); if (!f) return;
+      f.hidden = true; el('#shwAdd').hidden = false;
+      el('#shwBy').value = ''; el('#shwText').value = ''; msg('');
+    }
+    function msg(s) { var m = el('#shwMsg'); if (m) m.textContent = s || ''; }
+    // the first showing of ours already on that day, in time order, or null
+    function already(day) {
+      return list.filter(function (e) { return e.kind === OURS && !e.cancelled && e.day === day; })
+        .sort(function (a, b) { return (a.typed ? 1 : 0) - (b.typed ? 1 : 0) || Date.parse(a.typed ? a.created_at : a.starts_at) - Date.parse(b.typed ? b.created_at : b.starts_at); })[0] || null;
+    }
+    function same() {
+      var e = already(el('#shwDay').value), box = el('#shwSame');
+      box.hidden = !e; el('#shwSave').hidden = !!e; msg('');
+      if (!e) { box.innerHTML = ''; return null; }
+      var which = e.typed ? (e.shown_by ? ' <span data-words="raw">(' + esc(e.shown_by) + ')</span>' : '') : e.all_day ? '' : ' (' + esc(CAL.when(e)) + ')';
+      box.innerHTML = '<p>There is already a showing on this day' + which + '.</p>' +
+        '<button class="b sm primary" type="button" id="shwJoin" data-key="' + esc(e.event_key) + '">Add feedback to it</button><button class="b sm" type="button" id="shwOther">It\'s a different one</button>';
+      return e;
+    }
+    function lock(on) {
+      busy = on;
+      ['#shwSave', '#shwJoin', '#shwOther', '#shwCancel'].forEach(function (s) { var b = el(s); if (b) b.disabled = on; });
+    }
+    function send(fn, body) {
+      if (busy) return;
+      lock(true); msg('');
+      P.call('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(body) }).then(function () {
+        lock(false); closeForm();
+        return read().then(function () { var b = el('#shwAdd'); if (b) b.focus(); }, function () { msg('Saved. Reload the page to see it.'); });
+      }, function (err) { lock(false); msg((err && err.message) || 'That didn\'t save.'); });
+    }
+    function save(separate) {
+      var day = el('#shwDay').value, t = today();
+      if (!day || day > t || day < S.addDays(t, -60)) { msg(BAD_DAY); return; }
+      if (!separate && same()) return;
+      send('add_showing', { p_property: row.id, p_day: day, p_shown_by: el('#shwBy').value.trim(), p_text: el('#shwText').value.trim(), p_separate: !!separate });
+    }
+    function join(key) {
+      var text = el('#shwText').value.trim();
+      if (text) { send('add_feedback', { p_event_key: key, p_text: text }); return; }
+      closeForm();
+      var d = [].slice.call(host.querySelectorAll('.cal-detail')).filter(function (x) { return x.getAttribute('data-ev') === key; })[0];
+      var box = d && d.querySelector('[data-fbtext]');
+      if (box) box.focus();
+    }
+    function remove(btn) {
+      var say = btn.parentNode.querySelector('.shw-rmsay'), was = btn.dataset.was || btn.textContent;
+      if (!btn.dataset.armed) {
+        btn.dataset.armed = '1'; btn.dataset.was = was; btn.textContent = 'Confirm?'; say.textContent = 'This also removes its feedback.';
+        setTimeout(function () { if (btn.dataset.armed && !btn.disabled) { delete btn.dataset.armed; btn.textContent = was; say.textContent = ''; } }, 5000);
+        return;
+      }
+      btn.disabled = true;
+      P.call('/rest/v1/rpc/remove_showing', { method: 'POST', body: JSON.stringify({ p_id: btn.getAttribute('data-shrm') }) })
+        .then(function () { return read().catch(function () { say.textContent = 'Removed. Reload the page to see it.'; }); },
+          function (err) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = was; say.textContent = (err && err.message) || 'That didn\'t save.'; });
+    }
+    function showUpdate() {
+      var u = S.ownerUpdate({ address: row.label, list: list, feedback: fbs, now: Date.now() }), box = el('#shwUpBox');
+      box.hidden = false; el('#shwUp').hidden = true;
+      box.innerHTML = u.note ? '<p class="soft">' + esc(u.note) + '</p>'
+        : '<textarea class="inp" id="shwUpText" rows="9" aria-label="This week\'s update"></textarea><p class="soft">Read it before you send it. It goes from your own email.</p>' +
+          '<button class="b sm primary" type="button" id="shwUpCopy">Copy</button> <span class="soft" id="shwUpSay" role="status"></span>';
+      if (!u.note) { el('#shwUpText').value = u.text; el('#shwUpText').focus(); }
+    }
+    function copy() {
+      var t = el('#shwUpText'), say = el('#shwUpSay');
+      var hand = function () { t.focus(); t.select(); say.textContent = 'Press Ctrl+C to copy it.'; };
+      if (!global.navigator.clipboard) { hand(); return; }
+      global.navigator.clipboard.writeText(t.value).then(function () { say.textContent = 'Copied.'; }, hand);
+    }
+    host.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'shwAdd') { openForm(); el('#shwDay').focus(); }
+      else if (b.id === 'shwCancel') { closeForm(); el('#shwAdd').focus(); }
+      else if (b.id === 'shwSave') save(false);
+      else if (b.id === 'shwOther') save(true);
+      else if (b.id === 'shwJoin') join(b.getAttribute('data-key'));
+      else if (b.id === 'shwUp') showUpdate();
+      else if (b.id === 'shwUpCopy') copy();
+      else if (b.hasAttribute('data-shrm')) remove(b);
+    });
+    host.addEventListener('change', function (e) { if (e.target.id === 'shwDay') same(); });
+
+    /* ---------- reading ---------- */
     function read() {
+      var typedRead = unit ? Promise.resolve([]) : P.call('/rest/v1/typed_showings?select=' + TYPED_COLS + '&property_id=eq.' + id + '&order=shown_on.desc&limit=500').catch(function () { return null; });
       return Promise.all([
         P.call('/rest/v1/calendar_events?select=' + COLS + '&property_id=eq.' + id + '&order=starts_at.asc&limit=500'),
-        global.GVC_CAL.loadFeedback('property_id=eq.' + id)
+        // read here and not through GVC_CAL.loadFeedback, which turns a failed read into an empty list
+        P.call('/rest/v1/showing_feedback?select=' + FB_COLS + '&property_id=eq.' + id + '&order=created_at.desc&limit=2000').catch(function () { return null; }),
+        typedRead
       ]).then(function (r) {
-        events = r[0] || []; fbs = r[1] || [];
-        // nothing to show: no card, and nobody is asked who is signed in
-        if (!events.length && !fbs.length) { host.innerHTML = ''; return; }
-        return global.GVC_CAL.identity().then(function (w) { who = w; draw(host, ctx, events, fbs, who); });
+        fbOk = !!r[1]; typedOk = !!r[2];
+        fbs = (r[1] || []).slice().reverse();
+        list = S.join(r[0] || [], r[2] || []);
+        // a unit with nothing to show: no card, and nobody is asked who is signed in
+        if (unit && !list.length && !fbs.length) { host.innerHTML = ''; return; }
+        return CAL.identity().then(function (w) { who = w; draw(); });
       });
     }
-    // a deal without the calendar tables (migration 0032 not run) or without a reading role simply has no card
+    // a deal whose calendar can't be read (no reading role, or the read failed) has no card
     read().catch(function () { host.innerHTML = ''; });
-    global.GVC_CAL.wire(host, function () { return read().catch(function () { /* the old card stays */ }); });
+    CAL.wire(host, function () { return read().catch(function () { /* the old card stays */ }); });
   }
 
   JP.showings = { html: function () { return ''; }, wire: wire };

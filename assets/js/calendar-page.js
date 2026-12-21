@@ -9,7 +9,8 @@
        GVC_CAL.identity()      → Promise<{ me, rosterId, uid }>: who is signed in, their roster id, their user id
        GVC_CAL.loadFeedback(q) → the showing_feedback rows for a query ('' = all, newest last; at most the newest 2000)
        GVC_CAL.canAdd(who, ev, deal) / canRemove(who, fb)
-       GVC_CAL.detailHtml(who, ev, lines, deal)   → an event's feedback and its add box
+       GVC_CAL.detailHtml(who, ev, lines, deal)   → an event's feedback and its add box (lines null: the feedback couldn't be read, so it
+                                              never says there is none)
        GVC_CAL.wire(host, done)             → the add and remove buttons inside host; done() redraws after a change
        GVC_CAL.removedHtml(rows)            → the feedback of events no longer on the calendar
 
@@ -116,7 +117,7 @@
       ? '<div class="cal-add"><input class="inp" type="text" maxlength="2000" data-fbtext placeholder="' + ask + '" aria-label="Add feedback">' +
         '<button class="b sm primary" type="button" data-fbadd="' + esc(ev.event_key) + '">Add feedback</button></div><p class="cal-msg" role="alert"></p>' : '';
     return '<div class="cal-detail" data-ev="' + esc(ev.event_key) + '">' +
-      (notes || mine ? '<ul class="cal-fl">' + notes + mine + '</ul>' : '<p class="soft cal-none">No feedback yet.</p>') + box + '</div>';
+      (notes || mine ? '<ul class="cal-fl">' + notes + mine + '</ul>' : lines === null ? '' : '<p class="soft cal-none">No feedback yet.</p>') + box + '</div>';
   }
   function wire(host, done) {
     host.addEventListener('click', function (e) {

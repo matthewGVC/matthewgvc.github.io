@@ -223,6 +223,7 @@ async function open(browser, opts) {
     reads.push(m + ' ' + table);
     urls.push(table + u.search);   // the whole request, for the checks that must prove what was asked for (the answers below look at eq. only)
     if ((opts.abortTables || []).indexOf(table) !== -1) return r.abort();
+    if ((opts.refuseTables || []).indexOf(table) !== -1) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"no"}' });   // a read that fails at once (a dropped one is tried again for 5.5 seconds)
     if (opts.readAborted && table === 'properties') return r.abort();   // the connection drops mid-read
     if (opts.readRefused && table === 'properties') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The library said no to that.' }) });
     // stage 8: an agent or an ops manager is scoped to their own state, so the stub gives them New York unless a test says otherwise
@@ -265,6 +266,19 @@ async function open(browser, opts) {
       if (opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
       const row = (T[body.p_table] || []).find(x => x.id === body.p_id) || {};
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, body.p_set, { version: row.version + 1 })) });
+    }
+    if (/^(add_showing|remove_showing|add_feedback)$/.test(table)) {   // stage 11d (0047): the three functions the Showings card calls; what they save is there on the next read
+      const body = JSON.parse(r.request().postData() || '{}'), no = (opts.rpcFail || {})[table];
+      writes.push(m + ' ' + table + ' ' + r.request().postData());
+      if (no) return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: no }) });
+      const at = new Date().toISOString(), fb = (key, pid, words) => (T.showing_feedback = T.showing_feedback || []).push({ id: 'fb' + T.showing_feedback.length, event_key: key, property_id: pid, text: words, by_initials: 'MB', by_user: 'u1', created_at: at });
+      if (table === 'add_showing') {
+        const n = 'n' + (T.typed_showings = T.typed_showings || []).length;
+        T.typed_showings.push({ id: n, event_key: 'typed:' + n, property_id: body.p_property, shown_on: body.p_day, shown_by: body.p_shown_by || null, separate: body.p_separate, by_initials: 'MB', by_user: 'u1', created_at: at });
+        if (body.p_text) fb('typed:' + n, body.p_property, body.p_text);
+      } else if (table === 'remove_showing') T.typed_showings = T.typed_showings.filter(x => x.id !== body.p_id);
+      else fb(body.p_event_key, 'p1', body.p_text);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     }
     if (m !== 'GET') {
       writes.push(m + ' ' + table + ' ' + (r.request().postData() || ''));
@@ -2264,15 +2278,129 @@ function part(n) {
   check('showings: the title, location and feedback are marked raw (words.js leaves them alone)', await p.$$eval('#showingsCard .cal-ttl, #showingsCard .cal-loc, #showingsCard .cal-fbt', e => e.every(x => x.closest('[data-words="raw"]'))), true);
   await t.ctx.close();
 
-  t = await open(browser, { path: '/workspace/job/?listing=30-first-ave-2c', rows: SH() });
-  check('showings: a deal with no dates and no feedback has no card, and nobody is asked who is signed in', [await t.page.$('#showingsCard'), t.writes.filter(w => /my_roster_id|add_feedback/.test(w))], [null, []]);
+  t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { calendar_events: [], showing_feedback: [] }), members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] });
+  check('showings: nothing recorded and a person who can\'t add one: no card', await t.page.$('#showingsCard'), null);
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { calendar_events: [] }) });
   check('showings: feedback alone brings the card (everything under Removed from the calendar)', [await card(t.page, '#showingsN'), await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsGone .cal-fbt', e => e.length)], ['0', 0, 2]);
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { calendar_events: [], showing_feedback: [] }) });
-  check('showings: nothing at all, no card', await t.page.$('#showingsCard'), null);
+  check('showings: nothing recorded and a person who may add one: the card says so and offers it', [await card(t.page, '#showingsNone'), await card(t.page, '#shwAdd'), await t.page.$('#showingsWait')], ['No showings recorded yet.', 'Add a showing', null]);
   await t.ctx.close();
+
+  /* stage 11d part 2: showings written down on the page */
+  const etDay = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() + n * 864e5);
+  const typed = (n, day, o) => Object.assign({ id: n, event_key: 'typed:' + n, property_id: 'p1', shown_on: day, shown_by: 'Pat Example, Example Realty', separate: false, by_initials: 'XX', by_user: 'other', created_at: iso(NOW - 864e5) }, o);
+  const E0 = o => Object.assign(SH(), { calendar_events: [], showing_feedback: [], typed_showings: [] }, o);
+  const pastEv = () => { const e = SH().calendar_events[0]; e.notes_feedback = []; e.starts_at = etDay(-3) + 'T15:00:00Z'; return e; };   // 10 or 11 AM in New York
+  const sent = x => x.writes.filter(w => /add_showing|remove_showing|add_feedback/.test(w)).map(w => [w.split(' ')[1], JSON.parse(w.slice(w.indexOf('{')))]);
+  const agentK = { members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }], rosterId: 'katie-cook' };
+  const mineRows = o => { const R = E0(o); R.properties[0].core = Object.assign({}, R.properties[0].core, { agentIds: ['katie-cook'] }); return R; };
+
+  t = await open(browser, { path: LISTING, rows: E0() }); p = t.page;
+  await p.click('#shwAdd');
+  check('showings form: opens on today, with its labels and hint', [await p.inputValue('#shwDay'), await p.$$eval('#shwForm label > span', e => e.map(x => x.textContent)), await card(p, '#shwHint'), await p.getAttribute('#shwBy', 'maxlength')],
+    [etDay(0), ['Day', 'Who showed it (agent and firm)', 'What did they say?'], 'No buyer names.', '120']);
+  await p.fill('#shwDay', etDay(-61)); await p.click('#shwSave');
+  check('showings form: a day too long ago is refused before anything is sent', [await card(p, '#shwMsg'), sent(t)], ['Pick a day in the last 60 days.', []]);
+  await p.fill('#shwDay', etDay(-2)); await p.fill('#shwBy', 'Pat Example, Example Realty'); await p.fill('#shwText', 'Loved the <b>light</b>.');
+  await p.click('#shwSave'); await settle(p);
+  check('showings form: Save sends the day, who and what', sent(t), [['add_showing', { p_property: 'p1', p_day: etDay(-2), p_shown_by: 'Pat Example, Example Realty', p_text: 'Loved the <b>light</b>.', p_separate: false }]]);
+  check('showings form: the card redraws with it under Past, no time shown, and focus is back on the button',
+    [await p.$$eval('#showingsCard .cal-sub', e => e.map(x => x.textContent)), await card(p, '#showingsCard .cal-ttl'), await p.$('#showingsCard .cal-time .soft'), await card(p, '#showingsCard .cal-fbt'), await p.evaluate(() => document.activeElement.id), await p.isVisible('#shwForm')],
+    [['Past'], 'Pat Example, Example Realty', null, 'Loved the <b>light</b>.', 'shwAdd', false]);
+  check('showings: one with feedback does not wait', [await p.$('#showingsWait'), await p.$('.shw-wait')], [null, null]);
+  await p.click('[data-shrm]');
+  check('showings: Remove asks first', [await card(p, '[data-shrm]'), sent(t).length], ['Confirm?', 1]);
+  await p.click('[data-shrm]'); await settle(p);
+  check('showings: the second click removes it', [sent(t)[1], await card(p, '#showingsNone')], [['remove_showing', { p_id: 'n0' }], 'No showings recorded yet.']);
+  check('showings form: no page errors', t.errors, []);
+  await t.ctx.close();
+
+  // the same day twice
+  t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }) }); p = t.page;
+  check('showings: a past one with nothing heard waits, in the header and on its row', [await card(p, '#showingsWait'), await card(p, '.shw-wait')], ['1 showing needs feedback', 'Needs feedback']);
+  check('showings: a calendar showing alone has no Remove', await p.$('[data-shrm]'), null);
+  await p.click('#shwAdd');
+  check('showings form: today is free, so no question', await p.isVisible('#shwSame'), false);
+  await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change');
+  check('showings form: a day that has one asks, naming its time, and Save steps aside', [/^There is already a showing on this day \(1[01]:00 AM ET\)\./.test(await card(p, '#shwSame')), await p.isVisible('#shwSave')], [true, false]);
+  await p.click('#shwJoin');
+  check('showings form: Add feedback to it with nothing written puts the cursor in that row', [await p.evaluate(() => document.activeElement.closest('.cal-detail').dataset.ev), sent(t)], ['s-past', []]);
+  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.fill('#shwText', 'Too small.');
+  await p.click('#shwJoin'); await settle(p);
+  check('showings form: with words it saves them on that showing, which stops waiting', [sent(t), await p.$('#showingsWait'), await p.$$eval('#showingsCard .cal-row', e => e.length)], [[['add_feedback', { p_event_key: 's-past', p_text: 'Too small.' }]], null, 1]);
+  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.click('#shwOther'); await settle(p);
+  check('showings form: It\'s a different one saves it apart', [sent(t)[1][1].p_separate, await p.$$eval('#showingsCard .cal-row', e => e.length)], [true, 2]);
+  await t.ctx.close();
+
+  // both kinds on one day are one row; its written half can go
+  t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-3))], showing_feedback: [
+    { id: 'x1', event_key: 'typed:w1', property_id: 'p1', text: 'From the written half', by_initials: 'XX', by_user: 'other', created_at: iso(NOW - 864e5) }, { id: 'x2', event_key: 's-past', property_id: 'p1', text: 'From the calendar half', by_initials: 'XX', by_user: 'other', created_at: iso(NOW - 2 * 864e5) }] }) }); p = t.page;
+  check('showings: a calendar and a written one that day are one row, with both halves\' feedback', [await p.$$eval('#showingsCard .cal-row', e => e.length), (await p.$$eval('#showingsCard .cal-fbt', e => e.map(x => x.textContent))).sort(), await card(p, '[data-shrm]'), await p.$('#showingsGone')],
+    [1, ['From the calendar half', 'From the written half'], 'Remove what was written here', null]);
+  await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p);
+  check('showings: the row stays as the calendar\'s, and typed lines are never Removed from the calendar', [await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), await p.$('[data-shrm]'), await p.$('#showingsGone')], [['GK: Showing - past [DE - John]'], null, null]);
+  await t.ctx.close();
+
+  // who may do what
+  t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w1', etDay(-3)), typed('w2', etDay(-5), { by_user: 'u1', shown_by: null })] }) }, agentK)); p = t.page;
+  check('showings: the listing\'s agent may add, and removes only what they wrote; a blank name reads Showing', [await p.$$eval('#shwAdd', e => e.length), await p.$$eval('[data-shrm]', e => e.map(x => x.dataset.shrm)), await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent))], [1, ['w2'], ['Pat Example, Example Realty', 'Showing']]);
+  await t.ctx.close();
+  t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w2', etDay(-5), { by_user: 'u1' })] }), rpcFail: { remove_showing: 'Someone else has added feedback to this showing.', add_showing: 'Not allowed.' } }, agentK)); p = t.page;
+  await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p);
+  check('showings: a refused Remove says why, and the row stays', [await card(p, '.shw-rmsay'), await card(p, '[data-shrm]')], ['Someone else has added feedback to this showing.', 'Remove']);
+  await p.click('#shwAdd'); await p.fill('#shwText', 'Kept words'); await p.click('#shwSave'); await settle(p);
+  check('showings form: a refused save says why and keeps the words', [await card(p, '#shwMsg'), await p.inputValue('#shwText'), await p.isEnabled('#shwSave')], ['Not allowed.', 'Kept words', true]);
+  await p.fill('#showingsCard [data-fbtext]', 'On the row'); await p.click('#showingsCard [data-fbadd]'); await settle(p);
+  check('showings form: feedback added on a row meanwhile keeps the half-written form', [await p.isVisible('#shwForm'), await p.inputValue('#shwText')], [true, 'Kept words']);
+  await t.ctx.close();
+  for (const [name, o] of [['marketing', { members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] }], ['an agent not on it', { members: [{ name: 'Elyse', initials: 'EG', role: 'team' }], rosterId: 'elyse-gutman' }],
+      ['View as an ops manager', { init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') }], ['View as the listing\'s agent', { init: () => sessionStorage.setItem('gvc.viewas', 'agent-nyc') }]]) {
+    t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ calendar_events: SH().calendar_events, showing_feedback: SH().showing_feedback, typed_showings: [typed('w1', etDay(-6))] }) }, o));
+    check('showings: ' + name + ' reads the card and is offered nothing to add or remove', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#shwAdd, #showingsCard [data-fbadd], #showingsCard [data-rm], [data-shrm]', e => e.length)], [4, 0]);
+    await t.ctx.close();
+  }
+  { const R = E0(); R.properties[0].stage = 'Archived'; t = await open(browser, { path: LISTING, rows: R });
+    check('showings: an archived listing takes no new one', await t.page.$('#shwAdd'), null); await t.ctx.close(); }
+  { const R = E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-4))] }); R.properties[0].dev_project_id = 'd1'; t = await open(browser, { path: LISTING, rows: R });
+    check('showings: a development\'s unit keeps the calendar\'s card: no add, no mark, no written ones read', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#shwAdd, #showingsWait, .shw-wait', e => e.length), t.reads.filter(x => /typed_showings/.test(x))], [1, 0, []]); await t.ctx.close(); }
+  { const R = E0(); R.properties[0].dev_project_id = 'd1'; t = await open(browser, { path: LISTING, rows: R });
+    check('showings: a unit with nothing has no card', await t.page.$('#showingsCard'), null); await t.ctx.close(); }
+  { const R = E0(); R.properties[0].dev_project_id = 'd1'; R.dev_projects[0].house_listing_id = 'p1'; t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', rows: R });
+    check('showings: a one-house development\'s listing is no unit: it takes showings', await t.page.$$eval('#shwAdd', e => e.length), 1); await t.ctx.close(); }
+
+  // reads that fail are said, never drawn as nothing
+  t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-5))] }), refuseTables: ['showing_feedback'] });
+  check('showings: feedback unread: it says so, and nothing is called waiting or empty', [await card(t.page, '#showingsNoFb'), await t.page.$$eval('#showingsWait, .shw-wait, .cal-none, #shwUp', e => e.length), await t.page.$$eval('#showingsCard .cal-row', e => e.length)], ['Couldn\'t load the feedback right now. Reload the page.', 0, 2]);
+  await t.ctx.close();
+  const typedLine = [{ id: 'x1', event_key: 'typed:w1', property_id: 'p1', text: 'A written line', by_initials: 'XX', by_user: 'other', created_at: iso(NOW - 864e5) }];
+  t = await open(browser, { path: LISTING, rows: E0({ showing_feedback: typedLine }), refuseTables: ['typed_showings'] });
+  check('showings: written ones unread and no calendar: it says so, never "none"', [await card(t.page, '#showingsLost'), await t.page.$$eval('#showingsNone, #shwAdd, #showingsGone', e => e.length)], ['Couldn\'t load the showings right now. Reload the page.', 0]);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()], showing_feedback: typedLine }), refuseTables: ['typed_showings'] });
+  check('showings: written ones unread with a calendar: the calendar alone, no add, no mark', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsLost, #shwAdd, #showingsWait, .shw-wait, #showingsGone', e => e.length)], [1, 0]);
+  await t.ctx.close();
+
+  // the owner update: off, then on
+  t = await open(browser, { path: LISTING, rows: E0({ typed_showings: [typed('w1', etDay(-1))] }) });
+  check('owner update: switched off, nothing is drawn', await t.page.$('#shwUp'), null);
+  await t.ctx.close();
+  const ON = () => { let v; Object.defineProperty(window, 'GVC_SHOWINGS', { configurable: true, get: () => v, set: x => { x.UPDATE_ON = true; v = x; } }); };
+  t = await open(browser, { path: LISTING, init: ON, rows: E0({ typed_showings: [typed('w1', etDay(-1))], showing_feedback: typedLine }) }); p = t.page;
+  await p.click('#shwUp');
+  check('owner update: on, the words open in a box to edit, with the reminder and Copy', [await p.inputValue('#shwUpText'), /Read it before you send it\. It goes from your own email\./.test(await card(p, '#shwUpBox')), await card(p, '#shwUpCopy')], ['Here is this week\'s update on 100 Example St 4A.\n\nShowings: 1\n\nWhat we heard:\n- A written line', true, 'Copy']);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING, init: ON, rows: E0() }); await t.page.click('#shwUp');
+  check('owner update: nothing recorded: the note and no Copy', [await card(t.page, '#shwUpBox'), await t.page.$('#shwUpCopy')], ['No showings are recorded for this week, so there is nothing to copy.', null]);
+  await t.ctx.close();
+  for (const phone of [false, true]) {
+    t = await open(browser, { path: LISTING, phone, rows: E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-5))] }) }); p = t.page;
+    await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change');
+    check('showings form' + (phone ? ', 375 px' : '') + ': no sideways scroll with the form open', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    if (process.env.SHOTS) await (await p.$('#showingsCard')).screenshot({ path: process.env.SHOTS + '/showings-' + (phone ? 'phone' : 'wide') + '.png' });
+    await t.ctx.close();
+  }
   const boxesFor = async (members, rosterId) => {
     const x = await open(browser, { path: LISTING, rows: SH(), members, rosterId });
     const r = await x.page.$$eval('#showingsCard .cal-row', rows => rows.filter(row => row.querySelector('[data-fbadd]')).map(row => row.querySelector('.cal-ttl').textContent));

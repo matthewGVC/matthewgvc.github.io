@@ -18,12 +18,12 @@
      (by role, not by view: marketing shares the admin's view but not this page); it is not in their nav.
      pageAllowed(key), syncs, tools, make, archived, budgets,
      errors    'all' | 'markets' | 'none' (an agent has no Errors page, Jonathan 2026-12-17)
-     devStates which states' developments and pipeline lines the New Dev board draws: null = every state (everyone but an agent); an
+     devStates which states' developments and pipeline lines the New Dev board draws, and an agent's lists hold (inList): null = every state (everyone but an agent); an
                agent's is their own markets that are NJ or FL ([] = none: a New York agent has no New Dev). An agent with one gets
                `newdev` in nav and pages (stage R1, Jonathan 2026-12-17); no archived toggle, lead sentence, Errors or owner controls
      leads     which developments' lead counts a person's cards may show (stage 11d): 'all' (owner, admin, marketing), 'open' (ops: the
                developments they can already open), 'mine' (an agent: a development with a listing of theirs), 'none' (shared, no role)
-     isMine(job), inScope(job) (page access), inList(job) (every list, count, search),
+     isMine(job), inScope(job) (page access), inList(job) (every list, count, search; an agent lists only their devStates' developments, D155),
      eventInScope(ev, job), errorInScope(line, job)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
 
@@ -166,7 +166,8 @@
       return has(job.agentIds, myId) || has(job.suggestedAgentIds, myId);
     }
 
-    /* the Q1/Q4 exception: developments, and the units that belong to one, are reachable from every state */
+    /* the Q1/Q4 exception: developments, and the units that belong to one, are reachable from every state (an agent's lists are
+       narrower since D155: inList below) */
     function exception(job) { return job.type === 'development' || !!job.devProjectId; }
 
     function inScope(job) {
@@ -180,6 +181,7 @@
       if (closed || !job) return false;
       if (job.devProjectId && !marketOk(job.market)) return false;   // another state's unit shows on its development's own page
       if (!marketOk(job.market) && !exception(job)) return false;
+      if (view === 'agent' && job.type === 'development' && !job.devProjectId && !has(devStates, job.market)) return false;   // D155: an agent lists only their own state's developments; a New York agent, none (a one-house development's house is its unit, above)
       if (narrow && !isLive(job)) return false;
       return true;
     }

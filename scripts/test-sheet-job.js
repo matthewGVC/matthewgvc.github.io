@@ -64,10 +64,11 @@ const condo = job({ core: { propertyType: 'Condo', neighborhood: 'Testville' }, 
 const b = S.fill(blank(), condo, {}).state;
 check('NYC condo fill', [b.ownership, b.commonCharges, b.taxesMonthly, b.neighborhood], ['condo', '$2,100', '$1,900', 'Testville']);
 /* a Condop keeps the condo sheet and its chip, and prints its maintenance (Matt, 2026-12-21: 401 E89 - 18/19E printed no monthly cost) */
-['Condop', 'Cond-op', 'Cond-op, Residential, Resale'].forEach(t => {
+['Condop', 'Cond-op'].forEach(t => {
   const row = job({ core: { propertyType: t }, facts: { price: 1000000, maintenance: 3000, maxFinancing: 80 } }), s = S.fill(blank(), row, {}).state;
   check(t + ': maintenance is filled and is a printed fact; max financing stays off, as on a condo', [s.ownership, s.maintenance, S.FIELDS(row, 'condo').includes('maintenance'), s.maxFinancing], ['condo', '$3,000', true, '']);
 });
+check('a Cond-op typed beside other values stays on the co-op sheet, as before', (s => [s.ownership, s.maintenance, s.maxFinancing])(S.fill(Object.assign(blank(), { ownership: 'co-op' }), job({ core: { propertyType: 'Cond-op, Residential, Resale' }, facts: { maintenance: 3000, maxFinancing: 80 } }), {}).state), ['co-op', '$3,000', '80%']);
 check('Condop: read without listing.js, which the Overview does not load', (() => { const src = require('fs').readFileSync(require.resolve('../assets/js/sheet-job.js'), 'utf8'), w = { GVC_FACTS: require('../assets/js/job-facts.js'), GVC_MARKETS: require('../assets/js/markets.js'), GVC_DRIVE_RULES: require('../assets/js/drive-rules.js') };
   new Function('window', 'globalThis', 'module', src)(w, w, undefined); return w.GVC_SHEETJOB.FIELDS(job({ core: { propertyType: 'Cond-op' } })).includes('maintenance'); })(), true);
 check('Condop: common charges and taxes still print when the job has them', (s => [s.maintenance, s.commonCharges, s.taxesMonthly])(S.fill(blank(), job({ core: { propertyType: 'Condop' }, facts: { maintenance: 3000, commonCharges: 100, taxesMonthly: 200 } }), {}).state), ['$3,000', '$100', '$200']);

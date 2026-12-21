@@ -54,6 +54,7 @@ check('carrying: a Condop adds its maintenance', L.carrying(CONDOP), { total: 30
 check('carrying: a Condop with common charges and taxes too adds only maintenance, never twice', L.carrying(Object.assign({}, CONDOP, { commonCharges: '$100', taxesMonthly: '$200', assessments: '$50' })), { total: 3050, what: 'Maintenance & assessments' });
 check('carrying: a Condop with no maintenance is a condo', L.carrying(Object.assign({}, CONDOP, { maintenance: '', commonCharges: '$100', taxesMonthly: '$200' })), { total: 300, what: 'Common charges & taxes' });
 check('carrying: a condo ignores a maintenance figure', L.carrying(Object.assign({}, CONDOP, { propertyType: 'Condo' })), null);
+check('a Condop rental has no maintenance box', [L.isCondop(CONDOP), L.isCondop(Object.assign({}, CONDOP, { kind: 'rental' }))], [true, false]);
 check('carrying: a Florida Condop is a condo', L.carrying(Object.assign({}, CONDOP, { market: 'fl' })), null);
 check('carrying: nothing to add', L.carrying({ ownership: 'condo' }), null);
 

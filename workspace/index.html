@@ -132,6 +132,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       <aside class="stack" id="side">
         <section class="card" id="upCard" aria-labelledby="up-h" data-collapse="off">
           <div class="card-h"><div><h2 id="up-h">Coming up</h2></div></div>
+          <div id="shWait" hidden></div>
           <div id="up" class="up"></div>
         </section>
         <section class="card" id="tasks" aria-labelledby="tasks-h" hidden>
@@ -166,6 +167,8 @@ a.up-i:hover .up-n{text-decoration:underline}
 <script src="../assets/js/dev-milestones.js"></script>
 <script src="../assets/js/workspace-data.js"></script>
 <script src="../assets/js/since.js"></script>
+<script src="../assets/js/showings.js"></script>
+<script src="../assets/js/showings-line.js"></script>
 <script src="../assets/js/places.js"></script>
 <script src="../assets/js/skeleton.js"></script>
 <script src="../assets/js/workspace-shell.js"></script>
@@ -260,7 +263,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: r[6] || [], requests: r[7] || [], showings: r[8], claims: r[9] };
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('up')); }
-        applyView(); home(); sinceStart(); render(); tasks(); leadWarn();
+        applyView(); home(); sinceStart(); render(); tasks(); leadWarn(); showWaits();
       } catch (e) { return failed(e); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
@@ -601,6 +604,18 @@ a.up-i:hover .up-n{text-decoration:underline}
     $('up').className = upAll ? 'up all' : 'up'; $('up').innerHTML = h;   // "N more" stays open across a redraw
   }
 
+  /* "3 showings need feedback" (showings-line.js): read once the board has drawn, for the people who can answer; the market buttons narrow it */
+  var waits = [];
+  function showWaits() {
+    if (!S || !window.GVC_SHOWINGS_LINE) return;
+    GVC_SHOWINGS_LINE.load({ call: P.call, S: S, rosterId: rosterId, jobs: built(), houses: data.devProjects.map(function (d) { return d.house_listing_id; }).filter(Boolean) })
+      .then(function (r) { waits = r; drawWaits(); });
+  }
+  function drawWaits() {
+    var h = waits.length ? GVC_SHOWINGS_LINE.html(waits.filter(function (x) { return inMarket(x.job); }), esc) : '';
+    $('shWait').innerHTML = h; $('shWait').hidden = !h;
+  }
+
   function render() {
     // Coming up reads every live deal in the market; the list is one row per place (GVC_PLACES.shown), on its lead deal
     var deals = jobsNow(), js = deals.filter(pass);
@@ -611,6 +626,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     $('jobs').innerHTML = list(rs);
     $('archived').innerHTML = f.archived ? archivedList(archivedNow().filter(pass)) : '';
     upcoming(deals.filter(inMarket));
+    drawWaits();
     try { since(); } catch (e) { noSince(); }   // a failure in the block takes the block away, never the board
   }
 

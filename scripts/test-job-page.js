@@ -2382,16 +2382,15 @@ function part(n) {
   check('showings: written ones unread with a calendar: the calendar alone, no add, no mark', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsLost, #shwAdd, #showingsWait, .shw-wait, #showingsGone', e => e.length)], [1, 0]);
   await t.ctx.close();
 
-  // the owner update: off, then on
-  t = await open(browser, { path: LISTING, rows: E0({ typed_showings: [typed('w1', etDay(-1))] }) });
-  check('owner update: switched off, nothing is drawn', await t.page.$('#shwUp'), null);
+  // the owner update: for whoever may add feedback here, and nobody else
+  t = await open(browser, { path: LISTING, members: [{ name: 'Some One', initials: 'SO', role: 'marketing' }], rows: E0({ typed_showings: [typed('w1', etDay(-1))] }) });
+  check('owner update: a person who can\'t add feedback sees the showing and no button', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$('#shwUp')], [1, null]);
   await t.ctx.close();
-  const ON = () => { let v; Object.defineProperty(window, 'GVC_SHOWINGS', { configurable: true, get: () => v, set: x => { x.UPDATE_ON = true; v = x; } }); };
-  t = await open(browser, { path: LISTING, init: ON, rows: E0({ typed_showings: [typed('w1', etDay(-1))], showing_feedback: typedLine }) }); p = t.page;
+  t = await open(browser, { path: LISTING, rows: E0({ typed_showings: [typed('w1', etDay(-1))], showing_feedback: typedLine }) }); p = t.page;
   await p.click('#shwUp');
-  check('owner update: on, the words open in a box to edit, with the reminder and Copy', [await p.inputValue('#shwUpText'), /Read it before you send it\. It goes from your own email\./.test(await card(p, '#shwUpBox')), await card(p, '#shwUpCopy')], ['Here is this week\'s update on 100 Example St 4A.\n\nShowings: 1\n\nWhat we heard:\n- A written line', true, 'Copy']);
+  check('owner update: the words open in a box to edit, with the reminder and Copy', [await p.inputValue('#shwUpText'), /Read it before you send it\. It goes from your own email\./.test(await card(p, '#shwUpBox')), await card(p, '#shwUpCopy')], ['Here is this week\'s update on 100 Example St 4A.\n\nShowings: 1\n\nWhat we heard:\n- A written line', true, 'Copy']);
   await t.ctx.close();
-  t = await open(browser, { path: LISTING, init: ON, rows: E0() }); await t.page.click('#shwUp');
+  t = await open(browser, { path: LISTING, rows: E0() }); await t.page.click('#shwUp');
   check('owner update: nothing recorded: the note and no Copy', [await card(t.page, '#shwUpBox'), await t.page.$('#shwUpCopy')], ['No showings are recorded for this week, so there is nothing to copy.', null]);
   await t.ctx.close();
   for (const phone of [false, true]) {

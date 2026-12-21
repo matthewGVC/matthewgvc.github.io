@@ -519,6 +519,11 @@ span.cal-place{color:var(--gvc-text-2)}
 #showingsCard .cal-row + .cal-row{border-top:1px solid var(--rule)}
 #showingsCard .cal-list{margin-bottom:8px}
 #showingsCard .cal-row:not(.cancelled) .cal-time{color:var(--gvc-text)}
+/* the Overview's "3 showings need feedback", in Coming up */
+#shWait{margin:0 0 12px;font-size:14px}
+#shWait summary{cursor:pointer;font-weight:600;color:var(--gvc-link);min-height:24px}
+#shWait ul{list-style:none;margin:4px 0 0;padding:0}
+#shWait li{padding:4px 0;overflow-wrap:anywhere}
 /* a showing written down on the listing (stage 11d): the form, the same-day question, the owner update */
 #showingsCard .cal-meta .shw-wait{height:20px;font-size:11px}
 .shw-new,.shw-up{margin:0 0 12px}

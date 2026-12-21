@@ -48,6 +48,5 @@ check('both halves and the notes, oldest first, once each', up([cal('a', A.start
 const other = up([A, cal('old', '2026-12-10T15:00:00Z'), cal('o', '2026-12-18T15:00:00Z', { kind: 'open_house' }), cal('s', '2026-12-18T15:00:00Z', { kind: 'buyer_showing' })], [], [fb('old', 'OLDER'), fb('o', 'OPENHOUSE'), fb('s', 'BUYERSIDE'), fb('gone', 'REMOVED')]).text;
 check('an older week, an open house, a buyer-side showing and a removed date never appear', /OLDER|OPENHOUSE|BUYERSIDE|REMOVED/.test(other), false);
 check('no initials and nobody who showed it', /ZZ|Pat|Example Realty/.test(up([A], [own(1, '2026-12-19')], [fb('a', 'Nice')]).text), false);
-check('it ships switched off', S.UPDATE_ON, false);
 console.log((fail ? 'FAILED ' : 'ok ') + 'test-showings: ' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
 process.exit(fail ? 1 : 0);

@@ -142,7 +142,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -2335,6 +2335,49 @@ function part(n) {
     await t.ctx.close();
     t = await open(browser, { rows: NR(), members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
     check('needs you: an admin\'s "N errors" is unchanged', [await text(t.page, '#mmTotal'), await t.page.$('#mmNames')], ['16 errors', null]);
+    await t.ctx.close();
+  }
+
+  /* ---------- stage 11d part 2: "3 showings need feedback", in Coming up ---------- */
+  if (part(13)) {
+    const day = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() + n * 864e5);
+    const wrote = (n, pid, d) => ({ id: n, event_key: 'typed:' + n, property_id: pid, shown_on: day(d), shown_by: 'Pat', separate: false, created_at: iso(NOW - 864e5) });
+    const cal = (key, pid, d) => ({ event_key: key, kind: 'listing_showing', starts_at: day(d) + 'T17:00:00Z', ends_at: null, cancelled: false, market: 'NYC', property_id: pid, agent_ids: [], notes_feedback: [] });
+    const SW = o => { const R = rowsFor(); Object.assign(R, { calendar_events: [cal('e"1', 'p1', -2)], typed_showings: [wrote('w1', 'p1', -4), wrote('w2', 'p3', -3), wrote('w3', 'p3', -20)], showing_feedback: [] }, o); return R; };
+    const said = async t => [await text(t.page, '#shWait > a, #shWait summary'), await t.page.$$eval('#shWait li', e => e.map(x => x.textContent))];
+    const see = async (rows, members, o) => { const t = await open(browser, Object.assign({ rows, members }, o)); const r = await said(t); r.push(t.urls.filter(u => /typed_showings|showing_feedback/.test(u)).length); if (t.errors.length) r.push(t.errors); await t.ctx.close(); return r; };
+    const katie = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }];
+
+    let t = await open(browser, { rows: SW() });
+    check('showings line: the owner sees all of them, with the addresses in a fold', await said(t), ['3 showings need feedback', ['100 Example St 4A', '12 Sample Lane']]);
+    check('showings line: the feedback is asked for by the waiting ones\' keys, and no feedback text', t.urls.filter(u => /showing_feedback/.test(u)).map(u => [/select=event_key,created_at&/.test(u), /"e\\"1"/.test(u), /typed:w3/.test(u)]), [[true, true, false]]);
+    await t.page.click('#mkt [data-v="NJ"]');
+    check('showings line: a market button narrows it, and one listing is a link to its page', [await said(t), /listing=12-sample-lane/.test(await t.page.getAttribute('#shWait a', 'href'))], [['1 showing needs feedback', []], true]);
+    check('showings line: no page errors', t.errors, []);
+    await t.ctx.close();
+
+    check('showings line: an ops manager, their own states only', (await see(SW(), [{ name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }])).slice(0, 2), ['2 showings need feedback', []]);
+    const named = f => { const R = SW({ typed_showings: [wrote('w1', 'p1', -4), wrote('w2', 'p2', -3)] }); R.properties[0].core = Object.assign({}, R.properties[0].core, f); return R; };
+    check('showings line: an agent, the listings that name them', (await see(named({ agentIds: ['katie-cook'] }), katie)).slice(0, 2), ['2 showings need feedback', []]);
+    check('showings line: a listing that only suggests them is not theirs to answer, and nothing is asked', await see(named({ suggestedAgentIds: ['katie-cook'] }), katie), [null, [], 0]);
+    for (const role of ['marketing', 'shared']) check('showings line: ' + role + ' sees nothing and nothing is asked', await see(SW(), [{ name: 'Some One', initials: 'SO', role }]), [null, [], 0]);
+
+    const heard = SW({ showing_feedback: [{ event_key: 'e"1', created_at: iso(NOW) }, { event_key: 'typed:w1', created_at: iso(NOW) }, { event_key: 'typed:w2', created_at: iso(NOW) }] });
+    check('showings line: nothing waits, nothing drawn', (await see(heard))[0], null);
+    for (const table of ['calendar_events', 'typed_showings', 'showing_feedback']) check('showings line: a failed read of ' + table + ' draws nothing', (await see(SW(), undefined, { missing: [table] }))[0], null);
+
+    const unit = house => { const R = SW({ calendar_events: [], typed_showings: [wrote('w2', 'p3', -3)] }); R.properties[2].dev_project_id = 'd1'; if (house) R.dev_projects[0].house_listing_id = 'p3'; return R; };
+    check('showings line: a development\'s unit is not counted', (await see(unit(false)))[0], null);
+    t = await open(browser, { rows: unit(true) });
+    check('showings line: a one-house development is, and links to its page', [(await said(t))[0], /dev=619-example-ave/.test(await t.page.getAttribute('#shWait a', 'href') || '')], ['1 showing needs feedback', true]);
+    await t.ctx.close();
+    const many = SW({ calendar_events: [], typed_showings: [] });
+    for (let i = 0; i < 7; i++) { many.properties.push(Object.assign({}, many.properties[1], { id: 'm' + i, slug: 'm' + i, core: { address: (30 + i) + ' Many St' }, de_listing_id: null, match: null })); many.typed_showings.push(wrote('m' + i, 'm' + i, -2)); }
+    check('showings line: at most five addresses, then "and more"', (await see(many)).slice(0, 2).map(x => Array.isArray(x) ? [x.length, x[5]] : x), ['7 showings need feedback', [6, 'and more']]);
+    t = await open(browser, { rows: SW(), viewport: { width: 375, height: 812 } });
+    check('showings line, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await t.page.click('#shWait summary');
+    if (process.env.SHOTS) await (await t.page.$('#upCard')).screenshot({ path: process.env.SHOTS + '/overview-line.png' });
     await t.ctx.close();
   }
 

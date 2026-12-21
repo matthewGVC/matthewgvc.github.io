@@ -15,6 +15,8 @@
    too. An archived listing takes no new showing. A development's unit keeps the calendar's card and nothing more.
    A read that fails is said, never drawn as "nothing here". Under View as nothing can be added or removed.
    Titles, locations, names and feedback are the team's own words and are drawn inside data-words="raw".
+   "Copy this week's update" is for the same people: words for the listing's owner, which a person edits and sends from their
+   own email (Matt, 2026-12-21). Nothing here sends anything.
    Nothing here writes to Google; feedback goes through add_feedback(), a showing through add_showing() and
    remove_showing().
    Needs: calendar-page.js (GVC_CAL, the parts the Calendar page shares), showings.js (GVC_SHOWINGS).
@@ -78,7 +80,7 @@
         '<p class="cal-msg" id="shwMsg" role="alert"></p></div></div>';
     }
     function updateHtml() {
-      if (!S.UPDATE_ON || !marks() || !mayAdd()) return '';
+      if (!marks() || !mayAdd()) return '';
       return '<div class="shw-up"><button class="b sm" type="button" id="shwUp">Copy this week\'s update</button><div id="shwUpBox" hidden></div></div>';
     }
     function draw() {

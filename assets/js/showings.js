@@ -13,7 +13,6 @@
      GVC_SHOWINGS.heard(entry, fbs)            → what was heard on an entry, oldest first: [{ text, at }]
      GVC_SHOWINGS.ownerUpdate({ address, list, feedback, now }) → { text, note }
      GVC_SHOWINGS.dayOf(instant, market)       → 'YYYY-MM-DD' in that market's own time zone
-     GVC_SHOWINGS.UPDATE_ON                    false until Matt says the team may send an owner this feedback
 
    Pairing, for one listing and day: calendar showings in time order; written ones with the plain ones first, then as
    they were written. The first plain one takes the first calendar showing; each later one takes the next free one. One
@@ -88,6 +87,6 @@
     return { text: "Here is this week's update on " + o.address + '.\n\nShowings: ' + mine.length + (said.length ? '\n\nWhat we heard:\n' + said.join('\n') : ''), note: '' };
   }
 
-  root.GVC_SHOWINGS = { join: join, waiting: waiting, week: week, waitingLine: waitingLine, heard: heard, ownerUpdate: ownerUpdate, dayOf: dayOf, addDays: addDays, UPDATE_ON: false };
+  root.GVC_SHOWINGS = { join: join, waiting: waiting, week: week, waitingLine: waitingLine, heard: heard, ownerUpdate: ownerUpdate, dayOf: dayOf, addDays: addDays };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.GVC_SHOWINGS;
 })(typeof window !== 'undefined' ? window : globalThis);

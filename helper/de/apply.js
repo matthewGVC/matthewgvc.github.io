@@ -54,7 +54,7 @@ const P = require('../../assets/js/property-library.js');
 const A = require('../../assets/js/address-aliases.js');
 const F = require('../../assets/js/job-facts.js');
 const { storeMatches } = require('../match-store.js');
-const { needsPage, PAGE_FACTS } = require('./page-facts.js');
+const { moved, needsPage, PAGE_FACTS } = require('./page-facts.js');
 
 const DE_FACTS = ['price', 'beds', 'baths', 'halfBaths', 'sqft'];
 const FILL_FACTS = ['city', 'state', 'zip', 'neighborhood'];
@@ -171,7 +171,8 @@ async function writeRows(o, run, out, now) {
             changes.push(log(p.id, k, core[k], shown, wasMatt && facts[k].source === 'DE' ? "DE's own value changed, so it replaces the one Matt typed" : null));
             core[k] = shown;
           });
-          pageStamp = { pageFactsAt: now, pageFactsPrice: r.price == null ? null : r.price };
+          // pageFactsHas: what the page gave this time; a cost it no longer gives stays shown, but isn't Elliman's word any more
+          pageStamp = { pageFactsAt: now, pageFactsPrice: r.price == null ? null : r.price, pageFactsHas: PAGE_FACTS.filter(k => got && got[k] != null) };
         } catch (e) {
           out.errors.push({ what: 'page', detail: 'DE page not read: ' + e.message, listing: r.id });
         }
@@ -190,7 +191,8 @@ async function writeRows(o, run, out, now) {
       if (JSON.stringify(core) !== JSON.stringify(p.core)) patch.core = core;
       const snap = snapshot(r);
       // the page-read stamp belongs to the job's snapshot, not to DE's feed row: carry it over
-      const stamp = pageStamp || (p.de && p.de.pageFactsAt ? { pageFactsAt: p.de.pageFactsAt, pageFactsPrice: p.de.pageFactsPrice } : null);
+      // (never from another listing: a relinked job whose new page couldn't be read is asked again at the next run)
+      const stamp = pageStamp || (p.de && p.de.pageFactsAt && !moved(p, r) ? Object.assign({ pageFactsAt: p.de.pageFactsAt, pageFactsPrice: p.de.pageFactsPrice }, p.de.pageFactsHas ? { pageFactsHas: p.de.pageFactsHas } : {}) : null);
       if (stamp) Object.assign(snap, stamp);
       if (JSON.stringify(snap) !== JSON.stringify(p.de)) { patch.de = snap; patch.de_status = r.status; }
       if (p.de_listing_id !== r.id) patch.de_listing_id = r.id;

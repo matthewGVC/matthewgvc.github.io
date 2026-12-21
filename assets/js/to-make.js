@@ -133,12 +133,19 @@
     propertyType: 'property type', maintenance: 'maintenance', taxesMonthly: 'taxes', neighborhood: 'neighborhood', city: 'city', parking: 'parking',
     maxFinancing: 'max financing', flipTax: 'flip tax', assessments: 'assessments', headline: 'headline', interiorFeatures: 'features', buildingFeatures: 'building features' };
 
-  /* Elliman's own value of a fact, or null: a 0 that only means blank is no value */
+  /* What Elliman says now, or null. The facts keep the last value Elliman ever gave, so one it has since dropped would still look like
+     its word: the feed's facts are read from the last sync itself (row.de), and the public page's count only if that page still gives them.
+     A 0 that only means blank is no value */
+  var FEED = ['price', 'beds', 'baths', 'halfBaths', 'sqft'];
   function ellimanOf(row, name) {
-    if (name === 'rent') return row.de && !empty(row.de.price) ? row.de.price : null;
-    var facts = (row.core || {}).facts || {}, by = function (n) { return ((facts[n] || {}).bySource || {}).DE; }, v = by(name);
-    if (empty(v)) return null;
-    return (name === 'halfBaths' ? F.deBlank(name, v, by('baths')) : F.deBlank(name, v)) ? null : v;
+    var de = row.de || {}, v;
+    if (name === 'rent') v = de.price;
+    else if (FEED.indexOf(name) !== -1) v = de[name];
+    else {
+      v = ((((row.core || {}).facts || {})[name] || {}).bySource || {}).DE;
+      if (!de.pageFactsAt || (de.pageFactsHas && de.pageFactsHas.indexOf(name) === -1)) return null;
+    }
+    return empty(v) || F.deBlank(name, v, de.baths) ? null : v;
   }
 
   function facts(row, job) {
@@ -170,10 +177,11 @@
     /* missing: nothing to print */
     var need = ['beds', 'baths'];
     if (!rental) need.unshift('price');
-    var missing = need.filter(function (n) { return empty(value(n)); }).map(word);
+    var none = function (n) { return empty(value(n)) || (n !== 'beds' && Number(value(n)) === 0); };   // a studio has 0 beds; a $0 price or cost is a blank
+    var missing = need.filter(none).map(word);
     if (!rental && !kind) missing.push(word('propertyType'));
     // a house may have no HOA or common charges at all
-    else costs.forEach(function (c) { if (!(kind === 'house' && c.name === 'commonCharges') && empty(value(c.name))) missing.push(word(c.name)); });
+    else costs.forEach(function (c) { if (!(kind === 'house' && c.name === 'commonCharges') && none(c.name)) missing.push(word(c.name)); });
     if (!agents && !suggested) missing.push('an agent');
     if (rental && empty(rent) && check.indexOf('rent') === -1) say('missing', 'Rent not typed in');
     missing = missing.filter(function (w) { return !check.some(function (n) { return word(n) === w || (n === 'agents' && w === 'an agent'); }); });
@@ -181,13 +189,16 @@
 
     /* not confirmed: nobody could check it. Only the first reason is said */
     if (!row.de_listing_id) say('unconfirmed', 'No Elliman listing linked: check the facts before printing');
-    else if (!row.match) say('unconfirmed', 'Not checked yet');
+    // never synced, or relinked since: what is here is another listing's
+    else if (!row.match || !F.isListingUrl((row.de || {}).listingUrl, row.de_listing_id)) say('unconfirmed', 'Not checked yet');
     else {
       var confirm = [price, 'beds', 'baths', 'halfBaths'].concat(costs.map(function (c) { return c.name; }),
         ['yearBuilt', 'sqft', 'lotSize'].filter(function (n) { return printed.indexOf(n) !== -1; }));
       var unsure = confirm.filter(function (n) {
         var v = value(n), de = ellimanOf(row, n);
-        if (empty(v) || check.indexOf(n) !== -1 || (n === 'halfBaths' && !Number(v))) return false;
+        if (check.indexOf(n) !== -1) return false;
+        if (n === 'halfBaths' && !Number(v)) return Number(de) > 0;   // none here is right unless Elliman has one
+        if (empty(v) || missing.indexOf(word(n)) !== -1) return false;
         return empty(de) || !F.factSame(v, de);
       });
       if (unsure.length) say('unconfirmed', 'Not confirmed by Elliman: ' + unsure.map(word).join(', '));

@@ -29,12 +29,15 @@
 
   var STEPS = {
     overview: [
+      // optional: an agent's phone opens on this box; it isn't shown on a computer
+      { id: 'find', target: '#wsFind', views: ['agent'], optional: true, title: 'Search', text: 'Type an address or a town. In New Jersey and Florida it also shows what is coming to market nearby.' },
       // optional: drawn only for some people (market buttons: every-state views and James); missing() skips them
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
       { id: 'coming', target: '#upCard', title: 'Coming up', text: 'What is late, in red, then every date in the next two weeks. Click a line to open its job.' },
       { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your deals first', text: 'The deals you are an agent on come first, then the team\'s, by stage. Each line shows the next date. Click one to open its page.' },
       { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every job', text: 'By stage, in the order a deal moves. Each line shows the next date, and a red mark when something needs fixing. Click one to open its page.' },
-      { id: 'search', target: '#wsSearch', title: 'Find a job', text: 'Type an address or a unit.' },
+      { id: 'search', target: '#wsSearch', views: ['owner', 'full', 'ops', 'shared'], title: 'Find a job', text: 'Type an address or a unit.' },
+      { id: 'searchOwn', target: '#wsSearch', views: ['agent'], optional: true, title: 'Find a job', text: 'Type an address or a unit.' },   // not on a phone, where the search box at the top does this
       { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read or add showing feedback.' },
       { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read it.' },
       { id: 'errors', target: '.nav a[href$="match/"]', views: ['owner', 'full', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },

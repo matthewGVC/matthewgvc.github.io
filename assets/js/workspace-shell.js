@@ -25,6 +25,9 @@
                                 each part read on its own (ok is false whenever
                                 Asana has no token, even when DE synced)
      shell.driveState()         → Promise<'connected'|'needs-click'|…> (GVC_DRIVE)
+     The search (Ctrl K, the header's button) is one function, searchBox(): the pop-up, and on an agent's phone the box that opens the Overview.
+                                For the people whose New Dev board has them it ends with what is coming to market nearby (nearby.js, dev-pipeline.js,
+                                both fetched on the first search)
      GVC_SHELL.helper(method, path, body) → the desktop helper's JSON, or
                                 throws "The helper isn't running on this PC."
      GVC_SHELL.onTeam()         → Promise<true|false|null>: false when the
@@ -205,6 +208,7 @@
       errUser(ok ? w : null);
       drawNav(siteView ? [] : sees ? sees.nav : fallback ? allIds : []);
       showSyncs(sees ? sees.syncs : fallback);
+      drawFind();
       gate();
     }
 
@@ -426,7 +430,7 @@
         var withB = r[4].withB, bs = r[4].rows;
         var out = jobs.map(function (j) {
           var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {};
-          var o = { href: j.href };
+          var o = { href: j.href, market: j.market, town: j.type === 'development' ? (j.facts && j.facts.town) || '' : c.town || c.city || '' };
           if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Possible return' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].join(' '); }
           else if (j.type === 'pitch') { o.name = j.name || 'Pitch'; o.meta = [j.market, 'Pitch']; o.hay = [j.name, j.market, 'pitch'].join(' '); }
           else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', j.stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, j.stage].join(' '); }
@@ -435,12 +439,47 @@
         });
         var asRows = function (list) { return list.filter(function (b) { return b && b.id; }).map(function (b) { var nm = b.label || b.key || 'Building'; return { building: true, href: 'building/?id=' + encodeURIComponent(b.id), name: nm, meta: ['Building'], hay: nm.toLowerCase() }; }); };
         out = asRows(bs).concat(out); out.withBuildings = withB;
+        // what is coming to market near a place (nearby.js): the states this person's New Dev board shows, and the developments they were just offered
+        out.states = comingStates(S);
+        out.devs = jobs.filter(function (j) { return j.type === 'development' && W.isLiveDev(j); }).map(function (j) { return { id: j.id, name: j.name, href: j.href, town: (j.facts && j.facts.town) || '' }; });
         // a buildings read that was given up on after 3 s fills the cached list when it lands: it is never cached as empty for the whole page load
         if (r[4].late) { var list = out; r[4].late.then(function (late) { var add = asRows(late || []); if (add.length) Array.prototype.unshift.apply(list, add); }); }
         return out;
       }).then(null, function () { searchRows = null; return failed(); });
       return searchRows;
     }
+    /* Coming to market nearby (nearby.js): the pipeline lines for the states a person's New Dev board shows them. Nobody else's page asks for them.
+       The two scripts and the one read are fetched the first time such a person searches; a failure is never kept, so the next search asks again. */
+    function comingStates(S) {
+      var MK = global.GVC_MARKETS;
+      if (!S || !MK || !MK.comingUp || !S.pageAllowed('newdev')) return [];
+      return MK.CODES.filter(function (c) { return MK.comingUp(c) && (!S.devStates || S.devStates.indexOf(c) !== -1); });
+    }
+    function script(file, name) {
+      if (global[name]) return Promise.resolve();
+      return new Promise(function (res, rej) {
+        var el = doc.createElement('script');
+        el.src = root + '../assets/js/' + file;
+        el.onload = function () { if (global[name]) res(); else rej(new Error(file)); };
+        el.onerror = function () { el.remove(); rej(new Error(file)); };
+        doc.head.appendChild(el);
+      });
+    }
+    var comingP = null;
+    function loadComing(rows) {
+      if (!comingP) {
+        comingP = Promise.all([
+          P.call('/rest/v1/dev_pipeline?select=asana_gid,name,section,town,state,units,window_start,window_end,est_listing,touched_at,read_at,dev_project_id,gone_at&gone_at=is.null&order=asana_gid&limit=300'),
+          script('dev-pipeline.js', 'GVC_PIPELINE'), script('nearby.js', 'GVC_NEARBY')
+        ]).then(function (r) {
+          var PL = global.GVC_PIPELINE, lines = r[0] || [], stall = PL.stalled(lines, new Date());
+          return { list: global.GVC_NEARBY.entries(lines, rows.devs, { PL: PL, states: rows.states }), note: stall ? 'The pipeline list hasn\'t been read since ' + stall.since + '.' : '' };
+        });
+        comingP.then(null, function () { comingP = null; });
+      }
+      return comingP;
+    }
+
     function closeSearch(refocus) {
       var old = doc.getElementById('wsSearchPop'); if (!old) return;
       old.remove(); doc.removeEventListener('click', onSearchOutside, true); doc.removeEventListener('keydown', onSearchKey);
@@ -448,44 +487,99 @@
     }
     function onSearchOutside(e) { var m = doc.getElementById('wsSearchPop'); if (m && !m.contains(e.target) && !doc.getElementById('wsSearchBtn').contains(e.target)) closeSearch(false); }
     function onSearchKey(e) { if (e.key === 'Escape') closeSearch(true); }
-    doc.getElementById('wsSearchBtn').addEventListener('click', function () {
-      if (doc.getElementById('wsSearchPop')) { closeSearch(false); return; }
-      closeMenu(false);
-      var pop = doc.createElement('div'); pop.className = 'sbox'; pop.id = 'wsSearchPop';
+    /* The search itself: an input and its results drawn into host. The header's pop-up and the phone's box on the Overview are both this.
+         o = { q, res     the ids of the input and of the results
+               page       true for the box that is part of the page: nothing is drawn under it until someone types, no row is marked until an
+                          arrow key, Enter puts the keyboard away and Escape empties it } */
+    function searchBox(host, o) {
       var withB = !!(sees && sees.pageAllowed('building'));   // the views that have the building page also search buildings
-      var wordsOf = function () { return withB ? { ph: 'Search a job or a building: address, unit, town', aria: 'Search a job or a building', none: 'No job or building matches that.', type: 'Type an address, unit, building or town.' } : { ph: 'Search any job: address, unit, town', aria: 'Search any job', none: 'No job matches that.', type: 'Type an address, unit or town.' }; };
-      pop.innerHTML = '<input type="search" id="wsSearchGlobal" placeholder="' + wordsOf().ph + '" autocomplete="off" aria-label="' + wordsOf().aria + '"><div class="sres" id="wsSearchRes" role="listbox"></div>';
-      top.appendChild(pop);
-      var input = doc.getElementById('wsSearchGlobal'), res = doc.getElementById('wsSearchRes'), shown = [], active = 0, failedRead = false;
+      var wordsOf = function () {
+        var t = withB ? { ph: 'Search a job or a building: address, unit, town', aria: 'Search a job or a building', none: 'No job or building matches that.', type: 'Type an address, unit, building or town.' } : { ph: 'Search any job: address, unit, town', aria: 'Search any job', none: 'No job matches that.', type: 'Type an address, unit or town.' };
+        if (o.page) t.ph = withB ? 'Address, building or town' : 'Address or town';
+        return t;
+      };
+      host.innerHTML = (o.page ? '<label class="find-l">' + ph('magnifying-glass') : '') + '<input type="search" id="' + o.q + '" placeholder="' + wordsOf().ph + '" autocomplete="off" aria-label="' + wordsOf().aria + '"' + (o.page ? ' enterkeyhint="search"' : '') + '>' + (o.page ? '</label>' : '') +
+        '<div class="sres" id="' + o.res + '" role="listbox" aria-label="Results"></div>';
+      var input = doc.getElementById(o.q), res = doc.getElementById(o.res), first = o.page ? -1 : 0;
+      // jobs: what the search found; near: { title, rows } from nearby.js; note: one line under the results; waiting: the nearby part is on its way
+      var jobs = [], near = null, note = '', shown = [], active = first, failedRead = false, waiting = false, asked = 0;
       function paint() {
-        var W2 = wordsOf();
-        res.innerHTML = shown.length ? shown.map(function (o, i) {
-          var head = o.building && (i === 0 || !shown[i - 1].building) ? '<div class="sgroup" role="presentation">Buildings</div>' : '';
-          return head + '<a role="option" href="' + esc(root + o.href) + '"' + (i === active ? ' aria-selected="true"' : '') + '><b>' + esc(o.name) + '</b><small>' + esc(o.meta.filter(Boolean).join(' · ')) + '</small></a>';
-        }).join('') : '<p>' + (failedRead ? 'The search couldn\'t load. Try again.' : input.value.trim() ? W2.none : W2.type) + '</p>';
+        var W2 = wordsOf(), typed = !!input.value.trim();
+        shown = jobs.concat(near ? near.rows : []);
+        res.removeAttribute('aria-busy');
+        var rows = shown.map(function (x, i) {
+          var head = x.building && (i === 0 || !shown[i - 1].building) ? 'Buildings' : near && i === jobs.length ? near.title : '';
+          return (head ? '<div class="sgroup" role="presentation">' + esc(head) + '</div>' : '') + '<a role="option" href="' + esc(root + x.href) + '"' + (i === active ? ' aria-selected="true"' : '') + '><b>' + esc(x.name) + '</b><small>' + esc(x.meta.filter(Boolean).join(' · ')) + '</small></a>';
+        }).join('');
+        if (!rows) {
+          if (o.page && !typed) { res.innerHTML = ''; return; }
+          if (typed && waiting) { busy(); return; }
+          rows = '<p>' + (failedRead ? 'The search couldn\'t load. Try again.' : typed ? W2.none : W2.type) + '</p>';
+        }
+        res.innerHTML = rows + (note ? '<p class="snote">' + esc(note) + '</p>' : '');
       }
+      function busy() { if (global.GVC_SKEL) global.GVC_SKEL.show(res, 'line', 3); else res.innerHTML = ''; }
       function run() {
-        var words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-        if (!words.length) { shown = []; active = 0; paint(); return; }
+        var q = input.value, words = q.toLowerCase().split(/\s+/).filter(Boolean), n = ++asked;   // an answer to an older question never overwrites a newer one
+        if (!words.length) { jobs = []; near = null; note = ''; waiting = false; active = first; paint(); return; }
+        if (o.page && !shown.length) busy();
         loadSearchRows().then(function (rows) {
+          if (n !== asked) return;
           failedRead = !!rows.failed;
           if (rows.withBuildings && !withB) { withB = true; input.placeholder = wordsOf().ph; input.setAttribute('aria-label', wordsOf().aria); }
-          var hit = rows.filter(function (o) { return words.every(function (w) { return o.hay.indexOf(w) !== -1; }); });
-          var bh = hit.filter(function (o) { return o.building; }).slice(0, BUILDINGS_MAX);
-          shown = bh.concat(hit.filter(function (o) { return !o.building; }).slice(0, RESULTS_MAX - bh.length));   // buildings first, up to 3 of the 8
-          active = 0; paint();
+          var hit = rows.filter(function (x) { return words.every(function (w) { return x.hay.indexOf(w) !== -1; }); });
+          var bh = hit.filter(function (x) { return x.building; }).slice(0, BUILDINGS_MAX), rest = hit.filter(function (x) { return !x.building; });
+          jobs = bh.concat(rest.slice(0, RESULTS_MAX - bh.length));   // buildings first, up to 3 of the 8
+          near = null; note = ''; active = first;
+          waiting = !failedRead && !!(rows.states && rows.states.length) && words.join('').length >= 3;
+          if (waiting) loadComing(rows).then(function (c) {
+            if (n !== asked) return;
+            waiting = false; note = c.note;
+            near = global.GVC_NEARBY.find(q, c.list, rest, { states: rows.states, have: jobs.map(function (x) { return x.href; }) });
+            paint();
+          }, function () {
+            if (n !== asked) return;
+            waiting = false; note = 'Couldn\'t check what\'s coming to market.'; paint();
+          });
+          paint();
         });
       }
       input.addEventListener('input', run);
       input.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
-          if (shown.length) { active = (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; paint(); }
-        } else if (e.key === 'Enter' && shown[active]) { global.location.href = root + shown[active].href; }
+          if (shown.length) { active = active < 0 ? (e.key === 'ArrowDown' ? 0 : shown.length - 1) : (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; paint(); }
+        } else if (e.key === 'Enter') {
+          if (shown[active]) global.location.href = root + shown[active].href; else if (o.page) input.blur();
+        } else if (e.key === 'Escape' && o.page) { input.value = ''; run(); }
       });
-      paint(); input.focus(); loadSearchRows();
+      paint();
+      return input;
+    }
+    doc.getElementById('wsSearchBtn').addEventListener('click', function () {
+      if (doc.getElementById('wsSearchPop')) { closeSearch(false); return; }
+      closeMenu(false);
+      // the page already has the search box on show (an agent's phone): go to it, never a second one
+      var own = doc.getElementById('wsFindQ');
+      if (own && own.getClientRects().length) { global.scrollTo(0, 0); own.focus(); return; }
+      var pop = doc.createElement('div'); pop.className = 'sbox'; pop.id = 'wsSearchPop';
+      top.appendChild(pop);
+      searchBox(pop, { q: 'wsSearchGlobal', res: 'wsSearchRes' }).focus(); loadSearchRows();
       doc.addEventListener('keydown', onSearchKey); doc.addEventListener('click', onSearchOutside, true);
     });
+
+    /* An agent's phone opens on the search ("Answer the buyer"): the box is the first thing on the Overview, above their listings.
+       It is drawn for an agent's view at every width and shown at 720px and under (.find, workspace.css), where the job list's own
+       filter steps aside (body.ws-find). It never takes the focus by itself: that would open the keyboard over their listings. */
+    function drawFind() {
+      var on = !!(main && pageKey === 'overview' && sees && sees.view === 'agent'), box = doc.getElementById('wsFind');
+      body.classList.toggle('ws-find', on);
+      if (!on || box) { if (box && !on) box.remove(); return; }
+      box = doc.createElement('section'); box.className = 'find'; box.id = 'wsFind'; box.setAttribute('aria-label', 'Search');
+      var head = main.querySelector(':scope > .page-h'), bar = doc.getElementById('viewAsBar');
+      main.insertBefore(box, head || (bar ? bar.nextSibling : main.firstChild));
+      searchBox(box, { q: 'wsFindQ', res: 'wsFindRes', page: true });
+    }
 
     /* coming back to a page (Back button, a restored tab): the browser may hand over the old, frozen copy, so
        re-read it. Only when it really was restored from history, never on a normal load. */

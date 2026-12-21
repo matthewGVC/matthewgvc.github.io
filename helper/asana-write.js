@@ -17,6 +17,11 @@
    a departed person's are dropped, and a write is skipped (the row marked
    done) when Asana already says the same people with the same lead.
 
+   Before each of these writes Asana's value is compared with what it was last known to hold when the edit was made (`seen`, migration 0050): the new
+   value already there is done, the last-seen one (or the same person's own save of the last hour) is written over, anything else, a field someone
+   has cleared included, fails as "Asana has something newer". A row with no `seen` is written as before. A failed row stores one of
+   asana-fix.js's fixed sentences (SAY); the full reason goes to the log.
+
    A listing's stage (R3, R3b and R3c, D158, D164 and D165; migration 0046's ask_stage): a row whose field is 'stage' is not a
    custom-field edit. Its value is a move word of assets/js/stage-moves.js: lost, withdrawn, paused (three REASONS a
    listing is off the market, all one move, the task into Asana's Graveyard section), and the three LOUD moves back-active, back-prep
@@ -132,14 +137,14 @@ function valueFor(field, value) {
   if (value === null || value === undefined || value === '') throw new Error('There is no value to write.');
   if (t === 'number') {
     const n = typeof value === 'number' ? value : parseFloat(String(value).replace(/[$,\s]/g, ''));
-    if (!Number.isFinite(n)) throw new Error('Asana\'s ' + field.name + ' takes a number, not "' + value + '".');
+    if (!Number.isFinite(n)) throw stop('Asana\'s ' + field.name + ' takes a number, not "' + value + '".', FIX.SAY.number);
     return n;
   }
   if (t === 'text') return Array.isArray(value) ? value.join('\n') : String(value);
   if (t === 'enum') {
     const want = String(value).trim().toLowerCase();
     const o = (field.enum_options || []).find(x => x.enabled !== false && String(x.name).trim().toLowerCase() === want);
-    if (!o) throw new Error('Asana\'s ' + field.name + ' has no choice "' + value + '".');
+    if (!o) throw stop('Asana\'s ' + field.name + ' has no choice "' + value + '".', FIX.SAY.choice);
     return o.gid;
   }
   if (t === 'multi_enum') {
@@ -147,7 +152,7 @@ function valueFor(field, value) {
     if (!names.length) throw new Error('There is no value to write.');
     return names.map(n => {
       const o = (field.enum_options || []).find(x => x.enabled !== false && String(x.name).trim().toLowerCase() === n.toLowerCase());
-      if (!o) throw new Error("Asana's " + field.name + ' has no choice "' + n + '".');
+      if (!o) throw stop("Asana's " + field.name + ' has no choice "' + n + '".', FIX.SAY.choice);
       return o.gid;
     });
   }
@@ -578,6 +583,7 @@ async function writeWaiting(o) {
     // take it: a second helper (or a second tick) finds it no longer waiting
     const took = await db.update('asana_writes', { id: w.id, status: 'waiting' }, { status: 'working' });
     if (!took || !took.length) continue;
+    let put = false;      // true once a field's write has been sent: a failure after it may have landed
     let landed = false;   // true once a section move's POST has returned: any later failure of this row is "Check Asana", never a plain one
     try {
       if (isStage) {
@@ -587,9 +593,9 @@ async function writeWaiting(o) {
         done++; continue;
       }
       if (FIELDS.indexOf(w.asana_field) === -1) throw new Error('The workspace doesn\'t write Asana\'s ' + w.asana_field + '.');
-      const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.text_value,custom_fields.display_value');
+      const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=' + VALUE_FIELDS);
       const field = findField(task.custom_fields, w.asana_field);
-      if (!field) throw new Error('The Asana task has no ' + w.asana_field + ' field.');
+      if (!field) throw stop('The Asana task has no ' + w.asana_field + ' field.', FIX_SAY.field);
       let value = w.value;
       if (w.field === 'agentIds') {
         const ids = Array.isArray(value) ? value : [], current = field.text_value != null ? field.text_value : field.display_value;
@@ -599,17 +605,24 @@ async function writeWaiting(o) {
           done++; continue;
         }
         const pp = MAP.pointPersonOf(ids, initials, people, current);
-        if (pp && pp.error) throw new Error(pp.error);
+        if (pp && pp.error) throw stop(pp.error, /initials/.test(pp.error) ? FIX_SAY.initials : FIX_SAY.wrong);
+        await compareSeen(db, w, field, clock(), initials, people);
         value = pp;
+      } else if (await compareSeen(db, w, field, clock()) === 'done') {   // Asana has it already
+        await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
+        done++; continue;
       }
-      await call('PUT', '/tasks/' + encodeURIComponent(w.task_gid), { data: { custom_fields: { [field.gid]: valueFor(field, value) } } });
+      const body = { data: { custom_fields: { [field.gid]: valueFor(field, value) } } };
+      put = true;
+      await call('PUT', '/tasks/' + encodeURIComponent(w.task_gid), body);
       await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
       done++;
     } catch (e) {
       // if this status write fails too the row would stay 'working' until the helper restarts: try it once more
-      const patch = { status: 'failed', done_at: now(), error: w.field === 'stage' ? (landed ? STAGE_SAY.awayMaybe : plainReason(e)) : String(e.message).slice(0, 300) };
+      const patch = { status: 'failed', done_at: now(), error: w.field === 'stage' ? (landed ? STAGE_SAY.awayMaybe : plainReason(e)) : fixReason(e, put) };
       // a stage row stores only the words the team reads; the full reason (which option or section, say) goes to the log
       if (w.field === 'stage' && fullReason(e) !== patch.error) { try { (o.log || console.log)('A stage change failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* the log is never why a row is left working */ } }
+      else if (w.field !== 'stage') { try { (o.log || console.log)('An edit to Asana failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* as above */ } }
       await db.update('asana_writes', { id: w.id }, patch).catch(() => db.update('asana_writes', { id: w.id }, patch)).catch(() => {});
       failed++;
     }
@@ -672,6 +685,25 @@ async function ownLast(db, w, at, pick) {
     return r.asked_by === w.asked_by && at.getTime() - t <= FIX_OWN_MS ? { v } : null;
   }
   return null;
+}
+
+/* the six older fields: may this row still be written? `seen` is what Asana was last known to hold when the edit was made (0050).
+   → 'done' (Asana has it already), 'write', or throws "Asana has something newer". A row with no `seen` is written as it always was. */
+async function compareSeen(db, w, field, at, initials, people) {
+  if (!w.seen || typeof w.seen !== 'object' || !('v' in w.seen)) return 'write';
+  const now = valueOf(field);
+  if (w.field === 'agentIds') {
+    const text = v => (v === null || v === undefined ? '' : String(v)).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join('/').toUpperCase();
+    if (text(now) === text(w.seen.v)) return 'write';
+    const own = await ownLast(db, w, at, r => r.value);
+    if (own && Array.isArray(own.v) && MAP.samePointPerson(now, own.v, initials, people)) return 'write';
+  } else {
+    if (sameIn(field, now, w.value)) return 'done';
+    if (sameIn(field, now, w.seen.v)) return 'write';
+    const own = await ownLast(db, w, at, r => r.value);
+    if (own && sameIn(field, now, own.v)) return 'write';
+  }
+  throw stop('Asana holds something newer for ' + w.asana_field, FIX_SAY.changed);
 }
 
 /* waiting fix rows over ten minutes old are failed on every run, whatever the switch says: nothing was sent for them */

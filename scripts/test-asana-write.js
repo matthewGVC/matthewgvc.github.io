@@ -95,9 +95,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
   const r = await AW.writeWaiting({ db, cfg: { asanaToken: 'tok' }, fetch, roster: ROS.roster, initials: ROS.initials });
   check('one written, the rest failed, the finished one left alone', [r, db.rows.map(x => x.status)], [{ done: 1, failed: 6 }, ['done', 'failed', 'failed', 'failed', 'done', 'failed', 'failed', 'failed']]);
   check('the write: the field on the task, with the token', calls.filter(c => c.method === 'PUT'), [{ method: 'PUT', url: '/tasks/t1', body: { data: { custom_fields: { cf3: '07730' } } }, auth: 'Bearer tok' }]);
-  check('the reasons are plain', db.rows.slice(1, 4).map(x => x.error), ['The Asana task is gone', 'The workspace doesn\'t write Asana\'s 💵 Current Price.', 'The workspace doesn\'t write Asana\'s Listing Status.']);
+  check('the reasons are plain', db.rows.slice(1, 4).map(x => x.error), ['the Asana task is gone', 'something went wrong. Tell Matt', 'something went wrong. Tell Matt']);
   check('price, sq ft, original price and description are refused', [db.rows[5].error, db.rows[6].error, db.rows[7].error],
-    ['The workspace doesn\'t write Asana\'s ℹ️ INT SF.', 'The workspace doesn\'t write Asana\'s Listing Copy.', 'The workspace doesn\'t write Asana\'s 💵 Original Price.']);
+    Array(3).fill('something went wrong. Tell Matt'));
   check('a field outside the list never reaches Asana', calls.some(c => /Listing Status|INT SF|Current Price/.test(JSON.stringify(c.body)) && c.method === 'PUT'), false);
   check('no token: nothing is asked', await AW.writeWaiting({ db: fakeDb([{ id: 'x', status: 'waiting' }]), cfg: {}, fetch: () => { throw new Error('asked'); } }), { done: 0, failed: 0 });
 
@@ -130,7 +130,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('429: waited (Retry-After, capped at 30 s) and tried again, the edit done', [r1, d1.rows[0].status, waits, b1.calls.length], [{ done: 1, failed: 0 }, 'done', [4000, 30000], 4]);
     const b2 = busy(99), d2 = one(), waits2 = [];
     const r2 = await AW.writeWaiting({ db: d2, cfg: { asanaToken: 'tok' }, fetch: b2.fetch, sleep: ms => { waits2.push(ms); return Promise.resolve(); } });
-    check('429 for ever: three retries, then failed in plain words', [r2, b2.calls.length, waits2, d2.rows[0].error], [{ done: 0, failed: 1 }, 4, [4000, 30000, 2000], 'Asana is busy; try again in a few minutes']);
+    check('429 for ever: three retries, then failed in plain words', [r2, b2.calls.length, waits2, d2.rows[0].error], [{ done: 0, failed: 1 }, 4, [4000, 30000, 2000], 'Asana is busy. Try again in a few minutes']);
   }
 
   /* asanaCall's errors carry `status` when Asana answered (the listing's creator tells a refusal from "nobody knows" by it); their messages are as they were */
@@ -177,7 +177,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
   check('agents: a waiting row sets the Point Person to the initials', [a.res, a.puts], [{ done: 1, failed: 0 }, put('JG/KC')]);
   check('agents: the field is read first', a.gets.length, 1);
   a = await agentsRun(null, ['karen-conlon']);
-  check('agents: an unknown id fails with the plain sentence, no PUT', [a.row.status, a.row.error, a.puts.length], ['failed', 'Karen Conlon has no Asana initials yet. Ask Matt to add them.', 0]);
+  check('agents: an unknown id fails with the plain sentence, no PUT', [a.row.status, a.row.error, a.puts.length], ['failed', 'an agent has no initials in Asana yet. Tell Matt', 0]);
   a = await agentsRun('JG/KC', ['john-gasdaska', 'katie-cook']);
   check('agents: already the same set and lead: done without a PUT', [a.row.status, a.puts.length], ['done', 0]);
   a = await agentsRun('JG/TJ/KC', ['john-gasdaska', 'katie-cook', 'tj-verdiglione']);
@@ -792,6 +792,31 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     { const d = mkDb([FIX1()]), up = d.update; let n = 0; d.update = async (t, m, p, o) => { if (p.status === 'done' && n++ === 0) throw new Error('database away'); return up(t, m, p, o); };
       const x = fake(), looked = new Set(); await go(x, null, { db: d, looked }); const mid = d.rows[0].status; await go(x, null, { db: d, looked });
       check('Asana has it but our row could not be marked: it is not called failed, and the next run marks it done', [mid, d.rows[0].status, x.bodies.length, d.notes.length], ['working', 'done', 1, 1]); }
+
+    /* ---------- the six older fields: the same compare, by `seen` (0050), and the same fixed reasons ---------- */
+    const CF = (name, type, v) => ({ gid: 'cf', name, resource_subtype: type, text_value: type === 'text' ? v : null, number_value: type === 'number' ? v : null, display_value: v === null ? null : String(v) });
+    const six = async (field, cf, value, seen, o) => {
+      o = o || {}; const puts = [], logged = [], F6 = { zip: '📍 Zip', lotSize: 'ℹ️ Acreage', agentIds: PPF };
+      const d = mkDb([Object.assign({ id: 's1', status: 'waiting', property_id: 'p7', task_gid: 't7', field, asana_field: F6[field], value, asked_by: 'Avery Sample', asked_at: ago(600) }, seen === undefined ? {} : { seen })].concat(o.prev || []));
+      const fetch = async (url, init) => { if (init.method === 'PUT') { puts.push(Object.values(JSON.parse(init.body).data.custom_fields)[0]); if (o.put === 'down') throw new Error('net'); if (o.put) return { ok: false, status: o.put }; } else if (o.get) return { ok: false, status: o.get }; return { ok: true, status: 200, json: async () => ({ data: { gid: 't7', custom_fields: cf ? [cf] : [] } }) }; };
+      await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch, home: home(null), now: AT, sleep: async () => {}, stageState: { at: 0 }, fixState: { at: 0 }, fixLooked: new Set(), log: m => logged.push(m), roster: ROS.roster, initials: ROS.initials });
+      return [d.rows[0].status, d.rows[0].error || null, puts].concat(o.log ? [logged] : []);
+    };
+    const Z = v => CF('📍 Zip', 'text', v), ZN = v => CF('📍 Zip', 'number', v), PP = v => CF(PPF, 'text', v);
+    check('six: a zip changed in Asana after the edit is left alone', await six('zip', Z('10021'), '10013', { v: '10012' }), ['failed', S.changed, []]);
+    check('six: a zip cleared in Asana after the edit is left alone', await six('zip', Z(null), '10013', { v: '10012' }), ['failed', S.changed, []]);
+    check('six: a Point Person changed in Asana after the edit is left alone', await six('agentIds', PP('KC'), ['john-gasdaska', 'katie-cook'], { v: 'JG' }), ['failed', S.changed, []]);
+    check('six: compared by the field\'s type: 0.5 is "0.50", 7760 is "07760"', [await six('lotSize', CF('ℹ️ Acreage', 'number', 0.5), 2, { v: '0.50' }), await six('zip', ZN(7760), '07761', { v: '07760' }), await six('zip', ZN(7760), '07760', { v: '10012' })], [['done', null, [2]], ['done', null, [7761]], ['done', null, []]]);
+    check('six: as last seen, a blank still blank, and an old row with no `seen`: written', [await six('zip', Z('10012'), '10013', { v: '10012' }), await six('zip', Z(null), '10013', { v: null }), await six('zip', Z('10021'), '10013'), await six('zip', Z('10021'), '10013', null)], Array(4).fill(['done', null, ['10013']]));
+    const prev = (value, min, by, field) => [{ id: 's0', status: 'done', property_id: 'p7', field: field || 'zip', value, asked_by: by || 'Avery Sample', done_at: ago(min) }];
+    check('six: the same person\'s own save of the last hour is what they saw; another\'s, or an older one, is not', [await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 5) }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 5, 'Blake Sample') }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 61) })],
+      [['done', null, ['10014']], ['failed', S.changed, []], ['failed', S.changed, []]]);
+    check('six: agents as people: the text last seen in another shape is the same; already the same people is done; their own last save counts',
+      [await six('agentIds', PP('JG / KC'), ['katie-cook'], { v: 'JG/KC' }), await six('agentIds', PP('JG/KC'), ['john-gasdaska', 'katie-cook'], { v: 'JG' }), await six('agentIds', PP('JG/KC'), ['katie-cook'], { v: 'JG' }, { prev: prev(['john-gasdaska', 'katie-cook'], 5, null, 'agentIds') })],
+      [['done', null, ['KC']], ['done', null, []], ['done', null, ['KC']]]);
+    check('six: every reason stored is one of the fixed sentences', [await six('zip', Z(null), '1', undefined, { get: 500 }), await six('zip', Z(null), '1', undefined, { put: 500 }), await six('zip', Z(null), '1', undefined, { put: 'down' }), await six('zip', Z(null), '1', undefined, { put: 400 }), await six('zip', Z(null), '1', undefined, { get: 404 }), await six('zip', Z(null), '1', undefined, { get: 403 }),
+      await six('zip', null, '1'), await six('lotSize', CF('ℹ️ Acreage', 'number', null), 'about two'), await six('agentIds', PP(null), ['karen-conlon'])].map(x => x[1]), [S.away, S.maybe, S.maybe, S.no, S.gone, S.refused, S.field, S.number, S.initials]);
+    check('six: the full reason goes to the log', (await six('lotSize', CF('ℹ️ Acreage', 'number', null), 'about two', undefined, { log: true }))[3], ['An edit to Asana failed (' + S.number + '): Asana\'s ℹ️ Acreage takes a number, not "about two"']);
 
     // the runner
     { const { asanaWritePoll } = require('../helper/runner.js'), look = async json => { const d = mkDb([FIX1()]); return asanaWritePoll({ asanaToken: 'tok', home: home(json) }, d)(); };

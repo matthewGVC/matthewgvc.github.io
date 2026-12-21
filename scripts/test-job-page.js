@@ -809,7 +809,7 @@ function part(n) {
     check('agents: written an hour ago and Asana says something else: the note shows (a later change in Asana)', [c.note, (c.line || '').startsWith('Sent to Asana\'s Point Person ')], [1, true]);
     await c.x.ctx.close();
     c = await card(RW([wr('failed', { error: 'Karen Conlon has no Asana initials yet. Ask Matt to add them.' })]));
-    check('agents: a failed write reads the failure line and offers Try again, no note', [c.note, c.line, c.retry], [0, 'Asana didn\'t take it: Karen Conlon has no Asana initials yet. Ask Matt to add them.', 1]);
+    check('agents: a failed write reads the failure line and offers Try again, no note', [c.note, c.line, c.retry], [0, 'Asana could not be updated: something went wrong. Tell Matt.', 1]);
     await c.x.page.click('#agRetry');
     await settle(c.x.page);
     check('agents: Try again saves the same list again (which queues a new row)', c.x.saves.map(x => [x.p_set.core.agentIds, x.p_set.core.agentsConfirmed.from]), [[['katie-cook', 'tj-verdiglione'], ['katie-cook', 'tj-verdiglione']]]);

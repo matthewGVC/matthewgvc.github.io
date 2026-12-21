@@ -37,7 +37,7 @@
     var w = ctx.agentWrite;
     if (!w || ctx.kind === 'pitch' || ctx.kind === 'dev') return null;
     if (w.status === 'waiting' || w.status === 'working') return { state: 'waiting' };
-    if (w.status === 'failed') return { state: 'failed', error: w.error || 'No reason was given.' };
+    if (w.status === 'failed') return { state: 'failed', text: window.GVC_ASANA_FIX.failedText(w.error) };
     if (w.status === 'done') return { state: 'done', at: w.done_at };
     return null;
   }
@@ -109,7 +109,7 @@
     var wl = !ui && ids.length ? writeOf(ctx) : null;
     if (wl) {
       body += '<p class="soft as" id="agWrite" data-state="' + wl.state + '">' + esc(wl.state === 'waiting' ? 'Waiting to go to Asana' :
-        wl.state === 'done' ? 'Sent to Asana\'s Point Person' + (wl.at ? ' ' + ctx.W.fmtDay(wl.at) : '') : 'Asana didn\'t take it: ' + wl.error) + '</p>';
+        wl.state === 'done' ? 'Sent to Asana\'s Point Person' + (wl.at ? ' ' + ctx.W.fmtDay(wl.at) : '') : wl.text) + '</p>';
     }
     var why = !ids.length && !ui ? whyNot(point) : [];
     if (why.length) body += '<ul class="awhy">' + why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>';

@@ -25,6 +25,7 @@
          kind 'waiting' | 'done' | 'newer' | 'failed' | 'old' | 'unsure'; act 'look' | 'retry' | null
      overlay(rows, stored, now) → { key: value } the asked dates to show in place of the stored ones
      caughtUp(row, stored)  the workspace holds everything a refused row's `seen` names: "Look again" may open the form
+     failedText(error)      what Facts and the agents card say when one of the six older fields could not be sent
      note(value, kind)      the line the history gets; said(e) a refusal by the database in plain words
      SAY                    every reason the desktop app stores on a failed row; SAID the database's; HINTS the form's
 
@@ -275,7 +276,15 @@
     }).join('; ') + ', in Asana';
   }
 
+  /* a failed row of one of the six older fields (zip, lot size, county, map link, Elliman link, agents), as Facts and the agents card say it.
+     A row from before the fixed sentences holds raw text: that is never shown. */
+  function failedText(error) {
+    var e = String(error || '').trim().replace(/[.\s]+$/, '');
+    if (e === SAY.maybe) return 'Asana did not answer. Check Asana before trying again.';
+    return 'Asana could not be updated: ' + (Object.keys(SAY).some(function (k) { return SAY[k] === e; }) ? e : SAY.wrong) + '.';
+  }
+
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
     has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, fits: fits, isOn: isOn, stored: stored, ask: ask, refuse: refuse, offerOf: offerOf,
-    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, overlay: overlay, caughtUp: caughtUp, note: note, same: same };
+    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

@@ -598,10 +598,67 @@ const oneHouse = W.buildJobs({ properties: [{ id: 'h1', slug: '366-n-3rd-st', la
 check('one house: one job, the development', oneHouse.map(j => [j.type, j.name]), [['development', '366 North 3rd Street']]);
 check('one house: the house brings its price, agents and errors', [oneHouse[0].price, oneHouse[0].agentIds, oneHouse[0].mismatches, oneHouse[0].house.slug], ['$3,500,000', ['agent-x'], 1, '366-n-3rd-st']);
 check('one house: its error line stays on the listing row', W.matchByJob(oneHouse, []).map(g => g.items.map(i => [i.job, i.table, i.id])), [[['366 North 3rd Street', 'properties', 'h1']]]);
-check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id: 'h2', slug: 'x', label: 'X', kind: 'sale', market: 'NJ', stage: 'Prep', dev_project_id: 'd2', core: { address: '610 Agnes Ave' } }],
-  pitches: [], devProjects: [{ id: 'd2', slug: '610-agnes', label: '610 Agnes', market: 'NJ', milestones: {} }], changes: [] }, TODAY).length, 2);
+check('a house with no mark stays its own job', W.buildJobs({ properties: [{ id: 'h2', slug: 'x', label: 'X', kind: 'sale', market: 'NJ', stage: 'Prep', dev_project_id: 'd2', core: { address: '12 Sample Ave' } }],
+  pitches: [], devProjects: [{ id: 'd2', slug: '12-sample', label: '12 Sample', market: 'NJ', milestones: {} }], changes: [] }, TODAY).length, 2);
 check('a one-house development that is a possible return keeps its house as its own job (the lists leave the development out, not the house)', W.buildJobs({ properties: [{ id: 'h3', slug: 'y', label: 'Y', kind: 'sale', market: 'NJ', stage: 'Live', dev_project_id: 'd3', core: { address: '1 Shore Rd' } }],
   pitches: [], devProjects: [{ id: 'd3', slug: '1-shore', label: '1 Shore', market: 'NJ', status: 'dormant', milestones: {}, house_listing_id: 'h3' }], changes: [] }, TODAY).map(j => j.type).sort(), ['development', 'listing']);
+
+/* ---------- a new development's homes (D169): folded while the task is in TJ New Dev, a listing of its own from then on ---------- */
+{
+  const DEVS = { union: { id: 'dU', slug: '304-union-ln', label: '304 Union Ln', market: 'NJ', house_listing_id: 'u1', milestones: {} },
+    brad: { id: 'dB', slug: '619-bradley', label: '619 Bradley', market: 'NJ', house_listing_id: 'b1', milestones: {} } };
+  const row = (id, dev, unit, stage, over) => Object.assign({ id, slug: id, label: (dev === 'dU' ? '304 Union Ln' : '619 Bradley Ave') + (unit ? ' - ' + unit : ''), kind: 'sale', side: 'list', market: 'NJ', stage, dev_project_id: dev,
+    asana_gid: '77' + id.replace(/\D/g, ''), asana: { section: 'TJ New Dev' }, core: { address: dev === 'dU' ? '304 Union Ln' : '619 Bradley Ave', unit: unit || '' } }, over);
+  const build = (props, devs, opts, more) => W.buildJobs(Object.assign({ properties: props, pitches: [], devProjects: devs, changes: [] }, more), TODAY, opts);
+  const say = js => js.map(j => j.type === 'development' ? 'dev' + (j.homesListed ? ':listed' : '') + ((j.homes || []).length ? '(' + j.homes.map(h => h.n).join(',') + ')' : '') : j.id + (j.ownListing ? ':own' : ''));
+  const one = (stage, section, dev) => say(build([row('b1', 'dB', '', stage, { asana: section === undefined ? {} : { section } })], [Object.assign({}, DEVS.brad, dev)], { archived: true }));
+
+  check('a home in TJ New Dev folds; its section not known, it folds too', [one('Prep', 'TJ New Dev'), one('Prep', undefined)], [['dev(1)'], ['dev(1)']]);
+  check('the section may come as a column of its own', say(build([row('b1', 'dB', '', 'Prep', { asana: undefined, asana_section: 'In Prep to List' })], [DEVS.brad])), ['b1:own', 'dev:listed']);
+  check('from In Prep to List on it is a listing, whatever its stage', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented'].map(s => one(s, 'In Prep to List')), Array(6).fill(['b1:own', 'dev:listed']));
+  check('only a Prep row folds: a stage past it is a listing even in TJ New Dev', one('Live', 'TJ New Dev'), ['b1:own', 'dev:listed']);
+  check('an Off market home leaves its development on the board: the house is still being built', one('Off market', 'Graveyard'), ['b1:own', 'dev']);
+  check('an Archived row is no home', one('Archived', 'TJ New Dev'), ['b1', 'dev']);
+  check('a paused, finished or archived development keeps no home: each is a job of its own, even in TJ New Dev',
+    [one('Prep', 'TJ New Dev', { status: 'dormant' }), one('Prep', 'TJ New Dev', { status: 'finished' }), one('Prep', 'TJ New Dev', { archived_at: '2026-10-01' })], Array(3).fill(['b1:own', 'dev']));
+  check('a sale beside a rental is one home: one of them Active makes it a listing', say(build([row('b1', 'dB', '', 'Prep'), row('b2', 'dB', '', 'Live', { kind: 'rental' })], [DEVS.brad])), ['b2:own', 'dev:listed(1)']);
+  check('a relisted home: the sold row and the new one in TJ New Dev', say(build([row('b1', 'dB', '', 'Off market'), row('b2', 'dB', '', 'Prep')], [DEVS.brad])), ['b1:own', 'dev(1)']);
+  check('our own purchase of the lot is no home', say(build([row('b1', 'dB', '', 'Prep'), row('b9', 'dB', '', 'Sold', { side: 'buy' })], [DEVS.brad])), ['b9', 'dev(1)']);
+
+  const two = (a, b) => say(build([a, b], [DEVS.union]));
+  check('two homes in TJ New Dev show once, on their lot', two(row('u1', 'dU', 'House 1', 'Prep'), row('u2', 'dU', 'House 2', 'Prep')), ['dev(1,2)']);
+  check('one of two listed: the other stays with the lot, which is not listed', two(row('u1', 'dU', '', 'Prep'), row('u2', 'dU', '2', 'Live')), ['u2:own', 'dev(1)']);
+  check('one sold and one for sale: both are listings', two(row('u1', 'dU', '', 'Sold'), row('u2', 'dU', 'House 2', 'Live')), ['u1:own', 'u2:own', 'dev:listed']);
+  check('one sold and one not known to the workspace: the lot stays', say(build([row('u1', 'dU', '', 'Sold')], [DEVS.union])), ['u1:own', 'dev']);
+  check('the house listing is home 1 whatever its unit says', build([row('u1', 'dU', 'House 7', 'Prep')], [DEVS.union])[0].homes.map(h => h.n), [1]);
+  check('a unit in the address line, or in a column of its own, is read', [build([row('u2', 'dU', '', 'Prep', { core: { address: '304 Union Ln, House 2' } })], [DEVS.union])[0].homes[0].n,
+    build([row('u2', 'dU', '', 'Prep', { core: undefined, unit: 'House 2' })], [DEVS.union])[0].homes[0].n], [2, 2]);
+  check('a third house folds too', say(build([row('u1', 'dU', '', 'Live'), row('u2', 'dU', '2', 'Live'), row('u3', 'dU', '3', 'Prep')], [DEVS.union])), ['u1:own', 'u2:own', 'dev:listed(3)']);
+
+  const mk = (id, unit, price, agent) => row(id, 'dU', unit, 'Prep', { core: { address: '304 Union Ln', unit, price, agentIds: [agent] }, match: { list: [{ code: 'M6', key: 'M6', text: 'No Drive folder is linked.' }], dismissed: {} } });
+  const lot = build([mk('u1', '', 100, 'agent-a'), mk('u2', 'House 2', 200, 'agent-b')], [DEVS.union])[0];
+  check('the lot carries each home: its number, name, page, task and state', lot.homes[1], { id: 'u2', n: 2, name: '304 Union Ln - House 2', href: 'job/?listing=u2', asanaUrl: 'https://app.asana.com/0/0/772', market: 'NJ' });
+  check('house stays the house listing\'s; two homes show no price; the agents are both homes\'', [lot.house.id, lot.price, lot.agentIds, lot.mismatches], ['u1', '', ['agent-a', 'agent-b'], 2]);
+  const items = W.matchByJob([lot], [])[0].items;
+  check('an Errors line keeps its home\'s id and task, and on a two-home lot starts with the house', items.map(i => [i.id, i.table, i.text, i.asanaUrl.slice(-3)]),
+    [['u1', 'properties', 'House 1: No Drive folder is linked.', '771'], ['u2', 'properties', 'House 2: No Drive folder is linked.', '772']]);
+  const single = build([row('b1', 'dB', '', 'Prep', { match: { list: [{ code: 'M6', key: 'M6', text: 'No folder.' }], dismissed: {} } })], [Object.assign({ asana_project_gid: '900' }, DEVS.brad)]);
+  check('one home: the line reads as before and opens the home\'s own task, not the project', W.matchByJob(single, [])[0].items.map(i => [i.text, i.asanaUrl]), [['No folder.', 'https://app.asana.com/0/0/771']]);
+  check('a folded home\'s changes show on its development', W.recentChanges([{ id: 'c', property_id: 'u2', at: '2026-10-19T12:00:00Z', field: 'drive_folder', new_value: 'x' }], [lot], 5).map(c => [c.job, c.href]), [['304 Union Ln', 'job/?dev=304-union-ln']]);
+
+  const once = (all, list) => W.onceEach(all, list).map(j => j.id);
+  const sold = build([row('u1', 'dU', '', 'Sold'), row('u2', 'dU', 'House 2', 'Live'), row('u9', 'dU', '', 'Sold', { side: 'buy' })], [DEVS.union]);
+  check('onceEach takes out a development whose every home is among the jobs given', once(sold, sold), ['u1', 'u2', 'u9']);
+  check('onceEach keeps it for a person who may not list one of them', once(sold.filter(j => j.id !== 'u1'), sold.filter(j => j.type === 'development')), ['dU']);
+  check('onceEach never counts our own purchase as a home', once(sold.filter(j => j.id !== 'u1' && j.id !== 'u2'), sold.filter(j => j.type === 'development')), ['dU']);
+  check('onceEach leaves a development whose homes are still being built', once(build([row('b1', 'dB', '', 'Prep')], [DEVS.brad]), build([row('b1', 'dB', '', 'Prep')], [DEVS.brad])), ['dB']);
+
+  const casa = { id: 'dC', slug: 'casa-avenida', label: 'Casa Avenida', market: 'FL', milestones: {} };
+  const units = build([row('c1', 'dC', '1', 'Live'), row('c2', 'dC', '2', 'Prep')], [casa]);
+  check('a development not in the list is exactly as before', [say(units), units.some(j => 'homes' in j || 'homesListed' in j || 'ownListing' in j)], [['c1', 'c2', 'dev'], false]);
+  const LINKS = require('../assets/js/dev-pipeline.js').LINKS, lots = Array.from(new Set(Object.keys(LINKS).filter(g => LINKS[g].lot).map(g => LINKS[g].slug))).sort();
+  check('the two-home lots are the ones the pipeline links name', Object.keys(W.HOMES).filter(s => W.HOMES[s] === 2).sort(), lots);
+}
 
 /* places and deals: a deal knows its place, a Lead is a deal at Pitch, and our own purchases stay off the lists */
 {

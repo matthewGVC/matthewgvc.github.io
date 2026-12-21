@@ -69,6 +69,8 @@ const DEV_MSG = 'Developments and their houses are made by hand.';
 // a task that is made but whose listing has not appeared: finishTasks fails it this long after it was claimed (the in-line phase is up to
 // 520 s of it, then one full 15-minute plain read (asana-events.js PLAIN_EVERY), a plain run and a margin)
 const TASK_WAIT_MS = 30 * 60 * 1000;
+// how often a fresh folder's last steps are tried once the listing is on it, before the request ends as failed
+const FRESH_TRIES = 3;
 const LOOKUPS = 6, LOOKUP_MS = 5000;
 const NOT_ON = 'The listing was not started: starting listings is not on for this market.';
 const NOT_APPEARED = 'The Asana task is made but the listing has not appeared. Ask Matt.';
@@ -80,11 +82,12 @@ const UNLINKED = { 'same address': 'The task is made, but another listing in the
 // a fresh folder's stops (D166); fresh-folder.js has the ones about the folder itself
 const NOT_PREP = 'Only a listing in Prep gets a fresh folder. Nothing was made.';
 const PIECE_OPEN = 'A piece is being made for this listing. Nothing was changed. Try again when it is done.';
+const UNFINISHED = 'The fresh folder is made and the listing is on it, but the last step did not finish. Ask Matt.';
 const RELINKED = 'The listing\'s folder was changed while this was being made, so it was left alone. Try again.';
 // what the one read of a market's listings and pitches takes: enough to tell whose folder is whose
 const HOME_COLS = 'address:core->>address,unit:core->>unit,city:core->>city';
-const PROP_COLS = 'id,place_id,side,stage,kind,asana_gid,dev_project_id,drive_folder,folder_state,created_at,' + HOME_COLS;
-const PITCH_COLS = 'id,market,drive_folder,folder_state,created_at,' + HOME_COLS;
+const PROP_COLS = 'id,label,place_id,side,stage,kind,asana_gid,dev_project_id,drive_folder,folder_state,created_at,' + HOME_COLS;
+const PITCH_COLS = 'id,label,market,drive_folder,folder_state,created_at,' + HOME_COLS;
 
 const fail = FF.fail;
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -288,7 +291,7 @@ function createMaker(o) {
   /* the folder for both doors. c = { row, own (door A), linked, from, market, type, name, town, home, rows, year }
      → { path, base, older }: base is the folder the year folder sits in (null: a plain folder), older the one found on the drive */
   async function freshPlace(D, c) {
-    Object.assign(c, { root, kind: c.type === 'rental' ? 'rental' : 'sale', fit: { market: c.market, type: c.type, unit: c.home.unit }, onlyStarters, checkParents });
+    Object.assign(c, { root, kind: c.type === 'rental' ? 'rental' : 'sale', fit: { market: c.market, type: c.type, unit: c.home.unit, town: c.own ? '' : c.home.town }, onlyStarters, checkParents });
     let base = null, older = null;
     if (c.linked) {
       const p = RULES.freshBase(FF.slashes(c.linked)), fit = FR.fits(c.fit, p);
@@ -398,6 +401,23 @@ function createMaker(o) {
       const all = await marketRows(c.market), home = homeOfRow(row, c.town);
       return (await olderFolder(D, Object.assign({ row, root, home, fit: { market: c.market, type: c.type, unit: home.unit }, rows: all.props.concat(all.pitches).filter(r => r.id !== row.id) }, c))).base;
     } catch (e) { if (e.status !== 409) log('the folder already there could not be looked at: ' + e.message); return null; }
+  }
+
+  /* a fresh ask that failed: is the listing on the folder it made all the same (it stopped between the link and its last steps)?
+     Then the row stays 'working' and reclaim works it again, FRESH_TRIES times in all. Else it has failed, and for a listing with no
+     link its row keeps the old folder it could go inside, so the page can offer it again. → { left } or { say, existing } */
+  async function freshFailed(req) {
+    const row = (await db.select('properties', { id: req.property_id }, '*'))[0], saved = ((await db.select('folder_requests', { id: req.id }, 'result'))[0] || {}).result || {};
+    if (!row) return {};
+    if (!linkedAlready(row)) {
+      const w = CK.wantOf(row, null, []);
+      return { existing: w && w.type !== 'build' && w.type !== 'newdev' ? await freshBaseFor(FW.driveLister(root), row, { market: w.market || row.market, type: w.type, name: w.name, town: w.town || null }) : null };
+    }
+    if (!saved.path || FF.norm(row.drive_folder) !== FF.norm(saved.path)) return {};
+    const tries = (saved.tries || 0) + 1;
+    if (tries >= FRESH_TRIES) return { say: UNFINISHED };
+    await setStatus(req, { result: Object.assign({}, saved, { tries }) });
+    return { left: true };
   }
 
   /* a fresh folder for a listing already here (a request with fresh_folder) */
@@ -577,6 +597,13 @@ function createMaker(o) {
       if (mode === 'market') r.notes.push(NOT_ON);
     } catch (e) {
       log('folder request ' + mine.id + ' failed: ' + e.message);
+      if (mine.fresh_folder === true && mine.property_id) {
+        let f = {};
+        try { f = await freshFailed(mine); } catch (x) { log('folder request ' + mine.id + ': how it stopped could not be looked at: ' + x.message); }
+        if (f.left) return { working: mine.id };
+        if (f.say) e = fail(f.say);
+        e.existing = f.existing;
+      }
       await failed(mine, mode === 'on' && e.status !== 409 && !('said' in e) ? 'Something went wrong on this computer, so the listing was not finished. Try again, or ask Matt.' : e.message, e.existing ? { result: { existing: e.existing } } : null);
       return { failed: mine.id, message: e.message };
     }

@@ -369,6 +369,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('fits: this type\'s root and deep enough is ok; New Jersey\'s other root is "other"; the rest is no', [['NYC', 'resale', '4A', NYB + '/1 Test St/4A/2025 listing'], ['NYC', 'resale', '4A', NYB + '/1 Test St'], ['NYC', 'resale', '', NYB + '/1 Test St'], ['NYC', 'resale', '4A', NYB + '/1 Test St/4A/Offers'], ['NJ', 'resale', '', NJR + '/Wall/1 A St'], ['NJ', 'resale', '', NJR + '/Wall'],
       ['NJ', 'resale', '', NJRENT + '/1 A St'], ['NJ', 'rental', '', NJR + '/Wall/1 A St'], ['NJ', 'rental', '', NYB + '/1 A St'], ['FL', 'rental', '', FLR + '/1 A St'], ['FL', 'resale', '', FLR]].map(x => FR.fits({ market: x[0], type: x[1], unit: x[2] }, x[3])),
       ['ok', 'no', 'ok', 'no', 'ok', 'no', 'other', 'other', 'no', 'ok', 'no']);
+    check('fits: a folder inside the home\'s is not the home\'s, in every market', [['NYC', 'resale', NYB + '/1 Test St/Photos'], ['NJ', 'resale', NJR + '/Wall/12 Elm St/Photos'], ['NJ', 'rental', NJRENT + '/12 Elm St/Photos'], ['FL', 'resale', FLR + '/9 Palm Way/Photos'], ['FL', 'rental', FLR + '/9 Palm Way/2025 rental']].map(x => FR.fits({ market: x[0], type: x[1], unit: '' }, x[2])), ['no', 'no', 'no', 'no', 'ok']);
+    check('fits: a New Jersey sale folder of another town is no; a town not known passes', ['Brielle', 'Wall Township', '', undefined].map(town => FR.fits({ market: 'NJ', type: 'resale', unit: '', town }, NJR + '/Wall/12 Elm St')), ['no', 'ok', 'ok', 'ok']);
 
     const HOME = NYB + '/1 Test St/4A', FRESH = HOME + '/2026 listing', NOT_PREP = 'Only a listing in Prep gets a fresh folder. Nothing was made.';
     const OLD = ['file:' + HOME + '/Photos/2 Edits/a.jpg', 'file:' + HOME + '/Showsheet/s.pdf'];
@@ -494,6 +496,13 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const a = await fresh(OLD, world([free()]), plain);
       check('a plain ask still stops at the old folder, and stores it for the card', [a.req.status, /already a folder here/.test(a.req.message), a.made, a.req.result], ['failed', true, [], { existing: HOME }]);
       const live = await fresh(OLD, world([free({ stage: 'Live' })]), plain), held = await fresh(OLD, world([free(), lst({ id: 'pN', core: { address: '9 Other St' } })]), plain), nodeal = await fresh(OLD, world([]), { fresh_folder: false, property_id: null });
+      // the fresh ask that follows and fails keeps the folder, so the card still has its button
+      const busy = { piece_requests: [{ id: 'q', property_id: 'pA', status: 'waiting' }] }, b = await fresh(OLD, world([free()], busy));
+      check('a fresh ask for a listing with no link, refused: the folder is kept', [b.req.status, b.req.message, b.made, b.req.result], ['failed', 'A piece is being made for this listing. Nothing was changed. Try again when it is done.', [], { existing: HOME }]);
+      const Tl = world([free()]), late = await fresh(OLD, Tl, null, { db: { onUpdate: (t, m, patch, T) => { if (t === 'folder_requests' && patch.result && patch.result.partial) T.piece_requests.push({ id: 'q', property_id: 'pA', status: 'waiting' }); } } });
+      check('refused after its folder was made: the same', [late.req.status, late.req.result], ['failed', { existing: HOME }]);
+      const linkd = await fresh(OLD, world([lst()], busy));
+      check('a linked listing\'s failed ask has nothing to keep', [linkd.req.status, linkd.req.result], ['failed', null]);
       check('it stores nothing past Prep, for a folder another home is on, or with no listing', [live.req.result, held.req.result, nodeal.req.result], [null, null, null]);
     }
     /* someone changes the listing meanwhile */
@@ -509,12 +518,23 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     /* the app stops partway: each request is taken back and finishes */
     {
       const T = world([lst()]), r = await fresh(OLD, T, null, { db: { onInsert: t => { if (t === 'changes') throw new Error('stopped'); } } });
-      check('stopped between the link and its log lines: what is needed is on the request', [r.p.drive_folder, T.changes.length, r.req.result.partial, r.req.result.was, r.req.result.from, r.req.result.base], [FRESH, 0, true, HOME, HOME, HOME]);
+      check('stopped between the link and its log lines: left working, with what is needed on the request', [r.req.status, r.p.drive_folder, T.changes.length, r.req.result.partial, r.req.result.was, r.req.result.from, r.req.result.base], ['working', FRESH, 0, true, HOME, HOME, HOME]);
       T.properties[0].stage = 'Live'; Object.assign(r.req, { status: 'waiting' });
       const again = maker(r.root, T, NOW); await again.m.runOne();
       check('taken back: the lines are put in and it is done, though the listing has left Prep; nothing is linked or made again', [r.req.status, T.changes.map(c => [c.field, c.new_value]), again.db.calls.filter(c => c[1] === 'properties').length], ['done', [['drive_folder', FRESH], ['photo_order', { hero: null, order: [] }]], 0]);
       Object.assign(r.req, { status: 'waiting', result: { partial: true, path: FRESH, url: url(FRESH), from: HOME, was: HOME, base: HOME, picks: { hero: 'Photos/2 Edits/a.jpg', order: [] } } }); await again.m.runOne();
       check('taken back once more: no line is written twice', T.changes.length, 2);
+      {
+        const LOG = { onInsert: t => { if (t === 'changes') throw new Error('stopped'); } };
+        const Tb = world([lst()]), root = drive(OLD); let clock = Date.parse('2026-12-21T15:00:05Z');
+        const w = maker(root, Tb, { now: () => new Date(clock), db: LOG }), rq = request(Tb, ask()), get = () => Tb.folder_requests.find(x => x.id === rq.id), seen = [];
+        for (let i = 0; i < 5; i++) { await w.m.runAll(); seen.push(get().status); clock += 11 * 60 * 1000; }
+        check('it is taken back by itself, and after three tries it ends, in words', [seen, get().message, Tb.properties[0].drive_folder], [['working', 'working', 'failed', 'failed', 'failed'], 'The fresh folder is made and the listing is on it, but the last step did not finish. Ask Matt.', FRESH]);
+        const Tc = world([lst()]), rootC = drive(OLD); let c2 = Date.parse('2026-12-21T15:00:05Z'), down = true;
+        const wc = maker(rootC, Tc, { now: () => new Date(c2), db: { onInsert: t => { if (t === 'changes' && down) throw new Error('stopped'); } } }), qc = request(Tc, ask());
+        await wc.m.runAll(); down = false; await wc.m.runAll(); const early = Tc.folder_requests.find(x => x.id === qc.id).status; c2 += 11 * 60 * 1000; await wc.m.runAll();
+        check('it finishes on the next try: the log lines are in, the request is done', [early, Tc.folder_requests.find(x => x.id === qc.id).status, Tc.changes.length], ['working', 'done', 2]);
+      }
       const T2 = world([lst()]), mid = drive(OLD.concat(FRESH + '/Photos')), r2 = await run(mid, T2, ask({ result: { partial: true, path: FRESH, url: null, from: HOME, was: HOME, base: HOME } }), NOW);
       check('stopped before the link: the empty folder is adopted', [r2.req.status, T2.properties[0].drive_folder], ['done', FRESH]);
     }
@@ -795,6 +815,11 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const T1n = await withPlace(), f1n = asanaFake(), root1n = drive(FILES); T1n.properties.push(earlier({ place_id: T1n.places[0].id })); fs.rmSync(path.join(root1n, ...NYB.split('/')), { recursive: true, force: true });
       const r1n = await go(Q(), T1n, f1n, null, root1n);
       check('the drive itself is not there', [r1n.req.status, f1n.posts().length], ['failed', 0]);
+      // a listing whose record has only its label is still known by it
+      const named = await go2([earlier({ label: '1 Test St - 4A', core: {} })], FILES);
+      check('an earlier listing with no address in its facts is matched by its label', [named.req.status, named.n.drive_folder, (named.req.result || {}).olderFolder], ['done', FRESH, undefined]);
+      const T9 = await withPlace(), f9 = asanaFake(), root9 = drive(FILES); T9.pitches = [{ id: 'pt', market: 'NYC', label: '1 Test St - 4A', drive_folder: HOME, folder_state: 'linked', core: {} }];
+      check('a pitch the same way: it is this home, so nothing is refused', [(await go(Q(), T9, f9, null, root9)).req.status], ['done']);
       const held = await go2([earlier({ place_id: 'here' }), earlier({ id: 'nb', asana_gid: 'gnb', core: { address: '1 Test St', unit: '9Z' } })], FILES);
       check('another home is linked to the same folder', stop(held), ['failed', 'This folder holds other homes too: ' + HOME + '. Nothing was made. Ask Matt to make this one by hand.', [], 0]);
       const live = await go2([earlier({ stage: 'Live', core: { address: '1 Test Street', unit: 'Apt 4A' } })], FILES), pitchSt = await go2([earlier({ stage: 'Pitch', core: { address: '1 Test Street', unit: '4A' } })], FILES);
@@ -811,6 +836,10 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const sale = { id: 'njs', market: 'NJ', core: { address: '12 Elm St', city: 'Wall' }, drive_folder: NJR + '/Wall/12 Elm St' };
       const nj = await go2([earlier(sale)], ['file:' + NJR + '/Wall/12 Elm St/a.pdf', NJRENT + '/9 Other Rd'], { market: 'NJ', type: 'rental', address: '12 Elm St', unit: null, town: 'Wall' });
       check('New Jersey: a rental after a sale gets its own plain rental folder; the sale\'s is left alone', [nj.req.status, nj.n.drive_folder, nj.gone, nj.req.result.olderFolder], ['done', NJRENT + '/12 Elm St', [], undefined]);
+
+      const wall = { id: 'njw', market: 'NJ', core: { address: '12 Elm St' }, drive_folder: NJR + '/Wall/12 Elm St' }, NJE = { market: 'NJ', address: '12 Elm St', unit: null, town: 'Brielle' };
+      const towns = await go2([earlier(wall)], ['file:' + NJR + '/Wall/12 Elm St/a.pdf', 'file:' + NJR + '/Brielle/12 Elm St/a.pdf'], NJE);
+      check('New Jersey: an earlier listing with no town, linked in another town\'s folder, is not the base', [towns.req.status, towns.req.result && towns.req.result.path], ['done', NJR + '/Brielle/12 Elm St/2026 listing']);
 
       // who linked the new row decides whether it is moved
       const hand = async folder => { const T = await withPlace(), f = asanaFake(), root = drive(FILES); T.properties.push(earlier({ place_id: T.places[0].id }));

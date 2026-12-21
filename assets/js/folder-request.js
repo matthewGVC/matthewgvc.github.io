@@ -14,9 +14,9 @@
                                              for startListing with a point person and no propertyId; every other
                                              row is the one it always was. fresh_folder (0047) is on it only for `fresh`
                                              with a propertyId: a clean year folder for a listing already here
-     GVC_FOLDER_REQUEST.fits({ market, type, unit }, folder) → where a home's folder sits (its last year folder
-                                             aside): 'ok' under this market's folder for the type, deep enough to be one
-                                             home's; 'other' under New Jersey's folder for the other type; else 'no'.
+     GVC_FOLDER_REQUEST.fits({ market, type, unit, town }, folder) → where a home's folder sits (its last year folder
+                                             aside): 'ok' under this market's folder for the type, exactly as deep as one
+                                             home's and, given a town, not under another town's; 'other' under New Jersey's folder for the other type; else 'no'.
                                              The page and the desktop app both ask it before a fresh folder (D166)
      GVC_FOLDER_REQUEST.onThisYears(row, year) → is the listing already on a year folder of its own kind and that year
      GVC_FOLDER_REQUEST.nyYear(when)       → the New York year of an instant (now with none)
@@ -57,6 +57,7 @@
   }
 
   function rules() { return inNode ? require('./drive-rules.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_DRIVE_RULES; }
+  function places() { return inNode ? require('./places.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_PLACES; }
   function fits(o, folder) {
     var m = mk().get(o.market), R = rules(), p = R.freshBase(String(folder || '').replace(/[\\/]+/g, '/').replace(/^\/|\/$/g, ''));
     if (!m) return 'no';
@@ -64,8 +65,10 @@
     var rental = o.type === 'rental', mine = below(rental ? m.folders.rental : m.folders.resale);
     if (!mine) return m.folders.rental !== m.folders.resale && below(rental ? m.folders.resale : m.folders.rental) ? 'other' : 'no';
     if (mine.some(R.isPaperwork)) return 'no';
-    if (m.buildingFolders && tidy(o.unit)) return mine.length === 2 ? 'ok' : 'no';   // a building's own folder is not a unit's
-    return m.needsTownFolder && !rental && mine.length < 2 ? 'no' : 'ok';            // nor is a town's a house's
+    // exactly as deep as the home's own folder: a building's or a town's is not the home's, nor is one inside it (…/12 Elm St/Photos)
+    var byTown = m.needsTownFolder && !rental;
+    if (mine.length !== (byTown || (m.buildingFolders && tidy(o.unit)) ? 2 : 1)) return 'no';
+    return byTown && o.town && !places().sameTown(mine[0], o.town) ? 'no' : 'ok';
   }
   function nyYear(when) {
     var t = when == null ? new Date() : new Date(when);

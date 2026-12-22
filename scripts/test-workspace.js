@@ -2627,6 +2627,11 @@ function part(n) {
     const line = async over => { const x = await see(Object.assign({ writes: [wr('failed', over)] }, M9)); const v = [await text(x.page, li('M9') + ' .mnote'), await has(x.page, li('M9') + ' [data-here]')]; await x.ctx.close(); return v; };
     check('fix here: failed, and unsure', [await line({ error: FX.SAY.busy }), await line({ error: FX.SAY.maybe })],
       [['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 1], ['Asana did not answer. Check Asana before trying again.', 1]]);
+    check('fix here: M43 after a save that failed: an empty box beside what was asked for, and Save waits for it', await (async () => {
+      const x = await see({ writes: [wr('failed', { value: { zip: { from: null, to: '07702' } }, error: FX.SAY.busy })], list: [L('M43', { de: '10021' })], days: { zip: null } }), l = li('M43'), off = () => x.page.$eval(l + ' [data-heresave]', b => b.disabled);
+      await x.page.click(l + ' [data-here]'); const a = [await zbox(x.page, l), await text(x.page, l + ' .fxu'), await off()];
+      await x.page.click(l + ' [data-hereuse]'); a.push(await off()); await x.page.click(l + ' [data-heresave]'); await x.page.waitForTimeout(150); a.push(asks(x), x.errors); await x.ctx.close(); return a;
+    })(), [['text', 'numeric', 5, '', true], 'You asked for 07702. Use it', true, false, P1({ zip: { from: null, to: '07702' } }), []]);
     // a failure is never sent again by itself: the ordinary button, the reason above it, and the form with what Asana holds and what was asked for
     for (const [what, w0] of [['failed', { status: 'failed', error: FX.SAY.busy }], ['waited too long', { status: 'waiting', asked_at: new Date(real - 11 * 60e3).toISOString() }]]) {
       t = await see(Object.assign({ writes: [wr(w0.status, w0)] }, M9)); p = t.page;

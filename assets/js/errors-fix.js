@@ -70,7 +70,7 @@
       if (pick) return '<div class="fxo"><label class="fxr"><input type="radio" name="' + id + '" value="' + i + '"> <span>' + esc(x.label) + '</span></label>' + box + '</div>';
       return x.input ? '<div class="fxo"><label for="' + iid + '">' + esc(x.label) + '</label>' + box + '</div>' : '';
     }).join('');
-    var one = !pick && o.options[0].set, full = one || (!pick && o.options[0].value && !(g && g.row.value[o.options[0].input]));   // something to save as it opens
+    var one = !pick && o.options[0].set, full = one || (!pick && o.options[0].value && !asked[o.options[0].input]);   // something to save as it opens
     return (o.ask ? '<p class="fxq" id="' + id + '-q">' + esc(o.ask) + '</p>' : '') + '<div class="fxg"' + (pick ? ' role="radiogroup" aria-label="' + esc(o.ask || 'Which is it?') + '"' : '') + '>' + opts + '</div>' +
       '<p class="fxn">' + esc((o.note ? o.note + ' ' : '') + FX().WHERE) + '</p>' +
       '<div class="fxb"><button class="b sm primary" type="button" data-heresave' + (full ? '' : ' disabled') + '>' + esc(one ? o.options[0].label : 'Save to Asana') + '</button><button class="b sm" type="button" data-hereoff>Cancel</button></div>' +

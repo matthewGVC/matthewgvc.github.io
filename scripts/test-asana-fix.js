@@ -92,9 +92,11 @@ check('M23: the one missing date, in the listing\'s own words', [offer('M23', { 
 check('M24: clears what the line names', [short(offer('M24', { aoDate: '2026-10-01', csDate: null, liveSince: '2026-11-01' })).options, short(offer('M24', { aoDate: '2026-10-01', csDate: '2026-10-09', liveSince: '2026-11-01' })).options],
   [[['Clear Offer accepted in Asana', null, { acceptedOfferOn: null }]], [['Clear Offer accepted and Contract signed in Asana', null, { acceptedOfferOn: null, contractOn: null }]]]);
 check('M26: Elliman\'s zip', short(offer('M26', { asana: '10012', de: '10021' })).options, [['Use Elliman\'s zip, 10021', null, { zip: '10021' }]]);
+check('M43: a box to type the zip in, with Elliman\'s filled in when it has one', [{ de: '10021' }, { de: null }, { de: 'n/a' }].map(v => offer('M43', v, row({ [F.zip]: null })).options), [[{ id: 'zip', label: 'Zip', input: 'zip', value: '10021' }], [{ id: 'zip', label: 'Zip', input: 'zip' }], [{ id: 'zip', label: 'Zip', input: 'zip' }]]);
+check('a value in words: a day as a day, a zip as it is', [FX.said ? FX.show('closedOn', '2026-12-01') : null, FX.show('zip', '07701')], ['1 Dec 2026', '07701']);
 check('M7: the Elliman link only', [short(offer('M7', { field: 'Elliman Link', paste: 'https://www.elliman.com/x' }, row(), 'M7:elliman')).options, offer('M7', { field: 'Drive Link', paste: 'https://drive.google.com/x' }, row(), 'M7:drive'),
   offer('M7', { field: 'Elliman Link', paste: 'https://other.example/x' }, row(), 'M7:elliman')], [[['Put the Elliman link in Asana', null, { listingUrl: 'https://www.elliman.com/x' }]], null, null]);
-const OTHER = Object.keys(M.KEY).filter(c => !['M5', 'M7', 'M9', 'M23', 'M24', 'M26', 'M27', 'M33', 'M34'].includes(c));
+const OTHER = Object.keys(M.KEY).filter(c => !['M5', 'M7', 'M9', 'M23', 'M24', 'M26', 'M27', 'M33', 'M34', 'M43'].includes(c));
 check('no other line offers anything', OTHER.filter(c => offer(c, { exclusiveExpiresOn: '2026-12-20', closedOn: '2027-03-03', ccOn: '2026-12-01' })), []);
 check('no offer for a home still under its development; one for a home In Prep to List', [offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, TJ)),
   !!offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: '🟡  In Prep to List' } }))], [null, true]);

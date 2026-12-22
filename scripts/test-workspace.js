@@ -1058,7 +1058,7 @@ function part(n) {
   const g8 = (await text(t.page, '#groups')) || '';
   // asked of the database directly, so a long Asana outage (many failed runs) can't push the good run out of reach
   const runAsk = await t.page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(u => /sync_runs\?select=[^&]*totals.*kind=eq\.asana/.test(u)));
-  check('match: the key lists every code, in a card under the cards', [await t.page.$$eval('#keyList li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [35, 'SECTION']);   // M33, M34 (stage 6), M35 (stage 9) and M40 (stage 10) are in the key too
+  check('match: the key lists every code, in a card under the cards', [await t.page.$$eval('#keyList li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [36, 'SECTION']);   // M33, M34 (stage 6), M35 (stage 9), M40 (stage 10) and M43 (R10) are in the key too
   check('match: a line\'s code says what it means on hover', await t.page.$$eval('#groups .mline .code[title]', els => els.length > 0), true);
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);
@@ -1682,7 +1682,7 @@ function part(n) {
       check('errors key, ' + label + ': a card under the cards, folded on a first visit, its list not shown', [await te.page.$eval('#key', c => c.tagName), await shut(), await visible(te.page, '#keyList'), await te.page.$eval('#key', e => e.getAttribute('data-collapse'))], ['SECTION', true, false, null]);
       check('errors key, ' + label + ': it comes after the cards, not beside them', await te.page.evaluate(() => document.getElementById('key').getBoundingClientRect().top >= document.getElementById('groups').getBoundingClientRect().bottom - 1), true);
       await te.page.click('#key .cz-btn');
-      check('errors key, ' + label + ': a click opens it and shows every check', [await shut(), await visible(te.page, '#keyList'), await te.page.$$eval('#keyList li', l => l.length)], [false, true, 35]);
+      check('errors key, ' + label + ': a click opens it and shows every check', [await shut(), await visible(te.page, '#keyList'), await te.page.$$eval('#keyList li', l => l.length)], [false, true, 36]);
       await te.page.click('#key .cz-btn');
       check('errors key, ' + label + ': another click folds it again', [await shut(), await visible(te.page, '#keyList')], [true, false]);
       await te.ctx.close();
@@ -2005,7 +2005,7 @@ function part(n) {
     let e = await errs(OWNER, lead());
     check('leads, Errors, owner: M41 for the quiet place and M42 for the unnamed people in the 30 days (4, the older 50 left out), each with its name in the hover', await leadCard(e),
       ['Leads gone quiet|Leads gone quiet|' + QUIET, 'Leads from somewhere new|Leads from somewhere new|4 people came in on their own in the last 30 days from somewhere we haven\'t named yet.']);
-    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 35]);
+    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 36]);
     check('leads, Errors, owner: no page errors', e.errors, []);
     const table = await e.page.evaluate(() => ({ head: document.querySelector('#leadDoors h2').textContent, rows: [...document.querySelectorAll('#ldRows tr[data-ld]')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
       note: document.querySelector('#leadDoors .ld-n').textContent, th: [...document.querySelectorAll('#leadDoors th')].map(t => t.textContent) }));
@@ -2575,6 +2575,16 @@ function part(n) {
       [['', [], 'Clear Offer accepted and Contract signed in Asana', false], P1({ acceptedOfferOn: { from: '2026-10-01', to: null }, contractOn: { from: '2026-10-20', to: null } })]);
     check('fix here: M26, Elliman\'s zip', (await go({ list: [L('M26', { asana: '10022', de: '10021' })], days: { zip: '10022' } }, 'M26')).slice(0, 2), [['', [], 'Use Elliman\'s zip, 10021', false], P1({ zip: { from: '10022', to: '10021' } })]);
     const URL_ = 'https://www.elliman.com/x/100-example';
+    const zbox = async (pg, l) => pg.$eval(l + ' [data-herein]', i => [i.type, i.inputMode, i.maxLength, i.value, document.activeElement === i]);
+    let zb = null;
+    check('fix here: M43, Elliman\'s zip filled in, ready to save', (await go({ list: [L('M43', { de: '10021' })], days: { zip: null } }, 'M43', async (pg, l) => { zb = await zbox(pg, l); })).concat([zb]), [['', ['Zip'], 'Save to Asana', false], P1({ zip: { from: null, to: '10021' } }), SAVING, ['text', 'numeric', 5, '10021', true]]);
+    check('fix here: M43 with no zip known: an empty box; Save waits for one, and Enter saves', await (async () => {
+      const x = await see({ list: [L('M43', { de: null })], days: { zip: null } }), l = li('M43'), save = () => x.page.$eval(l + ' [data-heresave]', b => b.disabled);
+      await x.page.click(l + ' [data-here]'); const a = [await zbox(x.page, l), await save()]; await shot(x.page, 'fix-1280-M43-empty');
+      await x.page.fill(l + ' [data-herein]', '7701'); a.push(await save()); await x.page.press(l + ' [data-herein]', 'Enter'); a.push(await text(x.page, l + ' .msg'), asks(x).length);
+      await x.page.fill(l + ' [data-herein]', '07701'); await x.page.press(l + ' [data-herein]', 'Enter'); await x.page.waitForTimeout(150); a.push(asks(x), x.errors); await x.ctx.close(); return a;
+    })(), [['text', 'numeric', 5, '', true], true, false, 'A zip is five digits.', 0, P1({ zip: { from: null, to: '07701' } }), []]);
+    check('fix here: M43 while the switch is off: Fix in Asana only', await (async () => { const x = await see({ list: [L('M43', { de: '10021' })], days: { zip: null }, sw: null }); const v = [await has(x.page, '[data-here]'), await x.page.$$eval(li('M43') + ' .meta > *', e => e[0].textContent.trim())]; await x.ctx.close(); return v; })(), [0, 'Fix in Asana ↗']);
     check('fix here: M7, the Elliman link', (await go({ list: [L('M7', { field: 'Elliman Link', paste: URL_ }, { key: 'M7:elliman' })] }, 'M7:elliman')).slice(0, 2), [['', [], 'Put the Elliman link in Asana', false], P1({ listingUrl: { from: null, to: URL_ } })]);
 
     /* what every form says: where it is saved */
@@ -2680,10 +2690,10 @@ function part(n) {
       b.style.cssText = 'display:inline;min-height:0;margin:0;padding:0';
       return [l.querySelector('[data-here]').getBoundingClientRect().height >= 44, tall >= 44, Math.abs(n.getBoundingClientRect().height - was) <= 1]; }), [true, true, true]);
     await shot(p, 'fix-390-failed'); await t.ctx.close();
-    for (const [tag, o, k] of [['two', { list: [L('M33', { closedOn: T5 })], days: { closedOn: T5, ccOn: T9 } }, 'M33'], ['M34', { list: [L('M34', { ccOn: Y })], days: { ccOn: Y } }, 'M34'], ['M9', M9, 'M9']]) {
+    for (const [tag, o, k] of [['two', { list: [L('M33', { closedOn: T5 })], days: { closedOn: T5, ccOn: T9 } }, 'M33'], ['M34', { list: [L('M34', { ccOn: Y })], days: { ccOn: Y } }, 'M34'], ['M9', M9, 'M9'], ['M43', { list: [L('M43', { de: null }, { text: 'Asana has no zip code for this listing.' })], days: { zip: null } }, 'M43']]) {
       t = await see(o, { viewport: { width: 390, height: 844 } }); p = t.page; await p.click(li(k) + ' [data-here]');
       check('fix here: phone, ' + tag + ': stacked, full width, 44 px targets, nothing sideways', await p.$eval(li(k) + ' .fxf', f => { const r = f.getBoundingClientRect();
-        return [[...f.querySelectorAll('input[type="date"], button')].every(e => { const x = e.getBoundingClientRect(); return x.height >= 44 && (e.classList.contains('lnk') || x.width >= r.width - 2); }), [...f.querySelectorAll('.fxr')].every(e => e.getBoundingClientRect().height >= 44), document.documentElement.scrollWidth <= innerWidth]; }), [true, true, true]);
+        return [[...f.querySelectorAll('.inp, button')].every(e => { const x = e.getBoundingClientRect(); return x.height >= 44 && (e.classList.contains('lnk') || x.width >= r.width - 2); }), [...f.querySelectorAll('.fxr')].every(e => e.getBoundingClientRect().height >= 44), document.documentElement.scrollWidth <= innerWidth]; }), [true, true, true]);
       await shot(p, 'fix-390-' + tag); await t.ctx.close();
     }
   }

@@ -144,6 +144,8 @@
           says where the standard would put one. Takes M6's place. A deal on a development, a Pitch, and any deal
           past In contract never gets it (M6 stays). Its Make its folder queues a folder_requests row (owner and ops).
           Values { path, type, address, unit, town, why, certain, stage }. fixAt Drive.
+     M43  No zip code (R10): an open listing (Prep, Live, Accepted offer, In contract) whose Asana task has the Zip field, blank.
+          No line when the task has no such field. Values { de } (Elliman's zip, or null). fixAt Asana.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -701,6 +703,12 @@
           { have: ptHave }, 'Asana', null, toMatt(true));
       }
 
+      /* M43: a blank Zip on an open listing (R10) */
+      if (PREP_ON.indexOf(stage) !== -1 && CLOSED.indexOf(stage) === -1 && !a.gone && Object.prototype.hasOwnProperty.call(f, '📍 Zip') && empty(f['📍 Zip'])) {
+        var z43 = deZip(de);
+        add('M43', 'M43', 'Asana has no zip code for this listing.' + (z43 ? ' DE says ' + z43 + '.' : ''), { de: z43 }, 'Asana');
+      }
+
       /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */
       var rule = scan && scan.folderRule;
       if (rule && job.drive_folder && job.folder_state !== 'unlinked' && !graveyard(a)) {
@@ -897,6 +905,7 @@
     M26: 'Asana\'s zip code disagrees with DE\'s.',
     M27: 'The exclusive ends within two weeks. Extend it in Asana if the listing carries on.',
     M28: 'The listing is Sold or Rented but its Asana task is still open. A closed deal is Complete; Post-Closing is only for one waiting on its commission or a review.',
+    M43: 'The listing\'s Asana task has no zip code. Only for a listing that is still open.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner and ops managers).',

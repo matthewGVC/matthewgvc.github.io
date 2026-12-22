@@ -19,6 +19,7 @@ check('the emoji', W.plain('from the 🚧 Asana project'), 'from the Asana proje
 check('plain twice is the same', W.plain(W.plain('DE says')), 'Elliman says');
 check('a check by name', [W.check('M3'), W.check('M28'), W.check('roster')], ['Price', 'Closed, task open', 'roster']);
 check('M33 and M34 have short names', [W.check('M33'), W.check('M34')], ['Closing date ahead', 'Contract closing passed']);
+check('M43 has a short name, and its line reads Elliman', [W.check('M43'), W.plain('Asana has no zip code for this listing. DE says 10021.')], ['No zip code', 'Asana has no zip code for this listing. Elliman says 10021.']);
 check('M35 has a short name, and no check name mentions the helper or DE', [W.check('M35'), Object.keys(W.CHECK).some(c => /\bhelper\b|\bDE\b/i.test(W.CHECK[c]))], ['New folder', false]);
 check('M30 has a short name', W.check('M30'), 'Name rule');
 check('M31 and M32 have short names', [W.check('M31'), W.check('M32')], ['Property Type', 'Folder name']);

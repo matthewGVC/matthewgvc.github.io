@@ -273,6 +273,7 @@ listing request's sync and reads are one task's worth (`finishTasks` reads at mo
 ### Zips in Asana
 One script fills a blank Zip in Asana, `helper/zip-fill.js`, run by hand and quietly (its header and `helper/README.md` have the steps; `node scripts/test-zip-fill.js`). The name fix and the
 backfill's plan never fill one. `exports\zip-fill-written.json` lists every zip ever sent, so one a person clears stays cleared: never delete it.
+An open listing whose Zip is still blank has the Errors line **No zip code** (M43), fixed there by the box in Fix it here or in Asana.
 
 ### Follow Up Boss (read-only)
 `helper/fub/read.js` is the only way this project talks to Follow Up Boss, and it can only read: one request function, the

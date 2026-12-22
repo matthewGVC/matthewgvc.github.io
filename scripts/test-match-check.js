@@ -537,6 +537,20 @@ check('M24: back to Live 5 days ago: grace', has(M.check(fellBack({ '🗓️ AO 
 check('M24: an AO Date after the move to Live: not this check', has(M.check(fellBack({ '🗓️ AO Date': '2026-10-01' }), ctx()), 'M24').length, 0);
 check('M24: no status date: nothing', has(M.check(job({ asana: { statusSince: null, fields: Object.assign({}, job().asana.fields, { '🗓️ AO Date': '2026-08-19' }) } }), ctx()), 'M24').length, 0);
 
+/* ---------- M43: an open listing with a blank Zip in Asana (R10) ---------- */
+{
+  const z43 = (fields, o) => { const x = job(Object.assign({ de: { zip: null } }, o || {})); x.asana.fields = Object.assign({}, x.asana.fields, fields); return has(M.check(x, ctx()), 'M43').map(m => [m.key, m.text, m.fixAt, m.values]); };
+  const LINE = [['M43', 'Asana has no zip code for this listing.', 'Asana', { de: null }]];
+  check('M43: blank in Asana', [z43({ '📍 Zip': null }), z43({ '📍 Zip': '' })], [LINE, LINE]);
+  check('M43: with Elliman\'s zip, when it has one', z43({ '📍 Zip': null }, { de: { zip: '10021' } }), [['M43', 'Asana has no zip code for this listing. DE says 10021.', 'Asana', { de: '10021' }]]);
+  check('M43: a listing not on Elliman has the line too', z43({ '📍 Zip': null }, { de_listing_id: null, de: null, de_stage: null }), LINE);
+  check('M43: the task has no Zip field: nothing', z43({}), []);
+  check('M43: filled: nothing', [z43({ '📍 Zip': '10021' }), z43({ '📍 Zip': 7701 })], [[], []]);
+  check('M43: every open stage; not a closed, off market or pitch one, nor our own purchase', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Pitch', 'Archived'].map(stage => z43({ '📍 Zip': null }, { stage }).length).concat(z43({ '📍 Zip': null }, { side: 'buy' }).length), [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]);
+  const gone = job({ de: { zip: null } }); gone.asana.fields = Object.assign({}, gone.asana.fields, { '📍 Zip': null }); gone.asana.gone = '2026-10-01T00:00:00Z';
+  check('M43: the task is gone from Asana: nothing', has(M.check(gone, ctx()), 'M43').length, 0);
+}
+
 /* ---------- M25: retired (Matt's pick B, 2026-12-11): an in-contract job not on Elliman gives no line ---------- */
 const dealOff = since => job(Object.assign({}, offDe, { stage: 'In contract', asana: { status: 'In Contract', section: 'In Contract', stageFromStatus: 'In contract', stageFromSection: 'In contract',
   statusSince: since, fields: Object.assign({}, job().asana.fields, { '🗓️ CS Date': '2026-09-01' }) } }));
@@ -778,7 +792,8 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-check('key: one plain line for every code M1 to M35 except the retired M25', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 34, false]);
+want.push('M43');
+check('key: one plain line for every code M1 to M35 except the retired M25, and M43', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 35, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 if (failures.length) {

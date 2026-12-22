@@ -24,7 +24,7 @@
      changes(value)         → { key: new value } without the dates that only stay
      offerOf(line, row, today) → what an Errors line offers, or null:
          { options: [{ id, label, input?, use?, set?, hold? }], pick, ask?, note?, off }
-         input  the key the person types a date for; use { label, value } a button that fills it; set  the changes made as they are;
+         input  the key the person types a date for (or a zip; `value`: what the box starts with); use { label, value } a button that fills it; set  the changes made as they are;
          hold  { key: date } the date the button says will stay
          pick   the person must choose one (nothing is picked for them); off  "take it off the market" is the other way out
      lineOf(rows, stored, kind, now) → the status line { kind, text, act, row } or null; rows newest first
@@ -184,6 +184,7 @@
         return names.length ? one({ id: 'clear', label: 'Clear ' + names.join(' and ') + ' in Asana', set: set }) : null;
       }
       case 'M26': return /^\d{5}$/.test(String(v.de || '')) ? one({ id: 'zip', label: 'Use Elliman\'s zip, ' + v.de, set: { zip: String(v.de) } }) : null;
+      case 'M43': return one(Object.assign({ id: 'zip', label: 'Zip', input: 'zip' }, /^\d{5}$/.test(String(v.de || '')) ? { value: String(v.de) } : {}));
       case 'M7': return line.key === 'M7:elliman' && String(v.paste || '').indexOf(LINK) === 0 ? one({ id: 'link', label: 'Put the Elliman link in Asana', set: { listingUrl: String(v.paste) } }) : null;
       default: return null;
     }
@@ -324,6 +325,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, nyDay: nyDay, clearAsk: clearAsk, underDev: underDev, fits: fits, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, underDev: underDev, fits: fits, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

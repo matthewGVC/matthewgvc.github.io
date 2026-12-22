@@ -549,6 +549,7 @@ check('M26: Asana\'s zip vs DE\'s', has(M.check(zipped('10011', { zip: '10021' }
 check('M26: DE\'s zip from its listing link when the snapshot has none', has(M.check(zipped('10011', { zip: null, listingUrl: 'https://www.elliman.com/listing/241-e-76th-st-10bcd-new-york-ny-10021/900001' }), ctx()), 'M26')
   .map(m => m.values), [{ asana: '10011', de: '10021' }]);
 check('M26: same zip (a number in Asana, 07701): nothing', has(M.check(zipped(7701, { zip: '07701' }), ctx()), 'M26').length, 0);
+check('M26: a zip in Asana with a digit too many is said as it is', has(M.check(zipped('100210', { zip: '10021' }), ctx()), 'M26').map(m => [m.text, m.values]), [['Asana\'s Zip is 100210; DE says 10021.', { asana: '100210', de: '10021' }]]);
 check('M26: blank in Asana: nothing', has(M.check(zipped(null, { zip: '10021' }), ctx()), 'M26').length, 0);
 
 /* ---------- M27: the exclusive ends within 14 days while Live ---------- */
@@ -771,6 +772,7 @@ check('M2: a rental Nicole shares with the team: the line', (M.checkDeListing(ni
 
 /* the two zip readers the zip fill shares (helper/zip-fill.js): Elliman's zip is its own, else the five digits ending its link */
 check('zip5: five digits, whatever it was typed as', [M.zip5('10021'), M.zip5(7701), M.zip5('07701-1234'), M.zip5('n/a'), M.zip5('')], ['10021', '07701', '07701', null, null]);
+check('zip5: only five digits, ZIP+4, or a lost first zero', ['100210', '10021-12', '1002112345', '770', 770, '7701-1234', '10021 NY', ' 10021 ', '7701'].map(M.zip5), [null, null, null, null, null, null, null, '10021', '07701']);
 check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ zip: '10021', listingUrl: 'https://www.elliman.com/x/1-test-st-new-york-ny-10022/9' }), M.deZip({ zip: null, listingUrl: 'https://www.elliman.com/x/1-test-st-new-york-ny-10022/9' }), M.deZip({ listingUrl: 'https://www.elliman.com/x/10022' }), M.deZip(null)], ['10021', '10022', null, null]);
 
 /* ---------- the key the Match page shows ---------- */

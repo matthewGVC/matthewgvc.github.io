@@ -39,6 +39,7 @@ const url = z => 'https://www.elliman.com/new-york-city/1-sample-st-new-york-ny-
 check('Elliman\'s own zip', fillOf([row({ de: '07701' })]), ['07701', 1]);
 check('Elliman\'s zip from the end of its link', fillOf([row({ market: 'NYC', link: url('10021') })]), ['10021', 1]);
 check('Elliman\'s zip keeps its first zero, even as a number', fillOf([row({ de: 7701 })]), ['07701', 1]);
+check('a zip with a digit too many or too few is no zip', ['100210', '1002', '1002-1'].map(z => fillOf([row({ market: 'NYC', typed: z })])), [null, 'state', null]);
 check('a link someone typed is no source', fillOf([row({ market: 'NYC', typedLink: url('10021') })]), null);
 check('a person\'s zip', fillOf([row({ typed: '33483', market: 'FL' })]), ['33483', 2]);
 check('a zip from a form, a document or the old sheets is no source', ['Form', 'Doc', 'Legacy'].map(s => fillOf([row({ facts: { [s]: '07701' } })])), [null, null, null]);
@@ -146,6 +147,7 @@ function world(rows, o) {
   w.count = f => JSON.parse(fs.readFileSync(path.join(w.home, f || 'zip-fill-count.json'), 'utf8')).n;
   return w;
 }
+const FNO = 'first NYC open --inbox-answered';
 const TEST = o => row(Object.assign({ gid: FP.TASK, market: 'NYC', address: '1 Test St', unit: '1A', stage: 'Prep', section: '🟡  In Prep to List' }, o));
 const many = (k, o) => Array.from({ length: k }, () => row(Object.assign({ market: 'NYC', de: '10021' }, o)));
 const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.proved(); const p = await w.go('plan'); if (p.err) throw new Error(p.err); w.calls.length = 0; return w; };
@@ -157,10 +159,10 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const p = await w.go('plan');
     check('plan: reads only', [p.err, w.calls.every(c => /^GET /.test(c)), w.puts.length, w.changes.length], [null, true, 0, 0]);
     check('plan: the counts by market and group', p.r.counts.filter(c => c.fill || c.differing).map(c => [c.state, c.group, c.fill, c.differing]), [['NYC', 'open', 1, 0], ['NJ', 'open', 1, 1], ['NJ', 'completed', 1, 0]]);
-    check('plan: says the field, who the app is, who follows the test task, the ones with no zip of their own, the towns', [/Text in all three/, /writes in Asana as: The app/, /Following the test task: Pat/, /changed fact: 1\./, /New York \(\d, manhattan\)/, /rules/].map(re => re.test(p.out)), [true, true, true, true, true, true]);
+    check('plan: says the field, who the app is, who follows the test task, the ones with no zip of their own, the towns', [/Text in all three/, /writes in Asana as: The app/, /Following the test task: Pat/, /changed fact: 1\./, /New York \(\d, manhattan\)/, /New Jersey's 12 were read on 2026-12-22 and none starts on Zip.*New York's and Florida's/].map(re => re.test(p.out)), [true, true, true, true, true, true]);
     check('plan: a dated list, to read and to run from', fs.readdirSync(w.dir).map(f => /^zip-fill-plan-2026-12-22-\d{6}\.(json|md)$/.test(f)), [true, true]);
     const num = world([row({ de: '07701' }), TEST()], { types: { [LIST.NJ]: 'number' } }); num.proved();
-    const np = await num.go('plan'), nf = await num.go('first NYC open');
+    const np = await num.go('plan'), nf = await num.go(FNO);
     check('a Zip field that is not text in one project: said, and nothing runs', [/STOP AND ASK MATT/.test(np.out), /not text/.test(nf.err), num.puts.length], [true, true, 0]);
   }
   /* ---------- prove ---------- */
@@ -179,7 +181,11 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     p = await c.go('prove'); check('prove: a new follower stops it, and it has not passed', [/A new follower: Sam/.test(p.err), /did NOT pass/.test(p.err), c.puts.length], [true, true, 1]);
     p = await c.go('prove'); check('prove: a proof that did not finish is not begun again until the zip is put back', [/put it back by hand/.test(p.err), c.puts.length], [true, 1]);
     c.setZip(FP.TASK, null, 'u1'); c.o.onPut = null; p = await c.go('prove'); check('prove: put back, it runs', p.err, null);
-    const f = await (async () => { const x = world([row({ market: 'NYC', de: '10021' }), TEST()]); await x.go('plan'); return x.go('first NYC open'); })();
+    const again = await ready(many(2), {}); again.o.onPut = (t, v) => { if (v) t.followers.push({ gid: 'u9', name: 'Sam' }); };
+    p = await again.go('prove'); again.o.onPut = null; const n1 = again.puts.length, q = await again.go(FNO);
+    check('a proof that failed cancels the one that passed before it', [/did NOT pass/.test(p.err), /run prove first/.test(q.err), again.puts.length], [true, true, n1]);
+    again.setZip(FP.TASK, null, 'u1'); await again.go('prove'); check('  and a new one that passes opens it again', (await again.go(FNO)).err, null);
+    const f = await (async () => { const x = world([row({ market: 'NYC', de: '10021' }), TEST()]); await x.go('plan'); return x.go(FNO); })();
     check('first refuses before the proof', /run prove first/.test(f.err), true);
   }
   /* ---------- first, pass, rest ---------- */
@@ -187,15 +193,16 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const rows = many(30), w = await ready(rows);
     let r = await w.go('rest NYC open'); check('rest refuses without a pass', [/has not passed/.test(r.err), w.puts.length], [true, 0]);
     r = await w.go('pass NYC open'); check('pass refuses when nothing landed', [/Not passed/.test(r.err)], [true]);
-    const t0 = w.t; r = await w.go('first NYC open');
+    const t0 = w.t; r = await w.go(FNO);
     check('first: five, one at a time, a minute each', [r.err, r.r.landed, w.puts.length, (w.t - t0) / 1000 >= 300], [null, 5, 5, true]);
-    check('first says whose inbox it waits on', /whose inbox/.test(r.out), true);
+    const nb = await ready(many(1)); r = await nb.go('first NYC open');
+    check('first NYC open without its flag: refused, with the flag named, and nothing sent', [/whose inbox/.test(r.err), /--inbox-answered/.test(r.err), nb.puts.length, nb.calls.length], [true, true, 0, 0]);
     check('no comment, name or anything but the Zip is ever sent', [w.calls.filter(c => !/^GET /.test(c)).every(c => /^PUT \/tasks\/\d+$/.test(c)), rows.slice(0, 5).every(x => w.tasks[x.asana_gid].stories.every(s => s.type !== 'comment'))], [true, true]);
     check('the log: the whole record before, then writing, written, checked', w.events().slice(0, 4).map(x => [x.event, !!x.record]), [['before', true], ['writing', false], ['written', false], ['checked', false]]);
     r = await w.go('first NYC closed'); check('closed waits for open\'s pass', /NYC open comes first/.test(r.err), true);
     r = await w.go('first NJ open'); check('New Jersey waits for New York', /NYC open comes first/.test(r.err), true);
     r = await w.go('pass NYC open'); check('pass records it, and writes nothing in Asana', [r.err, w.puts.length], [null, 5]);
-    r = await w.go('first NYC open'); check('first is over once passed', /passed already/.test(r.err), true);
+    r = await w.go(FNO); check('first is over once passed', /passed already/.test(r.err), true);
     const before = w.t; r = await w.go('rest NYC open');
     check('rest: the others, each read again', [r.err, r.r.sent, w.puts.length, w.events().filter(x => x.event === 'checked').length], [null, 25, 30, 30]);
     check('rest: 5 seconds between writes and a minute after each batch', (w.t - before - 60000) / 1000, 24 * 5 + 2 * 60);
@@ -203,7 +210,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     check('the counts', w.count(), 30);
   }
   {
-    const w = await ready(many(3)); let r = await w.go('first NYC open');
+    const w = await ready(many(3)); let r = await w.go(FNO);
     check('a group of three: all three are the trial', [r.err, r.r.landed], [null, 3]); r = await w.go('pass NYC open'); check('and it can pass', r.err, null);
   }
   /* what is skipped, on the live task */
@@ -211,11 +218,11 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const rows = many(9), w = await ready(rows), g = i => rows[i].asana_gid;
     w.setZip(g(0), '10099', 'u1'); w.tasks[g(1)].memberships[0].project.gid = LIST.NJ; w.tasks[g(2)].name = '77 Elsewhere Ave'; w.tasks[g(3)].name += ' [Duplicate]'; delete w.tasks[g(4)]; w.tasks[g(5)].completed = true;
     w.rows[6].asana_gid = '4444'; w.rows[7].de.zip = '10022';
-    const r = await w.go('first NYC open'), why = w.events().filter(x => x.event === 'skipped').map(x => x.why);
+    const r = await w.go(FNO), why = w.events().filter(x => x.event === 'skipped').map(x => x.why);
     check('skipped and logged: filled, moved, renamed, [Duplicate], gone, completed since, relinked, its own zip changed', [r.err, w.puts, why], [null, [[g(8), '10021']],
       ['Zip is already filled', 'The task is not in its state\'s listings project', 'The task\'s name does not read as the listing\'s address', 'The task is marked [Duplicate]', 'the task is gone', 'The task was completed since the plan', 'The listing is linked to another task now', 'The listing\'s own zip has changed since the plan']]);
     check('a filled zip is left alone', w.zip(g(0)), '10099');
-    const x = await ready(many(1), { taskType: 'number' }), q = await x.go('first NYC open'); check('a number field on the task: refused', [/not a text field/.test(q.err), x.puts.length], [true, 0]);
+    const x = await ready(many(1), { taskType: 'number' }), q = await x.go(FNO); check('a number field on the task: refused', [/not a text field/.test(q.err), x.puts.length], [true, 0]);
   }
   /* every kind of change stops it */
   const KINDS = [['a follower', t => t.followers.push({ gid: 'u9', name: 'Sam' }), 'follower_added', true], ['a comment', () => {}, 'comment_added', true], ['a subtask', t => t.subtasks.push({ gid: 'k9', name: 'Step', completed: false }), 'subtask_added', true],
@@ -224,46 +231,46 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     ['another field', t => { t.custom_fields[1].text_value = t.custom_fields[1].display_value = 'new'; }, 'text_custom_field_changed', false, 'Note'], ['the name', t => { t.name += ' A'; }, 'name_changed', false]];
   for (const [name, change, sub, matt, field] of KINDS) {
     const w = await ready(many(2), { onPut: (t, v, y) => { if (y.done) return; y.done = true; change(t); y.story(t, sub, y.who, field); } });
-    let r = await w.go('first NYC open'); const gid = w.puts[0][0];
+    let r = await w.go(FNO); const gid = w.puts[0][0];
     check('a change of ' + name + ' stops it' + (matt ? ', and goes to Matt' : ''), [/^STOPPED/.test(r.err || ''), /goes to Matt/.test(r.err || ''), w.puts.length], [true, matt, 1]);
-    r = await w.go('first NYC open'); check('  and a new run stops on it too, when nobody made it', [/^STOPPED/.test(r.err || ''), w.puts.length], [true, 1]);
+    r = await w.go(FNO); check('  and a new run stops on it too, when nobody made it', [/^STOPPED/.test(r.err || ''), w.puts.length], [true, 1]);
     r = await w.go('pass NYC open'); check('  and pass refuses', /not checked yet/.test(r.err || ''), true);
     w.tasks[gid].stories.forEach(s => { if (s.resource_subtype === sub && (!field || s.custom_field.name === field)) s.created_by = { gid: 'app', resource_type: 'user' }; });
-    r = await w.go('first NYC open'); check('  the app\'s own account is not a teammate', /^STOPPED/.test(r.err || ''), true);
+    r = await w.go(FNO); check('  the app\'s own account is not a teammate', /^STOPPED/.test(r.err || ''), true);
     w.tasks[gid].stories.forEach(s => { if (s.resource_subtype === sub && (!field || s.custom_field.name === field)) s.created_by = { gid: 'u1', resource_type: 'user' }; });
-    r = await w.go('first NYC open'); check('  a teammate\'s edit: ' + (matt ? 'still waits for Matt' : 'the run goes on'), [/^STOPPED/.test(r.err || ''), w.puts.length], matt ? [true, 1] : [false, 2]);
-    if (matt) { r = await w.go('first NYC open --matt-saw ' + gid); check('  and goes on once Matt has seen it', [r.err, w.puts.length], [null, 2]); }
+    r = await w.go(FNO); check('  a teammate\'s edit: ' + (matt ? 'still waits for Matt' : 'the run goes on'), [/^STOPPED/.test(r.err || ''), w.puts.length], matt ? [true, 1] : [false, 2]);
+    if (matt) { r = await w.go(FNO + ' --matt-saw ' + gid); check('  and goes on once Matt has seen it', [r.err, w.puts.length], [null, 2]); }
   }
   {
     // a teammate types another zip right after ours
     const w = await ready(many(2), { onPut: (t, v, y) => { if (!y.done) { y.done = true; y.setZip(t.gid, '10077', 'u1'); } } });
-    let r = await w.go('first NYC open'); check('another zip there: stopped', /The zip now holds 10077/.test(r.err), true);
-    r = await w.go('first NYC open'); check('typed by a teammate: the next run goes on, and leaves it', [r.err, w.zip(w.puts[0][0]), w.puts.length], [null, '10077', 2]);
+    let r = await w.go(FNO); check('another zip there: stopped', /The zip now holds 10077/.test(r.err), true);
+    r = await w.go(FNO); check('typed by a teammate: the next run goes on, and leaves it', [r.err, w.zip(w.puts[0][0]), w.puts.length], [null, '10077', 2]);
     const x = await ready(many(2), { onPut: (t, v, y) => { if (!y.done) { y.done = true; y.setZip(t.gid, '10077', null); y.story(t, 'text_custom_field_changed', null, '📍 Zip Code'); } } });
-    await x.go('first NYC open'); r = await x.go('first NYC open'); check('changed by a rule: it stays stopped', /^STOPPED/.test(r.err), true);
+    await x.go(FNO); r = await x.go(FNO); check('changed by a rule: it stays stopped', /^STOPPED/.test(r.err), true);
   }
   /* the cap, the count and the files */
   {
     const w = await ready(many(8)), day = '2026-12-22', set = c => fs.writeFileSync(path.join(w.home, 'zip-fill-count.json'), c);
     set('{"day":"' + day + '","n":98}');
-    let r = await w.go('first NYC open'); check('the 101st write of the day is not sent', [/100 changes are used up/.test(r.err), w.puts.length, w.count()], [true, 2, 100]);
-    set('nonsense'); r = await w.go('first NYC open'); check('a damaged count stops it', [/cannot be read/.test(r.err), w.puts.length], [true, 2]);
+    let r = await w.go(FNO); check('the 101st write of the day is not sent', [/100 changes are used up/.test(r.err), w.puts.length, w.count()], [true, 2, 100]);
+    set('nonsense'); r = await w.go(FNO); check('a damaged count stops it', [/cannot be read/.test(r.err), w.puts.length], [true, 2]);
     set('{"day":"' + day + '","n":0}'); fs.renameSync(path.join(w.dir, 'zip-fill-written.json'), path.join(w.dir, 'gone'));
-    for (const c of ['plan', 'first NYC open', 'pass NYC open']) { r = await w.go(c); check('the permanent list missing while a log shows a write: ' + c + ' stops', [/is missing/.test(r.err), w.puts.length], [true, 2]); }
-    fs.writeFileSync(path.join(w.dir, 'zip-fill-written.json'), '{"1|10021":"x"}'); check('a list that lacks what a log shows', /lacks a zip/.test((await w.go('first NYC open')).err), true);
-    fs.writeFileSync(path.join(w.dir, 'zip-fill-written.json'), '{'); check('a damaged list', /cannot be read/.test((await w.go('first NYC open')).err), true);
+    for (const c of ['plan', FNO, 'pass NYC open']) { r = await w.go(c); check('the permanent list missing while a log shows a write: ' + c + ' stops', [/is missing/.test(r.err), w.puts.length], [true, 2]); }
+    fs.writeFileSync(path.join(w.dir, 'zip-fill-written.json'), '{"1|10021":"x"}'); check('a list that lacks what a log shows', /lacks a zip/.test((await w.go(FNO)).err), true);
+    fs.writeFileSync(path.join(w.dir, 'zip-fill-written.json'), '{'); check('a damaged list', /cannot be read/.test((await w.go(FNO)).err), true);
     fs.renameSync(path.join(w.dir, 'gone'), path.join(w.dir, 'zip-fill-written.json'));
-    fs.appendFileSync(path.join(w.dir, w.logs(/^zip-fill-log/)[0]), '{"event":"wri'); check('a log line that cannot be read stops it', /cannot be read/.test((await w.go('first NYC open')).err), true);
-    const b = await ready(many(120)); r = await b.go('first NYC open'); await b.go('pass NYC open'); r = await b.go('rest NYC open');
+    fs.appendFileSync(path.join(w.dir, w.logs(/^zip-fill-log/)[0]), '{"event":"wri'); check('a log line that cannot be read stops it', /cannot be read/.test((await w.go(FNO)).err), true);
+    const b = await ready(many(120)); r = await b.go(FNO); await b.go('pass NYC open'); r = await b.go('rest NYC open');
     check('rest stops at the hundredth, with every one read again', [/used up/.test(r.err), b.puts.length, b.events().filter(x => x.event === 'checked').length], [true, 100, 100]);
     b.t += 864e5; r = await b.go('rest NYC open'); check('a plan over a day old is refused', [/over a day old/.test(r.err), b.puts.length], [true, 100]);
     b.rows.forEach(x => { if (b.tasks[x.asana_gid]) x.asana.fields[ZIP] = b.zip(x.asana_gid); }); await b.go('plan'); r = await b.go('rest NYC open'); check('the next day, on a new plan, the last of them', [r.err, b.puts.length], [null, 120]);
-    const l = await ready(many(1)); fs.writeFileSync(path.join(l.dir, 'zip-fill.lock'), String(process.pid)); check('one run at a time', /Another zip run/.test((await l.go('first NYC open')).err), true);
-    fs.writeFileSync(path.join(l.dir, 'zip-fill.lock'), '999999999'); check('a lock left by a run that died is taken over', (await l.go('first NYC open')).err, null);
+    const l = await ready(many(1)); fs.writeFileSync(path.join(l.dir, 'zip-fill.lock'), String(process.pid)); check('one run at a time', /Another zip run/.test((await l.go(FNO)).err), true);
+    fs.writeFileSync(path.join(l.dir, 'zip-fill.lock'), '999999999'); check('a lock left by a run that died is taken over', (await l.go(FNO)).err, null);
   }
   {
     // a person cleared one of ours: never sent again
-    const rows = many(6), w = await ready(rows); await w.go('first NYC open'); await w.go('pass NYC open');
+    const rows = many(6), w = await ready(rows); await w.go(FNO); await w.go('pass NYC open');
     w.setZip(rows[0].asana_gid, null, 'u1'); w.rows.forEach(x => { x.asana.fields[ZIP] = w.zip(x.asana_gid); }); const p = await w.go('plan'), r = await w.go('rest NYC open');
     check('a zip a person cleared stays cleared', [p.r.person.map(e => [e.gid, e.kind]), r.r.sent, w.zip(rows[0].asana_gid)], [[[rows[0].asana_gid, 'sent']], 1, null]);
   }
@@ -271,8 +278,8 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
   for (const step of ['before', 'writing', 'written', 'checked']) {
     const rows = many(2), w = await ready(rows);
     w.onLog = x => { if (x.event === step) throw new Error('the PC went off'); };
-    let r = await w.go('first NYC open'); w.onLog = null; const gone = r.err;
-    r = await w.go('first NYC open');
+    let r = await w.go(FNO); w.onLog = null; const gone = r.err;
+    r = await w.go(FNO);
     // "writing" is logged before the write: that one never left, stays blank and is never sent again
     const sentTwice = rows.some(x => w.puts.filter(q => q[0] === x.asana_gid).length > 1);
     check('stopped at "' + step + '", then run again', [gone, r.err, sentTwice, rows.map(x => w.zip(x.asana_gid))], ['the PC went off', null, false, step === 'writing' ? [null, '10021'] : ['10021', '10021']]);
@@ -281,20 +288,20 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
   /* no clear answer, a refusal, and an Asana that keeps nothing */
   {
     const off = () => new Error('Asana couldn\'t be reached'), no = () => Object.assign(new Error('Asana answered 400'), { status: 400 });
-    let w = await ready(many(3), { failPut: k => (k === 1 ? { error: off(), lands: true } : null) }), r = await w.go('first NYC open');
+    let w = await ready(many(3), { failPut: k => (k === 1 ? { error: off(), lands: true } : null) }), r = await w.go(FNO);
     check('no answer, but it landed: looked at, and the run goes on', [r.err, r.r.landed, w.puts.length], [null, 3, 3]);
-    w = await ready(many(3), { failPut: k => (k === 1 ? { error: no() } : null) }); r = await w.go('first NYC open');
+    w = await ready(many(3), { failPut: k => (k === 1 ? { error: no() } : null) }); r = await w.go(FNO);
     check('refused and blank: a person\'s, and the run stops', [/did not take the change/.test(r.err), w.puts.length], [true, 1]);
-    r = await w.go('first NYC open'); check('  the next run leaves that one alone', [r.err, r.r.landed, w.puts.length], [null, 2, 3]);
-    w = await ready(many(2), { deaf: true }); r = await w.go('first NYC open'); check('taken but still blank: a person\'s, the run goes on, nothing landed', [r.err, r.r.landed, w.puts.length], [null, 0, 2]);
+    r = await w.go(FNO); check('  the next run leaves that one alone', [r.err, r.r.landed, w.puts.length], [null, 2, 3]);
+    w = await ready(many(2), { deaf: true }); r = await w.go(FNO); check('taken but still blank: a person\'s, the run goes on, nothing landed', [r.err, r.r.landed, w.puts.length], [null, 0, 2]);
     check('  and pass refuses', /none of NYC open landed/.test((await w.go('pass NYC open')).err), true);
-    w = await ready(many(9)); await w.go('first NYC open'); await w.go('pass NYC open'); let first = true; w.o.failPut = () => { if (!first) return null; first = false; return { error: off(), lands: true }; };
+    w = await ready(many(9)); await w.go(FNO); await w.go('pass NYC open'); let first = true; w.o.failPut = () => { if (!first) return null; first = false; return { error: off(), lands: true }; };
     r = await w.go('rest NYC open'); check('rest: no answer but it landed: all the others still go', [r.err, w.puts.length], [null, 9]);
-    w = await ready(many(9)); await w.go('first NYC open'); await w.go('pass NYC open'); w.o.onPut = (t, v, y) => { if (!y.done) { y.done = true; t.followers.push({ gid: 'u9', name: 'Sam' }); } };
+    w = await ready(many(9)); await w.go(FNO); await w.go('pass NYC open'); w.o.onPut = (t, v, y) => { if (!y.done) { y.done = true; t.followers.push({ gid: 'u9', name: 'Sam' }); } };
     r = await w.go('rest NYC open'); check('rest: a change on one stops it, with the rest of the batch still checked', [/A new follower/.test(r.err), w.events().filter(x => x.event === 'writing').length - w.events().filter(x => x.event === 'checked').length], [true, 1]);
     w = await ready(many(1)); let reads = 0; w.o.onCall = (m, p) => { if (w.puts.length && m === 'GET' && /^\/tasks\/\d+$/.test(p) && ++reads <= 2) throw off(); };
-    r = await w.go('first NYC open'); check('a look that fails twice: stopped, not called clean', [/could not be read/.test(r.err), w.events().some(x => x.event === 'checked')], [true, false]);
-    r = await w.go('first NYC open'); check('  and the next run checks it first', [r.err, r.r.landed, w.puts.length], [null, 1, 1]);
+    r = await w.go(FNO); check('a look that fails twice: stopped, not called clean', [/could not be read/.test(r.err), w.events().some(x => x.event === 'checked')], [true, false]);
+    r = await w.go(FNO); check('  and the next run checks it first', [r.err, r.r.landed, w.puts.length], [null, 1, 1]);
   }
   /* ---------- undo ---------- */
   {
@@ -316,11 +323,15 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     x.onLog = e => { if (e.event === 'written') throw new Error('the PC went off'); }; await x.go('undo ' + x.logs(/^zip-fill-log/)[0]); x.onLog = null;
     check('undo stopped after the clear: the listing still shows it', [x.zip(f.asana_gid), f.core.zip], [null, '07701']);
     r = await x.go('undo ' + x.logs(/^zip-fill-log/)[0]); check('  and undo again puts the listing right', [r.err, f.core.zip, x.puts.length], [null, undefined, 2]);
-    const c = await ready(many(1)); await c.go('first NYC open'); fs.writeFileSync(path.join(c.home, 'zip-fill-undo-count.json'), '{"day":"2026-12-22","n":100}');
+    const s = await ready(many(1)); await s.go(FNO); s.o.onPut = t => { s.o.onPut = null; t.followers.push({ gid: 'u9', name: 'Sam' }); s.story(t, 'follower_added', 'u1'); };
+    const sl = 'undo ' + s.logs(/^zip-fill-log/)[0], sg = s.rows[0].asana_gid; r = await s.go(sl); const r2 = await s.go(sl);
+    check('undo stopped by a new follower: it names --matt-saw, and stays stopped without it', [r, r2].map(z => [/^STOPPED/.test(z.err || ''), new RegExp('--matt-saw ' + sg).test(z.err || '')]), [[true, true], [true, true]]);
+    r = await s.go(sl + ' --matt-saw ' + sg); check('  and takes --matt-saw', [r.err, s.zip(sg), s.puts.length], [null, null, 2]);
+    const c = await ready(many(1)); await c.go(FNO); fs.writeFileSync(path.join(c.home, 'zip-fill-undo-count.json'), '{"day":"2026-12-22","n":100}');
     r = await c.go('undo ' + c.logs(/^zip-fill-log/)[0]); check('undo has its own hundred', [/used up/.test(r.err), c.puts.length], [true, 1]);
   }
   /* the command line */
-  check('what it will not take', ['', 'fill', 'plan now', 'first', 'first NYC', 'first CT open', 'rest NYC all', 'pass NYC open --matt-saw 5', 'first NYC open --matt-saw', 'undo'].map(l => { try { Z.argsOf(l ? l.split(' ') : []); return l; } catch (e) { return null; } }).filter(Boolean), []);
+  check('what it will not take', ['', 'fill', 'plan now', 'first', 'first NYC', 'first CT open', 'rest NYC all', 'pass NYC open --matt-saw 5', 'first NYC open --matt-saw', 'undo', 'first NJ open --inbox-answered', 'rest NYC open --inbox-answered', 'plan --matt-saw 5', 'undo a.jsonl --matt-saw'].map(l => { try { Z.argsOf(l ? l.split(' ') : []); return l; } catch (e) { return null; } }).filter(Boolean), []);
 
   fs.rmSync(ROOT, { recursive: true, force: true });
   console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

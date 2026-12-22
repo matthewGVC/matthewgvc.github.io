@@ -10,7 +10,8 @@
      node helper/zip-fill.js rest  <state> <group>    the others, 20 at a time; refuses without that pass
      node helper/zip-fill.js undo  <log>              only on Matt's word, desktop app stopped: clears what that log filled, where it is still ours
          <state>  NYC, NJ or FL (NYC first)      <group>  open, closed, completed (in that order)
-         --matt-saw <task>   with first or rest: Matt has seen the new follower, comment, subtask, status or section on that task
+         --matt-saw <task>   with first, rest or undo: Matt has seen the new follower, comment, subtask, status or section on that task
+         --inbox-answered    first NYC open refuses without it: Matt's answer about whose inbox to look at is in the handoff
 
    WHICH ZIP (planZips, pure): 1 Elliman's for this listing (its zip, else the five digits ending its link: one source); 2 a person's
    (core.facts.zip.bySource.Matt); 3 another listing of the same home (place_id) with a zip from 1 or 2; 4 New York only, other units of the
@@ -53,9 +54,9 @@ const OPEN = ['Prep', 'Live', 'Accepted offer', 'In contract'], CLOSED = ['Sold'
 const FITS = { NYC: /^(10[0-4]|11[0-6])/, NJ: /^0[78]/, FL: /^3[234]/ };
 const PROOF_ZIP = '10021';
 const FIRST = 5, BATCH = 20, DAILY = 100, GAP = 5, WAIT = 60, LOOKS = FP.LOOKS;
-const DAY_MS = 864e5;
+const DAY_MS = 864e5, INBOX = '--inbox-answered';
 const USAGE = 'node helper/zip-fill.js plan | prove | first <state> <group> | pass <state> <group> | rest <state> <group> | undo <log>\n'
-  + '  <state> NYC, NJ or FL; <group> open, closed or completed; first and rest also take --matt-saw <task>';
+  + '  <state> NYC, NJ or FL; <group> open, closed or completed; first, rest and undo also take --matt-saw <task>; first NYC open wants ' + INBOX;
 
 /* New York towns by borough. A name not here is no town at all: `plan` prints every one it meets, so the list is checked against the real ones */
 const BOROUGHS = { manhattan: ['new york', 'manhattan'], brooklyn: ['brooklyn', 'williamsburg', 'greenpoint', 'bushwick'],
@@ -504,7 +505,7 @@ async function plan(d) {
     'Zip field: ' + fieldWords(z.fields) + (z.ok ? '. Text in all three.' : '. NOT TEXT IN EVERY ONE: STOP AND ASK MATT. Nothing can be filled.'),
     'The desktop app writes in Asana as: ' + (out.account || '(unknown)') + '.',
     'Following the test task: ' + (out.testFollowers.join(', ') || 'nobody') + '.',
-    'Asana does not let a program read a project\'s rules: look at Customize, Rules in each of the three projects for one that watches Zip.', '',
+    'Asana does not let a program read a project\'s rules. New Jersey\'s 12 were read on 2026-12-22 and none starts on Zip; look at Customize, Rules in New York\'s and Florida\'s for one that watches Zip.', '',
     ['state', 'group'].concat(COUNTS.map(c => c[1])).join(' | ')].concat(counts.map(c => [c.state, c.group].concat(COUNTS.map(k => c[k[0]])).join(' | ')), '',
     'No zip of their own, so the workspace will show one as a changed fact: ' + p.brought + '.',
     'Left out: ' + (Object.keys(p.left).map(k => p.left[k] + ' ' + k).join(', ') || 'none') + '.',
@@ -586,17 +587,19 @@ function waitsFor(p, events, written, state, group) {
 async function start(d, cmd, state, group) {
   const p = newestPlan(d.dir, (d.now || (() => new Date()))());
   if (!p.fieldsOk) throw new Stop('The plan found a Zip field that is not text. Ask Matt. Nothing was sent.');
-  if (!readLogs(d.dir, PROOF).some(x => x.event === 'proof-done')) throw new Stop('The proof on the test listing has not passed: run prove first.');
+  // the newest proof has to be one that passed: a failed one cancels those before it
+  const proofs = readLogs(d.dir, PROOF), newest = proofs.filter(x => x.event === 'proof-start').pop();
+  if (!newest || !proofs.some(x => x.file === newest.file && x.event === 'proof-done')) throw new Stop('The newest proof on the test listing has not passed: run prove first.');
   await mustBeText(d);
   const r = runOf(d, 'log', [cmd, state, group]);
   return { p, r };
 }
 
 async function first(d, state, group, o) {
+  if (state === 'NYC' && group === 'open' && !(o && o.inbox)) throw new Stop('This waits for Matt\'s answer about whose inbox to look at. Once the answer is in the handoff, add ' + INBOX + '. Nothing was sent.');
   const { p, r } = await start(d, 'first', state, group), w0 = waitsFor(p, r.known, r.written, state, group);
   if (w0) throw new Stop(w0.join(' ') + ' comes first: it has not passed yet.');
   if (passed(r.known, state, group)) throw new Stop(state + ' ' + group + ' has passed already: go on with rest.');
-  if (state === 'NYC' && group === 'open') r.say('This waits for Matt\'s answer about whose inbox to look at. Go on only if it is in the handoff.');
   await r.resume(o && o.mattSaw);
   let landed = landedIn(r.known, state, group);
   for (const e of todoOf(p, r.written, state, group)) {
@@ -654,7 +657,7 @@ async function forgetZip(d, r, w) {
   r.log({ event: 'forgot', gid: w.gid });
 }
 
-async function undo(d, name) {
+async function undo(d, name, o) {
   const file = path.basename(String(name || ''));
   if (!/^zip-fill-log-.*\.jsonl$/.test(file) || !fs.existsSync(path.join(d.dir, file))) throw new Stop('Name one of the zip-fill-log files in ' + d.dir + '.');
   if (await d.helperUp()) throw new Stop('The desktop app is running. Stop it first. Nothing was done.');
@@ -668,7 +671,7 @@ async function undo(d, name) {
     let now; try { now = await r.record(w.gid, d.listings[w.state]); } catch (e) { if (e.status === 404) continue; throw r.away(e); }
     if (text(now.fields[w.name]) === null) await forgetZip(d, r, w);
   }
-  await r.resume(d.mattSaw, w => gids.has(w.gid) && w.want === null);
+  await r.resume(o && o.mattSaw, w => gids.has(w.gid) && w.want === null);
   const cleared = new Set(newestWrites(r.known).filter(w => w.want === null && w.landed).map(w => w.gid));
   await r.batches(list.filter(e => !cleared.has(e.gid)), e => r.send(e, null, 'undo', e.zip), async (w, l) => { if (l.landed) await forgetZip(d, r, w); });
   r.log({ event: 'undo-done', of: file, sent: r.sent });
@@ -682,7 +685,9 @@ function argsOf(argv) {
   const a = (argv || []).slice(), cmd = a.shift(), bad = () => new Stop(USAGE);
   const o = { cmd };
   const i = a.indexOf('--matt-saw');
-  if (i !== -1) { if (['first', 'rest'].indexOf(cmd) === -1 || !/^\d+$/.test(a[i + 1] || '')) throw bad(); o.mattSaw = a[i + 1]; a.splice(i, 2); }
+  if (i !== -1) { if (['first', 'rest', 'undo'].indexOf(cmd) === -1 || !/^\d+$/.test(a[i + 1] || '')) throw bad(); o.mattSaw = a[i + 1]; a.splice(i, 2); }
+  const n = a.indexOf(INBOX);
+  if (n !== -1) { a.splice(n, 1); if (cmd !== 'first' || a.join(' ') !== 'NYC open') throw bad(); o.inbox = true; }
   if (cmd === 'plan' || cmd === 'prove') { if (a.length) throw bad(); return o; }
   if (cmd === 'undo') { if (a.length !== 1) throw bad(); o.log = a[0]; return o; }
   if (['first', 'pass', 'rest'].indexOf(cmd) === -1 || a.length !== 2 || STATES.indexOf(a[0]) === -1 || GROUPS.indexOf(a[1]) === -1) throw bad();
@@ -701,7 +706,7 @@ async function main(argv, deps) {
   const unlock = lock(d.dir);
   try {
     if (o.cmd === 'prove') return await prove(d);
-    if (o.cmd === 'undo') return await undo(d, o.log);
+    if (o.cmd === 'undo') return await undo(d, o.log, o);
     if (o.cmd === 'pass') return pass(d, o.state, o.group);
     return await (o.cmd === 'first' ? first : rest)(d, o.state, o.group, o);
   } finally { unlock(); }

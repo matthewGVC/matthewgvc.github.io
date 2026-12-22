@@ -249,12 +249,13 @@
       return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
     }).join(' ');
   }
-  /* a zip as five digits ("7701" from a number field is "07701") */
+  /* a zip as five digits: five as they are, a ZIP+4's first five, or four that lost their zero ("7701" from a number field is "07701").
+     Anything else, "100210" too, is no zip: never cut down to one */
   function zip5(v) {
     if (v === null || v === undefined || v === '') return null;
     var s = String(v).trim();
-    if (/^\d{1,5}$/.test(s)) return ('00000' + s).slice(-5);
-    var m = /^(\d{5})/.exec(s);
+    if (/^\d{4}$/.test(s)) return '0' + s;
+    var m = /^(\d{5})(-\d{4})?$/.exec(s);
     return m ? m[1] : null;
   }
   /* Elliman's own zip for a listing: the snapshot's, else the five digits that end its link; else null */
@@ -549,7 +550,7 @@
       }
 
       /* M26: zip */
-      var az = zip5(f['📍 Zip']), dz = deZip(de);
+      var az = zip5(f['📍 Zip']) || String(f['📍 Zip'] == null ? '' : f['📍 Zip']).trim(), dz = deZip(de);   // one mistyped is shown as it is
       if (az && dz && az !== dz) add('M26', 'M26', 'Asana\'s Zip is ' + az + '; DE says ' + dz + '.', { asana: az, de: dz }, 'Asana');
     }
 

@@ -118,9 +118,11 @@ const SHAPES = [
 ];
 const WORDS = /\b(ssn\b|social security|soc\.? ?sec\b|tax ?id\b|taxpayer id|ein\b|routing\b|aba ?#|iban\b|acct\b|account ?(#|no\b|number|\d)|passport|dob\b|date of birth|driver['\u2019]?s? ?licen[cs]e)/i;
 
+/* a number someone has already blacked out in the file (███, Matt 2026-12-22): left out as the number itself was, so masking changes no record */
+const MASKED = /\u2588/;
 function isPrivate(v) {
   const t = text(v);
-  return !!t && (SHAPES.some(re => re.test(t)) || WORDS.test(t));
+  return !!t && (SHAPES.some(re => re.test(t)) || WORDS.test(t) || MASKED.test(t));
 }
 function clean(v) {
   const t = text(v);

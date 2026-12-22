@@ -50,6 +50,78 @@ details.dl-year[open]:has(.tr-sum){margin-bottom:24px}
 .tr-none{font-weight:500;font-size:13px;color:var(--gvc-text-2)}
 div.tr-row:hover b{text-decoration:none}
 a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
+/* the map above the list (assets/js/track-map.js) */
+.tm{margin-top:24px;--tm-water:color-mix(in srgb,var(--gvc-navy) 9%,var(--gvc-paper))}
+.tm-frame{position:relative;border-radius:14px;overflow:hidden;background:var(--tm-water)}
+.tm-svg{display:block;width:100%}
+.tm-live{touch-action:pan-y pinch-zoom;cursor:grab;user-select:none;-webkit-user-select:none}
+.tm-live:active{cursor:grabbing}
+.tm-live:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:-3px;border-radius:14px}
+.tm-back{fill:color-mix(in srgb,var(--gvc-navy) 3%,var(--gvc-paper))}
+.tm-area{fill:var(--gvc-white);stroke:color-mix(in srgb,var(--gvc-navy) 20%,var(--gvc-paper));stroke-width:.8;vector-effect:non-scaling-stroke}
+.tm-t1{fill:color-mix(in srgb,var(--gvc-cyan) 14%,var(--gvc-white))}
+.tm-t2{fill:color-mix(in srgb,var(--gvc-cyan) 27%,var(--gvc-white))}
+.tm-t3{fill:color-mix(in srgb,var(--gvc-cyan) 41%,var(--gvc-white))}
+.tm-t4{fill:color-mix(in srgb,var(--gvc-cyan) 56%,var(--gvc-white))}
+.tm-live .tm-area[data-a]{cursor:pointer}
+.tm-live .tm-area[data-a]:hover,.tm-area.on{stroke:var(--gvc-navy);stroke-width:2}
+.tm-park{fill:color-mix(in srgb,var(--gvc-ok-ink) 15%,var(--gvc-paper));pointer-events:none}
+.tm-street{fill:none;stroke:var(--gvc-white);stroke-width:1;opacity:.75;vector-effect:non-scaling-stroke;pointer-events:none}
+.tm-near .tm-street{stroke-width:3}
+.tm-dot{fill:var(--gvc-navy);pointer-events:none}
+.tm-svg:not(.tm-near) .tm-dot{opacity:.42}
+.tm-near .tm-dot{stroke:var(--gvc-white);stroke-width:1}
+.tm-near .tm-dot.dim{opacity:.25}
+.tm-near .tm-dot.on{fill:var(--gvc-cyan);stroke:var(--gvc-navy);stroke-width:2.5}
+.tm-hit{fill:transparent;cursor:pointer}
+.tm-focus{fill:none;stroke:var(--gvc-navy);stroke-width:3}
+.tm-name text,.tm-addr{fill:var(--gvc-navy);text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:var(--gvc-white);stroke-width:3.5px;stroke-linejoin:round}
+.tm-name text{font:700 12px var(--gvc-font-label)}
+.tm-name .n{font-weight:600;font-variant-numeric:lining-nums tabular-nums}
+.tm-addr{font:600 11.5px var(--gvc-font-label)}
+.tm-addr.on{font-weight:800}
+.tm-zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--gvc-white);box-shadow:0 2px 10px rgba(0,39,58,.16)}
+.tm-zoom button{width:44px;height:44px;border:0;background:none;color:var(--gvc-navy);font-size:17px;cursor:pointer}
+.tm-zoom button + button{border-top:1px solid var(--gvc-line)}
+.tm-zoom button:hover{background:var(--gvc-surface-2)}
+.tm-zoom button:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:-3px}
+.tm-north{position:absolute;left:14px;bottom:10px;margin:0;font:700 12px var(--gvc-font-label);color:var(--gvc-navy)}
+.tm-north span{display:inline-block;font-size:16px;line-height:1}
+.tm-plates{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.tm-plates:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,1fr)}
+.tm-plate{display:flex;flex-direction:column;padding:0;border:0;border-radius:14px;overflow:hidden;background:var(--gvc-white);color:var(--gvc-navy);text-align:left;cursor:pointer;box-shadow:inset 0 0 0 1px var(--gvc-line)}
+.tm-plate .tm-svg{height:300px;background:var(--tm-water)}
+.tm-plate:hover .tm-cap b{text-decoration:underline;text-underline-offset:3px}
+.tm-plate:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+.tm-plate[disabled]{cursor:default;opacity:.55}
+.tm-cap{display:block;padding:12px 16px 14px;font:500 13px/1.45 var(--gvc-font-body);color:var(--gvc-text-2)}
+.tm-cap b{display:block;font:400 20px/1.25 var(--gvc-font-display);color:var(--gvc-navy)}
+.tm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
+.tm-bar:empty{display:none}
+.tm-place{flex:0 1 300px;min-width:0}
+.tm-place select{width:100%;height:44px;font-size:16px}
+.tm-chip,.tm-off{display:inline-flex;align-items:center;gap:8px;min-height:44px;border:0;border-radius:999px;font:700 14px var(--gvc-font-label);cursor:pointer}
+.tm-chip{padding:0 16px;background:var(--gvc-navy);color:var(--gvc-bone)}
+.tm-off{padding:0 4px;background:none;color:var(--gvc-link)}
+.tm-off:hover{text-decoration:underline;text-underline-offset:3px}
+.tm-credit{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--gvc-text-2)}
+.tr-listbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:32px}
+.tr-group{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--gvc-text-2)}
+.tr-group select{height:44px;font-size:16px;width:auto}
+.tr-listbar .b{height:44px;padding:0 18px;font-size:14px}
+/* how many deals a group holds, beside the others: a quiet bar, said in words at its right */
+.tr-bar{flex:1 1 0;min-width:0;height:6px;margin:0 8px}
+.tr-bar i{display:block;height:100%;width:calc(var(--n)*100%);min-width:3px;border-radius:3px;background:color-mix(in srgb,var(--gvc-cyan) 56%,var(--gvc-white))}
+.dl-year > summary > .tr-title{flex:0 0 auto;max-width:55%}
+.dl-year > summary:has(.tr-bar) > .tr-title{flex:0 0 200px}
+[data-by="year"] .dl-year > summary > .tr-title{flex-basis:64px}
+.dl-year > summary:has(.tr-bar) .tr-sum{flex:0 0 190px;margin:0}
+.tr-find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-top:20px}
+.tr-find .dl-search{margin:0}
+.tr-find .tr-picks{margin:0;flex-wrap:nowrap}
+.tr-find .tr-pick{flex:0 0 170px}
+@media (min-width:1100px){ [data-view="track"] .dl{max-width:960px} }
+.tr-listbar + #trResults > .dl-year:first-child{margin-top:8px}
 details .tr-row{padding-right:24px}   /* prices end where the group's total ends, clear of the chevron */
 
 /* ---------- one deal: the sheet ---------- */
@@ -119,12 +191,15 @@ details .tr-row{padding-right:24px}   /* prices end where the group's total ends
   /* a phone: a group's name on its own line, its count and total under it */
   .dl-year > summary:has(.tr-sum){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-content:center;padding:8px 0;font-size:18px}
   .dl-year > summary:has(.tr-sum) .tr-sum{grid-column:1;grid-row:2;margin:0;text-align:left}
-  .dl-year > summary:has(.tr-sum)::after{grid-column:2;grid-row:1 / span 2;align-self:center}
+  .dl-year > summary:has(.tr-sum)::after{grid-column:2;grid-row:1 / span 3;align-self:center}
   .dl-year > h2:has(.tr-sum){flex-direction:column;gap:2px}
   .dl-year > h2 .tr-sum{margin:0;text-align:left}
+  .tm-plates,.tm-plates:has(> :nth-child(2):last-child){grid-template-columns:1fr 1fr} .tm-plates > :first-child:nth-last-child(3){grid-column:1 / -1}
+  .tm-plate .tm-svg{height:190px} .tm-place{flex:1 1 100%}
   details .tr-row{padding-right:0}
-  .tr-picks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:8px}
-  .tr-picks:not(:has(#trMarket)){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tr-find{grid-template-columns:minmax(0,1fr)} .tr-find .tr-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .tr-find .tr-pick{min-width:0}
+  .dl-year > summary .tr-bar{grid-column:1;grid-row:3;margin:6px 0 0;height:4px}
+  .dl-year > summary:has(.tr-bar) > .tr-title,.dl-year > summary > .tr-title{max-width:none}
   .tr-pick select.inp{padding-left:10px;padding-right:24px}
 }
 

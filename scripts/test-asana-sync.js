@@ -978,8 +978,8 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   const oPD13 = await pdApply(dPD, [pdTask('g-pd13', '12 Elm St, Brielle', 'Active')]);
   const new13 = pdJob(dPD, 'g-pd13');
   check('PD a repeat listing after a sale is a second deal on the place', [dPD.T.properties.length, dPD.T.places.length, new13.place_id, oPD13.unlinked.length], [2, 1, 'pl-13', 0]);
-  check('PD the repeat listing takes the folder and the blank place facts, with their records', [new13.drive_folder, new13.folder_state, new13.core.beds, new13.core.sqft,
-    (new13.core.facts || {}).beds, new13.core.price, ((new13.core.facts || {}).price || {}).source], ['GVC - New Jersey/Resale/Brielle/12 Elm St', 'linked', 4, 2600, oldFacts.beds, 1250000, 'Asana']);
+  check('PD the repeat listing takes the folder, and none of the closed one\'s facts (D166)', [new13.drive_folder, new13.folder_state, new13.core.beds, new13.core.sqft,
+    (new13.core.facts || {}).beds, new13.core.price, ((new13.core.facts || {}).price || {}).source], ['GVC - New Jersey/Resale/Brielle/12 Elm St', 'linked', undefined, undefined, undefined, 1250000, 'Asana']);
   check('PD the old deal is left as it was', [pdJob(dPD, 'g-pd13old').stage, pdJob(dPD, 'g-pd13old').core.price, asanaNotes(dPD, 'p-pd13').length], ['Sold', 1100000, 0]);
 
   dPD = pdDb({ places: [placeRow('pl-13', ELM, 'NJ')], properties: [oldElm(), deal('p-pd14', 'g-pd14old', Object.assign({}, ELM), { stage: 'Off market', place_id: 'pl-13' })] });
@@ -1046,30 +1046,57 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   dPD.T.asana_tasks.find(r => r.gid === 'g-pd28b').ignored = true;
   check('PD ... unless Matt ignored it', why28(await pdApply(dPD, [], { full: false })), []);
 
-  // a repeat listing takes its folder from the newest earlier deal that has one (a later lost pitch had none), its facts from the newest
+  // a repeat listing takes its folder from the newest earlier deal that has one (a later lost pitch had none); a closed deal's facts are never copied (D166)
   dPD = pdDb({ places: [placeRow('pl-13', ELM, 'NJ')], properties: [oldElm({ created_at: '2020-01-01T00:00:00Z' }),
     deal('p-pd29', 'g-pd29lost', Object.assign({ beds: 5 }, ELM), { stage: 'Archived', place_id: 'pl-13', created_at: '2025-06-01T00:00:00Z', milestones: { pitchedOn: { on: '2025-05-01' } } })] });
   await pdApply(dPD, [pdTask('g-pd29', '12 Elm St, Brielle', 'Active')]);
   const new29 = pdJob(dPD, 'g-pd29');
-  check('PD a repeat listing takes the folder of the newest deal that has one, the facts of the newest', [new29.drive_folder, new29.folder_state, new29.core.beds,
+  check('PD a repeat listing takes the folder of the newest deal that has one, and no fact of a closed one', [new29.drive_folder, new29.folder_state, new29.core.beds,
     asanaNotes(dPD, new29.id).filter(c => c.field === 'drive_folder').map(c => c.new_value)],
-    ['GVC - New Jersey/Resale/Brielle/12 Elm St', 'linked', 5, ['GVC - New Jersey/Resale/Brielle/12 Elm St']]);
+    ['GVC - New Jersey/Resale/Brielle/12 Elm St', 'linked', undefined, ['GVC - New Jersey/Resale/Brielle/12 Elm St']]);
+
+  // D166: a listing's own year folder is never shared: the copy takes the newest other row's folder, or none
+  {
+    const HOME = 'GVC - New Jersey/Rentals/12 Elm St', on = (id, folder, at, extra) => deal(id, 'g-' + id, Object.assign({}, ELM), Object.assign({ stage: 'Sold', place_id: 'pl-13', drive_folder: folder, folder_state: 'linked', created_at: at }, extra));
+    const run = async props => { const d = pdDb({ places: [placeRow('pl-13', ELM, 'NJ')], properties: props }); await pdApply(d, [pdTask('g-yf', '12 Elm St, Brielle', 'Active')]); return d; };
+    const a = await run([on('y1', HOME, '2020-01-01T00:00:00Z'), on('y2', HOME + '/2025 listing', '2025-01-01T00:00:00Z')]);
+    check('PD a repeat listing skips another listing\'s year folder', [pdJob(a, 'g-yf').drive_folder, a.T.properties.find(p => p.id === 'y2').drive_folder], [HOME, HOME + '/2025 listing']);
+    const b = await run([on('y3', HOME + '/2025 listing', '2025-01-01T00:00:00Z')]);
+    check('PD ... and stays with no folder when that is the only one', [pdJob(b, 'g-yf').drive_folder || null, pdJob(b, 'g-yf').folder_state, asanaNotes(b, pdJob(b, 'g-yf').id).some(c => c.field === 'drive_folder')], [null, 'unlinked', false]);
+  }
+
+  // D166: only a live deal's facts are copied, so a sale and its rental still share them and a newer closed one can't hide them
+  {
+    const REC = { value: 4, source: 'DE', bySource: { DE: 4 } };
+    const sale = deal('p-lv', 'g-lv', Object.assign({ beds: 4, facts: { beds: REC } }, ELM), { stage: 'Live', kind: 'sale', place_id: 'pl-13', created_at: '2025-01-01T00:00:00Z' });
+    const rented = deal('p-rt', 'g-rt', Object.assign({ beds: 2 }, ELM), { stage: 'Rented', kind: 'rental', place_id: 'pl-13', created_at: '2026-01-01T00:00:00Z' });
+    const sold = Object.assign(JSON.parse(JSON.stringify(sale)), { stage: 'Sold' });
+    const RENT = { fields: { 'Sale/Rent': 'For Rent' } };
+    const go = async (props, extra) => { const d = pdDb({ places: [placeRow('pl-13', ELM, 'NJ')], properties: props }); await pdApply(d, [pdTask('g-fx', '12 Elm St, Brielle', 'Active', extra)]); return d; };
+    const live = await go([JSON.parse(JSON.stringify(sale)), rented], RENT);
+    check('PD a rental beside a live sale takes the sale\'s facts, not the newer closed rental\'s', [pdJob(live, 'g-fx').kind, pdJob(live, 'g-fx').core.beds, pdJob(live, 'g-fx').core.facts.beds], ['rental', 4, REC]);
+    const gone = await go([JSON.parse(JSON.stringify(sold))]), old = gone.T.properties.find(p => p.id === 'p-lv');
+    check('PD a home that comes back copies no closed fact, and the old listing is unchanged', [pdJob(gone, 'g-fx').core.beds, asanaNotes(gone, pdJob(gone, 'g-fx').id).some(c => c.note === 'From the earlier deal at this place'), old.core, old.stage],
+      [undefined, false, sold.core, 'Sold']);
+    const row = pdJob(live, 'g-fx'); await pdApply(live, [pdTask('g-fx', '12 Elm St, Brielle', 'Active', RENT)]);
+    check('PD synced again, a listing keeps every fact it had', pdJob(live, 'g-fx').core.facts.beds, REC);
+  }
 
   // a place in a building: the building's facts are read from the building, never copied onto the new deal; a place with no building copies them
   {
     const REC = { value: 'No pets', source: 'Matt', bySource: { Matt: 'No pets' } };
     const UNIT = { address: '401 E89', unit: '2A', beds: 3, petPolicy: 'No pets', facts: { petPolicy: REC } };
     const dB = pdDb({ places: [placeRow('pl-b1', UNIT, 'NYC', { building_id: 'b-1' })], buildings: [{ id: 'b-1', key: 'NYC|401 e89', label: '401 E89', facts: {} }],
-      properties: [deal('p-b1', 'g-b1old', UNIT, { market: 'NYC', stage: 'Archived', place_id: 'pl-b1', created_at: '2025-06-01T00:00:00Z' })] });
+      properties: [deal('p-b1', 'g-b1old', UNIT, { market: 'NYC', kind: 'rental', place_id: 'pl-b1', created_at: '2025-06-01T00:00:00Z' })] });
     await pdApply(dB, [pdTask('g-b1', '401 E89 - 2A', 'Active', NYCX)]);
     const nb = pdJob(dB, 'g-b1');
-    check('PD a repeat unit in a building copies its place facts but not the building\'s', [nb.place_id, nb.core.beds, nb.core.petPolicy, nb.core.facts && nb.core.facts.petPolicy,
+    check('PD a sale beside a live rental in a building copies its place facts but not the building\'s', [nb.place_id, nb.core.beds, nb.core.petPolicy, nb.core.facts && nb.core.facts.petPolicy,
       asanaNotes(dB, nb.id).filter(c => c.note === 'From the earlier deal at this place').map(c => c.field)], ['pl-b1', 3, undefined, undefined, ['beds']]);
     const NJU = { address: '12 Elm St', city: 'Brielle', beds: 3, petPolicy: 'No pets', facts: { petPolicy: REC } };
-    const dN = pdDb({ places: [placeRow('pl-n1', NJU, 'NJ')], properties: [deal('p-n1', 'g-n1old', NJU, { stage: 'Archived', place_id: 'pl-n1', created_at: '2025-06-01T00:00:00Z' })] });
+    const dN = pdDb({ places: [placeRow('pl-n1', NJU, 'NJ')], properties: [deal('p-n1', 'g-n1old', NJU, { kind: 'rental', place_id: 'pl-n1', created_at: '2025-06-01T00:00:00Z' })] });
     await pdApply(dN, [pdTask('g-n1', '12 Elm St, Brielle', 'Active')]);
     const nn = pdJob(dN, 'g-n1');
-    check('PD a repeat listing at a place with no building still inherits a board rule, and logs it', [nn.core.petPolicy, nn.core.facts && nn.core.facts.petPolicy,
+    check('PD a sale beside a live rental at a place with no building inherits a board rule, and logs it', [nn.core.petPolicy, nn.core.facts && nn.core.facts.petPolicy,
       asanaNotes(dN, nn.id).filter(c => c.note === 'From the earlier deal at this place').map(c => c.field).sort()], ['No pets', REC, ['beds', 'petPolicy']]);
   }
 

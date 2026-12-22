@@ -30,6 +30,11 @@
      same clock (built_from.clock, else 'disk': the helper reads G:); across
      clocks a file's date is not judged, its path and version still are.
 
+     GVC_STALE.counts(doc, row) → is the record this folder's? A piece made before the listing's fresh folder began
+       (GVC_DRIVE_RULES.freshOf, D166; output.madeAt, else built_at; no date is before) counts as no record: its PDF
+       is under Earlier files. stale() asks it first, and so does whatever draws the PDF's link. With no fresh
+       folder, or no drive-rules.js (the TV page), every record counts.
+
      GVC_STALE.words(changes) → 'price, agents'
 
      Slice 5: a built_from with v: 2 names its piece (brochure, postcards,
@@ -47,9 +52,9 @@
    ============================================================ */
 (function (global, factory) {
   'use strict';
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./sheet-job.js'), require('./job-facts.js'), require('./piece-job.js'));
-  else global.GVC_STALE = factory(global.GVC_SHEETJOB, global.GVC_FACTS, function () { return global.GVC_PIECEJOB; });
-})(typeof window !== 'undefined' ? window : globalThis, function (S, F, PJ) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./sheet-job.js'), require('./job-facts.js'), require('./piece-job.js'), function () { return require('./drive-rules.js'); });
+  else global.GVC_STALE = factory(global.GVC_SHEETJOB, global.GVC_FACTS, function () { return global.GVC_PIECEJOB; }, function () { return global.GVC_DRIVE_RULES; });
+})(typeof window !== 'undefined' ? window : globalThis, function (S, F, PJ, rules) {
   'use strict';
 
   var EXTRA_LABELS = { rent: 'Rent', city: 'Town', headline: 'Headline', mapAddresses: 'Mapped addresses', comps: 'Comps',
@@ -123,10 +128,18 @@
     }
   }
 
+  function counts(doc, row) {
+    if (!doc) return false;
+    var R = rules(), fresh = R ? R.freshOf(row) : null;
+    if (!fresh) return true;
+    var at = Date.parse((doc.output && doc.output.madeAt) || doc.built_at);
+    return !isNaN(at) && !(at < Date.parse(fresh.since));
+  }
+
   function stale(doc, row, opts) {
     opts = opts || {};
     var bf = doc && doc.built_from;
-    if (!bf || typeof bf !== 'object' || Array.isArray(bf)) return { state: opts.fileFound ? 'untracked' : 'none', changes: [] };
+    if (!bf || typeof bf !== 'object' || Array.isArray(bf) || !counts(doc, row)) return { state: opts.fileFound ? 'untracked' : 'none', changes: [] };
     var changes = [], add = function (field, label, was, now) { changes.push({ field: field, label: label, was: was, now: now }); };
     if (bf.v === 2) {
       staleV2(bf, row || {}, opts, add);
@@ -174,5 +187,5 @@
     return (changes || []).map(function (c) { return String(c.label || c.field).toLowerCase(); }).join(', ');
   }
 
-  return { stale: stale, words: words };
+  return { stale: stale, counts: counts, words: words };
 });

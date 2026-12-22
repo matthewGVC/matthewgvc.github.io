@@ -71,7 +71,6 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const dayOf = v => (v ? String(v).slice(0, 10) : null);
 const byAt = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 const clone = x => (x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)));
-const stripDeal = p => { const n = T.P.norm(p); return RULES.DEAL_FOLDER.test(T.P.last(n)) ? T.P.parent(n) : n; };
 const nowOf = o => new Date(o && o.now ? (typeof o.now === 'function' ? o.now() : o.now) : Date.now());
 
 /* ---------------- one task, read the way the sync reads it ---------------- */
@@ -236,7 +235,7 @@ function folderFor(o) {
       if (l.state === 'ok') return { path: l.real, how: 'rule' };
     }
   }
-  if (o.found) return { path: stripDeal(o.found), how: 'address' };
+  if (o.found) return { path: RULES.freshBase(o.found), how: 'address' };
   return null;
 }
 

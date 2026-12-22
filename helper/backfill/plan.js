@@ -70,7 +70,7 @@ function stableInput(input) {
   Object.keys(KEYS).forEach(k => { out[k] = sortBy(input[k], KEYS[k]); });
   return out;
 }
-const stripDeal = p => { const n = P.norm(p); return RULES.DEAL_FOLDER.test(P.last(n)) ? P.parent(n) : n; };
+const stripDeal = p => RULES.freshBase(p);
 const driveId = url => { const m = /\/folders\/([A-Za-z0-9_-]+)|[?&]id=([A-Za-z0-9_-]+)/.exec(String(url || '')); return m ? m[1] || m[2] : null; };
 
 function context(input) {
@@ -180,7 +180,7 @@ function placeFolderOps(ctx, r, o) {
   if (o.building && nowL.state === 'ok' && P.lc(now) !== P.lc(want) && !P.below(want, now)) {
     const mine = new Set(o.deals.map(d => d.id));
     const others = ctx.stored.some(s => !(s.table === 'properties' && mine.has(s.id)) && P.under(translate(ctx, s.folder).path, now));
-    const odd = (nowL.node.dirs || []).some(x => !x.file && !String(x.name).startsWith('.') && !RULES.allowedInJob(x.name) && !/^docs?$/i.test(x.name) && !RULES.DEAL_FOLDER.test(x.name));
+    const odd = (nowL.node.dirs || []).some(x => !x.file && !String(x.name).startsWith('.') && !RULES.allowedInJob(x.name) && !/^docs?$/i.test(x.name) && !RULES.isYearFolder(x.name));
     if (others || odd) return q('Other places live in this building: rename it on its building row');
   }
   if (nowL.state === 'absent') {

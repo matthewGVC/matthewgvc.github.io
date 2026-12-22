@@ -1,6 +1,8 @@
 /* ============================================================
    BACKFILL PLAN DEVELOPMENTS: the D: rows (rule 7 of helper/backfill/plan.js).
 
+   Finished one-off work. Before it is ever run again, teach it drive-rules.js LISTING_FOLDER ("2026 listing", D166).
+
    Pure. One D: row per dev_projects row, and one per folder directly in a market's
    New Development that no dev_projects row has (EXCLUDE_DEV and the templates excepted;
    `00 SFH TEMPLATE` is a single-house build row). A folder with no dev_projects row is a

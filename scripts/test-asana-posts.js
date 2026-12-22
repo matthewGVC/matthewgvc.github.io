@@ -99,6 +99,24 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
     due_on: '2026-10-01', completed_at: '2026-10-01T15:00:00Z', last_seen: '2026-10-23T12:00:00.000Z', property_id: 'phc', dev_project_id: null });
   check('applyPosts: a post gone from the project loses its job', writes[1].rows, [{ gid: 'old', project_gid: 'social', kind: 'post', property_id: null, dev_project_id: null }]);
 
+  // a posted (completed) post stays with the listing it was made for; a new listing at the place never takes it (D166)
+  {
+    const rows = [deal('old', '41 Bay Rd', { stage: 'Sold', created_at: '2024-01-01T00:00:00Z' }), deal('new', '41 Bay Rd', { created_at: '2026-10-01T00:00:00Z' })];
+    const go = async (list, cache, post) => {
+      const asked = [], w = [];
+      await P.applyPosts({ client: { select: async (t, m, cols) => { asked.push([t, cols]); return t === 'properties' ? list : t === 'dev_projects' ? [] : cache; }, upsert: async (t, r) => { w.push(...r); } },
+        posts: [Object.assign({ gid: 'x', name: 'Post', projectGid: 'social', tags: ['41 Bay Rd'] }, post)], now: new Date('2026-10-23T12:00:00Z') });
+      return { to: w[0].property_id, cols: asked.find(a => a[0] === 'asana_tasks')[1] };
+    };
+    const DONE = { completedAt: '2024-05-01T15:00:00Z' }, was = id => [{ gid: 'x', project_gid: 'social', property_id: id }];
+    const kept1 = await go(rows, was('old'), DONE);
+    check('applyPosts: a completed post stays with its own listing, and the read asks for it', [kept1.to, kept1.cols], ['old', 'gid,project_gid,property_id']);
+    check('applyPosts: it stays even after its listing\'s address changes', (await go([Object.assign({}, rows[0], { label: '9 Other Rd', core: { address: '9 Other Rd', unit: null }, place_id: 'pl-9' }), rows[1]], was('old'), DONE)).to, 'old');
+    check('applyPosts: an open post still goes to the lead deal', (await go(rows, was('old'), {})).to, 'new');
+    check('applyPosts: a listing that is gone lets it go again', (await go([rows[1]], was('old'), { completedAt: '2026-10-05T15:00:00Z' })).to, 'new');
+    check('applyPosts: a completed post with no listing never lands on a newer one', [(await go(rows, was(null), DONE)).to, (await go([rows[1]], [], DONE)).to], ['old', null]);
+  }
+
   let routines = null;
   await P.readPosts({ get: async (path, q) => { routines = q.opt_fields; return [
     { gid: 'r1', name: 'Daily Instagram Engagement', memberships: [{ section: { name: 'Tasks & Routines' } }] },

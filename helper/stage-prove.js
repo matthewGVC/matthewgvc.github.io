@@ -2,7 +2,7 @@
    STAGE PROVE — the proof that moving a listing into Asana's Graveyard is quiet (R3b, D164; Matt's yes, 2026-12-18 and 2026-12-20).
 
    The first proof (2026-12-20) found that Asana's own rule ("Section/Status Sync") sets the Listing Status from the section a
-   second or two after a move, that moving a task into In Prep to List or Active makes about ten subtasks and emails people,
+   second or two after a move, that moving a task into In Prep to List or Active makes about twenty subtasks and emails people,
    and that moving into the Graveyard made no subtasks and added no followers. So the only move the workspace makes is into
    the Graveyard, and this proof makes that one move ONCE on the TEST listing while a second Asana login watches its inbox.
 

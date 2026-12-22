@@ -7,12 +7,16 @@
      GVC_KIT.track({ kind: 'sale'|'rental', market: 'NYC'|'NJ'|'FL',
                      pieces,      // GVC_HEALTH.health(...).pieces
                      checklist,   // row.asana.checklist
-                     match })     // row.match { list: [{ code, key, text }] }
+                     match,       // row.match { list: [{ code, key, text }] }
+                     fresh })     // GVC_DRIVE_RULES.freshOf(row), or null
        → { rows: [{ key, label, state, file, older, step, mismatch }],
            checklistOnly: [{ name, done, doneOn }] }
 
    state: done (file and tick) · fileOpen (file, Asana open) · tickedNoFile ·
+   notHere (ticked before the listing's fresh folder began, D166: no file is missing) ·
    notStarted · notUsed (signage in NYC) · tracked (video, tracked only).
+     GVC_KIT.tickedBefore(step, fresh) → was the step ticked on or before the New York day the
+                     fresh folder began (no tick date counts as before)? The Match check asks it too.
    Advertising Spots and Send Just Listed Email (NYC) are checklist only:
    a tick, never a file (D74).
 
@@ -75,6 +79,14 @@
   function low(s) { return String((s && s.name) || '').toLowerCase(); }
   function view(s) { return { name: s.name, done: !!s.done, doneOn: s.doneOn || null, who: s.who || null }; }
 
+  function nyDay(iso) {
+    var t = Date.parse(iso);
+    return isNaN(t) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+  }
+  function tickedBefore(step, fresh) {
+    return !!(step && step.done && fresh && (!step.doneOn || String(step.doneOn).slice(0, 10) <= nyDay(fresh.since)));
+  }
+
   function stepFor(key, steps) {
     var re = key === 'video' ? STEPS.video : null;
     if (!re) STEPS.pieces.forEach(function (ps) { if (ps[0] === key) re = ps[1]; });
@@ -100,7 +112,7 @@
       else if (key === 'postcard' && input.kind === 'rental') state = 'notUsed';   // rentals get no postcard (the job page offers none; overhaul 6)
       else if (current && step) state = step.done ? 'done' : 'fileOpen';
       else if (current) state = 'done';
-      else if (step && step.done) state = 'tickedNoFile';
+      else if (step && step.done) state = tickedBefore(step, input.fresh) ? 'notHere' : 'tickedNoFile';
       else state = 'notStarted';
       var file = null;
       if (current) {
@@ -124,5 +136,5 @@
     return { rows: rows, checklistOnly: only };
   }
 
-  return { track: track, realFiles: realFiles, STEPS: STEPS, KEYS: KEYS, LABELS: LABELS };
+  return { track: track, tickedBefore: tickedBefore, realFiles: realFiles, STEPS: STEPS, KEYS: KEYS, LABELS: LABELS };
 });

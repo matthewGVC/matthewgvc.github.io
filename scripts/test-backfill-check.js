@@ -28,6 +28,10 @@ check('a case-only difference in the folder agrees', agreement({ props: [deal('i
 
 /* a year folder: the place is compared, not the year folder; a combined unit compares as 18 19E */
 check('a deal under 2026 Sale agrees when its place does', agreement({ props: [deal('d', '565 WEA - 10E', NY + '/565 WEA/10E/2026 Sale')], tasks: [task('d', '565 WEA - 10E')] }), []);
+check('a deal in its own year folder agrees when its place does, in any market (D166)', agreement({ props: [
+  deal('y1', '565 WEA - 10E', NY + '/565 WEA/10E/2026 listing'), deal('y2', '565 WEA - 10E', NY + '/565 WEA/10E/2026 rental 2', { kind: 'rental' }),
+  deal('y3', '84 Diane Dr', 'GVC - New Jersey/Rentals/84 Diane Dr/2026 rental', { market: 'NJ', kind: 'rental' }), deal('y4', '9 Palm Way', 'GVC - Florida/Resale/9 Palm Way/2026 listing', { market: 'FL' })],
+  tasks: [task('y1', '565 WEA - 10E'), task('y2', '565 WEA - 10E (Rental)'), task('y3', '84 Diane Dr (Rental)'), task('y4', '9 Palm Way')] }), []);
 check('18/19E is 18 19E', agreement({ props: [deal('e', '401 E89 - 18/19E', NY + '/401 E89/18 19E')], tasks: [task('e', '401 E89 - 18/19E')] }), []);
 check('a rental Asana name and label agree without (Rental)', agreement({ props: [deal('f', '84 Diane Dr', 'GVC - New Jersey/Rentals/84 Diane Dr', { market: 'NJ', kind: 'rental' })], tasks: [task('f', '84 Diane Dr (Rental)')] }), []);
 check('an NJ resale wants its town folder', agreement({ props: [deal('g', '12 Elm Rd', 'GVC - New Jersey/1. Residential Sales/1. Resale/Colts Neck/12 Elm Rd', { market: 'NJ' })],

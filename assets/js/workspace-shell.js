@@ -62,7 +62,7 @@
   var ICONS = {
     folder: 'folder', link: 'link', sync: 'arrows-clockwise', search: 'magnifying-glass', file: 'file-text', photo: 'image',
     check: 'check', plus: 'plus', arrow: 'arrow-right', alert: 'warning-circle', clock: 'clock', people: 'users', copy: 'copy',
-    archive: 'archive', restore: 'arrow-counter-clockwise', more: 'dots-three'
+    archive: 'archive', restore: 'arrow-counter-clockwise', more: 'dots-three', cheat: 'clipboard-text'
   };
   function icon(n) { return '<i class="ph ph-' + (ICONS[n] || 'circle') + ' i" aria-hidden="true"></i>'; }
   /* a job's Asana / Drive / DE badges (GVC_WS.syncOf): a tick, a cross or a dash */

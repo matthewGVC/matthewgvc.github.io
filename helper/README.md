@@ -75,7 +75,7 @@ the matching site code must be on `main`.
 
 ## Property folders (stage 9, migration 0033: `folder-make.js`, `folder-where.js`)
 
-A row in `folder_requests` (from the job page's Make its folder, the Add a property to Drive page, the Errors page's
+A row in `folder_requests` (from the job page's Make its folder, the Add a property/building page, the Errors page's
 Make it, or the nightly scan when the answer is certain) asks the helper to make a property's Drive folder. It checks
 every 15 seconds (a request is picked up within 15 seconds; the page doesn't call `POST /folders/run`, which would start it at once); it works through the waiting rows oldest first, one at a time, and a
 row left `working` by a helper that stopped goes back to waiting. Only the owner, ops and the helper may add a row; two

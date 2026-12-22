@@ -215,9 +215,9 @@ Every job folder follows one standard, by job type (resale, rental, sfh, newdev)
 `node scripts/job-folders.js <type> "<job folder>"` (add `--apply` to create what's missing). It only creates
 folders; it never moves, renames or deletes anything.
 
-### Adding a property to Drive
+### Adding a property or building
 A job with no folder gets **Make its folder** on its page; a building or property with no deal yet goes through
-**Add a property to Drive** (`workspace/add-place/`, linked from Resell). Both, and the Errors page's **Folder would go
+**Add a property/building** (`workspace/add-place/`, linked from Resell). Both, and the Errors page's **Folder would go
 here** line (M35, from the nightly scan's decision-25 pass), add a `folder_requests` row (migration 0033). Only Matt and
 ops may ask; Matt's desktop helper (`helper/folder-make.js`) makes the folder and its starter folders by the rule and
 only ever makes folders, and its quiet Asana step is switched by `%USERPROFILE%\.gvc-helper\folder-asana.json` (the Drive Link fill is on; the subtask tick is off).
@@ -229,7 +229,7 @@ request's market, makes the folder, then one Asana task (`createListingTask` in 
 then asks the sync for that one task and links the folder to the listing it makes (`makeListing` and `finishTasks` in `helper/folder-make.js`; migration 0044,
 applied). Asana stays the master of which listings exist: the page never writes a listing, and one request never makes two tasks. A stop after the create call
 that cannot be told from a made task ("sending") is never asked again and the page draws no retry for it; a damaged daily-count file counts as the cap reached.
-With the file off the page is "Add a property to Drive" and a listing request is a folder only; with it on for the market, the page is the new form and the steps above run. **New Jersey and Florida** (R11) are built and
+The page is always called "Add a property/building". With the file off it asks for a folder only; with it on for the market, the page is the new form and the steps above run, and **What to add** there still offers **Just a folder** (a building, or a home with no listing yet). A row gone quiet for 15 minutes closes the new form and the page says new listings are paused. A property that already has a listing gets a calm answer, "This property already exists", with **Open** and, where it may, **Start a fresh folder**; under View as nothing is sent. **New Jersey and Florida** (R11) are built and
 switched off: name them in `markets` to turn them on. There a new listing always says its town (`townMatters` in `markets.js`): it goes to Asana's City/Hood (the page says so when Asana's list lacks it), changes the folder only for a New Jersey sale, and
 keeps one street and number in two towns apart, in the form, the desktop app and the sync's own match (`townsAgree` in `helper/asana/link.js`: two homes only when Asana named both towns, `asanaTown`, never a town Elliman or a person gave). A new listing takes an old one's place, and with it the folder, only when both have a town and it is the same one; with a blank on either side it gets a place of its own (`placeOfTown` in `helper/place-store.js`). Two homes that would share a folder, a folder with files that no listing is linked to while another town has a home at the address, and a development's own house (`devAt` in `helper/asana/homes.js`), are stops in words. An ops
 manager may ask only in their own markets (`GVC_SEES.can(who, 'folders', market)`; `may_ask_folder_for`, migration 0052). `node helper/start-prove.js <project gid> [NJ|FL]` proves the creator on a private
@@ -449,7 +449,7 @@ managers; an ops manager reads their own markets only, on the page and in the da
 `workspace/deals/?view=sheets` finds a deal sheet by address and holds no name or price;
 `workspace/deals/?id=<record id>` is one deal laid out as the paper sheet (`assets/js/deals-page.js`; the labels and words are
 `assets/js/deal-sheet.js`, held to the kept list by `node scripts/test-deal-sheet.js`). A listing's page has a quiet **Deal sheet** line at
-the foot of Stages and dates for the same people (`assets/js/job-page/deal-link.js`). The gate comes before every read, nothing from the
+the foot of Stages and dates for the same people (`assets/js/job-page/deal-link.js`); another deal at the same place (`other` there: the other side, closed before the listing began, or dated 60 days after it closed) never sits there, only in the Deals card or in a small card, **Past deals here**. The gate comes before every read, nothing from the
 tables goes into storage or the Ctrl K search, and nothing is exported. A deal's page has **Print the transaction sheet** for the same
 people: one US Letter page for the deal's attorneys, printed through the browser (`sheetForPrint` in `assets/js/deal-sheet.js` decides every
 line; the print styles are in `assets/css/deals.css`). The workspace keeps no copy and no log of a print. Because the page is sent outside

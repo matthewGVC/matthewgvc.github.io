@@ -700,20 +700,21 @@ function part(n) {
   check('pied-a-terre: an NJ house shows none of them', ['totalShares', 'buildingTaxBase', 'taxYear', 'unitShares'].map(n => names3.includes(n)), [false, false, false, false]);
   await t.ctx.close();
 
-  // stage 7: the Facts card's "Cheat sheet" button opens the screen Cheat Sheet in the same tab, on New York listings only
+  // the Cheat Sheet button in the row at the top opens the screen Cheat Sheet in the same tab, on New York listings only, and is the only one on the page
   t = await open(browser, { path: LISTING });
-  check('cheat sheet button: an NYC listing goes to the screen page, same tab', await t.page.$eval('#cheatLink', a => [a.getAttribute('href'), a.getAttribute('target'), a.textContent.trim()]), ['../cheat-sheet/?listing=100-example-st-4a', null, 'Cheat sheet']);
+  check('cheat sheet button: an NYC listing goes to the screen page, same tab', await t.page.$eval('#cheatLink', a => [a.getAttribute('href'), a.getAttribute('target'), a.textContent.trim()]), ['../cheat-sheet/?listing=100-example-st-4a', null, 'Cheat Sheet']);
+  check('cheat sheet button: one on the page, last in the row before More, filled so it stands apart from the links beside it, and as tall as they are', await t.page.$eval('#cheatLink', a => { const row = a.parentElement, others = [...row.querySelectorAll(':scope > a.b')].filter(x => x !== a); return [document.querySelectorAll('main a[href*="cheat-sheet/"]').length === 1, others.length > 0 && others.every(o => o.compareDocumentPosition(a) & 4), others.every(o => getComputedStyle(o).backgroundColor !== getComputedStyle(a).backgroundColor), others.every(o => o.getBoundingClientRect().height === a.getBoundingClientRect().height)]; }), [true, true, true, true]);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
   check('cheat sheet button: an NJ listing has none', [await t.page.$('#factsCard') !== null, await t.page.$('#cheatLink'), t.errors], [true, null, []]);
   await t.ctx.close();
 
-  // R2: beside "Cheat sheet", a New York listing in a building gets "The building", a link to its page; a listing with no building gets none; an NJ listing has neither
+  // R2: on the Facts card, a New York listing in a building gets "The building", a link to its page; a listing with no building gets none; an NJ listing has neither
   t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a' });
-  check('the building link: a listing in a building has "The building" beside the Cheat sheet button, to the building page, same tab', [await t.page.$eval('#buildingLink', a => [a.getAttribute('href'), a.getAttribute('target'), a.textContent.trim()]), await t.page.$eval('#cheatLink', a => a.previousElementSibling && a.previousElementSibling.id)], [['../building/?id=b1', null, 'The building'], 'buildingLink']);
+  check('the building link: a listing in a building has "The building" on its Facts card, to the building page, same tab', [await t.page.$eval('#buildingLink', a => [a.getAttribute('href'), a.getAttribute('target'), a.textContent.trim()]), await t.page.$eval('#buildingLink', a => !!a.closest('#factsCard'))], [['../building/?id=b1', null, 'The building'], true]);
   await t.ctx.close();
   t = await open(browser, { path: LISTING });
-  check('the building link: an NYC listing with no building has none, and keeps its Cheat sheet button', [await t.page.$('#buildingLink'), await t.page.$('#cheatLink') !== null], [null, true]);
+  check('the building link: an NYC listing with no building has none, and keeps its Cheat Sheet button', [await t.page.$('#buildingLink'), await t.page.$('#cheatLink') !== null], [null, true]);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
   check('the building link: an NJ listing has none', [await t.page.$('#buildingLink'), await t.page.$('#cheatLink')], [null, null]);
@@ -2406,6 +2407,14 @@ function part(n) {
     check('showings: ' + name + ' reads the card and is offered nothing to add or remove', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#shwAdd, #showingsCard [data-fbadd], #showingsCard [data-rm], [data-shrm]', e => e.length)], [4, 0]);
     await t.ctx.close();
   }
+  for (const as of ['ops-nyc', 'agent-nyc']) {
+    t = await open(browser, { path: LISTING, rows: mineRows({ typed_showings: [] }), init: `sessionStorage.setItem('gvc.viewas', '${as}')` });
+    check('showings: none yet, viewed as ' + as + ': the empty card they would see, its button greyed', [await t.page.$$eval('#showingsCard .shw-new', e => e.map(x => x.textContent.trim())), await t.page.$$eval('#showingsCard .shw-new button', e => e.map(x => x.disabled)), /No showings recorded yet/.test(await card(t.page, '#showingsCard')), await t.page.$('#shwAdd')], [['Add a showing Preview only'], [true], true, null]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: LISTING, rows: mineRows({ typed_showings: [] }), members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] });
+  check('showings: none yet, for someone who could not add one: no card', await t.page.$('#showingsCard'), null);
+  await t.ctx.close();
   { const R = E0(); R.properties[0].stage = 'Archived'; t = await open(browser, { path: LISTING, rows: R });
     check('showings: an archived listing takes no new one', await t.page.$('#shwAdd'), null); await t.ctx.close(); }
   { const R = E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-4))] }); R.properties[0].dev_project_id = 'd1'; t = await open(browser, { path: LISTING, rows: R });
@@ -2560,6 +2569,11 @@ function part(n) {
       check('folder: ' + role + (may ? ' sees Make its folder' : ' does not'), !!(await fbtn(t.page)), may);
       await t.ctx.close();
     }
+    // the owner's View as: drawn as that person sees it, never sent, even by a click the page did not draw
+    t = await open(browser, { path: FOLD, init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') });
+    await t.page.evaluate(() => { const g = document.getElementById('fmkGo'); g.disabled = false; g.click(); }); await settle(t.page);
+    check('folder: under View as Make its folder says Preview only and asks for nothing', [/Preview only/.test(await fcard(t.page)), t.writes.filter(w => /folder_requests/.test(w))], [true, []]);
+    await t.ctx.close();
     // the wanted path first, and a Live or Prep deal is not asked Sale or Rental
     t = await open(browser, { path: FOLD });
     p = t.page;
@@ -3852,8 +3866,8 @@ function part(n) {
     const DID = n => '0d0d0000-0000-4000-8000-' + String(n).padStart(12, '0');
     const dealRows = (over) => { const x = rowsFor(); x.properties[0].place_id = 'pl1'; (x.places = x.places || []).push({ id: 'pl1', building_id: null, buildings: null });
       x.deal_records = [
-        { id: DID(1), source: 'nyc-closed', market: 'NYC', place_id: 'pl1', closing_date: '2019-03-14', contract_date: '2019-01-10', sale_price: 1250000, address: '100 Example St', unit: '4A' },
-        { id: DID(2), source: 'nyc-progress', market: 'NYC', place_id: 'pl1', closing_date: null, contract_date: '2026-11-03' },
+        { id: DID(1), source: 'nyc-closed', market: 'NYC', place_id: 'pl1', side: 'list', closing_date: '2019-03-14', contract_date: '2019-01-10', sale_price: 1250000, address: '100 Example St', unit: '4A' },
+        { id: DID(2), source: 'nyc-progress', market: 'NYC', side: 'list', place_id: 'pl1', closing_date: null, contract_date: '2026-11-03' },
         { id: DID(3), source: 'nyc-closed', market: 'NYC', place_id: 'pl-other', closing_date: '2020-02-02', contract_date: null }];
       x.deal_parties = [{ deal_id: DID(1), role: 'seller', position: 1, name: 'Pat Sample' }];
       return Object.assign(x, over || {}); };
@@ -3861,22 +3875,28 @@ function part(n) {
     const q = (u, k) => new URLSearchParams(u.split('?')[1] || '').get(k);
     const lineOf = page => page.$$eval('#dealSheetHost .dsl a', a => a.map(x => [x.textContent, x.getAttribute('href')]));
     const OPS_NY = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] }, OPS_NJ = { name: 'Ops Shore', initials: 'OS', role: 'ops', market: 'NJ', markets: ['NJ'] };
-    const WANT = [['Deal sheet \u00b7 in progress, in contract since 3 Nov 2026', '../deals/?id=' + DID(2)], ['Deal sheet \u00b7 closed 14 Mar 2019', '../deals/?id=' + DID(1)]];
+    const WANT = [['Deal sheet \u00b7 in progress, in contract since 3 Nov 2026', '../deals/?id=' + DID(2)]], PAST = [['Deal sheet \u00b7 we listed it \u00b7 closed 14 Mar 2019', '../deals/?id=' + DID(1)]];
+    const pastOf = page => page.$$eval('#pastDealHost .dsl a', a => a.map(x => [x.textContent, x.getAttribute('href')]));
 
     t = await open(browser, { path: LISTING, rows: dealRows() });
     p = t.page;
     let du = dealUrls(t);
-    check('deal sheet line, owner: one line per record at the listing\'s place, newest first, each linking to the deal sheet', await lineOf(p), WANT);
-    check('deal sheet line: the whole line is the one link, and it reads as a link (underlined)', await p.$$eval('#dealSheetHost .dsl', l => l.map(x => [x.children.length, x.firstElementChild.tagName, x.firstElementChild.textContent === x.textContent, getComputedStyle(x.firstElementChild).textDecorationLine])), [[1, 'A', true, 'underline'], [1, 'A', true, 'underline']]);
+    check('deal sheet line, owner: this listing\'s own deal under Stages and dates, the 2019 closing apart from it, each linking to its deal sheet', [await lineOf(p), await pastOf(p)], [WANT, PAST]);
+    if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: require('path').join(process.env.SHOTS, 'past-deal-' + w + '.png'), fullPage: true }); }
+    await p.setViewportSize({ width: 1280, height: 900 });
+    check('past deal: it is never inside Stages and dates, and it is headed as past', await p.evaluate(() => { const h = document.getElementById('pastDealHost'), c = h.closest('#dealsCard') || h.querySelector('#pastDealsCard'); return [!!h.closest('#stagesCard'), !!c, /Past deals here|what came before/i.test(c ? c.innerText : '')]; }), [false, true, true]);
+    check('past deal: which records are another deal than this listing\'s', await p.evaluate(() => { const f = (a, b) => GVC_JP.dealSheet.other(a, b), L = { stage: 'Live', milestones: { listedOn: { on: '2026-05-01' } }, created_at: '2026-06-01T00:00:00Z' }, r = o => Object.assign({ source: 'nyc-closed', side: 'list', closing_date: null, contract_date: null }, o);
+      return [f(r({ side: 'buy', closing_date: '2009-07-23' }), L), f(r({ closing_date: '2019-03-14' }), L), f(r({ closing_date: '2026-09-01' }), L), f(r({ source: 'nyc-progress', closing_date: '2019-03-14' }), L), f(r({}), L), f(r({}), Object.assign({}, L, { stage: 'Sold' })), f(r({ closing_date: '2026-03-01' }), { stage: 'Prep', milestones: {}, created_at: '2026-06-01T00:00:00Z' }), f(r({ closing_date: '2025-03-01' }), { stage: 'Sold', milestones: { closedOn: { on: '2025-03-02' } }, created_at: '2026-06-01T00:00:00Z' }), f(r({ side: 'buy', closing_date: '2026-09-01' }), Object.assign({}, L, { side: 'buy' })), f(r({ closing_date: '2025-03-01' }), { stage: 'Rented', milestones: { closedOn: '2022-04-01' } }), f(r({ source: 'nyc-progress', contract_date: '2026-11-03' }), { stage: 'Sold', milestones: { closedOn: '2022-04-01' } }), f(r({}), Object.assign({}, L, { stage: 'In contract' }))]; }), ['before', 'before', '', '', 'before', '', 'before', '', '', 'after', 'after', '']);
+    check('deal sheet line: the whole line is the one link, and it reads as a link (underlined)', await p.$$eval('.dsl', l => l.map(x => [x.children.length, x.firstElementChild.tagName, x.firstElementChild.textContent === x.textContent, getComputedStyle(x.firstElementChild).textDecorationLine])), [[1, 'A', true, 'underline'], [1, 'A', true, 'underline']]);
     check('deal sheet line: it sits at the foot of the Stages and dates card', await p.evaluate(() => { const h = document.getElementById('dealSheetHost'); return [h.parentElement.id, h === h.parentElement.lastElementChild]; }), ['stagesCard', true]);
     check('deal sheet line: one read, of the records at this place only; never the people', [du.length, du.map(u => u.split('?')[0])], [1, ['deal_records']]);
-    check('deal sheet line, on its URL: this place, still in its file, four columns (no name, no price), ten at most, no market filter for the owner',
-      [q(du[0], 'place_id'), q(du[0], 'gone_at'), q(du[0], 'select'), q(du[0], 'limit'), q(du[0], 'market')], ['eq.pl1', 'is.null', 'id,source,closing_date,contract_date', '10', null]);
-    check('deal sheet line: no name and no price on the page from it', /Pat Sample|1,250,000|1250000/.test(await p.evaluate(() => document.getElementById('stagesCard').innerText)), false);
+    check('deal sheet line, on its URL: this place, still in its file, five columns (no name, no price), ten at most, no market filter for the owner',
+      [q(du[0], 'place_id'), q(du[0], 'gone_at'), q(du[0], 'select'), q(du[0], 'limit'), q(du[0], 'market')], ['eq.pl1', 'is.null', 'id,source,side,closing_date,contract_date', '10', null]);
+    check('deal sheet line: no name and no price on the page from it', /Pat Sample|1,250,000|1250000/.test(await p.evaluate(() => document.getElementById('stagesCard').innerText + document.getElementById('pastDealHost').innerText)), false);
     await p.evaluate(() => window.dispatchEvent(new Event('resize'))); await p.click('#stagesCard'); await settle(p);
-    check('deal sheet line: still there after the page settles, and still one read', [(await lineOf(p)).length, dealUrls(t).length], [2, 1]);
+    check('deal sheet line: still there after the page settles, and still one read', [(await lineOf(p)).length, (await pastOf(p)).length, dealUrls(t).length], [1, 1, 1]);
     await p.emulateMedia({ media: 'print' });
-    check('deal sheet line: hidden in print', await p.isVisible('#dealSheetHost'), false);
+    check('deal sheet line: hidden in print', [await p.isVisible('#dealSheetHost'), await p.isVisible('#pastDealHost')], [false, false]);
     await p.emulateMedia({ media: 'screen' });
     check('deal sheet line: no page errors, and the job tour still finds its targets', [t.errors, await p.evaluate(() => GVC_WALK.missing('job', { role: 'owner' }))], [[], []]);
     await t.ctx.close();
@@ -3900,7 +3920,7 @@ function part(n) {
     check('deal sheet line, the owner viewing as an agent: no host and no request', [await t.page.$('#dealSheetHost'), dealUrls(t)], [null, []]);
     await t.ctx.close();
     t = await open(browser, { path: LISTING, rows: dealRows(), init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') });
-    check('deal sheet line, the owner viewing as the New York ops manager: drawn and read as theirs', [(await lineOf(t.page)).length, dealUrls(t).map(u => q(u, 'market'))], [2, ['in.(NYC)']]);
+    check('deal sheet line, the owner viewing as the New York ops manager: drawn and read as theirs', [await lineOf(t.page), await pastOf(t.page), dealUrls(t).map(u => q(u, 'market'))], [WANT, PAST, ['in.(NYC)']]);
     await t.ctx.close();
 
     t = await open(browser, { path: LISTING, rows: Object.assign(rowsFor(), { deal_records: dealRows().deal_records }) });
@@ -3918,7 +3938,7 @@ function part(n) {
 
     t = await open(browser, { path: LISTING, rows: dealRows(), phone: true });
     p = t.page;
-    check('deal sheet line on a phone: each line is at least 44 px to tap, and nothing runs past the card', await p.evaluate(() => { const c = document.getElementById('stagesCard').getBoundingClientRect(); return [...document.querySelectorAll('.dsl a')].map(a => { const r = a.getBoundingClientRect(); return r.height >= 44 && r.right <= c.right + 1; }); }), [true, true]);
+    check('deal sheet line on a phone: each line is at least 44 px to tap, and nothing runs past the card', await p.evaluate(() => { return [...document.querySelectorAll('.dsl a')].map(a => { const r = a.getBoundingClientRect(), c = a.closest('.card').getBoundingClientRect(); return r.height >= 44 && r.right <= c.right + 1; }); }), [true, true]);
     if (process.env.SHOTS) await p.locator('#stagesCard').screenshot({ path: require('path').join(process.env.SHOTS, 'job-dealsheet-line-phone.png') });
     await t.ctx.close();
   }

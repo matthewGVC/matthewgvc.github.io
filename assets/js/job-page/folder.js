@@ -28,6 +28,7 @@
    is on the same folder; a folder the standard would not keep it in says so instead. With no folder linked, it is offered
    only where a request stopped at the home's old folder (result.existing), and then in place of Make its folder. While a listing is on a year folder the
    card shows Earlier files and the place's past listings.
+   Under the owner's View as both are drawn and neither can be sent: the buttons are greyed and say Preview only.
 
    The tree shows readable folders only (two levels open), each with its
    file count and newest date, never a file's name (Matt, 11-03); loose top files as a count; paperwork as one
@@ -209,6 +210,8 @@
     var q = ctx.folderReq, t = q && q.status === 'done' ? Date.parse(q.finished_at) : NaN;
     return !isNaN(t) && Date.now() - t < 10 * 60e3;
   }
+  function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
+  function pre(ctx) { return preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : ''; }
   function pitchStage(r) { return r.stage === 'Pitch'; }
   function wanted(ctx) {
     var r = ctx.row, c = r.core || {};
@@ -230,15 +233,15 @@
     return !!(f && f.confirm);
   }
   function freshHtml(ctx, f) {
-    var none = mode(ctx) === 'none', esc = ctx.esc, off = mk.busy ? ' disabled' : '';
+    var none = mode(ctx) === 'none', esc = ctx.esc, off = mk.busy ? ' disabled' : '', stop = off || preview(ctx) ? ' disabled' : '';
     if (!f) return '';
     if (f.stop) return '<p class="fmk-note" data-fresh-stop>' + esc(f.stop) + '</p>';
     if (!mk.sure) return '<div><button class="b' + (none ? ' primary' : '') + '" type="button" id="fmkFresh">' + ctx.I('folder') + (none ? 'Start a fresh folder inside it' : 'Start a fresh folder') + '</button></div>';
     // on an earlier year's folder "inside this one" means the home's folder, so it is named
     var flat = function (x) { return String(x || '').replace(/\\/g, '/').replace(/\/+$/, ''); };
     var home = f.folder && flat(f.folder) !== flat(ctx.row.drive_folder) ? '<p class="fmk-path">' + esc(f.folder) + '</p>' : '';
-    return '<div class="fmk-form"><div class="fmk-form" id="fmkSure" tabindex="-1">' + home + f.confirm.map(function (x) { return '<p class="fmk-state">' + esc(x) + '</p>'; }).join('') + '</div><div class="fbtn"><button class="b primary" type="button" id="fmkYes"' + off + '>Make the fresh folder</button>' +
-      '<button class="b" type="button" id="fmkNo"' + off + '>Cancel</button></div></div>';
+    return '<div class="fmk-form"><div class="fmk-form" id="fmkSure" tabindex="-1">' + home + f.confirm.map(function (x) { return '<p class="fmk-state">' + esc(x) + '</p>'; }).join('') + '</div><div class="fbtn"><button class="b primary" type="button" id="fmkYes"' + stop + '>Make the fresh folder</button>' +
+      '<button class="b" type="button" id="fmkNo"' + off + '>Cancel</button>' + pre(ctx) + '</div></div>';
   }
   function makeHtml(ctx) {
     var esc = ctx.esc, r = ctx.row, ask = global.GVC_FOLDER_ASK, req = mk.req, out = '';
@@ -261,7 +264,7 @@
         out += '<label class="fmk-ask"><span class="lbl">Town</span><input class="inp" id="fmkTown" maxlength="80" autocomplete="off" value="' + esc(mk.town) + '"></label>';
       }
       out += '<p class="fmk-path" id="fmkPath">' + esc(w.path ? w.text : w.why) + '</p>' +
-        '<div><button class="b primary" type="button" id="fmkGo"' + (w.path && !mk.busy ? '' : ' disabled') + '>' + ctx.I('folder') + 'Make its folder</button></div>';
+        '<div><button class="b primary" type="button" id="fmkGo"' + (w.path && !mk.busy && !preview(ctx) ? '' : ' disabled') + '>' + ctx.I('folder') + 'Make its folder</button>' + pre(ctx) + '</div>';
       out += '</div>';
     }
     out += freshHtml(ctx, offer);
@@ -302,6 +305,7 @@
     // the button that was pressed is gone: a keyboard or a screen reader goes on from what was said
     var land = function () { var to = box.querySelector(mk.msg ? '.fmsg' : '[data-fstate]'); if (to) to.focus(); };
     var send = function (o) {
+      if (preview(ctx)) return;   // View as: never a real request
       mk.busy = true; mk.msg = ''; mk.note = ''; paintMake(host, ctx);
       ask.send(o).then(function (x) {
         mk.busy = false; mk.sure = false; mk.req = x.req;
@@ -332,7 +336,7 @@
       mk.town = e.target.value;
       var w = wanted(ctx), p = box.querySelector('#fmkPath'), g = box.querySelector('#fmkGo');
       if (p) p.textContent = w.path ? w.text : w.why;
-      if (g) g.disabled = !w.path || mk.busy;
+      if (g) g.disabled = !w.path || mk.busy || preview(ctx);
     });
     poll(host, ctx);
     // on this year's folder already: only an older listing linked to the same one (by hand) lets this one have the next

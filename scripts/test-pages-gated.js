@@ -122,7 +122,7 @@ const state = page => page.evaluate(() => ({
     check(who + ' on /workspace/start-development/: ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
     await t.ctx.close();
   }
-  // Add a property to Drive: ops let in, admin refused (the same people the database lets ask for a folder)
+  // Add a property/building: ops let in, admin refused (the same people the database lets ask for a folder)
   t = await openPage(browser, 'ops', '/workspace/add-place/');
   check('ops on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });
   await t.ctx.close();

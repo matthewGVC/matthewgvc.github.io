@@ -1,5 +1,5 @@
 /* ============================================================
-   Browser tests for "Add a property to Drive" (workspace/add-place/, stage 9, Task 4) and the Resell page's link to it.
+   Browser tests for "Add a property/building" (workspace/add-place/, stage 9, Task 4) and the Resell page's link to it.
    Supabase is mocked by request interception (made-up rows; nothing real); the folder_requests table is a list the
    test moves along by hand, as Matt's desktop would. The second half is Start a listing (R6 part 1): the same page
    when the sync_state row 'start-listing' names a market, with the test's own answers for that row and for the
@@ -197,7 +197,7 @@ function part(n) {
   /* ---------- the Resell page's link ---------- */
   for (const [role, may] of [['owner', true], ['ops', true], ['ops', false], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { path: '/workspace/jobs/', member: { name: 'Some One', initials: 'SO', role, market: may && role === 'ops' ? 'NYC' : null } });
-    check('Resell: ' + role + (may ? ' sees Add a property to Drive' : ' does not'), await t.page.$eval('#addPlace', a => [!a.hidden && a.getClientRects().length > 0, a.getAttribute('href')]), [may, '../add-place/']);
+    check('Resell: ' + role + (may ? ' sees Add a property/building' : ' does not'), await t.page.$eval('#addPlace', a => [!a.hidden && a.getClientRects().length > 0, a.getAttribute('href')]), [may, '../add-place/']);
     await t.ctx.close();
   }
   t = await open(browser, { path: '/workspace/new-dev/' });
@@ -266,7 +266,7 @@ function part(n) {
   check('off: the buildings, houses and listings are not read', KNOWN.map(re => mine(t, re).length), [0, 0, 0]);
   await p.click('[data-mkt="NYC"]');
   check('off: the title, the lead line, the fields in their order and the button are today\'s', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 44), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p), await p.$('select'), await p.$('#apSug'), await p.$('#apStop'), await p.getAttribute('#form', 'aria-label')],
-    ['Add a property to Drive', 'For a building or property with no job yet. ', ['Market', 'It is a', 'Address', 'Unit', 'Where it goes'], [true, 'Make the folder'], null, null, null, 'Add a property to Drive']);
+    ['Add a property/building', 'For a building or property with no listing y', ['Market', 'Sale or rental', 'Address', 'Unit', 'Where it goes'], [true, 'Make the folder'], null, null, null, 'Add a property/building']);
   await p.fill('#apAddress', '1 Test St');
   check('off: the hint under the address is today\'s, the new form\'s own lines are not there, and a request that fails with no reason says today\'s sentence',
     [await p.$$eval('#form .ap-hint', e => e.map(x => x.textContent)), await p.$('#apHow'), await p.$('#apNeed'), await p.getAttribute('#apGo', 'aria-describedby'), await failSend(p)],
@@ -275,12 +275,13 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { sw: { detail: 'on:NYC', at: new Date(Date.now() - 16 * 60000).toISOString() }, buildings: BUILDINGS });
   await t.page.click('[data-mkt="NYC"]');
-  check('off: a switch row older than 15 minutes reads as off', [await text(t.page, 'h1'), await goState(t.page), KNOWN.map(re => mine(t, re).length)], ['Add a property to Drive', [true, 'Make the folder'], [0, 0, 0]]);
+  check('off: a switch gone quiet says new listings are paused in its own market, and nowhere else', [await (async () => { await t.page.click('[data-mkt="NYC"]'); return /^New listings are paused.*Reload this page in a few minutes.*still ask for just a folder/.test(await text(t.page, '#apPaused')) && !(await t.page.$('#apWhat')); })(), await (async () => { await t.page.click('[data-mkt="NJ"]'); const n = await t.page.$('#apPaused'); await t.page.click('[data-mkt="NYC"]'); return n; })()], [true, null]);
+  check('off: a switch row older than 15 minutes reads as off', [await text(t.page, 'h1'), await goState(t.page), KNOWN.map(re => mine(t, re).length)], ['Add a property/building', [true, 'Make the folder'], [0, 0, 0]]);
   await t.ctx.close();
   for (const [name, sw] of [['says off', { detail: 'off' }], ['is not ok', { detail: 'on:NYC', ok: false }], ['names no market the workspace knows', { detail: 'on:CT' }], ['says on with no market', { detail: 'on' }]]) {
     t = await open(browser, { sw });
     await t.page.click('[data-mkt="NYC"]');
-    check('off: a switch row that ' + name + ' reads as off', [await text(t.page, 'h1'), (await goState(t.page))[1]], ['Add a property to Drive', 'Make the folder']);
+    check('off: a switch row that ' + name + ' reads as off', [await text(t.page, 'h1'), (await goState(t.page))[1]], ['Add a property/building', 'Make the folder']);
     await t.ctx.close();
   }
 
@@ -292,7 +293,7 @@ function part(n) {
     KNOWN.map(re => mine(t, re)), [['buildings?select=id,label,market&order=label.asc&limit=1000'], ['places?select=address,town,market&market=in.(NJ,FL)&order=address.asc&limit=1000'],
       ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
   await p.click('[data-mkt="NJ"]');
-  check('on for NYC: New Jersey still gets today\'s page', [await text(p, 'h1'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), (await goState(p))[1], await p.$('select')], ['Add a property to Drive', ['Market', 'It is a', 'Address', 'Unit', 'Town', 'Where it goes'], 'Make the folder', null]);
+  check('on for NYC: New Jersey still gets today\'s page', [await text(p, 'h1'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), (await goState(p))[1], await p.$('select')], ['Add a property/building', ['Market', 'Sale or rental', 'Address', 'Unit', 'Town', 'Where it goes'], 'Make the folder', null]);
   await p.fill('#apAddress', '1 Test Ln'); await p.fill('#apTown', 'Testville'); await p.click('#apGo');
   await p.waitForSelector('#apState');
   check('on for NYC: a New Jersey ask is the folder-only row, with no listing asked for, and reads as a folder ask', [t.writes, await text(p, '#apState'), await p.$('#apSteps')], [[{ market: 'NJ', type: 'resale', address: '1 Test Ln', unit: null, town: 'Testville' }], 'Waiting to be made: 1 Test Ln', null]);
@@ -301,10 +302,10 @@ function part(n) {
   t = await open(browser, { sw: ON_NYC, buildings: BUILDINGS, places: PLACES, plain: true, viewport: { width: +process.env.SHOTW || 1280, height: 900 } });
   p = t.page;
   await p.click('[data-mkt="NYC"]');
-  check('on: New York gets Start a listing: the title, the lead line, the fields top to bottom, the button off until it can go', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 19), await p.getAttribute('#form', 'aria-label'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p)],
-    ['Start a listing', 'Makes the folder an', 'Start a listing', ['Market', 'Address', 'Unit', 'Sale or rental', 'Point person', 'Where it goes'], [true, 'Start the listing']]);
-  check('on: under the Address and Unit row come the stop, then how to write an address, then the matches', [await p.$$eval('#form .ap-form > *', e => { const i = e.findIndex(x => x.classList.contains('ap-two')); return e.slice(i + 1, i + 6).map(x => x.id); }), await text(p, '#apHow')],
-    [['apStop', 'apFresh', 'apBack', 'apHow', 'apSug'], 'Start with the street number, like 1 Test St. Leave Unit blank for a house or a whole building.']);
+  check('on: New York gets Start a listing: the title, the lead line, the fields top to bottom, the button off until it can go', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 20), await p.getAttribute('#form', 'aria-label'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p)],
+    ['Add a property/building', 'Starts a new listing', 'Add a property/building', ['Market', 'What to add', 'Sale or rental', 'Address', 'Unit', 'Point person', 'Where it goes'], [true, 'Start the listing']]);
+  check('on: under the Address and Unit row come how to write an address, the matches, then what is already here', [await p.$$eval('#form .ap-form > *', e => { const i = e.findIndex(x => x.classList.contains('ap-two')); return e.slice(i + 1, i + 5).map(x => x.id); }), await text(p, '#apHow')],
+    [['apHow', 'apSug', 'apHere', 'apBack'], 'Start with the street number, like 153 E57. Leave Unit blank for a house or a whole building.']);
   check('on: with more than the point person missing, the button gives no reason yet', [await text(p, '#apNeed'), await visible(p, '#apNeed')], ['', false]);
   check('on: the point person list starts unchosen and offers only people of that market or every market, each an agent Asana can name',
     await p.$$eval('#apLead option', (o, mk) => [o[0].value, o[0].textContent, o.length > 2, [...o].slice(1).every(x => { const a = window.GVC_AGENT(x.value); return a && (!a.market || a.market === mk) && Object.values(window.GVC_ROSTER_INITIALS).includes(a.id) && x.textContent === a.name; })], 'NYC'), ['', 'Choose an agent', true, true]);
@@ -322,8 +323,8 @@ function part(n) {
     ['If there is already a folder for this home, the new one gets its own ' + YEAR + ' listing folder inside it.', 'If there is already a folder for this home, the new one gets its own ' + YEAR + ' rental folder inside it.']);
   /* the button */
   await p.fill('#apUnit', '4A');
-  check('on: with only the point person missing the button stays off and says why, under the list of agents, and the button is tied to that sentence',
-    [(await goState(p))[0], await text(p, '#apNeed'), await visible(p, '#apNeed'), await p.getAttribute('#apGo', 'aria-describedby'), await p.evaluate(() => document.getElementById('apNeed').getBoundingClientRect().top >= document.getElementById('apLead').getBoundingClientRect().bottom && document.getElementById('apNeed').getBoundingClientRect().bottom <= document.getElementById('apGo').getBoundingClientRect().top)],
+  check('on: with only the point person missing the button stays off and says why right under it, and the button is tied to that sentence',
+    [(await goState(p))[0], await text(p, '#apNeed'), await visible(p, '#apNeed'), await p.getAttribute('#apGo', 'aria-describedby'), await p.evaluate(() => document.getElementById('apNeed').getBoundingClientRect().top - document.getElementById('apGo').getBoundingClientRect().bottom < 20)],
     [true, 'Choose the point person to start.', true, 'apNeed apMail', true]);
   const lead = await startForm(p, { address: '1 Test' });
   check('on: with a point person it can go, and a longer stored address is still offered', [(await goState(p))[0], !!lead, await p.$$eval('#apSug button', e => e.map(x => x.textContent))], [false, true, ['1 Test St']]);
@@ -362,7 +363,7 @@ function part(n) {
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-done-' + (process.env.SHOTW || 1280) + '.png', fullPage: true });
   check('lines: done, one quiet line under the three lines says the checklist is in Asana and the team has been emailed', [await text(p, '#apDoneNote'), await p.$eval('#apSteps', e => e.nextElementSibling.firstElementChild.id)], ['The checklist is in Asana and your teammates have been emailed.', 'apDoneNote']);
   await p.click('#apAgain');
-  check('lines: Start another gives a clean form, the market kept', [await p.inputValue('#apAddress'), await p.inputValue('#apLead'), await pressed(p, '[data-mkt="NYC"]'), await text(p, 'h1')], ['', '', 'true', 'Start a listing']);
+  check('lines: Start another gives a clean form, the market kept', [await p.inputValue('#apAddress'), await p.inputValue('#apLead'), await pressed(p, '[data-mkt="NYC"]'), await text(p, 'h1')], ['', '', 'true', 'Add a property/building']);
   await t.ctx.close();
 
   /* ---------- a line that fails ---------- */
@@ -409,8 +410,8 @@ function part(n) {
   p = t.page;
   await startForm(p);
   check('the lead says Asana makes its usual checklist and tells the people on it, and the page waits nine minutes before the slow words', [await text(p, '#apIntro'), /window\.__jobSlowMs \|\| 540000/.test(fs.readFileSync(path.join(__dirname, '..', 'workspace', 'add-place', 'index.html'), 'utf8'))],
-    ['Makes the folder and the Asana task, then the listing\'s page is ready to fill in. How we name and file', true]);
-  check('the email warning is its own line directly above the Start button, in ink, and the lead no longer says it', [await text(p, '#apMail'), await p.evaluate(() => { const m = document.getElementById('apMail'), g = document.getElementById('apGo'); return m.nextElementSibling === g && getComputedStyle(m).color === getComputedStyle(document.querySelector('.ap-need')).color; }), /usual checklist|tells the people/.test(await text(p, '#apIntro'))],
+    ['Starts a new listing: its folder, its Asana task, then its page here, ready to fill in. How we name and file', true]);
+  check('the email warning is its own line directly above the Start button, in ink, and the lead no longer says it', [await text(p, '#apMail'), await p.evaluate(() => { const m = document.getElementById('apMail'), g = document.getElementById('apGo'); return m.nextElementSibling.firstElementChild === g && getComputedStyle(m).color === getComputedStyle(document.querySelector('.ap-need')).color; }), /usual checklist|tells the people/.test(await text(p, '#apIntro'))],
     ['Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', true, false]);
   await t.ctx.close();
   t = await open(browser, { sw: ON_NYC, member: NYC, requests: [{ id: 'fr9', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', status: 'working', start_listing: true, point_person: 'some-agent', step: 'task', task_gid: 'g1', asked_at: new Date().toISOString(), message: null, result: { partial: true, path: 'x', url: 'https://u' } }] });
@@ -478,7 +479,7 @@ function part(n) {
   const stopFor = async (props, form, sw) => {
     const x = await open(browser, { sw: sw || ON_ALL, props, places: PLACES });
     await startForm(x.page, Object.assign({ market: 'NYC' }, form));
-    const out = [await text(x.page, '#apStop'), (await goState(x.page))[0], await x.page.$eval('#apStop a', a => [a.textContent, a.getAttribute('href')]).catch(() => null)];
+    const out = [await text(x.page, '#apStop'), (await goState(x.page))[0], await x.page.$eval('#apOpenIt', a => [a.textContent, a.getAttribute('href')]).catch(() => null)];
     await x.ctx.close();
     return out;
   };
@@ -490,7 +491,7 @@ function part(n) {
     check('stop: and should the folder rule ever take one, the listing still does not start without a number', await x.page.evaluate(() => /if \(!\/\^\\d\/\.test\(a\)\) return \{ text: 'Start the address with its street number/.test([...document.scripts].map(s => s.textContent).join(''))), true);
     await x.ctx.close();
   }
-  check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This listing is already in the workspace. Open 1 Test St - 4A', true, ['Open 1 Test St - 4A', '../job/?listing=slug-live1']]);
+  check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This property already exists. 1 Test St - 4A \u00b7 Sale \u00b7 Live', true, ['Open 1 Test St - 4A', '../job/?listing=slug-live1']]);
   check('stop: the address and unit are compared as the sync compares them (spelling, "Apt")', await stopFor([deal({ id: 'live2', address: '1 Test Street', unit: 'Apt 4A', stage: 'In contract' })]).then(r => r[2]), ['Open 1 Test St - 4A', '../job/?listing=slug-live2']);
   check('stop: an older row that keeps its unit in the address line still counts', (await stopFor([deal({ id: 'live3', address: '1 Test St, Apt 4A', unit: null, stage: 'Prep' })]))[1], true);
   check('stop: another unit, the other kind, another market, our own purchase and a closed deal stop nothing',
@@ -504,9 +505,9 @@ function part(n) {
   {
     const x = await open(browser, { sw: ON_ALL, props: [deal({ id: 'live4' })] });
     await x.page.click('[data-mkt="NYC"]'); await x.page.fill('#apAddress', '1 Test St'); await x.page.fill('#apUnit', '4A');
-    check('stop: the stop sits between the Address and Unit row and the hint under it, and while it shows the button does not blame the point person',
-      [(await text(x.page, '#apStop')).slice(0, 41), await x.page.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return r('#apStop').top >= r('.ap-two').bottom && r('#apStop').bottom <= r('#apHow').top && r('#apHow').bottom <= r('#apType').top; }), await text(x.page, '#apNeed'), (await goState(x.page))[0]],
-      ['This listing is already in the workspace.', true, '', true]);
+    check('stop: the answer sits under the Address and Unit row, and while it shows the hint, the matches and everything that starts a listing are gone',
+      [(await text(x.page, '#apStop')).slice(0, 29), await x.page.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return r('#apHere').top >= r('.ap-two').bottom && ['apHow', 'apSug', 'apRest', 'apBack'].every(i => !document.getElementById(i).getClientRects().length); }), await text(x.page, '#apNeed'), (await goState(x.page))[0]],
+      ['This property already exists.', true, '', true]);
     await x.ctx.close();
   }
 
@@ -521,6 +522,25 @@ function part(n) {
   check('houses: Florida suggests its own', await p.$$eval('#apSug button', e => e.map(x => x.textContent)), ['1 Test Way']);
   await t.ctx.close();
 
+  /* ---------- just a folder, where a listing can be started too ---------- */
+  t = await open(browser, { sw: ON_NYC, member: NYC, props: [deal({ id: 'live5' })] });
+  p = t.page;
+  check('just a folder: New York offers both, a new listing first', await p.$$eval('#apWhat button', e => e.map(x => [x.textContent, x.getAttribute('aria-pressed')])), [['A new listing', 'true'], ['Just a folder', 'false']]);
+  await p.click('#apWhat [data-only="1"]'); await p.fill('#apAddress', '12 Test Ave');
+  await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A');
+  check('just a folder: a property that is already here says so here too, and no second folder can be asked for', [(await text(p, '#apStop')).slice(0, 29), await p.getAttribute('#apOpenIt', 'href'), (await goState(p))[0], await visible(p, '#apGo')], ['This property already exists.', '../job/?listing=slug-live5', true, false]);
+  await p.focus('#apWhatNew'); await p.keyboard.press('Enter'); await p.focus('#apWhatFolder'); await p.keyboard.press('Enter');
+  check('just a folder: the keyboard stays on the button pressed', await p.evaluate(() => document.activeElement.id), 'apWhatFolder');
+  await p.fill('#apUnit', ''); await p.fill('#apAddress', '12 Test Ave');
+  check('just a folder: the short form, with no point person and no listing promised', [await p.$('#apLead'), await p.$('#apMail'), await goState(p), await text(p, '#apIntro')], [null, null, [false, 'Make the folder'], 'For a building or property with no listing yet. This makes its folder on the shared drive by the filing rule. How we name and file']);
+  await p.click('#apGo'); await p.waitForSelector('#apState');
+  check('just a folder: the ask starts no listing', t.writes, [{ market: 'NYC', type: 'resale', address: '12 Test Ave', unit: null, town: null }]);
+  await t.ctx.close();
+  t = await open(browser, { sw: ON_NYC });
+  await t.page.click('[data-mkt="NJ"]');
+  check('just a folder: where no listing can be started there is no choice to make', await t.page.$('#apWhat'), null);
+  await t.ctx.close();
+
   /* ---------- who gets it: each role, and under View as ---------- */
   for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { sw: ON_ALL, member: { name: 'Some One', initials: 'SO', role, market: 'NYC' } });
@@ -532,7 +552,9 @@ function part(n) {
   check('View as an agent: refused as an agent is, and neither the switch nor the three are read', [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), swReads(t), KNOWN.map(re => mine(t, re).length)], [false, true, 0, [0, 0, 0]]);
   await t.ctx.close();
   t = await open(browser, { sw: ON_ALL, viewas: 'ops-nyc' });
-  check('View as New York\'s ops manager: the new form, on their market', [await text(t.page, 'h1'), await pressed(t.page, '[data-mkt="NYC"]'), (await goState(t.page))[1]], ['Start a listing', 'true', 'Start the listing']);
+  check('View as New York\'s ops manager: the new form, on their market', [await text(t.page, 'h1'), await pressed(t.page, '[data-mkt="NYC"]'), (await goState(t.page))[1]], ['Add a property/building', 'true', 'Start the listing']);
+  await startForm(t.page);
+  check('View as: the whole form can be tried and says it is a preview, and nothing can be asked for', [await t.page.isDisabled('#apGo'), /Preview only/.test(await text(t.page, '#apRest')), t.writes], [true, true, []]);
   await t.ctx.close();
 
   /* ---------- the database says no; plain words; 390 and 375 px ---------- */
@@ -558,7 +580,7 @@ function part(n) {
     check(width + ' px, the form with its suggestions: no sideways scroll, nothing wider than the screen, every control 44 px or more', [await fits(), await taps()], [[true, []], []]);
     if (process.env.SHOTS && width === 390) await p.screenshot({ path: process.env.SHOTS + '/start-listing-form-390.png', fullPage: true });
     await p.fill('#apAddress', '12 Test Ave');
-    check(width + ' px, with a stop showing: still fits', [await fits(), (await text(p, '#apStop')).slice(0, 41)], [[true, []], 'This listing is already in the workspace.']);
+    check(width + ' px, with a stop showing: still fits', [await fits(), (await text(p, '#apStop')).slice(0, 29)], [[true, []], 'This property already exists.']);
     check(width + ' px: the form never says helper, DE or a check code, shows no dash, and has no "Loading" on screen', (await p.evaluate(() => document.querySelector('main').innerText)).match(/\bhelper\b|\bDE\b|\bM\d{1,2}\b|[\u2013\u2014]|Loading/i), null);
     await p.fill('#apAddress', '1 Test St'); await p.click('#apGo'); await p.waitForSelector('#apSteps');
     Object.assign(t.T.folder_requests[0], { status: 'failed', step: 'folder', message: 'Asana did not answer. Try again in a few minutes.' });
@@ -582,23 +604,28 @@ function part(n) {
 
     /* door A: the listing is already here */
     await at({ props: [LISTED()] });
-    check('fresh: under the stop, the button; no inside sentence and no other hint while the stop stands', [await text(p, '#apStop'), await btn(), await text(p, '#apInside'), await text(p, '#apBack')], ['This listing is already in the workspace. Open 1 Test St - 4A', 'Start a fresh folder for it', '', '']);
+    check('fresh: under the stop, the button; no inside sentence and no other hint while the stop stands', [await text(p, '#apStop'), await btn(), await text(p, '#apInside'), await text(p, '#apBack')], ['This property already exists. 1 Test St - 4A \u00b7 Sale \u00b7 Prep', 'Start a fresh folder', '', '']);
     check('fresh: nothing from Point person down while the listing is already here; Sale or rental stays', [await shown(REST.concat('apType')), await text(p, '#apFresh .lbl')], [['apType'], null]);
     await p.click('[data-type="rental"]');
     check('fresh: the other kind brings the rest back', await shown(REST), REST);
     await p.click('[data-type="resale"]');
     await p.fill('#apUnit', '9Z'); const other = await shown(REST); await p.fill('#apUnit', '4A');
     check('fresh: so does typing another unit, and typing it back takes it away', [other, await shown(REST)], [REST, []]);
+    check('fresh: the two ways on, each with its button and its reason; Open is the main one', [await p.$$eval('.ap-ways > *', e => e.map(x => x.textContent.trim())), await p.$$eval('.ap-ways .b', e => e.map(x => x.classList.contains('primary')))],
+      [['Open 1 Test St - 4A', 'To carry on with the listing that is here.', 'Start a fresh folder', 'For a new listing here. The files already there stay where they are.'], [true, false]]);
+    if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/exists-' + w + '.png', fullPage: true }); }
+    await p.setViewportSize({ width: 1280, height: 900 });
     await p.click('#apFreshGo');
+    check('fresh: the question names the listing and takes the place of both ways', [await text(p, '#apStop'), await p.$('#apOpenIt')], ['Start a fresh folder for 1 Test St - 4A?', null]);
     check('fresh: the first press only says what will happen, and focus goes to it', [await sure(), await focus(), await p.$$eval('#apFresh button', e => e.map(x => x.textContent)), t.writes.length], [SURE, 'apSure', ['Make the fresh folder', 'Cancel'], 0]);
     await p.click('#apFreshNo');
-    check('fresh: Cancel puts the button back, sends nothing', [await btn(), await p.$('#apSure'), t.writes.length], ['Start a fresh folder for it', null, 0]);
+    check('fresh: Cancel puts the button back, sends nothing', [await btn(), await p.$('#apSure'), t.writes.length], ['Start a fresh folder', null, 0]);
     await p.click('#apFreshGo'); await p.click('#apFreshYes'); await p.waitForSelector('#apState');
-    check('fresh: one request, for this listing; the page keeps its title', [t.writes, await text(p, '#apState'), await text(p, 'h1')], [[{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, property_id: 'L1', fresh_folder: true }], 'Making a fresh folder. You can leave this page; it carries on.', 'Start a listing']);
+    check('fresh: one request, for this listing; the page keeps its title', [t.writes, await text(p, '#apState'), await text(p, 'h1')], [[{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, property_id: 'L1', fresh_folder: true }], 'Making a fresh folder. You can leave this page; it carries on.', 'Add a property/building']);
     check('fresh: focus is on that line, and the address is under it', [await focus(), await text(p, '#apPlace')], ['apState', '1 Test St - 4A']);
     Object.assign(t.T.folder_requests[0], { status: 'done', result: { path: HOME + '/' + YEAR + ' listing', url: 'https://drive.google.com/drive/folders/F', asana: null } });
     await p.waitForSelector('#apListing');
-    check('fresh: made: the path and Open the listing, nothing else to press', [await text(p, '#form .ap-path'), await p.$$eval('#form a.b, #form button', e => e.map(x => [x.textContent.trim(), x.getAttribute('href')])), await text(p, 'h1'), t.errors], [HOME + '/' + YEAR + ' listing', [['Open 1 Test St - 4A', '../job/?listing=slug-L1']], 'Start a listing', []]);
+    check('fresh: made: the path and Open the listing, nothing else to press', [await text(p, '#form .ap-path'), await p.$$eval('#form a.b, #form button', e => e.map(x => [x.textContent.trim(), x.getAttribute('href')])), await text(p, 'h1'), t.errors], [HOME + '/' + YEAR + ' listing', [['Open 1 Test St - 4A', '../job/?listing=slug-L1']], 'Add a property/building', []]);
     check('fresh: made says what to do next; there is no Earlier files here, so it names none', await text(p, '#apState'), 'Fresh folder made. It starts empty: copy the new photos in, then make the pieces again.');
     await t.ctx.close();
     for (const [what, x, form] of [['past Prep', { stage: 'Live' }], ['a pitch stage', { stage: 'Pitch' }], ['not linked', { folder_state: 'unlinked' }], ['broken link', { folder_state: 'broken' }], ['no folder', { drive_folder: null }], ['a development\'s house', { dev_project_id: 'd1' }], ['already on this year\'s', { drive_folder: HOME + '/' + YEAR + ' listing' }], ['linked to the building', { drive_folder: 'GVC - New York/Building Information/1 Test St' }]]) {
@@ -607,7 +634,7 @@ function part(n) {
       await t.ctx.close();
     }
     await at({ props: [LISTED({ drive_folder: HOME + '/' + YEAR + ' Sale' })] });
-    check('fresh: a hand-made "' + YEAR + ' Sale" does not hide it', await btn(), 'Start a fresh folder for it');
+    check('fresh: a hand-made "' + YEAR + ' Sale" does not hide it', await btn(), 'Start a fresh folder');
     await t.ctx.close();
     // a folder being made for the same address, for another listing: the sentence; for this one: where it stands
     const busyReq = x => [Object.assign({ id: 'fr8', market: 'NYC', type: 'rental', address: '1 Test St', unit: '4A', status: 'waiting', property_id: 'L1', message: null, result: {} }, x)];
@@ -690,7 +717,7 @@ function part(n) {
     await t.ctx.close();
     t = await open(browser, { sw: ON_ALL, props: [Object.assign(LISTED(), { market: 'FL', label: '12 Elm St', address: '12 Elm St', unit: null, city: 'Wall' })] }); p = t.page;
     await p.click('[data-mkt="FL"]'); await p.fill('#apAddress', '12 Elm St'); await p.fill('#apTown', 'Red Bank'); const away = await text(p, '#apStop'); await p.fill('#apTown', 'Wall');
-    check('R11: a listing in another town does not stop this one; the same town does', [away, /already in the workspace/.test(await text(p, '#apStop'))], ['', true]);
+    check('R11: a listing in another town does not stop this one; the same town does', [away, /already exists/.test(await text(p, '#apStop'))], ['', true]);
     check('R11: a request already open is looked for by town where the town matters', await p.evaluate(async () => {
       const was = GVC_PROPS.call, row = (id, market, town) => ({ id, market, town, address: '12 Elm St', unit: null });
       GVC_PROPS.call = async u => [row('a', 'NJ', 'Wall'), row('b', 'NJ', 'Red Bank')]; const o = m => ({ market: m, address: '12 Elm St', unit: '', town: 'Red Bank' });

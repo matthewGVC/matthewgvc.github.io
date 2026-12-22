@@ -188,7 +188,7 @@
   });
   $('wsSearch').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (data) render(); });
 
-  // Add a property to Drive: the owner's and ops managers' (Matt, 2026-12-11), so the link shows for them only
+  // Add a property/building: the owner's and ops managers' (Matt, 2026-12-11), so the link shows for them only
   function addPlaceLink() {
     var a = $('addPlace');
     if (!a || !window.GVC_SEES) return;

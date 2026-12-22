@@ -13,7 +13,8 @@
    that has left the calendar sits under "Removed from the calendar".
    Who may add feedback (GVC_CAL.canAdd) may also write a showing down, so for them the card is there on an empty listing
    too. An archived listing takes no new showing. A development's unit keeps the calendar's card and nothing more.
-   A read that fails is said, never drawn as "nothing here". Under View as nothing can be added or removed.
+   A read that fails is said, never drawn as "nothing here". Under View as nothing can be added or removed; an empty card is
+   still drawn for a person who would have it, its button greyed, so the preview shows what they see (Matt, 2026-12-22).
    Titles, locations, names and feedback are the team's own words and are drawn inside data-words="raw".
    "This week's update for the owner" is for the same people: words for the listing's owner, which a person edits and sends from their
    own email (Matt, 2026-12-21). Nothing here sends anything.
@@ -46,6 +47,7 @@
     function preview() { return !!(who && who.me && who.me.preview); }
     function mayAdd() { return !preview() && CAL.canAdd(who, {}, deal); }
     function mayWrite() { return mayAdd() && !unit && typedOk && row.stage !== 'Archived'; }
+    function wouldWrite() { return preview() && CAL.canAdd(who, {}, deal) && !unit && typedOk && row.stage !== 'Archived'; }
     function marks() { return !unit && typedOk && fbOk; }
     function el(sel) { return host.querySelector(sel); }
 
@@ -87,7 +89,7 @@
       var keys = {}; list.forEach(function (e) { keys[e.event_key] = 1; });
       var gone = fbs.filter(function (x) { return !keys[x.event_key] && !/^typed:/.test(x.event_key); });
       var lost = !typedOk && !unit && !list.length;
-      if (!list.length && !gone.length && !lost && !mayWrite()) { host.innerHTML = ''; return; }
+      if (!list.length && !gone.length && !lost && !mayWrite() && !wouldWrite()) { host.innerHTML = ''; return; }
       var kept = readForm(), now = Date.now(), waits = marks() ? S.waiting(list, fbs, today()) : [];
       var ahead = function (e) { return !e.typed && Date.parse(e.ends_at || e.starts_at) >= now; };
       var next = list.filter(ahead).sort(function (a, b) { return Date.parse(a.starts_at) - Date.parse(b.starts_at); });
@@ -99,7 +101,7 @@
         (lost ? '<p class="soft" id="showingsLost">Couldn\'t load the showings right now. Reload the page.</p>' : '') +
         (!lost && !typedOk && !unit ? '<p class="soft" id="showingsPart">Couldn\'t load the showings the team wrote down. Reload the page.</p>' : '') +
         (!fbOk ? '<p class="soft" id="showingsNoFb">Couldn\'t load the feedback right now. Reload the page.</p>' : '') +
-        (mayWrite() ? formHtml() : '') + updateHtml() +
+        (mayWrite() ? formHtml() : wouldWrite() ? '<p class="shw-new"><button class="b sm" type="button" disabled>Add a showing</button> <span class="soft">Preview only</span></p>' : '') + updateHtml() +
         (!list.length && !lost && !gone.length ? '<p class="soft" id="showingsNone">No showings recorded yet.</p>' : '') +
         (next.length ? '<h3 class="cal-sub">Coming up</h3>' + ul(next) : '') +
         (past.length ? '<h3 class="cal-sub">Past</h3>' + ul(past) : '') +

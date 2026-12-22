@@ -38,7 +38,7 @@
 .sa-trig[disabled]{opacity:.6;cursor:not-allowed}
 .sa-chev{flex:none;transition:transform .15s}
 .sa-trig[aria-expanded="true"] .sa-chev{transform:rotate(180deg)}
-.sa .sa-pre,.sa-line .sa-pre,.da .sa-pre{font-size:13px;color:var(--ink-soft)}
+.sa .sa-pre,.sa-line .sa-pre,.da .sa-pre,.fmk-form .sa-pre{font-size:13px;color:var(--ink-soft)}
 .sa-line{font-size:13.5px;color:var(--ink-soft);margin-top:8px;max-width:44em}
 .sa-line.bad{color:var(--danger)}
 .sa-quiet{margin-top:6px}
@@ -349,7 +349,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 .dsl a{color:var(--gvc-link);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .dsl a:hover{text-decoration-thickness:2px}
 @media (max-width:640px){ .dsl a{display:inline-flex;align-items:center;min-height:44px} .dsl{margin-top:4px} }
-@media print{#dealSheetHost{display:none !important}}
+@media print{#dealSheetHost,#pastDealHost{display:none !important}}
 </style>
 </head>
 <body data-nav="resell" data-root="../" data-page="job">
@@ -883,6 +883,8 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
       (j.asanaUrl && !JP.slim ? '<a class="b" id="asanaLink" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Open in Asana</a>' : '') +
       (dv && state.devJob && state.devJob.asanaUrl && !JP.slim ? '<a class="b" href="' + esc(state.devJob.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Asana project</a>' : '') +
       ((kind === 'dev' || dv) && state.budget ? '<a class="b" href="https://docs.google.com/spreadsheets/d/' + esc(state.budget.sheet_id) + '/edit" target="_blank" rel="noopener">' + I('arrow') + 'Budget sheet</a>' : '') +
+      // the Cheat Sheet, in the navy fill so it stands out from the links beside it (Matt, 2026-12-22): only where the market has one, for whoever may open it
+      (kind === 'listing' && window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat') ? '<a class="b primary" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(r.slug) + '">' + I('cheat') + 'Cheat Sheet</a>' : '') +
       // archive a listing (its stage) or a development (0018), the owner only; a click asks "Confirm?" first.
       // A closed deal (Sold, Rented, Off market) is never rewritten to Archived: it archives itself, so it says so instead
       (more.length ? '<details class="more" id="moreMenu"><summary class="b">' + I('more') + 'More</summary><div class="more-pop">' + more.join('') + '</div></details>' : '') +
@@ -902,6 +904,9 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if (kind === 'listing' && !JP.slim) left.push('<div id="docHost">' + JP.doc.html(c) + '</div>');   // left, under the log: the columns balance
     if (kind !== 'dev' && !JP.slim) right.push('<div id="folderHost">' + JP.folder.html(c) + '</div>');
     if (kind === 'listing' && !JP.slim) right.push(asanaCard());
+    // another deal's sheet is not this listing's: it sits with the place's other deals, or alone at the foot when there are none
+    var past = JP.dealSheet ? JP.dealSheet.pastHtml(c) : '', deals = kind === 'listing' && !JP.slim ? JP.deals.html(c, past) : '';
+    if (past && !deals) right.push(past);
     // a development shows its phase (dev-milestones.js stage word); the step its build is on (Asana's schedule) is the hover
     var dj = kind === 'dev' ? j : dv ? state.devJob : null;
     var own = '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind, r.asana)) + '</span>';
@@ -916,7 +921,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
       // the folder's path itself isn't shown (Open folder and the Drive links reach it); only a problem with it is; an agent has no folder tools
       (JP.slim ? '' : !r.drive_folder ? '<div class="path" style="margin-top:8px">No Drive folder linked yet</div>' : r.folder_state === 'broken' ? '<div class="path" style="margin-top:8px"><span class="chip stale">Drive folder moved or renamed</span></div>' : '') +
       '<p class="soft" id="actMsg" role="status" style="font-size:13px;margin-top:6px"></p></div>' + acts + '</div>' +
-      '<div id="topHost">' + tiles() + '</div>' + steps(sa) + (kind === 'listing' && !JP.slim ? JP.deals.html(c) : '') +
+      '<div id="topHost">' + tiles() + '</div>' + steps(sa) + deals +
       // one Marketing materials card near the top, under the facts: every piece, its status and its files (Matt, 11-03);
       // a development that is one house adds what else its own folder holds
       (kind === 'listing' ? '<div id="kitHost">' + JP.kit.html(c, '<div class="mt-sub" id="fpHost">' + JP.floorplans.html(c) + '</div>' +
@@ -939,7 +944,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if ($('agentsHost')) JP.agents.wire($('agentsHost'), c);
     if ($('stageAskHost')) JP.stageAsk.wire(c);
     JP.datesAsk.wire(c);
-    if ($('dealSheetHost')) JP.dealSheet.wire($('dealSheetHost'), c);
+    if ($('dealSheetHost') || $('pastDealHost')) JP.dealSheet.wire(c);
     if ($('alsoRentHost')) JP.alsoRent.wire($('alsoRentHost'), c);
     if (!JP.shared) JP.log.wire($('logHost'), c);   // the shared sign-in reads the notes and adds none
     if ($('showingsHost')) JP.showings.wire($('showingsHost'), c);

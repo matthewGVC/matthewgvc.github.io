@@ -3,8 +3,8 @@
 
      GVC_JP.facts.html(ctx)       → the card's HTML
      GVC_JP.facts.wire(host, ctx) → its clicks
-     The header links to the screen Cheat Sheet (workspace/cheat-sheet/?listing=<slug>, same tab), on New York listings only (GVC_MARKETS.cheatSheet),
-     and, beside it, "The building" (workspace/building/?id=<building id>) when the listing's place has a building (ctx.row.building). Grouped extras
+     The header links to "The building" (workspace/building/?id=<building id>) on a New York listing (GVC_MARKETS.cheatSheet) whose place has a
+     building (ctx.row.building); the Cheat Sheet's own button is in the row at the top of the page (workspace/job/index.html). Grouped extras
      (GVC_FACTS.GROUPS: board rules, money, building) each get their own closed section after Extras.
        ctx = { kind, table, row, job, canFacts, factWrites, W, I, esc }   canFacts: owner, admin and ops (stage 5, decision 43)
 
@@ -165,7 +165,7 @@
       var mine = list.filter(function (f) { return f.tier !== 'core' && f.group === g.key; });
       return mine.length ? section('fx fg', g.label, mine, ctx).replace('<details ', '<details data-group="' + g.key + '" ') : '';
     }).join('');
-    return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2 tabindex="-1">Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) ? '<span class="fh-links">' + (ctx.row.building && ctx.row.building.id ? '<a class="b sm" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '<a class="b sm" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(ctx.row.slug) + '">Cheat sheet</a></span>' : '') + '</div>' +
+    return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2 tabindex="-1">Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) && ctx.row.building && ctx.row.building.id ? '<a class="b sm" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '</div>' +
       ((core.map(function (f) { return row(f, ctx); }).join('')) ? '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' : (section('fx', 'Extras', extra, ctx) || groups ? '' : '<p class="soft" id="noFacts">No facts on file yet.</p>')) +
       section('fx', 'Extras', extra, ctx) + groups + earlierHtml(ctx, list) + '</div>';
   }

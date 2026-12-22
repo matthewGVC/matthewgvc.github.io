@@ -44,8 +44,15 @@
 .ap-sug-list .b{max-width:100%;white-space:normal;text-align:left;height:auto;padding-top:8px;padding-bottom:8px}
 .ap-stop{font-size:14px;color:var(--danger);margin:0}
 .ap-stop:empty{display:none}
+/* the property is already here: not an error, so ink on a quiet panel, then what can be done, one button and its reason a line */
+.ap-here.on{background:var(--paper-2);border-radius:14px;padding:16px;display:grid;gap:14px}
+.ap-here.on .ap-stop{color:var(--ink);line-height:1.5}
+.ap-here.on .ap-stop b{display:block;font-size:17px;line-height:1.3}
+.ap-here .ap-path{background:var(--gvc-card)}
+.ap-ways{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 14px;align-items:center}
+.ap-ways p{font-size:14px;line-height:1.45;color:var(--ink-soft);margin:0}
+.ap-form > .ap-err:empty,.ap-here:not(.on):not(:has(.ap-stop:not(:empty))){display:none}
 .ap-sure{display:grid;gap:10px}
-.ap-stop a{color:inherit;font-weight:700}
 .ap-need{font-size:13px;color:var(--ink);margin:0}
 .ap-need:empty{display:none}
 #apLeave{margin-top:14px}
@@ -70,19 +77,19 @@
 .ap-steps li[data-state="doing"] .ap-dot{box-shadow:inset 0 0 0 3px var(--cyan)}
 .ap-steps li[data-state="failed"] .ap-step{color:var(--danger);font-weight:700}
 .ap-steps li[data-state="failed"] .ap-dot{background:var(--danger);box-shadow:none}
-@media (max-width:640px){ .ap-two{grid-template-columns:minmax(0,1fr)} .ap .seg{display:flex;width:100%} .ap .seg button{flex:1 1 auto} }
+@media (max-width:640px){ .ap-two{grid-template-columns:minmax(0,1fr)} .ap-ways{grid-template-columns:minmax(0,1fr);gap:6px} .ap-ways p + .b{margin-top:10px} .ap-ways .b{white-space:normal} .ap .seg{display:flex;width:100%} .ap .seg button{flex:1 1 auto} }
 </style>
 </head>
 <body data-nav="resell" data-page="add-place" data-root="../">
 <main class="wrap ap">
   <div class="page-h">
     <div>
-      <h1 id="apTitle">Add a property to Drive</h1>
-      <p id="apIntro">For a building or property with no job yet. This makes its folder on the shared drive by the filing rule. <a href="../guide/">How we name and file</a></p>
+      <h1>Add a property/building</h1>
+      <p id="apIntro">For a building or property with no listing yet. This makes its folder on the shared drive by the filing rule. <a href="../guide/">How we name and file</a></p>
     </div>
   </div>
   <div id="gate" hidden></div>
-  <section class="card" id="form" hidden aria-label="Add a property to Drive"></section>
+  <section class="card" id="form" hidden aria-label="Add a property/building"></section>
 </main>
 <script src="../../assets/js/markets.js"></script>
 <script src="../../assets/js/who-sees.js"></script>
@@ -109,21 +116,23 @@
 <script>
 (function () {
   'use strict';
-  var P = window.GVC_PROPS, MK = window.GVC_MARKETS, FR = window.GVC_FOLDER_REQUEST, FP = window.GVC_FOLDER_PREVIEW, ASK = window.GVC_FOLDER_ASK, ADDR = window.GVC_ADDR;
+  var P = window.GVC_PROPS, WS = window.GVC_WS, MK = window.GVC_MARKETS, FR = window.GVC_FOLDER_REQUEST, FP = window.GVC_FOLDER_PREVIEW, ASK = window.GVC_FOLDER_ASK, ADDR = window.GVC_ADDR;
   var esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   var shell = GVC_SHELL.mount({ noDrive: true });
   // what the person has typed, and the request it made (kept across a redraw)
-  var f = { market: '', type: 'resale', address: '', unit: '', town: '', lead: '' }, req = null, busy = false, err = '', copied = '', timer = null;
+  var f = { market: '', only: false, type: 'resale', address: '', unit: '', town: '', lead: '' }, req = null, busy = false, err = '', copied = '', timer = null;
   /* Start a listing (R6 part 1): the markets the switch row names, what the workspace already knows there, and whether a
      listing ask has outrun its six minutes. With no fresh switch row all three stay empty and the page is the folder-only one. */
-  var startOn = [], known = { buildings: [], places: [], deals: [] }, slow = false;
+  // f.only: just the folder, in a market where a listing can be started (a building, or a home with no listing yet)
+  var preview = false;   // the owner's View as: the page is drawn, nothing is asked for
+  var startOn = [], paused = [], known = { buildings: [], places: [], deals: [] }, slow = false;
   // the markets this person may ask in, and the ones where a listing off the market is brought back from its own page
   var mine = [], backOn = [];
   // a fresh folder for the listing the stop names (door A, D166): the one being confirmed, then the one asked for; and each street number's listings, read once
   var sure = null, freshFor = null, there = {};
-  var TODAY = { title: $('apTitle').textContent, lead: $('apIntro').innerHTML, label: $('form').getAttribute('aria-label') };
-  var START = { title: 'Start a listing', label: 'Start a listing',
-    lead: 'Makes the folder and the Asana task, then the listing\'s page is ready to fill in. <a href="../guide/">How we name and file</a>' };
+  // the page keeps one name; the line under it says what the button will do
+  var FOLDER_LEAD = $('apIntro').innerHTML, LEAD = FOLDER_LEAD;
+  var START_LEAD = 'Starts a new listing: its folder, its Asana task, then its page here, ready to fill in. <a href="../guide/">How we name and file</a>';
   var JOINED_FOLDER = 'A folder is already being made for this address. Start the listing when it is done.';
   var NOT_STARTED = 'The listing was not started: starting listings is switched off just now.';
   var FIND = 'Open Asana and search for this address. If the task is there, ask Matt to finish the listing.';
@@ -140,7 +149,8 @@
   }
   function plan() { return FP.of(f); }
   // the new form is for a market the switch names; a request on screen says for itself which kind it is
-  function starting() { return req ? req.start_listing === true : startOn.indexOf(f.market) !== -1; }
+  function canStart() { return startOn.indexOf(f.market) !== -1; }
+  function starting() { return req ? req.start_listing === true : canStart() && !f.only; }
   // a new listing says its town where two towns can hold one street and number; its folder uses it only where the rule does
   function townAsked() { return FP.townRequired(f.market, f.type) || (starting() && MK.townMatters(f.market)); }
   function townKey(t) { return FR.tidy(String(t || '').replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/gi, ' ')).toLowerCase(); }
@@ -210,9 +220,9 @@
     var r = s && s.listing, a = r && r.folder_state === 'linked' && !FR.onThisYears(r, FR.nyYear()) ? ASK.fresh(r) : null;
     if (!a || !a.confirm || sure !== r.id) { if (sure) err = ''; sure = null; }   // a refusal goes with the question it answered
     if (!a || !a.confirm) return '';
-    if (!sure) return '<button class="b" type="button" id="apFreshGo">' + GVC_ICON('folder') + 'Start a fresh folder for it</button>';
-    return '<div class="ap-sure" id="apSure" tabindex="-1">' + (a.folder ? '<p class="ap-path">' + esc(a.folder) + '</p>' : '') + a.confirm.map(function (x) { return '<p class="ap-need">' + esc(x) + '</p>'; }).join('') + '</div><div class="ap-acts"><button class="b primary" type="button" id="apFreshYes"' + (busy ? ' disabled' : '') + '>Make the fresh folder</button>' +
-      '<button class="b" type="button" id="apFreshNo"' + (busy ? ' disabled' : '') + '>Cancel</button></div><p class="ap-err" id="apFreshErr" role="alert" tabindex="-1">' + esc(err) + '</p>';
+    if (!sure) return '<button class="b" type="button" id="apFreshGo">' + GVC_ICON('folder') + 'Start a fresh folder</button><p>For a new listing here. The files already there stay where they are.</p>';
+    return '<div class="ap-sure" id="apSure" tabindex="-1">' + (a.folder ? '<p class="ap-path">' + esc(a.folder) + '</p>' : '') + a.confirm.map(function (x) { return '<p class="ap-need">' + esc(x) + '</p>'; }).join('') + '</div><div class="ap-acts"><button class="b primary" type="button" id="apFreshYes"' + (busy || preview ? ' disabled' : '') + '>Make the fresh folder</button>' +
+      '<button class="b ghost" type="button" id="apFreshNo"' + (busy ? ' disabled' : '') + '>Cancel</button>' + PRE() + '</div><p class="ap-err" id="apFreshErr" role="alert" tabindex="-1">' + esc(err) + '</p>';
   }
   // a listing's page goes by its slug; a request holds only the listing's id, which that page also opens
   function jobHref(r) { return '../job/?listing=' + encodeURIComponent(r.slug || r.id); }
@@ -227,45 +237,62 @@
       return r.market === f.market && r.side !== 'buy' && (r.kind || 'sale') === kind && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && here(r);
     });
     var listing = at.filter(function (r) { return r.stage !== 'Pitch'; })[0], pitch = at.filter(function (r) { return r.stage === 'Pitch' && r.asana_gid; })[0];
-    if (listing) return { text: 'This listing is already in the workspace.', href: jobHref(listing), link: 'Open ' + (listing.label || 'the listing'), listing: listing };
+    if (listing) return { listing: listing };
     if (pitch) return { text: 'This address is already a pitch. Move the pitch on in Asana.' };
     return null;
   }
-  function stopHtml(s) { return s ? esc(s.text) + (s.href ? ' <a class="tap" href="' + esc(s.href) + '">' + esc(s.link) + '</a>' : '') : ''; }
-  function ready(w, s) { return !!w.path && (!starting() || (!!f.lead && !s && !noTown())); }
+  // the stop the page is showing: in the short form of a market where listings are started, only that the property is already here
+  function stopNow() { var s = canStart() ? stopOf() : null; return s && (starting() || s.listing) ? s : null; }
+  function PRE() { return preview ? '<span class="ap-hint" style="align-self:center">Preview only</span>' : ''; }
+  function stopHtml(s) {
+    if (!s) return '';
+    var l = s.listing, name = l && (l.label || 'This one');
+    return !l ? esc(s.text) : sure ? '<b>Start a fresh folder for ' + esc(name) + '?</b>'
+      : '<b>This property already exists.</b> ' + esc([name, l.kind === 'rental' ? 'Rental' : 'Sale', WS.stageWord(l.stage, l.kind)].join(' · '));
+  }
+  /* what can be done about a listing already here: open it, or give a new listing there a clean folder (its question takes both lines' place) */
+  function waysHtml(s) {
+    if (!s || !s.listing) { freshHtml(s); return ''; }
+    var fresh = freshHtml(s);
+    return sure ? fresh : '<div class="ap-ways"><a class="b primary" id="apOpenIt" href="' + esc(jobHref(s.listing)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(s.listing.label || 'the listing') + '</a><p>To carry on with the listing that is here.</p>' + fresh + '</div>';
+  }
+  function ready(w, s) { return !preview && !!w.path && !s && (!starting() || (!!f.lead && !noTown())); }
   function noTown() { return townAsked() && !FR.tidy(f.town); }
   // the button's reason, once the address reads: the town first, then the point person
   function needWord(w, s) { return !starting() || !w.path || s ? '' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   function formHtml() {
-    var w = plan(), needTown = townAsked(), on = starting(), house = on && MK.townMatters(f.market), s = on ? stopOf() : null, fresh = on ? freshHtml(s) : '';
-    if (on) readThere();
+    var w = plan(), needTown = townAsked(), on = starting(), house = on && MK.townMatters(f.market), s = stopNow(), ways = waysHtml(s), here = !!(s && s.listing);
+    if (canStart()) readThere();
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
-        mine.map(function (c) { return '<button type="button" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
-    var type = '<div class="ap-row"><span class="lbl" id="apTypeL">' + (on ? 'Sale or rental' : 'It is a') + '</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
-        '<button type="button" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>';
+        mine.map(function (c) { return '<button type="button" id="apMkt' + c + '" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
+    var what = !canStart() ? (paused.indexOf(f.market) === -1 ? '' : '<p class="ap-need" id="apPaused">New listings are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for just a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
+        '<button type="button" id="apWhatNew" data-only="" aria-pressed="' + !f.only + '">A new listing</button><button type="button" id="apWhatFolder" data-only="1" aria-pressed="' + f.only + '">Just a folder</button></div></div>';
+    var type = '<div class="ap-row"><span class="lbl" id="apTypeL">Sale or rental</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
+        '<button type="button" id="apSale" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" id="apRental" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>';
     var address = '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="' + (house ? 'For example 12 Elm St' : 'For example 153 E57') + '" value="' + esc(f.address) + '"></label>' +
         '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="' + (house ? 'Blank for a house' : 'For example 8F') + '" value="' + esc(f.unit) + '"></label></div>';
     var hint = '<p class="ap-hint">Write the address as Asana does. Leave the unit blank for a house or a whole building.</p>';
     var town = needTown ? '<label class="ap-row"><span class="lbl">Town</span><input class="inp" id="apTown" maxlength="80" autocomplete="off" value="' + esc(f.town) + '"></label>' : '';
     var go = whereHtml(w, s), where = '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(go.path) + '</p>' + (on ? '<p class="ap-note" id="apInside">' + esc(go.note) + '</p>' : '') + '</div>';
-    var error = '<p class="ap-err" id="apErr" role="alert" tabindex="-1">' + esc(on && sure ? '' : err) + '</p></div>';
+    var error = '<p class="ap-err" id="apErr" role="alert" tabindex="-1">' + esc(sure ? '' : err) + '</p></div>';
+    var box = '<div class="ap-here' + (here ? ' on' : '') + '" id="apHere"><p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p><div id="apFresh">' + ways + '</div></div>';
     if (!on) {
-      return '<div class="ap-form">' + market + type + address + hint + town + where +
-        '<div><button class="b primary" type="button" id="apGo"' + (w.path ? '' : ' disabled') + '>' + GVC_ICON('folder') + 'Make the folder</button></div>' + error;
+      return '<div class="ap-form">' + market + what + type + address + hint + town + (canStart() ? box : '') + '<div class="ap-form" id="apRest"' + (here ? ' hidden' : '') + '>' + where +
+        '<div class="ap-acts" style="margin-top:0"><button class="b primary" type="button" id="apGo"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('folder') + 'Make the folder</button>' + PRE() + '</div></div>' + error;
     }
     var people = leads();
     if (f.lead && !people.some(function (a) { return a.id === f.lead; })) f.lead = '';
-    // the stop sits right under the address it is about, then how to write one, then the matches
-    return '<div class="ap-form">' + market + address + '<p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p><div class="ap-sug" id="apFresh">' + fresh + '</div><p class="ap-need" id="apBack">' + backHtml(s) + '</p>' +
-      '<p class="ap-hint" id="apHow">' + (house ? 'Start with the street number, like 12 Elm St. Leave Unit blank for a house.' : 'Start with the street number, like 1 Test St. Leave Unit blank for a house or a whole building.') + '</p>' +
-      '<div class="ap-sug" id="apSug">' + sugHtml() + '</div>' + type + town +
-      // a listing already here is not started again, so what starts one is not drawn
-      '<div class="ap-form" id="apRest"' + (s && s.listing ? ' hidden' : '') + '><label class="ap-row"><span class="lbl">Point person</span><select class="inp" id="apLead"><option value="">Choose an agent</option>' +
+    // everything that decides whether the property is already here comes first; then that answer; then, only when it isn't, what starts a listing
+    return '<div class="ap-form">' + market + what + type + address +
+      '<p class="ap-hint" id="apHow"' + (here ? ' hidden' : '') + '>' + (house ? 'Start with the street number, like 12 Elm St. Leave Unit blank for a house.' : 'Start with the street number, like 153 E57. Leave Unit blank for a house or a whole building.') + '</p>' +
+      '<div class="ap-sug" id="apSug"' + (here ? ' hidden' : '') + '>' + sugHtml() + '</div>' + town +
+      box + '<p class="ap-need" id="apBack">' + backHtml(s) + '</p>' +
+      '<div class="ap-form" id="apRest"' + (here ? ' hidden' : '') + '><label class="ap-row"><span class="lbl">Point person</span><select class="inp" id="apLead"><option value="">Choose an agent</option>' +
         people.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === f.lead ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></label>' +
-      '<p class="ap-need" id="apNeed">' + esc(needWord(w, s)) + '</p>' +
       '<p class="ap-hint">The agent who leads the listing. Every other fact is filled in on the listing\'s page.</p>' + where +
-      '<div><p class="ap-mail" id="apMail">' + esc(MK.startWords(f.market, f.type).before) + '</p><button class="b primary" type="button" id="apGo" aria-describedby="apNeed apMail"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + 'Start the listing</button></div></div>' + error;
+      // why the button waits sits beside the button
+      '<div><p class="ap-mail" id="apMail">' + esc(MK.startWords(f.market, f.type).before) + '</p><div class="ap-acts" style="margin-top:0"><button class="b primary" type="button" id="apGo" aria-describedby="apNeed apMail"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + 'Start the listing</button>' + PRE() + '</div><p class="ap-need" id="apNeed" style="margin-top:8px">' + esc(needWord(w, s)) + '</p></div></div>' + error;
   }
   function placeOf() { return req.address + (req.unit ? ' - ' + req.unit : ''); }
   // the place in a listing ask's own sentences, as people write it (a folder's or a task's name is the rule's, never this)
@@ -344,8 +371,8 @@
     return true;
   }
   function head() {
-    var h = starting() || freshFor ? START : TODAY;
-    if ($('apTitle').textContent !== h.title) { $('apTitle').textContent = h.title; $('apIntro').innerHTML = h.lead; $('form').setAttribute('aria-label', h.label); }
+    var lead = starting() || freshFor ? START_LEAD : FOLDER_LEAD;
+    if (LEAD !== lead) { LEAD = lead; $('apIntro').innerHTML = lead; }
   }
   function paint() {
     var box = $('form'), keep = document.activeElement && document.activeElement.id;
@@ -358,14 +385,17 @@
   function land() { var to = $(req ? 'apState' : sure ? 'apFreshErr' : 'apErr'); if (to) to.focus(); }
   // what typing changes, without a redraw (focus stays put): the path, the matches, the stop and the button
   function refresh() {
-    var w = plan(), p = $('apPath'), g = $('apGo'), on = starting(), s = on ? stopOf() : null, go = whereHtml(w, s);
-    if (on) readThere();
+    var w = plan(), p = $('apPath'), g = $('apGo'), on = starting(), s = stopNow(), go = whereHtml(w, s);
+    if (canStart()) readThere();
     if (p) { p.textContent = go.path; p.classList.toggle('soft', !w.path); }
-    if (on && $('apSug')) $('apSug').innerHTML = sugHtml();
+    var here = !!(s && s.listing), ways = waysHtml(s);   // first: it settles whether the question is still being asked
+    if (on && $('apSug')) { $('apSug').innerHTML = sugHtml(); $('apSug').hidden = here; }
+    if (on && $('apHow')) $('apHow').hidden = here;
     if (on && $('apInside')) $('apInside').textContent = go.note;
-    if (on && $('apStop')) $('apStop').innerHTML = stopHtml(s);
-    if (on && $('apFresh')) $('apFresh').innerHTML = freshHtml(s);
-    if (on && $('apRest')) $('apRest').hidden = !!(s && s.listing);
+    if ($('apStop') && $('apStop').innerHTML !== stopHtml(s)) $('apStop').innerHTML = stopHtml(s);
+    if ($('apFresh')) $('apFresh').innerHTML = ways;
+    if ($('apHere')) $('apHere').classList.toggle('on', here);
+    if ($('apRest')) $('apRest').hidden = here;
     if (on && $('apBack')) $('apBack').innerHTML = backHtml(s);
     if (on && $('apNeed')) $('apNeed').textContent = needWord(w, s);
     if (g) g.disabled = !ready(w, s);
@@ -391,9 +421,10 @@
   function wire() {
     var box = $('form');
     box.addEventListener('click', function (e) {
-      var m = e.target.closest('[data-mkt]'), t = e.target.closest('[data-type]'), sg = e.target.closest('[data-sug]');
+      var m = e.target.closest('[data-mkt]'), t = e.target.closest('[data-type]'), wh = e.target.closest('[data-only]'), sg = e.target.closest('[data-sug]');
       if (m) { f.market = m.dataset.mkt; err = ''; paint(); return; }
       if (t) { f.type = t.dataset.type; err = ''; paint(); return; }
+      if (wh) { f.only = !!wh.dataset.only; err = ''; paint(); return; }
       if (sg) {
         var pick = suggestions()[+sg.dataset.sug];
         if (!pick) return;
@@ -420,7 +451,7 @@
         var to = $(yes ? 'apSure' : 'apFreshGo'); if (to) to.focus();
         return;
       }
-      if (e.target.closest('#apFreshYes') && !busy) {
+      if (e.target.closest('#apFreshYes') && !busy && !preview) {
         var l = (stopOf() || {}).listing;
         if (!l) return;
         busy = true; err = ''; paint();
@@ -435,7 +466,7 @@
       var go = e.target.closest('#apGo');
       if (!go || go.disabled || busy) return;
       var w = plan(), on = starting();
-      if (!ready(w, on ? stopOf() : null)) return;
+      if (!ready(w, stopNow())) return;
       busy = true; err = ''; go.disabled = true;
       var ask = { market: f.market, type: f.type, address: f.address, unit: f.unit, town: f.town };
       if (on) { ask.startListing = true; ask.pointPerson = f.lead; }
@@ -473,12 +504,14 @@
   var wired = false;
   function show(me, markets) {
     if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner and ops managers', 'Ask Matt or the ops manager to add it.');
+    preview = !!me.preview;
     mine = MK.CODES.filter(function (c) { return GVC_SEES.can(me, 'folders', c); });
     if (!f.market && mine.length === 1) f.market = mine[0];
     if (!f.market && me.market && mine.indexOf(me.market) !== -1) f.market = me.market;
     $('gate').hidden = true; $('form').hidden = false;
     var draw = function () { paint(); if (!wired) { wired = true; wire(); } };
     startOn = (markets || []).filter(function (c) { return mine.indexOf(c) !== -1; });
+    paused = (markets && markets.paused || []).filter(function (c) { return mine.indexOf(c) !== -1; });
     if (!startOn.length) return draw();
     head();
     GVC_SKEL.show($('form'), 'line', 4);

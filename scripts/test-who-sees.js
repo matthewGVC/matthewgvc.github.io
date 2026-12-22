@@ -235,7 +235,7 @@ check('folders by market: the owner everywhere; an ops manager in their own mark
   ['111', '000', '100', '011', '001', '000', '000', '000', '000', '000']);
 check('folders with no market named means in any market: yes for an ops manager with one, no for one with none', [P.james, P.karl, of({ name: 'x', role: 'ops' }, { roster }), of({ name: 'x', role: 'ops', markets: [] }, { roster }), P.matt].map(w => w.can('folders')), [true, true, false, false, true]);
 check('folders on a listing that has no market: the owner only', [P.matt, P.james].map(w => [w.can('folders', null), w.can('folders', '')]), [[true, true], [false, false]]);
-check('an ops manager with no market is not offered Add a property to Drive', of({ name: 'x', role: 'ops' }, { roster }).pageAllowed('add-place'), false);
+check('an ops manager with no market is not offered Add a property/building', of({ name: 'x', role: 'ops' }, { roster }).pageAllowed('add-place'), false);
 // R12: a development is started in a market (may_start_dev, 0054, says the same)
 check('starting a development, by market: the owner and an admin everywhere; an ops manager in their own markets; nobody else',
   [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('startDev', m))).join('')),
@@ -264,7 +264,7 @@ check('leads: all for owner, admin and marketing; open for ops; mine for an agen
 check('leads: the warning is owner, admin and marketing only; only the owner edits the list',
   [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared].map(w => [w.can('leadWarnings'), w.can('editLeads')].join()), ['true,true', 'true,false', 'true,false', 'false,false', 'false,false', 'false,false']);
 
-// Add a property to Drive (workspace/add-place/, data-page add-place): only who may ask for a folder
+// Add a property/building (workspace/add-place/, data-page add-place): only who may ask for a folder
 check('pages: add-place is for owner and ops only', [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.shared, P.nullRole, P.helper].map(w => w.pageAllowed('add-place')), [true, false, false, true, true, true, false, false, false, false]);
 check('pages: add-place is not a nav tab', P.matt.nav.indexOf('add-place'), -1);
 

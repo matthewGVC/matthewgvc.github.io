@@ -15,6 +15,7 @@
    NOTHING IS GUESSED: an answer counts only when its house number and street are the ones asked for, in the town or zip on record. Every
    New York sale is written down as "New York", Brooklyn's too, so an address that exists in two boroughs is left off the map unless a zip
    settles it, or an apartment was sold there and only one of the two buildings is a co-op or a condo. The page says how many are not on the map.
+   BY HAND: an address no service can place is looked into once and kept in deal_address_fixes (address-fixes.js); its point comes from there and nobody is asked.
    CAPS: MAX_HAND addresses a hand run, MAX_DAY a day in the morning job; one request at a time.
 
      node helper/deals/points.js            looks up what is new, by hand (up to 700)
@@ -28,6 +29,7 @@ const A = require('../../assets/js/address-aliases.js');
 const GP = require('../../assets/js/places.js');
 const MAP = require('../../assets/js/track-map.js');
 const DATA = require('../../assets/js/deal-map-data.js');
+const FIX = require('./address-fixes.js');
 
 const NYC_URL = 'https://geosearch.planninglabs.nyc/v2/search', CENSUS_URL = 'https://geocoding.geo.census.gov/geocoder/locations/addressbatch';
 const MAX_HAND = 700, MAX_DAY = 25, GAP = 120, WAIT = 60000;
@@ -197,16 +199,22 @@ async function find(asks, o) {
 async function topUp(o) {
   const asks = wanted(o.rows), keys = asks.map(a => a.key);
   if (!keys.length) return { asked: 0, placed: 0, off: 0, left: 0, failed: null };
-  const stored = await o.client.select('deal_points', {}, 'key,status,live'), had = new Map(stored.map(p => [p.key, p]));
-  const fresh = asks.filter(a => !had.has(a.key) || (o.again && had.get(a.key).status !== 'placed'));
+  const stored = await o.client.select('deal_points', {}, 'key,status,live,lat,lng,zip,source'), had = new Map(stored.map(p => [p.key, p]));
+  const fix = await FIX.load(o.client);
+  // put right by hand: taken from the list, and again whenever the list says something new
+  const byHand = asks.map(a => ({ a, at: fix.pointFor(a) })).filter(x => x.at), known = new Set(byHand.map(x => x.a.key));
+  const settled = byHand.filter(({ a, at }) => { const p = had.get(a.key); return !p || p.source !== 'checked' || Number(p.lat) !== round(at.lat) || Number(p.lng) !== round(at.lng) || p.zip !== at.zip; })
+    .map(({ a, at }) => kept(a, Object.assign({ status: 'placed' }, at), 'checked'));
+  const fresh = asks.filter(a => !known.has(a.key)).filter(a => !had.has(a.key) || (o.again && had.get(a.key).status !== 'placed'));
   const got = fresh.length ? await find(fresh, { max: o.max, fetch: o.fetch, gap: o.gap }) : { points: [], failed: null };
-  const now = new Set(keys);
+  const now = new Set(keys), looked = got.points.length;
+  got.points = settled.concat(got.points);
   if (got.points.length || stored.some(p => p.live !== now.has(p.key))) await o.client.rpc('save_deal_points', { rows: got.points, keys });
   got.points.forEach(p => had.set(p.key, p));
   const at = keys.map(k => had.get(k)).filter(Boolean);
-  return { asked: got.points.length, placed: at.filter(p => p.status === 'placed').length, off: at.filter(p => p.status !== 'placed').length, left: keys.length - at.length, failed: got.failed };
+  return { asked: looked, byHand: settled.length, placed: at.filter(p => p.status === 'placed').length, off: at.filter(p => p.status !== 'placed').length, left: keys.length - at.length, failed: got.failed };
 }
-const said = r => 'map: ' + r.asked + ' addresses looked up; ' + r.placed + ' on the map, ' + r.off + ' could not be placed' + (r.left ? ', ' + r.left + ' still to ask about' : '') + (r.failed ? '; ' + r.failed : '');
+const said = r => 'map: ' + r.asked + ' addresses looked up' + (r.byHand ? ', ' + r.byHand + ' put right by hand' : '') + '; ' + r.placed + ' on the map, ' + r.off + ' could not be placed' + (r.left ? ', ' + r.left + ' still to ask about' : '') + (r.failed ? '; ' + r.failed : '');
 
 module.exports = { onlyStreet, topUp, said, pickInTown, find, wanted, keyOf, spelled, pickNyc, pickCensus, readCensus, firstOfRun, MAX_HAND, MAX_DAY };
 

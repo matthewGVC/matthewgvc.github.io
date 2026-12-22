@@ -484,7 +484,7 @@ The page opens with every year folded (**Expand all** / **Collapse all**) and a 
 The map is our own drawing (`assets/js/track-map.js`, outlines in `assets/js/deal-map-data.js`, made by `scripts/destination-map/mkdealmap.py`): no map service is called.
 Each address's point is looked up once by `helper/deals/points.js` (free: New York City's address service and the US Census; 700 a hand run, 25 a morning) and kept in
 `deal_points` (migration 0056). Only a plain number and street, with its town and zip, is ever sent out, never a unit, a name or a price, and an address it can't be sure of is left
-off the map and counted on the page, never guessed. Pages read the points through `team_deal_points()` only. `node scripts/test-deal-points.js`.
+off the map and counted on the page, never guessed; one a person has since found in two sources is a row in `deal_address_fixes` (migration 0057, helper only; never in the repo). Pages read the points through `team_deal_points()` only. `node scripts/test-deal-points.js`.
 
 ### Adding a new tool
 Follow the project skill `.claude/skills/building-gvc-tools/` (Claude loads it automatically):

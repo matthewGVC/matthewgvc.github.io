@@ -277,6 +277,10 @@ A sale typed twice in the sold list (same home, day and price) is counted once, 
 **The map's points** (migration 0056: `deals/points.js`). The same morning run looks up any address it has not asked about yet, 25 a day at most, and keeps the answer
 in `deal_points`. `node helper/deals/points.js` does it by hand (700 at most); `--again` asks again about the ones that could not be placed. It asks New York City's
 address service and the US Census, both free and without a key, and sends a number and street, town and zip only. Test: `node scripts/test-deal-points.js`.
+An address neither can place is looked into once by a person and kept in `deal_address_fixes` (migration 0057, read by `deals/address-fixes.js`): how it is really spelled, its
+zip and spot, and the two sources that say so. The rebuild spells it right before anything is matched and the map takes its spot from there, so a new sold list never undoes it. Add one
+in Supabase, then run `node helper/deals/closings.js now`: `insert into deal_address_fixes (market, was, town, address, zip, lat, lng, found_in) values (...)`, with `was` and
+`town` as the sold list has them (`town` is `''` in New York City), `address` only where the spelling differs, and `found_in` naming both sources with a `;` between. The addresses never go in the repo: it is public.
 
 ## Install (once per PC)
 

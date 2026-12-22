@@ -164,6 +164,7 @@ const FAKE_DRIVE = `(function () {
     tree: function () {
       log.tree++;
       var t = JSON.parse(JSON.stringify(tree));
+      if (cfg.broken) t = { broken: true };
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
@@ -3963,6 +3964,13 @@ function part(n) {
     await p.click('#fmkFresh');
     check('fresh folder: on an earlier year\'s folder, the question names the folder the new one goes in', await sure(), [HOME].concat(SURE('listing', 'inside this one')));
     await t.ctx.close();
+    // a folder made a moment ago isn't on this computer's Drive yet
+    for (const [mins, want] of [[1, ['settling', 'Drive hasn\'t brought the new folder to this computer yet. Reload the page in a minute.']], [60, ['broken', 'The linked folder can\'t be found. It may have been renamed or moved. Link it again to the right folder.']]]) {
+      await at({ drive: { broken: true }, rows: rows(freshOf(true), { folder_requests: [{ id: 'q3', property_id: 'p4', status: 'done', fresh_folder: true, asked_at: iso(NOW), finished_at: new Date(Date.now() - mins * 60e3).toISOString(), result: { path: FRESH } }] }) });
+      await p.waitForSelector('#folderCard [data-note]', { state: 'attached' });
+      check('fresh folder: made ' + mins + ' minutes ago and Drive here has no such folder', await p.$$eval('#folderCard [data-note]', e => e.map(x => [x.dataset.note, x.textContent])), [want]);
+      await t.ctx.close();
+    }
     // Make its folder stopped at the old folder
     const stopped = result => ({ rows: rows({ drive_folder: null, folder_state: 'unlinked' }, { folder_requests: [{ id: 'q1', property_id: 'p4', status: 'failed', message: 'There\'s already a folder here.', asked_at: iso(NOW), result }] }) });
     await at(stopped(null));

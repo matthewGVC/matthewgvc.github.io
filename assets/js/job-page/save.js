@@ -10,7 +10,7 @@
      GVC_JP.saveBuilding(building, set, changes) → Promise: save_building (0028), the same conflict sentence
      GVC_JP.reload   set by the page: reloads the row and its changes.
      GVC_JP.canEdit  set by the page: true for the owner account (D87): stage, photos, folder.
-     GVC_JP.canFacts / canAgents  set by the page: owner, admin and ops (decision 43).
+     GVC_JP.canFacts / canAgents  set by the page: owner, admin and ops (decision 43), an ops manager on listings in their own markets (0051).
      GVC_JP.CONFLICT the conflict sentence.
      GVC_JP.clone(x) a deep copy of plain JSON.
    ============================================================ */

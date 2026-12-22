@@ -1,0 +1,320 @@
+/* ============================================================
+   JOB PAGE: "Change the dates" (R9, D171), the quiet link under a listing's dates in its Stages and dates card.
+
+     GVC_JP.datesAsk.html(ctx)  → the date list, then (on a listing) the status line and the link
+     GVC_JP.datesAsk.wire(ctx)  → reads the listing's last five changes and, for a person who may change them, the switch (once per
+                                  page load), draws, wires
+
+   Asana stays the master of these dates. The form asks the database (ask_fix, migration 0051) for up to six of them at once; the
+   desktop app compares Asana with what the person saw, writes once and marks the row; the normal read brings the date back. What each
+   date may be and every sentence are assets/js/asana-fix.js.
+
+   The link is drawn only when the listing fits (GVC_ASANA_FIX.fits), the person may change it (GVC_SEES 'fixInAsana' and mayEdit) and the
+   switch row (sync_state, kind 'fix-write') says this market is on. Under View as it is drawn disabled, "Preview only", and
+   nothing is ever sent. Everyone who can open the page sees the new date itself; nobody else gets the link or the status line.
+
+   The form is one <dialog>: on a phone (640px and under) a sheet from the bottom, opened as a modal; wider, a panel under the link that
+   the card grows around, so it covers nothing. A redraw of the page keeps an open form and what was typed. Its dates are Asana's own, never `milestones` (a milestone can be one kept from
+   an earlier task: that shows as a hint with Use it). Clearing a date asks once. A refusal is said in the form, which keeps what was typed.
+
+   While a change is on its way the page asks every 5 seconds for 2 minutes, then every 30, and stops at 10 minutes. "Look again" waits
+   the same way until the workspace holds the newer date Asana gave, then opens the form with Asana's date and the person's own beside it.
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var JP = global.GVC_JP = global.GVC_JP || {};
+  var PHONE = '(max-width:640px)', FAST_MS = 2 * 60000;
+  var FX = function () { return global.GVC_ASANA_FIX; };
+  var again = null;   // "Look again" across the page's own reload: { id, row, since, late, ready }
+  var st = fresh(null);
+  function fresh(row) { return { row: row, sw: null, rows: [], read: false, seen: {}, mine: {}, draft: null, msg: '', busy: false, timer: null, since: 0 }; }
+
+  function $(id) { return document.getElementById(id); }
+  function call(path, init) { return global.GVC_PROPS.call(path, init); }
+  function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
+  function kind(ctx) { return ctx.row && ctx.row.kind; }
+
+  function fits(ctx) { return ctx.kind === 'listing' && !ctx.dev && !!FX() && FX().fits(ctx.row); }
+  /* a person who may change this listing's dates, whatever the switch says */
+  function may(ctx) { return fits(ctx) && !!ctx.see && ctx.see.can('fixInAsana') && ctx.see.mayEdit(ctx.row); }
+  function held(ctx) { return FX().stored(ctx.row); }
+  function line(ctx) { return FX().lineOf(st.rows, held(ctx), kind(ctx), Date.now()); }
+  function laid(ctx) { return fits(ctx) && st.row === ctx.row ? FX().overlay(st.rows, held(ctx), Date.now()) : {}; }
+  /* the dates as the person sees them now: Asana's, with their own change laid over it until it is read back */
+  function seenNow(ctx) { return Object.assign(held(ctx), laid(ctx)); }
+  /* the form's dates: the ones this kind of deal has and this task has a field for */
+  function keys(ctx) { var h = held(ctx); return FX().formKeys(kind(ctx)).filter(function (k) { return h[k] !== undefined; }); }
+  function canAsk(ctx) {
+    var l = line(ctx);
+    return may(ctx) && FX().isOn(st.sw, ctx.row.market, Date.now()) && keys(ctx).length > 0 && !(l && l.kind === 'waiting');
+  }
+
+  /* ---------- the list ---------- */
+  function datesOf(ctx) {
+    var W = ctx.W, over = laid(ctx), today = W.today(new Date());
+    var list = (ctx.job.dates || []).filter(function (d) { return !(d.key in over); });
+    Object.keys(over).forEach(function (k) {
+      if (over[k] && W.DATE_LABEL[k]) list.push({ key: k, label: W.DATE_LABEL[k][over[k] > today ? 1 : 0], on: over[k] });
+    });
+    // the exclusive's two dates go by the form's words here, done or ahead: one name each on this card (the rest of the site keeps DATE_LABEL)
+    if (FX()) list = list.map(function (d) { return /^exclusive(On|ExpiresOn)$/.test(d.key) ? Object.assign({}, d, { label: FX().label(d.key, kind(ctx)) }) : d; });
+    return list.sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
+  }
+  function listHtml(ctx) {
+    var today = ctx.W.today(new Date()), list = datesOf(ctx);
+    return list.length ? '<ul class="sd" id="dealDates">' + list.map(function (d) {
+      var ahead = d.on > today;   // today's date has happened: the same line datesOf (workspace-data.js) draws for "planned"
+      return '<li' + (ahead ? ' class="ahead"' : '') + '><span class="k">' + ctx.esc(d.label) + '</span><span class="v">' + ctx.esc(ctx.W.fmtDayYear(d.on)) + '</span></li>';
+    }).join('') + '</ul>' : '';
+  }
+
+  /* ---------- the status line and the link ---------- */
+  function asanaLink(ctx, words) {
+    var url = String((ctx.row.asana && ctx.row.asana.permalink) || '');
+    return /^https:\/\/app\.asana\.com\//.test(url) ? '<a href="' + ctx.esc(url) + '" target="_blank" rel="noopener">' + ctx.esc(words) + '</a>' : ctx.esc(words);
+  }
+  function looking(ctx) { return again && again.id === ctx.row.id ? again : null; }
+  function lineHtml(ctx) {
+    var l = line(ctx), a = looking(ctx), esc = ctx.esc;
+    if (a && !a.ready) {
+      return a.late ? '<p class="sa-line" id="datesLine" data-state="late" tabindex="-1">' + esc(FX().CLOSED_WORDS.waited).replace('Look at it in Asana', asanaLink(ctx, 'Look at it in Asana')) + '</p>'
+        : '<p class="sa-line" id="datesLine" data-state="reading" tabindex="-1">' + esc(FX().CLOSED_WORDS.reading) + '</p>';
+    }
+    if (!l) return '';
+    var off = preview(ctx) || st.busy ? ' disabled' : '', on = FX().isOn(st.sw, ctx.row.market, Date.now());
+    var act = l.act && on ? ' <button class="linkb" type="button" id="datesAct" data-act="' + l.act + '"' + off + '>' + (l.act === 'look' ? 'Look again' : 'Try again') + '</button>' +
+      (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') : '';
+    return '<p class="sa-line' + (/^(newer|failed|old|unsure)$/.test(l.kind) ? ' bad' : '') + '" id="datesLine" data-state="' + l.kind + '" tabindex="-1">' +
+      esc(l.text).replace('Check Asana', asanaLink(ctx, 'Check Asana')) + act + '</p>';
+  }
+  function controlHtml(ctx) {
+    if (!canAsk(ctx)) return '';
+    var word = datesOf(ctx).length ? 'Change the dates' : 'Add the dates';
+    return preview(ctx) ? '<button class="sa-trig" type="button" id="datesBtn" disabled>' + word + '</button> <span class="sa-pre">Preview only</span>'
+      : '<button class="sa-trig" type="button" id="datesBtn" aria-haspopup="dialog" aria-expanded="false">' + word + '</button><dialog class="sa-sheet da-sheet" id="datesSheet"></dialog>';
+  }
+
+  /* ---------- the form ---------- */
+  function sheet() { return $('datesSheet'); }
+  function hint(ctx, k) {
+    var F = FX(), esc = ctx.esc, out = '', v = st.seen[k], kept = ((((ctx.row.asana || {}).kept) || {}).dates || {})[k];
+    if (F.HINTS[k]) out += '<small id="dah-' + k + '">' + esc(k === 'closedOn' && kind(ctx) === 'rental' ? 'Only once the lease has started.' : F.HINTS[k]) + '</small>';
+    var other = k in st.mine && !F.same(st.mine[k], v) ? { on: st.mine[k], says: st.mine[k] ? 'You asked for ' + F.words(st.mine[k]) + '.' : 'You asked to clear it.' }
+      : !v && kept ? { on: String(kept).slice(0, 10), says: 'An earlier task had ' + F.words(kept) + '.' } : null;
+    if (other) out += '<small>' + esc(other.says) + ' <button class="linkb" type="button" data-use-date="' + esc(other.on || '') + '" data-for="' + k + '" aria-label="Use it for ' + esc(F.label(k, kind(ctx))) + '">Use it</button></small>';
+    return out;
+  }
+  function formHtml(ctx) {
+    var F = FX(), esc = ctx.esc;
+    return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">' + esc(F.WHERE) + '</p><div class="da-grid">' +
+      keys(ctx).map(function (k) {
+        return '<div class="da-f"><label for="da-' + k + '">' + esc(F.label(k, kind(ctx))) + '</label><input class="inp" type="date" id="da-' + k + '" data-key="' + k + '" value="' + esc(st.seen[k] || '') + '"' +
+          (F.HINTS[k] ? ' aria-describedby="dah-' + k + '"' : '') + '>' + hint(ctx, k) + '</div>';
+      }).join('') + '</div><div class="da-foot"><p class="fmsg" id="datesErr" role="alert"></p><div class="sa-yn"><button class="b primary" type="submit" id="datesSave" disabled>Save to Asana</button>' +
+      '<button class="b ghost" type="button" id="datesCancel">Cancel</button></div></div></form>' +
+      '<div id="datesSure" hidden><p class="sa-say" id="datesSureText" tabindex="-1"></p><div class="sa-yn"><button class="b primary" type="button" id="datesYes">Yes, clear it</button><button class="b ghost" type="button" id="datesBack">Back</button></div></div>';
+  }
+  /* { set } what differs from what the person saw, or { bad } a sentence about a half-typed date */
+  function typed(ctx) {
+    var set = {}, bad = '';
+    [].slice.call(sheet().querySelectorAll('input[data-key]')).forEach(function (i) {
+      var k = i.getAttribute('data-key'), v = i.value || null;
+      if (i.validity && i.validity.badInput) bad = bad || 'Pick a day for ' + FX().label(k, kind(ctx)) + '.';   // half typed: never read as cleared
+      else if (!FX().same(v, st.seen[k])) set[k] = v;
+    });
+    return { set: set, bad: bad };
+  }
+  function changed(ctx) { var t = typed(ctx); return !!t.bad || Object.keys(t.set).length > 0; }
+  function err(text) { var e = $('datesErr'); if (e) e.textContent = text; }
+  function step(sure, focus) {
+    var d = sheet();
+    $('datesForm').hidden = !!sure; $('datesSure').hidden = !sure;
+    if (sure) { d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-labelledby', 'datesSureText'); $('datesSureText').textContent = sure; if (focus !== false) $('datesSureText').focus(); }
+    else { d.removeAttribute('role'); d.setAttribute('aria-labelledby', 'datesH'); if (focus !== false) $('datesH').focus(); }
+  }
+  /* `draft`: what was typed before the page drew itself again ({ key: value }); the form then opens as it was */
+  function openForm(ctx, mine, draft) {
+    var d = sheet(), btn = $('datesBtn');
+    if (!d || d.open || st.busy) return;
+    if (!draft) { st.seen = seenNow(ctx); st.mine = mine || {}; }
+    st.draft = draft || {}; st.msg = ''; $('datesMsg').textContent = '';
+    d.innerHTML = formHtml(ctx);
+    Object.keys(st.draft).forEach(function (k) { if ($('da-' + k)) $('da-' + k).value = st.draft[k]; });
+    $('datesSave').disabled = !changed(ctx);
+    if (global.matchMedia(PHONE).matches && d.showModal) d.showModal(); else d.show();
+    btn.setAttribute('aria-expanded', 'true');
+    step(null);
+  }
+  function closeForm(focus) {
+    var d = sheet(), btn = $('datesBtn');
+    st.draft = null;
+    if (d) { if (d.open) d.close(); d.innerHTML = ''; }
+    if (btn) { btn.setAttribute('aria-expanded', 'false'); if (focus !== false) btn.focus(); }
+  }
+  function isOpen() { return !!(sheet() && sheet().open); }
+
+  function save(ctx, sure) {
+    var t = typed(ctx), no = t.bad || FX().refuse(t.set, ctx.row, FX().nyDay(Date.now()), st.seen);
+    if (no) { step(null, false); err(no); return; }
+    err('');
+    var gone = Object.keys(t.set).filter(function (k) { return t.set[k] === null; });
+    if (gone.length && !sure) { step(FX().clearAsk(gone, kind(ctx))); return; }
+    send(ctx, FX().ask(t.set, st.seen));
+  }
+  /* the one call. Never under View as: the buttons that reach it are disabled there, and this refuses as well. */
+  function send(ctx, set) {
+    if (st.busy || preview(ctx)) return;
+    st.busy = true;
+    var form = isOpen(), mine = st, off = function (on) { [].slice.call(($('datesAskHost') || document).querySelectorAll('button')).forEach(function (b) { b.disabled = on; }); };
+    off(true);
+    call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_set: set }) }).then(function (r) {
+      if (st !== mine) return;
+      var row = Array.isArray(r) ? r[0] : r;
+      st.busy = false; st.msg = ''; st.since = Date.now(); again = null;
+      if (form) closeForm(false);
+      if (row && row.id) st.rows = [row].concat(st.rows);
+      paint(ctx);
+      if ($('datesLine')) $('datesLine').focus();
+    }, function (e) {
+      if (st !== mine) return;
+      st.busy = false; off(false);
+      if (form && isOpen()) { step(null); err(FX().said(e)); } else refused(FX().said(e));
+    });
+  }
+  /* a refused "Try again": said under the line, the focus back on its button */
+  function refused(text) { st.msg = text; $('datesMsg').textContent = text; if ($('datesAct')) $('datesAct').focus(); }
+  /* Try again: the same dates, from what the person saw the first time, so a date that has moved in Asana since is never written over */
+  function retry(ctx, w) {
+    var set = FX().again(w, held(ctx));
+    var no = FX().refuse(FX().changes(set), ctx.row, FX().nyDay(Date.now()), seenNow(ctx));
+    if (no) { refused(no); return; }
+    send(ctx, set);
+  }
+  function look(ctx, w) {
+    var a = again = { id: ctx.row.id, row: w, since: Date.now(), late: false, ready: false };
+    if (FX().caughtUp(w, held(ctx))) { a.ready = true; paint(ctx); return; }
+    st.since = Date.now();
+    paint(ctx);
+    if ($('datesLine')) $('datesLine').focus();
+  }
+
+  function paint(ctx) {
+    if (isOpen()) return;   // an open form is never drawn over
+    if ($('dealDatesHost')) $('dealDatesHost').innerHTML = listHtml(ctx);
+    if (!$('datesAskHost')) return;
+    $('datesLineHost').innerHTML = lineHtml(ctx);
+    $('datesMsg').textContent = st.msg;
+    // drawn again only when it would differ, so a read landing in the background never takes the focus off the link
+    var h = controlHtml(ctx), c = $('datesControl');
+    if (c._was !== h) { c.innerHTML = h; c._was = h; }
+    bind(ctx);
+    var a = looking(ctx);
+    if (a && a.ready && $('datesBtn')) {
+      again = null;
+      var mine = {};
+      Object.keys(a.row.value || {}).forEach(function (k) { mine[k] = a.row.value[k].to; });
+      $('datesLineHost').innerHTML = lineHtml(ctx); bind(ctx);
+      if (!preview(ctx)) openForm(ctx, mine);
+    }
+    follow(ctx);
+  }
+  function bind(ctx) {
+    var btn = $('datesBtn'), d = sheet(), act = $('datesAct');
+    if (btn && !btn.disabled && !btn._da) { btn._da = true; btn.addEventListener('click', function () { if (isOpen()) closeForm(); else openForm(ctx); }); }
+    if (act && !act.disabled && !act._da) {
+      act._da = true;
+      act.addEventListener('click', function () { var l = line(ctx); if (!l || preview(ctx) || st.busy || isOpen()) return; if (act.getAttribute('data-act') === 'look') look(ctx, l.row); else retry(ctx, l.row); });
+    }
+    if (!d || d._da) return;
+    d._da = true;
+    d.addEventListener('submit', function (e) { e.preventDefault(); if (!st.busy) save(ctx); });
+    var touched = function () { err(''); $('datesSave').disabled = !changed(ctx); [].slice.call(d.querySelectorAll('input[data-key]')).forEach(function (i) { st.draft[i.getAttribute('data-key')] = i.value; }); };
+    d.addEventListener('input', touched);
+    d.addEventListener('click', function (e) {
+      if (e.target === d) {   // the dimmed page behind a phone's sheet: it closes only when nothing would be lost
+        var r = d.getBoundingClientRect();
+        if (d.matches(':modal') && e.clientY < r.top && !st.busy && !changed(ctx)) closeForm();
+        return;
+      }
+      var b = e.target.closest && e.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.id === 'datesCancel') closeForm();
+      else if (b.id === 'datesBack') step(null);
+      else if (b.id === 'datesYes') save(ctx, true);
+      else if (b.hasAttribute('data-use-date')) { var i = $('da-' + b.getAttribute('data-for')); i.value = b.getAttribute('data-use-date'); i.focus(); touched(); }
+    });
+    // Escape: from the question back to the form, which keeps what was typed; from the form, shut. One press can come as both events
+    var last = 0, esc = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (st.busy || Date.now() - last < 50) return;
+      last = Date.now();
+      if (!$('datesSure').hidden) step(null); else closeForm();
+    };
+    d.addEventListener('cancel', esc);
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape') esc(e); });
+  }
+
+  /* ---------- while it is on its way ---------- */
+  function stop() { if (st.timer) { clearTimeout(st.timer); st.timer = null; } }
+  function follow(ctx) {
+    stop();
+    var l = line(ctx), a = looking(ctx), wants = (l && (l.kind === 'waiting' || l.kind === 'done')) || (a && !a.ready && !a.late);
+    if (!wants) return;
+    if (!st.since) st.since = Date.now();
+    var gone = Date.now() - st.since;
+    st.timer = setTimeout(function () { tick(ctx, st); }, global.__datesPollMs || (gone < FAST_MS ? 5000 : 30000));
+  }
+  function tick(ctx, mine) {
+    if (st !== mine || (ctx.currentRow && ctx.currentRow() !== st.row)) return;
+    var was = line(ctx), a = looking(ctx);
+    if (Date.now() - st.since > FX().WAIT_MS) { if (a) a.late = true; else { paint(ctx); stop(); return; } paint(ctx); return; }
+    var next = function () { if (st === mine) follow(ctx); };
+    if (was && was.kind === 'waiting') {
+      readRows(ctx).then(function () { if (st !== mine) return; var is = line(ctx); if (!is || is.kind !== was.kind) paint(ctx); else follow(ctx); });
+      return;
+    }
+    // Asana has it (or has something newer): has the workspace read it back?
+    call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=asana').then(function (rows) {
+      if (st !== mine || isOpen()) return next();
+      var now = FX().stored({ asana: rows && rows[0] && rows[0].asana });
+      if (a ? !FX().caughtUp(a.row, now) : FX().lineOf(st.rows, now, kind(ctx), Date.now())) return next();
+      if (a) a.ready = true;
+      stop();
+      if (JP.reload) JP.reload();
+    }, next);
+  }
+  // select=*, never the newest column by name: a read must not fail while the database is a step behind
+  function readRows(ctx) {
+    var mine = st;
+    return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.fix&select=*&order=asked_at.desc&limit=5')
+      .then(function (rows) { if (st === mine) st.rows = rows || []; }, function () { /* unreadable: the line stays as it was */ });
+  }
+  function readSwitch() {
+    var mine = st;
+    return call('/rest/v1/sync_state?kind=eq.fix-write&select=kind,checked_at,ok,detail')
+      .then(function (rows) { if (st === mine) st.sw = (rows || [])[0] || null; }, function () { /* unreadable: no link */ });
+  }
+
+  JP.datesAsk = {
+    html: function (ctx) {
+      var ready = may(ctx) && st.row === ctx.row && st.read;
+      return '<div id="dealDatesHost">' + listHtml(ctx) + '</div>' + (may(ctx) ? '<div class="da" id="datesAskHost"><div id="datesLineHost" role="status">' + (ready ? lineHtml(ctx) : '') + '</div>' +
+        '<p class="fmsg" id="datesMsg" role="alert"></p><div id="datesControl"></div></div>' : '');
+    },
+    wire: function (ctx) {
+      if (!fits(ctx)) return;
+      if (st.row === ctx.row) {
+        var draft = st.draft;
+        if (st.read) paint(ctx);
+        if (draft && $('datesBtn')) openForm(ctx, null, draft);
+        return;
+      }
+      stop();
+      var was = st.since;
+      st = fresh(ctx.row);
+      if (looking(ctx)) st.since = was; else again = null;
+      var mine = st;
+      Promise.all([readRows(ctx), may(ctx) ? readSwitch() : null]).then(function () { if (st === mine) { st.read = true; paint(ctx); } });
+    }
+  };
+})(window);

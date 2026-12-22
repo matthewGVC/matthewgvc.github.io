@@ -37,7 +37,7 @@
 .sa-trig[disabled]{opacity:.6;cursor:not-allowed}
 .sa-chev{flex:none;transition:transform .15s}
 .sa-trig[aria-expanded="true"] .sa-chev{transform:rotate(180deg)}
-.sa .sa-pre,.sa-line .sa-pre{font-size:13px;color:var(--ink-soft)}
+.sa .sa-pre,.sa-line .sa-pre,.da .sa-pre{font-size:13px;color:var(--ink-soft)}
 .sa-line{font-size:13.5px;color:var(--ink-soft);margin-top:8px;max-width:44em}
 .sa-line.bad{color:var(--danger)}
 .sa-quiet{margin-top:6px}
@@ -58,6 +58,30 @@
 @media (max-width:640px){
   .sa-sheet{position:fixed;inset:auto 0 0 0;width:100%;max-width:100%;max-height:85vh;overflow:auto;padding:8px 16px calc(12px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
   .sa-line button.linkb{display:inline-block;padding:14px 0}
+}
+/* "Change the dates" (dates-ask.js), under the dates: the link and line above, and its form: a panel the card grows around, a sheet on a phone */
+.da #datesLineHost:empty,.da #datesControl:empty{display:none}
+.da .sa-trig{margin:4px 0 -8px;padding:0;text-decoration:underline;text-decoration-color:var(--rule);text-decoration-thickness:1px;text-underline-offset:4px}
+.da .sa-trig:hover:not([disabled]),.da .sa-trig[aria-expanded="true"]{text-decoration-color:currentColor}
+.da .sa-line a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.da-sheet:not(:modal){position:static;width:auto;max-width:620px;margin-top:14px;padding:6px 20px 12px}
+.da-sheet .sa-h:focus{outline:none}
+.da-sheet .sa-note{margin:0 0 14px}
+.da-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px 20px}
+.da-f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.da-f label{font:600 13.5px/1.2 var(--sans-body);color:var(--ink)}
+.da-f .inp{width:100%;height:44px;font-size:16px}
+.da-f small{font-size:13px;line-height:1.4;color:var(--ink-soft)}
+.da-foot .sa-yn{margin-top:14px}
+.da-sheet .sa-yn .b{flex:0 0 auto}
+@media (max-width:640px){
+  .da-sheet{max-height:85dvh;padding-bottom:0}
+  .da-grid{grid-template-columns:minmax(0,1fr)}
+  .da .sa-line button.linkb{margin:-14px 0}
+  .da-f button.linkb{padding:14px 4px;margin:-14px 0}
+  .da-foot{position:sticky;bottom:0;margin:12px -16px 0;padding:0 16px calc(12px + env(safe-area-inset-bottom));background:var(--gvc-card);border-top:1px solid var(--rule)}
+  .da-sheet .sa-yn{flex-direction:column}
+  .da-sheet .sa-yn .b{width:100%}
 }
 @media (prefers-reduced-motion:reduce){ .sa-chev{transition:none} }
 .hd > .acts{flex:1 0 100%}   /* always their own row under the title, however many there are */
@@ -348,11 +372,13 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 <script src="../../assets/js/folder-link.js"></script>
 <script src="../../assets/js/match-link.js"></script>
 <script src="../../assets/js/stage-moves.js"></script>
+<script src="../../assets/js/asana-fix.js"></script>
 <script src="../../assets/js/job-page/save.js"></script>
 <script src="../../assets/js/job-page/facts.js"></script>
 <script src="../../assets/js/job-page/sellers.js"></script>
 <script src="../../assets/js/job-page/agents.js"></script>
 <script src="../../assets/js/job-page/stage-ask.js"></script>
+<script src="../../assets/js/job-page/dates-ask.js"></script>
 <script src="../../assets/js/deal-sheet.js"></script>
 <script src="../../assets/js/job-page/deal-link.js"></script>
 <script src="../../assets/js/job-page/log.js"></script>
@@ -523,7 +549,9 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         // Make its folder (stage 9, 0033): the newest folder request for this deal; unreadable (0033 not run yet) means none
         kind === 'listing' ? rest('/folder_requests?property_id=eq.' + encodeURIComponent(row.id) + '&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([]),
         // a two-home lot (D169): the lot and its houses, for the links between their pages; unreadable leaves the links out
-        lotOf(row, dv)
+        lotOf(row, dv),
+        // the newest sends of the facts that go on to Asana (R9): Facts says when one failed; unreadable means none
+        kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=in.(zip,lotSize,fix)&select=*&order=asked_at.desc&limit=20').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
         row.building = bld;   // decided from the row: a unit shows building facts only when its place is in a building
@@ -535,6 +563,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         state.changes = (r[0] || []).concat(r[10] || [], (bc || []).map(function (c) { return Object.assign({}, c, { source: 'Building' }); })).sort(function (a, b) { return a.at > b.at ? -1 : a.at < b.at ? 1 : 0; });
         state.me = r[3];
         state.folderReq = (r[17] || [])[0] || null;
+        state.factWrites = r[19] || [];
         state.docs = r[4] || [];
         state.posts = (r[5] || []).concat(r[11] || []);
         state.budget = (r[6] || [])[0] || (r[12] || [])[0] || null;
@@ -555,9 +584,10 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         // who sees what, and what they may do (stage 8, who-sees.js): an agent and the shared sign-in get the trimmed page (facts, stages, agents, marketing, showings, sellers, notes)
         state.see = GVC_SEES.of(state.me);
         JP.canEdit = state.see.can('editJob');
-        // the facts and the agents are the owner's, admins' and ops managers' to edit (stage 5, decision 43, 0028); marketing, team and the shared sign-in read
-        JP.canFacts = state.see.can('editFacts');
-        JP.canAgents = state.see.can('editAgents');
+        // the facts and the agents are the owner's, admins' and ops managers' to edit (stage 5, decision 43, 0028), an ops manager's on listings in their own
+        // markets (0051); marketing, team and the shared sign-in read. The seller lines keep their own rule (0031)
+        JP.canFacts = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editFacts');
+        JP.canAgents = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editAgents');
         JP.canAsk = state.see.can('makePieces');
         // making a property's folder is the owner's and ops managers' (Matt, 2026-12-11)
         JP.canFolder = state.see.can('folders');
@@ -595,7 +625,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 
   function ctx() {
     return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, see: state.see, folderReq: state.folderReq, dev: state.dev, lot: state.lot, drive: state.drive, W: W, I: I, esc: esc,
-      doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, onSheet: paintRebuild,
+      doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, factWrites: state.factWrites, onSheet: paintRebuild,
       currentRow: function () { return state.row; } };
   }
   // the Leads card's inputs (stage 11d): the development, who is looking, and the listings on it with their agents
@@ -765,12 +795,9 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
   function steps(ask) {
     var j = state.job;
     if (kind === 'dev' || state.dev) return '';   // a single-house development's sale shows in its milestones (D141)
-    // every date the deal has, done or planned, under the stages: the one place a person looks for "when" (they left the Asana card in stage 11b)
-    var today = W.today(new Date());
-    var dates = (j.dates || []).length ? '<ul class="sd" id="dealDates">' + j.dates.map(function (d) {
-      var ahead = d.on > today;   // today's date has happened: the same line datesOf draws for "planned"
-      return '<li' + (ahead ? ' class="ahead"' : '') + '><span class="k">' + esc(d.label) + '</span><span class="v">' + esc(W.fmtDayYear(d.on)) + '</span></li>';
-    }).join('') + '</ul>' : '';
+    // every date the deal has, done or planned, under the stages: the one place a person looks for "when" (they left the Asana card in stage 11b);
+    // on a listing, "Change the dates" under them (dates-ask.js, R9)
+    var dates = JP.datesAsk.html(ctx());
     return '<div class="card" id="stagesCard" data-collapse="off"><div class="card-h"><div><h2>Stages and dates</h2></div>' + (ask ? '<div class="sa" id="stageAskHost">' + ask.control + '</div>' : '') + '</div><div class="steps-wrap"><div class="steps">' +
       j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
@@ -849,7 +876,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     var right = [], left = [];
     if (kind === 'listing') left.push('<div id="factsHost">' + JP.facts.html(c) + '</div>');
     // stage 7: the seller and attorney card, New York deals only, under the Facts (never for the shared sign-in, a pitch or a development)
-    var sellersCard = kind === 'listing' ? JP.sellers.html(Object.assign({}, c, { dev: dv })) : '';
+    var sellersCard = kind === 'listing' ? JP.sellers.html(Object.assign({}, c, { dev: dv, canFacts: state.see.can('editSellers') })) : '';
     if (sellersCard) left.push('<div id="sellersHost">' + sellersCard + '</div>');
     if (kind === 'dev') left.push('<div id="msHost">' + JP.dev.html(c) + '</div>');
     if (dv) left.unshift('<div id="msHost">' + JP.dev.html(dc) + '</div>');
@@ -890,9 +917,10 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if ($('leadsHost')) JP.leads.wire($('leadsHost'), leadsCtx());
     if ($('finHost')) JP.finishes.wire($('finHost'), dv ? dc : c);
     if ($('factsHost')) JP.facts.wire($('factsHost'), c);
-    if ($('sellersHost')) JP.sellers.wire($('sellersHost'), Object.assign({}, c, { dev: dv }));
+    if ($('sellersHost')) JP.sellers.wire($('sellersHost'), Object.assign({}, c, { dev: dv, canFacts: state.see.can('editSellers') }));
     if ($('agentsHost')) JP.agents.wire($('agentsHost'), c);
     if ($('stageAskHost')) JP.stageAsk.wire(c);
+    JP.datesAsk.wire(c);
     if ($('dealSheetHost')) JP.dealSheet.wire($('dealSheetHost'), c);
     if (!JP.shared) JP.log.wire($('logHost'), c);   // the shared sign-in reads the notes and adds none
     if ($('showingsHost')) JP.showings.wire($('showingsHost'), c);

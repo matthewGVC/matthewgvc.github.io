@@ -667,14 +667,14 @@ check('M32: no folder linked: nothing', m32({ want: NYC_PLACE, renames: [] }, nu
 const dated = (o, ms) => ic(Object.assign({ milestones: Object.assign({ contractOn: { on: '2026-10-01', planned: false } }, ms) }, o || {}));
 const code = (j, c) => has(M.check(j, ctx()), c);
 check('M33: a Closing Date that hasn\'t come yet', code(dated({}, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M33', "Asana's Closing Date is 20 Nov, which hasn't come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date. Matt fixes it in Asana.", 'Asana', { closedOn: '2026-11-20' }]]);
+  [['M33', "Asana's Closing Date is 20 Nov, which hasn't come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date.", 'Asana', { closedOn: '2026-11-20' }]]);
 check('M33: not at Sold (archived work, Matt 2026-12-15)', code(dated({ stage: 'Sold', de_stage: 'Sold' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 0);
 check('M33: a past Closing Date: none', code(dated({}, { closedOn: { on: '2026-10-19', planned: false } }), 'M33').length, 0);
 check('M33: a stale planned flag on a past date: none', code(dated({}, { closedOn: { on: '2026-10-19', planned: true } }), 'M33').length, 0);
 check('M33: a rental too', code(dated({ kind: 'rental' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 1);
 check('M34: CC Date 3 days ago: not yet', code(dated({}, { ccOn: { on: '2026-10-17', planned: false } }), 'M34').length, 0);
 check('M34: CC Date 4 days ago: the line', code(dated({}, { ccOn: { on: '2026-10-16', planned: false } }), 'M34').map(m => [m.key, m.text, m.fixAt, m.values, m.since]),
-  [['M34', 'The contract closing date in Asana (CC Date) was 16 Oct and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date. Matt fixes it in Asana.', 'Asana', { ccOn: '2026-10-16' }, '2026-10-16']]);
+  [['M34', 'The contract closing date in Asana (CC Date) was 16 Oct and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date.', 'Asana', { ccOn: '2026-10-16' }, '2026-10-16']]);
 check('M34: not for a rental', code(dated({ kind: 'rental' }, { ccOn: { on: '2026-10-10', planned: false } }), 'M34').length, 0);
 check('M34: not when a Closing Date is filled', code(dated({}, { ccOn: { on: '2026-10-10', planned: false }, closedOn: { on: '2026-10-12', planned: false } }), 'M34').length, 0);
 check('M34: not at Live', code(dated({ stage: 'Live', de_stage: 'Live' }, { ccOn: { on: '2026-10-10', planned: false } }), 'M34').length, 0);
@@ -690,7 +690,7 @@ check('an Elliman-only unit gets no M33, M34 or M21', [code(ellOnly, 'M33').leng
   check('M31 goes to Matt, fixed in Asana', l31.map(m => [m.fixAt, m.who, m.toMatt, m.help]), [['Asana', ['Matt'], true, 'nyc-unit']]);
   check('M32 goes to Matt, fixed on Drive', l32.map(m => [m.fixAt, m.who, m.toMatt, m.help]), [['Drive', ['Matt'], true, 'nyc-unit']]);
   const d33 = code(dated({}, { closedOn: { on: '2026-11-20', planned: true } }), 'M33'), d34 = code(dated({}, { ccOn: { on: '2026-10-10', planned: false } }), 'M34');
-  check('M33 and M34 go to Matt, fixed in Asana, with no guide link', [d33, d34].map(l => l.map(m => [m.fixAt, m.who, m.toMatt, 'help' in m])), [[['Asana', ['Matt'], true, false]], [['Asana', ['Matt'], true, false]]]);
+  check('M33 and M34 no longer go to Matt alone (R9): the agents Asana names, fixed in Asana, no guide link', [d33, d34].map(l => l.map(m => [m.fixAt, m.who.indexOf('Matt'), m.toMatt, 'help' in m])), [[['Asana', -1, undefined, false]], [['Asana', -1, undefined, false]]]);
   const m6 = has(M.check(job({ market: 'NYC', drive_folder: null, folder_state: 'unlinked' }), ctx()), 'M6')[0];
   check('M6 keeps its fixAt and who, and links to its card', [m6.fixAt, m6.who, m6.toMatt, m6.help], ['Drive', ['Ann Example'], undefined, 'nyc-unit']);
   const m18l = has(M.check(job(Object.assign({ market: 'NYC' }, noFolder, { scan: { candidate: CAND } })), ctx()), 'M18')[0];

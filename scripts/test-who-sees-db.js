@@ -586,6 +586,19 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     check('markStage: no refusal left a row, and no one may add an asana_writes row by hand', [(await sup(`select count(*)::int n from public.asana_writes where field = 'stage'`)).rows[0].n,
       await Promise.all(['matt', 'adminu', 'opsnyc', 'mktg', 'team'].map(w => fails(w, `insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g6', 'stage', 'Listing Status', '"lost"')`, [ap.nyc])))], [0, Array(5).fill(true)]);
 
+    // R9 (0051): the same people may put a listing's dates right in Asana, and only save facts in their own markets
+    const FIXF = '🗓️ CC Date';
+    await sup(`insert into public.sync_state (kind, checked_at, ok, detail) values ('fix-write', now(), true, 'on:NYC')`);
+    await sup(`update public.properties set asana = coalesce(asana, '{}') || jsonb_build_object('gid', asana_gid, 'section', '🟢  Active', 'fields', jsonb_build_object($2::text, null)) where id = $1`, [ap.nyc, FIXF]);
+    const askFix = (who, pid) => as(who, `select public.ask_fix($1, '{"ccOn":{"from":null,"to":"2027-03-01"}}'::jsonb) r`, [pid]).then(() => 'asked', e => e.message.replace(/^permission denied.*/, 'refused'));
+    const fixed = {};
+    for (const w of Object.keys(ROLE_OF)) { fixed[w] = await askFix(w, ap.nyc); await sup(`delete from public.asana_writes where field = 'fix'`); }
+    check('fixInAsana: ask_fix lets through the owner, an admin and the ops manager whose markets hold the listing\'s; everyone else is refused',
+      fixed, { matt: 'asked', adminu: 'asked', opsnyc: 'asked', jamesu: 'not your market', mktg: 'not allowed', katieu: 'not allowed', team: 'not allowed', sitem: 'not allowed', helper: 'not allowed' });
+    check('fixInAsana: the database and who-sees.js name the same people, but for the market', Object.keys(ROLE_OF).filter(w => (fixed[w] === 'asked') !== (SEES.can({ role: ROLE_OF[w] }, 'fixInAsana') && w !== 'jamesu')), []);
+    check('fixInAsana: a stranger, the TV login and anon are refused', [await askFix('stranger', ap.nyc), await askFix('tv', ap.nyc), await askFix('anon', ap.nyc)], ['not allowed', 'not allowed', 'refused']);
+    await sup(`delete from public.sync_state where kind = 'fix-write'`);
+
     // the Errors page's claim buttons: match_claims, one policy, can_fix_error(owner_table, owner_id)
     const claim = (who, table, owner) => as(who, `insert into public.match_claims (owner_table, owner_id, key, claimed_at) values ($1, $2, 'R3', now())
       on conflict (owner_table, owner_id, key) do update set claimed_at = now() returning claimed_name`, [table, owner]).then(r => r.rows[0].claimed_name, () => 'refused');
@@ -660,7 +673,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     ['store_lead_days', "select public.store_lead_days('{\"version\":1,\"catch_up\":true,\"days\":[]}'::jsonb)", []],
     ['confirm_lead_catch_up', 'select public.confirm_lead_catch_up(1)', []],
     ['set_lead_error', "select public.set_lead_error('other')", []],
-    ['ask_stage', "select public.ask_stage($1, 'lost')", [ap.nyc]]];
+    ['ask_stage', "select public.ask_stage($1, 'lost')", [ap.nyc]],
+    ['ask_fix', `select public.ask_fix($1, '{"ccOn":{"from":null,"to":"2027-03-01"}}'::jsonb)`, [ap.nyc]]];
   for (const [name, sql, params] of rw) {
     check('audit: ' + name + ' is refused to a non-member, the TV login, the shared sign-in, anon and a site lead', await Promise.all(['stranger', 'tv', 'team', 'anon', 'sitem'].map(w => fails(w, sql, params))), Array(5).fill(true));
   }

@@ -218,6 +218,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
+  fixInAsana: ['owner', 'admin', 'ops'],
   readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
@@ -236,6 +237,9 @@ check('markStage is the list of people who edit a listing (ask_stage names the s
 check('fixOwnErrors is ops alone, and fixErrors is still owner, admin, marketing (an ops manager is not in it)', [SEES.CAPS.fixOwnErrors, SEES.CAPS.fixErrors, SEES.can({ role: 'ops' }, 'fixErrors')], [['ops'], ['owner', 'admin', 'marketing'], false]);
 check('the previews: Jonathan and both ops managers may mark a stage, an agent and the site lead may not; only the ops managers have fixOwnErrors',
   SEES.PREVIEWS.map(p => [p.key, SEES.can(p.who, 'markStage'), SEES.can(p.who, 'fixOwnErrors')].join()), ['admin,true,false', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'marketing,false,false', 'agent-nyc,false,false', 'agent-nj,false,false', 'agent-fl,false,false', 'site,false,false']);
+check('mayEdit (R9): the owner and an admin everywhere; an ops manager in their own markets only; nobody else, and nothing with no listing',
+  [['owner'], ['admin'], ['ops', ['NYC']], ['ops', ['NJ', 'FL']], ['ops', null], ['marketing'], ['team', ['NYC']], ['shared'], ['site'], ['helper']].map(([role, markets]) => { const s = of({ name: 'x', role, markets }, { roster }); return [s.mayEdit({ market: 'NYC' }), s.mayEdit({ market: 'NJ' }), s.mayEdit({ market: null }), s.mayEdit(null)].map(Number).join(''); }),
+  ['1110', '1110', '1000', '0100', '0000', '0000', '0000', '0000', '0000', '0000']);
 check('can: the shared sign-in can do nothing', Object.keys(CAP_ROLES).map(c => P.shared.can(c)).filter(Boolean), []);
 check('can: a person\'s state never widens what they may do', [P.james.can('folders'), P.nomarket.can('addNote'), P.nomarket.can('editFacts')], [true, true, false]);
 

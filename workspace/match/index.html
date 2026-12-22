@@ -45,13 +45,33 @@
 .mline .msg:empty{display:none}
 .mline .mnote{font-size:13px;color:var(--ink-soft);margin-top:4px}
 .mline .mnote:empty{display:none}
+/* "Fix it here" (errors-fix.js): the small form inside a line, and the words that say how it went */
+.mline .fxs.bad{color:var(--danger)}
+.mline .pre{font-size:13px;color:var(--ink-soft)}
+.mline .lnk:disabled{opacity:.6;cursor:not-allowed;text-decoration:none}
+.fxf{margin-top:8px;padding:12px 0 4px;border-top:1px solid var(--rule);max-width:560px}
+.fxf[hidden]{display:none}
+.fxf p{margin:0}
+.fxf .fxq{font-weight:600;color:var(--ink);margin-bottom:8px}
+.fxf .fxg{display:grid;gap:12px}
+.fxf .fxo{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.fxf .fxo > label{flex:0 0 190px;font-weight:600;font-size:13.5px;color:var(--ink)}
+.fxf .fxr{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.fxf .fxr:only-child{flex:1 1 auto}
+.fxf .fxr input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
+.fxf .inp{flex:0 1 200px;height:44px;font-size:16px}
+.fxf .fxu{font-size:13px;color:var(--ink-soft)}
+.fxf .fxn{margin-top:10px;font-size:13px;color:var(--ink-soft)}
+.fxf .fxb{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fxf .fxb .b{height:auto;min-height:44px;white-space:normal}
+@media (max-width:720px){ .fxf .fxo{flex-direction:column;align-items:stretch} .fxf .fxo > label{flex:none} .fxf .inp{flex:none;width:100%} .fxf .fxb{flex-direction:column} .fxf .fxb .b{width:100%} .fxf .link{display:inline-flex;align-items:center;min-height:44px} .mline .mnote .link,.mline .mnote .lnk{min-height:44px;margin:-13px 0;display:inline-flex;align-items:center} .fxf .fxu .lnk{min-height:44px} }
 /* who is dealing with it (0011): claimed, fixed and waiting for a sync, or still wrong */
 .mline .claim{font:700 12px var(--gvc-font-label);border-radius:999px;padding:2px 8px;background:var(--paper-2);color:var(--ink)}
 .mline .claim.still{background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 .mline.waiting{opacity:.62}
 .mline .lnk.do{font-weight:600}
 .mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
-@media (max-width:720px){ .mline .meta{gap:0 16px} .mline .lnk,.mline .meta .fix{min-height:40px;display:inline-flex;align-items:center} }   /* phone: each action is a full tap */
+@media (max-width:720px){ .mline .meta{gap:0 16px} .mline .lnk,.mline .meta .fix{min-height:40px;display:inline-flex;align-items:center} .mline .meta .lnk[data-here]{min-height:44px} }   /* phone: each action is a full tap */
 .mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 /* where leads come from (stage 11d): the owner's list, on the job lists' table that folds into blocks on a phone */
 #leadDoors{margin-top:24px}
@@ -98,6 +118,8 @@
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/roster.js"></script>
 <script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/asana-fix.js"></script>
+<script src="../../assets/js/errors-fix.js"></script>
 <script src="../../assets/js/leads.js"></script>
 <script src="../../assets/js/asana-map.js"></script>
 <script src="../../assets/js/job-facts.js"></script>
@@ -126,7 +148,7 @@
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The Errors page couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Errors page couldn\'t load', needs: NEEDS });
-  var P = window.GVC_PROPS, W = window.GVC_WS, M = window.GVC_MATCH, L = window.GVC_MATCH_LINK, FR = window.GVC_FOLDER_REQUEST, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
+  var P = window.GVC_PROPS, W = window.GVC_WS, M = window.GVC_MATCH, L = window.GVC_MATCH_LINK, FR = window.GVC_FOLDER_REQUEST, EF = window.GVC_ERRORS_FIX, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   // the key: every code in plain words (fixed text from match-check.js, still escaped)
   var KEY = Object.assign({}, (M && M.KEY) || {}, { M40: 'A showing on the calendar that no listing is tied to yet. Link it to its listing, so the listing\'s page shows it.' });
   // each check by its short name; the code stays in the hover (overhaul 2)
@@ -172,7 +194,9 @@
       rest('/calendar_events?select=id,starts_at,all_day,location,market,agent_ids&property_id=is.null&cancelled=is.false&kind=in.(listing_showing,open_house)&starts_at=gte.' +
         encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString()) + '&order=starts_at.asc&limit=500').catch(function () { return null; }),
       // folder requests (stage 9, M35's Make it): the newest per job decides what its line says; null before migration 0033, and the page carries on without it
-      rest('/folder_requests?select=id,property_id,status,message,result,asked_at&property_id=not.is.null&order=asked_at.desc&limit=500').catch(function () { return null; })
+      rest('/folder_requests?select=id,property_id,status,message,result,asked_at&property_id=not.is.null&order=asked_at.desc&limit=500').catch(function () { return null; }),
+      // "Fix it here" (R9): the last day's changes on their way to Asana, and the switch; neither can stop the page
+      EF ? EF.read() : null, EF ? EF.readSwitch() : null
     ]).then(function (r) {
       var people = r[2] || [], latest = people.reduce(function (m, p) { return p.seen_at && p.seen_at > m ? p.seen_at : m; }, '');
       // the newest good Asana run's unlinked tasks: a failed run's list is never trusted (tune-up B8)
@@ -207,6 +231,8 @@
       data.folders = null;
       if (r[10]) { data.folders = {}; r[10].forEach(function (f) { var o = data.folders[f.property_id]; if (!o || String(f.asked_at) > String(o.asked_at)) data.folders[f.property_id] = f; }); }
       data.canFolder = !!(FR && data.folders && data.sees.can('folders'));
+      if (EF) EF.set({ rows: r[11] || [], sw: r[12], me: r[8] || {}, sees: data.sees, today: GVC_ASANA_FIX.nyDay(Date.now()), esc: esc, redraw: redraw, reload: load,
+        rowOf: function (id) { return data.properties.filter(function (x) { return x.id === id; })[0]; } });
       data.links = {};
       data.loose.forEach(function (l) { if (l.item.link) data.links[l.item.key] = l.item; });
       render();
@@ -225,8 +251,17 @@
   var FIRST = { M34: 0, M1: 1, M3: 2 };
   function rank(it) { return it.code in FIRST ? FIRST[it.code] : 9; }
   function byRank(a, b) { return rank(a) - rank(b); }
+  /* one line again, where it stands (EF: what is on its way to Asana changed) */
+  function redraw(it) {
+    var d = data.drawn[it.id + '|' + it.key], li = d && $('groups').querySelector('.mline[data-id="' + CSS.escape(it.id) + '"][data-key="' + CSS.escape(it.key) + '"]');
+    if (!li) return null;
+    var box = document.createElement('ul'); box.innerHTML = line(it, d[0], d[1]);
+    var now = box.firstChild; li.replaceWith(now); return now;
+  }
   function line(it, fix, inJob) {
-    var meta = [];
+    var meta = [], here = EF ? EF.parts(it) : { btn: '', form: '', status: '' };
+    if (it.id) (data.drawn = data.drawn || {})[it.id + '|' + it.key] = [fix, inJob, it];
+    if (here.btn) meta.push(here.btn);
     // one link per place: "Fix in Asana" is the link itself, not a label beside an "Open in Asana" link (Matt, overhaul 1a)
     var ext = function (cls, url, label) { return '<a class="link ' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; };
     var fixUrl = fix === 'Asana' ? it.asanaUrl : fix === 'DE' ? it.deUrl : null;
@@ -274,7 +309,7 @@
       (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) +
       (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') +
       (it.id ? '<div class="dz" hidden><input class="inp reason" maxlength="200" placeholder="One line: why this is fine" aria-label="Reason for dismissing">' +
-      '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + '<p class="mnote" role="status">' + esc(info) + '</p><p class="msg" role="alert">' + esc(note) + '</p></div></li>';
+      '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + here.form + '<p class="mnote" role="status">' + (here.status || esc(info)) + '</p><p class="msg" role="alert">' + esc(note) + '</p></div></li>';
   }
 
   function guideOk() { return !!(data && data.sees && data.sees.pageAllowed && data.sees.pageAllowed('guide')); }
@@ -562,6 +597,7 @@
       return '<section class="card mg" data-kind="' + g.kind + '" data-collapse="off"><div class="card-h"><div>' + head + '</div><span class="chip made">' + g.items.length + '</span></div>' +
         '<ul class="mm">' + g.items.map(function (it) { return line(it, g.kind === 'roster' ? 'Roster' : it.fixAt, g.kind === 'job'); }).join('') + '</ul></section>';
     }).join('');
+    if (EF) EF.after();
   }
 
   /* dismiss: a one-line reason, stored on the job's match.dismissed[key] with the values it was dismissed at */
@@ -641,7 +677,8 @@
       }
       asideLine(b.closest('.mline')); return;
     }
-    var li = b.closest('.mline');
+    var li = b.closest('.mline'), was = data.drawn && data.drawn[li.dataset.id + '|' + li.dataset.key];
+    if (EF && was && EF.click(b, li, was[2])) return;
     if (b.hasAttribute('data-copy')) {
       var v = b.dataset.copy;
       (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Select the link to copy it'; });

@@ -606,7 +606,7 @@
       construction: { done: done, total: build.length }, mapped: mapped };
   }
 
-  return { stageOf: stageOf, isGvcListing: isGvcListing, ownPurchase: ownPurchase, factsOf: factsOf, datesOf: datesOf, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
+  return { stageOf: stageOf, isGvcListing: isGvcListing, ownPurchase: ownPurchase, factsOf: factsOf, datesOf: datesOf, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
     checklistOf: checklistOf, devHints: devHints, batchDays: batchDays, milestoneOf: milestoneOf, familyOf: familyOf,
     localDay: localDay, offMarketMove: offMarketMove, MILESTONES: MILESTONES, FAMILY_RULES: FAMILY_RULES,
     // R3: the stage table and its key maker, for stage-moves.js's readers (the move table holds no copy of either)

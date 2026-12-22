@@ -38,11 +38,11 @@ check('no value: nothing to write', err(() => AW.valueFor(num, null)), 'There is
 /* the run: take each waiting row, set the field, mark it */
 /* the queue's rows, the properties a stage row looks up, and what was said to sync_state; a read's in.(…) filter is honoured */
 function fakeDb(rows, props) {
-  const log = [], said = [], reads = [], propLog = [];
+  const log = [], said = [], fixSaid = [], reads = [], propLog = [];
   const T = { asana_writes: rows, properties: props || [] };
   const conflict = () => Object.assign(new Error('the row changed'), { name: 'ConflictError' });
   const ins = where => (where || []).map(w => { const m = /^([a-z_]+)=in\.\(([^)]*)\)$/.exec(w); if (!m) throw new Error('not a filter: ' + w); return [m[1], m[2].split(',')]; });
-  const db = { log, rows, said, reads, propLog, props: T.properties, conflicts: 0, failProps: false,
+  const db = { log, rows, said, fixSaid, reads, propLog, props: T.properties, conflicts: 0, failProps: false,
     select: async (t, m, cols, o) => {
       reads.push([t, m, (o && o.where) || null]);
       const only = ins(o && o.where);
@@ -60,7 +60,7 @@ function fakeDb(rows, props) {
       }
       hit.forEach(r => Object.assign(r, patch)); log.push([m.id, patch.status]); return hit;
     },
-    upsert: async (t, r, key) => { said.push([t, r, key]); return r; } };
+    upsert: async (t, r, key) => { (r[0].kind === 'fix-write' ? fixSaid : said).push([t, r, key]); return r; } };   // the dates switch's word (R9) is said on every run: kept apart from the other two
   return db;
 }
 const PPF = '🧑‍💼 Point Person';
@@ -95,9 +95,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
   const r = await AW.writeWaiting({ db, cfg: { asanaToken: 'tok' }, fetch, roster: ROS.roster, initials: ROS.initials });
   check('one written, the rest failed, the finished one left alone', [r, db.rows.map(x => x.status)], [{ done: 1, failed: 6 }, ['done', 'failed', 'failed', 'failed', 'done', 'failed', 'failed', 'failed']]);
   check('the write: the field on the task, with the token', calls.filter(c => c.method === 'PUT'), [{ method: 'PUT', url: '/tasks/t1', body: { data: { custom_fields: { cf3: '07730' } } }, auth: 'Bearer tok' }]);
-  check('the reasons are plain', db.rows.slice(1, 4).map(x => x.error), ['The Asana task is gone', 'The workspace doesn\'t write Asana\'s 💵 Current Price.', 'The workspace doesn\'t write Asana\'s Listing Status.']);
+  check('the reasons are plain', db.rows.slice(1, 4).map(x => x.error), ['the Asana task is gone', 'something went wrong. Tell Matt', 'something went wrong. Tell Matt']);
   check('price, sq ft, original price and description are refused', [db.rows[5].error, db.rows[6].error, db.rows[7].error],
-    ['The workspace doesn\'t write Asana\'s ℹ️ INT SF.', 'The workspace doesn\'t write Asana\'s Listing Copy.', 'The workspace doesn\'t write Asana\'s 💵 Original Price.']);
+    Array(3).fill('something went wrong. Tell Matt'));
   check('a field outside the list never reaches Asana', calls.some(c => /Listing Status|INT SF|Current Price/.test(JSON.stringify(c.body)) && c.method === 'PUT'), false);
   check('no token: nothing is asked', await AW.writeWaiting({ db: fakeDb([{ id: 'x', status: 'waiting' }]), cfg: {}, fetch: () => { throw new Error('asked'); } }), { done: 0, failed: 0 });
 
@@ -130,7 +130,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('429: waited (Retry-After, capped at 30 s) and tried again, the edit done', [r1, d1.rows[0].status, waits, b1.calls.length], [{ done: 1, failed: 0 }, 'done', [4000, 30000], 4]);
     const b2 = busy(99), d2 = one(), waits2 = [];
     const r2 = await AW.writeWaiting({ db: d2, cfg: { asanaToken: 'tok' }, fetch: b2.fetch, sleep: ms => { waits2.push(ms); return Promise.resolve(); } });
-    check('429 for ever: three retries, then failed in plain words', [r2, b2.calls.length, waits2, d2.rows[0].error], [{ done: 0, failed: 1 }, 4, [4000, 30000, 2000], 'Asana is busy; try again in a few minutes']);
+    check('429 for ever: three retries, then failed in plain words', [r2, b2.calls.length, waits2, d2.rows[0].error], [{ done: 0, failed: 1 }, 4, [4000, 30000, 2000], 'Asana is busy. Try again in a few minutes']);
   }
 
   /* asanaCall's errors carry `status` when Asana answered (the listing's creator tells a refusal from "nobody knows" by it); their messages are as they were */
@@ -177,7 +177,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
   check('agents: a waiting row sets the Point Person to the initials', [a.res, a.puts], [{ done: 1, failed: 0 }, put('JG/KC')]);
   check('agents: the field is read first', a.gets.length, 1);
   a = await agentsRun(null, ['karen-conlon']);
-  check('agents: an unknown id fails with the plain sentence, no PUT', [a.row.status, a.row.error, a.puts.length], ['failed', 'Karen Conlon has no Asana initials yet. Ask Matt to add them.', 0]);
+  check('agents: an unknown id fails with the plain sentence, no PUT', [a.row.status, a.row.error, a.puts.length], ['failed', 'an agent has no initials in Asana yet. Tell Matt', 0]);
   a = await agentsRun('JG/KC', ['john-gasdaska', 'katie-cook']);
   check('agents: already the same set and lead: done without a PUT', [a.row.status, a.puts.length], ['done', 0]);
   a = await agentsRun('JG/TJ/KC', ['john-gasdaska', 'katie-cook', 'tj-verdiglione']);
@@ -654,6 +654,207 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('restart: only the first run does it (a row working later is left to the 10-minute rule)', d.rows[2].status, 'working');
       const rSrc = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');
       check('restart: the runner no longer sets every working row back to waiting', /update\('asana_writes', \{ status: 'working' \}, \{ status: 'waiting' \}\)/.test(rSrc), false); }
+  }
+
+  /* ---------- R9: a listing's dates, zip and Elliman link (the fix rows) ---------- */
+  {
+    const FX = require('../assets/js/asana-fix.js'), S = FX.SAY, BASE = 'https://app.asana.com/api/1.0';
+    const AT = '2026-12-21T15:00:00.000Z', ago = m => new Date(Date.parse(AT) - m * 60000).toISOString();
+    const LISTINGS = { NYC: 'P-NY', NJ: 'P-NJ', FL: 'P-FL' };
+    const NAMES = Object.fromEntries(FX.KEYS.map(k => [k, FX.asanaField(k)]));
+    /* a made-up Asana holding one task: every call is recorded, and any but a read or a write of its custom fields throws */
+    const fake = o => {
+      o = Object.assign({ name: '1 Sample St - 1A', project: 'P-NY', held: {} }, o || {});
+      const st = Object.assign({ exclusiveOn: '2026-01-05', exclusiveExpiresOn: '2026-12-20', acceptedOfferOn: null, contractOn: null, ccOn: null, closedOn: null, zip: '10012', listingUrl: null }, o.held), calls = [], bodies = [];
+      let gets = 0, puts = 0;
+      const cf = k => { const v = st[k], date = !!FX.TABLE[k].date && !(o.notDate === k); return Object.assign({ gid: 'g-' + k, name: NAMES[k], resource_subtype: date ? 'date' : k === 'zip' && o.zipNumber ? 'number' : 'text', display_value: v === null ? null : String(v) },
+        date ? { date_value: v === null ? null : { date: v, date_time: null } } : {}, k === 'zip' && o.zipNumber ? { number_value: v } : {}); };
+      const task = () => ({ gid: 't7', name: o.name, memberships: [{ project: { gid: 'OTHER' } }, { project: { gid: o.project } }], custom_fields: FX.KEYS.filter(k => k !== o.missing).map(cf) });
+      const ans = (status, data) => ({ ok: status < 400, status, headers: { get: () => '1' }, json: async () => ({ data }) });
+      const fetch = async (url, init) => {
+        const bare = url.replace(BASE, '').split('?')[0], body = init.body ? JSON.parse(init.body) : null;
+        calls.push(init.method); if (body) bodies.push(body);
+        if (bare !== '/tasks/t7') throw new Error('a call it may not make: ' + init.method + ' ' + bare);
+        if (init.method === 'GET') { gets++; if (o.onGet) o.onGet(gets, st); const f = o.failGet && o.failGet(gets); if (f === 'down') throw new Error('net'); if (f) return ans(f); return ans(200, task()); }
+        if (init.method !== 'PUT' || JSON.stringify(Object.keys(body.data)) !== '["custom_fields"]') throw new Error('a write it may not make: ' + init.method + ' ' + JSON.stringify(body));
+        puts++;
+        const f = o.failPut && o.failPut(puts), land = !o.noLand && !(f >= 400 && f < 500);
+        if (land) for (const g of Object.keys(body.data.custom_fields)) { const v = body.data.custom_fields[g]; st[g.slice(2)] = v && v.date ? v.date : v; }
+        if (o.onPut) o.onPut();
+        if (f === 'down') throw new Error('net');
+        if (f) return ans(f);
+        return ans(200, o.emptyPut ? {} : task());
+      };
+      return { calls, bodies, st, fetch };
+    };
+    const home = (json, count) => { const d = fs.mkdtempSync(path.join(HOME, 'fx-')); if (json) fs.writeFileSync(path.join(d, 'fix-write.json'), json); if (count) fs.writeFileSync(path.join(d, 'fix-write-count.json'), count); return d; };
+    const ON = '{"on":true,"markets":["NYC"]}';
+    const P7 = o => Object.assign({ id: 'p7', market: 'NYC', kind: 'sale', asana_gid: 't7' }, o || {});
+    const END = (from, to) => ({ exclusiveExpiresOn: { from, to } });
+    const fr = (value, o) => Object.assign({ id: 'f1', status: 'waiting', property_id: 'p7', task_gid: 't7', field: 'fix', asana_field: 'Dates and links', value, asked_by: 'Avery Sample', asked_at: ago(1), seen: null }, o || {});
+    const mkDb = (rows, prop) => { const d = fakeDb(rows, [prop || P7()]); d.notes = []; d.insert = async (t, r) => { if (t !== 'changes') throw new Error('an insert it may not make'); d.notes.push(...r); return r; }; return d; };
+    const go = async (a, rows, x) => {
+      x = x || {}; const d = x.db || mkDb(rows, x.prop), logged = [], h = x.home || home(x.json === undefined ? ON : x.json, x.count);
+      const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok', asana: { listings: LISTINGS } }, fetch: a.fetch, home: h, now: x.at || AT, sleep: () => Promise.resolve(), stageState: { at: 0 }, fixState: x.state || { at: 0 }, fixLooked: x.looked || new Set(), log: m => logged.push(m) });
+      return { res, d, row: d.rows[0], logged, h, calls: a.calls.join(' ') };
+    };
+    const brief = r => [r.row.status, r.row.error || null, r.calls];
+    const NEW = '2027-06-20', FIX1 = () => fr(END('2026-12-20', NEW));
+
+    // the switch
+    const rd = j => AW.readFixSwitch(AW.fixSwitchFile(home(j)));
+    check('fix switch: strict: no file, broken, no markets, on as text, an unknown market: all off', [rd(), rd('{oops'), rd('{"on":true}'), rd('{"on":"true","markets":["NYC"]}'), rd('{"on":true,"markets":["CT"]}')].map(s => s.on), Array(5).fill(false));
+    check('fix switch: on names its markets', rd(ON), { on: true, markets: ['NYC'] });
+    { const st = { at: 0 }, d = mkDb([]), h = home(ON), say = at => go(fake(), [], { db: d, home: h, at, state: st });
+      await say(AT); await say(ago(-0.5)); fs.unlinkSync(path.join(h, 'fix-write.json')); await say(ago(-1.1));
+      check('fix switch: its word is said once a minute: on:NYC, then off', d.fixSaid.map(s => s[1][0].detail), ['on:NYC', 'off']); }
+    let a = fake(), r = await go(a, [FIX1()], { json: null });
+    check('off: a waiting row is not touched and Asana is not asked', brief(r), ['waiting', null, '']);
+
+    // the compare
+    a = fake(); r = await go(a, [FIX1()]);
+    check('as seen: one read, one write of that field alone, done', [brief(r), a.bodies, a.st.exclusiveExpiresOn], [['done', null, 'GET PUT'], [{ data: { custom_fields: { 'g-exclusiveExpiresOn': { date: NEW } } } }], NEW]);
+    check('...with one note in the listing\'s log, in the person\'s name, that names no field', r.d.notes, [{ property_id: 'p7', field: null, note: FX.note(END('2026-12-20', NEW), 'sale'), asked_by: 'Avery Sample', source: 'Helper' }]);
+    a = fake({ held: { exclusiveExpiresOn: NEW } }); r = await go(a, [FIX1()]);
+    check('already there: done, nothing written, no note', [brief(r), r.d.notes], [['done', null, 'GET'], []]);
+    a = fake({ held: { exclusiveExpiresOn: '2027-03-14' } }); r = await go(a, [FIX1()]);
+    check('newer in Asana: nothing written, and the row says what Asana holds', [brief(r), r.row.seen, a.st.exclusiveExpiresOn], [['failed', S.changed, 'GET'], { exclusiveExpiresOn: '2027-03-14' }, '2027-03-14']);
+    a = fake({ held: { exclusiveExpiresOn: null } }); r = await go(a, [FIX1()]);
+    check('cleared in Asana since: refused too, null for blank', [r.row.error, r.row.seen], [S.changed, { exclusiveExpiresOn: null }]);
+    a = fake({ held: { ccOn: '2027-01-01' } });
+    r = await go(a, [fr(Object.assign(END('2026-12-20', NEW), { ccOn: { from: null, to: '2027-02-02' }, contractOn: { from: null, to: '2026-12-01' } }))]);
+    check('one of three newer: none is written', [brief(r), r.row.seen, a.bodies], [['failed', S.changed, 'GET'], { ccOn: '2027-01-01' }, []]);
+    a = fake({ held: { ccOn: '2027-02-02' } });
+    r = await go(a, [fr(Object.assign(END('2026-12-20', NEW), { ccOn: { from: null, to: '2027-02-02' } }))]);
+    check('one of two already there: only the other is written', [r.row.status, a.bodies[0].data.custom_fields], ['done', { 'g-exclusiveExpiresOn': { date: NEW } }]);
+    // a date the button said would stay (from and to alike): checked, never written
+    const KEEP = { closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } };
+    a = fake({ held: { closedOn: '2027-03-03', ccOn: '2027-02-15' } }); r = await go(a, [fr(KEEP)]);
+    check('Closed cleared while Contract closing still holds its date: one write, of Closed only', [r.row.status, r.row.error || null, a.bodies.map(b => Object.keys(b.data ? b.data.custom_fields : b).length), a.st.closedOn, a.st.ccOn], ['done', null, [1], null, '2027-02-15']);
+    a = fake({ held: { closedOn: '2027-03-03', ccOn: null } }); r = await go(a, [fr(KEEP)]);
+    check('Contract closing cleared in Asana meanwhile: refused, and Closed keeps its date', [r.row.status, r.row.error, r.row.seen, a.bodies.length, a.st.closedOn], ['failed', S.changed, { ccOn: null }, 0, '2027-03-03']);
+    a = fake({ held: { closedOn: '2027-03-03', ccOn: '2027-04-04' } }); r = await go(a, [fr(KEEP), fr({ ccOn: { from: '2027-02-15', to: '2027-04-04' } }, { id: 'old', status: 'done', done_at: ago(5) })]);
+    check('...moved there, even by the same person: refused, never written back', [r.row.status, r.row.error, a.bodies.length, a.st.ccOn], ['failed', S.changed, 0, '2027-04-04']);
+    a = fake({ held: { closedOn: '2027-03-03' } }); r = await go(a, [fr({ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: null, to: '2027-03-03' } })]);
+    check('a date cleared and another filled, in one write', [brief(r), a.st.closedOn, a.st.ccOn], [['done', null, 'GET PUT'], null, '2027-03-03']);
+    check('...with nothing in the write but those two', a.bodies.map(b => [Object.keys(b.data.custom_fields).sort(), b.data.custom_fields['g-closedOn']]), [[['g-ccOn', 'g-closedOn'], null]]);
+    a = fake(); r = await go(a, [fr(END('2026-12-20', null))]);
+    check('the exclusive\'s end is never cleared, whatever a row says', [r.row.status, a.bodies], ['failed', []]);
+    a = fake({ zipNumber: true, held: { zip: 7760 } }); r = await go(a, [fr({ zip: { from: '7760', to: '07761' }, listingUrl: { from: null, to: 'https://www.elliman.com/a' } })]);
+    check('the zip goes by its field\'s type, the link as text', [r.row.status, a.st.zip, a.st.listingUrl], ['done', 7761, 'https://www.elliman.com/a']);
+    a = fake({ zipNumber: true, held: { zip: 7760 } }); r = await go(a, [fr({ zip: { from: null, to: '07760' } })]);
+    check('a number zip of 7760 is 07760: already there', brief(r), ['done', null, 'GET']);
+
+    // the person's own save of the last hour
+    const mine = (to, min, by) => fr(END('2026-12-20', to), { id: 'old', status: 'done', asked_by: by || 'Avery Sample', done_at: ago(min) });
+    const again = async (o, prev) => { const x = fake(o), y = await go(x, [fr(END('2026-12-20', '2027-08-01')), prev]); return [y.row.status, y.row.error || null, x.bodies.length]; };
+    check('a second edit before the first was read back is written; the same from 61 minutes ago, or someone else\'s, is refused',
+      [await again({ held: { exclusiveExpiresOn: NEW } }, mine(NEW, 59)), await again({ held: { exclusiveExpiresOn: NEW } }, mine(NEW, 61)), await again({ held: { exclusiveExpiresOn: NEW } }, mine(NEW, 5, 'Blake Sample'))],
+      [['done', null, 1], ['failed', S.changed, 0], ['failed', S.changed, 0]]);
+    a = fake({ held: { exclusiveExpiresOn: '2027-05-05' } }); r = await go(a, [fr(END(NEW, '2027-08-01')), mine(NEW, 5)]);
+    check('our own save was what the person saw, but Asana now holds a correction: refused, nothing written', [brief(r), r.row.seen], [['failed', S.changed, 'GET'], { exclusiveExpiresOn: '2027-05-05' }]);
+
+    // the same box, saved from Facts: a row of field 'zip'
+    const factRow = (min, by) => ({ id: 'old', status: 'done', property_id: 'p7', field: 'zip', value: '10013', asked_by: by || 'Avery Sample', done_at: ago(min) });
+    const zipAgain = async prev => { const x = fake({ held: { zip: '10013' } }), y = await go(x, [fr({ zip: { from: '10012', to: '10021' } }), prev]); return [y.row.status, y.row.error || null, x.st.zip]; };
+    check('their own zip from Facts within the hour is what they saw; someone else\'s, or an older one, is not', [await zipAgain(factRow(5)), await zipAgain(factRow(5, 'Blake Sample')), await zipAgain(factRow(61))],
+      [['done', null, '10021'], ['failed', S.changed, '10013'], ['failed', S.changed, '10013']]);
+
+    // the listing may have changed since it was asked
+    const since = async prop => { const x = fake(), y = await go(x, [FIX1()], { prop: P7(prop) }); return [y.row.status, y.row.error || null, x.calls.length]; };
+    check('archived since, or a home still under its development: refused before Asana is asked; a development\'s home from In Prep to List on is written',
+      [await since({ stage: 'Archived' }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: { section: '🏗️TJ New Dev' } }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: {} }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: { section: '🟡  In Prep to List' } })],
+      [['failed', S.fit, 0], ['failed', S.fit, 0], ['failed', S.fit, 0], ['done', null, 2]]);
+
+    // no clear answer
+    a = fake({ failPut: () => 'down' }); r = await go(a, [FIX1()]);
+    check('no answer to the write, but it landed: read once more, done, one note', [brief(r), r.d.notes.length], [['done', null, 'GET PUT GET'], 1]);
+    a = fake({ failPut: () => 500, noLand: true }); r = await go(a, [FIX1()]);
+    check('a server error and it did not land: "did not save it"', [brief(r), r.d.notes], [['failed', S.unsaved, 'GET PUT GET'], []]);
+    a = fake({ failPut: () => 'down', failGet: n => (n > 1 ? 'down' : null) }); r = await go(a, [FIX1()]);
+    check('no answer twice: Check Asana', brief(r), ['failed', S.maybe, 'GET PUT GET']);
+    a = fake({ emptyPut: true }); r = await go(a, [FIX1()]);
+    check('an answer without the fields is read once more', brief(r), ['done', null, 'GET PUT GET']);
+    a = fake({ noLand: true }); r = await go(a, [FIX1()]);
+    check('an answer that still shows the old date: read once more, "did not save it"', brief(r), ['failed', S.unsaved, 'GET PUT GET']);
+    a = fake({ failPut: () => 429, noLand: true }); r = await go(a, [FIX1()]);
+    check('busy: two tries, then "busy"', brief(r), ['failed', S.busy, 'GET PUT PUT']);
+    a = fake({ failGet: () => 404 }); r = await go(a, [FIX1()]);
+    check('gone, refused, did not accept, away: each in its own words, nothing written', [brief(r), brief(await go(fake({ failGet: () => 403 }), [FIX1()])), brief(await go(fake({ failPut: () => 400, noLand: true }), [FIX1()])), brief(await go(fake({ failGet: () => 'down' }), [FIX1()]))],
+      [['failed', S.gone, 'GET'], ['failed', S.refused, 'GET'], ['failed', S.no, 'GET PUT'], ['failed', S.away, 'GET']]);
+
+    // the task and the listing
+    const no = async (o, x, row) => { const y = fake(o), z = await go(y, [row || FIX1()], x); return [z.row.status, z.row.error, y.bodies.length]; };
+    check('relinked, another market\'s project, "[Duplicate]", no such field, a field that is not a date, the market not on, a stranger\'s key: refused, nothing written',
+      [await no({}, { prop: P7({ asana_gid: 't8' }) }), await no({ project: 'P-NJ' }), await no({ name: '1 Sample St [Duplicate]' }), await no({ missing: 'exclusiveExpiresOn' }), await no({ notDate: 'exclusiveExpiresOn' }), await no({}, { prop: P7({ market: 'NJ' }) }), await no({}, {}, fr({ listedOn: { from: null, to: NEW } }))],
+      [['failed', S.link, 0], ['failed', S.link, 0], ['failed', S.duplicate, 0], ['failed', S.field, 0], ['failed', S.field, 0], ['failed', S.dark, 0], ['failed', S.wrong, 0]]);
+    { const h = home(ON), x = fake({ onPut: () => fs.unlinkSync(path.join(h, 'fix-write.json')) }), y = await go(x, [FIX1(), fr({ ccOn: { from: null, to: '2027-02-02' } }, { id: 'f2' })], { home: h });
+      check('switched off between two rows: the second is left waiting', y.d.rows.map(q => q.status), ['done', 'waiting']); }
+
+    // age and count
+    const oldRow = () => fr(END('2026-12-20', NEW), { asked_at: ago(11) });
+    check('eleven minutes old: failed, nothing sent, with the switch on and off', [brief(await go(fake(), [oldRow()])), brief(await go(fake(), [oldRow()], { json: null }))], [['failed', S.old, ''], ['failed', S.old, '']]);
+    const day = '2026-12-21';
+    r = await go(fake(), [FIX1()], { count: JSON.stringify({ day, n: 59 }) });
+    check('the sixtieth write goes, and is counted', [r.row.status, JSON.parse(fs.readFileSync(path.join(r.h, 'fix-write-count.json'), 'utf8'))], ['done', { day, n: 60 }]);
+    check('the sixty-first does not; a damaged count is the cap reached; yesterday\'s count starts again', [brief(await go(fake(), [FIX1()], { count: JSON.stringify({ day, n: 60 }) })), brief(await go(fake(), [FIX1()], { count: '{oops' })), (await go(fake(), [FIX1()], { count: '{"day":"2026-12-20","n":60}' })).row.status],
+      [['failed', S.cap, 'GET'], ['failed', S.count, 'GET'], 'done']);
+    { const h = home(ON); let n = null; const x = fake({ onPut: () => { n = JSON.parse(fs.readFileSync(path.join(h, 'fix-write-count.json'), 'utf8')).n; } }); await go(x, [FIX1()], { home: h });
+      check('counted before the write is sent', n, 1); }
+
+    // the app stopped part-way
+    { const looked = new Set(), x = fake({ held: { exclusiveExpiresOn: NEW } }), d = mkDb([fr(END('2026-12-20', NEW), { status: 'working' })]);
+      await go(x, null, { db: d, looked }); await go(x, null, { db: d, looked });
+      check('stopped after it landed: the first run marks it done, one note, no second write', [d.rows[0].status, d.notes.length, x.calls], ['done', 1, ['GET']]); }
+    { const looked = new Set(), x = fake(), d = mkDb([fr(END('2026-12-20', NEW), { status: 'working' })]), seen = [];
+      for (const m of [0, -1, -5, -9.5, -10]) { await go(x, null, { db: d, looked, at: ago(m) }); seen.push(d.rows[0].status + ' ' + x.calls.length); }
+      check('stopped before it landed: asked about once at the start and once at ten minutes, never written again, then "Check Asana"', [seen, d.rows[0].error, d.notes], [['working 1', 'working 1', 'working 1', 'failed 2', 'failed 2'], S.unsure, []]); }
+    { const d = mkDb([FIX1()]), up = d.update; let n = 0; d.update = async (t, m, p, o) => { if (p.status === 'done' && n++ === 0) throw new Error('database away'); return up(t, m, p, o); };
+      const x = fake(), looked = new Set(); await go(x, null, { db: d, looked }); const mid = d.rows[0].status; await go(x, null, { db: d, looked });
+      check('Asana has it but our row could not be marked: it is not called failed, and the next run marks it done', [mid, d.rows[0].status, x.bodies.length, d.notes.length], ['working', 'done', 1, 1]); }
+
+    /* ---------- the six older fields: the same compare, by `seen` (0051), and the same fixed reasons ---------- */
+    const CF = (name, type, v) => ({ gid: 'cf', name, resource_subtype: type, text_value: type === 'text' ? v : null, number_value: type === 'number' ? v : null, display_value: v === null ? null : String(v) });
+    const six = async (field, cf, value, seen, o) => {
+      o = o || {}; const puts = [], logged = [], F6 = { zip: '📍 Zip', lotSize: 'ℹ️ Acreage', agentIds: PPF };
+      const d = mkDb([Object.assign({ id: 's1', status: 'waiting', property_id: 'p7', task_gid: 't7', field, asana_field: F6[field], value, asked_by: 'Avery Sample', asked_at: ago(600) }, seen === undefined ? {} : { seen })].concat(o.prev || []), P7(Object.assign('market' in o ? { market: o.market } : {}, o.prop)));
+      const fetch = async (url, init) => { if (init.method === 'PUT') { puts.push(Object.values(JSON.parse(init.body).data.custom_fields)[0]); if (o.put === 'down') throw new Error('net'); if (o.put) return { ok: false, status: o.put }; } else if (o.get) return { ok: false, status: o.get }; return { ok: true, status: 200, json: async () => ({ data: { gid: 't7', memberships: (o.projects || []).map(g => ({ project: { gid: g } })), custom_fields: cf ? [cf] : [] } }) }; };
+      await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch, home: home(null), now: AT, sleep: async () => {}, stageState: { at: 0 }, fixState: { at: 0 }, fixLooked: new Set(), log: m => logged.push(m), roster: ROS.roster, initials: ROS.initials });
+      return [d.rows[0].status, d.rows[0].error || null, puts].concat(o.log ? [logged] : []);
+    };
+    const Z = v => CF('📍 Zip', 'text', v), ZN = v => CF('📍 Zip', 'number', v), PP = v => CF(PPF, 'text', v);
+    check('six: a zip changed in Asana after the edit is left alone', await six('zip', Z('10021'), '10013', { v: '10012' }), ['failed', S.changed, []]);
+    check('six: a zip cleared in Asana after the edit is left alone', await six('zip', Z(null), '10013', { v: '10012' }), ['failed', S.changed, []]);
+    check('six: a Point Person changed in Asana after the edit is left alone', await six('agentIds', PP('KC'), ['john-gasdaska', 'katie-cook'], { v: 'JG' }), ['failed', S.changed, []]);
+    check('six: compared by the field\'s type: 0.5 is "0.50", 7760 is "07760"', [await six('lotSize', CF('ℹ️ Acreage', 'number', 0.5), 2, { v: '0.50' }), await six('zip', ZN(7760), '07761', { v: '07760' }), await six('zip', ZN(7760), '07760', { v: '10012' })], [['done', null, [2]], ['done', null, [7761]], ['done', null, []]]);
+    check('six: as last seen, a blank still blank, and an old row with no `seen`: written', [await six('zip', Z('10012'), '10013', { v: '10012' }), await six('zip', Z(null), '10013', { v: null }), await six('zip', Z('10021'), '10013'), await six('zip', Z('10021'), '10013', null)], Array(4).fill(['done', null, ['10013']]));
+    const prev = (value, min, by, field) => [{ id: 's0', status: 'done', property_id: 'p7', field: field || 'zip', value, asked_by: by || 'Avery Sample', done_at: ago(min) }];
+    check('six: the same person\'s own save of the last hour is what they saw; another\'s, or an older one, is not', [await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 5) }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 5, 'Blake Sample') }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 61) })],
+      [['done', null, ['10014']], ['failed', S.changed, []], ['failed', S.changed, []]]);
+    check('six: their own zip from the Errors page within the hour counts too; a fix that did not touch the zip, or someone else\'s, does not',
+      [await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev({ zip: { from: '10012', to: '10013' } }, 5, null, 'fix') }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev({ ccOn: { from: null, to: '2027-01-01' } }, 5, null, 'fix') }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev({ zip: { from: '10012', to: '10013' } }, 5, 'Blake Sample', 'fix') })],
+      [['done', null, ['10014']], ['failed', S.changed, []], ['failed', S.changed, []]]);
+    // which project the task is in, for every market the sync reads listings from
+    const SYNCED = require('../helper/config.js').DEFAULTS.asana.listings, MARKETS = Object.keys(SYNCED), at6 = (market, projects) => six('zip', Z(null), '10013', undefined, { market, projects });
+    const OK6 = ['done', null, ['10013']], NO6 = ['failed', S.link, []];
+    for (const m of MARKETS) {
+      check('six: ' + m + ': in its own project, alone or with another market\'s or a private one, in none, or in one that isn\'t a listings project: written', [await at6(m, [SYNCED[m]]), await at6(m, MARKETS.map(k => SYNCED[k])), await at6(m, ['PRIVATE', SYNCED[m]]), await at6(m, []), await at6(m, ['PRIVATE'])], Array(5).fill(OK6));
+      check('six: ' + m + ': only in another market\'s project: refused, nothing written', await Promise.all(MARKETS.filter(k => k !== m).map(k => at6(m, [SYNCED[k]]))), MARKETS.filter(k => k !== m).map(() => NO6));
+    }
+    check('six: relinked to another task since the edit, or unlinked: refused, and Asana is not written', [await six('zip', Z(null), '10013', undefined, { prop: { asana_gid: 't8' } }), await six('zip', Z(null), '10013', undefined, { prop: { asana_gid: null } }), await six('agentIds', PP('JG'), ['katie-cook'], undefined, { prop: { asana_gid: 't8' } })], [NO6, NO6, NO6]);
+    check('six: a fact edited on an archived listing still goes, as it always has', await six('zip', Z(null), '10013', undefined, { prop: { stage: 'Archived' } }), OK6);
+    check('six: a listing with no market, or one the sync has no project for, is written as before', [await at6(null, [SYNCED.NJ]), await at6('CT', [SYNCED.NJ])], [OK6, OK6]);
+    check('six: agents as people: the text last seen in another shape is the same; already the same people is done; their own last save counts',
+      [await six('agentIds', PP('JG / KC'), ['katie-cook'], { v: 'JG/KC' }), await six('agentIds', PP('JG/KC'), ['john-gasdaska', 'katie-cook'], { v: 'JG' }), await six('agentIds', PP('JG/KC'), ['katie-cook'], { v: 'JG' }, { prev: prev(['john-gasdaska', 'katie-cook'], 5, null, 'agentIds') })],
+      [['done', null, ['KC']], ['done', null, []], ['done', null, ['KC']]]);
+    check('six: every reason stored is one of the fixed sentences', [await six('zip', Z(null), '1', undefined, { get: 500 }), await six('zip', Z(null), '1', undefined, { put: 500 }), await six('zip', Z(null), '1', undefined, { put: 'down' }), await six('zip', Z(null), '1', undefined, { put: 400 }), await six('zip', Z(null), '1', undefined, { get: 404 }), await six('zip', Z(null), '1', undefined, { get: 403 }),
+      await six('zip', null, '1'), await six('lotSize', CF('ℹ️ Acreage', 'number', null), 'about two'), await six('agentIds', PP(null), ['karen-conlon'])].map(x => x[1]), [S.away, S.maybe, S.maybe, S.no, S.gone, S.refused, S.field, S.number, S.initials]);
+    check('six: the full reason goes to the log', (await six('lotSize', CF('ℹ️ Acreage', 'number', null), 'about two', undefined, { log: true }))[3], ['An edit to Asana failed (' + S.number + '): Asana\'s ℹ️ Acreage takes a number, not "about two"']);
+
+    // the runner
+    { const { asanaWritePoll } = require('../helper/runner.js'), look = async json => { const d = mkDb([FIX1()]); return asanaWritePoll({ asanaToken: 'tok', home: home(json) }, d)(); };
+      check('the 15-second look sees a waiting fix row only while the switch is on', [await look(null), await look(ON)], [false, true]);
+      check('a half-done fix row is not among the ones the runner puts back to waiting', AW.WORKSPACE_KEYS.indexOf('fix'), -1); }
   }
 
   /* ---------- stage 9: the folder step (writeFolderStep), with a fake call that fails on any comment ---------- */

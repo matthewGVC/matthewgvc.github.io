@@ -200,7 +200,7 @@ async function open(browser, opts) {
   const ctx = await browser.newContext(opts.phone ? { viewport: { width: 375, height: 812 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 } : process.env.SHOTS ? { deviceScaleFactor: 2 } : {});
   if (opts.drive) await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
-  const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [], asks = [], urls = [];
+  const errors = [], saves = [], writes = [], bsaves = [], ssaves = [], reads = [], asks = [], fixes = [], urls = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   if (!opts.firstVisit) await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them (firstVisit: the page's own defaults)
@@ -261,6 +261,14 @@ async function open(browser, opts) {
       (T.asana_writes = T.asana_writes || []).unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
+    if (table === 'ask_fix') {   // R9 (0051): the dates form's one call; the answer is the row it added
+      const body = JSON.parse(r.request().postData() || '{}');
+      fixes.push(body);
+      if (opts.fixFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.fixFail }) });
+      const row = { id: 'fx' + fixes.length, property_id: body.p_id, field: 'fix', asana_field: 'Dates and links', value: body.p_set, asked_by: 'Owner Sample', status: 'waiting', error: null, seen: null, asked_at: new Date().toISOString(), done_at: null };
+      (T.asana_writes = T.asana_writes || []).unshift(row);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
+    }
     if (table === 'save_job') {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
@@ -317,7 +325,7 @@ async function open(browser, opts) {
   // opts.noSettle: don't wait for the page to go quiet (a redraw test opens a menu before the folder read lands)
   await page.goto(BASE + opts.path, opts.noSettle ? {} : { waitUntil: 'networkidle' });
   if (!opts.noSettle) await page.waitForTimeout(300);
-  return { page, errors, saves, bsaves, ssaves, reads, writes, asks, urls, ctx, T };
+  return { page, errors, saves, bsaves, ssaves, reads, writes, asks, fixes, urls, ctx, T };
 }
 const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
@@ -346,7 +354,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 7;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5];   // (26, "Take it off the market", is about 90 seconds: a shard of its own; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4];   // (26, "Take it off the market", is about 90 seconds: a shard of its own; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -809,7 +817,9 @@ function part(n) {
     check('agents: written an hour ago and Asana says something else: the note shows (a later change in Asana)', [c.note, (c.line || '').startsWith('Sent to Asana\'s Point Person ')], [1, true]);
     await c.x.ctx.close();
     c = await card(RW([wr('failed', { error: 'Karen Conlon has no Asana initials yet. Ask Matt to add them.' })]));
-    check('agents: a failed write reads the failure line and offers Try again, no note', [c.note, c.line, c.retry], [0, 'Asana didn\'t take it: Karen Conlon has no Asana initials yet. Ask Matt to add them.', 1]);
+    check('agents: a failed write reads the failure line and offers Try again, no note', [c.note, c.line, c.retry], [0, 'Asana could not be updated: something went wrong. Tell Matt.', 1]);
+    { const day = await card(RW([wr('failed', { error: 'Karen Conlon has no Asana initials yet. Ask Matt to add them.', asked_at: iso(NOW - 25 * 3600e3), done_at: iso(NOW - 25 * 3600e3) })]));
+      check('agents: a failure more than a day old is not shown', [day.line, day.retry], [null, 0]); await day.x.ctx.close(); }
     await c.x.page.click('#agRetry');
     await settle(c.x.page);
     check('agents: Try again saves the same list again (which queues a new row)', c.x.saves.map(x => [x.p_set.core.agentIds, x.p_set.core.agentsConfirmed.from]), [[['katie-cook', 'tj-verdiglione'], ['katie-cook', 'tj-verdiglione']]]);
@@ -2324,7 +2334,7 @@ function part(n) {
   await t.ctx.close();
 
   /* stage 11d part 2: showings written down on the page */
-  const etDay = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() + n * 864e5);
+  const etDay = n => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now()) + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);   // whole calendar days: 24-hour steps slip a day late in the evening across a clock change
   const typed = (n, day, o) => Object.assign({ id: n, event_key: 'typed:' + n, property_id: 'p1', shown_on: day, shown_by: 'Pat Example, Example Realty', separate: false, by_initials: 'XX', by_user: 'other', created_at: iso(NOW - 864e5) }, o);
   const E0 = o => Object.assign(SH(), { calendar_events: [], showing_feedback: [], typed_showings: [] }, o);
   const pastEv = () => { const e = SH().calendar_events[0]; e.notes_feedback = []; e.starts_at = etDay(-3) + 'T15:00:00Z'; return e; };   // 10 or 11 AM in New York
@@ -3401,7 +3411,7 @@ function part(n) {
     check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, there is no control (the switch says on, not on+back: no way back is offered), and the quiet line says how to bring it back',
       [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await has(p, '#stageAskBtn'), await text(p, '#stageBringBack')], ['Off market · for now', 0, 0, 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.']);
     // the owner's side bar reads one sync_state row of its own (Asana's freshness); the switch is one more read per load, and this page loaded twice
-    check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.reads.filter(r => r === 'GET sync_state').length, t.reads.includes('GET asana_writes')], [3, true]);
+    check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.urls.filter(u => /^sync_state\?kind=eq\.stage-write/.test(u)).length, t.reads.includes('GET asana_writes')], [2, true]);
     check('stage ask: no page errors', t.errors, []);
     await t.ctx.close();
 
@@ -3743,7 +3753,7 @@ function part(n) {
       await t.ctx.close();
       // the page reads one stage row only
       t = await see({ prop: grave(), sw: BK });
-      check('R3c: the page reads the listing\'s newest stage row only (every stage read says limit=1, one per load of the page) and the switch once per load', [t.reads.filter(r => r === 'GET asana_writes').length === t.reads.filter(r => r === 'GET sync_state').length, t.urls.filter(u => /asana_writes/.test(u) && !/limit=1(&|$)/.test(u)).length, t.urls.filter(u => /asana_writes/.test(u)).length === t.reads.filter(r => r === 'GET asana_writes').length], [true, 0, true]);
+      check('R3c: the page reads the listing\'s newest stage row only (every stage read says limit=1, one per load of the page) and the switch once per load', [t.urls.filter(u => /^asana_writes.*field=eq\.stage/.test(u)).length === t.urls.filter(u => /^sync_state\?kind=eq\.stage-write/.test(u)).length, t.urls.filter(u => /^asana_writes.*field=eq\.stage/.test(u) && !/limit=1(&|$)/.test(u)).length, t.urls.filter(u => /asana_writes/.test(u)).length === t.reads.filter(r => r === 'GET asana_writes').length], [true, 0, true]);
       await t.ctx.close();
 
       // the in-flight rule: the newest row the page has
@@ -4035,6 +4045,214 @@ function part(n) {
     await at({ phone: true });
     await p.click('#fmkFresh');
     check('fresh folder on a phone: 44 px controls, nothing past the screen', await p.evaluate(() => [[...document.querySelectorAll('#folderMake button')].filter(e => e.getBoundingClientRect().height < 43.5).length, document.documentElement.scrollWidth <= document.documentElement.clientWidth]), [0, true]);
+    await t.ctx.close();
+  }
+
+  /* ---------- R9 (D171): "Change the dates" under a listing's dates (dates-ask.js, asana-fix.js, migration 0051) ---------- */
+  if (part(29)) {
+    const real = Date.now(), FX = require('../assets/js/asana-fix.js');
+    const OWNER = { name: 'Owner Sample', initials: 'OS', role: 'owner' }, MKT = { name: 'Marketing Sample', initials: 'MS', role: 'marketing' };
+    const OPS = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] }, OPSFL = { name: 'South Sample', initials: 'SS', role: 'ops', market: 'FL', markets: ['FL'] };
+    const AGENT = { name: 'Agent Sample', initials: 'AG', role: 'team', market: 'NYC', markets: ['NYC'] };
+    const DAY = { exclusiveOn: '2026-06-01', exclusiveExpiresOn: '2027-06-01', contractOn: '2026-11-20' };
+    const fieldsOf = d => { const f = {}; FX.DATES.forEach(k => { f[FX.asanaField(k)] = d[k] || null; }); return f; };
+    const today = FX.nyDay(real), msOf = d => { const m = {}; Object.keys(d).forEach(k => { if (d[k]) m[k] = { on: d[k], planned: d[k] > today }; }); return m; };
+    // p1 with six Asana dates; o: { days, prop, sw (null: no row), writes }
+    const RS = o => {
+      o = o || {};
+      const R = rowsFor(), q = R.properties[0], d = o.days || DAY;
+      Object.assign(q, { milestones: msOf(d) }, o.prop || {});
+      q.asana = Object.assign({}, q.asana, { fields: fieldsOf(d) }, o.asana || {});
+      R.sync_state = o.sw === null ? [] : [Object.assign({ kind: 'fix-write', checked_at: iso(real), ok: true, detail: 'on:NYC' }, o.sw || {})];
+      R.asana_writes = o.writes || [];
+      return R;
+    };
+    const wr = (status, value, over) => Object.assign({ id: 'fx-' + status, property_id: 'p1', field: 'fix', asana_field: 'Dates and links', value: value, asked_by: 'Owner Sample', status, error: null, seen: null,
+      asked_at: iso(real - 60e3), done_at: status === 'done' ? iso(real - 30e3) : null }, over || {});
+    const see = (o, extra) => open(browser, Object.assign({ path: LISTING, rows: RS(o), members: [(o && o.who) || OWNER], init: () => { window.__datesPollMs = 100; } }, extra || {}));
+    const has = (pg, sel) => pg.$$eval(sel, e => e.length);
+    const dates = pg => pg.$$eval('#dealDates li', l => l.map(x => x.textContent.trim()));
+    const isOpen = pg => pg.$eval('#datesSheet', d => d.open).catch(() => null);
+    const focusId = pg => pg.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.tagName) : null; });
+    const shot = async (pg, name) => { if (process.env.SHOTS) await pg.locator('#stagesCard').screenshot({ path: require('path').join(process.env.SHOTS, name + '.png') }); };
+    const END = { exclusiveExpiresOn: { from: '2027-06-01', to: '2027-09-01' } };
+
+    /* the form */
+    t = await see(); p = t.page;
+    check('dates: under the list, the quiet link, closed', [await text(p, '#datesBtn'), await isOpen(p), await p.$eval('#datesBtn', b => [b.getAttribute('aria-haspopup'), b.getAttribute('aria-expanded')]), await has(p, '#datesLine'),
+      await p.evaluate(() => document.getElementById('dealDates').getBoundingClientRect().bottom <= document.getElementById('datesBtn').getBoundingClientRect().top + 1)], ['Change the dates', false, ['dialog', 'false'], 0, true]);
+    await shot(p, 'dates-1280-closed');
+    await p.click('#datesBtn');
+    check('dates: the form: its title, the line, the six dates with what Asana holds, Save off, focus on the title', [await isOpen(p), await text(p, '#datesH'), await text(p, '#datesForm .sa-note'),
+      await p.$$eval('#datesForm .da-f', f => f.map(x => [x.querySelector('label').textContent, x.querySelector('input').value])), await p.$eval('#datesSave', b => [b.textContent, b.disabled]), await focusId(p)],
+      [true, 'Change the dates', 'Saved in Asana, on this listing\'s task.', [['Exclusive starts', '2026-06-01'], ['Exclusive ends', '2027-06-01'], ['Offer accepted', ''], ['Contract signed', '2026-11-20'], ['Contract closing', ''], ['Closed', '']],
+        ['Save to Asana', true], 'datesH']);
+    check('dates: the two hints, tied to their boxes', await p.evaluate(() => ['ccOn', 'closedOn'].map(k => document.getElementById(document.getElementById('da-' + k).getAttribute('aria-describedby')).textContent)), ['The day you expect to close.', 'Only once it has closed.']);
+    check('dates: the open form covers no other control and nothing runs past the card', await p.evaluate(() => { const d = document.getElementById('datesSheet').getBoundingClientRect(), c = document.getElementById('stagesCard').getBoundingClientRect();
+      const hit = [...document.querySelectorAll('a[href], button, input')].filter(e => !e.closest('#datesSheet') && e.getClientRects().length).filter(e => { const x = e.getBoundingClientRect(); return x.width && x.left < d.right && x.right > d.left && x.top < d.bottom && x.bottom > d.top; });
+      return [d.bottom <= c.bottom + 1 && d.right <= c.right + 1, hit.length]; }), [true, 0]);
+    await shot(p, 'dates-1280-form');
+    await p.keyboard.press('Escape');
+    check('dates: Escape closes it, sends nothing, and the focus is back on the link', [await isOpen(p), await focusId(p), t.fixes.length], [false, 'datesBtn', 0]);
+    await p.click('#datesBtn');
+    await p.fill('#da-closedOn', '2031-01-05');
+    check('dates: Save comes on when something differs', await p.$eval('#datesSave', b => b.disabled), false);
+    await p.click('#datesSave');
+    check('dates: a date that can\'t be right is said in the form as an alert, and nothing is sent', [await text(p, '#datesErr'), await p.$eval('#datesErr', e => e.getAttribute('role')), await isOpen(p), t.fixes.length],
+      ['Closed is only for the day it closed. Put the day you expect in Contract closing.', 'alert', true, 0]);
+    await p.fill('#da-closedOn', '');
+    check('dates: put back as it was, Save is off and the sentence goes', [await p.$eval('#datesSave', b => b.disabled), await text(p, '#datesErr')], [true, '']);
+    await p.fill('#da-contractOn', '');
+    await p.click('#datesSave');
+    check('dates: clearing asks once', [await text(p, '#datesSureText'), await focusId(p), await p.$eval('#datesForm', f => f.hidden), t.fixes.length], ['Clear the contract signed date in Asana?', 'datesSureText', true, 0]);
+    await shot(p, 'dates-1280-clear');
+    await p.click('#datesBack');
+    check('dates: Back returns to the form with what was typed', [await p.$eval('#datesForm', f => f.hidden), await p.$eval('#da-contractOn', i => i.value)], [false, '']);
+    await p.click('#datesSave'); await p.keyboard.press('Escape');
+    check('dates: so does Escape on the question', [await isOpen(p), await p.$eval('#datesForm', f => f.hidden), await p.$eval('#da-contractOn', i => i.value), t.fixes.length], [true, false, '', 0]);
+    await p.click('#datesSave'); await p.click('#datesYes');
+    await p.waitForSelector('#datesLine');
+    check('dates: one call, only what changed, with what the person saw', t.fixes, [{ p_id: 'p1', p_set: { contractOn: { from: '2026-11-20', to: null } } }]);
+    check('dates: then the line, focused, the link away, and the date gone from the list at once', [await text(p, '#datesLine'), await p.$eval('#datesLine', e => e.parentElement.getAttribute('role')), await focusId(p), await has(p, '#datesBtn'), (await dates(p)).some(x => /Contract signed/.test(x))],
+      ['Saving to Asana. This takes about a minute.', 'status', 'datesLine', 0, false]);
+    await shot(p, 'dates-1280-waiting');
+    // Asana has it, the workspace not yet; then the workspace has read it back
+    Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now()) });
+    await p.waitForFunction(() => /Asana has it/.test((document.getElementById('datesLine') || {}).textContent || ''));
+    check('dates: done, not read back yet', [await text(p, '#datesLine'), await has(p, '#datesBtn')], ['Asana has it. This page catches up in a minute or two.', 1]);
+    t.T.properties[0].asana = Object.assign({}, t.T.properties[0].asana, { fields: fieldsOf({ exclusiveOn: '2026-06-01', exclusiveExpiresOn: '2027-06-01' }) });
+    t.T.properties[0].milestones = msOf({ exclusiveOn: '2026-06-01', exclusiveExpiresOn: '2027-06-01' });
+    await p.waitForFunction(() => document.getElementById('datesBtn') && !document.getElementById('datesLine'));
+    check('dates: read back: the line goes and the date is simply the date', [(await dates(p)).some(x => /Contract signed/.test(x)), t.errors], [false, []]);
+    await t.ctx.close();
+
+    /* a refusal by the database keeps the form and what was typed */
+    t = await see(null, { fixFail: 'busy' }); p = t.page;
+    await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01'); await p.click('#datesSave');
+    await p.waitForFunction(() => document.getElementById('datesErr').textContent);
+    check('dates: refused by the database: said in the form, which keeps what was typed', [await text(p, '#datesErr'), await isOpen(p), await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#datesSave', b => b.disabled)],
+      ['Asana is being updated for this listing right now. Try again in a few minutes.', true, '2027-09-01', false]);
+    await t.ctx.close();
+
+    /* every other state of the line */
+    const line = async (w, more) => { const x = await see(Object.assign({ writes: [].concat(w) }, more || {})); const out = [await text(x.page, '#datesLine'), await text(x.page, '#datesAct'), await has(x.page, '#datesBtn')]; await shot(x.page, 'dates-1280-' + (w.id || 'x') + '-' + String(w.error || '').slice(0, 12).replace(/\W/g, '')); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : out; };
+    check('dates: failed', await line(wr('failed', END, { error: FX.SAY.busy })), ['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Not saved: Exclusive ends 1 Sep 2027. Try again', 'Try again', 1]);
+    check('dates: nobody knows', await line(wr('failed', END, { error: FX.SAY.maybe })), ['Asana did not answer. Check Asana before trying again.', null, 1]);
+    check('dates: never started in ten minutes', await line(wr('waiting', END, { asked_at: iso(real - 11 * 60e3) })), ['It waited too long, so nothing was sent. Not saved: Exclusive ends 1 Sep 2027. Try again', 'Try again', 1]);
+    check('dates: started, no result in ten minutes', await line(wr('working', END, { asked_at: iso(real - 11 * 60e3) })), ['We can\'t tell if Asana took it. Check Asana before trying again.', null, 1]);
+    check('dates: a failure older than a day is not shown', await line(wr('failed', END, { error: FX.SAY.busy, asked_at: iso(real - 25 * 3600e3) })), [null, null, 1]);
+    t = await see({ writes: [wr('failed', END, { error: FX.SAY.maybe })] });
+    check('dates: "Check Asana" opens the task', await t.page.$eval('#datesLine a', a => [a.textContent, a.getAttribute('href')]), ['Check Asana', 'https://app.asana.com/0/1/1201']);
+    await t.ctx.close();
+
+    /* Try again only while Asana still holds what the person saw; a newer date is shown, never written over */
+    for (const [what, w0] of [['failed', { status: 'failed', error: FX.SAY.busy }], ['waited too long', { status: 'waiting', asked_at: iso(real - 11 * 60e3) }]]) {
+      t = await see({ writes: [wr(w0.status, { exclusiveExpiresOn: { from: '2026-05-05', to: '2027-03-01' } }, w0)], days: { exclusiveExpiresOn: '2027-09-30' } }); p = t.page;
+      check('dates: ' + what + ', and changed in Asana since: the newer date, no Try again', [await text(p, '#datesLine'), await text(p, '#datesAct')], ['Not saved. Asana already says 30 Sep 2027 for Exclusive ends. Look again', 'Look again']);
+      await p.click('#datesAct'); await p.waitForSelector('#datesSheet[open]');
+      check('dates: ...its choices: the form with Asana\'s date and theirs, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), /You asked for 1 Mar 2027\./.test(await text(p, '#datesForm')), t.fixes.length], ['2027-09-30', true, 0]);
+      await t.ctx.close();
+    }
+
+    /* Try again */
+    t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }); p = t.page;
+    await p.click('#datesAct'); await p.waitForFunction(() => /Saving/.test(document.getElementById('datesLine').textContent));
+    check('dates: Try again sends the same change once', t.fixes, [{ p_id: 'p1', p_set: END }]);
+    await t.ctx.close();
+
+    t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }, { fixFail: 'busy' }); p = t.page;
+    await p.click('#datesAct'); await p.waitForFunction(() => document.getElementById('datesMsg').textContent);
+    check('dates: a refused Try again: said, and the focus is back on its button', [await text(p, '#datesMsg'), await focusId(p)], ['Asana is being updated for this listing right now. Try again in a few minutes.', 'datesAct']);
+    await t.ctx.close();
+    t = await see({ days: { exclusiveOn: '2026-06-01', exclusiveExpiresOn: '2026-07-01' } });
+    const past = await dates(t.page); await t.ctx.close(); t = await see();
+    check('dates: the list calls the exclusive\'s dates what the form does, done or ahead', [past, (await dates(t.page)).filter(x => /^Exclusive/.test(x))], [['Exclusive starts1 Jun 2026', 'Exclusive ends1 Jul 2026'], ['Exclusive starts1 Jun 2026', 'Exclusive ends1 Jun 2027']]);
+    await t.ctx.close();
+
+    /* Asana had something newer */
+    const NEWER = wr('failed', END, { error: FX.SAY.changed, seen: { exclusiveExpiresOn: '2027-03-14' } });
+    t = await see({ writes: [NEWER] }); p = t.page;
+    check('dates: newer in Asana', await text(p, '#datesLine'), 'Not saved. Asana already says 14 Mar 2027 for Exclusive ends. Look again');
+    await shot(p, 'dates-1280-newer');
+    await p.click('#datesAct');
+    check('dates: Look again waits first: the form stays shut', [await text(p, '#datesLine'), await isOpen(p)], ['Reading Asana\'s new date…', false]);
+    t.T.properties[0].asana = Object.assign({}, t.T.properties[0].asana, { fields: fieldsOf(Object.assign({}, DAY, { exclusiveExpiresOn: '2027-03-14' })) });
+    await p.waitForFunction(() => { const d = document.getElementById('datesSheet'); return d && d.open; });
+    check('dates: then it opens with Asana\'s date and the person\'s own beside it, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#da-exclusiveExpiresOn', i => i.closest('.da-f').querySelector('small').textContent), t.fixes.length],
+      ['2027-03-14', 'You asked for 1 Sep 2027. Use it', 0]);
+    await shot(p, 'dates-1280-lookagain');
+    await p.click('[data-use-date]'); await p.click('#datesSave'); await p.waitForFunction(() => /Saving/.test((document.getElementById('datesLine') || {}).textContent || ''));
+    check('dates: their own date, against Asana\'s newer one', t.fixes, [{ p_id: 'p1', p_set: { exclusiveExpiresOn: { from: '2027-03-14', to: '2027-09-01' } } }]);
+    await t.ctx.close();
+    t = await see({ writes: [NEWER] }, { init: () => { window.__datesPollMs = 100; } }); p = t.page;
+    await p.click('#datesAct'); await p.evaluate(() => { const n = Date.now; Date.now = () => n() + 11 * 60000; });
+    await p.waitForFunction(() => /has not reached/.test(document.getElementById('datesLine').textContent));
+    check('dates: ten minutes on, it says so and links to Asana', [await text(p, '#datesLine'), await p.$eval('#datesLine a', a => a.textContent)], ['Asana\'s new date has not reached this page yet. Look at it in Asana.', 'Look at it in Asana']);
+    await t.ctx.close();
+
+    /* words: none yet, a rental, a kept date */
+    t = await see({ days: {}, asana: { fields: fieldsOf({}), kept: { dates: { ccOn: '2027-02-02' } } } }); p = t.page;
+    check('dates: none yet: Add the dates', await text(p, '#datesBtn'), 'Add the dates');
+    await p.click('#datesBtn');
+    check('dates: a date kept from an earlier task is a hint and the box is empty', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('[data-for="ccOn"]', b => b.parentElement.textContent)], ['', 'An earlier task had 2 Feb 2027. Use it']);
+    await p.click('[data-for="ccOn"]');
+    check('dates: Use it fills the box and Save comes on', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('#datesSave', b => b.disabled)], ['2027-02-02', false]);
+    await t.ctx.close();
+    t = await see({ prop: { kind: 'rental' } }); await t.page.click('#datesBtn');
+    check('dates: a rental\'s words, and no Contract closing', [await t.page.$$eval('#datesForm label', l => l.map(x => x.textContent)), await text(t.page, '#dah-closedOn')], [['Exclusive starts', 'Exclusive ends', 'Application accepted', 'Lease signed', 'Closed'], 'Only once the lease has started.']);
+    await t.ctx.close();
+
+    /* who, and when it is off */
+    const drawn = async (o, extra) => { const x = await see(o, extra); const n = [await has(x.page, '#datesBtn'), await has(x.page, '#datesLine')]; const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : n; };
+    const FAILED = [wr('failed', END, { error: FX.SAY.busy })];
+    check('dates: an ops manager on a listing in their market', await drawn({ who: OPS }), [1, 0]);
+    check('dates: an agent and marketing get neither the link nor the line', [await drawn({ who: AGENT, writes: FAILED }), await drawn({ who: MKT, writes: FAILED })], [[0, 0], [0, 0]]);
+    check('dates: an agent still sees the new date itself', await (async () => { const x = await see({ who: AGENT, writes: [wr('waiting', END)] }); const d = await dates(x.page); await x.ctx.close(); return d.some(y => /1 Sep 2027/.test(y)); })(), true);
+    check('dates: not when off, unsaid, stale, or on only for another market', [await drawn({ sw: { detail: 'off' } }), await drawn({ sw: null }), await drawn({ sw: { checked_at: iso(real - 16 * 60e3) } }), await drawn({ sw: { detail: 'on:NJ' } })], [[0, 0], [0, 0], [0, 0], [0, 0]]);
+    check('dates: not with no Asana task, a gone one, or an archived listing', [await drawn({ prop: { asana_gid: null } }), await drawn({ asana: { gone: true } }), await drawn({ prop: { stage: 'Archived' } })], [[0, 0], [0, 0], [0, 0]]);
+    check('dates: not on a development', await drawn(null, { path: '/workspace/job/?dev=619-example-ave' }), [0, 0]);
+    // the edit buttons follow the market (0051): an ops manager reads another state's listing, and edits none of it
+    const edits = async who => { const x = await see({ who, sw: null }); const n = [await has(x.page, '#factsCard [data-edit]') > 0, await has(x.page, '#agentsHost button') > 0]; await x.ctx.close(); return n; };
+    check('edit buttons: an ops manager in their own market, and on another state\'s listing', [await edits(OPS), await edits(OPSFL)], [[true, true], [false, false]]);
+
+    /* a fact whose send failed (Facts): one plain line under it, gone after a good save, and for the people who can change it */
+    const sent = (field, value, status, over) => Object.assign({ id: field + status, property_id: 'p1', field, asana_field: 'x', value, asked_by: 'Owner Sample', status, error: status === 'failed' ? FX.SAY.changed : null, asked_at: iso(real - 60e3) }, over || {});
+    const fact = async (writes, o) => { const x = await see(Object.assign({ sw: null, writes }, o)); const v = await text(x.page, '[data-fact="zip"] [data-unsent]'); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : v; };
+    check('facts: a failed zip says so under the zip', await fact([sent('zip', '10001', 'failed')]), 'Not saved in Asana: it already has a different value there.');
+    check('facts: a failure is a day\'s news', [await fact([sent('zip', '10001', 'failed', { asked_at: iso(real - 23 * 3600e3) })]) !== null, await fact([sent('zip', '10001', 'failed', { asked_at: iso(real - 25 * 3600e3) })])], [true, null]);
+    check('facts: raw text from an older row is never shown', await fact([sent('zip', '10001', 'failed', { error: 'Asana answered 500: <b>x</b>' })]), 'Asana could not be updated: something went wrong. Tell Matt.');
+    check('facts: gone after a good save, one on its way, or a good one from the Errors page', [await fact([sent('zip', '10001', 'done'), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })]), await fact([sent('zip', '10001', 'waiting'), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })]),
+      await fact([wr('done', { zip: { from: '10002', to: '10001' } }), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })])], [null, null, null]);
+    check('facts: gone once Asana holds the value anyway', await fact([sent('zip', '10002', 'failed')]), null);
+    check('facts: an agent and an ops manager from another state see no such line', [await fact([sent('zip', '10001', 'failed')], { who: AGENT }), await fact([sent('zip', '10001', 'failed')], { who: OPSFL })], [null, null]);
+
+    /* View as */
+    t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }, { init: () => { window.__datesPollMs = 100; sessionStorage.setItem('gvc.viewas', 'ops-nyc'); } }); p = t.page;
+    check('dates: View as: drawn, disabled, "Preview only"', [await p.$eval('#datesBtn', b => b.disabled), await p.$eval('#datesControl', c => c.textContent.trim()), await p.$eval('#datesAct', b => b.disabled)], [true, 'Change the dates Preview only', true]);
+    check('dates: View as: the two "Preview only" are one size', await p.$$eval('.da .sa-pre', e => e.map(x => getComputedStyle(x).fontSize + ' ' + getComputedStyle(x).color)).then(s => [s.length, new Set(s).size]), [2, 1]);
+    await p.evaluate(() => { ['datesBtn', 'datesAct'].forEach(i => document.getElementById(i).dispatchEvent(new MouseEvent('click', { bubbles: true }))); });
+    check('dates: View as: a forced click opens and sends nothing', [await isOpen(p), t.fixes.length], [null, 0]);
+    await t.ctx.close();
+
+    /* a phone */
+    t = await see(null, { phone: true }); p = t.page;
+    await shot(p, 'dates-390-closed');
+    check('dates: phone: the link is 44 px to tap', await p.$eval('#datesBtn', b => b.getBoundingClientRect().height >= 44), true);
+    await p.click('#datesBtn');
+    check('dates: phone: a modal sheet at the foot, one date a row, 44 px boxes at 16 px type, Save and Cancel full width and in view, nothing sideways', await p.evaluate(() => {
+      const d = document.getElementById('datesSheet'), r = d.getBoundingClientRect(), ins = [...d.querySelectorAll('input')], b = [...d.querySelectorAll('.da-foot button')].map(x => x.getBoundingClientRect());
+      return [d.matches(':modal'), Math.abs(r.bottom - innerHeight) <= 1, new Set(ins.map(i => Math.round(i.getBoundingClientRect().left))).size, ins.every(i => i.getBoundingClientRect().height >= 44 && parseFloat(getComputedStyle(i).fontSize) >= 16),
+        b.every(x => x.width >= r.width - 40 && x.height >= 44 && x.bottom <= innerHeight), d.scrollWidth <= d.clientWidth && document.documentElement.scrollWidth <= innerWidth]; }), [true, true, 1, true, true, true]);
+    if (process.env.SHOTS) await p.screenshot({ path: require('path').join(process.env.SHOTS, 'dates-390-form.png') });
+    await p.fill('#da-contractOn', ''); await p.click('#datesSave');
+    if (process.env.SHOTS) await p.screenshot({ path: require('path').join(process.env.SHOTS, 'dates-390-clear.png') });
+    await p.click('#datesYes'); await p.waitForSelector('#datesLine');
+    check('dates: phone: the status line is whole', [await text(p, '#datesLine'), await p.$eval('#datesLine', e => e.scrollWidth <= e.clientWidth), t.errors], ['Saving to Asana. This takes about a minute.', true, []]);
+    await shot(p, 'dates-390-waiting');
+    await t.ctx.close();
+    t = await see({ writes: [NEWER] }, { phone: true }); p = t.page; await shot(p, 'dates-390-newer');
+    check('dates: phone: "Look again" is 44 px and leaves the sentence\'s lines as they were', await p.$eval('#datesLine', n => { const b = document.getElementById('datesAct'), tall = b.getBoundingClientRect().height, was = n.getBoundingClientRect().height;
+      b.style.cssText = 'display:inline;margin:0;padding:0'; return [tall >= 44, Math.abs(n.getBoundingClientRect().height - was) <= 1]; }), [true, true]);
     await t.ctx.close();
   }
 

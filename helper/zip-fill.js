@@ -41,6 +41,7 @@ const fs = require('fs'), path = require('path');
 const AB = require('./asana-backfill.js');
 const AW = require('./asana-write.js');
 const FP = require('./fix-prove.js');
+const FX = require('../assets/js/asana-fix.js');
 const L = require('./asana/link.js');
 const { findField, spaced } = require('./asana/allow.js');
 const GP = require('../assets/js/places.js');
@@ -104,6 +105,26 @@ function reads(name, core) {
   return L.sameAddress(name, c) || L.sameAddress(L.oneSpelling(name), Object.assign({}, c, { address: L.oneSpelling(c.address) }));
 }
 
+/* tasks our own records show once held a zip, so a blank one may have been cleared by a person: a Set of task ids. Three records, since no one of them
+   sees it all: a zip the workspace wrote there (asana_writes), one the sync brought in from Asana (changes, which gets no line when the listing already
+   showed that zip), and the listing's own note of what Asana last said (bySource.Asana, which a blank in Asana never clears).
+   What a listing took over from the earlier deal at its place is not this task's: apply.js says so in the line's note. */
+const TAKEN_OVER = 'From the earlier deal at this place';
+function onceHeld(props, writes, changes) {
+  const out = new Set(), took = new Set(), log = (changes || []).filter(c => c.field === 'zip' && c.source === 'Asana' && text(c.new_value) !== null);
+  (writes || []).forEach(w => {
+    const v = w.value, mine = w.field === 'zip' ? [v] : w.field === FX.FIELD && v && v.zip ? [v.zip.from, v.zip.to] : [];
+    if ((w.status === 'done' && mine.some(z => text(z) !== null)) || (w.seen && text(w.field === 'zip' ? w.seen.v : w.seen.zip) !== null)) out.add(String(w.task_gid));
+  });
+  const brought = new Set(log.filter(c => c.note !== TAKEN_OVER).map(c => c.property_id));
+  log.filter(c => c.note === TAKEN_OVER).forEach(c => took.add(c.property_id));
+  props.forEach(p => {
+    const by = (((p.core || {}).facts || {}).zip || {}).bySource || {};
+    if (p.asana_gid && (brought.has(p.id) || (text(by.Asana) !== null && !took.has(p.id)))) out.add(String(p.asana_gid));
+  });
+  return out;
+}
+
 /* why a listing's task is no part of this at all, or null */
 function leftOut(row, listings) {
   const a = row.asana;
@@ -122,7 +143,7 @@ function leftOut(row, listings) {
 const groupOf = row => (row.asana && row.asana.completed ? 'completed' : OPEN.indexOf(row.stage) !== -1 ? 'open' : 'closed');
 const pairOf = (gid, zip) => gid + '|' + zip;
 
-/* everything known about one listing's zip → { zip, source, newYork } | { why, kind } (a person looks) | null (no source) */
+/* everything known about one listing's zip → { zip, source, from } (from: the other listings that stand behind a zip of source 3 or 4) | { why, kind } (a person looks) | null (no source) */
 function evidence(row, ctx) {
   const mine = ownZips(row), got = [], seen = [], units = new Map();
   const see = (zip, from) => { if (zip) seen.push({ zip, from }); };
@@ -137,28 +158,30 @@ function evidence(row, ctx) {
     const z = ownZips(o), town = (z.elliman || z.typed) && sameTown(row, o);
     if (!town) return;
     see(z.elliman, (o.label || o.id) + ', Elliman'); see(z.typed, (o.label || o.id) + ', typed');
-    if (same) { got.push({ n: 3, zip: z.elliman || z.typed, newYork: town.newYork }); return; }
+    if (same) { got.push({ n: 3, zip: z.elliman || z.typed, newYork: town.newYork, from: [o.id] }); return; }
     const key = A.unitKey((o.core || {}).unit);
     if (!key || key === unit) return;   // no unit, or this very unit under another place: not another unit
-    const u = units.get(key) || { elliman: false, newYork: false };
+    const u = units.get(key) || { elliman: false, newYork: false, id: o.id };
+    if (z.elliman) u.id = o.id;
     u.zip = z.elliman || z.typed; u.elliman = u.elliman || !!z.elliman; u.newYork = u.newYork || town.newYork;
     units.set(key, u);
   });
   const zips = Array.from(new Set(seen.map(s => s.zip)));
   if (zips.length > 1) return { kind: 'disagree', why: 'The sources disagree: ' + seen.map(s => s.zip + ' (' + s.from + ')').join(', ') };
   const us = Array.from(units.values());
-  if (us.length >= 2 || us.some(u => u.elliman)) got.push({ n: 4, zip: us[0].zip, newYork: us.some(u => u.newYork) });
+  if (us.length >= 2 || us.some(u => u.elliman)) got.push({ n: 4, zip: us[0].zip, newYork: us.some(u => u.newYork), from: us.some(u => u.elliman) ? [us.find(u => u.elliman).id] : us.slice(0, 2).map(u => u.id) });
   if (!got.length) return null;
   const zip = zips[0], best = got.reduce((a, b) => (b.n < a.n ? b : a));
   if (!FITS[row.market].test(zip)) return { kind: 'state', why: zip + ' is not a zip in ' + row.market };
   if (!ctx.newYorkOk && got.every(g => g.newYork)) return { kind: 'newyork', why: zip + ' rests on "New York" meaning Manhattan, and an Elliman zip in this run says it does not always' };
-  return { zip, source: best.n };
+  return { zip, source: best.n, from: best.from };
 }
 
-/* the plan. o: { props, places, listings, sent: Set of pairs ever sent } */
+/* the plan. o: { props, places, listings, sent: Set of pairs ever sent, writes, changes: rows of asana_writes and changes about a zip } */
 function planZips(o) {
   const props = (o.props || []).map(slim), sent = o.sent || new Set();
   const out = { fill: [], filled: [], differing: [], person: [], noSource: [], noField: [], left: {}, cities: {}, newYorkBad: [] };
+  const held = onceHeld(props, o.writes, o.changes);
   props.filter(p => p.market === 'NYC').forEach(p => {
     const c = text((p.core || {}).city); if (!c) return;
     const b = boroughOf({ city: c }), z = deZip(p.de);
@@ -181,8 +204,9 @@ function planZips(o) {
     if (!ev) { out.noSource.push(e); return; }
     if (ev.why) { out.person.push(Object.assign(e, { kind: ev.kind, why: ev.why })); return; }
     if (sent.has(pairOf(e.gid, ev.zip))) { out.person.push(Object.assign(e, { kind: 'sent', why: ev.zip + ' was sent before and is not sent again. Blank in the workspace\'s last read of Asana: a person cleared it, or that read is older than the fill' })); return; }
+    if (held.has(e.gid)) { out.person.push(Object.assign(e, { kind: 'held', why: 'Our records show a zip on this task before, and it is blank now: a person may have cleared it. ' + ev.zip + ' is what it would get' })); return; }
     if (!reads(p.asana.name, p.core)) { out.person.push(Object.assign(e, { kind: 'address', why: 'The task\'s name does not read as the listing\'s address' })); return; }
-    out.fill.push(Object.assign(e, { zip: ev.zip, source: ev.source }));
+    out.fill.push(Object.assign(e, { zip: ev.zip, source: ev.source, from: ev.from }));
   });
   out.brought = out.fill.filter(e => e.source > 2).length;   // no zip of its own: the sync will bring one in as a changed fact
   return out;
@@ -340,7 +364,13 @@ function runOf(d, kind, cmd) {
     if (no) return 'The listing is ' + no;
     if (row.market !== e.state) return 'The listing is in another state now';
     if (!!task.completed !== (e.group === 'completed')) return task.completed ? 'The task was completed since the plan' : 'The task is open again since the plan';
-    if ([own.elliman, own.typed].some(z => z && z !== e.zip)) return 'The listing\'s own zip has changed since the plan';
+    // its own source has to say it still, blank is no longer enough; so does every listing the zip was taken from
+    if ([own.elliman, own.typed].some(z => z && z !== e.zip) || (e.source === 1 && !own.elliman) || (e.source === 2 && !own.typed)) return 'The listing\'s own zip has changed since the plan';
+    for (const id of e.from || []) {
+      let o; try { o = slim((await d.db.select('properties', { id }, COLS, { limit: 1 }))[0]); } catch (x) { throw new Stop('The database could not be read (' + x.message + '). Nothing was sent.'); }
+      const z = o ? ownZips(o) : {}, says = [z.elliman, z.typed].filter(Boolean);
+      if (!says.length || says.some(q => q !== e.zip)) return 'The listing its zip came from says something else now';
+    }
     return null;
   }
 
@@ -495,12 +525,20 @@ async function mustBeText(d) {
 
 /* ---------------- plan ---------------- */
 
+/* planZips on what the database says now: a few columns of the listings, and only the rows about a zip of the two history tables */
+async function freshPlan(d, written) {
+  const get = (table, match, cols) => d.db.select(table, match, cols), W = 'task_gid,field,value,status,seen';
+  const props = await get('properties', null, COLS), places = await get('places', null, 'id,building_id');
+  const writes = (await get('asana_writes', { field: 'zip' }, W)).concat(await get('asana_writes', { field: FX.FIELD }, W));
+  const changes = await get('changes', { field: 'zip', source: 'Asana' }, 'property_id,field,source,new_value,note');
+  return planZips({ props, places, listings: d.listings, sent: new Set(Object.keys(written)), writes, changes });
+}
+
 async function plan(d) {
   const say = d.say || console.log, now = (d.now || (() => new Date()))();
   const call = (m, p) => { if (m !== 'GET') throw new Error('plan only reads'); return d.call(m, p); };
   const events = readLogs(d.dir, LOG), written = readWritten(d.dir, events);
-  const props = await d.db.select('properties', null, COLS), places = await d.db.select('places', null, 'id,building_id');
-  const p = planZips({ props, places, listings: d.listings, sent: new Set(Object.keys(written)) });
+  const p = await freshPlan(d, written);
   const z = await zipFields(call, d.listings), me = await call('GET', '/users/me?opt_fields=name');
   const test = await AW.stageRecord(call, FP.TASK, FP.PROJECT, { who: true, full: true });
   const counts = countsOf(p), unchecked = newestWrites(events).filter(w => !w.checked);
@@ -599,17 +637,32 @@ async function start(d, cmd, state, group) {
   if (!newest || !proofs.some(x => x.file === newest.file && x.event === 'proof-done')) throw new Stop('The newest proof on the test listing has not passed: run prove first.');
   await mustBeText(d);
   const r = runOf(d, 'log', [cmd, state, group]);
-  return { p, r };
+  let now; try { now = await freshPlan(d, r.written); } catch (e) { throw new Stop('The database could not be read (' + e.message + '). Nothing was sent.'); }
+  // only what the plan listed and a fresh one lists alike: a zip corrected, removed or cleared since is not sent
+  const same = e => now.fill.find(x => x.gid === e.gid && x.id === e.id && x.zip === e.zip && inGroup(x, state, group));
+  const work = () => {
+    const list = [];
+    todoOf(p, r.written, state, group).forEach(e => {
+      const x = same(e);
+      if (x) { list.push(x); return; }
+      const why = 'It does not come out the same as in the plan any more';
+      r.log({ event: 'skipped', gid: e.gid, why }); r.say('  Skipped ' + e.label + ': ' + why + '.');
+    });
+    return list;
+  };
+  const later = todoOf(now, r.written, state, group).filter(x => !p.fill.some(e => e.gid === x.gid && e.zip === x.zip)).length;
+  if (later) r.say(state + ' ' + group + ': ' + later + ' more can be filled that the plan does not have: run plan again to take them in.');
+  return { now, r, work, later };
 }
 
 async function first(d, state, group, o) {
   if (state === 'NYC' && group === 'open' && !(o && o.inbox)) throw new Stop('This waits for Matt\'s answer about whose inbox to look at. Once the answer is in the handoff, add ' + INBOX + '. Nothing was sent.');
-  const { p, r } = await start(d, 'first', state, group), w0 = waitsFor(p, r.known, r.written, state, group);
+  const { now, r, work, later } = await start(d, 'first', state, group), w0 = waitsFor(now, r.known, r.written, state, group);
   if (w0) throw new Stop(w0.join(' ') + ' comes first: it has not passed yet.');
   if (passed(r.known, state, group)) throw new Stop(state + ' ' + group + ' has passed already: go on with rest.');
   await r.resume(o && o.mattSaw);
   let landed = landedIn(r.known, state, group), blanks = 0;
-  for (const e of todoOf(p, r.written, state, group)) {
+  for (const e of landed >= FIRST ? [] : work()) {
     if (landed >= FIRST) break;
     const w = await r.send(e, e.zip, 'fill');
     if (!w) continue;
@@ -618,9 +671,9 @@ async function first(d, state, group, o) {
     else if (++blanks >= BLANKS) throw r.keptNone(blanks);
   }
   const none = !landed && (r.sent || tried(r.known, state, group).length);
-  r.log({ event: 'first-done', state, group, landed, why: landed >= FIRST ? 'five' : none ? 'none landed' : 'ran out' });
+  r.log({ event: 'first-done', state, group, landed, why: landed >= FIRST ? 'five' : none ? 'none landed' : later ? 'plan again' : 'ran out' });
   if (none) r.say(state + ' ' + group + ': zips were sent and none of them landed, so this group is not finished and the ones after it wait. Tell Matt. Log: ' + r.file);
-  else r.say(state + ' ' + group + ': ' + landed + ' landed and clean' + (landed >= FIRST ? '' : ', and there are no more to try') + '. Look at Matt\'s inbox, reading only, write the result in the handoff, then run pass. Log: ' + r.file);
+  else r.say(state + ' ' + group + ': ' + landed + ' landed and clean' + (landed >= FIRST ? '' : later ? ', and only a new plan has more to try: run plan again, then first' : ', and there are no more to try') + '. Look at Matt\'s inbox, reading only, write the result in the handoff, then run pass. Log: ' + r.file);
   return { landed, file: r.file };
 }
 
@@ -630,7 +683,7 @@ function pass(d, state, group) {
   if (open.length) throw new Stop('Not passed: ' + open.length + ' sent and not checked yet (' + open.map(w => w.label).join(', ') + '). Run first again.');
   if (!done) throw new Stop('Not passed: first has not finished for ' + state + ' ' + group + '.');
   if (!landed) throw new Stop('Not passed: none of ' + state + ' ' + group + ' landed, so nothing is known about it.');
-  if (landed < FIRST && done.why !== 'ran out') throw new Stop('Not passed: only ' + landed + ' landed, and there are more to try. Run first again.');
+  if (landed < FIRST && done.why !== 'ran out') throw new Stop('Not passed: only ' + landed + ' landed, and there are more to try. Run ' + (done.why === 'plan again' ? 'plan, then first' : 'first') + ' again.');
   const r = runOf(d, 'log', ['pass', state, group]);
   if (!passed(events, state, group)) r.log({ event: 'pass', state, group, landed });
   r.say(state + ' ' + group + ' passed: ' + landed + ' landed, each checked. rest may run.');
@@ -638,11 +691,10 @@ function pass(d, state, group) {
 }
 
 async function rest(d, state, group, o) {
-  const { p, r } = await start(d, 'rest', state, group);
+  const { r, work } = await start(d, 'rest', state, group);
   if (!passed(r.known, state, group)) throw new Stop(state + ' ' + group + ' has not passed: run first, then pass.');
   await r.resume(o && o.mattSaw);
-  const list = todoOf(p, r.written, state, group);
-  await r.batches(list, e => r.send(e, e.zip, 'fill'));
+  await r.batches(work(), e => r.send(e, e.zip, 'fill'));
   r.log({ event: 'rest-done', state, group, sent: r.sent });
   r.say(state + ' ' + group + ': ' + r.sent + ' sent, each read again. Log: ' + r.file);
   return { sent: r.sent, file: r.file };

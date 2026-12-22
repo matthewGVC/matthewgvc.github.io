@@ -32,7 +32,7 @@ function row(o) {
     de: o.de || o.link ? { zip: o.de || null, listingUrl: o.link || null } : null,
     asana: gid ? { gid, name: o.name || address + (unit ? ' - ' + unit : ''), projectGid: o.project || LIST[market], section: o.section || ACTIVE, completed: !!o.completed, gone: o.gone || undefined, fields: Object.assign({ 'Listing Status': 'Active' }, o.noField ? {} : { [ZIP]: o.asana === undefined ? null : o.asana }) } : null };
 }
-const planOf = (props, places, sent) => Z.planZips({ props, places: places || [], listings: LIST, sent: new Set(sent || []) });
+const planOf = (props, places, sent, past) => Z.planZips(Object.assign({ props, places: places || [], listings: LIST, sent: new Set(sent || []) }, past));
 const fillOf = (props, places) => { const p = planOf(props, places), e = p.fill.find(x => x.id === props[0].id); return e ? [e.zip, e.source] : (p.person.find(x => x.id === props[0].id) || {}).kind || null; };
 const url = z => 'https://www.elliman.com/new-york-city/1-sample-st-new-york-ny-' + z + '/900001';
 
@@ -48,6 +48,18 @@ check('Elliman and a person agree', fillOf([row({ de: '07701', typed: '07701' })
 check('Elliman and a person disagree: a person looks', fillOf([row({ de: '07701', typed: '07702' })]), 'disagree');
 check('a zip of another state: a person looks', [fillOf([row({ de: '10021' })]), fillOf([row({ market: 'NYC', de: '10501' })]), fillOf([row({ market: 'FL', de: '07701' })])], ['state', 'state', 'state']);
 check('New York takes 100 to 104 and 110 to 116', ['10021', '10451', '11101', '11694'].map(z => fillOf([row({ market: 'NYC', city: 'Queens', de: z })])[0]), ['10021', '10451', '11101', '11694']);
+
+/* a task that once held a zip and is blank now: a person may have cleared it */
+{
+  const kind = (o, past, id) => { const r0 = row(Object.assign({ typed: '07701' }, o)), p = planOf([r0], [], [], past(r0)); return p.fill.length ? 'fill' : p.person[0].kind; };
+  const wrote = x => r0 => ({ writes: [Object.assign({ task_gid: r0.asana_gid, field: 'zip', value: '07701', status: 'done' }, x)] }), log = x => r0 => ({ changes: [Object.assign({ property_id: r0.id, field: 'zip', source: 'Asana', old_value: null, new_value: '07701', note: null }, x)] });
+  check('a zip the workspace sent to this task before, from the page or from the Errors form', [kind({}, wrote({})), kind({}, wrote({ field: 'fix', value: { zip: { from: null, to: '07701' } } })), kind({}, wrote({ field: 'fix', value: { zip: { from: '07702', to: '07701' } }, status: 'failed', seen: { zip: '07703' } })), kind({}, wrote({ status: 'failed', seen: { v: '07703' } }))], ['held', 'held', 'held', 'held']);
+  check('not one that failed, one still waiting, another task\'s, or an edit of the dates', [wrote({ status: 'failed' }), wrote({ status: 'waiting' }), wrote({ task_gid: '1' }), wrote({ field: 'fix', value: { closedOn: { from: null, to: '2026-12-01' } } })].map(f => kind({}, f)), ['fill', 'fill', 'fill', 'fill']);
+  check('a zip the sync once brought in from Asana', kind({}, log({})), 'held');
+  check('not one copied from the earlier deal at the place, one cleared, or another listing\'s', [log({ note: 'From the earlier deal at this place' }), log({ new_value: null }), log({ property_id: 'other' })].map(f => kind({}, f)), ['fill', 'fill', 'fill']);
+  check('the listing\'s own record of what Asana said, when the sync had nothing to change', [kind({ facts: { Asana: '07701' } }, () => ({})), kind({ facts: { Asana: '07701' } }, log({ note: 'From the earlier deal at this place' }))], ['held', 'fill']);
+  check('the sync still writes that note', fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana', 'apply.js'), 'utf8').includes("'From the earlier deal at this place'"), true);
+}
 
 /* another listing of the same home */
 const home = o => row(Object.assign({ place: 'H1' }, o));
@@ -100,7 +112,7 @@ check('another borough, a town not on the list, or none: no', ['Brooklyn', 'Samp
 /* o: { fieldType, onPut(task, zip), rules, me } */
 function world(rows, o) {
   o = o || {};
-  const w = { dir: fs.mkdtempSync(path.join(ROOT, 'out-')), home: fs.mkdtempSync(path.join(ROOT, 'home-')), rows, changes: [], t: Date.parse('2026-12-22T15:00:00Z'), calls: [], puts: [], said: [], up: false, o };
+  const w = { dir: fs.mkdtempSync(path.join(ROOT, 'out-')), home: fs.mkdtempSync(path.join(ROOT, 'home-')), rows, changes: [], writes: [], past: [], t: Date.parse('2026-12-22T15:00:00Z'), calls: [], puts: [], said: [], up: false, o };
   const story = (t, sub, who, field) => t.stories.push({ gid: 's' + t.stories.length, type: sub === 'comment_added' ? 'comment' : 'system', resource_subtype: sub, created_at: new Date(w.t).toISOString(), created_by: who ? { gid: who, resource_type: 'user' } : null, custom_field: field ? { name: field } : undefined });
   w.story = story;
   w.tasks = {};
@@ -133,8 +145,10 @@ function world(rows, o) {
     throw new Error('not a call this may make: ' + method + ' ' + p);
   };
   w.db = {
-    select: async (table, match, cols, opt) => { if (table === 'places') return copy(o.places || []); if (table !== 'properties') throw new Error('not a table this may read: ' + table);
-      return copy(w.rows.filter(r => !match || Object.keys(match).every(k => String(r[k]) === String(match[k]))).slice(0, (opt && opt.limit) || 1e9)); },
+    select: async (table, match, cols, opt) => { if (table === 'places') return copy(o.places || []); const from = { properties: w.rows, asana_writes: w.writes, changes: w.past }[table];
+      if (!from) throw new Error('not a table this may read: ' + table);
+      if (!cols || cols === '*' || (table !== 'properties' && !Object.keys(match || {}).length)) throw new Error('a whole ' + table + ' is never read');
+      return copy(from.filter(r => !match || Object.keys(match).every(k => String(r[k]) === String(match[k]))).slice(0, (opt && opt.limit) || 1e9)); },
     update: async (table, match, patch, v) => { const r = w.rows.find(x => x.id === match.id); if (o.conflict && o.conflict-- > 0) { r.version++; } if (r.version !== v.version) throw Object.assign(new Error('changed'), { name: 'ConflictError' }); Object.assign(r, copy(patch)); r.version++; return [r]; },
     insert: async (table, rows2) => { w.changes.push.apply(w.changes, rows2.map(x => Object.assign({ table }, x))); return rows2; }
   };
@@ -213,6 +227,27 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const w = await ready(many(3)); let r = await w.go(FNO);
     check('a group of three: all three are the trial', [r.err, r.r.landed], [null, 3]); r = await w.go('pass NYC open'); check('and it can pass', r.err, null);
   }
+  /* the plan may be a day old: what is sent is worked out again first, and looked at again right before each write */
+  {
+    const rows = [row({ typed: '07701' }), row({ typed: '07702' }), row({ place: 'H1' }), row({ place: 'H2' }), row({ typed: '07704' }), row({ place: 'H1', typed: '07703', asana: '07703' }), row({ place: 'H2', typed: '07703', asana: '07703' })], w = await ready(rows);
+    const fix = (r0, z) => { if (z) r0.core.facts.zip = { value: z, source: 'Matt', bySource: { Matt: z } }; else r0.core.facts = {}; };
+    fix(w.rows[0], '07711'); fix(w.rows[1], null); fix(w.rows[5], '07712');
+    const r = await w.go('first NJ open'), out = w.events().filter(x => x.event === 'skipped').map(x => x.gid);
+    check('corrected or removed since the plan, its own or the home\'s other listing\'s: not sent', [r.err, w.puts, out], [null, [[rows[3].asana_gid, '07703'], [rows[4].asana_gid, '07704']], [0, 1, 2].map(i => rows[i].asana_gid)]);
+    const v = await ready([row({ typed: '07704' })]); v.rows[0].core.facts.zip = { value: '07705', source: 'Matt', bySource: { Matt: '07705' } }; const vr = await v.go('first NJ open');
+    check('a new zip not in the plan: said, and the group is not finished', [v.puts.length, /run plan again/.test(vr.out), /Not passed/.test((await v.go('pass NJ open')).err), v.events().filter(x => x.event === 'first-done').map(x => x.why)], [0, true, true, ['plan again']]);
+    const y = await ready([row({ typed: '07704' })]); y.past.push({ property_id: y.rows[0].id, field: 'zip', source: 'Asana', new_value: '07704', note: null }); await y.go('first NJ open'); check('found to have held a zip since the plan: not sent', y.puts.length, 0);
+    // changed while the run was going
+    const m = await ready([row({ typed: '07701' }), row({ typed: '07702' }), row({ de: '07702' }), row({ place: 'H1' }), row({}), row({ typed: '07706' }), row({ place: 'H1', de: '07703', asana: '07703' })]); m.rows[4].core.facts = { zip: { bySource: { Matt: '07705' } } }; await m.go('plan');
+    m.o.onSleep = () => { m.o.onSleep = null; fix(m.rows[1], null); m.rows[2].de.zip = null; m.rows[6].de.zip = '07713'; m.rows[4].asana_gid = '4444'; };
+    const g4 = m.rows[4].asana_gid, q = await m.go('first NJ open'), why = m.events().filter(x => x.event === 'skipped').map(x => x.why);
+    check('and the same while a run is going', [q.err, m.puts.map(x => x[1]), why], [null, ['07701', '07706'], ['The listing\'s own zip has changed since the plan', 'The listing\'s own zip has changed since the plan', 'The listing its zip came from says something else now', 'The listing is linked to another task now']]);
+    // rest works it out again too
+    const s = await ready(many(8, { market: 'NYC' })); await s.go(FNO); await s.go('pass NYC open'); s.rows[6].de.zip = null; const sr = await s.go('rest NYC open'); check('rest: the same', [sr.err, s.puts.length], [null, 7]);
+    // two units of a building stand behind this one; one is corrected while the run goes
+    const b = await ready([apt('a', '1A', { address: '9 Sample St' }), apt('b', '2A', { typed: '10021', asana: '10021', address: '9 Sample St' }), apt('c', '3A', { typed: '10021', asana: '10021', address: '9 Sample St' }), row({ market: 'NYC', de: '10021' })].reverse(), { places: B }); b.o.onSleep = () => { b.o.onSleep = null; fix(b.rows[1], null); };
+    await b.go(FNO); check('the units behind a zip are asked again too', [b.puts.length, b.events().filter(x => x.event === 'skipped').map(x => x.why)], [1, ['The listing its zip came from says something else now']]);
+  }
   /* what is skipped, on the live task */
   {
     const rows = many(9), w = await ready(rows), g = i => rows[i].asana_gid;
@@ -220,7 +255,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     w.rows[6].asana_gid = '4444'; w.rows[7].de.zip = '10022';
     const r = await w.go(FNO), why = w.events().filter(x => x.event === 'skipped').map(x => x.why);
     check('skipped and logged: filled, moved, renamed, [Duplicate], gone, completed since, relinked, its own zip changed', [r.err, w.puts, why], [null, [[g(8), '10021']],
-      ['Zip is already filled', 'The task is not in its state\'s listings project', 'The task\'s name does not read as the listing\'s address', 'The task is marked [Duplicate]', 'the task is gone', 'The task was completed since the plan', 'The listing is linked to another task now', 'The listing\'s own zip has changed since the plan']]);
+      ['It does not come out the same as in the plan any more', 'It does not come out the same as in the plan any more', 'Zip is already filled', 'The task is not in its state\'s listings project', 'The task\'s name does not read as the listing\'s address', 'The task is marked [Duplicate]', 'the task is gone', 'The task was completed since the plan']]);
     check('a filled zip is left alone', w.zip(g(0)), '10099');
     const x = await ready(many(1), { taskType: 'number' }), q = await x.go(FNO); check('a number field on the task: refused', [/not a text field/.test(q.err), x.puts.length], [true, 0]);
   }

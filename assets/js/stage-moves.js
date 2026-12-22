@@ -5,7 +5,7 @@
    One table, read by everything that needs it, so the page, the database and the desktop app cannot drift:
      - the job page's "Take it off the market" menu (assets/js/job-page/stage-ask.js) offers a listing only the moves
        allowed from its stored stage;
-     - ask_stage() (migration 0046, and 0052 for New Jersey and Florida) holds an SQL copy of `from` and of which moves are `loud`; scripts/test-migrations.js holds
+     - ask_stage() (migration 0046, 0052 for New Jersey and Florida, 0053 for 'to-prep') holds an SQL copy of `from` and of which moves are `loud`; scripts/test-migrations.js holds
        that copy to this file;
      - the desktop app's writer turns a move into ONE write to Asana, a move of the task into one section, and checks
        Asana's own stage (or, for a bring-back, its section) before it writes. It never writes the Listing Status: Asana's own rule
@@ -15,15 +15,18 @@
      section   the section to move the task to, written as asana-map.js's norm() writes it (lower case, emoji dropped)
      from      the stored stages (properties.stage; Active is stored as 'Live') the move is allowed from
      to        the stored stage the move ends in, once the next read brings it back
-     group     'off' (the three reasons), 'back' (the two ways back) or 'fell' (a deal that fell through)
+     group     'off' (the three reasons), 'prep' (Active back to In Prep to be relisted), 'back' (the two ways back) or 'fell' (a deal that fell through)
      loud      true when Asana will email people (it rebuilds a checklist): the switch word 'on+back' is needed, and one
                loud move at a time per listing
-     fromSection  (a bring-back only) the task must be in this section in Asana too; a status can lag a section move
+     fromSection  (a bring-back and 'to-prep') the task must be in this section in Asana too; a status can lag a section move
 
    Three moves are REASONS, not Asana states: Asana cannot hold "lost" versus "withdrawn" versus "paused"
    (it has no Listing Removed status and no TOTM section), so the desktop app keeps the reason itself, in the listing's
    properties.asana.offWhy, and every one goes to the Graveyard section. The other three go to a section Asana's own rules react to:
    it rebuilds the checklist and emails the team, which is why they are `loud` (R3c: Matt, 2026-12-20, single moves that notify are fine).
+   'to-prep' (R11b) is an Active listing taken off to be relisted: it goes to In Prep to List, no reason is kept, and the desktop app moves it only
+   when Asana adds no second checklist (GVC_MARKETS.relistReady, asked of the task as it is). It has a switch row of its own beside the
+   market's, PREP_KIND, whose word names its markets ('on:NYC'): isOn never says yes to it, ask isOn(detail) and prepOn(row, market, now) both.
    ASANA_ONLY are the stages where the control may not be drawn (the switch is not on+back, the task is complete, or a bring-back is
    not offered), so the job page may show a quiet line saying to do it in Asana.
 
@@ -52,12 +55,13 @@
     'lost':      { section: 'graveyard', from: ['Prep', 'Live'], to: 'Off market', group: 'off', loud: false },
     'withdrawn': { section: 'graveyard', from: ['Prep', 'Live'], to: 'Off market', group: 'off', loud: false },
     'paused':    { section: 'graveyard', from: ['Prep', 'Live'], to: 'Off market', group: 'off', loud: false },
+    'to-prep':   { section: 'in prep to list', from: ['Live'], fromSection: ['active'], to: 'Prep', group: 'prep', loud: false },
     'back-active':       { section: 'active', from: ['Off market'], fromSection: ['graveyard'], to: 'Live', group: 'back', loud: true },
     'back-prep':         { section: 'in prep to list', from: ['Off market'], fromSection: ['graveyard'], to: 'Prep', group: 'back', loud: true },
     'deal-fell-through': { section: 'active', from: ['Accepted offer', 'In contract'], to: 'Live', group: 'fell', loud: true }
   };
   /* the order the menu lists them in */
-  var ORDER = ['lost', 'withdrawn', 'paused', 'back-active', 'back-prep', 'deal-fell-through'];
+  var ORDER = ['lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through'];
   /* the stages where the control may not be there, so the quiet line may show (the job page) */
   var ASANA_ONLY = ['Off market', 'Accepted offer', 'In contract'];
 
@@ -93,10 +97,18 @@
   /* with no move: the quiet take-off family; with a loud move: on+back only; with a reason: either word */
   function isOn(detail, move) {
     var m = move === undefined ? null : of(move);
-    if (move !== undefined && !m) return false;
+    if (move !== undefined && !m || m && m.group === 'prep') return false;   // 'to-prep' needs prepOn as well
     return (m && m.loud ? ON_LOUD : ON).indexOf(detail) !== -1;
   }
 
+  /* is 'to-prep' on in this market: its own row, fresh, names it. The market's own row must say on too (isOn(detail)) */
+  var PREP_KIND = 'stage-write-prep', PREP_FRESH_MS = 15 * 60000;
+  function prepOn(row, market, now) {
+    var d = row && row.ok === true ? String(row.detail || '') : '';
+    return d.slice(0, 3) === 'on:' && !!switchKind(market) && d.slice(3).split(',').indexOf(market) !== -1 &&
+      (now === undefined ? Date.now() : +new Date(now)) - Date.parse(row.checked_at) < PREP_FRESH_MS;
+  }
+
   return { MOVES: MOVES, ORDER: ORDER, ASANA_ONLY: ASANA_ONLY, ON: ON, ON_LOUD: ON_LOUD, of: of, allowedFrom: allowedFrom, movesFrom: movesFrom, isOn: isOn,
-    switchKind: switchKind, PIPELINE_KIND: PIPELINE_KIND, beingBuilt: beingBuilt, PIPELINE_HELD: PIPELINE_HELD, onPipeline: onPipeline };
+    switchKind: switchKind, PIPELINE_KIND: PIPELINE_KIND, PREP_KIND: PREP_KIND, prepOn: prepOn, beingBuilt: beingBuilt, PIPELINE_HELD: PIPELINE_HELD, onPipeline: onPipeline };
 });

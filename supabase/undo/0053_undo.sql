@@ -1,0 +1,140 @@
+-- ============================================================
+-- 0053 UNDO — the way back from 0053 (back to prep)
+--
+--   It reads the live ask_stage first:
+--     0053's own     it goes on: every waiting 'to-prep' row is failed in plain words, and 0052's ask_stage is back, word for word;
+--     0052's         there is nothing to undo: the same function is laid over itself and nothing changes;
+--     anything else  it stops with an error and changes nothing, so an old function is never put over a later one.
+--   The switch row 'stage-write-prep' in sync_state may stay: nothing reads it after this.
+--   Take "prep" out of the switch file first and wait 15 minutes, take the site's code off, and stop the desktop app. If 0052 is ever
+--   undone, this is run before it. The body below is copied verbatim from supabase/migrations/0052_every_market.sql.
+--   Owner SQL: Matt runs it in the Supabase SQL editor, never a script or the desktop app. It lives in supabase/undo/, not
+--   supabase/migrations/, so no numbered run applies it. Run the file as one. Safe to run more than once. Back up first
+--   (node helper/backup.js).
+-- ============================================================
+
+do $$
+declare
+  v_body text;
+  v_safe boolean;
+begin
+  select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))), p.prosecdef and p.proconfig = array['search_path=public']
+    into v_body, v_safe from pg_proc p where p.oid = to_regprocedure('public.ask_stage(uuid,text)');
+  if v_safe is not true or v_body not in ('0f01b8b153fd8fef6d82aabbc845b1ae',   -- 0052's
+                                          '8357d4c2d2642fa8f9af7047454eec32') then -- 0053's
+    raise exception 'ask_stage is not the one from 0053: nothing was changed';
+  end if;
+  if v_body = '8357d4c2d2642fa8f9af7047454eec32' then
+    update public.asana_writes set status = 'failed', error = 'that change is switched off right now. Change it in Asana', done_at = now()
+     where field = 'stage' and status = 'waiting' and value = to_jsonb('to-prep'::text);
+  end if;
+end $$;
+
+create or replace function public.ask_stage(p_id uuid, p_move text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_role    text;
+  v_name    text;
+  v_markets text[];
+  v_market  text;
+  v_side    text;
+  v_gid     text;
+  v_stage   text;
+  v_dev     uuid;
+  v_section text;
+  v_kind    text;
+  -- the SQL copy of assets/js/stage-moves.js: the stored stages each move is allowed from
+  v_from    text[] := case p_move
+    when 'lost'      then array['Prep', 'Live']
+    when 'withdrawn' then array['Prep', 'Live']
+    when 'paused'    then array['Prep', 'Live']
+    when 'back-active'       then array['Off market']
+    when 'back-prep'         then array['Off market']
+    when 'deal-fell-through' then array['Accepted offer', 'In contract']
+  end;
+  -- the moves after which Asana emails people (stage-moves.js: loud)
+  v_loud    boolean := p_move in ('back-prep', 'back-active', 'deal-fell-through');
+  v_detail  text;
+  v_last    record;
+  v_retry   boolean := false;
+  v_row     jsonb;
+begin
+  select role, name, markets into v_role, v_name, v_markets from public.members where user_id = auth.uid() and active;
+  if v_role is null or v_role not in ('owner', 'admin', 'ops') then raise exception 'not allowed'; end if;
+  if v_from is null then raise exception 'bad move'; end if;
+
+  select market, side, asana_gid, stage, dev_project_id, coalesce(asana ->> 'section', '')
+    into v_market, v_side, v_gid, v_stage, v_dev, v_section from public.properties where id = p_id;
+  if not found then raise exception 'not this listing'; end if;
+  -- an ops manager: their own markets only (a null on either side means no)
+  if v_role = 'ops' and (v_market = any (v_markets)) is not true then raise exception 'not allowed'; end if;
+  -- the switch each market reads (stage-moves.js: switchKind)
+  v_kind := case v_market when 'NYC' then 'stage-write' when 'NJ' then 'stage-write-nj' when 'FL' then 'stage-write-fl' end;
+  if v_kind is null or coalesce(v_side, '') = 'buy' or coalesce(v_gid, '') = '' then
+    raise exception 'not this listing';
+  end if;
+  if v_market <> 'NYC' then
+    -- a development's house that is not ready to list (stage-moves.js: beingBuilt). Asana's own section names start with an
+    -- emoji, so the words are looked for, never the whole name
+    if v_section ilike '%TJ New Dev%'
+       or (v_section = '' and v_market = 'NJ' and coalesce(v_stage, '') = 'Prep'
+           and (v_dev is not null or exists (select 1 from public.dev_projects where house_listing_id = p_id))) then
+      raise exception 'still being built';
+    end if;
+    -- its one task is on the new development pipeline too, where another rule could react: not until that has been released
+    if exists (select 1 from public.dev_pipeline where asana_gid = v_gid and gone_at is null)
+       and not exists (select 1 from public.sync_state where kind = 'stage-write-pipeline' and ok and detail = 'on'
+                         and checked_at > now() - interval '15 minutes') then
+      raise exception 'on the pipeline';
+    end if;
+  end if;
+
+  -- two asks for one listing at the same moment take turns (nothing is locked on properties)
+  perform pg_advisory_xact_lock(hashtext('ask_stage:' || p_id::text));
+
+  -- the retry door: the newest stage row failed, for this same move, under a day ago
+  select status, value, asked_at into v_last from public.asana_writes
+   where property_id = p_id and field = 'stage' order by asked_at desc, id desc limit 1;
+  -- (never for a loud move: it is judged by v_from alone)
+  if not v_loud and found and v_last.status = 'failed' and v_last.value = to_jsonb(p_move) and v_last.asked_at > now() - interval '1 day' then
+    v_retry := true;
+  end if;
+  -- the stored stage must be one the move is allowed from; through the retry door Off market passes as well (a
+  -- half-finished move may already have been read back). coalesce: a null stage must refuse, not slip through.
+  if (v_stage = any (v_from)) is not true
+     and not (v_retry and coalesce(v_stage = any (array['Prep', 'Live', 'Off market']), false)) then
+    raise exception 'not from this stage';
+  end if;
+
+  -- this market's switch: on, and heard from in the last 15 minutes
+  select detail into v_detail from public.sync_state
+   where kind = v_kind and ok and detail in ('on', 'on+back') and checked_at > now() - interval '15 minutes';
+  if v_detail is null or (v_loud and v_detail is distinct from 'on+back') then raise exception 'switched off'; end if;
+
+  -- a loud move: one at a time for a listing, and not again for the same move within 10 minutes of its being done
+  -- (done_at, else asked_at: the same clock as the page's)
+  if v_loud and exists (select 1 from public.asana_writes where property_id = p_id and field = 'stage'
+       and ((status in ('waiting', 'working') and asked_at > now() - interval '10 minutes')
+         or (status = 'done' and value = to_jsonb(p_move) and coalesce(done_at, asked_at) > now() - interval '10 minutes'))) then
+    raise exception 'busy';
+  end if;
+
+  if exists (select 1 from public.asana_writes where property_id = p_id and field = 'stage' and status = 'working'
+              and asked_at > now() - interval '10 minutes') then
+    raise exception 'busy';
+  end if;
+  if (select count(*) from public.asana_writes where field = 'stage' and asked_by is not distinct from v_name
+       and asked_at > now() - interval '1 hour') >= 10 then
+    raise exception 'too many';
+  end if;
+
+  -- a newer ask replaces one still waiting: marked, not deleted, so it still counts toward the 10
+  update public.asana_writes set status = 'failed', error = 'Replaced', done_at = now()
+   where property_id = p_id and field = 'stage' and status = 'waiting';
+  insert into public.asana_writes as w (property_id, change_id, task_gid, field, asana_field, value, asked_by)
+    values (p_id, null, v_gid, 'stage', 'Listing Status', to_jsonb(p_move), v_name)
+    returning to_jsonb(w) into v_row;
+  return v_row;
+end $$;
+revoke execute on function public.ask_stage(uuid, text) from public, anon;
+grant  execute on function public.ask_stage(uuid, text) to authenticated;

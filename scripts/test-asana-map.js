@@ -327,15 +327,15 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
   const SM = require('../assets/js/stage-moves.js');
   check('exports: norm and the stage table (the move table holds no copy of either)', [typeof M.norm, typeof M.STAGES, M.STAGES['graveyard'], M.norm('🪦 Graveyard'), M.norm('In Prep to List'), M.norm('Accepted Offer/Attorney Review')],
     ['function', 'object', 'Off market', 'graveyard', 'in prep to list', 'accepted offer/attorney review']);
-  check('stage moves: the six moves: the three reasons into the Graveyard, two ways back, one for a deal that fell through', Object.keys(SM.MOVES).sort().map(k => [k, SM.MOVES[k].section]),
-    [['back-active', 'active'], ['back-prep', 'in prep to list'], ['deal-fell-through', 'active'], ['lost', 'graveyard'], ['paused', 'graveyard'], ['withdrawn', 'graveyard']]);
+  check('stage moves: the seven moves: the three reasons into the Graveyard, one back to In Prep to relist, two ways back, one for a deal that fell through', Object.keys(SM.MOVES).sort().map(k => [k, SM.MOVES[k].section]),
+    [['back-active', 'active'], ['back-prep', 'in prep to list'], ['deal-fell-through', 'active'], ['lost', 'graveyard'], ['paused', 'graveyard'], ['to-prep', 'in prep to list'], ['withdrawn', 'graveyard']]);
   check('stage moves: the menu order names every move once', SM.ORDER.slice().sort(), Object.keys(SM.MOVES).sort());
   for (const [k, m] of Object.entries(SM.MOVES)) {
     check('stage move ' + k + ': no status is written, and the section word is a key of the stage table, written as norm() writes it',
       [Object.prototype.hasOwnProperty.call(m, 'status'), Object.prototype.hasOwnProperty.call(M.STAGES, m.section), M.norm(m.section) === m.section], [false, true, true]);
     check('stage move ' + k + ': the section reads back as the stage it ends in (' + m.to + ')', [M.STAGES[m.section], M.stageOf(st(m.section, m.section)).stage], [m.to, m.to]);
     check('stage move ' + k + ': its group, whether it is loud (Asana emails people) and the section a bring-back must start from',
-      [m.group, m.loud, m.fromSection], [{ lost: 'off', withdrawn: 'off', paused: 'off', 'back-active': 'back', 'back-prep': 'back', 'deal-fell-through': 'fell' }[k], ['back-active', 'back-prep', 'deal-fell-through'].indexOf(k) !== -1, k.indexOf('back-') === 0 ? ['graveyard'] : undefined]);
+      [m.group, m.loud, m.fromSection], [{ lost: 'off', withdrawn: 'off', paused: 'off', 'to-prep': 'prep', 'back-active': 'back', 'back-prep': 'back', 'deal-fell-through': 'fell' }[k], ['back-active', 'back-prep', 'deal-fell-through'].indexOf(k) !== -1, k.indexOf('back-') === 0 ? ['graveyard'] : k === 'to-prep' ? ['active'] : undefined]);
     check('stage move ' + k + ': every stage it is allowed from is a stored stage the table can produce, and never the one it ends in',
       m.from.filter(s => Object.values(M.STAGES).indexOf(s) === -1 || s === m.to), []);
   }
@@ -343,7 +343,7 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
     ['🪦 Graveyard', '✅ Active', 'TOTM', 'Listing Removed', '📝 In Prep to List'].map(M.norm), ['graveyard', 'active', 'totm', 'listing removed', 'in prep to list']);
   check('stage moves: from Prep or Live, the three ways off; from Off market the two ways back; from a deal stage the one; nothing elsewhere',
     [SM.movesFrom('Prep'), SM.movesFrom('Live'), SM.movesFrom('Off market'), SM.movesFrom('Accepted offer'), SM.movesFrom('In contract'), SM.movesFrom('Pitch'), SM.movesFrom('Sold'), SM.movesFrom('Rented'), SM.movesFrom('Archived'), SM.movesFrom(null)],
-    [['lost', 'withdrawn', 'paused'], ['lost', 'withdrawn', 'paused'], ['back-active', 'back-prep'], ['deal-fell-through'], ['deal-fell-through'], [], [], [], [], []]);
+    [['lost', 'withdrawn', 'paused'], ['lost', 'withdrawn', 'paused', 'to-prep'], ['back-active', 'back-prep'], ['deal-fell-through'], ['deal-fell-through'], [], [], [], [], []]);
   check('stage moves: R3\'s back and fell-through are gone, and a second argument opens nothing', [SM.of('back'), SM.of('fell-through'), SM.allowedFrom('back', 'Off market'), SM.allowedFrom('fell-through', 'In contract', true), SM.allowedFrom('lost', 'In contract', true), SM.movesFrom('In contract', true)],
     [null, null, false, false, false, ['deal-fell-through']]);
   check('stage moves: the stages where the control may not be drawn, so the quiet line may show', [SM.ASANA_ONLY, SM.ASANA_ONLY.map(s => SM.movesFrom(s).length)], [['Off market', 'Accepted offer', 'In contract'], [2, 1, 1]]);
@@ -351,6 +351,13 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
     [SM.isOn('on'), SM.isOn('on+back'), SM.isOn('on', 'lost'), SM.isOn('on+back', 'lost'), SM.isOn('on+back', 'back-active'), SM.isOn('on', 'back-active'), SM.isOn('on', 'deal-fell-through'), SM.isOn('on+back', 'deal-fell-through'), SM.isOn('on', 'nonesuch')]
       .concat(['off', 'ON', null, 'on+deals'].map(w => [SM.isOn(w), SM.isOn(w, 'lost'), SM.isOn(w, 'back-prep')]).flat(), [SM.hasDeals, SM.needsDeals, SM.DEAL_STAGES, SM.of('lost') === SM.MOVES.lost, SM.of('toString'), SM.allowedFrom('toString', 'Live')]),
     [true, true, true, true, true, false, false, true, false].concat(Array(12).fill(false), [undefined, undefined, undefined, true, null, false]));
+
+  /* R11b: back to In Prep to relist */
+  check('to-prep: from Active only, no word of the market\'s switch opens it by itself, and it is not loud', [SM.of('to-prep').from, SM.of('to-prep').loud, SM.isOn('on', 'to-prep'), SM.isOn('on+back', 'to-prep'), SM.isOn('on:NYC', 'to-prep')], [['Live'], false, false, false, false]);
+  { const N = Date.parse('2026-12-22T15:00:00Z'), r = (detail, mins, o) => Object.assign({ kind: SM.PREP_KIND, ok: true, detail, checked_at: new Date(N - (mins || 0) * 60000).toISOString() }, o || {});
+    check('to-prep: its own row, fresh, naming the market', [SM.PREP_KIND, SM.prepOn(r('on:NYC'), 'NYC', N), SM.prepOn(r('on:NYC,FL', 14), 'FL', N), SM.prepOn(r('on:NYC'), 'NJ', N), SM.prepOn(r('on:NYC'), null, N)], ['stage-write-prep', true, true, false, false]);
+    check('to-prep: stale, off, not ok, damaged, missing or a market nobody knows: not on', [SM.prepOn(r('on:NYC', 15), 'NYC', N), SM.prepOn(r('off'), 'NYC', N), SM.prepOn(r('on'), 'NYC', N), SM.prepOn(r('on+back'), 'NYC', N), SM.prepOn(r('NYC'), 'NYC', N), SM.prepOn(r('on:NYCX'), 'NYC', N),
+      SM.prepOn(r('on:NYC', 0, { ok: false }), 'NYC', N), SM.prepOn(r('on:NYC', 0, { checked_at: null }), 'NYC', N), SM.prepOn(r(null), 'NYC', N), SM.prepOn(null, 'NYC', N), SM.prepOn(r('on:CT'), 'CT', N)], Array(11).fill(false)); }
 
   /* R11: each market has its own switch, and some homes are never moved from here */
   check('switch rows: New York keeps the one it has; New Jersey and Florida have their own; nothing else has one',

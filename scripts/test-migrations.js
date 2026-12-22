@@ -3039,6 +3039,7 @@ const UNCONFIRMED = ['tvfake'];
     const SQL46 = fs.readFileSync(path.join(DIR, F46), 'utf8');
     const undo46 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0046_undo.sql'), 'utf8');
     const SM = require('../assets/js/stage-moves.js');
+    const MOVES6 = Object.keys(SM.MOVES).filter(k => k !== 'to-prep');   // the move table gained 'to-prep' in 0053
     // the 0045 block above puts 0045's body back for its own checks: 0046 goes on top again, as a numbered run leaves it
     await db.exec(SQL46);
     for (const [k, role, nm, mk] of [['ops46', 'ops', 'Ops New York 46', ['NYC']], ['agent46', 'team', 'Agent New York 46', ['NYC']]]) {
@@ -3070,21 +3071,21 @@ const UNCONFIRMED = ['tvfake'];
     for (const m of SQL46.matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
     const sqlLoud = [...(SQL46.match(/v_loud\s+boolean := p_move in \(([^)]*)\)/) || ['', ''])[1].matchAll(/'([^']+)'/g)].map(x => x[1]).sort();
     check('0046: the SQL move table names stage-moves.js\'s six moves with the stored stages each is allowed from',
-      [sqlMoves, Object.keys(sqlMoves).sort()], [Object.fromEntries(Object.keys(SM.MOVES).map(k => [k, SM.MOVES[k].from])), Object.keys(SM.MOVES).sort()]);
-    check('0046: the loud moves in the SQL are the loud moves of stage-moves.js', sqlLoud, Object.keys(SM.MOVES).filter(k => SM.MOVES[k].loud).sort());
+      [sqlMoves, Object.keys(sqlMoves).sort()], [Object.fromEntries(MOVES6.map(k => [k, SM.MOVES[k].from])), MOVES6.sort()]);
+    check('0046: the loud moves in the SQL are the loud moves of stage-moves.js', sqlLoud, MOVES6.filter(k => SM.MOVES[k].loud).sort());
 
     const STAGES46 = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived', null];
     const by46 = {};
     for (const s of STAGES46) by46[s] = await mk46(s);
     const got = {}, want = {};
-    for (const move of Object.keys(SM.MOVES)) for (const s of STAGES46) {
+    for (const move of MOVES6) for (const s of STAGES46) {
       got[move + ' from ' + s] = said(await ask('matt', by46[s], move)) === 'asked';
       want[move + ' from ' + s] = SM.allowedFrom(move, s);
       await clear();
     }
     check('0046: every move from every stored stage is allowed exactly where stage-moves.js allows it', got, want);
     check('0046: R3\'s back and fell-through, and an unknown word, are a "bad move"', [await ask('matt', by46.Live, 'back'), await ask('matt', by46['In contract'], 'fell-through'), await ask('matt', by46['Off market'], 'back'), await ask('matt', by46.Live, 'nonesuch')], Array(4).fill('bad move'));
-    check('0046: a null stage is refused for every move', await Promise.all(Object.keys(SM.MOVES).map(async k => { const r = await ask('matt', by46[null], k); await clear(); return r; })), Array(6).fill('not from this stage'));
+    check('0046: a null stage is refused for every move', await Promise.all(MOVES6.map(async k => { const r = await ask('matt', by46[null], k); await clear(); return r; })), Array(6).fill('not from this stage'));
 
     /* the switch: a loud move needs on+back, a reason takes either */
     const swFor = async (set, move, stage) => { await set(); const r = said(await ask('matt', by46[stage], move)); await clear(); return r; };
@@ -3582,6 +3583,7 @@ const UNCONFIRMED = ['tvfake'];
     const SQL52 = fs.readFileSync(path.join(DIR, F52), 'utf8');
     const undo52 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0052_undo.sql'), 'utf8');
     const SM = require('../assets/js/stage-moves.js');
+    const MOVES6 = Object.keys(SM.MOVES).filter(k => k !== 'to-prep');   // the move table gained 'to-prep' in 0053
     // the 0033, 0045 and 0046 sections above put their own bodies back: 0052 goes on top again, as a numbered run leaves it
     await db.exec(SQL52);
     for (const [k, role, mk, only] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['opsone52', 'ops', null, 'NJ'], ['opsmoved52', 'ops', ['FL'], 'NJ'], ['opsoneny52', 'ops', null, 'NYC'], ['agent52', 'team', ['NJ']]]) {
@@ -3628,7 +3630,7 @@ const UNCONFIRMED = ['tvfake'];
     check('0052: and those are the markets who-sees.js gives them', Object.keys(ONE52).map(w => M3.filter((m, i) => oneSt[w].split(',')[i] === 'asked')), Object.keys(ONE52).map(w => require('../assets/js/who-sees.js').of(Object.assign({ role: 'ops' }, ONE52[w])).markets));
     check('0052: no market, an unknown one, a buy side and no Asana task are still "not this listing"', [await one('matt', await mk52(null, 'Live')), await one('matt', await mk52('NJ', 'Live', { side: 'buy' })), await one('matt', await mk52('FL', 'Live', { gid: null }))], Array(3).fill('not this listing'));
     const got = {}, want = {};
-    for (const mv of Object.keys(SM.MOVES)) for (const s of ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived']) { got[mv + s] = await one('matt', await mk52('NJ', s), mv) === 'asked'; want[mv + s] = SM.allowedFrom(mv, s); }
+    for (const mv of MOVES6) for (const s of ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived']) { got[mv + s] = await one('matt', await mk52('NJ', s), mv) === 'asked'; want[mv + s] = SM.allowedFrom(mv, s); }
     check('0052: in New Jersey every move is allowed exactly where stage-moves.js allows it', got, want);
 
     /* a house still being built: asked with the switch on, so "switched off" cannot stand in for it */
@@ -3721,6 +3723,140 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.properties where slug like '52-test-%'`);
     await db.query(`delete from public.sync_state where kind like 'stage-write%'`);
     for (const k of ['ops52', 'opsnj52', 'opsboth52', 'opsnone52', 'agent52']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0053: an Active listing back to In Prep to be relisted, on its own switch row; the ask_stage it goes over, and the undo ---------- */
+  if (UPTO >= '0053') {
+    const file = (dir, f) => fs.readFileSync(path.join(__dirname, '..', 'supabase', dir, f), 'utf8');
+    const F52 = fs.readdirSync(DIR).find(f => /^0052_.*\.sql$/.test(f)), F53 = fs.readdirSync(DIR).find(f => /^0053_.*\.sql$/.test(f));
+    const SQL52 = file('migrations', F52), SQL53 = file('migrations', F53), undo53 = file('undo', '0053_undo.sql');
+    const SM = require('../assets/js/stage-moves.js');
+    // the 0052 section above leaves 0052's own ask_stage: 0053 goes on top again, as a numbered run leaves it
+    let e53 = null; try { await db.exec(SQL52); await db.exec(SQL53); } catch (e) { e53 = e.message; }
+    check('0053: it goes on over 0052', e53, null);
+    for (const [k, role, mk] of [['ops53', 'ops', ['NYC']], ['opsnj53', 'ops', ['NJ', 'FL']], ['opsnone53', 'ops', null], ['agent53', 'team', ['NYC']]]) {
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
+      await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, $4)`, [id[k], k, role, mk]);
+    }
+    let n53 = 0;
+    const mk53 = async (market, stage, over) => {
+      const o = Object.assign({ side: 'list', gid: '53000' + (++n53), asana: { section: '🟢  Active' }, dev: null }, over || {});
+      return (await db.query(`insert into public.properties (slug, label, market, stage, side, asana_gid, asana, dev_project_id, core) values ($1, $2, $3, $4, $5, $6, $7, $8, '{}') returning id`,
+        ['53-test-' + (++n53), n53 + ' Test St', market, stage, o.side, o.gid, JSON.stringify(o.asana), o.dev])).rows[0].id;
+    };
+    const tick = async out => { const t0 = Date.now(); while (Date.now() <= t0 + 1) await new Promise(r => setTimeout(r, 1)); return out; };
+    const ask = (who, pid, move) => as(who, 'select public.ask_stage($1, $2) r', [pid, move || 'to-prep']).then(() => 'asked', e => e.message).then(tick);
+    const clear = () => db.query(`delete from public.asana_writes where property_id in (select id from public.properties where slug like '53-test-%')`);
+    const one = async (who, pid, move) => { const r = await ask(who, pid, move); await clear(); return r; };
+    const sw = (kind, detail, ok, mins) => detail === null ? db.query('delete from public.sync_state where kind = $1', [kind]) : db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ($1, now() - make_interval(mins => $4), $3, $2)
+      on conflict (kind) do update set checked_at = excluded.checked_at, ok = excluded.ok, detail = excluded.detail`, [kind, detail, ok !== false, mins || 0]);
+    const all = async d => { for (const m of ['NYC', 'NJ', 'FL']) await sw(SM.switchKind(m), d); };
+    const each = async (list, fn) => { const out = []; for (const x of list) out.push(await fn(x)); return out; };
+    const put = (pid, o) => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by, status, asked_at, done_at)
+      values ($1, 'g', 'stage', 'Listing Status', to_jsonb($2::text), 'Someone Else', $3, now() - make_interval(mins => $4), case when $5::int is null then null else now() - make_interval(mins => $5::int) end)`,
+      [pid, o.move || 'to-prep', o.status, o.mins || 0, o.doneMins === undefined ? null : o.doneMins]).then(tick);
+    const M3 = ['NYC', 'NJ', 'FL'], L = {}; for (const m of M3) L[m] = await mk53(m, 'Live');
+    const PREP = SM.PREP_KIND;
+
+    /* the table and the row it reads are stage-moves.js's */
+    const sqlMoves = {};
+    for (const m of SQL53.matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
+    check('0053: the SQL move table is stage-moves.js\'s, move by move, and to-prep is not loud in it', [sqlMoves, /v_loud\s+boolean := p_move in \('back-prep', 'back-active', 'deal-fell-through'\)/.test(SQL53)], [Object.fromEntries(SM.ORDER.map(k => [k, SM.MOVES[k].from])), true]);
+    check('0053: the second row it reads is stage-moves.js\'s', SQL53.includes(`kind = '${PREP}'`), true);
+
+    /* the switches */
+    await all('on'); await sw(PREP, 'on:NYC');
+    check('0053: on where its own row names the market, and nowhere else', await each(M3, m => one('matt', L[m])), ['asked', 'switched off', 'switched off']);
+    await sw(PREP, 'on:NYC,FL');
+    check('0053: two markets named', await each(M3, m => one('matt', L[m])), ['asked', 'switched off', 'asked']);
+    const seen = []; for (const a of [[null], ['off'], ['on'], ['on+back'], ['on:'], ['on:NYCX'], ['NYC'], ['on:NYC', false], ['on:NYC', true, 16]]) { await sw(PREP, ...a); seen.push(await one('matt', L.NYC)); }
+    check('0053: its row missing, off, any other word, not ok or 16 minutes old: switched off', seen, Array(9).fill('switched off'));
+    check('0053: and the page reads that row the same way', [['off'], ['on'], ['on+back'], ['on:'], ['on:NYCX'], ['NYC'], ['on:NYC', false], ['on:NYC', true, 16]].map(a => SM.prepOn({ ok: a[1] !== false, detail: a[0], checked_at: new Date(Date.now() - (a[2] || 0) * 60000).toISOString() }, 'NYC')), Array(8).fill(false));
+    await sw(PREP, 'on:NYC,NJ,FL');
+    const off = []; for (const a of [[null], ['off'], ['on', false], ['on', true, 16]]) { await sw('stage-write', ...a); off.push(await one('matt', L.NYC)); }
+    check('0053: the market\'s own row off, missing, not ok or old closes it whatever the prep row says', off, Array(4).fill('switched off'));
+    await all('on+back');
+    check('0053: on+back in the market is on as well', await one('matt', L.NYC), 'asked');
+    await sw(PREP, null);
+    check('0053: with no prep row the take-off is as before', await one('matt', L.NYC, 'paused'), 'asked');
+
+    /* who, where, from which stage */
+    await all('on'); await sw(PREP, 'on:NYC,NJ,FL');
+    const who = {};
+    for (const w of ['matt', 'adminu', 'ops53', 'opsnj53', 'opsnone53', 'mktg', 'agent53', 'helper', 'team', 'stranger']) who[w] = (await each(M3, m => one(w, L[m]))).map(r => r === 'asked' ? 1 : r === 'not allowed' ? 0 : r).join('');
+    check('0053: the owner and an admin everywhere; an ops manager in their own markets; nobody else', who,
+      { matt: '111', adminu: '111', ops53: '100', opsnj53: '011', opsnone53: '000', mktg: '000', agent53: '000', helper: '000', team: '000', stranger: '000' });
+    const STAGES = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived', 'Pitch', null], got = {};
+    for (const s of STAGES) got[s] = await one('matt', await mk53('NYC', s));
+    check('0053: from Active and from no other stage', got, Object.fromEntries(STAGES.map(s => [s, s === 'Live' ? 'asked' : 'not from this stage'])));
+    check('0053: a buy side, no market and no Asana task are "not this listing"', [await one('matt', await mk53('NYC', 'Live', { side: 'buy' })), await one('matt', await mk53(null, 'Live')), await one('matt', await mk53('NYC', 'Live', { gid: null }))], Array(3).fill('not this listing'));
+    check('0053: a New Jersey house in TJ New Dev is still being built', await one('matt', await mk53('NJ', 'Live', { asana: { section: '🏗️TJ New Dev' } })), 'still being built');
+    check('0053: an unknown move is still a "bad move"', [await one('matt', L.NYC, 'to-graveyard'), await one('matt', L.NYC, 'back')], ['bad move', 'bad move']);
+    { const pid = await mk53('NYC', 'Live'); await ask('matt', pid);
+      check('0053: one row, the move word, waiting', (await db.query(`select field, asana_field, value, status from public.asana_writes where property_id = $1`, [pid])).rows, [{ field: 'stage', asana_field: 'Listing Status', value: 'to-prep', status: 'waiting' }]); await clear(); }
+
+    /* no retry door, and the ten minutes */
+    const after = async (stage, o, move) => { const pid = await mk53('NYC', stage); await put(pid, o); const r = await ask('matt', pid, move); await clear(); return r; };
+    check('0053: no retry door: a failed one is asked again from Active only', await each(['Live', 'Prep', 'Off market'], s => after(s, { status: 'failed', mins: 30 })), ['asked', 'not from this stage', 'not from this stage']);
+    check('0053: the door is still there for a reason', await after('Off market', { move: 'lost', status: 'failed', mins: 30 }, 'lost'), 'asked');
+    check('0053: asked twice: busy while the first waits', await (async () => { const pid = await mk53('NYC', 'Live'); const r = [await ask('matt', pid), await ask('adminu', pid)]; await clear(); return r; })(), ['asked', 'busy']);
+    check('0053: again after it was done: busy at 9 minutes, asked at 11; with no done time the time it was asked counts', [await after('Live', { status: 'done', mins: 20, doneMins: 9 }), await after('Live', { status: 'done', mins: 20, doneMins: 11 }), await after('Live', { status: 'done', mins: 9 }), await after('Live', { status: 'done', mins: 11 })], ['busy', 'asked', 'busy', 'asked']);
+    check('0053: any stage change waiting or being made holds it; another move that is done, or a failed one, does not', [await after('Live', { move: 'lost', status: 'waiting', mins: 3 }), await after('Live', { move: 'paused', status: 'working', mins: 9 }), await after('Live', { move: 'lost', status: 'waiting', mins: 11 }), await after('Live', { move: 'back-active', status: 'done', mins: 2, doneMins: 1 }), await after('Live', { status: 'failed', mins: 2 })],
+      ['busy', 'busy', 'asked', 'asked', 'asked']);
+
+    /* everything 0052 did */
+    await all('on+back');
+    const g2 = {}, w2 = {}, OLD6 = SM.ORDER.filter(k => k !== 'to-prep');
+    for (const mv of OLD6) for (const s of STAGES) { g2[mv + s] = await one('matt', await mk53('NJ', s), mv) === 'asked'; w2[mv + s] = SM.allowedFrom(mv, s); }
+    check('0053: the six older moves are allowed exactly where they were', g2, w2);
+    const body = t => { t = t.replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.ask_stage(')) + 2; return t.slice(i, t.indexOf('$$;', i)); };
+    const lines = t => body(t).split('\n');
+    check('0053: only these lines of 0052\'s ask_stage are not in it', lines(SQL52).filter(l => lines(SQL53).indexOf(l) === -1).map(l => l.trim()),
+      ['-- (never for a loud move: it is judged by v_from alone)', "if not v_loud and found and v_last.status = 'failed' and v_last.value = to_jsonb(p_move) and v_last.asked_at > now() - interval '1 day' then",
+        '-- a loud move: one at a time for a listing, and not again for the same move within 10 minutes of its being done', "if v_loud and exists (select 1 from public.asana_writes where property_id = p_id and field = 'stage'"]);
+
+    /* what it goes over: 0052's own, or itself */
+    const md5 = t => require('crypto').createHash('md5').update(body(t).replace(/\s+/g, ' ').trim()).digest('hex');
+    const H52 = md5(SQL52), H53 = md5(SQL53), named = t => [...new Set([...t.matchAll(/'([0-9a-f]{32})'/g)].map(m => m[1]))].sort();
+    check('0053: the two md5 values in the file and in the undo are the two files\' own (a fix to 0052\'s ask_stage is copied in and both are made again)', [named(SQL53), named(undo53)], [[H52, H53].sort(), [H52, H53].sort()]);
+    check('0053: the undo\'s ask_stage is 0052\'s, word for word', body(undo53) === body(SQL52), true);
+    const sig = async () => JSON.stringify((await db.query(`select p.proname, md5(p.prosrc) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows);
+    const run = async sql => { try { await db.exec(sql); return null; } catch (e) { return e.message; } };
+    const s53 = await sig();
+    check('0053: running it again changes nothing', [await run(SQL53), await sig() === s53], [null, true]);
+    check('0053: security definer, the search path pinned, a signed-in person runs it and anon does not', JSON.parse(s53).filter(r => r.proname === 'ask_stage').map(r => [r.prosecdef, r.proconfig, r.a, r.n]), [[true, ['search_path=public'], true, false]]);
+    const STOP = 'ask_stage is not the one from 0052: nothing was changed', STOPU = 'ask_stage is not the one from 0053: nothing was changed';
+    const changed = [['one line changed in 0052\'s', SQL52.replace('>= 10 then', '>= 12 then')], ['a later one that still has to-prep', SQL53.slice(SQL53.indexOf('create or replace')).replace('>= 10 then', '>= 12 then')],
+      ['0053\'s own words, not security definer', SQL53.slice(SQL53.indexOf('create or replace')).replace('security definer set', 'security invoker set')], ['0053\'s own words, another search path', SQL53.slice(SQL53.indexOf('create or replace')).replace('search_path = public as', 'search_path = public, auth as')]];
+    const waitRows = { 'to-prep': await mk53('NYC', 'Live'), lost: await mk53('NYC', 'Live') };
+    const wait = async () => { await clear(); for (const k of Object.keys(waitRows)) await put(waitRows[k], { move: k, status: 'waiting' }); };
+    const rows = async () => each(Object.keys(waitRows), async k => { const r = (await db.query('select status, error from public.asana_writes where property_id = $1', [waitRows[k]])).rows[0]; return [k, r.status, r.error]; });
+    for (const [nm, sql] of changed) {
+      check('0053: made ready: ' + nm, await run(sql), null);
+      await wait(); const was = await sig();
+      check('0053: over ' + nm + ': it and its undo both stop, and nothing is changed, a waiting move included', [await run(SQL53), await run(undo53), await sig() === was, await rows()], [STOP, STOPU, true, [['to-prep', 'waiting', null], ['lost', 'waiting', null]]]);
+    }
+    await db.exec('drop function public.ask_stage(uuid, text)');
+    check('0053: with no ask_stage at all, both stop', [await run(SQL53), await run(undo53)], [STOP, STOPU]);
+    await db.exec(SQL52); await db.exec(SQL53);
+
+    /* the way back */
+    await wait();
+    check('0053: the undo: a waiting to-prep fails in plain words, a waiting take-off is kept, and ask_stage is 0052\'s', [await run(undo53), await rows(), await one('matt', L.NYC), await one('matt', L.NYC, 'lost')],
+      [null, [['to-prep', 'failed', 'that change is switched off right now. Change it in Asana'], ['lost', 'waiting', null]], 'bad move', 'asked']);
+    const s52 = await sig(); await wait();
+    check('0053: the undo a second time, on 0052 alone: nothing changes, waiting rows included', [await run(undo53), await sig() === s52, await rows()], [null, true, [['to-prep', 'waiting', null], ['lost', 'waiting', null]]]);
+    { const t = SQL52.replace(/\r\n/g, '\n'), i = t.indexOf('create or replace function public.ask_stage('); await db.exec(t.slice(i, t.indexOf('$$;', i) + 3).replace(/^    when 'lost'/m, "\n    when   'lost'")); }
+    check('0053: spaces and line ends are no difference: it goes over 0052 run with others', [await run(SQL53), await sig() === s53], [null, true]);
+    await db.exec(undo53); const s0 = await sig();
+    await db.exec('begin'); await db.exec(SQL53); await db.exec('rollback');
+    check('0053: run inside one transaction and rolled back, it leaves nothing', await sig() === s0, true);
+    check('0053: it applies again after the undo', [await run(SQL53), await sig() === s53], [null, true]);
+
+    await clear();
+    await db.query(`delete from public.properties where slug like '53-test-%'`);
+    await db.query(`delete from public.sync_state where kind like 'stage-write%'`);
+    for (const k of ['ops53', 'opsnj53', 'opsnone53', 'agent53']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
   /* ---------- the switch: the shared account stops ---------- */

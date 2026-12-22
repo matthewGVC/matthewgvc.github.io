@@ -936,6 +936,17 @@ function part(n) {
   t = await open(browser, { path: '/workspace/job/?listing=nobody-lives-here' });
   check('job: unknown address', (await text(t.page, '#page')).includes('No job called "nobody-lives-here"'), true);
   await t.ctx.close();
+  // a link that carries a row's id instead of its slug opens the same page, and the address becomes the slug (2026-12-22: Start a listing's links said "No job called")
+  {
+    const UID = 'e2240ecb-3150-44a1-a570-d8ab7d93dbf8', byId = JSON.parse(JSON.stringify(R));
+    byId.properties.filter(x => x.slug === '12-sample-lane')[0].id = UID;
+    t = await open(browser, { rows: byId, path: '/workspace/job/?listing=' + UID + '#factsHost' });
+    check('job: a link by id opens the listing, under its own address', [(await text(t.page, 'h1')).startsWith('12 Sample L'), await t.page.evaluate(() => location.search + location.hash), t.errors], [true, '?listing=12-sample-lane#factsHost', []]);
+    await t.ctx.close();
+    t = await open(browser, { rows: R, path: '/workspace/job/?listing=' + UID });
+    check('job: an id nothing has still says so', (await text(t.page, '#page')).includes('No job called'), true);
+    await t.ctx.close();
+  }
   t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b-2026-08-04' });
   check('pitch page', [(await text(t.page, 'h1')).startsWith('90 Pitch St 11B'), (await text(t.page, '.facts')).includes('Open')], [true, true]);
   await t.ctx.close();

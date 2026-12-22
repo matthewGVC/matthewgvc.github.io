@@ -182,7 +182,7 @@
     var m = /^(\d+)\s+\S/.exec(FR.tidy(f.address)), key = m && f.market + '|' + m[1];
     if (!key || there[key]) return;
     there[key] = [];
-    P.call('/rest/v1/properties?select=id,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city&market=eq.' + f.market +
+    P.call('/rest/v1/properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city&market=eq.' + f.market +
       '&core->>address=ilike.' + m[1] + encodeURIComponent(' ') + '*&order=created_at.desc&limit=50').then(function (r) { there[key] = r || []; if (!req) refresh(); }, function () { /* the page then promises only the rule's path */ });
   }
   function earlierHere() {
@@ -203,7 +203,7 @@
   // the newest earlier listing of this kind is only off the market: it may be the same one coming back
   function backHtml(s) {
     var kind = f.type === 'rental' ? 'rental' : 'sale', last = s ? null : earlierHere().filter(function (r) { return (r.kind || 'sale') === kind; })[0];
-    return last && last.stage === 'Off market' ? 'The earlier listing is off the market. If this is the same listing coming back, ' + (backOn.indexOf(f.market) !== -1 ? 'bring it back' : 'move it back in Asana') + ' instead. <a class="tap" href="../job/?listing=' + esc(encodeURIComponent(last.id)) + '">Open ' + esc(last.label || 'the listing') + '</a>' : '';
+    return last && last.stage === 'Off market' ? 'The earlier listing is off the market. If this is the same listing coming back, ' + (backOn.indexOf(f.market) !== -1 ? 'bring it back' : 'move it back in Asana') + ' instead. <a class="tap" href="' + esc(jobHref(last)) + '">Open ' + esc(last.label || 'the listing') + '</a>' : '';
   }
   /* under the stop: a clean year folder for the listing already here, when it is in Prep and its folder is one the standard keeps it in */
   function freshHtml(s) {
@@ -214,6 +214,8 @@
     return '<div class="ap-sure" id="apSure" tabindex="-1">' + (a.folder ? '<p class="ap-path">' + esc(a.folder) + '</p>' : '') + a.confirm.map(function (x) { return '<p class="ap-need">' + esc(x) + '</p>'; }).join('') + '</div><div class="ap-acts"><button class="b primary" type="button" id="apFreshYes"' + (busy ? ' disabled' : '') + '>Make the fresh folder</button>' +
       '<button class="b" type="button" id="apFreshNo"' + (busy ? ' disabled' : '') + '>Cancel</button></div><p class="ap-err" id="apFreshErr" role="alert" tabindex="-1">' + esc(err) + '</p>';
   }
+  // a listing's page goes by its slug; a request holds only the listing's id, which that page also opens
+  function jobHref(r) { return '../job/?listing=' + encodeURIComponent(r.slug || r.id); }
   /* the two stops: an address with no street number, and a live listing (or a pitch with its own Asana task) of that
      kind already at that address and unit. Compared as the sync compares, with what the browser has. */
   function stopOf() {
@@ -225,7 +227,7 @@
       return r.market === f.market && r.side !== 'buy' && (r.kind || 'sale') === kind && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && here(r);
     });
     var listing = at.filter(function (r) { return r.stage !== 'Pitch'; })[0], pitch = at.filter(function (r) { return r.stage === 'Pitch' && r.asana_gid; })[0];
-    if (listing) return { text: 'This listing is already in the workspace.', href: '../job/?listing=' + encodeURIComponent(listing.id), link: 'Open ' + (listing.label || 'the listing'), listing: listing };
+    if (listing) return { text: 'This listing is already in the workspace.', href: jobHref(listing), link: 'Open ' + (listing.label || 'the listing'), listing: listing };
     if (pitch) return { text: 'This address is already a pitch. Move the pitch on in Asana.' };
     return null;
   }
@@ -274,7 +276,7 @@
     if (said) out += '<p class="ap-note" id="apPlace">' + esc(placeOf()) + '</p>';
     notes.forEach(function (n) { out += '<p class="ap-note" data-note>' + esc(n) + '</p>'; });
     if (req.status === 'done' && res.path) out += '<p class="ap-path" style="margin-top:12px">' + esc(res.path) + '</p>';
-    if (freshFor && req.status === 'done') out += '<div class="ap-acts"><a class="b primary" id="apListing" href="../job/?listing=' + esc(encodeURIComponent(freshFor.id)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(freshFor.label || 'the listing') + '</a>';
+    if (freshFor && req.status === 'done') out += '<div class="ap-acts"><a class="b primary" id="apListing" href="' + esc(jobHref(freshFor)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(freshFor.label || 'the listing') + '</a>';
     else out += '<div class="ap-acts">' + folderActs(url);
     if (!ASK.open(req) && !(freshFor && req.status === 'done')) out += '<button class="b' + (req.status === 'done' && url ? ' ghost' : ' primary') + '" type="button" id="apAgain">' + (req.status === 'failed' ? 'Try again' : 'Add another') + '</button>';
     out += '</div><p class="ap-note" id="apCopied" role="status">' + esc(copied) + '</p>';
@@ -298,7 +300,7 @@
     if (copied) tail += '<p class="ap-note" data-joined>' + esc(copied) + '</p>';
     if (slow && open) tail += '<p class="ap-note" id="apSlow" role="status">' + esc(SLOW) + '</p>';
     tail += '<div class="ap-acts">';
-    if (made) tail += '<a class="b primary" id="apListing" href="../job/?listing=' + esc(encodeURIComponent(req.listing_id)) + '">' + GVC_ICON('arrow') + 'Open the listing</a>';
+    if (made) tail += '<a class="b primary" id="apListing" href="' + esc(jobHref({ id: req.listing_id })) + '">' + GVC_ICON('arrow') + 'Open the listing</a>';
     var unknown = failed && req.step === 'sending';   // the task may have been made: nothing here asks again
     if ((!open || slow) && !unknown) tail += '<button class="b' + (failed ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (failed ? 'Try again' : 'Start another') + '</button>';
     return { bad: failed, status: req.status, tail: tail + '</div>',
@@ -464,7 +466,7 @@
     return Promise.all([
       get('/rest/v1/buildings?select=id,label,market&order=label.asc&limit=1000'),
       houses.length ? get('/rest/v1/places?select=address,town,market&market=in.(' + houses.join(',') + ')&order=address.asc&limit=1000') : [],
-      get('/rest/v1/properties?select=id,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000')
+      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000')
     ]).then(function (r) { known = { buildings: r[0], places: r[1], deals: r[2] }; });
   }
 

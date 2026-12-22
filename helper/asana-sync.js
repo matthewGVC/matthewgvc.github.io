@@ -46,6 +46,7 @@
 const fs = require('fs'), path = require('path');
 const { createAsana, NO_TOKEN } = require('./asana/client.js');
 const allow = require('./asana/allow.js');
+const { isLiveDev } = require('../assets/js/workspace-data.js');
 const { recordKept } = require('./asana/record.js');
 const { readRun, looseNeedles, namesOne } = require('./asana/read.js');
 const { makePlan, writePlanFiles, readPlanFile } = require('./asana/link.js');
@@ -96,8 +97,9 @@ function missingOf(projects, listingTasks) {
 
 /* a loose task's needles come from a linked development's label: no need to read its schedule, match or scan */
 const DEV_COLS = 'id,label,asana_project_gid';
-/* the projects the developments here are linked to: read whether or not a portfolio names them */
-const devProjectsOf = devs => devs.map(d => d.asana_project_gid).filter(Boolean);
+/* the projects the live developments here are linked to: read whether or not a portfolio names them. An archived, finished or paused one's is
+   read only when a portfolio still names it, as before */
+const devProjectsOf = devs => devs.filter(isLiveDev).map(d => d.asana_project_gid).filter(Boolean);
 
 async function dryRun(opts) {
   const o = opts || {};
@@ -184,9 +186,11 @@ async function syncOnce(o) {
     const lastOpen = {};
     fulls.reverse().forEach(r => Object.assign(lastOpen, r.totals.open || {}));
     const linked = (await client.select('dev_projects', null, DEV_COLS)).filter(d => d.asana_project_gid);   // the needles need only these (egress: the whole row is ~340 KB)
+    // which of them are live: a small read of its own, and only when something is linked
+    const live = linked.length ? await client.select('dev_projects', null, 'asana_project_gid,status,archived_at') : [];
     const full = !!(o.full || o.plan || !last);
     // since is only for the modified_since query; a full read asks for (and details) every task
-    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(linked) });
+    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(live) });
   }
   const res = await applyRun({ client, run, now, asana, home: o.home || cfg.home, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });
   if (res.asked && (res.asked.asked || res.asked.waiting)) console.log('asana: asked about ' + res.asked.asked + ' missing task' + (res.asked.asked === 1 ? '' : 's') + ', ' +

@@ -25,6 +25,7 @@ function check(name, got, want) {
 const FIX = path.join(__dirname, '..', 'helper', 'fixtures', 'synthetic', 'asana');
 const cfg = { asanaToken: 'tok-test', asana: Object.assign({}, require('../helper/config.js').DEFAULTS.asana) };
 const NEW = '8000000000001';
+const OLD = ['8000000000011', '8000000000012', '8000000000013'];   // the projects of an archived, a finished and a paused development
 const known = cfg.asana.devs[0];
 const task = { gid: '8100000000001', name: 'Sample framing', completed: false, completed_at: null, due_on: '2027-02-01', start_on: null, modified_at: '2026-12-22T10:00:00.000Z', num_subtasks: 0, memberships: [{ project: { gid: NEW }, section: { name: 'Build' } }], custom_fields: [] };
 const asked = [];
@@ -51,12 +52,14 @@ const reads = gid => asked.filter(u => u.indexOf('/projects/' + gid + '/tasks') 
 
   // the sync hands it every linked development
   const rows = { dev_projects: [{ id: 'd1', slug: '12-sample-st', label: '12 Sample St', market: 'NJ', status: 'active', archived_at: null, asana_project_gid: NEW, facts: {}, milestones: {}, version: 1 },
+    ...[['d4', OLD[0], { archived_at: '2026-11-01' }], ['d5', OLD[1], { status: 'finished' }], ['d6', OLD[2], { status: 'dormant' }]].map(([id, gid, more]) => Object.assign({ id, slug: id, label: '9 Other Rd ' + id, market: 'NJ', status: 'active', archived_at: null, asana_project_gid: gid, facts: {}, milestones: {}, version: 1 }, more)),
     { id: 'd3', slug: 'none', label: 'None', market: 'NJ', status: 'active', archived_at: null, asana_project_gid: null, facts: {}, milestones: {}, version: 1 }] };
   const client = { ready: () => true, async select(t) { return JSON.parse(JSON.stringify(rows[t] || [])); }, async insert(t, r) { return [].concat(r).map((x, i) => Object.assign({ id: t + i, version: 1 }, x)); },
     async upsert(t, r) { return [].concat(r); }, async update(t, m, p) { return [Object.assign({}, m, p)]; } };
   asked.length = 0;
   await syncNow({ cfg, client, fetch, full: true, home: process.env.GVC_HELPER_HOME, now: new Date('2026-12-22T12:00:00Z') });
   check('the sync reads the linked one', reads(NEW), 1);
+  check('but never one of an archived, a finished or a paused development', OLD.map(reads), [0, 0, 0]);
   asked.length = 0;
   await syncNow({ cfg, client, fetch, kind: 'people', home: process.env.GVC_HELPER_HOME, now: new Date('2026-12-22T12:00:00Z') });
   check('the people read doesn\'t', reads(NEW), 0);

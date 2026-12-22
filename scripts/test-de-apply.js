@@ -157,6 +157,22 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   check('rental of a sold job\'s unit: not linked', (await twinOf([at('sale', { stage: 'Sold' })])).linked, null);
   check('a purchase is never a twin', (await twinOf([at('buy', { stage: 'Live', side: 'buy' })])).linked, null);
 
+  /* one marked "Not ours" is never tied; a home back as a new sale takes the rental from its closed one */
+  const moved = async (list, cached, extra) => { const d = fakeDb({ properties: list, de_listings: [Object.assign({ de_listing_id: '900088', feed: 'featured', kind: 'rental', gvc_listed: true, property_id: 'old' }, cached)] });
+    await applyRun({ client: d, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {}, rows: [row('900088', Object.assign({ kind: 'rental', price: 12000 }, extra))] });
+    return d.T.de_listings[0].property_id; };
+  const old = (stage, o) => at('old', Object.assign({ stage }, o)), fresh = o => at('new', Object.assign({ stage: 'Live' }, o));
+  check('a rental marked "Not ours" is never given a sale', [await moved([fresh()], { property_id: null, ignored: true }), await moved([old('Sold'), fresh()], { ignored: true }), await moved([fresh()], { property_id: null, ignored: false })], [null, 'old', 'new']);
+  const from = []; for (const s of ['Sold', 'Off market', 'Archived', 'Rented']) from.push(await moved([old(s), fresh()]));
+  check('a home back as a new sale: the rental moves off the closed one', from, ['new', 'new', 'new', 'new']);
+  const stay = []; for (const s of ['Prep', 'Live', 'Accepted offer', 'In contract', 'Pitch', null]) stay.push(await moved([old(s), fresh()]));
+  check('...never off one that is not closed', stay, ['old', 'old', 'old', 'old', 'old', 'old']);
+  check('...only onto the one open sale of that unit', [await moved([old('Sold')]), await moved([old('Sold'), fresh(), at('new2', { stage: 'Prep' })]), await moved([old('Sold'), fresh({ core: { address: '100 Example St', unit: '9Z' } })]),
+    await moved([old('Sold'), fresh({ side: 'buy' })]), await moved([old('Sold'), fresh({ stage: 'Pitch' })])], ['old', 'old', 'old', 'old', 'old']);
+  check('...never off a listing the twin rule could not have tied: a rental, another unit, one that is not here', [await moved([old('Rented', { kind: 'rental', de_listing_id: '1' }), fresh()]),
+    await moved([old('Sold', { core: { address: '100 Example St', unit: '9Z' } }), fresh()]), await moved([fresh()], { property_id: 'elsewhere' })], ['old', 'old', 'elsewhere']);
+  check('...never one a person linked by hand (the listing holds its Elliman id)', await moved([old('Sold', { de_listing_id: '900088' }), fresh()]), 'old');
+
   /* ---------- D78: Matt's typed price holds while DE's own price hasn't moved ---------- */
   const mattFacts = { price: { value: 2250000, source: 'Matt', bySource: { DE: 2400000, Matt: 2250000 } } };
   db = fakeDb({ properties: [{ id: 'm1', slug: 'm1', stage: 'Live', de_listing_id: '900001', kind: 'sale', core: { address: '100 Example St', unit: '4A', price: 2250000, facts: mattFacts } }] });

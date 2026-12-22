@@ -248,13 +248,30 @@ const D = 'gvcrealestateteam.com';
     check('a cleared one keeps its story', [c.status, c.step, c.message, !!c.cleared_at], ['cleared', 'making', 'why', true]);
   }
 
+  /* ---------- the owner's link to a project that is already there ---------- */
+  {
+    const two = (await q("insert into public.dev_projects (slug, label, market) values ('link-a', '1 Link St', 'NJ'), ('link-b', '2 Link St', 'NJ') returning id, version"));
+    const now = async i => (await q('select asana_project_gid g, version v from public.dev_projects where id = $1', [two[i].id]))[0];
+    const link = async (who, i, gid, v) => { try { await as(who, 'select public.link_dev_project($1, $2, $3) x', [two[i].id, v === undefined ? (await now(i)).v : v, gid]); return 'ok'; } catch (e) { return e.message; } };
+    const refused = {};
+    for (const who of ['admin', 'mktg', 'opsnj', 'agent', 'site', 'shared', 'helper', 'stranger', 'tv', 'anon']) refused[who] = await link(who, 0, '4001');
+    check('nobody but the owner links a development to a project', Object.keys(refused).filter(k => !/not allowed|permission denied/.test(refused[k])), []);
+    check('not a number: no', [await link('matt', 0, 'abc'), await link('matt', 0, null)], ['bad project', 'bad project']);
+    const v0 = (await now(0)).v;
+    check('the owner links it', [await link('matt', 0, '4001'), (await now(0)).g, (await now(0)).v > v0], ['ok', '4001', true]);
+    check('the log says so, once, even when it is asked for again', [await link('matt', 0, '4001'), (await q("select field, new_value, note, source from public.changes where dev_project_id = $1", [two[0].id]))], ['ok', [{ field: 'asana_project_gid', new_value: '4001', note: 'Linked to its Asana project by hand', source: 'Matt' }]]);
+    check('another development never takes it', [await link('matt', 1, '4001'), (await now(1)).g], ['taken: 1 Link St', null]);
+    check('changed meanwhile: a conflict, nothing written', [await link('matt', 1, '4002', 99), (await now(1)).g], ['conflict', null]);
+    check('a wrong link is put right', [await link('matt', 0, '4003'), (await now(0)).g, await link('matt', 1, '4001')], ['ok', '4003', 'ok']);
+  }
+
   /* ---------- the way back ---------- */
   {
     const undo = fs.readFileSync(path.join(UNDO, file.slice(0, 4) + '_undo.sql'), 'utf8');
     await wipe(); await ask('matt');
     let err = null;
     try { await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }
-    const left = await q("select (select count(*)::int from pg_proc where proname in ('retry_dev_request','check_dev_request','clear_dev_request','put_away_dev_request','dev_requests_stamp','dev_requests_guard','may_start_dev')) f, to_regclass('public.dev_requests') t, (select count(*)::int from public.dev_projects) d");
+    const left = await q("select (select count(*)::int from pg_proc where proname in ('retry_dev_request','check_dev_request','clear_dev_request','put_away_dev_request','dev_requests_stamp','dev_requests_guard','may_start_dev','link_dev_project')) f, to_regclass('public.dev_requests') t, (select count(*)::int from public.dev_projects) d");
     check('the undo runs, twice, takes the table and the functions away and leaves the developments', [err, left[0].f, left[0].t, left[0].d >= 5], [null, 0, null, true]);
     try { await db.exec(sqlOf(file)); } catch (e) { err = e.message; }
     check('and the migration can run again after it', [err, ok(await ask('matt'))], [null, 'ok']);

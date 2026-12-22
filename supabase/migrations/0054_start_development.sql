@@ -18,6 +18,9 @@
 --   put_away_dev_request(id)  the person who asked, or the owner, on a failed one that never reached Asana or that Asana refused: it is over,
 --                  and leaves the list of those not finished. Its status is then 'cleared', with the step it stopped at
 --     Each answers true when it did it and false when the row had already moved on, so a second press does nothing.
+--   link_dev_project(id, version, gid)  not about an ask: the owner alone links a development to the Asana project that is already there (or puts a
+--                  wrong link right), on the development's own page. Never one another development has. The page has asked Asana first that it is a
+--                  project. save_job has no key for it, and still has none
 --   The switch is the desktop app's own row in sync_state, kind 'start-dev': 'on:NJ', 'on:NJ,FL', with '+existing' at the end when projects may
 --   also be made for developments that were not started here.
 --
@@ -242,6 +245,28 @@ begin
 end $$;
 revoke execute on function public.put_away_dev_request(uuid) from public, anon;
 grant  execute on function public.put_away_dev_request(uuid) to authenticated;
+
+-- ---------- the owner's link to a project that is already in Asana ----------
+create or replace function public.link_dev_project(p_id uuid, p_version integer, p_gid text) returns jsonb
+language plpgsql security invoker set search_path = public as $$
+declare v public.dev_projects%rowtype; v_taken text; v_row jsonb;
+begin
+  if public.member_role() is distinct from 'owner' then raise exception 'not allowed'; end if;
+  if p_gid is null or p_gid !~ '^[0-9]{1,30}$' then raise exception 'bad project'; end if;
+  perform pg_advisory_xact_lock(hashtext('link_dev_project'));   -- one at a time, so two links can't take the same project
+  select coalesce(label, slug) into v_taken from public.dev_projects where asana_project_gid = p_gid and id <> p_id limit 1;
+  if v_taken is not null then raise exception 'taken: %', v_taken; end if;
+  select * into v from public.dev_projects where id = p_id and version = p_version for update;
+  if not found then raise exception 'conflict' using errcode = 'P0001'; end if;
+  if v.asana_project_gid is not distinct from p_gid then return to_jsonb(v); end if;
+  update public.dev_projects t set asana_project_gid = p_gid where id = p_id and version = p_version returning to_jsonb(t) into v_row;
+  insert into public.changes (dev_project_id, field, old_value, new_value, note, asked_by, source, user_id)
+    values (p_id, 'asana_project_gid', to_jsonb(v.asana_project_gid), to_jsonb(p_gid), 'Linked to its Asana project by hand',
+            (select name from public.members where user_id = auth.uid()), 'Matt', auth.uid());
+  return v_row;
+end $$;
+revoke execute on function public.link_dev_project(uuid, integer, text) from public, anon;
+grant  execute on function public.link_dev_project(uuid, integer, text) to authenticated;
 
 -- ---------- row security ----------
 alter table public.dev_requests enable row level security;

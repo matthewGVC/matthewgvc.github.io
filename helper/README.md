@@ -118,6 +118,13 @@ listing. Asana stays the master of which listings exist: the form never writes a
 
 - **Migration 0044** (`supabase/migrations/0044_start_listing.sql`, undo in `supabase/undo/0044_undo.sql`) gives `folder_requests` five
   columns: `start_listing`, `point_person` (a roster id), and three only this app may fill, `step`, `task_gid` and `listing_id`. It is applied.
+- **New Jersey and Florida (R11, built, off):** add `"NJ"` or `"FL"` to `markets`. What differs there, before anything is made (`otherTown` in `folder-make.js`):
+  a request with no town is refused; a live house development's own street and number is refused whatever the unit says (`devAt` in `asana/homes.js`); another home at the
+  address in another town is a stop where the two would share a folder (a New Jersey rental against a rental, Florida, a place with no listing to say its kind), and where Asana's City/Hood list lacks the new town. For a New Jersey sale the other town's
+  folder is passed over only when a listing in that town is linked to it. A town Asana lacks leaves City/Hood blank and is kept in the request's result as `townLeftOut`, which the page says. The sync's
+  match, the earlier-request test and the one-open-request index (0052) compare towns there too; a missing town still matches (the index alone keeps a blank as a place of its own), and New York is as it was.
+  The sync's match and a relink's kept dates (`keptOf` in `asana/apply.js`) go by the town Asana itself gave each side (`asanaTown` in `asana/link.js`); a listing whose town came only from Elliman or a person
+  is matched by its address, so a task made again never makes a second listing.
 - **The switch** is `%USERPROFILE%\.gvc-helper\start-listing.json`, `{ "on": true, "markets": ["NYC"] }`. `writeWaiting` reads it beside the
   stage switch and says it to the page (one `sync_state` row, kind `start-listing`, detail `on:NYC`, at most once a minute, nothing
   while off). It is the same commit that lets the app make the task, so the form never opens before the task can be made. With the
@@ -144,7 +151,8 @@ listing. Asana stays the master of which listings exist: the form never writes a
   rows and one of `properties` per row, only while a request waits, never a sync or an Asana read) finishes it when the listing
   appears, or fails it after 30 minutes ("The Asana task is made but the listing has not appeared. Ask Matt."). Such a row is never
   taken back to waiting by `recover` or `reclaim`.
-- **Proof on a private project:** `node helper/start-prove.js <project gid>` (the gid on the command line only, never in the repo).
+- **Proof on a private project:** `node helper/start-prove.js <project gid> [NJ|FL]` (the gid on the command line only, never in the repo). With no market it makes a
+  New York sale; NJ a sale and FL a rental of a made-up house with a town. Each market has its own count file, one task a day.
   It refuses any project that is not private with the token's own user as its only member, or whose gid is anywhere in `cfg.asana`,
   or whose fields differ from the real project's (one allowance: a text field that lives only in the real project, Point Person,
   may be missing from the private one; the task is then made without it, via `skipFields`, which can name only a text field);
@@ -268,14 +276,14 @@ exit ends it). Run it from the main repo folder.
   A job's agents go to the `🧑‍💼 Point Person` text field as initials (`asana-map.js`); only an
   owner's, admin's or ops manager's edit is queued (0029; 0034 dropped the shared sign-in). It
   writes field values only: it never assigns, comments or completes, so it notifies no one.
-- A listing's stage (R3, R3b and R3c, D158, D164 and D165; migrations 0045 and 0046): the link in the header of a New York listing's
-  Stages and dates card asks the database (`ask_stage`) for one `asana_writes` row whose field is `stage` and whose value is a move
+- A listing's stage (R3, R3b and R3c, D158, D164 and D165; migrations 0045 and 0046): the link in the header of a listing's
+  Stages and dates card (New York's; New Jersey's and Florida's are R11, below) asks the database (`ask_stage`) for one `asana_writes` row whose field is `stage` and whose value is a move
   word of `assets/js/stage-moves.js`. There are three moves and each is ONE move of the listing's task into one Asana section:
   the take-off (lost, withdrawn or paused: into the Graveyard, from a listing in Prep or Live), Bring it back (back-active or
   back-prep: into Active or In Prep to List, from an Off market listing whose task sits in the Graveyard section) and the deal or
   application that fell through (deal-fell-through: into Active, from Accepted offer or In contract). Asana's own rules do the rest.
-  Bring it back and the deal that fell through are LOUD: Asana then rebuilds the checklist and emails the team (Matt, 2026-12-20: one such
-  move is fine), so they need the switch's second word (below), and nothing leaves a deal stage or the Graveyard without it.
+  Bring it back and the deal that fell through are LOUD (Matt, 2026-12-20: one such move is fine): entering In Prep to List, Asana rebuilds the checklist
+  and emails the team while the Exclusive Date is empty; entering Active adds nothing (its rules, read 2026-12-21). They need the switch's second word (below), and nothing leaves a deal stage or the Graveyard without it.
   Asana cannot hold the three take-off reasons (it has no Listing Removed status and no TOTM section, and its own rule, "Section/Status
   Sync", sets the Listing Status from the section a second or two after a move), so the take-off does two things, in this order:
   1. `keepWhy` stores the reason in the listing's own `properties.asana` (`offWhy`, one of the three words, `offWhyAt`, the time,
@@ -317,6 +325,12 @@ exit ends it). Run it from the main repo folder.
     never left waiting. To switch the take-off on (only after the proof was quiet), the file holds `{ "on": true }`; to add the loud moves
     (only after `back-prove.js` below was clean and Matt said so), `{ "on": true, "back": true }`. To switch off, delete the file or write
     `{ "on": false }`. No restart is needed.
+  - **New Jersey and Florida (R11, migration 0052; built, off).** The same file turns them on by market, New York's two keys unchanged:
+    `{ "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }` (exact `true` only; `back` needs `on`; a market can be on while New York is off). Each market on has its own
+    `sync_state` row, `stage-write-nj` or `stage-write-fl`; taken out of the file it says `off` once and its waiting moves fail on the next run. The writer also refuses, before
+    the reason is saved: a buyer's deal (in every market); a task in another project than that market's; a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
+    `"pipeline": true` is in the file (its row is `stage-write-pipeline`). `node helper/stage-look.js <NJ|FL>` checks the project's sections, fields and choices by name; `node helper/stage-look.js <task gid> watch` waits for a
+    person's first real move and looks 5, 15 and 30 seconds and 5 minutes after. It can only read. Tests: `test-asana-write.js`, `test-stage-look.js`.
   - **The proof, before the switch** (`stage-prove.js`; it works only on the test listing's task, 1221427282771698 in
     NYC Listings, checks the name starts with "1 Test St", takes nothing else from the command line, reads no database
     and writes only through `writeStage`). `node helper/stage-prove.js` makes the one move (the task into the Graveyard)

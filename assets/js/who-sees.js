@@ -28,6 +28,7 @@
      eventInScope(ev, job), errorInScope(line, job)
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
+               can('folders', market): in that market; with no market, in any.
 
    Capabilities. Every page and script that needs to know whether a person may act asks can(); none keeps a role
    list of its own. Each row is the database's own rule (the migration that enforces it is named), so the button is
@@ -40,7 +41,7 @@
      editJob      owner                          stage, photos, a sheet's saved wording: save_job's owner-only branch (0028). The job page also keeps its
                                                  Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
      makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
-     folders      owner, ops                     ask the helper for a Drive folder: may_ask_folder() (0033; it also lets the helper in)
+     folders      owner, ops                     ask the helper for a Drive folder, an ops manager in their own markets only: may_ask_folder_for() (0052; it also lets the helper in)
      fixErrors    owner, admin, marketing        claim and fix ANY Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
@@ -117,7 +118,13 @@
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 
-  function can(who, cap) { return !!who && Object.prototype.hasOwnProperty.call(CAPS, cap) && has(CAPS[cap], who.role); }
+  /* `market` is for folders alone (R11): the owner in every market, an ops manager in their own; with none given it means "in any market" */
+  function can(who, cap, market) {
+    if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
+    if (cap !== 'folders' || who.role !== 'ops') return true;
+    var own = marketsOf(who, 'ops');
+    return market === undefined ? !!own.length : has(own, market);
+  }
 
   function marketsOf(who, view) {
     if (view === 'owner' || view === 'full' || view === 'shared') return null;
@@ -232,7 +239,7 @@
       archived: view === 'owner' || view === 'full' || view === 'ops',
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
-      can: function (cap) { return can(who, cap); },
+      can: function (cap, market) { return can(who, cap, market); },
       isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, mayEdit: mayEdit
     };
   }

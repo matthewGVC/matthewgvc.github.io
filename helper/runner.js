@@ -147,7 +147,7 @@ function asanaJobs(cfg, client, syncNow, opts) {
 }
 
 /* the 15-second look's read: is any edit to Asana waiting? One row at most, and no call to Asana. Only with a token.
-   A listing's dates (a fix row, R9) count only while fix-write.json says on. A stage row (R3) counts only while the stage switch says on (stage-write.json in the helper's home, read at each
+   A listing's dates (a fix row, R9) count only while fix-write.json says on. A stage row (R3) counts only while the stage switch says on in any market (stage-write.json in the helper's home, read at each
    look): while it is off the read leaves stage rows out, so they never start the writer. */
 function asanaWritePoll(cfg, client) {
   if (!cfg.asanaToken) return null;

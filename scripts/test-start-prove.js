@@ -15,7 +15,7 @@ function check(name, got, want) {
   if (!ok) console.log('  FAIL ' + name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got));
 }
 
-const PRIV = '9990000000000001', REAL = '9990000000000002', ME = 'u-me';
+const PRIV = '9990000000000001', REAL = '9990000000000002', NJ = '9990000000000003', FL = '9990000000000004', ME = 'u-me';
 const opts = (id, names) => names.map((n, i) => ({ gid: id + i, name: n, enabled: true }));
 const FIELDS = (o) => [
   { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List']) },
@@ -36,7 +36,7 @@ function asana(o) {
     if (method === 'GET' && bare === '/users/me') return { gid: ME, name: 'Me' };
     if (method === 'GET' && bare === '/projects/' + PRIV) return Object.assign({ gid: PRIV, privacy_setting: 'private', public: false, members: [{ gid: ME }] }, o.project || {});
     if (method === 'GET' && bare === '/projects/' + PRIV + '/custom_field_settings') return FIELDS(o.mineFields).map(f => ({ custom_field: f }));
-    if (method === 'GET' && bare === '/projects/' + REAL + '/custom_field_settings') return FIELDS().map(f => ({ custom_field: f }));
+    if (method === 'GET' && [REAL, NJ, FL].some(g => bare === '/projects/' + g + '/custom_field_settings')) return FIELDS().map(f => ({ custom_field: f }));
     if (method === 'GET' && /\/sections$/.test(bare)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }];
     if (method === 'POST' && bare === '/tasks') { st.made = 'g-made-000111'; return { gid: st.made }; }
     if (st.made && bare === '/tasks/' + st.made) return { gid: st.made, name: '1 Test St - 4A', completed: false, followers: JSON.parse(JSON.stringify(st.followers)),
@@ -61,6 +61,16 @@ const run = async (a, extra) => {
   const bad = argv => { try { return SP.gidOf(argv); } catch (e) { return /one private project/.test(e.message) ? 'refused' : e.message; } };
   check('the command line takes exactly one project gid (digits)', [bad([PRIV]), bad([]), bad([PRIV, 'again']), bad(['abc']), bad(['--project', PRIV]), bad(['12'])], [PRIV, 'refused', 'refused', 'refused', 'refused', 'refused']);
 
+  /* New Jersey and Florida (R11): a made-up house with a town, checked against that market's own project, one a day each */
+  check('the command line: NJ or FL may follow the gid, nothing else', [bad([PRIV, 'NJ']), bad([PRIV, 'FL']), bad([PRIV, 'CT']), bad([PRIV, 'NJ', 'FL']), bad(['NJ'])], [PRIV, PRIV, 'refused', 'refused', 'refused']);
+  {
+    const home = fs.mkdtempSync(path.join(HOME, 'h-')), a = asana(), x = await run(a, { market: 'NJ', home }), f = asana(), y = await run(f, { market: 'FL', home }), again = asana(), z = await run(again, { market: 'NJ', home });
+    const sent = q => { const d = q.posts()[0][2].data; return [d.name, d.projects, d.custom_fields.fD, d.custom_fields.fR, d.custom_fields.fT, d.custom_fields.fC, 'fP' in d.custom_fields]; };
+    check('New Jersey: a sale of a house, with its town and point person', [x.r && x.r.ok, sent(a)], [true, ['12 Test Ln', [PRIV], 'd0', 'r0', 't1', 'c0', true]]);
+    check('Florida: a rental of a house; a town its list lacks is said, and left out', [y.r && y.r.ok, sent(f), y.said.some(s => /has no Delray Beach/.test(s))], [true, ['12 Test Ln (Rental)', [PRIV], 'd3', 'r1', 't2', undefined, true], true]);
+    check('each reads its own market\'s project and no other', [a, f].map(q => [REAL, NJ, FL].filter(g => q.calls.some(c => c[1].indexOf(g) !== -1))), [[NJ], [FL]]);
+    check('one task a day for each market, each with its own count', [z.r.made, again.posts().length, fs.readdirSync(home).sort()], [false, 0, ['start-prove-count-fl.json', 'start-prove-count-nj.json']]);
+  }
   /* a clean run */
   {
     const a = asana(), x = await run(a);

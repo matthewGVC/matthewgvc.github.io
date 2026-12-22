@@ -226,9 +226,17 @@ check('capabilities: the list is exactly the one the pages ask for', Object.keys
 for (const cap of Object.keys(CAP_ROLES)) {
   for (const role of ROLES) {
     const want = CAP_ROLES[cap].indexOf(role) !== -1;
-    check('can(' + cap + '): ' + role + ' -> ' + want, [SEES.can({ role }, cap), of({ name: 'x', role }, { roster }).can(cap)], [want, want]);
+    check('can(' + cap + '): ' + role + ' -> ' + want, [SEES.can({ role, market: 'NJ' }, cap), of({ name: 'x', role, market: 'NJ' }, { roster }).can(cap)], [want, want]);
   }
 }
+// R11: a folder is asked for in a market (may_ask_folder_for, 0052, says the same)
+check('folders by market: the owner everywhere; an ops manager in their own markets only; an admin, marketing and an agent nowhere',
+  [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('folders', m))).join('')),
+  ['111', '000', '100', '011', '001', '000', '000', '000', '000', '000']);
+check('folders with no market named means in any market: yes for an ops manager with one, no for one with none', [P.james, P.karl, of({ name: 'x', role: 'ops' }, { roster }), of({ name: 'x', role: 'ops', markets: [] }, { roster }), P.matt].map(w => w.can('folders')), [true, true, false, false, true]);
+check('folders on a listing that has no market: the owner only', [P.matt, P.james].map(w => [w.can('folders', null), w.can('folders', '')]), [[true, true], [false, false]]);
+check('an ops manager with no market is not offered Add a property to Drive', of({ name: 'x', role: 'ops' }, { roster }).pageAllowed('add-place'), false);
+check('a market never opens any other capability', [P.james.can('editFacts', 'NYC'), P.sydney.can('folders', 'NJ'), P.james.can('nope', 'NJ')], [true, false, false]);
 check('can: nobody, or a capability that does not exist, is false', [SEES.can(null, 'editFacts'), SEES.can(undefined, 'folders'), SEES.can({ role: 'owner' }, 'nope'), SEES.can({ role: 'owner' }), P.unknown.can('editFacts'), P.matt.can('constructor')], [false, false, false, false, false, false]);
 // R3 (0043): who may say a listing left the market, and ops' own Errors lines
 check('markStage: the owner, an admin and an ops manager; never marketing, an agent, the shared sign-in or a site lead',

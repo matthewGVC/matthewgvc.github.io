@@ -298,7 +298,7 @@
         itText = itText.replace(' It is being made for you.', '');
       } else {
         if (st === 'failed') { meta.unshift('<span class="claim still">' + esc(FR.STATES.failed) + '</span>'); note = rq.message || ''; itText = itText.replace(' It is being made for you.', ''); }
-        if (data.canFolder) meta.push('<button class="lnk do" type="button" data-make>Make its folder</button>');
+        if (data.canFolder && data.sees.can('folders', (data.properties.filter(function (x) { return x.id === it.id; })[0] || {}).market || null)) meta.push('<button class="lnk do" type="button" data-make>Make its folder</button>');
       }
     }
     if (it.id) meta.push('<button class="lnk" type="button" data-dismiss>Dismiss</button>');

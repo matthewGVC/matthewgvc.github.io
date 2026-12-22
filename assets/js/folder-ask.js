@@ -12,7 +12,9 @@
                                        { stop } when its linked folder isn't one home's by the standard, else { confirm, folder }:
                                        the paragraphs, and the folder "this one" is (null when none is meant or it is named in them).
                                        existing: the folder Make its folder stopped at, for a listing with none linked
-     GVC_FOLDER_ASK.find(o)          → Promise<request | null>, the newest for { propertyId } or { market, address, unit }
+     GVC_FOLDER_ASK.find(o)          → Promise<request | null>, the newest for { propertyId } or { market, address, unit, town }; the town counts
+                                       only where GVC_MARKETS.townMatters says so, and a missing one matches
+     GVC_FOLDER_ASK.backMarkets()    → Promise<markets[]>: where Bring it back is switched on just now (stage-moves.js names each market's row)
      GVC_FOLDER_ASK.get(id)          → Promise<request | null>
      GVC_FOLDER_ASK.startSwitch()    → Promise<markets[]>: the markets Start a listing is on for, from the sync_state row
                                        'start-listing' (one small read, made by the page only for someone who may ask; [] when it is missing, stale, off or unreadable).
@@ -74,18 +76,28 @@
     }
     var tidy = FR().tidy, a = tidy(o.address).toLowerCase(), u = tidy(o.unit).toLowerCase();
     return P().call('/rest/v1/folder_requests?market=eq.' + encodeURIComponent(o.market) + '&select=*&order=asked_at.desc&limit=40').then(function (r) {
-      return (r || []).filter(function (x) { return tidy(x.address).toLowerCase() === a && tidy(x.unit).toLowerCase() === u; })[0] || null;
+      return (r || []).filter(function (x) { return tidy(x.address).toLowerCase() === a && tidy(x.unit).toLowerCase() === u && (!global.GVC_MARKETS.townMatters(o.market) || global.GVC_PLACES.sameTown(x.town, o.town)); })[0] || null;
     }, function () { return null; });
   }
   function startSwitch() {
     return P().call('/rest/v1/sync_state?kind=eq.' + FR().START_KIND + '&select=kind,checked_at,ok,detail&limit=1')
       .then(function (r) { return FR().startMarkets(r && r[0]); }, function () { return []; });
   }
+  function backMarkets() {
+    var SM = global.GVC_STAGE_MOVES, codes = global.GVC_MARKETS.CODES.filter(function (c) { return SM.switchKind(c); });
+    return P().call('/rest/v1/sync_state?kind=in.(' + codes.map(SM.switchKind).join(',') + ')&select=kind,checked_at,ok,detail').then(function (rows) {
+      return codes.filter(function (c) {
+        return (rows || []).some(function (r) {
+          return r.kind === SM.switchKind(c) && r.ok === true && SM.isOn(r.detail, 'back-prep') && Math.abs(Date.now() - Date.parse(r.checked_at)) < FR().START_FRESH_MS;
+        });
+      });
+    }, function () { return []; });
+  }
   function send(o) {
     var row = FR().rowOf(o);
     return P().call('/rest/v1/folder_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) }).then(function (r) {
       var made = r && r[0];
-      return made ? { req: made, joined: false } : find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit }).then(function (q) { return { req: q, joined: false }; });
+      return made ? { req: made, joined: false } : find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (q) { return { req: q, joined: false }; });
     }, function (e) {
       // one open ask per place: show where that one stands
       if (e && e.status === 409 && row.fresh_folder) {
@@ -94,10 +106,10 @@
           throw new Error(ANOTHER);
         });
       }
-      if (e && e.status === 409) return find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit }).then(function (q) { return { req: q, joined: true }; });
+      if (e && e.status === 409) return find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (q) { return { req: q, joined: true }; });
       if (e && (e.status === 401 || e.status === 403 || /row-level security|permission/i.test(e.message || ''))) throw new Error('Only the owner and ops managers can make a folder.');
       throw e;
     });
   }
-  global.GVC_FOLDER_ASK = { send: send, fresh: fresh, freshState: freshState, find: find, get: get, startSwitch: startSwitch, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK, STEP: STEP };
+  global.GVC_FOLDER_ASK = { send: send, fresh: fresh, freshState: freshState, find: find, get: get, startSwitch: startSwitch, backMarkets: backMarkets, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK, STEP: STEP };
 })(window);

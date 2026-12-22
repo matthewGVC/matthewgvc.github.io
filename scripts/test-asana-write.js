@@ -572,6 +572,87 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('STAGE_SAY: the four new reasons are there, in the page\'s shape (lower case or "Asana", no full stop at the end, no code)', [SAY.awayMaybe, SAY.dark, SAY.moved, SAY.notGrave], ['Asana did not answer. Check Asana', 'that change is switched off right now. Change it in Asana', 'it has already been moved in Asana', 'it is not in Asana\'s Graveyard any more']);
     check('the one-writer pin still holds and no stage move makes a PUT or more than three calls', await (async () => { const out = []; for (const [m, o] of [['lost', {}], ['back-active', GRAVE], ['back-prep', GRAVE], ['deal-fell-through', DEAL]]) { const x = stageAsana(o); await run(x, [stageRow(m)], BACK); out.push([x.calls.length <= 3, x.calls.some(c => /^PUT /.test(c))]); } return out; })(), Array(4).fill([true, false]));
 
+    /* ---------- R11: each market its own switch, and four refusals outside New York ---------- */
+    {
+      const F = (ny, nj, fl, more) => JSON.stringify(Object.assign({}, ny || {}, nj || fl ? { markets: Object.assign({}, nj ? { NJ: nj } : {}, fl ? { FL: fl } : {}) } : {}, more || {}));
+      const T1 = { on: true }, T2 = { on: true, back: true };
+      check('markets: a file with none gives New York\'s two words and nothing else', [sw('{"on":true,"back":true}'), sw('{"on":true,"markets":null}'), sw('{"on":true,"markets":["NJ"]}'), sw('{"on":true,"markets":{}}'), sw('{"on":true,"markets":{"CT":{"on":true},"NYC":{"on":true}}}')],
+        [{ on: true, back: true }].concat(Array(4).fill({ on: true, back: false })));
+      check('markets: each is read as strictly as New York: exactly true, and back only with on', [sw(F(null, { on: 'true' })), sw(F(null, { on: 1, back: true })), sw(F(null, { on: true, back: 'true' })), sw(F(null, { back: true })), sw(F(null, T2, T1))].map(x => x.markets),
+        [{ NJ: { on: false, back: false } }, { NJ: { on: false, back: false } }, { NJ: { on: true, back: false } }, { NJ: { on: false, back: false } }, { NJ: { on: true, back: true }, FL: { on: true, back: false } }]);
+      check('markets: New Jersey may be on while New York is off, and a value that is no object is off', [sw(F(null, T1)).on, AW.stageFor(sw(F(null, T1)), 'NJ'), AW.stageFor(sw(F(null, T1)), 'NYC'), AW.stageFor(sw(F(null, T1)), 'FL'), AW.stageFor(sw('{"markets":{"NJ":true}}'), 'NJ'), AW.stageFor(sw('{"markets":{"NJ":{"on":true}'), 'NJ'), AW.stageFor(null, 'NJ')],
+        [false, { on: true, back: false }].concat(Array(5).fill({ on: false, back: false })));
+      check('pipeline: released by exactly true, and by nothing else', [sw('{"pipeline":true}').pipeline, sw('{"pipeline":"true"}').pipeline, 'pipeline' in sw(ON), sw('{"pipeline":true}').on], [true, false, false, false]);
+      check('queue: stage rows are read when any market is on', [ON, F(null, T1), F(null, null, T1), F(null, { on: false }), '{"pipeline":true}', undefined].map(j => /,stage\)$/.test(AW.queueFilter(sw(j)))), [true, true, true, false, false, false]);
+      { // the 15-second look reads the same file: with New Jersey the only one on it finds a row
+        const { asanaWritePoll } = require('../helper/runner.js');
+        const look = async json => { let hit = null; await asanaWritePoll({ asanaToken: 'x', home: home(json) }, { select: async (t, m, c, o) => { hit = /,stage\)$/.test(o.where[0]); return []; } })(); return hit; };
+        check('the 15-second look counts stage rows when any market is on: New York off and New Jersey on among them', [await look(ON), await look(F(null, T1)), await look(F(null, { on: false })), await look(undefined)], [true, true, false, false]);
+      }
+
+      /* the words for the pages */
+      const words = async (files, state) => { const d = fakeDb([], props()); let i = 0; for (const f of files) await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: home(f), now: new Date(Date.parse(NOW) + 61000 * i++).toISOString(), stageState: state || (state = { at: 0 }) }); return d.said.map(s => s[1].map(r => r.kind + ' ' + r.detail)); };
+      check('said: today\'s file says today\'s one row', await words([ON, '{"on":true,"back":true}', undefined]), [['stage-write on'], ['stage-write on+back'], ['stage-write off']]);
+      check('said: each market the file names in a row of its own, in one save; one taken out is said to be off, once', await words([F(T2, T1, { on: false }), F(T2), F(T2)]), [['stage-write on+back', 'stage-write-nj on', 'stage-write-fl off'], ['stage-write on+back', 'stage-write-nj off'], ['stage-write on+back']]);
+      check('said: the pipeline\'s release, and its end', await words([F(ON && T1, T1, null, { pipeline: true }), F(T1, T1)]), [['stage-write on', 'stage-write-nj on', 'stage-write-pipeline on'], ['stage-write on', 'stage-write-nj on', 'stage-write-pipeline off']]);
+      { const d = fakeDb([], props()), st = { at: 0 }, go = f => AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: home(f), now: NOW, stageState: st }); await go(F(T1, T1)); await go(F(T1, T1));
+        check('said: at most once a minute, all of them together', d.said.length, 1); }
+
+      /* rows of more than one market */
+      const CFG = { asanaToken: 'tok', asana: { listings: { NYC: 'PNY', NJ: 'P1', FL: 'PFL' } } };
+      const NJP = over => Object.assign({ ...PROP, market: 'NJ', dev_project_id: null, asana: { ...PROP.asana, section: '🟢 Active' } }, over || {});
+      const go = async (a, rows, json, ps, extra) => { const d = Object.assign(fakeDb(rows, ps || [NJP()]), {}); const inner = d.select; const T = (extra && extra.tables) || {};
+        d.select = async (t, m, c, o) => (t === 'dev_pipeline' || t === 'dev_projects' ? (T[t] || []).filter(r => Object.keys(m).every(k => r[k] === m[k])) : inner(t, m, c, o));
+        const logged = []; const res = await AW.writeWaiting({ db: d, cfg: CFG, fetch: a.fetch, home: home(json), now: (extra && extra.now) || NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: m => logged.push(m) });
+        return { res, d, rows: d.rows.map(r => [r.status, r.error || null]), calls: a.calls, posts: writes(a), why: d.props[0].asana.offWhy, logged }; };
+      const NYP = { ...PROP, id: 'pny', market: 'NYC', asana_gid: 't7', asana: { projectGid: 'PNY' } }, nyRow = o => stageRow('lost', Object.assign({ id: 'ny', property_id: 'pny', task_gid: 't7' }, o));
+      let x = await go(stageAsana({}), [nyRow(), stageRow('lost')], F(null, T1), [NJP(), NYP]);
+      check('New York off, New Jersey on: New Jersey\'s row is moved, New York\'s is left waiting', [x.rows, x.posts, x.why], [[['waiting', null], ['done', null]], ['POST /sections/s-grave/addTask'], 'lost']);
+      x = await go(stageAsana({}), [nyRow({ asked_at: OLD })], F(null, T1), [NJP(), NYP]);
+      check('and New York\'s fails after ten minutes, as it does today', x.rows, [['failed', SAY.old]]);
+      for (const [nm, json] of [['taken out of the file', undefined], ['set to off', F(null, { on: false })], ['off while New York is on', ON], ['off while Florida is on', F(null, null, T1)], ['a damaged file', '{oops']]) {
+        x = await go(stageAsana({}), [stageRow('lost'), nyRow()], json, [NJP(), NYP].concat([]));
+        check('New Jersey ' + nm + ': its waiting row fails on that run, with no call for it and no reason kept', [x.rows[0], x.calls.filter(c => /t9|P1/.test(c)), x.why], [['failed', SAY.dark], [], undefined]);
+        if (json !== ON) check('   and New York\'s is not touched', x.rows[1], ['waiting', null]);
+      }
+      x = await go(stageAsana(GRAVE), [stageRow('back-active')], F(T2, T1), [NJP({ stage: 'Off market' })]);
+      check('a loud move needs its own market\'s back: New York\'s does not lend it', [x.rows, x.posts], [[['failed', SAY.dark]], []]);
+      x = await go(stageAsana(GRAVE), [stageRow('back-active')], F(null, T2), [NJP({ stage: 'Off market' })]);
+      check('and with it, the move is made with New York off', [x.rows, x.posts], [[['done', null]], ['POST /sections/s-act/addTask']]);
+
+      /* the refusals: nothing sent, nothing kept */
+      const LIVE = F(T2, T2), none = r => [r.rows, r.calls, r.why];
+      x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ asana: { ...PROP.asana, projectGid: 'PNY' } })]);
+      check('a listing in another project than its market\'s: refused in plain words, Asana never called', none(x), [[['failed', 'this listing is in a different Asana project from its market\'s. Tell Matt']], [], undefined]);
+      for (const [m, p] of [['New Jersey', NJP({ side: 'buy' })], ['New York', { ...PROP, market: 'NYC', side: 'buy' }]]) for (const mv of ['lost', 'deal-fell-through']) {
+        x = await go(stageAsana({}), [stageRow(mv)], LIVE, [Object.assign(p, mv === 'lost' ? {} : { stage: 'In contract' })]);
+        check('a buyer\'s deal is never moved, whatever was asked: ' + m + ', ' + mv, none(x), [[['failed', 'this is a buyer\'s deal, so it can\'t be moved from here']], [], undefined]);
+      }
+      check('the listing\'s side is in the read', /'id,version,stage,side,/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana-write.js'), 'utf8')), true);
+      x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', asana: { ...PROP.asana, section: '🏗️TJ New Dev' } })]);
+      check('a house still being built, by its stored section', none(x), [[['failed', 'this house is still being built. Move it in Asana when it\'s ready to list']], [], undefined]);
+      x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', dev_project_id: 'd1', asana: { ...PROP.asana, section: undefined } })]);
+      check('and by its development, with no section stored', none(x), [[['failed', SAY.built]], [], undefined]);
+      x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', asana: { ...PROP.asana, section: undefined } })], { tables: { dev_projects: [{ id: 'd1', house_listing_id: 'p9' }] } });
+      check('and when only the development names the house', none(x), [[['failed', SAY.built]], [], undefined]);
+      x = await go(stageAsana({ section: '🛠️ In Prep to List', status: 'In Prep to List' }), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', asana: { ...PROP.asana, section: undefined } })]);
+      check('a listing at In Prep with no section and no development is moved', [x.rows, x.posts.length], [[['done', null]], 1]);
+      x = await go(stageAsana({ section: '🏗️TJ New Dev', status: null }), [stageRow('lost')], LIVE);
+      check('a task moved to TJ New Dev a minute ago is caught by its live section: one read and no move', [x.rows, x.calls], [[['failed', SAY.built]], ['GET /tasks/t9']]);
+      const PIPE = { tables: { dev_pipeline: [{ id: 1, asana_gid: 't9', gone_at: null }] } };
+      x = await go(stageAsana({}), [stageRow('lost')], LIVE, undefined, PIPE);
+      check('a task on the new development pipeline too: refused, nothing sent', none(x), [[['failed', 'this listing is on the new development pipeline too. Move it in Asana']], [], undefined]);
+      x = await go(stageAsana({}), [stageRow('lost')], F(T2, T2, null, { pipeline: true }), undefined, PIPE);
+      check('let through once released, moving it in the listings project\'s own section only (it is in another project too)', [x.rows, x.posts], [[['done', null]], ['POST /sections/s-grave/addTask']]);
+      x = await go(stageAsana({}), [stageRow('lost')], F(T2, T2, null, { pipeline: 'true' }), undefined, PIPE);
+      check('and refused again when the word is taken out or is not exactly true', x.rows, [['failed', SAY.pipeline]]);
+      x = await go(stageAsana({}), [stageRow('lost')], LIVE, undefined, { tables: { dev_pipeline: [{ id: 1, asana_gid: 't9', gone_at: NOW }] } });
+      check('a line that has left the pipeline holds nothing', x.rows, [['done', null]]);
+      // New York is asked none of them
+      x = await go(stageAsana({ section: '🏗️TJ New Dev', status: 'Active' }), [stageRow('lost')], ON, [{ ...PROP, market: 'NYC', dev_project_id: 'd1', asana: { ...PROP.asana, section: '🏗️TJ New Dev' } }], PIPE);
+      check('New York is asked none of the four: moved as it is today', [x.rows, x.calls], [[['done', null]], ['GET /tasks/t9', 'GET /projects/P1/sections', 'POST /sections/s-grave/addTask']]);
+    }
+
     /* every reason a person can be shown: one of STAGE_SAY, reading on after "Asana could not be updated: " */
     check('reasons: the shared request\'s words are made plain for the page, and anything unknown is never shown as it came',
       ['Asana refused the helper\'s token for this task', 'Asana answered 500', 'Asana couldn\'t be reached', 'The Asana task is gone', 'Asana is busy; try again in a few minutes', 'Ends in a stop. ', 'fetch failed: ECONNRESET at helper/asana-write.js:1', ''].map(m => AW.plainReason(new Error(m))),
@@ -580,7 +661,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('reasons: the full reason (the log\'s and the proof\'s) keeps the detail, without "helper" or a full stop', ['Asana refused the helper\'s token for this task', 'Asana answered 500', 'Asana\'s project has no section called graveyard', 'Ends in a stop. '].map(m => AW.fullReason(new Error(m))),
       ['Asana refused the desktop app\'s sign-in for this task', 'Asana did not accept the change', 'Asana\'s project has no section called graveyard', 'Ends in a stop']);
     check('reasons: each one reads on after the colon: it starts lower-case or with "Asana", has no full stop at the end, and shows no word of the workspace\'s insides, no code and no number',
-      Object.keys(SAY).filter(k => !/^(?:[a-z]|Asana\b)/.test(SAY[k]) || /[.!?;:\s]$/.test(SAY[k]) || /helper|workspace|field|project|option|choice|token|sign-in|gid|row|queue|\d/i.test(SAY[k])), []);
+      Object.keys(SAY).filter(k => !/^(?:[a-z]|Asana\b)/.test(SAY[k]) || /[.!?;:\s]$/.test(SAY[k]) || /helper|workspace|field|project|option|choice|token|sign-in|gid|row|queue|\d/i.test(SAY[k].replace('Asana project', ''))), []);   // Asana's own word for it, in the one reason that needs it
     check('reasons: the words Matt asked for', [SAY.changed, SAY.setup, SAY.link, SAY.old, SAY.complete, SAY.restart],
       ['Asana already shows a different status', 'Asana doesn\'t have that section set up. Tell Matt', 'this listing\'s Asana link has changed. Tell Matt', 'took too long', 'the Asana task is marked complete', 'the desktop app restarted mid-change. Check Asana']);
     check('reasons: a refused sign-in on a stage row is stored in those words, and a server error on the move says to check Asana', [(await fails({ failAdd: 500 }))[2], await (async () => { const d = fakeDb([stageRow('lost')], props()); await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: async () => ({ ok: false, status: 403 }), home: home(ON), now: NOW, stageState: { at: 0 }, log: () => {} }); return d.rows[0].error; })()],
@@ -951,6 +1032,10 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       rental.posts()[0][2].data, { name: '1 Test St (Rental)', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd3', fR: 'r1', fT: 't1', fC: 'c0', fP: 'JG' } });
     const odd = asana(); await go(odd, hooks([], { req: REQ({ town: 'Nowhere' }) }));
     check('creator: a town Asana has no choice for is left out (never created)', Object.keys(odd.posts()[0][2].data.custom_fields).indexOf('fC'), -1);
+    const njOdd = asana(), nj = await go(njOdd, hooks([], { req: REQ({ market: 'NJ', unit: '', town: 'Nowhere' }) }));
+    check('creator: in New Jersey and Florida the answer names a town Asana has no choice for', [nj[1].townLeftOut, rental.posts().length, 'fC' in njOdd.posts()[0][2].data.custom_fields], ['Nowhere', 1, false]);
+    const noPP = asana({ fields: FIELDS().filter(f => f.name !== PPF) }), np = await go(noPP, hooks([], { req: REQ({ market: 'NJ', unit: '', town: 'Red Bank' }) }));
+    check('creator: a listings project with no Point Person field: a plain sentence and no task', [np, noPP.posts().length], [['stop', 'The Asana listings project has no 🧑‍💼 Point Person field. Nothing was made. Ask Matt.'], 0]);
     const withLink = asana(); const rl = await go(withLink, hooks([], { driveLink: 'https://drive.example/f/1' }));
     check('creator: the Drive link goes in the create call only when it is handed in, and then says so', [withLink.posts()[0][2].data.custom_fields.fL, rl[1].sentLink, a1.posts()[0][2].data.custom_fields.fL], ['https://drive.example/f/1', true, undefined]);
     // the name must read as the address by the sync's own rule

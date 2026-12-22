@@ -1,27 +1,29 @@
 /* ============================================================
    START PROVE — the proof that making a new listing's Asana task works and is quiet (R6, part 2).
 
-     node helper/start-prove.js <project gid>
+     node helper/start-prove.js <project gid>            a New York sale, "1 Test St - 4A"
+     node helper/start-prove.js <project gid> NJ         a New Jersey sale of a made-up house with a town, "12 Test Ln" (R11)
+     node helper/start-prove.js <project gid> FL         a Florida rental of the same made-up house with a town
 
    Matt makes a PRIVATE Asana project with himself as its only member (the token's own user) and gives its gid here, on the
    command line only: it is never kept in the repo, a test, a log or the helper's config, and this script refuses any gid it
    finds anywhere in `cfg.asana` (so the real listings projects can never be named). It then:
      1. reads /users/me and the project, and refuses unless the project is exactly private (not "private_to_team", not
         public) with exactly one member, who is that user;
-     2. reads the custom fields of the private project and of the real NYC listings project (reads only) and refuses
+     2. reads the custom fields of the private project and of that market's real listings project (reads only) and refuses
         unless the seven fields the creator fills, and the options it picks, have the same gids in both. One exception: a TEXT
         field that lives only in the real project (Asana keeps the Point Person field to the project that made it) may be
         missing from the private one; the test task is then made without it and the two bodies are compared without it.
         A missing choice field, a different gid, or a field missing from the real project still refuses;
      3. makes ONE task, through the same creator the helper uses (createListingTask in asana-write.js: its own count
-        file, start-prove-count.json, with a cap of one a day), for a made-up listing, "1 Test St - 4A";
+        file for each market, start-prove-count.json, -nj and -fl, with a cap of one a day), for that made-up listing;
      4. instead of the sync, reads the task back at 0 s and then 5, 15 and 30 s later, and passes only if no follower,
         subtask or comment appeared (Asana's own rules, if any, fire in those seconds).
    The task is left in the private project: nothing is edited, moved or deleted. It writes no database row, no
    properties row and no folder, makes at most one task a run, and prints every gid masked.
    Nothing here can write by itself: this file holds no Asana address and no write verb; the one write is the creator's.
 
-     prove({ gid, cfg, call, home, say, sleep, now }) → { ok, made, looks, differences }
+     prove({ gid, market, cfg, call, home, say, sleep, now }) → { ok, made, looks, differences }
      main(argv, deps)   the command line; deps are a test's stand-ins
    ============================================================ */
 'use strict';
@@ -29,11 +31,18 @@
 const path = require('path');
 const AW = require('./asana-write.js');
 const ROSTER = require('./roster.js');
+const MK = require('../assets/js/markets.js');
 const { differences } = require('./stage-prove.js');
 const { findField } = require('./asana/allow.js');
 
 const LOOKS = [5, 15, 30];   // seconds after the task is made
-const USAGE = 'node helper/start-prove.js <project gid>   (the gid of a private Asana project with only you in it)';
+/* the made-up listing each market's proof makes; the towns are only examples of ones Asana's City/Hood list is likely to hold */
+const ASKS = {
+  NYC: { market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A' },
+  NJ: { market: 'NJ', type: 'resale', address: '12 Test Ln', unit: null, town: 'Red Bank' },
+  FL: { market: 'FL', type: 'rental', address: '12 Test Ln', unit: null, town: 'Delray Beach' }
+};
+const USAGE = 'node helper/start-prove.js <project gid> [NJ|FL]   (the gid of a private Asana project with only you in it)';
 const mask = g => { const s = String(g == null ? '' : g); return s.length <= 5 ? '…' : s.slice(0, 2) + '…' + s.slice(-3); };
 
 /* every string and number anywhere inside a config value, so a gid cannot hide in a nested object */
@@ -46,6 +55,7 @@ function everyValue(x, out) {
 
 function gidOf(argv) {
   const a = (argv || []).slice();
+  if (a.length === 2 && ['NJ', 'FL'].indexOf(a[1]) !== -1) a.pop();
   if (a.length !== 1 || !/^\d{6,}$/.test(a[0])) throw new Error('This proof takes one private project\'s gid and nothing else.\n' + USAGE);
   return a[0];
 }
@@ -54,6 +64,9 @@ async function prove(o) {
   const say = o.say || console.log, call = o.call, cfg = o.cfg || {}, gid = String(o.gid || '');
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   if (!/^\d{6,}$/.test(gid)) throw new Error('This proof takes one private project\'s gid.\n' + USAGE);
+  const market = o.market || 'NYC', ask = Object.prototype.hasOwnProperty.call(ASKS, market) ? ASKS[market] : null;
+  if (!ask) throw new Error('The market is NJ or FL.\n' + USAGE);
+  const where = MK.name(market);
   if (!o.home) throw new Error('The helper\'s home folder is not known.');
   if (typeof call !== 'function') throw new Error('The helper has no Asana token, so there is nothing to prove with.');
 
@@ -70,10 +83,10 @@ async function prove(o) {
   if (members[0] !== String(me.gid)) throw new Error('Project ' + mask(gid) + '\'s one member is not the token\'s own user. Nothing was done.');
 
   /* the same fields as the real project: reads only */
-  const realGid = cfg.asana && cfg.asana.listings && cfg.asana.listings.NYC;
-  if (!realGid) throw new Error('The helper does not know the New York listings project, so the fields cannot be compared. Nothing was done.');
+  const realGid = cfg.asana && cfg.asana.listings && cfg.asana.listings[market];
+  if (!realGid) throw new Error('The helper does not know the ' + where + ' listings project, so the fields cannot be compared. Nothing was done.');
   const mine = await AW.readProject(call, gid), real = await AW.readProject(call, String(realGid));
-  const req = { market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', point_person: Object.keys(ROSTER.rosterInitials()).map(k => ROSTER.rosterInitials()[k])[0] };
+  const req = Object.assign({}, ask, { point_person: Object.keys(ROSTER.rosterInitials()).map(k => ROSTER.rosterInitials()[k])[0] });
   const initials = ROSTER.rosterInitials(), roster = ROSTER.roster();
   const differs = [], skip = [];
   AW.CREATE_FIELDS.forEach(n => {
@@ -95,12 +108,13 @@ async function prove(o) {
   // the fields the create call fills are keyed by field gid, so equal objects mean the same fields and the same picked choices (a skipped field is in neither body)
   if (JSON.stringify(Object.keys(fa).sort().map(k => [k, fa[k]])) !== JSON.stringify(Object.keys(fb).sort().map(k => [k, fb[k]]))) throw new Error('The private project\'s fields are not the real project\'s (a choice has a different gid). Nothing was done.');
 
-  say('The proof, on private project ' + mask(gid) + ' (one member, the token\'s own user; fields and choices match the New York listings project).');
+  say('The proof, on private project ' + mask(gid) + ' (one member, the token\'s own user; fields and choices match the ' + where + ' listings project).');
+  if (a.townLeftOut) say('Asana\'s City/Hood list has no ' + a.townLeftOut + ', so the test task is made without a town.');
   if (skip.length) {
     const label = n => n.replace(/^[^A-Za-z]+/, ''), words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
     say(skip.map(label).join(' and ') + (skip.length === 1 ? ' is a field that lives' : ' are fields that live') + ' only in the real project, so the test task is made without ' + (skip.length === 1 ? 'it' : 'them') + '. The ' + words[AW.CREATE_FIELDS.length - skip.length] + ' other fields and their choices match.');
   }
-  const countFile = path.join(o.home, 'start-prove-count.json');
+  const countFile = path.join(o.home, 'start-prove-count' + (market === 'NYC' ? '' : '-' + market.toLowerCase()) + '.json');
   let made;
   try {
     made = await AW.createListingTask(call, { req, project: gid, countFile, dailyCap: 1, now: o.now, log: () => {}, initials, roster, skipFields: skip,
@@ -146,7 +160,7 @@ async function main(argv, deps) {
     home = home || cfg.home || require('./config.js').home();
     call = AW.creatorCaller(cfg);
   }
-  return prove({ gid, cfg, call, home, say: d.say, sleep: d.sleep, now: d.now });
+  return prove({ gid, market: argv[1], cfg, call, home, say: d.say, sleep: d.sleep, now: d.now });
 }
 
 if (require.main === module) main(process.argv.slice(2)).then(r => process.exit(r.ok ? 0 : 1)).catch(e => { console.log(e.message); process.exit(1); });

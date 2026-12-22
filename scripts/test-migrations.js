@@ -1583,6 +1583,8 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- 0033: folder requests (stage 9; 0033 is a placeholder number) ---------- */
   if (UPTO >= '0033') {
+    // karl's market is Florida; this block's asks are New York's, so he holds both for it (0052 asks an ops manager's own markets)
+    await db.query(`update public.members set markets = array['FL', 'NYC'] where user_id = $1`, [id.karl]);
     const msg33 = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
     const aff33 = async (who, sql, params) => { try { return (await as(who, sql, params)).affectedRows || 0; } catch (e) { return 'refused'; } };
     const ask33 = (who, addr, unit, extra) => as(who, `insert into public.folder_requests (market, type, address, unit` + (extra ? ', status, message, result, asked_name' : '') + `) values ('NYC', 'resale', $1, $2` + (extra ? `, 'done', 'x', '{"a":1}', 'Spoofed'` : '') + `) returning *`, [addr, unit]);
@@ -1653,6 +1655,7 @@ const UNCONFIRMED = ['tvfake'];
       await db.query('delete from public.properties where id = $1', [p]); added28--;
       return (await db.query(`select property_id from public.folder_requests where address = '33 Gone St'`)).rows;
     })(), [{ property_id: null }]);
+    await db.query(`update public.members set markets = ${UPTO >= '0034' ? "array['FL']" : 'null'} where user_id = $1`, [id.karl]);
   }
 
   /* ---------- 0034: who sees what (the shared sign-in is read-only, Make is the owner's, the TV logins) ---------- */
@@ -2812,6 +2815,8 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- 0044: start a listing, part 1: folder_requests' five columns, the stamp, 0040's two trigger functions, and the undo ---------- */
   if (UPTO >= '0044') {
+    // karl's market is Florida; this block's asks are New York's, so he holds both for it (0052 asks an ops manager's own markets)
+    await db.query(`update public.members set markets = array['FL', 'NYC'] where user_id = $1`, [id.karl]);
     const F44 = fs.readdirSync(DIR).find(f => /^0044_.*\.sql$/.test(f));
     const SQL44 = fs.readFileSync(path.join(DIR, F44), 'utf8');
     const U44 = path.join(__dirname, '..', 'supabase', 'undo', '0044_undo.sql');
@@ -2850,7 +2855,7 @@ const UNCONFIRMED = ['tvfake'];
         /folder_requests_open_place/.test(await msg44('karl', `insert into public.folder_requests (market, type, address, unit) values ('NYC', 'resale', '44 START ST', '3c')`) || '')], [true, true]);
 
     /* the checks */
-    const p44 = (await db.query(`insert into public.properties (slug, label, core) values ('44-deal-st', '44 Deal St', '{}') returning id`)).rows[0].id; added28++;
+    const p44 = (await db.query(`insert into public.properties (slug, label, market, core) values ('44-deal-st', '44 Deal St', 'NYC', '{}') returning id`)).rows[0].id; added28++;
     check('0044: a listing ask needs a point person, and never names a deal that exists', [
       /folder_requests_start_listing_check/.test(await msg44('matt', `insert into public.folder_requests (market, type, address, start_listing) values ('NYC', 'resale', '48 Start St', true)`) || ''),
       /folder_requests_start_listing_check/.test(await msg44('matt', `insert into public.folder_requests (market, type, address, start_listing, point_person, property_id) values ('NYC', 'resale', '48 Start St', true, 'some-agent', $1)`, [p44]) || ''),
@@ -2900,6 +2905,7 @@ const UNCONFIRMED = ['tvfake'];
     // leave the tables as they were found
     await db.query(`delete from public.folder_requests where address ~* '^(4[4-9]|5[0-2]) (plain|start) st'`);
     await db.query('delete from public.properties where id = $1', [p44]); added28--;
+    await db.query(`update public.members set markets = array['FL'] where user_id = $1`, [id.karl]);
   }
 
   /* ---------- 0045: off the market, one way: ask_stage takes three reasons, from Prep and Live only, and the undo ---------- */
@@ -3321,6 +3327,8 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- 0049: a fresh folder for a relist: one more column on folder_requests, and the undo ---------- */
   if (UPTO >= '0049') {
+    // karl's market is Florida; this block's asks are New York's, so he holds both for it (0052 asks an ops manager's own markets)
+    await db.query(`update public.members set markets = array['FL', 'NYC'] where user_id = $1`, [id.karl]);
     const F49 = fs.readdirSync(DIR).find(f => /^0049_.*\.sql$/.test(f));
     const SQL49 = fs.readFileSync(path.join(DIR, F49), 'utf8');
     const undo49 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0049_undo.sql'), 'utf8');
@@ -3334,7 +3342,7 @@ const UNCONFIRMED = ['tvfake'];
     await db.exec(SQL49);
     check('0049: fresh_folder is there, never null, false unless asked for', await col49(), [{ t: 'boolean', n: 'NO', d: 'false' }]);
 
-    const p49 = (await db.query(`insert into public.properties (slug, label, core) values ('49-fresh-st', '49 Fresh St', '{}') returning id`)).rows[0].id;
+    const p49 = (await db.query(`insert into public.properties (slug, label, market, core) values ('49-fresh-st', '49 Fresh St', 'NYC', '{}') returning id`)).rows[0].id;
     const ASK49 = `insert into public.folder_requests (market, type, address, unit, property_id, fresh_folder) values ('NYC', 'resale', $1, '1A', $2, true) returning *`;
     const plain49 = (await as('matt', `insert into public.folder_requests (market, type, address) values ('NYC', 'resale', '48 Fresh St') returning fresh_folder`)).rows;
     check('0049: a plain ask is not a fresh-folder ask', plain49, [{ fresh_folder: false }]);
@@ -3358,6 +3366,7 @@ const UNCONFIRMED = ['tvfake'];
     let b49 = null; try { await db.exec(SQL49); } catch (e) { b49 = e.message; }
     check('0049: it applies again after the undo', [b49, await col49()], [null, [{ t: 'boolean', n: 'NO', d: 'false' }]]);
     await db.query(`delete from public.folder_requests where address ~* '^(4[7-9]|50) fresh st'`);
+    await db.query(`update public.members set markets = array['FL'] where user_id = $1`, [id.karl]);
   }
 
   /* ---------- 0050: the track record without prices: one function, its shape, run again, and the way back ---------- */
@@ -3565,6 +3574,153 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.dev_projects where slug = '50-dev'`);
     await db.query(`delete from public.sync_state where kind = 'fix-write'`);
     for (const k of ['ops50', 'opsnj50', 'opsnone50', 'agent50']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0052: every market: a switch row each, the homes never moved from here, who asks for a folder and where, one open ask per town, and the undo ---------- */
+  if (UPTO >= '0052') {
+    const F52 = fs.readdirSync(DIR).find(f => /^0052_.*\.sql$/.test(f));
+    const SQL52 = fs.readFileSync(path.join(DIR, F52), 'utf8');
+    const undo52 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0052_undo.sql'), 'utf8');
+    const SM = require('../assets/js/stage-moves.js');
+    // the 0033, 0045 and 0046 sections above put their own bodies back: 0052 goes on top again, as a numbered run leaves it
+    await db.exec(SQL52);
+    for (const [k, role, mk, only] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['opsone52', 'ops', null, 'NJ'], ['opsmoved52', 'ops', ['FL'], 'NJ'], ['opsoneny52', 'ops', null, 'NYC'], ['agent52', 'team', ['NJ']]]) {
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
+      await db.query(`insert into public.members (user_id, name, initials, role, markets, market) values ($1, $2, 'XX', $3, $4, $5)`, [id[k], k, role, mk, only || null]);
+    }
+    let n52 = 0;
+    const mk52 = async (market, stage, over) => {
+      const o = Object.assign({ side: 'list', gid: '52000' + (++n52), asana: { section: '🟢  Active' }, dev: null }, over || {});
+      return (await db.query(`insert into public.properties (slug, label, market, stage, side, asana_gid, asana, dev_project_id, core) values ($1, $2, $3, $4, $5, $6, $7, $8, '{}') returning id`,
+        ['52-test-' + (++n52), n52 + ' Test St', market, stage, o.side, o.gid, o.asana === null ? null : JSON.stringify(o.asana), o.dev])).rows[0].id;
+    };
+    const tick = async out => { const t0 = Date.now(); while (Date.now() <= t0 + 1) await new Promise(r => setTimeout(r, 1)); return out; };
+    const ask = (who, pid, move) => as(who, 'select public.ask_stage($1, $2) r', [pid, move || 'lost']).then(() => 'asked', e => e.message).then(tick);
+    const clear = () => db.query(`delete from public.asana_writes where property_id in (select id from public.properties where slug like '52-test-%')`);
+    const one = async (who, pid, move) => { const r = await ask(who, pid, move); await clear(); return r; };
+    const sw = (kind, detail, ok, mins) => detail === null ? db.query('delete from public.sync_state where kind = $1', [kind]) : db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ($1, now() - make_interval(mins => $4), $3, $2)
+      on conflict (kind) do update set checked_at = excluded.checked_at, ok = excluded.ok, detail = excluded.detail`, [kind, detail, ok !== false, mins || 0]);
+    const all = async (ny, nj, fl) => { await sw('stage-write', ny); await sw('stage-write-nj', nj); await sw('stage-write-fl', fl); };
+    const each = async (list, fn) => { const out = []; for (const x of list) out.push(await fn(x)); return out; };
+    const L52 = { NYC: await mk52('NYC', 'Live'), NJ: await mk52('NJ', 'Live'), FL: await mk52('FL', 'Live') }, M3 = ['NYC', 'NJ', 'FL'];
+    check('0052: the row each market reads is stage-moves.js\'s', [...SQL52.matchAll(/when '(NYC|NJ|FL)' then '([^']+)'/g)].map(m => [m[1], m[2]]), M3.map(m => [m, SM.switchKind(m)]));
+
+    /* a switch each, and nothing else opens another market */
+    const seenBy = async (ny, nj, fl) => { await all(ny, nj, fl); return each(M3, m => one('matt', L52[m])); };
+    check('0052: with only New York on, nothing is on in the other two, and the other way round for each', [await seenBy('on+back', null, null), await seenBy(null, 'on', null), await seenBy(null, null, 'on'), await seenBy('off', 'on+back', 'off')],
+      [['asked', 'switched off', 'switched off'], ['switched off', 'asked', 'switched off'], ['switched off', 'switched off', 'asked'], ['switched off', 'asked', 'switched off']]);
+    await all('on', 'on', 'on+back');
+    const offM = {}; for (const m of M3) offM[m] = await mk52(m, 'Off market');
+    check('0052: a loud move needs its own market\'s on+back', await each(M3, m => one('matt', offM[m], 'back-active')), ['switched off', 'switched off', 'asked']);
+    await all('on', 'on', 'on'); await sw('stage-write-nj', 'on', true, 16);
+    check('0052: a row not heard from in 15 minutes is off, for its market only', await each(M3, m => one('matt', L52[m])), ['asked', 'switched off', 'asked']);
+
+    /* who, in which market */
+    await all('on+back', 'on+back', 'on+back');
+    const who = {};
+    for (const w of ['matt', 'adminu', 'ops52', 'opsnj52', 'opsboth52', 'opsnone52', 'mktg', 'agent52', 'helper', 'team', 'stranger']) who[w] = (await each(M3, m => one(w, L52[m]))).map(r => r === 'asked' ? 1 : r === 'not allowed' ? 0 : r).join('');
+    check('0052: the owner and an admin everywhere; an ops manager in their own markets; nobody else anywhere', who,
+      { matt: '111', adminu: '111', ops52: '100', opsnj52: '010', opsboth52: '011', opsnone52: '000', mktg: '000', agent52: '000', helper: '000', team: '000', stranger: '000' });
+    const ONE52 = { opsone52: { market: 'NJ', markets: null }, opsoneny52: { market: 'NYC', markets: null }, opsmoved52: { market: 'NJ', markets: ['FL'] }, opsnone52: { market: null, markets: null } }, oneSt = {};
+    for (const w of Object.keys(ONE52)) oneSt[w] = (await each(M3, m => one(w, L52[m]))).join();
+    check('0052: a stage move: an ops manager with one market and no list asks there and nowhere else; the list wins when there is one; with neither, nowhere', oneSt,
+      { opsone52: 'not allowed,asked,not allowed', opsoneny52: 'asked,not allowed,not allowed', opsmoved52: 'not allowed,not allowed,asked', opsnone52: 'not allowed,not allowed,not allowed' });
+    check('0052: and those are the markets who-sees.js gives them', Object.keys(ONE52).map(w => M3.filter((m, i) => oneSt[w].split(',')[i] === 'asked')), Object.keys(ONE52).map(w => require('../assets/js/who-sees.js').of(Object.assign({ role: 'ops' }, ONE52[w])).markets));
+    check('0052: no market, an unknown one, a buy side and no Asana task are still "not this listing"', [await one('matt', await mk52(null, 'Live')), await one('matt', await mk52('NJ', 'Live', { side: 'buy' })), await one('matt', await mk52('FL', 'Live', { gid: null }))], Array(3).fill('not this listing'));
+    const got = {}, want = {};
+    for (const mv of Object.keys(SM.MOVES)) for (const s of ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived']) { got[mv + s] = await one('matt', await mk52('NJ', s), mv) === 'asked'; want[mv + s] = SM.allowedFrom(mv, s); }
+    check('0052: in New Jersey every move is allowed exactly where stage-moves.js allows it', got, want);
+
+    /* a house still being built: asked with the switch on, so "switched off" cannot stand in for it */
+    const devId = (await db.query(`insert into public.dev_projects (slug, label, market) values ('52-dev', '52 Dev', 'NJ') returning id`)).rows[0].id;
+    const TJ = { section: '🏗️TJ New Dev' }, B = [];
+    const built = async (m, s, o) => { const pid = await mk52(m, s, o); const row = (await db.query('select market, stage, dev_project_id, asana from public.properties where id = $1', [pid])).rows[0]; B.push([await one('matt', pid) === 'still being built', SM.beingBuilt(row)]); return B[B.length - 1][0]; };
+    check('0052: still being built: in TJ New Dev, emoji and all; at In Prep in a New Jersey development with no section; never otherwise, never in New York',
+      [await built('NJ', 'Prep', { asana: TJ }), await built('NJ', 'Live', { asana: TJ }), await built('NJ', 'Prep', { asana: {}, dev: devId }), await built('NJ', 'Prep', { asana: null, dev: devId }),
+        await built('NJ', 'Prep', { asana: {} }), await built('NJ', 'Live', { asana: {}, dev: devId }), await built('NJ', 'Prep', { asana: { section: '📝 In Prep to List' }, dev: devId }), await built('NYC', 'Prep', { asana: TJ, dev: devId })],
+      [true, true, true, true, false, false, false, false]);
+    check('0052: and that is stage-moves.js\'s own rule, case by case', B.filter(b => b[0] !== b[1]), []);
+    const only = await mk52('NJ', 'Prep', { asana: {} });
+    await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [only, devId]);
+    check('0052: a development\'s own house counts even when the listing does not name the development', await one('matt', only), 'still being built');
+
+    /* a task on the new development pipeline too */
+    const pg = '529990001', pip = await mk52('NJ', 'Live', { gid: pg }), pipNy = await mk52('NYC', 'Live', { gid: '529990002' });
+    await db.query(`insert into public.dev_pipeline (asana_gid, name) values ($1, 'x'), ('529990002', 'y')`, [pg]);
+    check('0052: a task on a live pipeline line is refused; New York is not asked', [await one('matt', pip), await one('matt', pipNy)], ['on the pipeline', 'asked']);
+    const rel = async (d, ok, mins) => { await sw('stage-write-pipeline', d, ok, mins); return one('matt', pip); };
+    check('0052: let through once that is released; refused again when the row is old, not ok, says anything else or is gone', [await rel('on'), await rel('on', true, 16), await rel('on', false), await rel('off'), await rel('on+back'), await rel(null)],
+      ['asked'].concat(Array(5).fill('on the pipeline')));
+    await db.query(`update public.dev_pipeline set gone_at = now() where asana_gid = $1`, [pg]);
+    check('0052: and once the line has left the pipeline', await one('matt', pip), 'asked');
+    await sw('stage-write-pipeline', 'on'); await sw('stage-write-nj', 'off'); await db.query(`update public.dev_pipeline set gone_at = null where asana_gid = $1`, [pg]);
+    check('0052: the release opens nothing by itself', await one('matt', pip), 'switched off');
+    await sw('stage-write-pipeline', null); await sw('stage-write-nj', 'on+back');
+
+    /* who may ask for a folder, and where */
+    const FQ = (w, m, addr, o) => as(w, `insert into public.folder_requests (market, type, address, unit, town, property_id) values ($1, 'resale', $2, $3, $4, $5)`, [m, addr, (o || {}).unit || null, (o || {}).town || null, (o || {}).pid || null]).then(() => 'in', e => /row-level security|permission denied/.test(e.message) ? 'no' : /folder_requests_open_place/.test(e.message) ? 'open' : e.message);
+    let a52 = 0; const addr = () => '52 Folder St ' + (++a52);
+    const fw = {};
+    for (const w of ['matt', 'ops52', 'opsnj52', 'opsboth52', 'opsnone52', 'helper', 'adminu', 'mktg', 'agent52', 'team', 'stranger', 'anon']) fw[w] = (await each(M3, m => FQ(w, m, addr()))).join();
+    check('0052: a folder: the owner and the desktop app in every market, an ops manager in their own, one with no markets nowhere, nobody else', fw,
+      { matt: 'in,in,in', ops52: 'in,no,no', opsnj52: 'no,in,no', opsboth52: 'no,in,in', opsnone52: 'no,no,no', helper: 'in,in,in', adminu: 'no,no,no', mktg: 'no,no,no', agent52: 'no,no,no', team: 'no,no,no', stranger: 'no,no,no', anon: 'no,no,no' });
+    const one52 = {}; for (const w of ['opsone52', 'opsmoved52']) one52[w] = (await each(M3, m => FQ(w, m, addr()))).join();
+    check('0052: an ops manager with one market and no list asks there; the list wins when there is one', one52, { opsone52: 'no,in,no', opsmoved52: 'no,no,in' });
+    check('0052: that is what the page shows them (who-sees.js)', Object.keys(one52).map(w => M3.map(m => (require('../assets/js/who-sees.js').can({ role: 'ops', market: 'NJ', markets: { opsone52: null, opsmoved52: ['FL'] }[w] }, 'folders', m) ? 'in' : 'no')).join()), Object.keys(one52).map(w => one52[w]));
+    check('0052: a listing named must be in the market the ask names, both ways round, for the owner too; the desktop app is not held to it',
+      [await FQ('opsnj52', 'NJ', addr(), { pid: L52.NJ }), await FQ('opsnj52', 'NJ', addr(), { pid: L52.NYC }), await FQ('opsnj52', 'NYC', addr(), { pid: L52.NJ }), await FQ('opsboth52', 'NJ', addr(), { pid: L52.FL }), await FQ('matt', 'NJ', addr(), { pid: L52.NYC }), await FQ('matt', 'NYC', addr(), { pid: L52.NYC }), await FQ('helper', 'NJ', addr(), { pid: L52.NYC })],
+      ['in', 'no', 'no', 'no', 'no', 'in', 'in']);
+    check('0052: a listing that is not there is refused', await FQ('matt', 'NJ', addr(), { pid: '00000000-0000-0000-0000-000000000052' }), 'no');
+
+    /* one open ask per place */
+    check('0052: one street name in two New Jersey towns: both open; the same town twice, in any case, is refused; the same in Florida', [await FQ('matt', 'NJ', '9 Shore Rd', { town: 'Town A' }), await FQ('matt', 'NJ', '9 Shore Rd', { town: 'Town B' }), await FQ('matt', 'NJ', '9 shore rd', { town: 'town a' }),
+      await FQ('matt', 'FL', '9 Shore Rd', { town: 'Town A' }), await FQ('matt', 'FL', '9 Shore Rd', { town: 'Town B' }), await FQ('matt', 'FL', '9 Shore Rd', { town: 'Town B' })], ['in', 'in', 'open', 'in', 'in', 'open']);
+    check('0052: New York as before: a town makes no second place; no town at all is one place', [await FQ('matt', 'NYC', '9 Shore Rd', { town: 'Town A' }), await FQ('matt', 'NYC', '9 Shore Rd', { town: 'Town B' }), await FQ('matt', 'NJ', '10 Shore Rd'), await FQ('matt', 'NJ', '10 Shore Rd')], ['in', 'open', 'in', 'open']);
+
+    { const GP = require('../assets/js/places.js'), T = ['Wall', 'Wall Township', 'WALL TWP.', 'Wall, NJ', 'wall  nj', 'Wall Borough', 'Red Bank', 'Red Bank Boro', 'Township of Wall', 'Wallington', 'Village', 'St. Johns', 'St Johns, FL'], off = [];
+      for (const a of T) for (const b of T) { const at = addr(); await FQ('matt', 'NJ', at, { town: a }); const got = await FQ('matt', 'NJ', at, { town: b }); if ((got === 'open') !== GP.sameTown(a, b)) off.push([a, b, got]); }
+      check('0052: two spellings of one town are one place, exactly as places.js sameTown has it', off, []);
+      const at = addr(); check('0052: a blank town is a place of its own to the index (no index can make it equal to every town)', [await FQ('matt', 'NJ', at), await FQ('matt', 'NJ', at, { town: '  ' }), await FQ('matt', 'NJ', at, { town: 'Wall' })], ['in', 'open', 'in']); }
+
+    /* run again, the grants, and every older line of ask_stage kept */
+    const sig52 = async () => JSON.stringify([(await db.query(`select p.proname, md5(p.prosrc) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,
+      (await db.query(`select policyname, cmd, qual, with_check from pg_policies order by tablename, 1`)).rows, (await db.query(`select indexdef from pg_indexes where tablename = 'folder_requests' order by 1`)).rows]);
+    const s52 = await sig52();
+    await db.exec(SQL52);
+    check('0052: running it again changes nothing', await sig52() === s52, true);
+    check('0052: both functions are security definer with their search path pinned; a signed-in person runs them, anon does not', (await db.query(`select p.proname, p.prosecdef sd, p.proconfig cfg, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p where p.proname in ('ask_stage', 'may_ask_folder_for') order by 1`)).rows,
+      ['ask_stage', 'may_ask_folder_for'].map(f => ({ proname: f, sd: true, cfg: ['search_path=public'], a: true, n: false })));
+    const body = f => { const t = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => x.startsWith(f))), 'utf8').replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.ask_stage(')) + 2; return t.slice(i, t.indexOf('$$;', i)).split('\n'); };
+    check('0052: only these lines of 0046\'s ask_stage are not in it', body('0046').filter(l => body('0052').indexOf(l) === -1).map(l => l.trim()),
+      ['select role, name, markets into v_role, v_name, v_markets from public.members where user_id = auth.uid() and active;', 'select market, side, asana_gid, stage into v_market, v_side, v_gid, v_stage from public.properties where id = p_id;', "if v_market is distinct from 'NYC' or coalesce(v_side, '') = 'buy' or coalesce(v_gid, '') = '' then",
+        '-- the switch: on, and heard from in the last 15 minutes', "where kind = 'stage-write' and ok and detail in ('on', 'on+back') and checked_at > now() - interval '15 minutes';"]);
+    check('0052: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+
+    /* the way back */
+    await clear();
+    await each(M3, m => ask('matt', L52[m]));
+    let u52 = null; try { await db.exec(undo52); await db.exec(undo52); } catch (e) { u52 = e.message; }
+    check('0052: the undo applies, twice: another market\'s waiting move is failed in plain words, New York\'s still waits', [u52].concat(await each(M3, async m => { const r = (await db.query(`select status, error from public.asana_writes where property_id = $1`, [L52[m]])).rows[0]; return [r.status, r.error]; })),
+      [null, ['waiting', null], ['failed', 'that change is switched off right now. Change it in Asana'], ['failed', 'that change is switched off right now. Change it in Asana']]);
+    check('0052: of two open asks for one address the newer is failed and the older still waits, and the index is 0033\'s again', [(await db.query(`select market, town, status, message is not null m from public.folder_requests where address = '9 Shore Rd' order by market, town`)).rows, await FQ('matt', 'NJ', '9 Shore Rd', { town: 'Town C' })],
+      [[{ market: 'FL', town: 'Town A', status: 'waiting', m: false }, { market: 'FL', town: 'Town B', status: 'failed', m: true }, { market: 'NJ', town: 'Town A', status: 'waiting', m: false }, { market: 'NJ', town: 'Town B', status: 'failed', m: true }, { market: 'NYC', town: 'Town A', status: 'waiting', m: false }], 'open']);
+    await clear();
+    const src = async () => (await db.query(`select prosrc from pg_proc where proname = 'ask_stage'`)).rows[0].prosrc.replace(/\r\n/g, '\n');
+    check('0052: after the undo ask_stage is 0046\'s to the letter, the folder policy asks the role only, and the new function is gone', [await src() === body('0046').join('\n'), await one('matt', L52.NJ), await FQ('opsnj52', 'NYC', addr()), (await db.query(`select count(*)::int n from pg_proc where proname = 'may_ask_folder_for'`)).rows[0].n], [true, 'not this listing', 'in', 0]);
+    check('0052: and an ops manager\'s markets are 0046\'s again: the list only', [await one('ops52', L52.NYC), await one('opsoneny52', L52.NYC)], ['asked', 'not allowed']);
+    const s52u = await sig52();
+    await db.exec('begin'); await db.exec(SQL52); await db.exec('rollback');
+    check('0052: run inside one transaction and rolled back, it leaves nothing', await sig52() === s52u, true);
+    let b52 = null; try { await db.exec(SQL52); } catch (e) { b52 = e.message; }
+    check('0052: it applies again after the undo', [b52, await sig52() === s52], [null, true]);
+
+    await clear();
+    await db.query(`delete from public.folder_requests where address ~* '^(52 folder|9 shore|10 shore) '`);
+    await db.query(`delete from public.dev_pipeline where asana_gid like '52999%'`);
+    await db.query(`delete from public.dev_projects where slug = '52-dev'`);
+    await db.query(`delete from public.properties where slug like '52-test-%'`);
+    await db.query(`delete from public.sync_state where kind like 'stage-write%'`);
+    for (const k of ['ops52', 'opsnj52', 'opsboth52', 'opsnone52', 'agent52']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
   /* ---------- the switch: the shared account stops ---------- */

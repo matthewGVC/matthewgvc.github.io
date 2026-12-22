@@ -101,6 +101,7 @@
 <script src="../../assets/js/place-folder.js"></script>
 <script src="../../assets/js/folder-request.js"></script>
 <script src="../../assets/js/folder-preview.js"></script>
+<script src="../../assets/js/stage-moves.js"></script>
 <script src="../../assets/js/folder-ask.js"></script>
 <script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
@@ -116,6 +117,8 @@
   /* Start a listing (R6 part 1): the markets the switch row names, what the workspace already knows there, and whether a
      listing ask has outrun its six minutes. With no fresh switch row all three stay empty and the page is the folder-only one. */
   var startOn = [], known = { buildings: [], places: [], deals: [] }, slow = false;
+  // the markets this person may ask in, and the ones where a listing off the market is brought back from its own page
+  var mine = [], backOn = [];
   // a fresh folder for the listing the stop names (door A, D166): the one being confirmed, then the one asked for; and each street number's listings, read once
   var sure = null, freshFor = null, there = {};
   var TODAY = { title: $('apTitle').textContent, lead: $('apIntro').innerHTML, label: $('form').getAttribute('aria-label') };
@@ -123,9 +126,9 @@
     lead: 'Makes the folder and the Asana task, then the listing\'s page is ready to fill in. <a href="../guide/">How we name and file</a>' };
   var JOINED_FOLDER = 'A folder is already being made for this address. Start the listing when it is done.';
   var NOT_STARTED = 'The listing was not started: starting listings is switched off just now.';
-  var MAIL = 'Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', DONE_NOTE = 'The checklist is in Asana and your teammates have been emailed.', FIND = 'Open Asana and search for this address. If the task is there, ask Matt to finish the listing.';
+  var FIND = 'Open Asana and search for this address. If the task is there, ask Matt to finish the listing.';
   var START_MAYBE = 'The Asana task may have been made. Check Asana before trying again.';
-  var NEED = 'Choose the point person to start.', LEAVE = 'You can leave this page. It carries on.';
+  var NEED = 'Choose the point person to start.', NEED_TOWN = 'Type the town to start.', LEAVE = 'You can leave this page. It carries on.';
   var OLDER = 'This address had an older folder. It is untouched, and the new listing has its own folder inside it.';
   // what a screen reader is told beside each of a listing ask's lines (the dot says it to the eye)
   var SAID = { done: 'Done', doing: 'In progress', wait: 'Waiting', failed: 'Not made' };
@@ -138,6 +141,8 @@
   function plan() { return FP.of(f); }
   // the new form is for a market the switch names; a request on screen says for itself which kind it is
   function starting() { return req ? req.start_listing === true : startOn.indexOf(f.market) !== -1; }
+  // a new listing says its town where two towns can hold one street and number; its folder uses it only where the rule does
+  function townAsked() { return FP.townRequired(f.market, f.type) || (starting() && MK.townMatters(f.market)); }
   function townKey(t) { return FR.tidy(String(t || '').replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/gi, ' ')).toLowerCase(); }
 
   /* the agents a listing can be led by: the roster's people Asana's Point Person field can name, this market's and the founders */
@@ -166,7 +171,7 @@
   }
   // is a listing at the address, unit and town typed (a town missing on either side passes)
   function atHome() {
-    var a = FR.tidy(f.address), unit = ADDR.unitKey(f.unit), town = FP.townRequired(f.market, f.type) ? townKey(f.town) : '';
+    var a = FR.tidy(f.address), unit = ADDR.unitKey(f.unit), town = townAsked() ? townKey(f.town) : '';
     return function (r) {
       var u = P.unitOf({ address: r.address, unit: r.unit }), t = townKey(r.city);
       return !!u.address && ADDR.sameStreet(u.address, a) && ADDR.unitKey(u.unit) === unit && (!t || !town || t === town);
@@ -198,7 +203,7 @@
   // the newest earlier listing of this kind is only off the market: it may be the same one coming back
   function backHtml(s) {
     var kind = f.type === 'rental' ? 'rental' : 'sale', last = s ? null : earlierHere().filter(function (r) { return (r.kind || 'sale') === kind; })[0];
-    return last && last.stage === 'Off market' ? 'The earlier listing is off the market. If this is the same listing coming back, ' + (MK.bringBack(f.market) ? 'bring it back' : 'move it back in Asana') + ' instead. <a class="tap" href="../job/?listing=' + esc(encodeURIComponent(last.id)) + '">Open ' + esc(last.label || 'the listing') + '</a>' : '';
+    return last && last.stage === 'Off market' ? 'The earlier listing is off the market. If this is the same listing coming back, ' + (backOn.indexOf(f.market) !== -1 ? 'bring it back' : 'move it back in Asana') + ' instead. <a class="tap" href="../job/?listing=' + esc(encodeURIComponent(last.id)) + '">Open ' + esc(last.label || 'the listing') + '</a>' : '';
   }
   /* under the stop: a clean year folder for the listing already here, when it is in Prep and its folder is one the standard keeps it in */
   function freshHtml(s) {
@@ -225,19 +230,20 @@
     return null;
   }
   function stopHtml(s) { return s ? esc(s.text) + (s.href ? ' <a class="tap" href="' + esc(s.href) + '">' + esc(s.link) + '</a>' : '') : ''; }
-  function ready(w, s) { return !!w.path && (!starting() || (!!f.lead && !s)); }
-  // the button's reason, said only when the point person is the one thing missing
-  function needWord(w, s) { return starting() && w.path && !s && !f.lead ? NEED : ''; }
+  function ready(w, s) { return !!w.path && (!starting() || (!!f.lead && !s && !noTown())); }
+  function noTown() { return townAsked() && !FR.tidy(f.town); }
+  // the button's reason, once the address reads: the town first, then the point person
+  function needWord(w, s) { return !starting() || !w.path || s ? '' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   function formHtml() {
-    var w = plan(), needTown = FP.townRequired(f.market, f.type), on = starting(), s = on ? stopOf() : null, fresh = on ? freshHtml(s) : '';
+    var w = plan(), needTown = townAsked(), on = starting(), house = on && MK.townMatters(f.market), s = on ? stopOf() : null, fresh = on ? freshHtml(s) : '';
     if (on) readThere();
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
-        MK.CODES.map(function (c) { return '<button type="button" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
+        mine.map(function (c) { return '<button type="button" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
     var type = '<div class="ap-row"><span class="lbl" id="apTypeL">' + (on ? 'Sale or rental' : 'It is a') + '</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
         '<button type="button" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>';
-    var address = '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="For example 153 E57" value="' + esc(f.address) + '"></label>' +
-        '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="For example 8F" value="' + esc(f.unit) + '"></label></div>';
+    var address = '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="' + (house ? 'For example 12 Elm St' : 'For example 153 E57') + '" value="' + esc(f.address) + '"></label>' +
+        '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="' + (house ? 'Blank for a house' : 'For example 8F') + '" value="' + esc(f.unit) + '"></label></div>';
     var hint = '<p class="ap-hint">Write the address as Asana does. Leave the unit blank for a house or a whole building.</p>';
     var town = needTown ? '<label class="ap-row"><span class="lbl">Town</span><input class="inp" id="apTown" maxlength="80" autocomplete="off" value="' + esc(f.town) + '"></label>' : '';
     var go = whereHtml(w, s), where = '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(go.path) + '</p>' + (on ? '<p class="ap-note" id="apInside">' + esc(go.note) + '</p>' : '') + '</div>';
@@ -250,14 +256,14 @@
     if (f.lead && !people.some(function (a) { return a.id === f.lead; })) f.lead = '';
     // the stop sits right under the address it is about, then how to write one, then the matches
     return '<div class="ap-form">' + market + address + '<p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p><div class="ap-sug" id="apFresh">' + fresh + '</div><p class="ap-need" id="apBack">' + backHtml(s) + '</p>' +
-      '<p class="ap-hint" id="apHow">Start with the street number, like 1 Test St. Leave Unit blank for a house or a whole building.</p>' +
+      '<p class="ap-hint" id="apHow">' + (house ? 'Start with the street number, like 12 Elm St. Leave Unit blank for a house.' : 'Start with the street number, like 1 Test St. Leave Unit blank for a house or a whole building.') + '</p>' +
       '<div class="ap-sug" id="apSug">' + sugHtml() + '</div>' + type + town +
       // a listing already here is not started again, so what starts one is not drawn
       '<div class="ap-form" id="apRest"' + (s && s.listing ? ' hidden' : '') + '><label class="ap-row"><span class="lbl">Point person</span><select class="inp" id="apLead"><option value="">Choose an agent</option>' +
         people.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === f.lead ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></label>' +
       '<p class="ap-need" id="apNeed">' + esc(needWord(w, s)) + '</p>' +
       '<p class="ap-hint">The agent who leads the listing. Every other fact is filled in on the listing\'s page.</p>' + where +
-      '<div><p class="ap-mail" id="apMail">' + esc(MAIL) + '</p><button class="b primary" type="button" id="apGo" aria-describedby="apNeed apMail"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + 'Start the listing</button></div></div>' + error;
+      '<div><p class="ap-mail" id="apMail">' + esc(MK.startWords(f.market, f.type).before) + '</p><button class="b primary" type="button" id="apGo" aria-describedby="apNeed apMail"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + 'Start the listing</button></div></div>' + error;
   }
   function placeOf() { return req.address + (req.unit ? ' - ' + req.unit : ''); }
   // the place in a listing ask's own sentences, as people write it (a folder's or a task's name is the rule's, never this)
@@ -284,7 +290,9 @@
   function startView() {
     var open = ASK.open(req), failed = req.status === 'failed', made = madeListing(), states = FR.stepStates(req), tail = '';
     if (open && !slow) tail += '<p class="ap-note" id="apLeave">' + esc(LEAVE) + '</p>';
-    if (made) tail += '<p class="ap-note" id="apDoneNote">' + esc(DONE_NOTE) + '</p>';
+    var after = made ? MK.startWords(req.market, req.type).after : '', left = made && ASK.result(req).townLeftOut;
+    if (after) tail += '<p class="ap-note" id="apDoneNote">' + esc(after) + '</p>';
+    if (left) tail += '<p class="ap-note" id="apTownLeft">' + esc('Asana\'s City/Hood list has no ' + left + ', so it was left blank. Add it in Asana.') + '</p>';
     if (made && ASK.result(req).path) tail += '<p class="ap-path" id="apMade" style="margin-top:12px">' + esc(ASK.result(req).path) + '</p>';
     if (made && ASK.result(req).olderFolder) tail += '<p class="ap-note" id="apOlder">' + esc(OLDER) + '</p>';
     if (copied) tail += '<p class="ap-note" data-joined>' + esc(copied) + '</p>';
@@ -463,14 +471,16 @@
   var wired = false;
   function show(me, markets) {
     if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner and ops managers', 'Ask Matt or the ops manager to add it.');
-    if (!f.market && me.market && MK.get(me.market)) f.market = me.market;
+    mine = MK.CODES.filter(function (c) { return GVC_SEES.can(me, 'folders', c); });
+    if (!f.market && mine.length === 1) f.market = mine[0];
+    if (!f.market && me.market && mine.indexOf(me.market) !== -1) f.market = me.market;
     $('gate').hidden = true; $('form').hidden = false;
     var draw = function () { paint(); if (!wired) { wired = true; wire(); } };
-    startOn = markets || [];
+    startOn = (markets || []).filter(function (c) { return mine.indexOf(c) !== -1; });
     if (!startOn.length) return draw();
     head();
     GVC_SKEL.show($('form'), 'line', 4);
-    return readKnown().then(function () { GVC_SKEL.done($('form')); draw(); });
+    return Promise.all([readKnown(), ASK.backMarkets().then(function (b) { backOn = b; })]).then(function () { GVC_SKEL.done($('form')); draw(); });
   }
   function load() {
     return P.whoAmI().then(function (me) {

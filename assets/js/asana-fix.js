@@ -198,6 +198,7 @@
     field: 'the Asana task has no field for that. Tell Matt',
     number: 'Asana takes only a number there',
     choice: 'Asana has no such choice. Tell Matt',
+    zipList: 'Asana\'s list of zips does not have this one. Ask Matt to add it there, then choose it on the Asana task',   // Facts sends an unchanged zip only once
     link: 'this listing\'s Asana link has changed. Tell Matt',
     fit: 'this listing can\'t be changed from here any more. Change it in Asana',
     duplicate: 'the Asana task is marked as a duplicate. Tell Matt',

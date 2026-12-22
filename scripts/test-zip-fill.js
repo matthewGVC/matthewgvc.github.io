@@ -116,10 +116,20 @@ check('another borough, a town not on the list, or none: no', ['Brooklyn', 'Samp
 }
 
 /* ---------- the stand-ins ---------- */
-/* o: { fieldType, onPut(task, zip), rules, me } */
+/* Asana's Zip is a dropdown. The stand-in answers as Asana does: only the parts a read asks for, a choice written by its own number, and a 400 for a
+   choice it has not got or has switched off. o: { kind: 'text' (the field as text everywhere), types: { project: type }, taskType, onPut(task, zip), ... }; w.options is its list */
+const LISTED = ['07701', '07702', '07703', '07704', '07705', '07706', '07709', '07711', '07712', '07713', '07799', '10001', '10002', '10003', '10021', '10022', '10077', '10078', '10099', '10451', '11101', '33483'];
+const RETIRED = '07789', UNLISTED = '07788';
+const pick = (x, keys) => { const out = { gid: x.gid }; keys.forEach(k => { const [a, b] = [k.split('.')[0], k.split('.').slice(1).join('.')], v = x[a];
+  if (v === undefined) return; if (!b || v === null) { out[a] = v; return; }
+  if (Array.isArray(v)) out[a] = v.map((y, i) => Object.assign((out[a] || [])[i] || {}, pick(y, [b]))); else out[a] = Object.assign(out[a] || {}, pick(v, [b])); }); return copy(out); };
+const asked = (p, pre) => decodeURIComponent((/opt_fields=([^&]*)/.exec(p) || [])[1] || '').split(',').filter(k => k.indexOf(pre) === 0).map(k => k.slice(pre.length));
 function world(rows, o) {
   o = o || {};
-  const w = { dir: fs.mkdtempSync(path.join(ROOT, 'out-')), home: fs.mkdtempSync(path.join(ROOT, 'home-')), rows, changes: [], writes: [], past: [], t: Date.parse('2026-12-22T15:00:00Z'), calls: [], puts: [], said: [], up: false, o };
+  const w = { dir: fs.mkdtempSync(path.join(ROOT, 'out-')), home: fs.mkdtempSync(path.join(ROOT, 'home-')), rows, changes: [], writes: [], past: [], t: Date.parse('2026-12-22T15:00:00Z'), calls: [], puts: [], raw: [], said: [], up: false, o };
+  const kind = o.taskType || o.kind || 'enum';
+  w.options = LISTED.map(z => ({ gid: 'z' + z, name: z, enabled: true })).concat({ gid: 'z' + RETIRED, name: RETIRED, enabled: false });
+  const hold = (f, v) => { f.display_value = v; if (kind === 'enum') f.enum_value = v === null ? null : { gid: 'z' + v, name: v }; else f.text_value = v; };
   const story = (t, sub, who, field) => t.stories.push({ gid: 's' + t.stories.length, type: sub === 'comment_added' ? 'comment' : 'system', resource_subtype: sub, created_at: new Date(w.t - (w.o.skew || 0)).toISOString(), created_by: who ? { gid: who, resource_type: 'user' } : null, custom_field: field ? { name: field } : undefined });
   w.story = story;
   w.tasks = {};
@@ -128,22 +138,24 @@ function world(rows, o) {
     w.tasks[r.asana_gid] = { gid: r.asana_gid, name: r.asana.name, completed: r.asana.completed, due_on: null, assignee: { gid: 'u1', name: 'Pat' }, followers: [{ gid: 'u1', name: 'Pat' }],
       memberships: [{ project: { gid: r.asana.projectGid, name: '📋 Listings' }, section: { gid: 'sec1', name: r.asana.section } }], subtasks: [], stories: [],
       custom_fields: [{ gid: 'cfS', name: 'Listing Status', resource_subtype: 'enum', enum_value: { gid: 'e1', name: 'Active' }, enum_options: [{ gid: 'e1', name: 'Active', enabled: true }] },
-        { gid: 'cfN', name: o.noteName || 'Note', resource_subtype: 'text', text_value: 'kept', display_value: 'kept' }, { gid: 'cfZ', name: '📍 Zip Code', resource_subtype: o.taskType || 'text', text_value: z, display_value: z }] };
+        { gid: 'cfN', name: o.noteName || 'Note', resource_subtype: 'text', text_value: 'kept', display_value: 'kept' }, Object.assign({ gid: 'cfZ', name: '📍 Zip Code', resource_subtype: kind }, kind === 'enum' ? { enum_options: w.options } : {})] };
+    hold(w.tasks[r.asana_gid].custom_fields[2], z);
   });
   w.zip = gid => w.tasks[gid].custom_fields[2].display_value;
-  w.setZip = (gid, v, who) => { const f = w.tasks[gid].custom_fields[2]; f.text_value = f.display_value = v; if (who) story(w.tasks[gid], 'text_custom_field_changed', who, '📍 Zip Code'); };
+  w.setZip = (gid, v, who) => { const f = w.tasks[gid].custom_fields[2]; hold(f, v); if (who) story(w.tasks[gid], kind + '_custom_field_changed', who, '📍 Zip Code'); };
   w.call = async (method, p, body) => {
     const bare = p.split('?')[0]; w.calls.push(method + ' ' + bare);
     if (o.onCall) await o.onCall(method, bare, w);
     if (bare === '/users/me') return { gid: 'app', name: 'The app' };
     let m = /^\/projects\/(\d+)\/(custom_field_settings|sections)$/.exec(bare);
-    if (m && method === 'GET') return m[2] === 'sections' ? [] : [{ custom_field: { gid: 'cfZ', name: '📍 Zip Code', resource_subtype: (o.types || {})[m[1]] || 'text' } }];
+    if (m && method === 'GET') return m[2] === 'sections' ? [] : [{ custom_field: pick({ gid: 'cfZ', name: '📍 Zip Code', resource_subtype: (o.types || {})[m[1]] || o.kind || 'enum', enum_options: w.options }, asked(p, 'custom_field.')) }];
     m = /^\/tasks\/(\d+)(\/subtasks|\/stories)?$/.exec(bare);
     const t = m && w.tasks[m[1]];
     if (m && !t) throw Object.assign(new Error('The Asana task is gone'), { status: 404 });
-    if (method === 'GET') return copy(m[2] === '/subtasks' ? t.subtasks : m[2] === '/stories' ? t.stories : t);
+    if (method === 'GET') return copy(m[2] === '/subtasks' ? t.subtasks : m[2] === '/stories' ? t.stories.map(s => pick(s, asked(p, ''))) : Object.assign({}, t, { custom_fields: t.custom_fields.map(f => pick(f, asked(p, 'custom_fields.'))) }));
     if (method === 'PUT' && !m[2] && Object.keys(body.data).join() === 'custom_fields' && Object.keys(body.data.custom_fields).join() === 'cfZ') {
-      const v = body.data.custom_fields.cfZ; w.puts.push([t.gid, v]);
+      const sent = body.data.custom_fields.cfZ, had = kind !== 'enum' || sent === null ? null : w.options.find(x => x.gid === sent), v = kind === 'enum' && had ? had.name : sent; w.raw.push(sent); w.puts.push([t.gid, v]);
+      if (kind === 'enum' && sent !== null && !(had && had.enabled)) throw Object.assign(new Error('Asana answered 400'), { status: 400 });
       const land = () => { w.setZip(t.gid, v, 'app'); if (o.onPut) o.onPut(t, v, w); };
       if (o.failPut) { const f = o.failPut(w.puts.length); if (f) { if (f.lands) land(); throw f.error; } }
       if (!o.deaf) land();
@@ -168,7 +180,7 @@ function world(rows, o) {
   w.count = f => JSON.parse(fs.readFileSync(path.join(w.home, f || 'zip-fill-count.json'), 'utf8')).n;
   return w;
 }
-const FNO = 'first NYC open --inbox-answered';
+const FNO = 'first NYC open --inbox-answered', FJO = 'first NJ open --inbox-answered';
 const TEST = o => row(Object.assign({ gid: FP.TASK, market: 'NYC', address: '1 Test St', unit: '1A', stage: 'Prep', section: '🟡  In Prep to List' }, o));
 const many = (k, o) => Array.from({ length: k }, () => row(Object.assign({ market: 'NYC', de: '10021' }, o)));
 const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.proved(); const p = await w.go('plan'); if (p.err) throw new Error(p.err); w.calls.length = 0; return w; };
@@ -180,20 +192,44 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const p = await w.go('plan');
     check('plan: reads only', [p.err, w.calls.every(c => /^GET /.test(c)), w.puts.length, w.changes.length], [null, true, 0, 0]);
     check('plan: the counts by market and group', p.r.counts.filter(c => c.fill || c.differing).map(c => [c.state, c.group, c.fill, c.differing]), [['NYC', 'open', 1, 0], ['NJ', 'open', 1, 1], ['NJ', 'completed', 1, 0]]);
-    check('plan: says the field, who the app is, who follows the test task, the ones with no zip of their own, the towns', [/Text in all three/, /writes in Asana as: The app/, /Following the test task: Pat/, /changed fact: 1\./, /New York \(\d, manhattan\)/, /All three projects' were read by hand on 2026-12-22 and none starts on Zip/].map(re => re.test(p.out)), [true, true, true, true, true, true]);
+    check('plan: says the field, who the app is, who follows the test task, the ones with no zip of their own, the towns', [/enum; .*A dropdown in all three\./, /writes in Asana as: The app/, /Following the test task: Pat/, /changed fact: 1\./, /New York \(\d, manhattan\)/, /All three projects' were read by hand on 2026-12-22 and none starts on Zip/].map(re => re.test(p.out)), [true, true, true, true, true, true]);
     check('plan: a dated list, to read and to run from', fs.readdirSync(w.dir).map(f => /^zip-fill-plan-2026-12-22-\d{6}\.(json|md)$/.test(f)), [true, true]);
-    const num = world([row({ de: '07701' }), TEST()], { types: { [LIST.NJ]: 'number' } }); num.proved();
-    const np = await num.go('plan'), nf = await num.go(FNO);
-    check('a Zip field that is not text in one project: said, and nothing runs', [/STOP AND ASK MATT/.test(np.out), /not text/.test(nf.err), num.puts.length], [true, true, 0]);
+    for (const [name, o] of [['a number in one project', { types: { [LIST.NJ]: 'number' } }], ['text in one project, a dropdown in the others', { types: { [LIST.NJ]: 'text' } }], ['a date in all three', { kind: 'date' }]]) {
+      const x = world([row({ de: '07701' }), TEST()], o); x.proved(); const a = await x.go('plan'), b = await x.go(FJO), c = await x.go('prove');
+      check('the Zip field is ' + name + ': said, and nothing runs', [/STOP AND ASK MATT/.test(a.out), /cannot be filled/.test(b.err), /cannot be filled/.test(c.err), x.puts.length], [true, true, true, 0]);
+    }
+    const tx = world([row({ de: '07701' }), row({ de: UNLISTED }), TEST()], { kind: 'text' }); tx.proved(); const tp = await tx.go('plan'), tf = await tx.go(FJO);
+    check('text in all three still works, as it is, and has no list to be missing from', [/Text in all three/.test(tp.out), tf.err, tx.raw], [true, null, ['07701', UNLISTED]]);
+    const tu = await tx.go('undo ' + tx.logs(/^zip-fill-log/)[0]); check('  and its undo', [tu.err, tx.rows.slice(0, 2).map(x => tx.zip(x.asana_gid))], [null, [null, null]]);
+  }
+  /* ---------- the dropdown ---------- */
+  {
+    const w = await ready([row({ de: '07701' }), row({ de: UNLISTED }), row({ de: RETIRED })]), g = i => w.rows[i].asana_gid, p = await w.go('plan'), say = z => 'Asana\'s Zip list has no ' + z + '. Add it there first, then run plan again';
+    check('a zip that is not a choice, or a switched-off one, is a person\'s, in words', [p.r.fill.map(e => e.gid), p.r.person.map(e => [e.gid, e.kind, e.why])], [[g(0)], [[g(1), 'choice', say(UNLISTED)], [g(2), 'choice', say(RETIRED)]]]);
+    let r = await w.go(FJO); check('what is sent is the choice\'s own number, never the digits; what is not a choice is never sent and is no failure', [r.err, r.r.landed, w.raw, w.written()], [null, 1, ['z07701'], [g(0) + '|07701']]);
+    check('  the group can pass', (await w.go('pass NJ open')).err, null);
+    w.options.push({ gid: 'z' + UNLISTED, name: UNLISTED, enabled: true }); r = await w.go('rest NJ open'); check('added to Asana\'s list since: not sent on the old plan', [r.err, w.raw.length, /run plan again/.test(r.out)], [null, 1, true]);
+    w.rows[0].asana.fields[ZIP] = '07701'; const q = await w.go('plan'); r = await w.go('rest NJ open'); check('  and a new plan takes it in', [q.r.fill.map(e => e.zip), r.err, w.raw], [[UNLISTED], null, ['z07701', 'z' + UNLISTED]]);
+    // switched off while the run is going: a person's, not on the permanent list, not counted, and the run goes on
+    const v = await ready([row({ de: '07701' }), row({ de: '07702' }), row({ de: '07703' })]); v.o.onSleep = () => { v.o.onSleep = null; v.options.find(x => x.name === '07702').enabled = false; };
+    r = await v.go(FJO); check('a choice switched off mid-run: skipped for a person before anything is counted or listed', [r.err, v.raw, v.count(), v.written().length, new RegExp('For a person: .*' + v.rows[1].asana_gid + '.*has no 07702').test(r.out)], [null, ['z07701', 'z07703'], 2, 2, true]);
+    // the check after a write: another choice there, and a choice cleared by a teammate
+    const c = await ready(many(2), { onPut: (t0, z, y) => { if (!y.done) { y.done = true; y.setZip(t0.gid, null, 'u1'); } } }); await c.go(FNO); r = await c.go(FNO); check('a teammate clears it at once: the next run reads their edit in the stories, and the blank as blank', [r.err, c.events().filter(x => x.event === 'checked').map(x => x.landed)], [null, [false, true]]);
+    const kinds = Array.from(new Set(w.tasks[g(0)].stories.map(s => s.resource_subtype))); check('the stories are the dropdown\'s own kind', kinds, ['enum_custom_field_changed']);
+    const rec = w.events().find(x => x.event === 'before'); check('the record keeps the blank as nothing', [Object.keys(rec.record.fields).indexOf('📍 Zip Code') !== -1, rec.record.fields['📍 Zip Code']], [true, null]);
+    const u = await w.go('undo ' + w.logs(/^zip-fill-log/)[0]); check('undo clears a choice with nothing, and reads it back as blank', [u.err, w.raw.slice(-1), w.zip(g(0))], [null, [null], null]);
   }
   /* ---------- prove ---------- */
   {
     const w = world([TEST({ asana: '10001' }), row({ de: '07701' })]);
     let p = await w.go('prove');
-    check('prove: clears what was there, writes 10021, clears it, puts back what was there; that one task only', [p.err, w.puts], [null, [[FP.TASK, null], [FP.TASK, '10021'], [FP.TASK, null], [FP.TASK, '10001']]]);
+    check('prove: clears what was there, writes 10002, clears it, puts back what was there; that one task only', [p.err, w.puts], [null, [[FP.TASK, null], [FP.TASK, '10002'], [FP.TASK, null], [FP.TASK, '10001']]]);
     check('prove: each counted, none on the permanent list', [w.count(), fs.existsSync(path.join(w.dir, 'zip-fill-written.json'))], [4, false]);
     check('prove: looks at 5, 15, 30 and 60 seconds after each', (p.out.match(/At (\d+) s/g) || []).join(' '), Array(4).fill('At 5 s At 15 s At 30 s At 60 s').join(' '));
-    const b = world([TEST()]); p = await b.go('prove'); check('prove, blank to begin with: writes and clears', [p.err, b.puts.map(x => x[1]), b.zip(FP.TASK)], [null, ['10021', null], null]);
+    const b = world([TEST()]); p = await b.go('prove'); check('prove, blank to begin with: writes and clears', [p.err, b.puts.map(x => x[1]), b.zip(FP.TASK)], [null, ['10002', null], null]);
+    const held = world([TEST({ asana: '10002' })]); p = await held.go('prove'); check('prove: the test task holds the proof\'s first zip: it uses the other', [p.err, held.puts.map(x => x[1])], [null, [null, '10003', null, '10002']]);
+    const noOne = world([TEST()]); noOne.options.splice(0, noOne.options.length, { gid: 'z10021', name: '10021', enabled: true }); p = await noOne.go('prove'); check('prove: neither of its zips in Asana\'s list: refused', [/no 10002 or 10003/.test(p.err), noOne.puts.length], [true, 0]);
+    const off = world([TEST({ asana: '10001' })]); off.options.find(x => x.name === '10001').enabled = false; p = await off.go('prove'); check('prove: a zip there that could not be put back: refused, nothing cleared', [/could not be put back/.test(p.err), off.puts.length], [true, 0]);
     check('prove takes no task', [/first <state>/.test((await b.go('prove 9001')).err), (await (async () => { try { await Z.main(['prove'], Object.assign(b.deps(), { task: '9001' })); } catch (e) { return e.message; } })())], [true, 'The proof runs on the test listing only.']);
     for (const [name, o, up, re] of [['the desktop app runs', {}, true, /is running/], ['another name', { name: '2 Other St' }, false, /not the test listing/], ['complete', { completed: true }, false, /complete/], ['another project', { project: LIST.NJ }, false, /not in the NYC/]]) {
       const x = world([TEST(o)]); x.up = up; p = await x.go('prove'); check('prove refuses: ' + name, [re.test(p.err), x.puts.length], [true, 0]);
@@ -221,7 +257,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     check('no comment, name or anything but the Zip is ever sent', [w.calls.filter(c => !/^GET /.test(c)).every(c => /^PUT \/tasks\/\d+$/.test(c)), rows.slice(0, 5).every(x => w.tasks[x.asana_gid].stories.every(s => s.type !== 'comment'))], [true, true]);
     check('the log: the whole record before, then writing, written, checked', w.events().slice(0, 4).map(x => [x.event, !!x.record]), [['before', true], ['writing', false], ['written', false], ['checked', false]]);
     r = await w.go('first NYC closed'); check('closed waits for open\'s pass', /NYC open comes first/.test(r.err), true);
-    r = await w.go('first NJ open'); check('New Jersey waits for New York', /NYC open comes first/.test(r.err), true);
+    r = await w.go(FJO); check('New Jersey waits for New York', /NYC open comes first/.test(r.err), true);
     r = await w.go('pass NYC open'); check('pass records it, and writes nothing in Asana', [r.err, w.puts.length], [null, 5]);
     r = await w.go(FNO); check('first is over once passed', /passed already/.test(r.err), true);
     const before = w.t; r = await w.go('rest NYC open');
@@ -234,23 +270,31 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const w = await ready(many(3)); let r = await w.go(FNO);
     check('a group of three: all three are the trial', [r.err, r.r.landed], [null, 3]); r = await w.go('pass NYC open'); check('and it can pass', r.err, null);
   }
+  {
+    // one to three in a group, none at all in New York's open one, and one zip not in Asana's list
+    const w = await ready([row({ market: 'NYC', de: '10021', stage: 'Sold' })].concat(many(3, { completed: true, stage: 'Sold' }), row({ de: '07701' }), row({ de: '07702', completed: true }), row({ de: UNLISTED, completed: true })));
+    let r = await w.go('first NYC closed'); check('nothing sent yet: the first run ever wants Matt\'s answer, whichever group it is', [/--inbox-answered/.test(r.err), w.calls.length, w.puts.length], [true, 0, 0]);
+    const steps = []; for (const s of ['first NYC closed --inbox-answered', 'pass NYC closed', 'first NYC completed', 'pass NYC completed', 'first NJ open', 'pass NJ open', 'first NJ completed', 'pass NJ completed']) { r = await w.go(s); steps.push(r.err); }
+    check('small groups: first and pass for each, on one plan, and no rest is needed', [steps, w.puts.length], [Array(8).fill(null), 6]);
+    r = await w.go('rest NYC completed'); check('  rest there sends nothing and does no harm', [r.err, r.r.sent], [null, 0]);
+  }
   /* the plan may be a day old: what is sent is worked out again first, and looked at again right before each write */
   {
     const rows = [row({ typed: '07701' }), row({ typed: '07702' }), row({ place: 'H1' }), row({ place: 'H2' }), row({ typed: '07704' }), row({ place: 'H1', typed: '07703', asana: '07703' }), row({ place: 'H2', typed: '07703', asana: '07703' })], w = await ready(rows);
     const fix = (r0, z) => { if (z) r0.core.facts.zip = { value: z, source: 'Matt', bySource: { Matt: z } }; else r0.core.facts = {}; };
     fix(w.rows[0], '07711'); fix(w.rows[1], null); fix(w.rows[5], '07712');
-    const r = await w.go('first NJ open'), out = w.events().filter(x => x.event === 'skipped').map(x => x.gid);
+    const r = await w.go(FJO), out = w.events().filter(x => x.event === 'skipped').map(x => x.gid);
     check('corrected or removed since the plan, its own or the home\'s other listing\'s: not sent', [r.err, w.puts, out], [null, [[rows[3].asana_gid, '07703'], [rows[4].asana_gid, '07704']], [0, 1, 2].map(i => rows[i].asana_gid)]);
-    const v = await ready([row({ typed: '07704' })]); v.rows[0].core.facts.zip = { value: '07705', source: 'Matt', bySource: { Matt: '07705' } }; const vr = await v.go('first NJ open');
+    const v = await ready([row({ typed: '07704' })]); v.rows[0].core.facts.zip = { value: '07705', source: 'Matt', bySource: { Matt: '07705' } }; const vr = await v.go(FJO);
     check('a new zip not in the plan: said, and the group is not finished', [v.puts.length, /run plan again/.test(vr.out), /Not passed/.test((await v.go('pass NJ open')).err), v.events().filter(x => x.event === 'first-done').map(x => x.why)], [0, true, true, ['plan again']]);
-    const y = await ready([row({ typed: '07704' })]); y.past.push({ property_id: y.rows[0].id, field: 'zip', source: 'Asana', new_value: '07704', note: null }); await y.go('first NJ open'); check('found to have held a zip since the plan: not sent', y.puts.length, 0);
-    const o1 = await ready([row({ place: 'H1', typed: '07703' }), row({ place: 'H1', typed: '07703', asana: '07703' })]); fix(o1.rows[0], null); const oq = await o1.go('first NJ open');
+    const y = await ready([row({ typed: '07704' })]); y.past.push({ property_id: y.rows[0].id, field: 'zip', source: 'Asana', new_value: '07704', note: null }); await y.go(FJO); check('found to have held a zip since the plan: not sent', y.puts.length, 0);
+    const o1 = await ready([row({ place: 'H1', typed: '07703' }), row({ place: 'H1', typed: '07703', asana: '07703' })]); fix(o1.rows[0], null); const oq = await o1.go(FJO);
     check('its own zip removed since the plan: not sent from the home\'s other listing either, until a new plan', [oq.err, o1.puts.length, /run plan again/.test(oq.out)], [null, 0, true]);
-    await o1.go('plan'); await o1.go('first NJ open'); check('  and a new plan may take it from there', o1.puts.map(x => x[1]), ['07703']);
+    await o1.go('plan'); await o1.go(FJO); check('  and a new plan may take it from there', o1.puts.map(x => x[1]), ['07703']);
     // changed while the run was going
     const m = await ready([row({ typed: '07701' }), row({ typed: '07702' }), row({ de: '07702' }), row({ place: 'H1' }), row({}), row({ typed: '07706' }), row({ place: 'H1', de: '07703', asana: '07703' })]); m.rows[4].core.facts = { zip: { bySource: { Matt: '07705' } } }; await m.go('plan');
     m.o.onSleep = () => { m.o.onSleep = null; fix(m.rows[1], null); m.rows[2].de.zip = null; m.rows[6].de.zip = '07713'; m.rows[4].asana_gid = '4444'; };
-    const g4 = m.rows[4].asana_gid, q = await m.go('first NJ open'), why = m.events().filter(x => x.event === 'skipped').map(x => x.why);
+    const g4 = m.rows[4].asana_gid, q = await m.go(FJO), why = m.events().filter(x => x.event === 'skipped').map(x => x.why);
     check('and the same while a run is going', [q.err, m.puts.map(x => x[1]), why], [null, ['07701', '07706'], ['The listing\'s own zip has changed since the plan', 'The listing\'s own zip has changed since the plan', 'The listing its zip came from says something else now', 'The listing is linked to another task now']]);
     // rest works it out again too
     const s = await ready(many(8, { market: 'NYC' })); await s.go(FNO); await s.go('pass NYC open'); s.rows[6].de.zip = null; const sr = await s.go('rest NYC open'); check('rest: the same', [sr.err, s.puts.length], [null, 7]);
@@ -267,7 +311,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     check('skipped and logged: filled, moved, renamed, [Duplicate], gone, completed since, relinked, its own zip changed', [r.err, w.puts, why], [null, [[g(8), '10021']],
       ['It does not come out the same as in the plan any more', 'It does not come out the same as in the plan any more', 'Zip is already filled', 'The task is not in its state\'s listings project', 'The task\'s name does not read as the listing\'s address', 'The task is marked [Duplicate]', 'the task is gone', 'The task was completed since the plan']]);
     check('a filled zip is left alone', w.zip(g(0)), '10099');
-    const x = await ready(many(1), { taskType: 'number' }), q = await x.go(FNO); check('a number field on the task: refused', [/not a text field/.test(q.err), x.puts.length], [true, 0]);
+    const x = await ready(many(1), { taskType: 'number' }), q = await x.go(FNO); check('a number field on the task: refused', [/cannot be filled/.test(q.err), x.puts.length], [true, 0]);
   }
   /* every kind of change stops it */
   const KINDS = [['a follower', t => t.followers.push({ gid: 'u9', name: 'Sam' }), 'follower_added', true], ['a comment', () => {}, 'comment_added', true], ['a subtask', t => t.subtasks.push({ gid: 'k9', name: 'Step', completed: false }), 'subtask_added', true],
@@ -291,7 +335,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const w = await ready(many(2), { onPut: (t, v, y) => { if (!y.done) { y.done = true; y.setZip(t.gid, '10077', 'u1'); } } });
     let r = await w.go(FNO); check('another zip there: stopped', /The zip now holds 10077/.test(r.err), true);
     r = await w.go(FNO); check('typed by a teammate: the next run goes on, and leaves it', [r.err, w.zip(w.puts[0][0]), w.puts.length], [null, '10077', 2]);
-    const x = await ready(many(2), { onPut: (t, v, y) => { if (!y.done) { y.done = true; y.setZip(t.gid, '10077', null); y.story(t, 'text_custom_field_changed', null, '📍 Zip Code'); } } });
+    const x = await ready(many(2), { onPut: (t, v, y) => { if (!y.done) { y.done = true; y.setZip(t.gid, '10077', null); y.story(t, 'enum_custom_field_changed', null, '📍 Zip Code'); } } });
     await x.go(FNO); r = await x.go(FNO); check('changed by a rule: it stays stopped', /^STOPPED/.test(r.err), true);
   }
   /* an edit the app's own account made: the workspace's own when it asked for it, else Matt's to clear */
@@ -333,9 +377,15 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
       // a clear that got stuck, with no story to explain what differs
       const w = await ready(many(2)); await w.go(FNO); w.o.onPut = t => { w.o.onPut = null; t.followers = []; }; const ul = 'undo ' + w.logs(/^zip-fill-log/)[0], a = await w.go(ul), g = w.puts[2][0], b = await w.go(ul + ' --matt-saw ' + g);
       check('a stuck clear is cleared the same way, and the undo goes on', [/^STOPPED/.test(a.err || ''), b.err, w.rows.slice(0, 2).map(x => w.zip(x.asana_gid))], [true, null, [null, null]]);
+      for (const back of [false, true]) {
+        const q = await ready(many(2)); q.o.onPut = t => { q.o.onPut = null; t.followers.push({ gid: 'u9', name: 'Sam' }); }; await q.go(FNO); const qg = q.puts[0][0]; if (back) q.tasks[qg].followers.pop();
+        const z = await q.go('undo ' + q.logs(/^zip-fill-log/)[0] + ' --matt-saw ' + qg); check('undo --matt-saw on a fill that stopped and was never checked again' + (back ? ', with nothing differing any more' : '') + ': noted, its zip left, named', [z.err, q.puts.length, q.zip(qg), q.events().some(x => x.event === 'checked' && x.gid === qg && x.mattSaw === true), new RegExp('For a person: .*' + qg).test(z.out)], [null, 1, '10021', true, true]);
+      }
+      { const q = await ready(many(2)); await q.go(FNO); const qg = q.puts[0][0], z = await q.go('undo ' + q.logs(/^zip-fill-log/)[0] + ' --matt-saw ' + qg); check('  and on one that was checked and clean: left too, the others cleared', [z.err, q.rows.slice(0, 2).map(x => q.zip(x.asana_gid)), new RegExp('For a person: .*' + qg).test(z.out)], [null, ['10021', null], true]); }
       // another zip later for the task Matt has seen: planned for a person, never sent
-      const v = await ready([row({ typed: '07701' }), row({ typed: '07702' })], { onPut: (t, z, y) => { if (!y.done) { y.done = true; t.followers = []; } } }); await v.go('first NJ open'); const vg = v.puts[0][0]; await v.go('first NJ open --matt-saw ' + vg);
+      const v = await ready([row({ typed: '07701' }), row({ typed: '07702' })], { onPut: (t, z, y) => { if (!y.done) { y.done = true; t.followers = []; } } }); await v.go(FJO); const vg = v.puts[0][0]; await v.go('first NJ open --matt-saw ' + vg);
       v.setZip(vg, null, 'u1'); v.rows[0].asana.fields[ZIP] = null; v.rows[1].asana.fields[ZIP] = '07702'; v.rows[0].core.facts.zip.bySource.Matt = '07709'; const p = await v.go('plan');
+      v.rows[0].asana.fields[ZIP] = '07701'; v.rows[0].core.facts.zip.bySource.Matt = '07701'; const p1 = await v.go('plan'); check('plan names a task Matt has seen whose zip landed', p1.r.person.map(x => [x.gid, x.kind, /holds 07701/.test(x.why)]), [[vg, 'seen', true]]);
       check('a task Matt has seen is a person\'s from then on', [p.r.fill.length, p.r.person.map(x => [x.gid, x.kind])], [0, [[vg, 'seen']]]);
     }
     // the two clocks
@@ -398,11 +448,11 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     check('  and pass refuses', /Not passed/.test((await w.go('pass NYC open')).err), true);
     w = await ready([row({ market: 'NYC', de: '10021' }), row({ market: 'NYC', de: '10021', stage: 'Sold' }), row({ de: '07701' })], { deaf: true }); r = await w.go(FNO);
     check('a group of one that Asana did not keep: not finished', [r.err, r.r.landed, /none of them landed/.test(r.out), w.events().filter(x => x.event === 'first-done').map(x => x.why)], [null, 0, true, ['none landed']]);
-    check('  so no later group starts, and it does not pass', [(await w.go('first NYC closed')).err, (await w.go('first NJ open')).err, (await w.go('pass NYC open')).err].map(e => /NYC open comes first|Not passed/.test(e)), [true, true, true]);
+    check('  so no later group starts, and it does not pass', [(await w.go('first NYC closed')).err, (await w.go(FJO)).err, (await w.go('pass NYC open')).err].map(e => /NYC open comes first|Not passed/.test(e)), [true, true, true]);
     {
       const ul = w.logs(/^zip-fill-log/).find(f => /-first-NYC-open/.test(f)); check('  the message names the way out', r.out.includes('undo ' + ul), true);
       const n = w.puts.length, u = await w.go('undo ' + ul); check('  undo of that log clears nothing and closes the trial', [u.err, u.r.cleared, w.puts.length], [null, 0, n]);
-      w.o.deaf = false; await w.go('plan'); const a = await w.go('first NYC closed'); await w.go('pass NYC closed'); const b = await w.go('first NJ open'); check('  and after a new plan the later groups go on', [a.err, a.r && a.r.landed, b.err, b.r && b.r.landed], [null, 1, null, 1]);
+      w.o.deaf = false; await w.go('plan'); const a = await w.go('first NYC closed'); await w.go('pass NYC closed'); const b = await w.go(FJO); check('  and after a new plan the later groups go on', [a.err, a.r && a.r.landed, b.err, b.r && b.r.landed], [null, 1, null, 1]);
     }
     w = await ready(many(9)); w.o.failPut = k => { w.o.deaf = k === 2; return null; }; r = await w.go(FNO); check('one blank among those that land: the run goes on to five', [r.err, r.r.landed, w.puts.length], [null, 5, 6]);
     w = await ready(many(9)); await w.go(FNO); await w.go('pass NYC open'); let first = true; w.o.failPut = () => { if (!first) return null; first = false; return { error: off(), lands: true }; };
@@ -418,7 +468,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
   /* ---------- undo ---------- */
   {
     const rows = [row({ de: '07701' }), row({ typed: '07702' }), row({ de: '07703' })], w = await ready(rows), g = i => rows[i].asana_gid;
-    let r = await w.go('first NJ open'); check('New Jersey runs when New York has nothing to fill', [r.err, r.r && r.r.landed], [null, 3]);
+    let r = await w.go(FJO); check('New Jersey runs when New York has nothing to fill', [r.err, r.r && r.r.landed], [null, 3]);
     // the sync brought each in; one was then changed by hand, one lost its first zero
     rows.forEach((x, i) => { const y = w.rows[i], z = w.zip(g(i)), by = Object.assign({ Asana: z }, i === 1 ? { Matt: z } : {}); y.core.facts = { zip: { value: z, source: i === 1 ? 'Matt' : 'Asana', bySource: by } }; y.core.zip = z; });
     w.setZip(g(2), '07799', 'u1'); w.setZip(g(0), '7701');
@@ -431,7 +481,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     check('undo: its own count, and the permanent list stays', [w.count('zip-fill-undo-count.json'), w.count(), w.written().length], [2, 3, 3]);
     r = await w.go('undo ' + log); check('undo again: nothing left to clear', [r.err, w.puts.length], [null, n0 + 2]);
     check('undo wants a log of this script', [(await w.go('undo zip-fill-plan-x.json')).err, (await w.go('undo ../secret.jsonl')).err].map(e => /Name one of/.test(e)), [true, true]);
-    const x = await ready([row({ de: '07701' })]); await x.go('first NJ open'); const f = x.rows[0]; f.core.facts = { zip: { value: '07701', source: 'Asana', bySource: { Asana: '07701' } } }; f.core.zip = '07701';
+    const x = await ready([row({ de: '07701' })]); await x.go(FJO); const f = x.rows[0]; f.core.facts = { zip: { value: '07701', source: 'Asana', bySource: { Asana: '07701' } } }; f.core.zip = '07701';
     x.onLog = e => { if (e.event === 'written') throw new Error('the PC went off'); }; await x.go('undo ' + x.logs(/^zip-fill-log/)[0]); x.onLog = null;
     check('undo stopped after the clear: the listing still shows it', [x.zip(f.asana_gid), f.core.zip], [null, '07701']);
     r = await x.go('undo ' + x.logs(/^zip-fill-log/)[0]); check('  and undo again puts the listing right', [r.err, f.core.zip, x.puts.length], [null, undefined, 2]);
@@ -473,7 +523,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     r = await c.go('undo ' + c.logs(/^zip-fill-log/)[0]); check('undo has its own hundred', [/used up/.test(r.err), c.puts.length], [true, 1]);
   }
   /* the command line */
-  check('what it will not take', ['', 'fill', 'plan now', 'first', 'first NYC', 'first CT open', 'rest NYC all', 'pass NYC open --matt-saw 5', 'first NYC open --matt-saw', 'undo', 'first NJ open --inbox-answered', 'rest NYC open --inbox-answered', 'plan --matt-saw 5', 'undo a.jsonl --matt-saw'].map(l => { try { Z.argsOf(l ? l.split(' ') : []); return l; } catch (e) { return null; } }).filter(Boolean), []);
+  check('what it will not take', ['', 'fill', 'plan now', 'first', 'first NYC', 'first CT open', 'rest NYC all', 'pass NYC open --matt-saw 5', 'first NYC open --matt-saw', 'undo', 'rest NYC open --inbox-answered', 'plan --matt-saw 5', 'undo a.jsonl --matt-saw'].map(l => { try { Z.argsOf(l ? l.split(' ') : []); return l; } catch (e) { return null; } }).filter(Boolean), []);
 
   fs.rmSync(ROOT, { recursive: true, force: true });
   console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

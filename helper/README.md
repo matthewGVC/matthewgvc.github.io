@@ -376,19 +376,21 @@ exit ends it). Run it from the main repo folder.
 - **The zip fill** (R10; `zip-fill.js`): each listing's zip into its Asana task where the Zip is blank, once, run by hand after a backup; nothing in the app calls it. Every file it
   writes is in the main checkout's `exports\`. The zip is Elliman's or one a person typed, for this listing, another listing of the same home, or (New York) other units
   of the building; sources that disagree go on a list for a person, and so does a blank task that our own records show once held a zip (a person may have cleared it). No comment is ever sent, and a filled zip is never touched.
+  Asana's Zip is a dropdown, so only a zip on its list can go in. `plan` names one that is not ("Asana's Zip list has no 07788. Add it there first"): a person adds it in Asana, and a new `plan` takes it in. Nothing here adds to that list.
   1. `node helper/zip-fill.js plan` reads only: `zip-fill-plan-<date>-<time>.md`, with the counts by market and group (open, closed, completed). A run wants a plan under a day old,
      and works it out again from a fresh read before it sends: a zip corrected or removed since the plan is not sent.
-  2. `node helper/zip-fill.js prove`, the app stopped: the test listing's task only, about 2 to 4 minutes. Then look at Matt's inbox, reading only. Only the newest proof counts: one that fails cancels an earlier pass.
+  2. `node helper/zip-fill.js prove`, the app stopped: the test listing's task only (10002, or 10003 when it holds that), about 2 to 4 minutes. Then look at Matt's inbox, reading only. Only the newest proof counts: one that fails cancels an earlier pass.
   3. `first <state> <group>` (five, each watched for a minute), then its result in the handoff, then `pass <state> <group>`, then `rest <state> <group>` (20 at a time). New York first; open,
-     then closed, then completed. The very first is `first NYC open --inbox-answered`: it refuses without that flag, which says Matt's answer about whose inbox to look at is in the handoff.
+     then closed, then completed. The first run ever, whichever group it is, wants `--inbox-answered` (`first NYC open --inbox-answered`): it refuses without that flag, which says Matt's answer about whose inbox to look at is in the handoff.
+     A group with nothing to fill needs no step at all, and one of five or fewer is done after `first` and `pass`: `rest` has nothing left to send.
      A run stops once Asana has kept nothing on two tasks, and a group whose zips were sent with none landing is not finished: the later groups wait. The way on is `undo` of that
      group's `first` log: it clears nothing there and closes the trial. Then `plan` again, and the later groups can go on (one with more to fill still needs a new `first` and `pass`).
   - It stops at the first difference on a task besides the Zip. The next run goes on only when the task's own stories show a teammate made that edit, or the app did because
     the workspace asked for it (a finished row in `asana_writes`, with the value the task holds). Everything else goes to Matt first, a rule's change and one that left no story too;
-    then `--matt-saw <task>` on `first`, `rest` or `undo` lets go whatever differs on that one task. The log keeps what it was, and nothing is ever sent to that task again.
+    then `--matt-saw <task>` on `first`, `rest` or `undo` lets go whatever differs on that one task. The log keeps what it was, and nothing is ever sent to that task again, not even by the `undo` it is given to; `plan` names it from then on.
   - 100 writes a New York day (`zip-fill-count.json` in the app's home), the proof included. `zip-fill-written.json` is every task and zip ever sent: never sent again, and **never delete it**.
   - `undo <log>`, only on Matt's word and with the app stopped: clears the zips that log filled that are still ours, and takes Asana's value off the listing. One that never landed is left
-    alone, and so is one whose stories show anybody but the app touched the zip since, or don't say: those are named for a person. After an undo no group goes on, passed or not, before a
+    alone, and so is one whose stories show anybody but the app touched the zip since, or don't say: those are named for a person. The app writes under Matt's own Asana account, so if Matt types the same zip again by hand after the fill, `undo` can't tell it from ours and clears it. After an undo no group goes on, passed or not, before a
     new `plan`; then the undone group needs `first` and `pass` again, and the later groups wait for it, `rest` too. `--matt-saw <task>` as above. Tests: `node scripts/test-zip-fill.js`.
 - The Asana name fix (stage 2, decision 12; `asana-name-fix.js`): **off** until the config says
   `"asanaNameFix": true`. When on, the same one-minute job renames up to 20 tasks a run to the

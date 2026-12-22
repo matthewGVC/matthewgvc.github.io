@@ -19,6 +19,8 @@ const T = FP.TASK, P = FP.PROJECT, NOW = new Date('2026-12-22T15:00:00Z');
 const copy = x => JSON.parse(JSON.stringify(x));
 const DATE = { exclusiveOn: '2026-10-01', exclusiveExpiresOn: '2027-04-01', acceptedOfferOn: null, contractOn: null, ccOn: null, closedOn: null };
 
+/* the Zip is a dropdown in Asana: it takes a choice's own number, and only one that is switched on */
+const zipBox = z => ({ gid: 'cfZ', name: '📍 Zip Code', resource_subtype: 'enum', enum_value: z ? { gid: 'z' + z, name: z } : null, display_value: z, enum_options: ['10002', '10003', '10021'].map(n => ({ gid: 'z' + n, name: n, enabled: true })).concat({ gid: 'z10001', name: '10001', enabled: false }) });
 /* a made-up Asana with the one task. o: { name, completed, noMember, days, zip, link, failPut: 'throw' | <status>, landsAnyway, failReads: [nth full read], rule(state, names written) a rule Asana would fire } */
 function asana(o) {
   o = o || {};
@@ -28,7 +30,7 @@ function asana(o) {
     fields: [{ gid: 'cfS', name: 'Listing Status', resource_subtype: 'enum', enum_value: { gid: 'x', name: 'In Prep to List' }, enum_options: [{ gid: 'x', name: 'In Prep to List', enabled: true }] },
       { gid: 'cfN', name: 'Note', resource_subtype: 'text', text_value: 'kept', display_value: 'kept' }]
       .concat(FX.DATES.map((k, i) => ({ gid: 'd' + i, name: FX.asanaField(k), resource_subtype: 'date', date_value: ((o.days || DATE)[k]) ? { date: (o.days || DATE)[k] } : null })))
-      .concat([{ gid: 'cfZ', name: '📍 Zip Code', resource_subtype: 'text', text_value: o.zip === undefined ? '10001' : o.zip, display_value: o.zip === undefined ? '10001' : o.zip }, { gid: 'cfL', name: FX.asanaField('listingUrl'), resource_subtype: 'text', text_value: o.link === undefined ? FX.LINK + 'before' : o.link, display_value: o.link === undefined ? FX.LINK + 'before' : o.link }]) };
+      .concat([zipBox(o.zip === undefined ? '10021' : o.zip), { gid: 'cfL', name: FX.asanaField('listingUrl'), resource_subtype: 'text', text_value: o.link === undefined ? FX.LINK + 'before' : o.link, display_value: o.link === undefined ? FX.LINK + 'before' : o.link }]) };
   const calls = [], puts = [];
   let reads = 0;
   const task = () => ({ gid: T, name: st.name, completed: st.completed, due_on: st.due_on, assignee: copy(st.assignee), followers: copy(st.followers), memberships: copy(st.memberships), custom_fields: copy(st.fields) });
@@ -42,7 +44,8 @@ function asana(o) {
       const names = [];
       puts.push(copy(body.data.custom_fields));
       const land = () => { Object.keys(body.data.custom_fields).forEach(g => { const f = st.fields.find(x => x.gid === g), v = body.data.custom_fields[g];
-        if (f.resource_subtype === 'date') f.date_value = v; else f.text_value = f.display_value = v; names.push(f.name);
+        if (f.resource_subtype === 'enum') { const c = f.enum_options.find(q => q.gid === v && q.enabled); if (!c) throw Object.assign(new Error('Asana answered 400'), { status: 400 }); f.enum_value = { gid: c.gid, name: c.name }; f.display_value = c.name; }
+        else if (f.resource_subtype === 'date') f.date_value = v; else f.text_value = f.display_value = v; names.push(f.name);
         st.stories.push({ gid: 'z' + st.stories.length, type: 'system', resource_subtype: f.resource_subtype + '_custom_field_changed' }); });
         if (o.rule) o.rule(st, names); };
       if (o.failPut) { if (o.landsAnyway) land(); throw o.failPut === 'throw' ? new Error('Asana couldn\'t be reached') : Object.assign(new Error('Asana answered ' + o.failPut), { status: o.failPut }); }
@@ -76,12 +79,15 @@ const go = async (a, extra) => {
 
   /* the whole run */
   a = asana(); x = await go(a);
-  const before = asana().st.fields.map(f => [f.name, f.date_value || f.text_value || null]);
+  const heldIn = f => [f.name, f.date_value || f.text_value || (f.enum_value && f.enum_value.name) || null], before = asana().st.fields.map(heldIn);
   check('a clean run passes and says so', [x.err, x.r.ok, x.r.found, /The proof passed/.test(x.out)], [null, true, [], true]);
   check('the order: each date alone, two in one, the zip, the link', FP.STEPS.map(s => s.keys), [['exclusiveOn'], ['exclusiveExpiresOn'], ['ccOn'], ['acceptedOfferOn'], ['contractOn'], ['closedOn'], ['ccOn', 'contractOn'], ['zip'], ['listingUrl']]);
   check('one write to fill and one to put back, for each', [a.puts.length, a.puts.map(p => Object.keys(p).length)], [18, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1]]);
   check('four looks after every write', [x.naps.length, x.naps.slice(0, 4)], [72, [5000, 10000, 15000, 30000]]);
-  check('everything is as it was', a.st.fields.map(f => [f.name, f.date_value || f.text_value || null]), before);
+  check('everything is as it was', a.st.fields.map(heldIn), before);
+  check('the zip: a choice on Asana\'s list and back, by its own number, each with the dropdown\'s own story', [a.puts.filter(p => p.cfZ).map(p => p.cfZ), x.r.steps.filter(s => s.keys[0] === 'zip').map(s => s.stories)], [['z10002', 'z10021'], [['enum_custom_field_changed'], ['enum_custom_field_changed']]]);
+  a = asana({ zip: '10002' }); x = await go(a); check('  the task holds the first of its two: it uses the other', [x.r.ok, a.puts.filter(p => p.cfZ).map(p => p.cfZ)], [true, ['z10003', 'z10002']]);
+  a = asana(); x = await go(a);
   check('only reads and that one write', a.calls.filter(c => !/^GET /.test(c)).every(c => c === 'PUT /tasks/' + T), true);
   // what can only be filled, never cleared, stays filled and is named
   a = asana({ days: {}, zip: null, link: null }); x = await go(a);

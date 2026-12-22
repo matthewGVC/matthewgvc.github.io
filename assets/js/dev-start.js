@@ -36,7 +36,6 @@
   function PL() { return inNode ? require('./places.js') : global.GVC_PLACES; }
   function MK() { return inNode ? require('./markets.js') : global.GVC_MARKETS; }
   function RU() { return inNode ? require('./drive-rules.js') : global.GVC_DRIVE_RULES; }
-  function NM() { return inNode ? require('./naming.js') : global.GVC_NAME; }
   function DA() { return inNode ? require('./dev-addresses.js') : global.GVC_DEV_ADDRESSES; }
 
   var KINDS = [{ id: 'house', label: 'One house' }, { id: 'two', label: 'Two houses on one lot' }, { id: 'building', label: 'A building' }];

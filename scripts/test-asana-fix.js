@@ -171,6 +171,7 @@ const told = FX.said;
 check('the database\'s refusals in plain words', ['switched off', 'busy', 'too many', 'changed', 'no field', 'not this listing', 'not your market', 'bad date', 'bad value'].map(m => told({ message: m })).filter(t => !t || t === FX.NOT_SENT), []);
 check('a refused role says who may', told({ message: 'not allowed', code: '42501' }), WORDS.REFUSED);
 check('anything else says it did not go through', told({ message: 'fetch failed' }), FX.NOT_SENT);
+check('a zip that is not on Asana\'s list: what is wrong and what to do', FX.failedText(FX.SAY.zipList), 'Asana could not be updated: Asana\'s list of zips does not have this one. Ask Matt to add it there, then choose it on the Asana task.');
 const texts = [];
 (function walk(v) { if (typeof v === 'string') texts.push(v); else if (v && typeof v === 'object') Object.keys(v).forEach(k => walk(v[k])); })([FX.SAY, FX.SAID, FX.NOT_SENT, FX.HINTS, FX.WHERE, FX.CLOSED_WORDS]);
 ['sale', 'rental'].forEach(kind => FX.KEYS.forEach(k => { texts.push(FX.label(k, kind)); ['2009-01-01', '2036-12-30', null, 'x', '2026-12-30'].forEach(v => texts.push(FX.refuse({ [k]: v }, row({}, { row: { kind } }), TODAY))); }));

@@ -124,6 +124,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       };
       return { calls, fetch: f };
     };
+    const saidBy = (name, v) => { try { return AW.valueFor({ gid: 'c', name, resource_subtype: 'enum', enum_options: [{ gid: 'o1', name: '07730', enabled: true }, { gid: 'o2', name: '07788', enabled: false }] }, v); } catch (e) { return AW.fixReason(e); } };
+    check('a zip Asana\'s dropdown has not got, or has switched off, says so in its own words; another field keeps its own', [saidBy('📍 Zip Code', '07730'), saidBy('📍 Zip Code', '07731'), saidBy('📍 Zip', '07788'), saidBy('📍 City/Hood', 'Oakton')], ['o1', 'Asana\'s list of zips does not have this one. Ask Matt to add it there, then choose it on the Asana task', 'Asana\'s list of zips does not have this one. Ask Matt to add it there, then choose it on the Asana task', 'Asana has no such choice. Tell Matt']);
     const one = () => fakeDb([{ id: 'r1', status: 'waiting', task_gid: 't1', field: 'zip', asana_field: '📍 Zip', value: '07730' }]);
     const b1 = busy(2), d1 = one();
     const r1 = await AW.writeWaiting({ db: d1, cfg: { asanaToken: 'tok' }, fetch: b1.fetch, sleep: ms => { waits.push(ms); return Promise.resolve(); } });

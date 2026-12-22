@@ -145,7 +145,7 @@ function valueFor(field, value) {
   if (t === 'enum') {
     const want = String(value).trim().toLowerCase();
     const o = (field.enum_options || []).find(x => x.enabled !== false && String(x.name).trim().toLowerCase() === want);
-    if (!o) throw stop('Asana\'s ' + field.name + ' has no choice "' + value + '".', FIX.SAY.choice);
+    if (!o) throw stop('Asana\'s ' + field.name + ' has no choice "' + value + '".', findField([field], '📍 Zip') ? FIX.SAY.zipList : FIX.SAY.choice);
     return o.gid;
   }
   if (t === 'multi_enum') {

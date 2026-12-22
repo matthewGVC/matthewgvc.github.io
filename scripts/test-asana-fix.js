@@ -22,7 +22,7 @@ function check(name, got, want) {
 const TODAY = '2026-12-21', NOW = Date.parse('2026-12-21T17:00:00Z');
 const F = { exclusiveOn: '🗓️ Exclusive Date', exclusiveExpiresOn: '🗓️ Exclusive Expires', acceptedOfferOn: '🗓️ AO Date', contractOn: '🗓️ CS Date', ccOn: '🗓️ CC Date', closedOn: '🗓️ Closing Date', zip: '📍 Zip', listingUrl: '🛜 Elliman Link' };
 const row = (fields, o) => Object.assign({ id: 'p1', market: 'NYC', kind: 'sale', side: 'list', stage: 'Live', asana_gid: 't1',
-  asana: Object.assign({ gid: 't1', name: '1 Sample St - 2B', section: 'Active', fields: Object.assign(Object.fromEntries(Object.values(F).map(k => [k, null])), fields) }, (o && o.asana) || {}) }, (o && o.row) || {});
+  asana: Object.assign({ gid: 't1', name: '1 Sample St - 2B', section: '🟢  Active', fields: Object.assign(Object.fromEntries(Object.values(F).map(k => [k, null])), fields) }, (o && o.asana) || {}) }, (o && o.row) || {});
 
 /* ---------- the keys ---------- */
 check('failedText: a known reason, one nobody can tell, and raw text from an older row', [FX.failedText(FX.SAY.initials), FX.failedText(FX.SAY.maybe), FX.failedText('Asana answered 500')],
@@ -57,13 +57,13 @@ check('the Elliman link must be Elliman\'s, and only fills a blank', [say({ list
   !!say({ listingUrl: 'https://www.elliman.com/a/b' }, row({ [F.listingUrl]: 'https://www.elliman.com/old' }))], ['', true, true, true]);
 
 /* ---------- which listings ---------- */
-const TJ = { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: 'TJ New Dev' } };
+const TJ = { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: '🏗️TJ New Dev' } };
 check('an ordinary listing fits, closed ones too', [FX.fits(row()), FX.fits(row({}, { row: { stage: 'Sold' } })), FX.fits(row({}, { row: { stage: 'Off market' } }))], [true, true, true]);
 check('never a purchase, an archived one, one with no task, a task not read since it was linked, a gone task or a duplicate', [
   row({}, { row: { side: 'buy' } }), row({}, { row: { stage: 'Archived' } }), row({}, { row: { asana_gid: null } }), row({}, { row: { asana_gid: 't2' } }),
   row({}, { asana: { gone: '2026-12-01' } }), row({}, { asana: { name: '1 Sample St - 2B [Duplicate]' } }), null, {}].map(FX.fits), Array(8).fill(false));
 check('a home still under its development does not; one In Prep to List does', [FX.fits(row({}, TJ)), FX.fits(row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: null } })),
-  FX.fits(row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: 'In Prep to List' } })), FX.fits(row({}, { row: { dev_project_id: 'd1' } }))], [false, false, true, true]);
+  FX.fits(row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: '🟡  In Prep to List' } })), FX.fits(row({}, { row: { dev_project_id: 'd1' } }))], [false, false, true, true]);
 const sw = (detail, age, ok) => ({ kind: 'fix-write', ok: ok !== false, detail, checked_at: new Date(NOW - (age || 0) * 60000).toISOString() });
 check('the switch: its market, fresh, and nothing else', [FX.isOn(sw('on:NYC'), 'NYC', NOW), FX.isOn(sw('on:NYC,NJ', 14), 'NJ', NOW), FX.isOn(sw('on:NYC'), 'NJ', NOW), FX.isOn(sw('on:NYC', 16), 'NYC', NOW),
   FX.isOn(sw('off'), 'NYC', NOW), FX.isOn(sw('on'), 'NYC', NOW), FX.isOn(sw('on:NYC', 0, false), 'NYC', NOW), FX.isOn(null, 'NYC', NOW)], [true, true, false, false, false, false, false, false]);
@@ -97,7 +97,7 @@ check('M7: the Elliman link only', [short(offer('M7', { field: 'Elliman Link', p
 const OTHER = Object.keys(M.KEY).filter(c => !['M5', 'M7', 'M9', 'M23', 'M24', 'M26', 'M27', 'M33', 'M34'].includes(c));
 check('no other line offers anything', OTHER.filter(c => offer(c, { exclusiveExpiresOn: '2026-12-20', closedOn: '2027-03-03', ccOn: '2026-12-01' })), []);
 check('no offer for a home still under its development; one for a home In Prep to List', [offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, TJ)),
-  !!offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: 'In Prep to List' } }))], [null, true]);
+  !!offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: '🟡  In Prep to List' } }))], [null, true]);
 check('every fixed choice passes the date rules', [['M33', { closedOn: '2027-03-03' }], ['M24', { aoDate: '2026-10-01', csDate: '2026-10-09' }], ['M26', { de: '10021' }]].map(x => FX.refuse(offer(x[0], x[1], x[0] === 'M33' ? row({ [F.closedOn]: '2027-03-03' }) : row()).options[0].set, row(), TODAY)), ['', '', '']);
 check('"has something newer", on a fact', FX.failedText(FX.SAY.changed), 'Not saved in Asana: it already has a different value there.');
 

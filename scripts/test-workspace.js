@@ -2613,7 +2613,7 @@ function part(n) {
     const n = async (o, extra) => { const x = await see(Object.assign({}, M9, o), extra); const v = await has(x.page, '[data-here]') + (await has(x.page, '.fxs')); await x.ctx.close(); return v; };
     check('fix here: an ops manager in their market has it; marketing, off, unsaid, stale and another market do not',
       [await n({ who: OPS }), await n({ who: MKT }), await n({ sw: { detail: 'off' } }), await n({ sw: null }), await n({ sw: { checked_at: iso(real - 16 * 60e3) } }), await n({ sw: { detail: 'on:NJ' } })], [1, 0, 0, 0, 0, 0]);
-    check('fix here: not on a home still under its development', await n({ prop: { dev_project_id: 'd9', stage: 'Prep' }, asana: { section: 'TJ New Dev' } }), 0);
+    check('fix here: not on a home still under its development', await n({ prop: { dev_project_id: 'd9', stage: 'Prep' }, asana: { section: '🏗️TJ New Dev' } }), 0);
     check('fix here: the page loads as today when its two reads fail', await (async () => { const x = await see(M9, { missing: ['asana_writes', 'sync_state'] }); const v = [await has(x.page, li('M9')), await has(x.page, '[data-here]'), x.errors]; await x.ctx.close(); return v; })(), [1, 0, []]);
 
     /* View as */

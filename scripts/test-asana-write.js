@@ -755,7 +755,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     // the listing may have changed since it was asked
     const since = async prop => { const x = fake(), y = await go(x, [FIX1()], { prop: P7(prop) }); return [y.row.status, y.row.error || null, x.calls.length]; };
     check('archived since, or a home still under its development: refused before Asana is asked; a development\'s home from In Prep to List on is written',
-      [await since({ stage: 'Archived' }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: { section: 'TJ New Dev' } }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: {} }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: { section: 'In Prep to List' } })],
+      [await since({ stage: 'Archived' }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: { section: '🏗️TJ New Dev' } }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: {} }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: { section: '🟡  In Prep to List' } })],
       [['failed', S.fit, 0], ['failed', S.fit, 0], ['failed', S.fit, 0], ['done', null, 2]]);
 
     // no clear answer

@@ -23,7 +23,7 @@ const DATE = { exclusiveOn: '2026-10-01', exclusiveExpiresOn: '2027-04-01', acce
 function asana(o) {
   o = o || {};
   const st = { name: o.name === undefined ? '1 Test St - 1A' : o.name, completed: !!o.completed, due_on: null, assignee: { gid: 'u1', name: 'Owner Person' },
-    memberships: o.noMember ? [] : [{ project: { gid: P, name: 'Listings' }, section: { gid: 's1', name: 'In Prep to List' } }], followers: [{ gid: 'u1', name: 'Owner Person' }],
+    memberships: o.noMember ? [] : [{ project: { gid: P, name: 'Listings' }, section: { gid: 's1', name: '🟡  In Prep to List' } }], followers: [{ gid: 'u1', name: 'Owner Person' }],
     subtasks: [{ gid: 'k1', name: 'Old step', completed: false, assignee: { gid: 'u2', name: 'Pat' }, due_on: null }], stories: [{ gid: 'z1', type: 'comment', resource_subtype: 'comment_added' }],
     fields: [{ gid: 'cfS', name: 'Listing Status', resource_subtype: 'enum', enum_value: { gid: 'x', name: 'In Prep to List' }, enum_options: [{ gid: 'x', name: 'In Prep to List', enabled: true }] },
       { gid: 'cfN', name: 'Note', resource_subtype: 'text', text_value: 'kept', display_value: 'kept' }]
@@ -92,7 +92,7 @@ const go = async (a, extra) => {
     name: [st => { st.name = '1 Test St - 1A sold'; }, /name/], completion: [st => { st.completed = true; }, /complet/],
     status: [st => { st.fields[0].enum_value = { gid: 'y', name: 'Active' }; }, /Listing Status/], 'another field': [st => { st.fields[1].text_value = st.fields[1].display_value = 'changed'; }, /Note/],
     'due date': [st => { st.due_on = '2027-01-01'; }, /due date/], assignee: [st => { st.assignee = { gid: 'u9', name: 'Someone Else' }; }, /assignee/],
-    section: [st => { st.memberships[0].section = { gid: 's2', name: 'Active' }; }, /section/], 'another project': [st => { st.memberships.push({ project: { gid: 'q2', name: 'Other' }, section: { gid: 's9', name: 'New' } }); }, /project/],
+    section: [st => { st.memberships[0].section = { gid: 's2', name: '🟢  Active' }; }, /section/], 'another project': [st => { st.memberships.push({ project: { gid: 'q2', name: 'Other' }, section: { gid: 's9', name: 'New' } }); }, /project/],
     follower: [st => { st.followers.push({ gid: 'u7', name: 'New Follower' }); }, /follower/], 'a new subtask': [st => { st.subtasks.push({ gid: 'k9', name: 'New step', completed: false, assignee: null, due_on: null }); }, /New step/],
     'a subtask gone': [st => { st.subtasks = []; }, /Old step/], 'a subtask ticked': [st => { st.subtasks[0].completed = true; }, /Old step/], 'a subtask\'s name': [st => { st.subtasks[0].name = 'Other step'; }, /Other step/],
     'a subtask\'s assignee': [st => { st.subtasks[0].assignee = { gid: 'u3', name: 'Sam' }; }, /Old step/], 'a subtask\'s due date': [st => { st.subtasks[0].due_on = '2027-01-05'; }, /Old step/],

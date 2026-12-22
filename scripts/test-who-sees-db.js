@@ -589,7 +589,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     // R9 (0051): the same people may put a listing's dates right in Asana, and only save facts in their own markets
     const FIXF = '🗓️ CC Date';
     await sup(`insert into public.sync_state (kind, checked_at, ok, detail) values ('fix-write', now(), true, 'on:NYC')`);
-    await sup(`update public.properties set asana = coalesce(asana, '{}') || jsonb_build_object('gid', asana_gid, 'section', 'Active', 'fields', jsonb_build_object($2::text, null)) where id = $1`, [ap.nyc, FIXF]);
+    await sup(`update public.properties set asana = coalesce(asana, '{}') || jsonb_build_object('gid', asana_gid, 'section', '🟢  Active', 'fields', jsonb_build_object($2::text, null)) where id = $1`, [ap.nyc, FIXF]);
     const askFix = (who, pid) => as(who, `select public.ask_fix($1, '{"ccOn":{"from":null,"to":"2027-03-01"}}'::jsonb) r`, [pid]).then(() => 'asked', e => e.message.replace(/^permission denied.*/, 'refused'));
     const fixed = {};
     for (const w of Object.keys(ROLE_OF)) { fixed[w] = await askFix(w, ap.nyc); await sup(`delete from public.asana_writes where field = 'fix'`); }

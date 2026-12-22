@@ -80,8 +80,9 @@
   }
 
   /* ---------- which listings ---------- */
-  /* a development's home that is not listed yet: Prep in Asana's TJ New Dev section, or with no section (D169) */
-  function underDev(row) { var s = row.asana && row.asana.section; return !!row.dev_project_id && row.stage === 'Prep' && (!s || s === 'TJ New Dev'); }
+  /* a development's home that is not listed yet: Prep in Asana's TJ New Dev section, or with no section (D169). Asana's own
+     section names start with an emoji ("🏗️TJ New Dev"), so the words are looked for, never the whole name */
+  function underDev(row) { var s = row.asana && row.asana.section; return !!row.dev_project_id && row.stage === 'Prep' && (!s || /TJ New Dev/i.test(s)); }
   function fits(row) {
     var a = row && row.asana;
     return !!(row && row.id && row.market && row.side !== 'buy' && row.stage && row.stage !== 'Archived' && row.asana_gid && a && String(a.gid || '') === String(row.asana_gid) &&

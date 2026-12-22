@@ -3391,7 +3391,7 @@ const UNCONFIRMED = ['tvfake'];
     const HELD = { [A('exclusiveOn')]: '2026-01-05', [A('exclusiveExpiresOn')]: '2026-07-05', [A('acceptedOfferOn')]: null, [A('contractOn')]: null, [A('ccOn')]: null, [A('closedOn')]: null, [A('zip')]: '10012', [A('listingUrl')]: null };
     const mk50 = async o => {
       o = Object.assign({ market: 'NYC', side: 'list', stage: 'Live', kind: 'sale', gid: '50000' + (++n50), asana: {}, fields: {} }, o || {});
-      const asana = o.asana === null ? null : Object.assign({ gid: o.gid, name: '1 Sample St ' + n50, section: 'Active', fields: Object.assign({}, HELD, o.fields) }, o.asana);
+      const asana = o.asana === null ? null : Object.assign({ gid: o.gid, name: '1 Sample St ' + n50, section: '🟢  Active', fields: Object.assign({}, HELD, o.fields) }, o.asana);
       return (await db.query(`insert into public.properties (slug, label, market, stage, side, kind, asana_gid, asana, dev_project_id, core) values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, '{}') returning id`,
         ['50-test-' + n50, '1 Sample St ' + n50, o.market, o.stage, o.side, o.kind, o.gid, asana === null ? null : JSON.stringify(asana), o.dev || null])).rows[0].id;
     };
@@ -3447,9 +3447,9 @@ const UNCONFIRMED = ['tvfake'];
     const dev50 = (await db.query(`insert into public.dev_projects (slug, label) values ('50-dev', '50 Dev') returning id`)).rows[0].id;
     const which = [];
     for (const o of [{ side: 'buy' }, { stage: 'Archived' }, { stage: null }, { gid: null, asana: { gid: null } }, { asana: { gid: 'another' } }, { asana: null }, { asana: { gone: '2026-12-01T00:00:00Z' } }, { asana: { name: '1 Sample St [Duplicate]' } },
-      { dev: dev50, stage: 'Prep', asana: { section: 'TJ New Dev' } }, { dev: dev50, stage: 'Prep', asana: { section: null } }]) which.push(await once('matt', await mk50(o), CC));
+      { dev: dev50, stage: 'Prep', asana: { section: '🏗️TJ New Dev' } }, { dev: dev50, stage: 'Prep', asana: { section: null } }]) which.push(await once('matt', await mk50(o), CC));
     check('0051: refused: a purchase, archived, no stage, no task, relinked but not yet read, never read, gone, a duplicate, a home still under its development', which, Array(10).fill('not this listing'));
-    check('0051: allowed: a closed listing, and a development\'s home from In Prep to List on', [await once('matt', await mk50({ stage: 'Sold' }), CC), await once('matt', await mk50({ dev: dev50, stage: 'Prep', asana: { section: 'In Prep to List' } }), CC), await once('matt', await mk50({ dev: dev50 }), CC)], ['asked', 'asked', 'asked']);
+    check('0051: allowed: a closed listing, and a development\'s home from In Prep to List on', [await once('matt', await mk50({ stage: 'Sold' }), CC), await once('matt', await mk50({ dev: dev50, stage: 'Prep', asana: { section: '🟡  In Prep to List' } }), CC), await once('matt', await mk50({ dev: dev50 }), CC)], ['asked', 'asked', 'asked']);
     check('0051: a development itself is not a listing', await once('matt', dev50, CC), 'not this listing');
 
     /* the switch */

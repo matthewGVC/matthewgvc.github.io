@@ -80,11 +80,11 @@ begin
   end loop;
 
   -- 3. which listings: ours to sell or rent, not archived, with a live Asana task that has been read since it was linked; never a
-  -- home still under its development (Prep in Asana's TJ New Dev section, or in none: D169)
+  -- home still under its development (Prep in Asana's TJ New Dev section, or in none: D169; Asana's own name for it starts with an emoji)
   if v_p.market is null or coalesce(v_p.side, '') = 'buy' or coalesce(v_p.stage, 'Archived') = 'Archived' or coalesce(v_p.asana_gid, '') = ''
      or (v_p.asana ->> 'gid') is distinct from v_p.asana_gid or (v_p.asana ->> 'gone') is not null
      or coalesce(v_p.asana ->> 'name', '') ~* '\[\s*duplicate\s*\]'
-     or (v_p.dev_project_id is not null and v_p.stage = 'Prep' and coalesce(nullif(v_p.asana ->> 'section', ''), 'TJ New Dev') = 'TJ New Dev') then
+     or (v_p.dev_project_id is not null and v_p.stage = 'Prep' and coalesce(nullif(v_p.asana ->> 'section', ''), 'TJ New Dev') ilike '%TJ New Dev%') then
     raise exception 'not this listing';
   end if;
   v_held := coalesce(v_p.asana -> 'fields', '{}'::jsonb);

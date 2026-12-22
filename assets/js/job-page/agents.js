@@ -37,7 +37,7 @@
     var w = ctx.agentWrite;
     if (!w || ctx.kind === 'pitch' || ctx.kind === 'dev') return null;
     if (w.status === 'waiting' || w.status === 'working') return { state: 'waiting' };
-    if (w.status === 'failed') return { state: 'failed', text: window.GVC_ASANA_FIX.failedText(w.error) };
+    if (w.status === 'failed') return window.GVC_ASANA_FIX.stale(w, Date.now()) ? null : { state: 'failed', text: window.GVC_ASANA_FIX.failedText(w.error) };
     if (w.status === 'done') return { state: 'done', at: w.done_at };
     return null;
   }

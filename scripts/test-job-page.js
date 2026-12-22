@@ -818,6 +818,8 @@ function part(n) {
     await c.x.ctx.close();
     c = await card(RW([wr('failed', { error: 'Karen Conlon has no Asana initials yet. Ask Matt to add them.' })]));
     check('agents: a failed write reads the failure line and offers Try again, no note', [c.note, c.line, c.retry], [0, 'Asana could not be updated: something went wrong. Tell Matt.', 1]);
+    { const day = await card(RW([wr('failed', { error: 'Karen Conlon has no Asana initials yet. Ask Matt to add them.', asked_at: iso(NOW - 25 * 3600e3), done_at: iso(NOW - 25 * 3600e3) })]));
+      check('agents: a failure more than a day old is not shown', [day.line, day.retry], [null, 0]); await day.x.ctx.close(); }
     await c.x.page.click('#agRetry');
     await settle(c.x.page);
     check('agents: Try again saves the same list again (which queues a new row)', c.x.saves.map(x => [x.p_set.core.agentIds, x.p_set.core.agentsConfirmed.from]), [[['katie-cook', 'tj-verdiglione'], ['katie-cook', 'tj-verdiglione']]]);
@@ -4134,14 +4136,23 @@ function part(n) {
 
     /* every other state of the line */
     const line = async (w, more) => { const x = await see(Object.assign({ writes: [].concat(w) }, more || {})); const out = [await text(x.page, '#datesLine'), await text(x.page, '#datesAct'), await has(x.page, '#datesBtn')]; await shot(x.page, 'dates-1280-' + (w.id || 'x') + '-' + String(w.error || '').slice(0, 12).replace(/\W/g, '')); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : out; };
-    check('dates: failed', await line(wr('failed', END, { error: FX.SAY.busy })), ['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Try again', 'Try again', 1]);
+    check('dates: failed', await line(wr('failed', END, { error: FX.SAY.busy })), ['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Not saved: Exclusive ends 1 Sep 2027. Try again', 'Try again', 1]);
     check('dates: nobody knows', await line(wr('failed', END, { error: FX.SAY.maybe })), ['Asana did not answer. Check Asana before trying again.', null, 1]);
-    check('dates: never started in ten minutes', await line(wr('waiting', END, { asked_at: iso(real - 11 * 60e3) })), ['It waited too long, so nothing was sent. Try again', 'Try again', 1]);
+    check('dates: never started in ten minutes', await line(wr('waiting', END, { asked_at: iso(real - 11 * 60e3) })), ['It waited too long, so nothing was sent. Not saved: Exclusive ends 1 Sep 2027. Try again', 'Try again', 1]);
     check('dates: started, no result in ten minutes', await line(wr('working', END, { asked_at: iso(real - 11 * 60e3) })), ['We can\'t tell if Asana took it. Check Asana before trying again.', null, 1]);
     check('dates: a failure older than a day is not shown', await line(wr('failed', END, { error: FX.SAY.busy, asked_at: iso(real - 25 * 3600e3) })), [null, null, 1]);
     t = await see({ writes: [wr('failed', END, { error: FX.SAY.maybe })] });
     check('dates: "Check Asana" opens the task', await t.page.$eval('#datesLine a', a => [a.textContent, a.getAttribute('href')]), ['Check Asana', 'https://app.asana.com/0/1/1201']);
     await t.ctx.close();
+
+    /* Try again only while Asana still holds what the person saw; a newer date is shown, never written over */
+    for (const [what, w0] of [['failed', { status: 'failed', error: FX.SAY.busy }], ['waited too long', { status: 'waiting', asked_at: iso(real - 11 * 60e3) }]]) {
+      t = await see({ writes: [wr(w0.status, { exclusiveExpiresOn: { from: '2026-05-05', to: '2027-03-01' } }, w0)], days: { exclusiveExpiresOn: '2027-09-30' } }); p = t.page;
+      check('dates: ' + what + ', and changed in Asana since: the newer date, no Try again', [await text(p, '#datesLine'), await text(p, '#datesAct')], ['Not saved. Asana already says 30 Sep 2027 for Exclusive ends. Look again', 'Look again']);
+      await p.click('#datesAct'); await p.waitForSelector('#datesSheet[open]');
+      check('dates: ...its choices: the form with Asana\'s date and theirs, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), /You asked for 1 Mar 2027\./.test(await text(p, '#datesForm')), t.fixes.length], ['2027-09-30', true, 0]);
+      await t.ctx.close();
+    }
 
     /* Try again */
     t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }); p = t.page;

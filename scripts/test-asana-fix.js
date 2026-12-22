@@ -107,6 +107,15 @@ check('what the workspace holds of Asana, by key', [st.exclusiveExpiresOn, st.cl
 check('a field the task does not have is not there at all', FX.stored({ asana: { fields: { [F.ccOn]: '2027-01-01T00:00:00.000Z' } } }), { ccOn: '2027-01-01' });
 check('the ask carries from and to, and leaves out what did not change', FX.ask({ exclusiveExpiresOn: '2027-06-20', closedOn: null }, st), { exclusiveExpiresOn: { from: '2026-12-20', to: '2027-06-20' } });
 
+/* a date that must still be there: sent with from and to alike, and only beside a real change */
+check('the ask holds a date that must stay', [FX.ask({ closedOn: null }, { closedOn: '2027-03-03', ccOn: '2027-02-15' }, { ccOn: '2027-02-15' }), FX.ask({ closedOn: null }, { closedOn: null }, { ccOn: '2027-02-15' })],
+  [{ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } }, {}]);
+check('M33: keeping Contract closing holds its date; moving Closed there does not', [both.options.map(o => o.hold || null), offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03', [F.ccOn]: '2027-03-03' })).options[0].hold], [[{ ccOn: '2027-02-15' }, null], { ccOn: '2027-03-03' }]);
+check('the note leaves out a date that stayed', FX.note({ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } }, 'sale'), 'Closed cleared (it was 3 Mar 2027), in Asana');
+/* the exclusive's other date may be our own save of a minute ago */
+const EX = row({ [F.exclusiveOn]: '2026-01-05', [F.exclusiveExpiresOn]: '2026-12-20' });
+check('ends before it starts: judged by the start just saved, not the one stored', [FX.refuse({ exclusiveExpiresOn: '2027-01-10' }, EX, TODAY, { exclusiveOn: '2027-02-01' }), FX.refuse({ exclusiveOn: '2027-01-10' }, EX, TODAY, { exclusiveExpiresOn: '2027-02-01' }), FX.refuse({ exclusiveExpiresOn: '2027-01-10' }, EX, TODAY, {})], ['The exclusive can\'t end before it starts (1 Feb 2027).', '', '']);
+
 /* ---------- what is shown while and after it is saved ---------- */
 const mins = n => new Date(NOW - n * 60000).toISOString();
 const w = (o, v) => Object.assign({ id: 'w' + Math.random(), property_id: 'p1', field: 'fix', asked_by: 'Avery Example', status: 'waiting', asked_at: mins(1), done_at: null, error: null,
@@ -122,10 +131,24 @@ const newer = w({ status: 'failed', error: FX.SAY.changed, done_at: mins(1), see
 check('Asana had something newer', line([newer]), ['newer', 'Not saved. Asana already says 14 Mar 2027 for Exclusive ends.', 'look']);
 check('Asana had been cleared', line([w({ status: 'failed', error: FX.SAY.changed, seen: { exclusiveExpiresOn: null } })])[1], 'Not saved. Asana has nothing for Exclusive ends now.');
 check('Look again waits for every date it named', [FX.caughtUp(newer, held), FX.caughtUp(newer, { exclusiveExpiresOn: '2027-03-14' }), FX.caughtUp({ seen: { ccOn: null } }, { ccOn: null })], [false, true, true]);
-check('refused, and nothing was changed', line([w({ status: 'failed', error: FX.SAY.busy })]), ['failed', 'Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 'retry']);
+check('refused, and nothing was changed', line([w({ status: 'failed', error: FX.SAY.busy })]), ['failed', 'Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Not saved: Exclusive ends 20 Jun 2027.', 'retry']);
 check('nobody knows', line([w({ status: 'failed', error: FX.SAY.maybe })]), ['unsure', 'Asana did not answer. Check Asana before trying again.', null]);
-check('failed as too old', line([w({ status: 'failed', error: FX.SAY.old })]), ['old', 'It waited too long, so nothing was sent.', 'retry']);
-check('still waiting after ten minutes: the page says it itself', line([w({ asked_at: mins(11) })]), ['old', 'It waited too long, so nothing was sent.', 'retry']);
+check('failed as too old', line([w({ status: 'failed', error: FX.SAY.old })]), ['old', 'It waited too long, so nothing was sent. Not saved: Exclusive ends 20 Jun 2027.', 'retry']);
+check('still waiting after ten minutes: the page says it itself', line([w({ asked_at: mins(11) })]), ['old', 'It waited too long, so nothing was sent. Not saved: Exclusive ends 20 Jun 2027.', 'retry']);
+// Try again is offered only while Asana still holds what the person saw: a newer date there is shown, never written over
+const busyRow = (v, o) => w(Object.assign({ status: 'failed', error: FX.SAY.busy }, o || {}), v), movedLine = ['newer', 'Not saved. Asana already says 30 Sep 2027 for Exclusive ends.', 'look'];
+check('changed in Asana after a failure, or after it waited too long: no Try again, the newer date', [busyRow(), w({ status: 'failed', error: FX.SAY.old }), w({ asked_at: mins(11) })].map(x => line([x], { exclusiveExpiresOn: '2027-09-30' })), Array(3).fill(movedLine));
+check('...cleared there is newer too, and one of two dates is enough', [line([busyRow()], { exclusiveExpiresOn: null }), line([busyRow({ exclusiveExpiresOn: { from: '2026-12-20', to: '2027-06-20' }, ccOn: { from: null, to: '2027-02-02' } })], { exclusiveExpiresOn: '2026-12-20', ccOn: '2027-01-01' })],
+  [['newer', 'Not saved. Asana has nothing for Exclusive ends now.', 'look'], ['newer', 'Not saved. Asana already says 1 Jan 2027 for Contract closing.', 'look']]);
+check('...and Asana holding what was asked for ends it', line([busyRow()], { exclusiveExpiresOn: '2027-06-20' }), null);
+const T2 = { exclusiveExpiresOn: { from: '2027-06-20', to: '2027-09-20' } }, landed3 = w({ status: 'done', done_at: mins(3), asked_at: mins(4) });
+check('a failure after the person\'s own save that is not read back yet: Try again; asked before that save landed: not', [line([busyRow(T2), landed3])[2], line([busyRow({ exclusiveExpiresOn: { from: '2026-12-20', to: '2027-09-20' } }), landed3], { exclusiveExpiresOn: '2027-06-20' })[2]], ['retry', 'look']);
+check('what Try again will send, by name', line([busyRow({ contractOn: { from: '2026-12-01', to: null }, zip: { from: '10012', to: '10021' }, listingUrl: { from: null, to: 'https://www.elliman.com/x' } }, { error: FX.SAY.old })], { contractOn: '2026-12-01', zip: '10012' })[1],
+  'It waited too long, so nothing was sent. Not saved: Contract signed cleared, Zip 10021 and Elliman link.');
+const KEEPS = { closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } };
+check('Try again sends the row\'s own from and to, a date that stays with it, less what Asana has already', [FX.again(busyRow(), { exclusiveExpiresOn: '2027-09-30' }), FX.again(busyRow(KEEPS), { closedOn: '2027-03-03', ccOn: '2027-02-15' }), FX.again(busyRow({ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: null, to: '2027-03-03' } }), { closedOn: null, ccOn: null })],
+  [{ exclusiveExpiresOn: { from: '2026-12-20', to: '2027-06-20' } }, KEEPS, { ccOn: { from: null, to: '2027-03-03' } }]);
+check('a date that was to stay and has gone from Asana: no Try again', line([busyRow(KEEPS)], { closedOn: '2027-03-03', ccOn: null }), ['newer', 'Not saved. Asana has nothing for Contract closing now.', 'look']);
 check('started and no result after ten minutes', [line([w({ status: 'working', asked_at: mins(11) })]), line([w({ status: 'failed', error: FX.SAY.unsure })])], Array(2).fill(['unsure', 'We can\'t tell if Asana took it. Check Asana before trying again.', null]));
 check('a failure is a day\'s news', line([w({ status: 'failed', error: FX.SAY.no, asked_at: mins(60 * 25) })]), null);
 check('a later save that landed ends an earlier failure', line([w({ status: 'done', done_at: mins(1) }), newer], { exclusiveExpiresOn: '2027-06-20' }), null);

@@ -2535,6 +2535,7 @@ function part(n) {
       [['', [], 'Move ' + w(T5) + ' to Contract closing', false], P1({ ccOn: { from: null, to: T5 }, closedOn: { from: T5, to: null } }), SAVING]);
     check('fix here: M33 with both filled: both dates, nothing picked, one change', await go({ tag: 'two', list: [L('M33', { closedOn: T5 })], days: { closedOn: T5, ccOn: T9 } }, 'M33', (pg, l) => pg.check(l + ' input[value="1"]')),
       [['Which day do you expect to close?', [w(T9) + ' (Contract closing now)', w(T5) + ' (Closed now)'], 'Save to Asana', true], P1({ ccOn: { from: T9, to: T5 }, closedOn: { from: T5, to: null } }), SAVING]);
+    check('fix here: M33 with both filled, keeping Contract closing: Closed cleared, and that date must still be there', (await go({ list: [L('M33', { closedOn: T5 })], days: { closedOn: T5, ccOn: T9 } }, 'M33', (pg, l) => pg.check(l + ' input[value="0"]')))[1], P1({ closedOn: { from: T5, to: null }, ccOn: { from: T9, to: T9 } }));
     check('fix here: M33 on a rental: clear it, or the day it closed', (await go({ tag: 'rental', prop: { kind: 'rental' }, list: [L('M33', { closedOn: T5 })], days: { closedOn: T5 } }, 'M33', (pg, l) => pg.check(l + ' input[value="0"]')))
       .slice(0, 2), [['', ['Clear the date', 'It closed on [date]'], 'Save to Asana', true], P1({ closedOn: { from: T5, to: null } })]);
     check('fix here: M5, Closed, with Elliman\'s date to use', await go({ list: [L('M5', { asana: '2026-11-01', de: '2026-11-12' }, { key: 'M5:closedOn' })], days: { closedOn: '2026-11-01' } }, 'M5:closedOn', (pg, l) => pg.click(l + ' [data-hereuse]')),
@@ -2581,9 +2582,18 @@ function part(n) {
     await t.ctx.close();
     const line = async over => { const x = await see(Object.assign({ writes: [wr('failed', over)] }, M9)); const v = [await text(x.page, li('M9') + ' .mnote'), await has(x.page, li('M9') + ' [data-here]')]; await x.ctx.close(); return v; };
     check('fix here: failed, and unsure', [await line({ error: FX.SAY.busy }), await line({ error: FX.SAY.maybe })],
-      [['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Try again', 1], ['Asana did not answer. Check Asana before trying again.', 1]]);
+      [['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Not saved: Exclusive ends ' + w(T9) + '. Try again', 1], ['Asana did not answer. Check Asana before trying again.', 1]]);
     t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9)); await t.page.click(li('M9') + ' [data-heredo]'); await t.page.waitForTimeout(150);
     check('fix here: Try again sends it once', asks(t), P1(VAL)); await t.ctx.close();
+    // changed in Asana since the failure: the newer date and its choices, never a Try again over it
+    for (const [what, w0] of [['failed', { status: 'failed', error: FX.SAY.busy }], ['waited too long', { status: 'waiting', asked_at: new Date(real - 11 * 60e3).toISOString() }]]) {
+      const N = plus(20), rs = RS(Object.assign({ writes: [wr(w0.status, Object.assign({ value: { exclusiveExpiresOn: { from: '2025-01-01', to: T9 } } }, w0))] }, M9));
+      rs.properties[0].asana = Object.assign({}, rs.properties[0].asana, { fields: Object.assign({}, rs.properties[0].asana.fields, { [FX.asanaField('exclusiveExpiresOn')]: N }) });
+      t = await see(null, { rows: rs });
+      const was = await text(t.page, li('M9') + ' .mnote'); await t.page.click(li('M9') + ' [data-heredo]'); await t.page.waitForTimeout(150);
+      check('fix here: ' + what + ', and changed in Asana since: the newer date, then the form with both, nothing sent', [was, await text(t.page, li('M9') + ' .fxu'), asks(t).length],
+        ['Not saved. Asana already says ' + w(N) + ' for Exclusive ends. Look again', 'Asana has ' + w(N) + '. You asked for ' + w(T9) + '. Use it', 0]); await t.ctx.close();
+    }
     // Asana had something newer: Look again waits for it, then the form opens with both
     const S = plus(10), nr = RS(Object.assign({ writes: [wr('failed', { error: FX.SAY.changed, seen: { exclusiveExpiresOn: S } })] }, M9));
     t = await see(null, { rows: nr }); p = t.page; await p.click(li('M9') + ' [data-heredo]');

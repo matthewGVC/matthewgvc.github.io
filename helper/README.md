@@ -350,7 +350,9 @@ exit ends it). Run it from the main repo folder.
   refuses a task relinked, marked "[Duplicate]" or outside its market's listings project. A waiting row over 10 minutes old is failed, never sent, whatever the
   switch says; one left half-done is never written again: Asana is asked at most twice whether it landed. It also refuses a listing archived, or gone back under its development, since it was asked. A person's own last save counts wherever
   they made it: Facts and the Errors page write the same zip and Elliman link. The six older fields (zip, lot size, county, map link,
-  Elliman link, agents) are compared too, through `seen`; one whose task sits only in another market's listings project is refused (a task in none is written as before), and every failure stores one of `FIX_SAY`, never raw text.
+  Elliman link, agents) are compared too, through `seen`; one whose task sits only in another market's listings project is refused (a task in none is written as before), so is one whose listing was relinked since the edit (an archived listing's facts still go), and every failure stores one of `FIX_SAY`, never raw text.
+  A key whose `from` and `to` are alike (Contract closing, while Closed is cleared) is a date that must still be there: checked, never written. **Try again** sends the row's own `from`, and is
+  offered only while the workspace still holds it; once the date has moved, the line says what Asana has instead.
   - **The switch is `%USERPROFILE%\.gvc-helper\fix-write.json`**, `{ "on": true, "markets": ["NYC"] }`, read at use; no code makes it. The writer says its word in
     `sync_state` (kind `fix-write`) once a minute, and the pages and `ask_fix` need it within 15 minutes. To switch off, delete the file: the controls go within 15
     minutes. At most 60 writes a New York day, counted in `fix-write-count.json` before each write; a damaged count stops them.

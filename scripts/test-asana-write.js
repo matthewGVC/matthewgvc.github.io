@@ -727,6 +727,14 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ held: { ccOn: '2027-02-02' } });
     r = await go(a, [fr(Object.assign(END('2026-12-20', NEW), { ccOn: { from: null, to: '2027-02-02' } }))]);
     check('one of two already there: only the other is written', [r.row.status, a.bodies[0].data.custom_fields], ['done', { 'g-exclusiveExpiresOn': { date: NEW } }]);
+    // a date the button said would stay (from and to alike): checked, never written
+    const KEEP = { closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } };
+    a = fake({ held: { closedOn: '2027-03-03', ccOn: '2027-02-15' } }); r = await go(a, [fr(KEEP)]);
+    check('Closed cleared while Contract closing still holds its date: one write, of Closed only', [r.row.status, r.row.error || null, a.bodies.map(b => Object.keys(b.data ? b.data.custom_fields : b).length), a.st.closedOn, a.st.ccOn], ['done', null, [1], null, '2027-02-15']);
+    a = fake({ held: { closedOn: '2027-03-03', ccOn: null } }); r = await go(a, [fr(KEEP)]);
+    check('Contract closing cleared in Asana meanwhile: refused, and Closed keeps its date', [r.row.status, r.row.error, r.row.seen, a.bodies.length, a.st.closedOn], ['failed', S.changed, { ccOn: null }, 0, '2027-03-03']);
+    a = fake({ held: { closedOn: '2027-03-03', ccOn: '2027-04-04' } }); r = await go(a, [fr(KEEP), fr({ ccOn: { from: '2027-02-15', to: '2027-04-04' } }, { id: 'old', status: 'done', done_at: ago(5) })]);
+    check('...moved there, even by the same person: refused, never written back', [r.row.status, r.row.error, a.bodies.length, a.st.ccOn], ['failed', S.changed, 0, '2027-04-04']);
     a = fake({ held: { closedOn: '2027-03-03' } }); r = await go(a, [fr({ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: null, to: '2027-03-03' } })]);
     check('a date cleared and another filled, in one write', [brief(r), a.st.closedOn, a.st.ccOn], [['done', null, 'GET PUT'], null, '2027-03-03']);
     check('...with nothing in the write but those two', a.bodies.map(b => [Object.keys(b.data.custom_fields).sort(), b.data.custom_fields['g-closedOn']]), [[['g-ccOn', 'g-closedOn'], null]]);
@@ -809,7 +817,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const CF = (name, type, v) => ({ gid: 'cf', name, resource_subtype: type, text_value: type === 'text' ? v : null, number_value: type === 'number' ? v : null, display_value: v === null ? null : String(v) });
     const six = async (field, cf, value, seen, o) => {
       o = o || {}; const puts = [], logged = [], F6 = { zip: '📍 Zip', lotSize: 'ℹ️ Acreage', agentIds: PPF };
-      const d = mkDb([Object.assign({ id: 's1', status: 'waiting', property_id: 'p7', task_gid: 't7', field, asana_field: F6[field], value, asked_by: 'Avery Sample', asked_at: ago(600) }, seen === undefined ? {} : { seen })].concat(o.prev || []), P7('market' in o ? { market: o.market } : {}));
+      const d = mkDb([Object.assign({ id: 's1', status: 'waiting', property_id: 'p7', task_gid: 't7', field, asana_field: F6[field], value, asked_by: 'Avery Sample', asked_at: ago(600) }, seen === undefined ? {} : { seen })].concat(o.prev || []), P7(Object.assign('market' in o ? { market: o.market } : {}, o.prop)));
       const fetch = async (url, init) => { if (init.method === 'PUT') { puts.push(Object.values(JSON.parse(init.body).data.custom_fields)[0]); if (o.put === 'down') throw new Error('net'); if (o.put) return { ok: false, status: o.put }; } else if (o.get) return { ok: false, status: o.get }; return { ok: true, status: 200, json: async () => ({ data: { gid: 't7', memberships: (o.projects || []).map(g => ({ project: { gid: g } })), custom_fields: cf ? [cf] : [] } }) }; };
       await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch, home: home(null), now: AT, sleep: async () => {}, stageState: { at: 0 }, fixState: { at: 0 }, fixLooked: new Set(), log: m => logged.push(m), roster: ROS.roster, initials: ROS.initials });
       return [d.rows[0].status, d.rows[0].error || null, puts].concat(o.log ? [logged] : []);
@@ -833,6 +841,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('six: ' + m + ': in its own project, alone or with another market\'s or a private one, in none, or in one that isn\'t a listings project: written', [await at6(m, [SYNCED[m]]), await at6(m, MARKETS.map(k => SYNCED[k])), await at6(m, ['PRIVATE', SYNCED[m]]), await at6(m, []), await at6(m, ['PRIVATE'])], Array(5).fill(OK6));
       check('six: ' + m + ': only in another market\'s project: refused, nothing written', await Promise.all(MARKETS.filter(k => k !== m).map(k => at6(m, [SYNCED[k]]))), MARKETS.filter(k => k !== m).map(() => NO6));
     }
+    check('six: relinked to another task since the edit, or unlinked: refused, and Asana is not written', [await six('zip', Z(null), '10013', undefined, { prop: { asana_gid: 't8' } }), await six('zip', Z(null), '10013', undefined, { prop: { asana_gid: null } }), await six('agentIds', PP('JG'), ['katie-cook'], undefined, { prop: { asana_gid: 't8' } })], [NO6, NO6, NO6]);
+    check('six: a fact edited on an archived listing still goes, as it always has', await six('zip', Z(null), '10013', undefined, { prop: { stage: 'Archived' } }), OK6);
     check('six: a listing with no market, or one the sync has no project for, is written as before', [await at6(null, [SYNCED.NJ]), await at6('CT', [SYNCED.NJ])], [OK6, OK6]);
     check('six: agents as people: the text last seen in another shape is the same; already the same people is done; their own last save counts',
       [await six('agentIds', PP('JG / KC'), ['katie-cook'], { v: 'JG/KC' }), await six('agentIds', PP('JG/KC'), ['john-gasdaska', 'katie-cook'], { v: 'JG' }), await six('agentIds', PP('JG/KC'), ['katie-cook'], { v: 'JG' }, { prev: prev(['john-gasdaska', 'katie-cook'], 5, null, 'agentIds') })],

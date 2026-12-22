@@ -154,7 +154,7 @@
   function isOpen() { return !!(sheet() && sheet().open); }
 
   function save(ctx, sure) {
-    var t = typed(ctx), no = t.bad || FX().refuse(t.set, ctx.row, FX().nyDay(Date.now()));
+    var t = typed(ctx), no = t.bad || FX().refuse(t.set, ctx.row, FX().nyDay(Date.now()), st.seen);
     if (no) { step(null, false); err(no); return; }
     err('');
     var gone = Object.keys(t.set).filter(function (k) { return t.set[k] === null; });
@@ -183,13 +183,10 @@
   }
   /* a refused "Try again": said under the line, the focus back on its button */
   function refused(text) { st.msg = text; $('datesMsg').textContent = text; if ($('datesAct')) $('datesAct').focus(); }
-  /* Try again: the same dates, from what Asana is known to hold now */
+  /* Try again: the same dates, from what the person saw the first time, so a date that has moved in Asana since is never written over */
   function retry(ctx, w) {
-    var want = {};
-    Object.keys(w.value || {}).forEach(function (k) { want[k] = w.value[k].to; });
-    var set = FX().ask(want, seenNow(ctx));
-    Object.keys(want).forEach(function (k) { if (!set[k]) delete want[k]; });
-    var no = FX().refuse(want, ctx.row, FX().nyDay(Date.now()));
+    var set = FX().again(w, held(ctx));
+    var no = FX().refuse(FX().changes(set), ctx.row, FX().nyDay(Date.now()), seenNow(ctx));
     if (no) { refused(no); return; }
     send(ctx, set);
   }

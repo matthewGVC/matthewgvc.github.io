@@ -91,6 +91,7 @@
        makes it). Its word ('on:NYC' or 'off') goes to sync_state (kind 'fix-write') at most once a minute; the pages and ask_fix need it.
      - The compare: Asana has the new value already → done, nothing written; Asana holds what the person saw, or that same person's own save of the last
        hour → one write; anything else, for any key → nothing is written and the row's `seen` says what Asana holds.
+       A key with `from` and `to` alike is a date that must still be there: checked, never written, and nobody's own save excuses it.
      - Three calls a row at most (read, write, one more read when the answer is unclear), two tries on "busy"; 60 writes a day, counted in
        fix-write-count.json before each write (a damaged file is the cap reached).
      - A row waiting over ten minutes is failed, never sent, whatever the switch says. A row left half-done is never written again: Asana is asked
@@ -599,7 +600,9 @@ async function writeWaiting(o) {
         done++; continue;
       }
       if (FIELDS.indexOf(w.asana_field) === -1) throw new Error('The workspace doesn\'t write Asana\'s ' + w.asana_field + '.');
-      const own = w.property_id ? (await db.select('properties', { id: w.property_id }, 'id,market', { limit: 1 }))[0] : null;
+      const own = w.property_id ? (await db.select('properties', { id: w.property_id }, 'id,market,asana_gid', { limit: 1 }))[0] : null;
+      // relinked since the edit: that task is not this listing's any more. An archived listing's facts may still be edited, so those go
+      if (own && String(own.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', FIX_SAY.link);
       const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=memberships.project.gid,' + VALUE_FIELDS);
       if (otherMarket(task, own && own.market, listingsOf(o.cfg))) throw stop('The Asana task is in another market\'s listings project', FIX_SAY.link);
       const field = findField(task.custom_fields, w.asana_field);
@@ -801,6 +804,8 @@ async function writeFixRow(w, x) {
   if (!todo.length) return { wrote: false, kind: p.kind };
   for (const q of todo) {
     if (sameIn(q.field, q.now, q.from)) continue;
+    // from and to alike: a date that must still be there. It isn't, whoever moved it, so nothing is written (and it is never put back)
+    if (sameIn(q.field, q.from, q.to)) { newer[q.k] = plainOf(q.field, q.now) === null ? null : String(q.now).slice(0, 10); continue; }
     const own = await ownLast(x.db, w, x.at, q.k);
     if (own && sameIn(q.field, q.now, own.v)) continue;
     newer[q.k] = plainOf(q.field, q.now) === null ? null : FIX.TABLE[q.k].date ? String(q.now).slice(0, 10) : String(q.now);

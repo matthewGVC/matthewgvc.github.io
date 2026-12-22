@@ -103,17 +103,17 @@
   }
   function setOf(f, a) {
     var r = f.querySelector('input[type="radio"]'), o = a.offer.options[r ? +f.querySelector('input[type="radio"]:checked').value : 0], set = {};
-    if (o.set) return o.set;
-    set[o.input] = f.querySelector('[data-herein="' + a.offer.options.indexOf(o) + '"]').value || null;
-    return set;
+    if (!o.set) set[o.input] = f.querySelector('[data-herein="' + a.offer.options.indexOf(o) + '"]').value || null;
+    return FX().ask(o.set || set, now(a), o.hold);
   }
+  /* what the person sees now: Asana's dates as last read, with a change of ours laid over them until it is read back */
+  function now(a) { return Object.assign({}, a.held, FX().overlay(a.rows, a.held, Date.now())); }
 
-  /* `b`: the button that was pressed: a refusal puts the focus back on it */
-  function send(li, it, a, set, b) {
+  /* `p`: ask_fix's p_set. `b`: the button that was pressed: a refusal puts the focus back on it */
+  function send(li, it, a, p, b) {
     var msg = li.querySelector('.msg');
     if (busy || (C.me && C.me.preview)) return;
-    var p = FX().ask(set, Object.assign({}, a.held, FX().overlay(a.rows, a.held, Date.now())));
-    var no = FX().refuse(set, a.row, C.today) || (Object.keys(p).length ? '' : 'That is what Asana already says.');
+    var no = Object.keys(p).length ? FX().refuse(FX().changes(p), a.row, C.today, now(a)) : 'That is what Asana already says.';
     if (no) { msg.textContent = no; b.focus(); return; }
     var off = function (on) { [].slice.call(li.querySelectorAll('button')).forEach(function (b) { b.disabled = on; }); };
     busy = true; msg.textContent = ''; off(true);
@@ -145,9 +145,7 @@
       li = draw(it, true);
       if (again.ready) openForm(li, it, about(it)); else watch();
     } else if (a.line && a.line.act === 'retry') {
-      var set = {}, v = a.line.row.value || {};
-      Object.keys(v).forEach(function (k) { set[k] = v[k].to; });
-      send(li, it, a, set, b);
+      send(li, it, a, FX().again(a.line.row, a.held), b);
     }
     return true;
   }

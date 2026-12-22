@@ -10,6 +10,7 @@
 --                        the value back. The keys, their Asana fields and the date rules are held to assets/js/asana-fix.js by
 --                        scripts/test-migrations.js. It refuses everything until the desktop app says 'on:<markets>' in sync_state
 --                        (kind 'fix-write'), so nothing changes for anyone while the switch is off.
+--                        One key may carry the same from and to: Contract closing, beside Closed being cleared (a date that must stay).
 --                        Its refusals: not allowed, not your market, bad value, not this listing, switched off, busy, no field,
 --                        changed, bad date, too many (asana-fix.js SAID has the words a person reads).
 --   queue_asana_write    0034's, copied, and: it fills `seen`; an ops manager queues nothing for a listing outside their markets.
@@ -43,6 +44,7 @@ declare
   v_past    text[] := array['acceptedOfferOn', 'contractOn', 'closedOn'];          -- today or earlier
   v_clear   text[] := array['acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn'];  -- may be cleared
   v_sale    text[] := array['ccOn'];                                               -- never on a rental
+  v_ends    text[] := array['exclusiveOn', 'exclusiveExpiresOn'];
   v_role    text;
   v_name    text;
   v_markets text[];
@@ -113,9 +115,14 @@ begin
     end if;
   end loop;
 
-  -- 7. what each may be
+  -- 7. what each may be. Contract closing with from and to alike, beside Closed being cleared on a sale: a date that must still be there
+  -- (step 6 has looked at it here, the desktop app looks in Asana); it is never written
   for v_key, v_chg in select * from jsonb_each(p_set) loop
     v_to := v_chg ->> 'to';
+    if v_key = 'ccOn' and v_to is not null and v_to = (v_chg ->> 'from') and v_p.kind is distinct from 'rental'
+       and (p_set -> 'closedOn' ->> 'from') is not null and (p_set -> 'closedOn' ->> 'to') is null then
+      continue;
+    end if;
     if v_to is not distinct from (v_chg ->> 'from') then raise exception 'bad value'; end if;
     if v_key = 'zip' then
       if v_to is null or v_to !~ '^[0-9]{5}$' then raise exception 'bad value'; end if;
@@ -134,8 +141,19 @@ begin
     end if;
   end loop;
   if p_set ?| array['exclusiveOn', 'exclusiveExpiresOn'] then
-    v_start := case when p_set ? 'exclusiveOn' then p_set -> 'exclusiveOn' ->> 'to' else left(nullif(v_held ->> (v_fields ->> 'exclusiveOn'), ''), 10) end;
-    v_end := case when p_set ? 'exclusiveExpiresOn' then p_set -> 'exclusiveExpiresOn' ->> 'to' else left(nullif(v_held ->> (v_fields ->> 'exclusiveExpiresOn'), ''), 10) end;
+    foreach v_key in array v_ends loop
+      v_has := left(nullif(v_held ->> (v_fields ->> v_key), ''), 10);
+      if p_set ? v_key then
+        v_has := p_set -> v_key ->> 'to';
+      -- our own save of it from the last ten minutes (the newest), while the workspace still holds a date from before it was read back
+      elsif exists (select 1 from public.asana_writes where property_id = p_id and field = 'fix' and status = 'done'
+           and coalesce(done_at, asked_at) > now() - interval '10 minutes' and value ? v_key
+           and (nullif(value -> v_key ->> 'from', '') is not distinct from v_has or nullif(value -> v_key ->> 'to', '') is not distinct from v_has)) then
+        select nullif(value -> v_key ->> 'to', '') into v_has from public.asana_writes where property_id = p_id and field = 'fix' and status = 'done'
+           and coalesce(done_at, asked_at) > now() - interval '10 minutes' and value ? v_key order by coalesce(done_at, asked_at) desc limit 1;
+      end if;
+      if v_key = 'exclusiveOn' then v_start := v_has; else v_end := v_has; end if;
+    end loop;
     if v_end < v_start then raise exception 'bad date'; end if;
   end if;
 

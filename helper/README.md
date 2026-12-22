@@ -120,9 +120,11 @@ listing. Asana stays the master of which listings exist: the form never writes a
   columns: `start_listing`, `point_person` (a roster id), and three only this app may fill, `step`, `task_gid` and `listing_id`. It is applied.
 - **New Jersey and Florida (R11, built, off):** add `"NJ"` or `"FL"` to `markets`. What differs there, before anything is made (`otherTown` in `folder-make.js`):
   a request with no town is refused; a live house development's own street and number is refused whatever the unit says (`devAt` in `asana/homes.js`); another home at the
-  address in another town is a stop where the two would share a folder (a New Jersey rental, Florida), and where Asana's City/Hood list lacks the new town. For a New Jersey sale the other town's
+  address in another town is a stop where the two would share a folder (a New Jersey rental against a rental, Florida, a place with no listing to say its kind), and where Asana's City/Hood list lacks the new town. For a New Jersey sale the other town's
   folder is passed over only when a listing in that town is linked to it. A town Asana lacks leaves City/Hood blank and is kept in the request's result as `townLeftOut`, which the page says. The sync's
-  match, the earlier-request test and the one-open-request index (0052) compare towns there too; a missing town still matches, and New York is as it was.
+  match, the earlier-request test and the one-open-request index (0052) compare towns there too; a missing town still matches (the index alone keeps a blank as a place of its own), and New York is as it was.
+  The sync's match and a relink's kept dates (`keptOf` in `asana/apply.js`) go by the town Asana itself gave each side (`asanaTown` in `asana/link.js`); a listing whose town came only from Elliman or a person
+  is matched by its address, so a task made again never makes a second listing.
 - **The switch** is `%USERPROFILE%\.gvc-helper\start-listing.json`, `{ "on": true, "markets": ["NYC"] }`. `writeWaiting` reads it beside the
   stage switch and says it to the page (one `sync_state` row, kind `start-listing`, detail `on:NYC`, at most once a minute, nothing
   while off). It is the same commit that lets the app make the task, so the form never opens before the task can be made. With the
@@ -326,7 +328,7 @@ exit ends it). Run it from the main repo folder.
   - **New Jersey and Florida (R11, migration 0052; built, off).** The same file turns them on by market, New York's two keys unchanged:
     `{ "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }` (exact `true` only; `back` needs `on`; a market can be on while New York is off). Each market on has its own
     `sync_state` row, `stage-write-nj` or `stage-write-fl`; taken out of the file it says `off` once and its waiting moves fail on the next run. The writer also refuses, before
-    the reason is saved: a task in another project than that market's; a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
+    the reason is saved: a buyer's deal (in every market); a task in another project than that market's; a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
     `"pipeline": true` is in the file (its row is `stage-write-pipeline`). `node helper/stage-look.js <NJ|FL>` checks the project's sections, fields and choices by name; `node helper/stage-look.js <task gid> watch` waits for a
     person's first real move and looks 5, 15 and 30 seconds and 5 minutes after. It can only read. Tests: `test-asana-write.js`, `test-stage-look.js`.
   - **The proof, before the switch** (`stage-prove.js`; it works only on the test listing's task, 1221427282771698 in

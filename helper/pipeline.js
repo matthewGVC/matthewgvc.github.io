@@ -12,6 +12,7 @@
          links    { '<pipeline task gid>': { slug, lot } }: which development a line belongs to, and its lot ('1', '2').
                   assets/js/dev-pipeline.js holds the map (its LINKS); with none given, it is taken from there if that
                   file exists, else {}. A gid not in the map stays unlinked: no fuzzy matching, ever.
+                  After the map come the lines a development was started from, kept in its own facts (facts.pipeline, R12).
                   A line whose task is a listing's own under a development (a home's task moved here from TJ New Dev, D169) joins that
                   development, by the task's id only, its lot from the listing's unit.
          force    a hand run (`node helper/pipeline.js now`): ignores the run file, never the caps
@@ -92,8 +93,11 @@ async function run(o) {
   if (!tasks.length) return stop('Asana sent no lines');
 
   try {
-    const devs = await client.select('dev_projects', {}, 'id,slug,market');
+    const devs = await client.select('dev_projects', {}, 'id,slug,market,facts');
     const bySlug = new Map(devs.map(d => [d.slug, d]));
+    // the lines a development was started from (R12): facts.pipeline = [{ gid, lot }]; one two developments claim links neither
+    const claims = new Map();
+    devs.forEach(d => { const p = d.facts && d.facts.pipeline; (Array.isArray(p) ? p : []).forEach(x => { const g = x && x.gid ? String(x.gid) : ''; if (g) claims.set(g, claims.has(g) && claims.get(g).dev !== d ? { dev: null } : { dev: d, lot: x.lot }); }); });
     const existing = await client.select('dev_pipeline', {}, 'asana_gid,gone_at');
     const homes = devs.length ? (await client.select('properties', {}, 'asana_gid,dev_project_id,unit:core->>unit', { where: ['dev_project_id=in.(' + devs.map(d => d.id).join(',') + ')'] })) || [] : [];
     const homeOf = new Map(homes.filter(p => p.asana_gid && p.dev_project_id).map(p => [String(p.asana_gid), p]));
@@ -102,9 +106,10 @@ async function run(o) {
     const goneAt = new Map(existing.map(r => [r.asana_gid, r.gone_at]));
     const rows = tasks.map(raw => {
       const t = keepPipelineTask(raw, project, fieldGids);
-      const link = Object.prototype.hasOwnProperty.call(links, t.gid) ? links[t.gid] : null;
+      const named = Object.prototype.hasOwnProperty.call(links, t.gid) ? links[t.gid] : null;
+      const claim = named ? null : claims.get(String(t.gid)) || null, link = named || claim;   // the list in code, then the development's own facts, then a listing's own task
       const own = link ? null : homeOf.get(String(t.gid));
-      const dev = link ? bySlug.get(link.slug) : own ? devs.find(d => d.id === own.dev_project_id) : null;
+      const dev = claim ? claim.dev : link ? bySlug.get(link.slug) : own ? devs.find(d => d.id === own.dev_project_id) : null;
       const market = (dev && dev.market) || (MK.byState(t.state) || {}).code || null;
       const listing = dateOnly(t.listing);
       return {

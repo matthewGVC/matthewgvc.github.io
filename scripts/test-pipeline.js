@@ -226,6 +226,22 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     check('it asks for the listings of the developments in hand only', db.asked.filter(a => a.t === 'properties').map(a => [a.cols, a.where]), [['asana_gid,dev_project_id,unit:core->>unit', ['dev_project_id=in.(dU)']]]);
   }
 
+  /* a development started from a line keeps it by the line's number in its own facts (R12), so the next read doesn't wipe the link */
+  {
+    const devs = [{ id: 'dN', slug: '12-sample-ln', market: 'NJ', facts: { homes: 2, pipeline: [{ gid: 'g1', lot: '1' }, { gid: 'g2', lot: 2 }, { gid: 'g3' }] } }, { id: 'dO', slug: 'other', market: 'NJ', facts: { pipeline: [{ gid: 'g4' }, { gid: 'g6' }] } },
+      { id: 'dP', slug: 'third', market: 'FL', facts: { pipeline: [{ gid: 'g6' }] } }, { id: 'dQ', slug: 'odd', market: 'FL', facts: { pipeline: 'g7' } }];
+    const props = [{ asana_gid: 'g2', dev_project_id: 'dO', unit: '9' }, { asana_gid: 'g5', dev_project_id: 'dO', unit: '1' }];
+    const db = fakeDb({ devs, props }), of = g => { const r = db.T.dev_pipeline.find(x => x.asana_gid === g); return [r.dev_project_id, r.lot]; };
+    const h = home(), links = { g4: { slug: 'third' } };
+    await go(db, network([thirtyEight()]), { home: h, links });
+    check('the development\'s own lines are linked, with their house', ['g1', 'g2', 'g3'].map(of), [['dN', '1'], ['dN', '2'], ['dN', null]]);
+    check('the list in code comes first, a listing\'s own task last', [of('g4'), of('g5')], [['dP', null], ['dO', '1']]);
+    check('a line two developments claim links neither; facts in another shape link nothing', [of('g6'), of('g7')], [[null, null], [null, null]]);
+    await go(db, network([thirtyEight()]), { home: h, links, now: NOW + 86400e3 });
+    check('the next day\'s read keeps the links', ['g1', 'g2', 'g3'].map(of), [['dN', '1'], ['dN', '2'], ['dN', null]]);
+    check('the read asks for the facts', db.asked.filter(a => a.t === 'dev_projects')[0].cols, 'id,slug,market,facts');
+  }
+
   /* failures: Asana down, the database refusing; each is one log line and no row */
   {
     const lines = [], h = home();

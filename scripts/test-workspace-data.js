@@ -668,6 +668,14 @@ check('a one-house development that is a possible return keeps its house as its 
   check('lotHomes: one a house, the one not gone and still for sale first; the house listing by the lot\'s page', lh([row('u1', 'dU', 'House 1', 'Sold'), G(row('u3', 'dU', 'House 2', 'Live')), row('u2', 'dU', 'House 2', 'Prep')].map((p, i) => i === 1 ? Object.assign(p, { asana: { gone: 'x' } }) : p)), [[1, 'u1', '?dev=304-union-ln'], [2, 'u2', '?listing=u2']]);
   check('lotHomes: an agent is given no closed house', lh([row('u1', 'dU', 'House 1', 'Sold'), row('u2', 'dU', 'House 2', 'Live')], { open: true }), [[2, 'u2', '?listing=u2']]);
   check('a development not in the list is exactly as before', [say(units), units.some(j => 'homes' in j || 'homesListed' in j || 'ownListing' in j)], [['c1', 'c2', 'dev'], false]);
+  /* how many homes a development started from the form has: its own facts, then the list in code (R12) */
+  const made = (homes, o) => Object.assign({ id: 'dM', slug: '12-sample-ln', label: '12 Sample Ln', market: 'NJ', milestones: {}, facts: { kind: 'sfh', homes } }, o);
+  check('homesOf: the facts say it, as the row holds them or as a small read names the column', [W.homesOf(made(1)), W.homesOf(made(2)), W.homesOf({ slug: '12-sample-ln', homes: 2 })], [1, 2, 2]);
+  check('homesOf: anything but 1 or 2 is nothing', [0, 3, '2', null, [2], true, 1.5].map(h => W.homesOf(made(h))), [0, 0, 0, 0, 0, 0, 0]);
+  check('homesOf: the ten in the list are unchanged, with facts that say nothing', Object.keys(W.HOMES).map(s => W.homesOf({ slug: s, facts: { kind: 'sfh' }, homes: null }) === W.HOMES[s]), Array(10).fill(true));
+  check('a development with homes in its facts folds them as one in the list does', say(build([row('m1', 'dM', '1', 'Prep'), row('m2', 'dM', '2', 'Prep')], [made(2)])), ['dev(1,2)']);
+  check('and reads the same from the small column', say(build([row('m1', 'dM', '1', 'Prep')], [{ id: 'dM', slug: '12-sample-ln', label: '12 Sample Ln', market: 'NJ', homes: 1 }])), ['dev(1)']);
+  ['ws-jobs.js', 'calendar-page.js'].forEach(f => check(f + ': its small read of developments asks for the homes', /homes:facts->homes/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'js', f), 'utf8')), true));
   const LINKS = require('../assets/js/dev-pipeline.js').LINKS, lots = Array.from(new Set(Object.keys(LINKS).filter(g => LINKS[g].lot).map(g => LINKS[g].slug))).sort();
   check('the two-home lots are the ones the pipeline links name', Object.keys(W.HOMES).filter(s => W.HOMES[s] === 2).sort(), lots);
 }

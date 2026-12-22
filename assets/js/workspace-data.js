@@ -10,7 +10,7 @@
          (dev_projects.house_listing_id, D141) is one job: its house listing
          folds into it, bringing its errors (each still the listing's own,
          owner { id, table }), agents and price.
-         A development named in HOMES (D169) keeps each home once: a home at Prep in TJ New Dev folds into it
+         A development whose number of homes is known (homesOf, D169) keeps each home once: a home at Prep in TJ New Dev folds into it
          (job.homes [{ id, n, name, href, asanaUrl, market, agentIds }], one for each), any other is a listing with ownListing true,
          and homesListed says every home is a listing. onceEach(all, list) then leaves that development out of a list.
          A listing Job has closed (stage Sold, Rented or Off market: the stage itself stays
@@ -339,11 +339,15 @@
 
   /* ---------- a new development's homes (D169) ----------
      A home shows once: under its development while it is at Prep in Asana's TJ New Dev (or the page read no section), and as a listing of
-     its own from In Prep to List on. HOMES names every house development and how many homes it is; one not named here folds only its
-     house_listing_id row, as before. A new house development is one more line here. */
+     its own from In Prep to List on. How many homes a house development is: its own facts say (facts.homes, 1 or 2, written when it is
+     started from the form, R12; a small read may name the column `homes`), else HOMES, the ones from before the form. One with neither
+     folds only its house_listing_id row, as before. */
   var HOMES = { '304-union-ln': 2, '405-old-bridge-rd': 2, '315-foreman-ave': 2,
     '308-south-st': 1, '366-north-3rd-street': 1, '401-brown-st': 1, '610-agnes': 1, '619-bradley': 1, '806-riverview-drive': 1, 'opus': 1 };
-  function homesOf(d) { return d && Object.prototype.hasOwnProperty.call(HOMES, d.slug) ? HOMES[d.slug] : 0; }
+  function homesOf(d) {
+    var n = d && (d.facts && d.facts.homes !== undefined ? d.facts.homes : d.homes);
+    return n === 1 || n === 2 ? n : d && Object.prototype.hasOwnProperty.call(HOMES, d.slug) ? HOMES[d.slug] : 0;
+  }
   /* which home a row is: 1 when there is one; on a two-home lot the house listing is 1 whatever its unit, "House 2" or "2" is 2, else null */
   function homeNo(d, p) {
     if (homesOf(d) === 1 || p.id === d.house_listing_id) return 1;
@@ -356,7 +360,7 @@
   function goneOf(p) { return !!((p.asana && p.asana.gone) || p.gone); }
   function inTjList(p) { var s = (p.asana && p.asana.section) || p.asana_section; return !s || /TJ New Dev/i.test(s); }   // Asana's own name for it starts with an emoji
   var ON_SALE = ['Live', 'Accepted offer', 'In contract'], LISTED = ['Prep', 'Sold', 'Rented'];   // not Off market: that house is still being built
-  /* one development in HOMES: marks its listings' jobs, takes the folded ones out of `jobs` and onto its own */
+  /* one development homesOf knows: marks its listings' jobs, takes the folded ones out of `jobs` and onto its own */
   function foldHomes(d, props, jobs) {
     var live = isLiveDev(d), total = homesOf(d), rowsOf = {}, folded = [], own = [];
     var dj = jobs.filter(function (j) { return j.type === 'development' && j.id === d.id; })[0];

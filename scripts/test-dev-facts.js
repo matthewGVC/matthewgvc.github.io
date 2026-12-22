@@ -22,7 +22,7 @@ function check(name, got, want) {
 
 const ROW = {
   id: 'd1', slug: 'casa', label: 'Casa Test', market: 'FL', status: 'active', version: 4,
-  facts: { kind: 'multi', units: 8, completion: 'Q4 2027', town: 'Delray Beach', developer: 'Sample Developer', website: 'https://www.example.com/',
+  facts: { kind: 'multi', homes: 2, pipeline: [{ gid: 'g1', lot: '1' }], units: 8, completion: 'Q4 2027', town: 'Delray Beach', developer: 'Sample Developer', website: 'https://www.example.com/',
     checkedOn: '2026-11-20', sources: { units: { from: 'Fact sheet', url: 'https://docs.google.com/x', on: '2026-11-20' }, town: { from: 'Fact sheet' }, developer: { from: 'Matt', on: '2026-12-01' } } }
 };
 const HOUSE = { id: 'd3', slug: 'agnes', label: '610 Test Ave', market: 'NJ', status: 'active', version: 2,
@@ -119,6 +119,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     const s1 = o.saves[0];
     check('save: dev_projects, at the row version', [s1.p_table, s1.p_id, s1.p_version], ['dev_projects', 'd1', 4]);
     check('save: the whole facts back, units changed, source Matt', [s1.p_set.facts.units, s1.p_set.facts.sources.units.from, s1.p_set.facts.town, s1.p_set.facts.sources.town.from], [9, 'Matt', 'Delray Beach', 'Fact sheet']);
+    check('save: the number of homes and the pipeline lines stay as they were (R12)', [s1.p_set.facts.homes, s1.p_set.facts.pipeline], [2, [{ gid: 'g1', lot: '1' }]]);
     check('save: one change row', s1.p_changes, [{ field: 'facts', old_value: 8, new_value: 9, note: 'Units set by hand.' }]);
     await o.ctx.close();
 

@@ -9,7 +9,7 @@
            failed) for either means nobody is flagged: a guess would be worse than silence.
      GVC_STUCK.of(job, row, o)
          → { days, text, title } or null. job: a built job (GVC_WS.buildJobs); row: its stored row;
-           o = { moves, today, units: the ids of a development's listings }.
+           o = { moves, today: GVC_STUCK.day(now), New York's day as every other day here, units: the ids of a development's listings }.
 
    A day count is only ever as long as what we know. A listing's clock starts at the newest of: its row, its listing
    date (Active), its last real stage move, its last price change. The workspace has kept price changes since
@@ -75,8 +75,8 @@
     var start = newest([made, m.stage[j.id], m.price[j.id], m.from], today);
     // Active for longer than the workspace has known it: its own listing date, when the price is known not to have moved
     var listed = day(typeof on === 'string' ? on : on && !on.planned ? on.on : null), real = newest([m.stage[j.id], m.price[j.id], m.from], today);
-    if (!listed || listed > today) return start;
     var known = made && made > LOG_FROM ? made : LOG_FROM;   // the day we could first have seen its price move
+    if (!listed || listed > today) return start && start < known && movedBefore(row) ? known : start;
     if (listed < known && movedBefore(row)) listed = known;
     return newest([listed, real], today);
   }
@@ -107,5 +107,5 @@
       : { days: n, text: 'No change in ' + n + ' days', title: (kind === 'Live' ? 'No price or stage change since ' : kind === 'pitch' ? 'No price or stage change and no note since ' : 'No milestone or finished step since ') + words(since) + '.' };
   }
 
-  return { DAYS: DAYS, LOG_FROM: LOG_FROM, LIMIT: LIMIT, moves: moves, of: of };
+  return { day: day, DAYS: DAYS, LOG_FROM: LOG_FROM, LIMIT: LIMIT, moves: moves, of: of };
 });

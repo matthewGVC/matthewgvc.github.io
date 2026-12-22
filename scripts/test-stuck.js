@@ -40,7 +40,7 @@ check('a buyer\'s deal, a listing gone from Asana, no row, no day', [days(J({ si
 check('a read that failed: nobody is flagged', [K.moves(null, []), K.moves([], null), K.of(J(), old, { moves: null, today })], [null, null, null]);
 
 /* ---------- what restarts a listing's clock ---------- */
-const active = (rows, stages, row) => days(J(), Object.assign({ created_at: back(300) }, row), { moves: K.moves(rows, stages) });
+const active = (rows, stages, row) => days(J(), Object.assign({ created_at: back(300), core: { originalPrice: 5, price: 5 } }, row), { moves: K.moves(rows, stages) });
 check('Active: a price change or a stage move restarts it', [active([price(100)], []), active([price(20)], []), active([], [stage(95)]), active([], [stage(5)])], [100, null, 95, null]);
 check('Active: the newest of the two counts', active([price(100)], [stage(200)]), 100);
 check('a first reading (no old value) is not a change', active([price(5, { old_value: null })], [stage(5, { old_value: null })]), 300);
@@ -56,6 +56,9 @@ check('a price that never moved: counted from the listing date', since(lst()), '
 check('Elliman\'s price is the one compared', since(lst({ de: { price: 450 } })), null);
 check('a price that had moved, by either sign, or that can\'t be told: counted from the day we could see it, so not yet', [since(lst({ core: { originalPrice: 600, price: 500 } })), since(lst({ de: { priceChangePercent: -4 } })), since(lst({ core: { price: 500 } })), since(lst({ core: { originalPrice: 500 } }))], [null, null, null, null]);
 check('a row made after the log began, price already moved: from the day it was made', (K.of(J(), lst({ created_at: '2026-12-01T12:00:00Z', core: { originalPrice: 600, price: 500 } }), { moves: none, today: '2027-03-01' }) || {}).title, 'No price or stage change since 1 Dec 2026.');
+const early = o => lst(Object.assign({ created_at: '2026-08-27T12:00:00Z', milestones: {} }, o));
+check('no listing date, here before the log began: a price that had moved counts from the log, one that never did from the day it came in', [early({ core: { originalPrice: 600, price: 500 } }), early()].map(r => (K.of(J(), r, { moves: none, today: '2027-02-01' }) || {}).title), ['No price or stage change since 21 Oct 2026.', 'No price or stage change since 27 Aug 2026.']);
+check('today is New York\'s, so a change made late in the evening further west still counts', [K.day('2026-12-23T05:30:00Z'), days(J(), old, { today: K.day('2026-12-23T05:30:00Z'), moves: K.moves([price(0, { at: '2026-12-23T05:29:00Z' })], []) })], ['2026-12-23', null]);
 check('a planned listing date is not one', since(lst({ milestones: { listedOn: { on: '2026-03-01', planned: true } } })), null);
 
 /* ---------- a full page of changes ---------- */

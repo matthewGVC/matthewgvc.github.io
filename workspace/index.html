@@ -525,7 +525,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   }
   function stuckWord(j) {
     var s = null;
-    try { s = still && GVC_STUCK.of(j, still.byId[j.id], { moves: still.moves, today: today, units: still.units[j.id] }); } catch (e) { /* the row stays, without its word */ }
+    try { s = still && GVC_STUCK.of(j, still.byId[j.id], { moves: still.moves, today: GVC_STUCK.day(new Date().toISOString()), units: still.units[j.id] }); } catch (e) { /* the row stays, without its word */ }
     return s ? ' <span class="pj-q" title="' + esc(s.title) + '">' + esc(s.text) + '</span> ' : '';
   }
   function row(j, g) {

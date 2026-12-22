@@ -2781,7 +2781,7 @@ function part(n) {
 
   /* ---------- the quiet word on a job that hasn't moved (stuck.js; Matt, 2026-12-22) ---------- */
   if (part(17)) {
-    const at = n => iso(Date.parse(iso(NOW).slice(0, 10) + 'T17:00:00Z') - n * 864e5), on = n => at(n).slice(0, 10);
+    const at = n => iso(Date.parse(require('../assets/js/stuck.js').day(iso(NOW)) + 'T17:00:00Z') - n * 864e5)   /* noon in New York, n days back */, on = n => at(n).slice(0, 10);
     const P = (id, address, stage, made, over) => Object.assign({ id, slug: id, label: address, kind: 'sale', market: 'NYC', stage, version: 1, created_at: at(made), core: { address }, de_listing_id: 'd' + id, folder_state: 'linked', drive_folder: 'v' }, over);
     const KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }];
     const SR = () => rowsFor({

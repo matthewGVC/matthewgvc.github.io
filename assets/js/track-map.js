@@ -199,7 +199,7 @@
         var s = d.s, r = d.r;
         var q = d.q, out = q[0] < -20 || q[1] < -20 || q[0] > w + 20 || q[1] > h + 20, on = c && c.spot === s.key;
         if (out) return;
-        dots += (near ? '<circle class="tm-hit" data-s="' + esc(s.key) + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="14"/>' : '') + '<circle class="tm-dot' + (on ? ' on' : '') + (c && c.area && s.area !== c.area ? ' dim' : '') + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + r.toFixed(1) + '"/>';
+        dots += (near ? '<circle class="tm-hit" data-s="' + esc(s.key) + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="20"/>' : '') + '<circle class="tm-dot' + (on ? ' on' : '') + (c && c.area && s.area !== c.area ? ' dim' : '') + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + r.toFixed(1) + '"/>';
         if (near) items.push({ spot: s.key, name: s.address, x: q[0], y: q[1], r: Math.max(r + 5, 9), say: s.address + ', ' + o.many(s.n) });
         if (near && !moving && !on && (!c || !c.area || s.area === c.area)) { var tw = s.address.length * 6.4 + 10; if (room(q[0], q[1] - r - 9, tw, 14)) label(d, q[1] - r - 5); else if (room(q[0], q[1] + r + 9, tw, 14)) label(d, q[1] + r + 13); }
       });
@@ -227,7 +227,11 @@
     svg.addEventListener('click', function (e) {
       if (moved) { moved = false; return; }
       var t = e.target, s = t.getAttribute('data-s'), a = t.getAttribute('data-a');
-      if (s) choose({ spot: s }); else if (a !== null) { var it = D.areas[Number(a)]; choose({ area: it.n + (it.b ? ', ' + it.b : '') }); }
+      if (s) {   // the areas to press overlap where dots are close: the nearest dot is the one meant
+        var p = point(e), best = Infinity;
+        svg.querySelectorAll('.tm-hit').forEach(function (x) { var d = Math.pow(x.getAttribute('cx') - p[0], 2) + Math.pow(x.getAttribute('cy') - p[1], 2); if (d < best) { best = d; s = x.getAttribute('data-s'); } });
+        choose({ spot: s });
+      } else if (a !== null) { var it = D.areas[Number(a)]; choose({ area: it.n + (it.b ? ', ' + it.b : '') }); }
     });
     svg.addEventListener('pointerdown', function (e) { down[e.pointerId] = point(e); moved = false; });
     svg.addEventListener('pointermove', function (e) {
@@ -262,7 +266,8 @@
     size(); build(); view = home; if (o.chosen) { view = null; view = target(); } paint();
     if (seen) seen.observe(host);
     return {
-      draw: function (next) { var was = o; o = Object.assign({}, o, next); if (o.market !== was.market) { cur = -1; build(); view = null; } else build(); if (o.market !== was.market || !(same(o.chosen, was.chosen) || (!o.chosen && !was.chosen))) go(target()); else paint(); },
+      draw: function (next) { var was = o, rest = !o.chosen && Math.abs(view.k - home.k) + Math.abs(view.x - home.x) + Math.abs(view.y - home.y) < .01;   // rest: standing at the whole map, so it goes on doing so when what is shown changes its frame
+        o = Object.assign({}, o, next); if (o.market !== was.market) { cur = -1; build(); view = null; } else build(); if (rest || o.market !== was.market || !(same(o.chosen, was.chosen) || (!o.chosen && !was.chosen))) go(target()); else paint(); },
       destroy: function () { dead = true; global.cancelAnimationFrame(timer); if (seen) seen.disconnect(); }
     };
   }

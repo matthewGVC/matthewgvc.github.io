@@ -44,15 +44,14 @@ const inBox = (m, lat, lng) => { const b = BOX[m]; return !!b && lat >= b[0] && 
 const TYPE = /^(street|st|avenue|ave|av|road|rd|lane|ln|place|pl|drive|dr|court|ct|boulevard|blvd|way|terrace|ter|circle|cir|parkway|pkwy|square|sq|plaza|plz|highway|hwy|trail|trl|broadway|bowery|row|slip|walk|mews|loop|run|path)$/, SIDE = /^(n|s|e|w|north|south|east|west|ne|nw|se|sw)$/;
 function onlyStreet(address) {
   const s = text(address).toLowerCase();
-  if (!/^\d[\w/-]* [a-z0-9]/.test(s) || /[^\w\s.,'\u2019/-]| - |\b(apt|apartment|unit|suite|ste|ph\w{0,3}|penthouse|floor|fl|garden|basement)\b/.test(s)) return false;
-  const w = s.replace(/[.,]/g, ' ').trim().split(/\s+/); let last = -1;
+  if (!/^\d[\w/-]* [a-z0-9]/.test(s) || /[^\w\s.,'\u2019/-]| - |\b(apt|apartment|unit|suite|ste|ph\w{0,3}|penthouse|floor|fl|garden|basement|th|townhouse|maisonette|duplex|triplex|rear)\b/.test(s) || /\//.test(s.replace(/^\d+ 1\/2 /, ''))) return false;
+  const w = s.replace(/[.,]/g, ' ').trim().split(/\s+/), said = w.join(' '); let last = -1;
+  if (/^\S+( (n|s|e|w|north|south|east|west))? (state )?(route|rte|rt|highway|hwy) \d+( (n|s|e|w|north|south|east|west))?$/.test(said) || /^\S+ (avenue|ave|av) [a-d]$/.test(said) || /^\S+ (avenue|ave|av) of the americas$/.test(said) || /^\S+ (central|prospect) park (north|south|west|southwest)$/.test(said)) return true;
   for (let i = 2; i < w.length; i++) if (TYPE.test(w[i])) last = i;
   if (TYPE.test(w[1]) && last === -1) last = 1;
   const after = last === -1 ? [] : w.slice(last + 1);
-  if (last !== -1) return after.every(x => SIDE.test(x)) || /(avenue|ave) ([a-d]|of the americas)$/.test(s);
-  if (/ (route|rte|rt) \d+$/.test(s)) return true;
-  const end = w[w.length - 1];   // no street word at all: "929 Park", "176 E71", "401 E 89"
-  return w.length <= 4 && (w.length === 2 || SIDE.test(w[w.length - 2]) || !/^([a-z]?\d+[a-z]?|[a-z])$/.test(end));
+  if (last !== -1) return after.every(x => SIDE.test(x));
+  return w.length === 2 || (w.length === 3 && SIDE.test(w[1]));   // no street word at all: "929 Park", "176 E71", "401 E 89", "27 North Moore"; a third word after anything else could be a name
 }
 /* a New York zip's borough: two zips from two boroughs on one address are two buildings, and one point can't be both */
 const boroOf = z => (/^10[0-2]/.test(z) ? 'M' : /^103/.test(z) ? 'S' : /^104/.test(z) ? 'X' : /^112/.test(z) ? 'K' : 'Q');

@@ -126,9 +126,9 @@
       if (f.at && !got.found.some(function (r) { return M.keeps(ix, f.at, r); })) { f.at = null; got = trackResults(T, DS, rows, f, labels, names, null, full, ix); }   // the place chosen has none of these: the choice goes, never an empty page
       opened = null;
       var typed = f.q.trim() !== '';
-      if (ix) $('trMap').hidden = typed;   // a search is its results: no map in the way
+      if (ix) $('trMap').hidden = typed || !got.found.length;   // a search is its results, and no deals is no map
       out.setAttribute('data-by', f.by); $('trAnswer').innerHTML = got.answer; out.innerHTML = got.list;
-      $('trListbar').hidden = !!out.querySelector('#trFlat');   // one flat list: nothing to group or fold
+      $('trListbar').hidden = !got.found.length || !!out.querySelector('#trFlat');   // one flat list, or none: nothing to group or fold
       foldWords(); if (ix && !typed) drawMap(got.found);
       if (said) { var s = $('trAnswer').querySelector('#trSay, #trNoMatch'); $('trStatus').textContent = s ? s.textContent : ''; }
     }
@@ -146,8 +146,8 @@
       try {
         if (!m) {
           if (map) { map.destroy(); map = null; }
-          var here = markets.filter(function (k) { return found.some(function (r) { return r.market === k; }); }), W = body.clientWidth || 960, phone = W < 640, half = (W - 12) / 2;
-          $('trMap').removeAttribute('data-shape');
+          var here = markets.filter(function (k) { return found.some(function (r) { return r.market === k; }); }), phone = !!global.matchMedia && global.matchMedia('(max-width:720px)').matches, W, half;
+          $('trMap').removeAttribute('data-shape'); W = body.clientWidth || 960; half = (W - 12) / 2;
           body.innerHTML = '<div class="tm-plates">' + here.map(function (k, i) {
             var t = M.tally(ix, found, k), n = found.filter(function (r) { return r.market === k; }).length, top = M.ranked(t.areas).slice(0, 2).map(function (a) { return a.split(',')[0]; });
             return '<button type="button" class="tm-plate" data-m="' + k + '">' + M.plate({ data: DATA, index: ix, market: k, rows: found, w: Math.round(here.length === 1 ? Math.min(W, 640) : here.length === 2 ? half : phone ? (i ? half : W) : i ? (W - 24) / 4 : (W - 24) / 2), h: phone ? 190 : 300 }) + '<span class="tm-cap"><b>' + esc(T.MARKETS[k]) + '</b><span>' + esc(many(n)) + (top.length ? '<br>' + 'Most in ' + esc(top.join(' and ')) : '') + '</span></span></button>';
@@ -181,7 +181,7 @@
         if (b.id === 'tmAll') { $('trMarket').value = ''; $('trMarket').dispatchEvent(new Event('change')); var first = $('tmBody').querySelector('.tm-plate'); if (first) first.focus({ preventScroll: true }); return; }
         choose(b.id === 'tmOff' ? { off: true } : null); var s = $('tmPlace') || $('tmOff') || $('tmClear'); if (s) s.focus({ preventScroll: true }); });
     }
-    $('trSearch').addEventListener('input', function () { f.q = this.value; draw(true); });
+    $('trSearch').addEventListener('input', function () { f.q = this.value; if (f.q.trim()) f.at = null; draw(true); });   // a search looks everywhere, not only in the place chosen on the map
     $('trKind').addEventListener('change', function () { f.kind = this.value; draw(true); });
     $('trBy').addEventListener('change', function () { f.by = this.value; draw(true); });
     if ($('trMarket')) $('trMarket').addEventListener('change', function () {

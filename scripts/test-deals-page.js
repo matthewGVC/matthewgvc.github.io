@@ -769,6 +769,12 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   await p.click('#tmOff');
   check('...with a line that says why', /couldn't place these addresses for certain/.test((await texts(p, '#trNotes'))[0]), true);
   check('the ones not on the map can be listed, and the way back is beside them', [await rowsOf(p), await p.$$eval('#tmClear', e => e.length), await p.click('#tmClear').then(() => rowsOf(p)).then(x => x.length)], [['99 Nowhere Street'], 1, 4]);
+  await p.selectOption('#tmPlace', { index: 1 }); await p.fill('#trSearch', 'example st'); await p.fill('#trSearch', 'West 78th');
+  check('a search looks everywhere, not only in the place chosen on the map', await rowsOf(p), ['200 West 78th Street']);
+  await p.fill('#trSearch', ''); await p.selectOption('#trKind', 'rental');
+  check('nothing to show: no map, and nothing to group or fold', [await texts(p, '#trNoMatch'), await p.isVisible('#trMap'), await p.isVisible('#trListbar')], [['No rentals here yet.'], false, false]);
+  await p.selectOption('#trKind', 'sale'); await p.waitForTimeout(600);
+  check('...and back on sales the whole map is there again, not zoomed in', [await p.isVisible('#trMap'), await p.$$eval('.tm-near', e => e.length), await p.isVisible('#trListbar')], [true, 0, true]);
   await p.click('#tmAll'); check('and one press goes back to every market', [await p.$eval('#trMarket', e => e.value), await p.$$eval('.tm-plate', e => e.length)], ['', 2]);
   check('nothing kept by the browser holds an address, and no request left for a map service', [/70th|78th|Nowhere/.test(await p.evaluate(() => JSON.stringify([history.state, Object.entries(localStorage), Object.entries(sessionStorage)]))), t.all.filter(u => !/^(http:\/\/localhost|data:|blob:)/.test(u) && !/\/(rest|auth)\/v1\//.test(u)), t.errors], [false, [], []]);
   await t.ctx.close();

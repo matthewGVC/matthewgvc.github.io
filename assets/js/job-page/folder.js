@@ -156,7 +156,10 @@
   }
 
   function liveBody(x, ctx) {
-    var esc = ctx.esc, t = x.tree, h = x.health, out = notesHtml(h.notes, ctx);
+    var esc = ctx.esc, t = x.tree, h = x.health;
+    // a folder made a moment ago isn't on this computer's Drive yet: it is not missing, and must not be linked again
+    if (t.broken && justMade(ctx)) return notesHtml([{ code: 'settling', text: 'Drive hasn\'t brought the new folder to this computer yet. Reload the page in a minute.' }], ctx);
+    var out = notesHtml(h.notes, ctx);
     if (t.broken) return out;
     out += '<div class="tree">' + treeHtml(t, 0, esc) + '</div>';
     var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.allowedInJob(c.name); });
@@ -201,6 +204,10 @@
   }
   // a finished request's notes stay on the card for three days, then the folder just stands as it is
   function recent(req) { var t = Date.parse(req.finished_at); return isNaN(t) || Date.now() - t < 3 * 864e5; }
+  function justMade(ctx) {
+    var q = ctx.folderReq, t = q && q.status === 'done' ? Date.parse(q.finished_at) : NaN;
+    return !isNaN(t) && Date.now() - t < 10 * 60e3;
+  }
   function pitchStage(r) { return r.stage === 'Pitch'; }
   function wanted(ctx) {
     var r = ctx.row, c = r.core || {};

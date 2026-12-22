@@ -227,6 +227,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('may_ask_piece: a non-member false', await mp('stranger'), false);
   const mf = async (who) => (await as(who, 'select public.may_ask_folder() r')).rows[0].r;
   check('may_ask_folder (0033): the shared sign-in, team and a non-member false', [await mf('team'), await mf('katieu'), await mf('stranger')], [false, false, false]);
+  check('may_ask_folder_for (0052): the same three and the TV login false in every market', await Promise.all(['team', 'katieu', 'stranger', 'tv'].map(async w => (await as(w, `select public.may_ask_folder_for('NJ', null) or public.may_ask_folder_for('NYC', null) or public.may_ask_folder_for('FL', null) r`)).rows[0].r)), [false, false, false, false]);
   const pr = (who) => as(who, `insert into public.piece_requests (property_id, tool, status) values ($1, 'showsheet', 'waiting')`, [ap.live]);
   check('a piece request: refused to admin, marketing and shared; the owner may add one', [await fails('adminu', `insert into public.piece_requests (property_id, tool) values ($1, 'showsheet')`, [ap.live]),
     await fails('mktg', `insert into public.piece_requests (property_id, tool) values ($1, 'showsheet')`, [ap.live]), await fails('team', `insert into public.piece_requests (property_id, tool) values ($1, 'showsheet')`, [ap.live]),
@@ -582,7 +583,20 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     check('markStage: the database lets through no role who-sees.js leaves out, and refuses none it names but for the market',
       Object.keys(ROLE_OF).filter(w => (asked[w] === 'asked') !== (SEES.can({ role: ROLE_OF[w] }, 'markStage') && w !== 'jamesu')), []);
     check('markStage: a stranger, the TV login and anon are refused', [await ask('stranger', ap.nyc), await ask('tv', ap.nyc), await ask('anon', ap.nyc)], ['not allowed', 'not allowed', 'refused']);
-    check('markStage: a New Jersey listing is not this slice\'s, even for its own ops manager and the owner', [await ask('jamesu', ap.live), await ask('matt', ap.live)], ['not this listing', 'not this listing']);
+    check('markStage: New York\'s switch opens nothing in New Jersey, even for its own ops manager and the owner', [await ask('jamesu', ap.live), await ask('matt', ap.live)], ['switched off', 'switched off']);
+    // R11 (0052): each market has its own row; the same roles, an ops manager in their own markets
+    await sup(`insert into public.sync_state (kind, checked_at, ok, detail) values ('stage-write-nj', now(), true, 'on')`);
+    const askedNj = {};
+    for (const w of Object.keys(ROLE_OF)) { askedNj[w] = await ask(w, ap.live); await sup(`delete from public.asana_writes where field = 'stage'`); }
+    check('markStage: with New Jersey on, the owner, an admin and New Jersey\'s ops manager; New York\'s is refused', askedNj, { matt: 'asked', adminu: 'asked', opsnyc: 'not allowed', jamesu: 'asked', mktg: 'not allowed', katieu: 'not allowed', team: 'not allowed', sitem: 'not allowed', helper: 'not allowed' });
+    await sup(`delete from public.sync_state where kind = 'stage-write-nj'`);
+    // a folder: the database and who-sees.js agree for every role in every market
+    const MK_OF = { opsnyc: ['NYC'], jamesu: ['NJ', 'FL'] }, differ = [];
+    for (const w of Object.keys(ROLE_OF)) for (const m of ['NYC', 'NJ', 'FL']) {
+      const db1 = (await as(w, 'select public.may_ask_folder_for($1, null) r', [m])).rows[0].r;
+      if (db1 !== (w === 'helper' || SEES.can({ role: ROLE_OF[w], markets: MK_OF[w] }, 'folders', m))) differ.push(w + ' ' + m);
+    }
+    check('folders: the database and who-sees.js name the same people in the same markets (and the desktop app)', differ, []);
     check('markStage: no refusal left a row, and no one may add an asana_writes row by hand', [(await sup(`select count(*)::int n from public.asana_writes where field = 'stage'`)).rows[0].n,
       await Promise.all(['matt', 'adminu', 'opsnyc', 'mktg', 'team'].map(w => fails(w, `insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g6', 'stage', 'Listing Status', '"lost"')`, [ap.nyc])))], [0, Array(5).fill(true)]);
 

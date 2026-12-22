@@ -96,6 +96,8 @@ function missingOf(projects, listingTasks) {
 
 /* a loose task's needles come from a linked development's label: no need to read its schedule, match or scan */
 const DEV_COLS = 'id,label,asana_project_gid';
+/* the projects the developments here are linked to: read whether or not a portfolio names them */
+const devProjectsOf = devs => devs.map(d => d.asana_project_gid).filter(Boolean);
 
 async function dryRun(opts) {
   const o = opts || {};
@@ -184,7 +186,7 @@ async function syncOnce(o) {
     const linked = (await client.select('dev_projects', null, DEV_COLS)).filter(d => d.asana_project_gid);   // the needles need only these (egress: the whole row is ~340 KB)
     const full = !!(o.full || o.plan || !last);
     // since is only for the modified_since query; a full read asks for (and details) every task
-    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked) });
+    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(linked) });
   }
   const res = await applyRun({ client, run, now, asana, home: o.home || cfg.home, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });
   if (res.asked && (res.asked.asked || res.asked.waiting)) console.log('asana: asked about ' + res.asked.asked + ' missing task' + (res.asked.asked === 1 ? '' : 's') + ', ' +
@@ -212,7 +214,7 @@ async function planNow(opts) {
     existing.pitches = await client.select('pitches');
     existing.devs = await client.select('dev_projects');
   } else warnings.push('No helper account here, so existing jobs weren\'t matched.');
-  const run = await readRun({ asana, cfg, full: true, since: null, looseNames: looseNeedles(existing.devs.filter(d => d.asana_project_gid)) });
+  const run = await readRun({ asana, cfg, full: true, since: null, looseNames: looseNeedles(existing.devs.filter(d => d.asana_project_gid)), devProjects: devProjectsOf(existing.devs) });
   if (!run.ok) return { ok: false, aborted: run.aborted };
   const plan = makePlan(run, existing);
   const date = o.date || today();

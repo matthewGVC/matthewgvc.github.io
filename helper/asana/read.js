@@ -1,7 +1,7 @@
 /* ============================================================
    ASANA READ — one run's worth of Asana, read-only, through the allowlist.
 
-     await readRun({ asana, cfg, full, since, lastOpen?, looseNames?, only? })
+     await readRun({ asana, cfg, full, since, lastOpen?, looseNames?, devProjects?, only? })
        asana       createAsana(...) (GET only)
        cfg         the helper config (cfg.asana: listings, devs, devPortfolios, loose, people)
        full        true: every listing task (catches deletions and moves);
@@ -12,6 +12,8 @@
        looseNames  lower-case names / streets of the linked developments; loose
                    tasks (Creative Requests etc.) naming none of them are dropped
                    before anything is kept (D65). Empty → loose projects not read.
+       devProjects the projects the workspace's own developments are linked to: read too, once
+                   each, when no portfolio or setting names them (one Start a development made)
        only        'people' → read just 👋 People (the 3:15 job)
        gids        { [taskGid]: market } → the events run (asana-events.js): just these tasks,
                    each read alone (GET /tasks/<gid>); a subtask is replaced by its parent (up
@@ -195,7 +197,7 @@ async function readRun(o) {
     out.missing = full && !listingError ? allow.missingKept(out.listings) : null;
     if (out.missing && out.missing.length) out.warnings.push('kept field missing from every task: ' + out.missing.join(', '));
 
-    /* 🚧 development projects (the config list, plus any the portfolios add) */
+    /* 🚧 development projects (the config list, any the portfolios add, and any a development here is linked to) */
     const devGids = (a.devs || []).slice();
     for (const pf of a.devPortfolios || []) {
       try {
@@ -206,6 +208,7 @@ async function readRun(o) {
         out.warnings.push('a development portfolio could not be listed; the config list is used alone');
       }
     }
+    (o.devProjects || []).forEach(gid => { if (gid && devGids.indexOf(String(gid)) === -1) devGids.push(String(gid)); });
     /* a task's work items and theirs, as schedule rows; null when one failed to read */
     async function workItems(raw, depth) {
       if (!(raw.num_subtasks > 0) || depth > 3) return [];

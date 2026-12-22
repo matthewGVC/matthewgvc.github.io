@@ -90,6 +90,13 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     assignee: { name: 'Agent A' }, notes: 'secret', custom_fields: [field('💵 Contract Price', { number_value: 9 })] });
   check('keepScheduleTask shape', work, { gid: '20', name: 'Framing', section: null, parentGid: '10', startOn: '2026-05-08', dueOn: '2026-06-15',
     completed: false, completedAt: null, milestone: false, deps: ['19', '18'], link: 'https://app.asana.com/0/0/20' });
+  const shown = name => [allow.keepScheduleTask({ gid: '21', name }).name, allow.keepSubtask({ gid: '21', name }).name, allow.keepTask({ gid: '21', name }).name];
+  [['Create Account / Pin 00000 & Request Disconnect', 'Create Account / Pin & Request Disconnect'], ['Authorized users + Pin (0000)', 'Authorized users + Pin'],
+    ['Account number: 000-111-22 closed', 'Account number'], ['Passcode is 000000', 'Passcode'], ['Password: Sample0!', 'Password'], ['Password sample00', 'Password'], ['Pin - 0000 & go', 'Pin & go'], ['Pin code 0000', 'Pin code'], ['Pincode 00 00 00', 'Pincode'], ['Password: ,ab;0 & go', 'Password & go'], ['Acct SAMPLE-00-AB-00', 'Acct'], ['Set up (Pin 0000)', 'Set up (Pin)'], ['Account#00000', 'Account#'], ['Pin (0', 'Pin (0'], ['Password-Sample0!', 'Password'], ['Pinned 1050 Park - 13C', 'Pinned 1050 Park - 13C'], ['Passcode # 000000', 'Passcode'], ['Password: two words & go', 'Password & go'], ['Pin: (0000)', 'Pin'], ['Pin (0000 front door)', 'Pin'], ['Account number is AB-00-CD-00', 'Account number'], ['Tile (blue) sample', 'Tile (blue) sample'], ['Done) sample', 'Done) sample'], ['Acct AB 00 CD 00', 'Acct'], ['Acct 00.00/000', 'Acct'], ['Pin #00000 & go', 'Pin & go'],
+    ['Account number 0000 0000 0000', 'Account number'], ['Acct AB-000000', 'Acct'], ['Reset password for the site', 'Reset password for the site'], ['Pin light fixtures', 'Pin light fixtures'],
+    ['Pinned 401 E89 - 18/19E', 'Pinned 401 E89 - 18/19E'],
+    ['Pin 12 light fixtures', 'Pin 12 light fixtures'], ['Create Account 610', 'Create Account 610'], ['Spin 2026', 'Spin 2026']]
+    .forEach(([typed, kept]) => check('a PIN or account number never leaves Asana: ' + kept, shown(typed), [kept, kept, kept]));
   const ms = allow.keepScheduleTask({ gid: '30', name: 'CO received', resource_subtype: 'milestone', memberships: [{ project: { gid: '555' }, section: { name: 'Construction' } }] }, '555');
   check('keepScheduleTask: a milestone in its section, no dates', [ms.milestone, ms.section, ms.startOn, ms.dueOn, ms.deps], [true, 'Construction', null, null, []]);
   check('Zip Code is read as the kept Zip field', allow.keepTask({ gid: '3', custom_fields: [field('📍 Zip Code', { display_value: '10001' })] }).fields['📍 Zip'], '10001');

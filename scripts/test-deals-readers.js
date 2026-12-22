@@ -26,6 +26,7 @@ const ALLOWED = [
   'supabase/migrations/0057_deal_address_fixes.sql',  // the addresses put right by hand: the table, not the addresses
   'helper/deals/address-fixes.js', // reads that list
   'supabase/migrations/0056_deal_points.sql',         // where those deals are: a key and a point, nothing else
+  'scripts/audit-copy.js',      // the audit's private copy: fills them with made-up deals in a local database, and never reads a real row
   'helper/deals/points.js',     // looks each address up once, and writes only the points
   'helper/deals/import.js',     // the hand-run import: the only writer of the deal sheets
   'helper/deals/closings.js',   // the track record: reads them, writes its own two tables

@@ -124,7 +124,11 @@ listing. Asana stays the master of which listings exist: the form never writes a
   folder is passed over only when a listing in that town is linked to it. A town Asana lacks leaves City/Hood blank and is kept in the request's result as `townLeftOut`, which the page says. The sync's
   match, the earlier-request test and the one-open-request index (0052) compare towns there too; a missing town still matches (the index alone keeps a blank as a place of its own), and New York is as it was.
   The sync's match and a relink's kept dates (`keptOf` in `asana/apply.js`) go by the town Asana itself gave each side (`asanaTown` in `asana/link.js`); a listing whose town came only from Elliman or a person
-  is matched by its address, so a task made again never makes a second listing.
+  is matched by its address, so a task made again never makes a second listing. When that stops a request ("That listing already exists. If it is a home in another town, ..."), City/Hood on the
+  old listing's Asana task is the way out.
+  A place is stricter (`placeOfTown` in `place-store.js`, used by the sync's new listings and by a started one): an earlier listing's place, and so its folder and facts, is taken only when the towns are both known and the
+  same. A blank on either side makes a new place: a second place for one home is seen and put right, another home's folder is not. A development's houses and our own purchases go by address, as before.
+  A folder already at the address with files in it, which no listing or pitch is linked to, stops the request when another town has a home there, unless the folder is filed under this town (a New Jersey sale).
 - **The switch** is `%USERPROFILE%\.gvc-helper\start-listing.json`, `{ "on": true, "markets": ["NYC"] }`. `writeWaiting` reads it beside the
   stage switch and says it to the page (one `sync_state` row, kind `start-listing`, detail `on:NYC`, at most once a minute, nothing
   while off). It is the same commit that lets the app make the task, so the form never opens before the task can be made. With the

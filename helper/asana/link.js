@@ -13,13 +13,17 @@
          to another Asana task (never two jobs, never a guessed link). `newDeal`:
          every deal of this kind at the address is Sold, Rented or Off market, so
          the task is a new deal on that place (a repeat listing; placeId may be
-         null on a row not placed yet). Our own purchases (side 'buy') are never
+         null on a row not placed yet). Outside New York the place is named only when the task and that row (rowTown) both
+         have a town and it is the same one; else null, and apply.js finds or makes the right place. Our own purchases (side 'buy') are never
          counted: a purchase never makes a listing "same address".
          Sale vs rental (plan §5): a job only matches when its kind agrees with
          the task's Sale/Rent. A sale and a rental of one unit are two listings.
          "For Sale or Rent", a blank Sale/Rent or a job with no kind match either.
      asanaTown(row)            → the town Asana itself gave a row (its stored copy, row.asana): the one in its task's name, else its City/Hood; ''
                                  when it gave none. Never core.city, which may be Elliman's mailing town or typed by a person
+     rowTown(row)              → asanaTown, else the town the row shows (core.city); '' when it has neither
+     oneTown(a, b)             → both name a town and it is the same one: a blank is never a yes. What a place, and so another home's folder and
+                                 facts, is given on (R11); matching a task to a listing asks townsAgree, where a blank agrees
      townsAgree(task, town)    → outside New York (GVC_MARKETS.townMatters), false when Asana names two towns: the task's (in its name, else its
                                  City/Hood) and `town`, a row's asanaTown (R11). A missing one agrees, so a row Asana gave no town is matched
                                  by its address alone. matchTask asks it everywhere but the stored gid and the Drive Link
@@ -94,6 +98,8 @@ function asanaTown(row) {
   const a = (row && row.asana) || {};
   return addrOf(withoutDuplicate(a.name)).town || (a.fields && a.fields['📍 City/Hood']) || '';
 }
+function rowTown(row) { return asanaTown(row) || String((((row && row.core) || row || {}).city) || '').trim(); }
+function oneTown(a, b) { return !!townKey(a) && !!townKey(b) && GP.sameTown(a, b); }
 function townsAgree(task, town) {
   if (!task || !MK.townMatters(task.market)) return true;
   return GP.sameTown(asanaTown({ asana: task }), town);
@@ -144,7 +150,9 @@ function matchTask(task, existing, kind) {
   if (free.length > 1) return { tie: free.map(p => p.id) };
   const live = at.filter(p => CLOSED.indexOf(p.stage) === -1);
   if (live.length) return { taken: live[0].id };
-  if (at.length) return { newDeal: (at.find(p => p.place_id) || {}).place_id || null };
+  // one address in two towns is two homes: outside New York a place is reused only on two towns that are named and agree (R11)
+  const here = p => !MK.townMatters(task.market) || oneTown(asanaTown({ asana: task }), rowTown(p));
+  if (at.length) return { newDeal: (at.find(p => p.place_id && here(p)) || {}).place_id || null };
   return {};
 }
 
@@ -248,4 +256,4 @@ function readPlanFile(file) {
   return plan;
 }
 
-module.exports = { addrOf, hasNumber, sameAddress, asanaTown, townsAgree, sameHome, saleRentOf, oneSpelling, kindAgrees, isDuplicate, withoutDuplicate, matchTask, makePlan, writePlanFiles, readPlanFile, devAddresses, devFor, offMarketOf, ACTIVE, IMPORTED_BEFORE };
+module.exports = { addrOf, hasNumber, sameAddress, asanaTown, rowTown, oneTown, townsAgree, sameHome, saleRentOf, oneSpelling, kindAgrees, isDuplicate, withoutDuplicate, matchTask, makePlan, writePlanFiles, readPlanFile, devAddresses, devFor, offMarketOf, ACTIVE, IMPORTED_BEFORE };

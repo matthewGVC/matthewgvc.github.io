@@ -6,6 +6,12 @@
      findPlace(cache, { core, market })             → the place row if the cache has it, else null; writes nothing
      await findOrMakePlace(client, cache, { core, market, devId })
        → the place row (with its id), inserted when there was none; null with no street
+         with `rows` (the market's listings) and outside New York, a place is reused only when it is surely this
+         home's: placeOfTown. The sync's new listings and a started listing ask it that way (R11)
+     placeOfTown(cache, { core, market, town, rows })
+       → the place at this address whose town is `town`, else null: the towns Asana gave its listings decide, or with none
+         the towns they show and the place's own. All must agree, and a blank on either side is a no: a second place for one home is
+         seen and put right, but another home's place brings its folder and facts along
      await followRename(client, cache, { deal, core, market, devId, others })
        → the place id for a deal whose address just changed (its Asana task renamed): its own place,
          updated, when it is alone there and no place has the new address; else the place at the new
@@ -29,6 +35,8 @@
 
 const GP = require('../assets/js/places.js');
 const P = require('../assets/js/property-library.js');
+const MK = require('../assets/js/markets.js');
+const L = require('./asana/link.js');
 
 function keyOfCore(core, market) { return GP.placeKey(P.unitOf(core), market); }
 
@@ -61,11 +69,23 @@ function findPlace(cache, { core, market }) {
   return cache.places.find(p => p.key === key && GP.samePlace(p, { address, town })) || null;
 }
 
-async function findOrMakePlace(client, cache, { core, market, devId }) {
+function placeOfTown(cache, { core, market, town, rows }) {
   const split = P.unitOf(core), key = GP.placeKey(split, market);
   if (!key) return null;
-  const address = GP.cleanStreet(split.address), town = (core && core.city) || null;
-  const found = findPlace(cache, { core, market });
+  const address = GP.cleanStreet(split.address);
+  return cache.places.find(p => {
+    if (p.key !== key || !GP.samePlace({ address: p.address }, { address })) return false;
+    const deals = (rows || []).filter(r => r.place_id === p.id), given = deals.map(L.asanaTown).filter(Boolean);
+    const towns = given.length ? given : deals.map(L.rowTown).concat(p.town).filter(Boolean);
+    return towns.length > 0 && towns.every(t => L.oneTown(t, town));
+  }) || null;
+}
+
+async function findOrMakePlace(client, cache, { core, market, devId, rows, town: named }) {
+  const split = P.unitOf(core), key = GP.placeKey(split, market);
+  if (!key) return null;
+  const address = GP.cleanStreet(split.address), town = named || (core && core.city) || null;
+  const found = rows && MK.townMatters(market) ? placeOfTown(cache, { core, market, town, rows }) : findPlace(cache, { core, market });
   if (found) {
     if (!found.town && town) {
       await client.update('places', { id: found.id }, { town });
@@ -110,4 +130,4 @@ async function followRename(client, cache, { deal, core, market, devId, others }
   return place ? place.id : deal.place_id || null;
 }
 
-module.exports = { keyOfCore, findPlace, findOrMakePlace, followRename };
+module.exports = { keyOfCore, findPlace, placeOfTown, findOrMakePlace, followRename };

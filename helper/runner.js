@@ -80,7 +80,7 @@ function createRunner(o) {
       const at = now || new Date();
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, weekly: !!o.jobs.weekly, factsBackup: true })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, weekly: !!o.jobs.weekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
@@ -190,6 +190,12 @@ function leadsJobs(cfg, client, opts) {
   return { leads: () => require('./fub/job.js').run({ createFub: (opts && opts.createFub) || require('./fub/read.js').createFub, client, home }) };
 }
 
+/* the newsletter sign-ups (2026-12-21): only when both key files exist, checked by name; its own switch is newsletter-on.json */
+function newsletterJobs(cfg) {
+  const home = cfg.home || require('./config.js').home(), N = require('./mailerlite/newsletter.js');
+  return N.ready(home) ? { newsletter: () => N.run({ home }) } : {};
+}
+
 /* the pipeline job (stage R1): with the Asana token, like the Asana jobs; opts.fetch is a test's stand-in for Asana */
 function pipelineJobs(cfg, client, opts) {
   if (!cfg.asanaToken) return {};
@@ -285,6 +291,7 @@ async function startRunner(cfg) {
       ...budgetJobs(cfg, client),
       ...calendarJobs(cfg, client, usage),
       ...leadsJobs(cfg, client),
+      ...newsletterJobs(cfg),
       ...pipelineJobs(cfg, client),
       ...closingsJobs(cfg, client),
       ...weeklyJobs(cfg, client),
@@ -302,4 +309,4 @@ async function startRunner(cfg) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

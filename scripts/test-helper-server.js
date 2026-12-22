@@ -174,6 +174,7 @@ function req(method, p, headers, body) {
   check('leads: 4:59 is before the slot, 5:01 is after it', [due(at('2026-10-20T04:59:00'), ldLast, { leads: true }), due(at('2026-10-20T05:01:00'), Object.assign({}, quiet, { leads: at('2026-10-19T05:00:05') }), { leads: true })], [[], ['leads']]);
   check('leads: a PC that was off at 5:00 catches up at 8:00, and one that never ran it (a restart) is due', [due(at('2026-10-20T08:00:00'), Object.assign({}, quiet, { leads: at('2026-10-19T05:00:05') }), { leads: true }), due(at('2026-10-20T08:00:00'), quiet, { leads: true })], [['leads'], ['leads']]);
   check('leads: once for a slot, not again that day, and due again the next morning', [due(at('2026-10-20T23:00:00'), ldLast, { leads: true }), due(at('2026-10-21T05:01:00'), ldLast, { leads: true }).filter(k => k === 'leads')], [[], ['leads']]);
+  check('newsletter: only with the option, not at 5:19, due at 5:21, once a day', [due(at('2026-10-20T08:00:00'), {}).includes('newsletter')].concat(['2026-10-20T05:19:00', '2026-10-20T05:21:00'].map(t => due(at(t), Object.assign({}, quiet, { newsletter: at('2026-10-19T05:20:05') }), { newsletter: true }).includes('newsletter')), due(at('2026-10-20T23:00:00'), Object.assign({}, quiet, { newsletter: at('2026-10-20T05:20:05') }), { newsletter: true }).includes('newsletter')), [false, false, true, false]);
   const plLast = Object.assign({}, quiet, { pipeline: at('2026-10-20T04:30:05') });
   check('pipeline: without the option it is never due', due(at('2026-10-20T08:00:00'), {}).includes('pipeline'), false);
   check('pipeline: 4:29 is before the slot, 4:31 is after it', [due(at('2026-10-20T04:29:00'), plLast, { pipeline: true }), due(at('2026-10-20T04:31:00'), Object.assign({}, quiet, { pipeline: at('2026-10-19T04:30:05') }), { pipeline: true })], [[], ['pipeline']]);
@@ -748,6 +749,9 @@ function req(method, p, headers, body) {
     const { leadsJobs, leadsReady } = require('../helper/runner.js');
     const noKey = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-nokey-')), withKey = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-key-'));
     fs.writeFileSync(path.join(withKey, 'fub.json'), '{"apiKey":"k"}');
+    const { newsletterJobs } = require('../helper/runner.js');
+    const both = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-both-')); ['fub.json', 'mailerlite.json'].forEach(f => fs.writeFileSync(path.join(both, f), '{}'));
+    check('the newsletter job exists only when both key files do, and the start line names it only when it is on', [noKey, withKey, both].map(home => Object.keys(newsletterJobs({ home }))).concat([dailyJobsLine({}, { newsletter: true }).includes('the newsletter sign-ups 5:20'), dailyJobsLine({}, {}).includes('newsletter')]), [[], [], ['newsletter'], true, false]);
     check('the leads job exists only when fub.json exists in the helper\'s home (checked by name)', [leadsReady({ home: noKey }), leadsReady({ home: withKey }), Object.keys(leadsJobs({ home: noKey }, {})), Object.keys(leadsJobs({ home: withKey }, {}))], [false, true, [], ['leads']]);
   }
 

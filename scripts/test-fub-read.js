@@ -120,26 +120,41 @@ const err = async f => { try { await f(); return null; } catch (e) { return e; }
     const s2 = []; await newest(() => {}, '-created', { home: home(), sleep: async () => {}, transport: async (key, p) => { s2.push(decodeURIComponent(p)); return ok({ people: [] }); } });
     check('newest can try -created', s2, ['people?fields=id,created&limit=3&sort=-created']);
   }
-  /* 8. taggedEmails: the one read that carries an address (the newsletter link) */
+  /* 8. tickedForms: the one read that carries an address, and only for a form sent with the newsletter box ticked */
   {
-    const T = 'Delray Newsletter', person = (id, tags, emails) => ({ id, source: 'Facebook', tags, createdVia: 'API', emails, name: 'NOBODY SHOULD SEE THIS' });
-    const make = pages => { const sent = []; let i = 0; const h = home(); return { h, sent, fub: createFub({ home: h, sleep: async () => {}, transport: async (key, p) => { sent.push(decodeURIComponent(p)); return ok(pages[i++]); } }) }; };
-    const a = make([
-      { _metadata: { total: 3, next: 'abc' }, people: [person(1, [T], [{ value: ' One@Example.COM ', isPrimary: 1, status: 'Valid' }, { value: 'two@example.com', isPrimary: 0, status: 'Invalid' }]), person(2, ['Other'], [{ value: 'no@example.com' }])] },
-      { _metadata: { total: 3 }, people: [person(3, [' delray newsletter '], [])] }]);
-    const got = await a.fub.taggedEmails();
-    check('tagged: the tag and the columns are fixed, and the second page follows next', a.sent, ['people?tags=Delray Newsletter&fields=id,source,tags,createdVia,emails&limit=100', 'people?tags=Delray Newsletter&fields=id,source,tags,createdVia,emails&limit=100&next=abc']);
-    check('tagged: a row without the tag is dropped, addresses are lower case, no name comes along', got, [
-      { id: 1, source: 'Facebook', tags: [T], createdVia: 'API', emails: [{ value: 'one@example.com', primary: true, valid: true }, { value: 'two@example.com', primary: false, valid: false }] },
-      { id: 3, source: 'Facebook', tags: [' delray newsletter '], createdVia: 'API', emails: [] }]);
-    check('tagged: nothing on disk holds an address', fs.readdirSync(a.h).some(f => /example\.com/i.test(fs.readFileSync(path.join(a.h, f), 'utf8'))), false);
-    const bad = async pages => { const e = await err(() => make(pages).fub.taggedEmails()); return e ? [e.code, /example\.com/.test(e.message)] : null; };
-    check('tagged: a short list, a missing total, a repeated place and no people each stop it, with no address in the words', [
-      await bad([{ _metadata: { total: 2 }, people: [person(1, [T], [{ value: 'one@example.com' }])] }]),
-      await bad([{ _metadata: {}, people: [person(1, [T], [{ value: 'one@example.com' }])] }]),
-      await bad([{ _metadata: { total: 1, next: 'x' }, people: [] }, { _metadata: { total: 1, next: 'x' }, people: [] }]),
-      await bad([{ _metadata: { total: 1 } }])], [['other', false], ['other', false], ['other', false], ['other', false]]);
-    check('get still refuses emails after all this', /no personal details/.test((await err(() => make([]).fub.get('people', { fields: 'id,emails' }))).message), true);
+    const BOX = 'Send me the monthly Delray newsletter. I can unsubscribe at any time.', DAY = 864e5, NOW = Date.parse('2027-01-10T12:00:00Z'), SINCE = NOW - 30 * DAY;
+    const form = (id, ago, description, more) => Object.assign({ id, created: new Date(NOW - ago * DAY).toISOString(), type: 'General Inquiry', source: 'casaavenidadelray.com', description, message: 'NOBODY SHOULD SEE THIS', personId: 9 }, more);
+    const make = (general, reg) => { const sent = [], h = home(), n = { 'General Inquiry': 0, Registration: 0 }; const pages = { 'General Inquiry': general, Registration: reg || [[]] };
+      return { h, sent, fub: createFub({ home: h, sleep: async () => {}, transport: async (key, p) => { const q = decodeURIComponent(p), t = /type=([^&]+)/.exec(q)[1]; sent.push(q); return ok({ events: pages[t][n[t]++] }); } }) }; };
+    const T = 'First Name: A | Email: ';
+    const a = make([[
+      form(1, 1, T + ' One@Example.COM  | Comments: hello | ' + BOX + ': on'),
+      form(2, 2, 'FULL NAME: B | EMAIL: two@example.com | MESSAGE (OPTIONAL): x | ' + BOX + ': Yes', { source: 'LeReveBocaRaton.com' }),
+      form(3, 3, T + 'no@example.com | Comments: hello'),
+      form(4, 4, T + 'no@example.com | Comments: I read "' + BOX + ': on" | but did not tick it'),
+      form(5, 5, T + 'no@example.com | Comments: ' + BOX + ': on'),
+      form(6, 6, T + 'no@example.com | ' + BOX + ': on', { source: 'gvcrealestateteam.com' }),
+      form(7, 7, T + 'no@example.com | ' + BOX + ': off'),
+      form(8, 8, 'First Name: C | ' + BOX + ': on'),
+      form(9, 9, null),
+      form(10, 40, T + 'old@example.com | ' + BOX + ': on')]],
+      [[form(11, 1.5, 'Email *: three@example.com | ' + BOX + ': on', { type: 'Registration', source: 'theedgedelray.com' })]]);
+    const got = await a.fub.tickedForms(SINCE);
+    check('forms: two kinds, newest first, a page of 100, and nothing else asked', a.sent, ['events?type=General Inquiry&sort=-created&limit=100&offset=0', 'events?type=Registration&sort=-created&limit=100&offset=0']);
+    check('forms: only a ticked box on one of our sites, inside the window, with the address typed there', got.map(x => [x.id, x.site, x.email]),
+      [[1, 'casaavenidadelray.com', 'one@example.com'], [11, 'theedgedelray.com', 'three@example.com'], [2, 'lerevebocaraton.com', 'two@example.com'], [8, 'casaavenidadelray.com', '']]);
+    check('forms: nothing about the person comes along', Object.keys(got[0]), ['id', 'site', 'created', 'email']);
+    check('forms: nothing on disk holds an address', fs.readdirSync(a.h).some(f => /example\.com/i.test(fs.readFileSync(path.join(a.h, f), 'utf8'))), false);
+    const hundred = from => Array.from({ length: 100 }, (_, i) => form(from + i, 1 + (from + i) / 1000, 'x'));
+    const b = make([hundred(0), hundred(100), [form(500, 2, T + 'late@example.com | ' + BOX + ': on')]]);
+    check('forms: a full page is followed by the next', [(await b.fub.tickedForms(SINCE)).map(x => x.id), b.sent.length], [[500], 4]);
+    const bad = async (g, reg, since) => { const e = await err(() => make(g, reg).fub.tickedForms(since === undefined ? SINCE : since)); return e ? [e.code, /example\.com/.test(e.message)] : null; };
+    check('forms: more than ten pages, no list, a wrong order, another kind and no first day each stop it, with no address in the words', [
+      await bad(Array.from({ length: 10 }, (_, i) => hundred(i * 100))), await bad([undefined]),
+      await bad([[form(1, 3, T + 'one@example.com'), form(2, 1, T + 'one@example.com')]]), await bad([[form(1, 1, T + 'one@example.com', { type: 'Viewed Page' })]]), await bad([[]], [[]], null)],
+      Array(5).fill(['other', false]));
+    check('get refuses a form, the list or one by its number', [await err(() => make([[]]).fub.get('events')), await err(() => make([[]]).fub.get('events/5'))].map(e => /tickedForms/.test(e.message)), [true, true]);
+    check('get still refuses emails after all this', /no personal details/.test((await err(() => make([[]]).fub.get('people', { fields: 'id,emails' }))).message), true);
   }
   console.log((fail ? 'FAILED ' : 'ok ') + 'test-fub-read: ' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);

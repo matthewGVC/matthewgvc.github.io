@@ -274,5 +274,5 @@ function missingKept(tasks) {
   return KEPT_FIELDS.filter(n => !tasks.some(t => t.fields && n in t.fields));
 }
 
-module.exports = { valueOf, keepTask, keepSubtask, keepScheduleTask, keepStory, keepPerson, keepLoose, keepPost, keepPipelineTask, missingKept,
+module.exports = { valueOf, keptFields, keepTask, keepSubtask, keepScheduleTask, keepStory, keepPerson, keepLoose, keepPost, keepPipelineTask, missingKept,
   KEPT_FIELDS, TASK_FIELDS, STORY_FIELDS, POST_FIELDS, PIPELINE_FIELDS, SCHEDULE_FIELDS, SUBTASK_SCHEDULE_FIELDS, ALIASES, spaced, findField, CREATE_FIELDS };

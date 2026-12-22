@@ -23,7 +23,14 @@
    it as "not proven, do not rerun". A rule that acts only on a listing in another stage does not show here.
 
      prove({ call, home, helperUp, say, sleep, now }) → { ok, notProven, stoppedAt, found, left, steps }
-     differences(base, now, names) → plain lines: what differs besides the custom fields named (`names`)
+     differences(base, now, names, own) → plain lines: what differs besides the custom fields named (`names`)
+     ownStory(stack, from, now, name, me) → the stories of field `name` this script made and that still stand, oldest first
+
+   ASANA FOLDS STORIES: when one account changes a field and soon changes it again, Asana takes its own earlier "field changed" story away (a change back
+   leaves none) or rewrites it. So a script that writes a field a second time passes `own` = { me: the app's own account, mine: { field name: the
+   number of the newest story of that field this script itself made } }, and stories are then compared one by one, by number (storyLines): that one story
+   may be gone or rewritten, and one new one by the app's account may come for each field written. Any other story gone, new or rewritten still stops it.
+   Without `own` (a zip fill, which writes a box once) stories are counted by kind and none may be missing.
      main(argv, deps)   the command line; deps are a test's stand-ins
    ============================================================ */
 'use strict';
@@ -52,8 +59,30 @@ function modeOf(argv) {
 
 const show = v => (v === null || v === undefined || v === '' ? 'blank' : typeof v === 'string' ? v : JSON.stringify(v));
 const stepWords = s => s.name + ' (' + (s.assignee || 'nobody') + (s.due ? ', due ' + s.due : '') + (s.completed ? ', ticked' : '') + ')';
+const isField = s => /custom_field_changed$/.test(s.kind), ofField = (s, name) => isField(s) && !!s.field && !!findField([{ name: s.field }], name);
+const goneLine = (n, k) => n + ' fewer of the story kind ' + k;
+/* the stories of two records, one by one (records read with `list`). own: the header says */
+function storyLines(base, now, names, own) {
+  const out = [], was = new Map(base.list.map(s => [s.gid, s])), is = new Map(now.list.map(s => [s.gid, s])), tally = (list, say) => { const n = {}; list.forEach(s => { n[s.kind] = (n[s.kind] || 0) + 1; }); Object.keys(n).forEach(k => out.push(say(n[k], k))); };
+  const made = (s, name) => ofField(s, name) && !!own.me && s.by === String(own.me);
+  const ours = s => names.some(n => own.mine[n] === s.gid && made(s, n));
+  tally(base.list.filter(s => !is.has(s.gid) && !ours(s)), goneLine);
+  const fresh = now.list.filter(s => !was.has(s.gid)), left = fresh.filter(isField);
+  names.forEach(n => { const i = left.findIndex(s => made(s, n)); if (i !== -1) left.splice(i, 1); });
+  tally(fresh.filter(s => !isField(s)), (n, k) => n + ' new of the story kind ' + k);
+  if (left.length) out.push(fresh.filter(isField).length + ' new stories of the kind custom_field_changed, for ' + names.length + ' field(s) written');
+  // another field's words may be drawn afresh by Asana; the fields written are the ones that fold
+  const other = base.list.filter(s => { const t = is.get(s.gid); return t && (t.kind !== s.kind || t.by !== s.by || (t.field || null) !== (s.field || null) || (t.text !== s.text && names.some(n => ofField(s, n)))) && !(ours(s) && ours(t)); });
+  tally(other, (n, k) => n + ' rewritten of the story kind ' + k);
+  return out;
+}
+/* after a write that came out clean: which stories of this field are ours and still there. Asana folds into the newest of them */
+function ownStory(stack, from, now, name, me) {
+  const is = new Set(now.list.map(s => s.gid)), was = new Set(from.list.map(s => s.gid));
+  return (stack || []).filter(g => is.has(g)).concat(now.list.filter(s => !was.has(s.gid) && ofField(s, name) && s.by === String(me)).map(s => s.gid));
+}
 /* everything that differs between two full records, besides the custom fields in `names` and a "field changed" story for each of them */
-function differences(base, now, names) {
+function differences(base, now, names, own) {
   const out = [], differ = (word, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push('The ' + word + ' changed from ' + show(a) + ' to ' + show(b)); };
   differ('name', base.name, now.name);
   if (base.completed !== now.completed) out.push('The task is now ' + (now.completed ? 'complete' : 'not complete'));
@@ -68,11 +97,12 @@ function differences(base, now, names) {
   list('follower', base.followers, now.followers, x => x.name || x.gid);
   list('subtask', base.subtasks, now.subtasks, stepWords);
   Array.from(new Set(Object.keys(base.fields).concat(Object.keys(now.fields)))).filter(k => names.indexOf(k) === -1).forEach(k => differ('field ' + k, base.fields[k], now.fields[k]));
+  if (own && base.list && now.list) return out.concat(storyLines(base, now, names, own));
   let field = 0;
   Array.from(new Set(Object.keys(base.stories).concat(Object.keys(now.stories)))).forEach(k => {
     const n = (now.stories[k] || 0) - (base.stories[k] || 0);
     if (/custom_field_changed$/.test(k) && n >= 0) field += n;
-    else if (n) out.push((n > 0 ? n + ' new' : -n + ' fewer') + ' of the story kind ' + k);
+    else if (n) out.push(n > 0 ? n + ' new of the story kind ' + k : goneLine(-n, k));
   });
   if (field > names.length) out.push(field + ' new stories of the kind custom_field_changed, for ' + names.length + ' field(s) written');
   return out;
@@ -88,11 +118,12 @@ async function prove(o) {
   if (await o.helperUp()) throw new Error('The desktop app is running. Stop it first, so nothing reads the task mid-proof. Nothing was done.');
   if (typeof o.call !== 'function') throw new Error('The desktop app has no Asana sign-in, so there is nothing to prove with.');
 
-  const record = () => AW.stageRecord(o.call, TASK, PROJECT, { who: true, full: true });
+  const record = () => AW.stageRecord(o.call, TASK, PROJECT, { who: true, full: true, list: true });
   const read = async () => { try { return await record(); } catch (e) { return await record(); } };
   const result = { ok: false, notProven: false, stoppedAt: null, found: [], left: [], steps: [] };
-  let base;
-  try { base = await read(); }
+  let base, me = null;
+  const mine = {};   // field name → the stories of it this proof made, by number
+  try { base = await read(); me = await AW.accountOf(o.call); }
   catch (e) { result.notProven = true; say('Not proven: the first read of the task failed (' + AW.fullReason(e) + '). Nothing was written.'); return result; }
   const refuse = why => { throw new Error(why + ' Nothing was done.'); };
   if (!(base.name === NAME || base.name.indexOf(NAME + ' ') === 0)) refuse('Task ' + TASK + ' is not the test listing: its name does not start with "' + NAME + '".');
@@ -121,11 +152,13 @@ async function prove(o) {
       await sleep((s - at) * 1000); at = s;
       try { last = await read(); }
       catch (e) { result.notProven = true; result.last = last || from; result.blind = names; say('The look at ' + s + ' s failed: ' + AW.fullReason(e) + '.'); return over('Not proven, do not rerun: look at the task in Asana'); }
-      const d = differences(from, last, names).concat(bad ? [] : keys.filter(k => !FX.same(held(last, k), value[k].to)).map(k => 'The field ' + FX.asanaField(k) + ' holds ' + show(held(last, k)) + ', not ' + show(value[k].to)));
+      const own = { me, mine: {} }; names.forEach(n => { own.mine[n] = (mine[n] || []).slice(-1)[0]; });
+      const d = differences(from, last, names, own).concat(bad ? [] : keys.filter(k => !FX.same(held(last, k), value[k].to)).map(k => 'The field ' + FX.asanaField(k) + ' holds ' + show(held(last, k)) + ', not ' + show(value[k].to)));
       say('   At ' + s + ' s: ' + (d.length ? d.join('; ') : 'nothing else differs') + '.');
       if (d.length) { result.last = last; return over((bad ? [bad] : []).concat(d)); }
     }
     if (bad) { result.last = last; return over(bad); }
+    names.forEach(n => { mine[n] = ownStory(mine[n], from, last, n, me); });
     result.steps.push({ keys, stories: Object.keys(last.stories).filter(k => last.stories[k] !== from.stories[k]) });
     return last;
   }
@@ -166,4 +199,4 @@ async function main(argv, deps) {
 
 if (require.main === module) main(process.argv.slice(2)).then(r => process.exit(r.ok ? 0 : 1)).catch(e => { console.log(e.message); process.exit(1); });
 
-module.exports = { prove, main, modeOf, differences, TASK, PROJECT, NAME, LOOKS, STEPS };
+module.exports = { prove, main, modeOf, differences, ownStory, TASK, PROJECT, NAME, LOOKS, STEPS };

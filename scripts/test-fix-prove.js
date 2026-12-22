@@ -26,27 +26,37 @@ function asana(o) {
   o = o || {};
   const st = { name: o.name === undefined ? '1 Test St - 1A' : o.name, completed: !!o.completed, due_on: null, assignee: { gid: 'u1', name: 'Owner Person' },
     memberships: o.noMember ? [] : [{ project: { gid: P, name: 'Listings' }, section: { gid: 's1', name: '🟡  In Prep to List' } }], followers: [{ gid: 'u1', name: 'Owner Person' }],
-    subtasks: [{ gid: 'k1', name: 'Old step', completed: false, assignee: { gid: 'u2', name: 'Pat' }, due_on: null }], stories: [{ gid: 'z1', type: 'comment', resource_subtype: 'comment_added' }],
+    subtasks: [{ gid: 'k1', name: 'Old step', completed: false, assignee: { gid: 'u2', name: 'Pat' }, due_on: null }], stories: [{ gid: 'z1', type: 'comment', resource_subtype: 'comment_added', created_by: { gid: 'u2', resource_type: 'user' } }].concat(copy(o.stories || [])),
     fields: [{ gid: 'cfS', name: 'Listing Status', resource_subtype: 'enum', enum_value: { gid: 'x', name: 'In Prep to List' }, enum_options: [{ gid: 'x', name: 'In Prep to List', enabled: true }] },
       { gid: 'cfN', name: 'Note', resource_subtype: 'text', text_value: 'kept', display_value: 'kept' }]
       .concat(FX.DATES.map((k, i) => ({ gid: 'd' + i, name: FX.asanaField(k), resource_subtype: 'date', date_value: ((o.days || DATE)[k]) ? { date: (o.days || DATE)[k] } : null })))
       .concat([zipBox(o.zip === undefined ? '10021' : o.zip), { gid: 'cfL', name: FX.asanaField('listingUrl'), resource_subtype: 'text', text_value: o.link === undefined ? FX.LINK + 'before' : o.link, display_value: o.link === undefined ? FX.LINK + 'before' : o.link }]) };
   const calls = [], puts = [];
-  let reads = 0;
+  let reads = 0, made = 0;
+  /* Asana folds what one account changes twice soon: a change back takes the newest story of that field away, any other change rewrites it. o.fold false: a story each time */
+  const last = {}, shown = f => (f.date_value ? f.date_value.date : f.enum_value ? f.enum_value.name : f.text_value) || null;
+  const tell = (f, was) => {
+    const now = shown(f), l = last[f.gid], i = l ? st.stories.indexOf(l.s) : -1, soon = o.fold !== false && i !== -1, from = soon ? l.from : was, text = 'changed ' + f.name + ' from ' + from + ' to ' + now;
+    if (soon && from === now) { st.stories.splice(i, 1); delete last[f.gid]; return; }
+    if (soon) { l.s.text = text; return; }
+    const s = { gid: 'n' + made++, type: 'system', resource_subtype: f.resource_subtype + '_custom_field_changed', created_by: { gid: 'app', resource_type: 'user' }, custom_field: { name: f.name }, text };
+    st.stories.push(s); last[f.gid] = { s, from };
+  };
   const task = () => ({ gid: T, name: st.name, completed: st.completed, due_on: st.due_on, assignee: copy(st.assignee), followers: copy(st.followers), memberships: copy(st.memberships), custom_fields: copy(st.fields) });
   const call = async (method, p, body) => {
     const bare = p.split('?')[0];
     calls.push(method + ' ' + bare);
+    if (method === 'GET' && bare === '/users/me') return { gid: 'app', name: 'The app' };
     if (method === 'GET' && bare === '/tasks/' + T) { if (/due_on/.test(p) && (o.failReads || []).indexOf(++reads) !== -1) throw new Error('Asana couldn\'t be reached'); return task(); }
     if (method === 'GET' && bare === '/tasks/' + T + '/subtasks') return copy(st.subtasks);
     if (method === 'GET' && bare === '/tasks/' + T + '/stories') return copy(st.stories);
     if (method === 'PUT' && bare === '/tasks/' + T && Object.keys(body.data).join() === 'custom_fields') {
       const names = [];
       puts.push(copy(body.data.custom_fields));
-      const land = () => { Object.keys(body.data.custom_fields).forEach(g => { const f = st.fields.find(x => x.gid === g), v = body.data.custom_fields[g];
+      const land = () => { Object.keys(body.data.custom_fields).forEach(g => { const f = st.fields.find(x => x.gid === g), v = body.data.custom_fields[g], was = shown(f);
         if (f.resource_subtype === 'enum') { const c = f.enum_options.find(q => q.gid === v && q.enabled); if (!c) throw Object.assign(new Error('Asana answered 400'), { status: 400 }); f.enum_value = { gid: c.gid, name: c.name }; f.display_value = c.name; }
         else if (f.resource_subtype === 'date') f.date_value = v; else f.text_value = f.display_value = v; names.push(f.name);
-        st.stories.push({ gid: 'z' + st.stories.length, type: 'system', resource_subtype: f.resource_subtype + '_custom_field_changed' }); });
+        tell(f, was); });
         if (o.rule) o.rule(st, names); };
       if (o.failPut) { if (o.landsAnyway) land(); throw o.failPut === 'throw' ? new Error('Asana couldn\'t be reached') : Object.assign(new Error('Asana answered ' + o.failPut), { status: o.failPut }); }
       land(); return task();
@@ -85,7 +95,17 @@ const go = async (a, extra) => {
   check('one write to fill and one to put back, for each', [a.puts.length, a.puts.map(p => Object.keys(p).length)], [18, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1]]);
   check('four looks after every write', [x.naps.length, x.naps.slice(0, 4)], [72, [5000, 10000, 15000, 30000]]);
   check('everything is as it was', a.st.fields.map(heldIn), before);
+  a = asana({ fold: false }); x = await go(a); check('a clean run passes when Asana keeps every story too', [x.r.ok, a.puts.length], [true, 18]);
   check('the zip: a choice on Asana\'s list and back, by its own number, each with the dropdown\'s own story', [a.puts.filter(p => p.cfZ).map(p => p.cfZ), x.r.steps.filter(s => s.keys[0] === 'zip').map(s => s.stories)], [['z10002', 'z10021'], [['enum_custom_field_changed'], ['enum_custom_field_changed']]]);
+  // one thing more than our own story, as the first date is put back
+  for (const fold of [false, true]) {
+    const D = FX.asanaField('exclusiveOn'), S = (gid, who, field, kind) => ({ gid, type: 'system', resource_subtype: (kind || 'date') + '_custom_field_changed', created_by: { gid: who, resource_type: 'user' }, custom_field: { name: field }, text: 'x' }), old = [S('o1', 'u2', D), S('o2', 'app', D), S('o3', 'app', 'Note', 'text')];
+    const drop = g => st => { st.stories = st.stories.filter(s => s.gid !== g); };
+    for (const [name, change, re] of [['somebody else\'s story of that date goes', drop('o1'), /fewer/], ['an older one of the same account goes', drop('o2'), /fewer/], ['a story of another field goes', drop('o3'), /fewer/], ['somebody else adds one of that date', st => { st.stories.push(S('o9', 'u2', D)); }, /new stories/], ['somebody else\'s is rewritten', st => { st.stories.find(s => s.gid === 'o1').text = 'y'; }, /rewritten/]]) {
+      let n = 0; a = asana({ fold, stories: old, rule: st => { if (++n === 2) change(st); } }); x = await go(a); check('still stops when ' + name + ' (fold: ' + fold + ')', [x.r.ok, a.puts.length, x.r.found.some(f => re.test(f))], [false, 2, true]);
+    }
+    a = asana({ fold, stories: old }); x = await go(a); check('  and passes with them there and untouched (fold: ' + fold + ')', [x.err, x.r.ok, x.r.left], [null, true, []]);
+  }
   a = asana({ zip: '10002' }); x = await go(a); check('  the task holds the first of its two: it uses the other', [x.r.ok, a.puts.filter(p => p.cfZ).map(p => p.cfZ)], [true, ['z10003', 'z10002']]);
   a = asana(); x = await go(a);
   check('only reads and that one write', a.calls.filter(c => !/^GET /.test(c)).every(c => c === 'PUT /tasks/' + T), true);

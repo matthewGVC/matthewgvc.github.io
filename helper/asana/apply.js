@@ -191,7 +191,10 @@ async function writePeople(client, people, now) {
    row compares equal and nothing is rewritten. They carry while the task's section is the Graveyard, while the section
    is empty or absent (a partial read), and for WHY_FRESH_MS after they were written (the move may not have landed
    yet); on any other read they are dropped. offFrom (R3c, D165) is the stage it left, Prep or Live, written by the same
-   write and carried under the same rule (and only while offWhy is). `at` is the time of the read (tests pass their own). */
+   write and carried under the same rule (and only while offWhy is). `at` is the time of the read (tests pass their own).
+   relistAt (R11b) is when the workspace itself sent the listing from Active back to In Prep to be relisted, written just before the move. It is
+   kept, for the same task only, while the task is in In Prep to List (or the section can't be read) and, in Active, for WHY_FRESH_MS (the move
+   may not have landed yet); in any other section it goes at once. Left out unless set. */
 const WHY_FRESH_MS = 10 * 60000;
 function snapshotOf(t, prev, at) {
   const f = t.fields || {}, status = f['Listing Status'] || null;
@@ -217,6 +220,11 @@ function snapshotOf(t, prev, at) {
       const from = prev && prev.offFrom;
       if (from === 'Prep' || from === 'Live') out.offFrom = from;
     }
+  }
+  const relist = prev && prev.gid === t.gid && typeof prev.relistAt === 'string' ? Date.parse(prev.relistAt) : NaN;
+  if (Number.isFinite(relist)) {
+    const sec = t.section ? MAP.norm(t.section) : '';
+    if (!sec || sec === 'in prep to list' || (sec === 'active' && (at === undefined ? Date.now() : at) - relist < WHY_FRESH_MS)) out.relistAt = prev.relistAt;
   }
   return out;
 }
@@ -460,9 +468,12 @@ async function writeRun(o, sr, out, now) {
     const kind = MAP.factsOf(t).kind || 'sale';
     const devId = devOfListing[t.gid] || (atDev && atDev.id) || null;
     const place = (opt && opt.placeId && places.places.find(x => x.id === opt.placeId)) ||
-      await findOrMakePlace(client, places, { core, market: t.market || null, devId: lot ? null : devId });
-    const prev = !buy && place ? newestOn(place.id, p => GP.LIVE.indexOf(p.stage) !== -1) : null;
-    const folderOf = !buy && place ? newestOn(place.id, p => !!p.drive_folder && !DR.LISTING_FOLDER.test(p.drive_folder.split('/').pop())) : null;
+      // a development's house and our own purchase are known by their address; any other new listing takes a place only in its own town (R11)
+      await findOrMakePlace(client, places, Object.assign({ core, market: t.market || null, devId: lot ? null : devId }, buy || devId ? {} : { rows: props, town: L.asanaTown({ asana: t }) }));
+    // never the facts or the folder of a listing Asana puts in another town, though it sits on this place
+    const near = p => L.townsAgree(t, L.asanaTown(p));
+    const prev = !buy && place ? newestOn(place.id, p => near(p) && GP.LIVE.indexOf(p.stage) !== -1) : null;
+    const folderOf = !buy && place ? newestOn(place.id, p => near(p) && !!p.drive_folder && !DR.LISTING_FOLDER.test(p.drive_folder.split('/').pop())) : null;
     const fill = prev ? GP.inherit(prev.core, core, { building: !!(place && place.building_id) }) : core;
     const inherited = Object.keys(fill).filter(k => k !== 'facts' && !(k in core));
     core = fill;

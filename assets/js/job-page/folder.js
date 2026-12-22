@@ -15,6 +15,7 @@
      GVC_JP.drive.gPath(row, file)  the G: path of the folder or a file in it
      GVC_JP.drive.copy(text, ok, el) copies, saying so in el
      GVC_JP.folder.html(ctx) / wire(host, ctx)   the card
+     GVC_JP.folder.freshNext(ctx)                will it offer Start a fresh folder once this listing is back in Prep
 
    Make its folder (stage 9, owner and ops only): a deal with no folder linked shows the path the rule wants and
    asks Matt's desktop to make it (GVC_FOLDER_ASK, the folder_requests table), then follows the request every 3 s:
@@ -222,6 +223,12 @@
     if (!ctx.canFolder || ctx.kind !== 'listing' || ctx.dev || (!none && onYears(r) && !mk.older)) return null;
     return global.GVC_FOLDER_ASK.fresh(r, none && req && req.status === 'failed' ? global.GVC_FOLDER_ASK.result(req).existing : null);
   }
+  /* will this card offer it once the listing is back in Prep (the stage sheet's line, R11b): the same test, with the stage read as Prep */
+  function freshNext(ctx) {
+    if (ctx.slim || !ctx.row || mk.pid !== ctx.row.id || global.GVC_FOLDER_ASK.open(mk.req)) return false;
+    var f = freshOffer(Object.assign({}, ctx, { row: Object.assign({}, ctx.row, { stage: 'Prep' }) }));
+    return !!(f && f.confirm);
+  }
   function freshHtml(ctx, f) {
     var none = mode(ctx) === 'none', esc = ctx.esc, off = mk.busy ? ' disabled' : '';
     if (!f) return '';
@@ -385,5 +392,5 @@
     });
   }
 
-  JP.folder = { html: html, wire: wire };
+  JP.folder = { html: html, wire: wire, freshNext: freshNext };
 })(window);

@@ -24,9 +24,16 @@
      - the switch is fresh and allows the move: the market's own sync_state row (GVC_STAGE_MOVES.switchKind; New York's is 'stage-write') is ok, was checked in the last 15 minutes (the
        desktop app writes it each minute, so a stopped app closes the door), and says 'on' or 'on+back' for a take-off, 'on+back' only
        for a loud move;
+       Back to In Prep to relist also needs its own row, 'stage-write-prep', as fresh and naming the market ('on:NYC');
      - the move table (assets/js/stage-moves.js) offers at least one move from the listing's stored stage; a bring-back also needs the
        stored section to be the Graveyard; the Asana task is not complete; and for a loud move the newest stage row is not waiting,
        working or done for the same move under 10 minutes ago.
+
+   We're getting it ready to relist (R11b, migration 0053): a fourth row on an Active listing, where its switch names the market; the four then carry
+   a small line each. It moves the task to In Prep to List and keeps no reason. Asana adds a second checklist when the Exclusive Date is blank, so
+   (GVC_MARKETS.relistReady on the stored fields) a blank one gets a step of its own instead of the confirm step: Change the dates (dates-ask.js) or a
+   link to the task, then "It's filled in, go ahead". The desktop app reads the task itself and is the one that decides. "Nobody is emailed" is said
+   of it only where the market's quietPrep is true. A line names Start a fresh folder when the Folder card will offer it (folder.js freshNext).
 
    How it is drawn (the styles are in workspace/job/index.html):
      - the trigger is a text link with a small chevron, right-aligned in the card's header: no fill, never a pill;
@@ -80,9 +87,11 @@
 
   /* each move: its row in the list, the confirm sentence and its Yes, and what the waiting line says was done */
   var WORDS = {
-    'lost':      { label: 'We lost it',             says: function (n) { return 'We lost ' + n + '.'; },             yes: 'Yes, we lost it',             did: 'marked it lost' },
-    'withdrawn': { label: 'The seller withdrew it', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
-    'paused':    { label: 'Off the market for now', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now' },
+    'lost':      { label: 'We lost it',             small: 'It\'s no longer ours.', says: function (n) { return 'We lost ' + n + '.'; },             yes: 'Yes, we lost it',             did: 'marked it lost' },
+    'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
+    'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now' },
+    /* R11b: an Active listing taken off to be relisted. What Asana does is sayOf's own branch */
+    'to-prep':   { label: 'We\'re getting it ready to relist', small: 'Work on the new listing is starting now.', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, back to In Prep', did: 'sent it back to In Prep to relist' },
     /* the loud moves (R3c, D165): none takes WILL. `rental` gives the word
        for a rental (the sheet shows an Accepted offer as "Application accepted"); `trigger` is the header link's words. What Asana then does
        follows the sentence (after(), below). */
@@ -96,6 +105,12 @@
   var TWO_SETS = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
   var WILL = ' The workspace moves the task in Asana.', QUIET = ' Nobody is emailed.';
   var NOTE = 'Elliman\'s site is not changed by this.';
+  /* R11b: when the Exclusive Date is blank in the workspace's copy; and the line that names the next step when the Folder card will offer it */
+  function blankSays(n, form) {   // form: the button opens Change the dates, so its boxes' names (asana-fix.js); else the names Asana shows
+    return WORDS['to-prep'].says(n) + (form ? ' Exclusive starts' : ' Its Exclusive Date in Asana') + ' is blank, so Asana would add a new checklist. First fill in the day this exclusive started. If a new exclusive has been signed, change ' +
+      (form ? 'Exclusive ends' : 'Exclusive Expires') + ' too.';
+  }
+  var FRESH_NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card next.';
   /* the stored reasons the page reads for itself (helper/asana-write.js STAGE_SAY; scripts/test-asana-write.js holds both ends to them) */
   var KEEP = 'the reason could not be saved. Try again';
   var MOVED = 'it has already been moved in Asana';             // a deal move whose stage has changed (STAGE_SAY.moved)
@@ -119,7 +134,7 @@
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var st = fresh(null);
-  function fresh(row) { return { row: row, sw: null, released: null, write: null, read: false, open: false, asking: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
+  function fresh(row) { return { row: row, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
 
   function SM() { return global.GVC_STAGE_MOVES; }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -149,6 +164,8 @@
   function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; return w && w.rental && ctx && ctx.row && ctx.row.kind === 'rental' ? w.rental : w; }
   function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function loud(move) { return !!(SM() && SM().of(move) && SM().of(move).loud); }
+  /* made one at a time, and not again for ten minutes: a loud move, or one back to In Prep to relist (ask_stage says the same) */
+  function single(move) { return move === 'to-prep' || loud(move); }
   /* the workspace's copy of the Asana task is complete: nothing can be done from here (the writer refuses a completed task as well) */
   function completed(ctx) { return !!(ctx.row && ctx.row.asana && ctx.row.asana.completed === true); }
   /* the newest row the page has stops a loud move being offered again: it is waiting or working under 10 minutes, or done for the same move
@@ -159,18 +176,22 @@
     if (w.status === 'waiting' || w.status === 'working') return age(w.asked_at) < WAIT_MS;
     return w.status === 'done' && w.value === move && age(w.done_at || w.asked_at) < WAIT_MS;
   }
-  /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family */
-  function switchOn(sw, move) { return !!(sw && sw.ok === true && SM().isOn(sw.detail, move) && age(sw.checked_at) < FRESH_MS); }
+  /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family;
+     back to In Prep to relist needs the market's word (either one) and its own row naming the market */
+  function switchOn(ctx, move) {
+    var sw = st.sw, prep = move === 'to-prep';
+    return !!(sw && sw.ok === true && SM().isOn(sw.detail, prep ? undefined : move) && age(sw.checked_at) < FRESH_MS) && (!prep || SM().prepOn(st.prep, ctx.row.market, now()));
+  }
   /* the moves offered now, in menu order. `preview` (the owner's View as) runs the same rules and ignores only the in-flight rule: nothing can
      be asked from there, so a waiting row does not hide the control. */
   function movesOf(ctx, preview) {
     if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return [];
     var sec = String((ctx.row.asana && ctx.row.asana.section) || '').toLowerCase();
     return SM().movesFrom(ctx.row.stage).filter(function (k) {
-      if (!switchOn(st.sw, k)) return false;
+      if (!switchOn(ctx, k)) return false;
       var m = SM().of(k);
       if (m.group === 'back' && sec.indexOf('graveyard') === -1) return false;   // a bring-back needs the stored section to be the Graveyard
-      return !(m.loud && !preview && inFlight(ctx, k));
+      return !(single(k) && !preview && inFlight(ctx, k));
     });
   }
 
@@ -250,6 +271,9 @@
      warning when a checklist would come on top of one the listing holds (New York: only while that one has open steps) */
   function sayOf(ctx, move) {
     var w = wordOf(move, ctx), text = w.says(ctx.job.name);
+    // back to In Prep to relist: never quietOff's words, which are about the Graveyard
+    if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
+      ' The workspace moves the task in Asana, and Asana adds no new checklist.' + (MK().asanaRule(ctx.row.market, 'quietPrep') === true ? QUIET : ''));
     if (!loud(move)) return text + WILL + (MK().asanaRule(ctx.row.market, 'quietOff') === true ? QUIET : '');
     var steps = (ctx.row.asana && ctx.row.asana.checklist) || [], stage = SM().of(move).to, adds = MK().asanaAdds(ctx.row, stage);
     text += after(ctx, stage);
@@ -258,18 +282,30 @@
     var open = steps.some(function (b) { return (b && b.steps || []).some(function (x) { return x && x.done === false; }); });
     return text + (open ? TWO_SETS : '');
   }
+  /* R11b, the Exclusive Date blank: what to do about it first, then the way on (the desktop app reads the task itself, so the date may just have been filled in) */
+  function blankHtml(ctx) {
+    var esc = ctx.esc, off = st.busy ? ' disabled' : '', link = String((ctx.row.asana && ctx.row.asana.permalink) || '');
+    var form = !!(JP.datesAsk && JP.datesAsk.can(ctx));
+    var fix = form ? '<button class="b primary" type="button" id="stageDates"' + off + '>Change the dates</button>'
+      : /^https:\/\/app\.asana\.com\//.test(link) ? '<a class="b primary" id="stageAsana" href="' + esc(link) + '" target="_blank" rel="noopener">Open it in Asana</a>' : '';
+    return '<div id="stageConfirm" data-step="blank"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(blankSays(ctx.job.name, form)) + '</p><p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p><div class="sa-yn sa-stack">' + fix +
+      '<button class="b" type="button" id="stageYes"' + off + '>It\'s filled in, go ahead</button><button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
+  }
   /* what the open dialog holds: the rows, or (once a row is chosen) the one confirm step */
   function sheetHtml(ctx) {
     var esc = ctx.esc, name = ctx.job.name, off = st.busy ? ' disabled' : '';
+    if (st.asking === 'to-prep' && MK().relistReady(ctx.row) === 'blank') return blankHtml(ctx);
     if (own(WORDS, st.asking)) {
+      var next = st.asking === 'to-prep' && JP.folder && JP.folder.freshNext && JP.folder.freshNext(ctx);
       return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' +
-        '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>' +
+        '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>' + (next ? '<p class="sa-note" id="stageConfirmNext">' + esc(FRESH_NEXT) + '</p>' : '') +
         '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(wordOf(st.asking, ctx).yes) + '</button>' +
         '<button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
     }
     var list = sheetOrder(ctx, movesOf(ctx)), back = list.length && SM().of(list[0]).group === 'back';
+    var four = list.indexOf('to-prep') !== -1;   // the small lines tell the four apart; without the fourth the three stand as they always did
     return '<h3 class="sa-h" id="stageSheetH">' + esc(back ? 'Where does ' + name + ' go back to?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
-      list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + esc(rowLabel(ctx, k)) + '</button>'; }).join('') +
+      list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(WORDS[k].small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
   }
   function asanaLink(ctx, t) {
@@ -300,11 +336,11 @@
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. To take it off the market, ' + asanaLink(ctx, 'move it in Asana') + '.</p>';
   }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
-     failed loud move, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
+     failed loud move, or one back to In Prep to relist, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
     if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return false;
-    if (loud(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
-    return switchOn(st.sw, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1;
+    if (single(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
+    return switchOn(ctx, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1;
   }
   function lineHtml(ctx) {
     var esc = ctx.esc, out = '', l = lineOf(ctx), preview = !!(ctx.me && ctx.me.preview);
@@ -322,13 +358,15 @@
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */
   function sheet() { return $('stageSheet'); }
-  function rows() { var d = sheet(); return d ? [].slice.call(d.querySelectorAll('button:not([disabled])')) : []; }
+  function rows() { var d = sheet(); return d ? [].slice.call(d.querySelectorAll('button:not([disabled]), a[href]')) : []; }
   /* fill the open dialog for the step it is on, and put the focus where that step wants it */
   function fill(ctx, focus) {
     var d = sheet();
     if (!d) return;
     d.innerHTML = sheetHtml(ctx);
-    if (st.asking) { d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-labelledby', 'stageConfirmText'); d.setAttribute('aria-describedby', 'stageConfirmNote'); }
+    if (st.asking) { d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-labelledby', 'stageConfirmText'); 
+      var by = ['stageConfirmNote', 'stageConfirmNext'].filter($).join(' ');
+      if (by) d.setAttribute('aria-describedby', by); else d.removeAttribute('aria-describedby'); }
     else { d.removeAttribute('role'); d.removeAttribute('aria-describedby'); d.setAttribute('aria-labelledby', 'stageSheetH'); }
     if (focus) { var to = st.asking ? $('stageConfirmText') : rows()[0]; if (to) to.focus(); }
     grow();
@@ -378,10 +416,10 @@
     follow(ctx);
   }
 
-  /* ask_stage's refusal in plain words. A busy for a loud move says "That was just done" unless the newest row the page has is still waiting or working. */
+  /* ask_stage's refusal in plain words. A busy for a loud move (or one back to In Prep to relist) says "That was just done" unless the newest row the page has is still waiting or working. */
   function said(e, move) {
     var m = String((e && e.message) || '');
-    if (m.indexOf('busy') !== -1 && loud(move)) { var w = st.write; return w && (w.status === 'waiting' || w.status === 'working') ? SAID.busy : JUST_DONE; }
+    if (m.indexOf('busy') !== -1 && single(move)) { var w = st.write; return w && (w.status === 'waiting' || w.status === 'working') ? SAID.busy : JUST_DONE; }
     for (var k in SAID) if (Object.prototype.hasOwnProperty.call(SAID, k) && m.indexOf(k) !== -1) return SAID[k];
     if (global.GVC_WORDS && global.GVC_WORDS.refused(e)) return global.GVC_WORDS.REFUSED;
     return NOT_SENT;
@@ -431,6 +469,7 @@
         if (!b || b.disabled) return;
         if (b.id === 'stageSheetCancel' || b.id === 'stageNo') closeSheet();
         else if (b.id === 'stageYes') send(ctx, st.asking);
+        else if (b.id === 'stageDates') { closeSheet(); JP.datesAsk.open(ctx, 'exclusiveOn'); }
         else if (b.hasAttribute('data-stage-move')) { st.asking = b.getAttribute('data-stage-move'); fill(ctx, true); }
       });
       // Escape closes it (a modal's own Escape arrives as `cancel`); the arrow keys move between rows; Tab stays inside
@@ -463,13 +502,13 @@
     return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.stage&select=id,property_id,value,asked_by,status,error,asked_at,done_at&order=asked_at.desc&limit=1')
       .then(function (rows) { if (st === mine) st.write = (rows || [])[0] || null; }, function () { /* unreadable: the line stays as it was */ });
   }
-  /* the market's own switch row, and (outside New York) the pipeline's release in the same read */
+  /* the market's own switch row, the one for back to In Prep to relist, and (outside New York) the pipeline's release, all in one read */
   function readSwitch(ctx) {
-    var mine = st, kind = SM().switchKind(ctx.row.market), rel = SM().PIPELINE_KIND, both = kind !== 'stage-write';
-    return call('/rest/v1/sync_state?kind=' + (both ? 'in.(' + kind + ',' + rel + ')' : 'eq.' + kind) + '&select=kind,checked_at,ok,detail').then(function (rows) {
+    var mine = st, kind = SM().switchKind(ctx.row.market), rel = SM().PIPELINE_KIND, prep = SM().PREP_KIND, both = kind !== 'stage-write';
+    return call('/rest/v1/sync_state?kind=' + 'in.(' + [kind].concat(both ? [rel] : [], [prep]).join(',') + ')' + '&select=kind,checked_at,ok,detail').then(function (rows) {
       if (st !== mine) return;
       var of = function (k) { return (rows || []).filter(function (r) { return r && r.kind === k; })[0] || null; };
-      st.sw = of(kind); st.released = both ? of(rel) : null;
+      st.sw = of(kind); st.prep = of(prep); st.released = both ? of(rel) : null;
     }, function () { /* unreadable: no control */ });
   }
 

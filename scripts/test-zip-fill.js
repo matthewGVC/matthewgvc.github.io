@@ -130,7 +130,8 @@ function world(rows, o) {
   const kind = o.taskType || o.kind || 'enum';
   w.options = LISTED.map(z => ({ gid: 'z' + z, name: z, enabled: true })).concat({ gid: 'z' + RETIRED, name: RETIRED, enabled: false });
   const hold = (f, v) => { f.display_value = v; if (kind === 'enum') f.enum_value = v === null ? null : { gid: 'z' + v, name: v }; else f.text_value = v; };
-  const story = (t, sub, who, field) => t.stories.push({ gid: 's' + t.stories.length, type: sub === 'comment_added' ? 'comment' : 'system', resource_subtype: sub, created_at: new Date(w.t - (w.o.skew || 0)).toISOString(), created_by: who ? { gid: who, resource_type: 'user' } : null, custom_field: field ? { name: field } : undefined });
+  let made = 0;
+  const story = (t, sub, who, field, text) => t.stories.push({ gid: 's' + made++, text, type: sub === 'comment_added' ? 'comment' : 'system', resource_subtype: sub, created_at: new Date(w.t - (w.o.skew || 0)).toISOString(), created_by: who ? { gid: who, resource_type: 'user' } : null, custom_field: field ? { name: field } : undefined });
   w.story = story;
   w.tasks = {};
   rows.filter(r => r.asana_gid).forEach(r => {
@@ -142,7 +143,18 @@ function world(rows, o) {
     hold(w.tasks[r.asana_gid].custom_fields[2], z);
   });
   w.zip = gid => w.tasks[gid].custom_fields[2].display_value;
-  w.setZip = (gid, v, who) => { const f = w.tasks[gid].custom_fields[2]; hold(f, v); if (who) story(w.tasks[gid], kind + '_custom_field_changed', who, '📍 Zip Code'); };
+  /* Asana folds: when the account that made the newest Zip story changes the zip again soon, a change back takes that story away and leaves none, and any other
+     change is told in one line: the same story rewritten, or ('merge') a new one in its place. o.fold false: a story for every change */
+  const last = {};
+  w.setZip = (gid, v, who) => {
+    const t = w.tasks[gid], f = t.custom_fields[2], was = f.display_value; hold(f, v); if (!who) return;
+    const l = last[gid], i = l ? t.stories.indexOf(l.s) : -1, soon = o.fold !== false && i !== -1 && l.who === who && w.t - l.t < 9e5;
+    const from = soon ? l.from : was, text = 'changed 📍 Zip Code from ' + from + ' to ' + v;
+    if (soon && from === v) { t.stories.splice(i, 1); delete last[gid]; return; }
+    if (soon && o.fold !== 'merge') { l.s.text = text; l.t = w.t; return; }
+    if (soon) t.stories.splice(i, 1);
+    story(t, kind + '_custom_field_changed', who, '📍 Zip Code', text); last[gid] = { s: t.stories[t.stories.length - 1], who, from, t: w.t };
+  };
   w.call = async (method, p, body) => {
     const bare = p.split('?')[0]; w.calls.push(method + ' ' + bare);
     if (o.onCall) await o.onCall(method, bare, w);
@@ -244,6 +256,35 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     again.setZip(FP.TASK, null, 'u1'); await again.go('prove'); check('  and a new one that passes opens it again', (await again.go(FNO)).err, null);
     const f = await (async () => { const x = world([row({ market: 'NYC', de: '10021' }), TEST()]); await x.go('plan'); return x.go(FNO); })();
     check('first refuses before the proof', /run prove first/.test(f.err), true);
+  }
+  /* ---------- Asana folds two changes one account makes soon after each other ---------- */
+  for (const fold of [false, true, 'merge']) {
+    const how = ' (fold: ' + fold + ')', runs = async (asana, o) => { const w = world([TEST({ asana })], Object.assign({ fold }, o)); const p = await w.go('prove'); return [w, p]; };
+    let [w, p] = await runs(null); check('prove passes from blank' + how, [p.err, w.puts.map(x => x[1]), w.tasks[FP.TASK].stories.length], [null, ['10002', null], fold ? 0 : 2]);
+    [w, p] = await runs('10021'); check('prove passes from a zip' + how, [p.err, w.puts.map(x => x[1]), w.zip(FP.TASK)], [null, [null, '10002', null, '10021'], '10021']);
+    // at the clear, one thing more than our own story
+    const at = change => ({ onPut: (t, v, y) => { if (y.puts.length === 2) change(t, y); } });
+    const before = w0 => { const t = w0.tasks[FP.TASK]; w0.story(t, 'enum_custom_field_changed', 'u1', '📍 Zip Code', 'changed 📍 Zip Code from a to b'); w0.story(t, 'enum_custom_field_changed', 'app', '📍 Zip Code', 'changed 📍 Zip Code from b to blank'); w0.story(t, 'text_custom_field_changed', 'app', 'Note', 'changed Note'); w0.story(t, 'comment_added', 'u1'); };
+    const drop = f => t => { const i = t.stories.findIndex(f); if (i === -1) throw new Error('no such story'); t.stories.splice(i, 1); }, zipBy = who => s => s.created_by.gid === who && s.custom_field && s.custom_field.name === '📍 Zip Code';
+    for (const [name, change, re] of [['an older Zip story of the same account goes', drop(zipBy('app')), /fewer of the story kind enum/], ['somebody else\'s Zip story goes', drop(zipBy('u1')), /fewer of the story kind enum/], ['a story of another field goes', drop(s => s.custom_field && s.custom_field.name === 'Note'), /fewer of the story kind text/],
+      ['a comment goes', drop(s => s.type === 'comment'), /fewer of the story kind comment/], ['somebody else adds a Zip story', (t, y) => y.story(t, 'enum_custom_field_changed', 'u1', '📍 Zip Code'), /new stories of the kind custom_field_changed/], ['a story of another field comes', (t, y) => y.story(t, 'text_custom_field_changed', 'app', 'Note'), /new stories of the kind custom_field_changed/],
+      ['somebody else\'s Zip story is rewritten', t => { t.stories.find(zipBy('u1')).text = 'other'; }, /rewritten/], ['ours is under another name', (t, y) => { y.story(t, 'enum_custom_field_changed', null, '📍 Zip Code'); }, /new stories of the kind custom_field_changed/], ['another zip is there', (t, y) => { y.setZip(t.gid, '10077', 'u1'); }, /The zip now holds 10077/]]) {
+      const x = world([TEST()], Object.assign({ fold }, at(change))); before(x); const q = await x.go('prove'); check('prove still stops when ' + name + how, [re.test(q.err), /did NOT pass/.test(q.err), x.puts.length], [true, true, 2]);
+    }
+    {
+      const x = world([TEST()], { fold }); before(x); const q = await x.go('prove'); check('  and with those stories there and untouched it passes' + how, q.err, null);
+    }
+    // undo clears what the fill wrote soon before
+    const u = await ready(many(2), { fold }); await u.go(FNO); const ul = 'undo ' + u.logs(/^zip-fill-log/)[0]; let r = await u.go(ul); check('undo soon after the fill' + how, [r.err, u.rows.slice(0, 2).map(x => u.zip(x.asana_gid))], [null, [null, null]]);
+    const v = await ready(many(1), { fold }); await v.go(FNO); v.onLog = e => { if (e.event === 'written') throw new Error('the PC went off'); }; await v.go('undo ' + v.logs(/^zip-fill-log/)[0]); v.onLog = null; r = await v.go('undo ' + v.logs(/^zip-fill-log/)[0]); check('  and one that stopped after the clear is checked by the same rule' + how, [r.err, v.puts.length], [null, 2]);
+    const c = await ready(many(1), { fold }); c.story(c.tasks[c.rows[0].asana_gid], 'comment_added', 'u1'); await c.go(FNO); c.o.onPut = drop(s => s.type === 'comment'); r = await c.go('undo ' + c.logs(/^zip-fill-log/)[0]); check('  but any other story gone stops it' + how, /^STOPPED.*fewer of the story kind comment/.test(r.err || ''), true);
+    // is it still ours? Our story gone and somebody's there, or no story at all: it can't be told, so it is left
+    for (const [name, then] of [['only a teammate\'s story is left', (t, y) => { t.stories = []; y.story(t, 'enum_custom_field_changed', 'u1', '📍 Zip Code'); }], ['no Zip story is left', t => { t.stories = []; }], ['a teammate changed it and the app\'s account changed it back', (t, y) => { y.setZip(t.gid, '10077', 'u1'); y.setZip(t.gid, '10021', 'app'); }]]) {
+      const d = await ready(many(1), { fold }); await d.go(FNO); const g = d.rows[0].asana_gid; then(d.tasks[g], d); r = await d.go('undo ' + d.logs(/^zip-fill-log/)[0]); check('undo leaves it and names it when ' + name + how, [r.err, d.zip(g), d.puts.length, new RegExp('For a person: .*' + g).test(r.out)], [null, '10021', 1, true]);
+    }
+    // a fill is never given that rule
+    const f = await ready(many(1), { fold }); f.setZip(f.rows[0].asana_gid, null, 'app'); f.o.onPut = drop(zipBy('app')); r = await f.go(FNO); f.o.onPut = null;
+    const f2 = await ready(many(1), { fold }), t2 = f2.tasks[f2.rows[0].asana_gid]; f2.story(t2, 'enum_custom_field_changed', 'app', '📍 Zip Code'); f2.o.onPut = t => { t.stories = []; }; r = await f2.go(FNO); check('a fill with a Zip story gone stops, whoever made it' + how, [/^STOPPED.*1 fewer of the story kind enum_custom_field_changed/.test(r.err || ''), f2.puts.length], [true, 1]);
   }
   /* ---------- first, pass, rest ---------- */
   {
@@ -516,7 +557,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
       check('a write that never left, and a teammate typed the same zip: undo leaves it', await never((y, g) => y.setZip(g, '10021', 'u1')), left);
       check('  the same when nobody is named, when there is no story, or when the workspace asked for that zip itself', [await never((y, g) => { y.setZip(g, '10021', 'u1'); y.tasks[g].stories.forEach(s => { s.created_by = null; }); }), await never((y, g) => y.setZip(g, '10021')),
         await never((y, g) => { y.setZip(g, '10021', 'app'); y.writes.push({ task_gid: g, field: 'zip', asana_field: ZIP, value: '10021', status: 'done', done_at: new Date(y.t).toISOString() }); })], [left, left, left]);
-      const h = await ready(many(1)); await h.go(FNO); const hg = h.rows[0].asana_gid; h.setZip(hg, null, 'u1'); h.setZip(hg, '10021', 'u1'); r = await h.go('undo ' + h.logs(/^zip-fill-log/)[0]); check('one that landed, then cleared and typed again by a teammate: left too', [r.err, h.zip(hg)], [null, '10021']);
+      const h = await ready(many(1)); await h.go(FNO); const hg = h.rows[0].asana_gid; h.setZip(hg, null, 'u1'); h.t += 36e5; h.setZip(hg, '10021', 'u1'); r = await h.go('undo ' + h.logs(/^zip-fill-log/)[0]); check('one that landed, then cleared and typed again by a teammate: left too', [r.err, h.zip(hg)], [null, '10021']);
       const k = await ready(many(1), { skew: 6e5 }); await k.go(FNO); r = await k.go('undo ' + k.logs(/^zip-fill-log/)[0]); check('ours, with Asana\'s clock behind: cleared', [r.err, k.zip(k.rows[0].asana_gid)], [null, null]);
     }
     const c = await ready(many(1)); await c.go(FNO); fs.writeFileSync(path.join(c.home, 'zip-fill-undo-count.json'), '{"day":"2026-12-22","n":100}');

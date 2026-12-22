@@ -124,7 +124,11 @@ listing. Asana stays the master of which listings exist: the form never writes a
   folder is passed over only when a listing in that town is linked to it. A town Asana lacks leaves City/Hood blank and is kept in the request's result as `townLeftOut`, which the page says. The sync's
   match, the earlier-request test and the one-open-request index (0052) compare towns there too; a missing town still matches (the index alone keeps a blank as a place of its own), and New York is as it was.
   The sync's match and a relink's kept dates (`keptOf` in `asana/apply.js`) go by the town Asana itself gave each side (`asanaTown` in `asana/link.js`); a listing whose town came only from Elliman or a person
-  is matched by its address, so a task made again never makes a second listing.
+  is matched by its address, so a task made again never makes a second listing. When that stops a request ("That listing already exists. If it is a home in another town, ..."), City/Hood on the
+  old listing's Asana task is the way out.
+  A place is stricter (`placeOfTown` in `place-store.js`, used by the sync's new listings and by a started one): an earlier listing's place, and so its folder and facts, is taken only when the towns are both known and the
+  same. A blank on either side makes a new place: a second place for one home is seen and put right, another home's folder is not. A development's houses and our own purchases go by address, as before.
+  A folder already at the address with files in it, which no listing or pitch is linked to, stops the request when another town has a home there, unless the folder is filed under this town (a New Jersey sale).
 - **The switch** is `%USERPROFILE%\.gvc-helper\start-listing.json`, `{ "on": true, "markets": ["NYC"] }`. `writeWaiting` reads it beside the
   stage switch and says it to the page (one `sync_state` row, kind `start-listing`, detail `on:NYC`, at most once a minute, nothing
   while off). It is the same commit that lets the app make the task, so the form never opens before the task can be made. With the
@@ -325,12 +329,18 @@ exit ends it). Run it from the main repo folder.
     never left waiting. To switch the take-off on (only after the proof was quiet), the file holds `{ "on": true }`; to add the loud moves
     (only after `back-prove.js` below was clean and Matt said so), `{ "on": true, "back": true }`. To switch off, delete the file or write
     `{ "on": false }`. No restart is needed.
+  - **In every market, a task that sits in another Asana project than its market's listings project is never moved** (a listing with no market counts as New York's; a setup that names no project for a market moves nothing there). It is refused before anything is saved or sent.
   - **New Jersey and Florida (R11, migration 0052; built, off).** The same file turns them on by market, New York's two keys unchanged:
     `{ "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }` (exact `true` only; `back` needs `on`; a market can be on while New York is off). Each market on has its own
     `sync_state` row, `stage-write-nj` or `stage-write-fl`; taken out of the file it says `off` once and its waiting moves fail on the next run. The writer also refuses, before
-    the reason is saved: a buyer's deal (in every market); a task in another project than that market's; a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
+    the reason is saved: a buyer's deal (in every market); a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
     `"pipeline": true` is in the file (its row is `stage-write-pipeline`). `node helper/stage-look.js <NJ|FL>` checks the project's sections, fields and choices by name; `node helper/stage-look.js <task gid> watch` waits for a
     person's first real move and looks 5, 15 and 30 seconds and 5 minutes after. It can only read. Tests: `test-asana-write.js`, `test-stage-look.js`.
+  - **Back to In Prep to be relisted (R11b, migration 0053; built, off).** `"prep": ["NYC"]` in the same file lists the markets where an Active listing may go back to In Prep to List from its page (a list of markets only; anything else is none, and a market needs its own
+    `on` too). Its `sync_state` row is `stage-write-prep`, `on:NYC`; with the key taken out it says `off` once, and with no key it is never written. The move keeps no reason. It is made only while the task, read just before, is in the Active section, at Active, and has its Exclusive Date
+    filled (Florida, whose project has no checklist rule, asks for no date): `prepOptions` in `asana-write.js`, the same for the app and the proof. A blank date fails the row "its Exclusive Date is blank in Asana. Fill it in, then try again". The task is read and tested once more after `relistAt` is stored, and again before a move Asana was too busy for is sent anew. Before the move it stores `relistAt` on the listing
+    (`properties.asana`), and takes it out again when the move was refused or never sent. The sync keeps it while the task is in In Prep to List, for 10 minutes in Active, and nowhere else. The Errors page's stage line reads it. To switch off, take `prep` out: new asks are refused within about a minute. If the code goes too: wait 15 minutes, stop the
+    app, run `supabase/undo/0053_undo.sql` (before 0052's, if both go). 0053 and its undo check the `ask_stage` they would replace and stop over any other, so a later fix to 0052's is copied into 0053 and both md5 values are made again (`test-migrations.js` says when they differ).
   - **The proof, before the switch** (`stage-prove.js`; it works only on the test listing's task, 1221427282771698 in
     NYC Listings, checks the name starts with "1 Test St", takes nothing else from the command line, reads no database
     and writes only through `writeStage`). `node helper/stage-prove.js` makes the one move (the task into the Graveyard)
@@ -348,6 +358,10 @@ exit ends it). Run it from the main repo folder.
     the task in Asana; (5) `Start-ScheduledTask "GVC Helper"` and check the process's start time; (6) read
     `helper.log`. Only a quiet proof is followed by the switch file. Tests: `node scripts/test-asana-write.js`,
     `node scripts/test-stage-prove.js` (both use a made-up Asana; neither touches the network).
+  - **The proof of back to In Prep** (`prep-prove.js`, R11b; the test listing's task only, about 14 minutes, at most three writes, nothing from the command line). It moves the task from In Prep to List into Active, tries the new move with the date blank (it must be refused, and no write is let through), fills
+    today's date with the app's own writer, makes the new move and looks for five minutes. Asana may take back or rewrite the first move's own two stories (the section and the status), by the rule in `fix-prove.js`; nothing else may go. At the first difference it stops, and prints where the task is and what to do. **Never move the test task to In Prep to List while its Exclusive Date is blank**: that made the second checklist on 2026-12-20. It refuses while the app
+    runs, while the file has `prep`, or while changing dates is on. **Order of a run:** Matt's OK (it has to cover putting the task back by hand); backup; stop the app (the task, then the process on port 47610); `node helper/prep-prove.js`; start the app; look at the inboxes by the times it printed. Only when no Asana email came
+    does New York's `quietPrep` become `true`, in a commit of its own. It can't prove `relistAt` or show New Jersey or Florida. Test: `node scripts/test-prep-prove.js` (a made-up Asana; no network).
   - **The bring-back proof, the one noisy proof** (`back-prove.js`; like `stage-prove.js` it works only on the test listing's task,
     takes nothing from the command line, reads no database and writes only through `writeStage`). It moves the test listing out of the
     Graveyard into In Prep to List, which fires Asana's rules: about twenty subtasks (twenty when it was run on 2026-12-20) and the emails on them. It checks first, by a read,
@@ -402,6 +416,7 @@ exit ends it). Run it from the main repo folder.
   - It stops at the first difference on a task besides the Zip. The next run goes on only when the task's own stories show a teammate made that edit, or the app did because
     the workspace asked for it (a finished row in `asana_writes`, with the value the task holds). Everything else goes to Matt first, a rule's change and one that left no story too;
     then `--matt-saw <task>` on `first`, `rest` or `undo` lets go whatever differs on that one task. The log keeps what it was, and nothing is ever sent to that task again, not even by the `undo` it is given to; `plan` names it from then on.
+  - When one account changes a field twice soon, Asana takes its own earlier story away or rewrites it. `prove`, `undo` and `fix-prove.js` allow that for their own newest story of the field they write, by its number, and for nothing else; a fill allows none.
   - 100 writes a New York day (`zip-fill-count.json` in the app's home), the proof included. `zip-fill-written.json` is every task and zip ever sent: never sent again, and **never delete it**.
   - `undo <log>`, only on Matt's word and with the app stopped: clears the zips that log filled that are still ours, and takes Asana's value off the listing. One that never landed is left
     alone, and so is one whose stories show anybody but the app touched the zip since, or don't say: those are named for a person. The app writes under Matt's own Asana account, so if Matt types the same zip again by hand after the fill, `undo` can't tell it from ours and clears it. After an undo no group goes on, passed or not, before a

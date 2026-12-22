@@ -277,7 +277,13 @@ function createMaker(o) {
   async function olderFolder(D, c) {
     const { m, plan, rootSegs } = await rulePath(D, c);
     const exact = await realPath(D, plan.path);
-    if (exact && !startersIn(exact)) { FF.oneHome(c, exact); return { base: exact, m, plan }; }
+    // files already in a folder no listing is on, at an address another town has a home at too: whose they are can't be told, unless the
+    // folder is filed under a town (R11)
+    const whose = h => {
+      if (c.otherTown && !tidy((FF.folderHome(c.market, h) || {}).town) && !startersIn(h) && !c.rows.some(r => linkedAlready(r) && FF.under(r.drive_folder, h)))
+        throw fail('There is already a folder with files in it at ' + h + ', and it may belong to the home at this address in ' + c.otherTown + '. Nothing was made. Ask Matt to make this one by hand.');
+    };
+    if (exact && !startersIn(exact)) { whose(exact); FF.oneHome(c, exact); return { base: exact, m, plan }; }
     const ex = await FW.existingFolders(D, FW.probeRow(c.row, c));
     // a New Jersey folder under the other type's root is another folder, not a similar one; nor is one filed under another town, once a
     // listing in that town is linked to it (R11: one address, two towns)
@@ -293,6 +299,7 @@ function createMaker(o) {
       const h = others[0], home = FF.folderHome(c.market, h);
       const sure = others.length === 1 && !ex.capped && !exact && FR.fits(c.fit, h) === 'ok' && FF.sameHome(home, c.home) && (!m.needsTownFolder || (tidy(home.town) && tidy(c.home.town)));
       if (!sure) throw fail('There is a folder that looks like this home: ' + h + '. Nothing was made. If it is this home, ask Matt to rename it to ' + plan.path.split('/').slice(m.buildingFolders ? rootSegs : -1).join('/') + ', then try again. If it is another home, ask Matt to make this folder by hand.');
+      whose(h);
       FF.oneHome(c, h);
       return { base: h, m, plan };
     }
@@ -356,12 +363,13 @@ function createMaker(o) {
       place = found;
       name = tidy(req.address) + (tidy(req.unit) ? ' - ' + tidy(req.unit) : '') + (req.type === 'rental' ? ' (Rental)' : '');
     }
-    let finalPath, base = null, older = null;
+    let finalPath, base = null, older = null, deals = null;
     if (L) {
       // ---- a listing's step 1: refuse, or adopt, before anything is made; then its folder
       const b = await L.before();
+      deals = b.rows;
       const put = await freshPlace(D, { row: null, own: false, linked: b.linked, from: null, market, type: req.type, name, town,
-        home: { address: req.address, unit: req.unit, town: req.town }, rows: b.rows, year: freshYear(req) });
+        home: { address: req.address, unit: req.unit, town: req.town }, rows: b.rows, otherTown: b.otherTown, year: freshYear(req) });
       finalPath = put.path; base = put.base; older = put.older;
     } else {
       const { m, plan } = await rulePath(D, { market, type: req.type, name, town });
@@ -386,7 +394,7 @@ function createMaker(o) {
     let placeId = row ? row.place_id : null;
     if (!placeId) {
       const core = row ? (row.core || {}) : { address: req.address, unit: req.unit, city: req.town };
-      const p = await PS.findOrMakePlace(db, cache, { core, market, devId: (place && place.dev_project_id) || null });
+      const p = await PS.findOrMakePlace(db, cache, Object.assign({ core, market, devId: (place && place.dev_project_id) || null }, deals ? { rows: deals } : {}));
       placeId = p ? p.id : null;
     }
     const notes = [];
@@ -538,10 +546,10 @@ function createMaker(o) {
 
   /* New Jersey and Florida (R11), before anything is made: a development's own house is made by hand, and a home at the same street, number and
      unit in another town. → { town, shares }, or null. shares: that home's folder would be this one's too, by the rule (not where the town is in the
-     path, and not between a rental and a sale kept under two roots). A place with no listing or pitch to say its kind counts as sharing */
-  async function otherTown(mine, home, all, read) {
+     path, and not between a rental and a sale kept under two roots). made: the request's task is made, so its house is not refused now. A place with no listing or pitch to say its kind counts as sharing */
+  async function otherTown(mine, home, all, read, made) {
     const devs = await read(db.select('dev_projects', { market: mine.market }, 'id,slug,label,market,status,archived_at,house_listing_id', { limit: 200 }));
-    if (knownHomes({ devs }).devAt({ address: home.address, unit: home.unit, city: tidy(home.town) }, all.props)) throw fail(DEV_MSG);
+    if (!made && knownHomes({ devs }).devAt({ address: home.address, unit: home.unit, city: tidy(home.town) }, all.props)) throw fail(DEV_MSG);
     const spots = await read(db.select('places', { market: mine.market }, 'id,address,town,key'));
     const key = GP.placeKey(home, mine.market), away = t => !!tidy(t) && !GP.sameTown(t, home.town);
     const m = mkt.get(mine.market), root = rental => (rental ? m.folders.rental : m.folders.resale), rental = mine.type === 'rental';
@@ -578,10 +586,10 @@ function createMaker(o) {
       // a row that holds this request's own task is this listing, not an earlier one
       const not = gid => r => !gid || String(r.asana_gid || '') !== String(gid);
       const same = all.props.filter(r => r.side !== 'buy' && FF.sameHome(FF.homeOf(r), home));
-      const taken = same.filter(not(mine.task_gid)).some(r => GP.LIVE.indexOf(r.stage) !== -1 && (r.kind || 'sale') === kind);
-      const other = byTown && !task ? await otherTown(mine, home, all, read) : null;
-      if (other && other.shares && !taken) throw fail(AW.sharedSay(other.town));
-      const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken });
+      const live = same.filter(not(mine.task_gid)).filter(r => GP.LIVE.indexOf(r.stage) !== -1 && (r.kind || 'sale') === kind), taken = live.length > 0;
+      const other = byTown ? await otherTown(mine, home, all, read, !!task) : null;
+      if (other && other.shares && !taken && !task) throw fail(AW.sharedSay(other.town));
+      const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken, takenNoTown: byTown && taken && live.every(r => !tidy(r.city)) });
       if (other && !found.adopt && !AW.hasTown(await AW.readProject(call, project, b.until), mine.town)) throw fail(AW.townSay(tidy(mine.town)));
       if (found.adopt) {
         task = found.adopt;
@@ -594,7 +602,7 @@ function createMaker(o) {
       }
       const theirs = not(mine.task_gid);
       const last = same.filter(theirs).filter(linkedAlready).sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0))[0];
-      return { rows: all.props.filter(theirs).concat(all.pitches), linked: last ? last.drive_folder : null };
+      return { rows: all.props.filter(theirs).concat(all.pitches), linked: last ? last.drive_folder : null, otherTown: other ? other.town : null };
     };
     const r = await make(mine, { before });
     // step 2 done: the path and link are kept on the row, where finishTasks reads them after a stop

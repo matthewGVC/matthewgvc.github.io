@@ -46,9 +46,12 @@
      - New Jersey and Florida (R11, migration 0052) each have a part of the same file and a sync_state row of their own ('stage-write-nj',
        'stage-write-fl'; stage-moves.js switchKind): { "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }. Each row is held to
        its own listing's market, New Jersey may be on while New York is off, and a market switched off fails its waiting rows on the next run.
-       Four refusals are theirs alone, before anything is sent: the market is off, the task is not in that market's listings project, the
-       house is still being built, or its task is on ND Pipeline too. That last one is let through once the file also says
-       "pipeline": true (row 'stage-write-pipeline').
+       Three refusals are theirs alone, before anything is sent: the market is off, the house is still being built, or its task is on ND
+       Pipeline too. (A task that is not in its market's own listings project is refused in every market.) That last one of
+       the three is let through once the file also says "pipeline": true (row 'stage-write-pipeline').
+     - Back to In Prep to be relisted (R11b, migration 0053): 'to-prep' moves an Active listing's task into In Prep to List, only where the file
+       also says "prep": ["NYC"] (row 'stage-write-prep', 'on:NYC'), and only while Asana adds no second checklist: its Exclusive Date is
+       filled in on the task as it is now (Florida has no such rule). No reason is kept. relistAt goes on the listing just before the move.
      - While off, stage rows are left out of the writer's read and of the runner's 15-second look (queueFilter), so
        they are never claimed.
      - A stage row older than 10 minutes is marked failed ("took too long"; one left working, "took too long. Check
@@ -63,7 +66,7 @@
        no word of the workspace's insides. The fuller reason (which section was missing, say) goes to the log. The page
        reads some for itself: `keep` (the reason was not saved: Asana was never called), `moved` and `notGrave`, and any ending
        "Check Asana" (nobody knows what was written: a POST that may have landed, any later failure of a row whose move landed).
-   helper/stage-prove.js and helper/back-prove.js (the proofs on the test listing) are the only other callers of writeStage.
+   helper/stage-prove.js, helper/back-prove.js and helper/prep-prove.js (the proofs on the test listing) are the only other callers of writeStage.
 
    Start a listing (R6, migration 0044; docs/superpowers/plans/2026-12-18-2300-r6-born-in-the-workspace.md). This file holds the ONE
    place the desktop app creates anything in Asana: a listing's task, made only for a request the person asked for on the Start a
@@ -110,12 +113,13 @@
                                   → { before: { status, section, stage }, wrote: { section } }   (a section move only: no status is ever written)
      await keepWhy(db, p, word, at?, log?, stage?) → true when the reason (and offFrom, for Prep or Live) is stored, false when it could not be (never throws)
      await clearWhy(db, p, log?) → the same, removing offWhy, offWhyAt and offFrom after a bring-back
+     prepOptions(market, kind, side) → what writeStage takes for 'to-prep' (its section, its stages, its date test), for the row and the proof alike
      sectionAddPath(sectionGid), isSectionMove(method, path, sectionGid) → the one address of a section move, and whether a call is it
      stageCaller(cfg) → the proof's Asana call (null with no token)
      stageRecord(call, taskGid, projectGid, { who? }) → what the proof compares: name, completed, status, section, followers, subtasks, comments (three GETs);
                                   with { who: true } (the bring-back proof only) each subtask also says who it is assigned to and `stories` counts by subtype
      plainReason(e) → a stage row's stored reason (one of STAGE_SAY); fullReason(e) → the log's and the proof's words
-     readStageSwitch(file) → { on, back, markets?, pipeline? }; stageFor(sw, market) → that market's { on, back }; stageSwitchFile(home); stageWord(sw) → 'off', 'on' or 'on+back'; queueFilter(sw); WORKSPACE_KEYS
+     readStageSwitch(file) → { on, back, markets?, pipeline?, prep? }; stageFor(sw, market) → that market's { on, back }; stageSwitchFile(home); stageWord(sw) → 'off', 'on' or 'on+back'; queueFilter(sw); WORKSPACE_KEYS
      asanaCall({ token, fetch, sleep }) → (method, path, body) → data: the request (a 429 waits and tries again, up to 3 times), shared with
                                     asana-name-fix.js and asana-backfill.js (the only other files that change Asana)
      valueFor(field, value)  → what Asana takes for that field, or throws (tested)
@@ -138,7 +142,7 @@ const ROSTER = require('./roster.js');
 const FIX = require('../assets/js/asana-fix.js');
 const MK = require('../assets/js/markets.js');
 const GP = require('../assets/js/places.js');
-const { findField, valueOf } = require('./asana/allow.js');
+const { findField, valueOf, keptFields } = require('./asana/allow.js');
 
 /* the value as Asana takes it, by the field's type */
 function valueFor(field, value) {
@@ -170,7 +174,7 @@ function valueFor(field, value) {
 }
 
 /* the one Asana request both writers make (this file and asana-name-fix.js), with plain errors:
-   asanaCall({ token, fetch, sleep?, tries?, maxWait?, clock? }) → (method, path, body, until?) → the answer's data
+   asanaCall({ token, fetch, sleep?, tries?, maxWait?, clock? }) → (method, path, body, until?, again?) → the answer's data (again: awaited before each new try)
    Every error carries `status` when Asana answered (401 and 403, 404, any other not-ok answer, 429 when it stayed busy) and has
    none when Asana could not be reached: the listing's creator tells a refusal (4xx) from "nobody knows" by it. `tries` is the number
    of asks in all (4 by default) and `maxWait` the longest a 429 wait may be in seconds (30 by default); the creator uses 2 and 10, so one
@@ -181,7 +185,7 @@ function asanaCall(o) {
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const attempts = o.tries > 0 ? o.tries : 4, maxWait = o.maxWait >= 0 ? o.maxWait : 30, clock = o.clock || Date.now;
   const err = (message, status, extra) => Object.assign(new Error(message), status === undefined ? {} : { status }, extra || {});
-  return async (method, path, body, until) => {
+  return async (method, path, body, until, again) => {
     let r;
     const left = () => (until === undefined ? Infinity : until - clock());
     // a 429 (Asana's rate limit) waits the Retry-After seconds (2 when Asana doesn't say, never more than maxWait) and asks again, up to
@@ -199,6 +203,7 @@ function asanaCall(o) {
       const ms = Math.min(Math.min(Number.isFinite(wait) && wait >= 0 ? wait : 2, 30), maxWait) * 1000;
       if (ms > left()) throw err('Asana was slow', undefined, { slow: true });
       await sleep(ms);
+      if (again) await again();   // the caller's own last look before the same request is sent once more; it throws to stop it
     }
     if (r.status === 401 || r.status === 403) throw err('Asana refused the helper\'s token for this task', r.status);
     if (r.status === 404) throw err('The Asana task is gone', 404);
@@ -283,7 +288,9 @@ const elsewhere = market => MORE_MARKETS.indexOf(market) !== -1;
    { "on": true, "markets": { "NJ": { "on": true } } }) adds `markets` ({ NJ: { on, back } }, for the ones it names, on or not), and one that has the
    word `pipeline` adds that (exactly true lets a task that is on ND Pipeline too be moved). A file with neither gives New York's two and nothing else,
    and a market can be on while New York is off. `back` (R3c) is true only when `on` is too and the key is exactly true:
-   it is the second word that lets the moves that email people (bring it back, the deal that fell through) be made */
+   it is the second word that lets the moves that email people (bring it back, the deal that fell through) be made. `prep` (R11b,
+   { "prep": ["NYC"] }) lists the markets where an Active listing may go back to In Prep to List to be relisted; only a list of markets
+   counts (anything else is none), and a market needs its own `on` as well (prepIsOn) */
 function readStageSwitch(file) {
   const off = { on: false, back: false };
   try {
@@ -296,6 +303,7 @@ function readStageSwitch(file) {
       if (named.length) sw.markets = Object.assign({}, ...named.map(m => ({ [m]: one(j.markets[m]) })));
     }
     if (own('pipeline')) sw.pipeline = j.pipeline === true;
+    if (own('prep')) sw.prep = MK.CODES.filter(m => Array.isArray(j.prep) && j.prep.indexOf(m) !== -1);
     return sw;
   } catch (e) { return off; }
 }
@@ -304,6 +312,7 @@ function stageFor(sw, market) {
   if (!elsewhere(market)) return { on: !!sw && sw.on === true, back: !!sw && sw.on === true && sw.back === true };
   return (sw && sw.markets && sw.markets[market]) || { on: false, back: false };
 }
+const prepIsOn = (sw, market) => !!sw && Array.isArray(sw.prep) && sw.prep.indexOf(market) !== -1 && stageFor(sw, market).on;
 const anyStageOn = sw => !!sw && (sw.on === true || MORE_MARKETS.some(m => stageFor(sw, m).on));
 function stageSwitchFile(home) { return path.join(home || require('./config.js').home(), 'stage-write.json'); }
 function stageWord(sw) { return sw && sw.on === true ? (sw.back === true ? 'on+back' : 'on') : 'off'; }
@@ -333,6 +342,8 @@ const STAGE_SAY = {
   notGrave: 'it is not in Asana\'s Graveyard any more',
   busy: 'Asana is busy. Try again in a few minutes',
   built: 'this house is still being built. Move it in Asana when it\'s ready to list',
+  noDate: 'its Exclusive Date is blank in Asana. Fill it in, then try again',
+  noDateField: 'Asana has no Exclusive Date on this listing. Tell Matt',
   pipeline: 'this listing is on the new development pipeline too. Move it in Asana',
   project: 'this listing is in a different Asana project from its market\'s. Tell Matt',
   buy: 'this is a buyer\'s deal, so it can\'t be moved from here',
@@ -382,8 +393,11 @@ function stageShape(task, projectGid) {
    A task already in the section returns with nothing written, before any other test of its stage (a retry after
    Asana's rule has set the status finds it quiet). Every refusal comes before the write: a completed task, a task not
    in that project, a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
-   lag a section move, so the section is that move's own test), a house whose task is in TJ New Dev now (opts.notBuilt, its market), a stage the move is not allowed from (opts.allowed), a missing
-   section. A failure of the POST itself carries `wrote` (and `before`) so the caller knows the move may have landed. */
+   lag a section move, so the section is that move's own test; with o.moved that refusal and the next one say "it has already been moved in Asana"), a house whose task is in TJ New Dev now (opts.notBuilt, its market), a stage the move is not allowed from (opts.allowed), a missing
+   section. opts.ready(task) is the move's own last test of the task as it is now: it throws to refuse, and only with it does the read ask for the
+   fields' values. opts.before() runs just before the POST, after every refusal. opts.again (back to In Prep to relist only, since before() writes to the
+   database and that takes time): the task is read and every test above asked once more after before(), and again before a POST that Asana was too busy
+   for (429) is sent anew; a refusal there sends nothing, and a task found in the section by then is left as it is. A failure of the POST itself carries `wrote` (and `before`) so the caller knows the move may have landed. */
 async function writeStage(taskGid, projectGid, target, opts) {
   const o = opts || {}, call = o.call;
   if (typeof call !== 'function') throw new Error('There is no Asana sign-in to write with');
@@ -391,30 +405,55 @@ async function writeStage(taskGid, projectGid, target, opts) {
   if (!target || !target.section) throw new Error('There is no section to move the task to');
   const cache = o.sections || SECTIONS;
   const gid = encodeURIComponent(taskGid);
-  const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS);
-  const now = stageShape(task, projectGid);
-  const before = { status: now.shape.fields[STAGE_FIELD], section: now.shape.section, stage: MAP.stageOf(now.shape).stage || null };
-  if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
-  if (!now.member) throw stop('The Asana task is not in its listings project', STAGE_SAY.link);
+  const wrote = { section: false };
   // a word, or a list of words that mean the same place
   const wantSection = [].concat(target.section).map(MAP.norm).filter(Boolean);
-  if (!wantSection.length) throw new Error('There is no section to move the task to');
-  const wrote = { section: false };
-  if (o.notBuilt && MOVES.beingBuilt({ market: o.notBuilt, asana: { section: before.section } })) throw stop('The Asana task is in TJ New Dev', STAGE_SAY.built);
-  if (wantSection.indexOf(MAP.norm(before.section)) !== -1) return { before, wrote };
-  if (o.fromSection) {
-    const from = [].concat(o.fromSection).map(MAP.norm).filter(Boolean);
-    if (from.indexOf(MAP.norm(before.section)) === -1) throw stop('The Asana task is not in the Graveyard section any more', STAGE_SAY.notGrave);
-  }
-  if (typeof o.allowed === 'function' && o.allowed(before.stage) !== true) throw stop(STAGE_SAY.changed, STAGE_SAY.changed);
+  let before = null;
+  // the task as it is now, and every test of it. → true when it is there already
+  const look = async () => {
+    const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + (o.ready ? ',' + VALUE_FIELDS : ''));
+    const now = stageShape(task, projectGid);
+    before = { status: now.shape.fields[STAGE_FIELD], section: now.shape.section, stage: MAP.stageOf(now.shape).stage || null };
+    if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
+    if (!now.member) throw stop('The Asana task is not in its listings project', STAGE_SAY.link);
+    if (!wantSection.length) throw new Error('There is no section to move the task to');
+    if (o.notBuilt && MOVES.beingBuilt({ market: o.notBuilt, asana: { section: before.section } })) throw stop('The Asana task is in TJ New Dev', STAGE_SAY.built);
+    if (wantSection.indexOf(MAP.norm(before.section)) !== -1) return true;
+    if (o.fromSection) {
+      const from = [].concat(o.fromSection).map(MAP.norm).filter(Boolean);
+      if (from.indexOf(MAP.norm(before.section)) === -1) throw o.moved ? stop('The Asana task is not in the section this move starts from', STAGE_SAY.moved) : stop('The Asana task is not in the Graveyard section any more', STAGE_SAY.notGrave);
+    }
+    if (typeof o.allowed === 'function' && o.allowed(before.stage) !== true) throw o.moved ? stop('The Asana task is not at a stage this move starts from', STAGE_SAY.moved) : stop(STAGE_SAY.changed, STAGE_SAY.changed);
+    if (o.ready) o.ready(task);
+    return false;
+  };
+  if (await look()) return { before, wrote };
   const key = String(projectGid);
   if (!cache.has(key)) cache.set(key, (await call('GET', '/projects/' + encodeURIComponent(projectGid) + '/sections?opt_fields=name')) || []);
   const section = cache.get(key).find(x => x && x.gid && wantSection.indexOf(MAP.norm(x.name)) !== -1) || null;
   if (!section) throw stop('Asana\'s project has no section called ' + [].concat(target.section)[0], STAGE_SAY.setup);
-  try { await call('POST', sectionAddPath(section.gid), { data: { task: String(taskGid) } }); }
-  catch (e) { e.wrote = wrote; e.before = before; throw e; }
+  if (o.before) await o.before();
+  if (o.again && await look()) return { before, wrote };
+  let late = null;   // what the look before a second POST found: nothing was sent after it
+  const again = o.again ? async () => { try { if (await look()) late = { there: true }; } catch (e) { late = { e }; } if (late) throw late.e || new Error('The task is there already'); } : undefined;
+  try { await call('POST', sectionAddPath(section.gid), { data: { task: String(taskGid) } }, undefined, again); }
+  catch (e) { if (late && late.there) return { before, wrote }; if (!late) { e.wrote = wrote; e.before = before; } throw e; }
   wrote.section = true;
   return { before, wrote };
+}
+
+/* BACK TO PREP (R11b): what writeStage is given for 'to-prep', here once for the desktop app and for its proof. The task as it is now must be
+   in the Active section, at a stage the move is allowed from, and ready: a blank Exclusive Date would have Asana add a second checklist, so it
+   is refused, and so is a task whose date can't be read (GVC_MARKETS.relistReady). New Jersey and Florida also ask that it isn't in TJ New Dev. */
+function prepOptions(market, kind, side) {
+  return Object.assign({
+    fromSection: MOVES.of('to-prep').fromSection, allowed: stage => MOVES.allowedFrom('to-prep', stage), moved: true, again: true,
+    ready: task => {
+      const r = MK.relistReady({ market, kind, side, asana: { fields: keptFields(task || {}) } });
+      if (r === 'blank') throw stop('The Exclusive Date is blank in Asana', STAGE_SAY.noDate);
+      if (r !== 'ok') throw stop('The Asana task has no Exclusive Date field', STAGE_SAY.noDateField);
+    }
+  }, elsewhere(market) ? { notBuilt: market } : {});
 }
 
 /* THE REASON (R3b, D164): the word kept in the listing's own properties.asana before the task is moved, because Asana
@@ -451,6 +490,15 @@ async function clearWhy(db, p, log) {
   return storeWhy(db, p, asana => { delete asana.offWhy; delete asana.offWhyAt; delete asana.offFrom; return asana; }, log, 'A bring-back could not clear the old reason');
 }
 
+/* relistAt (R11b): when the workspace itself sent an Active listing back to In Prep to be relisted. The Errors page's stage line waits on it
+   (assets/js/match-check.js M1), and the sync keeps it only while it is true (apply.js snapshotOf). Never throws; true or false. */
+async function markRelist(db, p, at, log) {
+  return storeWhy(db, p, asana => Object.assign(asana, { relistAt: at.toISOString() }), log, 'A move back to In Prep could not be noted on the listing');
+}
+async function unmarkRelist(db, p, log) {
+  return storeWhy(db, p, asana => { delete asana.relistAt; return asana; }, log, 'A move back to In Prep that Asana refused could not be taken off the listing');
+}
+
 /* the proof's Asana call (null with no token): the same shared request, so stage-prove.js names no request of its own */
 function stageCaller(cfg, fetch) { return folderCaller(cfg, fetch); }
 
@@ -464,7 +512,7 @@ async function stageRecord(call, taskGid, projectGid, opts) {
   const gid = encodeURIComponent(taskGid);
   const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + ',followers.name' + (full ? ',due_on,assignee.name,memberships.project.name,' + VALUE_FIELDS : ''));
   const subs = await call('GET', '/tasks/' + gid + '/subtasks?opt_fields=name,completed' + (who ? ',assignee.name' : '') + (full ? ',due_on' : ''));
-  const stories = await call('GET', '/tasks/' + gid + '/stories?opt_fields=type' + (who ? ',resource_subtype' : ''));
+  const stories = await call('GET', '/tasks/' + gid + '/stories?opt_fields=type' + (who ? ',resource_subtype' : '') + (opts && opts.list ? ',created_by.gid,created_by.resource_type,custom_field.name,text' : ''));
   const now = stageShape(task, projectGid);
   const by = (a, b) => String(a.gid).localeCompare(String(b.gid));
   return Object.assign({ name: String((task && task.name) || ''), completed: !!(task && task.completed), inProject: !!now.member,
@@ -475,7 +523,17 @@ async function stageRecord(call, taskGid, projectGid, opts) {
     fields: ((task && task.custom_fields) || []).reduce((n, f) => { const v = valueOf(f); n[String(f.name)] = v === undefined ? null : v; return n; }, {}),
     due: (task && task.due_on) || null, assignee: task && task.assignee ? String(task.assignee.name || task.assignee.gid) : null,
     places: ((task && task.memberships) || []).filter(m => m && m.project).map(m => ({ gid: String(m.project.gid) + '/' + String((m.section && m.section.gid) || ''), project: String(m.project.name || m.project.gid), section: (m.section && m.section.name) || null })).sort(by)
+  } : {}, opts && opts.list ? {   // each story by its number, for the scripts that change one field twice (fix-prove.js `storyLines`); the words of a field's change only, never a comment's
+    list: (stories || []).filter(Boolean).map(s => { const kind = String(s.resource_subtype || s.type || 'unknown'), one = { gid: String(s.gid), kind, by: s.created_by && s.created_by.gid && s.created_by.resource_type === 'user' ? String(s.created_by.gid) : null };
+      return /custom_field_changed$/.test(kind) ? Object.assign(one, { field: (s.custom_field && s.custom_field.name) || null, text: s.text || null }) : one; })
   } : {});
+}
+
+/* the account every write here is made under, by its number: whose stories are the app's own */
+async function accountOf(call) {
+  const me = await call('GET', '/users/me?opt_fields=name');
+  if (!me || !me.gid) throw new Error('Asana did not say which account this is');
+  return String(me.gid);
 }
 
 const stageTooOld = (w, at) => { const t = Date.parse(w && w.asked_at); return !Number.isFinite(t) || at.getTime() - t > STAGE_OLD_MS; };
@@ -517,6 +575,7 @@ async function sayStageSwitch(db, sw, at, state) {
   const word = {}, was = state.words || {}, more = sw && sw.markets;
   MORE_MARKETS.forEach(m => { if (more && more[m]) word[MOVES.switchKind(m)] = stageWord(stageFor(sw, m)); });
   if (sw && 'pipeline' in sw) word[MOVES.PIPELINE_KIND] = sw.pipeline === true ? 'on' : 'off';
+  if (sw && sw.prep) { const on = sw.prep.filter(m => prepIsOn(sw, m)); word[MOVES.PREP_KIND] = on.length ? 'on:' + on.join(',') : 'off'; }
   Object.keys(was).forEach(k => { if (!(k in word) && was[k] !== 'off') word[k] = 'off'; });
   const row = (kind, detail) => ({ kind, checked_at: at.toISOString(), ok: true, detail });
   try { await db.upsert('sync_state', [row('stage-write', stageWord(sw))].concat(Object.keys(word).map(k => row(k, word[k]))), 'kind'); state.words = word; return true; }
@@ -554,25 +613,29 @@ async function sayStartSwitch(db, sw, at, state) {
    reason words from the listing (a bring-back, and only when the row's own read held one). A move that may have landed (its POST had no
    answer, a server error or a body that would not parse) is stored as awayMaybe, never as a plain failure. The row is marked done by
    the caller and no sync is requested: the stage follows from the sync's next events read.
-   A New Jersey or Florida listing (R11) is refused before anything is stored or sent when its market is off (x.sw), when its task's project is not that
-   market's listings project (x.listings), when it is a house still being built, or when its task is a live line of ND Pipeline and that
-   has not been released; its live section is tested again just before the move. */
+   Any listing is refused before anything is stored or sent when its task's project is not its own market's listings project (x.listings; no market
+   counts as New York's, and a setup that names no project for the market refuses too). A New Jersey or Florida listing (R11) is also refused when its
+   market is off (x.sw), when it is a house still being built, or when its task is a live line of ND Pipeline and that
+   has not been released; its live section is tested again just before the move.
+   'to-prep' (R11b, an Active listing taken off to be relisted) keeps no reason: it needs the switch to name the market (sw.prep) and a listing of
+   ours to sell or rent, is tested by prepOptions on the task as it is now, and stores relistAt just before the move. */
 async function writeStageRow(w, x) {
   if (stageTooOld(w, x.at)) throw stop('Took too long', STAGE_SAY.old);
   if (w.asana_field !== STAGE_FIELD) throw stop('The workspace does not write that as a stage', STAGE_SAY.link);
   const word = typeof w.value === 'string' ? w.value : '', move = MOVES.of(word);
   if (!move) throw stop('The workspace does not know that change', STAGE_SAY.link);
-  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,side,market,dev_project_id,asana_gid,asana', { limit: 1 }) : [];
+  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,side,market,kind,dev_project_id,asana_gid,asana', { limit: 1 }) : [];
   const p = props && props[0];
   if (!p) throw stop('The listing is no longer in the workspace', STAGE_SAY.link);
   if (p.side === 'buy') throw stop('The listing is a buyer\'s deal', STAGE_SAY.buy);   // every move, every market; ask_stage() refuses one too
   if (!w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', STAGE_SAY.link);
   const projectGid = p.asana && p.asana.projectGid;
   if (!projectGid) throw stop('The workspace does not know which Asana project this listing is in', STAGE_SAY.link);
+  // every market, New York too: the move is made inside the task's own project, so that has to be its market's listings project
+  if (String((x.listings || {})[p.market || 'NYC'] || '') !== String(projectGid)) throw stop('The task is not in its market\'s listings project', STAGE_SAY.project);
   const more = elsewhere(p.market), back = more ? stageFor(x.sw, p.market).back : x.back === true;
   if (more) {
     if (!stageFor(x.sw, p.market).on) throw stop('That market is switched off', STAGE_SAY.dark);
-    if (String((x.listings || {})[p.market] || '') !== String(projectGid)) throw stop('The task is not in its market\'s listings project', STAGE_SAY.project);
     // its development may name it as the house without the listing naming the development (the database asks the same)
     const bare = p.market === 'NJ' && p.stage === 'Prep' && !p.dev_project_id && !p.asana.section;
     const house = bare && ((await x.db.select('dev_projects', { house_listing_id: p.id }, 'id', { limit: 1 })) || [])[0];
@@ -583,7 +646,9 @@ async function writeStageRow(w, x) {
     }
   }
   if (move.loud && !back) throw stop('That change is switched off', STAGE_SAY.dark);
-  if (!move.loud) {
+  const prep = move.group === 'prep', market = p.market || 'NYC';
+  if (prep && !prepIsOn(x.sw, market)) throw stop('That change is switched off in this market', STAGE_SAY.dark);
+  if (move.group === 'off') {
     // The reason is stored before the "already moved on" refusal on purpose. A word left on a listing that was never moved is not shown
     // (the page needs Off market to show it) and the sync drops it after ten minutes.
     const keep = x.keepWhy || keepWhy;
@@ -592,15 +657,20 @@ async function writeStageRow(w, x) {
   // a bring-back is tested by the Graveyard section alone (a status can lag), the deal move by Asana's stage alone
   const opts = { call: x.call, sections: x.sections };
   if (more) opts.notBuilt = p.market;
-  if (move.fromSection) opts.fromSection = move.fromSection; else opts.allowed = stage => MOVES.allowedFrom(word, stage);
+  let marked = false;
+  // the marker goes in just before the move, after every refusal; one that can't be stored is logged and the move is still made
+  if (prep) Object.assign(opts, prepOptions(market, p.kind, p.side), { before: async () => { marked = await markRelist(x.db, p, x.at, x.log); } });
+  else if (move.fromSection) opts.fromSection = move.fromSection; else opts.allowed = stage => MOVES.allowedFrom(word, stage);
   let res;
   try { res = await writeStage(w.task_gid, projectGid, { section: move.section }, opts); }
   catch (e) {
     if (move.group === 'fell' && e && e.said === STAGE_SAY.changed) throw stop('The deal task has already been moved in Asana', STAGE_SAY.moved);
     // the POST may have landed: no answer, a server error, or an answer whose body would not parse (a 4xx is a plain refusal)
     if (e && e.wrote && !(e.status >= 400 && e.status < 500)) e.said = STAGE_SAY.awayMaybe;
+    else if (marked) await unmarkRelist(x.db, p, x.log);   // plainly refused, or never sent: nothing moved
     throw e;
   }
+  if (marked && !res.wrote.section) await unmarkRelist(x.db, p, x.log);   // a person moved it there in that moment
   // after the move: a bring-back clears the reason words, and only when the row's own read held one (never throws)
   if (move.group === 'back' && ['offWhy', 'offWhyAt', 'offFrom'].some(k => p.asana && Object.prototype.hasOwnProperty.call(p.asana, k))) await clearWhy(x.db, p, x.log);
   return res;
@@ -925,6 +995,7 @@ const START_SAY = {
   nameBad: 'Nothing was made in Asana: the task\'s name would not read as this address. Ask Matt.',
   wide: 'Too many listings match this address. Ask Matt.',
   taken: 'That listing already exists.',
+  takenTown: 'That listing already exists. If it is a home in another town, fill in City/Hood on its Asana task, wait a few minutes and try again.',
   tie: 'More than one older record at this address would match. Ask Matt.',
   old: 'An older record of this address has no Asana task, and the sync would attach the new task to it. Ask Matt to link or archive it first.',
   unsaved: 'The Asana task was found but not saved. Try again.',
@@ -988,7 +1059,7 @@ function addressPattern(address) {
      { requests, properties, tasks }, and `placeId` is not needed here. Returns { adopt: { gid, own, cached } | null }, or throws a stop
      with the sentence to show. The only Asana calls are GETs of a task an earlier request made (one for the request's own row, three for
      earlier ones). o.budget is step 1's one budget (reads and calls together); o.now the clock; o.taken says a live listing of this home and kind is
-     here under another spelling, which the sync's match would miss (folder-make.js looks). */
+     here under another spelling, which the sync's match would miss (folder-make.js looks); o.takenNoTown that it shows no town, outside New York. */
 async function checkBefore(call, req, rows, o) {
   o = o || {};
   const b = o.budget || makeBudget(CHECK_MS), now = typeof o.now === 'function' ? +o.now() : Date.now();
@@ -1017,13 +1088,17 @@ async function checkBefore(call, req, rows, o) {
   const task = { gid: 'new-listing', name: taskNameOf(req), market: req.market, fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale', '📍 City/Hood': FR.tidy(req.town) || null } };
   const withCore = props.map(p => Object.assign({}, p, { core: { address: p.address, unit: p.unit, city: p.city, driveLink: p.driveLink } }));
   const m = LINK.matchTask(task, { properties: withCore, pitches: [] }, 'listing');
-  if (m.taken) throw stop(START_SAY.taken);
+  // Asana gave that listing no town, and it doesn't show this one: it may be another town's home, so the way out is said too (R11)
+  if (m.taken) {
+    const p = withCore.find(x => x.id === m.taken);
+    throw stop(MK.townMatters(req.market) && !LINK.asanaTown(p) && !LINK.oneTown(LINK.rowTown(p), req.town) ? START_SAY.takenTown : START_SAY.taken);
+  }
   // "keeps failing": only earlier requests for this address that FAILED in the last hour, and only once the listing is known not to exist
   const mine = Date.parse(req.asked_at) || now;
   if (earlier.filter(r => r.status === 'failed' && mine - (Date.parse(r.asked_at) || 0) <= FAILING_MS && (Date.parse(r.asked_at) || 0) <= mine).length >= KEEPS_FAILING) throw stop(START_SAY.failing);
   if (m.tie) throw stop(START_SAY.tie);
   if (m.propertyId) throw stop(START_SAY.old);
-  if (o.taken) throw stop(START_SAY.taken);
+  if (o.taken) throw stop(o.takenNoTown ? START_SAY.takenTown : START_SAY.taken);
   // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
   const tasks = rows.tasks || [];
   if (tasks.length >= READ_CAP) throw stop(START_SAY.wide);
@@ -1170,8 +1245,8 @@ async function syncOneTask(o) {
   return { res: fin.v };
 }
 
-module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
-  writeStage, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
+module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
+  writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,
   creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };

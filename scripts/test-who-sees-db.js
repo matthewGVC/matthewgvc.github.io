@@ -590,6 +590,12 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     for (const w of Object.keys(ROLE_OF)) { askedNj[w] = await ask(w, ap.live); await sup(`delete from public.asana_writes where field = 'stage'`); }
     check('markStage: with New Jersey on, the owner, an admin and New Jersey\'s ops manager; New York\'s is refused', askedNj, { matt: 'asked', adminu: 'asked', opsnyc: 'not allowed', jamesu: 'asked', mktg: 'not allowed', katieu: 'not allowed', team: 'not allowed', sitem: 'not allowed', helper: 'not allowed' });
     await sup(`delete from public.sync_state where kind = 'stage-write-nj'`);
+    // R11b (0053): back to In Prep to relist, the same people, on its own row
+    await sup(`insert into public.sync_state (kind, checked_at, ok, detail) values ('stage-write-prep', now(), true, 'on:NYC')`);
+    const askedPrep = {};
+    for (const w of Object.keys(ROLE_OF)) { askedPrep[w] = await as(w, `select public.ask_stage($1, 'to-prep') r`, [ap.nyc]).then(() => 'asked', e => e.message.replace(/^permission denied.*/, 'refused')); await sup(`delete from public.asana_writes where field = 'stage'`); }
+    check('markStage: back to In Prep to relist is asked by the same people as a take-off', askedPrep, asked);
+    await sup(`delete from public.sync_state where kind = 'stage-write-prep'`);
     // a folder: the database and who-sees.js agree for every role in every market
     const MK_OF = { opsnyc: ['NYC'], jamesu: ['NJ', 'FL'] }, differ = [];
     for (const w of Object.keys(ROLE_OF)) for (const m of ['NYC', 'NJ', 'FL']) {

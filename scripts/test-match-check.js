@@ -24,6 +24,7 @@ const ROSTER = [
 ];
 const INITIALS = { AE: 'agent-one', BS: 'agent-two', CT: 'agent-three', PX: 'past:Pat Former', OX: 'other:Olive Other', QQ: null };
 const NOW = '2026-10-20T16:00:00Z';
+const pending = [];   // checks that wait on the helper's store; the end waits for them
 
 /* a clean job: Asana and DE agree on everything */
 function job(o) {
@@ -86,6 +87,39 @@ check('M1: statusSince from history', M.statusSince([
   { type: 'status', at: '2026-09-01T15:00:00Z', from: 'In Prep to List', to: 'Active' },
   { type: 'status', at: '2026-10-03T15:00:00Z', from: 'Active', to: 'Accepted Offer/Attorney Review' }], 'Accepted offer'), '2026-10-03');
 check('M1: statusSince none', M.statusSince([], 'Live'), null);
+
+/* ---------- M1 on a listing the workspace itself sent from Active back to In Prep to List (R11b): 14 days, then Elliman is what to fix ---------- */
+{
+  const at = d => '2026-10-' + d + 'T16:00:00Z';
+  const re = (marker, over) => job(Object.assign({ stage: 'Prep' }, over || {}, { asana: Object.assign({ status: 'In Prep to List', section: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep', statusSince: '2026-10-04' }, marker ? { relistAt: marker } : {}, (over || {}).asana || {}) }));
+  const seen = (iso, id) => new Map([[id || '900001', iso]]);
+  const run = (j, now, deSeen) => { const l = M.check(j, ctx({ now, deSeen })); return [has(l, 'M1').map(m => [m.text, m.fixAt, m.since, m.values]), l.waiting]; };
+  const MOVED = '2026-10-03T15:00:00.000Z';
+  const LINE = [['Asana says Prep since 3 Oct; DE still says Live.', 'DE', '2026-10-03', { asana: 'Prep', de: 'Live' }]];
+  const AHEAD = [['DE says Live; Asana still says Prep.', 'Asana', null, { asana: 'Prep', de: 'Live' }]];
+  check('M1 relist: 1 and 14 days after the move, no line, and the wait writes nothing', [run(re(MOVED), at('04'), seen(at('04'))), run(re(MOVED), at('17'), seen(at('17')))], [[[], {}], [[], {}]]);
+  check('M1 relist: day 15: a line to fix at Elliman, since the day the workspace made the move (not Asana\'s status day)', run(re(MOVED), at('18'), seen(at('18'))), [LINE, {}]);
+  check('M1 relist: the day is New York\'s (a move at 9 pm there is the next day in UTC)', run(re('2026-10-04T01:00:00.000Z'), at('18'), seen(at('18')))[0], LINE);
+  check('M1 relist: an old marker still words the line this way', run(re(MOVED), '2027-03-01T16:00:00Z', seen('2027-03-01T06:00:00Z'))[0].map(x => [x[1], x[2]]), [['DE', '2026-10-03']]);
+  check('M1 relist: the Listing Date, new, old or blank, changes nothing', ['2026-12-01', '2026-09-01', null].map(d => [at('10'), at('18')].map(n => run(re(MOVED, { milestones: d ? { listedOn: { on: d, planned: d > '2026-10-18' } } : {},
+    asana: { fields: Object.assign({}, job().asana.fields, { '🗓️ Listing Date': d }) } }), n, seen(n))[0])), Array(3).fill([[], LINE]));
+  check('M1 relist: dragged to Prep by hand in Asana (no marker): at once, fix Asana, as before', run(re(null), at('04'), seen(at('04'))), [AHEAD, {}]);
+  check('M1 relist: a marker that is no time is no marker', [run(re('soon'), at('04'), seen(at('04')))[0], run(re(true), at('04'), seen(at('04')))[0]], [AHEAD, AHEAD]);
+  check('M1 relist: Elliman past Active: at once, as before, marker or not', ['Accepted offer', 'In contract', 'Sold'].map(s => run(re(MOVED, { de_stage: s }), at('04'), seen(at('04')))[0].map(x => [x[0], x[1]])),
+    [[['DE says Accepted offer; Asana still says Prep.', 'Asana']], [['DE says In contract; Asana still says Prep.', 'Asana']], [['DE says Sold; Asana still says Prep.', 'Asana']]]);
+  check('M1 relist: Elliman seen 6 days ago, and exactly 7: the line; 8 days ago: none', [12, 11, 10].map(d => run(re(MOVED), at('18'), seen(at(d)))[0].length), [1, 1, 0]);
+  check('M1 relist: no stored row at Elliman, no last seen, or no Elliman number: not seen, no line', [run(re(MOVED), at('18'), new Map())[0], run(re(MOVED), at('18'), seen(null))[0], run(re(MOVED), at('18'), seen(at('18'), '900002'))[0], run(re(MOVED, { de_listing_id: null }), at('18'), seen(at('18')))[0]], [[], [], [], []]);
+  check('M1 relist: a rental is the same', run(re(MOVED, { kind: 'rental' }), at('18'), seen(at('18')))[0], LINE);
+  check('M1 relist: the marker on a listing that is Active does nothing', run(re(MOVED, { stage: 'Live' }), at('18'), seen(at('18')))[0], []);
+  // when Elliman's rows could not be read (or a page asks): what the stored check said stands
+  const kept = { list: [{ code: 'M1', key: 'M1', text: LINE[0][0], values: LINE[0][3], fixAt: 'DE', who: ['Ann Example'], since: '2026-10-03' }], dismissed: {} };
+  const wrong = { list: [{ code: 'M1', key: 'M1', text: AHEAD[0][0], values: AHEAD[0][3], fixAt: 'Asana', who: ['Ann Example'], since: '2026-10-02' }], dismissed: {} };
+  check('M1 relist: last seen not given: the stored line stays, only one to fix at Elliman, and none is made', [run(re(MOVED, { match: kept }), at('20'))[0], run(re(MOVED, { match: kept }), at('20'), null)[0], run(re(MOVED, { match: wrong }), at('20'), null)[0], run(re(MOVED), at('20'), null)[0], run(re(MOVED, { match: kept }), at('10'), null)[0]],
+    [LINE, LINE, [], [], []]);
+  { const w = { list: [], dismissed: {}, waiting: { M23: '2026-10-02' } }, j = re(MOVED, { match: w }); check('M1 relist: the wait adds nothing to the stored waiting days', M.check(j, ctx({ now: at('10'), deSeen: seen(at('10')) })).waiting.M1, undefined); }
+}
+/* a first listing Elliman shows before Asana says Active: at once, as before */
+check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep', asana: { status: 'In Prep to List', section: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep' } }), ctx({ deSeen: new Map([['900001', NOW]]) })), 'M1').map(m => m.fixAt), ['Asana']);
 
 /* ---------- M2: Asana task gone (Matt's pick B, 2026-12-11: no "not on Elliman" line) ---------- */
 let m2 = has(M.check(job({ asana: { gone: '2026-10-19T07:00:00Z' } }), ctx()), 'M2');
@@ -537,6 +571,36 @@ check('M24: back to Live 5 days ago: grace', has(M.check(fellBack({ '🗓️ AO 
 check('M24: an AO Date after the move to Live: not this check', has(M.check(fellBack({ '🗓️ AO Date': '2026-10-01' }), ctx()), 'M24').length, 0);
 check('M24: no status date: nothing', has(M.check(job({ asana: { statusSince: null, fields: Object.assign({}, job().asana.fields, { '🗓️ AO Date': '2026-08-19' }) } }), ctx()), 'M24').length, 0);
 
+/* ---------- M43: an open listing with a blank Zip in Asana (R10) ---------- */
+{
+  const z43 = (fields, o) => { const x = job(Object.assign({ de: { zip: null } }, o || {})); x.asana.fields = Object.assign({}, x.asana.fields, fields); return has(M.check(x, ctx()), 'M43').map(m => [m.key, m.text, m.fixAt, m.values]); };
+  const LINE = [['M43', 'Asana has no zip code for this listing.', 'Asana', { de: null }]];
+  check('M43: blank in Asana', [z43({ '📍 Zip': null }), z43({ '📍 Zip': '' })], [LINE, LINE]);
+  check('M43: with Elliman\'s zip, when it has one', z43({ '📍 Zip': null }, { de: { zip: '10021' } }), [['M43', 'Asana has no zip code for this listing. DE says 10021.', 'Asana', { de: '10021' }]]);
+  check('M43: a listing not on Elliman has the line too', z43({ '📍 Zip': null }, { de_listing_id: null, de: null, de_stage: null }), LINE);
+  // the records that disagree: Elliman's, one typed on the listing, or another listing of the same home
+  const typed = (z, core) => Object.assign({ core: Object.assign({}, core, { facts: { zip: { value: z, source: 'Matt', bySource: { Matt: z } } } }) });
+  const other = (de, matt) => ({ id: 'o1', de: de ? { zip: de } : null, core: matt ? typed(matt).core : {} });
+  const dis = (o, homes) => { const x = job(Object.assign({ de: { zip: null } }, o)); x.asana.fields = Object.assign({}, x.asana.fields, { '📍 Zip': null }); return has(M.check(x, Object.assign(ctx(), { homes })), 'M43').map(m => [m.text, m.values])[0]; };
+  check('M43: Elliman and a typed zip disagree', dis(Object.assign({ de: { zip: '10021' } }, typed('10022'))), ['Asana has no zip code for this listing, and our records disagree: DE says 10021 and 10022 was typed in the workspace.', { de: '10021', disagree: ['10021', '10022'] }]);
+  check('M43: another listing of this home says something else', [dis({ de: { zip: '10021' } }, [other('10022')]), dis({}, [other('10021', '10023')])],
+    [['Asana has no zip code for this listing, and our records disagree: DE says 10021 and another listing of this home says 10022.', { de: '10021', disagree: ['10021', '10022'] }], ['Asana has no zip code for this listing, and our records disagree: another listing of this home says 10021 and another listing of this home says 10023.', { de: null, disagree: ['10021', '10023'] }]]);
+  check('M43: records that agree are the line it was', [dis(Object.assign({ de: { zip: '10021' } }, typed('10021')), [other('10021'), other(null, '10021')]), dis({ de: { zip: '10021' } }, [other(null, null)])], Array(2).fill(['Asana has no zip code for this listing. DE says 10021.', { de: '10021' }]));
+  {
+    const { storeMatches } = require('../helper/match-store.js');
+    const mk = (id, o) => { const x = job(Object.assign({ id, version: 1, place_id: 'H1', de: { zip: '10021' } }, o)); x.asana = Object.assign({}, x.asana, { fields: Object.assign({}, x.asana.fields, { '📍 Zip': null }) }, o.asana || {}); return x; };
+    const kept = async list => { const rows = [mk('a', {})].concat(list); await storeMatches({ client: { select: async () => [], update: async () => [], insert: async () => [] }, rows, now: NOW, people: [], deListings: [], devs: [] }); return (rows[0].match.list.find(m => m.code === 'M43') || {}).values; };
+    pending.push((async () => check('the helper gives the check the home\'s other listings, less a purchase, an archived, a gone or a [Duplicate] one, or another home\'s', [await kept([mk('b', { stage: 'Sold', de: { zip: '10022' } })]), await kept([mk('c', { side: 'buy', de: { zip: '10022' } }), mk('d', { stage: 'Archived', de: { zip: '10022' } }), mk('e', { de: { zip: '10022' }, asana: { gone: '2026-12-01' } }), mk('f', { de: { zip: '10022' }, asana: { name: '1 Sample St [Duplicate]' } }), mk('g', { place_id: 'H2', de: { zip: '10022' } }), mk('h', { place_id: null, de: { zip: '10022' } })])],
+      [{ de: '10021', disagree: ['10021', '10022'] }, { de: '10021' }]))());
+  }
+  check('M43: the task has no Zip field: nothing', z43({}), []);
+  check('M43: a home still being built (its task in TJ New Dev) has no line until it is a listing', [['🏗️TJ New Dev', 'Prep'], ['🟡  In Prep to List', 'Prep']].map(([section, stage]) => z43({ '📍 Zip': null }, { stage, market: 'NJ', asana: Object.assign({}, job().asana, { section }) }).length), [0, 1]);
+  check('M43: filled: nothing', [z43({ '📍 Zip': '10021' }), z43({ '📍 Zip': 7701 })], [[], []]);
+  check('M43: every open stage; not a closed, off market or pitch one, nor our own purchase', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Pitch', 'Archived'].map(stage => z43({ '📍 Zip': null }, { stage }).length).concat(z43({ '📍 Zip': null }, { side: 'buy' }).length), [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]);
+  const gone = job({ de: { zip: null } }); gone.asana.fields = Object.assign({}, gone.asana.fields, { '📍 Zip': null }); gone.asana.gone = '2026-10-01T00:00:00Z';
+  check('M43: the task is gone from Asana: nothing', has(M.check(gone, ctx()), 'M43').length, 0);
+}
+
 /* ---------- M25: retired (Matt's pick B, 2026-12-11): an in-contract job not on Elliman gives no line ---------- */
 const dealOff = since => job(Object.assign({}, offDe, { stage: 'In contract', asana: { status: 'In Contract', section: 'In Contract', stageFromStatus: 'In contract', stageFromSection: 'In contract',
   statusSince: since, fields: Object.assign({}, job().asana.fields, { '🗓️ CS Date': '2026-09-01' }) } }));
@@ -778,12 +842,15 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-check('key: one plain line for every code M1 to M35 except the retired M25', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 34, false]);
+want.push('M43');
+check('key: one plain line for every code M1 to M35 except the retired M25, and M43', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 35, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
-if (failures.length) {
-  console.log(pass + ' passed, ' + failures.length + ' failed\n');
-  failures.forEach(f => console.log('  FAIL ' + f));
-  process.exit(1);
-}
-console.log(pass + ' passed');
+Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {
+  if (failures.length) {
+    console.log(pass + ' passed, ' + failures.length + ' failed\n');
+    failures.forEach(f => console.log('  FAIL ' + f));
+    process.exit(1);
+  }
+  console.log(pass + ' passed');
+});

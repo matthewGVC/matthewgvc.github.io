@@ -310,6 +310,11 @@ Finished. Another state's listed home shows to an ops manager on the Overview on
 the one place a listed home's development still shows. On a two-home lot the pages link to each other (`lotHomes`). The completion date is the workspace's
 own, else the certificate of occupancy Asana has open, marked "From Asana". `node scripts/run-tests.js test-homes-once.js` walks one made-up book as each person.
 
+### A home for sale and for rent at once
+Asana keeps one task for it, a sale. When Elliman also lists it as a rental, the listing's page, the Overview, Resell and the search say "Also for rent" (D173). `alsoRent` in
+`assets/js/workspace-data.js` is the one rule: our own open sale, and Elliman's rental tied to it, seen in the last 7 days and not marked "Not ours". The page says only what Elliman and Asana
+each say, never which side an accepted offer is on. The Elliman sync ties the rental to the sale (`helper/de/apply.js`); a link made by hand always stays.
+
 ### When Asana is tidied
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself
 (`helper/asana/ask.js`, free, at most 60 questions a night and 40 for the pipeline), and its listing is marked gone only when Asana says it is deleted or out of

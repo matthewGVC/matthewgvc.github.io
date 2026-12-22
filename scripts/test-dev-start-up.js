@@ -59,6 +59,19 @@ function fakeDb(asks, o) {
     check('the template\'s number is nowhere in the code', ['asana-write.js', 'dev-make.js', 'server.js'].filter(f => /project_templates\/\d/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', f), 'utf8'))), []);
   }
 
+  /* ---------- the owner's link: is it a project (routes.js) ---------- */
+  {
+    const { asanaProjectRoute } = require('../helper/routes.js'), asked = [];
+    const cfg0 = { asana: { listings: { NJ: '9001' }, pipeline: '9002' } };
+    const r = (get) => asanaProjectRoute({ asana: { ready: () => true, get: async (p, q) => { asked.push([p, q.limit]); return get(); } }, cfg: cfg0 });
+    const err = s => () => { const e = new Error('x'); if (s) e.status = s; throw e; };
+    check('a project: its name, from one read', [await r(() => [{ gid: '5', name: '🚧 5 Sample St', archived: false }])({ gid: '5' }), asked], [{ ok: true, name: '🚧 5 Sample St' }, [['/projects/5', null]]]);
+    check('what is wrong with it', [await r(() => [{ gid: '5', name: 'x', archived: true }])({ gid: '5' }), await r(() => [])({ gid: '5' }), await r(err(404))({ gid: '5' }), await r(err(403))({ gid: '5' }), await r(err())({ gid: '5' }), await r(err(500))({ gid: '5' })].map(x => x.why), ['archived', 'none', 'none', 'none', 'away', 'away']);
+    asked.length = 0;
+    check('not a number, or one of the team\'s own lists: Asana isn\'t asked', [(await r(() => [])({ gid: '5/x' })).why, (await r(() => [])({})).why, (await r(() => [])({ gid: '9001' })).why, (await r(() => [])({ gid: '9002' })).why, asked.length], ['none', 'none', 'ours', 'ours', 0]);
+    check('no token: away', (await asanaProjectRoute({ asana: { ready: () => false }, cfg: cfg0 })({ gid: '5' })).why, 'away');
+  }
+
   /* ---------- it starts ---------- */
   const cfg = h => ({ supabaseUrl: 'http://127.0.0.1:1', publishableKey: 'k', helperEmail: 'a@b.c', helperPassword: 'x', home: h, asanaToken: 'tok' });
   const quiet = console.log; console.log = () => {};

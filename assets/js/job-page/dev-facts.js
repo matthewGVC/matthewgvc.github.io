@@ -4,13 +4,16 @@
 
      GVC_JP.devFacts.html(ctx)        → the card ('' where the page is slim: agents, the shared sign-in)
      GVC_JP.devFacts.wire(host, ctx)  → the owner's in-place edits and the status control
+     GVC_JP.devFacts.projectOf(link)  → { gid } from a pasted Asana project link, or { say } why it isn't one
      GVC_JP.devFacts.stale(facts, today) → why the facts may be out of date, or ''
 
    ctx: { row, canEdit, slim, W, esc, me?, loading?, currentRow?() } as the other cards. Each fact shows where it
    came from ("From the fact sheet, checked 8 May"); a note says when the facts may be out of date (the
    completion (GVC_WS.devJob's: the fact, else the date Asana has open, marked From Asana) has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner
    edits a fact in place (save_job facts, source 'Matt') and sets the status: Active, Possible return,
-   Finished (save_job status). A version conflict reloads the row and tries once more. No price, ever.
+   Finished (save_job status). Two rows are the owner's alone (R12): What it is (House or Building, facts.kind) and Asana project, a box for
+   the project's link: Matt's desktop app asks Asana what it is called, and link_dev_project (0054) links it, never one another
+   development has. A version conflict reloads the row and tries once more. No price, ever.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -20,7 +23,10 @@
   var STATUS = [['active', 'Active'], ['dormant', 'Possible return'], ['finished', 'Finished']];
   var FROM = { 'Fact sheet': 'From the fact sheet', SSDG: 'From the South Street folders', Matt: 'Set by Matt' };
   var STALE_DAYS = 90;
-  var editing = null;   // { key, value, msg } while the owner edits one fact
+  var KINDS = [['sfh', 'House'], ['multi', 'Building']];
+  var LINK = { none: 'Asana has no project with that link, or doesn’t show it to this account.', archived: 'That project is archived in Asana.', ours: 'That is one of the team’s own lists, not a development’s project.',
+    away: 'Asana couldn’t be reached. Try again in a few minutes.', app: 'This can only be checked on your own computer, with the desktop app running.' };
+  var editing = null;   // { key, value, msg } while the owner edits one fact; for the Asana link also { gid, name } once Asana has said what it is
 
   var label = function (k) { return (FIELDS.filter(function (f) { return f[0] === k; })[0] || [k, k])[1]; };
   function addDays(d, n) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }
@@ -54,6 +60,24 @@
     return '<span data-raw>' + esc(v) + '</span>';
   }
 
+  function projectOf(link) {
+    var s = String(link || '').trim(), m;
+    if (/^https:\/\/app\.asana\.com\/(0\/\d+\/\d+|1\/\d+\/(project\/\d+\/)?task\/)/.test(s)) return { say: 'That is the link to a task. Open the project itself in Asana and copy its link.' };
+    m = /^https:\/\/app\.asana\.com\/(?:0|1\/\d+\/project)\/(\d{2,30})(?:[/?#]|$)/.exec(s);
+    return m ? { gid: m[1] } : { say: 'Paste the project’s link from Asana. It starts https://app.asana.com/' };
+  }
+  /* the owner's two rows */
+  function ownRows(ctx) {
+    var esc = ctx.esc, r = ctx.row, kind = (r.facts || {}).kind, src = kind ? sourceLine(ctx, 'kind') : '', on = editing && editing.key === 'asana' ? editing : null, gid = /^\d+$/.test(String(r.asana_project_gid || '')) ? String(r.asana_project_gid) : '';
+    return '<li data-fact="kind"><span class="df-k" id="dfKindL">What it is</span><div class="df-v"><div class="seg" role="group" aria-labelledby="dfKindL">' + KINDS.map(function (k) {
+      return '<button type="button" data-kind="' + k[0] + '" aria-pressed="' + (kind === k[0]) + '">' + k[1] + '</button>';
+    }).join('') + '</div>' + (src ? '<small>' + esc(src) + '</small>' : '') + '</div></li>' +
+      '<li data-fact="asana">' + (!on ? '<span class="df-k">Asana project</span><div class="df-v">' + (gid ? '<a href="https://app.asana.com/0/' + gid + '" target="_blank" rel="noopener">Linked</a>' : '<span class="soft">Not linked</span>') +
+          '</div><button class="b sm" type="button" id="dfLink" aria-label="' + (gid ? 'Change' : 'Link') + ' its Asana project">' + (gid ? 'Change' : 'Link') + '</button>'
+        : on.gid ? '<span class="df-k">Asana project</span><div class="df-v">Asana calls it “<span data-raw>' + esc(on.name) + '</span>”.</div><span class="df-edit"><button class="b primary sm" type="button" id="dfLinkYes">Link it</button><button class="b sm" type="button" id="dfLinkNo">Cancel</button></span>'
+        : '<label for="dfUrl">Asana project</label><span class="df-edit"><input class="inp" id="dfUrl" type="url" placeholder="https://app.asana.com/…" value="' + esc(on.value) + '"><button class="b primary sm" type="button" id="dfCheck">Check</button><button class="b sm" type="button" id="dfLinkNo">Cancel</button></span>') + '</li>';
+  }
+
   function html(ctx) {
     if (ctx.slim) return '';
     var esc = ctx.esc;
@@ -73,7 +97,7 @@
       }
       return '<li data-fact="' + k + '"><span class="df-k">' + esc(x[1]) + '</span><div class="df-v">' + (has ? valueHtml(ctx, k, v) : '<span class="soft">Not set</span>') +
         (src ? '<small>' + esc(src) + '</small>' : '') + '</div>' + act + '</li>';
-    }).join('');
+    }).join('') + (ctx.canEdit ? ownRows(ctx) : '');
     var dil = (f.diligence || []).filter(Boolean);
     var house = r.market === 'NJ' && f.kind === 'sfh';
     return '<div class="card" id="devFactsCard"><div class="card-h"><div><h2>Development facts</h2>' +
@@ -133,6 +157,47 @@
         }, 0).then(done, fail);
       });
     }
+    host.querySelectorAll('[data-kind]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.dataset.kind;
+        if (k === (ctx.row.facts || {}).kind) return;
+        if (k === 'multi' && (ctx.row.house_listing_id || W.homesOf(ctx.row))) { msg.textContent = 'A house listing belongs to this development, so it stays a house.'; return; }
+        lock(true); msg.textContent = 'Saving…';
+        attempt(function (row) {
+          var facts = JP.clone(row.facts || {}), before = facts.kind == null ? null : facts.kind;
+          facts.kind = k; facts.sources = facts.sources || {}; facts.sources.kind = { from: 'Matt', on: W.today() };
+          return { set: { facts: facts }, changes: [{ field: 'facts', old_value: before, new_value: k, note: 'What it is: ' + b.textContent + '.' }] };
+        }, 0).then(done, fail);
+      });
+    });
+    var on = function (id, fn) { var e = host.querySelector(id); if (e) e.addEventListener('click', fn); };
+    var draw = function (id) { redraw(); var e = host.querySelector(id); if (e) e.focus(); };
+    on('#dfLink', function () { editing = { key: 'asana', value: '', msg: '' }; draw('#dfUrl'); });
+    on('#dfLinkNo', function () { editing = null; draw('#dfLink'); });
+    var url = host.querySelector('#dfUrl');
+    if (url) url.addEventListener('keydown', function (e) { if (e.key === 'Enter') host.querySelector('#dfCheck').click(); if (e.key === 'Escape') host.querySelector('#dfLinkNo').click(); });
+    on('#dfCheck', function () {
+      var p = projectOf(url.value), mine = editing; mine.value = url.value;
+      if (p.say) { msg.textContent = p.say; return; }
+      lock(true); msg.textContent = 'Checking…';
+      global.GVC_SHELL.helper('POST', '/asana/project', { gid: p.gid }).then(function (a) { return a && (a.ok === true || a.why) ? a : { why: 'app' }; }, function () { return { why: 'app' }; }).then(function (a) {
+        if (editing !== mine) return;
+        if (!a.ok) { mine.msg = LINK[a.why] || LINK.app; draw('#dfUrl'); return; }
+        mine.msg = ''; mine.gid = p.gid; mine.name = String(a.name || '').replace(/^[^A-Za-z0-9]+/, ''); draw('#dfLinkYes');
+      });
+    });
+    on('#dfLinkYes', function () {
+      var gid = editing.gid;
+      lock(true); msg.textContent = 'Saving…';
+      (function go(tries) {
+        var row = (ctx.currentRow && ctx.currentRow()) || ctx.row;
+        return global.GVC_PROPS.call('/rest/v1/rpc/link_dev_project', { method: 'POST', body: JSON.stringify({ p_id: row.id, p_version: row.version, p_gid: gid }) }).catch(function (e) {
+          var m = String((e && e.message) || ''), t = /taken: (.+)/.exec(m);
+          if (/conflict/.test(m) && !tries) return Promise.resolve(JP.reload ? JP.reload() : null).then(function () { return go(1); });
+          throw new Error(t ? 'That project already belongs to ' + t[1] + '.' : /not allowed/.test(m) ? 'Only the owner can link a project.' : /conflict/.test(m) ? 'This development changed a moment ago. Try again.' : 'It couldn’t be linked. Try again in a minute.');
+        });
+      })(0).then(done, fail);
+    });
     host.querySelectorAll('[data-status]').forEach(function (b) {
       b.addEventListener('click', function () {
         var s = b.dataset.status;
@@ -146,5 +211,5 @@
     });
   }
 
-  JP.devFacts = { html: html, wire: wire, stale: stale, completionEnd: completionEnd, FIELDS: FIELDS, STATUS: STATUS };
+  JP.devFacts = { projectOf: projectOf, html: html, wire: wire, stale: stale, completionEnd: completionEnd, FIELDS: FIELDS, STATUS: STATUS };
 })(window);

@@ -11,7 +11,7 @@
          folds into it, bringing its errors (each still the listing's own,
          owner { id, table }), agents and price.
          A development named in HOMES (D169) keeps each home once: a home at Prep in TJ New Dev folds into it
-         (job.homes [{ id, n, name, href, asanaUrl, market }], one for each), any other is a listing with ownListing true,
+         (job.homes [{ id, n, name, href, asanaUrl, market, agentIds }], one for each), any other is a listing with ownListing true,
          and homesListed says every home is a listing. onceEach(all, list) then leaves that development out of a list.
          A listing Job has closed (stage Sold, Rented or Off market: the stage itself stays
          Asana's, so a closed deal comes back when Asana moves the task back; not the name
@@ -369,7 +369,7 @@
     });
     folded.sort(function (a, b) { return (a.n || 99) - (b.n || 99); });
     dj.homes = folded.map(function (f) {
-      var h = { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market };
+      var h = { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market, agentIds: f.job.agentIds || [] };
       if (past[h.id]) h.gone = true;
       return h;
     });

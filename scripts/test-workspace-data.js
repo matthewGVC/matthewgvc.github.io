@@ -637,7 +637,7 @@ check('a one-house development that is a possible return keeps its house as its 
 
   const mk = (id, unit, price, agent) => row(id, 'dU', unit, 'Prep', { core: { address: '304 Union Ln', unit, price, agentIds: [agent] }, match: { list: [{ code: 'M6', key: 'M6', text: 'No Drive folder is linked.' }], dismissed: {} } });
   const lot = build([mk('u1', '', 100, 'agent-a'), mk('u2', 'House 2', 200, 'agent-b')], [DEVS.union])[0];
-  check('the lot carries each home: its number, name, page, task and state', lot.homes[1], { id: 'u2', n: 2, name: '304 Union Ln - House 2', href: 'job/?listing=u2', asanaUrl: 'https://app.asana.com/0/0/772', market: 'NJ' });
+  check('the lot carries each home: its number, name, page, task and state', lot.homes[1], { id: 'u2', n: 2, name: '304 Union Ln - House 2', href: 'job/?listing=u2', asanaUrl: 'https://app.asana.com/0/0/772', market: 'NJ', agentIds: ['agent-b'] });
   check('house stays the house listing\'s; two homes show no price; the agents are both homes\'', [lot.house.id, lot.price, lot.agentIds, lot.mismatches], ['u1', '', ['agent-a', 'agent-b'], 2]);
   const items = W.matchByJob([lot], [])[0].items;
   check('an Errors line keeps its home\'s id and task, and on a two-home lot starts with the house', items.map(i => [i.id, i.table, i.text, i.asanaUrl.slice(-3)]),

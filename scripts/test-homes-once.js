@@ -191,6 +191,22 @@ async function search(page, q) {
     await t.page.waitForSelector('#shWait a', { state: 'attached', timeout: 8000 }).catch(() => {});
     check('Overview: a showing at a second house that is not a listing yet counts too, and opens that house', await t.page.$$eval('#shWait a', as => as.map(a => [a.textContent, a.getAttribute('href')])), [['1 showing needs feedback', 'job/?listing=304-union-ln-house-2']]);
     await t.ctx.close();
+    // each house's line is for its own agents, whoever else is on the lot
+    {
+      global.GVC_SHOWINGS = global.GVC_SHOWINGS || require('../assets/js/showings.js');
+      const W = require('../assets/js/workspace-data.js'), at = id => Object.assign({}, past, { id: 'a' + id, event_key: 'a' + id, property_id: id });
+      const seen = async (s1, s2, who) => {
+        const bk = BOOK(), put = (id, stage, a) => { const p = bk.properties.find(x => x.id === id); p.stage = stage; p.core.agentIds = p.agent_ids = [a]; if (stage !== 'Prep') Object.assign(p, LISTED); };
+        put('u1', s1, 'agent-a'); put('u2', s2, 'agent-b');
+        const jobs = W.buildJobs({ properties: bk.properties, devProjects: bk.dev_projects }, day(0));
+        const r = await LINE.load({ jobs, houses: ['u1', 'b1'], rosterId: who, S: { can: () => false, view: 'agent', markets: ['NJ'] }, call: p => Promise.resolve(/calendar_events/.test(p) ? [at('u1'), at('u2')] : []) });
+        return r.map(x => x.id).sort();
+      };
+      global.window = global; require('../assets/js/showings-line.js'); delete global.window;
+      const LINE = global.GVC_SHOWINGS_LINE;
+      for (const [s1, s2] of [['Prep', 'Prep'], ['Prep', 'Live'], ['Live', 'Prep'], ['Live', 'Live']])
+        check('the feedback line, House 1 ' + s1 + ' and House 2 ' + s2 + ': each agent sees their own house only', [await seen(s1, s2, 'agent-a'), await seen(s1, s2, 'agent-b')], [['u1'], ['u2']]);
+    }
     /* ---------- the Sunday email: once each ---------- */
     {
       const bk = BOOK(), h = require('../helper/weekly-report.js').build({ properties: bk.properties, devProjects: bk.dev_projects, changes: [], showings: { events: [past, early], typed: [], feedback: [] } }, { today: day(0), nyToday: day(0), now: NOW }).html;

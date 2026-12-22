@@ -330,7 +330,7 @@ exit ends it). Run it from the main repo folder.
     (only after `back-prove.js` below was clean and Matt said so), `{ "on": true, "back": true }`. To switch off, delete the file or write
     `{ "on": false }`. No restart is needed.
   - **In every market, a task that sits in another Asana project than its market's listings project is never moved** (a listing with no market counts as New York's; a setup that names no project for a market moves nothing there). It is refused before anything is saved or sent.
-  - **New Jersey and Florida (R11, migration 0052; built, off).** The same file turns them on by market, New York's two keys unchanged:
+  - **New Jersey and Florida (R11, migration 0052; only New Jersey's take-off is on, since 2026-12-22).** The same file turns them on by market, New York's two keys unchanged:
     `{ "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }` (exact `true` only; `back` needs `on`; a market can be on while New York is off). Each market on has its own
     `sync_state` row, `stage-write-nj` or `stage-write-fl`; taken out of the file it says `off` once and its waiting moves fail on the next run. The writer also refuses, before
     the reason is saved: a buyer's deal (in every market); a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until

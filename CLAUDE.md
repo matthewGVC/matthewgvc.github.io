@@ -270,6 +270,10 @@ resting, until the date in the file (`helper/claude-via.js`, `node scripts/test-
 task (free, but a task is a real record the team sees): ten a day, counted in `start-listing-count.json` before each call, and a
 listing request's sync and reads are one task's worth (`finishTasks` reads at most 20 rows and never syncs).
 
+### Zips in Asana
+One script fills a blank Zip in Asana, `helper/zip-fill.js`, run by hand and quietly (its header and `helper/README.md` have the steps; `node scripts/test-zip-fill.js`). The name fix and the
+backfill's plan never fill one. `exports\zip-fill-written.json` lists every zip ever sent, so one a person clears stays cleared: never delete it.
+
 ### Follow Up Boss (read-only)
 `helper/fub/read.js` is the only way this project talks to Follow Up Boss, and it can only read: one request function, the
 method written as GET, a fixed list of paths, people's rows without names, phones or emails, and caps in code (5 a second,

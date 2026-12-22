@@ -373,10 +373,21 @@ exit ends it). Run it from the main repo folder.
 - Building facts home (stage 5, `facts-home.js`, run once 2026-12-11): moves a building's facts
   from its units onto the building. `node helper/facts-home.js` writes a dry-run plan;
   `--apply <plan .json>` (backed up, helper stopped) and `--undo <log .jsonl>`.
+- **The zip fill** (R10; `zip-fill.js`): each listing's zip into its Asana task where the Zip is blank, once, run by hand after a backup; nothing in the app calls it. Every file it
+  writes is in the main checkout's `exports\`. The zip is Elliman's or one a person typed, for this listing, another listing of the same home, or (New York) other units
+  of the building; sources that disagree go on a list for a person. No comment is ever sent, and a filled zip is never touched.
+  1. `node helper/zip-fill.js plan` reads only: `zip-fill-plan-<date>-<time>.md`, with the counts by market and group (open, closed, completed). A run wants a plan under a day old.
+  2. `node helper/zip-fill.js prove`, the app stopped: the test listing's task only, about 2 to 4 minutes. Then look at Matt's inbox, reading only.
+  3. `first <state> <group>` (five, each watched for a minute), then its result in the handoff, then `pass <state> <group>`, then `rest <state> <group>` (20 at a time). New York first; open,
+     then closed, then completed. `first NYC open` waits for Matt's answer about whose inbox to look at.
+  - It stops at the first difference on a task besides the Zip. The next run goes on only when the task's own stories show a teammate made that edit; a new follower, comment, subtask, status or
+    section goes to Matt first, then `--matt-saw <task>`.
+  - 100 writes a New York day (`zip-fill-count.json` in the app's home), the proof included. `zip-fill-written.json` is every task and zip ever sent: never sent again, and **never delete it**.
+  - `undo <log>`, only on Matt's word and with the app stopped: clears the zips that log filled that are still ours, and takes Asana's value off the listing. Tests: `node scripts/test-zip-fill.js`.
 - The Asana name fix (stage 2, decision 12; `asana-name-fix.js`): **off** until the config says
   `"asanaNameFix": true`. When on, the same one-minute job renames up to 20 tasks a run to the
-  naming rule, fills an empty `📍 City/Hood` (the name's town, else the job's hood or town) and an empty `📍 Zip`
-  (from the job) as part of a rename only, never over a filled field, and adds one comment
+  naming rule, fills an empty `📍 City/Hood` (the name's town, else the job's hood or town; never a zip)
+  as part of a rename only, never over a filled field, and adds one comment
   saying so only when the config also says `"asanaNameFixComment": true` (default off: a comment emails every follower); each rename is a `changes` row (source Helper). A name the rule isn't sure of is never
   touched (Errors M30); gids in `nameFixSkip` are ones Matt said no to. It stays off by default:
   Matt turns it on only after reading the dry run below. Read first:

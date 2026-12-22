@@ -4275,7 +4275,7 @@ function part(n) {
     await p.evaluate(() => GVC_JP.redraw());
     check('also for rent: a redraw keeps the line and asks nothing again', [await line(), asked()], [FOR, 1]);
     await t.ctx.close();
-    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. The accepted offer is on the rental, by Asana.'], ['In contract', 'For Rent', '. The deal is on the rental, by Asana.'], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
+    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. Asana has this home as For Rent.'], ['In contract', 'For Rent', '. Asana has this home as For Rent.'], ['In contract', 'For Sale', ''], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
       await at(both({ stage }, {}, sr));
       check('also for rent: ' + stage + ', Asana says ' + sr, await line(), FOR + more);
       await t.ctx.close();
@@ -4283,10 +4283,27 @@ function part(n) {
     await at(both({}, { raw: { price: null, status: 'Active', listingUrl: null } }));
     check('also for rent: no rent and no link', [await line(), await p.$('#alsoRent a')], ['Also for rent: Active on Elliman', null]);
     await t.ctx.close();
+    for (const [status, word] of [['ActiveUnderContract', 'Contract signed'], ['Pending', 'Pending']]) {
+      await at(both({}, { raw: { price: 4000, status, listingUrl: LINK } }));
+      check('also for rent: a rental ' + status + ' is listed, not for rent', await line(), 'Also listed as a rental: $4,000 a month, ' + word + ' on Elliman');
+      await t.ctx.close();
+    }
+    await at(both({}, { raw: { price: 4000, status: 'Active', listingUrl: 'https://example.com/listing/9301' } }));
+    check('also for rent: a link that is not Elliman\'s is words only', [await line(), await p.$('#alsoRent a')], [FOR, null]);
+    await t.ctx.close();
+    // the listing loaded again on the same page: a failed read keeps the line, a read that finds no rental takes it away
+    const again = both(), refused = [];
+    const reload = async () => { const n = asked(); await p.evaluate(() => GVC_JP.reload()); for (let i = 0; i < 50 && asked() === n; i++) await p.waitForTimeout(100); await p.waitForTimeout(300); return [await line(), asked() - n]; };
+    await at(again, { refuseTables: refused });
+    refused.push('de_listings');
+    const failed = await reload();
+    refused.pop(); again.de_listings = [];
+    check('also for rent: loaded again, a failed read keeps the line and an empty one takes it away', [failed, await reload(), t.errors], [[FOR, 1], [null, 1], []]);
+    await t.ctx.close();
     await at(both(), { members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
     check('also for rent: an agent who may open the listing', [await line(), asked(), t.errors], [FOR, 1, []]);
     await t.ctx.close();
-    for (const [why, rows, o, reads] of [['the read failed', both(), { refuseTables: ['de_listings'] }, 1], ['last seen 8 days ago', both({}, { last_seen: iso(NOW - 8 * 864e5) }), {}, 1], ['a rental listing', both({ kind: 'rental' }), {}, 0],
+    for (const [why, rows, o, reads] of [['the read failed', both(), { refuseTables: ['de_listings'] }, 1], ['last seen 8 days ago', both({}, { last_seen: iso(NOW - 8 * 864e5) }), {}, 1], ['marked Not ours', both({}, { ignored: true }), {}, 1], ['a rental listing', both({ kind: 'rental' }), {}, 0],
       ['a sold one', both({ stage: 'Sold' }), {}, 0], ['another state\'s agent', both(), { members: [{ name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ' }] }, 0]]) {
       await at(rows, o);
       check('also for rent: nothing, ' + why, [await line(), asked(), t.errors], [null, reads, []]);

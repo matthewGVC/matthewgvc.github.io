@@ -62,10 +62,12 @@
                            with the value: "MLS number set to 123456", "Exclusive date set
                            to 27 May", "DE stage moved to In contract". DE's 0 sq ft or
                            0 baths reads as blank (GVC_FACTS.deBlank, Match's M4 rule).
-     alsoRent(row, rentals, now?) → { rent, status, href, offerOnRental } | null: a home for sale that is for rent too. `row` is a
-                           listing row or its Job; `rentals` the de_listings rows read with alsoRentPath(propertyId?). Null unless the
-                           row mayAlsoRent (our own sale, still open) and Elliman's rental of it was seen in the last 7 days.
-                           status is Elliman's word; offerOnRental: Asana says For Rent and the stage is a deal (needs the row's `asana`)
+     alsoRent(row, rentals, now?) → { rent, status, href, active, asanaForRent } | null: a home for sale that Elliman lists as a rental too.
+                           `row` is a listing row or its Job; `rentals` the de_listings rows read with alsoRentPath(propertyId?). Null unless
+                           the row mayAlsoRent (our own sale, still open) and Elliman's rental of it, not marked "Not ours", was seen in the
+                           last 7 days and is Active, under contract or Pending. status is Elliman's word; active: it is still for rent;
+                           asanaForRent: in a deal, and Asana's Sale/Rent is For Rent (needs the row's `asana`)
+     alsoRentWord(row, rentals) → 'Also for rent' while that rental is active, else '' (the lists and the search)
      postsOf(rows)        → { posted, coming } a job's social posts (asana_tasks kind 'post'),
                            newest first; "Did Not Post" left out
      fieldLabel(field)    → a field's name in words, from one map: the facts list's labels
@@ -930,20 +932,25 @@
   var RENT_OPEN = ['Prep', 'Live', 'Accepted offer', 'In contract'], RENT_SEEN_DAYS = 7;
   function mayAlsoRent(row) { return !!row && row.kind === 'sale' && row.side !== 'buy' && RENT_OPEN.indexOf(row.stage) !== -1; }
   function alsoRentPath(id) {
-    return '/rest/v1/de_listings?kind=eq.rental&feed=eq.featured&property_id=' + (id ? 'eq.' + encodeURIComponent(id) : 'not.is.null') +
-      '&select=property_id,kind,feed,last_seen,raw&order=last_seen.desc&limit=200';
+    return '/rest/v1/de_listings?kind=eq.rental&feed=eq.featured&ignored=is.false&property_id=' + (id ? 'eq.' + encodeURIComponent(id) : 'not.is.null') +
+      '&select=property_id,kind,feed,ignored,last_seen,raw&order=last_seen.desc&limit=200';
   }
+  var RENT_STATUS = ['Active', 'ActiveUnderContract', 'Pending'];   // any other: the rental is over, or not one we can put in words
   function alsoRent(row, rentals, now) {
     if (!mayAlsoRent(row)) return null;
     var since = (now === undefined ? Date.now() : +new Date(now)) - RENT_SEEN_DAYS * 864e5;
+    var statusAt = function (x) { return RENT_STATUS.indexOf((x.raw || {}).status); };
+    // the one seen last speaks; of two in the same read, the active one
     var r = (rentals || []).filter(function (x) {
-      return x && x.kind === 'rental' && x.feed === 'featured' && x.property_id === row.id && Date.parse(x.last_seen) >= since;
-    }).sort(function (a, b) { return Date.parse(b.last_seen) - Date.parse(a.last_seen); })[0];
-    if (!r) return null;
-    var raw = r.raw || {}, sr = String((((row.asana || {}).fields) || {})['Sale/Rent'] || '');
-    return { rent: Number(raw.price) > 0 ? Number(raw.price) : null, status: deLabel(raw.status), href: web(raw.listingUrl),
-      offerOnRental: (row.stage === 'Accepted offer' || row.stage === 'In contract') && /rent/i.test(sr) && !/sale/i.test(sr) };
+      return x && x.kind === 'rental' && x.feed === 'featured' && !x.ignored && x.property_id === row.id && Date.parse(x.last_seen) >= since;
+    }).sort(function (a, b) { return Date.parse(b.last_seen) - Date.parse(a.last_seen) || (statusAt(a) === 0 ? 0 : 1) - (statusAt(b) === 0 ? 0 : 1); })[0];
+    if (!r || statusAt(r) === -1) return null;
+    var raw = r.raw || {}, url = String(raw.listingUrl || '');
+    return { rent: Number(raw.price) > 0 ? Number(raw.price) : null, status: deLabel(raw.status), href: url.indexOf('https://www.elliman.com/') === 0 ? url : null,
+      active: raw.status === 'Active',
+      asanaForRent: (row.stage === 'Accepted offer' || row.stage === 'In contract') && String((((row.asana || {}).fields) || {})['Sale/Rent'] || '').trim() === 'For Rent' };
   }
+  function alsoRentWord(row, rentals) { var a = alsoRent(row, rentals); return a && a.active ? 'Also for rent' : ''; }
 
   /* ---------- the one date a row shows, and what is coming up (stage 11b) ----------
      keyDate(job, today) → null, or { kind, label, on, text }:
@@ -1013,5 +1020,5 @@
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,
-    changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, DATE_LABEL: DATE_LABEL };
+    changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
 });

@@ -276,13 +276,13 @@
 
     var shell = { readOnly: true };
     /* the Elliman rentals of homes for sale (GVC_WS.alsoRent), read only when `jobs`, what this person sees, holds a sale it could apply to.
-       → whether any of them is for rent too, so the page redraws only then. A failed read is no words and no error */
+       → whether the words on any of them changed, so the page redraws only then. A failed read keeps what was there, and is no error */
     shell.readRentals = function (jobs) {
       var W = global.GVC_WS;
       if (!jobs.some(W.mayAlsoRent)) return Promise.resolve(false);
       return P.call(W.alsoRentPath()).then(function (rows) {
-        shell.rentals = rows || [];
-        return jobs.some(function (j) { return !!W.alsoRent(j, shell.rentals); });
+        var was = shell.rentals; shell.rentals = rows || [];
+        return jobs.some(function (j) { return W.alsoRentWord(j, was) !== W.alsoRentWord(j, shell.rentals); });
       }).catch(function () { return false; });
     };
     shell.setErrors = function (n) {
@@ -515,7 +515,7 @@
                page       true for the box that is part of the page: nothing is drawn under it until someone types, no row is marked until an
                           arrow key, Enter puts the keyboard away and Escape empties it } */
     /* the search says "Also for rent" only where the page has already read the rentals (readRentals): it reads nothing for it */
-    function alsoRentWord(x) { return x.job && shell.rentals && global.GVC_WS.alsoRent(x.job, shell.rentals) ? 'Also for rent' : ''; }
+    function alsoRentWord(x) { return x.job && shell.rentals ? global.GVC_WS.alsoRentWord(x.job, shell.rentals) : ''; }
     function searchBox(host, o) {
       var withB = !!(sees && sees.pageAllowed('building'));   // the views that have the building page also search buildings
       var wordsOf = function () {

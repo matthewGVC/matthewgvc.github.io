@@ -163,7 +163,7 @@
       return (typeof x === 'string' ? x.localeCompare(y) : (x > y ? 1 : -1)) * sort.dir;
     });
     $('rows').innerHTML = rs.length ? rs.map(function (g) {
-      var j = g.lead, small = [j.place || (j.folder ? '' : 'No folder linked'), W.alsoRent(j, shell.rentals) ? 'Also for rent' : '', g.history ? g.history + ' past deal' + (g.history === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
+      var j = g.lead, small = [j.place || (j.folder ? '' : 'No folder linked'), W.alsoRentWord(j, shell.rentals), g.history ? g.history + ' past deal' + (g.history === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
       var more = g.live.filter(function (d) { return d !== j; }).map(function (d) { return ' <span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
       var ag = agentsOf[j.id] || [];
       return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc(small) + '</small>' + (S.syncs ? warnOf(j) : '') + '</td>' +

@@ -45,7 +45,7 @@
 .pj-w{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font:600 12px/1.2 var(--gvc-font-label);color:var(--gvc-status-error-fg);white-space:nowrap}
 .pj-e{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;font:600 12px/1 var(--gvc-font-label);color:var(--gvc-status-error-fg);white-space:nowrap}
 .pj-r{display:none}   /* "Also for rent" on a phone, where the small words (.pj-m) step aside */
-.pj-m:has(+ .pj-r){-webkit-line-clamp:3;line-clamp:3}   /* those words never push the town out */
+.pj-m:has(+ .pj-r){-webkit-line-clamp:3;line-clamp:3}   /* those words come last, and are never cut off */
 .pj .face{width:26px;height:26px}
 .pj .faces{flex-wrap:nowrap;gap:0;justify-content:flex-end}
 .pj .face + .face{margin-left:-6px}
@@ -512,11 +512,12 @@ a.up-i:hover .up-n{text-decoration:underline}
   function iconOf(j) { return j.type === 'development' ? 'buildings' : j.type === 'pitch' ? 'handshake' : j.type === 'rental' ? 'key' : 'house-line'; }
   function row(j, g) {
     var k = W.keyDate(j, today), errs = g ? errsOf(g) : 0, w = warnOf(j);
-    var meta = [], rent = W.alsoRent(j, shell.rentals) ? 'Also for rent' : '';
+    var meta = [], rent = W.alsoRentWord(j, shell.rentals);
     if ((manyMarkets && !f.market) || (j.ownListing && !S.inState(j))) meta.push(j.market);
     if (j.type === 'rental') meta.push('Rental');
-    if (j.price) meta.push(j.price); if (rent) meta.push(rent); if (j.rooms) meta.push(j.rooms); if (j.place) meta.push(j.place);
+    if (j.price) meta.push(j.price); if (j.rooms) meta.push(j.rooms); if (j.place) meta.push(j.place);
     if (j.type === 'development' && j.construction) meta.push(j.construction.done + ' of ' + j.construction.total + ' built');
+    if (rent) meta.push(rent);   // last, so the home's own facts keep their place
     // the place's other live deals, each as its own chip
     var more = g ? g.live.filter(function (d) { return d !== j; }).map(function (d) { return '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('') : '';
     var stale = (j.stale || []).length ? '<span class="chip stale stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' stale: ' + x.words.join(', '); }).join('; ')) + '">Piece out of date</span>' : '';

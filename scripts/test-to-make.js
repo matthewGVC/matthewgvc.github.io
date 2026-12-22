@@ -136,10 +136,22 @@ check('dropped: a price, beds, baths, half baths or sq ft no longer in the feed'
   ['price', 'beds', 'baths', 'half baths'].map(w => 'unconfirmed: Not confirmed by Elliman: ' + w));
 check('changed: the feed says another price than the one kept', factsOf(listing({ de: { price: 900000 } })), 'unconfirmed: Not confirmed by Elliman: price');
 check('dropped: a monthly cost the public page no longer gives; one it still gives; a page never read', [factsOf(listing({ de: { pageFactsHas: ['yearBuilt'] } })), factsOf(listing({ de: { pageFactsHas: ['maintenance'] } })), factsOf(listing({ de: { pageFactsAt: undefined } }))],
-  ['unconfirmed: Not confirmed by Elliman: maintenance', 'safe: Facts match Elliman', 'unconfirmed: Not confirmed by Elliman: maintenance']);
+  ['unconfirmed: Not confirmed by Elliman: maintenance', 'safe: Facts match Elliman', 'unconfirmed: Not checked yet']);
 check('relinked: the figures are another listing\'s until the next sync; a longer number is another listing too', ['900002', '90000', '9000011'].map(id => factsOf(listing({ row: { de_listing_id: id } }))), Array(3).fill('unconfirmed: Not checked yet'));
 check('dropped out of Elliman\'s feed: its page not read for more than ten days', ['2026-12-11', '2026-12-10', '2026-11-23'].map(d => factsOf(listing({ de: { pageFactsAt: d + 'T12:00:00Z' } }))),
   ['safe: Facts match Elliman', 'unconfirmed: Not read from Elliman since Dec 10', 'unconfirmed: Not read from Elliman since Nov 23']);
+check('a listing whose Elliman page was never read, a sale and a rental', [listing({ de: { pageFactsAt: null } }), listing({ vals: { price: null, maintenance: null, rent: 5000 }, de: { price: 5000, pageFactsAt: null }, row: { kind: 'rental' } })].map(factsOf), ['unconfirmed: Not checked yet', 'unconfirmed: Not checked yet']);
+check('a rent of 0 is no rent', factsOf(listing({ vals: { price: null, maintenance: null, rent: 0 }, de: { price: 0 }, row: { kind: 'rental' } })).slice(0, 26), 'missing: Rent not typed in');
+/* a home that came back (D166): its fresh folder began Dec 18 */
+{
+  const back = (pieces, checklist) => listing({ row: { drive_folder: 'x/5A/2026 listing', scan: { scannedAt: READ, pieces: Object.assign({}, PIECES, pieces), health: COUNTS(10), fresh: { since: '2026-12-18T15:00:00Z' } }, asana: { checklist: checklist || [] } } });
+  const made = (tool, at) => [{ property_id: 'p1', tool, built_from: { v: 2 }, output: { madeAt: at } }];
+  const step = (name, doneOn) => [{ name: 'Marketing', steps: [{ name, done: true, doneOn }] }];
+  check('a fresh folder: a showsheet made before it doesn\'t count, one made since does', ['2026-05-01T12:00:00Z', '2026-12-19T12:00:00Z'].map(at => itemsOf(back({ showsheet: [] }), made('showsheet', at)).some(x => /Showsheet/.test(x))), [true, false]);
+  check('a fresh folder: an old tick is not said as this listing\'s, a new one is', ['2026-05-01', '2026-12-20'].map(d => itemsOf(back({ showsheet: [] }, step('Create Show Sheet', d)))), [['*Showsheet'], ['*Showsheet (ticked in Asana, no file in the folder)']]);
+  check('a fresh folder: the postcard ticked or made before it is still to make; ticked since, it is not', [itemsOf(back({}, step('Just Listed Postcard', '2026-05-01'))), itemsOf(back({}, step('Just Listed Postcard', '2026-05-01')), made('postcard-listed', '2026-05-01T12:00:00Z')).filter(x => /postcard/.test(x)), itemsOf(back({}, step('Just Listed Postcard', '2026-12-20')))],
+    [['*Just Listed postcard'], ['*Just Listed postcard'], []]);
+}
 check('never synced', factsOf(listing({ row: { de: null } })), 'unconfirmed: Not checked yet');
 check('half baths: none here, one on Elliman', [factsOf(listing({ vals: { halfBaths: 0 }, src: { halfBaths: { Matt: 0, DE: 1 } } })), factsOf(listing({ vals: { halfBaths: null }, de: { halfBaths: 1 } }))], Array(2).fill('unconfirmed: Not confirmed by Elliman: half baths'));
 check('a $0 price or cost is a blank; a studio\'s 0 beds is not', [factsOf(listing({ vals: { price: 0 } })), factsOf(listing({ vals: { maintenance: 0 } })), factsOf(listing({ vals: { beds: 0 } }))], ['missing: Missing price', 'missing: Missing maintenance', 'safe: Facts match Elliman']);

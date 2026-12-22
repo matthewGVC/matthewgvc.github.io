@@ -3,7 +3,7 @@
    (assets/js/deal-map-data.js), with no map service, no key and nothing sent anywhere.
 
    Pure (scripts/test-track-map.js):
-     GVC_TRACK_MAP.keyOf(row)          the point an address is stored under in deal_points: market, street, town; never a unit.
+     GVC_TRACK_MAP.keyOf(row)          the name an address's stored point is found by: market, street, town; never a unit.
                                        helper/deals/points.js writes by the same key
      index(data, points)               { spots: { key: { key, m, x, y, area } }, names: { m: [...] } }: each stored point and the area it is in
      placeOf(index, row)               a deal's spot, or null when its address could not be placed

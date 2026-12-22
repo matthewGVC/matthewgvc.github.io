@@ -1,19 +1,24 @@
 /* ============================================================
    WHERE A DEAL IS ON THE MAP (the track record, 2026-12-22): one point an address, looked up once and kept.
 
-     find(asks, o)     asks = wanted(rows) → [{ key, market, lat, lng, status, source }]
+     find(asks, o)     asks = wanted(rows) → [{ key, market, status, lat, lng, zip, source }]
                        status: 'placed' | 'unsure' (more than one place it could be) | 'none' (no such address found)
      wanted(rows)      deal rows → one ask an address: { key, market, address, town, zip }
+     topUp(o)          the morning job's step: looks up the addresses not asked about yet, saves them, and says which addresses
+                       still have a closed deal
      keyOf(row)        what a stored point is found again by: market, street, town; never a unit
 
    WHERE IT ASKS: New York City's own address service (GeoSearch, City Planning) for New York, with the city's building records (PLUTO)
    where two boroughs have the address, the US Census geocoder for New Jersey
-   and Florida. Both are free, need no key and are asked about an address once; the answer is kept in deal_points (migration 0055).
+   and Florida. Both are free, need no key and are asked about an address once; the answer is kept in deal_points (migration 0056).
    WHAT IS SENT: a street address, town and zip. Never a unit, a name, a price, a date or who we are.
    NOTHING IS GUESSED: an answer counts only when its house number and street are the ones asked for, in the town or zip on record. Every
    New York sale is written down as "New York", Brooklyn's too, so an address that exists in two boroughs is left off the map unless a zip
    settles it, or an apartment was sold there and only one of the two buildings is a co-op or a condo. The page says how many are not on the map.
    CAPS: MAX_HAND addresses a hand run, MAX_DAY a day in the morning job; one request at a time.
+
+     node helper/deals/points.js            looks up what is new, by hand (up to 700)
+     node helper/deals/points.js --again    asks again about the ones that could not be placed
 
    scripts/test-deal-points.js holds it to this without the network.
    ============================================================ */
@@ -22,6 +27,7 @@
 const A = require('../../assets/js/address-aliases.js');
 const GP = require('../../assets/js/places.js');
 const MAP = require('../../assets/js/track-map.js');
+const DATA = require('../../assets/js/deal-map-data.js');
 
 const NYC_URL = 'https://geosearch.planninglabs.nyc/v2/search', CENSUS_URL = 'https://geocoding.geo.census.gov/geocoder/locations/addressbatch';
 const MAX_HAND = 700, MAX_DAY = 25, GAP = 120, WAIT = 60000;
@@ -66,7 +72,7 @@ function pickNyc(ask, features, lots) {
   all.filter(h => isNewYork(ask.town) || townKey(h.p.borough) === townKey(ask.town)).forEach(h => { const k = text(h.p.borough) + '|' + A.full(h.p.street); (spots[k] = spots[k] || []).push(h); });
   let one = Object.values(spots);
   if (!one.length) return { status: 'none' };
-  const put = l => ({ status: 'placed', lat: l[0].at[1], lng: l[0].at[0] });
+  const put = l => ({ status: 'placed', lat: l[0].at[1], lng: l[0].at[0], zip: zip5(l[0].p.postalcode) });
   if (ask.zip) {
     const there = one.filter(l => l.some(h => zip5(h.p.postalcode) === ask.zip));
     if (there.length === 1) return put(there[0]);
@@ -89,7 +95,7 @@ function readCensus(csv) {
     const c = []; line.replace(/"((?:[^"]|"")*)"(?:,|$)/g, (m, v) => { c.push(v.replace(/""/g, '"')); return m; });
     if (c.length < 3) return;
     const found = (c[4] || '').split(',').map(text), pair = String(c[5] || '');
-    out[c[0]] = { how: c[2], street: found[0] || '', town: found[1] || '', zip: zip5(found[3]), lng: Number(pair.split(',')[0]), lat: Number((pair.split(',')[1] === undefined ? c[6] : pair.split(',')[1])) };
+    out[c[0]] = { how: c[2], exact: c[3] === 'Exact', street: found[0] || '', town: found[1] || '', zip: zip5(found[3]), lng: Number(pair.split(',')[0]), lat: Number((pair.split(',')[1] === undefined ? c[6] : pair.split(',')[1])) };
   });
   return out;
 }
@@ -98,13 +104,20 @@ function pickCensus(ask, a) {
   if (a.how === 'Tie') return { status: 'unsure' };
   const here = (ask.town && townKey(a.town) === townKey(ask.town)) || (ask.zip && a.zip === ask.zip);
   if (!here || !sameStreet(a.street, ask.address) || !inBox(ask.market, a.lat, a.lng)) return { status: 'none' };
-  return { status: 'placed', lat: a.lat, lng: a.lng };
+  return { status: 'placed', lat: a.lat, lng: a.lng, zip: a.zip };
+}
+/* asked with no town or zip, because the post office's town is often not the town on record (Locust is in Middletown) and a typed zip can be
+   wrong. It counts only when the match is exact and the point falls inside the town on record, on our own map */
+function pickInTown(ask, a) {
+  if (!a || a.how !== 'Match' || !a.exact || !ask.town || !sameStreet(a.street, ask.address) || !inBox(ask.market, a.lat, a.lng)) return { status: 'none' };
+  const at = MAP.index(DATA, [{ key: ask.market + '|', lat: a.lat, lng: a.lng }]).spots[ask.market + '|'];
+  return at && townKey(at.area) === townKey(ask.town) ? { status: 'placed', lat: a.lat, lng: a.lng, zip: a.zip } : { status: 'none' };
 }
 
 const round = n => Math.round(n * 1e5) / 1e5;   // about a metre
 function kept(ask, got, source) {
   const ok = got.status === 'placed';
-  return { key: ask.key, market: ask.market, status: got.status, lat: ok ? round(got.lat) : null, lng: ok ? round(got.lng) : null, source };
+  return { key: ask.key, market: ask.market, status: got.status, lat: ok ? round(got.lat) : null, lng: ok ? round(got.lng) : null, zip: (ok && got.zip) || null, source };
 }
 /* "6-16 West 77th Street" is one building with a run of numbers: its first one is asked for when the whole isn't known */
 function firstOfRun(address) { const m = /^(\d+)-(\d+)(\s.+)$/.exec(address); return m && Number(m[2]) > Number(m[1]) && Number(m[1]) % 2 === Number(m[2]) % 2 ? m[1] + m[3] : null; }
@@ -135,17 +148,51 @@ async function find(asks, o) {
     }
   } catch (e) { failed = 'New York\'s address service did not answer'; }
   const others = list.filter(x => x.market !== 'NYC');
-  if (others.length) try {
+  const census = async (rows, bare) => {
     const cell = v => '"' + text(v).replace(/"/g, '') + '"', body = new FormData();
     body.append('benchmark', 'Public_AR_Current');
-    body.append('addressFile', new Blob([others.map((a, i) => [i, cell(a.address), cell(a.town), STATE[a.market], a.zip].join(',')).join('\n')], { type: 'text/csv' }), 'a.csv');
+    body.append('addressFile', new Blob([rows.map((a, i) => [i, cell(a.address), bare ? '' : cell(a.town), STATE[a.market], bare ? '' : a.zip].join(',')).join('\n')], { type: 'text/csv' }), 'a.csv');
     const r = await ask(CENSUS_URL, { method: 'POST', body, signal: late() });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const got = readCensus(await r.text());
     if (!Object.keys(got).length) throw new Error('nothing came back');
-    others.forEach((a, i) => { if (got[i]) out.push(kept(a, pickCensus(a, got[i]), 'census')); });
+    return got;
+  };
+  if (others.length) try {
+    const got = await census(others), picked = others.map((a, i) => (got[i] ? pickCensus(a, got[i]) : null));
+    const left = others.filter((a, i) => picked[i] && picked[i].status === 'none' && a.town);
+    if (left.length) {
+      await rest(gap);
+      const more = await census(left, true);
+      left.forEach((a, i) => { picked[others.indexOf(a)] = more[i] ? pickInTown(a, more[i]) : null; });   // no line back is no answer: asked again next time
+    }
+    others.forEach((a, i) => { if (picked[i]) out.push(kept(a, picked[i], 'census')); });
   } catch (e) { failed = (failed ? failed + ', and ' : '') + 'the Census did not answer'; }
   return { points: out, failed };
 }
 
-module.exports = { find, wanted, keyOf, spelled, pickNyc, pickCensus, readCensus, firstOfRun, MAX_HAND, MAX_DAY };
+/* o = { client, rows, max, again, fetch, gap } → { asked, placed, off, left, failed }. rows = the whole track record, as just built */
+async function topUp(o) {
+  const asks = wanted(o.rows), keys = asks.map(a => a.key);
+  if (!keys.length) return { asked: 0, placed: 0, off: 0, left: 0, failed: null };
+  const stored = await o.client.select('deal_points', {}, 'key,status,live'), had = new Map(stored.map(p => [p.key, p]));
+  const fresh = asks.filter(a => !had.has(a.key) || (o.again && had.get(a.key).status !== 'placed'));
+  const got = fresh.length ? await find(fresh, { max: o.max, fetch: o.fetch, gap: o.gap }) : { points: [], failed: null };
+  const now = new Set(keys);
+  if (got.points.length || stored.some(p => p.live !== now.has(p.key))) await o.client.rpc('save_deal_points', { rows: got.points, keys });
+  got.points.forEach(p => had.set(p.key, p));
+  const at = keys.map(k => had.get(k)).filter(Boolean);
+  return { asked: got.points.length, placed: at.filter(p => p.status === 'placed').length, off: at.filter(p => p.status !== 'placed').length, left: keys.length - at.length, failed: got.failed };
+}
+const said = r => 'map: ' + r.asked + ' addresses looked up; ' + r.placed + ' on the map, ' + r.off + ' could not be placed' + (r.left ? ', ' + r.left + ' still to ask about' : '') + (r.failed ? '; ' + r.failed : '');
+
+module.exports = { topUp, said, pickInTown, find, wanted, keyOf, spelled, pickNyc, pickCensus, readCensus, firstOfRun, MAX_HAND, MAX_DAY };
+
+if (require.main === module) {
+  let client;
+  try { client = require('../supabase.js').createClient(require('../config.js').loadConfig()); } catch (e) { console.log('The helper\'s settings could not be read.'); process.exit(1); }
+  (async () => {
+    const rows = await client.select('deal_closings', {}, 'market,state,kind,address,unit,town,zip');
+    console.log(said(await topUp({ client, rows, max: MAX_HAND, again: process.argv.includes('--again') })));
+  })().then(() => process.exit(0), e => { console.log('MAP FAILED' + (e && e.status ? ': the database refused it, HTTP ' + e.status : '')); process.exit(1); });
+}

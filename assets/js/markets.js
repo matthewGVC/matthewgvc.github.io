@@ -38,6 +38,8 @@
      GVC_MARKETS.comingUp(code)   → does the search show what is coming to market near a place (NJ and FL: Jonathan's pipeline has nothing to say about New York)
      GVC_MARKETS.usualDev(code)   → what a new development usually is there: 'house' (NJ), 'building' (FL), or null where none is started from the workspace (NYC)
      GVC_MARKETS.townMatters(code) → may two homes there share a street, number and unit in two towns, so a new listing says its town (NJ and FL)
+     GVC_MARKETS.pointPerson(code) → does that market's Asana listings project have the Point Person field, which holds the agents' initials (NYC). New Jersey's
+                                    and Florida's don't (seen 2026-12-22): a listing's agents there stay in the workspace. No known market counts as DEFAULT
      GVC_MARKETS.oneHouseStages(code) → does a development that is one house have the Stages and dates card once it is no longer being built (NJ, FL)
      GVC_MARKETS.asanaRule(code, key) → what that market's Asana project does by its own rules (read 2026-12-21): true, false, or null when nobody
                                     knows (a page then says only what may happen)
@@ -73,7 +75,7 @@
       // the folder rule: a building folder holds each unit's folder; no town folder
       needsTownFolder: false, buildingFolders: true,
       // street names the New York way; the name's town must be the hood; co-ops show maintenance; the Just Listed email leaves no file
-      nycStreets: true, hoodAfterStreet: true, coopMaintenance: true, listedEmailNoFile: true, devHousesOnResale: false, townMatters: false, oneHouseStages: false,
+      nycStreets: true, hoodAfterStreet: true, coopMaintenance: true, listedEmailNoFile: true, devHousesOnResale: false, townMatters: false, oneHouseStages: false, pointPerson: true,
       asana: { prepSteps: true, prepEmails: true, quietOff: true, quietPrep: null, openStepsOnly: true },
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
@@ -82,7 +84,7 @@
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, comingUp: true, usualDev: 'house', guideCard: 'nj-resale',
       // a resale is filed under its town's folder (a rental goes under Rentals with no town)
       needsTownFolder: true, buildingFolders: false,
-      nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: true, townMatters: true, oneHouseStages: true,
+      nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: true, townMatters: true, oneHouseStages: true, pointPerson: false,
       asana: { prepSteps: true, prepEmails: null, quietOff: true, quietPrep: null, listSideOnly: true },   // its checklist is for the list side
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
@@ -90,7 +92,7 @@
       // Florida decks take New Jersey's wording (D100)
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, comingUp: true, usualDev: 'building', guideCard: 'fl-resale',
       needsTownFolder: false, buildingFolders: false,
-      nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: false, townMatters: true, oneHouseStages: true,
+      nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: false, townMatters: true, oneHouseStages: true, pointPerson: false,
       asana: { prepSteps: false, prepEmails: false, quietOff: true, quietPrep: null },
       // a rental is filed under Resale
       folders: { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' },
@@ -150,7 +152,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords,
+    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

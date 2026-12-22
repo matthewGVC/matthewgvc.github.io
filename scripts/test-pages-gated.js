@@ -2,9 +2,9 @@
    Every workspace page is gated by who-sees (stage 8 review fix: Resell had no data-page, so it was never gated).
 
      (a) static: every workspace/<page>/index.html and workspace/index.html has a data-page the rules know
-         (GVC_SEES.of(owner).pages); workspace/tv/ (its own page, its own login) is exempt; workspace/add-place/ has data-page add-place (owner and ops, who-sees.js)
+         (GVC_SEES.of(owner).pages); workspace/tv/ (its own page, its own login) is exempt; workspace/add-place/ has data-page add-place (owner, admins and ops, who-sees.js)
      (b) browser, real pages (Resell, Tools, Add a property, and Errors for an agent): an agent and the shared sign-in get the refusal line and a
-         hidden <main> (Errors too); the owner is let in; ops let in and admin refused on Add a property; the deal records for the owner,
+         hidden <main> (Errors too); the owner is let in; ops and an admin let in and marketing refused on Add a property; the deal records for the owner,
          an admin and ops only.
          The other pages are covered by (a) (every page has a data-page the rules know, the owner's list) and by the GATE table
          in test-shell-sees.js (who is let in or refused, on a fixture page).
@@ -122,12 +122,15 @@ const state = page => page.evaluate(() => ({
     check(who + ' on /workspace/start-development/: ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
     await t.ctx.close();
   }
-  // Add a property to Drive: ops let in, admin refused (the same people the database lets ask for a folder)
+  // Add a property to Drive: ops and an admin let in, marketing refused (the same people the database lets ask for a folder)
   t = await openPage(browser, 'ops', '/workspace/add-place/');
   check('ops on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });
   await t.ctx.close();
   t = await openPage(browser, 'admin', '/workspace/add-place/');
-  check('admin on /workspace/add-place/: refused, main hidden', await state(t.page), { hidden: true, refusal: REFUSAL });
+  check('admin on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });
+  await t.ctx.close();
+  t = await openPage(browser, 'marketing', '/workspace/add-place/');
+  check('marketing on /workspace/add-place/: refused, main hidden', await state(t.page), { hidden: true, refusal: REFUSAL });
   await t.ctx.close();
   for (const p of PAGES) {
     t = await openPage(browser, 'owner', p);

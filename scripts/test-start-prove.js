@@ -36,7 +36,7 @@ function asana(o) {
     if (method === 'GET' && bare === '/users/me') return { gid: ME, name: 'Me' };
     if (method === 'GET' && bare === '/projects/' + PRIV) return Object.assign({ gid: PRIV, privacy_setting: 'private', public: false, members: [{ gid: ME }] }, o.project || {});
     if (method === 'GET' && bare === '/projects/' + PRIV + '/custom_field_settings') return FIELDS(o.mineFields).map(f => ({ custom_field: f }));
-    if (method === 'GET' && [REAL, NJ, FL].some(g => bare === '/projects/' + g + '/custom_field_settings')) return FIELDS().map(f => ({ custom_field: f }));
+    if (method === 'GET' && [REAL, NJ, FL].some(g => bare === '/projects/' + g + '/custom_field_settings')) return FIELDS(o.realFields).map(f => ({ custom_field: f }));
     if (method === 'GET' && /\/sections$/.test(bare)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }];
     if (method === 'POST' && bare === '/tasks') { st.made = 'g-made-000111'; return { gid: st.made }; }
     if (st.made && bare === '/tasks/' + st.made) return { gid: st.made, name: '1 Test St - 4A', completed: false, followers: JSON.parse(JSON.stringify(st.followers)),
@@ -66,10 +66,25 @@ const run = async (a, extra) => {
   {
     const home = fs.mkdtempSync(path.join(HOME, 'h-')), a = asana(), x = await run(a, { market: 'NJ', home }), f = asana(), y = await run(f, { market: 'FL', home }), again = asana(), z = await run(again, { market: 'NJ', home });
     const sent = q => { const d = q.posts()[0][2].data; return [d.name, d.projects, d.custom_fields.fD, d.custom_fields.fR, d.custom_fields.fT, d.custom_fields.fC, 'fP' in d.custom_fields]; };
-    check('New Jersey: a sale of a house, with its town and point person', [x.r && x.r.ok, sent(a)], [true, ['12 Test Ln', [PRIV], 'd0', 'r0', 't1', 'c0', true]]);
-    check('Florida: a rental of a house; a town its list lacks is said, and left out', [y.r && y.r.ok, sent(f), y.said.some(s => /has no Delray Beach/.test(s))], [true, ['12 Test Ln (Rental)', [PRIV], 'd3', 'r1', 't2', undefined, true], true]);
+    check('New Jersey: a sale of a house, with its town and no Point Person field', [x.r && x.r.ok, sent(a)], [true, ['12 Test Ln', [PRIV], 'd0', 'r0', 't1', 'c0', false]]);
+    check('Florida: a rental of a house; a town its list lacks is said, and left out', [y.r && y.r.ok, sent(f), y.said.some(s => /has no Delray Beach/.test(s))], [true, ['12 Test Ln (Rental)', [PRIV], 'd3', 'r1', 't2', undefined, false], true]);
     check('each reads its own market\'s project and no other', [a, f].map(q => [REAL, NJ, FL].filter(g => q.calls.some(c => c[1].indexOf(g) !== -1))), [[NJ], [FL]]);
     check('one task a day for each market, each with its own count', [z.r.made, again.posts().length, fs.readdirSync(home).sort()], [false, 0, ['start-prove-count-fl.json', 'start-prove-count-nj.json']]);
+  }
+  /* the real New Jersey and Florida projects have no Point Person field: that is how they are, not a fault */
+  {
+    const none = { without: ['🧑‍💼 Point Person'] }, says = x => x.said.filter(s => /Point Person/.test(s));
+    for (const [market, name] of [['NJ', 'New Jersey'], ['FL', 'Florida']]) {
+      const line = ['Asana has no Point Person field for ' + name + ' listings, so the test task is made without one.'];
+      const a = asana({ realFields: none }), x = await run(a, { market }), b = asana({ realFields: none, mineFields: none }), y = await run(b, { market });
+      check(name + ': no Point Person in the real project passes and says so in one line, whether or not the private one has it', [x.r && x.r.ok, says(x), y.r && y.r.ok, says(y), a.posts().length, 'fP' in ((a.posts()[0] || [])[2] || { data: { custom_fields: {} } }).data.custom_fields], [true, line, true, line, 1, false]);
+      const c = asana({ realFields: { without: ['🧑‍💼 Point Person', 'Deal Side'] } }), z = await run(c, { market });
+      check(name + ': any other field missing from the real project still refuses, naming only that one', [/\(Deal Side is missing\)/.test(z.err || ''), c.writes().length], [true, 0]);
+      const d = asana({ realFields: none, mineFields: { without: ['🛜 Google Drive Link'] } }), w = await run(d, { market });
+      check(name + ': a private project with no Drive link field: the count of the others is right', w.said.some(s => /The five other fields and their choices match\./.test(s)), true);
+    }
+    const n = asana({ realFields: none }), q = await run(n);
+    check('New York: the same field missing from the real project still refuses', [/Point Person is missing/.test(q.err || ''), n.writes().length], [true, 0]);
   }
   /* a clean run */
   {

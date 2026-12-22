@@ -14,7 +14,8 @@
         unless the seven fields the creator fills, and the options it picks, have the same gids in both. One exception: a TEXT
         field that lives only in the real project (Asana keeps the Point Person field to the project that made it) may be
         missing from the private one; the test task is then made without it and the two bodies are compared without it.
-        A missing choice field, a different gid, or a field missing from the real project still refuses;
+        Point Person is not looked for where the real project has none (markets.js pointPerson: New Jersey, Florida); one line says so.
+        A missing choice field, a different gid, or any other field missing from the real project still refuses;
      3. makes ONE task, through the same creator the helper uses (createListingTask in asana-write.js: its own count
         file for each market, start-prove-count.json, -nj and -fl, with a cap of one a day), for that made-up listing;
      4. instead of the sync, reads the task back at 0 s and then 5, 15 and 30 s later, and passes only if no follower,
@@ -88,8 +89,8 @@ async function prove(o) {
   const mine = await AW.readProject(call, gid), real = await AW.readProject(call, String(realGid));
   const req = Object.assign({}, ask, { point_person: Object.keys(ROSTER.rosterInitials()).map(k => ROSTER.rosterInitials()[k])[0] });
   const initials = ROSTER.rosterInitials(), roster = ROSTER.roster();
-  const differs = [], skip = [];
-  AW.CREATE_FIELDS.forEach(n => {
+  const differs = [], skip = [], names = AW.CREATE_FIELDS.filter(n => n !== AW.POINT_FIELD || MK.pointPerson(market));
+  names.forEach(n => {
     const x = findField(mine.fields, n), y = findField(real.fields, n);
     if (!y) { differs.push(n + ' is missing'); return; }
     if (!x) {
@@ -110,9 +111,10 @@ async function prove(o) {
 
   say('The proof, on private project ' + mask(gid) + ' (one member, the token\'s own user; fields and choices match the ' + where + ' listings project).');
   if (a.townLeftOut) say('Asana\'s City/Hood list has no ' + a.townLeftOut + ', so the test task is made without a town.');
+  if (!MK.pointPerson(market)) say('Asana has no Point Person field for ' + where + ' listings, so the test task is made without one.');
   if (skip.length) {
     const label = n => n.replace(/^[^A-Za-z]+/, ''), words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
-    say(skip.map(label).join(' and ') + (skip.length === 1 ? ' is a field that lives' : ' are fields that live') + ' only in the real project, so the test task is made without ' + (skip.length === 1 ? 'it' : 'them') + '. The ' + words[AW.CREATE_FIELDS.length - skip.length] + ' other fields and their choices match.');
+    say(skip.map(label).join(' and ') + (skip.length === 1 ? ' is a field that lives' : ' are fields that live') + ' only in the real project, so the test task is made without ' + (skip.length === 1 ? 'it' : 'them') + '. The ' + words[names.length - skip.length] + ' other fields and their choices match.');
   }
   const countFile = path.join(o.home, 'start-prove-count' + (market === 'NYC' ? '' : '-' + market.toLowerCase()) + '.json');
   let made;

@@ -727,6 +727,31 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       for (const q of [NJ({ town: null }), NJ({ town: ' ', type: 'rental' }), FL({ town: null })]) {
         const f = asanaFake(), r = await go(q, tabs(), f, null, drive([NJR + '/Red Bank'])); check('R11: no town is refused: ' + q.market + ' ' + (q.type || 'sale'), [out(r), NONE(f), elm(r.root)], [['failed', 'The town is missing. Reload the page and fill it in.'], 0, []]);
       }
+      // Asana has no Point Person field there, so the person chosen is kept on the listing itself
+      { const who = p => [(p.core || {}).agentIds || null, p.drive_folder ? 'linked' : 'no folder'], lines = T => T.changes.filter(c => c.field === 'agentIds').map(c => [c.property_id, c.old_value, c.new_value, c.source]);
+        for (const q of [NJ(), FL()]) {
+          const T = tabs(), r = await go(q, T, asanaFake(), null, drive([NJR + '/Red Bank']));
+          check('person: ' + q.market + ': the point person is the new listing\'s agent, with a change line of the app\'s own', [r.req.status, r.req.message, who(T.properties[0]), T.properties[0].core.address, lines(T)], ['done', null, [[PERSON], 'linked'], '1 Test St', [['new-g-new', null, [PERSON], 'Helper']]]);
+        }
+        const ny = tables(), n = await go(REQ(), ny, asanaFake()); check('person: New York\'s goes to Asana, and the listing is left alone', [n.req.status, who(ny.properties[0]), lines(ny)], ['done', [null, 'linked'], []]);
+        // finished later, twice, or with agents there already
+        const late = async (core, x) => { const T = tabs(), l = await go(FL(), T, asanaFake(), Object.assign({ sync: { nothing: true } }, x)); T.properties.push(listing({ id: 'late', asana_gid: 'g-new', market: 'FL', stage: 'Prep', version: 1, core: Object.assign({ address: '12 Elm St' }, core) })); await l.m.finishTasks(); return { T, l }; };
+        const a = await late(); check('person: kept when the listing shows up later too', [a.l.req.status, who(a.T.properties[0]), lines(a.T).length], ['done', [[PERSON], 'linked'], 1]);
+        Object.assign(a.T.folder_requests[0], { status: 'working', step: 'task', result: Object.assign({ partial: true }, a.T.folder_requests[0].result) });
+        await a.l.m.recover(); await a.l.m.finishTasks();
+        check('person: finished twice, it is saved once', [a.T.folder_requests[0].status, who(a.T.properties[0]), lines(a.T).length], ['done', [[PERSON], 'linked'], 1]);
+        const got = []; for (const had of [['someone-else'], []]) { const b = await late({ agentIds: had }); got.push([b.l.req.status, b.T.properties[0].core.agentIds, lines(b.T).length]); }
+        check('person: agents a person has set, or emptied, are never replaced', got, [['done', ['someone-else'], 0], ['done', [], 0]]);
+        // someone saves the listing at the same moment: once is tried again on what is there now; for ever is a note, and the request is still done
+        const race = n => { let k = 0; return { maker: { db: { onUpdate: (t, m, p, T) => { if (t === 'properties' && p.core && k++ < n) { const row = T.properties[0]; row.version++; row.core = Object.assign({}, row.core, { beds: k }); } } } } }; };
+        const NOTE = 'The point person could not be saved on the listing. Add them on its Agents card.';
+        const c1 = await late({}, race(1)); check('person: a save at the same moment is kept, and the person added to it', [c1.l.req.status, c1.l.req.message, c1.T.properties[0].core.beds, who(c1.T.properties[0])], ['done', null, 1, [[PERSON], 'linked']]);
+        const c2 = await late({}, race(9)); check('person: when it cannot be saved the listing is still done, with its folder, and a note says so', [c2.l.req.status, c2.l.req.message, who(c2.T.properties[0]), lines(c2.T)], ['done', NOTE, [null, 'linked'], []]);
+        const down = { maker: { db: { onUpdate: (t, m, p) => { if (t === 'properties' && p.core) throw new Error('database away'); } } } };
+        const c3 = await late({}, down); check('person: nor does a database error stop it', [c3.l.req.status, c3.l.req.message], ['done', NOTE]);
+        const hist = { maker: { db: { onInsert: (t, rows) => { if (t === 'changes' && rows.some(x => x.field === 'agentIds')) throw new Error('database away'); } } } };
+        const c4 = await late({}, hist); check('person: saved, with only its change line lost: no note, for the person is there', [c4.l.req.status, c4.l.req.message, who(c4.T.properties[0])], ['done', null, [[PERSON], 'linked']]);
+      }
       // a town Asana lacks
       { const f = asanaFake(), r = await go(FL({ town: 'Exampleton' }), tabs(), f);
         check('R11: a town Asana lacks: the task is made with the field blank, and the result names the town', [r.req.status, r.req.result.townLeftOut, 'fC' in f.posts()[0][2].data.custom_fields], ['done', 'Exampleton', false]);

@@ -426,7 +426,7 @@
       }, function () { return { rows: [], withB: false }; });
       searchRows = Promise.all([
         whoP,
-        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,gone:asana->>gone&stage=not.is.null'),
+        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,sale_rent:asana->fields->>Sale/Rent,gone:asana->>gone&stage=not.is.null'),
         ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
         ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts,units:overview->units'),   // facts: its kind and town; the units (not the open work) for the phase
         bldP

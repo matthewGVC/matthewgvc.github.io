@@ -107,7 +107,7 @@
         });
       }
       if (e && e.status === 409) return find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (q) { return { req: q, joined: true }; });
-      if (e && (e.status === 401 || e.status === 403 || /row-level security|permission/i.test(e.message || ''))) throw new Error('Only the owner and ops managers can make a folder.');
+      if (e && (e.status === 401 || e.status === 403 || /row-level security|permission/i.test(e.message || ''))) throw new Error('Only the owner, admins and ops managers can make a folder.');
       throw e;
     });
   }

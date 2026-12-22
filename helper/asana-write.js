@@ -15,7 +15,9 @@
    the initials, lead first (asana-map.js pointPersonOf). The field's current
    text is read first (text_value): initials the roster cannot place are kept,
    a departed person's are dropped, and a write is skipped (the row marked
-   done) when Asana already says the same people with the same lead.
+   done) when Asana already says the same people with the same lead. New Jersey's
+   and Florida's projects have no such field (markets.js pointPerson): their
+   agents rows are marked done without asking Asana anything.
 
    Before each of these writes Asana's value is compared with what it was last known to hold when the edit was made (`seen`, migration 0051): the new
    value already there is done, the last-seen one (or the same person's own save of the last hour) is written over, anything else, a field someone
@@ -88,7 +90,7 @@
        request may post again; a server error or no answer at all leaves 'sending' and the request is never run again; a task made by an
        earlier request is adopted (by its gid), never made twice; a task deleted in Asana fails the request and is never made again.
        The task is made with Listing Status and the section both "In Prep to List" (Asana's own rule sets the status from the section, so
-       the same value is a no-op for it), Deal Side, Sale/Rent, State, City/Hood when Asana has that name, Point Person as initials text and
+       the same value is a no-op for it), Deal Side, Sale/Rent, State, City/Hood when Asana has that name, Point Person as initials text (where the project has it: markets.js pointPerson) and
        the Drive link only when its folder link is known and folder-asana.json is on; no assignee, follower, note, comment or subtask.
        Asana's own rules in the listings project then make the usual checklist and tell the people on it (Matt, 2026-12-20: yes).
        The proof, helper/start-prove.js, runs createListingTask in a private project of its own and makes at most one task a run.
@@ -745,6 +747,11 @@ async function writeWaiting(o) {
       }
       if (FIELDS.indexOf(w.asana_field) === -1) throw new Error('The workspace doesn\'t write Asana\'s ' + w.asana_field + '.');
       const own = w.property_id ? (await db.select('properties', { id: w.property_id }, 'id,market,asana_gid', { limit: 1 }))[0] : null;
+      // agents where Asana has no Point Person field: the workspace holds them, and there is nothing to send
+      if (w.field === 'agentIds' && own && !MK.pointPerson(own.market)) {
+        await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
+        done++; continue;
+      }
       // relinked since the edit: that task is not this listing's any more. An archived listing's facts may still be edited, so those go
       if (own && String(own.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', FIX_SAY.link);
       const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=memberships.project.gid,' + VALUE_FIELDS);
@@ -1134,6 +1141,7 @@ function optionGid(field, name) {
 /* the one thing the proof may leave out: a text field of the real project that a private project cannot hold (Asana keeps some fields to the project
    that made them). Only a name in CREATE_FIELDS that is not one of the five choice fields; a choice field here throws. Default: none. */
 const CHOICE_FIELDS = ['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood'];
+const POINT_FIELD = '🧑‍💼 Point Person';
 function skippedOf(o) {
   const list = (o && o.skipFields) || [];
   list.forEach(n => { if (CREATE_FIELDS.indexOf(n) === -1 || CHOICE_FIELDS.indexOf(n) !== -1) throw new Error('Only a text field can be left out of a new listing\'s task, not ' + n + '.'); });
@@ -1174,13 +1182,15 @@ function buildCreate(req, project, read, o) {
   const town = FR.tidy(req.town), city = find('📍 City/Hood');
   const townThere = !!town && hasTown(read, town);
   if (townThere) fields[city.gid] = optionGid(city, town);
-  const ppName = '🧑‍💼 Point Person';
-  if (skip.indexOf(ppName) === -1) {
-  const pp = need(ppName);
-  const initials = MAP.pointPersonOf([req.point_person], o.initials || ROSTER.rosterInitials(), o.roster || ROSTER.roster(), '');
-  if (!initials || initials.error) throw stop((initials && initials.error) || 'The point person is not on the roster. Nothing was made.');
-  if ((pp.resource_subtype || pp.type) !== 'text') throw stop('Asana\'s ' + pp.name + ' field is not a text field here. Nothing was made. Ask Matt.');
-  fields[pp.gid] = valueFor(pp, initials);
+  const people = o.roster || ROSTER.roster();
+  if (!MK.pointPerson(req.market)) {   // no such field there: folder-make.js keeps the person on the listing
+    if (!people.some(p => p.id === req.point_person)) throw stop('The point person is not on the roster. Nothing was made.');
+  } else if (skip.indexOf(POINT_FIELD) === -1) {
+    const pp = need(POINT_FIELD);
+    const initials = MAP.pointPersonOf([req.point_person], o.initials || ROSTER.rosterInitials(), people, '');
+    if (!initials || initials.error) throw stop((initials && initials.error) || 'The point person is not on the roster. Nothing was made.');
+    if ((pp.resource_subtype || pp.type) !== 'text') throw stop('Asana\'s ' + pp.name + ' field is not a text field here. Nothing was made. Ask Matt.');
+    fields[pp.gid] = valueFor(pp, initials);
   }
   // the Drive link goes in the create call only when the folder's link is known and the folder switch lets it (the caller decides: o.driveLink)
   const dl = find(DRIVE_FIELD);
@@ -1262,4 +1272,4 @@ module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,
-  creatorCaller, projectMaker, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };
+  creatorCaller, projectMaker, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS, POINT_FIELD };

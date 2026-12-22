@@ -348,13 +348,13 @@ async function openMore(page) {
 }
 const LISTING = '/workspace/job/?listing=100-example-st-4a';
 
-/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/8 ... 8/8), each running the
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/9 ... 9/9), each running the
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
-const SHARDS = 8;
+const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8];   // (26, "Take it off the market", is about 90 seconds, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -3411,7 +3411,7 @@ function part(n) {
     check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, there is no control (the switch says on, not on+back: no way back is offered), and the quiet line says how to bring it back',
       [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await has(p, '#stageAskBtn'), await text(p, '#stageBringBack')], ['Off market · for now', 0, 0, 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.']);
     // the owner's side bar reads one sync_state row of its own (Asana's freshness); the switch is one more read per load, and this page loaded twice
-    check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.urls.filter(u => /^sync_state\?kind=eq\.stage-write/.test(u)).length, t.reads.includes('GET asana_writes')], [2, true]);
+    check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.urls.filter(u => /^sync_state\?kind=in\.\(stage-write,/.test(u)).length, t.reads.includes('GET asana_writes')], [2, true]);
     check('stage ask: no page errors', t.errors, []);
     await t.ctx.close();
 
@@ -3759,7 +3759,7 @@ function part(n) {
       await t.ctx.close();
       // the page reads one stage row only
       t = await see({ prop: grave(), sw: BK });
-      check('R3c: the page reads the listing\'s newest stage row only (every stage read says limit=1, one per load of the page) and the switch once per load', [t.urls.filter(u => /^asana_writes.*field=eq\.stage/.test(u)).length === t.urls.filter(u => /^sync_state\?kind=eq\.stage-write/.test(u)).length, t.urls.filter(u => /^asana_writes.*field=eq\.stage/.test(u) && !/limit=1(&|$)/.test(u)).length, t.urls.filter(u => /asana_writes/.test(u)).length === t.reads.filter(r => r === 'GET asana_writes').length], [true, 0, true]);
+      check('R3c: the page reads the listing\'s newest stage row only (every stage read says limit=1, one per load of the page) and the switch once per load', [t.urls.filter(u => /^asana_writes.*field=eq\.stage/.test(u)).length === t.urls.filter(u => /^sync_state\?kind=in\.\(stage-write,/.test(u)).length, t.urls.filter(u => /^asana_writes.*field=eq\.stage/.test(u) && !/limit=1(&|$)/.test(u)).length, t.urls.filter(u => /asana_writes/.test(u)).length === t.reads.filter(r => r === 'GET asana_writes').length], [true, 0, true]);
       await t.ctx.close();
 
       // the in-flight rule: the newest row the page has
@@ -4430,7 +4430,7 @@ function part(n) {
     check('on the pipeline too: no control until it is released, by a fresh word that says on; the same home off that list has it', [(await held([NJ]))[0], (await held([NJ, REL]))[0], (await held([REL]))[0], (await held([NJ, S('stage-write-pipeline', 'on', { checked_at: iso(Date.now() - 16 * 60e3) })]))[0], (await held([NJ, S('stage-write-pipeline', 'off')]))[0], (await held([NJ], { asana_gid: '1207' }))[0]],
       [null, OFF, null, null, null, OFF]);
     { const x = await go(book('sale'));
-      check('markets: the market\'s word and the pipeline\'s are one read', x.urls.filter(u => /stage-write/.test(u)).map(decodeURIComponent), ['sync_state?kind=in.(stage-write-nj,stage-write-pipeline)&select=kind,checked_at,ok,detail']); await x.ctx.close(); }
+      check('markets: the market\'s word and the pipeline\'s are one read', x.urls.filter(u => /stage-write/.test(u)).map(decodeURIComponent), ['sync_state?kind=in.(stage-write-nj,stage-write-pipeline,stage-write-prep)&select=kind,checked_at,ok,detail']); await x.ctx.close(); }
     /* the folder button: an ops manager's own states only */
     const fold = async (shape, who) => { const x = await go(book(shape), { members: [who] }); const r = await n(x.page, '#folderMake'); await x.ctx.close(); return r; };
     check('folder: Make its folder is for an ops manager\'s own states', await Promise.all([fold('sale', JAMES), fold('sale', KARL), fold('florida', KARL)]), [1, 0, 1]);
@@ -4457,6 +4457,142 @@ function part(n) {
     check('one house, off the market: the page still opens, with the way back', await card(house({ stage: 'Off market' }, GR)), [1, BACK]);
     check('one house in New York: no card, as before', await card(house({ market: 'NYC' }, null, [S('stage-write', 'on+back')])), [0, null]);
     check('one house: an agent sees the card and no control', await card(house(), AG('NJ')), [1, null]);
+  }
+
+  /* ---------- R11b: "We're getting it ready to relist", an Active listing back to In Prep to List (stage-ask.js, migration 0053) ---------- */
+  if (part(32)) {
+    const S = (kind, detail, over) => Object.assign({ kind, checked_at: iso(Date.now()), ok: true, detail }, over || {});
+    const KIND = { NYC: 'stage-write', NJ: 'stage-write-nj', FL: 'stage-write-fl' }, PREP = 'stage-write-prep', X = '🗓️ Exclusive Date', XE = require('../assets/js/asana-fix.js').asanaField('exclusiveExpiresOn');
+    const N = '100 Example St 4A', PERMA = 'https://app.asana.com/0/1/1201', YEAR = require('../assets/js/folder-request.js').nyYear();
+    const OFF = 'Take it off the market', THREE = ['We lost it', 'The seller withdrew it', 'Off the market for now'], FOUR = THREE.concat(['We\'re getting it ready to relist']);
+    const SMALL = ['It\'s no longer ours.', 'They don\'t want it listed, and there\'s no plan to relist it.', 'It should come back later. We aren\'t preparing it yet.', 'We\'re preparing it now, whoever asked for the break.'];
+    const GOES = N + ' goes back to In Prep to List. The workspace moves the task in Asana', READY = GOES + ', and Asana adds no new checklist.', UNREAD = GOES + '. If its Exclusive Date is blank there, nothing is moved and this page says so.';
+    const BLANK = N + ' has no Exclusive Date in Asana, so Asana would add a new checklist. Fill in the day this exclusive started. If a new one has been signed, change its end date too.';
+    const NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card next.', NOTE = 'Elliman\'s site is not changed by this.';
+    // p1, Active; o: { market, prop, asana, date (undefined: the field isn't there), sw (the switch rows; its market's own on and prep naming all three when left out), writes }
+    const book = o => {
+      o = o || {}; const R = rowsFor(), r = R.properties[0], market = o.market || 'NYC';
+      Object.assign(r, { market }, o.prop || {});
+      r.asana = Object.assign({}, r.asana, { projectGid: 'PX', section: '🟢 Active', fields: 'date' in o ? Object.assign({ [X]: o.date }, o.fields || {}) : {} }, o.asana || {});
+      R.sync_state = o.sw || [S(KIND[market], 'on'), S(PREP, 'on:NYC,NJ,FL')];
+      R.asana_writes = o.writes || [];
+      return R;
+    };
+    const D = '2026-06-01', OWNER = { name: 'Owner Sample', initials: 'OS', role: 'owner' }, ADMIN = { name: 'Admin Sample', initials: 'AS', role: 'admin' };
+    const OPS = markets => ({ name: 'Ops Sample', initials: 'OP', role: 'ops', market: markets[0], markets });
+    const go = (o, extra) => open(browser, Object.assign({ path: LISTING, rows: book(o), members: [(o && o.who) || OWNER] }, extra || {}));
+    const n = (pg, sel) => pg.$$eval(sel, e => e.length);
+    const focusId = pg => pg.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.getAttribute('data-stage-move') || a.tagName) : null; });
+    const sheetOf = pg => pg.$$eval('#stageAskMenu [data-stage-move]', b => b.map(x => { const s = x.querySelector('small'); return [s ? x.querySelector('span').firstChild.textContent : x.textContent, s ? s.textContent : null]; }));
+    const menu = async (o, extra) => { const x = await go(o, extra); let r = null; if (await n(x.page, '#stageAskBtn:not([disabled])')) { await x.page.click('#stageAskBtn'); r = await sheetOf(x.page); } if (x.errors.length) r = x.errors; await x.ctx.close(); return r; };
+    const pick = async (pg, move) => { await pg.click('#stageAskBtn'); await pg.click('[data-stage-move="' + (move || 'to-prep') + '"]'); };
+    const step = pg => pg.evaluate(() => { const d = document.getElementById('stageSheet'), q = i => { const e = document.getElementById(i); return e ? e.textContent : null; };
+      return { say: q('stageConfirmText'), note: q('stageConfirmNote'), next: q('stageConfirmNext'), buttons: [...d.querySelectorAll('button, a')].map(b => b.textContent), all: d.textContent }; });
+    const asked = async (o, extra) => { const x = await go(o, extra); await pick(x.page); const r = await step(x.page); if (x.errors.length) r.errors = x.errors; await x.ctx.close(); return r; };
+    const wr = (status, over) => Object.assign({ id: 'w1', property_id: 'p1', field: 'stage', asana_field: 'Listing Status', value: 'to-prep', asked_by: 'Avery Sample', status, error: null, asked_at: iso(Date.now() - 2 * 60e3), done_at: null }, over || {});
+    const plain = l => l.map(x => [x, null]), four = FOUR.map((x, i) => [x, SMALL[i]]);
+
+    /* --- the rows --- */
+    check('relist: the four rows with a small line each, in New York on "on" and on "on+back"', [await menu({ date: D }), await menu({ date: D, sw: [S('stage-write', 'on+back'), S(PREP, 'on:NYC')] })], [four, four]);
+    check('relist: a market it does not name, or from In Prep: today\'s three, with no small lines', [await menu({ market: 'NJ', sw: [S(KIND.NJ, 'on'), S(PREP, 'on:NYC')] }), await menu({ market: 'FL', sw: [S(KIND.FL, 'on'), S(PREP, 'on:NYC')] }), await menu({ prop: { stage: 'Prep' }, asana: { section: '🛠️ In Prep to List' } })], [plain(THREE), plain(THREE), plain(THREE)]);
+    check('relist: its own row missing, off, old or not ok: today\'s three', await Promise.all([[], [S(PREP, 'off')], [S(PREP, 'on:NYC', { checked_at: iso(Date.now() - 16 * 60e3) })], [S(PREP, 'on:NYC', { ok: false })], [S(PREP, 'on')]].map(more => menu({ sw: [S('stage-write', 'on')].concat(more) }))), Array(5).fill(plain(THREE)));
+    check('relist: the market\'s own switch off: no control, whatever the prep row says', await menu({ sw: [S('stage-write', 'off'), S(PREP, 'on:NYC')] }), null);
+    check('relist: named in New Jersey and Florida, the same four there', [await menu({ market: 'NJ', date: D }), await menu({ market: 'FL' })], [four, four]);
+    { const x = await go(); check('relist: the switches are one read', x.urls.filter(u => /stage-write/.test(u)).map(decodeURIComponent), ['sync_state?kind=in.(stage-write,stage-write-prep)&select=kind,checked_at,ok,detail']); await x.ctx.close(); }
+
+    /* --- who --- */
+    check('relist: the owner, an admin and New York\'s ops manager; not another market\'s, an agent or marketing', await Promise.all([OWNER, ADMIN, OPS(['NYC']), OPS(['NJ', 'FL']), { name: 'Agent Sample', initials: 'AG', role: 'team', market: 'NYC', markets: ['NYC'] }, { name: 'Marketing Sample', initials: 'MS', role: 'marketing' }].map(who => menu({ who, date: D }))), [four, four, four, null, null, null]);
+    check('relist: never a buy side, a completed task, one gone from Asana, or a house still being built', await Promise.all([menu({ prop: { side: 'buy' } }), menu({ asana: { completed: true } }), menu({ asana: { gone: true } }), menu({ market: 'NJ', asana: { section: '🏗️TJ New Dev' } })]), [null, null, null, null]);
+
+    /* --- the confirm step --- */
+    { const x = await go({ date: D }), p = x.page; await pick(p);
+      check('relist: the confirm step: what happens, the note, its two buttons, focus on the sentence', [await step(p), await focusId(p), await p.$eval('#stageSheet', d => [d.getAttribute('role'), d.getAttribute('aria-labelledby'), d.getAttribute('aria-describedby')])],
+        [{ say: READY, note: NOTE, next: NEXT, buttons: ['Yes, back to In Prep', 'Cancel'], all: READY + NOTE + NEXT + 'Yes, back to In PrepCancel' }, 'stageConfirmText', ['alertdialog', 'stageConfirmText', 'stageConfirmNote stageConfirmNext']]);
+      await p.keyboard.press('Escape');
+      check('relist: Escape closes it, nothing sent, the focus back on the link', [await p.$eval('#stageSheet', d => d.open), await focusId(p), x.asks], [false, 'stageAskBtn', []]);
+      await pick(p); await p.click('#stageNo'); await pick(p); await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('relist: Yes sends one ask, and the line says who sent it back', [x.asks, /^Avery sent it back to In Prep to relist at \d{1,2}:\d{2} (am|pm)\. Asana is updating\.$/.test(await text(p, '#stageLine')), x.errors], [[{ p_id: 'p1', p_move: 'to-prep' }], true, []]);
+      await p.click('#stageAskBtn');
+      check('relist: while it is on its way the fourth row is gone', await sheetOf(p), plain(THREE)); await x.ctx.close(); }
+    check('relist: Florida asks for no date, whatever the task holds', [(await asked({ market: 'FL' })).say, (await asked({ market: 'FL', date: null })).say], [READY, READY]);
+    check('relist: the date not read: it says what happens if it is blank', [(await asked()).say, (await asked({ market: 'NJ' })).say], [UNREAD, UNREAD]);
+    { const all = []; for (const market of ['NYC', 'NJ', 'FL']) for (const o of [{ date: D }, { date: null }, {}]) all.push((await asked(Object.assign({ market }, o))).all);
+      check('relist: "Nobody is emailed" is in no step of it, in any market', all.filter(s => /emailed/i.test(s)), []);
+      const off = []; for (const mv of ['lost', 'withdrawn', 'paused']) { const x = await go({ date: D }); await pick(x.page, mv); off.push(/ Nobody is emailed\.$/.test((await step(x.page)).say)); await x.ctx.close(); }
+      check('relist: and still at the end of the three take-offs', off, [true, true, true]);
+      const x = await go({ date: D }); await x.page.evaluate(() => { const was = GVC_MARKETS.asanaRule; GVC_MARKETS.asanaRule = (c, k) => k === 'quietPrep' ? true : k === 'quietOff' ? false : was(c, k); }); await pick(x.page);
+      check('relist: it is said only once the market\'s own rule for this move is known to be quiet', (await step(x.page)).say, READY + ' Nobody is emailed.'); await x.ctx.close(); }
+
+    /* --- the Exclusive Date blank --- */
+    const GO = 'It\'s filled in, go ahead', NEWDEV = { fields: { 'ℹ️ Property Type': '🏗️ New Development' } };
+    check('relist: blank: what to do and a link to the task, then the way on', await asked({ date: null }), { say: BLANK, note: null, next: null, buttons: ['Open it in Asana', GO, 'Cancel'], all: BLANK + 'Open it in Asana' + GO + 'Cancel' });
+    check('relist: blank on a New Development, and in New Jersey, a rental too: the same', [(await asked(Object.assign({ date: null }, NEWDEV))).say, (await asked(Object.assign({ date: null, market: 'NJ' }, NEWDEV))).say, (await asked({ date: null, market: 'NJ', prop: { kind: 'rental' } })).say], [BLANK, BLANK, BLANK]);
+    check('relist: blank with no link to the task: no such button', (await asked({ date: null, asana: { permalink: null } })).buttons, [GO, 'Cancel']);
+    { const x = await go({ date: null }), p = x.page; await pick(p);
+      check('relist: blank: the focus is on the sentence, the link opens the task in a new tab, and Tab goes round all three', [await focusId(p), await p.$eval('#stageAsana', a => [a.getAttribute('href'), a.target, a.rel]), await (async () => { const o = []; for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); o.push(await focusId(p)); } return o; })()],
+        ['stageConfirmText', [PERMA, '_blank', 'noopener'], ['stageAsana', 'stageYes', 'stageNo', 'stageAsana']]);
+      await p.keyboard.press('Escape'); check('relist: blank: Escape closes it, nothing sent', [await p.$eval('#stageSheet', d => d.open), await focusId(p), x.asks], [false, 'stageAskBtn', []]);
+      await pick(p); await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('relist: blank: It\'s filled in sends the one ask', [x.asks, x.errors], [[{ p_id: 'p1', p_move: 'to-prep' }], []]); await x.ctx.close(); }
+    { const FIX = S('fix-write', 'on:NYC'), sw = [S('stage-write', 'on'), S(PREP, 'on:NYC'), FIX], ENDED = { [XE]: '2026-09-01' };
+      const x = await go({ date: null, sw, fields: ENDED }), p = x.page; await p.waitForSelector('#datesBtn'); await pick(p);
+      check('relist: blank, where the dates can be changed here: that button first, no link', (await step(p)).buttons, ['Change the dates', GO, 'Cancel']);
+      await p.click('#stageDates');
+      check('relist: Change the dates shuts this and opens the form on Exclusive starts', [await p.$eval('#stageSheet', d => d.open), await p.$eval('#datesSheet', d => d.open), await focusId(p), x.asks], [false, true, 'da-exclusiveOn', []]);
+      await p.fill('#da-exclusiveOn', '2026-10-01'); await p.click('#datesSave');
+      check('relist: an exclusive already ended: a start after its end is refused there', [/can't end before it starts/.test(await text(p, '#datesErr')), x.fixes.length], [true, 0]);
+      await p.fill('#da-exclusiveOn', '2026-03-01'); await p.click('#datesSave'); await p.waitForSelector('#datesLine');
+      check('relist: the day it began is taken', x.fixes.map(f => f.p_set.exclusiveOn), [{ from: null, to: '2026-03-01' }]);
+      await pick(p); check('relist: while that is on its way: the link to Asana, and the way on still there', (await step(p)).buttons, ['Open it in Asana', GO, 'Cancel']); await x.ctx.close();
+      const y = await go({ sw, asana: { fields: ENDED, permalink: PERMA }, market: 'NYC' }); await pick(y.page); check('relist: a task with no such field asks as normal', (await step(y.page)).say, UNREAD); await y.ctx.close(); }
+
+    /* --- the line about a fresh folder: only when the card will offer it --- */
+    { const HOME = 'GVC - New York/Building Information/100 Example St/4A', L = { drive_folder: HOME, folder_state: 'linked' };
+      const next = async (prop, o) => { const x = await go(Object.assign({ date: D, prop }, o || {})); await x.page.waitForTimeout(150); await pick(x.page); const r = (await step(x.page)).next; await x.ctx.close(); return r; };
+      const will = async (prop, o) => { const x = await go(Object.assign({ date: D, prop: Object.assign({ stage: 'Prep' }, prop) }, o || {})); await x.page.waitForTimeout(150); const r = await n(x.page, '#fmkFresh'); await x.ctx.close(); return r ? NEXT : null; };
+      const cases = [['a linked folder, the owner', L], ['its ops manager', L, { who: OPS(['NYC']) }], ['an admin', L, { who: ADMIN }], ['no folder', { drive_folder: null, folder_state: 'unlinked' }], ['already on this year\'s', { drive_folder: HOME + '/' + YEAR + ' listing', folder_state: 'linked' }],
+        ['a folder the standard would not keep it in', { drive_folder: 'GVC - New Jersey/Listings/Somewhere/100 Example St', folder_state: 'linked' }], ['a home of a development', Object.assign({ dev_project_id: 'd1' }, L)]];
+      const got = [], card = []; for (const [, prop, o] of cases) { got.push(await next(prop, o)); card.push(await will(prop, o)); }
+      check('relist: the fresh folder line, case by case: ' + cases.map(c => c[0]).join('; '), got, [NEXT, NEXT, null, null, null, null, null]);
+      check('relist: the Folder card agrees, once the listing is in Prep', card, got); }
+
+    /* --- the line under the name, refusals, Try again --- */
+    const SAY = require('../helper/asana-write.js').STAGE_SAY, AU = 'Asana could not be updated: ', NC = ' Nothing changed.';
+    const line = async (write, o) => { const x = await go(Object.assign({ date: D, writes: [write] }, o || {})); const r = [await text(x.page, '#stageLine'), await n(x.page, '#stageRetry')]; await x.ctx.close(); return r; };
+    check('relist: once done, the line; and with the stage read back, none', [(await line(wr('done', { done_at: iso(Date.now() - 60e3) })))[0], (await line(wr('done', { done_at: iso(Date.now() - 60e3) }), { prop: { stage: 'Prep' } }))[0]], ['Asana has been updated. The stage here follows shortly.', null]);
+    { const got = []; for (const k of ['noDate', 'noDateField', 'moved', 'dark', 'project', 'buy', 'awayMaybe']) got.push(await line(wr('failed', { error: SAY[k] })));
+      check('relist: each refusal, whole, with Try again', got, [AU + 'its Exclusive Date is blank in Asana. Fill it in, then try again.' + NC, AU + 'Asana has no Exclusive Date on this listing. Tell Matt.' + NC, 'It has already been moved in Asana.' + NC, AU + 'that change is switched off right now. Change it in Asana.' + NC,
+        AU + 'this listing is in a different Asana project from its market\'s. Tell Matt.' + NC, AU + 'this is a buyer\'s deal, so it can\'t go back to In Prep.' + NC, 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.'].map(s => [s + (/did not answer/.test(s) ? '' : '') + 'Try again', 1]).map(x => [x[0].replace(/([.])Try again$/, '$1 Try again'), 1])); }
+    check('relist: a failed one is offered again only while the row itself would be', [(await line(wr('failed', { error: SAY.noDate }), { prop: { stage: 'Prep' } }))[1], (await line(wr('failed', { error: SAY.noDate }), { prop: { stage: 'Off market' }, asana: { section: '🪦 Graveyard' } }))[1], (await line(wr('failed', { error: SAY.noDate }), { sw: [S('stage-write', 'on')] }))[1]], [0, 0, 0]);
+    { const x = await go({ date: D, writes: [wr('failed', { error: SAY.noDate })] }); await x.page.click('#stageRetry'); await x.page.waitForFunction(() => { const l = document.getElementById('stageLine'); return l && l.dataset.state === 'waiting'; });
+      check('relist: Try again asks once more', x.asks, [{ p_id: 'p1', p_move: 'to-prep' }]); await x.ctx.close(); }
+    { const no = async (msg, writes) => { const x = await go({ date: D, writes: writes || [] }, { askFail: msg }); await pick(x.page); await x.page.click('#stageYes'); await x.page.waitForFunction(() => document.getElementById('stageMsg').textContent); const s = await text(x.page, '#stageMsg'); await x.ctx.close(); return s; };
+      check('relist: busy: just moved, or (another change waiting) being updated right now', [await no('busy'), await no('busy', [wr('waiting', { value: 'lost', asked_at: iso(Date.now() - 11 * 60e3) })])], ['This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.', 'Asana is being updated for this listing right now. Try again in a few minutes.']); }
+    check('relist: done under ten minutes ago: the row is not offered; after eleven it is', [await menu({ date: D, writes: [wr('done', { done_at: iso(Date.now() - 9 * 60e3) })] }), await menu({ date: D, writes: [wr('done', { asked_at: iso(Date.now() - 12 * 60e3), done_at: iso(Date.now() - 11 * 60e3) })] })], [plain(THREE), four]);
+
+    /* --- the pause and the way back are as they were; View as --- */
+    { const x = await go({ prop: { stage: 'Off market' }, asana: { section: '🪦 Graveyard', offWhy: 'paused', offWhyAt: iso(Date.now() - 864e5), offFrom: 'Live' }, date: D, sw: [S('stage-write', 'on+back'), S(PREP, 'on:NYC')] }); await x.page.click('#stageAskBtn');
+      check('relist: a paused listing still goes back to Active first, then In Prep, with no small lines', await sheetOf(x.page), [['Back to Active (where it was)', null], ['Back to In Prep to List', null]]); await x.ctx.close(); }
+    { const x = await go({ date: D }, { init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') }); const b = await x.page.$('#stageAskBtn');
+      check('relist: under View as the control is disabled, with nothing to open and nothing sent', [b ? await x.page.$eval('#stageAskBtn', e => [e.disabled, e.textContent]) : null, await text(x.page, '#stageAskPreview'), await n(x.page, '#stageSheet'), x.asks], [[true, OFF], 'Preview only', 0, []]); await x.ctx.close(); }
+
+    /* --- at both widths --- */
+    for (const width of [1280, 390]) {
+      const side = p => p.evaluate(() => { const d = document.querySelector('#stageSheet[open]'); return [document.documentElement.scrollWidth <= innerWidth + 1, !d || d.scrollWidth <= d.clientWidth + 1]; });
+      const shot = async (p, nm) => { if (!process.env.SHOTS) return; if (nm === 'waiting') await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(250); await p.screenshot({ path: process.env.SHOTS + '/r11b-' + nm + '-' + width + '.png' }); };
+      const x = await go({ date: D }), p = x.page; await p.setViewportSize({ width, height: 844 }); await settle(p);
+      await p.focus('#stageAskBtn'); await p.keyboard.press('Enter'); await shot(p, 'four-rows');
+      check('relist at ' + width + ': four rows of 56px or more, nothing cut or running past, the first has the focus', [await p.$$eval('#stageAskMenu .sa-row', b => b.every(e => e.getBoundingClientRect().height >= 56 && e.scrollWidth <= e.clientWidth + 1)), await side(p), await focusId(p)], [true, [true, true], 'lost']);
+      check('relist at ' + width + ': a row\'s small line is under its label, smaller, and part of the button', await p.$eval('[data-stage-move="to-prep"]', b => { const s = b.querySelector('small'), r = document.createRange(); r.selectNode(b.querySelector('span').firstChild); return [s.getBoundingClientRect().top >= r.getBoundingClientRect().bottom - 1, getComputedStyle(s).fontSize]; }), [true, '13px']);
+      await p.click('[data-stage-move="to-prep"]'); await shot(p, 'confirm');
+      check('relist at ' + width + ': the confirm step: buttons 44px or more', [await p.$$eval('#stageConfirm .b', b => b.every(e => e.getBoundingClientRect().height >= 44)), await side(p)], [true, [true, true]]);
+      await p.click('#stageYes'); await p.waitForSelector('#stageLine'); await shot(p, 'waiting'); await x.ctx.close();
+      for (const [nm, sw] of [['blank-asana', undefined], ['blank-dates', [S('stage-write', 'on'), S(PREP, 'on:NYC'), S('fix-write', 'on:NYC')]]]) {
+        const y = await go(Object.assign({ date: null }, sw ? { sw } : {})), q = y.page; await q.setViewportSize({ width, height: 844 }); await settle(q); if (sw) await q.waitForSelector('#datesBtn'); await pick(q); await shot(q, nm);
+        check('relist at ' + width + ': ' + nm + ': three buttons one under the other, the same width, 44px or more', [await q.$$eval('#stageConfirm .b', b => { const r = b.map(e => e.getBoundingClientRect()); return [r.length, r.every((a, i) => a.height >= 44 && Math.abs(a.width - r[0].width) < 1 && (!i || a.top >= r[i - 1].bottom))]; }), await side(q)], [[3, true], [true, true]]);
+        await y.ctx.close();
+      }
+    }
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

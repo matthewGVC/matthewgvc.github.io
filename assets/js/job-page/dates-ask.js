@@ -2,6 +2,7 @@
    JOB PAGE: "Change the dates" (R9, D171), the quiet link under a listing's dates in its Stages and dates card.
 
      GVC_JP.datesAsk.html(ctx)  → the date list, then (on a listing) the status line and the link
+     GVC_JP.datesAsk.can(ctx), open(ctx, key) → may the form open now with an Exclusive starts box; open it with the focus on that box
      GVC_JP.datesAsk.wire(ctx)  → reads the listing's last five changes and, for a person who may change them, the switch (once per
                                   page load), draws, wires
 
@@ -289,6 +290,9 @@
   }
 
   JP.datesAsk = {
+    /* for the stage sheet (R11b): would this person's form open now, with a box for the day the exclusive started; and open it on one box */
+    can: function (ctx) { return st.row === ctx.row && st.read && canAsk(ctx) && !preview(ctx) && keys(ctx).indexOf('exclusiveOn') !== -1 && !!$('datesBtn'); },
+    open: function (ctx, key) { openForm(ctx); var i = isOpen() && $('da-' + key); if (i) i.focus(); },
     html: function (ctx) {
       var ready = may(ctx) && st.row === ctx.row && st.read;
       return '<div id="dealDatesHost">' + listHtml(ctx) + '</div>' + (may(ctx) ? '<div class="da" id="datesAskHost"><div id="datesLineHost" role="status">' + (ready ? lineHtml(ctx) : '') + '</div>' +

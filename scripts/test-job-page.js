@@ -4127,6 +4127,20 @@ function part(n) {
     await t.ctx.close();
 
     /* a refusal by the database keeps the form and what was typed */
+    /* a zip or a link is put right on its Errors line: the form has no box for it, so no button here leads nowhere */
+    for (const [what, value, shows] of [['a zip', { zip: { from: '10002', to: '10001' } }, 0], ['a date', END, 1], ['a zip and a date', Object.assign({ zip: { from: '10002', to: '10001' } }, END), 1]]) {
+      t = await see({ writes: [wr('failed', value, { error: 'Asana is busy. Try again in a few minutes' })] });
+      check('dates: a failed save of ' + what + ': said, with Look again only where the form has it', [await has(t.page, '#datesLine[data-state="failed"]'), await has(t.page, '#datesAct'), await has(t.page, '#datesBtn'), t.errors], [1, shows, 1, []]);
+      await t.ctx.close();
+    }
+    /* refused while the form was closed: it comes back as typed, with the reason */
+    t = await see(null, { fixFail: 'busy' }); p = t.page;
+    await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01');
+    await p.evaluate(() => { document.getElementById('datesSave').click(); document.getElementById('datesSheet').close(); });
+    await p.waitForFunction(() => { const e = document.getElementById('datesErr'); return e && e.textContent; }, null, { timeout: 5000 });
+    check('dates: refused after the form was closed: it opens again as typed, and says why', [await isOpen(p), await p.$eval('#da-exclusiveExpiresOn', i => i.value), (await text(p, '#datesErr')).length > 0, t.fixes.length], [true, '2027-09-01', true, 1]);
+    await t.ctx.close();
+
     t = await see(null, { fixFail: 'busy' }); p = t.page;
     await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01'); await p.click('#datesSave');
     await p.waitForFunction(() => document.getElementById('datesErr').textContent);

@@ -82,7 +82,9 @@
     }
     if (!l) return '';
     var off = preview(ctx) || st.busy ? ' disabled' : '', on = FX().isOn(st.sw, ctx.row.market, Date.now());
-    var act = l.act && on ? ' <button class="linkb" type="button" id="datesAct""' + off + '>' + 'Look again' + '</button>' +
+    // only where the form has a box for it: a zip or an Elliman link is put right on its Errors line, not here
+    var c = FX().changes(l.row.value), here = keys(ctx).some(function (k) { return k in c; });
+    var act = l.act && on && here ? ' <button class="linkb" type="button" id="datesAct"' + off + '>Look again</button>' +
       (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') : '';
     return '<p class="sa-line' + (/^(newer|failed|old|unsure)$/.test(l.kind) ? ' bad' : '') + '" id="datesLine" data-state="' + l.kind + '" tabindex="-1">' +
       esc(l.text).replace('Check Asana', asanaLink(ctx, 'Check Asana')) + act + '</p>';
@@ -178,6 +180,8 @@
     }, function (e) {
       if (st !== mine) return;
       st.busy = false; off(false);
+      // the page drew itself again, or the form was closed, while this was on its way: it comes back as it was typed, with the reason
+      if (!isOpen()) { var typedIn = {}; Object.keys(set).forEach(function (k) { typedIn[k] = set[k].to || ''; }); openForm(ctx, null, typedIn); }
       if (isOpen()) { step(null); err(FX().said(e)); }
     });
   }

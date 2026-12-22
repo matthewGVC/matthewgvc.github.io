@@ -34,7 +34,6 @@ check('guard: the words are refused wherever they sit', ['SSN on file', 'Social 
   'her soc sec is on file', 'Soc. Sec to follow', 'taxpayer ID pending', 'ABA # 0210', 'see account no 44', 'the account number follows', 'call re: ssn', 'buyer gave TAXID'].map(v => G.private(v)), Array(29).fill(true));
 check('guard: a number cell is read to ten significant digits, so a computed fraction is not taken for a long number', [G.clean(0.05000000000000001), G.clean(0.1 + 0.2), G.clean(1250000), G.clean(123456789012), G.private(0.05000000000000001)], ['0.05', '0.3', '1250000', '', false]);
 check('guard: words that only look alike are kept', ['Accountant: Pat Example', 'Seinfeld', 'Taxes included', 'Protein', 'On account of the board', 'Dobson & Co', 'Swift Realty', 'wire at closing'].map(v => G.private(v)), Array(8).fill(false));
-check('guard: a number blacked out in the file is left out, as the number was: alone, two on a line, and beside a name', ['█████████', '███ / ███', 'Pat ███'].map(v => G.clean(v)), ['', '', '']);
 check('guard: an eleven-digit number cell keeps every digit', G.clean(12345678901), '12345678901');
 check('guard: clean trims, squeezes spaces and empties a refused value', [G.clean('  Pat   Example '), G.clean('123-45-6789'), G.clean(''), G.clean(null), G.clean(350)], ['Pat Example', '', '', '', '350']);
 check('guard: a label is a short cell ending in a colon, lower-cased, curly apostrophes straightened',

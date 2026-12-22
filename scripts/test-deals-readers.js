@@ -28,6 +28,7 @@ const ALLOWED = [
   'helper/deals/import.js',     // the hand-run import: the only writer of the deal sheets
   'helper/deals/closings.js',   // the track record: reads them, writes its own two tables
   'helper/backup.js',
+  'helper/supabase.js',         // only the order deal_points is read in (it has no id)
   'assets/js/deals-page.js',              // the track record and the deal sheet on screen (workspace/deals/): its gate comes before every read
   'assets/js/job-page/deal-link.js'       // a listing's "Deal sheet" line: ids and dates only, for the same people
 ];

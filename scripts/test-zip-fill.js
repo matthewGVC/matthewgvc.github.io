@@ -61,6 +61,13 @@ check('New York takes 100 to 104 and 110 to 116', ['10021', '10451', '11101', '1
   check('the sync still writes that note', fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana', 'apply.js'), 'utf8').includes("'From the earlier deal at this place'"), true);
 }
 
+/* does Asana hold what the workspace sent? */
+{
+  const R = require('../helper/roster.js'), ini = R.rosterInitials(), a = Object.keys(ini).filter(k => ini[k]).slice(0, 2), h = (k, now, v) => Z.holdsIt({ k, v }, now);
+  check('the agents as their initials', [h('agentIds', a[0], [ini[a[0]]]), h('agentIds', a[1], [ini[a[0]]]), h('agentIds', null, [ini[a[0]]])], [true, false, false]);
+  check('a number, a day, a zip that lost its zero, a cleared day, plain words', [h('lotSize', 0.25, '0.25'), h('lotSize', 0.5, '0.25'), h('contractOn', '2026-12-20', '2026-12-20'), h('zip', 7701, '07701'), h('contractOn', null, null), h('contractOn', '2026-12-20', null), h('county', 'Sample  County', 'Sample County'), h('county', 'Other', 'Sample County')], [true, false, true, true, true, false, true, false]);
+}
+
 /* another listing of the same home */
 const home = o => row(Object.assign({ place: 'H1' }, o));
 check('another listing of the same home, Elliman\'s or typed', [fillOf([home({}), home({ de: '07701', stage: 'Sold' })]), fillOf([home({}), home({ typed: '07701', stage: 'Sold' })])], [['07701', 3], ['07701', 3]]);
@@ -113,7 +120,7 @@ check('another borough, a town not on the list, or none: no', ['Brooklyn', 'Samp
 function world(rows, o) {
   o = o || {};
   const w = { dir: fs.mkdtempSync(path.join(ROOT, 'out-')), home: fs.mkdtempSync(path.join(ROOT, 'home-')), rows, changes: [], writes: [], past: [], t: Date.parse('2026-12-22T15:00:00Z'), calls: [], puts: [], said: [], up: false, o };
-  const story = (t, sub, who, field) => t.stories.push({ gid: 's' + t.stories.length, type: sub === 'comment_added' ? 'comment' : 'system', resource_subtype: sub, created_at: new Date(w.t).toISOString(), created_by: who ? { gid: who, resource_type: 'user' } : null, custom_field: field ? { name: field } : undefined });
+  const story = (t, sub, who, field) => t.stories.push({ gid: 's' + t.stories.length, type: sub === 'comment_added' ? 'comment' : 'system', resource_subtype: sub, created_at: new Date(w.t - (w.o.skew || 0)).toISOString(), created_by: who ? { gid: who, resource_type: 'user' } : null, custom_field: field ? { name: field } : undefined });
   w.story = story;
   w.tasks = {};
   rows.filter(r => r.asana_gid).forEach(r => {
@@ -237,6 +244,9 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const v = await ready([row({ typed: '07704' })]); v.rows[0].core.facts.zip = { value: '07705', source: 'Matt', bySource: { Matt: '07705' } }; const vr = await v.go('first NJ open');
     check('a new zip not in the plan: said, and the group is not finished', [v.puts.length, /run plan again/.test(vr.out), /Not passed/.test((await v.go('pass NJ open')).err), v.events().filter(x => x.event === 'first-done').map(x => x.why)], [0, true, true, ['plan again']]);
     const y = await ready([row({ typed: '07704' })]); y.past.push({ property_id: y.rows[0].id, field: 'zip', source: 'Asana', new_value: '07704', note: null }); await y.go('first NJ open'); check('found to have held a zip since the plan: not sent', y.puts.length, 0);
+    const o1 = await ready([row({ place: 'H1', typed: '07703' }), row({ place: 'H1', typed: '07703', asana: '07703' })]); fix(o1.rows[0], null); const oq = await o1.go('first NJ open');
+    check('its own zip removed since the plan: not sent from the home\'s other listing either, until a new plan', [oq.err, o1.puts.length, /run plan again/.test(oq.out)], [null, 0, true]);
+    await o1.go('plan'); await o1.go('first NJ open'); check('  and a new plan may take it from there', o1.puts.map(x => x[1]), ['07703']);
     // changed while the run was going
     const m = await ready([row({ typed: '07701' }), row({ typed: '07702' }), row({ de: '07702' }), row({ place: 'H1' }), row({}), row({ typed: '07706' }), row({ place: 'H1', de: '07703', asana: '07703' })]); m.rows[4].core.facts = { zip: { bySource: { Matt: '07705' } } }; await m.go('plan');
     m.o.onSleep = () => { m.o.onSleep = null; fix(m.rows[1], null); m.rows[2].de.zip = null; m.rows[6].de.zip = '07713'; m.rows[4].asana_gid = '4444'; };
@@ -290,22 +300,54 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const once = change => ({ onPut: (t, v, y) => { if (!y.done) { y.done = true; change(t, y); } } });
     // rows: what the workspace queued → does the next run go on?
     const goes = async (change, rowOf, flag, noteName) => { const w = await ready(many(2), Object.assign(once(change), { noteName })); await w.go(FNO); const g = w.puts[0][0]; if (rowOf) w.writes.push(Object.assign({ task_gid: g, status: 'done', done_at: new Date(w.t).toISOString() }, rowOf)); const r = await w.go(FNO + (flag ? ' --matt-saw ' + g : '')); return [!r.err, w.puts.length]; };
-    const on = [true, 2], off = [false, 1], N = { field: 'county', asana_field: 'Note', value: 'new' };
+    const on = [true, 2], off = [false, 1], FIX = { field: 'fix', asana_field: 'Dates and links' }, N = { field: 'county', asana_field: 'Note', value: 'new' };
     check('a field the workspace itself asked for: the run goes on', await goes(note, N), on);
     check('not asked for: it stops, until Matt has seen it', [await goes(note), await goes(note, null, true)], [off, on]);
     check('asked for on another task, another field, before our write, or still waiting: it stops', [await goes(note, Object.assign({}, N, { task_gid: '1' })), await goes(note, Object.assign({}, N, { asana_field: '📍 County' })), await goes(note, Object.assign({}, N, { done_at: '2026-12-22T14:00:00Z' })), await goes(note, Object.assign({}, N, { status: 'waiting', done_at: null }))], [off, off, off, off]);
+    check('asked for, but it failed or is still being sent: it stops', [await goes(note, Object.assign({}, N, { status: 'failed' })), await goes(note, Object.assign({}, N, { status: 'working', done_at: null }))], [off, off]);
+    check('asked for with another value: it stops', [await goes(note, Object.assign({}, N, { value: 'old' })), await goes(note, Object.assign({}, N, { value: null }))], [off, off]);
     check('asked for once, changed twice: it stops', await goes((t, y) => { note(t, y); y.story(t, 'text_custom_field_changed', 'app', 'Note'); }, N), off);
     const CS = '🗓️ CS Date', cs = (t, y) => { t.custom_fields[1].text_value = t.custom_fields[1].display_value = '2026-12-20'; y.story(t, 'date_custom_field_changed', 'app', CS); };
     check('asked for from the dates form', [await goes(cs, { field: 'fix', asana_field: 'Dates and links', value: { contractOn: { from: null, to: '2026-12-20' } } }, false, CS), await goes(cs, { field: 'fix', asana_field: 'Dates and links', value: { closedOn: { from: null, to: '2026-12-20' } } }, false, CS)], [on, off]);
+    check('the dates form with another day, or a day it only held: it stops', [await goes(cs, Object.assign({}, FIX, { value: { contractOn: { from: null, to: '2026-12-21' } } }), false, CS), await goes(cs, Object.assign({}, FIX, { value: { contractOn: { from: '2026-12-20', to: '2026-12-20' } } }), false, CS)], [off, off]);
     const zip = z => (t, y) => { y.setZip(t.gid, z, 'app'); };
     check('another zip, typed on the listing\'s page or on the Errors page: the run goes on', [await goes(zip('10077'), { field: 'zip', asana_field: ZIP, value: '10077' }), await goes(zip('10077'), { field: 'fix', asana_field: 'Dates and links', value: { zip: { from: '10021', to: '10077' } } })], [on, on]);
     check('another zip nobody asked for, or not the one asked for: it stops, until Matt has seen it', [await goes(zip('10077')), await goes(zip('10077'), { field: 'zip', asana_field: ZIP, value: '10078' }), await goes(zip('10077'), null, true)], [off, off, on]);
     const move = (t, y) => { t.memberships[0].section = { gid: 'sec2', name: '🪦  Graveyard' }; y.story(t, 'section_changed', 'app'); }, stage = { field: 'stage', asana_field: 'Listing Status', value: 'lost' };
     check('a stage change asked for in the workspace needs no word from Matt; one that was not does', [await goes(move, stage), await goes(move), await goes(move, null, true)], [on, off, on]);
     const status = (t, y) => { t.custom_fields[0].enum_value = { gid: 'e2', name: 'Closed' }; y.story(t, 'enum_custom_field_changed', 'app', 'Listing Status'); };
+    check('a stage change to another section than the task is in now: it stops', await goes(move, Object.assign({}, stage, { value: 'back-active' })), off);
     check('the workspace never writes the status itself: a stage row does not explain one', await goes(status, stage), off);
     const rule = (t, y) => { note(t, y); t.stories[t.stories.length - 1].created_by = null; };
-    check('an edit by nobody, a rule\'s, is not cleared by either', [await goes(rule, N), await goes(rule, null, true)], [off, off]);
+    check('an edit by nobody, a rule\'s: it stops, until Matt has seen it', [await goes(rule, N), await goes(rule, null, true)], [off, on]);
+    // what leaves no story at all
+    for (const [name, change, line] of [['a subtask ticked', t => { t.subtasks[0].completed = true; }, /A subtask changed/], ['a comment deleted', t => { t.stories = t.stories.filter(s => s.type !== 'comment'); }, /1 fewer of the story kind comment_added/],
+      ['a section renamed', t => { t.memberships[0].section.name = '🟢  Active now'; }, /A project or section changed/], ['a project renamed', t => { t.memberships[0].project.name = 'Listings 2'; }, /A project or section changed/], ['a follower gone', t => { t.followers = []; }, /A follower went/]]) {
+      const w = await ready(many(3)); w.rows.slice(0, 3).forEach(x => { const t = w.tasks[x.asana_gid]; t.subtasks.push({ gid: 'k1', name: 'Step', completed: false }); w.story(t, 'comment_added', 'u1'); });
+      w.o.onPut = t => { w.o.onPut = null; change(t); }; await w.go(FNO); const g = w.puts[0][0], other = w.rows[1].asana_gid;
+      const a = await w.go(FNO), b = await w.go(FNO + ' --matt-saw ' + other), c = await w.go(FNO + ' --matt-saw ' + g), e = w.events().filter(x => x.event === 'checked' && x.gid === g).pop();
+      check(name + ': it stops with nothing said, and for another task\'s number; --matt-saw clears it and the log says what differed', [/^STOPPED/.test(a.err || ''), /^STOPPED/.test(b.err || ''), c.err, w.puts.length, !!e && e.mattSaw === true && line.test(e.note) && /Matt has seen/.test(e.note)], [true, true, null, 3, true]);
+      const n = w.puts.length, u = await w.go('undo ' + w.logs(/^zip-fill-log/)[0]); check('  and nothing more goes to that task, not even undo: it is named for a person', [u.err, w.puts.length, w.zip(g), new RegExp('For a person: .*' + g).test(u.out)], [null, n, '10021', true]);
+    }
+    {
+      // a clear that got stuck, with no story to explain what differs
+      const w = await ready(many(2)); await w.go(FNO); w.o.onPut = t => { w.o.onPut = null; t.followers = []; }; const ul = 'undo ' + w.logs(/^zip-fill-log/)[0], a = await w.go(ul), g = w.puts[2][0], b = await w.go(ul + ' --matt-saw ' + g);
+      check('a stuck clear is cleared the same way, and the undo goes on', [/^STOPPED/.test(a.err || ''), b.err, w.rows.slice(0, 2).map(x => w.zip(x.asana_gid))], [true, null, [null, null]]);
+      // another zip later for the task Matt has seen: planned for a person, never sent
+      const v = await ready([row({ typed: '07701' }), row({ typed: '07702' })], { onPut: (t, z, y) => { if (!y.done) { y.done = true; t.followers = []; } } }); await v.go('first NJ open'); const vg = v.puts[0][0]; await v.go('first NJ open --matt-saw ' + vg);
+      v.setZip(vg, null, 'u1'); v.rows[0].asana.fields[ZIP] = null; v.rows[1].asana.fields[ZIP] = '07702'; v.rows[0].core.facts.zip.bySource.Matt = '07709'; const p = await v.go('plan');
+      check('a task Matt has seen is a person\'s from then on', [p.r.fill.length, p.r.person.map(x => [x.gid, x.kind])], [0, [[vg, 'seen']]]);
+    }
+    // the two clocks
+    for (const skew of [6e5, -6e5]) {
+      const mine = (t, y) => { note(t, y); t.stories[t.stories.length - 1].created_by = { gid: 'u1', resource_type: 'user' }; };
+      const w = await ready(many(2), Object.assign(once(mine), { skew })); await w.go(FNO); const r = await w.go(FNO); check('Asana\'s clock ' + (skew > 0 ? 'behind' : 'ahead of') + ' this PC\'s: a teammate\'s edit is still seen', [r.err, w.puts.length], [null, 2]);
+    }
+    {
+      // the teammate's edit of that field was there before; the new one is nobody's
+      const w = await ready(many(2), Object.assign(once(rule), { skew: -6e5 })); w.rows.slice(0, 2).forEach(x => w.story(w.tasks[x.asana_gid], 'text_custom_field_changed', 'u1', 'Note'));
+      await w.go(FNO); const r = await w.go(FNO); check('an edit from before the write explains nothing, whatever the clocks say', [/^STOPPED/.test(r.err || ''), w.puts.length], [true, 1]);
+    }
     const w = await ready(many(2), once(note)), r = await w.go(FNO); check('the stop says how to go on', /--matt-saw \d+/.test(r.err), true);
   }
   /* the cap, the count and the files */
@@ -357,6 +399,11 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     w = await ready([row({ market: 'NYC', de: '10021' }), row({ market: 'NYC', de: '10021', stage: 'Sold' }), row({ de: '07701' })], { deaf: true }); r = await w.go(FNO);
     check('a group of one that Asana did not keep: not finished', [r.err, r.r.landed, /none of them landed/.test(r.out), w.events().filter(x => x.event === 'first-done').map(x => x.why)], [null, 0, true, ['none landed']]);
     check('  so no later group starts, and it does not pass', [(await w.go('first NYC closed')).err, (await w.go('first NJ open')).err, (await w.go('pass NYC open')).err].map(e => /NYC open comes first|Not passed/.test(e)), [true, true, true]);
+    {
+      const ul = w.logs(/^zip-fill-log/).find(f => /-first-NYC-open/.test(f)); check('  the message names the way out', r.out.includes('undo ' + ul), true);
+      const n = w.puts.length, u = await w.go('undo ' + ul); check('  undo of that log clears nothing and closes the trial', [u.err, u.r.cleared, w.puts.length], [null, 0, n]);
+      w.o.deaf = false; await w.go('plan'); const a = await w.go('first NYC closed'); await w.go('pass NYC closed'); const b = await w.go('first NJ open'); check('  and after a new plan the later groups go on', [a.err, a.r && a.r.landed, b.err, b.r && b.r.landed], [null, 1, null, 1]);
+    }
     w = await ready(many(9)); w.o.failPut = k => { w.o.deaf = k === 2; return null; }; r = await w.go(FNO); check('one blank among those that land: the run goes on to five', [r.err, r.r.landed, w.puts.length], [null, 5, 6]);
     w = await ready(many(9)); await w.go(FNO); await w.go('pass NYC open'); let first = true; w.o.failPut = () => { if (!first) return null; first = false; return { error: off(), lands: true }; };
     r = await w.go('rest NYC open'); check('rest: no answer but it landed: all the others still go', [r.err, w.puts.length], [null, 9]);
@@ -374,7 +421,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     let r = await w.go('first NJ open'); check('New Jersey runs when New York has nothing to fill', [r.err, r.r && r.r.landed], [null, 3]);
     // the sync brought each in; one was then changed by hand, one lost its first zero
     rows.forEach((x, i) => { const y = w.rows[i], z = w.zip(g(i)), by = Object.assign({ Asana: z }, i === 1 ? { Matt: z } : {}); y.core.facts = { zip: { value: z, source: i === 1 ? 'Matt' : 'Asana', bySource: by } }; y.core.zip = z; });
-    w.setZip(g(2), '07799', 'u1'); w.setZip(g(0), '7701', 'u1');
+    w.setZip(g(2), '07799', 'u1'); w.setZip(g(0), '7701');
     const log = w.logs(/^zip-fill-log/)[0], n0 = w.puts.length;
     w.up = true; r = await w.go('undo ' + log); check('undo refuses while the desktop app runs', [/is running/.test(r.err), w.puts.length], [true, n0]); w.up = false;
     w.o.conflict = 1; r = await w.go('undo ' + log);
@@ -399,10 +446,29 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     // an undo cancels the pass
     const u = await ready(many(12)); await u.go(FNO); await u.go('pass NYC open'); const ul = 'undo ' + u.logs(/^zip-fill-log/)[0];
     u.onLog = e => { if (e.event === 'writing') throw new Error('the PC went off'); }; await u.go(ul); u.onLog = null;
-    r = await u.go('rest NYC open'); check('an undo cancels the group\'s pass, even one that stopped at once', [/has not passed/.test(r.err), u.puts.length], [true, 5]);
+    r = await u.go('rest NYC open'); check('an undo cancels the group\'s pass, even one that stopped at once', [/run plan again/.test(r.err), u.puts.length], [true, 5]);
     r = await u.go(ul); check('  the undo goes on', [r.err, u.puts.length], [null, 10]);
-    check('  the old trial counts for nothing', [/Not passed/.test((await u.go('pass NYC open')).err), /has not passed/.test((await u.go('rest NYC open')).err)], [true, true]);
-    r = await u.go(FNO); const u2 = await u.go('pass NYC open'), u3 = await u.go('rest NYC open'); check('  a new trial of five, its pass, then the rest', [r.err, r.r.landed, u2.err, u3.err, u3.r.sent], [null, 5, null, null, 2]);
+    check('  the old trial counts for nothing', [/Not passed/.test((await u.go('pass NYC open')).err), /run plan again/.test((await u.go('rest NYC open')).err)], [true, true]);
+    r = await u.go(FNO); check('  and nothing goes before a new plan', [/run plan again/.test(r.err || ''), u.puts.length], [true, 10]);
+    await u.go('plan'); r = await u.go(FNO); const u2 = await u.go('pass NYC open'), u3 = await u.go('rest NYC open'); check('  a new trial of five, its pass, then the rest', [r.err, r.r.landed, u2.err, u3.err, u3.r.sent], [null, 5, null, null, 2]);
+    {
+      // a later group that had passed waits too: first and rest go by one rule
+      const y = await ready(many(12).concat(many(8, { stage: 'Sold' }))); await y.go(FNO); await y.go('pass NYC open'); await y.go('first NYC closed'); await y.go('pass NYC closed'); const n = y.puts.length;
+      const yl = 'undo ' + y.logs(/^zip-fill-log/).find(f => /-first-NYC-open/.test(f)); await y.go(yl); const m0 = y.puts.length, a = await y.go('rest NYC closed'), a2 = await y.go('first NYC completed');
+      check('after an undo no group goes, passed or not, before a new plan', [n, [a, a2].map(z => /run plan again/.test(z.err || '')), y.puts.length], [10, [true, true], m0]);
+      y.rows.forEach(x => { if (y.tasks[x.asana_gid]) x.asana.fields[ZIP] = y.zip(x.asana_gid); }); await y.go('plan'); const b = await y.go('rest NYC closed'); check('  with one, the later groups wait for the undone group\'s new pass', [/NYC open comes first/.test(b.err || ''), y.puts.length], [true, m0]);
+      await y.go(FNO); await y.go('pass NYC open'); const e = await y.go('rest NYC closed'); check('  and then go on', [e.err, e.r && e.r.sent], [null, 3]);
+    }
+    {
+      // whose zip is it? Only the app's own account, and nothing the workspace asked for, makes it ours
+      const never = async then => { const y = await ready(many(1)), g = y.rows[0].asana_gid; y.onLog = e => { if (e.event === 'writing') throw new Error('the PC went off'); }; await y.go(FNO); y.onLog = null; then(y, g); const n = y.puts.length, q = await y.go('undo ' + y.logs(/^zip-fill-log/)[0]); return [q.err, y.puts.length - n, y.zip(g), new RegExp('For a person: .*' + g).test(q.out)]; };
+      const left = [null, 0, '10021', true];
+      check('a write that never left, and a teammate typed the same zip: undo leaves it', await never((y, g) => y.setZip(g, '10021', 'u1')), left);
+      check('  the same when nobody is named, when there is no story, or when the workspace asked for that zip itself', [await never((y, g) => { y.setZip(g, '10021', 'u1'); y.tasks[g].stories.forEach(s => { s.created_by = null; }); }), await never((y, g) => y.setZip(g, '10021')),
+        await never((y, g) => { y.setZip(g, '10021', 'app'); y.writes.push({ task_gid: g, field: 'zip', asana_field: ZIP, value: '10021', status: 'done', done_at: new Date(y.t).toISOString() }); })], [left, left, left]);
+      const h = await ready(many(1)); await h.go(FNO); const hg = h.rows[0].asana_gid; h.setZip(hg, null, 'u1'); h.setZip(hg, '10021', 'u1'); r = await h.go('undo ' + h.logs(/^zip-fill-log/)[0]); check('one that landed, then cleared and typed again by a teammate: left too', [r.err, h.zip(hg)], [null, '10021']);
+      const k = await ready(many(1), { skew: 6e5 }); await k.go(FNO); r = await k.go('undo ' + k.logs(/^zip-fill-log/)[0]); check('ours, with Asana\'s clock behind: cleared', [r.err, k.zip(k.rows[0].asana_gid)], [null, null]);
+    }
     const c = await ready(many(1)); await c.go(FNO); fs.writeFileSync(path.join(c.home, 'zip-fill-undo-count.json'), '{"day":"2026-12-22","n":100}');
     r = await c.go('undo ' + c.logs(/^zip-fill-log/)[0]); check('undo has its own hundred', [/used up/.test(r.err), c.puts.length], [true, 1]);
   }

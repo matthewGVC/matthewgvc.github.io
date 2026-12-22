@@ -381,13 +381,15 @@ exit ends it). Run it from the main repo folder.
   2. `node helper/zip-fill.js prove`, the app stopped: the test listing's task only, about 2 to 4 minutes. Then look at Matt's inbox, reading only. Only the newest proof counts: one that fails cancels an earlier pass.
   3. `first <state> <group>` (five, each watched for a minute), then its result in the handoff, then `pass <state> <group>`, then `rest <state> <group>` (20 at a time). New York first; open,
      then closed, then completed. The very first is `first NYC open --inbox-answered`: it refuses without that flag, which says Matt's answer about whose inbox to look at is in the handoff.
-     A run stops once Asana has kept nothing on two tasks, and a group whose zips were sent with none landing is not finished: the later groups wait.
+     A run stops once Asana has kept nothing on two tasks, and a group whose zips were sent with none landing is not finished: the later groups wait. The way on is `undo` of that
+     group's `first` log: it clears nothing there and closes the trial. Then `plan` again, and the later groups can go on (one with more to fill still needs a new `first` and `pass`).
   - It stops at the first difference on a task besides the Zip. The next run goes on only when the task's own stories show a teammate made that edit, or the app did because
-    the workspace asked for it (its row in `asana_writes`). A teammate's new follower, comment, subtask, status or section, and anything else the app's own account did, goes to Matt
-    first, then `--matt-saw <task>` on `first`, `rest` or `undo`. A change nobody's name is on (a rule's) is never let go.
+    the workspace asked for it (a finished row in `asana_writes`, with the value the task holds). Everything else goes to Matt first, a rule's change and one that left no story too;
+    then `--matt-saw <task>` on `first`, `rest` or `undo` lets go whatever differs on that one task. The log keeps what it was, and nothing is ever sent to that task again.
   - 100 writes a New York day (`zip-fill-count.json` in the app's home), the proof included. `zip-fill-written.json` is every task and zip ever sent: never sent again, and **never delete it**.
-  - `undo <log>`, only on Matt's word and with the app stopped: clears the zips that log filled that are still ours, and takes Asana's value off the listing. One that was checked and never landed is left
-    alone. It cancels the group's pass: `first` and `pass` again before `rest`. `--matt-saw <task>` as above. Tests: `node scripts/test-zip-fill.js`.
+  - `undo <log>`, only on Matt's word and with the app stopped: clears the zips that log filled that are still ours, and takes Asana's value off the listing. One that never landed is left
+    alone, and so is one whose stories show anybody but the app touched the zip since, or don't say: those are named for a person. After an undo no group goes on, passed or not, before a
+    new `plan`; then the undone group needs `first` and `pass` again, and the later groups wait for it, `rest` too. `--matt-saw <task>` as above. Tests: `node scripts/test-zip-fill.js`.
 - The Asana name fix (stage 2, decision 12; `asana-name-fix.js`): **off** until the config says
   `"asanaNameFix": true`. When on, the same one-minute job renames up to 20 tasks a run to the
   naming rule, fills an empty `📍 City/Hood` (the name's town, else the job's hood or town; never a zip)

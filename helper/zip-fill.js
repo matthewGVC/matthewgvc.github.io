@@ -10,7 +10,7 @@
      node helper/zip-fill.js rest  <state> <group>    the others, 20 at a time; refuses without that pass
      node helper/zip-fill.js undo  <log>              only on Matt's word, desktop app stopped: clears what that log filled, where it is still ours
          <state>  NYC, NJ or FL (NYC first)      <group>  open, closed, completed (in that order)
-         --matt-saw <task>   with first, rest or undo: Matt has seen the new follower, comment, subtask, status or section on that task
+         --matt-saw <task>   with first, rest or undo: Matt has seen what differs on that task; nothing more is ever sent to it
          --inbox-answered    first NYC open refuses without it: Matt's answer about whose inbox to look at is in the handoff
 
    WHICH ZIP (planZips, pure): 1 Elliman's for this listing (its zip, else the five digits ending its link: one source); 2 a person's
@@ -25,8 +25,12 @@
    not "[Duplicate]", its name still reads as the listing's address, its completion fits its group, the zip's own source still saying it, the Zip a text field and blank (undo: still ours).
    AFTER IT the whole task is compared (stageRecord `full`, fix-prove.js's `differences`): only the Zip and its own story may differ. Anything else stops the
    run. A new run compares every write not yet checked before it does anything; a difference is let go only when the task's stories show a teammate
-   made that edit (a follower, comment, subtask, status or section also needs --matt-saw), or the app's own account did because the workspace asked for
-   it (its row in asana_writes). Anything else by that account needs --matt-saw. An edit by nobody, a rule's, is never let go.
+   made that edit (a follower, comment, subtask, status or section goes to Matt all the same), or the app's own account did because the workspace asked
+   for it (a finished row in asana_writes with the value the task holds). --matt-saw <task> lets go whatever else differs on that one task, a rule's edit
+   or one that left no story too: the log keeps what it was, and nothing is ever sent to that task again, not even by undo.
+   Which stories are new is told by the ids the record took before the write, never by a clock.
+   UNDO closes everything planned before it: no group goes on, passed or not, before a new plan. It clears a zip only while the stories show that nobody but
+   the app's own account touched it since; anything else is left and named for a person. A group whose zips never landed is closed the same way.
    CAPS: 100 writes a New York day, the proof included, and 100 undone; each counted in the app's home before it is sent, a damaged count stops.
 
    FILES, all in the main checkout's exports folder (on Matt's PC only):
@@ -50,6 +54,9 @@ const { findField, spaced } = require('./asana/allow.js');
 const GP = require('../assets/js/places.js');
 const A = require('../assets/js/address-aliases.js');
 const F = require('../assets/js/job-facts.js');
+const MAP = require('../assets/js/asana-map.js');
+const MOVES = require('../assets/js/stage-moves.js');
+const R = require('./roster.js');
 const { zip5, deZip } = require('../assets/js/match-check.js');
 
 const ZIP = '📍 Zip';
@@ -180,7 +187,7 @@ function evidence(row, ctx) {
   return { zip, source: best.n, from: best.from };
 }
 
-/* the plan. o: { props, places, listings, sent: Set of pairs ever sent, writes, changes: rows of asana_writes and changes about a zip } */
+/* the plan. o: { props, places, listings, sent: Set of pairs ever sent, seen: Set of tasks Matt has seen something on, writes, changes: rows of asana_writes and changes about a zip } */
 function planZips(o) {
   const props = (o.props || []).map(slim), sent = o.sent || new Set();
   const out = { fill: [], filled: [], differing: [], person: [], noSource: [], noField: [], left: {}, cities: {}, newYorkBad: [] };
@@ -206,6 +213,7 @@ function planZips(o) {
     }
     if (!ev) { out.noSource.push(e); return; }
     if (ev.why) { out.person.push(Object.assign(e, { kind: ev.kind, why: ev.why })); return; }
+    if (o.seen && o.seen.has(e.gid)) { out.person.push(Object.assign(e, { kind: 'seen', why: 'Matt has seen something else on this task, so nothing more is sent to it. ' + ev.zip + ' is what it would get' })); return; }
     if (sent.has(pairOf(e.gid, ev.zip))) { out.person.push(Object.assign(e, { kind: 'sent', why: ev.zip + ' was sent before and is not sent again. Blank in the workspace\'s last read of Asana: a person cleared it, or that read is older than the fill' })); return; }
     if (held.has(e.gid)) { out.person.push(Object.assign(e, { kind: 'held', why: 'Our records show a zip on this task before, and it is blank now: a person may have cleared it. ' + ev.zip + ' is what it would get' })); return; }
     if (!reads(p.asana.name, p.core)) { out.person.push(Object.assign(e, { kind: 'address', why: 'The task\'s name does not read as the listing\'s address' })); return; }
@@ -315,16 +323,33 @@ function forMatt(line) {
   if (c.kind) return /comment|follower|collaborator|subtask|section|project/.test(m[2]);
   return !!c.matt;
 }
+const isField = s => /custom_field_changed$/.test(s.resource_subtype || ''), named = (s, n) => !!(s.custom_field && findField([s.custom_field], n)), isZip = s => isField(s) && named(s, ZIP);
+const byUser = s => !!(s.created_by && s.created_by.gid && s.created_by.resource_type === 'user'), byApp = (s, me) => byUser(s) && String(s.created_by.gid) === String(me);
+/* what a row of asana_writes put in the field `name`: { k, v }, or null (another field, a section move, or a date that only had to stay) */
+function putBy(row, name) {
+  if (row.field === 'stage') return null;
+  if (row.field !== FX.FIELD) return row.asana_field && findField([{ name }], row.asana_field) ? { k: row.field, v: row.value } : null;
+  const set = row.value || {}, k = Object.keys(set).find(x => FX.asanaField(x) && findField([{ name }], FX.asanaField(x)));
+  return k && set[k] && !FX.same(set[k].from, set[k].to) ? { k, v: set[k].to } : null;
+}
+/* does Asana hold what that row put there? As the writer writes each: agents as their initials, a day, a number, five digits */
+function holdsIt(put, now) {
+  if (put.k === 'agentIds') return MAP.samePointPerson(now, put.v, R.rosterInitials(), R.roster());
+  if (text(now) === null || text(put.v) === null) return text(now) === text(put.v);
+  if (put.k === 'zip') return !!zip5(now) && zip5(now) === zip5(put.v);
+  if (typeof now === 'number') return parseFloat(String(put.v).replace(/[$,\s]/g, '')) === now;
+  if (FX.has(put.k) && FX.TABLE[put.k].date) return String(now).slice(0, 10) === String(put.v).slice(0, 10);
+  return spaced(now) === spaced(put.v);
+}
 /* who made this difference, by the task's own stories since the record was taken. Every story of its kind has to have an answer:
      'mate'  a teammate made it
-     'own'   the app's own account did, because the workspace asked for it: a row of asana_writes for this task (`rows`) names that field, or that move
-     'seen'  the app's own account did, nobody knows why, and Matt has seen it (`seen`: --matt-saw)
-   → the weakest of them ('seen', then 'mate', then 'own'), or null: not explained. An edit by nobody, a rule's, is never explained */
-function explained(line, stories, me, rows, seen) {
+     'own'   the app's own account did, once, because the workspace asked for it: a finished row of asana_writes for this task (`rows`) put there what
+             the task holds now (`now`, its record), or moved it to the section it is in
+   → 'mate' if any is, else 'own'; or null: not explained, so only --matt-saw lets it go */
+function explained(line, stories, me, rows, now) {
   const c = causeOf(line), m = c && c.re.exec(line);
   if (!c) return null;
-  const user = s => !!(s.created_by && s.created_by.gid && s.created_by.resource_type === 'user'), app = s => user(s) && String(s.created_by.gid) === String(me);
-  const isField = s => /custom_field_changed$/.test(s.resource_subtype || ''), named = (s, n) => !!(s.custom_field && findField([s.custom_field], n)), isZip = s => isField(s) && named(s, ZIP);
+  const app = s => byApp(s, me);
   // the script's own write is the first zip story of the app's; when it is the only zip story there is, it is somebody else's edit of a zip that never landed
   const ours = stories.find(s => isZip(s) && app(s)), others = stories.filter(s => s !== ours);
   const pick = list => list.filter(s => (c.field === 'any' ? isField(s) : c.field === ZIP ? isZip(s) : c.field ? isField(s) && named(s, m[1]) : c.kind ? s.resource_subtype === m[2] : c.story.test(s.resource_subtype || '')));
@@ -332,19 +357,20 @@ function explained(line, stories, me, rows, seen) {
   if (c.field === ZIP && !hit.length) hit = pick(stories);
   const need = c.kind ? Number(m[1]) : c.field === 'any' ? Number(m[1]) - 1 : 1;
   if (hit.length < Math.max(1, need)) return null;
-
-  const wrote = r => (r.field === FX.FIELD ? Object.keys(r.value || {}).map(k => FX.asanaField(k)).filter(Boolean) : r.field === 'stage' ? [] : [r.asana_field]);
-  const zipOf = r => zip5(r.field === FX.FIELD ? ((r.value || {}).zip || {}).to : r.value), holds = c.field === ZIP ? zip5((/holds (\S+),/.exec(line) || [])[1]) : null;
+  const once = f => others.filter(s => app(s) && f(s)).length < 2;
   const asked = s => {
-    if (s.resource_subtype === 'section_changed') return rows.some(r => r.field === 'stage');
+    if (s.resource_subtype === 'section_changed') return once(x => x.resource_subtype === 'section_changed') && rows.some(q => { const to = q.field === 'stage' && MOVES.of(q.value); return !!to && MAP.norm(to.section) === MAP.norm(now.section); });
     if (!isField(s) || !s.custom_field) return false;
-    const mine = rows.filter(r => wrote(r).some(n => findField([s.custom_field], n)) && (c.field !== ZIP || zipOf(r) === holds));
-    // each edit needs a row of its own
-    return mine.length > 0 && (c.field === ZIP || mine.length >= others.filter(x => isField(x) && app(x) && named(x, s.custom_field.name)).length);
+    const name = s.custom_field.name, key = findField(Object.keys(now.fields).map(n => ({ name: n })), name);
+    return !!key && once(x => isField(x) && named(x, name)) && rows.some(q => { const put = putBy(q, key.name); return !!put && holdsIt(put, now.fields[key.name]); });
   };
-  const who = hit.map(s => (!user(s) ? null : !app(s) ? 'mate' : asked(s) ? 'own' : seen ? 'seen' : null));
-  return who.indexOf(null) !== -1 ? null : ['seen', 'mate', 'own'].find(w => who.indexOf(w) !== -1);
+  const who = hit.map(s => (!byUser(s) ? null : !app(s) ? 'mate' : asked(s) ? 'own' : null));
+  return who.indexOf(null) !== -1 ? null : who.indexOf('mate') !== -1 ? 'mate' : 'own';
 }
+
+/* the tasks where Matt has seen something else (--matt-saw): nothing more is ever sent to them, not even by undo */
+const seenIn = events => new Set(events.filter(x => x.event === 'checked' && x.mattSaw).map(x => String(x.gid)));
+const NOT_SURE = 'not surely ours', notSure = zip => 'it holds ' + zip + ', but its stories do not show that this script put it there. Left as it is';
 
 /* ---------------- one run ---------------- */
 
@@ -358,10 +384,30 @@ function runOf(d, kind, cmd) {
   const r = { say, sleep, clock, log, file, known, written, sent: 0 };
 
   const record = async (gid, project) => {
-    const ask = () => AW.stageRecord(d.call, gid, project, { who: true, full: true });
+    // the ids of the stories it already has (`had`), out of the same answer: what is new later is told by them, never by a clock (Asana's is not this PC's)
+    let had = [];
+    const call = async (m, p) => { const a = await d.call(m, p); if (/\/stories\?/.test(p)) had = (a || []).map(s => String(s.gid)); return a; };
+    const ask = async () => { const x = await AW.stageRecord(call, gid, project, { who: true, full: true }); return Object.assign(x, { had }); };
     try { return await ask(); } catch (e) { if (e.status === 404) throw e; return ask(); }
   };
   const away = e => new Stop('Asana could not be read (' + AW.fullReason(e) + '). Run it again later: what is not checked yet is checked first.');
+
+  let me = null;
+  /* the task's stories that were not there when `had` was read, and the workspace's own finished writes to it since `at` (both ends of that on this PC's clock) */
+  async function newSince(gid, had, at) {
+    let stories, rows;
+    try {
+      if (!me) me = (await d.call('GET', '/users/me?opt_fields=name')).gid;
+      stories = (await d.call('GET', '/tasks/' + encodeURIComponent(gid) + '/stories?opt_fields=type,resource_subtype,created_by.gid,created_by.resource_type,custom_field.name')) || [];
+    } catch (e) { throw away(e); }
+    try { rows = (await d.db.select('asana_writes', { task_gid: gid }, 'field,asana_field,value,status,done_at')) || []; } catch (e) { throw new Stop('The database could not be read (' + e.message + '). Nothing was sent.'); }
+    return { stories: Array.isArray(had) ? stories.filter(s => s && had.indexOf(String(s.gid)) === -1) : [], rows: rows.filter(q => q.status === 'done' && Date.parse(q.done_at) >= Date.parse(at)) };
+  }
+  /* undo: is the zip in Asana surely ours? Only the app's own account may have touched it since our write, and the workspace itself must not have asked for one */
+  async function surelyOurs(e) {
+    const s = await newSince(e.gid, e.had, e.at), zips = s.stories.filter(isZip);
+    return !!me && zips.length > 0 && zips.every(x => byApp(x, me)) && !s.rows.some(q => { const put = putBy(q, ZIP); return !!put && text(put.v) !== null; });
+  }
 
   function count() {
     const at = clock(), c = AW.readCount(countFile, at);
@@ -400,11 +446,14 @@ function runOf(d, kind, cmd) {
     const project = d.listings[e.state];
     let base, sent = false, res = null, err = null, name = null;
     const skip = why => { log({ event: 'skipped', gid: e.gid, why }); say('  Skipped ' + e.label + ': ' + why + '.'); return null; };
+    const person = why => { log({ event: 'skipped', gid: e.gid, why, person: true }); say('  For a person: "' + e.label + '" (task ' + e.gid + '): ' + why + '.'); return null; };
+    if (seenIn(known).has(e.gid)) return person('Matt has seen something else on this task, so nothing more is sent to it');
     try { base = await record(e.gid, project); } catch (x) { if (x.status === 404) return skip('the task is gone'); throw away(x); }
     log({ event: 'before', cmd: cmd[0], gid: e.gid, id: e.id, label: e.label, state: e.state, group: e.group, zip: e.zip, source: e.source, record: base });
     const check = async (task, field) => {
       const why = await liveWhy(task, field, e, how);
       if (why) return why;
+      if (how === 'undo' && !(await surelyOurs(e))) return NOT_SURE;
       name = field.name;
       const pair = pairOf(e.gid, want);
       if (how === 'fill' && written[pair]) return 'This zip was sent before';
@@ -423,7 +472,7 @@ function runOf(d, kind, cmd) {
       else if (x.status !== undefined || /^Asana (couldn|is busy|was slow)/.test(x.message)) throw away(x);
       else throw x;
     }
-    if (!sent) return skip(res.why);
+    if (!sent) return res.why === NOT_SURE ? person(notSure(ours)) : skip(res.why);
     r.sent++;
     log({ event: 'written', gid: e.gid, want, unclear: err ? AW.fullReason(err) : undefined });
     return { gid: e.gid, id: e.id, label: e.label, state: e.state, base, name, want, ours, err };
@@ -445,11 +494,11 @@ function runOf(d, kind, cmd) {
     const matt = found.some(forMatt);
     log({ event: 'stopped', gid: w.gid, found, matt });
     return new Stop('STOPPED on "' + w.label + '" (task ' + w.gid + '): ' + found.join('; ') + '.\n' + (matt ? 'This goes to Matt. ' : '')
-      + 'Nothing more is sent. A new run goes on only if the task\'s stories show a teammate made that edit' + (matt ? ' and Matt has seen it' : '') + ', or the workspace asked for it. Once Matt has seen it, add --matt-saw ' + w.gid + '.');
+      + 'Nothing more is sent. A new run goes on only if the task\'s stories show a teammate made that edit' + (matt ? ' and Matt has seen it' : '') + ', or the workspace asked for it. Once Matt has seen it, add --matt-saw ' + w.gid + ': whatever differs there is let go, and nothing more is sent to that task.');
   }
   /* what a finished look means: the log's "checked" → 'landed' or 'blank' */
-  function settle(w, l, note) {
-    log({ event: 'checked', gid: w.gid, landed: l.landed, person: l.landed ? undefined : true, note });
+  function settle(w, l, note, mattSaw) {
+    log({ event: 'checked', gid: w.gid, landed: l.landed, person: l.landed ? undefined : true, note, mattSaw: mattSaw || undefined });
     if (l.landed) return 'landed';
     say('  For a person: "' + w.label + '" (task ' + w.gid + ')' + (w.want ? ' is still blank after ' + w.want + ' was sent.' : ' still holds its zip after it was cleared.'));
     return 'blank';
@@ -476,30 +525,22 @@ function runOf(d, kind, cmd) {
   /* before anything else: every write nobody has checked yet. `only`: undo looks at its own */
   async function resume(mattSaw, only) {
     const left = newestWrites(known).filter(w => !w.checked && (!only || only(w)));
-    let me = null;
     for (const w of left) {
       let now;
       try { now = await record(w.gid, d.listings[w.state]); }
       catch (e) { if (e.status !== 404) throw away(e); log({ event: 'checked', gid: w.gid, landed: false, person: true, note: 'the task is gone' }); say('  For a person: "' + w.label + '" (task ' + w.gid + ') is gone from Asana.'); continue; }
       const l = compare(w, now);
       let note;
-      if (l.found.length) {
-        let stories, rows;
-        try {
-          if (!me) me = (await d.call('GET', '/users/me?opt_fields=name')).gid;
-          stories = (await d.call('GET', '/tasks/' + encodeURIComponent(w.gid) + '/stories?opt_fields=type,resource_subtype,created_at,created_by.gid,created_by.resource_type,custom_field.name')) || [];
-        } catch (e) { throw away(e); }
-        try { rows = (await d.db.select('asana_writes', { task_gid: w.gid }, 'field,asana_field,value,status,done_at')) || []; } catch (e) { throw new Stop('The database could not be read (' + e.message + '). Nothing was sent.'); }
-        const after = at => Date.parse(at) >= Date.parse(w.at), seen = String(mattSaw || '') === w.gid;
-        stories = stories.filter(s => s && after(s.created_at));
-        // one still being sent has no end yet; one that failed may have landed all the same
-        rows = rows.filter(q => q.status !== 'waiting' && (q.done_at ? after(q.done_at) : q.status === 'working'));
-        const who = l.found.map(f => (me ? explained(f, stories, me, rows, seen) : null));
-        if (who.some((x, i) => !x || (x === 'mate' && forMatt(l.found[i]) && !seen))) throw stopOn(w, l.found);
-        note = (who.indexOf('seen') !== -1 ? 'an edit Matt has seen: ' : who.indexOf('mate') !== -1 ? 'a teammate\'s own edit: ' : 'an edit the workspace asked for: ') + l.found.join('; ');
+      const seen = String(mattSaw || '') === w.gid;
+      if (l.found.length && seen) { note = 'Matt has seen what differs: ' + l.found.join('; '); say('  "' + w.label + '": ' + note + '. Nothing more is sent to this task.'); }
+      else if (l.found.length) {
+        const s = await newSince(w.gid, w.base && w.base.had, w.at);
+        const who = l.found.map(f => (me ? explained(f, s.stories, me, s.rows, l.now) : null));
+        if (who.some((x, i) => !x || (x === 'mate' && forMatt(l.found[i])))) throw stopOn(w, l.found);
+        note = (who.indexOf('mate') !== -1 ? 'a teammate\'s own edit: ' : 'an edit the workspace asked for: ') + l.found.join('; ');
         say('  "' + w.label + '": ' + note + '.');
       }
-      settle(w, l, note);
+      settle(w, l, note, seen && l.found.length > 0);
     }
     if (left.length) known.push.apply(known, readLogs(d.dir, LOG).filter(x => x.file === path.basename(file)));
   }
@@ -552,19 +593,19 @@ async function mustBeText(d) {
 /* ---------------- plan ---------------- */
 
 /* planZips on what the database says now: a few columns of the listings, and only the rows about a zip of the two history tables */
-async function freshPlan(d, written) {
+async function freshPlan(d, written, events) {
   const get = (table, match, cols) => d.db.select(table, match, cols), W = 'task_gid,field,value,status,seen';
   const props = await get('properties', null, COLS), places = await get('places', null, 'id,building_id');
   const writes = (await get('asana_writes', { field: 'zip' }, W)).concat(await get('asana_writes', { field: FX.FIELD }, W));
   const changes = await get('changes', { field: 'zip', source: 'Asana' }, 'property_id,field,source,new_value,note');
-  return planZips({ props, places, listings: d.listings, sent: new Set(Object.keys(written)), writes, changes });
+  return planZips({ props, places, listings: d.listings, sent: new Set(Object.keys(written)), seen: seenIn(events), writes, changes });
 }
 
 async function plan(d) {
   const say = d.say || console.log, now = (d.now || (() => new Date()))();
   const call = (m, p) => { if (m !== 'GET') throw new Error('plan only reads'); return d.call(m, p); };
   const events = readLogs(d.dir, LOG), written = readWritten(d.dir, events);
-  const p = await freshPlan(d, written);
+  const p = await freshPlan(d, written, events);
   const z = await zipFields(call, d.listings), me = await call('GET', '/users/me?opt_fields=name');
   const test = await AW.stageRecord(call, FP.TASK, FP.PROJECT, { who: true, full: true });
   const counts = countsOf(p), unchecked = newestWrites(events).filter(w => !w.checked);
@@ -663,9 +704,11 @@ async function start(d, cmd, state, group) {
   if (!newest || !proofs.some(x => x.file === newest.file && x.event === 'proof-done')) throw new Stop('The newest proof on the test listing has not passed: run prove first.');
   await mustBeText(d);
   const r = runOf(d, 'log', [cmd, state, group]);
-  let now; try { now = await freshPlan(d, r.written); } catch (e) { throw new Stop('The database could not be read (' + e.message + '). Nothing was sent.'); }
+  // an undo closes everything planned before it, for every group
+  if (r.known.some(x => /^zip-fill-undo-/.test(x.file) && Date.parse(x.at) >= Date.parse(p.madeAt))) throw new Stop('An undo was run after this plan was made: run plan again first. Nothing was sent.');
+  let now; try { now = await freshPlan(d, r.written, r.known); } catch (e) { throw new Stop('The database could not be read (' + e.message + '). Nothing was sent.'); }
   // only what the plan listed and a fresh one lists alike: a zip corrected, removed or cleared since is not sent
-  const same = e => now.fill.find(x => x.gid === e.gid && x.id === e.id && x.zip === e.zip && inGroup(x, state, group));
+  const alike = (a, b) => ['gid', 'id', 'zip', 'source', 'state', 'group'].every(k => a[k] === b[k]), same = e => now.fill.find(x => alike(x, e));
   const work = () => {
     const list = [];
     todoOf(p, r.written, state, group).forEach(e => {
@@ -676,15 +719,16 @@ async function start(d, cmd, state, group) {
     });
     return list;
   };
-  const later = todoOf(now, r.written, state, group).filter(x => !p.fill.some(e => e.gid === x.gid && e.zip === x.zip)).length;
-  if (later) r.say(state + ' ' + group + ': ' + later + ' more can be filled that the plan does not have: run plan again to take them in.');
+  const later = todoOf(now, r.written, state, group).filter(x => !p.fill.some(e => alike(x, e))).length;
+  if (later) r.say(state + ' ' + group + ': ' + later + ' more can be filled than the plan has, or from another source: run plan again to take them in.');
+  const w0 = waitsFor(now, r.known, r.written, state, group);
+  if (w0) throw new Stop(w0.join(' ') + ' comes first: it has not passed yet.');
   return { now, r, work, later };
 }
 
 async function first(d, state, group, o) {
   if (state === 'NYC' && group === 'open' && !(o && o.inbox)) throw new Stop('This waits for Matt\'s answer about whose inbox to look at. Once the answer is in the handoff, add ' + INBOX + '. Nothing was sent.');
-  const { now, r, work, later } = await start(d, 'first', state, group), w0 = waitsFor(now, r.known, r.written, state, group);
-  if (w0) throw new Stop(w0.join(' ') + ' comes first: it has not passed yet.');
+  const { r, work, later } = await start(d, 'first', state, group);
   if (passed(r.known, state, group)) throw new Stop(state + ' ' + group + ' has passed already: go on with rest.');
   await r.resume(o && o.mattSaw);
   let landed = landedIn(r.known, state, group), blanks = 0;
@@ -698,7 +742,7 @@ async function first(d, state, group, o) {
   }
   const none = !landed && (r.sent || tried(r.known, state, group).length);
   r.log({ event: 'first-done', state, group, landed, why: landed >= FIRST ? 'five' : none ? 'none landed' : later ? 'plan again' : 'ran out' });
-  if (none) r.say(state + ' ' + group + ': zips were sent and none of them landed, so this group is not finished and the ones after it wait. Tell Matt. Log: ' + r.file);
+  if (none) r.say(state + ' ' + group + ': zips were sent and none of them landed, so this group is not finished and the ones after it wait. Tell Matt. The way on: undo ' + tried(readLogs(d.dir, LOG), state, group).pop().file + ' (it clears nothing here and closes the trial), then plan again.');
   else r.say(state + ' ' + group + ': ' + landed + ' landed and clean' + (landed >= FIRST ? '' : later ? ', and only a new plan has more to try: run plan again, then first' : ', and there are no more to try') + '. Look at Matt\'s inbox, reading only, write the result in the handoff, then run pass. Log: ' + r.file);
   return { landed, file: r.file };
 }
@@ -752,7 +796,7 @@ async function undo(d, name, o) {
   const mine = writesOf(readLogs(d.dir, LOG)).filter(w => w.file === file && w.want);
   if (!mine.length) throw new Stop('That log sent nothing, so there is nothing to undo.');
   // one checked and not there was never ours: a zip there now is somebody else's. One nobody checked may be ours, so it stays in
-  const list = mine.filter(w => !w.checked || w.landed).map(w => ({ gid: w.gid, id: w.id, label: w.label, state: w.state, group: w.group, zip: w.want })), left = mine.length - list.length;
+  const list = mine.filter(w => !w.checked || w.landed).map(w => ({ gid: w.gid, id: w.id, label: w.label, state: w.state, group: w.group, zip: w.want, had: w.base && w.base.had, at: w.at })), left = mine.length - list.length;
   const r = runOf(d, 'undo', ['undo']), gids = new Set(list.map(e => e.gid));
   // first of all, so an undo that stops halfway has cancelled the pass too
   new Set(mine.map(w => w.state + ' ' + w.group)).forEach(k => r.log({ event: 'unpass', state: k.split(' ')[0], group: k.split(' ')[1] }));
@@ -766,7 +810,7 @@ async function undo(d, name, o) {
   const cleared = new Set(newestWrites(r.known).filter(w => w.want === null && w.landed).map(w => w.gid));
   await r.batches(list.filter(e => !cleared.has(e.gid)), e => r.send(e, null, 'undo', e.zip), async (w, l) => { if (l.landed) await forgetZip(d, r, w); });
   r.log({ event: 'undo-done', of: file, sent: r.sent });
-  r.say('Undone: ' + r.sent + ' cleared of ' + list.length + (left ? ', ' + left + ' left alone (it never landed)' : '') + '. The group needs a new first and pass. The permanent list stays, so none is sent again. Log: ' + r.file);
+  r.say('Undone: ' + r.sent + ' cleared of ' + list.length + (left ? ', ' + left + ' left alone (it never landed)' : '') + '. The trial is closed: run plan again before anything else, and this group needs a new first and pass if it has more to fill. The permanent list stays, so none is sent again. Log: ' + r.file);
   return { cleared: r.sent, file: r.file };
 }
 
@@ -805,4 +849,4 @@ async function main(argv, deps) {
 
 if (require.main === module) main(process.argv.slice(2)).then(() => process.exit(0)).catch(e => { console.log(e instanceof Stop ? e.message : 'It stopped: ' + e.message); process.exit(1); });
 
-module.exports = { main, argsOf, planZips, countsOf, evidence, boroughOf, slim, COLS, explained, forMatt, newestWrites, readLogs, Stop, DAILY, FIRST, BATCH };
+module.exports = { main, argsOf, planZips, countsOf, evidence, boroughOf, slim, COLS, holdsIt, explained, forMatt, newestWrites, readLogs, Stop, DAILY, FIRST, BATCH };

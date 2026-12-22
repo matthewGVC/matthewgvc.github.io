@@ -41,13 +41,22 @@
     return session;
   }
 
-  function keepSession(s) {
+  /* isNew: a sign-in that just happened, not a renewed pass. Until the person's place on the team is known (whoReally), every
+     other read waits for it (call): on a first sign-in that place is only taken then, and until it is the database shows
+     them nothing, so a page opened from a colleague's link said "No job called ..." */
+  function keepSession(s, isNew) {
+    var unplaced = !!(s && (isNew || (session && session.unplaced)));
     session = s && s.access_token ? {
       access_token: s.access_token,
       refresh_token: s.refresh_token,
       // a minute of slack, so a token never expires mid-request
       expires_at: Date.now() + Math.max(0, (s.expires_in || 3600) - 60) * 1000
     } : null;
+    if (unplaced && session) session.unplaced = true;
+    return store();
+  }
+
+  function store() {
     try {
       if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       else localStorage.removeItem(SESSION_KEY);
@@ -81,18 +90,18 @@
     email = String(email || '').trim();
     if (!email) return Promise.reject(new Error('Enter your email.'));
     if (!password) return Promise.reject(new Error(password === undefined ? 'Enter your email and password.' : 'Enter your password.'));
-    me = null;
+    me = null; asking = null;
     return auth('token?grant_type=password', { email: email, password: password })
       .then(function (r) {
         if (!r.ok || !r.body.access_token) {
           throw new Error(r.body.error_description || r.body.msg || 'That password was not accepted.');
         }
-        keepSession(r.body);
+        keepSession(r.body, true);
         return true;
       });
   }
 
-  function signOut() { me = null; keepSession(null); }
+  function signOut() { me = null; asking = null; keepSession(null); }
 
   /* Sign in with Google (overhaul 4b, migration 0020): Supabase sends the person to
      Google and back to this page with the session in the address's #fragment.
@@ -137,8 +146,12 @@
     if (!ask || !q.get('id_token') || q.get('state') !== ask.state) return Promise.reject(new Error('Google didn\'t finish signing you in. Try again.'));
     return auth('token?grant_type=id_token', { provider: 'google', id_token: q.get('id_token'), nonce: ask.nonce }, 15000).catch(function () { return { ok: false }; }).then(function (r) {
       if (!r.ok || !r.body.access_token) throw new Error('We couldn\'t sign you in just now. Try again, or ask James.');
-      me = null; keepSession(r.body); return true;
+      me = null; asking = null; keepSession(r.body, true); return true;
     });
+  }
+  /* is this tab's session the one the browser keeps? another tab may have signed out, or in as someone else, since */
+  function stillKept() {
+    try { return (JSON.parse(localStorage.getItem(SESSION_KEY)) || {}).access_token === session.access_token; } catch (e) { return false; }
   }
   function driveToken(body, access) {
     return fetch(CFG.url + '/functions/v1/drive-token', { method: 'POST',
@@ -152,12 +165,15 @@
     if (h.indexOf('access_token=') === -1) return false;
     var q = new URLSearchParams(h.slice(1));
     if (!q.get('access_token') || !q.get('refresh_token')) return false;
-    keepSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 });
+    keepSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 }, true);
     // Drive's pass for this hour, and the long-lasting permission for the server to keep
     if (q.get('provider_token')) {
       try { global.sessionStorage.setItem('gvc.drive.web.token', JSON.stringify({ value: q.get('provider_token'), until: Date.now() + 3500 * 1000 })); } catch (e) { /* this tab only */ }
     }
-    if (q.get('provider_refresh_token')) driveToken({ action: 'store', refresh_token: q.get('provider_refresh_token') }, q.get('access_token')).catch(function () { /* asked again next time */ });
+    // the server keeps it only for someone on the team, so a first sign-in's waits until their place is made
+    if (q.get('provider_refresh_token')) Promise.resolve().then(whoReally).catch(function () { /* the server decides */ })
+      .then(function () { return driveToken({ action: 'store', refresh_token: q.get('provider_refresh_token') }, q.get('access_token')); })
+      .catch(function () { /* asked again next time */ });
     try { global.history.replaceState(null, '', global.location.pathname + global.location.search); } catch (e) { /* the address keeps the fragment */ }
     return true;
   }
@@ -169,7 +185,7 @@
      read (a network blip, or before that table exists) the same stand-in comes
      back with checkFailed: true, so a page can tell "not on the team list"
      from "couldn't check"; that answer isn't kept, the next ask reads again. */
-  var me = null;
+  var me = null, asking = null;   // asking: one question at a time, however many parts of the page want to know
   /* "View as" (who-sees.js PREVIEWS): only for the owner, only on a workspace page (never the office TV or a tool), and only
      while this tab's session says so. The answer is a NEW object with the previewed person's name, role and markets; the
      owner's own email stays (Drive links open as them), preview: true marks it, and real holds who is truly signed in. */
@@ -190,6 +206,18 @@
   function whoAmI() { return whoReally().then(viewAs); }
   function whoReally() {
     if (me) return Promise.resolve(me);
+    if (asking) return asking;
+    var mine = asking = askWho().then(function (who) {
+      if (asking === mine) {
+        asking = null;
+        if (!who.checkFailed) me = who;
+        if (who.role && session && session.unplaced) { delete session.unplaced; if (stillKept()) store(); }
+      }
+      return who;
+    }, function (e) { if (asking === mine) asking = null; throw e; });
+    return mine;
+  }
+  function askWho() {
     return fresh().then(function (s) {
       return fetch(CFG.url + '/auth/v1/user', {
         headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + s.access_token }
@@ -211,7 +239,7 @@
             });
           }, function () { return fallback; });
         }, function () { return Object.assign({}, fallback, { checkFailed: true }); });
-    }).then(function (who) { if (!who.checkFailed) me = who; return who; });
+    });
   }
 
   /* The one sign-in box every tool uses: email + password, in a dialog.
@@ -305,6 +333,7 @@
      out"). Reads are safe to repeat, so they wait and try again before
      giving up; writes are not, so they fail at once and the agent decides. */
   var RETRY_WAITS = [1500, 4000];
+  var PLACING = /^\/rest\/v1\/(members\?|rpc\/(claim_member|my_member)$)/;   // what finding someone's place asks: these never wait for it
 
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 
@@ -318,6 +347,9 @@
     };
 
     return fresh().then(function (s) {
+      if (!s.unplaced || PLACING.test(path)) return s;
+      return whoReally().then(function () { return s; }, function () { return s; });
+    }).then(function (s) {
       var headers = {
         apikey: CFG.publishableKey,
         authorization: 'Bearer ' + s.access_token

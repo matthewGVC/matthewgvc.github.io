@@ -108,6 +108,15 @@ function keptFields(raw) {
 }
 
 const nm = o => (o && o.name) || null;
+
+/* a task's name without a PIN, passcode, password or account number someone typed into it: a schedule is seen by the whole team.
+   The rest of that step of the name goes with it, up to " & ", " / ", " + ", an arrow or a comma: better a short name than half a number. */
+const STEP = String.raw`(?:(?!\s+[&+→|/]\s|[,;](?:\s|$)).)`, STEP_END = String.raw`(?=\)?(?:\s+[&+→|/]\s|[,;](?:\s|$)|$))`;
+const SECRETS = [
+  new RegExp(String.raw`\b(pins?(?: ?codes?)?|account ?(?:no\.?|num\.?|number|#)|acct\.?|pass ?(?:words?|codes?)|pwd?)(?![a-z])(?=(?:${STEP}*?\d){3})${STEP}*?${STEP_END}`, 'gi'),
+  new RegExp(String.raw`\b(pass ?(?:words?|codes?)|pwd?)(?:\s+is\b|\s*[:=(#]|-(?=\S*\d)|\s+[-–—]\s|\s+(?=\S*\d))\s*\S*?${STEP}*?${STEP_END}`, 'gi')
+];
+const nameOf = raw => typeof raw.name === 'string' ? SECRETS.reduce((s, re) => s.replace(re, '$1').replace(s.search(re) === -1 ? /$^/ : /^([^(]*)\)/, '$1'), raw.name) : raw.name;
 const gidOf = o => (o && o.gid) || null;
 
 function membership(raw, projectGid) {
@@ -119,7 +128,7 @@ function keepTask(raw, projectGid) {
   const m = membership(raw, projectGid);
   return {
     gid: raw.gid,
-    name: raw.name,
+    name: nameOf(raw),
     completed: !!raw.completed,
     completedAt: raw.completed_at || null,
     dueOn: raw.due_on || null,
@@ -137,7 +146,7 @@ function keepTask(raw, projectGid) {
 function keepSubtask(raw) {
   return {
     gid: raw.gid,
-    name: raw.name,
+    name: nameOf(raw),
     completed: !!raw.completed,
     completedAt: raw.completed_at || null,
     dueOn: raw.due_on || null,
@@ -150,7 +159,7 @@ function keepSubtask(raw) {
 function keepScheduleTask(raw, projectGid) {
   return {
     gid: raw.gid,
-    name: raw.name,
+    name: nameOf(raw),
     section: nm(membership(raw, projectGid).section),
     parentGid: gidOf(raw.parent),
     startOn: raw.start_on || null,
@@ -187,7 +196,7 @@ function keepPerson(raw) {
   const team = by['GVC Internal Team'];
   return {
     gid: raw.gid,
-    name: raw.name,
+    name: nameOf(raw),
     section,
     title: by['Title'] || null,
     state: by['📍 State'] || null,
@@ -202,7 +211,7 @@ function keepLoose(raw, projectGid) {
   const m = (raw.memberships || [])[0] || {};
   return {
     gid: raw.gid,
-    name: raw.name,
+    name: nameOf(raw),
     projectGid: gidOf(m.project) || projectGid || null,
     dueOn: raw.due_on || null,
     completedAt: raw.completed_at || null,
@@ -222,7 +231,7 @@ const PROPERTY_TAG = /^🏡\s*\d{4} Properties$/;
 
 function keepPost(raw, projectGid) {
   const m = membership(raw, projectGid);
-  const out = { gid: raw.gid, name: raw.name, completed: !!raw.completed, completedAt: raw.completed_at || null,
+  const out = { gid: raw.gid, name: nameOf(raw), completed: !!raw.completed, completedAt: raw.completed_at || null,
     dueOn: raw.due_on || null, section: nm(m.section), projectGid: gidOf(m.project) || projectGid || null,
     tags: [], format: null, stage: null, link: null };
   (raw.custom_fields || []).forEach(cf => {
@@ -254,7 +263,7 @@ function keepPipelineTask(raw, projectGid, fieldGids) {
   const pick = key => (by[f[key]] ? valueOf(by[f[key]]) : null);
   return {
     gid: raw.gid,
-    name: raw.name,
+    name: nameOf(raw),
     completed: !!raw.completed,
     modifiedAt: raw.modified_at || null,
     startOn: raw.start_on || null,

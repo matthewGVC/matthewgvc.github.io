@@ -1,5 +1,5 @@
 /* ============================================================
-   FOLDER PREVIEW: what "Make its folder" and "Add a property to Drive" show before anything is asked
+   FOLDER PREVIEW: what "Make its folder" and "Add a property/building" show before anything is asked
    (stage 9). The name and path are the rule's own (naming.js, place-folder.js, markets.js), the same ones
    the desktop uses to make the folder, so the preview and the result agree.
 

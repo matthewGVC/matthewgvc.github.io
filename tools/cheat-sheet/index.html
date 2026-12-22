@@ -106,7 +106,7 @@
 'use strict';
 /* LISTING CHEAT SHEET (11-04, from Ayuen's Notion "CheatSheets"): one Letter page for the agents on a
    listing, drawn live from the job's facts (GVC_FACTS.shown), so it is never out of date and nothing is
-   saved. Opened from the job page's Facts card (?listing=<slug>) or picked here. Team only: it prints
+   saved. Opened from the screen Cheat Sheet (?listing=<slug>) or picked here. Team only: it prints
    the keys and the managing agent's contacts. Empty facts are left off unless "Print the empty lines".
    A unit in a building also shows the building's facts (job.building, read from its place: the unit's own value
    overrides). window.__render(job) draws a given job, building and all, with no network (tests).
@@ -134,7 +134,7 @@ function sheet(job) {
     return '<div class="cs"><div class="cs-empty"><b>This page isn\'t part of your workspace.</b><a href="../../workspace/">Go to the Overview</a></div></div>';
   }
   if (!job) {
-    return '<div class="cs"><div class="cs-empty"><b>Pick a listing</b>' + esc(state.msg || 'Choose one in the panel, or open the cheat sheet from a job\'s Facts card.') + '</div></div>';
+    return '<div class="cs"><div class="cs-empty"><b>Pick a listing</b>' + esc(state.msg || 'Choose one in the panel, or press Cheat Sheet at the top of a listing\'s page.') + '</div></div>';
   }
   const core = job.core || {};
   // the sections and their words come from GVC_CHEAT, the same renderer the screen page uses, in two halves (The apartment, The building);

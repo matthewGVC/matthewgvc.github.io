@@ -1,6 +1,6 @@
 /* ============================================================
    FOLDER ASK: the browser side of asking Matt's desktop to make a property's Drive folder, shared by the job
-   page's Make its folder and the Add a property to Drive page (stage 9; the Errors page's Make it does the same
+   page's Make its folder and the Add a property/building page (stage 9; the Errors page's Make it does the same
    by itself). Words match the Errors page's M35 line.
 
      GVC_FOLDER_ASK.send(row)        → Promise<{ req, joined }>: queues the folder_requests row (GVC_FOLDER_REQUEST.rowOf);
@@ -81,7 +81,11 @@
   }
   function startSwitch() {
     return P().call('/rest/v1/sync_state?kind=eq.' + FR().START_KIND + '&select=kind,checked_at,ok,detail&limit=1')
-      .then(function (r) { return FR().startMarkets(r && r[0]); }, function () { return []; });
+      .then(function (r) {
+        var row = r && r[0], on = FR().startMarkets(row);
+        on.paused = on.length || !row ? [] : FR().startMarkets(row, row.checked_at);   // switched on there, but the desktop app has gone quiet
+        return on;
+      }, function () { return []; });
   }
   function backMarkets() {
     var SM = global.GVC_STAGE_MOVES, codes = global.GVC_MARKETS.CODES.filter(function (c) { return SM.switchKind(c); });

@@ -3,7 +3,8 @@
 
      GVC_JP.deals.rows(deals, currentId) → { live: [{ slug, word, kind, here }],
                                               past: [{ slug, year, type, soldPrice, word, dates: [{ word, day }] }] }
-     GVC_JP.deals.html(ctx)              → the Deals card ('' when the place has one deal)
+     GVC_JP.deals.html(ctx, foot)        → the Deals card ('' when the place has one deal); foot: HTML for its last lines
+                                           (deal-link.js's past deals)
 
    A place (an apartment or house) can carry several deals: a sale and its
    rental, or a listing years after the last. `deals` are the database's rows
@@ -65,7 +66,7 @@
     return { live: live, past: past };
   }
 
-  function html(ctx) {
+  function html(ctx, foot) {
     var deals = ctx.deals || [];
     if (deals.length < 2) return '';
     var esc = ctx.esc, I = ctx.I, W_ = W(), r = rows(deals, ctx.row.id);
@@ -78,7 +79,7 @@
       return '<details class="fx" data-deal-past><summary>' + esc(head) + '</summary><div class="deal-row">' +
         (d.dates.length ? esc(d.dates.map(function (x) { return x.word + ' ' + W_.fmtDayYear(x.day); }).join(' · ')) + ' ' : '') + link(d.slug, 'Open') + '</div></details>';
     }).join('');
-    return '<div class="card" id="dealsCard"><div class="card-h"><div><h2>Deals</h2><p>Everything on this place: what is live now, and what came before.</p></div></div>' + live + past + '</div>';
+    return '<div class="card" id="dealsCard"><div class="card-h"><div><h2>Deals</h2><p>Everything on this place: what is live now, and what came before.</p></div></div>' + live + past + (foot || '') + '</div>';
   }
 
   return { rows: rows, html: html };

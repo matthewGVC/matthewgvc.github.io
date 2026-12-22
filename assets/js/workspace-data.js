@@ -348,7 +348,7 @@
   function belongs(d, p) { return p.dev_project_id === d.id || (p.id === d.house_listing_id && !p.dev_project_id); }
   /* its Asana task was deleted, merged away or marked a duplicate: from the row, or the column a small read asks for */
   function goneOf(p) { return !!((p.asana && p.asana.gone) || p.gone); }
-  function inTjList(p) { var s = (p.asana && p.asana.section) || p.asana_section; return !s || s === 'TJ New Dev'; }
+  function inTjList(p) { var s = (p.asana && p.asana.section) || p.asana_section; return !s || /TJ New Dev/i.test(s); }   // Asana's own name for it starts with an emoji
   var ON_SALE = ['Live', 'Accepted offer', 'In contract'], LISTED = ['Prep', 'Sold', 'Rented'];   // not Off market: that house is still being built
   /* one development in HOMES: marks its listings' jobs, takes the folded ones out of `jobs` and onto its own */
   function foldHomes(d, props, jobs) {

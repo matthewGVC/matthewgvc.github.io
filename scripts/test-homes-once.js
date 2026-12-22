@@ -22,7 +22,7 @@ const NOW = Date.now(), iso = n => new Date(NOW + n * 864e5).toISOString(), day 
 const line = (code, text) => ({ list: [{ code, key: code + ':drive', text, values: { a: 1 }, since: day(-2), who: [] }], dismissed: {} });
 const home = (id, slug, label, dev, stage, unit, over) => Object.assign({ id, slug, label, kind: 'sale', side: 'list', market: 'NJ', stage, stage_source: 'Asana', version: 1, dev_project_id: dev, place_id: null, created_at: iso(-90),
   core: { address: label.split(' (')[0], unit, city: 'Red Bank', agentIds: ['marli-silver'] }, unit, agent_ids: ['marli-silver'], milestones: {}, est: null, documents: [], de: null, de_listing_id: null, asana_gid: id.replace(/\D/g, '') + '77',
-  asana: { section: 'TJ New Dev' }, asana_section: 'TJ New Dev', folder_state: 'linked', drive_folder: 'x/' + slug, scan: {}, match: { list: [], dismissed: {} } }, over);
+  asana: { section: '🏗️TJ New Dev' }, asana_section: '🏗️TJ New Dev', folder_state: 'linked', drive_folder: 'x/' + slug, scan: {}, match: { list: [], dismissed: {} } }, over);
 const dev = (id, slug, label, over) => Object.assign({ id, slug, label, market: 'NJ', status: 'active', archived_at: null, version: 1, folder_state: 'linked', drive_folder: 'x/' + slug, house_listing_id: null, facts: { kind: 'sfh', town: 'Red Bank' },
   milestones: { landClosed: { done: true, on: '2026-03-01', source: 'Asana' } }, milestone_hints: [], asana_map: {}, overview: {}, units: null, match: { list: [], dismissed: {} } }, over);
 const LISTED = { asana: { section: 'Active' }, asana_section: 'Active' };

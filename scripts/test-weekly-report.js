@@ -41,7 +41,7 @@ check('no banned words', /\bDE\b|helper/.test(R.build({ properties: [prop({ matc
 {
   const d = { id: 'dB', slug: '619-bradley', label: '619 Bradley', market: 'NJ', status: 'active', house_listing_id: 'b1', milestones: {}, facts: {}, overview: {} };
   const h = (o) => prop(Object.assign({ id: 'b1', slug: '619-bradley-ave', label: '619 Bradley Ave', market: 'NJ', stage: 'Live', dev_project_id: 'dB', core: { address: '619 Bradley Ave' }, asana: { section: 'Active' } }, o));
-  const listed = R.build({ properties: [h()], devProjects: [d] }, { today: '2026-11-02' }).html, folded = R.build({ properties: [h({ stage: 'Prep', asana: { section: 'TJ New Dev' } })], devProjects: [d] }, { today: '2026-11-02' }).html;
+  const listed = R.build({ properties: [h()], devProjects: [d] }, { today: '2026-11-02' }).html, folded = R.build({ properties: [h({ stage: 'Prep', asana: { section: '🏗️TJ New Dev' } })], devProjects: [d] }, { today: '2026-11-02' }).html;
   check('a listed home\'s development leaves the no-schedule line; one still to be listed is on it', [/No schedule linked yet/.test(listed), /No schedule linked yet[\s\S]*619 Bradley/.test(folded)], [false, true]);
 }
 const n = R.build({ properties: [prop()], changes: [{ property_id: 'p1', at: '2026-11-01T10:00:00Z', field: null, note: 'Buyer\'s lender asked for the appraisal' },

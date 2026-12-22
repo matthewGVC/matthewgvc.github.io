@@ -272,6 +272,11 @@ A new sold list goes in by hand (`pip install openpyxl` once):
 
 A held task is one it was not sure of: correct its name, closing date or Deal Side in Asana and the next morning's run takes it.
 `node helper/deals/closings.js now` builds the set by hand and lists what is held. Test: `node scripts/test-closings.js`.
+A sale typed twice in the sold list (same home, day and price) is counted once, and the log line says so.
+
+**The map's points** (migration 0056: `deals/points.js`). The same morning run looks up any address it has not asked about yet, 25 a day at most, and keeps the answer
+in `deal_points`. `node helper/deals/points.js` does it by hand (700 at most); `--again` asks again about the ones that could not be placed. It asks New York City's
+address service and the US Census, both free and without a key, and sends a number and street, town and zip only. Test: `node scripts/test-deal-points.js`.
 
 ## Install (once per PC)
 

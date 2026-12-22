@@ -348,13 +348,13 @@ async function openMore(page) {
 }
 const LISTING = '/workspace/job/?listing=100-example-st-4a';
 
-/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/7 ... 7/7), each running the
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/8 ... 8/8), each running the
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
-const SHARDS = 7;
+const SHARDS = 8;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1];   // (26, "Take it off the market", is about 90 seconds: a shard of its own; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8];   // (26, "Take it off the market", is about 90 seconds, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -3441,7 +3441,7 @@ function part(n) {
     /* --- the quiet line: how it comes back, or a deal that falls through, is done in Asana --- */
     {
       const OFFSAY = 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.';
-      const DEALSAY = 'If the deal falls through, move it back to Active in Asana. Asana then rebuilds its checklist and tells the team.';
+      const DEALSAY = 'If the deal falls through, move it back to Active in Asana.';   // (Active brings no checklist: Asana's own rules, 2026-12-21)
       const quiet = async (o, extra) => { const x = await see(o, extra); const out = await x.page.evaluate(() => { const q = document.getElementById('stageBringBack'); return q ? [q.textContent.replace(/\s+/g, ' ').trim(), [...q.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href'), a.target, a.rel]), q.querySelectorAll('button').length, !!q.closest('.hd')] : null; });
         const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : out; };
       const PL = 'https://app.asana.com/0/1200/1201';
@@ -3471,7 +3471,7 @@ function part(n) {
       check('stage ask: with no control the card\'s header holds its heading alone', await (async () => { const x = await see({ who: AGENT }); const out = await x.page.evaluate(() => { const h = document.getElementById('stageAskHost'); return [!!h, h ? getComputedStyle(h).display : null, document.querySelectorAll('#stagesCard .card-h button').length]; }); await x.ctx.close(); return out; })(), [true, 'none', 0]);
       check('stage ask: by listing: not a buy side, not one with no Asana task, not one whose Asana task is gone',
         [await drawn({ prop: { side: 'buy' } }), await drawn({ prop: { asana_gid: null } }), await drawn({ prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } })], [0, 0, 0]);
-      check('stage ask: New York only: a New Jersey listing has no control (and its page never asks about the switch or the asks), nor does a pitch or a development',
+      check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
         await (async () => {
           const out = [];
           for (const path of ['/workspace/job/?listing=5-shore-rd', '/workspace/job/?pitch=90-pitch-st-11b', '/workspace/job/?dev=619-example-ave']) {
@@ -3481,7 +3481,7 @@ function part(n) {
             await x.ctx.close();
           }
           return out;
-        })(), [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+        })(), [[0, 2, 0], [0, 1, 0], [0, 1, 0]]);
       check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or a row older than 15 minutes means no control; 10 minutes old still draws it (a margin for a slow run)',
         [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
           await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(Date.now() - 10 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 0, 1]);
@@ -3718,15 +3718,21 @@ function part(n) {
       // the confirm sentences: their own, never WILL; the two-sets sentence only with an open step
       const OPEN = [{ block: 'Prep', steps: [{ name: 'Photos', done: true }, { name: 'Floorplan', done: false }] }], SHUT = [{ block: 'Prep', steps: [{ name: 'Photos', done: true }] }];
       const conf = async (o, move) => { const x = await see(o); await pick(x.page, move); const r = [await text(x.page, '#stageConfirmText'), await text(x.page, '#stageConfirmNote'), await text(x.page, '#stageYes')]; await x.ctx.close(); return r; };
-      const BA = NAME + ' goes back to Active. Asana rebuilds its checklist and emails the team.', BP = NAME + ' goes back to In Prep to List. Asana rebuilds its checklist and emails the team.', TWO = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
+      const BA = NAME + ' goes back to Active. Asana adds no new checklist.', BP = NAME + ' goes back to In Prep to List. Asana rebuilds its checklist and emails the team.', TWO = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
       check('R3c: the bring-back confirm sentences and Yes: their own words, no WILL, and the note about Elliman\'s site',
         [await conf({ prop: grave(), sw: BK }, 'back-active'), await conf({ prop: grave(), sw: BK }, 'back-prep')], [[BA, NOTE, 'Yes, bring it back'], [BP, NOTE, 'Yes, bring it back']]);
       check('R3c: the two-sets sentence appears with at least one open step in the stored checklist, and not with none done-only or none at all',
         [await conf({ prop: grave({ checklist: OPEN }), sw: BK }, 'back-active'), await conf({ prop: grave({ checklist: SHUT }), sw: BK }, 'back-active'), await conf({ prop: grave({ checklist: [] }), sw: BK }, 'back-prep'), await conf({ prop: grave({ checklist: OPEN }), sw: BK }, 'back-prep')].map(x => x[0]),
-        [BA + TWO, BA, BP, BP + TWO]);
+        [BA, BA, BP, BP + TWO]);
+      const dated = (on, more) => grave(Object.assign({ checklist: OPEN, fields: Object.assign({ '🗓️ Exclusive Date': on }, more || {}) }));
+      check('R11: Back to In Prep says a checklist comes only when one will: with the exclusive date filled in, or a New Development, none does; with it empty, or not read, today\'s sentence',
+        [await conf({ prop: dated('2026-11-02'), sw: BK }, 'back-prep'), await conf({ prop: dated(null, { 'ℹ️ Property Type': 'New Development' }), sw: BK }, 'back-prep'), await conf({ prop: dated(null), sw: BK }, 'back-prep')].map(x => x[0]),
+        [NAME + ' goes back to In Prep to List. Asana adds no new checklist.', NAME + ' goes back to In Prep to List. Asana adds no new checklist.', BP + TWO]);
+      check('R11: the quiet line the same: nothing about a checklist when none will come, and only of In Prep to List when one will', await (async () => { const out = []; for (const on of ['2026-11-02', null]) { const x = await see({ prop: dated(on), sw: SW('off') }); out.push(await text(x.page, '#stageBringBack')); await x.ctx.close(); } return out; })(),
+        ['To bring it back, move it in Asana.', 'To bring it back, move it in Asana. Moved to In Prep to List, it gets a new checklist and the team is emailed.']);
       // fell through: opens straight on the confirm step
-      const FT = 'The deal on ' + NAME + ' fell through. It goes back to Active. Asana should rebuild its Active checklist and email the team.';
-      const FTR = 'The application on ' + NAME + ' fell through. It goes back to Active. Asana should rebuild its Active checklist and email the team.';
+      const FT = 'The deal on ' + NAME + ' fell through. It goes back to Active. Asana adds no new checklist.';
+      const FTR = 'The application on ' + NAME + ' fell through. It goes back to Active. Asana adds no new checklist.';
       t = await see({ prop: deal('In contract'), sw: BK }); p = t.page;
       await p.click('#stageAskBtn');
       check('R3c: The deal fell through opens straight on its confirm step (one move, no list): an alertdialog, the focus on the sentence, Yes and Cancel; the sentence is its own and never WILL',
@@ -4324,6 +4330,123 @@ function part(n) {
       if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/listing-' + width + '.png' });
       await t.ctx.close();
     }
+  }
+
+  /* --- R11: the stage moves in New Jersey and Florida, each on its own switch, and a one-house development's Stages and dates card --- */
+  if (part(31)) {
+    const KIND = { NJ: 'stage-write-nj', FL: 'stage-write-fl' };
+    const S = (kind, detail, over) => Object.assign({ kind, checked_at: iso(Date.now()), ok: true, detail }, over || {});
+    const HELD = '1212670906141693';   // assets/js/stage-moves.js PIPELINE_HELD
+    const SHAPE = { sale: { market: 'NJ', kind: 'sale' }, rental: { market: 'NJ', kind: 'rental' }, florida: { market: 'FL', kind: 'sale' } };
+    const N = '5 Shore Rd', AT = '/workspace/job/?listing=5-shore-rd', X = '🗓️ Exclusive Date';
+    const book = (shape, prop, asana, sw) => { const R = rowsFor(), r = R.properties.find(x => x.id === 'p7');
+      Object.assign(r, { asana_gid: '1207', label: N }, SHAPE[shape] || {}, prop || {}); r.asana = Object.assign({ gid: '1207', projectGid: 'PX', section: 'Active', permalink: 'https://app.asana.com/0/1/1207' }, asana || {});
+      R.sync_state = sw === undefined ? [S(KIND[r.market], 'on+back')] : sw; return R; };
+    const JAMES = { name: 'James Sample', initials: 'JS', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }, KARL = { name: 'Karl Sample', initials: 'KS', role: 'ops', market: 'FL', markets: ['FL'] };
+    const go = (rows, o) => open(browser, Object.assign({ path: AT, rows, members: [{ name: 'Owner Sample', initials: 'OS', role: 'owner' }] }, o || {}));
+    const n = (pg, sel) => pg.$$eval(sel, e => e.length);
+    // what the page draws: [the trigger's words, the quiet line, the still-being-built line, errors]
+    const drawn = async (rows, o) => { const x = await go(rows, o); const r = [await text(x.page, '#stageAskBtn'), await text(x.page, '#stageBringBack'), await text(x.page, '#stageBuilding')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
+    const confirm = async (rows, move) => { const x = await go(rows); await x.page.click('#stageAskBtn'); if (move) await x.page.click('[data-stage-move="' + move + '"]'); const s = await text(x.page, '#stageConfirmText'); await x.ctx.close(); return s; };
+    const OFF = 'Take it off the market', BACK = 'Bring it back', FELL = 'The deal fell through', APP = 'Application fell through', GR = { section: '🪦 Graveyard' };
+    const BUILT = 'This house is still being built. When it\'s ready to list, move it to In Prep to List in Asana.';
+    const QOFF = 'To bring it back, move it in Asana.', QDEAL = 'If the deal falls through, move it back to Active in Asana.', NONE = ' Asana adds no new checklist.';
+
+    for (const shape of ['sale', 'rental', 'florida']) {
+      const mine = KIND[SHAPE[shape].market], other = KIND[SHAPE[shape].market === 'NJ' ? 'FL' : 'NJ'];
+      const deal = shape === 'rental' ? APP : FELL, b = (st, a, sw) => drawn(book(shape, { stage: st }, a, sw)), DATED = Object.assign({ fields: { [X]: '2026-11-02' } }, GR);
+      check('markets, ' + shape + ', switched on: the same moves by stage as New York', await Promise.all([b('Prep'), b('Live'), b('Off market', GR), b('Accepted offer'), b('In contract'), b('Sold')]),
+        [[OFF, null, null], [OFF, null, null], [BACK, null, null], [deal, null, null], [deal, null, null], [null, null, null]]);
+      check('markets, ' + shape + ', switched off (another market\'s switch lends it nothing): no control, and the quiet line on the stages New York shows it', await Promise.all([b('Live', null, [S('stage-write', 'on+back')]), b('Off market', DATED, []), b('In contract', null, [S(other, 'on+back')])]),
+        [[null, null, null], [null, QOFF, null], [null, QDEAL, null]]);
+      check('markets, ' + shape + ': a word 16 minutes old, or one that failed, is off', [(await b('Live', null, [S(mine, 'on', { checked_at: iso(Date.now() - 16 * 60e3) })]))[0], (await b('Live', null, [S(mine, 'on', { ok: false })]))[0]], [null, null]);
+    }
+    /* what each says Asana does, true for that market and that listing */
+    check('markets: a take-off emails nobody in any market', await Promise.all([confirm(book('sale'), 'lost'), confirm(book('florida'), 'paused')]), ['We lost ' + N + '. The workspace moves the task in Asana. Nobody is emailed.', N + ' is off the market for now. The workspace moves the task in Asana. Nobody is emailed.']);
+    check('markets: back to Active, by either move, brings no checklist', await Promise.all([confirm(book('sale', { stage: 'Off market' }, GR), 'back-active'), confirm(book('florida', { stage: 'In contract' })), confirm(book('rental', { stage: 'Accepted offer' }))]),
+      [N + ' goes back to Active.' + NONE, 'The deal on ' + N + ' fell through. It goes back to Active.' + NONE, 'The application on ' + N + ' fell through. It goes back to Active.' + NONE]);
+    const list = done => [{ block: 'prep', steps: [{ name: 'Photos', done: true }, { name: 'Sign', done }] }];
+    const prep = (shape, on, ck) => confirm(book(shape, { stage: 'Off market' }, Object.assign({}, GR, { checklist: ck || [], fields: on === undefined ? {} : { [X]: on } })), 'back-prep');
+    const P0 = N + ' goes back to In Prep to List.', YES = ' Asana adds its checklist and may email people.', TWO = ' It already has a checklist, so there will be two. Nothing here removes the old one.';
+    check('markets: back to In Prep in New Jersey: a checklist only while the exclusive date is empty; when that was not read, only what may happen', await Promise.all([prep('sale', null), prep('sale', '2026-11-02'), prep('sale')]), [P0 + YES, P0 + NONE, P0 + ' Asana may add its checklist and email people.']);
+    check('markets: a checklist already there is said, finished or open, when another will come, and not when none will', await Promise.all([prep('sale', null, list(true)), prep('sale', null, list(false)), prep('sale', undefined, list(true)), prep('sale', '2026-11-02', list(false))]),
+      [P0 + YES + TWO, P0 + YES + TWO, P0 + ' Asana may add its checklist and email people. It already has a checklist, so there may be two. Nothing here removes the old one.', P0 + NONE]);
+    check('markets: Florida has no such checklist', await Promise.all([prep('florida', null, list(false)), prep('florida')]), [P0 + NONE, P0 + NONE]);
+    check('markets: the quiet line says the same', [(await drawn(book('sale', { stage: 'Off market' }, Object.assign({ fields: { [X]: null } }, GR), [])))[1], (await drawn(book('sale', { stage: 'Off market' }, GR, [])))[1], (await drawn(book('florida', { stage: 'Off market' }, GR, [])))[1]],
+      [QOFF + ' Moved to In Prep to List, it gets a new checklist and people may be emailed.', QOFF + ' Moved to In Prep to List, it may get a new checklist and people may be emailed.', QOFF]);
+    /* who */
+    const AG = m => ({ members: [{ name: 'Agent Sample', initials: 'AG', role: 'team', market: m, markets: [m] }] });
+    check('markets, who: James has both states, Karl Florida alone, an agent neither', [(await drawn(book('sale'), { members: [JAMES] }))[0], (await drawn(book('florida'), { members: [JAMES] }))[0], (await drawn(book('florida'), { members: [KARL] }))[0], await drawn(book('sale', { stage: 'In contract' }), { members: [KARL] }), await drawn(book('sale'), AG('NJ')), await drawn(book('florida', { stage: 'In contract' }), AG('FL'))],
+      [OFF, OFF, OFF, [null, null, null], [null, null, null], [null, null, null]]);
+    { const as = k => ({ init: 'sessionStorage.setItem("gvc.viewas", "' + k + '")' });
+      const x = await go(book('sale'), { ...as('ops-nj-fl') });
+      check('markets, View as James: drawn, disabled, "Preview only", nothing to open', [await x.page.$eval('#stageAskBtn', b => [b.disabled, b.textContent]), await text(x.page, '#stageAskPreview'), await n(x.page, '#stageSheet')], [[true, OFF], 'Preview only', 0]); await x.ctx.close();
+      check('markets, View as New York\'s ops manager: nothing', await drawn(book('sale'), as('ops-nyc')), [null, null, null]); }
+    /* the whole of one move, the keyboard, both widths */
+    for (const width of [1280, 390]) {
+      const x = await go(book('sale'), { members: [JAMES] }), p = x.page;
+      const shot = async (pg, nm) => { if (!process.env.SHOTS) return; await pg.evaluate(() => { const c = document.getElementById('stagesCard'); if (c) scrollTo(0, Math.max(0, c.getBoundingClientRect().top + scrollY - 330)); }); await pg.screenshot({ path: process.env.SHOTS + '/r11-' + nm + '-' + width + '.png' }); };
+      await p.setViewportSize({ width, height: 844 }); await settle(p);
+      const side = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+      await shot(p, 'take-off-link');
+      await p.focus('#stageAskBtn'); await p.keyboard.press('Enter'); await shot(p, 'take-off-reasons');
+      const first = await p.evaluate(() => document.activeElement.getAttribute('data-stage-move'));
+      await p.keyboard.press('Escape');
+      check('markets at ' + width + ': the keyboard opens it on its first row, and Escape shuts it with the focus back', [first, await p.evaluate(() => document.activeElement.id), await p.$eval('#stageSheet', d => d.open), await side()], ['lost', 'stageAskBtn', false, true]);
+      await p.click('#stageAskBtn'); await p.click('[data-stage-move="lost"]'); await shot(p, 'take-off-confirm');
+      check('markets at ' + width + ': Yes and Cancel are tall enough to tap, nothing scrolls sideways', [await p.$$eval('#stageYes, #stageNo', b => b.every(e => e.getBoundingClientRect().height >= 44)), await side()], [true, true]);
+      await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('markets at ' + width + ': asked once, and the line says so', [x.asks, /^Avery marked it lost at .+\. Asana is updating\.$/.test(await text(p, '#stageLine')), await side(), x.errors], [[{ p_id: 'p7', p_move: 'lost' }], true, true, []]);
+      await shot(p, 'take-off-waiting'); await x.ctx.close();
+      if (process.env.SHOTS) for (const [nm, rows, open1] of [['bring-back-confirm', book('sale', { stage: 'Off market' }, Object.assign({ checklist: list(true), fields: { [X]: null } }, GR)), 'back-prep'], ['deal-confirm', book('florida', { stage: 'In contract' }), true],
+        ['still-being-built', book('sale', { stage: 'Prep' }, { section: '🏗️TJ New Dev' }), null], ['switched-off', book('sale', { stage: 'Off market' }, GR, []), null]]) {
+        const y = await go(rows, { members: [JAMES] }); await y.page.setViewportSize({ width, height: 844 }); await settle(y.page);
+        if (open1) { await y.page.click('#stageAskBtn'); if (open1 !== true) await y.page.click('[data-stage-move="' + open1 + '"]'); }
+        await shot(y.page, nm); await y.ctx.close();
+      }
+    }
+    /* what each refusal and each reason reads as */
+    { const no = async msg => { const x = await go(book('sale'), { askFail: msg }); await x.page.click('#stageAskBtn'); await x.page.click('[data-stage-move="lost"]'); await x.page.click('#stageYes'); await x.page.waitForFunction(() => document.getElementById('stageMsg').textContent); const s = await text(x.page, '#stageMsg'); await x.ctx.close(); return s; };
+      check('markets: the database\'s two new refusals, one sentence each', await Promise.all([no('still being built'), no('on the pipeline'), no('switched off')]),
+        ['This house is still being built. Move it in Asana when it\'s ready to list.', 'This listing is on the new development pipeline too. Move it in Asana.', 'This is switched off right now. Change it in Asana instead.']);
+      const SAY = require('../helper/asana-write.js').STAGE_SAY;
+      const line = async k => { const R = book('sale'); R.asana_writes = [{ id: 'w', property_id: 'p7', field: 'stage', value: 'lost', asked_by: 'Avery Sample', status: 'failed', error: SAY[k], asked_at: iso(Date.now() - 6e4), done_at: null }]; const x = await go(R); const s = await text(x.page, '#stageLine'); await x.ctx.close(); return s; };
+      check('markets: the desktop app\'s three new reasons read on after the colon', await Promise.all([line('built'), line('pipeline'), line('project')]),
+        ['this house is still being built. Move it in Asana when it\'s ready to list', 'this listing is on the new development pipeline too. Move it in Asana', 'this listing is in a different Asana project from its market\'s. Tell Matt'].map(s => 'Asana could not be updated: ' + s + '. Nothing changed. Try again')); }
+    /* a house still being built */
+    const TJ = { section: '🏗️TJ New Dev' };
+    check('still being built, by its section: no control and one line, on or off; the same house launched has the control', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ)), drawn(book('sale', { stage: 'Prep' }, TJ, [])), drawn(book('sale', { stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[null, null, BUILT], [null, null, BUILT], [OFF, null, null]]);
+    check('still being built, with no section: a home of a development; one of none is a listing', await Promise.all([drawn(book('sale', { stage: 'Prep', dev_project_id: 'd1' }, { section: null })), drawn(book('sale', { stage: 'Prep' }, { section: null }))]), [[null, null, BUILT], [OFF, null, null]]);
+    check('still being built: the line is for those who may mark a stage there', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ), { members: [JAMES] }), drawn(book('sale', { stage: 'Prep' }, TJ), AG('NJ'))]), [[null, null, BUILT], [null, null, null]]);
+    /* on the pipeline too */
+    const REL = S('stage-write-pipeline', 'on'), NJ = S(KIND.NJ, 'on+back'), held = (sw, o) => drawn(book('sale', Object.assign({ asana_gid: HELD }, o), null, sw));
+    check('on the pipeline too: no control until it is released, by a fresh word that says on; the same home off that list has it', [(await held([NJ]))[0], (await held([NJ, REL]))[0], (await held([REL]))[0], (await held([NJ, S('stage-write-pipeline', 'on', { checked_at: iso(Date.now() - 16 * 60e3) })]))[0], (await held([NJ, S('stage-write-pipeline', 'off')]))[0], (await held([NJ], { asana_gid: '1207' }))[0]],
+      [null, OFF, null, null, null, OFF]);
+    { const x = await go(book('sale'));
+      check('markets: the market\'s word and the pipeline\'s are one read', x.urls.filter(u => /stage-write/.test(u)).map(decodeURIComponent), ['sync_state?kind=in.(stage-write-nj,stage-write-pipeline)&select=kind,checked_at,ok,detail']); await x.ctx.close(); }
+    /* the folder button: an ops manager's own states only */
+    const fold = async (shape, who) => { const x = await go(book(shape), { members: [who] }); const r = await n(x.page, '#folderMake'); await x.ctx.close(); return r; };
+    check('folder: Make its folder is for an ops manager\'s own states', await Promise.all([fold('sale', JAMES), fold('sale', KARL), fold('florida', KARL)]), [1, 0, 1]);
+
+    /* --- the card on the page of a development that is one house --- */
+    const house = (prop, asana, sw, devOver) => { const R = book('sale', Object.assign({ stage: 'Live', dev_project_id: 'd1' }, prop), asana, sw); Object.assign(R.dev_projects[0], { house_listing_id: 'p7' }, devOver); return R; };
+    const DEV = { path: '/workspace/job/?dev=619-example-ave' };
+    const card = async (rows, o) => { const x = await go(rows, Object.assign({}, DEV, o)); const r = [await n(x.page, '#stagesCard'), await text(x.page, '#stageAskBtn')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
+    { const x = await go(house(), DEV), p = x.page;
+      check('one house, listed: the Stages and dates card sits under the header and above Milestones, with the house\'s stages; the chip still says the phase and Milestones stays',
+        await p.evaluate(() => { const c = document.getElementById('stagesCard'), m = document.getElementById('msHost'), h = document.querySelector('.hd'), F = Node.DOCUMENT_POSITION_FOLLOWING;
+          return [!!(h.compareDocumentPosition(c) & F), !!(c.compareDocumentPosition(m) & F), !!c.querySelector('.step.cur') && /Active|Live/.test(c.querySelector('.step.cur').textContent), !!document.querySelector('#msList'), document.querySelector('h1').textContent.indexOf('619 Example Ave') === 0, document.querySelectorAll('h1 .chip').length >= 1]; }), [true, true, true, true, true, true]);
+      check('one house, listed: no Change the dates there, no page errors', [await n(p, '#datesBtn'), x.errors], [0, []]);
+      for (const width of [1280, 390]) { await p.setViewportSize({ width, height: 844 }); await settle(p); check('one house at ' + width + ': nothing scrolls sideways', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r11-one-house-' + width + '.png' }); }
+      await p.click('#stageAskBtn'); await p.click('[data-stage-move="lost"]');
+      check('one house: the question names the page\'s own title, and Yes asks about the house', [await text(p, '#stageConfirmText'), (await p.click('#stageYes'), await p.waitForSelector('#stageLine'), x.asks)], ['We lost 619 Example Ave. The workspace moves the task in Asana. Nobody is emailed.', [{ p_id: 'p7', p_move: 'lost' }]]);
+      await x.ctx.close(); }
+    check('one house: no card while it is still being built (by section, or with none stored at In Prep); launched, the card is there', await Promise.all([card(house({ stage: 'Prep' }, TJ)), card(house({ stage: 'Prep', dev_project_id: null }, { section: null })), card(house({ stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[0, null], [0, null], [1, OFF]]);
+    check('one house: held on the pipeline the card shows and the control waits; off that list, or released, it is there', await Promise.all([card(house({ asana_gid: HELD })), card(house()), card(house({ asana_gid: HELD }, null, [NJ, REL]))]), [[1, null], [1, OFF], [1, OFF]]);
+    check('a development of many units has no card', (await card(house(null, null, undefined, { house_listing_id: null })))[0], 0);
+    check('one house, off the market: the page still opens, with the way back', await card(house({ stage: 'Off market' }, GR)), [1, BACK]);
+    check('one house in New York: no card, as before', await card(house({ market: 'NYC' }, null, [S('stage-write', 'on+back')])), [0, null]);
+    check('one house: an agent sees the card and no control', await card(house(), AG('NJ')), [1, null]);
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

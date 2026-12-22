@@ -590,8 +590,8 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         JP.canFacts = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editFacts');
         JP.canAgents = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editAgents');
         JP.canAsk = state.see.can('makePieces');
-        // making a property's folder is the owner's and ops managers' (Matt, 2026-12-11)
-        JP.canFolder = state.see.can('folders');
+        // making a property's folder is the owner's and ops managers' (Matt, 2026-12-11), an ops manager's in their own markets (0052)
+        JP.canFolder = state.see.can('folders', row.market || null);
         JP.slim = !!state.see && (state.see.view === 'agent' || state.see.view === 'shared');
         JP.shared = !!state.see && state.see.view === 'shared';
         var data = { properties: [], pitches: [], devProjects: [], changes: state.changes };
@@ -792,10 +792,11 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
       (ck || '<p class="soft" style="font-size:13px;margin-top:12px">No checklist read yet.</p>') + '</div>';
   }
 
-  /* `ask` is "Take it off the market" (stage-ask.js, R3): the link at the right of this card's header on a New York listing */
+  /* a development that is one house has this card from the day the house is a listing (JP.stageAsk.houseCard; not in New York). `ask` is "Take it off the
+     market" (stage-ask.js, R3): the link at the right of this card's header */
   function steps(ask) {
     var j = state.job;
-    if (kind === 'dev' || state.dev) return '';   // a single-house development's sale shows in its milestones (D141)
+    if (kind === 'dev' || !(JP.stageAsk ? JP.stageAsk.houseCard(ctx()) : !state.dev)) return '';
     // every date the deal has, done or planned, under the stages: the one place a person looks for "when" (they left the Asana card in stage 11b);
     // on a listing, "Change the dates" under them (dates-ask.js, R9)
     var dates = JP.datesAsk.html(ctx());
@@ -893,8 +894,8 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     var dj = kind === 'dev' ? j : dv ? state.devJob : null;
     var own = '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind, r.asana)) + '</span>';
     var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? (dv && state.listed ? own + ' ' : '') + '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + esc(dj.stage) + '</span>' : own;
-    // "Take it off the market" (stage-ask.js, R3): on a New York listing, a link in the Stages and dates card's header (steps(sa)) and its line under the name; both hosts stay empty everywhere else
-    var sa = kind === 'listing' && !dv && JP.stageAsk ? JP.stageAsk.html(c) : null;
+    // "Take it off the market" (stage-ask.js, R3): a link in the Stages and dates card's header (steps(sa)) and its line under the name; both hosts stay empty where there is nothing to ask
+    var sa = kind === 'listing' && JP.stageAsk && JP.stageAsk.houseCard(c) ? JP.stageAsk.html(c) : null;
     page('<div class="hd"><div><h1>' + esc(j.name) + ' ' + stage + '</h1>' +
       (sa ? '<div id="stageLineHost" role="status" aria-live="polite">' + sa.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(sa.msg) + '</p>' : '') + '<div class="sub">' + sub[0] + sub.slice(1).map(function (x) { return '<span> · ' + x + '</span>'; }).join('') + '</div>' + 
       (kind === 'listing' && JP.alsoRent ? JP.alsoRent.html(c) : '') +   // "Also for rent": one line, only on a home for sale that is for rent too

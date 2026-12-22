@@ -1,6 +1,6 @@
 /* ============================================================
    JOB PAGE: "Take it off the market", "Bring it back" and "The deal fell through" (R3, R3b and R3c, D158, D164 and D165), the quiet link in the
-   header of a New York listing's Stages and dates card. One trigger, whose words follow the stage.
+   header of a listing's Stages and dates card. One trigger, whose words follow the stage. Every market since R11, each on its own switch.
 
      GVC_JP.stageAsk.html(ctx)       → the two hosts' HTML: { control, line } (drawn from what has been read so far)
      GVC_JP.stageAsk.wire(ctx)       → reads the switch and the listing's newest ask (once per page load), draws, wires
@@ -10,15 +10,18 @@
    Active). The page asks the database (ask_stage, migration 0046), which adds one row for the desktop app; the app keeps the reason
    on the listing (a take-off), then tells Asana (it moves the task into one section; Asana's own rule sets the status), and the normal
    read brings the new stage back, usually within a minute. Nothing here changes the listing's stage itself: Asana stays the master of
-   stage. A bring-back and a deal that fell through are LOUD: Asana then rebuilds the checklist and emails the team (Matt, 2026-12-20:
-   one such move is fine), so each says so in its own confirm sentence and needs the switch's second word, on+back.
+   stage. A bring-back and a deal that fell through are LOUD: they need the switch's second word, on+back, and each confirm sentence says what
+   Asana then does, by that market's own rules (GVC_MARKETS.asanaAdds): a checklist comes only on the way into In Prep to List, in New York and
+   New Jersey, while the Exclusive Date is empty. When that date was not read, New York keeps its old sentence and New Jersey says what may happen.
 
    The control is drawn only when ALL hold:
-     - the page is a listing (not a pitch, a development or a development's one house), in New York, not a buy side,
+     - the page is a listing (not a pitch or a development; a development's one house counts outside New York), not a buy side,
        with an Asana task that is still there;
+     - outside New York, the house is not still being built (GVC_STAGE_MOVES.beingBuilt: one quiet line says so instead), and its task is not on the
+       new development pipeline too (onPipeline), unless the sync_state row 'stage-write-pipeline' is fresh and says on;
      - the viewer may mark a stage (GVC_SEES 'markStage': owner, admin, ops) and, for an ops manager, the listing is in
        one of their markets;
-     - the switch is fresh and allows the move: the sync_state row of kind 'stage-write' is ok, was checked in the last 15 minutes (the
+     - the switch is fresh and allows the move: the market's own sync_state row (GVC_STAGE_MOVES.switchKind; New York's is 'stage-write') is ok, was checked in the last 15 minutes (the
        desktop app writes it each minute, so a stopped app closes the door), and says 'on' or 'on+back' for a take-off, 'on+back' only
        for a loud move;
      - the move table (assets/js/stage-moves.js) offers at least one move from the listing's stored stage; a bring-back also needs the
@@ -62,8 +65,8 @@
 
    The quiet line (for the people who may see the control, when no control is drawn and no line sits under the name: the switch is not on+back
    or is stale, the task is complete, or a bring-back is not offered): a listing that is off the market
-   says "To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team."; one in Accepted offer or In contract says
-   "If the deal falls through, move it back to Active in Asana. Asana then rebuilds its checklist and tells the team." "move it in
+   says "To bring it back, move it in Asana." and then, only when one may come, what In Prep to List brings; one in Accepted offer or In contract says
+   "If the deal falls through, move it back to Active in Asana." "move it in
    Asana" / "move it back to Active in Asana" is a link to the task when the listing holds an https://app.asana.com/
    permalink, plain words otherwise. No button.
    ============================================================ */
@@ -80,18 +83,18 @@
     'lost':      { label: 'We lost it',             says: function (n) { return 'We lost ' + n + '.'; },             yes: 'Yes, we lost it',             did: 'marked it lost' },
     'withdrawn': { label: 'The seller withdrew it', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
     'paused':    { label: 'Off the market for now', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now' },
-    /* the moves that email people (R3c, D165): each says in its own sentence what Asana then does, so none takes WILL. `rental` gives the word
-       for a rental (the sheet shows an Accepted offer as "Application accepted"); `trigger` is the header link's words. "should" stays in the
-       two deal sentences only: the deal move's Asana rule has not been watched yet (change it to a plain statement once it has). */
-    'back-active': { label: 'Back to Active', says: function (n) { return n + ' goes back to Active. Asana rebuilds its checklist and emails the team.'; }, yes: 'Yes, bring it back', did: 'brought it back to Active', trigger: 'Bring it back' },
-    'back-prep':   { label: 'Back to In Prep to List', says: function (n) { return n + ' goes back to In Prep to List. Asana rebuilds its checklist and emails the team.'; }, yes: 'Yes, bring it back', did: 'brought it back to In Prep to List', trigger: 'Bring it back' },
+    /* the loud moves (R3c, D165): none takes WILL. `rental` gives the word
+       for a rental (the sheet shows an Accepted offer as "Application accepted"); `trigger` is the header link's words. What Asana then does
+       follows the sentence (after(), below). */
+    'back-active': { label: 'Back to Active', says: function (n) { return n + ' goes back to Active.'; }, yes: 'Yes, bring it back', did: 'brought it back to Active', trigger: 'Bring it back' },
+    'back-prep':   { label: 'Back to In Prep to List', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, bring it back', did: 'brought it back to In Prep to List', trigger: 'Bring it back' },
     'deal-fell-through': { label: 'The deal fell through', trigger: 'The deal fell through', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
-      says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active. Asana should rebuild its Active checklist and email the team.'; },
+      says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active.'; },
       rental: { label: 'Application fell through', trigger: 'Application fell through', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
-        says: function (n) { return 'The application on ' + n + ' fell through. It goes back to Active. Asana should rebuild its Active checklist and email the team.'; } } }
+        says: function (n) { return 'The application on ' + n + ' fell through. It goes back to Active.'; } } }
   };
   var TWO_SETS = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
-  var WILL = ' The workspace moves the task in Asana. Nobody is emailed.';
+  var WILL = ' The workspace moves the task in Asana.', QUIET = ' Nobody is emailed.';
   var NOTE = 'Elliman\'s site is not changed by this.';
   /* the stored reasons the page reads for itself (helper/asana-write.js STAGE_SAY; scripts/test-asana-write.js holds both ends to them) */
   var KEEP = 'the reason could not be saved. Try again';
@@ -106,7 +109,9 @@
     'too many': 'That is ten changes in an hour. Try again later, or change it in Asana.',
     'not from this stage': 'This listing has moved on since the page loaded. Reload the page.',
     'not this listing': 'This listing cannot be changed here. Change it in Asana.',
-    'bad move': 'This listing cannot be changed here. Change it in Asana.'
+    'bad move': 'This listing cannot be changed here. Change it in Asana.',
+    'still being built': 'This house is still being built. Move it in Asana when it\'s ready to list.',
+    'on the pipeline': 'This listing is on the new development pipeline too. Move it in Asana.'
   };
   var JUST_DONE = 'This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.';   // ask_stage's busy for a loud move the page did not know about
   var TRY_STAGES = ['Prep', 'Live', 'Off market'];   // the stages Try again is drawn for after a failed take-off (ask_stage's retry door)
@@ -114,7 +119,7 @@
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var st = fresh(null);
-  function fresh(row) { return { row: row, sw: null, write: null, read: false, open: false, asking: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
+  function fresh(row) { return { row: row, sw: null, released: null, write: null, read: false, open: false, asking: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
 
   function SM() { return global.GVC_STAGE_MOVES; }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -122,11 +127,19 @@
   function age(iso) { var t = Date.parse(iso); return isNaN(t) ? Infinity : now() - t; }
   function $(id) { return document.getElementById(id); }
 
+  function MK() { return global.GVC_MARKETS; }
   /* the listing this control is for at all (before the switch and the person are asked) */
   function fits(ctx) {
     var r = ctx.row;
-    return !!(SM() && r && ctx.kind === 'listing' && !ctx.dev && r.market === 'NYC' && r.side !== 'buy' && r.asana_gid && !(r.asana && r.asana.gone));
+    return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && houseCard(ctx) && r.side !== 'buy' && r.asana_gid && !(r.asana && r.asana.gone));
   }
+  /* a development's one house: its row may leave the development unsaid */
+  function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }
+  /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only outside New York and
+     once the house is no longer being built */
+  function houseCard(ctx) { return !ctx.dev || (ctx.row.market !== 'NYC' && !!SM() && !!SM().switchKind(ctx.row.market) && !built(ctx)); }
+  /* never moved from here: still being built, or on the new development pipeline too and not released */
+  function stays(ctx) { return built(ctx) || (SM().onPipeline(ctx.row) && !(st.released && st.released.ok === true && st.released.detail === 'on' && age(st.released.checked_at) < FRESH_MS)); }
   function may(ctx) {
     var see = ctx.see, r = ctx.row;
     if (!see || !see.can('markStage')) return false;
@@ -151,7 +164,7 @@
   /* the moves offered now, in menu order. `preview` (the owner's View as) runs the same rules and ignores only the in-flight rule: nothing can
      be asked from there, so a waiting row does not hide the control. */
   function movesOf(ctx, preview) {
-    if (!fits(ctx) || !may(ctx) || completed(ctx)) return [];
+    if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return [];
     var sec = String((ctx.row.asana && ctx.row.asana.section) || '').toLowerCase();
     return SM().movesFrom(ctx.row.stage).filter(function (k) {
       if (!switchOn(st.sw, k)) return false;
@@ -224,12 +237,24 @@
     return '<button class="sa-trig" type="button" id="stageAskBtn" aria-haspopup="dialog" aria-expanded="false">' + word + CHEVRON + '</button>' +
       '<dialog class="sa-sheet" id="stageSheet"></dialog>';
   }
-  /* the confirm step's sentence: the move's own, plus (for the three reasons) what the workspace does, and (for a move that emails people) a
-     warning when the listing already holds an open checklist, which Asana will not remove */
+  /* what Asana does by its own rules once a loud move lands, for this listing in this market; `quiet` words it for the quiet line */
+  function after(ctx, stage, quiet) {
+    var adds = MK().asanaAdds(ctx.row, stage), emails = MK().asanaRule(ctx.row.market, 'prepEmails') === true;
+    if (adds === false) return quiet ? '' : ' Asana adds no new checklist.';
+    if (quiet) return emails && adds === null ? ' Asana then rebuilds its checklist and tells the team.' :
+      ' Moved to In Prep to List, it ' + (adds ? 'gets' : 'may get') + ' a new checklist and ' + (emails ? 'the team is emailed.' : 'people may be emailed.');
+    if (emails) return ' Asana rebuilds its checklist and emails the team.';
+    return ' Asana ' + (adds ? 'adds its checklist and may email people.' : 'may add its checklist and email people.');
+  }
+  /* the confirm step's sentence: the move's own, plus (for the three reasons) what the workspace does, or (for a loud move) what Asana does, with a
+     warning when a checklist would come on top of one the listing holds (New York: only while that one has open steps) */
   function sayOf(ctx, move) {
     var w = wordOf(move, ctx), text = w.says(ctx.job.name);
-    if (!loud(move)) return text + WILL;
-    var steps = (ctx.row.asana && ctx.row.asana.checklist) || [];
+    if (!loud(move)) return text + WILL + (MK().asanaRule(ctx.row.market, 'quietOff') === true ? QUIET : '');
+    var steps = (ctx.row.asana && ctx.row.asana.checklist) || [], stage = SM().of(move).to, adds = MK().asanaAdds(ctx.row, stage);
+    text += after(ctx, stage);
+    if (adds === false) return text;
+    if (ctx.row.market !== 'NYC') return text + (steps.some(function (b) { return (b && b.steps || []).length; }) ? ' It already has a checklist, so there ' + (adds ? 'will' : 'may') + ' be two. Nothing here removes the old one.' : '');
     var open = steps.some(function (b) { return (b && b.steps || []).some(function (x) { return x && x.done === false; }); });
     return text + (open ? TWO_SETS : '');
   }
@@ -255,14 +280,20 @@
     var link = String((r.asana && r.asana.permalink) || '');
     var a = function (t) { return /^https:\/\/app\.asana\.com\//.test(link) ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : esc(t); };
     var html = stage === 'Off market'
-      ? 'To bring it back, ' + a('move it in Asana') + '. Asana then rebuilds its checklist and tells the team.'
-      : 'If the deal falls through, ' + a('move it back to Active in Asana') + '. Asana then rebuilds its checklist and tells the team.';
+      ? 'To bring it back, ' + a('move it in Asana') + '.' + esc(after(ctx, 'Prep', true))
+      : 'If the deal falls through, ' + a('move it back to Active in Asana') + '.';
     return '<p class="sa-line sa-quiet" id="stageBringBack">' + html + '</p>';
+  }
+  /* a house still being built, for the people who would have the control: why there is none, and what to do when it is ready */
+  function buildingHtml(ctx) {
+    var s = ctx.row && ctx.row.stage;
+    if (!SM() || !fits(ctx) || !may(ctx) || !built(ctx) || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    return '<p class="sa-line sa-quiet" id="stageBuilding">This house is still being built. When it\'s ready to list, move it to In Prep to List in Asana.</p>';
   }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
      failed loud move, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
-    if (!fits(ctx) || !may(ctx) || completed(ctx)) return false;
+    if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return false;
     if (loud(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
     return switchOn(st.sw, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1;
   }
@@ -277,7 +308,7 @@
       out += '<p class="sa-line' + (l.kind === 'failed' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
     // the quiet line only when no control is drawn and no line is drawn under the name
-    return l || movesOf(ctx, preview).length ? out : out + bringBackHtml(ctx);
+    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || bringBackHtml(ctx));
   }
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */
@@ -423,10 +454,14 @@
     return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.stage&select=id,property_id,value,asked_by,status,error,asked_at,done_at&order=asked_at.desc&limit=1')
       .then(function (rows) { if (st === mine) st.write = (rows || [])[0] || null; }, function () { /* unreadable: the line stays as it was */ });
   }
-  function readSwitch() {
-    var mine = st;
-    return call('/rest/v1/sync_state?kind=eq.stage-write&select=kind,checked_at,ok,detail')
-      .then(function (rows) { if (st === mine) st.sw = (rows || [])[0] || null; }, function () { /* unreadable: no control */ });
+  /* the market's own switch row, and (outside New York) the pipeline's release in the same read */
+  function readSwitch(ctx) {
+    var mine = st, kind = SM().switchKind(ctx.row.market), rel = SM().PIPELINE_KIND, both = kind !== 'stage-write';
+    return call('/rest/v1/sync_state?kind=' + (both ? 'in.(' + kind + ',' + rel + ')' : 'eq.' + kind) + '&select=kind,checked_at,ok,detail').then(function (rows) {
+      if (st !== mine) return;
+      var of = function (k) { return (rows || []).filter(function (r) { return r && r.kind === k; })[0] || null; };
+      st.sw = of(kind); st.released = both ? of(rel) : null;
+    }, function () { /* unreadable: no control */ });
   }
 
   /* while a line waits: the one row again every few seconds, 10 minutes at most; once Asana is written, the listing's
@@ -470,16 +505,16 @@
       if (ctx.row && st.row === ctx.row) { if (st.read) { st.open = false; st.asking = null; st.grew = null; bind(ctx); follow(ctx); } return; }
       stop();
       st = fresh(ctx.row);
-      // only a New York listing can have been asked about; the line is for everyone who opens it, and the switch is only
-      // asked about where the control could be drawn
-      if (!ctx.row || ctx.kind !== 'listing' || ctx.dev || ctx.row.market !== 'NYC') return;
+      // the line is for everyone who opens the listing, and the switch is only asked about where the control could be drawn
+      if (!ctx.row || ctx.kind !== 'listing' || !SM() || !SM().switchKind(ctx.row.market) || !houseCard(ctx)) return;
       var mine = st;
-      Promise.all([readWrite(ctx), fits(ctx) && may(ctx) ? readSwitch() : Promise.resolve()]).then(function () {
+      Promise.all([readWrite(ctx), fits(ctx) && may(ctx) ? readSwitch(ctx) : Promise.resolve()]).then(function () {
         if (st !== mine) return;   // the page moved on meanwhile
         st.read = true;
         paint(ctx);
       });
     },
+    houseCard: houseCard,   // may this page have the Stages and dates card (steps() in workspace/job/index.html)
     WORDS: WORDS
   };
 })(window);

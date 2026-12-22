@@ -367,11 +367,19 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
   check('held: a listing whose task is on the new development pipeline too, by its number, outside New York only',
     [!!HELD, SM.onPipeline(row({ asana_gid: HELD })), SM.onPipeline(row({ asana_gid: HELD, market: 'NYC' })), SM.onPipeline(row({ asana_gid: 'another' })), SM.onPipeline(row({ asana_gid: 'toString' })), SM.onPipeline(row({})), SM.onPipeline(null)], [true, true, false, false, false, false, false]);
 }
-/* R11: what Asana's own rules are known to do in each market: true, false, or null while nobody has read them */
+/* R11: what Asana's own rules do in each market, read 2026-12-21 */
 {
   const MK = require('../assets/js/markets.js');
-  check('markets: New York\'s Asana rules are known; New Jersey\'s and Florida\'s are not yet, and nothing is claimed for them',
-    ['NYC', 'NJ', 'FL', 'CT', null].map(m => [MK.asanaRule(m, 'checklist'), MK.asanaRule(m, 'quietOff')]), [[true, true], [null, null], [null, null], [null, null], [null, null]]);
+  check('markets: In Prep to List brings a checklist in New York and New Jersey and not in Florida, the Graveyard emails nobody, and the team is known to be emailed in New York only',
+    ['NYC', 'NJ', 'FL', 'CT', null].map(m => ['prepSteps', 'prepEmails', 'quietOff'].map(k => MK.asanaRule(m, k))), [[true, true, true], [true, null, true], [false, false, true], [null, null, null], [null, null, null]]);
+  const T = (market, fields, over) => Object.assign({ market, asana: { fields } }, over || {}), X = '🗓️ Exclusive Date', PT = 'ℹ️ Property Type';
+  const adds = (r, to) => MK.asanaAdds(r, to || 'Prep');
+  check('checklist: into In Prep to List, only while the exclusive date is empty; not told when the field was not read', ['NYC', 'NJ', 'FL', 'CT'].map(m => [adds(T(m, { [X]: null })), adds(T(m, { [X]: '' })), adds(T(m, { [X]: '2026-11-02' })), adds(T(m, {})), adds({ market: m })]),
+    [[true, true, false, null, null], [true, true, false, null, null], [false, false, false, false, false], [null, null, null, null, null]]);
+  check('checklist: a New Development gets none, whatever the date', ['NYC', 'NJ', 'FL'].map(m => adds(T(m, { [X]: null, [PT]: '🏗️ New Development' }))), [false, false, false]);
+  check('checklist: New Jersey\'s is for the list side; New York\'s rule asks no side', [adds(T('NJ', { [X]: null }, { side: 'buy' })), adds(T('NYC', { [X]: null }, { side: 'buy' }))], [false, true]);
+  check('checklist: a New Jersey rental (Landlord, not List Side) can\'t be told while the date is empty', [adds(T('NJ', { [X]: null }, { kind: 'rental' })), adds(T('NJ', { [X]: '2026-11-02' }, { kind: 'rental' })), adds(T('NYC', { [X]: null }, { kind: 'rental' }))], [null, false, true]);
+  check('checklist: into Active or the Graveyard, none in any market, whatever is known', ['NYC', 'NJ', 'FL'].map(m => [adds(T(m, { [X]: null }), 'Live'), adds(T(m, {}), 'Off market')]), Array(3).fill([false, false]));
   check('markets: a rule nobody named is not known', [MK.asanaRule('NYC', 'nope'), MK.asanaRule('NYC', 'toString')], [null, null]);
 }
 

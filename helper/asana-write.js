@@ -174,7 +174,7 @@ function valueFor(field, value) {
 }
 
 /* the one Asana request both writers make (this file and asana-name-fix.js), with plain errors:
-   asanaCall({ token, fetch, sleep?, tries?, maxWait?, clock? }) → (method, path, body, until?) → the answer's data
+   asanaCall({ token, fetch, sleep?, tries?, maxWait?, clock? }) → (method, path, body, until?, again?) → the answer's data (again: awaited before each new try)
    Every error carries `status` when Asana answered (401 and 403, 404, any other not-ok answer, 429 when it stayed busy) and has
    none when Asana could not be reached: the listing's creator tells a refusal (4xx) from "nobody knows" by it. `tries` is the number
    of asks in all (4 by default) and `maxWait` the longest a 429 wait may be in seconds (30 by default); the creator uses 2 and 10, so one

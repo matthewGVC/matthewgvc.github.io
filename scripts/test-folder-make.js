@@ -810,6 +810,13 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
         check('R11: a development\'s house is refused whatever its unit says', got, got.map(() => ['failed', 'Developments and their houses are made by hand.', 0]));
         check('R11: also when the house\'s town isn\'t known; the same street in another town, and a finished development, are let through', [(await ask(null, T({}, null)))[0], (await ask(null, T({}, 'Wall'))).slice(0, 1), (await ask('9', T({ status: 'finished', archived_at: '2026-01-01T00:00:00Z' }, 'Red Bank')))[0]], ['failed', ['done'], 'done']);
       }
+      // a development started from the form (R12): its own facts say its address and town, whatever its name is, before it has a house listing
+      { const got = [], dev = (facts, d) => { const t = tabs(); t.dev_projects.push(Object.assign({ id: 'd9', slug: 'the-sample-house', label: 'The Sample House', market: 'NJ', status: 'active', archived_at: null, house_listing_id: null, facts }, d)); return t; };
+        const ask = async (t, x) => { const f = asanaFake(), r = await go(NJ(Object.assign({ address: '14 Sample Ave', town: 'Red Bank' }, x)), t, f, null, drive([NJR + '/Red Bank', NJR + '/Wall'])); return [r.req.status, r.req.status === 'failed' ? r.req.message : null, NONE(f)]; };
+        const F = { kind: 'sfh', homes: 1, address: '14 Sample Ave', town: 'Red Bank' }, no = ['failed', 'Developments and their houses are made by hand.', 0], yes = ['done', null, 1];
+        got.push(await ask(dev(F)), await ask(dev(Object.assign({}, F, { homes: 2 })), { unit: 'House 2' }), await ask(dev(F), { town: 'Wall' }), await ask(dev(F, { status: 'finished', archived_at: '2026-01-01T00:00:00Z' })));
+        check('R12: a listing at a started development\'s own house is refused; in another town, or once it is finished, it is let through', got, [no, no, yes, yes]);
+      }
       // stopped while asking Asana: the same words with the market on, off, and after a restart
       { const got = [];
         for (const sw of [['NYC', 'NJ'], ['NYC'], []]) { const T = tabs(), f = asanaFake(), r = await go(NJ({ step: 'sending' }), T, f, { listing: { switch: () => ({ on: sw.length > 0, markets: sw }) } }); got.push([out(r), NONE(f)]); }

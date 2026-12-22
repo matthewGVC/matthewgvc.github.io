@@ -42,7 +42,7 @@
 
   var CAP = 1000, PAGES = 3;
   var TRACK = 'id,market,state,kind,side,address,unit,town,closed_on,price,agents,building_id,deal_id';
-  var FOLD_AT = 30;
+  var FOLD_AT = 30, FEW = 12;
   var LIST = 'id,source,market,side,address,unit,property_name,kind,closing_date,contract_date,place_id,gone_at';
   var DEAL = 'id,source,source_tab,market,side,address,unit,property_name,kind,sale_price,shares,closing_date,contract_date,terms,place_id,corrected_at';
   var PEOPLE = 'role,position,name,firm,address,office,cell,home,fax,phone,email,ours';
@@ -76,17 +76,18 @@
   }
   /* { answer: the sentence and its notes, above the choices; list: the deals, under them } */
   function trackResults(T, DS, rows, f, labels, names, opened, full, ix) {
-    var norm = global.GVC_ADDR && global.GVC_ADDR.normalize, got = T.filter(rows, f, labels, norm), found = got.closed, M = global.GVC_TRACK_MAP, closed = f.at ? found.filter(function (r) { return M.keeps(ix, f.at, r); }) : found, flat = f.q.trim() !== '';
+    var norm = global.GVC_ADDR && global.GVC_ADDR.normalize, got = T.filter(rows, f, labels, norm), found = got.closed, M = global.GVC_TRACK_MAP, closed = f.at ? found.filter(function (r) { return M.keeps(ix, f.at, r); }) : found, flat = f.q.trim() !== '', few = !!f.at && (!!f.at.spot || closed.length <= FEW);   // a place chosen on the map with a handful of deals: just show them
     var items = function (list) { return '<ul>' + list.map(function (r) { return trackRow(T, DS, r, full); }).join('') + '</ul>'; };
-    var notes = [f.kind === 'sale' && closed.length ? 'Homes we sold and homes we bought for clients.' : '', full ? T.missing(closed, f.kind) : '', f.by === 'agent' && !flat && closed.length ? 'A shared deal is counted under each of its agents.' : '', T.unchecked(closed)].filter(Boolean);
-    var html = '', answer = closed.length ? '<p class="tr-say" id="trSay">' + esc(T.sentence(closed, f.kind)) + '</p>' + (notes.length ? '<p class="dl-note tr-notes" id="trNotes">' + notes.map(esc).join('<br>') + '</p>' : '') : '<p class="tr-say" id="trNoMatch">' + (flat ? 'No closed deal matches that.' : f.kind === 'rental' ? 'No rentals here yet.' : 'No closed deals here yet.') + '</p>';
+    var notes = [f.kind === 'sale' && closed.length && !(f.at && f.at.spot) ? 'Homes we sold and homes we bought for clients.' : '', full ? T.missing(closed, f.kind) : '', f.at && f.at.off ? 'We couldn\'t place these addresses for certain, so they are listed here and left off the map.' : '', f.by === 'agent' && !flat && closed.length ? 'A shared deal is counted under each of its agents.' : '', T.unchecked(closed)].filter(Boolean);
+    var where = !f.at || !closed.length ? '' : f.at.off ? ' not on the map' : f.at.spot ? ' at ' + closed[0].address : (/ Side$/.test(f.at.area) ? ' on the ' : / (Village|District)$/.test(f.at.area) ? ' in the ' : ' in ') + f.at.area;
+    var html = '', answer = closed.length ? '<p class="tr-say" id="trSay"' + (f.at ? ' data-raw' : '') + '>' + esc(T.sentence(closed, f.kind, where)) + '</p>' + (notes.length ? '<p class="dl-note tr-notes" id="trNotes">' + notes.map(esc).join('<br>') + '</p>' : '') : '<p class="tr-say" id="trNoMatch">' + (flat ? 'No closed deal matches that.' : f.kind === 'rental' ? 'No rentals here yet.' : 'No closed deals here yet.') + '</p>';
     if (got.open.length && !f.at) html += '<section class="dl-year" id="trOpen"><h2>' + (f.kind === 'sale' ? 'Under contract for our buyers, not counted yet' : 'Under way for our tenants, not counted yet') + '</h2>' + items(got.open) + '</section>';
     if (!closed.length) return { answer: answer, list: html, found: found, folds: 0 };
-    if (flat) return { answer: answer, list: html + '<section class="dl-year" id="trFlat">' + items(closed) + '</section>', found: found, folds: 0 };
-    var groups = T.groups(closed, f.by, labels, names, norm), fold = found.length > FOLD_AT && groups.length > 1;   // every fold starts closed (Matt, 2026-12-22); one group alone has nothing to fold
+    if (flat || few) return { answer: answer, list: html + '<section class="dl-year" id="trFlat">' + items(closed) + '</section>', found: found, folds: 0 };
+    var groups = T.groups(closed, f.by, labels, names, norm), fold = groups.length > 1;   // every fold starts closed (Matt, 2026-12-22); one group alone has nothing to fold
     var most = groups.reduce(function (m, g) { return Math.max(m, g.rows.length); }, 1);
     return { answer: answer, found: found, folds: fold ? groups.length : 0, list: html + groups.map(function (g, i) {
-      var head = '<span class="tr-title"' + (g.own ? ' data-raw' : '') + '>' + esc(g.title) + '</span>' + (fold && f.by !== 'agent' ? '<span class="tr-bar" aria-hidden="true"><i style="--n:' + (g.rows.length / most).toFixed(3) + '"></i></span>' : '') + '<span class="tr-sum">' + esc(T.groupLine(g.rows, f.kind)) + '</span>';
+      var head = '<span class="tr-title"' + (g.own ? ' data-raw' : '') + '>' + esc(g.title) + '</span>' + (fold && f.by === 'year' ? '<span class="tr-bar" aria-hidden="true"><i style="--n:' + (g.rows.length / most).toFixed(3) + '"></i></span>' : '') + '<span class="tr-sum">' + esc(T.groupLine(g.rows, f.kind)) + '</span>';
       return fold ? '<details class="dl-year" data-group="' + esc(g.key) + '"' + (opened && opened.indexOf(i) !== -1 ? ' open' : '') + '><summary>' + head + '</summary>' + items(g.rows) + '</details>'
         : '<section class="dl-year" data-group="' + esc(g.key) + '"><h2>' + head + '</h2>' + items(g.rows) + '</section>';
     }).join('') };
@@ -113,7 +114,7 @@
     if (can().some(function (o) { return o[0] === was.by; })) f.by = was.by;
     host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(full,
       '<div id="trAnswer"></div><label class="sr" for="trSearch">Search an address, building or town</label>' +
-      '<div class="tr-find"><input class="inp dl-search" id="trSearch" type="search" placeholder="Search an address, building or town" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
+      '<div class="tr-find"><input class="inp dl-search" id="trSearch" type="search" placeholder="Address, building or town" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
       '<div class="tr-picks">' + pick('trKind', 'Show', [['sale', 'Sales'], ['rental', 'Rentals']]) +
       (markets.length > 1 ? pick('trMarket', 'Market', [['', 'All markets']].concat(markets.map(function (m) { return [m, T.MARKETS[m]]; }))) : '') + '</div></div>') +
       (partial ? '<p class="dl-note" id="trCap">Only the newest ' + rows.length.toLocaleString('en-US') + ' are here, so the total is partial.</p>' : '') +
@@ -124,9 +125,11 @@
       var got = trackResults(T, DS, rows, f, labels, names, opened, full, ix);
       if (f.at && !got.found.some(function (r) { return M.keeps(ix, f.at, r); })) { f.at = null; got = trackResults(T, DS, rows, f, labels, names, null, full, ix); }   // the place chosen has none of these: the choice goes, never an empty page
       opened = null;
-      $('trBy').disabled = f.q.trim() !== '';   // results are one flat list: nothing to group
+      var typed = f.q.trim() !== '';
+      if (ix) $('trMap').hidden = typed;   // a search is its results: no map in the way
       out.setAttribute('data-by', f.by); $('trAnswer').innerHTML = got.answer; out.innerHTML = got.list;
-      foldWords(); if (ix) drawMap(got.found);
+      $('trListbar').hidden = !!out.querySelector('#trFlat');   // one flat list: nothing to group or fold
+      foldWords(); if (ix && !typed) drawMap(got.found);
       if (said) { var s = $('trAnswer').querySelector('#trSay, #trNoMatch'); $('trStatus').textContent = s ? s.textContent : ''; }
     }
     /* one button for every fold: Expand all until all are open, then Collapse all */
@@ -143,11 +146,14 @@
       try {
         if (!m) {
           if (map) { map.destroy(); map = null; }
-          body.innerHTML = '<div class="tm-plates">' + markets.map(function (k) {
+          var here = markets.filter(function (k) { return found.some(function (r) { return r.market === k; }); }), W = body.clientWidth || 960, phone = W < 640, half = (W - 12) / 2;
+          $('trMap').removeAttribute('data-shape');
+          body.innerHTML = '<div class="tm-plates">' + here.map(function (k, i) {
             var t = M.tally(ix, found, k), n = found.filter(function (r) { return r.market === k; }).length, top = M.ranked(t.areas).slice(0, 2).map(function (a) { return a.split(',')[0]; });
-            return '<button type="button" class="tm-plate" data-m="' + k + '"' + (n ? '' : ' disabled') + '>' + M.plate({ data: DATA, index: ix, market: k, rows: found, w: k === 'NYC' ? 640 : 300, h: 300 }) + '<span class="tm-cap"><b>' + esc(T.MARKETS[k]) + '</b><span>' + esc(many(n)) + (top.length ? '<br>' + 'Most in ' + esc(top.join(' and ')) : '') + '</span></span></button>';
+            return '<button type="button" class="tm-plate" data-m="' + k + '">' + M.plate({ data: DATA, index: ix, market: k, rows: found, w: Math.round(here.length === 1 ? Math.min(W, 640) : here.length === 2 ? half : phone ? (i ? half : W) : i ? (W - 24) / 4 : (W - 24) / 2), h: phone ? 190 : 300 }) + '<span class="tm-cap"><b>' + esc(T.MARKETS[k]) + '</b><span>' + esc(many(n)) + (top.length ? '<br>' + 'Most in ' + esc(top.join(' and ')) : '') + '</span></span></button>';
           }).join('') + '</div>';
         } else {
+          $('trMap').setAttribute('data-shape', DATA[m].turn ? 'wide' : 'tall');
           var o = { data: DATA, index: ix, market: m, name: T.MARKETS[m], rows: found, many: many, chosen: f.at, choose: choose };
           if (map) map.draw(o); else { body.innerHTML = '<div id="tmLive"></div>'; map = M.mount(body.firstChild, o); }
         }
@@ -158,11 +164,11 @@
       var t = M.tally(ix, found, m), at = f.at, bar = $('tmBar'), areas = M.ranked(t.areas), focus = global.document.activeElement && global.document.activeElement.id, name = !at ? '' : at.off ? 'Not on the map' : at.area || (t.spots.filter(function (s) { return s.key === at.spot; })[0] || {}).address || 'One address';
       var spots = at && !at.off ? t.spots.filter(function (s) { return at.area ? s.area === at.area : s.key === at.spot; }) : [];
       var opts = function (list, was) { return list.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (x[0] === was ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join(''); };
-      bar.innerHTML = (m ? '<label class="tm-place" for="tmPlace"><span class="sr">Place</span><select class="inp" id="tmPlace"><option value="">Everywhere in ' + esc(T.MARKETS[m]) + '</option>' + opts(areas.map(function (a) { return [a, a + ' (' + t.areas[a] + ')']; }), at && (at.area || (spots[0] && spots[0].area))) + '</select></label>' : '') +
+      bar.innerHTML = (m && markets.length > 1 ? '<button type="button" class="tm-off" id="tmAll"><i class="ph ph-arrow-left" aria-hidden="true"></i>All markets</button>' : '') + (m ? '<label class="tm-place" for="tmPlace"><span class="sr">Place</span><select class="inp" id="tmPlace"><option value="">Everywhere in ' + esc(T.MARKETS[m]) + '</option>' + opts(areas.map(function (a) { return [a, a + ' (' + t.areas[a] + ')']; }), at && (at.area || (spots[0] && spots[0].area))) + '</select></label>' : '') +
         (at && !at.area ? '<button type="button" class="tm-chip" id="tmClear"' + (at.off ? '' : ' data-raw') + '>' + esc(name) + '<i class="ph ph-x" aria-hidden="true"></i><span class="sr">Show every place again</span></button>' : '') +
         (t.off && !(at && at.off) ? '<button type="button" class="tm-off" id="tmOff">' + esc(t.off.toLocaleString('en-US')) + ' not on the map</button>' : '');
       if (focus && /^tm/.test(focus) && bar.querySelector('#' + focus)) bar.querySelector('#' + focus).focus();
-      $('tmCredit').textContent = (t.off ? 'An address we couldn\'t place for certain is left off the map. It is still in the list. ' : '') + (!m || m === 'NYC' ? 'Map: NYC City Planning, US Census, OpenStreetMap contributors.' : 'Map: US Census.');
+      $('tmCredit').textContent = (!m || m === 'NYC' ? 'Map: NYC City Planning, US Census, OpenStreetMap contributors.' : 'Map: US Census.');
     }
     if (ix) {
       $('tmBody').addEventListener('click', function (e) {
@@ -171,7 +177,9 @@
         var s = $('tmPlace'); if (s) s.focus({ preventScroll: true });
       });
       $('tmBar').addEventListener('change', function (e) { if (e.target.id === 'tmPlace') choose(e.target.value ? { area: e.target.value } : null); });
-      $('tmBar').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; choose(b.id === 'tmOff' ? { off: true } : null); var s = $('tmPlace') || $('tmOff') || $('tmClear'); if (s) s.focus({ preventScroll: true }); });
+      $('tmBar').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return;
+        if (b.id === 'tmAll') { $('trMarket').value = ''; $('trMarket').dispatchEvent(new Event('change')); var first = $('tmBody').querySelector('.tm-plate'); if (first) first.focus({ preventScroll: true }); return; }
+        choose(b.id === 'tmOff' ? { off: true } : null); var s = $('tmPlace') || $('tmOff') || $('tmClear'); if (s) s.focus({ preventScroll: true }); });
     }
     $('trSearch').addEventListener('input', function () { f.q = this.value; draw(true); });
     $('trKind').addEventListener('change', function () { f.kind = this.value; draw(true); });

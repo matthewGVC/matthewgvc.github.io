@@ -106,6 +106,8 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   T.deal_sellers = [{ property_id: 'p1', sellers: 'Pat Example' }]; T.deal_seller_changes = [{ id: 'c1', property_id: 'p1' }];
   await c.select('deal_sellers'); await c.select('deal_seller_changes');
   check('the seller table is read in property_id order (it has no id)', /[?&]order=property_id(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_sellers/.test(l)).pop()), true);
+  T.deal_points = [{ key: 'NYC|x|', zip: null }]; await c.select('deal_points', {}, 'key,zip');
+  check('the map\'s points are read in key order (they have no id)', /[?&]order=key(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_points/.test(l)).pop()), true);
   check('its log has an id and is read in id order', /[?&]order=id(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_seller_changes/.test(l)).pop()), true);
   check('filtered select',(await c.select('properties', { slug: 'b' })).map(r => r.id), ['p2']);
   /* C1: order and limit read just the newest rows, in one request */

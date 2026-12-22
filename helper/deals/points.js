@@ -40,18 +40,34 @@ const text = v => String(v === null || v === undefined ? '' : v).replace(/\s+/g,
 const zip5 = v => { const m = /^(\d{5})/.exec(text(v)); return m ? m[1] : ''; };
 const { keyOf, townKey, isNewYork } = MAP;
 const inBox = (m, lat, lng) => { const b = BOX[m]; return !!b && lat >= b[0] && lat <= b[2] && lng >= b[1] && lng <= b[3]; };
+/* only a number and a street is ever sent: an address with anything left over (a unit, a note, a name) is not asked about */
+const TYPE = /^(street|st|avenue|ave|av|road|rd|lane|ln|place|pl|drive|dr|court|ct|boulevard|blvd|way|terrace|ter|circle|cir|parkway|pkwy|square|sq|plaza|plz|highway|hwy|trail|trl|broadway|bowery|row|slip|walk|mews|loop|run|path)$/, SIDE = /^(n|s|e|w|north|south|east|west|ne|nw|se|sw)$/;
+function onlyStreet(address) {
+  const s = text(address).toLowerCase();
+  if (!/^\d[\w/-]* [a-z0-9]/.test(s) || /[^\w\s.,'\u2019/-]| - |\b(apt|apartment|unit|suite|ste|ph\w{0,3}|penthouse|floor|fl|garden|basement)\b/.test(s)) return false;
+  const w = s.replace(/[.,]/g, ' ').trim().split(/\s+/); let last = -1;
+  for (let i = 2; i < w.length; i++) if (TYPE.test(w[i])) last = i;
+  if (TYPE.test(w[1]) && last === -1) last = 1;
+  const after = last === -1 ? [] : w.slice(last + 1);
+  if (last !== -1) return after.every(x => SIDE.test(x)) || /(avenue|ave) ([a-d]|of the americas)$/.test(s);
+  if (/ (route|rte|rt) \d+$/.test(s)) return true;
+  const end = w[w.length - 1];   // no street word at all: "929 Park", "176 E71", "401 E 89"
+  return w.length <= 4 && (w.length === 2 || SIDE.test(w[w.length - 2]) || !/^([a-z]?\d+[a-z]?|[a-z])$/.test(end));
+}
+/* a New York zip's borough: two zips from two boroughs on one address are two buildings, and one point can't be both */
+const boroOf = z => (/^10[0-2]/.test(z) ? 'M' : /^103/.test(z) ? 'S' : /^104/.test(z) ? 'X' : /^112/.test(z) ? 'K' : 'Q');
 function wanted(rows) {
   const by = new Map();
   (rows || []).forEach(r => {
     const key = keyOf(r);
-    if (!key || !STATE[r.market] || (r.state && r.state !== 'closed')) return;   // a deal under contract is never on the map: agents and marketing may not know of it
+    if (!key || !STATE[r.market] || !onlyStreet(GP.cleanStreet(r.address)) || (r.state && r.state !== 'closed')) return;   // a deal under contract is never on the map: agents and marketing may not know of it
     const had = by.get(key) || { key, market: r.market, address: text(GP.cleanStreet(r.address)), town: text(r.town), zips: [], flat: false }, z = zip5(r.zip);
     if (z && had.zips.indexOf(z) === -1) had.zips.push(z);
     if (r.kind === 'sale' && text(r.unit)) had.flat = true;   // an apartment was sold here, so the building is a co-op or a condo
     by.set(key, had);
   });
   // the sales of one building don't all have its zip: two different ones settle nothing
-  return [...by.values()].map(({ zips, ...a }) => Object.assign(a, { zip: zips.length === 1 ? zips[0] : '' }));
+  return [...by.values()].map(({ zips, ...a }) => Object.assign(a, { zip: zips.length === 1 ? zips[0] : '', mixed: a.market === 'NYC' && new Set(zips.map(boroOf)).size > 1 }));
 }
 
 /* the street written out in full, for asking: "565 WEA" → "565 west end avenue", "401 E86" → "401 east 86 street" */
@@ -72,13 +88,14 @@ function pickNyc(ask, features, lots) {
   all.filter(h => isNewYork(ask.town) || townKey(h.p.borough) === townKey(ask.town)).forEach(h => { const k = text(h.p.borough) + '|' + A.full(h.p.street); (spots[k] = spots[k] || []).push(h); });
   let one = Object.values(spots);
   if (!one.length) return { status: 'none' };
-  const put = l => ({ status: 'placed', lat: l[0].at[1], lng: l[0].at[0], zip: zip5(l[0].p.postalcode) });
+  const put = l => ({ status: 'placed', lat: l[0].at[1], lng: l[0].at[0], zip: zip5(l[0].p.postalcode), boro: text(l[0].p.borough) });
   if (ask.zip) {
     const there = one.filter(l => l.some(h => zip5(h.p.postalcode) === ask.zip));
     if (there.length === 1) return put(there[0]);
     // a zip that fits none of them is a wrong zip: with one such address in the city, in the zip's own borough, it is still that one
     if (!there.length && !(one.length === 1 && zip5(one[0][0].p.postalcode).slice(0, 2) === ask.zip.slice(0, 2))) return { status: one.length === 1 ? 'none' : 'unsure' };
   }
+  if (ask.mixed && one.length > 1) return { status: 'unsure' };
   if (one.length === 1) return put(one[0]);
   const lot = h => text(((h.p.addendum || {}).pad || {}).bbl);
   if (!lots) return { status: 'unsure', lots: ask.flat ? one.map(l => lot(l[0])).filter(b => /^\d{10}$/.test(b)) : [] };
@@ -130,7 +147,9 @@ async function find(asks, o) {
   const nyc = async a => {
     const r = await ask(NYC_URL + '?size=40&text=' + encodeURIComponent(spelled(a.address)), { signal: late() });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const found = (await r.json()).features, got = pickNyc(a, found);
+    const found = (await r.json()).features;
+    if (!Array.isArray(found)) throw new Error('not an answer');   // an error said politely is still no answer: asked again next time
+    const got = pickNyc(a, found);
     if (got.status !== 'unsure' || !(got.lots || []).length) return got;
     await rest(gap);
     const b = await ask(PLUTO_URL + '?$select=bbl,bldgclass&$where=' + encodeURIComponent('bbl in(' + got.lots.join(',') + ')'), { signal: late() });
@@ -142,7 +161,7 @@ async function find(asks, o) {
     for (const a of list.filter(x => x.market === 'NYC')) {
       let got = await nyc(a);
       const run = got.status === 'none' && firstOfRun(a.address);
-      if (run) { await rest(gap); got = await nyc(Object.assign({}, a, { address: run })); }
+      if (run) { await rest(gap); const other = await nyc(Object.assign({}, a, { address: run })); if (other.boro === 'Manhattan') got = other; }   // in Queens 11-33 is one house's number, not a run
       out.push(kept(a, got, 'geosearch'));
       await rest(gap);
     }
@@ -158,16 +177,20 @@ async function find(asks, o) {
     if (!Object.keys(got).length) throw new Error('nothing came back');
     return got;
   };
+  let picked = [];
   if (others.length) try {
-    const got = await census(others), picked = others.map((a, i) => (got[i] ? pickCensus(a, got[i]) : null));
+    const got = await census(others); picked = others.map((a, i) => (got[i] ? pickCensus(a, got[i]) : null));
     const left = others.filter((a, i) => picked[i] && picked[i].status === 'none' && a.town);
     if (left.length) {
       await rest(gap);
       const more = await census(left, true);
       left.forEach((a, i) => { picked[others.indexOf(a)] = more[i] ? pickInTown(a, more[i]) : null; });   // no line back is no answer: asked again next time
     }
-    others.forEach((a, i) => { if (picked[i]) out.push(kept(a, picked[i], 'census')); });
-  } catch (e) { failed = (failed ? failed + ', and ' : '') + 'the Census did not answer'; }
+  } catch (e) {
+    failed = (failed ? failed + ', and ' : '') + 'the Census did not answer';
+    picked = picked.map(p => (p && p.status === 'none' ? null : p));   // the second question went unanswered, so those are still open
+  }
+  others.forEach((a, i) => { if (picked[i]) out.push(kept(a, picked[i], 'census')); });
   return { points: out, failed };
 }
 
@@ -186,7 +209,7 @@ async function topUp(o) {
 }
 const said = r => 'map: ' + r.asked + ' addresses looked up; ' + r.placed + ' on the map, ' + r.off + ' could not be placed' + (r.left ? ', ' + r.left + ' still to ask about' : '') + (r.failed ? '; ' + r.failed : '');
 
-module.exports = { topUp, said, pickInTown, find, wanted, keyOf, spelled, pickNyc, pickCensus, readCensus, firstOfRun, MAX_HAND, MAX_DAY };
+module.exports = { onlyStreet, topUp, said, pickInTown, find, wanted, keyOf, spelled, pickNyc, pickCensus, readCensus, firstOfRun, MAX_HAND, MAX_DAY };
 
 if (require.main === module) {
   let client;

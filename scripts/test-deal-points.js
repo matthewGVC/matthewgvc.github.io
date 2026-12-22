@@ -13,16 +13,22 @@ const census = rows => rows.map(r => r.map(c => '"' + c + '"').join(',')).join('
   const asks = P.wanted([deal('NYC', '12 East 70th Street', '4A', 'New York', '10021'), deal('NYC', '12 E 70th St', '5B', 'New York', '10021'), deal('NYC', '14 East 70th Street', '1', 'New York', '10021'), deal('NYC', '14 East 70th Street', '2', 'New York', '10028'),
     deal('NJ', '7 Sample Way', null, 'Red Bank', '07701'), deal('NYC', '99 Secret Street', '1', 'New York', '10021', { state: 'contract' })]);
   check('one ask an address, however it is spelled; a deal under contract is never asked about; two zips for one address settle nothing', asks.map(a => [a.market, a.town, a.zip]), [['NYC', 'New York', '10021'], ['NYC', 'New York', ''], ['NJ', 'Red Bank', '07701']]);
-  check('no unit, name, price or date is in an ask', [...new Set(asks.flatMap(a => Object.keys(a)))].sort(), ['address', 'flat', 'key', 'market', 'town', 'zip']);
+  check('no unit, name, price or date is in an ask', [...new Set(asks.flatMap(a => Object.keys(a)))].sort(), ['address', 'flat', 'key', 'market', 'mixed', 'town', 'zip']);
+  const sent = ['12 East 70th Street Apt 4A', '12 East 70th Street 4A', '12 East 70th Street - 4A', '12 East 70th Street PH', '12 East 70th Street (Jane Sample)', '12 East 70th Street Jane Sample', '12 Broadway 4A', 'Sample House'];
+  check('an address with anything left over is never sent', sent.filter(P.onlyStreet), []);
+  const plain = ['12 East 70th Street', '929 Park', '176 E71', '565 WEA', '401 E 89', '180 Park Row', '27 North Moore', '68-61 Yellowstone', '1 Sutton Place South', '25 Central Park West', '106 CPS', '10 Avenue A', '7 Route 35', '30 Broadway', '6 St Johns Place', '52 Phyllis Ln.'];
+  check('...and a plain one is, however the team writes it', plain.filter(a => !P.onlyStreet(a)), []);
 
   /* New York */
   const ask = { market: 'NYC', address: '12 East 70th Street', town: 'New York', zip: '10021', flat: true };
   const here = hit('12', 'EAST 70 STREET', 'Manhattan', '10021', 40.77, -73.965, '1013840001');
-  check('New York: the same number and street is placed, with the service\'s own zip', P.pickNyc(ask, [here]), { status: 'placed', lat: 40.77, lng: -73.965, zip: '10021' });
+  check('New York: the same number and street is placed, with the service\'s own zip', P.pickNyc(ask, [here]), { status: 'placed', lat: 40.77, lng: -73.965, zip: '10021', boro: 'Manhattan' });
   check('...another number, another street or a point outside the city is not it', [[hit('14', 'EAST 70 STREET', 'Manhattan', '10021', 40.77, -73.96)], [hit('12', 'EAST 71 STREET', 'Manhattan', '10021', 40.77, -73.96)], [hit('12', 'EAST 70 STREET', 'Manhattan', '10021', 42.77, -73.96)], []].map(f => P.pickNyc(ask, f).status), ['none', 'none', 'none', 'none']);
   const a2 = { market: 'NYC', address: '10 Clinton Street', town: 'New York', zip: '', flat: true }, two = [hit('10', 'CLINTON STREET', 'Manhattan', '10002', 40.72, -73.98, '1000000001'), hit('10', 'CLINTON STREET', 'Brooklyn', '11201', 40.69, -73.99, '3000000001')];
   check('an address two boroughs have is not guessed; a zip settles it', [P.pickNyc(a2, two).status, P.pickNyc(Object.assign({}, a2, { zip: '11201' }), two).lat], ['unsure', 40.69]);
   check('...or the one building of the two that is a co-op or condo, when an apartment was sold; a building with no record settles nothing', [P.pickNyc(a2, two, { 1000000001: 'C1', 3000000001: 'D4' }).lat, P.pickNyc(a2, two, { 3000000001: 'D4' }).status, P.pickNyc(a2, two, { 1000000001: 'C6', 3000000001: 'D4' }).status], [40.69, 'unsure', 'unsure']);
+  const pair = P.wanted([deal('NYC', '10 Clinton Street', null, 'New York', '11201'), deal('NYC', '10 Clinton Street', '3B', 'New York', '10002')])[0];
+  check('one address sold in two boroughs is two buildings: no point, whatever the buildings are', [pair.mixed, P.pickNyc(pair, two).status, P.pickNyc(pair, two, { 1000000001: 'C6', 3000000001: 'B1' }).status], [true, 'unsure', 'unsure']);
   check('a wrong zip in the right borough does not lose the only such address; one from another borough does', [P.pickNyc(Object.assign({}, ask, { zip: '10028' }), [here]).status, P.pickNyc(Object.assign({}, ask, { zip: '11201' }), [here]).status], ['placed', 'none']);
 
   /* New Jersey and Florida */
@@ -55,6 +61,12 @@ const census = rows => rows.map(r => r.map(c => '"' + c + '"').join(',')).join('
   check('the cap holds, and the rest is counted', [r.asked, r.left], [1, 2]);
   c = db([]); r = await P.topUp({ client: c, rows, max: 25, fetch: async () => { throw new Error('down'); }, gap: 0 });
   check('a service that is down saves no answer for an address it never answered about', [r.asked, r.left, !!r.failed, (c.saved[0] || [0, { rows: [] }])[1].rows.length], [0, 3, true, 0]);
+  c = db([]); r = await P.topUp({ client: c, rows: rows.slice(0, 1), max: 25, fetch: async () => reply('', { geocoding: { errors: ['busy'] } }), gap: 0 });
+  check('an error in a polite answer is not "no such address"', [r.asked, r.left, !!r.failed], [0, 1, true]);
+  let nth = 0; c = db([]); r = await P.topUp({ client: c, rows: rows.slice(1), max: 25, gap: 0, fetch: async (u, o) => { if (++nth > 1) return { ok: false, status: 500 }; return reply(census([['0', 'x', 'No_Match'], ['1', 'x', 'Match', 'Exact', '7 SAMPLE WAY, RED BANK, NJ, 07701', '-74.06,40.35', '1', 'L']])); } });
+  check('when the second question fails, what the first one found is kept and the rest stays open', [r.asked, r.placed, r.left, !!r.failed], [1, 1, 1, true]);
+  const runs = async (no, boro) => { const seen = []; const x = await P.find([{ key: 'k', market: 'NYC', address: no + ' West 77th Street', town: 'New York', zip: '', flat: false }], { gap: 0, fetch: async u => { seen.push(u); return reply('', { features: seen.length === 1 ? [] : [hit(no.split('-')[0], 'WEST 77 STREET', boro, '10024', 40.78, -73.97)] }); } }); return x.points[0].status; };
+  check('a run of numbers is placed by its first one in Manhattan, and not in Queens, where it is one number', [await runs('6-16', 'Manhattan'), await runs('11-33', 'Queens')], ['placed', 'none']);
   check('what the log says holds no address', /Locust|Sample|70th/.test(P.said(r)), false);
 
   /* the map's sums */

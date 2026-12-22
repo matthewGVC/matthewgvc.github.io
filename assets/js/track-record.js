@@ -58,11 +58,11 @@
     return out;
   }
 
-  function sentence(closed, kind) {
+  function sentence(closed, kind, where) {   // where: ' in Brick', ' at 12 Example Street', once a place is chosen on the map
     if (!closed.length) return '';
     var years = closed.map(year).filter(Boolean).sort(), total = kind === 'sale' ? sum(closed) : 0;
     var when = !years.length ? '' : years[0] === years[years.length - 1] ? ' in ' + years[0] : ' since ' + years[0];
-    return many(closed.length, kind) + when + (total ? ', ' + big(total) + ' in all.' : '.');
+    return many(closed.length, kind) + (where || '') + when + (total ? ', ' + big(total) + (closed.length > 1 ? ' in all.' : '.') : '.');
   }
   function missing(closed, kind) {
     if (kind !== 'sale') return '';

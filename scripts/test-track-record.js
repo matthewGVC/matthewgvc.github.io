@@ -16,7 +16,7 @@ let g = T.filter(rows, all, LABELS, A.normalize);
 check('sales, rentals and deals under contract are kept apart', [g.closed.length, g.open.length, T.filter(rows, Object.assign({}, all, { kind: 'rental' }), {}, A.normalize).closed.length], [4, 1, 1]);
 check('newest first, no date last', g.closed.map(r => r.closed_on), ['2020-05-01', '2020-05-01', '2006-01-02', null]);
 check('the sentence counts sales and totals only the priced ones', [T.sentence(g.closed, 'sale'), T.missing(g.closed, 'sale')], ['4 sales since 2006, $4 million in all.', 'The total leaves out 1 with no price on record.']);
-check('one year, one sale, no price, many', [T.sentence([row({})], 'sale'), T.sentence([row({ price: null, closed_on: null })], 'sale'), T.sentence([], 'sale'), T.missing([row({ price: null }), row({ price: 0 })], 'sale')], ['1 sale in 2020, $1 million in all.', '1 sale.', '', 'The total leaves out 2 with no price on record.']);
+check('one year, one sale, no price, many', [T.sentence([row({})], 'sale'), T.sentence([row({ price: null, closed_on: null })], 'sale'), T.sentence([], 'sale'), T.missing([row({ price: null }), row({ price: 0 })], 'sale')], ['1 sale in 2020, $1 million.', '1 sale.', '', 'The total leaves out 2 with no price on record.']);
 const rent = [row({ kind: 'rental', price: 5000, closed_on: '2024-01-01' }), row({ kind: 'rental', closed_on: '2025-01-01' })];
 check('a rental never shows a dollar', [T.sentence(rent, 'rental'), T.missing(rent, 'rental'), T.groupLine(rent, 'rental'), T.sum(rent)], ['2 rentals since 2024.', '', '2 rentals', 0]);
 

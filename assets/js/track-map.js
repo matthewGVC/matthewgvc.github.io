@@ -115,16 +115,32 @@
   }
   function most(T) { return ranked(T.areas).reduce(function (m, a) { return Math.max(m, T.areas[a]); }, 0); }
   function turnFor(D, w) { return !D.turn ? 0 : w >= 640 ? D.turn : D.turn - 90; }
+  /* what the whole map shows: New York its own frame; elsewhere where nine in ten of the sales are (the corners button shows the rest), never closer than about five miles */
+  function frame(P, D, T) {
+    var H = D.home; if (D.turn) return homeBox(P);
+    var b = T.spots.length ? middling(T.spots.map(function (s) { return P(s.x, s.y); })) : bounds(P, [[H[0], H[1]], [H[2], H[3]]]), add = function (i) { var short = 80 - (b[i + 2] - b[i]); if (short > 0) { b[i] -= short / 2; b[i + 2] += short / 2; } };
+    add(0); add(1); return b;
+  }
+  function middling(q) {
+    var cut = q.length < 10 ? 0 : Math.floor(q.length * .05), one = function (i) { var l = q.map(function (p) { return p[i]; }).sort(function (a, b) { return a - b; }); return [l[cut], l[l.length - 1 - cut]]; }, x = one(0), y = one(1);
+    return [x[0], y[0], x[1], y[1]];
+  }
+  /* the water and the park, so the map reads the right way round at a glance */
+  var MARKS = { NYC: [['Central Park', -73.9656, 40.7826], ['Hudson River', -74.0135, 40.7475], ['East River', -73.9695, 40.7365]] };
+  function marks(m, at, room) {
+    return (MARKS[m] || []).map(function (k) { var q = at(k[1], k[2]); return room(q[0], q[1], k[0].length * 6.6 + 8, 16) ? '<text class="tm-mark" x="' + q[0].toFixed(1) + '" y="' + (q[1] + 4).toFixed(1) + '">' + k[0] + '</text>' : ''; }).join('');
+  }
 
   /* one market, small and still; its dots are every placed address */
   function plate(o) {
-    var D = o.data[o.market], w = o.w, h = o.h, T = tally(o.index, o.rows, o.market), P = projector(D, turnFor(D, w)), H = D.home;
-    var v = fit(D.turn ? homeBox(P, D) : bounds(P, [[H[0], H[1]], [H[0], H[3]], [H[2], H[1]], [H[2], H[3]]]), w, h, 6);
+    var D = o.data[o.market], w = o.w, h = o.h, T = tally(o.index, o.rows, o.market), P = projector(D, turnFor(D, w > h * 1.5 ? 640 : 0));
+    var v = fit(frame(P, D, T), w, h, D.turn ? 4 : 18);
     return '<svg class="tm-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><g transform="translate(' + v.x.toFixed(2) + ' ' + v.y.toFixed(2) + ') scale(' + v.k.toFixed(4) + ')">' + shapes(D, P, T, most(T)) + '</g>' +
-      T.spots.map(function (s) { var q = P(s.x, s.y); return '<circle class="tm-dot" cx="' + (q[0] * v.k + v.x).toFixed(1) + '" cy="' + (q[1] * v.k + v.y).toFixed(1) + '" r="' + (1.6 + Math.sqrt(s.n) * .7).toFixed(1) + '"/>'; }).join('') + '</svg>';
+      T.spots.map(function (s) { var q = P(s.x, s.y); return '<circle class="tm-dot" cx="' + (q[0] * v.k + v.x).toFixed(1) + '" cy="' + (q[1] * v.k + v.y).toFixed(1) + '" r="' + (1.6 + Math.sqrt(s.n) * .7).toFixed(1) + '"/>'; }).join('') +
+      marks(o.market, function (x, y) { var q = P(x, y); return [q[0] * v.k + v.x, q[1] * v.k + v.y]; }, function (x, y, tw) { return x - tw / 2 > 2 && x + tw / 2 < w - 2 && y > 10 && y < h - 6; }) + '</svg>';
   }
   /* New York is framed by Manhattan up to 125th Street, which a turned box cannot say */
-  function homeBox(P, D) { return bounds(P, [[-74.017, 40.703], [-73.971, 40.71], [-74.009, 40.752], [-73.936, 40.776], [-73.96, 40.818], [-73.929, 40.803]]); }
+  function homeBox(P) { return bounds(P, [[-74.017, 40.703], [-73.971, 40.71], [-74.009, 40.752], [-73.936, 40.776], [-73.96, 40.818], [-73.929, 40.803]]); }
 
   function mount(host, first) {
     var o = first, svg, layer, over, note, w = 0, h = 0, P, D, T, view, full, home, items = [], cur = -1, timer = 0, down = {}, moved = false, dead = false;
@@ -135,12 +151,12 @@
       '<p class="tm-north" aria-hidden="true"></p></div><p class="sr" role="status"></p>';
     svg = host.querySelector('svg'); layer = svg.querySelector('.tm-land'); over = svg.querySelector('.tm-over'); note = host.querySelector('[role="status"]');
 
-    function size() { w = Math.max(280, Math.round(host.clientWidth)); h = w >= 640 ? Math.round(Math.min(440, Math.max(340, w * .42))) : Math.round(Math.min(460, w * 1.2)); }
+    function size() { if (w && !host.clientWidth) return; w = Math.max(280, Math.round(host.clientWidth)); h = w >= 700 ? Math.round(Math.min(440, Math.max(340, w * .42))) : w >= 480 ? 440 : Math.round(Math.min(460, w * 1.2)); }
     function build() {
       D = o.data[o.market]; T = tally(o.index, o.rows, o.market); P = projector(D, turnFor(D, w));
       svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h); svg.style.height = h + 'px';
       layer.innerHTML = shapes(D, P, T, most(T), o.chosen);
-      var H = D.home; home = fit(D.turn ? homeBox(P, D) : bounds(P, [[H[0], H[1]], [H[0], H[3]], [H[2], H[1]], [H[2], H[3]]]), w, h, 14);
+      var H = D.home; home = fit(frame(P, D, T), w, h, D.turn ? 14 : 40);
       full = T.spots.length ? fit(bounds(P, T.spots.map(function (s) { return [s.x, s.y]; }).concat([[H[0], H[1]], [H[2], H[3]]])), w, h, 24) : home;
       host.querySelector('.tm-north').innerHTML = '<span data-raw style="transform:rotate(' + turnFor(D, w) + 'deg)">\u2191</span> North';
       svg.setAttribute('aria-label', 'Map of ' + o.name + '. ' + ranked(T.areas).slice(0, 3).map(function (a) { return a + ', ' + o.many(T.areas[a]); }).join('; ') + '. Use the arrow keys to move between places and Enter to choose one.');
@@ -169,16 +185,23 @@
     function paint(moving) {
       layer.setAttribute('transform', 'translate(' + view.x.toFixed(2) + ' ' + view.y.toFixed(2) + ') scale(' + view.k.toFixed(4) + ')');
       svg.classList.toggle('tm-near', view.k > home.k * 2.2);
-      var near = view.k > home.k * 2.2, taken = [[w - 68, 0, w, 156], [0, h - 34, 84, h]], html = '', c = o.chosen, at = function (x, y) { var q = P(x, y); return [q[0] * view.k + view.x, q[1] * view.k + view.y]; };
+      var near = view.k > home.k * 2.2, taken = [[w - 68, h - 156, w, h], [0, h - 34, 84, h]], html = '', c = o.chosen, at = function (x, y) { var q = P(x, y); return [q[0] * view.k + view.x, q[1] * view.k + view.y]; };
       var room = function (x, y, tw, th) { var b = [x - tw / 2, y - th / 2, x + tw / 2, y + th / 2]; if (b[0] < 2 || b[2] > w - 2 || b[1] < 2 || b[3] > h - 2 || taken.some(function (t) { return b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]; })) return false; taken.push(b); return true; };
       items = [];
       var grow = near ? 3.4 : 1.1, dots = '', names = '';
-      T.spots.forEach(function (s) {
-        var q = at(s.x, s.y), out = q[0] < -20 || q[1] < -20 || q[0] > w + 20 || q[1] > h + 20, on = c && c.spot === s.key, r = grow + Math.sqrt(s.n) * (near ? 2 : .8);
+      if (!moving) names += marks(o.market, at, room);
+      var seen = T.spots.map(function (s) { var q = at(s.x, s.y); return { s: s, q: q, r: grow + Math.sqrt(s.n) * (near ? 2 : .8) }; });
+      if (near && !moving) seen.forEach(function (d) { taken.push([d.q[0] - d.r, d.q[1] - d.r, d.q[0] + d.r, d.q[1] + d.r]); });   // no name is printed over a dot
+      var label = function (d, y, on) { names += '<text class="tm-addr' + (on ? ' on' : '') + '" data-raw x="' + d.q[0].toFixed(1) + '" y="' + y.toFixed(1) + '">' + esc(d.s.address) + '</text>'; };
+      seen.sort(function (a, b) { return !c || !c.spot ? 0 : (a.s.key === c.spot ? 1 : 0) - (b.s.key === c.spot ? 1 : 0); });   // the chosen one is drawn last, on top
+      if (near && !moving && c && c.spot) { var mine = seen[seen.length - 1]; if (mine && mine.s.key === c.spot) { var half = mine.s.address.length * 3.4 + 6; taken.push([mine.q[0] - half, mine.q[1] - mine.r - 18, mine.q[0] + half, mine.q[1] - mine.r - 2]); label(mine, mine.q[1] - mine.r - 5, true); } }
+      seen.forEach(function (d) {
+        var s = d.s, r = d.r;
+        var q = d.q, out = q[0] < -20 || q[1] < -20 || q[0] > w + 20 || q[1] > h + 20, on = c && c.spot === s.key;
         if (out) return;
         dots += (near ? '<circle class="tm-hit" data-s="' + esc(s.key) + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="14"/>' : '') + '<circle class="tm-dot' + (on ? ' on' : '') + (c && c.area && s.area !== c.area ? ' dim' : '') + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + r.toFixed(1) + '"/>';
-        if (near) items.push({ spot: s.key, x: q[0], y: q[1], r: Math.max(r + 5, 9), say: s.address + ', ' + o.many(s.n) });
-        if (near && !moving && (!c || !c.area || s.area === c.area || on)) { var tw = s.address.length * 6.4 + 10; if (room(q[0], q[1] - r - 9, tw, 15)) names += '<text class="tm-addr' + (on ? ' on' : '') + '" data-raw x="' + q[0].toFixed(1) + '" y="' + (q[1] - r - 5).toFixed(1) + '">' + esc(s.address) + '</text>'; }
+        if (near) items.push({ spot: s.key, name: s.address, x: q[0], y: q[1], r: Math.max(r + 5, 9), say: s.address + ', ' + o.many(s.n) });
+        if (near && !moving && !on && (!c || !c.area || s.area === c.area)) { var tw = s.address.length * 6.4 + 10; if (room(q[0], q[1] - r - 9, tw, 14)) label(d, q[1] - r - 5); else if (room(q[0], q[1] + r + 9, tw, 14)) label(d, q[1] + r + 13); }
       });
       if (!near) ranked(T.areas).forEach(function (n) {
         var it = areaNamed(n); if (!it) return;
@@ -188,7 +211,7 @@
         if (!moving && room(q[0], q[1], Math.max(word.length * 6.7, 20) + 6, 30)) names += '<g class="tm-name" data-raw><text x="' + q[0].toFixed(1) + '" y="' + (q[1] - 2).toFixed(1) + '">' + esc(word) + '</text><text class="n" x="' + q[0].toFixed(1) + '" y="' + (q[1] + 12).toFixed(1) + '">' + T.areas[n] + '</text></g>';
       });
       var f = cur >= 0 && items[cur];
-      over.innerHTML = dots + names + (f && global.document.activeElement === svg ? '<circle class="tm-focus" cx="' + f.x.toFixed(1) + '" cy="' + f.y.toFixed(1) + '" r="' + f.r + '"/>' : '');
+      over.innerHTML = dots + names + (f && global.document.activeElement === svg ? '<circle class="tm-focus" cx="' + f.x.toFixed(1) + '" cy="' + f.y.toFixed(1) + '" r="' + f.r + '"/>' + (f.name ? '<text class="tm-addr on" data-raw x="' + f.x.toFixed(1) + '" y="' + (f.y - f.r - 5).toFixed(1) + '">' + esc(f.name) + '</text>' : '') : '');
     }
     function middle(it) {   // the middle of its largest outline, by area
       if (it.mid) return it.mid;
@@ -220,6 +243,7 @@
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { svg.addEventListener(n, function (e) { if (!down[e.pointerId]) return; delete down[e.pointerId]; if (moved) paint(); }); });
     svg.addEventListener('wheel', function (e) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); var p = point(e); view = zoom(Math.exp(-e.deltaY * .004), p[0], p[1]); paint(); }, { passive: false });
     svg.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;   // the browser's own: Back, zoom the page
       var k = e.key, step = k === 'ArrowRight' || k === 'ArrowDown' ? 1 : k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 0;
       if (step && items.length) { cur = (cur + step + items.length) % items.length; note.textContent = items[cur].say; paint(); }
       else if ((k === 'Enter' || k === ' ') && cur >= 0 && items[cur]) { var it = items[cur]; cur = -1; choose(it.spot ? { spot: it.spot } : { area: it.area }); }
@@ -227,7 +251,8 @@
       else if (k === '+' || k === '=') go(zoom(1.7)); else if (k === '-') go(zoom(1 / 1.7)); else return;
       e.preventDefault();
     });
-    svg.addEventListener('focus', function () { paint(); }); svg.addEventListener('blur', function () { cur = -1; paint(); });
+    svg.addEventListener('focus', function () { if (cur >= 0) paint(); });   // a press focuses the map first: drawing it again there would lose the click
+    svg.addEventListener('blur', function () { cur = -1; paint(); });
     host.querySelector('.tm-zoom').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
       var z = b.getAttribute('data-z');

@@ -54,7 +54,9 @@ a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
 .tm{margin-top:24px;--tm-water:color-mix(in srgb,var(--gvc-navy) 9%,var(--gvc-paper))}
 .tm-frame{position:relative;border-radius:14px;overflow:hidden;background:var(--tm-water)}
 .tm-svg{display:block;width:100%}
-.tm-live{touch-action:pan-y pinch-zoom;cursor:grab;user-select:none;-webkit-user-select:none}
+.tm-live{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+/* zoomed in, one finger moves the map and two zoom it; as it first stands, one finger still scrolls the page */
+.tm-live.tm-near{touch-action:none}
 .tm-live:active{cursor:grabbing}
 .tm-live:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:-3px;border-radius:14px}
 .tm-back{fill:color-mix(in srgb,var(--gvc-navy) 3%,var(--gvc-paper))}
@@ -81,7 +83,8 @@ a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
 .tm-name .n{font-weight:600;font-variant-numeric:lining-nums tabular-nums}
 .tm-addr{font:600 11.5px var(--gvc-font-label)}
 .tm-addr.on{font-weight:800}
-.tm-zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--gvc-white);box-shadow:0 2px 10px rgba(0,39,58,.16)}
+.tm-mark{font:italic 500 12px var(--gvc-font-body);fill:var(--gvc-text-2);text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:var(--gvc-paper);stroke-width:2.5px;stroke-linejoin:round}
+.tm-zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--gvc-white);box-shadow:0 2px 10px rgba(0,39,58,.16)}
 .tm-zoom button{width:44px;height:44px;border:0;background:none;color:var(--gvc-navy);font-size:17px;cursor:pointer}
 .tm-zoom button + button{border-top:1px solid var(--gvc-line)}
 .tm-zoom button:hover{background:var(--gvc-surface-2)}
@@ -94,7 +97,7 @@ a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
 .tm-plate .tm-svg{height:300px;background:var(--tm-water)}
 .tm-plate:hover .tm-cap b{text-decoration:underline;text-underline-offset:3px}
 .tm-plate:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
-.tm-plate[disabled]{cursor:default;opacity:.55}
+.tm-plates:has(> :only-child){grid-template-columns:minmax(0,640px)}
 .tm-cap{display:block;padding:12px 16px 14px;font:500 13px/1.45 var(--gvc-font-body);color:var(--gvc-text-2)}
 .tm-cap b{display:block;font:400 20px/1.25 var(--gvc-font-display);color:var(--gvc-navy)}
 .tm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
@@ -105,17 +108,25 @@ a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
 .tm-chip{padding:0 16px;background:var(--gvc-navy);color:var(--gvc-bone)}
 .tm-off{padding:0 4px;background:none;color:var(--gvc-link)}
 .tm-off:hover{text-decoration:underline;text-underline-offset:3px}
+/* New Jersey and Florida run north to south: a squarer map, with its choices beside it */
+@media (min-width:1000px){
+  .tm[data-shape="tall"]{display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:24px}
+  .tm[data-shape="tall"] #tmBody{grid-row:1 / span 2}
+  .tm[data-shape="tall"] .tm-bar{margin-top:0;flex-direction:column;align-items:flex-start}
+  .tm[data-shape="tall"] .tm-place{flex:none;width:100%}
+  .tm[data-shape="tall"] .tm-credit{align-self:end}
+}
 .tm-credit{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--gvc-text-2)}
 .tr-listbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:32px}
+.tr-listbar[hidden],.tm[hidden]{display:none}
 .tr-group{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--gvc-text-2)}
 .tr-group select{height:44px;font-size:16px;width:auto}
 .tr-listbar .b{height:44px;padding:0 18px;font-size:14px}
-/* how many deals a group holds, beside the others: a quiet bar, said in words at its right */
+/* how many deals a year holds, beside the others: a quiet bar, said in words at its right */
 .tr-bar{flex:1 1 0;min-width:0;height:6px;margin:0 8px}
 .tr-bar i{display:block;height:100%;width:calc(var(--n)*100%);min-width:3px;border-radius:3px;background:color-mix(in srgb,var(--gvc-cyan) 56%,var(--gvc-white))}
-.dl-year > summary > .tr-title{flex:0 0 auto;max-width:55%}
-.dl-year > summary:has(.tr-bar) > .tr-title{flex:0 0 200px}
-[data-by="year"] .dl-year > summary > .tr-title{flex-basis:64px}
+.dl-year > summary > .tr-title{flex:0 1 auto;min-width:0}
+[data-by="year"] .dl-year > summary > .tr-title{flex:0 0 auto;min-width:64px}
 .dl-year > summary:has(.tr-bar) .tr-sum{flex:0 0 190px;margin:0}
 .tr-find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-top:20px}
 .tr-find .dl-search{margin:0}

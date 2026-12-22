@@ -293,8 +293,12 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     w = await ready(many(3), { failPut: k => (k === 1 ? { error: no() } : null) }); r = await w.go(FNO);
     check('refused and blank: a person\'s, and the run stops', [/did not take the change/.test(r.err), w.puts.length], [true, 1]);
     r = await w.go(FNO); check('  the next run leaves that one alone', [r.err, r.r.landed, w.puts.length], [null, 2, 3]);
-    w = await ready(many(2), { deaf: true }); r = await w.go(FNO); check('taken but still blank: a person\'s, the run goes on, nothing landed', [r.err, r.r.landed, w.puts.length], [null, 0, 2]);
-    check('  and pass refuses', /none of NYC open landed/.test((await w.go('pass NYC open')).err), true);
+    w = await ready(many(9), { deaf: true }); r = await w.go(FNO); check('taken but still blank, twice: the run stops there', [/kept nothing/.test(r.err), w.puts.length], [true, 2]);
+    check('  and pass refuses', /Not passed/.test((await w.go('pass NYC open')).err), true);
+    w = await ready([row({ market: 'NYC', de: '10021' }), row({ market: 'NYC', de: '10021', stage: 'Sold' }), row({ de: '07701' })], { deaf: true }); r = await w.go(FNO);
+    check('a group of one that Asana did not keep: not finished', [r.err, r.r.landed, /none of them landed/.test(r.out), w.events().filter(x => x.event === 'first-done').map(x => x.why)], [null, 0, true, ['none landed']]);
+    check('  so no later group starts, and it does not pass', [(await w.go('first NYC closed')).err, (await w.go('first NJ open')).err, (await w.go('pass NYC open')).err].map(e => /NYC open comes first|Not passed/.test(e)), [true, true, true]);
+    w = await ready(many(9)); w.o.failPut = k => { w.o.deaf = k === 2; return null; }; r = await w.go(FNO); check('one blank among those that land: the run goes on to five', [r.err, r.r.landed, w.puts.length], [null, 5, 6]);
     w = await ready(many(9)); await w.go(FNO); await w.go('pass NYC open'); let first = true; w.o.failPut = () => { if (!first) return null; first = false; return { error: off(), lands: true }; };
     r = await w.go('rest NYC open'); check('rest: no answer but it landed: all the others still go', [r.err, w.puts.length], [null, 9]);
     w = await ready(many(9)); await w.go(FNO); await w.go('pass NYC open'); w.o.onPut = (t, v, y) => { if (!y.done) { y.done = true; t.followers.push({ gid: 'u9', name: 'Sam' }); } };
@@ -327,6 +331,17 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const sl = 'undo ' + s.logs(/^zip-fill-log/)[0], sg = s.rows[0].asana_gid; r = await s.go(sl); const r2 = await s.go(sl);
     check('undo stopped by a new follower: it names --matt-saw, and stays stopped without it', [r, r2].map(z => [/^STOPPED/.test(z.err || ''), new RegExp('--matt-saw ' + sg).test(z.err || '')]), [[true, true], [true, true]]);
     r = await s.go(sl + ' --matt-saw ' + sg); check('  and takes --matt-saw', [r.err, s.zip(sg), s.puts.length], [null, null, 2]);
+    // one that Asana never kept, and a teammate typed the same zip there afterwards
+    const m = await ready(many(3)); m.o.failPut = k => { m.o.deaf = k === 1; return null; }; m.onLog = e => { if (e.event === 'written' && m.puts.length === 3) throw new Error('the PC went off'); };
+    await m.go(FNO); m.onLog = null; m.o.failPut = null; m.setZip(m.rows[0].asana_gid, '10021', 'u1');
+    r = await m.go('undo ' + m.logs(/^zip-fill-log/)[0]); check('undo leaves a zip that was checked and never landed, and clears one nobody checked', [r.err, m.rows.slice(0, 3).map(x => m.zip(x.asana_gid)), /1 left alone/.test(r.out)], [null, ['10021', null, null], true]);
+    // an undo cancels the pass
+    const u = await ready(many(12)); await u.go(FNO); await u.go('pass NYC open'); const ul = 'undo ' + u.logs(/^zip-fill-log/)[0];
+    u.onLog = e => { if (e.event === 'writing') throw new Error('the PC went off'); }; await u.go(ul); u.onLog = null;
+    r = await u.go('rest NYC open'); check('an undo cancels the group\'s pass, even one that stopped at once', [/has not passed/.test(r.err), u.puts.length], [true, 5]);
+    r = await u.go(ul); check('  the undo goes on', [r.err, u.puts.length], [null, 10]);
+    check('  the old trial counts for nothing', [/Not passed/.test((await u.go('pass NYC open')).err), /has not passed/.test((await u.go('rest NYC open')).err)], [true, true]);
+    r = await u.go(FNO); const u2 = await u.go('pass NYC open'), u3 = await u.go('rest NYC open'); check('  a new trial of five, its pass, then the rest', [r.err, r.r.landed, u2.err, u3.err, u3.r.sent], [null, 5, null, null, 2]);
     const c = await ready(many(1)); await c.go(FNO); fs.writeFileSync(path.join(c.home, 'zip-fill-undo-count.json'), '{"day":"2026-12-22","n":100}');
     r = await c.go('undo ' + c.logs(/^zip-fill-log/)[0]); check('undo has its own hundred', [/used up/.test(r.err), c.puts.length], [true, 1]);
   }

@@ -27,7 +27,7 @@
    CAPS: 100 writes a New York day, the proof included, and 100 undone; each counted in the app's home before it is sent, a damaged count stops.
 
    FILES, all in the main checkout's exports folder (on Matt's PC only):
-     zip-fill-log-*.jsonl      one per run: before (the whole record), writing, written, checked, skipped, stopped, first-done, pass
+     zip-fill-log-*.jsonl      one per run: before (the whole record), writing, written, checked, skipped, stopped, first-done, pass, unpass
      zip-fill-prove-*.jsonl, zip-fill-undo-*.jsonl   the same for the proof and for undo
      zip-fill-written.json     THE PERMANENT LIST: every task and zip ever sent, added before the write. A pair on it is never sent again, so a zip
                                a person cleared stays cleared. Missing or damaged once a log shows a write: everything stops. Never delete it
@@ -53,7 +53,7 @@ const STATES = ['NYC', 'NJ', 'FL'], GROUPS = ['open', 'closed', 'completed'];
 const OPEN = ['Prep', 'Live', 'Accepted offer', 'In contract'], CLOSED = ['Sold', 'Rented', 'Off market'];
 const FITS = { NYC: /^(10[0-4]|11[0-6])/, NJ: /^0[78]/, FL: /^3[234]/ };
 const PROOF_ZIP = '10021';
-const FIRST = 5, BATCH = 20, DAILY = 100, GAP = 5, WAIT = 60, LOOKS = FP.LOOKS;
+const FIRST = 5, BLANKS = 2, BATCH = 20, DAILY = 100, GAP = 5, WAIT = 60, LOOKS = FP.LOOKS;
 const DAY_MS = 864e5, INBOX = '--inbox-answered';
 const USAGE = 'node helper/zip-fill.js plan | prove | first <state> <group> | pass <state> <group> | rest <state> <group> | undo <log>\n'
   + '  <state> NYC, NJ or FL; <group> open, closed or completed; first, rest and undo also take --matt-saw <task>; first NYC open wants ' + INBOX;
@@ -215,17 +215,18 @@ function readLogs(dir, re) {
   });
   return all.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
-/* the newest write of each task: { gid, base, name, want, state, group, cmd, at, checked, landed, stopped, forgot } (want null: undo's clear) */
-function newestWrites(events) {
-  const open = new Map(), by = new Map();
+/* every write: { gid, base, name, want, state, group, cmd, file, at, checked, landed, forgot } (want null: undo's clear) */
+function writesOf(events) {
+  const open = new Map(), by = new Map(), all = [];   // by: the newest of each task, which is the one a check is about
   events.forEach(x => {
     if (x.event === 'before') open.set(x.gid, x);
-    else if (x.event === 'writing') { const b = open.get(x.gid) || {}; by.set(x.gid, { gid: x.gid, id: b.id, label: b.label, state: b.state, group: b.group, cmd: b.cmd, base: b.record, at: b.at, name: x.name, want: x.want, ours: x.ours }); }
+    else if (x.event === 'writing') { const b = open.get(x.gid) || {}; const w = { gid: x.gid, id: b.id, label: b.label, state: b.state, group: b.group, cmd: b.cmd, file: x.file, base: b.record, at: b.at, name: x.name, want: x.want, ours: x.ours }; by.set(x.gid, w); all.push(w); }
     else if (by.has(x.gid) && x.event === 'checked') Object.assign(by.get(x.gid), { checked: true, landed: x.landed === true });
     else if (by.has(x.gid) && x.event === 'forgot') by.get(x.gid).forgot = true;
   });
-  return Array.from(by.values());
+  return all;
 }
+const newestWrites = events => Array.from(new Map(writesOf(events).map(w => [w.gid, w])).values());
 const writtenFile = dir => path.join(dir, 'zip-fill-written.json');
 function readWritten(dir, events) {
   const file = writtenFile(dir), pairs = events.filter(x => x.event === 'writing' && x.want).map(x => pairOf(x.gid, x.want));
@@ -568,9 +569,12 @@ async function prove(d) {
 /* ---------------- first, pass, rest ---------------- */
 
 const inGroup = (x, s, g) => x.state === s && x.group === g;
-const landedIn = (events, s, g) => newestWrites(events).filter(w => inGroup(w, s, g) && w.cmd === 'first' && w.want && w.checked && w.landed).length;
-const passed = (events, s, g) => events.some(x => x.event === 'pass' && inGroup(x, s, g));
-const lastFirst = (events, s, g) => events.filter(x => x.event === 'first-done' && inGroup(x, s, g)).pop() || null;
+/* an undo cancels its group's pass and the trial behind it ("unpass"): only what came after the last one counts */
+const since = (events, s, g) => events.slice(events.map(x => x.event === 'unpass' && inGroup(x, s, g)).lastIndexOf(true) + 1);
+const tried = (events, s, g) => newestWrites(since(events, s, g)).filter(w => inGroup(w, s, g) && w.cmd === 'first' && w.want);
+const landedIn = (events, s, g) => tried(events, s, g).filter(w => w.checked && w.landed).length;
+const passed = (events, s, g) => since(events, s, g).some(x => x.event === 'pass' && inGroup(x, s, g));
+const lastFirst = (events, s, g) => since(events, s, g).filter(x => x.event === 'first-done' && inGroup(x, s, g)).pop() || null;
 const todoOf = (p, written, s, g) => p.fill.filter(e => inGroup(e, s, g) && !written[pairOf(e.gid, e.zip)]);
 
 /* the group that has to be behind us first, or null: New York before the others, and in each state open, closed, completed */
@@ -578,9 +582,9 @@ function waitsFor(p, events, written, state, group) {
   const before = (state === 'NYC' ? [] : GROUPS.map(g => ['NYC', g])).concat(GROUPS.slice(0, GROUPS.indexOf(group)).map(g => [state, g]));
   return before.find(([s, g]) => {
     if (passed(events, s, g)) return false;
-    if (landedIn(events, s, g)) return true;
+    if (tried(events, s, g).length) return true;   // sent, and not passed: "none of them landed" is not finished
     const done = lastFirst(events, s, g);
-    return !(todoOf(p, written, s, g).length === 0 || (done && done.why === 'ran out'));   // nothing there to fill, or none of it landed
+    return !(todoOf(p, written, s, g).length === 0 || (done && done.why === 'ran out'));   // nothing there to fill, or every one was skipped
   }) || null;
 }
 
@@ -601,16 +605,19 @@ async function first(d, state, group, o) {
   if (w0) throw new Stop(w0.join(' ') + ' comes first: it has not passed yet.');
   if (passed(r.known, state, group)) throw new Stop(state + ' ' + group + ' has passed already: go on with rest.');
   await r.resume(o && o.mattSaw);
-  let landed = landedIn(r.known, state, group);
+  let landed = landedIn(r.known, state, group), blanks = 0;
   for (const e of todoOf(p, r.written, state, group)) {
     if (landed >= FIRST) break;
     const w = await r.send(e, e.zip, 'fill');
     if (!w) continue;
     r.say('  Sent ' + e.label + ': ' + e.zip + '.');
     if (await r.fourLooks(w) === 'landed') landed++;
+    else if (++blanks >= BLANKS) throw new Stop('Asana kept nothing on ' + blanks + ' tasks in this run. They are on the list for a person, and nothing more is sent: find out why before running first again.');
   }
-  r.log({ event: 'first-done', state, group, landed, why: landed >= FIRST ? 'five' : 'ran out' });
-  r.say(state + ' ' + group + ': ' + landed + ' landed and clean' + (landed >= FIRST ? '' : ', and there are no more to try') + '. Look at Matt\'s inbox, reading only, write the result in the handoff, then run pass. Log: ' + r.file);
+  const none = !landed && (r.sent || tried(r.known, state, group).length);
+  r.log({ event: 'first-done', state, group, landed, why: landed >= FIRST ? 'five' : none ? 'none landed' : 'ran out' });
+  if (none) r.say(state + ' ' + group + ': zips were sent and none of them landed, so this group is not finished and the ones after it wait. Tell Matt. Log: ' + r.file);
+  else r.say(state + ' ' + group + ': ' + landed + ' landed and clean' + (landed >= FIRST ? '' : ', and there are no more to try') + '. Look at Matt\'s inbox, reading only, write the result in the handoff, then run pass. Log: ' + r.file);
   return { landed, file: r.file };
 }
 
@@ -661,10 +668,13 @@ async function undo(d, name, o) {
   const file = path.basename(String(name || ''));
   if (!/^zip-fill-log-.*\.jsonl$/.test(file) || !fs.existsSync(path.join(d.dir, file))) throw new Stop('Name one of the zip-fill-log files in ' + d.dir + '.');
   if (await d.helperUp()) throw new Stop('The desktop app is running. Stop it first. Nothing was done.');
-  const mine = readLogs(d.dir, LOG).filter(x => x.file === file), before = {}, list = [];
-  mine.forEach(x => { if (x.event === 'before') before[x.gid] = x; else if (x.event === 'writing' && x.want) list.push({ gid: x.gid, id: before[x.gid].id, label: before[x.gid].label, state: before[x.gid].state, group: before[x.gid].group, zip: x.want }); });
-  if (!list.length) throw new Stop('That log sent nothing, so there is nothing to undo.');
+  const mine = writesOf(readLogs(d.dir, LOG)).filter(w => w.file === file && w.want);
+  if (!mine.length) throw new Stop('That log sent nothing, so there is nothing to undo.');
+  // one checked and not there was never ours: a zip there now is somebody else's. One nobody checked may be ours, so it stays in
+  const list = mine.filter(w => !w.checked || w.landed).map(w => ({ gid: w.gid, id: w.id, label: w.label, state: w.state, group: w.group, zip: w.want })), left = mine.length - list.length;
   const r = runOf(d, 'undo', ['undo']), gids = new Set(list.map(e => e.gid));
+  // first of all, so an undo that stops halfway has cancelled the pass too
+  new Set(mine.map(w => w.state + ' ' + w.group)).forEach(k => r.log({ event: 'unpass', state: k.split(' ')[0], group: k.split(' ')[1] }));
   // cleared by an earlier undo that stopped before the listing was put right
   const half = () => newestWrites(r.known).filter(w => gids.has(w.gid) && w.want === null && !w.forgot);
   for (const w of half()) {
@@ -675,7 +685,7 @@ async function undo(d, name, o) {
   const cleared = new Set(newestWrites(r.known).filter(w => w.want === null && w.landed).map(w => w.gid));
   await r.batches(list.filter(e => !cleared.has(e.gid)), e => r.send(e, null, 'undo', e.zip), async (w, l) => { if (l.landed) await forgetZip(d, r, w); });
   r.log({ event: 'undo-done', of: file, sent: r.sent });
-  r.say('Undone: ' + r.sent + ' cleared of ' + list.length + '. The permanent list stays, so none is sent again. Log: ' + r.file);
+  r.say('Undone: ' + r.sent + ' cleared of ' + list.length + (left ? ', ' + left + ' left alone (it never landed)' : '') + '. The group needs a new first and pass. The permanent list stays, so none is sent again. Log: ' + r.file);
   return { cleared: r.sent, file: r.file };
 }
 

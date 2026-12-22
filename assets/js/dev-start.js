@@ -6,8 +6,9 @@
      GVC_DEV_START.offered(codes)        the markets of these a development can be started in (a development folder on Drive, and a usual
                                          kind); defaultKind(code) → 'house' in New Jersey, 'building' in Florida
      GVC_DEV_START.wordOf(sw)            the switch as sync_state says it: 'on:NJ', 'on:NJ,FL+existing', or null when it is off
-     GVC_DEV_START.switchOf(row, now)    that row read back → { markets: [], existing }; missing, stale, off or odd is no market
-     GVC_DEV_START.problem(form)         what is wrong with the form, as a sentence, or null.  form = { market, kind, address, name, town, units, startOn }
+     GVC_DEV_START.switchOf(row, now)    that row read back → { markets: [], existing, away }; missing, stale, off or odd is no market. away: there is
+                                         a row and it is stale, so Matt's computer isn't running
+     GVC_DEV_START.problem(form, now?)   what is wrong with the form, as a sentence, or null.  form = { market, kind, address, name, town, units, startOn }
      GVC_DEV_START.rowOf(form)           the dev_requests row (migration 0054) for a form; form.pipeline [{ gid, lot }], form.listingId,
                                          form.confirmedNew too
      GVC_DEV_START.nameOf(form)          what it will be called: a building's own name, else the street address
@@ -18,7 +19,10 @@
      GVC_DEV_START.fromLine(line, rows)  what a line fills in: { market, kind, address, name, town, units, pipeline }
      GVC_DEV_START.houses(form, rows, own)  the listings at this address → { stop: sentence } | { house: row } | {}.  rows as LISTING_COLS; own:
                                          the development's own id on a retry, whose listings never stop it
-     GVC_DEV_START.stateOf(req, dev, o)  everything the page draws for a request (below); o = { now, owner }
+     GVC_DEV_START.stillOpen(asks, done)  the asks to list as not finished: a stopped one goes once a later one for the same address or
+                                         development is done (done: those rows); one that may have made a project always stays
+     GVC_DEV_START.stateOf(req, o)       everything the page draws for a request (below); o = { now, owner, mine: they asked for it, away: Matt's
+                                         computer isn't running, behind: another is being made, since: when it was last sent, in ms }
      GVC_DEV_START.SAY                   the sentences the app stops with
 
    Loads in the browser (window.GVC_DEV_START) and in Node (require). Needs address-aliases.js, places.js, markets.js, naming.js,
@@ -41,11 +45,13 @@
   var KINDS = [{ id: 'house', label: 'One house' }, { id: 'two', label: 'Two houses on one lot' }, { id: 'building', label: 'A building' }];
   /* what a market usually builds. It belongs in markets.js; a market with none is not offered */
   var USUAL = { NJ: 'house', FL: 'building' };
-  var SWITCH_KIND = 'start-dev', FRESH_MS = 15 * 60 * 1000, SLOW_MS = 2 * 60 * 1000, CLEAR_MS = 60 * 60 * 1000;
-  var LISTING_COLS = 'id,slug,label,stage,side,market,version,dev_project_id,place_id,address:core->>address,unit:core->>unit,city:core->>city,section:asana->>section,gone:asana->>gone';
+  var SWITCH_KIND = 'start-dev', FRESH_MS = 15 * 60 * 1000, SLOW_MS = 2 * 60 * 1000, CLEAR_MS = 60 * 60 * 1000, SOON_MS = 90 * 1000;
+  var LISTING_COLS = 'id,slug,label,stage,side,market,version,dev_project_id,place_id,drive_folder,folder_state,address:core->>address,unit:core->>unit,city:core->>city,section:asana->>section,gone:asana->>gone';
   var LISTING_CAP = 200;
 
   function tidy(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  /* a street or a name as typed, without the full stops and commas left at its end */
+  function clean(s) { return tidy(s).replace(/[.,\s]+$/, ''); }
   /* a name with its emoji, punctuation, accents and capitals off, so "🏗️ Le Rêve" and "le reve" are one */
   function plain(s) { return tidy(String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')); }
   function bare(name) { return tidy(name).replace(/^[^A-Za-z0-9]+/, ''); }
@@ -63,34 +69,43 @@
     return m.length ? 'on:' + m.join(',') + (sw.existing === true ? '+existing' : '') : null;
   }
   function switchOf(row, now) {
-    var off = { markets: [], existing: false };
+    var seen = row ? Date.parse(row.checked_at) : NaN, clock = now == null ? Date.now() : +new Date(now);
+    var off = { markets: [], existing: false, away: isFinite(seen) && clock - seen >= FRESH_MS };
     if (!row || row.ok !== true || typeof row.detail !== 'string') return off;
-    var m = /^on:([A-Z]+(?:,[A-Z]+)*)(\+existing)?$/.exec(row.detail), at = Date.parse(row.checked_at), t = now == null ? Date.now() : +new Date(now);
-    if (!m || !isFinite(at) || Math.abs(t - at) >= FRESH_MS) return off;
+    var m = /^on:([A-Z]+(?:,[A-Z]+)*)(\+existing)?$/.exec(row.detail);
+    if (!m || !isFinite(seen) || Math.abs(clock - seen) >= FRESH_MS) return off;
     var list = offered(m[1].split(','));
-    return { markets: list, existing: !!m[2] && list.length > 0 };
+    return { markets: list, existing: !!m[2] && list.length > 0, away: false };
   }
 
   /* ---------- the form ---------- */
-  function nameOf(f) { return (f.kind === 'building' && tidy(f.name)) || tidy(f.address); }
+  function nameOf(f) { return (f.kind === 'building' && clean(f.name)) || clean(f.address); }
   function badFolder(s) { return !s || /\.\./.test(s) || /[\\/:<>|*?"\x00-\x1f]/.test(s) || /[. ]$/.test(s) || /^[\s.]/.test(s) || RU().isPaperwork(s); }
   function day(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(Date.parse(s)) && new Date(Date.parse(s)).toISOString().slice(0, 10) === s; }
-  function problem(f) {
+  /* a start day no more than two years back or five ahead */
+  function sensible(s, now) {
+    var t = new Date(now == null ? Date.now() : now).toISOString().slice(0, 10), y = +t.slice(0, 4), rest = t.slice(4);
+    return s >= (y - 2) + rest && s <= (y + 5) + rest;
+  }
+  function problem(f, now) {
     f = f || {};
+    var address = clean(f.address);
     if (offered().indexOf(f.market) === -1) return 'Pick a market.';
     if (!KINDS.some(function (k) { return k.id === f.kind; })) return 'Say what it is.';
-    if (!tidy(f.address)) return 'Type its street address.';
-    if (!hasNumber(f.address) || !/\s\S/.test(tidy(f.address))) return 'Start the address with its number, like 12 Main St.';
-    var a = A().splitName(f.address);
-    if (a.unit || a.house || a.town || /[#,]|\b(apt|unit|suite)\b/i.test(f.address)) return 'Type the street address alone, like 12 Main St.';
-    if (badFolder(tidy(f.address)) || badFolder(nameOf(f))) return 'That name can’t be used for a folder on Drive. Leave out signs like / : ? and words like contract or offer.';
-    if (tidy(f.address).length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';
+    if (!address) return 'Type its street address.';
+    if (!hasNumber(address) || !/\s\S/.test(address)) return 'Start the address with its number, like 12 Main St.';
+    var a = A().splitName(address);
+    if (a.unit || a.house || a.town || /[#,]|\b(apt|unit|suite)\b/i.test(address)) return 'Type the street address alone, like 12 Main St.';
+    if (badFolder(address) || badFolder(nameOf(f))) return 'That name can’t be used for a folder on Drive. Leave out signs like / : ? and words like contract or offer.';
+    if (!tidy(f.town)) return 'Type its town.';
+    if (address.length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';
     if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,4}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
     if (f.startOn && !day(f.startOn)) return 'Pick the day construction starts, or choose Not yet.';
+    if (f.startOn && !sensible(f.startOn, now)) return SAY.startRange;
     return null;
   }
   function rowOf(f) {
-    var row = { ask: 'new', market: f.market, kind: f.kind, name: nameOf(f), address: tidy(f.address), town: tidy(f.town) || null,
+    var row = { ask: 'new', market: f.market, kind: f.kind, name: nameOf(f), address: clean(f.address), town: tidy(f.town) || null,
       units: f.kind === 'building' && tidy(f.units) ? +f.units : null, start_on: f.startOn || null, confirmed_new: f.confirmedNew === true,
       pipeline: (f.pipeline || []).map(function (l) { return l.lot ? { gid: String(l.gid), lot: String(l.lot) } : { gid: String(l.gid) }; }) };
     if (f.listingId) row.listing_id = f.listingId;
@@ -111,7 +126,7 @@
      towns. To relax it, make this false: such a one is then only asked about, as a near match. */
   var ANY_TOWN_STOPS = true;
   function compare(f, devs) {
-    var address = tidy(f.address), name = plain(nameOf(f)), stop = null, near = [];
+    var address = clean(f.address), name = plain(nameOf(f)), stop = null, near = [];
     (devs || []).forEach(function (d) {
       var town = (d.facts || {}).town, there = PL().sameTown(f.town, town);
       var street = !!address && streetsOf(d).some(function (s) { return A().sameStreet(s, address); });
@@ -127,7 +142,7 @@
   /* ---------- the pipeline ---------- */
   function free(l, market) { return !!l && !l.gone_at && !l.dev_project_id && l.state === market; }
   function lines(f, rows) {
-    var out = { same: [], like: [] }, address = tidy(f.address), name = plain(nameOf(f));
+    var out = { same: [], like: [] }, address = clean(f.address), name = plain(nameOf(f));
     if (!address) return out;
     (rows || []).forEach(function (l) {
       if (!free(l, f.market)) return;
@@ -169,12 +184,15 @@
   function houseSay(f) { return 'This house is already in ' + marketName(f.market) + '’s list. It will become this development’s house.'; }
 
   /* ---------- the sentences the app stops with ---------- */
+  var LOOK = '. Ask Matt to look at it. If it is for something else, Matt renames it on Drive and you press Try again. If it is this development’s, Matt adds the development by hand and you put this away.';
   var SAY = {
     off: 'Starting developments is switched off right now.',
     notHere: function (code) { return 'Starting developments isn’t on for ' + marketName(code) + '.'; },
     notStartedHere: 'Projects can’t be made yet for developments that were here before.',
     deleted: 'This development was deleted after it was started. Start it again from the form.',
-    notLive: 'This development isn’t active any more.',
+    notLive: 'This development isn’t active any more. Ask Matt.',
+    noKind: 'Nothing here says whether this is a house or a building. Ask Matt to set it, then press Try again.',
+    startRange: 'Pick a start day no more than two years back or five years ahead.',
     lineGone: 'The pipeline line it was started from isn’t there any more. Start it again from the form.',
     lineTaken: 'The pipeline line it was started from belongs to another development now. Ask Matt.',
     lineThere: function (n) { return 'The pipeline already has a line for this address: ' + n + '. Start it again from the form and pick that line.'; },
@@ -184,82 +202,97 @@
     noDrive: 'Google Drive isn’t there, so its folder wasn’t made. Try again later.',
     noRoot: 'The New Development folder isn’t on Google Drive, so its folder wasn’t made. Ask Matt.',
     folderLink: function (n) { return 'A folder on the way (' + n + ') is a shortcut, not a real folder. Ask Matt.'; },
-    folderFull: function (p) { return 'There is already a folder with files in it: ' + p + '. Ask Matt.'; },
-    folderLike: function (p) { return 'There is already a folder that looks like this one: ' + p + '. Ask Matt.'; },
+    folderFull: function (p) { return 'There is already a folder with files in it: ' + p + LOOK; },
+    folderLike: function (p) { return 'There is already a folder that looks like this one: ' + p + LOOK; },
+    houseFolder: function (p) { return 'The house already has a folder, and it can’t be used for the development: ' + p + '. Ask Matt to link the right one on the house’s page, then press Try again.'; },
     notReady: 'Making projects isn’t set up on Matt’s computer yet. Ask Matt.',
     noTemplate: 'Asana doesn’t show the template to this account. Ask Matt.',
     wrongTemplate: 'The template in Asana has a different name than expected. Ask Matt.',
     otherDate: 'The template asks for a date this form doesn’t have. Ask Matt.',
     asanaAway: 'Asana couldn’t be reached. Try again in a few minutes.',
     manyProjects: 'Asana has too many projects to look through. Ask Matt.',
-    projectThere: function (n) { return 'Asana already has a project for this address: ' + n + '. Ask Matt to link it.'; },
+    projectThere: function (n) { return 'Asana already has a project for this address: ' + n + '. Ask Matt to link it to this development, or to rename it if it is for something else. Then press Try again.'; },
     cap: 'Three projects were made today, which is the limit. Try again tomorrow.',
     countBad: 'Today’s count of projects couldn’t be read. Ask Matt.',
     notSaved: 'The workspace couldn’t save this just now. Try again.',
-    other: 'Another ask for this development isn’t finished. Finish that one first.',
+    other: 'Another ask for this development isn’t finished. Open it under “Not finished yet”, on Start a development, and finish it or put it away. If it says a project may have been made, ask Matt to clear it.',
+    away: 'Matt’s computer isn’t running just now. This will carry on when it is.',
+    gaveUp: 'The workspace couldn’t save this after several tries. Ask Matt.',
     wrong: 'Something went wrong on Matt’s computer. Try again, or ask Matt.',
     refusedBy: { 401: 'Asana doesn’t let this account use the template. Ask Matt.', 403: 'Asana doesn’t let this account use the template. Ask Matt.', 404: 'Asana can’t find the template. Ask Matt.', 429: 'Asana is busy. Try again in a few minutes.', other: 'Asana didn’t accept what was sent. Ask Matt.' },
     maybe: 'The Asana project may have been made. Check Asana before trying again.',
     noCheck: 'Asana couldn’t be checked just now. Try again in a few minutes.',
     stillMaking: 'Asana is still making the project. Check again in a few minutes.',
     foundNone: 'No project with this name was found in Asana.',
-    foundMany: function (n) { return n + ' projects in Asana have this name. Ask Matt to link the right one, then check again.'; },
+    foundMany: function (n) { return n + ' projects in Asana have this name. Ask Matt to link the right one to this development, then press Check Asana again.'; },
     foundGone: 'The project is in Asana, but this development was deleted. Ask Matt.',
     otherLinked: 'Someone linked another project meanwhile, so the new one was left alone in Asana. Ask Matt which to keep.'
   };
 
   /* ---------- what the page draws ----------
-     { state, title, lead: [sentence], steps: [{ name, state, word }] | null, next: [sentence], buttons: ['open' | 'retry' | 'check' | 'clear'] }
-     state: waiting · working · done · refused · stopped · maybe · cleared. Try again, Check and Clear are drawn by the page only for someone who
+     { state, title, lead: [sentence], steps: [{ name, state, word }] | null, next: [sentence], buttons: ['open' | 'retry' | 'check' | 'clear' | 'away'] }
+     state: waiting · working · done · refused · stopped · maybe · cleared (by the owner, or put away). Try again, Check and Clear are drawn by the page only for someone who
      may press them; Try again also needs the switch. */
   var STEPS = ['Its page', 'Its folder', 'Its Asana project'];
-  var WORD = { done: 'Made', doing: 'Being made', wait: 'Next', later: 'Waits for the construction schedule', stop: 'Not made', maybe: 'May have been made' };
+  var WORD = { done: 'Made', doing: 'Being made', wait: 'Next', later: 'Waits for the construction schedule', stop: 'Not made', not: 'Not made', maybe: 'May have been made' };
   function mayExist(req) { return !!req && req.status === 'failed' && (req.step === 'sending' || req.step === 'making'); }
   function checking(req) { return mayExist(req) && !!req.check_asked_at && !(Date.parse(req.checked_at) > Date.parse(req.check_asked_at)); }
   function clearable(req) { return mayExist(req) && !checking(req) && req.check_found === 0 && Date.parse(req.checked_at) - Date.parse(req.sent_at) >= CLEAR_MS; }
+  /* put away: ended by a person before anything reached Asana, or after Asana refused */
+  function putAway(req) { return req.status === 'cleared' && req.step !== 'sending' && req.step !== 'making'; }
   var AT = { check: 0, development: 0, folder: 1, ready: 2, sending: 2, making: 2 };
   function steps(req) {
-    var n = AT[req.step] || 0, over = req.status === 'done' || req.status === 'cleared', only = req.ask === 'project';
+    var n = AT[req.step] || 0, halted = req.status === 'failed' || putAway(req), over = req.status === 'done' || (req.status === 'cleared' && !halted), only = req.ask === 'project';
     return STEPS.map(function (name, i) {
       if (only && i < 2) return null;
-      var s = i === 2 && !req.start_on && (i > n || over) ? 'later' : req.status === 'cleared' && i === 2 ? 'stop' : over || i < n ? 'done' : i > n || req.status === 'waiting' ? 'wait' : req.status === 'failed' ? (mayExist(req) ? 'maybe' : 'stop') : i === 2 && !req.start_on ? 'later' : 'doing';
+      var s = i === 2 && !req.start_on && (i > n || over) ? 'later' : over && req.status === 'cleared' && i === 2 ? 'stop' : over || i < n ? 'done' : halted && i > n ? 'not' : i > n || req.status === 'waiting' ? 'wait' : halted ? (mayExist(req) ? 'maybe' : 'stop') : i === 2 && !req.start_on ? 'later' : 'doing';
       return { name: name, state: s, word: WORD[s] };
     }).filter(Boolean);
   }
   function nextSteps(req) {
     var out = [], house = req.kind === 'house' || req.kind === 'two';
-    if (req.project_gid) out.push('Add it to ' + (house ? 'Single Family Homes' : 'Multi-Unit') + ' in Asana.');
+    if (req.project_gid) out.push('Add it to ' + (house ? 'Single Family Homes in Asana.' : req.kind ? 'Multi-Unit in Asana.' : 'Single Family Homes or Multi-Unit in Asana, whichever it is.'));
     else out.push('Its Asana project waits. Make it from its page when the schedule is ready.');
-    if (req.ask === 'new' && req.kind === 'house' && !req.listing_id) out.push('Next: add the house to TJ New Dev in Asana. It joins this page by itself.');
-    if (req.ask === 'new' && req.kind === 'two') out.push('Next: add the two houses to TJ New Dev in Asana, as “' + req.address + ' - 1” and “' + req.address + ' - 2”. They join this page by themselves.');
+    if (req.ask === 'new' && req.kind === 'house' && !req.listing_id) out.push('Add the house to TJ New Dev in Asana. It joins this page by itself.');
+    if (req.ask === 'new' && req.kind === 'two') out.push('Add the two houses to TJ New Dev in Asana, as “' + req.address + ' - 1” and “' + req.address + ' - 2”. They join this page by themselves.');
     return out;
   }
   function stateOf(req, o) {
     o = o || {};
     var now = o.now == null ? Date.now() : +new Date(o.now), name = req.name, out = { state: '', title: name, lead: [], steps: steps(req), next: [], buttons: [] };
-    if (req.status === 'waiting') { out.state = 'waiting'; out.lead = ['Waiting for another development to finish.', 'You can leave this page.']; return out; }
+    if (req.status === 'waiting') { out.state = 'waiting'; out.lead = [o.away ? SAY.away : !o.behind && now - Math.max(Date.parse(req.asked_at) || 0, o.since || 0) < SOON_MS ? 'This starts in about a minute.' : 'Waiting for another development to finish.', 'You can leave this page.']; return out; }
     if (req.status === 'working') {
       out.state = 'working';
-      out.lead = (/sending|making/.test(req.step || '') && now - Date.parse(req.sent_at) > SLOW_MS ? ['Asana is still making the project. This can take a while.'] : []).concat('You can leave this page.');
+      out.lead = (o.away ? [SAY.away] : /sending|making/.test(req.step || '') && now - Date.parse(req.sent_at) > SLOW_MS ? ['Asana is still making the project. This can take a while.'] : []).concat('You can leave this page.');
       return out;
     }
     if (req.status === 'done') { out.state = 'done'; out.title = name + ' is ready'; out.steps = null; out.lead = req.message ? [req.message] : []; out.next = nextSteps(req); out.buttons = ['open']; return out; }
+    if (putAway(req)) { out.state = 'cleared'; out.lead = ['This was put away. ' + (req.step === 'ready' && req.sent_at ? 'Asana refused, so no project was made.' : 'Nothing was sent to Asana.')]; out.buttons = req.dev_project_id ? ['open'] : []; return out; }
     if (req.status === 'cleared') { out.state = 'cleared'; out.lead = ['No Asana project was made. Make it from its page when the schedule is ready.']; out.buttons = ['open']; return out; }
     if (mayExist(req)) {
       out.state = 'maybe';
-      out.lead = checking(req) ? [SAY.maybe, 'Asana is being checked.'] : req.checked_at ? (req.check_found === 0 ? [req.message || SAY.foundNone, clearable(req) ? (o.owner ? 'You can clear this, then make its project from its page.' : 'Matt can clear this now, so its project can be made.') : 'Check again an hour after it was started. If it is still not there, Matt can clear this.'] : [SAY.maybe, req.message || SAY.noCheck]) : [SAY.maybe];
+      out.lead = checking(req) ? [SAY.maybe, o.away ? SAY.away : 'Asana is being checked.'] : req.checked_at ? (req.check_found === 0 ? [req.message || SAY.foundNone, clearable(req) ? (o.owner ? 'You can clear this, then make its project from its page.' : 'Matt can clear this now, so its project can be made.') : 'Check again an hour after it was started. If it is still not there, Matt can clear this.'] : [SAY.maybe, req.message || SAY.noCheck]) : [SAY.maybe].concat(req.message && req.message !== SAY.maybe ? [req.message] : []);
       out.buttons = (checking(req) ? [] : ['check']).concat(clearable(req) && o.owner ? ['clear'] : []);
       return out;
     }
     out.state = req.step === 'ready' && req.sent_at ? 'refused' : 'stopped';
     out.lead = [out.state === 'refused' ? 'Asana refused, so no project was made.' : 'Nothing was sent to Asana.', req.message || SAY.wrong];
-    out.buttons = ['retry'];
+    out.buttons = ['retry'].concat(o.owner || o.mine ? ['away'] : []);
     return out;
+  }
+  function stillOpen(asks, done) {
+    return (asks || []).filter(function (a) {
+      if (a.status !== 'failed' || mayExist(a)) return true;
+      return !(done || []).some(function (d) {
+        if (d.ask !== a.ask || !(Date.parse(d.asked_at) > Date.parse(a.asked_at))) return false;
+        return a.ask === 'project' ? d.dev_project_id === a.dev_project_id : d.market === a.market && A().sameStreet(d.address, a.address) && PL().sameTown(d.town, a.town);
+      });
+    });
   }
   /* what the button will do, said above it */
   function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'Asana may email people.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
 
-  return { KINDS: KINDS, SWITCH_KIND: SWITCH_KIND, LISTING_COLS: LISTING_COLS, LISTING_CAP: LISTING_CAP, SAY: SAY, CLEAR_MS: CLEAR_MS, tidy: tidy, plain: plain, bare: bare, hasNumber: hasNumber, number: number, offered: offered, defaultKind: defaultKind, marketName: marketName,
+  return { KINDS: KINDS, SWITCH_KIND: SWITCH_KIND, LISTING_COLS: LISTING_COLS, LISTING_CAP: LISTING_CAP, SAY: SAY, CLEAR_MS: CLEAR_MS, tidy: tidy, clean: clean, plain: plain, bare: bare, hasNumber: hasNumber, number: number, offered: offered, defaultKind: defaultKind, marketName: marketName,
     wordOf: wordOf, switchOf: switchOf, problem: problem, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
-    mayExist: mayExist, checking: checking, stateOf: stateOf, promise: promise };
+    mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise };
 });

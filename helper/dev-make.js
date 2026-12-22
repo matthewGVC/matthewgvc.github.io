@@ -10,12 +10,16 @@
                      It sends one request, never repeats it, and an error carries .status when Asana answered
        switchFile    start-dev.json (off with no file); countFile: today's count of projects, { day, n }
      await m.runAll()    look at everything there is to do, once; a second call while one runs only asks for another look
-     m.poke(), m.start(ms), m.stop()
+     m.poke(), m.start(), m.stop(); m.look() is what the timer does every EVERY_MS: a round, or nothing when the last one, under IDLE_MS ago,
+                         found nothing open
 
      readDevSwitch(file) → { on, markets, existing, templates: { house, building }, privacy }.  The file:
        { "on": true, "markets": ["NJ"], "existing": false, "privacy": "<the value two real projects have>",
          "templates": { "house": { "gid": "<number>", "name": "<its name in Asana>" }, "building": { … } } }
      switchWord(sw)      → what sync_state's `start-dev` row says ('on:NJ'), or null when off (dev-start.js wordOf)
+
+   Every save names the claim it belongs to (the row's status, step and started_at), so of two copies of the app only one goes on. A save that
+   keeps failing is tried less and less often and given up after TRIES, in words. With nothing open the timer makes one small read a minute.
 
    One ask, one project. The request to Asana is sent once. Only an answer in REFUSED means nothing was made; after anything else the
    ask stops as "may have been made" and is never sent again: "Check Asana again" only reads. A stop at 'sending' with no job number
@@ -36,11 +40,13 @@ const DA = require(path.join(JS, 'dev-addresses.js'));
 const DP = require(path.join(JS, 'dev-pipeline.js'));
 const W = require(path.join(JS, 'workspace-data.js'));
 const { slugOf } = require(path.join(JS, 'property-library.js'));
-const { linked } = require('./fresh-folder.js');
+const { linked, under, slashes } = require('./fresh-folder.js');
 const JOBF = require('../scripts/job-folders.js');
 
 const T = 'dev_requests';
-const EVERY_MS = 15 * 1000;
+const EVERY_MS = 15 * 1000, IDLE_MS = 60 * 1000;
+const TRIES = 8, LONGEST_WAIT = 10 * 60 * 1000;   // a save that keeps failing: 30 s, 1 min, 2 min … 10 min between tries, then no more
+const LOOK_COLS = 'id,status,step,check_asked_at,checked_at,started_at,asked_at', LOOK_CAP = 200;
 const REFUSED = [400, 401, 403, 404, 409, 422, 429];   // Asana answered and made nothing
 const DAILY = 3, LIST_PAGES = 5, MAX_LOOKS = 60;
 const FAST_MS = 5 * 1000, FAST_FOR = 2 * 60 * 1000, SLOW_MS = 60 * 1000, GIVE_UP = 30 * 60 * 1000, EARLY_MS = 5 * 60 * 1000;
@@ -108,6 +114,8 @@ function namesPlace(project, address, name) {
   }
   return false;
 }
+/* "4 - Amalfi", "6A - 12 Sample St" and "1. Old" without their number */
+const unnumbered = s => String(s).replace(/^\s*\d{1,3}[A-Za-z]?\s*[-–—.)]\s+(?=\S)/, '');
 /* the folders of a new development, by what it is, as paths inside its own */
 function shapeOf(kind) {
   if (kind === 'building') return RULES.layout('newdev').map(f => f.name);
@@ -133,19 +141,23 @@ function createDevMaker(o) {
   const sleep = o.sleep || (n => new Promise(r => setTimeout(r, n)));
   const log = o.log || (() => {});
   const sw = () => readDevSwitch(o.switchFile);
-  let running = null, again = false, timer = null;
+  let running = null, again = false, timer = null, open = true, last = -Infinity, taken = false;
+  const trouble = new Map();   // ask id → { n, next, over, key }: the asks whose saves keep failing
 
   /* ---------- saving the ask ---------- */
-  /* one save, tried twice, only while the row still has the status this run read. No row: someone moved it, unless a first save whose
-     answer was lost had landed */
+  /* one save, tried twice, only while the row is still as this run left it: its status, its step and, while it is worked on, this claim's own
+     stamp. No row: someone moved it, unless a first save whose answer was lost had landed */
   async function save(req, patch) {
     let err = null;
+    const mine = { id: req.id, status: req.status }, working = req.status === 'working';
+    if (req.step) mine.step = req.step;
+    if (working && req.started_at) mine.started_at = req.started_at;
     for (let i = 0; i < 2; i++) {
       try {
-        const rows = await db.update(T, { id: req.id, status: req.status }, patch);
+        const rows = await db.update(T, mine, patch);
         if (rows.length) return Object.assign(req, rows[0]);
         const now = err ? (await db.select(T, { id: req.id }, '*', { limit: 1 }))[0] : null;
-        if (now && Object.keys(patch).every(k => k === 'finished_at' || String(now[k]) === String(patch[k]) || Date.parse(now[k]) === Date.parse(patch[k]))) return Object.assign(req, now);
+        if (now && (!working || Date.parse(now.started_at) === Date.parse(req.started_at)) && Object.keys(patch).every(k => k === 'finished_at' || String(now[k]) === String(patch[k]) || Date.parse(now[k]) === Date.parse(patch[k]))) return Object.assign(req, now);
       } catch (e) { err = e; continue; }
       throw moved();
     }
@@ -209,7 +221,7 @@ function createDevMaker(o) {
     if (same.length) throw stop(F.SAY.lineThere(F.bare(same[0].name)));
   }
   async function checkNew(req) {
-    const bad = F.problem(formOf(req));
+    const bad = F.problem(formOf(req), ms());
     if (bad) throw stop(bad);
     const own = await devRow(req.id);
     if (!own && req.dev_project_id) throw stop(F.SAY.deleted);
@@ -217,11 +229,14 @@ function createDevMaker(o) {
     const devs = await db.select('dev_projects', {}, 'id,slug,label,market,status,archived_at,facts,drive_folder');
     const here = F.compare(formOf(req), devs.filter(d => d.id !== req.id)).stop;   // a near match never stops the app: the page asked
     if (here) throw stop(here.say);
-    await pipelineLines(req);
-    const h = F.houses(formOf(req), await listingsAt(req), req.id);
+    if (!own) await pipelineLines(req);   // once its development is there, a line that has moved on is left where it is (development)
+    const at = await listingsAt(req), h = F.houses(formOf(req), at, req.id);
     if (h.stop) throw stop(h.stop);
     await otherAsk(req);
-    return { own, devs, house: h.house || null };
+    const seen = { own, devs, house: h.house || null };
+    seen.homes = seen.house || (own && at.find(p => p.id === own.house_listing_id)) || null;   // whose own folder counts, whatever its stage by now
+    if (!own || !linked(own)) whereFolder(req, seen);   // a folder in the way stops it now, before anything is made
+    return seen;
   }
   async function checkProject(req) {
     const dev = await devRow(req.dev_project_id);
@@ -260,7 +275,15 @@ function createDevMaker(o) {
     for (const l of req.pipeline || []) {
       const row = (await db.select('dev_pipeline', { asana_gid: l.gid }, 'asana_gid,dev_project_id', { limit: 1 }))[0];
       if (row && !row.dev_project_id) await db.update('dev_pipeline', { asana_gid: l.gid }, { dev_project_id: req.id, lot: l.lot || null });
-      else if (row && row.dev_project_id !== req.id) throw stop(F.SAY.lineTaken);
+      else if (row && row.dev_project_id !== req.id) {
+        if (!seen.own) throw stop(F.SAY.lineTaken);
+        await patchDev(req.id, d => {   // another development has it now: this one no longer claims it
+          const facts = Object.assign({}, d.facts), was = Array.isArray(facts.pipeline) ? facts.pipeline : [], left = was.filter(x => String(x.gid) !== String(l.gid));
+          if (left.length === was.length) return null;
+          if (left.length) facts.pipeline = left; else delete facts.pipeline;
+          return { facts };
+        });
+      }
     }
     if (seen.house) {
       const h = seen.house;
@@ -286,29 +309,49 @@ function createDevMaker(o) {
     }
   }
   const mkdir = p => { try { fs.mkdirSync(abs(p)); } catch (e) { if (e.code !== 'EEXIST') throw e; } };
-  function makeFolder(req, devs) {
-    const m = MK.get(req.market), base = m.folders.newdev, name = req.name;
+  /* where its folder is or goes, reading only: { at, adopt }. Anything in the way is a stop. seen: checkNew's */
+  function whereFolder(req, seen) {
+    const m = MK.get(req.market), base = m.folders.newdev, name = req.name, devs = seen.devs;
     if (!fs.existsSync(path.join(root, m.drive))) throw stop(F.SAY.noDrive);
     if (!fs.existsSync(abs(base))) throw stop(F.SAY.noRoot);
     realWay(base);
+    if (seen.homes && linked(seen.homes)) {   // its house brings its own folder: used as it stands, or a stop, never a second one
+      const at = slashes(seen.homes.drive_folder), a = abs(at);
+      const inside = under(at, base) && a.indexOf(abs(base) + path.sep) === 0, taken = devs.some(d => d.id !== req.id && lc(slashes(d.drive_folder)) === lc(at));
+      if (!inside || taken) throw stop(F.SAY.houseFolder(at));
+      realWay(at);
+      if (!fs.existsSync(a)) throw stop(F.SAY.houseFolder(at));
+      return { at, adopt: true };
+    }
     if (F.badFolder(name) || path.dirname(abs(base + '/' + name)) !== abs(base)) throw stop(F.problem(Object.assign(formOf(req), { name: '' })) || F.SAY.wrong);
-    const there = fs.readdirSync(abs(base), { withFileTypes: true }).filter(e => !e.isFile()).map(e => e.name);
+    const top = fs.readdirSync(abs(base), { withFileTypes: true }).filter(e => !e.isFile()), there = top.map(e => e.name);
     const exact = there.find(n => lc(n) === lc(name)), at = base + '/' + (exact || name), shape = shapeOf(req.kind);
-    const like = there.find(n => n !== exact && (F.plain(n) === F.plain(name) || namesPlace(n, req.address)));
+    const looks = n => [n, unnumbered(n)].some(x => F.plain(x) === F.plain(name) || namesPlace(x, req.address));
+    // beside it, and one level down in the others (New Development/Westwood/<house>)
+    const like = there.find(n => n !== exact && looks(n)) || top.filter(e => e.isDirectory() && e.name !== exact).reduce((hit, e) => {
+      if (hit) return hit;
+      const inIt = fs.readdirSync(abs(base + '/' + e.name), { withFileTypes: true }).find(x => !x.isFile() && looks(x.name));
+      return inIt ? e.name + '/' + inIt.name : null;
+    }, null);
     if (like) throw stop(F.SAY.folderLike(base + '/' + like));
     realWay(at);
     if (exact && (!onlyShape(abs(at), shape) || devs.some(d => d.id !== req.id && lc(d.drive_folder || '') === lc(at)))) throw stop(F.SAY.folderFull(at));
+    return { at, adopt: false };
+  }
+  function makeFolder(req, seen) {
+    const { at, adopt } = whereFolder(req, seen);
+    if (adopt) return at;
     mkdir(at);
     if (req.kind === 'house') JOBF.run('sfh', abs(at), true);
     else if (req.kind === 'two') ['House 1', 'House 2'].forEach(h => { mkdir(at + '/' + h); JOBF.run('sfh', abs(at + '/' + h), true); });
-    else shape.forEach(f => mkdir(at + '/' + f));
+    else shapeOf(req.kind).forEach(f => mkdir(at + '/' + f));
     return at;
   }
   async function folder(req, seen) {
     const dev = await devRow(req.id);
     if (!dev) throw stop(F.SAY.deleted);
     if (linked(dev)) return;   // whatever is in it
-    const at = makeFolder(req, seen.devs);
+    const at = makeFolder(req, seen);
     const w = await patchDev(req.id, d => linked(d) ? null : { drive_folder: at, folder_state: 'linked' });
     if (w.gone) throw stop(F.SAY.deleted);
     if (w.wrote) await noted([note(req.id, 'drive_folder', w.was.drive_folder, at)]);
@@ -346,7 +389,14 @@ function createDevMaker(o) {
     const c = readCount(o.countFile, day);
     if (!c.bad && c.n > 0) try { fs.writeFileSync(o.countFile, JSON.stringify({ day, n: c.n - 1 })); } catch (e) { log('start a development: the count could not be handed back'); }
   }
-  const isHouse = (req, dev) => req.kind ? req.kind !== 'building' : (dev.facts || {}).kind === 'sfh';
+  /* what it is: the form said for a new one; for one already here its facts, its homes, its house. Nothing says: a stop */
+  function kindOf(req, dev) {
+    if (req.ask === 'new') return req.kind;
+    const k = (dev.facts || {}).kind, n = W.homesOf(dev);
+    if (k === 'multi') return 'building';
+    if (k === 'sfh' || n || dev.house_listing_id) return n === 2 ? 'two' : 'house';
+    throw stop(F.SAY.noKind);
+  }
   const teamList = (team) => read('/teams/' + team + '/projects', { opt_fields: 'name,created_at' }, { maxPages: LIST_PAGES });
 
   async function project(req, existing) {
@@ -356,12 +406,12 @@ function createDevMaker(o) {
     if (dev.archived_at) throw stop(F.SAY.notLive);
     await otherAsk(req);
     countLeft();
-    const t = await template(req, isHouse(req, dev));
-    const address = req.address || (dev.facts || {}).address || (F.hasNumber(dev.label) ? dev.label : '');
+    const t = await template(req, kindOf(req, dev) !== 'building');
+    const streets = [req.address].concat(F.streetsOf(dev)).filter(Boolean);
     let list;
     try { list = await teamList(t.team); }
     catch (e) { throw stop(/more than \d+ pages/.test(e.message) ? F.SAY.manyProjects : F.SAY.asanaAway); }
-    const there = list.find(p => namesPlace(p.name, address, dev.label));
+    const there = list.find(p => namesPlace(p.name, null, dev.label) || streets.some(s => namesPlace(p.name, s)));
     if (there) throw stop(F.SAY.projectThere(F.bare(there.name)));
 
     // the last look at the switch, then the count, then 'sending': from here a stop says a project may exist
@@ -427,9 +477,10 @@ function createDevMaker(o) {
   }
 
   /* ---------- Check Asana again: reads only ---------- */
+  const checkedAt = req => new Date(Math.max(ms(), Date.parse(req.check_asked_at) + 1)).toISOString();
   async function check(req) {
     await save(req, { check_found: null });
-    const at = () => ({ checked_at: new Date(Math.max(ms(), Date.parse(req.check_asked_at) + 1)).toISOString() });
+    const at = () => ({ checked_at: checkedAt(req) });
     const unfinished = say => save(req, Object.assign(at(), { check_found: null, message: say }));
     const dev = await devRow(devId(req));
     if (dev && dev.asana_project_gid) return done(req, Object.assign(at(), { project_gid: String(dev.asana_project_gid) }));   // linked by hand
@@ -458,7 +509,11 @@ function createDevMaker(o) {
     if (req.ask === 'new') seen = await checkNew(req); else existing = (await checkProject(req)).existing;
     if (req.start_on) {
       const dev = await devRow(devId(req));
-      if (!dev || !dev.asana_project_gid) { countLeft(); await template(req, isHouse(req, dev)); }
+      if (!dev || !dev.asana_project_gid) {
+        const kind = kindOf(req, dev);
+        if (req.kind !== kind) await save(req, { kind });   // so the page can say which portfolio it goes in
+        countLeft(); await template(req, kind !== 'building');
+      }
     }
     if (seen) {
       await step(req, 'development');
@@ -473,21 +528,42 @@ function createDevMaker(o) {
     await step(req, 'ready', existing);
     return project(req, existing);
   }
+  /* ---------- an ask whose save failed: later, less and less often, then no more ---------- */
+  // what a person changes by pressing something: a new wait, or a new check. Then the count starts again
+  const pressed = r => (r.status === 'waiting' && !r.started_at ? 'w' : '') + '|' + (r.check_asked_at || '');
+  function resting(r) {
+    const t = trouble.get(r.id), k = pressed(r);
+    if (!t) return false;
+    if (k !== t.key && (k[0] === 'w' || k.split('|')[1] !== t.key.split('|')[1])) { trouble.delete(r.id); return false; }
+    return t.over || ms() < t.next;
+  }
+  async function later(req) {
+    const t = trouble.get(req.id) || { n: 0, key: pressed(req) };
+    t.n++; t.next = ms() + Math.min(EVERY_MS * Math.pow(2, t.n), LONGEST_WAIT); trouble.set(req.id, t);
+    if (t.n < TRIES) return;
+    t.over = true;
+    log('start a development, ask ' + req.id + ' given up after ' + TRIES + ' tries');
+    try {
+      if (req.status === 'failed') await save(req, { checked_at: checkedAt(req), check_found: null, message: F.SAY.gaveUp });
+      else await failed(req, F.SAY.gaveUp);
+    } catch (x) { if (!x.moved) log('start a development, ask ' + req.id + ': that could not be saved either: ' + x.message); }
+  }
   /* run one part of the work; a stop becomes the ask's own words. Past the send a stop never says "nothing was sent" */
   async function guarded(req, fn) {
-    try { await fn(req); }
+    try { await fn(req); trouble.delete(req.id); }
     catch (e) {
-      if (e.moved) return;
+      if (e.moved) { taken = true; return; }   // another copy has it: this one looks again at the next look, not at once
       if (!e.say) log('start a development, ask ' + req.id + ': ' + e.message);
-      if (req.status === 'failed') return;   // a check that stopped: asked for still, so it is tried again
+      if (req.status === 'failed') return later(req);   // a check that stopped: asked for still, so it is tried again
       const sent = req.step === 'sending' || req.step === 'making';
-      if (req.step === 'making') return;     // still 'working': the next look follows the same job
-      try { await failed(req, sent ? F.SAY.maybe : e.say || F.SAY.wrong); }
-      catch (x) { if (!x.moved) log('start a development, ask ' + req.id + ' could not be marked: ' + x.message); }
+      if (req.step === 'making') return later(req);     // still 'working': the next look follows the same job
+      try { await failed(req, sent ? F.SAY.maybe : e.say || F.SAY.wrong); trouble.delete(req.id); }
+      catch (x) { if (x.moved) return; log('start a development, ask ' + req.id + ' could not be marked: ' + x.message); await later(req); }
     }
   }
 
-  /* an ask left 'working' (the app stopped, or its save was lost). Nothing else is running, so it is this run's to pick up */
+  /* an ask left 'working' (the app stopped, or its save was lost): this run's to pick up. Should another copy be at it, that one's next save
+     no longer fits the row and it stops there */
   async function pickUp(req) {
     if ((req.step === 'sending' || req.step === 'making') && req.job_gid) return guarded(req, r => follow(r));
     if (req.step === 'sending' || req.step === 'making') return guarded(req, r => failed(r, F.SAY.maybe));
@@ -495,31 +571,43 @@ function createDevMaker(o) {
   }
   async function oneRound() {
     let did = false;
-    for (const r of await db.select(T, { status: 'working' }, '*', { order: 'asked_at.asc', limit: 20 })) await pickUp(r);
-    for (const at of ['sending', 'making'])
-      for (const r of (await db.select(T, { status: 'failed', step: at }, '*', { order: 'asked_at.asc', limit: 20, where: ['check_asked_at=gt.2000-01-01T00:00:00.000Z'] })).filter(F.checking)) await guarded(r, check);
-    const next = (await db.select(T, { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: 1 }))[0];
-    if (next) {
-      const got = (await db.update(T, { id: next.id, status: 'waiting' }, { status: 'working', started_at: iso() }))[0];
-      if (got) { did = true; await guarded(got, work); }
+    taken = false;
+    // one small read says what there is; the whole row only for what is worked on
+    const list = (await db.select(T, {}, LOOK_COLS, { order: 'asked_at.desc', limit: LOOK_CAP, where: ['status=in.(waiting,working,failed)'] })).reverse();
+    const todo = list.filter(r => r.status !== 'failed' || F.checking(r)).filter(r => !(resting(r) && trouble.get(r.id).over));
+    open = todo.length > 0;
+    const whole = async r => (await db.select(T, { id: r.id, status: r.status }, '*', { limit: 1 }))[0];
+    for (const x of todo.filter(r => r.status === 'working' && !resting(r))) { const r = await whole(x); if (r) { did = true; await pickUp(r); } }
+    for (const x of todo.filter(r => r.status === 'failed' && !resting(r))) { const r = await whole(x); if (r && F.checking(r)) await guarded(r, check); }
+    for (const next of todo.filter(r => r.status === 'waiting' && !resting(r))) {
+      // the stamp is this claim's own, always later than the one before
+      const started_at = new Date(Math.max(ms(), (Date.parse(next.started_at) || 0) + 1)).toISOString();
+      let got = null;
+      try { got = (await db.update(T, { id: next.id, status: 'waiting' }, { status: 'working', started_at }))[0]; }
+      catch (e) { log('start a development, ask ' + next.id + ' could not be taken: ' + e.message); await later(next); continue; }
+      if (got) { did = true; await guarded(got, work); break; }
     }
-    return did;
+    return did && !taken;
   }
   function runAll() {
     if (running) { again = true; return running; }
+    last = ms();
     running = (async () => {
       try { for (let n = 0; n < 50; n++) { again = false; if (!(await oneRound()) && !again) break; } }
-      catch (e) { if (e.status !== 404) log('start a development: the asks could not be read: ' + e.message); }   // 404: 0054 isn't there yet
+      catch (e) { open = false; if (e.status !== 404) log('start a development: the asks could not be read: ' + e.message); }   // 404: 0054 isn't there yet
       finally { running = null; }
     })();
     return running;
   }
 
+  function look() { return running || (!open && ms() - last < IDLE_MS) ? Promise.resolve() : runAll(); }
+
   return {
     runAll, poke() { runAll(); return { ok: true }; },
-    start(every) { runAll(); timer = setInterval(runAll, every || EVERY_MS); return timer; },
+    look,
+    start(every) { runAll(); timer = setInterval(look, every || EVERY_MS); return timer; },
     stop() { clearInterval(timer); }
   };
 }
 
-module.exports = { createDevMaker, readDevSwitch, switchWord, readCount, slugsFor, codeSlugs, namesPlace, shapeOf, onlyShape, REFUSED, DAILY, EVERY_MS };
+module.exports = { createDevMaker, readDevSwitch, switchWord, readCount, slugsFor, codeSlugs, namesPlace, shapeOf, onlyShape, unnumbered, REFUSED, DAILY, EVERY_MS, IDLE_MS, TRIES };

@@ -50,19 +50,21 @@ function fakeDb(D, o) {
   const same = (row, m) => Object.keys(m || {}).every(k => String(row[k]) === String(m[k]));
   const copy = x => JSON.parse(JSON.stringify(x));
   const db = {
-    writes: [],
+    writes: [], reads: [],
     async select(table, m, cols, opts) {
-      tick();
+      tick(); db.reads.push(table);
+      if (o.onSelect) o.onSelect(table);
       const want = !cols || cols === '*' ? null : cols.split(',').map(c => { const x = /^(?:(\w+):)?(\w+)(?:->>?(\w+))?$/.exec(c.trim()); return { as: x[1] || x[3] || x[2], col: x[2], key: x[3] }; });
       known(table, Object.keys(m || {}).concat((want || []).map(w => w.col)));
       let rows = (D[table] || []).filter(r => same(r, m));
       ((opts && opts.where) || []).forEach(w => {
-        const l = /^(.+)=ilike\.(\d+ ?)%$/.exec(w), g = /^(\w+)=gt\.(.+)$/.exec(w);
+        const s = /^(\w+)=in\.\((.+)\)$/.exec(w), l = /^(.+)=ilike\.(\d+ ?)%$/.exec(w), g = /^(\w+)=gt\.(.+)$/.exec(w);
         if (l) rows = rows.filter(r => String((l[1] === 'label' ? r.label : (r.core || {}).address) || '').indexOf(l[2]) === 0);
+        else if (s) rows = rows.filter(r => s[2].split(',').indexOf(String(r[s[1]])) !== -1);
         else if (g) rows = rows.filter(r => r[g[1]] && Date.parse(r[g[1]]) > Date.parse(g[2]));
         else throw new Error('a filter the test does not know: ' + w);
       });
-      if (opts && opts.order) rows = rows.slice().sort((a, b) => a.asked_at < b.asked_at ? -1 : 1);
+      if (opts && opts.order) rows = rows.slice().sort((a, b) => (a.asked_at < b.asked_at ? -1 : 1) * (/desc/.test(opts.order) ? -1 : 1));
       if (opts && opts.limit) rows = rows.slice(0, opts.limit);
       return copy(want ? rows.map(r => { const out = {}; want.forEach(w => { out[w.as] = w.key ? (r[w.col] || {})[w.key] : r[w.col]; }); return out; }) : rows);
     },
@@ -120,7 +122,7 @@ function asana(o) {
     template: Object.assign({ gid: '901', name: '🏠 Sample House Template', team: { gid: '77' }, requested_dates: [{ gid: '1', name: 'Project Start Date' }] }, o.template || {}),
     async get(p, q, opts) {
       tick(); a.reads.push(p);
-      if (o.onRead) o.onRead(p, a);
+      if (o.onRead) await o.onRead(p, a);
       if (p === '/project_templates/901') return [a.template];
       if (p === '/project_templates/902') return [{ gid: '902', name: 'Sample Building Template', team: { gid: '77' }, requested_dates: [] }];
       if (p === '/teams/77/projects') { if (opts.maxPages !== 5) throw new Error('no page cap'); if (a.manyPages) throw new Error('Asana sent more than 5 pages'); if (a.down) throw new Error('Asana couldn\'t be reached'); return a.projects; }
@@ -165,14 +167,17 @@ function world(o) {
   w.set(o.sw === undefined ? ON : o.sw);
   w.n = () => { try { return JSON.parse(fs.readFileSync(w.count, 'utf8')).n; } catch (e) { return 0; } };
   w.db = fakeDb(w.D, o.db);
-  w.run = async () => {
-    const m = M.createDevMaker({ db: w.db, driveRoot: w.root, asana: w.a, instantiate: w.a.instantiate, switchFile: w.sw, countFile: w.count, now: () => new Date(w.now),
+  w.maker = () => M.createDevMaker({ db: w.db, driveRoot: w.root, asana: w.a, instantiate: w.a.instantiate, switchFile: w.sw, countFile: w.count, now: () => new Date(w.now),
       sleep: async t => { tick(); w.sleeps.push(t); w.now += t; if (o.onSleep) o.onSleep(w); }, log: x => w.logs.push(x) });
+  w.run = async () => {
+    const m = w.maker();
     guard.on = true; guard.file = w.count;
     try { await m.runAll(); } finally { guard.on = false; }
     w.now += 1000;
     return w.D.dev_requests[0];
   };
+  /* the maker's own timer, played by hand for so many seconds */
+  w.timer = async (m, seconds) => { guard.on = true; guard.file = w.count; try { for (let t = 0; t < seconds; t += 15) { await m.look(); w.now += 15000; } } finally { guard.on = false; } };
   /* what retry_dev_request and check_dev_request do in 0054 */
   w.retry = r => { if (r.status !== 'failed' || r.step === 'sending' || r.step === 'making') return false; Object.assign(r, { status: 'waiting', step: null, message: null, sent_name: null, team_gid: null, sent_at: null, job_gid: null, check_asked_at: null, checked_at: null, check_found: null }); return true; };
   w.askCheck = r => { r.check_asked_at = new Date(w.now).toISOString(); };
@@ -191,6 +196,11 @@ const only = (a, b) => a.sent.length - a.refused;
       ['Type its street address.', 'Type its street address.', 'Start the address with its number, like 12 Main St.']);
     check('a unit or a house number in the address is refused', F.problem(form({ address: '12 Sample St #4' })), 'Type the street address alone, like 12 Main St.');
     check('a name that can\'t be a folder, units, a day', [!!F.problem(form({ kind: 'building', name: '../Up' })), !!F.problem(form({ kind: 'building', name: 'Offer House' })), !!F.problem(form({ kind: 'building', units: 'ten' })), !!F.problem(form({ startOn: '2027-02-30' }))], [true, true, true, true]);
+    const NOW = '2026-12-22T15:00:00Z', when = d => F.problem(form({ startOn: d }), NOW);
+    check('the town is asked for', [F.problem(form({ town: ' ' })), F.problem(form({ kind: 'building', name: 'Sample House', town: '' }))], ['Type its town.', 'Type its town.']);
+    check('a start no more than two years back or five ahead', [when('2024-12-22'), when('2031-12-22'), when('2024-12-21'), when('2031-12-23')], [null, null, F.SAY.startRange, F.SAY.startRange]);
+    check('a full stop or a comma at the end of the street is nobody\'s mistake', [F.problem(form({ address: '12 Main St.' })), F.problem(form({ address: '12 Main St. , ' })), F.rowOf(form({ address: '12 Main St.,' })).address, F.rowOf(form({ address: '12 Main St.' })).name, F.problem(form({ kind: 'building', name: 'Sample Co.' })), F.rowOf(form({ kind: 'building', name: 'Sample Co.' })).name], [null, null, '12 Main St', '12 Main St', null, 'Sample Co']);
+    check('but a town typed after a comma still is', F.problem(form({ address: '12 Main St, Madeup' })), 'Type the street address alone, like 12 Main St.');
     check('what is usual where', [F.defaultKind('NJ'), F.defaultKind('FL'), F.defaultKind('NYC')], ['house', 'building', null]);
     check('the row for the database', F.rowOf(form({ address: ' 12  Sample St ', units: 9, pipeline: [{ gid: 41 }] })), { ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', units: null, start_on: null, confirmed_new: false, pipeline: [{ gid: '41' }] });
 
@@ -224,6 +234,7 @@ const only = (a, b) => a.sent.length - a.refused;
 
     const nowT = Date.parse('2026-12-22T15:00:00Z'), sr = (detail, ago, ok) => F.switchOf({ ok: ok !== false, detail, checked_at: new Date(nowT - (ago || 0)).toISOString() }, nowT);
     check('the switch, said and read back', [F.wordOf({ on: true, markets: ['FL', 'NJ', 'NYC'], existing: true }), F.wordOf({ on: true, markets: ['NYC'] }), F.wordOf({ on: false, markets: ['NJ'] })], ['on:NJ,FL+existing', null, null]);
+    check('a stale row says Matt\'s computer isn\'t running; a fresh one, or none, doesn\'t', [F.switchOf({ ok: true, detail: 'on:NJ', checked_at: new Date(nowT - 16 * 60000).toISOString() }, nowT).away, F.switchOf({ ok: true, detail: 'off', checked_at: new Date(nowT).toISOString() }, nowT).away, F.switchOf(null).away], [true, false, false]);
     check('fresh, stale, off, odd', [sr('on:NJ'), sr('on:NJ,FL+existing'), sr('on:NJ', 16 * 60000), sr('on:NJ', 0, false), sr('off'), sr('on:NYC'), F.switchOf(null)].map(s => s.markets.join() + (s.existing ? '+' : '')), ['NJ', 'NJ,FL+', '', '', '', '', '']);
   }
 
@@ -285,12 +296,16 @@ const only = (a, b) => a.sent.length - a.refused;
     check('unless the person said it is a new one', (await stopOf({ dev_pipeline: [line()] }, { confirmed_new: true }))[0], 'done');
     check('a picked line that is gone, or taken', [(await stopOf({ dev_pipeline: [] }, { pipeline: [{ gid: '5' }] }))[2], (await stopOf({ dev_pipeline: [line({ asana_gid: '5', dev_project_id: 'x' })] }, { pipeline: [{ gid: '5' }] }))[2]], [F.SAY.lineGone, F.SAY.lineTaken]);
     check('more listings than it will read', (await stopOf({ properties: Array.from({ length: 201 }, () => home({ label: '12 Other Rd', core: { address: '12 Other Rd' } })) }))[2], F.SAY.tooMany);
-    check('a folder with a file in it stops, after the row', await stopOf({}, {}, ['file:' + NJ + '/12 Sample St/plan.pdf']), ['failed', 'folder', 'There is already a folder with files in it: ' + NJ + '/12 Sample St. Ask Matt.', 1, 0]);
-    check('so does one with a folder of another shape, or a file deep in a starter', [(await stopOf({}, {}, [NJ + '/12 Sample St/House 1']))[1], (await stopOf({}, {}, ['file:' + NJ + '/12 Sample St/Photos/1 Raw/a.jpg']))[1]], ['folder', 'folder']);
-    check('and one spelled another way', (await stopOf({}, {}, [NJ + '/12 Sample Street']))[2], 'There is already a folder that looks like this one: ' + NJ + '/12 Sample Street. Ask Matt.');
+    check('a folder with a file in it stops, before anything is made', await stopOf({}, {}, ['file:' + NJ + '/12 Sample St/plan.pdf']), ['failed', 'check', F.SAY.folderFull(NJ + '/12 Sample St'), 0, 0]);
+    check('so does one with a folder of another shape, or a file deep in a starter', [(await stopOf({}, {}, [NJ + '/12 Sample St/House 1']))[1], (await stopOf({}, {}, ['file:' + NJ + '/12 Sample St/Photos/1 Raw/a.jpg']))[1]], ['check', 'check']);
+    check('and one spelled another way', (await stopOf({}, {}, [NJ + '/12 Sample Street']))[2], F.SAY.folderLike(NJ + '/12 Sample Street'));
+    const LIKE = [NJ + '/Westwood/12 Sample St', NJ + '/4 - 12 Sample St', NJ + '/6A - 12 Sample Street', NJ + '/Westwood/3 - 12 Sample St'];
+    check('one level down, or with a number in front: found, and no second one made', await Promise.all(LIKE.map(async p => { const s = await stopOf({}, {}, [p]); return [s[1], s[2] === F.SAY.folderLike(p), s[3]]; })), LIKE.map(() => ['check', true, 0]));
+    check('a named building with a number in front', (await stopOf({}, { kind: 'building', homes: null, name: 'Amalfi Sample' }, [NJ + '/4 - Amalfi Sample']))[2], F.SAY.folderLike(NJ + '/4 - Amalfi Sample'));
+    check('other folders with numbers don\'t stop it', (await stopOf({}, {}, [NJ + '/12 - Other House', NJ + '/Westwood/14 Sample St', NJ + '/1. Old/Photos']))[0], 'done');
     check('switched off, or not on there: nothing made', [await stopOf({}, {}, [], null), await stopOf({}, {}, [], Object.assign({}, ON, { markets: ['FL'] }))], [['failed', null, F.SAY.off, 0, 0], ['failed', null, 'Starting developments isn’t on for New Jersey.', 0, 0]]);
     const w = world({ D: { dev_requests: [ask()] } }); fs.rmSync(path.join(w.root, 'GVC - New Jersey'), { recursive: true });
-    const r = await w.run(); check('Drive isn\'t there', say(r), ['failed', 'folder', F.SAY.noDrive]);
+    const r = await w.run(); check('Drive isn\'t there', say(r), ['failed', 'check', F.SAY.noDrive]);
   }
   {
     // no date: neither the cap nor the template matters
@@ -307,13 +322,31 @@ const only = (a, b) => a.sent.length - a.refused;
     check('deleted since: a stop, and not made again', [say(await world({ D: { dev_requests: [g] } }).run())], [['failed', 'check', F.SAY.deleted]]);
   }
 
+  {
+    // the house in TJ New Dev brings its own folder
+    const own = async (p, drv, D) => { const h = home({ drive_folder: p, folder_state: 'linked' }); const w = world({ D: Object.assign({ properties: [h], dev_requests: [ask()] }, D || {}), drive: drv }); const before = tree(w.root); const r = await w.run(); const d = w.D.dev_projects.find(x => x.id === r.id); return [r.status, r.step, r.message, d ? d.drive_folder : null, JSON.stringify(tree(w.root)) === JSON.stringify(before)]; };
+    const at = NJ + '/Westwood/12 Sample St';
+    check('its house\'s own folder under New Development is used as it stands, whatever is in it', await own(at, ['file:' + at + '/Photos/a.jpg']), ['done', 'folder', null, at, true]);
+    const out = 'GVC - New Jersey/1. Residential Sales/1. Resale/Red Bank/12 Sample St';
+    check('one anywhere else stops before anything is made', await own(out, [out]), ['failed', 'check', F.SAY.houseFolder(out), null, true]);
+    check('so does New Development itself, or one that is gone from Drive', [(await own(NJ, []))[2], (await own(at, []))[2]], [F.SAY.houseFolder(NJ), F.SAY.houseFolder(at)]);
+    check('or one that is another development\'s', (await own(at, [at], { dev_projects: [dev({ label: 'Else', drive_folder: at, folder_state: 'linked' })] }))[2], F.SAY.houseFolder(at));
+  }
+  {
+    // Try again never dead-ends on the pipeline line once its own development is there
+    const mk1 = async (l) => { const r = ask({ pipeline: [{ gid: '31' }] }); r.dev_project_id = r.id; const d = dev({ id: r.id, slug: 'kept', label: '12 Sample St', facts: { kind: 'sfh', town: 'Red Bank', homes: 1, pipeline: [{ gid: '31' }] } }); const w = world({ D: { dev_requests: [r], dev_projects: [d], dev_pipeline: l } }); await w.run(); return [r.status, r.message, d.facts.pipeline || null, l.map(x => x.dev_project_id)]; };
+    check('its line gone since', await mk1([]), ['done', null, [{ gid: '31' }], []]);
+    check('its line another development\'s since: left there, and no longer claimed', await mk1([line({ asana_gid: '31', dev_project_id: 'x' })]), ['done', null, null, ['x']]);
+    check('a new line at the address nobody was asked about', (await (async () => { const r = ask(); r.dev_project_id = r.id; const w = world({ D: { dev_requests: [r], dev_projects: [dev({ id: r.id, label: '12 Sample St' })], dev_pipeline: [line()] } }); await w.run(); return r.status; })()), 'done');
+  }
+
   /* ---------- a stop after every single thing it does, then a restart and, where it is offered, a try again ---------- */
   for (const [name, more, lines] of [
     ['a house', {}, []], ['two houses', { kind: 'two', homes: 2, pipeline: [{ gid: '41', lot: '1' }, { gid: '42', lot: '2' }] }, [line({ asana_gid: '41', name: '12 Sample St - 1' }), line({ asana_gid: '42', name: '12 Sample St - 2' })]],
     ['a building', { kind: 'building', homes: null, name: 'The Sample' }, []], ['a house with a date', { start_on: '2027-02-01', pipeline: [{ gid: '43' }] }, [line({ asana_gid: '43' })]],
     ['a slow project', { start_on: '2027-02-01' }, []]]) {
     const bad = []; let stops = 0, unsure = 0;
-    for (let k = 1; k < 80; k++) {
+    for (let k = 1; k < 90; k++) {
       const w = world({ D: { dev_requests: [ask(more)], dev_pipeline: JSON.parse(JSON.stringify(lines)), properties: more.kind ? [] : [home()] }, asana: asana(name === 'a slow project' ? { takes: 4 * 60000 } : {}) });
       const want = await (async () => { const c = world({ D: { dev_requests: [ask(more)], dev_pipeline: JSON.parse(JSON.stringify(lines)) } }); await c.run(); return tree(c.root); })();
       crash.left = k; crash.dead = false;
@@ -382,7 +415,7 @@ const only = (a, b) => a.sent.length - a.refused;
   {
     // the check
     const twin = async (name, change) => { const w = await go(asana({ refuse: ['silent'] })); const p = { gid: '8001', name: '12 Sample St', created_at: new Date(Date.parse(w.r.sent_at) + 1000).toISOString() }; change(w, p); w.askCheck(w.r); w.now += 1000; await w.run(); return [w.r.status, w.r.check_found, w.r.message, w.r.project_gid]; };
-    check('two of the same name: says so, links neither', await twin('', (w, p) => w.a.projects.push(p, Object.assign({}, p, { gid: '8002' }))), ['failed', 2, '2 projects in Asana have this name. Ask Matt to link the right one, then check again.', null]);
+    check('two of the same name: says so, links neither', await twin('', (w, p) => w.a.projects.push(p, Object.assign({}, p, { gid: '8002' }))), ['failed', 2, '2 projects in Asana have this name. Ask Matt to link the right one to this development, then press Check Asana again.', null]);
     check('made a few minutes "before" it was sent counts; much earlier, or another name, doesn\'t', [
       await twin('', (w, p) => w.a.projects.push(Object.assign(p, { created_at: new Date(Date.parse(w.r.sent_at) - 4 * 60000).toISOString() }))),
       await twin('', (w, p) => w.a.projects.push(Object.assign(p, { created_at: new Date(Date.parse(w.r.sent_at) - 6 * 60000).toISOString() }))),
@@ -397,7 +430,7 @@ const only = (a, b) => a.sent.length - a.refused;
   }
   {
     const stopped = async (a, o, more) => { const w = await go(a, more, o); return [w.r.status, w.r.step, w.r.message, w.a.sent.length, w.n()]; };
-    check('a project for the address is there', await stopped(asana({ projects: [{ gid: '1', name: '🏗️ 12 Sample Street - Red Bank' }] })), ['failed', 'ready', 'Asana already has a project for this address: 12 Sample Street - Red Bank. Ask Matt to link it.', 0, 0]);
+    check('a project for the address is there', await stopped(asana({ projects: [{ gid: '1', name: '🏗️ 12 Sample Street - Red Bank' }] })), ['failed', 'ready', F.SAY.projectThere('12 Sample Street - Red Bank'), 0, 0]);
     check('the template wants a due date', await stopped(asana({ template: { requested_dates: [{ gid: '1' }, { gid: '2' }] } })), ['failed', 'check', F.SAY.otherDate, 0, 0]);
     check('the template has another name', await stopped(asana({ template: { name: 'Sample House Template (old)' } })), ['failed', 'check', F.SAY.wrongTemplate, 0, 0]);
     check('no privacy value, no template number', [await stopped(asana(), { sw: Object.assign({}, ON, { privacy: null }) }), await stopped(asana(), { sw: Object.assign({}, ON, { templates: {} }) })].map(x => x[2]), [F.SAY.notReady, F.SAY.notReady]);
@@ -409,6 +442,50 @@ const only = (a, b) => a.sent.length - a.refused;
     four.a.instantiate = async (g, d) => { four.a.sent.push(d.name); return { gid: '555', status: 'succeeded', new_project: { gid: '900' + four.a.sent.length } }; };
     await four.run();
     check('four at once: worked one at a time, the fourth waits for tomorrow', [four.a.sent, four.D.dev_requests.map(r => r.status), four.D.dev_requests[3].message], [['10 Sample St', '20 Sample St', '30 Sample St'], ['done', 'done', 'done', 'failed'], F.SAY.cap]);
+  }
+  {
+    // two copies of the app at once
+    for (const [what, change] of [['another claim', r => { r.started_at = '2026-12-22T15:30:00.000Z'; }], ['another step', r => { r.step = 'folder'; }]]) {
+      let w; const a = asana({ onRead(p) { if (/teams/.test(p)) change(w.D.dev_requests[0]); } });
+      w = world({ asana: a, D: { dev_requests: [dated()] } }); await w.run();
+      check(what + ' has the ask by the time this one would send: nothing sent, the count handed back', [a.sent.length, w.n(), w.D.dev_requests[0].status], [0, 0, 'working']);
+    }
+    let w, second = null, letOn, first = true, aDone; const bThere = new Promise(r => { letOn = r; }), aOver = new Promise(r => { aDone = r; });
+    const a = asana({ async onRead(p) {
+      if (!/teams/.test(p)) return;
+      if (first) { first = false; w.now += 1000; second = w.maker().runAll(); await bThere; } else { letOn(); await aOver; } } });
+    w = world({ asana: a, D: { dev_requests: [dated()] } }); guard.on = true; guard.file = w.count;
+    await w.maker().runAll(); aDone(); await second; guard.on = false;
+    check('two copies both about to send: one project', [a.sent.length, w.D.dev_requests[0].status, w.D.dev_projects.length, w.n()], [1, 'done', 1, 1]);
+  }
+  {
+    // a save that always fails
+    let tries = 0;
+    const bad = world({ asana: asana({ takes: 1 }), D: { dev_requests: [dated()] }, db: { before(t, m, p) { if (t === 'dev_projects' && p.asana_project_gid) { tries++; throw new Error('no'); } } } }), m = bad.maker();
+    await bad.timer(m, 4 * 3600); const r = bad.D.dev_requests[0], was = tries;
+    check('the link that can never be saved: given up after a set number, in words, and sent once', [say(r), tries <= 24, F.stateOf(r).lead], [['failed', 'making', F.SAY.gaveUp], true, [F.SAY.maybe, F.SAY.gaveUp]]);
+    check('its job is kept, so a check can still find it', [r.job_gid, bad.a.sent.length], ['555', 1]);
+    await bad.timer(m, 3600); check('and it is left alone after that', tries, was);
+    let all = 0;
+    const none = world({ D: { dev_requests: [ask()] }, db: { before(t) { if (t === 'dev_requests') { all++; throw new Error('no'); } } } }), n2 = none.maker();
+    await none.timer(n2, 4 * 3600); const at4 = all; await none.timer(n2, 4 * 3600);
+    check('nothing about it can be saved: it still ends', [at4 <= 60, all === at4], [true, true]);
+    const one = ask({ asked_at: '2026-12-22T14:00:00Z' }), two = ask({ name: '40 Sample St', address: '40 Sample St', asked_at: '2026-12-22T14:30:00Z' });
+    const q = world({ D: { dev_requests: [one, two] }, db: { before(t, x) { if (t === 'dev_requests' && x.id === one.id) throw new Error('no'); } } }); await q.timer(q.maker(), 60);
+    check('one that can\'t be saved never holds up the next', two.status, 'done');
+    let chk = 0; const c = await go(asana({ refuse: ['silent'] }));
+    c.db.update = (orig => async function (t, x, p, y) { if (p.checked_at) { chk++; throw new Error('no'); } return orig.call(c.db, t, x, p, y); })(c.db.update);
+    c.askCheck(c.r); c.now += 1000; await c.timer(c.maker(), 8 * 3600);
+    check('a check whose answer can\'t be saved ends too', chk <= 60, true);
+  }
+  {
+    // reads while there is nothing to do
+    const w = world({ D: { dev_requests: [ask({ status: 'done' }), ask({ status: 'failed', step: 'check' }), ask({ status: 'failed', step: 'sending', check_asked_at: '2026-12-22T10:00:00Z', checked_at: '2026-12-22T10:01:00Z' })] } }), m = w.maker();
+    await w.timer(m, 3600);
+    check('nothing open: one small read a minute', [w.db.reads.length <= 61, w.db.reads.every(t => t === 'dev_requests')], [true, true]);
+    const r = ask({ id: uid(), name: '40 Sample St', address: '40 Sample St' }); w.D.dev_requests.push(r); await w.timer(m, 75);
+    check('a new ask is picked up within the minute', r.status, 'done');
+    check('the timer looks every 15 seconds', [M.EVERY_MS, M.IDLE_MS], [15000, 60000]);
   }
   {
     // the switch turned off just before each step, and just before the send
@@ -435,6 +512,12 @@ const only = (a, b) => a.sent.length - a.refused;
     check('not while the ask that made it is unfinished', (await later(full(), {}, { maker: { status: 'failed', step: 'folder' } })).r.message, F.SAY.other);
     check('a project linked by hand meanwhile: nothing sent', (x => [x.r.status, x.r.project_gid, x.a.sent.length])(await later(full({ asana_project_gid: '4321' }), {}, { maker: { status: 'done' } })), ['done', '4321', 0]);
     check('paused, archived, gone', [(await later(full({ status: 'dormant' }))).r.message, (await later(full({ archived_at: '2026-01-01' }))).r.message], [F.SAY.notLive, F.SAY.notLive]);
+    const kinds = async m => { const x = await later(full(m), {}, { sw: Object.assign({}, ON, { existing: true }) }); return x.a.sent[0] ? [x.a.sent[0][0], x.r.kind] : [x.r.step, x.r.message]; };
+    check('one with no kind: its homes say a house; the code\'s own list too; a linked house too', [await kinds({ facts: { homes: 1 } }), await kinds({ facts: { homes: 2 } }), await kinds({ facts: {}, slug: '806-riverview-drive' }), await kinds({ facts: {}, house_listing_id: 'h' })], [['901', 'house'], ['901', 'two'], ['901', 'house'], ['901', 'house']]);
+    check('one said to be a building; nothing says which: a stop, nothing sent', [await kinds({ facts: { kind: 'multi' } }), await kinds({ facts: {} })], [['902', 'building'], ['check', F.SAY.noKind]]);
+    const streets = async (m, project) => (await later(full(m), {}, { asana: asana({ projects: [{ gid: '1', name: project }] }), sw: Object.assign({}, ON, { existing: true }) })).r.message;
+    check('a project under any of its streets is found', [await streets({ label: 'Sample Court', facts: { kind: 'multi', address: '9 Sample Ave' } }, '9 Sample Avenue'), await streets({ label: '44 Sample Rd', facts: { kind: 'multi', address: '9 Sample Ave' } }, 'Marketing: 44 Sample Rd'), await streets({ label: 'Sample Casa', slug: 'casa-avenida', facts: { kind: 'multi', address: '9 Sample Ave' } }, '102 SE 5th Ave')],
+      ['9 Sample Avenue', 'Marketing: 44 Sample Rd', '102 SE 5th Ave'].map(F.SAY.projectThere));
     const d = full(), old = dated({ ask: 'project', kind: null, address: null, dev_project_id: d.id, name: d.label, status: 'failed', step: 'sending' });
     const r2 = dated({ ask: 'project', kind: null, address: null, dev_project_id: d.id, name: d.label }), z = world({ D: { dev_projects: [full({ id: d.id })], dev_requests: [r2, old, ask({ id: d.id, status: 'done' })] } }); await z.run();
     check('while another ask may have made one', [r2.message, z.a.sent.length], [F.SAY.other, 0]);
@@ -445,6 +528,23 @@ const only = (a, b) => a.sent.length - a.refused;
     check('deleted while it was being made', [say(w.D.dev_requests[0]), w.D.dev_requests[0].project_gid], [['failed', 'making', F.SAY.foundGone], '8000']);
     let v; v = world({ asana: asana({ takes: 60000 }), D: { dev_requests: [dated()] }, onSleep() { v.D.dev_projects[0].asana_project_gid = '4321'; } }); await v.run();
     check('another linked by hand meanwhile: left alone, and said', [v.D.dev_requests[0].status, v.D.dev_projects[0].asana_project_gid, v.D.dev_requests[0].message], ['done', '4321', F.SAY.otherLinked]);
+  }
+  {
+    // what the page says
+    const at = (more, o) => F.stateOf(ask(Object.assign({ status: 'failed', step: 'check', message: 'x' }, more)), o), nowA = Date.parse('2026-12-22T15:00:30Z');
+    check('after a stop, what comes later was not made', [at({ start_on: '2027-02-01' }).steps.map(s => s.word), at({ step: 'folder', start_on: '2027-02-01' }).steps.map(s => s.word), at({ step: 'folder' }).steps.map(s => s.word)],
+      [['Not made', 'Not made', 'Not made'], ['Made', 'Not made', 'Not made'], ['Made', 'Not made', 'Waits for the construction schedule']]);
+    const wait = (o, more) => F.stateOf(ask(Object.assign({ status: 'waiting', asked_at: '2026-12-22T15:00:00Z' }, more)), Object.assign({ now: nowA }, o)).lead[0];
+    check('waiting: soon; behind another; Matt\'s computer off', [wait(), wait({ behind: true }), wait({ now: nowA + 5 * 60000 }), wait({ now: nowA + 5 * 60000, since: nowA + 5 * 60000 - 1000 }), wait({ away: true })], ['This starts in about a minute.', 'Waiting for another development to finish.', 'Waiting for another development to finish.', 'This starts in about a minute.', F.SAY.away]);
+    check('Matt\'s computer off half way, or while a check waits', [at({ status: 'working', message: null }, { away: true }).lead, at({ step: 'sending', check_asked_at: '2026-12-22T15:00:00Z' }, { away: true }).lead], [[F.SAY.away, 'You can leave this page.'], [F.SAY.maybe, F.SAY.away]]);
+    check('who may put one away', [at({}).buttons, at({}, { owner: true }).buttons, at({}, { mine: true }).buttons, at({ step: 'ready', sent_at: '2026-12-22T15:00:00Z' }, { mine: true }).buttons, at({ step: 'sending' }, { mine: true, owner: true }).buttons], [['retry'], ['retry', 'away'], ['retry', 'away'], ['retry', 'away'], ['check']]);
+    check('put away: said, with its page when it has one', [at({ status: 'cleared' }).lead, at({ status: 'cleared' }).buttons, at({ status: 'cleared', step: 'folder', dev_project_id: 'x' }).buttons, at({ status: 'cleared', step: 'making' }).lead], [['This was put away. Nothing was sent to Asana.'], [], ['open'], ['No Asana project was made. Make it from its page when the schedule is ready.']]);
+    const next = m => at(Object.assign({ status: 'done', project_gid: '1', message: null }, m)).next;
+    check('the two next steps start alike', [next({ kind: 'house' }), next({ kind: 'building' }), next({ ask: 'project', kind: null })], [['Add it to Single Family Homes in Asana.', 'Add the house to TJ New Dev in Asana. It joins this page by itself.'], ['Add it to Multi-Unit in Asana.'], ['Add it to Single Family Homes or Multi-Unit in Asana, whichever it is.']]);
+    const F1 = ask({ id: 'f1', status: 'failed', step: 'check', asked_at: '2026-12-20T10:00:00Z' }), later1 = { ask: 'new', market: 'NJ', address: '12 Sample Street', town: 'Red Bank', asked_at: '2026-12-21T10:00:00Z' };
+    check('a stopped ask is hidden once a later one for its address is done; an earlier one, another town, or one that may have made a project doesn\'t hide', [
+      F.stillOpen([F1], [later1]).length, F.stillOpen([F1], [Object.assign({}, later1, { asked_at: '2026-12-19T10:00:00Z' })]).length, F.stillOpen([F1], [Object.assign({}, later1, { town: 'Brick' })]).length, F.stillOpen([Object.assign({}, F1, { step: 'sending' })], [later1]).length], [0, 1, 1, 1]);
+    check('and one for a project, once a later one for its development is done', F.stillOpen([Object.assign({}, F1, { ask: 'project', address: null, dev_project_id: 'q' })], [{ ask: 'project', dev_project_id: 'q', asked_at: '2026-12-21T10:00:00Z' }]).length, 0);
   }
   {
     const db = { async select() { throw Object.assign(new Error('x'), { status: 404 }); } }, logs = [];

@@ -303,6 +303,8 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     r = await w.go('rest NYC open'); check('rest: no answer but it landed: all the others still go', [r.err, w.puts.length], [null, 9]);
     w = await ready(many(9)); await w.go(FNO); await w.go('pass NYC open'); w.o.onPut = (t, v, y) => { if (!y.done) { y.done = true; t.followers.push({ gid: 'u9', name: 'Sam' }); } };
     r = await w.go('rest NYC open'); check('rest: a change on one stops it, with the rest of the batch still checked', [/A new follower/.test(r.err), w.events().filter(x => x.event === 'writing').length - w.events().filter(x => x.event === 'checked').length], [true, 1]);
+    w = await ready(many(50)); await w.go(FNO); await w.go('pass NYC open'); w.o.deaf = true; r = await w.go('rest NYC open');
+    check('rest: two that Asana did not keep, and no other batch is sent', [/kept nothing/.test(r.err), w.puts.length], [true, 25]);
     w = await ready(many(1)); let reads = 0; w.o.onCall = (m, p) => { if (w.puts.length && m === 'GET' && /^\/tasks\/\d+$/.test(p) && ++reads <= 2) throw off(); };
     r = await w.go(FNO); check('a look that fails twice: stopped, not called clean', [/could not be read/.test(r.err), w.events().some(x => x.event === 'checked')], [true, false]);
     r = await w.go(FNO); check('  and the next run checks it first', [r.err, r.r.landed, w.puts.length], [null, 1, 1]);

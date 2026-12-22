@@ -405,6 +405,8 @@ function runOf(d, kind, cmd) {
   }
   const refused = w => new Stop('Asana did not take the change on "' + w.label + '" (' + AW.fullReason(w.err) + '). It is on the list for a person. Nothing more is sent.');
 
+  const keptNone = n => new Stop('Asana kept nothing on ' + n + ' tasks in this run. They are on the list for a person, and nothing more is sent: find out why before running it again.');
+
   /* looks at 5, 15, 30 and 60 seconds */
   async function fourLooks(w) {
     let at = 0, l = null;
@@ -448,7 +450,7 @@ function runOf(d, kind, cmd) {
 
   /* up to 20 writes, 5 seconds apart, a minute's wait, then all of them read again */
   async function batches(list, write, after) {
-    const left = list.slice();
+    const left = list.slice(), gone = [];
     while (left.length) {
       const out = [];
       let stop = null;
@@ -464,14 +466,15 @@ function runOf(d, kind, cmd) {
         const l = await look(w);
         if (after) await after(w, l);
         if (l.found.length) { const s = stopOn(w, l.found); if (!stop || !stop.found) stop = Object.assign(s, { found: true }); continue; }
-        if (settle(w, l) === 'blank' && w.err) tookNone = true;
+        if (settle(w, l) === 'blank') { if (w.err) tookNone = true; if (w.want) gone.push(w.gid); }
       }
       // an answer that never came but a write that landed is no reason to stop
       if (stop && stop.unclear && !tookNone) stop = null;
       if (stop) throw stop;
+      if (gone.length >= BLANKS) throw keptNone(gone.length);
     }
   }
-  return Object.assign(r, { record, send, fourLooks, resume, batches, away });
+  return Object.assign(r, { record, send, fourLooks, resume, batches, away, keptNone });
 }
 
 /* the Zip field of every listings project: { state: { name, type } }, and whether each is text */
@@ -612,7 +615,7 @@ async function first(d, state, group, o) {
     if (!w) continue;
     r.say('  Sent ' + e.label + ': ' + e.zip + '.');
     if (await r.fourLooks(w) === 'landed') landed++;
-    else if (++blanks >= BLANKS) throw new Stop('Asana kept nothing on ' + blanks + ' tasks in this run. They are on the list for a person, and nothing more is sent: find out why before running first again.');
+    else if (++blanks >= BLANKS) throw r.keptNone(blanks);
   }
   const none = !landed && (r.sent || tried(r.known, state, group).length);
   r.log({ event: 'first-done', state, group, landed, why: landed >= FIRST ? 'five' : none ? 'none landed' : 'ran out' });

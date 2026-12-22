@@ -3926,15 +3926,19 @@ function part(n) {
     await at();
     await p.click('#fmkFresh');
     check('fresh folder: the first press says what happens, takes focus, sends nothing', [await sure(), await focus(), sent()], [SURE('listing', 'inside this one'), 'fmkSure', []]);
+    check('fresh folder: on the home\'s own folder no path is needed', await p.$('#fmkSure .fmk-path'), null);
     await p.click('#fmkNo');
     check('fresh folder: Cancel', [await btn(), await p.$('#fmkSure'), sent()], ['Start a fresh folder', null, []]);
     await p.click('#fmkFresh'); if (process.env.SHOTS) await p.locator('#folderCard').screenshot({ path: process.env.SHOTS + '/r7-card.png' });
     await p.click('#fmkYes'); await p.waitForSelector('[data-fstate="waiting"]');
     check('fresh folder: one request, for this listing; the button is gone while it runs', [sent(), await p.$('#fmkFresh')], [[{ market: 'NYC', type: 'resale', address: '30 First Ave', unit: '2C', town: null, property_id: 'p4', fresh_folder: true }], null]);
     check('fresh folder: waiting says it can be left, and focus is on that line', [await text(p, '[data-fstate]'), await focus()], ['Making a fresh folder. You can leave this page; it carries on.', 'waiting']);
+    t.T.folder_requests[0].status = 'working'; await p.waitForSelector('[data-fstate="working"]');
+    check('fresh folder: focus stays on the line when it moves on by itself', await focus(), 'working');
     Object.assign(t.T.folder_requests[0], { status: 'done', finished_at: new Date().toISOString(), result: { path: FRESH, url: 'https://drive.google.com/drive/folders/NEW1', asana: null } });
     Object.assign(t.T.properties.find(x => x.id === 'p4'), freshOf(true));
-    await p.waitForSelector('#folderCard [data-earlier]');
+    await p.waitForSelector('#folderCard [data-earlier]'); await p.waitForTimeout(100);
+    check('fresh folder: done, focus stays on the card\'s line after the page reads itself again', await focus(), 'done');
     check('fresh folder: done, the page reads the listing again: Earlier files, and no button on this year\'s folder', [await p.$eval('#folderCard [data-earlier]', a => [a.textContent, a.getAttribute('href').split('?')[0]]), await p.$('#fmkFresh'), t.errors], [['Earlier files', EARLIER], null, []]);
     check('fresh folder: done says what to do next, and where the old files are; Earlier files is 44 px', [await text(p, '[data-fstate="done"]'), await low('#folderCard [data-earlier]')], ['Fresh folder made. It starts empty: copy the new photos in, then make the pieces again. The old files are under Earlier files.', 0]);
     await t.ctx.close();
@@ -3955,6 +3959,10 @@ function part(n) {
     const older = await btn(); await t.ctx.close(); await at({ rows: twin('2026-12-15T00:00:00Z') });
     check('fresh folder: on this year\'s, offered only when an older listing is linked to the same one', [older, await p.$('#fmkFresh')], ['Start a fresh folder', null]);
     await t.ctx.close();
+    await at({ rows: rows({ drive_folder: HOME + '/2025 listing' }) });
+    await p.click('#fmkFresh');
+    check('fresh folder: on an earlier year\'s folder, the question names the folder the new one goes in', await sure(), [HOME].concat(SURE('listing', 'inside this one')));
+    await t.ctx.close();
     // Make its folder stopped at the old folder
     const stopped = result => ({ rows: rows({ drive_folder: null, folder_state: 'unlinked' }, { folder_requests: [{ id: 'q1', property_id: 'p4', status: 'failed', message: 'There\'s already a folder here.', asked_at: iso(NOW), result }] }) });
     await at(stopped(null));
@@ -3964,7 +3972,7 @@ function part(n) {
     const inside = await btn();
     check('fresh folder: stopped at the home\'s old folder: that button leads, and Make its folder is not drawn beside it', [await p.$('#fmkGo'), await p.$('#fmkPath'), await p.$eval('#fmkFresh', b => b.classList.contains('primary')), await text(p, '[data-fstate]')], [null, null, true, 'Not made']);
     await p.click('#fmkFresh');
-    check('fresh folder: inside it, in one paragraph; the earlier request is not drawn under the question', [inside, await sure(), await p.$('[data-fstate]'), await p.$('[data-fnote]')], ['Start a fresh folder inside it', ['This makes a new ' + YEAR + ' listing folder inside ' + HOME + ' and links the listing to it. Files already there stay where they are. The new folder starts empty.'], null, null]);
+    check('fresh folder: inside it, a line for each thing; the earlier request is not drawn under the question', [inside, await sure(), await p.$('[data-fstate]'), await p.$('[data-fnote]')], ['Start a fresh folder inside it', ['This makes a new ' + YEAR + ' listing folder inside ' + HOME + ' and links the listing to it.', 'Files already there stay where they are.', 'The new folder starts empty.'], null, null]);
     await p.click('#fmkYes'); await p.waitForSelector('[data-fstate="waiting"]');
     Object.assign(t.T.folder_requests.find(x => x.fresh_folder), { status: 'failed', message: 'A piece is being made.', asked_at: new Date().toISOString(), finished_at: new Date().toISOString(), result: { existing: HOME } });
     await p.waitForSelector('[data-fstate="failed"]');

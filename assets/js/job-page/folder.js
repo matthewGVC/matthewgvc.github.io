@@ -220,7 +220,10 @@
     if (!f) return '';
     if (f.stop) return '<p class="fmk-note" data-fresh-stop>' + esc(f.stop) + '</p>';
     if (!mk.sure) return '<div><button class="b' + (none ? ' primary' : '') + '" type="button" id="fmkFresh">' + ctx.I('folder') + (none ? 'Start a fresh folder inside it' : 'Start a fresh folder') + '</button></div>';
-    return '<div class="fmk-form"><div class="fmk-form" id="fmkSure" tabindex="-1">' + f.confirm.map(function (x) { return '<p class="fmk-state">' + esc(x) + '</p>'; }).join('') + '</div><div class="fbtn"><button class="b primary" type="button" id="fmkYes"' + off + '>Make the fresh folder</button>' +
+    // on an earlier year's folder "inside this one" means the home's folder, so it is named
+    var flat = function (x) { return String(x || '').replace(/\\/g, '/').replace(/\/+$/, ''); };
+    var home = f.folder && flat(f.folder) !== flat(ctx.row.drive_folder) ? '<p class="fmk-path">' + esc(f.folder) + '</p>' : '';
+    return '<div class="fmk-form"><div class="fmk-form" id="fmkSure" tabindex="-1">' + home + f.confirm.map(function (x) { return '<p class="fmk-state">' + esc(x) + '</p>'; }).join('') + '</div><div class="fbtn"><button class="b primary" type="button" id="fmkYes"' + off + '>Make the fresh folder</button>' +
       '<button class="b" type="button" id="fmkNo"' + off + '>Cancel</button></div></div>';
   }
   function makeHtml(ctx) {
@@ -267,12 +270,14 @@
       if (mk.pid !== pid || !host.isConnected) { clearInterval(mk.timer); mk.timer = null; return; }
       ask.find({ propertyId: pid }).then(function (q) {
         if (!q || mk.pid !== pid) return;
-        var was = mk.req && mk.req.status;
+        var was = mk.req && mk.req.status, box = host.querySelector('#folderMake'), had = !!box && box.contains(document.activeElement);
+        // a redraw takes the focused line away: whoever was on it stays on what it says now
+        var keep = function () { var to = had && document.querySelector('#folderMake [data-fstate]'); if (to) to.focus(); };
         mk.req = q;
-        if (ask.open(q)) { if (was !== q.status) paintMake(host, ctx); return; }
+        if (ask.open(q)) { if (was !== q.status) { paintMake(host, ctx); keep(); } return; }
         clearInterval(mk.timer); mk.timer = null;
-        if (q.status === 'done' && JP.reload) JP.reload();   // the deal now has its folder: the page reads it again
-        else paintMake(host, ctx);
+        if (q.status === 'done' && JP.reload) Promise.resolve(JP.reload()).then(keep);   // the deal now has its folder: the page reads it again
+        else { paintMake(host, ctx); keep(); }
       });
     }, global.__jobPollMs || 3000);
   }

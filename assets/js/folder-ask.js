@@ -41,7 +41,7 @@
     var fit = FR().fits({ market: row.market, type: rental ? 'rental' : 'resale', unit: P().unitOf({ address: c.address, unit: c.unit }).unit }, folder);
     if (fit === 'no') return { stop: 'The folder this listing is linked to isn\'t where the standard keeps a ' + word + ': ' + folder + '. Ask Matt.' };
     var name = R.freshName(row.kind, FR().nyYear()), base = R.freshBase(folder);
-    if (folder === existing) return { folder: null, confirm: ['This makes a new ' + name + ' folder inside ' + base + ' and links the listing to it. Files already there stay where they are. The new folder starts empty.'] };
+    if (folder === existing) return { folder: null, confirm: ['This makes a new ' + name + ' folder inside ' + base + ' and links the listing to it.', 'Files already there stay where they are.', 'The new folder starts empty.'] };
     return { folder: fit === 'other' ? null : base, confirm: ['This makes a new, empty ' + name + ' folder ' + (fit === 'other' ? 'in this home\'s ' + word + ' folder' : 'inside this one') + ' and points the listing at it.',
       'Nothing is moved or deleted.', 'Photos and pieces already made will leave this page. Open them with Earlier files.'] };
   }

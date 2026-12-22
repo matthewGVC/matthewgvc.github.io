@@ -65,6 +65,7 @@ check('seller FIELDS', J.FIELDS('seller', nycCondo), ['beds', 'baths', 'halfBath
   check('seller: a condo\'s and a house\'s common charges and taxes', [deck('NYC', 'Condo'), deck('NJ', 'Single Family Home')], [['', '900', '1200'], ['', '900', '1200']]);
   const co = job({ core: { propertyType: 'Co-op' }, facts: { maintenance: 3000 } });
   check('seller: a maintenance typed on the deck goes to the job', J.factEdits('seller', Object.assign({}, J.fill('seller', {}, co, {}).state, { maint: '3,100' }), co).edits, [{ field: 'maintenance', from: 3000, to: 3100 }]);
+  check('seller: a cost typed, then hidden by a change of type, is not saved', J.factEdits('seller', Object.assign({}, J.fill('seller', {}, co, {}).state, { maint: '3,100', cc: '900', taxes: '400' }), co).edits.map(e => e.field), ['maintenance']);
 }
 check('pitch-map FIELDS', J.FIELDS('pitch-map', pitch()), ['mapAddresses']);
 check('value: pitch facts read from core', J.value('seller', pitch({ core: { priceMid: 1500000, comps: [] } }), 'priceMid'), 1500000);

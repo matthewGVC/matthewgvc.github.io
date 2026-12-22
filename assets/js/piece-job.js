@@ -240,8 +240,11 @@
     EDITABLE(tool, row).forEach(function (e) { base[e[0]] = e[2] === 'pitch' && e[0] === 'comps' ? [] : ''; });
     var shown = fill(tool, base, row, { previous: { facts: {} } }).state;
     var edits = [], errors = [];
+    // a monthly cost the deck's type doesn't have is hidden on the deck, so what was typed there before is never saved
+    var has = F.costsFor(row.market, state.ptype || F.typeOf(row)).map(function (c) { return c.name; });
     EDITABLE(tool, row).forEach(function (e) {
       var key = e[0], field = e[1], kind = e[2];
+      if (COST_KEY[field] && has.indexOf(field) === -1) return;
       if (kind === 'pitch') {
         var from = core(row)[key] === undefined ? null : core(row)[key];
         if (key === 'comps') {

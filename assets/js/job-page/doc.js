@@ -53,7 +53,7 @@
       .then(function (buf) {
         return mammoth().then(function (m) { return m.convertToHtml({ arrayBuffer: buf }); });
       }).then(function (out) {
-        var L = global.GVC_LISTING, found = global.GVC_DOC.toFacts(L.read(L.blocksFromHtml(out.value || ''), own));
+        var L = global.GVC_LISTING, found = global.GVC_DOC.toFacts(L.read(L.blocksFromHtml(out.value || ''), own, { market: r.market, propertyType: F.typeOf(r) }));
         var core = JP.clone(r.core || {}), facts = core.facts || {}, changes = [];
         var bad = global.GVC_DOC.addressCheck(found, core, r.label);
         if (bad) {

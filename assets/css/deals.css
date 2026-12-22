@@ -64,7 +64,8 @@ a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
 .tm-t3{fill:color-mix(in srgb,var(--gvc-cyan) 41%,var(--gvc-white))}
 .tm-t4{fill:color-mix(in srgb,var(--gvc-cyan) 56%,var(--gvc-white))}
 .tm-live .tm-area[data-a]{cursor:pointer}
-.tm-live .tm-area[data-a]:hover,.tm-area.on{stroke:var(--gvc-navy);stroke-width:2}
+.tm-live .tm-area[data-a]:hover{stroke:var(--gvc-navy);stroke-width:1.6}
+.tm-ring{fill:none;stroke:var(--gvc-navy);stroke-width:2;vector-effect:non-scaling-stroke;pointer-events:none}
 .tm-park{fill:color-mix(in srgb,var(--gvc-ok-ink) 15%,var(--gvc-paper));pointer-events:none}
 .tm-street{fill:none;stroke:var(--gvc-white);stroke-width:1;opacity:.75;vector-effect:non-scaling-stroke;pointer-events:none}
 .tm-near .tm-street{stroke-width:3}

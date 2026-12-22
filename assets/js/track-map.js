@@ -108,9 +108,10 @@
   }
   function shapes(D, P, T, most, pick) {
     return D.back.map(function (it) { return '<path class="tm-back" d="' + path(P, it, true) + '"/>'; }).join('') +
-      D.areas.map(function (it, i) { var n = it.n + (it.b ? ', ' + it.b : ''), c = T.areas[n] || 0; return '<path class="tm-area tm-t' + tint(c, most) + (pick && pick.area === n ? ' on' : '') + '"' + (c ? ' data-a="' + i + '"' : '') + ' d="' + path(P, it, true) + '"/>'; }).join('') +
+      D.areas.map(function (it, i) { var n = it.n + (it.b ? ', ' + it.b : ''), c = T.areas[n] || 0; return '<path class="tm-area tm-t' + tint(c, most) + '"' + (c ? ' data-a="' + i + '"' : '') + ' d="' + path(P, it, true) + '"/>'; }).join('') +
       D.parks.map(function (it) { return '<path class="tm-park" d="' + path(P, it, true) + '"/>'; }).join('') +
-      D.streets.map(function (it) { return '<path class="tm-street" d="' + path(P, it, false) + '"/>'; }).join('');
+      D.streets.map(function (it) { return '<path class="tm-street" d="' + path(P, it, false) + '"/>'; }).join('') +
+      D.areas.filter(function (it) { return pick && pick.area === it.n + (it.b ? ', ' + it.b : ''); }).map(function (it) { return '<path class="tm-ring" d="' + path(P, it, true) + '"/>'; }).join('');   // last, so no neighbour covers its edge
   }
   function most(T) { return ranked(T.areas).reduce(function (m, a) { return Math.max(m, T.areas[a]); }, 0); }
   function turnFor(D, w) { return !D.turn ? 0 : w >= 640 ? D.turn : D.turn - 90; }

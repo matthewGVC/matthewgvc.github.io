@@ -174,7 +174,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
     if (opts.viewAs) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewAs);
     if (opts.fastFallback) await page.addInitScript(() => { const st = window.setTimeout; window.setTimeout = function (fn, ms) { return st.call(window, fn, ms === 20000 ? 50 : ms, ...[].slice.call(arguments, 2)); }; });
-    const T = { deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], team_track_record: opts.team || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
+    const T = { deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], team_track_record: opts.team || [], team_deal_points: opts.points || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
@@ -683,7 +683,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   for (const o of [{ who: 'agent' }, { who: 'marketing' }, { viewAs: 'agent-nyc' }]) {
     const as = 'the track record as ' + JSON.stringify(o);
     t = await tk(Object.assign({ team: TEAM }, o)); p = t.page;
-    check(as + ': one request, the function with no price to give, and no table', [dealReads(t.reads), t.reads.filter(x => /^rpc\/|^buildings/.test(x))], [[], ['rpc/team_track_record?limit=1000']]);
+    check(as + ': one request, the function with no price to give, and no table', [dealReads(t.reads), t.reads.filter(x => /^rpc\/|^buildings/.test(x))], [[], ['rpc/team_track_record?limit=1000', 'rpc/team_deal_points?limit=1000']]);
     check(as + ': every market, counted, with no dollar, no day, no link to a sheet and nothing under contract', [await texts(p, '#trSay'), await texts(p, '.tr-title'), await texts(p, '.tr-sum'), await texts(p, '#trResults small'), /\$|price|under contract/i.test(await p.$eval('#trMain', e => e.innerText)), await p.$$eval('#trMain a', a => a.length), await p.$$eval('#trMarket option', x => x.length)],
       [['3 sales since 2024.'], ['2025', '2024', 'No date'], ['1 sale', '1 sale', '1 sale'], ['Sampleton \u00b7 We brought the buyer \u00b7 2025', 'We listed it \u00b7 2024', '<i>Palm</i> \u00b7 No date'], false, 0, 4]);
     await p.selectOption('#trBy', 'building'); await p.fill('#trSearch', 'example house');
@@ -725,7 +725,8 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   await t.ctx.close();
   const SOME = LEDGER.slice(0, 60).map((r, i) => Object.assign({}, r, i % 5 ? { building_id: 'b' + (1 + i % 2), agents: [i % 2 ? 'john-gasdaska' : 'katie-cook'], deal_id: D.coop } : { market: i % 2 ? 'NJ' : 'FL', town: 'North Sampleton Beach', address: i + ' Very Long Example Boulevard North' })).concat([CLOSINGS[6]]);
   t = await tk({ closings: SOME, viewport: { width: 390, height: 844 } }); p = t.page;
-  check('over 30: each group folds, the newest year open', [await p.$$eval('details', d => d.map(x => x.open)).then(d => [d[0], d.slice(1).some(Boolean)]), await p.$$eval('.dl-year > h2', h => h.length)], [[true, false], 1]);
+  check('every year starts closed', [await p.$$eval('details', d => d.some(x => x.open)), await p.$$eval('details', d => d.length > 3)], [false, true]);
+  check('one button opens them all and closes them again', [await p.$$eval('details[open]', e => e.length), await texts(p, '#trFolds'), await p.click('#trFolds').then(() => p.$$eval('details', e => e.every(x => x.open))), await texts(p, '#trFolds'), await p.click('#trFolds').then(() => p.$$eval('details[open]', e => e.length))], [0, ['Expand all'], true, ['Collapse all'], 0]);
   const tm = await p.evaluate(() => ({ sideways: document.documentElement.scrollWidth > window.innerWidth, over: [...document.querySelectorAll('.dl *')].filter(e => e.checkVisibility() && !e.closest('.sr') && e.getBoundingClientRect().right > window.innerWidth + 1).length, small: [...document.querySelectorAll('.dl a, .dl summary, .dl select, .dl input')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 43.5).map(e => e.id || e.className) }));
   check('on a phone: no sideways scroll, nothing past the edge, everything to tap 44px', [tm.sideways, tm.over, tm.small], [false, 0, []]);
   await t.ctx.close();
@@ -744,6 +745,38 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   if (SHOTS) for (const [file, vp, by] of [['track-phone.png', { width: 390, height: 844 }, 'year'], ['track-desktop.png', { width: 1280, height: 900 }, 'year'], ['track-building-phone.png', { width: 390, height: 844 }, 'building'], ['track-building-desktop.png', { width: 1280, height: 900 }, 'building']]) {
     t = await tk({ closings: SOME, viewport: vp }); await t.page.selectOption('#trBy', by); await t.page.screenshot({ path: path.join(SHOTS, file) }); await t.ctx.close();
   }
+
+  /* ---------- the map: real streets (its outlines are real), made-up deals ---------- */
+  const MK = require('../assets/js/track-map.js');
+  const spot = (n, address, lat, lng, o) => { const r = cl(n, Object.assign({ address }, o)); return { r, p: { key: MK.keyOf(r), lat, lng } }; };
+  const ON = [spot(1, '12 East 70th Street', 40.7705, -73.9665, { unit: '4A', closed_on: '2025-03-01' }), spot(2, '12 East 70th Street', 40.7705, -73.9665, { unit: '5B', closed_on: '2024-03-01' }), spot(3, '200 West 78th Street', 40.7822, -73.9795, { closed_on: '2023-03-01' }), spot(4, '7 Sample Way', 40.3479, -74.0643, { market: 'NJ', town: 'Red Bank', closed_on: '2022-03-01' })];
+  const MAPPED = ON.map(x => x.r).concat([cl(5, { address: '99 Nowhere Street', closed_on: '2021-03-01' })]), POINTS = ON.map(x => x.p).filter((x, i, l) => l.findIndex(y => y.key === x.key) === i);
+  const rowsOf = q => q.$$eval('#trResults li b', e => e.map(x => x.textContent));
+  t = await tk({ closings: MAPPED, points: POINTS }); p = t.page;
+  check('the map: one read more, of the points alone', t.reads.filter(x => /^rpc\//.test(x)), ['rpc/team_deal_points?limit=1000']);
+  check('a plate for each market with a deal, each with its count, and what is not on the map is counted', [await texts(p, '.tm-plate b'), (await texts(p, '#tmOff'))[0], /couldn't place for certain is left off the map/.test((await texts(p, '#tmCredit'))[0])], [['New York', 'New Jersey'], '1 not on the map', true]);
+  await p.click('.tm-plate[data-m="NYC"]'); await p.waitForSelector('.tm-live');
+  check('a plate opens its market, on the map and in the list', [await p.$eval('#trMarket', e => e.value), await texts(p, '#trSay')], ['NYC', ['4 sales since 2021, $4 million in all.']]);
+  await p.selectOption('#tmPlace', { index: 1 });
+  check('a place chosen by name keeps its own deals only, and is outlined', [await p.$eval('#tmPlace', e => e.value), await rowsOf(p), await p.$$eval('.tm-ring', e => e.length), (await texts(p, '#trSay'))[0]], ['Upper East Side', ['12 East 70th Street, 4A', '12 East 70th Street, 5B'], 1, '2 sales since 2024, $2 million in all.']);
+  await p.selectOption('#tmPlace', ''); await p.focus('.tm-live'); await p.keyboard.press('ArrowRight');
+  check('by keyboard: an arrow says a place aloud, Enter chooses it, Escape shows every place again', [await p.$eval('#tmBody [role="status"]', e => e.textContent), await p.keyboard.press('Enter').then(() => rowsOf(p)).then(x => x.length), await p.focus('.tm-live').then(() => p.keyboard.press('Escape')).then(() => rowsOf(p)).then(x => x.length)], ['Upper East Side, 2 sales', 2, 4]);
+  await p.click('#tmOff');
+  check('the ones not on the map can be listed, and the way back is beside them', [await rowsOf(p), await p.$$eval('#tmClear', e => e.length), await p.click('#tmClear').then(() => rowsOf(p)).then(x => x.length)], [['99 Nowhere Street'], 1, 4]);
+  check('nothing kept by the browser holds an address, and no request left for a map service', [/70th|78th|Nowhere/.test(await p.evaluate(() => JSON.stringify([history.state, Object.entries(localStorage), Object.entries(sessionStorage)]))), t.all.filter(u => !/^(http:\/\/localhost|data:|blob:)/.test(u) && !/\/(rest|auth)\/v1\//.test(u)), t.errors], [false, [], []]);
+  await t.ctx.close();
+  t = await tk({ closings: MAPPED, points: [] });
+  check('no points: no map, and the list is as it was', [await p === t.page, await has(t.page, '#trMap'), (await texts(t.page, '#trSay'))[0], t.errors], [false, false, '5 sales since 2021, $5 million in all.', []]);
+  await t.ctx.close();
+  t = await tk({ who: 'agent', closings: MAPPED, points: POINTS, team: ON.map(x => ({ market: x.r.market, kind: 'sale', side: 'list', address: x.r.address, unit: x.r.unit, town: x.r.town, building: null, year: 2024, agents: [] })) });
+  check('an agent has the map with no price on it', [await p === t.page, (await texts(t.page, '.tm-plate b')).length, /\$/.test(await t.page.$eval('main', e => e.innerText)), t.errors], [false, 2, false, []]);
+  await t.ctx.close();
+  t = await tk({ who: 'opsNjFl', closings: MAPPED, points: POINTS.filter(x => /^NJ/.test(x.key)) });
+  check('an ops manager\'s map has their own markets only: one of them has deals, so it is drawn at once', [await texts(t.page, '.tm-plate b'), /^Map of New Jersey\./.test(await t.page.$eval('.tm-live', e => e.getAttribute('aria-label')))], [[], true]);
+  await t.ctx.close();
+  t = await tk({ closings: MAPPED, points: POINTS, viewport: { width: 390, height: 844 } }); p = t.page; await p.click('.tm-plate[data-m="NYC"]'); await p.waitForSelector('.tm-live');
+  check('the map on a phone: no sideways scroll, and every control 44px', await p.evaluate(() => [document.documentElement.scrollWidth > window.innerWidth, [...document.querySelectorAll('.tm button, .tm select, #trFolds, #trBy')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 43.5).map(e => e.id || e.className)]), [false, []]);
+  await t.ctx.close();
 
   /* ---------- the review screenshots (SHOTS=<dir>), from the made-up rows above and nothing else ---------- */
   if (SHOTS) {

@@ -794,6 +794,13 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   check('R11 towns: a row Asana gave no town is matched as before, whatever town Elliman or a person gave it: free it is linked, live it is taken', [tMatch(tTask('NJ', 'Red Bank'), tRow({ asana: null })), tMatch(tTask('FL', 'Red Bank'), tRow({ asana_gid: 'x', asana: { name: '12 Elm St', fields: { '📍 City/Hood': null } } }))], [{ propertyId: 'p-t' }, { taken: 'p-t' }]);
   check('R11 towns: the row\'s Asana town counts though the shown one is another\'s, and the one in its task\'s name comes first', [tMatch(tTask('NJ', 'Red Bank'), tRow({ core: { address: '12 Elm St', city: 'Red Bank' } })), tMatch(tTask('NJ', 'Red Bank'), tRow({ asana: { name: '12 Elm St, Red Bank NJ', fields: { '📍 City/Hood': 'Wall' } } }))], [{}, { propertyId: 'p-t' }]);
   check('R11 towns: New York is matched as before, and a task already linked keeps its listing whatever the towns say', [tMatch(tTask('NYC', 'Chelsea'), tRow()), tMatch(tTask('NJ', 'Red Bank'), tRow({ asana_gid: 'g-t' }))], [{ propertyId: 'p-t' }, { propertyId: 'p-t' }]);
+  // a new deal takes the old deal's place only when both name a town and it is the same one: the row's Asana town, else the one it shows
+  { const at = (market, town, x) => tMatch(tTask(market, town), tRow(Object.assign({ stage: 'Sold', asana_gid: 'x', place_id: 'pl-w', asana: { name: '12 Elm St', fields: {} } }, x || {}))), NEW = { newDeal: null }, OLD = { newDeal: 'pl-w' };
+    check('R11 places: sold in Wall with no town in Asana, listed in Red Bank: not that place, in New Jersey and Florida', [at('NJ', 'Red Bank'), at('FL', 'Red Bank')], [NEW, NEW]);
+    check('R11 places: the same town takes the place, however it is spelled', [at('NJ', 'Wall Township'), at('NJ', 'Wall', { core: { address: '12 Elm St', city: 'Red Bank' }, asana: { name: '12 Elm St, Wall NJ', fields: {} } })], [OLD, OLD]);
+    check('R11 places: a town missing on either side, or on both, takes no place', [at('NJ', null), at('NJ', 'Wall', { core: { address: '12 Elm St' } }), at('NJ', null, { core: { address: '12 Elm St' } })], [NEW, NEW, NEW]);
+    check('R11 places: New York asks no town', [at('NYC', 'Chelsea'), at('NYC', null), at('NYC', null, { core: { address: '12 Elm St' } })], [OLD, OLD, OLD]);
+    check('R11 places: of two old deals the one in this town gives the place', tMatch(tTask('NJ', 'Red Bank'), tRow({ stage: 'Sold', asana_gid: 'x', place_id: 'pl-w', asana: null }).concat(tRow({ id: 'p-r', asana_gid: 'y', stage: 'Sold', place_id: 'pl-r', asana: null, core: { address: '12 Elm St', city: 'Red Bank' } }))), { newDeal: 'pl-r' }); }
   check('K1 For Sale task: matches the sale job', kMatch('For Sale'), { propertyId: 'p-sale' });
   check('K1 For Sale or Rent: matches either', kMatch('For Sale or Rent'), { propertyId: 'p-sale' });
   check('K1 blank Sale/Rent: matches either', kMatch(null), { propertyId: 'p-sale' });
@@ -992,6 +999,27 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   check('PD the repeat listing takes the folder, and none of the closed one\'s facts (D166)', [new13.drive_folder, new13.folder_state, new13.core.beds, new13.core.sqft,
     (new13.core.facts || {}).beds, new13.core.price, ((new13.core.facts || {}).price || {}).source], ['GVC - New Jersey/Resale/Brielle/12 Elm St', 'linked', undefined, undefined, undefined, 1250000, 'Asana']);
   check('PD the old deal is left as it was', [pdJob(dPD, 'g-pd13old').stage, pdJob(dPD, 'g-pd13old').core.price, asanaNotes(dPD, 'p-pd13').length], ['Sold', 1100000, 0]);
+
+  // R11: 12 Elm St sold in Wall, and a listing started at 12 Elm St in Red Bank: its own place, and never Wall's folder
+  {
+    const WALLF = 'GVC - Florida/Resale/12 Elm St';
+    const start = async (o) => {
+      const core = Object.assign({ address: '12 Elm St' }, o.shown ? { city: o.shown } : {}), m = o.market || 'NJ';
+      const d = pdDb({ places: [placeRow('pl-w', Object.assign({ address: '12 Elm St' }, o.place ? { city: o.place } : {}), m)].concat(o.more || []),
+        properties: [deal('p-w', 'g-w', core, { market: m, stage: o.stage || 'Sold', kind: o.kind || 'sale', place_id: 'pl-w', drive_folder: WALLF, folder_state: 'linked', asana: { gid: 'g-w', name: '12 Elm St', fields: { '📍 City/Hood': o.asana || null } } })] });
+      await pdApply(d, [pdTask('g-r', '12 Elm St', 'In Prep to List', { market: m, fields: { '📍 City/Hood': o.town === undefined ? 'Red Bank' : o.town } })]);
+      const n = pdJob(d, 'g-r'), pl = d.T.places.find(p => p.id === n.place_id) || {};
+      return [n.place_id === 'pl-w' ? 'theirs' : pl.town || 'no town', n.drive_folder || null, d.T.places.find(p => p.id === 'pl-w').town];
+    };
+    check('R11 places: the new home gets a place of its own and no folder, in New Jersey and Florida', [await start({ shown: 'Wall', place: 'Wall' }), await start({ shown: 'Wall', place: 'Wall', market: 'FL' })], [['Red Bank', null, 'Wall'], ['Red Bank', null, 'Wall']]);
+    check('R11 places: also when the old place never had its town, whether its listing shows one or none', [await start({ shown: 'Wall' }), await start({})], [['Red Bank', null, null], ['Red Bank', null, null]]);
+    check('R11 places: also beside a live listing of the other kind', await start({ shown: 'Wall', place: 'Wall', stage: 'Live', kind: 'rental' }), ['Red Bank', null, 'Wall']);
+    check('R11 places: a new task with no town takes neither the place nor the folder', await start({ shown: 'Wall', place: 'Wall', town: null }), ['no town', null, 'Wall']);
+    check('R11 places: the same town is the same home: the place and the folder, by the listing\'s town or only the place\'s', [await start({ shown: 'Wall', town: 'Wall Township' }), await start({ place: 'Wall', town: 'Wall' })], [['theirs', WALLF, null], ['theirs', WALLF, 'Wall']]);
+    check('R11 places: the town Asana gave the old listing counts before the one it shows', await start({ shown: 'Red Bank', asana: 'Wall', place: 'Red Bank', town: 'Red Bank' }), ['Red Bank', null, 'Red Bank']);
+    check('R11 places: the place already made for this home is taken', (await start({ shown: 'Wall', place: 'Wall', more: [placeRow('pl-r', { address: '12 Elm St', city: 'Red Bank' }, 'NJ')] })), ['Red Bank', null, 'Wall']);
+    check('R11 places: New York keeps the place and the folder, whatever the neighborhood', await start({ market: 'NYC', shown: 'Wall', place: 'Wall' }), ['theirs', WALLF, 'Wall']);
+  }
 
   dPD = pdDb({ places: [placeRow('pl-13', ELM, 'NJ')], properties: [oldElm(), deal('p-pd14', 'g-pd14old', Object.assign({}, ELM), { stage: 'Off market', place_id: 'pl-13' })] });
   await pdApply(dPD, [pdTask('g-pd14', '12 Elm St, Brielle', 'In Prep to List')]);

@@ -460,9 +460,12 @@ async function writeRun(o, sr, out, now) {
     const kind = MAP.factsOf(t).kind || 'sale';
     const devId = devOfListing[t.gid] || (atDev && atDev.id) || null;
     const place = (opt && opt.placeId && places.places.find(x => x.id === opt.placeId)) ||
-      await findOrMakePlace(client, places, { core, market: t.market || null, devId: lot ? null : devId });
-    const prev = !buy && place ? newestOn(place.id, p => GP.LIVE.indexOf(p.stage) !== -1) : null;
-    const folderOf = !buy && place ? newestOn(place.id, p => !!p.drive_folder && !DR.LISTING_FOLDER.test(p.drive_folder.split('/').pop())) : null;
+      // a development's house and our own purchase are known by their address; any other new listing takes a place only in its own town (R11)
+      await findOrMakePlace(client, places, Object.assign({ core, market: t.market || null, devId: lot ? null : devId }, buy || devId ? {} : { rows: props, town: L.asanaTown({ asana: t }) }));
+    // never the facts or the folder of a listing Asana puts in another town, though it sits on this place
+    const near = p => L.townsAgree(t, L.asanaTown(p));
+    const prev = !buy && place ? newestOn(place.id, p => near(p) && GP.LIVE.indexOf(p.stage) !== -1) : null;
+    const folderOf = !buy && place ? newestOn(place.id, p => near(p) && !!p.drive_folder && !DR.LISTING_FOLDER.test(p.drive_folder.split('/').pop())) : null;
     const fill = prev ? GP.inherit(prev.core, core, { building: !!(place && place.building_id) }) : core;
     const inherited = Object.keys(fill).filter(k => k !== 'facts' && !(k in core));
     core = fill;

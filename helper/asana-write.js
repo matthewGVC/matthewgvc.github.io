@@ -925,6 +925,7 @@ const START_SAY = {
   nameBad: 'Nothing was made in Asana: the task\'s name would not read as this address. Ask Matt.',
   wide: 'Too many listings match this address. Ask Matt.',
   taken: 'That listing already exists.',
+  takenTown: 'That listing already exists. If it is a home in another town, fill in City/Hood on its Asana task, wait a few minutes and try again.',
   tie: 'More than one older record at this address would match. Ask Matt.',
   old: 'An older record of this address has no Asana task, and the sync would attach the new task to it. Ask Matt to link or archive it first.',
   unsaved: 'The Asana task was found but not saved. Try again.',
@@ -988,7 +989,7 @@ function addressPattern(address) {
      { requests, properties, tasks }, and `placeId` is not needed here. Returns { adopt: { gid, own, cached } | null }, or throws a stop
      with the sentence to show. The only Asana calls are GETs of a task an earlier request made (one for the request's own row, three for
      earlier ones). o.budget is step 1's one budget (reads and calls together); o.now the clock; o.taken says a live listing of this home and kind is
-     here under another spelling, which the sync's match would miss (folder-make.js looks). */
+     here under another spelling, which the sync's match would miss (folder-make.js looks); o.takenNoTown that it shows no town, outside New York. */
 async function checkBefore(call, req, rows, o) {
   o = o || {};
   const b = o.budget || makeBudget(CHECK_MS), now = typeof o.now === 'function' ? +o.now() : Date.now();
@@ -1017,13 +1018,17 @@ async function checkBefore(call, req, rows, o) {
   const task = { gid: 'new-listing', name: taskNameOf(req), market: req.market, fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale', '📍 City/Hood': FR.tidy(req.town) || null } };
   const withCore = props.map(p => Object.assign({}, p, { core: { address: p.address, unit: p.unit, city: p.city, driveLink: p.driveLink } }));
   const m = LINK.matchTask(task, { properties: withCore, pitches: [] }, 'listing');
-  if (m.taken) throw stop(START_SAY.taken);
+  // Asana gave that listing no town, and it doesn't show this one: it may be another town's home, so the way out is said too (R11)
+  if (m.taken) {
+    const p = withCore.find(x => x.id === m.taken);
+    throw stop(MK.townMatters(req.market) && !LINK.asanaTown(p) && !LINK.oneTown(LINK.rowTown(p), req.town) ? START_SAY.takenTown : START_SAY.taken);
+  }
   // "keeps failing": only earlier requests for this address that FAILED in the last hour, and only once the listing is known not to exist
   const mine = Date.parse(req.asked_at) || now;
   if (earlier.filter(r => r.status === 'failed' && mine - (Date.parse(r.asked_at) || 0) <= FAILING_MS && (Date.parse(r.asked_at) || 0) <= mine).length >= KEEPS_FAILING) throw stop(START_SAY.failing);
   if (m.tie) throw stop(START_SAY.tie);
   if (m.propertyId) throw stop(START_SAY.old);
-  if (o.taken) throw stop(START_SAY.taken);
+  if (o.taken) throw stop(o.takenNoTown ? START_SAY.takenTown : START_SAY.taken);
   // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
   const tasks = rows.tasks || [];
   if (tasks.length >= READ_CAP) throw stop(START_SAY.wide);

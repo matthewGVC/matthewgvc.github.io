@@ -234,7 +234,7 @@ Asana project of Matt's (the gid on the command line only, never in the repo). T
 **A fresh folder for a home that comes back** (R7, D166): the new listing gets a clean year folder inside the home's own one, `5A/2026 listing` or
 `5A/2026 rental` (then `2026 listing 2`), and the old files stay where they are. Start a listing does it whenever the home already has a folder; a listing already
 here and in Prep gets it from **Start a fresh folder** (its Folder card, or under the form's stop; the owner and ops), a `folder_requests` row with `fresh_folder`
-(migration 0049, not applied yet). The names are `LISTING_FOLDER` in `assets/js/drive-rules.js`, exact case (a hand-made "2026 Sale" is something else), and an old listing
+(migration 0049). The names are `LISTING_FOLDER` in `assets/js/drive-rules.js`, exact case (a hand-made "2026 Sale" is something else), and an old listing
 never reads a newer one's year folder. `scan.fresh` on the listing remembers when it began and the link to the folder before it: a step ticked or a piece made
 before then does not count ("Not in this folder yet", "Not made yet"), and the page links **Earlier files**. Which folder is a home's is decided once, in `helper/fresh-folder.js`; a doubtful one is a
 stop in words. A closed listing's facts are never copied onto a new one: the Facts card lists them, each with **Use it**.

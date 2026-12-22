@@ -149,7 +149,7 @@ listing. Asana stays the master of which listings exist: the form never writes a
 - **The money rule:** the creator is held to ten a day (`START_DAILY`) by a count file written before each call; the Claude and
   Asana-read caps elsewhere are untouched.
 
-### A fresh folder (R7, D166; migration 0049, not applied yet)
+### A fresh folder (R7, D166; migration 0049)
 
 A home that comes back gets a clean year folder inside its own folder: `5A/2026 listing` or `5A/2026 rental`, then `2026 listing 2` up to nine.
 The old files are never moved, renamed or read as the new listing's.
@@ -315,7 +315,7 @@ exit ends it). Run it from the main repo folder.
     and then reads the task three more times, 5, 15 and 30 seconds after it, comparing each look with the baseline for
     followers, subtasks, completion and the number of comments (system stories such as a section change do not count) and
     reporting the status Asana's rule set and the section. It does **not** put the task back (moving it back would fire the
-    In Prep rules and make about ten subtasks): the test listing stays in Graveyard, and the events read then stores it as Off
+    In Prep rules and make about twenty subtasks): the test listing stays in Graveyard, and the events read then stores it as Off
     market, so a later test that needs it live should use a new task. It refuses while the file says on, while the helper
     answers, and a test listing already in the Graveyard (put it back in Asana by hand first); `node helper/stage-prove.js
     again` does not refuse that, and moves nothing, only reporting the three looks. It proves leaving In Prep to List; leaving

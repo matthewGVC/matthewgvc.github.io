@@ -93,6 +93,7 @@ const schedule = { tasks: [
   { gid: 'c', name: 'Pick tile', completed: false }] };
 check('open: open dated leaves, earliest first', O.openOf(schedule, NOW), [{ label: 'Frame roof', on: '2026-12-01' }, { label: 'Frame walls', on: '2026-12-20' }]);
 check('open: no schedule, none', O.openOf(null, NOW), []);
+check('last done: the newest finished step, by day; none finished or no schedule, none', [{ tasks: [{ completed: true, completedAt: '2026-04-13T15:00:00Z' }, { completed: true, completedAt: '2026-09-24T15:00:00Z' }, { completed: false, completedAt: '2026-10-01T15:00:00Z' }] }, { tasks: [] }, null].map(O.lastDoneOf), ['2026-09-24', null, null]);
 const many = { tasks: Array.from({ length: 60 }, (_, i) => ({ gid: 'g' + i, name: 'T' + i, dueOn: '2027-01-' + String(1 + (i % 28)).padStart(2, '0') })) };
 check('open: at most 50', O.openOf(many, NOW).length, 50);
 

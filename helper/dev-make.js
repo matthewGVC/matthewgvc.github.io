@@ -1,7 +1,10 @@
 /* ============================================================
    START A DEVELOPMENT, the desktop app's side (R12, migration 0054). A person's ask (a dev_requests row) becomes the development's
    row, its Drive folder and, when it has a construction start, its Asana project: one ask at a time, one step at a time, each step
-   saved as it happens. NOTHING STARTS THIS YET: stage 5b adds the one Asana write and the start in helper/server.js.
+   saved as it happens. helper/server.js starts it once the app has its port, so only one copy ever works the asks.
+
+     startDevMaker(cfg)  the real one, or null with no account: start-dev.json and start-dev-count.json in the app's home, the one Asana write from
+                         helper/asana-write.js (projectMaker), a look every EVERY_MS, and the switch's row on a timer of its own
 
      const m = createDevMaker({ db, driveRoot, asana, instantiate, switchFile, countFile, now?, sleep?, log? })
        db            the helper's Supabase client (helper/supabase.js)
@@ -17,6 +20,7 @@
        { "on": true, "markets": ["NJ"], "existing": false, "privacy": "<the value two real projects have>",
          "templates": { "house": { "gid": "<number>", "name": "<its name in Asana>" }, "building": { … } } }
      switchWord(sw)      → what sync_state's `start-dev` row says ('on:NJ'), or null when off (dev-start.js wordOf)
+     switchSayer(db, file, now) → say(): writes that row at most once a minute while on, and 'off' once when it is off
 
    Every save names the claim it belongs to (the row's status, step and started_at), so of two copies of the app only one goes on. A save that
    keeps failing is tried less and less often and given up after TRIES, in words. With nothing open the timer makes one small read a minute.
@@ -44,7 +48,7 @@ const { linked, under, slashes } = require('./fresh-folder.js');
 const JOBF = require('../scripts/job-folders.js');
 
 const T = 'dev_requests';
-const EVERY_MS = 15 * 1000, IDLE_MS = 60 * 1000;
+const EVERY_MS = 15 * 1000, IDLE_MS = 60 * 1000, SAY_MS = 60 * 1000;
 const TRIES = 8, LONGEST_WAIT = 10 * 60 * 1000;   // a save that keeps failing: 30 s, 1 min, 2 min … 10 min between tries, then no more
 const LOOK_COLS = 'id,status,step,check_asked_at,checked_at,started_at,asked_at', LOOK_CAP = 200;
 const REFUSED = [400, 401, 403, 404, 409, 422, 429];   // Asana answered and made nothing
@@ -613,4 +617,36 @@ function createDevMaker(o) {
   };
 }
 
-module.exports = { createDevMaker, readDevSwitch, switchWord, readCount, slugsFor, codeSlugs, namesPlace, shapeOf, onlyShape, unnumbered, REFUSED, DAILY, EVERY_MS, IDLE_MS, TRIES };
+/* the switch's word for the pages: one row, no read. A look at a project being made can last half an hour, so this never waits for one */
+function switchSayer(db, file, now, everyMs) {
+  const gap = everyMs === undefined ? SAY_MS : everyMs;
+  let at = -Infinity, was = null;
+  return async () => {
+    const t = +now(), word = switchWord(readDevSwitch(file)) || 'off';
+    if (t - at < gap || (word === 'off' && was === 'off')) return false;
+    at = t;
+    try { await db.upsert('sync_state', [{ kind: 'start-dev', checked_at: new Date(t).toISOString(), ok: true, detail: word }], 'kind'); was = word; return true; }
+    catch (e) { at = -Infinity; return false; }
+  };
+}
+
+/* the real one. x: a test's own db, asana, instantiate and timers */
+function startDevMaker(cfg, x) {
+  x = x || {};
+  const db = x.db || require('./supabase.js').createClient(cfg);
+  if (!db.ready()) return null;
+  const home = cfg.home || require('./config.js').home(), file = path.join(home, 'start-dev.json'), countFile = path.join(home, 'start-dev-count.json');
+  const m = createDevMaker({
+    db, driveRoot: 'G:\\Shared drives', switchFile: file, countFile,
+    asana: x.asana || (cfg.asanaToken ? require('./asana/client.js').createAsana(cfg) : null),
+    instantiate: x.instantiate || require('./asana-write.js').projectMaker(cfg),
+    log: t => console.log(new Date().toISOString() + ' ' + t)
+  });
+  const say = switchSayer(db, file, () => new Date(), x.sayMs === undefined ? SAY_MS / 2 : x.sayMs);   // the timer is the minute; a tick a moment early still counts
+  say();
+  const timer = setInterval(say, x.sayEvery || SAY_MS);
+  m.start(x.every);
+  return { files: [file, countFile], poke: m.poke, stop() { clearInterval(timer); m.stop(); } };
+}
+
+module.exports = { startDevMaker, switchSayer, createDevMaker, readDevSwitch, switchWord, readCount, slugsFor, codeSlugs, namesPlace, shapeOf, onlyShape, unnumbered, REFUSED, DAILY, EVERY_MS, IDLE_MS, TRIES };

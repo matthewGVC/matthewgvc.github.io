@@ -63,12 +63,14 @@ check('co-op fill', [a.market, a.ownership, a.address, a.unit, a.price, a.beds, 
 const condo = job({ core: { propertyType: 'Condo', neighborhood: 'Testville' }, facts: { price: 3100000, commonCharges: 2100, taxesMonthly: 1900 } });
 const b = S.fill(blank(), condo, {}).state;
 check('NYC condo fill', [b.ownership, b.commonCharges, b.taxesMonthly, b.neighborhood], ['condo', '$2,100', '$1,900', 'Testville']);
-/* a Condop keeps the condo sheet and its chip, and prints its maintenance (Matt, 2026-12-21: 401 E89 - 18/19E printed no monthly cost) */
+/* a Condop keeps the condo's button, and prints its maintenance and max financing (Matt, 2026-12-21 and 22: 401 E89 - 18/19E) */
 ['Condop', 'Cond-op'].forEach(t => {
   const row = job({ core: { propertyType: t }, facts: { price: 1000000, maintenance: 3000, maxFinancing: 80 } }), s = S.fill(blank(), row, {}).state;
-  check(t + ': maintenance is filled and is a printed fact; max financing stays off, as on a condo', [s.ownership, s.maintenance, S.FIELDS(row, 'condo').includes('maintenance'), s.maxFinancing], ['condo', '$3,000', true, '']);
+  check(t + ': maintenance and max financing are filled and are printed facts', [s.ownership, s.maintenance, S.FIELDS(row, 'condo').includes('maintenance'), s.maxFinancing, S.FIELDS(row, 'condo').includes('maxFinancing')], ['condo', '$3,000', true, '80%', true]);
 });
-check('a Cond-op typed beside other values is a Condop all the same', (s => [s.ownership, s.maintenance, s.maxFinancing])(S.fill(Object.assign(blank(), { ownership: 'co-op' }), job({ core: { propertyType: 'Cond-op, Residential, Resale' }, facts: { maintenance: 3000, maxFinancing: 80 } }), {}).state), ['condo', '$3,000', '']);
+check('a Cond-op typed beside other values is a Condop all the same', (s => [s.ownership, s.maintenance, s.maxFinancing])(S.fill(Object.assign(blank(), { ownership: 'co-op' }), job({ core: { propertyType: 'Cond-op, Residential, Resale' }, facts: { maintenance: 3000, maxFinancing: 80 } }), {}).state), ['condo', '$3,000', '80%']);
+check('max financing: a condo has none on its sheet, nor a Florida Condop, nor a Condop set to New Construction', [[job({ core: { propertyType: 'Condo' }, facts: { maxFinancing: 80 } })], [job({ row: { market: 'FL' }, core: { propertyType: 'Condop' }, facts: { maxFinancing: 80 } })], [job({ core: { propertyType: 'Condop' }, facts: { maxFinancing: 80 } }), 'new-con']]
+  .map(([x, own]) => [own ? '' : S.fill(blank(), x, {}).state.maxFinancing, S.FIELDS(x, own).includes('maxFinancing')]), [['', false], ['', false], ['', false]]);
 check('Condop: read without listing.js, which the Overview does not load', (() => { const src = require('fs').readFileSync(require.resolve('../assets/js/sheet-job.js'), 'utf8'), w = { GVC_FACTS: require('../assets/js/job-facts.js'), GVC_MARKETS: require('../assets/js/markets.js'), GVC_DRIVE_RULES: require('../assets/js/drive-rules.js') };
   new Function('window', 'globalThis', 'module', src)(w, w, undefined); return w.GVC_SHEETJOB.FIELDS(job({ core: { propertyType: 'Cond-op' } })).includes('maintenance'); })(), true);
 check('Condop: its taxes are inside the maintenance, as a co-op\'s are: neither they nor common charges print', (s => [s.maintenance, s.commonCharges, s.taxesMonthly])(S.fill(blank(), job({ core: { propertyType: 'Condop' }, facts: { maintenance: 3000, commonCharges: 100, taxesMonthly: 200 } }), {}).state), ['$3,000', '', '']);

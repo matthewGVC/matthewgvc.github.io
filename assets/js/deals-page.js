@@ -19,7 +19,7 @@
 
    What is read, and nothing more:
      the track record   deal_closings, the columns in TRACK below, 1,000 a page and three pages at most (past that it says
-                the total is partial), and the buildings' names.
+                the total is partial), and the buildings' names. For an agent and marketing: team_track_record() alone, read the same way.
      the list   deal_records, the twelve light columns in LIST below: no price, no terms, no person. Newest 1,000.
      one deal   that record (DEAL below), and only when it came back, its deal_parties (PEOPLE below).
    The id in the address must be shaped like a uuid or nothing is read.
@@ -370,7 +370,7 @@
   /* the deal sheets and one deal, for a person who has the track record alone: a plain line, and no request */
   function notHere(host) {
     host.removeAttribute('aria-busy'); host.setAttribute('data-view', 'closed');
-    host.innerHTML = '<div class="card empty dl-screen" id="dsClosed"><b>Deal sheets are open to admins and ops managers.</b><a class="link" href="./">Back to the track record</a></div>';
+    host.innerHTML = '<div class="card empty dl-screen" id="dsClosed"><b>Deal sheets are open to admins and ops managers.</b><a class="link" href="./">Back to the track record</a></div>' + printLine('Deal sheets are open to admins and ops managers.');
     return Promise.resolve({ view: 'closed' });
   }
 

@@ -395,6 +395,15 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const count50 = {}; for (const w of ['matt', 'adminu', 'jamesu', 'karlu', 'helper', 'team', 'tv', 'sitem', 'stranger']) count50[w] = (await teamRows(w)).length;
   check('0050: the owner and an admin get every market, an ops manager their own; the helper, the shared sign-in, the TV login, a site lead and a stranger get no row', count50, { matt: 3, adminu: 3, jamesu: 2, karlu: 1, helper: 0, team: 0, tv: 0, sitem: 0, stranger: 0 });
   check('0050: anon cannot call it', await fails('anon', 'select * from public.team_track_record()'), true);
+  // two deals of one year, the later one first by address, one of them in a building we know: the order must not give the day away
+  const bld = (await sup('select id, label from public.buildings limit 1')).rows[0];
+  await sup(`insert into public.deal_closings (market, state, kind, side, address, closed_on, building_id) values ('NYC', 'closed', 'sale', 'list', '7 Seed St', '2019-02-01', $1), ('NYC', 'closed', 'sale', 'list', '6 Seed St', '2019-01-01', null), ('NYC', 'closed', 'sale', 'list', '8 Seed St', '2019-03-01', null)`, [bld.id]);
+  check('0050: within a year the rows come by address, never by day, and a building comes by its name', (await teamRows('agentu')).filter(r => r.year === 2019).map(r => [r.address, r.building]), [['6 Seed St', null], ['7 Seed St', bld.label], ['8 Seed St', null]]);
+  await sup(`delete from public.deal_closings where address in ('6 Seed St', '7 Seed St', '8 Seed St')`);
+  const jm = (await sup('select markets from public.members where user_id = $1', [id.jamesu])).rows[0].markets, none50 = [];
+  for (const m of [null, []]) { await sup('update public.members set markets = $2 where user_id = $1', [id.jamesu, m]); none50.push((await teamRows('jamesu')).length); }
+  await sup('update public.members set markets = $2 where user_id = $1', [id.jamesu, jm]);
+  check('0050: an ops manager with no markets gets no row', none50, [0, 0]);
   await sup('update public.members set active = false where user_id = $1', [id.agentu]);
   check('0050: an agent who is switched off gets no row', (await teamRows('agentu')).length, 0);
   await sup('update public.members set active = true where user_id = $1', [id.agentu]);

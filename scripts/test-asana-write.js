@@ -746,6 +746,18 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ held: { exclusiveExpiresOn: '2027-05-05' } }); r = await go(a, [fr(END(NEW, '2027-08-01')), mine(NEW, 5)]);
     check('our own save was what the person saw, but Asana now holds a correction: refused, nothing written', [brief(r), r.row.seen], [['failed', S.changed, 'GET'], { exclusiveExpiresOn: '2027-05-05' }]);
 
+    // the same box, saved from Facts: a row of field 'zip'
+    const factRow = (min, by) => ({ id: 'old', status: 'done', property_id: 'p7', field: 'zip', value: '10013', asked_by: by || 'Avery Sample', done_at: ago(min) });
+    const zipAgain = async prev => { const x = fake({ held: { zip: '10013' } }), y = await go(x, [fr({ zip: { from: '10012', to: '10021' } }), prev]); return [y.row.status, y.row.error || null, x.st.zip]; };
+    check('their own zip from Facts within the hour is what they saw; someone else\'s, or an older one, is not', [await zipAgain(factRow(5)), await zipAgain(factRow(5, 'Blake Sample')), await zipAgain(factRow(61))],
+      [['done', null, '10021'], ['failed', S.changed, '10013'], ['failed', S.changed, '10013']]);
+
+    // the listing may have changed since it was asked
+    const since = async prop => { const x = fake(), y = await go(x, [FIX1()], { prop: P7(prop) }); return [y.row.status, y.row.error || null, x.calls.length]; };
+    check('archived since, or a home still under its development: refused before Asana is asked; a development\'s home from In Prep to List on is written',
+      [await since({ stage: 'Archived' }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: { section: 'TJ New Dev' } }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: {} }), await since({ stage: 'Prep', dev_project_id: 'd1', asana: { section: 'In Prep to List' } })],
+      [['failed', S.fit, 0], ['failed', S.fit, 0], ['failed', S.fit, 0], ['done', null, 2]]);
+
     // no clear answer
     a = fake({ failPut: () => 'down' }); r = await go(a, [FIX1()]);
     check('no answer to the write, but it landed: read once more, done, one note', [brief(r), r.d.notes.length], [['done', null, 'GET PUT GET'], 1]);
@@ -797,8 +809,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const CF = (name, type, v) => ({ gid: 'cf', name, resource_subtype: type, text_value: type === 'text' ? v : null, number_value: type === 'number' ? v : null, display_value: v === null ? null : String(v) });
     const six = async (field, cf, value, seen, o) => {
       o = o || {}; const puts = [], logged = [], F6 = { zip: '📍 Zip', lotSize: 'ℹ️ Acreage', agentIds: PPF };
-      const d = mkDb([Object.assign({ id: 's1', status: 'waiting', property_id: 'p7', task_gid: 't7', field, asana_field: F6[field], value, asked_by: 'Avery Sample', asked_at: ago(600) }, seen === undefined ? {} : { seen })].concat(o.prev || []));
-      const fetch = async (url, init) => { if (init.method === 'PUT') { puts.push(Object.values(JSON.parse(init.body).data.custom_fields)[0]); if (o.put === 'down') throw new Error('net'); if (o.put) return { ok: false, status: o.put }; } else if (o.get) return { ok: false, status: o.get }; return { ok: true, status: 200, json: async () => ({ data: { gid: 't7', custom_fields: cf ? [cf] : [] } }) }; };
+      const d = mkDb([Object.assign({ id: 's1', status: 'waiting', property_id: 'p7', task_gid: 't7', field, asana_field: F6[field], value, asked_by: 'Avery Sample', asked_at: ago(600) }, seen === undefined ? {} : { seen })].concat(o.prev || []), P7('market' in o ? { market: o.market } : {}));
+      const fetch = async (url, init) => { if (init.method === 'PUT') { puts.push(Object.values(JSON.parse(init.body).data.custom_fields)[0]); if (o.put === 'down') throw new Error('net'); if (o.put) return { ok: false, status: o.put }; } else if (o.get) return { ok: false, status: o.get }; return { ok: true, status: 200, json: async () => ({ data: { gid: 't7', memberships: (o.projects || []).map(g => ({ project: { gid: g } })), custom_fields: cf ? [cf] : [] } }) }; };
       await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch, home: home(null), now: AT, sleep: async () => {}, stageState: { at: 0 }, fixState: { at: 0 }, fixLooked: new Set(), log: m => logged.push(m), roster: ROS.roster, initials: ROS.initials });
       return [d.rows[0].status, d.rows[0].error || null, puts].concat(o.log ? [logged] : []);
     };
@@ -811,6 +823,17 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const prev = (value, min, by, field) => [{ id: 's0', status: 'done', property_id: 'p7', field: field || 'zip', value, asked_by: by || 'Avery Sample', done_at: ago(min) }];
     check('six: the same person\'s own save of the last hour is what they saw; another\'s, or an older one, is not', [await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 5) }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 5, 'Blake Sample') }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev('10013', 61) })],
       [['done', null, ['10014']], ['failed', S.changed, []], ['failed', S.changed, []]]);
+    check('six: their own zip from the Errors page within the hour counts too; a fix that did not touch the zip, or someone else\'s, does not',
+      [await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev({ zip: { from: '10012', to: '10013' } }, 5, null, 'fix') }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev({ ccOn: { from: null, to: '2027-01-01' } }, 5, null, 'fix') }), await six('zip', Z('10013'), '10014', { v: '10012' }, { prev: prev({ zip: { from: '10012', to: '10013' } }, 5, 'Blake Sample', 'fix') })],
+      [['done', null, ['10014']], ['failed', S.changed, []], ['failed', S.changed, []]]);
+    // which project the task is in, for every market the sync reads listings from
+    const SYNCED = require('../helper/config.js').DEFAULTS.asana.listings, MARKETS = Object.keys(SYNCED), at6 = (market, projects) => six('zip', Z(null), '10013', undefined, { market, projects });
+    const OK6 = ['done', null, ['10013']], NO6 = ['failed', S.link, []];
+    for (const m of MARKETS) {
+      check('six: ' + m + ': in its own project, alone or with another market\'s or a private one, in none, or in one that isn\'t a listings project: written', [await at6(m, [SYNCED[m]]), await at6(m, MARKETS.map(k => SYNCED[k])), await at6(m, ['PRIVATE', SYNCED[m]]), await at6(m, []), await at6(m, ['PRIVATE'])], Array(5).fill(OK6));
+      check('six: ' + m + ': only in another market\'s project: refused, nothing written', await Promise.all(MARKETS.filter(k => k !== m).map(k => at6(m, [SYNCED[k]]))), MARKETS.filter(k => k !== m).map(() => NO6));
+    }
+    check('six: a listing with no market, or one the sync has no project for, is written as before', [await at6(null, [SYNCED.NJ]), await at6('CT', [SYNCED.NJ])], [OK6, OK6]);
     check('six: agents as people: the text last seen in another shape is the same; already the same people is done; their own last save counts',
       [await six('agentIds', PP('JG / KC'), ['katie-cook'], { v: 'JG/KC' }), await six('agentIds', PP('JG/KC'), ['john-gasdaska', 'katie-cook'], { v: 'JG' }), await six('agentIds', PP('JG/KC'), ['katie-cook'], { v: 'JG' }, { prev: prev(['john-gasdaska', 'katie-cook'], 5, null, 'agentIds') })],
       [['done', null, ['KC']], ['done', null, []], ['done', null, ['KC']]]);

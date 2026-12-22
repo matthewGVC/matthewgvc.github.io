@@ -348,14 +348,15 @@ exit ends it). Run it from the main repo folder.
   it reads the task, writes all of them in **one** write of `custom_fields` and nothing else, and reads again only when the answer is unclear. It writes only when
   Asana holds `from`, or this same person's own last save within the hour; anything else fails "Asana has something newer" and the row's `seen` says what. It
   refuses a task relinked, marked "[Duplicate]" or outside its market's listings project. A waiting row over 10 minutes old is failed, never sent, whatever the
-  switch says; one left half-done is never written again: Asana is asked at most twice whether it landed. The six older fields (zip, lot size, county, map link,
-  Elliman link, agents) are compared too, through `seen`, and every failure stores one of `FIX_SAY`, never raw text.
+  switch says; one left half-done is never written again: Asana is asked at most twice whether it landed. It also refuses a listing archived, or gone back under its development, since it was asked. A person's own last save counts wherever
+  they made it: Facts and the Errors page write the same zip and Elliman link. The six older fields (zip, lot size, county, map link,
+  Elliman link, agents) are compared too, through `seen`; one whose task sits only in another market's listings project is refused (a task in none is written as before), and every failure stores one of `FIX_SAY`, never raw text.
   - **The switch is `%USERPROFILE%\.gvc-helper\fix-write.json`**, `{ "on": true, "markets": ["NYC"] }`, read at use; no code makes it. The writer says its word in
     `sync_state` (kind `fix-write`) once a minute, and the pages and `ask_fix` need it within 15 minutes. To switch off, delete the file: the controls go within 15
     minutes. At most 60 writes a New York day, counted in `fix-write-count.json` before each write; a damaged count stops them.
   - **The proof, before the switch** (`fix-prove.js`; the test listing's task only, nothing from the command line, no database; about 18 minutes). It waits for
     **Matt's own OK, written in the handoff**. Nine steps, each filled, read at 5, 15, 30 and 60 seconds, put back and read again; the whole task is compared, and
-    it stops at the first thing that differs besides the fields written, deleting nothing. It refuses while the desktop app answers or the switch is on. It can't
+    it stops at the first thing that differs besides the fields written, deleting nothing. A look that fails names the box just written among those to put back by hand. It refuses while the desktop app answers or the switch is on. It can't
     see an email, or a rule that acts only at another stage. **Order of a run:** as `stage-prove.js` above: backup, stop the app, the proof, look at the task and
     the two inboxes, start the app, read `helper.log`. A box it says it left filled is cleared by hand in Asana. Tests: `node scripts/test-asana-write.js`,
     `node scripts/test-asana-fix.js`, `node scripts/test-fix-prove.js` (a made-up Asana; no network).

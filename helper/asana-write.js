@@ -571,7 +571,7 @@ async function writeWaiting(o) {
       if (!got || !got.length) continue;
       let res = null;
       try {
-        res = await writeFixRow(w, { db, call: fixCall, at: clock(), sw: now_, listings: ((o.cfg && o.cfg.asana) || require('./config.js').DEFAULTS.asana).listings || {}, countFile: path.join(home || require('./config.js').home(), 'fix-write-count.json') });
+        res = await writeFixRow(w, { db, call: fixCall, at: clock(), sw: now_, listings: listingsOf(o.cfg), countFile: path.join(home || require('./config.js').home(), 'fix-write-count.json') });
         await fixDone(db, w, res.kind, clock(), res.wrote);
         done++;
       } catch (e) {
@@ -599,7 +599,9 @@ async function writeWaiting(o) {
         done++; continue;
       }
       if (FIELDS.indexOf(w.asana_field) === -1) throw new Error('The workspace doesn\'t write Asana\'s ' + w.asana_field + '.');
-      const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=' + VALUE_FIELDS);
+      const own = w.property_id ? (await db.select('properties', { id: w.property_id }, 'id,market', { limit: 1 }))[0] : null;
+      const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=memberships.project.gid,' + VALUE_FIELDS);
+      if (otherMarket(task, own && own.market, listingsOf(o.cfg))) throw stop('The Asana task is in another market\'s listings project', FIX_SAY.link);
       const field = findField(task.custom_fields, w.asana_field);
       if (!field) throw stop('The Asana task has no ' + w.asana_field + ' field.', FIX_SAY.field);
       let value = w.value;
@@ -679,12 +681,23 @@ function plainOf(field, v) {
 }
 const sameIn = (field, a, b) => plainOf(field, a) === plainOf(field, b);
 
-/* this person's own last save of one thing, landed within the hour: { v } or null. `pick` takes the value out of a finished row */
-async function ownLast(db, w, at, pick) {
+/* the listings project of each market, as the sync reads them */
+const listingsOf = cfg => ((cfg && cfg.asana) || require('./config.js').DEFAULTS.asana).listings || {};
+/* the six older fields: is this task a listing of another market, and not of this one? A task in no listings project, or a listing with no
+   market, says nothing and is written as it always was (a fix row is stricter: writeFixRow wants its own market's project). */
+function otherMarket(task, market, listings) {
+  const own = market && listings[market], inside = ((task && task.memberships) || []).map(m => String((m && m.project && m.project.gid) || ''));
+  return !!own && inside.indexOf(String(own)) === -1 && Object.keys(listings).some(m => listings[m] && inside.indexOf(String(listings[m])) !== -1);
+}
+
+/* this person's own last save of one Asana box, landed within the hour: { v } or null. `key`: a fact's name. The zip and the Elliman link
+   are sent from Facts (a row of that field) and from the Errors page (a fix row naming it): the same box, so both are looked at */
+async function ownLast(db, w, at, key) {
   if (!w.property_id || !w.asked_by) return null;
-  const rows = await db.select('asana_writes', { property_id: w.property_id, field: w.field, status: 'done' }, 'id,value,asked_by,done_at', { order: 'done_at.desc', limit: FIX_OWN_READ });
+  const rows = await db.select('asana_writes', { property_id: w.property_id, status: 'done' }, 'id,field,value,asked_by,done_at',
+    { order: 'done_at.desc', limit: FIX_OWN_READ, where: ['field=in.(' + (FIX.has(key) ? [key, FIX.FIELD] : [key]).join(',') + ')'] });
   for (const r of rows || []) {
-    const v = r.id === w.id ? undefined : pick(r);
+    const v = r.id === w.id ? undefined : r.field !== FIX.FIELD ? r.value : r.value && r.value[key] ? r.value[key].to : undefined;
     if (v === undefined) continue;
     // the last save of it, by anyone: only the same person's own, and only within the hour
     const t = Date.parse(r.done_at);
@@ -701,12 +714,12 @@ async function compareSeen(db, w, field, at, initials, people) {
   if (w.field === 'agentIds') {
     const text = v => (v === null || v === undefined ? '' : String(v)).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join('/').toUpperCase();
     if (text(now) === text(w.seen.v)) return 'write';
-    const own = await ownLast(db, w, at, r => r.value);
+    const own = await ownLast(db, w, at, w.field);
     if (own && Array.isArray(own.v) && MAP.samePointPerson(now, own.v, initials, people)) return 'write';
   } else {
     if (sameIn(field, now, w.value)) return 'done';
     if (sameIn(field, now, w.seen.v)) return 'write';
-    const own = await ownLast(db, w, at, r => r.value);
+    const own = await ownLast(db, w, at, w.field);
     if (own && sameIn(field, now, own.v)) return 'write';
   }
   throw stop('Asana holds something newer for ' + w.asana_field, FIX_SAY.changed);
@@ -775,8 +788,10 @@ async function finishHalfDone(db, x) {
    → { wrote, kind } once Asana holds every value; throws a stop otherwise (`seen` on it when Asana holds something newer) */
 async function writeFixRow(w, x) {
   if (fixTooOld(w, x.at)) throw stop('Waited too long', FIX_SAY.old);
-  const p = w.property_id ? (await x.db.select('properties', { id: w.property_id }, 'id,market,kind,asana_gid', { limit: 1 }))[0] : null;
+  const p = w.property_id ? (await x.db.select('properties', { id: w.property_id }, 'id,market,kind,stage,dev_project_id,asana_gid,asana', { limit: 1 }))[0] : null;
   if (!p || !w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', FIX_SAY.link);
+  // ask_fix refused these when it was asked; the listing may have changed since
+  if (p.stage === 'Archived' || FIX.underDev(p)) throw stop('The listing is archived, or a home still under its development', FIX_SAY.fit);
   if (!x.sw.on || x.sw.markets.indexOf(p.market) === -1) throw stop('Changing dates is switched off for this market', FIX_SAY.dark);
   const project = x.listings[p.market], at = '/tasks/' + encodeURIComponent(w.task_gid) + FIX_READ;
   const task = await x.call('GET', at);
@@ -786,7 +801,7 @@ async function writeFixRow(w, x) {
   if (!todo.length) return { wrote: false, kind: p.kind };
   for (const q of todo) {
     if (sameIn(q.field, q.now, q.from)) continue;
-    const own = await ownLast(x.db, w, x.at, r => (r.value && r.value[q.k] ? r.value[q.k].to : undefined));
+    const own = await ownLast(x.db, w, x.at, q.k);
     if (own && sameIn(q.field, q.now, own.v)) continue;
     newer[q.k] = plainOf(q.field, q.now) === null ? null : FIX.TABLE[q.k].date ? String(q.now).slice(0, 10) : String(q.now);
   }

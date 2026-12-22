@@ -681,7 +681,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const prepAsana = o => {
         o = o || {}; const a = stageAsana(o), inner = a.fetch, asked = [], log = o.log || [];
         const fetch = async (url, init) => {
-          asked.push(decodeURIComponent(url.split('?')[1] || '')); log.push(init.method);
+          asked.push(decodeURIComponent(url.split('?')[1] || '')); log.push(init.method); if (o.down) throw new Error('network');
+          if (o.busy > 0 && init.method === 'POST') { o.busy--; a.calls.push('429'); if (o.onBusy) o.onBusy(a, o); return { ok: false, status: 429, headers: { get: () => null } }; }
           if (o.noAnswer && init.method === 'POST') { a.calls.push('POST ' + url.replace(BASE, '')); throw new Error('network'); }
           const r = await inner(url, init);
           if (init.method !== 'GET' || !/\/tasks\/t9\?/.test(url) || !/custom_fields\.date_value/.test(url)) return r;
@@ -697,7 +698,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         x = x || {}; const a = prepAsana(o), d = fakeDb(x.rows || [stageRow('to-prep')], [LP(m, over)]), inner = d.select, upd = d.update, logged = [];
         if (x.conflicts) d.conflicts = x.conflicts;
         d.select = async (t, mm, c, oo) => (t === 'dev_pipeline' || t === 'dev_projects' ? ((x.tables || {})[t] || []).filter(r => Object.keys(mm).every(k => r[k] === mm[k])) : inner(t, mm, c, oo));
-        d.update = async (t, mm, patch, oo) => { const out = await upd(t, mm, patch, oo); if (t === 'properties') a.log.push('relistAt' in patch.asana ? 'marker' : 'no marker'); return out; };
+        d.update = async (t, mm, patch, oo) => { const out = await upd(t, mm, patch, oo); if (t === 'properties') { a.log.push('relistAt' in patch.asana ? 'marker' : 'no marker'); if (x.atMarker && 'relistAt' in patch.asana) x.atMarker(a, o); } return out; };
         const h = home(x.json === undefined ? file(['NYC', 'NJ', 'FL']) : x.json);
         const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok', asana: { listings: Object.assign({}, PJ, { [x.project || m || 'NYC']: 'P1' }, x.project ? { [m]: 'PX' } : {}) } }, fetch: a.fetch, home: h, now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: q => logged.push(q) });
         return { res, a, d, st: [d.rows[0].status, d.rows[0].error || null], posts: writes(a), mark: d.props[0].asana.relistAt, stored: d.propLog.length, logged };
@@ -708,7 +709,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       for (const m of ['NYC', 'NJ', 'FL']) { const r = await back(m, { date: DAY });
         check('to-prep in ' + m + ', the date filled: one move, into In Prep to List, and the marker stored', [r.st, r.posts, r.mark, r.a.st.section], [['done', null], TO_PREP, new Date(NOW).toISOString(), '🛠️ In Prep to List']); }
       { const r = await back('NYC', { date: DAY });
-        check('to-prep: the marker is stored just before the one move, after every read', r.a.log, ['GET', 'GET', 'marker', 'POST']);
+        check('to-prep: the marker is stored after every test, and the task is read once more just before the one move', r.a.log, ['GET', 'GET', 'marker', 'GET', 'POST']);
         check('to-prep: no reason words are left on the listing', ['offWhy', 'offWhyAt', 'offFrom'].filter(k => k in r.d.props[0].asana), []);
         check('to-prep: the one read of the task asks for its date as well, and only this move\'s does', [/custom_fields\.date_value/.test(r.a.asked[0]), await (async () => { const out = []; for (const [mv, st] of [['lost', {}], ['back-active', GRAVE], ['deal-fell-through', DEAL]]) { const a = prepAsana(Object.assign({ date: DAY }, st)); await AW.writeStage('t9', 'P1', MOVES.of(mv), { call: a.call, sections: new Map() }); out.push(a.asked[0]); } return new Set(out).size === 1 && !/date_value|display_value/.test(out[0]); })()], [true, true]); }
       check('to-prep: Florida asks for no date', [(await back('FL', { date: null })).st, (await back('FL', {})).posts], [['done', null], TO_PREP]);
@@ -751,12 +752,32 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       { const r = await back('NYC', { status: '🛠️ nothing', section: '🛠️ In Prep to List' }); check('to-prep: already in In Prep to List: done, nothing sent, no marker', [r.st, r.a.calls, r.stored], [['done', null], ['GET /tasks/t9'], 0]); }
 
       /* the marker around the move */
-      { const r = await back('NYC', { date: DAY, failAdd: 400 }); check('to-prep: plainly refused by Asana: the marker is taken out again', [r.st[0], / Check Asana$/.test(r.st[1]), r.a.log, 'relistAt' in r.d.props[0].asana], ['failed', false, ['GET', 'GET', 'marker', 'POST', 'no marker'], false]); }
+      { const r = await back('NYC', { date: DAY, failAdd: 400 }); check('to-prep: plainly refused by Asana: the marker is taken out again', [r.st[0], / Check Asana$/.test(r.st[1]), r.a.log, 'relistAt' in r.d.props[0].asana], ['failed', false, ['GET', 'GET', 'marker', 'GET', 'POST', 'no marker'], false]); }
       for (const [nm, o] of [['a server error', { date: DAY, failAdd: 500 }], ['no answer', { date: DAY, noAnswer: true }]]) { const r = await back('NYC', o); check('to-prep: ' + nm + ': it may have landed, and the marker stays', [r.st, !!r.mark], [['failed', SAY.awayMaybe], true]); }
       { const r = await back('NYC', { date: DAY }, {}, { conflicts: 3 }); check('to-prep: a marker that could not be stored is logged, and the move is still made', [r.st, r.posts, r.mark, r.logged.length], [['done', null], TO_PREP, undefined, 1]);
         const q = await back('NYC', { date: DAY }, {}, { conflicts: 2 }); check('to-prep: two conflicts, then it is stored', [q.posts, !!q.mark], [TO_PREP, true]); }
+      /* the last read: the task as it is just before the move, and before a move sent again after a 429 */
+      const LATE = [
+        ['the date cleared', (a, o) => { o.date = null; }, SAY.noDate], ['moved to another section', a => { a.st.section = '🪦 Graveyard'; }, SAY.moved],
+        ['its status moved on', a => { a.st.status = 'Accepted Offer'; }, SAY.moved], ['ticked complete', (a, o) => { o.completed = true; }, SAY.complete], ['Asana can\'t be reached', (a, o) => { o.down = true; }, 'Asana couldn\'t be reached']
+      ];
+      for (const [nm, change, say] of LATE) {
+        const r = await back('NYC', { date: DAY }, {}, { atMarker: change });
+        check('to-prep: while the marker was being stored, ' + nm + ': nothing is sent, and the marker is taken out', [r.st, r.posts, r.mark, r.a.log], [['failed', say], [], undefined, ['GET', 'GET', 'marker', 'GET', 'no marker']]);
+        const q = await back('NYC', { date: DAY, busy: 1, onBusy: change });
+        check('to-prep: Asana was busy, and by then ' + nm + ': it is not sent again, and the marker is taken out', [q.st, q.posts, q.mark, q.a.log], [['failed', say], ['429'], undefined, ['GET', 'GET', 'marker', 'GET', 'POST', 'GET', 'no marker']]);
+      }
+      { const there = a => { a.st.section = '🛠️ In Prep to List'; }, r = await back('NYC', { date: DAY }, {}, { atMarker: there }), q = await back('NYC', { date: DAY, busy: 1, onBusy: there });
+        check('to-prep: a person moved it there in that moment: done, nothing sent, no marker', [r.st, r.posts, r.mark, q.st, q.posts, q.mark], [['done', null], [], undefined, ['done', null], ['429'], undefined]); }
+      { const r = await back('NYC', { date: DAY, busy: 2 }); check('to-prep: busy twice, nothing changed: a fresh read before each, then moved', [r.st, r.a.log, !!r.mark], [['done', null], ['GET', 'GET', 'marker', 'GET', 'POST', 'GET', 'POST', 'GET', 'POST'], true]);
+        const z = await back('NYC', { date: DAY, busy: 9 }); check('to-prep: busy for good: failed as busy, the marker taken out', [z.st, z.mark, z.a.log.filter(l => l === 'POST').length], [['failed', SAY.busy], undefined, 4]);
+        const y = await back('NYC', { date: DAY, busy: 1, noAnswer: true }); check('to-prep: busy, then no answer: it may have landed, and the marker stays', [y.st, !!y.mark], [['failed', SAY.awayMaybe], true]); }
+      for (const [mv, st] of [['lost', {}], ['back-active', GRAVE], ['deal-fell-through', DEAL]]) {
+        const a = prepAsana(Object.assign({ busy: 1 }, st)); await AW.writeStage('t9', 'P1', MOVES.of(mv), { call: a.call, sections: new Map() });
+        check('the moves that were here before (' + mv + '): one read of the task, busy or not', a.log, ['GET', 'GET', 'POST', 'POST']);
+      }
       check('prepOptions: what it gives writeStage, and nothing stored by it', ['NYC', 'NJ', 'FL'].map(m => { const p = AW.prepOptions(m, 'sale', 'list'); return [Object.keys(p).sort(), p.fromSection, p.notBuilt, p.moved, p.allowed('Live'), p.allowed('Prep')]; }),
-        ['NYC', 'NJ', 'FL'].map(m => [['allowed', 'fromSection', 'moved'].concat(m === 'NYC' ? [] : ['notBuilt'], ['ready']), ['active'], m === 'NYC' ? undefined : m, true, true, false]).map(x => [x[0], x[1], x[2], x[3], x[4], x[5]]));
+        ['NYC', 'NJ', 'FL'].map(m => [['again', 'allowed', 'fromSection', 'moved'].concat(m === 'NYC' ? [] : ['notBuilt'], ['ready']), ['active'], m === 'NYC' ? undefined : m, true, true, false]).map(x => [x[0], x[1], x[2], x[3], x[4], x[5]]));
 
       /* the switch file and its row */
       const read = j => AW.readStageSwitch(AW.stageSwitchFile(home(j)));

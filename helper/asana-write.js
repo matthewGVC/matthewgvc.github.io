@@ -185,7 +185,7 @@ function asanaCall(o) {
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const attempts = o.tries > 0 ? o.tries : 4, maxWait = o.maxWait >= 0 ? o.maxWait : 30, clock = o.clock || Date.now;
   const err = (message, status, extra) => Object.assign(new Error(message), status === undefined ? {} : { status }, extra || {});
-  return async (method, path, body, until) => {
+  return async (method, path, body, until, again) => {
     let r;
     const left = () => (until === undefined ? Infinity : until - clock());
     // a 429 (Asana's rate limit) waits the Retry-After seconds (2 when Asana doesn't say, never more than maxWait) and asks again, up to
@@ -203,6 +203,7 @@ function asanaCall(o) {
       const ms = Math.min(Math.min(Number.isFinite(wait) && wait >= 0 ? wait : 2, 30), maxWait) * 1000;
       if (ms > left()) throw err('Asana was slow', undefined, { slow: true });
       await sleep(ms);
+      if (again) await again();   // the caller's own last look before the same request is sent once more; it throws to stop it
     }
     if (r.status === 401 || r.status === 403) throw err('Asana refused the helper\'s token for this task', r.status);
     if (r.status === 404) throw err('The Asana task is gone', 404);
@@ -394,7 +395,9 @@ function stageShape(task, projectGid) {
    in that project, a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
    lag a section move, so the section is that move's own test; with o.moved that refusal and the next one say "it has already been moved in Asana"), a house whose task is in TJ New Dev now (opts.notBuilt, its market), a stage the move is not allowed from (opts.allowed), a missing
    section. opts.ready(task) is the move's own last test of the task as it is now: it throws to refuse, and only with it does the read ask for the
-   fields' values. opts.before() runs just before the POST, after every refusal. A failure of the POST itself carries `wrote` (and `before`) so the caller knows the move may have landed. */
+   fields' values. opts.before() runs just before the POST, after every refusal. opts.again (back to In Prep to relist only, since before() writes to the
+   database and that takes time): the task is read and every test above asked once more after before(), and again before a POST that Asana was too busy
+   for (429) is sent anew; a refusal there sends nothing, and a task found in the section by then is left as it is. A failure of the POST itself carries `wrote` (and `before`) so the caller knows the move may have landed. */
 async function writeStage(taskGid, projectGid, target, opts) {
   const o = opts || {}, call = o.call;
   if (typeof call !== 'function') throw new Error('There is no Asana sign-in to write with');
@@ -402,30 +405,39 @@ async function writeStage(taskGid, projectGid, target, opts) {
   if (!target || !target.section) throw new Error('There is no section to move the task to');
   const cache = o.sections || SECTIONS;
   const gid = encodeURIComponent(taskGid);
-  const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + (o.ready ? ',' + VALUE_FIELDS : ''));
-  const now = stageShape(task, projectGid);
-  const before = { status: now.shape.fields[STAGE_FIELD], section: now.shape.section, stage: MAP.stageOf(now.shape).stage || null };
-  if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
-  if (!now.member) throw stop('The Asana task is not in its listings project', STAGE_SAY.link);
+  const wrote = { section: false };
   // a word, or a list of words that mean the same place
   const wantSection = [].concat(target.section).map(MAP.norm).filter(Boolean);
-  if (!wantSection.length) throw new Error('There is no section to move the task to');
-  const wrote = { section: false };
-  if (o.notBuilt && MOVES.beingBuilt({ market: o.notBuilt, asana: { section: before.section } })) throw stop('The Asana task is in TJ New Dev', STAGE_SAY.built);
-  if (wantSection.indexOf(MAP.norm(before.section)) !== -1) return { before, wrote };
-  if (o.fromSection) {
-    const from = [].concat(o.fromSection).map(MAP.norm).filter(Boolean);
-    if (from.indexOf(MAP.norm(before.section)) === -1) throw o.moved ? stop('The Asana task is not in the section this move starts from', STAGE_SAY.moved) : stop('The Asana task is not in the Graveyard section any more', STAGE_SAY.notGrave);
-  }
-  if (typeof o.allowed === 'function' && o.allowed(before.stage) !== true) throw o.moved ? stop('The Asana task is not at a stage this move starts from', STAGE_SAY.moved) : stop(STAGE_SAY.changed, STAGE_SAY.changed);
-  if (o.ready) o.ready(task);
+  let before = null;
+  // the task as it is now, and every test of it. → true when it is there already
+  const look = async () => {
+    const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + (o.ready ? ',' + VALUE_FIELDS : ''));
+    const now = stageShape(task, projectGid);
+    before = { status: now.shape.fields[STAGE_FIELD], section: now.shape.section, stage: MAP.stageOf(now.shape).stage || null };
+    if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
+    if (!now.member) throw stop('The Asana task is not in its listings project', STAGE_SAY.link);
+    if (!wantSection.length) throw new Error('There is no section to move the task to');
+    if (o.notBuilt && MOVES.beingBuilt({ market: o.notBuilt, asana: { section: before.section } })) throw stop('The Asana task is in TJ New Dev', STAGE_SAY.built);
+    if (wantSection.indexOf(MAP.norm(before.section)) !== -1) return true;
+    if (o.fromSection) {
+      const from = [].concat(o.fromSection).map(MAP.norm).filter(Boolean);
+      if (from.indexOf(MAP.norm(before.section)) === -1) throw o.moved ? stop('The Asana task is not in the section this move starts from', STAGE_SAY.moved) : stop('The Asana task is not in the Graveyard section any more', STAGE_SAY.notGrave);
+    }
+    if (typeof o.allowed === 'function' && o.allowed(before.stage) !== true) throw o.moved ? stop('The Asana task is not at a stage this move starts from', STAGE_SAY.moved) : stop(STAGE_SAY.changed, STAGE_SAY.changed);
+    if (o.ready) o.ready(task);
+    return false;
+  };
+  if (await look()) return { before, wrote };
   const key = String(projectGid);
   if (!cache.has(key)) cache.set(key, (await call('GET', '/projects/' + encodeURIComponent(projectGid) + '/sections?opt_fields=name')) || []);
   const section = cache.get(key).find(x => x && x.gid && wantSection.indexOf(MAP.norm(x.name)) !== -1) || null;
   if (!section) throw stop('Asana\'s project has no section called ' + [].concat(target.section)[0], STAGE_SAY.setup);
   if (o.before) await o.before();
-  try { await call('POST', sectionAddPath(section.gid), { data: { task: String(taskGid) } }); }
-  catch (e) { e.wrote = wrote; e.before = before; throw e; }
+  if (o.again && await look()) return { before, wrote };
+  let late = null;   // what the look before a second POST found: nothing was sent after it
+  const again = o.again ? async () => { try { if (await look()) late = { there: true }; } catch (e) { late = { e }; } if (late) throw late.e || new Error('The task is there already'); } : undefined;
+  try { await call('POST', sectionAddPath(section.gid), { data: { task: String(taskGid) } }, undefined, again); }
+  catch (e) { if (late && late.there) return { before, wrote }; if (!late) { e.wrote = wrote; e.before = before; } throw e; }
   wrote.section = true;
   return { before, wrote };
 }
@@ -435,7 +447,7 @@ async function writeStage(taskGid, projectGid, target, opts) {
    is refused, and so is a task whose date can't be read (GVC_MARKETS.relistReady). New Jersey and Florida also ask that it isn't in TJ New Dev. */
 function prepOptions(market, kind, side) {
   return Object.assign({
-    fromSection: MOVES.of('to-prep').fromSection, allowed: stage => MOVES.allowedFrom('to-prep', stage), moved: true,
+    fromSection: MOVES.of('to-prep').fromSection, allowed: stage => MOVES.allowedFrom('to-prep', stage), moved: true, again: true,
     ready: task => {
       const r = MK.relistReady({ market, kind, side, asana: { fields: keptFields(task || {}) } });
       if (r === 'blank') throw stop('The Exclusive Date is blank in Asana', STAGE_SAY.noDate);
@@ -655,9 +667,10 @@ async function writeStageRow(w, x) {
     if (move.group === 'fell' && e && e.said === STAGE_SAY.changed) throw stop('The deal task has already been moved in Asana', STAGE_SAY.moved);
     // the POST may have landed: no answer, a server error, or an answer whose body would not parse (a 4xx is a plain refusal)
     if (e && e.wrote && !(e.status >= 400 && e.status < 500)) e.said = STAGE_SAY.awayMaybe;
-    else if (e && e.wrote && marked) await unmarkRelist(x.db, p, x.log);   // plainly refused: nothing moved
+    else if (marked) await unmarkRelist(x.db, p, x.log);   // plainly refused, or never sent: nothing moved
     throw e;
   }
+  if (marked && !res.wrote.section) await unmarkRelist(x.db, p, x.log);   // a person moved it there in that moment
   // after the move: a bring-back clears the reason words, and only when the row's own read held one (never throws)
   if (move.group === 'back' && ['offWhy', 'offWhyAt', 'offFrom'].some(k => p.asana && Object.prototype.hasOwnProperty.call(p.asana, k))) await clearWhy(x.db, p, x.log);
   return res;

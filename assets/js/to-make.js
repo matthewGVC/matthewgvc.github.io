@@ -55,6 +55,9 @@
     return ((row.asana && row.asana.checklist) || []).reduce(function (out, b) { return out.concat(b.steps || []); }, []);
   }
 
+  /* does Asana still ask for it? A tick from before the listing's fresh folder is the old listing's */
+  function asks(row, re) { var fresh = R.freshOf(row); return stepsOf(row).some(function (s) { return re.test(s.name || '') && (!s.done || KIT.tickedBefore(s, fresh)); }); }
+
   /* why the folder can't answer, or '' when it can */
   function folderLine(row) {
     if (row.folder_state === 'unlinked') return 'No Drive folder linked, so its pieces can\'t be checked';
@@ -89,7 +92,7 @@
     if (!current(row, 'floorplan').some(function (f) { return PLAN.test(f.name); })) gap('floorplan', 'Floorplan');
     if (!madeHere(row, docs, 'showsheet') && !current(row, 'showsheet').some(function (f) { return PRINTS.test(f.name); })) gap('showsheet', 'Showsheet');
     // only while Asana asks for it, and only a sale on the market; a Just Sold card is not a Just Listed one
-    var asked = stepsOf(row).some(function (s) { return /just listed postcard/i.test(s.name || '') && (!s.done || KIT.tickedBefore(s, fresh)); });
+    var asked = asks(row, /just listed postcard/i);
     if (row.kind !== 'rental' && row.stage === 'Live' && asked && !madeHere(row, docs, 'postcard-listed') &&
         !current(row, 'postcard').some(function (f) { return PRINTS.test(f.name) && !/sold/i.test(f.name); })) out.push({ key: 'postcard', kind: 'missing', text: 'Just Listed postcard' });
     return out;
@@ -109,7 +112,7 @@
     var out = [];
     if (job.stage === 'In contract') {
       var on = dateOf(row, 'contractOn');
-      var open = stepsOf(row).some(function (s) { return /discuss contract signed post/i.test(s.name || '') && !s.done; });
+      var open = asks(row, /discuss contract signed post/i);
       if (open && on && on <= today && on >= dayBefore(today, POST_DAYS)) out.push({ kind: 'post', text: 'Contract signed post (signed ' + shortDay(on) + ')' });
     } else if (making(job)) {
       var folder = folderLine(row), asked = {};

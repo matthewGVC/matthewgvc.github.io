@@ -343,7 +343,7 @@ save uses `GVC_PROPS.realName(who)`, never `who.name`.
 ### To make next (marketing's Overview)
 Marketing's Overview opens on **To make next**: each listing's next piece in bold, the rest it needs, and whether its facts can go on a piece ("Facts match
 Elliman", what is missing, or what to check). `assets/js/to-make.js` holds every rule (`node scripts/test-to-make.js`); `GVC_SEES` `marketingHome` says who gets
-it (marketing only). It makes no read of its own and has no buttons: a row opens the listing. Developments and their homes are left off. What a sold listing
+it (marketing only). It makes no read of its own and has no buttons: a row opens the listing. Developments are left off, and so is a home until it is a listing of its own (D169). What a sold listing
 still owes sits at its foot for marketing, and on the Tasks card for everyone else who has one. If its script fails, the card goes and the page stays.
 
 ### Since you last looked

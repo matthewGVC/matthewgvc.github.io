@@ -151,6 +151,8 @@ check('a rent of 0 is no rent', factsOf(listing({ vals: { price: null, maintenan
   check('a fresh folder: an old tick is not said as this listing\'s, a new one is', ['2026-05-01', '2026-12-20'].map(d => itemsOf(back({ showsheet: [] }, step('Create Show Sheet', d)))), [['*Showsheet'], ['*Showsheet (ticked in Asana, no file in the folder)']]);
   check('a fresh folder: the postcard ticked or made before it is still to make; ticked since, it is not', [itemsOf(back({}, step('Just Listed Postcard', '2026-05-01'))), itemsOf(back({}, step('Just Listed Postcard', '2026-05-01')), made('postcard-listed', '2026-05-01T12:00:00Z')).filter(x => /postcard/.test(x)), itemsOf(back({}, step('Just Listed Postcard', '2026-12-20')))],
     [['*Just Listed postcard'], ['*Just Listed postcard'], []]);
+  check('a fresh folder: the contract signed post ticked before it is still to make; ticked since, it is not', ['2026-05-01', '2026-12-20'].map(d => itemsOf(Object.assign(back({}, step('Discuss Contract Signed Post', d)), { stage: 'In contract', milestones: { contractOn: '2026-12-19' } }))),
+    [['*Contract signed post (signed Dec 19)'], []]);
 }
 check('never synced', factsOf(listing({ row: { de: null } })), 'unconfirmed: Not checked yet');
 check('half baths: none here, one on Elliman', [factsOf(listing({ vals: { halfBaths: 0 }, src: { halfBaths: { Matt: 0, DE: 1 } } })), factsOf(listing({ vals: { halfBaths: null }, de: { halfBaths: 1 } }))], Array(2).fill('unconfirmed: Not confirmed by Elliman: half baths'));

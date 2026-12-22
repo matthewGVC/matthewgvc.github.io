@@ -189,7 +189,7 @@ function asanaProjectRoute(o) {
   return async b => {
     const gid = String((b && b.gid) || ''), no = why => ({ ok: false, why });
     if (!/^\d{1,30}$/.test(gid)) return no('none');
-    if (require('./start-prove.js').everyValue(o.cfg.asana).indexOf(gid) !== -1) return no('ours');   // the listings projects, the pipeline, the posts
+    if (require('./config.js').teamLists(o.cfg.asana).indexOf(gid) !== -1) return no('ours');
     if (!o.asana.ready()) return no('away');
     let p;
     try { p = (await o.asana.get('/projects/' + gid, { opt_fields: 'name,archived', limit: null }))[0]; }

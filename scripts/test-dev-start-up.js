@@ -69,6 +69,9 @@ function fakeDb(asks, o) {
     check('what is wrong with it', [await r(() => [{ gid: '5', name: 'x', archived: true }])({ gid: '5' }), await r(() => [])({ gid: '5' }), await r(err(404))({ gid: '5' }), await r(err(403))({ gid: '5' }), await r(err())({ gid: '5' }), await r(err(500))({ gid: '5' })].map(x => x.why), ['archived', 'none', 'none', 'none', 'away', 'away']);
     asked.length = 0;
     check('not a number, or one of the team\'s own lists: Asana isn\'t asked', [(await r(() => [])({ gid: '5/x' })).why, (await r(() => [])({})).why, (await r(() => [])({ gid: '9001' })).why, (await r(() => [])({ gid: '9002' })).why, asked.length], ['none', 'none', 'ours', 'ours', 0]);
+    const { DEFAULTS, teamLists } = require('../helper/config.js'), real = gid => asanaProjectRoute({ cfg: DEFAULTS, asana: { ready: () => true, get: async () => [{ gid, name: 'x' }] } })({ gid });
+    check('a development\'s own project that the settings name can be linked; each of the nine lists can\'t', [await Promise.all(DEFAULTS.asana.devs.map(g => real(g).then(x => x.ok))), await Promise.all((teamLists ? teamLists(DEFAULTS.asana) : []).map(g => real(g).then(x => x.why)))],
+      [[true, true, true, true], Array(9).fill('ours')]);
     check('no token: away', (await asanaProjectRoute({ asana: { ready: () => false }, cfg: cfg0 })({ gid: '5' })).why, 'away');
   }
 

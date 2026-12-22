@@ -259,7 +259,7 @@ const D = 'gvcrealestateteam.com';
     check('nobody but the owner links a development to a project', Object.keys(refused).filter(k => !/not allowed|permission denied/.test(refused[k])), []);
     check('not a number: no', [await link('matt', 0, 'abc'), await link('matt', 0, null)], ['bad project', 'bad project']);
     // the team's own lists, by the settings the desktop app ships with; its `devs` are developments' own projects, so they aren't lists
-    const { asana: S } = require('../helper/config.js').DEFAULTS, lists = Object.values(S.listings).concat(S.loose, S.people, S.posts, S.pipeline), said = [];
+    const { DEFAULTS: { asana: S }, teamLists } = require('../helper/config.js'), lists = teamLists(S), said = [];
     for (const g of lists) said.push(await link('matt', 0, g));
     check('none of the team\'s own lists is ever a development\'s project', [lists.length, said.filter(x => x !== 'team list'), (await now(0)).g], [9, [], null]);
     check('and the function names those and no other', (/v_lists constant text\[\] := array\[([^\]]*)\]/.exec(sqlOf(file)) || ['', ''])[1].match(/\d+/g), lists);
@@ -268,6 +268,7 @@ const D = 'gvcrealestateteam.com';
     check('the log says so, once, even when it is asked for again', [await link('matt', 0, '4001'), (await q("select field, new_value, note, source from public.changes where dev_project_id = $1", [two[0].id]))], ['ok', [{ field: 'asana_project_gid', new_value: '4001', note: 'Linked to its Asana project by hand', source: 'Matt' }]]);
     check('another development never takes it', [await link('matt', 1, '4001'), (await now(1)).g], ['taken: 1 Link St', null]);
     check('changed meanwhile: a conflict, nothing written', [await link('matt', 1, '4002', 99), (await now(1)).g], ['conflict', null]);
+    check('a development\'s own project that the settings name: linked, and never by a second development', [await link('matt', 0, S.devs[0]), (await now(0)).g, await link('matt', 1, S.devs[0]), (await now(1)).g], ['ok', S.devs[0], 'taken: 1 Link St', null]);
     check('a wrong link is put right', [await link('matt', 0, '4003'), (await now(0)).g, await link('matt', 1, '4001')], ['ok', '4003', 'ok']);
   }
 

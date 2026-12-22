@@ -12,7 +12,7 @@
 .dl-note{margin:20px 0 0;font-size:14px;line-height:1.5;color:var(--gvc-text-2)}
 .dl-year{margin-top:32px}
 .dl-year[hidden],.dl-year li[hidden]{display:none}
-.dl-year > h2{font:400 22px/1.2 var(--gvc-font-display);margin-bottom:4px}
+.dl-year > h2{font:400 22px/1.2 var(--gvc-font-display);margin-bottom:4px;text-wrap:balance}
 /* a long list folds by year: each year is a native details, its summary 44px tall; typing in the search lays the results out flat */
 .dl-year > summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;list-style:none;font:400 22px/1.2 var(--gvc-font-display)}
 .dl-year > summary::-webkit-details-marker{display:none}
@@ -25,6 +25,32 @@
 .dl-row b{font:600 16px/1.3 var(--gvc-font-body);overflow-wrap:anywhere}
 .dl-row small{font-size:13px;line-height:1.4;color:var(--gvc-text-2)}   /* --gvc-text-2 on the page ground: 8.0:1 */
 .dl-row:hover b{text-decoration:underline;text-underline-offset:2px}
+
+/* ---------- the track record ----------
+   Point of view: a ledger the team can quote from. The answer comes first, one sentence in the display face; under it the search
+   and the choices that change it, then the deals, address on the left and price on the right, on hairlines. */
+.tr-top{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.tr-link{display:inline-flex;align-items:center;min-height:44px;flex:none;color:var(--gvc-link);font:600 14px var(--gvc-font-body);text-decoration:none}
+.tr-link:hover{text-decoration:underline;text-underline-offset:2px}
+.tr-picks{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.tr-pick{flex:1 1 140px;min-width:0;font-size:13px;color:var(--gvc-text-2)}
+.tr-pick span{display:block;margin-bottom:4px}
+.tr-pick select{display:block;width:100%;height:44px;font-size:16px}
+.tr-say{margin:12px 0 0;font:400 28px/1.25 var(--gvc-font-display);color:var(--gvc-navy);text-wrap:balance}
+.tr-notes{margin-top:8px;margin-bottom:4px}
+.tr-title{min-width:0;overflow-wrap:anywhere}
+.tr-sum{margin-left:auto;text-align:right;font:500 14px/1.4 var(--gvc-font-body);color:var(--gvc-text-2);font-variant-numeric:lining-nums tabular-nums}
+.dl-year > h2:has(.tr-sum){display:flex;align-items:baseline;gap:12px}
+.dl-year[open] > summary:has(.tr-sum){border-bottom:0}
+details.dl-year:has(.tr-sum) + details.dl-year{margin-top:8px}   /* a run of closed folds reads as one index */
+details.dl-year[open]:has(.tr-sum){margin-bottom:24px}
+.tr-row{flex-direction:row;align-items:center;justify-content:space-between;gap:16px}
+.tr-what{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tr-price{flex:none;font:600 16px/1.3 var(--gvc-font-body);font-variant-numeric:lining-nums tabular-nums}
+.tr-none{font-weight:500;font-size:13px;color:var(--gvc-text-2)}
+div.tr-row:hover b{text-decoration:none}
+a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
+details .tr-row{padding-right:24px}   /* prices end where the group's total ends, clear of the chevron */
 
 /* ---------- one deal: the sheet ---------- */
 .ds-back{display:inline-flex;align-items:center;min-height:44px;color:var(--gvc-link);font:600 14px var(--gvc-font-body);text-decoration:none}
@@ -89,7 +115,18 @@
   .ds-print{flex:none;margin-top:0;text-align:right}
   .ds-hint{margin-left:auto}
 }
-@media (max-width:720px){ .dl-head h1,.ds-head h1{font-size:26px} }
+@media (max-width:720px){ .dl-head h1,.ds-head h1{font-size:26px} .tr-say{font-size:23px}
+  /* a phone: a group's name on its own line, its count and total under it */
+  .dl-year > summary:has(.tr-sum){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-content:center;padding:8px 0;font-size:18px}
+  .dl-year > summary:has(.tr-sum) .tr-sum{grid-column:1;grid-row:2;margin:0;text-align:left}
+  .dl-year > summary:has(.tr-sum)::after{grid-column:2;grid-row:1 / span 2;align-self:center}
+  .dl-year > h2:has(.tr-sum){flex-direction:column;gap:2px}
+  .dl-year > h2 .tr-sum{margin:0;text-align:left}
+  details .tr-row{padding-right:0}
+  .tr-picks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:8px}
+  .tr-picks:not(:has(#trMarket)){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tr-pick select.inp{padding-left:10px;padding-right:24px}
+}
 
 /* ---------- print ----------
    One thing prints from this page: a deal's transaction sheet (.ts), one US Letter page the team sends to the deal's attorneys. The

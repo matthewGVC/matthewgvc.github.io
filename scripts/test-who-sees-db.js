@@ -336,6 +336,9 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.lead_days (door_id, day, n) select id, '2026-11-01', 1 from public.lead_doors where unnamed`);
   const dealId = (await sup(`insert into public.deal_records (source, source_tab, address, sale_price) values ('nyc-closed', 'Seed Tab', '1 Seed St', 1000000) returning id`)).rows[0].id;
   await sup(`insert into public.deal_parties (deal_id, role, position, name) values ($1, 'purchaser', 1, 'Seed Buyer')`, [dealId]);
+  // 0048: the track record, one row a market, and the sold list it is partly built from
+  await sup(`insert into public.deal_closings (market, state, kind, side, address, closed_on, price, price_from) values ('NYC', 'closed', 'sale', 'list', '1 Seed St', '2020-01-02', 1000000, 'list'), ('NJ', 'closed', 'sale', 'buy', '2 Seed St', '2021-01-02', 1000000, 'list'), ('FL', 'closed', 'rental', 'buy', '3 Seed St', '2022-01-02', null, null)`);
+  await sup(`insert into public.deal_sold_list (market, address, price, closed_on) values ('NYC', '1 Seed St', 1000000, '2020-01-02')`);
   const rowCount = {};
   for (const t of tables) rowCount[t] = (await sup('select count(*)::int n from public.' + t)).rows[0].n;
   check('every public table has at least one row before the sweep (so 0 rows means refused)', tables.filter(t => rowCount[t] === 0), []);
@@ -346,9 +349,11 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('the TV login reads 0 rows from every public table (or is denied)', leaked(tvReads), []);
   check('a non-member and the TV login read no storage.objects row', [await n('stranger', 'storage.objects'), await n('tv', 'storage.objects')], [0, 0]);
   // the owner reads every table with a row in it, except the two nobody signed in can read at all (a token store and the TV logins)
-  const closedToAll = ['google_tokens', 'screen_logins'];
+  // and the sold list, which only the helper reads (0048: a page reads deal_closings)
+  const closedToAll = ['google_tokens', 'screen_logins'], helperOnly = ['deal_sold_list'];
   const ownerReads = {}; for (const t of tables) ownerReads[t] = await n('matt', 'public.' + t);
-  check('control: the owner reads more than 0 rows from every table the others were refused (so 0 means refused, not empty)', tables.filter(t => closedToAll.indexOf(t) === -1 && !(ownerReads[t] > 0)), []);
+  check('control: the owner reads more than 0 rows from every table the others were refused (so 0 means refused, not empty)', tables.filter(t => closedToAll.indexOf(t) === -1 && helperOnly.indexOf(t) === -1 && !(ownerReads[t] > 0)), []);
+  check('control: the sold list reads 0 rows for the owner and 1 for the helper', [ownerReads.deal_sold_list, await n('helper', 'public.deal_sold_list')], [0, 1]);
   check('control: the two tables closed to everyone are denied to the owner too', closedToAll.map(t => ownerReads[t]), ['denied', 'denied']);
   check('screen_logins is closed to every signed-in role and to anon (permission denied, not 0 rows)', await Promise.all(['matt', 'helper', 'team', 'adminu', 'stranger', 'tv', 'anon'].map(w => n(w, 'public.screen_logins'))), Array(7).fill('denied'));
   check('screen_logins cannot be written by anyone signed in', await Promise.all(['matt', 'tv', 'stranger'].map(w => fails(w, `insert into public.screen_logins (user_id) values ($1)`, [id.stranger]))), [true, true, true]);
@@ -370,7 +375,14 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   // the deal records (0040, D153): the owner, an admin and ops, and the helper's account; nobody else, whatever their sign-in
   const dealReads = {}; for (const w of ['matt', 'adminu', 'jamesu', 'helper', 'mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger', 'anon']) dealReads[w] = [await n(w, 'public.deal_records'), await n(w, 'public.deal_parties')];
   check('0040: deal records and their people: read by the owner, an admin, ops and the helper; 0 rows for marketing, an agent, the shared sign-in, the TV login, a site lead and a stranger; anon denied', dealReads,
-    { matt: [1, 1], adminu: [1, 1], jamesu: [1, 1], helper: [1, 1], mktg: [0, 0], agentu: [0, 0], team: [0, 0], tv: [0, 0], sitem: [0, 0], stranger: [0, 0], anon: ['denied', 'denied'] });
+    { matt: [1, 1], adminu: [1, 1], jamesu: [0, 0] /* 0048: New Jersey and Florida; the seeded sheet is New York's */, helper: [1, 1], mktg: [0, 0], agentu: [0, 0], team: [0, 0], tv: [0, 0], sitem: [0, 0], stranger: [0, 0], anon: ['denied', 'denied'] });
+  // the track record (0048): the same people, an ops manager in their own markets, and nobody else
+  const trackReads = {}; for (const w of ['matt', 'adminu', 'jamesu', 'karlu', 'helper', 'mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger', 'anon']) trackReads[w] = await n(w, 'public.deal_closings');
+  check('0048: the track record: every market for the owner, an admin and the helper; NJ and FL for James, FL for Karl; nothing for marketing, an agent, the shared sign-in, the TV login, a site lead and a stranger; anon denied', trackReads,
+    { matt: 3, adminu: 3, jamesu: 2, karlu: 1, helper: 3, mktg: 0, agentu: 0, team: 0, tv: 0, sitem: 0, stranger: 0, anon: 'denied' });
+  check('0048: may_read_deal_market is false in every market for the same six, and anon cannot call it',
+    [(await Promise.all(['mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger'].map(w => as(w, `select public.may_read_deal_market('NYC') or public.may_read_deal_market('NJ') or public.may_read_deal_market('FL') r`).then(r => r.rows[0].r)))), await fails('anon', `select public.may_read_deal_market('NJ')`)], [Array(6).fill(false), true]);
+  check('0048: only the helper may replace either set', await Promise.all(['matt', 'adminu', 'jamesu', 'mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger', 'anon'].map(async w => [await fails(w, `select public.replace_deal_closings('[{"market":"NJ","state":"closed","kind":"sale","address":"x"}]'::jsonb, true)`), await fails(w, `select public.replace_deal_sold_list('[{"market":"NJ","address":"x","price":1,"closed_on":"2020-01-01"}]'::jsonb, true)`)].every(Boolean))), Array(10).fill(true));
   check('0040: may_read_deals is false for marketing, an agent, the shared sign-in, the TV login, a site lead and a stranger, and anon cannot call it',
     [await Promise.all(['mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger'].map(w => as(w, 'select public.may_read_deals() r').then(r => r.rows[0].r))), await fails('anon', 'select public.may_read_deals()')], [Array(6).fill(false), true]);
   check('0040: none of them writes a record or a person either', await Promise.all(['mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger', 'adminu', 'jamesu'].map(async w => [await fails(w, `insert into public.deal_records (source, source_tab) values ('nyc-closed', $1)`, ['w-' + w]),

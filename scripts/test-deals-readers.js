@@ -3,7 +3,7 @@
 
    Buyers, sellers, attorneys, prices and commission are read by the owner, an admin and ops, and nowhere else:
    never in Errors, an email, a tile, a piece, the TV or a question to Claude. This test searches the repo for
-   the three names that reach the tables and fails if any file outside the short list below mentions them. To
+   the names that reach the tables and fails if any file outside the short list below mentions them. To
    let a new file read them, change this list on purpose.
 
    Names print in one place only: the transaction sheet a person prints from a deal's page. It is drawn by the page
@@ -18,12 +18,14 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 
-const NAMES = ['deal_records', 'deal_parties', 'may_read_deals'];
+const NAMES = ['deal_records', 'deal_parties', 'may_read_deals', 'deal_closings', 'deal_sold_list', 'may_read_deal_market'];
 const ALLOWED = [
   'supabase/migrations/0040_deal_records.sql',
-  'helper/deals/import.js',     // the hand-run import: the only writer
+  'supabase/migrations/0048_deal_closings.sql',
+  'helper/deals/import.js',     // the hand-run import: the only writer of the deal sheets
+  'helper/deals/closings.js',   // the track record: reads them, writes its own two tables
   'helper/backup.js',
-  'assets/js/deals-page.js',              // the deal sheet on screen (workspace/deals/): its gate comes before every read
+  'assets/js/deals-page.js',              // the track record and the deal sheet on screen (workspace/deals/): its gate comes before every read
   'assets/js/job-page/deal-link.js'       // a listing's "Deal sheet" line: ids and dates only, for the same people
 ];
 const SKIP_DIRS = new Set(['node_modules', 'docs', 'exports', '.git', '.claude', '.superpowers']);

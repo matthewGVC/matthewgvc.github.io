@@ -382,8 +382,9 @@ The team's private deal records (D153) live in two tables, `deal_records` and `d
 sheet, with its terms, price and dates, and the buyers, sellers, attorneys and agents on it. Only the owner, admins, ops and the
 helper's account read them, and names never go in a list, a search or an export. Names print in one place only: the
 transaction sheet a person prints from a deal's page (below).
-One page shows them, read-only: `workspace/deals/` (footer link **Deal records**, for `GVC_SEES` `readDeals`: the owner, admins and ops
-managers; an ops manager's reads carry their own markets). Its list finds a deal by address and holds no name or price;
+One page shows them, read-only: `workspace/deals/` (footer link **Track record**, for `GVC_SEES` `readDeals`: the owner, admins and ops
+managers; an ops manager reads their own markets only, on the page and in the database). It opens on the track record (next section);
+`workspace/deals/?view=sheets` finds a deal sheet by address and holds no name or price;
 `workspace/deals/?id=<record id>` is one deal laid out as the paper sheet (`assets/js/deals-page.js`; the labels and words are
 `assets/js/deal-sheet.js`, held to the kept list by `node scripts/test-deal-sheet.js`). A listing's page has a quiet **Deal sheet** line at
 the foot of Stages and dates for the same people (`assets/js/job-page/deal-link.js`). The gate comes before every read, nothing from the
@@ -397,6 +398,17 @@ Security number, tax ID and account numbers are left out by design (Matt, 2026-1
 (`helper/deals/guard.js`), and the importer and the tables refuse their usual shapes. The import is run by hand,
 `node helper/deals/import.js` (a dry run that shows counts only; `--apply` writes, after a fresh backup); `helper/README.md` has the steps.
 Client names and prices stay in the database: none in the repo, a test, a commit message, a log or a doc.
+
+### The track record
+`workspace/deals/` opens on every closed deal: a count and a total, by year, building, town or agent, for the same people as the deal
+records (`readDeals`). The rows are `deal_closings` (migration 0048), one per closed deal and per buyer's deal under contract, built whole by
+`helper/deals/closings.js` from the team's sold list ("All Sold", imported by hand into `deal_sold_list`), Asana's listing tasks and the
+deal sheets, and rebuilt each morning at 4:45 (one run a New York day; it reads the database only, so it costs nothing, and stops past
+3,000 rows). When it is unsure it holds a task and names its gid instead of counting a deal twice; the fix is made in Asana or in the sold
+list, never in the table. Asana's own price is never used, and no price shows for a rental. The sums and words are
+`assets/js/track-record.js`, where `UNCHECKED` holds the markets whose list nobody has confirmed. A new sold list:
+`node helper/deals/closings.js --list "<workbook>"` is a dry run, `--apply` writes after a fresh backup. Tests: `node scripts/test-closings.js`,
+`node scripts/test-track-record.js`, `node scripts/test-deals-page.js`.
 
 ### Adding a new tool
 Follow the project skill `.claude/skills/building-gvc-tools/` (Claude loads it automatically):

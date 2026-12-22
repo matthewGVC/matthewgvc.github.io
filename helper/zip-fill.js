@@ -17,13 +17,16 @@
    (core.facts.zip.bySource.Matt); 3 another listing of the same home (place_id) with a zip from 1 or 2; 4 New York only, other units of the
    building with zips from 1 or 2: two different units, or one with Elliman's. 3 and 4 count only when both listings have a town and it is the
    same; New York compares boroughs (BOROUGHS below). Every zip found must agree and fit the state, else a person looks. Never guessed from a town.
+   A blank task that once held a zip, by our own records (onceHeld), goes to a person too: somebody may have cleared it.
    "New York" counts as Manhattan only while every Elliman zip on a "New York" listing is 100 to 102.
 
+   first and rest plan again from a fresh read before they send: only what the plan and that read list alike goes.
    BEFORE EVERY WRITE, on the live task (liveWhy, inside asana-backfill.js's own write): still this listing's task, in its state's listings project,
-   not "[Duplicate]", its name still reads as the listing's address, its completion fits its group, the Zip a text field and blank (undo: still ours).
+   not "[Duplicate]", its name still reads as the listing's address, its completion fits its group, the zip's own source still saying it, the Zip a text field and blank (undo: still ours).
    AFTER IT the whole task is compared (stageRecord `full`, fix-prove.js's `differences`): only the Zip and its own story may differ. Anything else stops the
    run. A new run compares every write not yet checked before it does anything; a difference is let go only when the task's stories show a teammate
-   made that edit, and a follower, comment, subtask, status or section also needs --matt-saw.
+   made that edit (a follower, comment, subtask, status or section also needs --matt-saw), or the app's own account did because the workspace asked for
+   it (its row in asana_writes). Anything else by that account needs --matt-saw. An edit by nobody, a rule's, is never let go.
    CAPS: 100 writes a New York day, the proof included, and 100 undone; each counted in the app's home before it is sent, a damaged count stops.
 
    FILES, all in the main checkout's exports folder (on Matt's PC only):
@@ -312,17 +315,35 @@ function forMatt(line) {
   if (c.kind) return /comment|follower|collaborator|subtask|section|project/.test(m[2]);
   return !!c.matt;
 }
-/* did a teammate make this difference? Every story of its kind since the record was taken has to be a person's, and not the app's own account's */
-function explained(line, stories, me) {
+/* who made this difference, by the task's own stories since the record was taken. Every story of its kind has to have an answer:
+     'mate'  a teammate made it
+     'own'   the app's own account did, because the workspace asked for it: a row of asana_writes for this task (`rows`) names that field, or that move
+     'seen'  the app's own account did, nobody knows why, and Matt has seen it (`seen`: --matt-saw)
+   → the weakest of them ('seen', then 'mate', then 'own'), or null: not explained. An edit by nobody, a rule's, is never explained */
+function explained(line, stories, me, rows, seen) {
   const c = causeOf(line), m = c && c.re.exec(line);
-  if (!c) return false;
-  const mate = s => !!(s.created_by && s.created_by.gid && s.created_by.resource_type === 'user' && String(s.created_by.gid) !== String(me));
-  const isField = s => /custom_field_changed$/.test(s.resource_subtype || ''), named = (s, n) => !!(s.custom_field && findField([s.custom_field], n));
-  const ourOwn = s => isField(s) && named(s, ZIP) && !mate(s);
-  const hit = stories.filter(s => (c.field === 'any' ? isField(s) && !ourOwn(s) : c.field === ZIP ? isField(s) && named(s, ZIP) && !ourOwn(s) : c.field ? isField(s) && named(s, m[1])
-    : c.kind ? s.resource_subtype === m[2] : c.story.test(s.resource_subtype || '')));
+  if (!c) return null;
+  const user = s => !!(s.created_by && s.created_by.gid && s.created_by.resource_type === 'user'), app = s => user(s) && String(s.created_by.gid) === String(me);
+  const isField = s => /custom_field_changed$/.test(s.resource_subtype || ''), named = (s, n) => !!(s.custom_field && findField([s.custom_field], n)), isZip = s => isField(s) && named(s, ZIP);
+  // the script's own write is the first zip story of the app's; when it is the only zip story there is, it is somebody else's edit of a zip that never landed
+  const ours = stories.find(s => isZip(s) && app(s)), others = stories.filter(s => s !== ours);
+  const pick = list => list.filter(s => (c.field === 'any' ? isField(s) : c.field === ZIP ? isZip(s) : c.field ? isField(s) && named(s, m[1]) : c.kind ? s.resource_subtype === m[2] : c.story.test(s.resource_subtype || '')));
+  let hit = pick(others);
+  if (c.field === ZIP && !hit.length) hit = pick(stories);
   const need = c.kind ? Number(m[1]) : c.field === 'any' ? Number(m[1]) - 1 : 1;
-  return hit.length >= Math.max(1, need) && hit.every(mate);
+  if (hit.length < Math.max(1, need)) return null;
+
+  const wrote = r => (r.field === FX.FIELD ? Object.keys(r.value || {}).map(k => FX.asanaField(k)).filter(Boolean) : r.field === 'stage' ? [] : [r.asana_field]);
+  const zipOf = r => zip5(r.field === FX.FIELD ? ((r.value || {}).zip || {}).to : r.value), holds = c.field === ZIP ? zip5((/holds (\S+),/.exec(line) || [])[1]) : null;
+  const asked = s => {
+    if (s.resource_subtype === 'section_changed') return rows.some(r => r.field === 'stage');
+    if (!isField(s) || !s.custom_field) return false;
+    const mine = rows.filter(r => wrote(r).some(n => findField([s.custom_field], n)) && (c.field !== ZIP || zipOf(r) === holds));
+    // each edit needs a row of its own
+    return mine.length > 0 && (c.field === ZIP || mine.length >= others.filter(x => isField(x) && app(x) && named(x, s.custom_field.name)).length);
+  };
+  const who = hit.map(s => (!user(s) ? null : !app(s) ? 'mate' : asked(s) ? 'own' : seen ? 'seen' : null));
+  return who.indexOf(null) !== -1 ? null : ['seen', 'mate', 'own'].find(w => who.indexOf(w) !== -1);
 }
 
 /* ---------------- one run ---------------- */
@@ -424,7 +445,7 @@ function runOf(d, kind, cmd) {
     const matt = found.some(forMatt);
     log({ event: 'stopped', gid: w.gid, found, matt });
     return new Stop('STOPPED on "' + w.label + '" (task ' + w.gid + '): ' + found.join('; ') + '.\n' + (matt ? 'This goes to Matt. ' : '')
-      + 'Nothing more is sent. A new run goes on only if the task\'s stories show a teammate made that edit' + (matt ? ', and Matt has seen it (--matt-saw ' + w.gid + ')' : '') + '.');
+      + 'Nothing more is sent. A new run goes on only if the task\'s stories show a teammate made that edit' + (matt ? ' and Matt has seen it' : '') + ', or the workspace asked for it. Once Matt has seen it, add --matt-saw ' + w.gid + '.');
   }
   /* what a finished look means: the log's "checked" → 'landed' or 'blank' */
   function settle(w, l, note) {
@@ -463,14 +484,19 @@ function runOf(d, kind, cmd) {
       const l = compare(w, now);
       let note;
       if (l.found.length) {
-        let stories;
+        let stories, rows;
         try {
           if (!me) me = (await d.call('GET', '/users/me?opt_fields=name')).gid;
           stories = (await d.call('GET', '/tasks/' + encodeURIComponent(w.gid) + '/stories?opt_fields=type,resource_subtype,created_at,created_by.gid,created_by.resource_type,custom_field.name')) || [];
         } catch (e) { throw away(e); }
-        stories = stories.filter(s => s && Date.parse(s.created_at) >= Date.parse(w.at));
-        if (!me || !l.found.every(f => explained(f, stories, me)) || (l.found.some(forMatt) && String(mattSaw || '') !== w.gid)) throw stopOn(w, l.found);
-        note = 'a teammate\'s own edit: ' + l.found.join('; ');
+        try { rows = (await d.db.select('asana_writes', { task_gid: w.gid }, 'field,asana_field,value,status,done_at')) || []; } catch (e) { throw new Stop('The database could not be read (' + e.message + '). Nothing was sent.'); }
+        const after = at => Date.parse(at) >= Date.parse(w.at), seen = String(mattSaw || '') === w.gid;
+        stories = stories.filter(s => s && after(s.created_at));
+        // one still being sent has no end yet; one that failed may have landed all the same
+        rows = rows.filter(q => q.status !== 'waiting' && (q.done_at ? after(q.done_at) : q.status === 'working'));
+        const who = l.found.map(f => (me ? explained(f, stories, me, rows, seen) : null));
+        if (who.some((x, i) => !x || (x === 'mate' && forMatt(l.found[i]) && !seen))) throw stopOn(w, l.found);
+        note = (who.indexOf('seen') !== -1 ? 'an edit Matt has seen: ' : who.indexOf('mate') !== -1 ? 'a teammate\'s own edit: ' : 'an edit the workspace asked for: ') + l.found.join('; ');
         say('  "' + w.label + '": ' + note + '.');
       }
       settle(w, l, note);

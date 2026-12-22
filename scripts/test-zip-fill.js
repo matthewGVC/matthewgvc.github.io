@@ -121,7 +121,7 @@ function world(rows, o) {
     w.tasks[r.asana_gid] = { gid: r.asana_gid, name: r.asana.name, completed: r.asana.completed, due_on: null, assignee: { gid: 'u1', name: 'Pat' }, followers: [{ gid: 'u1', name: 'Pat' }],
       memberships: [{ project: { gid: r.asana.projectGid, name: '📋 Listings' }, section: { gid: 'sec1', name: r.asana.section } }], subtasks: [], stories: [],
       custom_fields: [{ gid: 'cfS', name: 'Listing Status', resource_subtype: 'enum', enum_value: { gid: 'e1', name: 'Active' }, enum_options: [{ gid: 'e1', name: 'Active', enabled: true }] },
-        { gid: 'cfN', name: 'Note', resource_subtype: 'text', text_value: 'kept', display_value: 'kept' }, { gid: 'cfZ', name: '📍 Zip Code', resource_subtype: o.taskType || 'text', text_value: z, display_value: z }] };
+        { gid: 'cfN', name: o.noteName || 'Note', resource_subtype: 'text', text_value: 'kept', display_value: 'kept' }, { gid: 'cfZ', name: '📍 Zip Code', resource_subtype: o.taskType || 'text', text_value: z, display_value: z }] };
   });
   w.zip = gid => w.tasks[gid].custom_fields[2].display_value;
   w.setZip = (gid, v, who) => { const f = w.tasks[gid].custom_fields[2]; f.text_value = f.display_value = v; if (who) story(w.tasks[gid], 'text_custom_field_changed', who, '📍 Zip Code'); };
@@ -283,6 +283,30 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     r = await w.go(FNO); check('typed by a teammate: the next run goes on, and leaves it', [r.err, w.zip(w.puts[0][0]), w.puts.length], [null, '10077', 2]);
     const x = await ready(many(2), { onPut: (t, v, y) => { if (!y.done) { y.done = true; y.setZip(t.gid, '10077', null); y.story(t, 'text_custom_field_changed', null, '📍 Zip Code'); } } });
     await x.go(FNO); r = await x.go(FNO); check('changed by a rule: it stays stopped', /^STOPPED/.test(r.err), true);
+  }
+  /* an edit the app's own account made: the workspace's own when it asked for it, else Matt's to clear */
+  {
+    const note = (t, y) => { t.custom_fields[1].text_value = t.custom_fields[1].display_value = 'new'; y.story(t, 'text_custom_field_changed', 'app', 'Note'); };
+    const once = change => ({ onPut: (t, v, y) => { if (!y.done) { y.done = true; change(t, y); } } });
+    // rows: what the workspace queued → does the next run go on?
+    const goes = async (change, rowOf, flag, noteName) => { const w = await ready(many(2), Object.assign(once(change), { noteName })); await w.go(FNO); const g = w.puts[0][0]; if (rowOf) w.writes.push(Object.assign({ task_gid: g, status: 'done', done_at: new Date(w.t).toISOString() }, rowOf)); const r = await w.go(FNO + (flag ? ' --matt-saw ' + g : '')); return [!r.err, w.puts.length]; };
+    const on = [true, 2], off = [false, 1], N = { field: 'county', asana_field: 'Note', value: 'new' };
+    check('a field the workspace itself asked for: the run goes on', await goes(note, N), on);
+    check('not asked for: it stops, until Matt has seen it', [await goes(note), await goes(note, null, true)], [off, on]);
+    check('asked for on another task, another field, before our write, or still waiting: it stops', [await goes(note, Object.assign({}, N, { task_gid: '1' })), await goes(note, Object.assign({}, N, { asana_field: '📍 County' })), await goes(note, Object.assign({}, N, { done_at: '2026-12-22T14:00:00Z' })), await goes(note, Object.assign({}, N, { status: 'waiting', done_at: null }))], [off, off, off, off]);
+    check('asked for once, changed twice: it stops', await goes((t, y) => { note(t, y); y.story(t, 'text_custom_field_changed', 'app', 'Note'); }, N), off);
+    const CS = '🗓️ CS Date', cs = (t, y) => { t.custom_fields[1].text_value = t.custom_fields[1].display_value = '2026-12-20'; y.story(t, 'date_custom_field_changed', 'app', CS); };
+    check('asked for from the dates form', [await goes(cs, { field: 'fix', asana_field: 'Dates and links', value: { contractOn: { from: null, to: '2026-12-20' } } }, false, CS), await goes(cs, { field: 'fix', asana_field: 'Dates and links', value: { closedOn: { from: null, to: '2026-12-20' } } }, false, CS)], [on, off]);
+    const zip = z => (t, y) => { y.setZip(t.gid, z, 'app'); };
+    check('another zip, typed on the listing\'s page or on the Errors page: the run goes on', [await goes(zip('10077'), { field: 'zip', asana_field: ZIP, value: '10077' }), await goes(zip('10077'), { field: 'fix', asana_field: 'Dates and links', value: { zip: { from: '10021', to: '10077' } } })], [on, on]);
+    check('another zip nobody asked for, or not the one asked for: it stops, until Matt has seen it', [await goes(zip('10077')), await goes(zip('10077'), { field: 'zip', asana_field: ZIP, value: '10078' }), await goes(zip('10077'), null, true)], [off, off, on]);
+    const move = (t, y) => { t.memberships[0].section = { gid: 'sec2', name: '🪦  Graveyard' }; y.story(t, 'section_changed', 'app'); }, stage = { field: 'stage', asana_field: 'Listing Status', value: 'lost' };
+    check('a stage change asked for in the workspace needs no word from Matt; one that was not does', [await goes(move, stage), await goes(move), await goes(move, null, true)], [on, off, on]);
+    const status = (t, y) => { t.custom_fields[0].enum_value = { gid: 'e2', name: 'Closed' }; y.story(t, 'enum_custom_field_changed', 'app', 'Listing Status'); };
+    check('the workspace never writes the status itself: a stage row does not explain one', await goes(status, stage), off);
+    const rule = (t, y) => { note(t, y); t.stories[t.stories.length - 1].created_by = null; };
+    check('an edit by nobody, a rule\'s, is not cleared by either', [await goes(rule, N), await goes(rule, null, true)], [off, off]);
+    const w = await ready(many(2), once(note)), r = await w.go(FNO); check('the stop says how to go on', /--matt-saw \d+/.test(r.err), true);
   }
   /* the cap, the count and the files */
   {

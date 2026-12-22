@@ -84,6 +84,12 @@ const LIBRARY = {
     // a property that knows its state or zip is in that market; else New York, as before
     coreMarket = (core.state || core.zip) ? GVC_LEGAL.marketOf(core) : null;
     if (coreMarket) state.market = coreMarket;
+    // the monthly costs follow the home's type: a record that never stored an ownership says it by its type
+    state.propertyType = GVC_FACTS.typeWord(core.propertyType);
+    if (!state.ownership) {
+      const kind = GVC_FACTS.homeKind(core.propertyType, marketKey(state.market).toUpperCase());
+      state.ownership = kind === 'condop' ? 'condo' : kind || '';   // a Condop's sheet is a condo's, with its own monthly costs
+    }
     state.agentIds = (core.agentIds && core.agentIds.length)
       ? core.agentIds.slice() : BLANK_DOC.agentIds.slice();
     hydrateForm(); render();
@@ -111,6 +117,7 @@ const LIBRARY = {
          never had one keeps the sheet's. */
       const built = state.building.builtYear;
       const coreFeats = state.residence.features;
+      const type = state.propertyType;
       // only fields this build knows (plus the old back-photo shape migratePhotos folds in);
       // anything else an older sheet carried would ride along into every later save
       Object.keys(doc).forEach(k => {
@@ -120,6 +127,7 @@ const LIBRARY = {
       state.building = Object.assign(structuredClone(BLANK_DOC.building), state.building);
       state.residence = Object.assign(structuredClone(BLANK_DOC.residence), state.residence);
       if (built) state.building.builtYear = built;
+      if (type) state.propertyType = type;
       if (!(state.residence.features || []).some(f => String(f).trim()) && coreFeats.length) {
         state.residence.features = coreFeats.slice();
       }

@@ -132,8 +132,9 @@
             <div class="field"><label>Year built</label><input type="text" data-f="year" placeholder="1899"></div>
           </div>
           <div class="f-row">
-            <div class="field"><label>Taxes / yr</label><input type="text" data-f="taxes" placeholder="18,400"></div>
-            <div class="field"><label>Common charges / mo</label><input type="text" data-f="cc" placeholder="2,150"></div>
+            <div class="field" data-cost="maint"><label>Maintenance / mo</label><input type="text" data-f="maint" placeholder="3,400"></div>
+            <div class="field" data-cost="cc"><label>Common charges / mo</label><input type="text" data-f="cc" placeholder="2,150"></div>
+            <div class="field" data-cost="taxes"><label>Real estate taxes / mo</label><input type="text" data-f="taxes" placeholder="1,530"></div>
           </div>
           <div class="field"><label>Property description</label>
             <textarea data-f="blurb" rows="4" placeholder="Two sentences on what makes this home sell."></textarea></div>
@@ -256,6 +257,7 @@
 <script src="../../assets/js/unsaved.js"></script>
 <script src="../../assets/js/markets.js"></script>
 <script src="../../assets/js/job-facts.js"></script>
+<script src="../showsheet/listing.js"></script>
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/who-sees.js"></script>
 <script src="../../assets/js/property-bar.js"></script>

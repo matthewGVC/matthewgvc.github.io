@@ -199,7 +199,8 @@
   var TYPES = ['Co-op', 'Condo', 'Condop', 'Townhouse', 'Single family', 'Other'];
   var HOUSES = ['Townhouse', 'Single family', 'Other'];
 
-  /* markets / types: only for those (no list = all). rental: true = rentals only,
+  /* cost: true = a monthly cost, there only when costsFor says this home has it.
+     markets / types: only for those (no list = all). rental: true = rentals only,
      false = sales only, missing = both. */
   var FIELDS = [
     { name: 'address', label: 'Address', kind: 'text', tier: 'core' },
@@ -212,9 +213,9 @@
     { name: 'price', label: 'Price', kind: 'money', tier: 'core', rental: false },
     { name: 'rent', label: 'Rent per month', kind: 'money', tier: 'core', rental: true },
     { name: 'originalPrice', label: 'Original price', kind: 'money', tier: 'core', rental: false },
-    { name: 'maintenance', label: 'Maintenance', kind: 'money', tier: 'core', types: ['Co-op', 'Condop'] },
-    { name: 'commonCharges', label: 'Common charges', kind: 'money', tier: 'core', types: ['Condo'].concat(HOUSES) },
-    { name: 'taxesMonthly', label: 'Taxes per month', kind: 'money', tier: 'core' },
+    { name: 'maintenance', label: 'Maintenance', kind: 'money', tier: 'core', cost: true },
+    { name: 'commonCharges', label: 'Common charges', kind: 'money', tier: 'core', cost: true },
+    { name: 'taxesMonthly', label: 'Taxes per month', kind: 'money', tier: 'core', cost: true },
     { name: 'maxFinancing', label: 'Max financing (%)', kind: 'number', tier: 'core', markets: ['NYC'], types: ['Co-op', 'Condop', 'Condo'], rental: false },   // condos too since the cheat sheet (11-04)
     { name: 'flipTax', label: 'Flip tax', kind: 'text', tier: 'core', markets: ['NYC'], types: ['Co-op', 'Condop'], rental: false },
     { name: 'assessments', label: 'Assessments', kind: 'text', tier: 'core' },
@@ -295,34 +296,57 @@
     { key: 'building', label: 'Building, keys and management' }
   ];
 
-  function typeOf(row) {
-    var t = row && row.core && row.core.propertyType;
-    if (Array.isArray(t)) t = t[0];
-    if (typeof t === 'string' && /^cond-?op$/i.test(t.trim())) return 'Condop';   // Asana spells it Cond-op (Ayuen, 2026-12-14)
-    return typeof t === 'string' && t ? t : null;
+  /* The words a type arrives as: ours, Asana's (Cond-op, Single Family Home) and what people type (Condominium) */
+  var TYPE_WORDS = [[/^co-?op(erative)?$/i, 'Co-op'], [/^condo(minium)?$/i, 'Condo'], [/^cond-?op$/i, 'Condop'],
+    [/^town ?(house|home)$/i, 'Townhouse'], [/^single[ -]family( home| house)?$/i, 'Single family'], [/^other$/i, 'Other']];
+  /* a stored type → { type, word }. Asana joins several ("Co-op, Residential, Resale"): the one real type counts, as it was
+     written; with none, or two that differ, nothing is guessed and both are the stored words. null when empty */
+  function readType(t) {
+    var all = (Array.isArray(t) ? t.join(', ') : typeof t === 'string' ? t : '').trim(), hits = [];
+    if (!all) return null;
+    all.split(',').forEach(function (part) {
+      var w = part.trim();
+      TYPE_WORDS.forEach(function (x) { if (x[0].test(w) && !hits.some(function (h) { return h.type === x[1]; })) hits.push({ type: x[1], word: x[1] === 'Condop' ? 'Condop' : w }); });
+    });
+    return hits.length === 1 ? hits[0] : { type: all, word: all };
   }
-
-  /* "Maintenance" for co-ops, "Common charges" for condos, "HOA" for NJ/FL houses */
-  function labelFor(field, row) {
-    if (field.name === 'commonCharges') {
-      var t = typeOf(row), m = row && row.market;
-      if (t && HOUSES.indexOf(t) !== -1 && MK.houses(m)) return 'HOA';
-    }
-    return field.label;
+  /* a job's property type (one of TYPES, else the stored words, else null). Also takes the stored value itself */
+  function stored(x) { return x && typeof x === 'object' && !Array.isArray(x) ? (x.core || {}).propertyType : x; }
+  function typeOf(x) { var t = readType(stored(x)); return t && t.type; }
+  /* the same type as a piece prints it: "Single Family Home" stays as Asana wrote it */
+  function typeWord(x) { var t = readType(stored(x)); return t ? t.word : ''; }
+  /* 'co-op' | 'condop' | 'condo' | 'house' | null (not known; a New Jersey or Florida home with no known type is a house) */
+  function homeKind(type, market) {
+    var t = typeOf(type);
+    if (t === 'Co-op' || t === 'Condop' || t === 'Condo') return t.toLowerCase();
+    return HOUSES.indexOf(t) !== -1 || MK.houses(market) ? 'house' : null;
+  }
+  /* The monthly costs and taxes a home has (GVC_MARKETS.monthlyCosts): the one answer the job page, the Cheat Sheet, the
+     Showsheet and the Seller Package all draw from. market: 'NYC' or a sheet's 'nyc'. ownership: a Showsheet's own choice
+     ('co-op', 'condo', 'new-con', 'none', 'house'), which wins over the type except that a condo's sheet may be a Condop's,
+     or a co-op's where the sheet has no co-op of its own */
+  function costsFor(market, type, ownership) {
+    var code = MK.orDefault(String(market || '').toUpperCase()), kind = homeKind(type, code);
+    if (ownership === 'house') kind = 'house';
+    else if (ownership === 'co-op') kind = 'co-op';
+    else if (ownership) kind = ownership === 'condo' && (kind === 'condop' || (kind === 'co-op' && !MK.coopMaintenance(code))) ? kind : 'condo';
+    return MK.monthlyCosts(code, kind);
   }
 
   /* the fields that apply to this job: by market, property type and sale or rental.
      A job with no property type yet shows every type-specific field of its market. */
   function fieldsFor(row) {
-    var market = row && row.market, rental = !!(row && row.kind === 'rental'), type = typeOf(row);
+    var market = row && row.market, rental = !!(row && row.kind === 'rental'), type = typeOf(row), costs = {};
+    costsFor(market, type).forEach(function (c) { costs[c.name] = c; });
     return FIELDS.filter(function (f) {
+      if (f.cost && !costs[f.name]) return false;
       if (f.markets && market && f.markets.indexOf(market) === -1) return false;
       if (f.types && type && f.types.indexOf(type) === -1) return false;
       if (f.rental === true && !rental) return false;
       if (f.rental === false && rental) return false;
       return true;
     }).map(function (f) {
-      return Object.assign({}, f, { label: labelFor(f, row) });
+      return Object.assign({}, f, f.name === 'commonCharges' ? { label: costs.commonCharges.label } : {});   // HOA for a New Jersey or Florida house
     });
   }
 
@@ -487,5 +511,5 @@
 
   return { RANK: RANK, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
            READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownValue: shownValue, factSame: factSame,
-           BADGE: BADGE, FIELDS: FIELDS, GROUPS: GROUPS, fieldsFor: fieldsFor, shown: shown, clear: clear, forget: forget, parseValue: parseValue };
+           BADGE: BADGE, FIELDS: FIELDS, GROUPS: GROUPS, typeOf: typeOf, typeWord: typeWord, homeKind: homeKind, costsFor: costsFor, fieldsFor: fieldsFor, shown: shown, clear: clear, forget: forget, parseValue: parseValue };
 });

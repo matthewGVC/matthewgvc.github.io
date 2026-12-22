@@ -40,7 +40,7 @@ function sanitize(s) {
   const pos = {};
   if (obj(base.pos)) Object.keys(base.pos).forEach(k => { const p = base.pos[k]; if (obj(p)) pos[k] = { x: num(p.x, 50), y: num(p.y, 50) }; });
   base.pos = pos;
-  ['address', 'city', 'state', 'zip', 'beds', 'baths', 'sqft', 'ptype', 'year', 'taxes', 'cc', 'blurb', 'features', 'client', 'date',
+  ['address', 'city', 'state', 'zip', 'beds', 'baths', 'sqft', 'ptype', 'year', 'maint', 'taxes', 'cc', 'blurb', 'features', 'client', 'date',
     'priceLow', 'priceMid', 'priceHigh'].forEach(k => { base[k] = str(base[k]); });
   if (['low', 'mid', 'high'].indexOf(base.recBand) === -1) base.recBand = 'mid';
   base.showProperty = base.showProperty !== false;

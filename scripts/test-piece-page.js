@@ -561,6 +561,20 @@ function part(n) {
     ['Marketing/Pitch/Map - 12 Sample Ln - 2026-10-20.png', 2, true]);
   check('seller on a pitch: no page errors', o.errors, []);
   await o.ctx.close();
+  // the monthly costs on the deck: the ones this home has, named and timed as the Showsheet does (Matt, 2026-12-21)
+  const deckCosts = async (market, propertyType) => {
+    const rows = rowsFor(), r = rows.properties[0], c = r.core;
+    r.market = market; c.propertyType = propertyType;
+    [['maintenance', 3000], ['commonCharges', 900], ['taxesMonthly', 1200]].forEach(([k, n]) => { c[k] = n; if (c.facts) c.facts[k] = { value: n, source: 'DE', bySource: { DE: n } }; });
+    const x = await open(browser, { path: '/tools/seller-package/?listing=100-example-st-4a', rows });
+    const got = await x.page.evaluate(() => [[...document.querySelectorAll('.spec')].map(e => e.textContent.trim()).filter(t => /Maint|charges|taxes|HOA/i.test(t)),
+      [...document.querySelectorAll('[data-cost]')].filter(e => !e.hidden && getComputedStyle(e).display !== 'none').map(e => e.querySelector('label').textContent)]);
+    const errs = x.errors.slice(); await x.ctx.close(); return got.concat([errs]);
+  };
+  check('seller deck: a New York co-op prints its maintenance', await deckCosts('NYC', 'Co-op'), [['Maintenance$3,000 / mo'], ['Maintenance / mo'], []]);
+  check('seller deck: a Condop the same', await deckCosts('NYC', 'Cond-op'), [['Maintenance$3,000 / mo'], ['Maintenance / mo'], []]);
+  check('seller deck: a New York condo, both by the month', await deckCosts('NYC', 'Condo'), [['Common charges$900 / mo', 'Real estate taxes$1,200 / mo'], ['Common charges / mo', 'Real estate taxes / mo'], []]);
+  check('seller deck: a New Jersey house, its taxes by the year', await deckCosts('NJ', 'Single Family Home'), [['Property taxes$14,400 / yr', 'HOA$900 / mo'], ['HOA / mo', 'Property taxes / mo (prints yearly)'], []]);
   // Florida: the New Jersey wording, said
   const flRows = rowsFor(); flRows.properties[0].market = 'FL';
   o = await open(browser, { path: '/tools/seller-package/?listing=100-example-st-4a', rows: flRows });

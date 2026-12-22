@@ -23,6 +23,7 @@
 
 const { subjectOf } = require('./courtesy.js');
 
+const FACTS = require('../../assets/js/job-facts.js');
 const PAGE_FACTS = ['taxesMonthly', 'maintenance', 'commonCharges', 'lotSize', 'yearBuilt', 'mlsId'];
 const WEEK = 7 * 24 * 3600 * 1000;
 
@@ -44,12 +45,12 @@ function lotSize(subject) {
 }
 
 function parsePageFacts(text, propertyType) {
-  const t = Array.isArray(propertyType) ? propertyType[0] : propertyType;
+  const t = FACTS.typeOf(propertyType);
   const subject = subjectOf(text), out = {};
   const tax = money(subject, 'Monthly\\s+Tax(?:es)?');
   if (tax != null) out.taxesMonthly = tax;
-  const mcc = String(t || '').trim() ? money(subject, 'Monthly\\s+Maintenance\\s*/\\s*CC') : null;
-  if (mcc != null) out[/^(co-?op|condop)$/i.test(String(t).trim()) ? 'maintenance' : 'commonCharges'] = mcc;
+  const mcc = t ? money(subject, 'Monthly\\s+Maintenance\\s*/\\s*CC') : null;
+  if (mcc != null) out[t === 'Co-op' || t === 'Condop' ? 'maintenance' : 'commonCharges'] = mcc;
   const lot = lotSize(subject);
   if (lot) out.lotSize = lot;
   const yr = /(?:\bBuilt\s+in|Year\s+Built:?)\s*((?:1[6-9]|20)\d\d)\b/i.exec(subject);

@@ -52,10 +52,9 @@ check('carrying: a co-op ignores condo fields',
 const CONDOP = { ownership: 'condo', market: 'nyc', propertyType: 'Condop', maintenance: '$3,000' };
 check('carrying: a Condop adds its maintenance', L.carrying(CONDOP), { total: 3000, what: 'Maintenance' });
 check('carrying: a Condop with common charges and taxes too adds only maintenance, never twice', L.carrying(Object.assign({}, CONDOP, { commonCharges: '$100', taxesMonthly: '$200', assessments: '$50' })), { total: 3050, what: 'Maintenance & assessments' });
-check('carrying: a Condop with no maintenance is a condo', L.carrying(Object.assign({}, CONDOP, { maintenance: '', commonCharges: '$100', taxesMonthly: '$200' })), { total: 300, what: 'Common charges & taxes' });
+check('carrying: a Condop with no maintenance adds nothing: the other two are not its costs', L.carrying(Object.assign({}, CONDOP, { maintenance: '', commonCharges: '$100', taxesMonthly: '$200' })), null);
 check('carrying: a condo ignores a maintenance figure', L.carrying(Object.assign({}, CONDOP, { propertyType: 'Condo' })), null);
-check('a Condop rental has no maintenance box', [L.isCondop(CONDOP), L.isCondop(Object.assign({}, CONDOP, { kind: 'rental' }))], [true, false]);
-check('carrying: a Florida Condop is a condo', L.carrying(Object.assign({}, CONDOP, { market: 'fl' })), null);
+check('carrying: a Florida Condop adds its maintenance too', L.carrying(Object.assign({}, CONDOP, { market: 'fl' })), { total: 3000, what: 'Maintenance' });
 check('carrying: nothing to add', L.carrying({ ownership: 'condo' }), null);
 
 /* ------------------------------------------------------------
@@ -150,6 +149,13 @@ check("lines are cleaned like a doc's", L.buildingFrom(['  • Built 1929 ']).bu
 check('no dash: the whole title is the address', L.titleOf([p('10 Main Street')]).address, '10 Main Street');
 check('a dash inside the address survives', L.titleOf([p('10 - 12 Main Street - 4B')]).address, '10 - 12 Main Street');
 check('empty document', L.read([], 'co-op').found, []);
+/* the Maintenance/CC cell goes where this home prints it (GVC_FACTS.costsFor) */
+{
+  const CC = [p('1 A St'), row('CC', '$900'), row('Taxes', '$300')];
+  const got = (own, home) => { const r = L.read(CC, own, home); return [r.maintenance, r.commonCharges, r.taxesMonthly]; };
+  check('Maintenance/CC: a Condop, a co-op, a condo, a New Jersey condo and house', [got('condo', { market: 'nyc', propertyType: 'Condop' }), got('co-op', { market: 'nyc' }), got('condo', { market: 'nyc' }), got('condo', { market: 'nj', propertyType: 'Condo' }), got('house', { market: 'nj' })],
+    [['$900', undefined, undefined], ['$900', undefined, undefined], [undefined, '$900', '$300'], [undefined, '$900', '$300'], [undefined, '$900', '$300']]);
+}
 
 console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
 if (failures.length) {

@@ -56,8 +56,17 @@ check('postcard-listed FIELDS', J.FIELDS('postcard-listed', nycCondo), ['price',
 check('postcard-listed FIELDS: town when no neighbourhood', J.FIELDS('postcard-listed', job({ facts: { city: 'Rumson' } })), ['price', 'city']);
 check('postcard-sold FIELDS: closing price when DE has one', J.FIELDS('postcard-sold', job({ core: { closePrice: 2100000, neighborhood: 'X' } })), ['closePrice', 'neighborhood']);
 check('postcard-sold FIELDS: else the price', J.FIELDS('postcard-sold', nycCondo)[0], 'price');
-check('seller FIELDS', J.FIELDS('seller', nycCondo), ['beds', 'baths', 'halfBaths', 'sqft', 'propertyType', 'yearBuilt', 'taxesMonthly', 'commonCharges', 'description',
+check('seller FIELDS', J.FIELDS('seller', nycCondo), ['beds', 'baths', 'halfBaths', 'sqft', 'propertyType', 'yearBuilt', 'description', 'commonCharges', 'taxesMonthly',
   'interiorFeatures', 'city', 'state', 'zip', 'comps', 'priceLow', 'priceMid', 'priceHigh', 'recBand']);
+{
+  // the seller deck prints the costs the home has and no others (GVC_FACTS.costsFor), each box a figure per month
+  const deck = (market, propertyType) => { const s = J.fill('seller', { maint: 'old', taxes: 'old', cc: 'old' }, job({ row: { market }, core: { propertyType }, facts: { maintenance: 3000, commonCharges: 900, taxesMonthly: 1200 } }), {}).state; return [s.maint, s.cc, s.taxes].map(x => String(x).replace(/\D/g, '')); };
+  check('seller: a co-op\'s and a Condop\'s maintenance, nothing else', [deck('NYC', 'Co-op'), deck('NYC', 'Cond-op')], [['3000', '', ''], ['3000', '', '']]);
+  check('seller: a condo\'s and a house\'s common charges and taxes', [deck('NYC', 'Condo'), deck('NJ', 'Single Family Home')], [['', '900', '1200'], ['', '900', '1200']]);
+  const co = job({ core: { propertyType: 'Co-op' }, facts: { maintenance: 3000 } });
+  check('seller: a maintenance typed on the deck goes to the job', J.factEdits('seller', Object.assign({}, J.fill('seller', {}, co, {}).state, { maint: '3,100' }), co).edits, [{ field: 'maintenance', from: 3000, to: 3100 }]);
+  check('seller: a cost typed, then hidden by a change of type, is not saved', J.factEdits('seller', Object.assign({}, J.fill('seller', {}, co, {}).state, { maint: '3,100', cc: '900', taxes: '400' }), co).edits.map(e => e.field), ['maintenance']);
+}
 check('pitch-map FIELDS', J.FIELDS('pitch-map', pitch()), ['mapAddresses']);
 check('value: pitch facts read from core', J.value('seller', pitch({ core: { priceMid: 1500000, comps: [] } }), 'priceMid'), 1500000);
 check('value: empty comps are none', J.value('seller', pitch({ core: { comps: [] } }), 'comps'), null);

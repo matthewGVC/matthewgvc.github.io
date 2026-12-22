@@ -166,7 +166,7 @@ const typeIn = async (page, field, value) => {
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 2;
-const PART_OF = [1, 2, 1, 2, 1];
+const PART_OF = [1, 2, 1, 2, 1, 2];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -502,6 +502,15 @@ function part(n) {
   };
   check('Condop: the sheet prints Maintenance and the monthly total, and its box shows; no co-op note or tax-deductible box', await costs('Cond-op'), [[['Maintenance$3,000', 'Est. Monthly Carrying$3,000'], true, false, false], []]);
   check('Condo: no Maintenance line and no box', await costs('Condo'), [[[], false, false, false], []]);
+  // the panel asks for the costs the sheet prints, by the same names, and always for the monthly figure
+  const boxes = async (market, type) => {
+    const rows = rowsFor({}); rows.properties[0].market = market; rows.properties[0].core.propertyType = type;
+    const x = await open(browser, { rows });
+    const got = await x.page.$$eval('[data-cost]', e => e.filter(f => f.style.display !== 'none').map(f => f.querySelector('label').textContent));
+    await x.ctx.close(); return got;
+  };
+  check('panel: a New York condo\'s cost boxes', await boxes('NYC', 'Condo'), ['Common Charges (monthly)', 'Real Estate Taxes (monthly)']);
+  check('panel: a New Jersey house\'s cost boxes', await boxes('NJ', 'Single Family Home'), ['HOA (monthly)', 'Property Taxes (monthly; prints yearly)']);
   // Rebuild: the banner lists what changed since the last build
   const BF = { v: 1, market: 'NYC', kind: 'sale', ownership: 'condo', facts: { price: 4750000, beds: 3, baths: 2, halfBaths: null, neighborhood: 'Testville', yearBuilt: null, headline: null,
     interiorFeatures: ['South exposure', 'Wood floors'], buildingFeatures: ['Pre-war'], assessments: null, commonCharges: 2200, taxesMonthly: 1900 },
@@ -558,6 +567,38 @@ function part(n) {
   await t.page.waitForTimeout(400);
   check('the same plan as saved: the crop is kept', [(await st(t.page)).floorplanView, (await st(t.page)).floorplan2View], [{ zoom: 1.6, x: 30, y: 70 }, { zoom: 2, x: 10, y: 90 }]);
   await t.ctx.close();
+  }
+  /* ---------- the sheet opened on its own, from the property bar: the monthly costs follow the property's type ---------- */
+  if (part(5)) {
+    p = await browser.newPage();
+    const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.route(/supabase\.co/, r => r.abort());
+    await p.goto(BASE + '/tools/showsheet/', { waitUntil: 'load' });
+    await p.waitForFunction(() => window.__sheet && window.__sheet.LIBRARY);
+    const own = (core, doc) => p.evaluate(async ([core, doc]) => {
+      const L = window.__sheet.LIBRARY; L.blank(); L.fromCore(core); L.setDoc(doc);
+      await new Promise(r => setTimeout(r, 400));
+      const T = e => e.textContent.replace(/\s+/g, ' ').trim();
+      return { own: window.__sheet.state.ownership, boxes: [...document.querySelectorAll('[data-cost]')].filter(e => e.style.display !== 'none').map(e => e.dataset.cost),
+        rows: [...document.querySelectorAll('.lg-row .lg-lab')].map(T).filter(x => /maint|common|hoa|tax/i.test(x)), foot: [...document.querySelectorAll('.lg-foot')].map(T) };
+    }, [core, doc]);
+    const C = over => Object.assign({ address: '1 Test St', price: 900000, commonCharges: '500', taxesMonthly: '400' }, over);
+    const CONDO = { own: 'condo', boxes: ['commonCharges', 'taxesMonthly'], foot: ['Common charges & taxes; excludes mortgage financing.'] };
+    const pick = x => ({ own: x.own, boxes: x.boxes, foot: x.foot });
+    let o = await own(C({ state: 'NJ', propertyType: 'Condo' }), null);
+    check('on its own: a New Jersey condo with no ownership stored prints common charges, never HOA', [pick(o), o.rows.some(x => /hoa/i.test(x))], [CONDO, false]);
+    o = await own(C({ state: 'NJ', propertyType: 'Condo' }), { propertyType: '', market: 'nj' });
+    check('on its own: the same with a sheet saved before it kept the type', pick(o), CONDO);
+    o = await own(C({ state: 'NJ', propertyType: 'Single family' }), null);
+    check('on its own: a New Jersey house says HOA in the row and the note under it', [o.own, o.rows.some(x => /^hoa/i.test(x)), o.foot], ['house', true, ['HOA & taxes; excludes mortgage financing.']]);
+    for (const [type, kind] of [['Co-op', 'co-op'], ['Condop', 'condo']]) {
+      o = await own(C({ state: 'NY', propertyType: type, maintenance: '1500' }), { propertyType: '' });
+      check('on its own: a New York ' + type + ' has its maintenance alone', pick(o), { own: kind, boxes: ['maintenance'], foot: ['Maintenance; excludes mortgage financing.'] });
+    }
+    o = await own(C({ state: 'NY', propertyType: 'Condo', ownership: 'new-con' }), null);
+    check('on its own: an ownership that is stored is kept', o.own, 'new-con');
+    check('on its own: no page errors', errs, []);
+    await p.close();
   }
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   await browser.close();

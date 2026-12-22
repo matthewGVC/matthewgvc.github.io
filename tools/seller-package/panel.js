@@ -10,8 +10,18 @@
    ============================================================ */
 let builder = null;
 
+/* a box for each monthly cost this home has, named as the page prints it; the figure typed is always the monthly one */
+function paintCosts() {
+  const on = costs();
+  document.querySelectorAll('[data-cost]').forEach(el => {
+    const c = on.find(x => x.box === el.dataset.cost);
+    el.hidden = !c;
+    if (c) el.querySelector('label').textContent = c.label + ' / mo' + (c.per === 'yr' ? ' (prints yearly)' : '');
+  });
+}
 function redraw() {
   if (!builder) return;
+  paintCosts();
   P.runHead = 'The GVC Team / Listing Presentation';
   reassign();
   /* the property page is optional, so dropping it has to renumber every
@@ -292,7 +302,7 @@ document.addEventListener('DOMContentLoaded', () => {
         city: state.city, state: state.state, zip: state.zip,
         beds: state.beds, baths: state.baths, sqft: state.sqft,
         propertyType: state.ptype, yearBuilt: state.year,
-        taxesMonthly: state.taxes, commonCharges: state.cc,
+        maintenance: state.maint, taxesMonthly: state.taxes, commonCharges: state.cc,
         description: state.blurb, features: splitLines(state.features),
         agentIds: state.agents.slice(), comps: state.comps
       };
@@ -307,7 +317,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // beds, baths and sq ft keep a 0 (a studio's beds): only null and absent become ''
         zip: core.zip || '', beds: core.beds != null ? core.beds : '', baths: core.baths != null ? core.baths : '',
         sqft: core.sqft != null ? core.sqft : '', ptype: core.propertyType || '', year: core.yearBuilt || '',
-        taxes: core.taxesMonthly || '', cc: core.commonCharges || '',
+        maint: core.maintenance || '', taxes: core.taxesMonthly || '', cc: core.commonCharges || '',
         blurb: core.description || ''
       });
       state.features = (core.features || []).join(String.fromCharCode(10));

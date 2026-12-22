@@ -60,17 +60,15 @@
   /* Est. Monthly Carrying, and the names of what went into it — the footnote
      lists exactly those, so it never claims taxes or an assessment the total
      does not contain. Takes anything with the sheet's field names. */
-  /* a New York Condop's sheet: a condo's in every way but one, it prints its
-     maintenance (Matt, 2026-12-21) */
-  function isCondop(s) {
-    return !!s && s.ownership === 'condo' && (s.market || 'nyc') === 'nyc' && s.kind !== 'rental' && /^cond-?op$/i.test(String(s.propertyType || '').trim());
-  }
+  /* the monthly costs and taxes this sheet's home has, in print order (GVC_FACTS.costsFor, the one rule) */
+  const facts = () => global.GVC_FACTS || require('../../assets/js/job-facts.js');
+  function costs(s) { return facts().costsFor(s.market, s.propertyType, s.ownership); }
   function carrying(s) {
     const items = [];
     const add = (v, what) => { const n = monthlyAmount(v); if (n) items.push({ n, what }); };
-    // a Condop with maintenance and also charges or taxes: only the maintenance is counted, so nothing can be added twice
-    if (s.ownership === 'co-op' || (isCondop(s) && monthlyAmount(s.maintenance))) add(s.maintenance, 'maintenance');
-    else { add(s.commonCharges, 'common charges'); add(s.taxesMonthly, 'taxes'); }
+    const has = {};
+    costs(s).forEach(c => { has[c.name] = true; });
+    [['maintenance', 'maintenance'], ['commonCharges', 'common charges'], ['taxesMonthly', 'taxes']].forEach(([k, what]) => { if (has[k]) add(s[k], what); });
     add(s.assessments, 'assessments');
     if (!items.length) return null;
     const names = items.map(i => i.what);
@@ -211,10 +209,10 @@
      the result over a sheet never blanks what the agent already typed.
 
      ownershipNow is what the sheet says when the document names neither
-     condo nor co-op: the single "Maintenance/CC" cell goes to maintenance on
-     a co-op and to common charges otherwise. `found` names what was read, in
+     condo nor co-op, and home its market and property type: the single
+     "Maintenance/CC" cell goes to whichever of the two this home has. `found` names what was read, in
      document order, for the "Prefilled: …" message. */
-  function read(blocks, ownershipNow) {
+  function read(blocks, ownershipNow, home) {
     const f = { building: {}, residence: {} }, found = [];
     const title = titleOf(blocks);
     if (title.address) { f.address = title.address; found.push('address'); }
@@ -266,12 +264,14 @@
     else if (hasCondo && !hasCoop) f.ownership = 'condo';
     if (hasCoop || hasCondo) found.push('ownership');
     const ownership = f.ownership || ownershipNow;
+    // each figure goes where this home prints it (costsFor, the one rule)
+    const mine = costs({ market: (home || {}).market, propertyType: (home || {}).propertyType, ownership }), has = n => mine.some(c => c.name === n);
     if (ccValue) {
-      if (ownership === 'condo') { f.commonCharges = ccValue; found.push('common charges'); }
+      if (!has('maintenance')) { f.commonCharges = ccValue; found.push('common charges'); }
       else { f.maintenance = ccValue; found.push('maintenance'); }
     }
     // a co-op's taxes are inside its maintenance
-    if (taxesValue && ownership === 'condo') { f.taxesMonthly = taxesValue; found.push('taxes'); }
+    if (taxesValue && has('taxesMonthly')) { f.taxesMonthly = taxesValue; found.push('taxes'); }
 
     const bb = everything.match(BEDS_BATHS);
     if (bb) { f.beds = bb[1]; f.baths = bb[2]; found.push('beds/baths'); }
@@ -285,7 +285,7 @@
     return f;
   }
 
-  const api = { blankish, moneyNum, fmtMoney, displayPrice, BARE_MONEY, monthlyAmount, moneyText, isCondop, carrying,
+  const api = { blankish, moneyNum, fmtMoney, displayPrice, BARE_MONEY, monthlyAmount, moneyText, costs, carrying,
                 blocksFromHtml, titleOf, read, buildingFrom, residenceFrom, dedupeLines, fixPct };
   global.GVC_LISTING = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

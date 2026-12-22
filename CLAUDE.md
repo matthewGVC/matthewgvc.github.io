@@ -391,6 +391,13 @@ makes no read of its own. A development's milestone and completion values are co
 filled in late, for a day over 30 days before, says nothing. The last look is kept in the browser only (`gvc.since.<email>`), never under View as. An
 ops manager's lead line says "N listings need you" with up to three names; everyone else's "N errors" is as it was.
 
+### A job that hasn't moved
+The Overview's rows carry one quiet line under the date when a job hasn't moved: 60 days in Prep ("62 days in Prep"), 90 Active with no price or stage change, 30 for a pitch (a note
+counts as a move), 60 for a development with no milestone, finished Asana step or move on its listings ("No change in 95 days"). The rules, days and words are `assets/js/stuck.js` (`node scripts/test-stuck.js`). It is
+never an Errors line, in no count and in no email (Matt, 2026-12-22: "not an error, just a flag or something"), and whoever sees the row sees it. The count is never longer than what is known: price changes
+are kept since 2026-10-21, so a listing whose price had already moved by then counts from that day. One read, 1,000 rows at most; a failed read flags nobody. A development's last finished step is
+`overview.lastDone`, written by the Asana sync (`lastDoneOf` in `helper/dev-overview.js`).
+
 ### The search, and what is coming to market nearby
 One function draws every workspace search (`searchBox` in `assets/js/workspace-shell.js`): the pop-up behind Ctrl K and the header's button, and, on an agent's phone
 (720px and under), the box that opens the Overview. For a person whose New Dev board shows New Jersey or Florida (`comingUp` in `assets/js/markets.js`), a search of three

@@ -44,6 +44,7 @@
 .pj-m{font-size:13px;line-height:1.35;color:var(--gvc-text-2);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}   /* two lines before anything is cut: the town is what tells two jobs apart */
 .pj-w{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font:600 12px/1.2 var(--gvc-font-label);color:var(--gvc-status-error-fg);white-space:nowrap}
 .pj-e{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;font:600 12px/1 var(--gvc-font-label);color:var(--gvc-status-error-fg);white-space:nowrap}
+.pj-q{display:block;margin-top:2px;font-size:12.5px;font-weight:400;line-height:1.35;color:var(--gvc-text-2)}   /* a job that hasn't moved: quiet, never an error */
 .pj-r{display:none}   /* "Also for rent" on a phone, where the small words (.pj-m) step aside */
 .pj-m:has(+ .pj-r){-webkit-line-clamp:4;line-clamp:4}   /* those words come last, and are never cut off */
 .pj .face{width:26px;height:26px}
@@ -191,6 +192,7 @@ a.up-i:hover .up-n{text-decoration:underline}
 <script src="../assets/js/dev-milestones.js"></script>
 <script src="../assets/js/workspace-data.js"></script>
 <script src="../assets/js/since.js"></script>
+<script src="../assets/js/stuck.js"></script>
 <script src="../assets/js/showings.js"></script>
 <script src="../assets/js/showings-line.js"></script>
 <script src="../assets/js/kit-track.js"></script>
@@ -261,11 +263,9 @@ a.up-i:hover .up-n{text-decoration:underline}
       // a pitch's pieces since 0010 (Slice 5); before it the column isn't there, so ask without it
       rest('/documents?select=property_id,pitch_id,tool,built_from,output').catch(function () { return rest('/documents?select=property_id,tool,built_from,output'); }).catch(function () { return []; }),
       // every stage move into a closed or archived stage, however old: the 2000-row window above is about 10 days, too short for a closing year.
-      // newest first, so if the server's row cap ever bites it drops the oldest moves, not the newest.
+      // newest first, so if the server's row cap ever bites it drops the oldest moves, not the newest. stuck.js reads every move from it, closed or not.
       // new_value is jsonb (no filter on it in the URL): the page keeps the moves it wants. A failed read never blanks the board.
-      rest('/changes?field=eq.stage&select=property_id,new_value,at&order=at.desc').then(function (rows) {
-        return (rows || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); });
-      }, function () { return []; }),
+      rest('/changes?field=eq.stage&select=property_id,pitch_id,old_value,new_value,at&order=at.desc').then(function (rows) { return rows || []; }, function () { return null; }),
       // the piece asks the helper hasn't finished (migration 0017): an archived deal being made a piece still has work. Unreadable means none.
       rest('/piece_requests?status=in.(waiting,working)&select=property_id,tool,status').then(function (rows) { return rows || []; }, function () { return []; }),
       // an agent's own showings and open houses for Coming up: their own events only, the next two weeks, 30 rows at most.
@@ -283,10 +283,13 @@ a.up-i:hover .up-n{text-decoration:underline}
         if (!opsNeeds()) return null;
         return rest('/match_claims?select=owner_table,owner_id,key,claimed_at,fixed_at&or=(claimed_at.not.is.null,fixed_at.not.is.null)&order=updated_at.desc&limit=200')
           .then(function (rows) { return rows || []; }, function () { return null; });
-      })
+      }),
+      // the newest price changes and notes, for the word on a job that hasn't moved (stuck.js); a failed read flags nobody
+      rest('/changes?select=property_id,pitch_id,at,field,old_value&or=(field.in.(price,rent),field.is.null)&order=at.desc&limit=' + (window.GVC_STUCK ? GVC_STUCK.LIMIT : 1)).then(function (rows) { return rows || []; }, function () { return null; })
     ]).then(function (r) {
       var first = !data;
-      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: r[6] || [], requests: r[7] || [], showings: r[8], claims: r[9] };
+      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: (r[6] || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); }), requests: r[7] || [], showings: r[8], claims: r[9] };
+      stuckFrom(r[6], r[10]);
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('up')); }
         applyView(); home(); sinceStart(); render(); tasks(); leadWarn(); GVC_USAGE.show($('usageNote'), { can: S.can('seeUsage'), call: P.call, signedOutOnly: true }); showWaits();
@@ -510,6 +513,21 @@ a.up-i:hover .up-n{text-decoration:underline}
     return null;
   }
   function iconOf(j) { return j.type === 'development' ? 'buildings' : j.type === 'pitch' ? 'handshake' : j.type === 'rental' ? 'key' : 'house-line'; }
+  /* a job that hasn't moved (stuck.js): one quiet line under its date, never an error and never counted */
+  var still = null;
+  function stuckFrom(stageRows, rows) {
+    still = null;
+    if (!window.GVC_STUCK) return;
+    var byId = {}, units = {};
+    data.properties.concat(data.pitches, data.devProjects).forEach(function (r) { byId[r.id] = r; });
+    data.properties.forEach(function (p) { if (p.dev_project_id) (units[p.dev_project_id] = units[p.dev_project_id] || []).push(p.id); });
+    still = { moves: GVC_STUCK.moves(rows, stageRows), byId: byId, units: units };
+  }
+  function stuckWord(j) {
+    var s = null;
+    try { s = still && GVC_STUCK.of(j, still.byId[j.id], { moves: still.moves, today: today, units: still.units[j.id] }); } catch (e) { /* the row stays, without its word */ }
+    return s ? ' <span class="pj-q" title="' + esc(s.title) + '">' + esc(s.text) + '</span> ' : '';
+  }
   function row(j, g) {
     var k = W.keyDate(j, today), errs = g ? errsOf(g) : 0, w = warnOf(j);
     var meta = [], rent = W.alsoRentWord(j, shell.rentals);
@@ -524,7 +542,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     var quiet = j.stage === 'Not won' || (j.type === 'development' && j.stageIdx < 0 && !j.next);
     return '<a class="pj' + (quiet ? ' quiet' : '') + '" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + iconOf(j) + '" aria-hidden="true"></i></span>' +
       '<span class="pj-n"><b>' + esc(j.name) + '</b><span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + more + stale + '</span>' +
-      '<span class="pj-d ' + (k ? k.kind : 'none') + '">' + (k ? esc(k.text) : '') + (w ? '<span class="pj-w" title="' + esc(w[1]) + '">' + I('alert') + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>' : '') + '</span>' +
+      '<span class="pj-d ' + (k ? k.kind : 'none') + '">' + (k ? esc(k.text) : '') + (w ? '<span class="pj-w" title="' + esc(w[1]) + '">' + I('alert') + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>' : '') + stuckWord(j) + '</span>' +
       '<span class="pj-m">' + esc(meta.filter(Boolean).join(' · ')) + '</span>' + (rent ? '<span class="pj-r">' + rent + '</span>' : '') +
       ((j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '<span></span>') +
       (errs ? '<span class="pj-e" title="' + errs + ' error' + (errs === 1 ? '' : 's') + ' to fix">' + I('alert') + errs + '<span class="visually-hidden"> error' + (errs === 1 ? '' : 's') + '</span></span>' : '<span></span>') + '</a>';

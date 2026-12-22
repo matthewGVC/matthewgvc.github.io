@@ -149,7 +149,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -1347,7 +1347,7 @@ function part(n) {
       deal('77-new', { place_id: 'pl77', stage: 'Archived', market: 'NJ', core: { address: '77 Gone Rd' }, created_at: '2023-01-01T12:00:00Z' })]) });
     const rowsNamed = (page, name) => page.$$eval('.pj', (els, n) => els.filter(e => e.querySelector('.pj-n b').textContent.trim() === n).map(e => ({
       href: e.getAttribute('href'), chips: [...e.querySelectorAll('.pj-n .chip:not(.stale)')].map(c => c.textContent), sub: e.querySelector('.pj-m').textContent,
-      note: e.querySelector('.pj-d').textContent.trim(), right: (e.querySelector('.pj-e') || { textContent: '' }).textContent.trim() })), name);
+      note: (e.querySelector('.pj-d').firstChild || { textContent: '' }).textContent.trim(), right: (e.querySelector('.pj-e') || { textContent: '' }).textContent.trim() })), name);
     t = await open(browser, { rows: PL() });
     const r404 = await rowsNamed(t.page, '404 Place Ave 5C');
     check('one row for a sale and a rental, with both chips', [r404.length, r404[0] && r404[0].chips], [1, ['In contract', 'Rental · Live']]);
@@ -1433,7 +1433,7 @@ function part(n) {
     check('to-do: no page errors', tdl.errs, []);
     // the reads: one more for the stage moves, kept to the stages it needs
     t = await open(browser, { rows: rowsFor() });
-    check('the Overview reads the stage moves beside the change window', t.reads.filter(x => x === 'GET changes').length, 2);
+    check('the Overview reads the stage moves, and the newest price changes and notes, beside the change window', t.reads.filter(x => x === 'GET changes').length, 3);
     await t.ctx.close();
     // a closing year older than the 2000-row change window comes from the stage-move read
     const old = deal('5-window', { place_id: 'plW', stage: 'Sold', core: { address: '5 Window Rd' } });
@@ -2205,7 +2205,7 @@ function part(n) {
       [['job/?listing=100-example-st-residence-4a', 'since-l', '100 Example St 4A', 'moved to In contract. Price also changed.', false]]);
     check('since: a hostile name is text; no price, no person and nothing of a row\'s note or values is on the page', [await t.page.evaluate(() => window.__xss || null), await t.page.$$eval('#since b *', n => n.length), /Planted|\$|9,999/.test(await text(t.page, '#since'))], [null, 0, false]);
     check('since: the jobs list is as it was (six rows, none of them the block\'s)', [await t.page.$$eval('#jobs a.pj', e => e.length), await t.page.$$eval('#since .pj, #since .pj-n', e => e.length), t.errors], [6, 0, []]);
-    check('since: nothing new is read for it (the two changes reads, no claims read for the owner)', [t.reads.filter(x => x === 'GET changes').length, t.reads.filter(x => / match_claims$/.test(x)).length], [2, 0]);
+    check('since: nothing new is read for it (the three changes reads the page has, no claims read for the owner)', [t.reads.filter(x => x === 'GET changes').length, t.reads.filter(x => / match_claims$/.test(x)).length], [3, 0]);
     const first = await kept(t.page);
     check('since: this browser keeps the last look (now) and this tab its window start (7 days back)', [Math.abs(+first[0] - Date.now()) < 60e3, Math.abs(+first[1] - (Date.now() - 7 * 864e5)) < 60e3], [true, true]);
     /* the market switch cuts it; the search and "Only my jobs" do not */
@@ -2281,7 +2281,7 @@ function part(n) {
       t = await open(browser, { rows: DR() });
       check('since, developments, owner: one line each among the listings, newest first; a dormant one has none', await lines(t.page), [NJ, LIST, FL]);
       check('since, developments: the line opens the development; the name is text; no value or note on the page; nothing more is read',
-        [await t.page.$eval('#sinceList li a', a => a.getAttribute('href')), await t.page.evaluate(() => window.__xss || null), await t.page.$$eval('#since b *', n => n.length), /Planted|\$|9,999|2027/.test(await text(t.page, '#since')), t.reads.filter(x => x === 'GET changes').length, t.reads.filter(x => x === 'GET dev_projects').length, t.errors], ['job/?dev=dj', null, 0, false, 2, 1, []]);
+        [await t.page.$eval('#sinceList li a', a => a.getAttribute('href')), await t.page.evaluate(() => window.__xss || null), await t.page.$$eval('#since b *', n => n.length), /Planted|\$|9,999|2027/.test(await text(t.page, '#since')), t.reads.filter(x => x === 'GET changes').length, t.reads.filter(x => x === 'GET dev_projects').length, t.errors], ['job/?dev=dj', null, 0, false, 3, 1, []]);
       await t.page.click('#mkt button[data-v="FL"]');
       check('since, developments: the market switch cuts them', await lines(t.page), [FL]);
       await t.ctx.close();
@@ -2777,6 +2777,44 @@ function part(n) {
       if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/onrental-' + width + '.png', fullPage: true });
       await t.ctx.close();
     }
+  }
+
+  /* ---------- the quiet word on a job that hasn't moved (stuck.js; Matt, 2026-12-22) ---------- */
+  if (part(17)) {
+    const at = n => iso(Date.parse(iso(NOW).slice(0, 10) + 'T17:00:00Z') - n * 864e5), on = n => at(n).slice(0, 10);
+    const P = (id, address, stage, made, over) => Object.assign({ id, slug: id, label: address, kind: 'sale', market: 'NYC', stage, version: 1, created_at: at(made), core: { address }, de_listing_id: 'd' + id, folder_state: 'linked', drive_folder: 'v' }, over);
+    const KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }];
+    const SR = () => rowsFor({
+      properties: [P('s1', '1 Still St', 'Prep', 70, { core: { address: '1 Still St', agentIds: ['katie-cook'] } }), P('s2', '2 Still St', 'Live', 200, { core: { address: '2 Still St', originalPrice: 5, price: 5 }, milestones: { listedOn: { on: on(150), planned: false } } }), P('s3', '3 Moved St', 'Live', 200), P('s4', '4 New St', 'Prep', 10),
+        P('s5', '5 Jersey Rd', 'Live', 95, { market: 'NJ', core: { address: '5 Jersey Rd', originalPrice: 5, price: 5 } })],
+      pitches: [{ id: 'q9', slug: 'q9', label: '9 Pitch St', market: 'NYC', outcome: 'open', created_at: at(33), folder_state: 'linked', drive_folder: 'z' }],
+      dev_projects: [{ id: 'd9', slug: 'd9', label: 'Still Towers', market: 'NJ', status: 'active', milestones: { agreement: { done: true, on: on(80) } }, facts: {}, overview: {}, folder_state: 'linked', drive_folder: 'v', version: 1 }],
+      changes: [{ id: 'k1', property_id: 's2', at: at(100), field: 'price', old_value: 2, new_value: 1, source: 'DE' }, { id: 'k2', property_id: 's3', at: at(4), field: 'stage', old_value: 'Prep', new_value: 'Live', source: 'Asana' }]
+    });
+    const words = page => page.$$eval('#jobs a.pj', els => els.map(e => [e.querySelector('.pj-n b').textContent.trim(), (e.querySelector('.pj-q') || {}).textContent || '']).sort());
+    t = await open(browser, { rows: SR() });
+    const all = [['1 Still St', '70 days in Prep'], ['2 Still St', 'No change in 100 days'], ['3 Moved St', ''], ['4 New St', ''], ['5 Jersey Rd', 'No change in 95 days'], ['9 Pitch St', 'No change in 33 days'], ['Still Towers', 'No change in 80 days']];
+    check('not moved: each kind\'s own words, and nothing on one that moved', await words(t.page), all);
+    check('not moved: never an error, in no count, and in the page\'s quiet colour', await t.page.evaluate(() => { const q = document.querySelector('.pj-q'), m = document.querySelector('.pj-m'); return [document.querySelectorAll('.pj-e, .pj-w').length, !!q.querySelector('i, svg'), getComputedStyle(q).color === getComputedStyle(m).color, getComputedStyle(q).fontWeight]; }), [0, false, true, '400']);
+    check('not moved: one read of its own, capped, and nothing written', [t.urls.filter(u => /field\.in\.\(price,rent\)/.test(u)), t.writes, t.errors], [['GET /rest/v1/changes?select=property_id,pitch_id,at,field,old_value&or=(field.in.(price,rent),field.is.null)&order=at.desc&limit=1000'], [], []]);
+    if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/stuck-1280.png', fullPage: true });
+    await t.ctx.close();
+    t = await open(browser, { rows: SR(), viewport: { width: 375, height: 800 } });
+    check('not moved, on a phone: seen, and no sideways scroll', [await t.page.isVisible('.pj-q'), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [true, true]);
+    if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/stuck-375.png', fullPage: true });
+    await t.ctx.close();
+    t = await open(browser, { rows: SR(), members: KATIE });
+    check('not moved: an agent sees it on the rows they have, no others', (await words(t.page)).filter(x => /Jersey|Towers/.test(x[0]) || x[0] === '1 Still St'), [['1 Still St', '70 days in Prep']]);
+    await t.ctx.close();
+    t = await open(browser, { rows: SR(), block: ['stuck.js'] });
+    check('not moved: its script not arriving costs only the words', [await words(t.page), await t.page.$('#couldntLoad'), t.errors], [all.map(x => [x[0], '']), null, []]);
+    for (const bad of ['field=eq.stage', 'select=property_id,pitch_id,at']) {
+      await t.ctx.close(); t = await open(browser, { rows: SR() });
+      await t.page.route(u => u.pathname.endsWith('/changes') && decodeURIComponent(u.search).includes(bad), r => r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"bad"}' }));
+      await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
+      check('not moved: a failed read (' + bad + ') flags nobody and the board stays', await words(t.page), all.map(x => [x[0], '']));
+    }
+    await t.ctx.close();
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

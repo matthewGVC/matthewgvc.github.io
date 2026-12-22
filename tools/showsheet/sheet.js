@@ -27,6 +27,7 @@ function settleMarket(){
 function rentalSheet(){ return state.kind === 'rental'; }
 function ownLabel(){
   if(state.ownership === 'house') return esc(String(state.propertyType || 'House')).toUpperCase();
+  if(GVC_FACTS.condopSheet(state.propertyType, state.ownership)) return 'CONDO / CO-OP';   // Matt, 2026-12-22
   return {'co-op':'CO-OP', 'condo':'CONDO', 'new-con':'NEW CONSTRUCTION', 'none':''}[state.ownership] ?? 'CO-OP';
 }
 function chipHtml(){
@@ -165,9 +166,10 @@ function ledgerRows(){
   // every val in this list is escaped here, because renderBack writes them raw
   L.push({lab:'Asking Price', val: state.price ? esc(displayPrice(state.price)) : '—', lead:true});
   for(const c of GVC_LISTING.costs(state)) if(!blankish(state[c.name])) L.push({lab: costLabel(c), val: esc(moneyText(state[c.name]))});
-  if(state.ownership === 'co-op' && !blankish(state.maintenance)){
+  const coop = state.ownership === 'co-op';
+  if((coop || GVC_FACTS.condopSheet(state.propertyType, state.ownership)) && !blankish(state.maintenance)){
     L.push({note:'Real estate taxes are included in the monthly maintenance.'});
-    if(!blankish(state.taxDeductible)) L.push({note:`Approximately ${esc(state.taxDeductible)} of maintenance is tax-deductible.`});
+    if(coop && !blankish(state.taxDeductible)) L.push({note:`Approximately ${esc(state.taxDeductible)} of maintenance is tax-deductible.`});
   }
   if(!blankish(state.maxFinancing)) L.push({lab:'Max Financing', val: esc(state.maxFinancing)});
   L.push({lab:'Assessments', val: blankish(state.assessments) ? 'None' : esc(moneyText(state.assessments))});

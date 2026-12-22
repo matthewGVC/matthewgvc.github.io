@@ -3,6 +3,7 @@
 
      node helper/stage-look.js NJ                 the New Jersey listings project (or FL, or NYC): its sections, and whether the fields
                                                   and choices the desktop app uses are there under the names it expects
+                                                  (Point Person only where the market has it: markets.js pointPerson)
      node helper/stage-look.js <task gid>         one task: its status, EVERY project and section it is in, and how many subtasks,
                                                   followers and comments it has
      node helper/stage-look.js <task gid> watch   the same, then waits (10 minutes at most) for somebody to move the task, and looks again
@@ -46,7 +47,7 @@ async function market(code, o) {
   const wanted = Object.keys(MOVES.MOVES).map(k => MOVES.MOVES[k].section).concat('in prep to list').filter((s, i, a) => a.indexOf(s) === i);
   wanted.forEach(w => { const n = read.sections.filter(s => MAP.norm(s.name) === MAP.norm(w)).length; if (n !== 1) missing.push('section "' + w + '": ' + n + ' found, one is needed'); });
   const choices = CHOICES(code);
-  AW.CREATE_FIELDS.forEach(n => {
+  AW.CREATE_FIELDS.filter(n => n !== AW.POINT_FIELD || MK.pointPerson(code)).forEach(n => {
     const f = findField(read.fields, n);
     if (!f) { missing.push('field ' + n); say('  ' + n + ': MISSING'); return; }
     const all = (f.enum_options || []).filter(x => x.enabled !== false).map(x => x.name);

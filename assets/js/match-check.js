@@ -673,10 +673,12 @@
         add('M10', 'M10', 'Asana task has ' + said + '.', { missing: missing }, 'Asana');
       }
 
-      /* M11: once Matt confirmed the agents, only a change in Asana's suggestion; before that, Point Person vs core.agentIds */
+      /* M11: once Matt confirmed the agents, only a change in Asana's suggestion; before that, Point Person vs core.agentIds.
+         Not where Asana has no Point Person field (New Jersey, Florida): the task's assignee there is not the listing's agent */
       var ag = who.agents, nm = function (id) { return who.byId[id] ? who.byId[id].name : id; };
       var cfm = core.agentsConfirmed && Array.isArray(core.agentsConfirmed.from) ? core.agentsConfirmed : null;
-      if (cfm) {
+      var hasPoint = libs().M.pointPerson(job.market);
+      if (hasPoint && cfm) {
         if (ag.ids.length && !ag.ask.length && !ag.others.length) {
           var from = cfm.from.slice().sort(), now1 = ag.ids.slice().sort();
           if (from.length !== now1.length || from.some(function (id, k) { return id !== now1[k]; })) {
@@ -685,7 +687,7 @@
               { pointPerson: a.pointPerson, asana: now1, confirmedFrom: from }, 'Asana');
           }
         }
-      } else {
+      } else if (hasPoint) {
         var conf = core.agentIds;
         if (Array.isArray(conf) && conf.length && ag.ids.length && !ag.ask.length && !ag.others.length) {
           var A1 = ag.ids.slice().sort(), B1 = conf.slice().sort();

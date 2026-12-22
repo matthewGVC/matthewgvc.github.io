@@ -830,6 +830,12 @@ function part(n) {
     c = await card(RW([wr('waiting')]), [{ name: 'Sydney', initials: 'S', role: 'marketing' }]);
     check('agents: marketing sees the line and no Try again, Change or Add', [c.line, await c.x.page.$$eval('#agChange, #agRetry, #agConfirm', e => e.length)], ['Waiting to go to Asana', 0]);
     await c.x.ctx.close();
+    // New Jersey and Florida: Asana has no Point Person field there, so the card says nothing of Asana
+    for (const market of ['NJ', 'FL']) for (const w of [[], [wr('waiting')], [wr('done')], [wr('failed', { error: 'x' })]]) {
+      const R = RW(w); R.properties[1].market = market; c = await card(R);
+      check('agents: ' + market + ', ' + (w.length ? 'a ' + w[0].status : 'no') + ' write: no line, no Try again and no Point Person note', [c.line, c.retry, c.note, await c.x.page.$$eval('#agChange', e => e.length)], [null, 0, 0, 1]);
+      await c.x.ctx.close();
+    }
     // the card compares the people and the lead, not the order after the lead
     const SAME = ['john-gasdaska', 'tj-verdiglione', 'katie-cook'];
     for (const [name, from, sug, notes] of [['same people and lead, tail in another order', SAME, ['john-gasdaska', 'katie-cook', 'tj-verdiglione'], 0],

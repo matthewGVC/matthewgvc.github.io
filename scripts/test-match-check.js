@@ -256,6 +256,10 @@ check('M11: text names Point Person and confirmed agents', m11c[0] && m11c[0].te
 check('M11: confirmed, same set in another order → nothing',
   has(M.check(job({ asana: { pointPerson: 'AE/BS', fields: Object.assign({}, job().asana.fields, { '🧑‍💼 Point Person': 'AE/BS' }) }, core: Object.assign({ agentIds: ['agent-one'] }, conf1(['agent-two', 'agent-one'])) }), ctx()), 'M11').length, 0);
 
+check('M11: New Jersey and Florida have no Point Person field, so nothing is said of it, whoever the task is assigned to',
+  ['NJ', 'FL', 'NYC'].map(market => [{ agentIds: ['agent-two'] }, Object.assign({ agentIds: ['agent-two'] }, conf1(['agent-two']))].map(core =>
+    has(M.check(job({ market, core, asana: { pointPerson: null, assignee: 'Ann Example', fields: Object.assign({}, job().asana.fields, { '🧑‍💼 Point Person': null }) } }), ctx()), 'M11').length)), [[0, 0], [0, 0], [1, 1]]);
+
 /* stage 5, Task 5: no false M11 after our own write; M11 stays a set compare */
 const pp = text => ({ pointPerson: text, fields: Object.assign({}, job().asana.fields, { '🧑‍💼 Point Person': text }) });
 const m11 = (text, core) => has(M.check(job({ asana: pp(text), core }), ctx()), 'M11');

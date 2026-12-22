@@ -87,6 +87,7 @@
       });
       paintMarkets(); heads();
       $('gate').hidden = true; $('board').hidden = false; render();
+      shell.readRentals(built().filter(mine)).then(function (some) { if (some) render(); });   // "Also for rent" (GVC_WS.alsoRent)
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
     }, function (e) {
@@ -162,10 +163,10 @@
       return (typeof x === 'string' ? x.localeCompare(y) : (x > y ? 1 : -1)) * sort.dir;
     });
     $('rows').innerHTML = rs.length ? rs.map(function (g) {
-      var j = g.lead, past = g.history ? ' · ' + g.history + ' past deal' + (g.history === 1 ? '' : 's') : '';
+      var j = g.lead, small = [j.place || (j.folder ? '' : 'No folder linked'), W.alsoRent(j, shell.rentals) ? 'Also for rent' : '', g.history ? g.history + ' past deal' + (g.history === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
       var more = g.live.filter(function (d) { return d !== j; }).map(function (d) { return ' <span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
       var ag = agentsOf[j.id] || [];
-      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc((j.place || (j.folder ? '' : 'No folder linked')) + past) + '</small>' + (S.syncs ? warnOf(j) : '') + '</td>' +
+      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc(small) + '</small>' + (S.syncs ? warnOf(j) : '') + '</td>' +
         td('type', esc(TYPE_WORD[j.type])) + td('market', esc(j.market)) +
         '<td class="stg" data-label="Stage">' + stageCell(j, more) + '</td>' +
         td('price', j.price ? esc(j.price) : '<span class="soft">Not set</span>', 'price') +

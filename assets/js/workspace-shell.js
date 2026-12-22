@@ -42,6 +42,7 @@
      GVC_SHELL.CANT_CHECK       what they say when it's null
      shell.setErrors(n)         the Errors count beside the nav item (the Errors page
                                 sets it; other pages show the last count seen)
+     shell.readRentals(jobs)    one read behind the words "Also for rent" (the Overview, Resell); shell.rentals holds the rows, and the search uses them
      GVC_SHELL.missing(needs)   which of the page's scripts (global names) didn't arrive; a page checks before it starts
      GVC_SHELL.couldntLoad({ host, hide, title, e, needs })
                                 a page that can't draw says so in plain words (a script that didn't arrive, a fault in its own code,
@@ -274,6 +275,16 @@
     });
 
     var shell = { readOnly: true };
+    /* the Elliman rentals of homes for sale (GVC_WS.alsoRent), read only when `jobs`, what this person sees, holds a sale it could apply to.
+       → whether any of them is for rent too, so the page redraws only then. A failed read is no words and no error */
+    shell.readRentals = function (jobs) {
+      var W = global.GVC_WS;
+      if (!jobs.some(W.mayAlsoRent)) return Promise.resolve(false);
+      return P.call(W.alsoRentPath()).then(function (rows) {
+        shell.rentals = rows || [];
+        return jobs.some(function (j) { return !!W.alsoRent(j, shell.rentals); });
+      }).catch(function () { return false; });
+    };
     shell.setErrors = function (n) {
       n = Math.max(0, parseInt(n, 10) || 0);
       errCount = n; errSet = true;
@@ -442,6 +453,7 @@
           // what it goes by: the name it is drawn with and its own address. The rest of `hay` (town, state, a lot's houses) is found but ranks below
           o.names = (j.type === 'development' || j.type === 'pitch' ? j.name || '' : [o.name, p && p.label, c.address, c.unit].join(' ')).toLowerCase();
           o.hay = o.hay.toLowerCase();
+          o.job = j;
           return o;
         });
         // a home still under its development, with a page of its own
@@ -502,6 +514,8 @@
          o = { q, res     the ids of the input and of the results
                page       true for the box that is part of the page: nothing is drawn under it until someone types, no row is marked until an
                           arrow key, Enter puts the keyboard away and Escape empties it } */
+    /* the search says "Also for rent" only where the page has already read the rentals (readRentals): it reads nothing for it */
+    function alsoRentWord(x) { return x.job && shell.rentals && global.GVC_WS.alsoRent(x.job, shell.rentals) ? 'Also for rent' : ''; }
     function searchBox(host, o) {
       var withB = !!(sees && sees.pageAllowed('building'));   // the views that have the building page also search buildings
       var wordsOf = function () {
@@ -520,7 +534,7 @@
         if (waiting) res.setAttribute('aria-busy', 'true'); else res.removeAttribute('aria-busy');
         var rows = shown.map(function (x, i) {
           var head = x.building && (i === 0 || !shown[i - 1].building) ? 'Buildings' : near && i === jobs.length ? near.title : '';
-          return (head ? '<div class="sgroup" role="presentation">' + esc(head) + '</div>' : '') + '<a role="option" href="' + esc(root + x.href) + '"' + (i === active ? ' aria-selected="true"' : '') + '><b>' + esc(x.name) + '</b><small>' + esc(x.meta.filter(Boolean).join(' · ')) + '</small></a>';
+          return (head ? '<div class="sgroup" role="presentation">' + esc(head) + '</div>' : '') + '<a role="option" href="' + esc(root + x.href) + '"' + (i === active ? ' aria-selected="true"' : '') + '><b>' + esc(x.name) + '</b><small>' + esc(x.meta.concat(alsoRentWord(x)).filter(Boolean).join(' · ')) + '</small></a>';
         }).join('');
         if (!rows) {
           if (o.page && !typed) { res.innerHTML = ''; return; }

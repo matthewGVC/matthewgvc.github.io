@@ -15,13 +15,16 @@
 --   may_ask_folder_for(p_market, p_property_id)   who may ask for a Drive folder, and where. It takes the place of
 --                     may_ask_folder() (role only) in the insert policy of folder_requests:
 --       the desktop app (the nightly scan) as before;
---       the owner in every market; an ops manager in their own markets, none with no markets;
+--       the owner in every market; an ops manager in their own markets (members.markets, or members.market when that is empty, as
+--       who-sees.js has it), none with neither;
 --       with a listing named, it must exist and its market must be the row's (the page gives the row's market, the desktop app
 --       works from the listing's), so an ops manager can't ask for another state's listing by naming their own market.
 --                     may_ask_folder() stays, unused by any policy, for the way back.
 --
 --   folder_requests_open_place   one open ask per place, now with the town in New Jersey and Florida, where one street name is
---                     in many towns. New York's rule is the same.
+--                     in many towns. The town is compared as places.js sameTown compares it: "Wall", "Wall Township" and "Wall, NJ" are
+--                     one. A blank town is a place of its own here (no index can make it equal to every town); the page and the desktop app
+--                     look for that. New York's rule is the same.
 --
 -- No table or column changes. Needs 0039, 0046 and 0049; and 0051, which keeps a listing's market and Asana record from being changed by
 -- anyone but the owner and the desktop app. Run it before the desktop app and the pages of the same change. Safe to run more
@@ -144,7 +147,7 @@ language sql stable security definer set search_path = public as $$
     select case
       when m.role = 'helper' then true
       when m.role not in ('owner', 'ops') then false
-      when m.role = 'ops' and (p_market = any (m.markets)) is not true then false
+      when m.role = 'ops' and (p_market = any (case when cardinality(m.markets) > 0 then m.markets else array[m.market] end)) is not true then false
       when p_property_id is null then true
       else exists (select 1 from public.properties p where p.id = p_property_id and p.market = p_market)
     end
@@ -160,5 +163,7 @@ create policy "askers add folder requests" on public.folder_requests for insert 
 /* ---------- one open ask per place, the town included outside New York ---------- */
 drop index if exists public.folder_requests_open_place;
 create unique index folder_requests_open_place on public.folder_requests
-  (market, lower(address), coalesce(lower(unit), ''), (case when market in ('NJ', 'FL') then coalesce(lower(town), '') else '' end))
+  (market, lower(address), coalesce(lower(unit), ''), (case when market in ('NJ', 'FL') then
+    regexp_replace(btrim(regexp_replace(regexp_replace(regexp_replace(upper(coalesce(town, '')), '[.,]', ' ', 'g'), '\y(NJ|NY|FL)\y', ' ', 'g'), '\s+', ' ', 'g')),
+      '\s+(TOWNSHIP|TWP|BOROUGH|BORO|VILLAGE)$', '') else '' end))
   where status in ('waiting', 'working');

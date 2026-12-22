@@ -3584,9 +3584,9 @@ const UNCONFIRMED = ['tvfake'];
     const SM = require('../assets/js/stage-moves.js');
     // the 0033, 0045 and 0046 sections above put their own bodies back: 0052 goes on top again, as a numbered run leaves it
     await db.exec(SQL52);
-    for (const [k, role, mk] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['agent52', 'team', ['NJ']]]) {
+    for (const [k, role, mk, only] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['opsone52', 'ops', null, 'NJ'], ['opsmoved52', 'ops', ['FL'], 'NJ'], ['agent52', 'team', ['NJ']]]) {
       id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
-      await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, $4)`, [id[k], k, role, mk]);
+      await db.query(`insert into public.members (user_id, name, initials, role, markets, market) values ($1, $2, 'XX', $3, $4, $5)`, [id[k], k, role, mk, only || null]);
     }
     let n52 = 0;
     const mk52 = async (market, stage, over) => {
@@ -3659,6 +3659,9 @@ const UNCONFIRMED = ['tvfake'];
     for (const w of ['matt', 'ops52', 'opsnj52', 'opsboth52', 'opsnone52', 'helper', 'adminu', 'mktg', 'agent52', 'team', 'stranger', 'anon']) fw[w] = (await each(M3, m => FQ(w, m, addr()))).join();
     check('0052: a folder: the owner and the desktop app in every market, an ops manager in their own, one with no markets nowhere, nobody else', fw,
       { matt: 'in,in,in', ops52: 'in,no,no', opsnj52: 'no,in,no', opsboth52: 'no,in,in', opsnone52: 'no,no,no', helper: 'in,in,in', adminu: 'no,no,no', mktg: 'no,no,no', agent52: 'no,no,no', team: 'no,no,no', stranger: 'no,no,no', anon: 'no,no,no' });
+    const one52 = {}; for (const w of ['opsone52', 'opsmoved52']) one52[w] = (await each(M3, m => FQ(w, m, addr()))).join();
+    check('0052: an ops manager with one market and no list asks there; the list wins when there is one', one52, { opsone52: 'no,in,no', opsmoved52: 'no,no,in' });
+    check('0052: that is what the page shows them (who-sees.js)', Object.keys(one52).map(w => M3.map(m => (require('../assets/js/who-sees.js').can({ role: 'ops', market: 'NJ', markets: { opsone52: null, opsmoved52: ['FL'] }[w] }, 'folders', m) ? 'in' : 'no')).join()), Object.keys(one52).map(w => one52[w]));
     check('0052: a listing named must be in the market the ask names, both ways round, for the owner too; the desktop app is not held to it',
       [await FQ('opsnj52', 'NJ', addr(), { pid: L52.NJ }), await FQ('opsnj52', 'NJ', addr(), { pid: L52.NYC }), await FQ('opsnj52', 'NYC', addr(), { pid: L52.NJ }), await FQ('opsboth52', 'NJ', addr(), { pid: L52.FL }), await FQ('matt', 'NJ', addr(), { pid: L52.NYC }), await FQ('matt', 'NYC', addr(), { pid: L52.NYC }), await FQ('helper', 'NJ', addr(), { pid: L52.NYC })],
       ['in', 'no', 'no', 'no', 'no', 'in', 'in']);
@@ -3668,6 +3671,11 @@ const UNCONFIRMED = ['tvfake'];
     check('0052: one street name in two New Jersey towns: both open; the same town twice, in any case, is refused; the same in Florida', [await FQ('matt', 'NJ', '9 Shore Rd', { town: 'Town A' }), await FQ('matt', 'NJ', '9 Shore Rd', { town: 'Town B' }), await FQ('matt', 'NJ', '9 shore rd', { town: 'town a' }),
       await FQ('matt', 'FL', '9 Shore Rd', { town: 'Town A' }), await FQ('matt', 'FL', '9 Shore Rd', { town: 'Town B' }), await FQ('matt', 'FL', '9 Shore Rd', { town: 'Town B' })], ['in', 'in', 'open', 'in', 'in', 'open']);
     check('0052: New York as before: a town makes no second place; no town at all is one place', [await FQ('matt', 'NYC', '9 Shore Rd', { town: 'Town A' }), await FQ('matt', 'NYC', '9 Shore Rd', { town: 'Town B' }), await FQ('matt', 'NJ', '10 Shore Rd'), await FQ('matt', 'NJ', '10 Shore Rd')], ['in', 'open', 'in', 'open']);
+
+    { const GP = require('../assets/js/places.js'), T = ['Wall', 'Wall Township', 'WALL TWP.', 'Wall, NJ', 'wall  nj', 'Wall Borough', 'Red Bank', 'Red Bank Boro', 'Township of Wall', 'Wallington', 'Village', 'St. Johns', 'St Johns, FL'], off = [];
+      for (const a of T) for (const b of T) { const at = addr(); await FQ('matt', 'NJ', at, { town: a }); const got = await FQ('matt', 'NJ', at, { town: b }); if ((got === 'open') !== GP.sameTown(a, b)) off.push([a, b, got]); }
+      check('0052: two spellings of one town are one place, exactly as places.js sameTown has it', off, []);
+      const at = addr(); check('0052: a blank town is a place of its own to the index (no index can make it equal to every town)', [await FQ('matt', 'NJ', at), await FQ('matt', 'NJ', at, { town: '  ' }), await FQ('matt', 'NJ', at, { town: 'Wall' })], ['in', 'open', 'in']); }
 
     /* run again, the grants, and every older line of ask_stage kept */
     const sig52 = async () => JSON.stringify([(await db.query(`select p.proname, md5(p.prosrc) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,

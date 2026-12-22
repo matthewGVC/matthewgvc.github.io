@@ -66,7 +66,7 @@
        no word of the workspace's insides. The fuller reason (which section was missing, say) goes to the log. The page
        reads some for itself: `keep` (the reason was not saved: Asana was never called), `moved` and `notGrave`, and any ending
        "Check Asana" (nobody knows what was written: a POST that may have landed, any later failure of a row whose move landed).
-   helper/stage-prove.js and helper/back-prove.js (the proofs on the test listing) are the only other callers of writeStage.
+   helper/stage-prove.js, helper/back-prove.js and helper/prep-prove.js (the proofs on the test listing) are the only other callers of writeStage.
 
    Start a listing (R6, migration 0044; docs/superpowers/plans/2026-12-18-2300-r6-born-in-the-workspace.md). This file holds the ONE
    place the desktop app creates anything in Asana: a listing's task, made only for a request the person asked for on the Start a

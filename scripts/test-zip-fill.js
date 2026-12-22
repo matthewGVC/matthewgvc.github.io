@@ -173,7 +173,7 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     const p = await w.go('plan');
     check('plan: reads only', [p.err, w.calls.every(c => /^GET /.test(c)), w.puts.length, w.changes.length], [null, true, 0, 0]);
     check('plan: the counts by market and group', p.r.counts.filter(c => c.fill || c.differing).map(c => [c.state, c.group, c.fill, c.differing]), [['NYC', 'open', 1, 0], ['NJ', 'open', 1, 1], ['NJ', 'completed', 1, 0]]);
-    check('plan: says the field, who the app is, who follows the test task, the ones with no zip of their own, the towns', [/Text in all three/, /writes in Asana as: The app/, /Following the test task: Pat/, /changed fact: 1\./, /New York \(\d, manhattan\)/, /New Jersey's 12 were read on 2026-12-22 and none starts on Zip.*New York's and Florida's/].map(re => re.test(p.out)), [true, true, true, true, true, true]);
+    check('plan: says the field, who the app is, who follows the test task, the ones with no zip of their own, the towns', [/Text in all three/, /writes in Asana as: The app/, /Following the test task: Pat/, /changed fact: 1\./, /New York \(\d, manhattan\)/, /All three projects' were read by hand on 2026-12-22 and none starts on Zip/].map(re => re.test(p.out)), [true, true, true, true, true, true]);
     check('plan: a dated list, to read and to run from', fs.readdirSync(w.dir).map(f => /^zip-fill-plan-2026-12-22-\d{6}\.(json|md)$/.test(f)), [true, true]);
     const num = world([row({ de: '07701' }), TEST()], { types: { [LIST.NJ]: 'number' } }); num.proved();
     const np = await num.go('plan'), nf = await num.go(FNO);

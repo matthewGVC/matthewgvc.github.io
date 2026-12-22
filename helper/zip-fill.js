@@ -573,7 +573,7 @@ async function plan(d) {
     'Zip field: ' + fieldWords(z.fields) + (z.ok ? '. Text in all three.' : '. NOT TEXT IN EVERY ONE: STOP AND ASK MATT. Nothing can be filled.'),
     'The desktop app writes in Asana as: ' + (out.account || '(unknown)') + '.',
     'Following the test task: ' + (out.testFollowers.join(', ') || 'nobody') + '.',
-    'Asana does not let a program read a project\'s rules. New Jersey\'s 12 were read on 2026-12-22 and none starts on Zip; look at Customize, Rules in New York\'s and Florida\'s for one that watches Zip.', '',
+    'Asana does not let a program read a project\'s rules. All three projects\' were read by hand on 2026-12-22 and none starts on Zip; look again at Customize, Automations if anyone has added one since.', '',
     ['state', 'group'].concat(COUNTS.map(c => c[1])).join(' | ')].concat(counts.map(c => [c.state, c.group].concat(COUNTS.map(k => c[k[0]])).join(' | ')), '',
     'No zip of their own, so the workspace will show one as a changed fact: ' + p.brought + '.',
     'Left out: ' + (Object.keys(p.left).map(k => p.left[k] + ' ' + k).join(', ') || 'none') + '.',

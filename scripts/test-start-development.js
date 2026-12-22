@@ -323,6 +323,7 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('New York: never', await look({ who: MATT, sw: 'on:NJ,FL+existing', dev: { market: 'NYC' } }), false);
     t = await open(browser, mine({ asks: [made] })); p = t.page;
     check('no page errors on the development', t.errors, []);
+    check('its line: the market, then the town, with no dot between them', (await p.$eval('.hd .sub', e => e.textContent)).replace(/\s+/g, ' ').trim(), 'NJ Madeup');
     await shot(t, '30-development-page-offered');
     await p.click('#dpOpen');
     check('it asks for the day alone, and says Asana may email', [await p.$$eval('#devProjHost input', x => x.length), await off(p, '#dpGo'), await text(p, '#dpNote')], [1, true, 'This makes its Asana project from the template. Asana may email people.']);

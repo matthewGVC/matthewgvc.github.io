@@ -54,6 +54,8 @@
                                                  an ops manager to a listing in their own markets; Asana is then written by the desktop app, behind a switch
      fixOwnErrors ops                            claim and fix an Errors line on a listing in their own markets: can_fix_error() (0043). The Errors page
                                                  checks the line's market; a development's own lines stay with fixErrors
+     marketingHome  marketing                    the Overview opens on "To make next" (assets/js/to-make.js): what to make, and whether the facts can be used. A page
+                                                 rule only: it shows nothing the Overview hadn't already read
      readDeals    owner, admin, ops              read a past deal's sheet on screen (workspace/deals/, and its line on a listing's page): the private
                                                  deal tables (0040). An ops manager's reads are narrowed to their own markets by the page
      readTrack    owner, admin, marketing, ops, team   read the track record of closed deals (same page). Without readDeals it comes from a database
@@ -92,7 +94,9 @@
        claims and fixes the Errors lines of listings in their own markets (the page checks the market, as the database does) */
     markStage: EDITORS, fixOwnErrors: ['ops'],
     /* R5: the private deal tables (0040) */
-    readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team']
+    readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'],
+    /* the Overview's "To make next" card */
+    marketingHome: ['marketing']
   };
 
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }
@@ -228,13 +232,14 @@
 
   /* "View as" (stage 11b; Matt, 2026-12-14: "give me a toggle ... to turn off my special view perms so I can see what
      Jonathan or ops managers would see"). The owner alone may look at the workspace pages as one of these people: the
-     names are the roster's own, so "your deals" are that person's. It changes only what the pages draw. The database
+     names are the roster's own, so "your deals" are that person's (Sydney is marketing, not an agent, with no roster row). It changes only what the pages draw. The database
      still knows the owner, so nothing is read or hidden by it that the owner couldn't see, and anything saved is saved
      as the owner (GVC_PROPS.realName). GVC_PROPS.whoAmI applies it; the shell's account menu sets it. */
   var PREVIEWS = [
     { key: 'admin', label: 'Jonathan Conlon', note: 'admin', who: { name: 'Jonathan Conlon', initials: 'JC', role: 'admin', market: null, markets: null } },
     { key: 'ops-nyc', label: 'Ayuen Gai', note: 'ops manager, NYC', who: { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] } },
     { key: 'ops-nj-fl', label: 'James Huber', note: 'ops manager, NJ and FL', who: { name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] } },
+    { key: 'marketing', label: 'Sydney Manno', note: 'marketing', who: { name: 'Sydney Manno', initials: 'SM', role: 'marketing', market: null, markets: null } },
     { key: 'agent-nyc', label: 'Katie Cook', note: 'agent, NYC', who: { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] } },
     { key: 'agent-nj', label: 'Marli Silver', note: 'agent, NJ', who: { name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ', markets: ['NJ'] } },
     { key: 'agent-fl', label: 'Nicole Melveney', note: 'agent, FL', who: { name: 'Nicole Melveney', initials: 'NM', role: 'team', market: 'FL', markets: ['FL'] } },

@@ -136,7 +136,7 @@ check('pages: the deals page is open to exactly the people who can readTrack', [
 check('readDeals: the owner, an admin and an ops manager; never marketing, an agent, the shared sign-in, a site lead or the helper',
   ['owner', 'admin', 'ops', 'marketing', 'team', 'shared', 'site', 'helper'].map(role => SEES_.can({ role }, 'readDeals')), [true, true, true, false, false, false, false, false]);
 check('readDeals, the previews: Jonathan and both ops managers; no agent and not the site lead (so View as an agent opens the track record and no deal sheet)',
-  SEES_.PREVIEWS.map(p => [p.key, SEES_.can(p.who, 'readDeals'), SEES_.of(p.who, { roster }).pageAllowed('deals')].join()), ['admin,true,true', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'agent-nyc,false,true', 'agent-nj,false,true', 'agent-fl,false,true', 'site,false,false']);
+  SEES_.PREVIEWS.map(p => [p.key, SEES_.can(p.who, 'readDeals'), SEES_.of(p.who, { roster }).pageAllowed('deals')].join()), ['admin,true,true', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'marketing,false,true', 'agent-nyc,false,true', 'agent-nj,false,true', 'agent-fl,false,true', 'site,false,false']);
 check('who-sees.js names the capability and nothing of the database behind it', /deal_(records|parties)|may_read_deals/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'js', 'who-sees.js'), 'utf8')), false);
 check('pages: null role nothing', ['overview', 'job', 'guide'].map(k => P.nullRole.pageAllowed(k)), [false, false, false]);
 
@@ -218,7 +218,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
-  readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team']
+  readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
 check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());
@@ -235,7 +235,7 @@ check('markStage: the owner, an admin and an ops manager; never marketing, an ag
 check('markStage is the list of people who edit a listing (ask_stage names the same three roles: scripts/test-migrations.js)', SEES.CAPS.markStage, SEES.CAPS.editFacts);
 check('fixOwnErrors is ops alone, and fixErrors is still owner, admin, marketing (an ops manager is not in it)', [SEES.CAPS.fixOwnErrors, SEES.CAPS.fixErrors, SEES.can({ role: 'ops' }, 'fixErrors')], [['ops'], ['owner', 'admin', 'marketing'], false]);
 check('the previews: Jonathan and both ops managers may mark a stage, an agent and the site lead may not; only the ops managers have fixOwnErrors',
-  SEES.PREVIEWS.map(p => [p.key, SEES.can(p.who, 'markStage'), SEES.can(p.who, 'fixOwnErrors')].join()), ['admin,true,false', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'agent-nyc,false,false', 'agent-nj,false,false', 'agent-fl,false,false', 'site,false,false']);
+  SEES.PREVIEWS.map(p => [p.key, SEES.can(p.who, 'markStage'), SEES.can(p.who, 'fixOwnErrors')].join()), ['admin,true,false', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'marketing,false,false', 'agent-nyc,false,false', 'agent-nj,false,false', 'agent-fl,false,false', 'site,false,false']);
 check('can: the shared sign-in can do nothing', Object.keys(CAP_ROLES).map(c => P.shared.can(c)).filter(Boolean), []);
 check('can: a person\'s state never widens what they may do', [P.james.can('folders'), P.nomarket.can('addNote'), P.nomarket.can('editFacts')], [true, true, false]);
 
@@ -309,17 +309,19 @@ check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'roster.js'), 'utf8'), win);
   const names = win.GVC_ROSTER.map(p => p.name);
   const PREVIEWS = require('../assets/js/who-sees.js').PREVIEWS || [];
-  check('view as: seven people to view as, with these keys, in this order', PREVIEWS.map(x => x.key), ['admin', 'ops-nyc', 'ops-nj-fl', 'agent-nyc', 'agent-nj', 'agent-fl', 'site']);
+  check('view as: eight people to view as, with these keys, in this order', PREVIEWS.map(x => x.key), ['admin', 'ops-nyc', 'ops-nj-fl', 'marketing', 'agent-nyc', 'agent-nj', 'agent-fl', 'site']);
   check('view as: the keys are all different', new Set(PREVIEWS.map(x => x.key)).size, PREVIEWS.length);
-  check('view as: every person is a name on the team roster', PREVIEWS.filter(x => names.indexOf(x.who && x.who.name) === -1).map(x => x.key), []);
+  // marketing is not an agent, so Sydney alone has no roster row
+  check('view as: every person but marketing is a name on the team roster', PREVIEWS.filter(x => x.key !== 'marketing' && names.indexOf(x.who && x.who.name) === -1).map(x => x.key), []);
   check('view as: the label is the person\'s name, and each has a plain note', PREVIEWS.filter(x => x.label !== x.who.name || !x.note || typeof x.note !== 'string').map(x => x.key), []);
   check('view as: every person has name, initials, role, market and markets', PREVIEWS.filter(x => !x.who.name || !x.who.initials || !x.who.role || !('market' in x.who) || !('markets' in x.who)).map(x => x.key), []);
   check('view as: the initials are the name\'s own', PREVIEWS.filter(x => x.who.initials !== x.who.name.split(' ').map(w => w[0]).join('')).map(x => x.key), []);
   check('view as: every role is one the rules know (a real view and a side panel, never "none")',
     PREVIEWS.filter(x => { const w = of(x.who, { roster: win.GVC_ROSTER }); return !w.nav.length || !w.inList; }).map(x => x.key), []);
   check('view as: TJ is the site lead, a roster name, NJ only', PREVIEWS.filter(x => x.key === 'site').map(x => [x.label, x.note, x.who.role, x.who.markets]), [['TJ Verdiglione', 'site lead', 'site', ['NJ']]]);
+  check('marketingHome: marketing alone, and Sydney\'s preview has it', [['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'site', 'helper', undefined].filter(role => of({ role }).can('marketingHome')), PREVIEWS.filter(x => of(x.who, { roster: win.GVC_ROSTER }).can('marketingHome')).map(x => x.key)], [['marketing'], ['marketing']]);
   check('view as: the owner is not among the people to view as', PREVIEWS.filter(x => x.who.role === 'owner' || x.who.role === 'shared').map(x => x.key), []);
-  check('view as: each person is on their own roster row (so "your listings" are theirs)', PREVIEWS.filter(x => !of(x.who, { roster: win.GVC_ROSTER }).isMine({ agentIds: [win.GVC_ROSTER.filter(p => p.name === x.who.name)[0].id] }) && x.who.role === 'team').map(x => x.key), []);
+  check('view as: each person is on their own roster row (so "your listings" are theirs)', PREVIEWS.filter(x => x.who.role === 'team' && !of(x.who, { roster: win.GVC_ROSTER }).isMine({ agentIds: [win.GVC_ROSTER.filter(p => p.name === x.who.name)[0].id] })).map(x => x.key), []);
 }
 
 /* a development home that is a listing of its own (D169): an ops manager elsewhere keeps it, as they had it as a development */

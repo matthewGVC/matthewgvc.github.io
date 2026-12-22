@@ -142,7 +142,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -1518,7 +1518,7 @@ function part(n) {
     await t.page.click('.walk [data-w=next]');
     check('tour: Next moves on, to the agent\'s own deals', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)], ['Step 2 of 5', 'Your deals first']);
     check('tour: the Overview\'s steps, in order (no stat-tiles step; Coming up after the market buttons)', await t.page.evaluate(() => GVC_WALK.STEPS.overview.map(x => x.id)),
-      ['find', 'market', 'coming', 'ownFirst', 'jobs', 'search', 'searchOwn', 'calendar', 'calendarRead', 'errors', 'account']);
+      ['find', 'market', 'toMake', 'coming', 'ownFirst', 'jobs', 'search', 'searchOwn', 'calendar', 'calendarRead', 'errors', 'account']);
     check('tour: the Coming up step points at the Coming up card, which is on the page', await t.page.evaluate(() => [GVC_WALK.STEPS.overview.filter(x => x.id === 'coming')[0].target, !!document.querySelector(GVC_WALK.STEPS.overview.filter(x => x.id === 'coming')[0].target)]), ['#upCard', true]);
     await t.page.click('.walk [data-w=skip]');
     check('tour: Skip closes it and it stays seen', [await t.page.$('.walk'), await t.page.evaluate(() => localStorage.getItem('gvc.walk.overview'))], [null, String(await t.page.evaluate(() => GVC_WALK.VERSION))]);
@@ -2402,6 +2402,86 @@ function part(n) {
     await t.page.fill('#wsSearch', 'sample');
     await t.page.waitForTimeout(400);
     check('showings line: a search redraws the page and leaves the open fold open', await t.page.$$eval('#shWait details[open]', e => e.length), 1);
+    await t.ctx.close();
+  }
+
+  /* ---------- To make next: marketing's card on the Overview (to-make.js has its own test for the rules) ---------- */
+  if (part(14)) {
+    const SYDNEY = { name: 'Sydney Manno', initials: 'SM', role: 'marketing' };
+    const dayAgo = n => { const d = new Date(NOW); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const file = name => ({ name, modified: iso(NOW - 9 * 864e5), archived: false });
+    const vals = { price: 1000000, beds: 2, baths: 2, maintenance: 2000 };
+    const facts = Object.fromEntries(Object.keys(vals).map(k => [k, { value: vals[k], source: 'DE', bySource: { DE: vals[k] } }]));
+    const home = (id, name, over) => Object.assign({ id, slug: id, label: id, kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1, folder_state: 'linked', drive_folder: 'f/' + id, side: 'list',
+      created_at: '2026-01-01T12:00:00Z', de_listing_id: '70' + id.slice(1), de: { price: 1000000, beds: 2, baths: 2, listingUrl: 'https://www.elliman.com/x/70' + id.slice(1), pageFactsAt: iso(NOW) }, match: { list: [] }, milestones: { listedOn: { on: dayAgo(20) } }, asana: { checklist: [] },
+      core: Object.assign({ address: name, propertyType: 'Co-op', agentIds: ['katie-cook'], facts }, vals),
+      scan: { scannedAt: '2026-12-21T17:00:00Z', pieces: { floorplan: [file('plan.pdf')], showsheet: [file('sheet.pdf')], photos: [file('1.jpg')] }, health: { counts: { photos: { usable: 9, raw: 0 } } } } }, over);
+    const noSheet = { scan: { scannedAt: '2026-12-21T17:00:00Z', pieces: { floorplan: [file('plan.pdf')] }, health: { counts: { photos: { usable: 0, raw: 4 } } } } };
+    const HOMES = () => rowsFor({ changes: [], properties: [
+      home('m1', '1 Needs Rd', noSheet), home('m2', '2 Ready Rd'),
+      home('m3', '3 Jersey Rd', Object.assign({ market: 'NJ', folder_state: 'unlinked', drive_folder: null, stage: 'Prep', de_listing_id: null, milestones: {} })),
+      home('m4', '4 Contract Rd', { stage: 'In contract' }), home('m5', '5 House Rd', Object.assign({ dev_project_id: 'd1' }, noSheet)), home('m6', '<img src=x onerror="window.__xss=1">', noSheet),
+      home('s1', '1 Sold Rd', { de_listing_id: '801', stage: 'Sold', milestones: { closedOn: { on: dayAgo(20), planned: false } } }), home('s2', '2 Sold Rd', { de_listing_id: '802', market: 'NJ', stage: 'Sold', milestones: { closedOn: { on: dayAgo(20), planned: false } } })],
+      piece_requests: [{ property_id: 's1', tool: 'brochure', status: 'working' }] });
+    const cardOf = page => page.evaluate(() => {
+      const c = document.getElementById('makeCard'); if (!c) return null;
+      const T = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : null, rows = sel => [...c.querySelectorAll(sel + ' .mk-r')].map(r => [T(r.querySelector('.mk-n b')), T(r.querySelector('.mk-p')), T(r.querySelector('.mk-p b')), T(r.querySelector('.mk-f'))]);
+      return { h: T(c.querySelector('h2')), when: T(c.querySelector('.mk-when')), make: rows('#makeList'), none: rows('#makeNone'), sold: rows('#makeSold'), open: [...c.querySelectorAll('details')].map(d => d.id + ':' + d.open) };
+    });
+    const taskLines = page => page.$$eval('#tlist .todo-i', els => els.map(e => e.textContent).filter(x => /Sold Rd/.test(x)).length);
+
+    t = await open(browser, { rows: HOMES(), members: [SYDNEY], folded: true });
+    let c = await cardOf(t.page);
+    check('to make: what is needed, the next piece in bold, whether the facts can be used; a development\'s house is not here', c && c.make, [
+      ['<img src=x onerror="window.__xss=1">', 'Photos (4 raw, none edited) · Showsheet', 'Photos (4 raw, none edited)', 'Facts match Elliman'],
+      ['1 Needs Rd', 'Photos (4 raw, none edited) · Showsheet', 'Photos (4 raw, none edited)', 'Facts match Elliman'],
+      ['3 Jersey Rd', 'No Drive folder linked, so its pieces can\'t be checked', null, 'Missing taxes · No Elliman listing linked: check the facts before printing']]);
+    check('to make: nothing to make, and what sold listings still owe, both closed', c && [c.none, c.sold, c.open], [
+      [['2 Ready Rd', null, null, 'Facts match Elliman'], ['4 Contract Rd', null, null, null]],
+      [['1 Sold Rd', 'Brochure being made · Just Sold postcard not made', null, null], ['2 Sold Rd', 'Just Sold postcard not made', null, null]], ['makeNone:false', 'makeSold:false']]);
+    check('to make: its heading, the day the folders were read, first on the board, and never folded', [c && c.h, c && c.when, await t.page.evaluate(() => { const e = document.getElementById('makeCard'); return [e === document.getElementById('board').firstElementChild, !!e.querySelector('.mk-r').offsetParent]; })],
+      ['To make next', 'Folders read Dec 21', [true, true]]);
+    check('to make: a row is one link to the listing, and the card has no button of any kind', await t.page.evaluate(() => [document.querySelector('#makeList .mk-r').getAttribute('href'), document.querySelectorAll('#makeCard button, #makeCard input').length]), ['job/?listing=m6', 0]);
+    check('to make: the sold lines are in one place, not on Tasks too', await taskLines(t.page), 0);
+    check('to make: a name is text, and no page errors', [await t.page.evaluate(() => window.__xss || null), t.errors], [null, []]);
+    await t.page.click('#makeNone summary');
+    await t.page.fill('#wsSearch', 'zzzz');
+    c = await cardOf(t.page);
+    check('to make: the search does not cut it, and an opened list stays open', [c.make.length, c.open], [3, ['makeNone:true', 'makeSold:false']]);
+    await t.page.fill('#wsSearch', '');
+    await t.page.click('#mkt [data-v="NJ"]');
+    c = await cardOf(t.page);
+    check('to make: a market button cuts every list', [c.make.map(r => r[0]), c.none, c.sold.map(r => r[0])], [['3 Jersey Rd'], [], ['2 Sold Rd']]);
+    await t.page.click('#mkt [data-v="FL"]');
+    c = await cardOf(t.page);
+    check('to make: a market with nothing says so, and names no day', [c.make, c.when, await text(t.page, '#makeCard .up-empty'), c.open], [[], null, 'Nothing to make right now.', []]);
+    await t.page.click('#mkt [data-v=""]');
+    check('to make: back to every market, the list opened before is still open', (await cardOf(t.page)).open, ['makeNone:true', 'makeSold:false']);
+    const mktReads = t.urls.slice().sort();
+    await t.ctx.close();
+
+    /* everyone else: no card, the sold lines on Tasks, and not one read more for marketing than for an admin */
+    for (const [role, market, onTasks] of [['owner', null, 3], ['admin', null, 3], ['ops', 'NYC', 2], ['team', 'NYC', 0], ['shared', null, 0]]) {
+      t = await open(browser, { rows: HOMES(), members: [{ name: 'Some One', initials: 'SO', role, market }] });
+      check('to make: ' + role + ' has no card, and the board is as it was', [await t.page.$('#makeCard'), await t.page.evaluate(() => document.getElementById('board').firstElementChild.className), await taskLines(t.page), t.errors], [null, 'split', onTasks, []]);
+      if (role === 'admin') check('to make: marketing reads what an admin reads, less the showings line, which is not theirs', mktReads, t.urls.filter(u => !/kind=eq\.listing_showing|typed_showings|showing_feedback/.test(u)).sort());
+      await t.ctx.close();
+    }
+    /* the card failing costs nothing else */
+    for (const [how, o] of [['its script missing', { block: ['to-make.js'] }], ['a script it needs missing', { block: ['kit-track.js'] }],
+      ['throwing', { init: ['document.addEventListener("DOMContentLoaded", function () { window.GVC_TOMAKE.lists = function () { throw new Error("x"); }; }); var k; Object.defineProperty(window, "GVC_TOMAKE", { configurable: true, get: function () { return k; }, set: function (v) { v.lists = function () { throw new Error("x"); }; k = v; } });'] }]]) {
+      t = await open(browser, Object.assign({ rows: HOMES(), members: [SYDNEY] }, o));
+      check('to make, ' + how + ': no card, the board stands, Tasks has the sold lines', [await t.page.$('#makeCard'), (await ovNames(t.page)).length > 0, await taskLines(t.page), t.errors], [null, true, 3, []]);
+      await t.ctx.close();
+    }
+    /* under it, "Since you last looked" keeps its place above the jobs */
+    { const R = HOMES(); R.changes = [{ id: 'x1', property_id: 'm2', at: iso(NOW - 864e5), field: 'stage', old_value: 'Prep', new_value: 'Live', source: 'Asana' }];
+      t = await open(browser, { rows: R, members: [SYDNEY] });
+      check('to make: the card, then what changed, then the jobs', await t.page.$$eval('#board > *', els => els.map(e => e.id || e.className)), ['makeCard', 'since', 'split']);
+      await t.ctx.close(); }
+    /* a phone */
+    t = await open(browser, { rows: HOMES(), members: [SYDNEY], viewport: { width: 375, height: 800 } });
+    check('to make, a phone: no sideways scroll, every row and closed list tall enough to tap', await t.page.evaluate(() => [document.documentElement.scrollWidth <= 375, [...document.querySelectorAll('#makeList .mk-r, #makeCard summary')].every(e => e.getBoundingClientRect().height >= 44)]), [true, true]);
     await t.ctx.close();
   }
 

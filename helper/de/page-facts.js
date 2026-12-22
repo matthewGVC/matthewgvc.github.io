@@ -9,7 +9,8 @@
        no property type neither is read (which one it is can't be told).
        Money is a number per month; lotSize is DE's own words ("0.35 acres").
      needsPage(job, deRow, now) → true when the page was never read, the price
-       changed since it was read, or it was read 7 or more days ago.
+       changed since it was read, it was read 7 or more days ago, or the job has
+       been linked to another listing since (moved(job, deRow)).
      await readPageFacts(page, row, propertyType)  opens row.listingUrl, only when it is an
        https page on elliman.com; anything else throws, and the DE run logs it
        ("DE page not read: ...") and skips the page.
@@ -60,8 +61,15 @@ function parsePageFacts(text, propertyType) {
   return out;
 }
 
+/* the job's snapshot is of another listing: it was relinked since the last run */
+function moved(job, deRow) {
+  const url = ((job && job.de) || {}).listingUrl;
+  return !!(url && deRow && deRow.id && !FACTS.isListingUrl(url, deRow.id));
+}
+
 function needsPage(job, deRow, now) {
   const de = (job && job.de) || {};
+  if (moved(job, deRow)) return true;
   if (!de.pageFactsAt) return true;
   if (deRow && deRow.price != null && de.pageFactsPrice !== deRow.price) return true;
   return (now || new Date()).getTime() - new Date(de.pageFactsAt).getTime() >= WEEK;
@@ -82,4 +90,4 @@ async function readPageFacts(page, row, propertyType) {
   return parsePageFacts(text, propertyType);
 }
 
-module.exports = { parsePageFacts, needsPage, readPageFacts, PAGE_FACTS };
+module.exports = { parsePageFacts, moved, needsPage, readPageFacts, PAGE_FACTS };

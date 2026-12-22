@@ -509,7 +509,10 @@
     return { ok: true, value: t.trim() };
   }
 
-  return { RANK: RANK, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
+  /* is this Elliman page address the one of listing `id`? (the address always holds the listing's own number) */
+  function isListingUrl(url, id) { return !!id && new RegExp('(^|\\D)' + String(id).replace(/\W/g, '') + '(\\D|$)').test(String(url || '')); }
+
+  return { RANK: RANK, isListingUrl: isListingUrl, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
            READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownValue: shownValue, factSame: factSame,
            BADGE: BADGE, FIELDS: FIELDS, GROUPS: GROUPS, typeOf: typeOf, typeWord: typeWord, homeKind: homeKind, costsFor: costsFor, fieldsFor: fieldsFor, shown: shown, clear: clear, forget: forget, parseValue: parseValue };
 });

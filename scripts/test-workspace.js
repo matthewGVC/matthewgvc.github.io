@@ -2254,6 +2254,36 @@ function part(n) {
     t = await open(browser, { rows: SR(), block: ['since.js'] });
     check('since: its script not arriving costs only the block, never the board', [await t.page.$('#since'), await visible(t.page, '#board'), await t.page.$('#couldntLoad'), await t.page.$$eval('#jobs a.pj', e => e.length)], [null, true, null, 6]);
     await t.ctx.close();
+    /* developments: each person's own, by who-sees.js; no read more, no value on the page */
+    { const day = n => iso(NOW - n * 864e5).slice(0, 10), E = n => ({ done: true, on: day(n), source: 'Asana', auto: true, note: PLANT, evidence: '9' });
+      const D = (id, name, market, over) => Object.assign({ id, slug: id, label: name, market, status: 'active', milestones: { renders: E(2) }, facts: { kind: 'multi' }, overview: {}, folder_state: 'linked', drive_folder: 'v', version: 1 }, over);
+      const DR = () => {
+        const R = rowsFor({ changes: [] });
+        R.dev_projects = [D('dj', XSS + ' Towers', 'NJ'), D('df', 'Sample Shores', 'FL', { facts: { kind: 'multi', completion: 'Q4 2027' } }), D('dz', 'Dormant Dunes', 'NJ', { status: 'dormant' })];
+        R.properties.push(L('uj', '1 Unit Way', { market: 'NJ', dev_project_id: 'dj', core: { address: '1 Unit Way', agentIds: ['katie-cook'] } }));
+        const c = (id, field, d, over) => ch('x', field, d, Object.assign({ id: 'dr' + id + field, property_id: null, dev_project_id: id, old_value: null, new_value: E(2) }, over));
+        R.changes = [c('dj', 'milestones', 1), c('df', 'milestones', 2), c('df', 'facts', 1.5, { old_value: PLANT, new_value: 'Q4 2027', source: 'Matt' }), c('dz', 'milestones', 1), c('dj', 'milestone_hints', 1), ch('p3', 'beds', 1.2)];
+        return R;
+      };
+      const NJ = XSS + ' Towers ticked off Renders.', FL = 'Sample Shores ticked off Renders. The completion date also changed.', LIST = '12 Sample Lane had 1 detail updated.';
+      const AG = m => ({ name: 'Katie Cook', initials: 'KC', role: 'team', market: m, markets: [m] });
+      t = await open(browser, { rows: DR() });
+      check('since, developments, owner: one line each among the listings, newest first; a dormant one has none', await lines(t.page), [NJ, LIST, FL]);
+      check('since, developments: the line opens the development; the name is text; no value or note on the page; nothing more is read',
+        [await t.page.$eval('#sinceList li a', a => a.getAttribute('href')), await t.page.evaluate(() => window.__xss || null), await t.page.$$eval('#since b *', n => n.length), /Planted|\$|9,999|2027/.test(await text(t.page, '#since')), t.reads.filter(x => x === 'GET changes').length, t.reads.filter(x => x === 'GET dev_projects').length, t.errors], ['job/?dev=dj', null, 0, false, 2, 1, []]);
+      await t.page.click('#mkt button[data-v="FL"]');
+      check('since, developments: the market switch cuts them', await lines(t.page), [FL]);
+      await t.ctx.close();
+      for (const [who, member, want] of [['ops, New York', AYUEN, null], ['ops, Florida', KARL, [FL]], ['marketing', { name: 'Mia Marketer', initials: 'MM', role: 'marketing' }, [NJ, LIST, FL]],
+        ['a New Jersey agent with a home on it', AG('NJ'), [NJ]], ['a Florida agent with none there', AG('FL'), null], ['a New York agent, even on a New Jersey home', AG('NYC'), null], ['the shared sign-in', SHARED, null]]) {
+        t = await open(browser, { rows: DR(), members: [member] });
+        const got = await lines(t.page);
+        check('since, developments, ' + who, [got.length ? got : null, t.errors], [want, []]);
+        await t.ctx.close();
+      }
+      t = await open(browser, { rows: DR(), block: ['dev-milestones.js'] });
+      check('since, developments: without the phase script the board still draws', [await visible(t.page, '#board'), await t.page.$$eval('#jobs a.pj', e => e.length) > 0], [true, true]);
+      await t.ctx.close(); }
     /* the words: the stored Live reads Active in the sentence (words.js is on for this one page) */
     { const R = rowsFor(); R.changes = [ch('p3', 'stage', 1, { old_value: 'Prep', new_value: 'Live' })];
       const ctx = await browser.newContext(); await ctx.addInitScript(() => { try { localStorage.removeItem('gvc.words.raw'); } catch (e) { /* about:blank */ } });

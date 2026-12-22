@@ -26,6 +26,7 @@
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting; the helper's). null or not given: not known
+             homes    the other listings of this home, by place (M43; the helper's)
        code    'M1' … 'M35'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
@@ -149,6 +150,9 @@
           says where the standard would put one. Takes M6's place. A deal on a development, a Pitch, and any deal
           past In contract never gets it (M6 stays). Its Make its folder queues a folder_requests row (owner and ops).
           Values { path, type, address, unit, town, why, certain, stage }. fixAt Drive.
+     M43  No zip code (R10): an open listing (Prep, Live, Accepted offer, In contract) whose Asana task has the Zip field, blank. Not a home still being built (its task in TJ New Dev).
+          No line when the task has no such field. Values { de } (Elliman's zip, or null). fixAt Asana.
+          When Elliman's, a typed one and those of the home's other listings (ctx.homes) aren't all one zip, the line says so and values.disagree lists them.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -717,6 +721,18 @@
           { have: ptHave }, 'Asana', null, toMatt(true));
       }
 
+      /* M43: a blank Zip on an open listing (R10) */
+      if (PREP_ON.indexOf(stage) !== -1 && CLOSED.indexOf(stage) === -1 && !a.gone && !/TJ New Dev/i.test(String(a.section || '')) && Object.prototype.hasOwnProperty.call(f, '📍 Zip') && empty(f['📍 Zip'])) {
+        // every zip on record for this home, less what is only shown: Elliman's and a person's, here and on its other listings
+        var z43 = deZip(de), says43 = [], z43s = [];
+        var see43 = function (z, words) { if (!z) return; if (z43s.indexOf(z) === -1) z43s.push(z); if (says43.indexOf(words) === -1) says43.push(words); };
+        var typed43 = function (r) { return zip5((((((r.core || {}).facts || {}).zip || {}).bySource) || {}).Matt); };
+        see43(z43, 'DE says ' + z43); see43(typed43(job), typed43(job) + ' was typed in the workspace');
+        (ctx.homes || []).forEach(function (r) { [deZip(r.de), typed43(r)].forEach(function (z) { see43(z, 'another listing of this home says ' + z); }); });
+        if (z43s.length > 1) add('M43', 'M43', 'Asana has no zip code for this listing, and our records disagree: ' + says43.slice(0, -1).join(', ') + ' and ' + says43[says43.length - 1] + '.', { de: z43, disagree: z43s.sort() }, 'Asana');
+        else add('M43', 'M43', 'Asana has no zip code for this listing.' + (z43 ? ' DE says ' + z43 + '.' : ''), { de: z43 }, 'Asana');
+      }
+
       /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */
       var rule = scan && scan.folderRule;
       if (rule && job.drive_folder && job.folder_state !== 'unlinked' && !graveyard(a)) {
@@ -913,6 +929,7 @@
     M26: 'Asana\'s zip code disagrees with DE\'s.',
     M27: 'The exclusive ends within two weeks. Extend it in Asana if the listing carries on.',
     M28: 'The listing is Sold or Rented but its Asana task is still open. A closed deal is Complete; Post-Closing is only for one waiting on its commission or a review.',
+    M43: 'The listing\'s Asana task has no zip code. Only for a listing that is still open.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner and ops managers).',

@@ -64,16 +64,16 @@
     var asked = FX().changes(g ? g.row.value : l && (l.kind === 'failed' || l.kind === 'old') ? l.row.value : {}), seen = now(a);   // what a failed save asked for
     var opts = o.options.map(function (x, i) {
       var iid = id + '-' + i, own = x.input && asked[x.input];
-      var use = own ? { label: 'Use it', value: own, say: (seen[x.input] ? 'Asana has ' + FX().words(seen[x.input]) + '. ' : '') + 'You asked for ' + FX().words(own) + '. ' } : x.use;
-      var box = x.input ? '<input class="inp" type="date" id="' + iid + '" data-herein="' + i + '"' + (pick ? ' aria-label="' + esc(x.label) + '"' : '') + '>' +
+      var use = own ? { label: 'Use it', value: own, say: (seen[x.input] ? 'Asana has ' + FX().show(x.input, seen[x.input]) + '. ' : '') + 'You asked for ' + FX().show(x.input, own) + '. ' } : x.use;
+      var box = x.input ? '<input class="inp"' + (x.input === 'zip' ? ' type="text" inputmode="numeric" maxlength="5" autocomplete="off" value="' + esc(own ? '' : x.value || '') + '"' : ' type="date"') + ' id="' + iid + '" data-herein="' + i + '"' + (pick ? ' aria-label="' + esc(x.label) + '"' : '') + '>' +
         (use ? '<span class="fxu">' + esc(use.say || '') + '<button class="lnk" type="button" data-hereuse="' + esc(use.value) + '" data-for="' + iid + '">' + esc(use.label) + '</button></span>' : '') : '';
       if (pick) return '<div class="fxo"><label class="fxr"><input type="radio" name="' + id + '" value="' + i + '"> <span>' + esc(x.label) + '</span></label>' + box + '</div>';
       return x.input ? '<div class="fxo"><label for="' + iid + '">' + esc(x.label) + '</label>' + box + '</div>' : '';
     }).join('');
-    var one = !pick && o.options[0].set;
+    var one = !pick && o.options[0].set, full = one || (!pick && o.options[0].value && !asked[o.options[0].input]);   // something to save as it opens
     return (o.ask ? '<p class="fxq" id="' + id + '-q">' + esc(o.ask) + '</p>' : '') + '<div class="fxg"' + (pick ? ' role="radiogroup" aria-label="' + esc(o.ask || 'Which is it?') + '"' : '') + '>' + opts + '</div>' +
       '<p class="fxn">' + esc((o.note ? o.note + ' ' : '') + FX().WHERE) + '</p>' +
-      '<div class="fxb"><button class="b sm primary" type="button" data-heresave' + (one ? '' : ' disabled') + '>' + esc(one ? o.options[0].label : 'Save to Asana') + '</button><button class="b sm" type="button" data-hereoff>Cancel</button></div>' +
+      '<div class="fxb"><button class="b sm primary" type="button" data-heresave' + (full ? '' : ' disabled') + '>' + esc(one ? o.options[0].label : 'Save to Asana') + '</button><button class="b sm" type="button" data-hereoff>Cancel</button></div>' +
       (o.off && it.href ? '<p class="fxn">If it ended, <a class="link" href="../' + esc(it.href) + '">take it off the market on its page</a>.</p>' : '');
   }
   function openForm(li, it, a) {
@@ -85,7 +85,7 @@
     if (!f._fx) { f._fx = true; f.addEventListener('input', function (e) { chose(f, e.target); }); f.addEventListener('keydown', function (e) { 
       if (e.key === 'Escape' && !busy) { e.stopPropagation(); shut(li); }
       var go = f.querySelector('[data-heresave]');
-      if (e.key === 'Enter' && e.target.type === 'date') { e.preventDefault(); if (go && !go.disabled) go.click(); } }); }
+      if (e.key === 'Enter' && e.target.hasAttribute('data-herein')) { e.preventDefault(); if (go && !go.disabled) go.click(); } }); }
     (f.querySelector('input') || f.querySelector('button')).focus();
   }
   function shut(li) {
@@ -94,7 +94,7 @@
     f.hidden = true; f.innerHTML = ''; li.querySelector('.msg').textContent = '';
     b.setAttribute('aria-expanded', 'false'); b.focus();
   }
-  /* typing a date picks its choice; Save comes on once there is something to save */
+  /* typing a date (or a zip) picks its choice; Save comes on once there is something to save */
   function chose(f, el) {
     var i = el && el.getAttribute('data-herein'), r = i !== null && f.querySelector('input[type="radio"][value="' + i + '"]');
     if (r && el.value) r.checked = true;

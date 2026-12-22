@@ -26,6 +26,7 @@
 'use strict';
 
 const M = require('../assets/js/match-check.js');
+const { isDuplicate } = require('./asana/link.js');
 
 function matchUpdate(row, list, now, owner, runId) {
   const r = M.merge(row.match, list, now);
@@ -67,10 +68,13 @@ async function storeMatches(o) {
   const placeOf = new Map(rows.map(r => [r.id, r.place_id || null]));
   const devs = (o.devs || await devRows(client)).map(d => Object.assign({}, d, { house_place_id: (d.house_listing_id && placeOf.get(d.house_listing_id)) || null }));
   const library = rows.filter(r => !r.stage);
+  // the listings whose zip says something about their home's (M43), by place: the ones the zip fill goes by too
+  const atPlace = new Map();
+  rows.filter(r => r.place_id && r.side !== 'buy' && r.stage !== 'Archived' && !(r.asana && (r.asana.gone || isDuplicate(r.asana.name)))).forEach(r => atPlace.set(r.place_id, (atPlace.get(r.place_id) || []).concat(r)));
   const out = { stored: 0, errors: [] };
   for (const p of rows) {
     if (!p.stage || (o.skip && o.skip.has(p.id))) continue;   // library rows aren't jobs
-    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, library, devs }), now, { property_id: p.id }, runId);
+    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, library, devs, homes: (atPlace.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
     if (!u) continue;
     try {
       const r = await client.update('properties', { id: p.id }, { match: u.match }, { version: p.version });

@@ -188,7 +188,7 @@ function build(rows, opts) {
     if (!sh || !opts.now) return '';
     const houses = new Set((rows.devProjects || []).map(d => d.house_listing_id).filter(Boolean));
     const owner = {};
-    listings.forEach(j => { if (!j.devProjectId || houses.has(j.id)) owner[j.id] = j; });
+    listings.forEach(j => { if (!j.devProjectId || j.ownListing || houses.has(j.id)) owner[j.id] = j; });
     devs.forEach(j => { if (j.house) owner[j.house.id] = j; });
     const list = S.join(sh.events, sh.typed), wait = new Set(S.waiting(list, sh.feedback, today)), by = {};
     S.week(list, opts.now).forEach(e => {

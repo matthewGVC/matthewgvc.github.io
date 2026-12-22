@@ -594,7 +594,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
   JP.redraw = function () { if (state.row) render(); };
 
   function ctx() {
-    return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, see: state.see, folderReq: state.folderReq, dev: state.dev, drive: state.drive, W: W, I: I, esc: esc,
+    return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, see: state.see, folderReq: state.folderReq, dev: state.dev, lot: state.lot, drive: state.drive, W: W, I: I, esc: esc,
       doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, onSheet: paintRebuild,
       currentRow: function () { return state.row; } };
   }

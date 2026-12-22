@@ -175,7 +175,22 @@ async function search(page, q) {
       await t.ctx.close();
       check(who + ', the search: 619 Bradley once', await (async () => { t = await open(browser, who, ''); const r = (await search(t.page, 'bradley')).map(x => x[2]); await t.ctx.close(); return r; })(), who === 'nyc' ? [] : ['listing=619-bradley-ave']);
     }
+    /* ---------- showings at a lot's second house: a listing of its own ---------- */
+    const past = { id: 'e9', event_key: 'k9', title: 'Showing', location: null, starts_at: iso(-3), ends_at: null, all_day: false, kind: 'listing_showing', cancelled: false, market: 'NJ', agent_ids: ['marli-silver'], place_id: null, property_id: 'o2', notes_feedback: [] };
+    const shown = () => Object.assign(BOOK(), { calendar_events: [past] });
+    t = await open(browser, 'matt', 'job/?listing=405-old-bridge-rd-house-2', { book: shown() });
+    await t.page.waitForFunction(() => /Add a showing/.test((document.querySelector('#showingsCard') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    check('job page, a listed House 2: showings can be written down, and the owner\'s update is there', await t.page.$eval('#showingsCard', c => [/Add a showing/.test(c.textContent), !!c.querySelector('#shwUp')]), [true, true]);
+    await t.ctx.close();
+    t = await open(browser, 'marli', '', { book: shown() });
+    await t.page.waitForFunction(() => /needs? feedback/.test(document.body.innerText), null, { timeout: 8000 }).catch(() => {});
+    check('Overview: that showing is on the feedback line', await t.page.evaluate(() => /1 showing needs feedback/i.test(document.body.innerText)), true);
+    await t.ctx.close();
     /* ---------- the Sunday email: once each ---------- */
+    {
+      const bk = BOOK(), h = require('../helper/weekly-report.js').build({ properties: bk.properties, devProjects: bk.dev_projects, changes: [], showings: { events: [past], typed: [], feedback: [] } }, { today: day(0), nyToday: day(0), now: NOW }).html;
+      check('the email: a listed House 2\'s showing is counted', /405 Old Bridge Rd \(House 2\): 1 showing/.test(h.replace(/<[^>]*>/g, '')), true);
+    }
     {
       const bk = BOOK(), r = require('../helper/weekly-report.js').build({ properties: bk.properties, devProjects: bk.dev_projects, changes: [] }, { today: day(0), nyToday: day(0) });
       const devs = r.html.split('>New developments<')[1] || '', times = (re) => (devs.match(re) || []).length;

@@ -38,7 +38,7 @@
   function wire(host, ctx) {
     if (!host || !ctx || ctx.kind !== 'listing' || !ctx.row || !global.GVC_CAL || !global.GVC_SHOWINGS) return;
     var CAL = global.GVC_CAL, S = global.GVC_SHOWINGS, P = global.GVC_PROPS, esc = ctx.esc, row = ctx.row, id = encodeURIComponent(row.id);
-    var unit = !!row.dev_project_id && !ctx.dev;
+    var unit = !!row.dev_project_id && !ctx.dev && !ctx.lot;   // ctx.lot: a house on a two-home lot is a listing of its own
     var deal = { agentIds: (row.core && row.core.agentIds) || [] };
     var list = [], fbs = [], fbOk = true, typedOk = true, who = null, busy = false;
 

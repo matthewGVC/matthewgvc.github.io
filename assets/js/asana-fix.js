@@ -13,6 +13,7 @@
 
      nyDay(ms) New York's day; clearAsk(keys, kind) the question before a date is cleared
      KEYS, DATES, has(key), asanaField(key), label(key, kind), formKeys(kind)
+     underDev(row)          a development's home that is not listed yet
      fits(row)              may this listing be edited at all (not who may: that is GVC_SEES 'fixInAsana' and the market)
      isOn(sw, market, now)  the sync_state row of kind 'fix-write' allows this market and was checked in the last 15 minutes
      stored(row)            { key: value or null } as the workspace last read Asana; a field the task lacks is absent
@@ -26,6 +27,7 @@
          kind 'waiting' | 'done' | 'newer' | 'failed' | 'old' | 'unsure'; act 'look' | 'retry' | null
      overlay(rows, stored, now) → { key: value } the asked dates to show in place of the stored ones
      caughtUp(row, stored)  the workspace holds everything a refused row's `seen` names: "Look again" may open the form
+     stale(row, now)        asked more than a day ago: a failure that old is not shown any more
      failedText(error)      what Facts and the agents card say when one of the six older fields could not be sent
      note(value, kind)      the line the history gets; said(e) a refusal by the database in plain words
      SAY                    every reason the desktop app stores on a failed row; SAID the database's; HINTS the form's
@@ -149,13 +151,13 @@
       case 'M34': return kind === 'rental' ? null : one([{ id: 'closed', label: 'It closed on', input: 'closedOn' }, { id: 'expect', label: 'New expected closing', input: 'ccOn' }],
         { pick: true, note: 'This fills in the date. The stage is still changed in Asana.' });
       case 'M33': {
-        var c = now.closedOn || v.closedOn;
+        var c = now.closedOn;   // Asana's own, as last read: never the line's older copy
         if (!c) return null;
         if (kind === 'rental') return one([{ id: 'clear', label: 'Clear the date', set: { closedOn: null } }, { id: 'closed', label: 'It closed on', input: 'closedOn' }], { pick: true });
         if (!now.ccOn) return one({ id: 'move', label: 'Move ' + words(c) + ' to Contract closing', set: { closedOn: null, ccOn: c } });
-        if (now.ccOn === c) return one({ id: 'keep', label: 'Clear Closed and keep ' + words(c) + ' in Contract closing', set: { closedOn: null } });
+        if (now.ccOn === c) return one({ id: 'keep', label: 'Clear Closed in Asana and keep ' + words(c) + ' in Contract closing', set: { closedOn: null } });
         return one([{ id: 'keep', label: words(now.ccOn) + ' (Contract closing now)', set: { closedOn: null } }, { id: 'move', label: words(c) + ' (Closed now)', set: { closedOn: null, ccOn: c } }],
-          { pick: true, ask: 'Which day do you expect to close?' });
+          { pick: true, ask: 'Which day do you expect to close?', note: 'Closed is cleared either way.' });
       }
       case 'M5': return one({ id: 'closed', label: label('closedOn', kind), input: 'closedOn', use: realDay(v.de) && v.de <= today ? { label: 'Use Elliman\'s date, ' + words(v.de), value: v.de } : null });
       case 'M23': { var m = own(BY_FIELD, v.missing) ? BY_FIELD[v.missing] : null; return m ? one({ id: 'date', label: label(m, kind), input: m }) : null; }
@@ -163,7 +165,7 @@
         var set = {}, names = [];
         if (v.aoDate) { set.acceptedOfferOn = null; names.push(label('acceptedOfferOn', kind)); }
         if (v.csDate) { set.contractOn = null; names.push(label('contractOn', kind)); }
-        return names.length ? one({ id: 'clear', label: 'Clear ' + names.join(' and '), set: set }) : null;
+        return names.length ? one({ id: 'clear', label: 'Clear ' + names.join(' and ') + ' in Asana', set: set }) : null;
       }
       case 'M26': return /^\d{5}$/.test(String(v.de || '')) ? one({ id: 'zip', label: 'Use Elliman\'s zip, ' + v.de, set: { zip: String(v.de) } }) : null;
       case 'M7': return line.key === 'M7:elliman' && String(v.paste || '').indexOf(LINK) === 0 ? one({ id: 'link', label: 'Put the Elliman link in Asana', set: { listingUrl: String(v.paste) } }) : null;
@@ -181,6 +183,7 @@
     number: 'Asana takes only a number there',
     choice: 'Asana has no such choice. Tell Matt',
     link: 'this listing\'s Asana link has changed. Tell Matt',
+    fit: 'this listing can\'t be changed from here any more. Change it in Asana',
     duplicate: 'the Asana task is marked as a duplicate. Tell Matt',
     dark: 'this is switched off right now. Change it in Asana',
     cap: 'that is all the changes for today. Change it in Asana',
@@ -208,6 +211,7 @@
     'bad value': 'That can\'t be saved here. Change it in Asana.'
   };
   var NOT_SENT = 'The change did not go through. Try again.';
+  var WHERE = 'Saved in Asana, on this listing\'s task.';   // every form says it
   var HINTS = { ccOn: 'The day you expect to close.', closedOn: 'Only once it has closed.' };
   var CLOSED_WORDS = { waited: 'Asana\'s new date has not reached this page yet. Look at it in Asana.', reading: 'Reading Asana\'s new date…' };
 
@@ -265,7 +269,7 @@
       return landed(w, now) && Object.keys(w.value || {}).some(function (k) { return has(k) && isOld(rows, 0, k, held[k], now); })
         ? say('done', 'Asana has it. This page catches up in a minute or two.') : null;
     }
-    if (w.status !== 'failed' || age(w.asked_at, now) >= DAY_MS) return null;
+    if (w.status !== 'failed' || stale(w, now)) return null;
     var e = String(w.error || '').trim().replace(/[.\s]+$/, '');
     if (e === SAY.changed) return say('newer', newerText(w, kind), 'look');
     if (e === SAY.maybe) return say('unsure', 'Asana did not answer. Check Asana before trying again.');
@@ -273,6 +277,7 @@
     if (e === SAY.old) return say('old', OLD, 'retry');
     return say('failed', 'Asana could not be updated: ' + (e || SAY.wrong) + '. Nothing changed.', 'retry');
   }
+  function stale(w, now) { return age(w && w.asked_at, now) >= DAY_MS; }
   function caughtUp(w, held) { var s = (w && w.seen) || {}; return Object.keys(s).every(function (k) { return same(s[k], held[k]); }); }
 
   function note(value, kind) {
@@ -289,10 +294,11 @@
   function failedText(error) {
     var e = String(error || '').trim().replace(/[.\s]+$/, '');
     if (e === SAY.maybe) return 'Asana did not answer. Check Asana before trying again.';
+    if (e === SAY.changed) return 'Not saved in Asana: it already has a different value there.';
     return 'Asana could not be updated: ' + (Object.keys(SAY).some(function (k) { return SAY[k] === e; }) ? e : SAY.wrong) + '.';
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, nyDay: nyDay, clearAsk: clearAsk, fits: fits, isOn: isOn, stored: stored, ask: ask, refuse: refuse, offerOf: offerOf,
-    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, nyDay: nyDay, clearAsk: clearAsk, underDev: underDev, fits: fits, isOn: isOn, stored: stored, ask: ask, refuse: refuse, offerOf: offerOf,
+    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

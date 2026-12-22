@@ -78,10 +78,11 @@ check('M34 says the stage is not changed', offer('M34', { ccOn: '2026-12-01' }).
 check('M33 with contract closing empty: move it, in one write', short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03' }))),
   { pick: false, off: false, options: [['Move 3 Mar 2027 to Contract closing', null, { closedOn: null, ccOn: '2027-03-03' }]] });
 const both = offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03', [F.ccOn]: '2027-02-15' }));
-check('M33 with contract closing filled: both days, nothing picked, Closed cleared either way', [both.ask, short(both)], ['Which day do you expect to close?',
+check('M33 with contract closing filled: both days, nothing picked, Closed cleared either way, and it says so', [both.ask, both.note, short(both)], ['Which day do you expect to close?', 'Closed is cleared either way.',
   { pick: true, off: false, options: [['15 Feb 2027 (Contract closing now)', null, { closedOn: null }], ['3 Mar 2027 (Closed now)', null, { closedOn: null, ccOn: '2027-03-03' }]] }]);
 check('M33 with the same day in both: only Closed is cleared', short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03', [F.ccOn]: '2027-03-03' }))),
-  { pick: false, off: false, options: [['Clear Closed and keep 3 Mar 2027 in Contract closing', null, { closedOn: null }]] });
+  { pick: false, off: false, options: [['Clear Closed in Asana and keep 3 Mar 2027 in Contract closing', null, { closedOn: null }]] });
+check('M33 goes by Asana\'s own date, never the line\'s older copy', [offer('M33', { closedOn: '2027-03-03' }), short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-04-04' }))).options[0][0]], [null, 'Move 4 Apr 2027 to Contract closing']);
 check('M33 on a rental: clear it, or the day it closed', short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03' }, { row: { kind: 'rental' } }))),
   { pick: true, off: false, options: [['Clear the date', null, { closedOn: null }], ['It closed on', 'closedOn', null]] });
 const m5 = offer('M5', { date: 'closedOn', asana: '2026-11-01', de: '2026-11-20' }, row({ [F.closedOn]: '2026-11-01' }), 'M5:closedOn');
@@ -89,7 +90,7 @@ check('M5: the closing, with Elliman\'s day to use', [short(m5), m5.options[0].u
 check('M23: the one missing date, in the listing\'s own words', [offer('M23', { stage: 'Accepted offer', missing: 'AO Date' }), offer('M23', { stage: 'In contract', missing: 'CS Date' }, row({}, { row: { kind: 'rental' } }))].map(o => [o.options[0].label, o.options[0].input]),
   [['Offer accepted', 'acceptedOfferOn'], ['Lease signed', 'contractOn']]);
 check('M24: clears what the line names', [short(offer('M24', { aoDate: '2026-10-01', csDate: null, liveSince: '2026-11-01' })).options, short(offer('M24', { aoDate: '2026-10-01', csDate: '2026-10-09', liveSince: '2026-11-01' })).options],
-  [[['Clear Offer accepted', null, { acceptedOfferOn: null }]], [['Clear Offer accepted and Contract signed', null, { acceptedOfferOn: null, contractOn: null }]]]);
+  [[['Clear Offer accepted in Asana', null, { acceptedOfferOn: null }]], [['Clear Offer accepted and Contract signed in Asana', null, { acceptedOfferOn: null, contractOn: null }]]]);
 check('M26: Elliman\'s zip', short(offer('M26', { asana: '10012', de: '10021' })).options, [['Use Elliman\'s zip, 10021', null, { zip: '10021' }]]);
 check('M7: the Elliman link only', [short(offer('M7', { field: 'Elliman Link', paste: 'https://www.elliman.com/x' }, row(), 'M7:elliman')).options, offer('M7', { field: 'Drive Link', paste: 'https://drive.google.com/x' }, row(), 'M7:drive'),
   offer('M7', { field: 'Elliman Link', paste: 'https://other.example/x' }, row(), 'M7:elliman')], [[['Put the Elliman link in Asana', null, { listingUrl: 'https://www.elliman.com/x' }]], null, null]);
@@ -97,7 +98,8 @@ const OTHER = Object.keys(M.KEY).filter(c => !['M5', 'M7', 'M9', 'M23', 'M24', '
 check('no other line offers anything', OTHER.filter(c => offer(c, { exclusiveExpiresOn: '2026-12-20', closedOn: '2027-03-03', ccOn: '2026-12-01' })), []);
 check('no offer for a home still under its development; one for a home In Prep to List', [offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, TJ)),
   !!offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: 'In Prep to List' } }))], [null, true]);
-check('every fixed choice passes the date rules', [['M33', { closedOn: '2027-03-03' }], ['M24', { aoDate: '2026-10-01', csDate: '2026-10-09' }], ['M26', { de: '10021' }]].map(x => FX.refuse(offer(x[0], x[1]).options[0].set, row(), TODAY)), ['', '', '']);
+check('every fixed choice passes the date rules', [['M33', { closedOn: '2027-03-03' }], ['M24', { aoDate: '2026-10-01', csDate: '2026-10-09' }], ['M26', { de: '10021' }]].map(x => FX.refuse(offer(x[0], x[1], x[0] === 'M33' ? row({ [F.closedOn]: '2027-03-03' }) : row()).options[0].set, row(), TODAY)), ['', '', '']);
+check('"has something newer", on a fact', FX.failedText(FX.SAY.changed), 'Not saved in Asana: it already has a different value there.');
 
 /* ---------- the ask: each value with what the person saw ---------- */
 const st = FX.stored(row({ [F.exclusiveExpiresOn]: '2026-12-20', [F.zip]: 7760 }));
@@ -148,10 +150,10 @@ check('the database\'s refusals in plain words', ['switched off', 'busy', 'too m
 check('a refused role says who may', told({ message: 'not allowed', code: '42501' }), WORDS.REFUSED);
 check('anything else says it did not go through', told({ message: 'fetch failed' }), FX.NOT_SENT);
 const texts = [];
-(function walk(v) { if (typeof v === 'string') texts.push(v); else if (v && typeof v === 'object') Object.keys(v).forEach(k => walk(v[k])); })([FX.SAY, FX.SAID, FX.NOT_SENT, FX.HINTS, FX.CLOSED_WORDS]);
+(function walk(v) { if (typeof v === 'string') texts.push(v); else if (v && typeof v === 'object') Object.keys(v).forEach(k => walk(v[k])); })([FX.SAY, FX.SAID, FX.NOT_SENT, FX.HINTS, FX.WHERE, FX.CLOSED_WORDS]);
 ['sale', 'rental'].forEach(kind => FX.KEYS.forEach(k => { texts.push(FX.label(k, kind)); ['2009-01-01', '2036-12-30', null, 'x', '2026-12-30'].forEach(v => texts.push(FX.refuse({ [k]: v }, row({}, { row: { kind } }), TODAY))); }));
 [['M9', { exclusiveExpiresOn: '2026-12-20' }], ['M34', { ccOn: '2026-12-01' }], ['M33', { closedOn: '2027-03-03' }], ['M5', { de: '2026-11-20' }], ['M24', { aoDate: '2026-10-01', csDate: '2026-10-02' }], ['M26', { de: '10021' }]].forEach(x => {
-  const o = offer(x[0], x[1]); texts.push(o.ask || '', o.note || ''); o.options.forEach(p => texts.push(p.label, (p.use && p.use.label) || '')); });
+  const o = offer(x[0], x[1], x[0] === 'M33' ? row({ [F.closedOn]: '2027-03-03' }) : row()); texts.push(o.ask || '', o.note || ''); o.options.forEach(p => texts.push(p.label, (p.use && p.use.label) || '')); });
 const bad = t => WORDS.BANNED.some(b => b.test(t)) || /\bM\d+\b|\b(AO|CS|CC) Date\b|—/.test(t);
 check('there are sentences to read', texts.filter(Boolean).length > 60, true);
 check('no sentence says "DE", "helper", a check code or an Asana field\'s own shorthand', texts.filter(bad), []);

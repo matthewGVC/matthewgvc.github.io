@@ -98,7 +98,8 @@ const ok = (body, status) => ({ status: status || 200, body: JSON.stringify(body
     const next = world([form(1, 'a@x.co', 4), form(2, 'b@x.co', 3)], {}, { home: d.h, now: NOW + DAY }); await next.run(); check('the next day they get in', next.added, [['a@x.co', 'b@x.co']]);
     const g = world([form(1, 'a@x.co')], {}, { addFails: odd }); for (let i = 0; i < 6; i++) { g.opts.now = NOW + i * DAY; await g.run(); } check('one refused each time is tried on three days, twice each, then left', g.added.length, 6);
     const e5 = world([form(1, 'odd@x.co', 2), form(2, 'ok@x.co')], {}), plain = e5.ml.lookup; e5.ml.lookup = async a => { if (/odd/.test(a)) throw Object.assign(new Error('x'), { code: 'other', status: 500 }); return plain(a); };
-    await e5.run(); check('one address MailerLite fails on does not stop the others', e5.added, [['ok@x.co']]);
+    const re = await e5.run(); check('one address MailerLite fails on does not stop the others, and is not marked', [e5.added, e5.ticks()[1] || null, e5.runFile().unanswered, re.unreadable], [[['ok@x.co']], null, 1, 0]);
+    e5.ml.lookup = plain; e5.opts.now = NOW + DAY; await e5.run(); check('it gets in once MailerLite answers', e5.added[1], ['odd@x.co']);
     const all = world(Array.from({ length: 4 }, (_, i) => form(i + 1, 'p' + i + '@x.co')), {}); all.ml.lookup = async () => { throw Object.assign(new Error('x'), { code: 'other', status: 500 }); };
     const ra = await all.run(); check('MailerLite failing on three stops the run, and nobody is marked', [ra.ok, all.ticks()], [false, {}]);
     const stuck = {}; for (let i = 0; i < 25; i++) stuck[i + 50] = { s: 'sent', at: '2027-01-09' };

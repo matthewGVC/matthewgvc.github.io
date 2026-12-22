@@ -44,6 +44,12 @@
                                       prepEmails  that checklist emails the team
                                       quietOff    a listing that enters the Graveyard emails nobody
                                       openStepsOnly  a second checklist is warned of only while the first has open steps (NYC)
+                                      quietPrep   a listing that goes from Active back to In Prep to List, with its Exclusive Date filled, emails
+                                                  nobody. null in every market: true only once a move there was watched, inboxes and all
+     GVC_MARKETS.relistReady(row) → may an Active listing go back to In Prep to List without a second checklist (R11b): 'ok' (no such rule there, or the
+                                    Exclusive Date is filled), 'blank' (the date is empty: a New Development and a rental count like any other), or
+                                    'unread' (the field isn't there, or nobody knows the market's rule). The page asks it of the stored fields; the
+                                    desktop app of the task as it is now, and moves it on 'ok' only. Not asanaAdds, which lets a New Development through
      GVC_MARKETS.asanaAdds(row, stage) → will Asana add a checklist when this listing enters that stage: true, false, or null when it can't be told.
                                     Only In Prep to List ever does; not once the Exclusive Date is filled in, and not for a New Development
      GVC_MARKETS.startWords(code, type) → { before, after }: what Asana does with a new listing's task there, before it is made and once it is
@@ -67,7 +73,7 @@
       needsTownFolder: false, buildingFolders: true,
       // street names the New York way; the name's town must be the hood; co-ops show maintenance; the Just Listed email leaves no file
       nycStreets: true, hoodAfterStreet: true, coopMaintenance: true, listedEmailNoFile: true, devHousesOnResale: false, townMatters: false, oneHouseStages: false,
-      asana: { prepSteps: true, prepEmails: true, quietOff: true, openStepsOnly: true },
+      asana: { prepSteps: true, prepEmails: true, quietOff: true, quietPrep: null, openStepsOnly: true },
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
       mls: ['REBNY RLS'], timeZone: 'America/New_York', zoneLabel: 'ET' },
@@ -76,7 +82,7 @@
       // a resale is filed under its town's folder (a rental goes under Rentals with no town)
       needsTownFolder: true, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: true, townMatters: true, oneHouseStages: true,
-      asana: { prepSteps: true, prepEmails: null, quietOff: true, listSideOnly: true },   // its checklist is for the list side
+      asana: { prepSteps: true, prepEmails: null, quietOff: true, quietPrep: null, listSideOnly: true },   // its checklist is for the list side
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
@@ -84,7 +90,7 @@
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, comingUp: true, guideCard: 'fl-resale',
       needsTownFolder: false, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: false, townMatters: true, oneHouseStages: true,
-      asana: { prepSteps: false, prepEmails: false, quietOff: true },
+      asana: { prepSteps: false, prepEmails: false, quietOff: true, quietPrep: null },
       // a rental is filed under Resale
       folders: { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' },
       mls: ['BeachesMLS', 'Miami MLS', 'Stellar MLS'], timeZone: 'America/New_York', zoneLabel: 'ET' }
@@ -108,8 +114,15 @@
     return [TAXES_YR, coop ? MAINTENANCE : kind === 'condo' ? COMMON : HOA];
   }
   function asanaRule(code, k) { var a = BY[code] && BY[code].asana; return a && typeof a[k] === 'boolean' ? a[k] : null; }
+  var X = '🗓️ Exclusive Date';
+  function relistReady(row) {
+    var steps = asanaRule(row && row.market, 'prepSteps'), f = (row && row.asana && row.asana.fields) || {};
+    if (steps === false) return 'ok';
+    if (steps !== true || f[X] === undefined) return 'unread';
+    return String(f[X] === null ? '' : f[X]).trim() ? 'ok' : 'blank';
+  }
   function asanaAdds(row, stage) {
-    var code = row && row.market, f = (row && row.asana && row.asana.fields) || {}, X = '🗓️ Exclusive Date';
+    var code = row && row.market, f = (row && row.asana && row.asana.fields) || {};
     if (stage !== 'Prep') return false;
     if (asanaRule(code, 'prepSteps') !== true) return asanaRule(code, 'prepSteps');
     if (/new dev/i.test(String(f['ℹ️ Property Type'] || ''))) return false;
@@ -136,7 +149,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), asanaRule: asanaRule, asanaAdds: asanaAdds, startWords: startWords,
+    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

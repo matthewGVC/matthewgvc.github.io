@@ -382,6 +382,16 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
   check('checklist: into Active or the Graveyard, none in any market, whatever is known', ['NYC', 'NJ', 'FL'].map(m => [adds(T(m, { [X]: null }), 'Live'), adds(T(m, {}), 'Off market')]), Array(3).fill([false, false]));
   check('markets: the Stages and dates card on a one-house development, and a second checklist said only over open steps', ['NYC', 'NJ', 'FL', null].map(m => [MK.oneHouseStages(m), MK.asanaRule(m, 'openStepsOnly')]), [[false, true], [true, null], [true, null], [false, null]]);
   check('markets: the pages\' stage control asks markets.js, and tests no market by name', /'(NYC|NJ|FL)'/.test(require('fs').readFileSync(require('path').join(__dirname, '../assets/js/job-page/stage-ask.js'), 'utf8')), false);
+  check('markets: nobody has watched a move from Active back to In Prep to List, so no market says it is quiet', ['NYC', 'NJ', 'FL', 'CT'].map(m => [(MK.get(m) || { asana: {} }).asana.quietPrep, MK.asanaRule(m, 'quietPrep')]),
+    [[null, null], [null, null], [null, null], [undefined, null]]);
+  /* R11b: may an Active listing go back to In Prep to List without a new checklist */
+  const ready = (market, fields, over) => MK.relistReady(T(market, fields, over));
+  check('relisting: date filled, blank (null or empty), not there at all, by market', ['NYC', 'NJ', 'FL', 'CT', null].map(m => [ready(m, { [X]: '2026-11-02' }), ready(m, { [X]: null }), ready(m, { [X]: '' }), ready(m, {})]),
+    [['ok', 'blank', 'blank', 'unread'], ['ok', 'blank', 'blank', 'unread'], ['ok', 'ok', 'ok', 'ok'], ['unread', 'unread', 'unread', 'unread'], ['unread', 'unread', 'unread', 'unread']]);
+  check('relisting: a New Development with a blank date is blank like any other listing (asanaAdds says it gets no checklist, which nobody has watched)',
+    ['NYC', 'NJ', 'FL'].map(m => ready(m, { [X]: null, [PT]: '🏗️ New Development' })), ['blank', 'blank', 'ok']);
+  check('relisting: so is a New Jersey rental, and a listing with nothing read from Asana can\'t be told', [ready('NJ', { [X]: null }, { kind: 'rental' }), ready('NJ', { [X]: '2026-11-02' }, { kind: 'rental' }), MK.relistReady({ market: 'NYC' }), MK.relistReady({ market: 'NYC', asana: null }), MK.relistReady(null)],
+    ['blank', 'ok', 'unread', 'unread', 'unread']);
   check('markets: a rule nobody named is not known', [MK.asanaRule('NYC', 'nope'), MK.asanaRule('NYC', 'toString')], [null, null]);
 }
 

@@ -1,6 +1,6 @@
 /* ============================================================
-   Tests for helper/match-store.js devRows: the developments M29 (Listed twice) looks at
-   (new developments, 2026-12). A fake database; never touches the real one.
+   Tests for helper/match-store.js: devRows, the developments M29 (Listed twice) looks at
+   (new developments, 2026-12), and a relisting's line at Elliman through both runs (R11b). A fake database; never touches the real one.
 
    Plain Node:  node scripts/test-match-store.js
    ============================================================ */
@@ -16,6 +16,70 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 
+/* ---------- R11b: a relisting's line at Elliman, through both runs ----------
+   A made-up database: de_listings holds the stored rows; the Elliman run is run as helper/de/apply.js runs it, the Asana run is storeMatches with no deListings. */
+const { storeMatches } = require('../helper/match-store.js');
+const DE = require('../helper/de/apply.js');
+async function relist() {
+  const NOW = '2026-10-20T16:00:00.000Z', day = n => new Date(Date.parse(NOW) - n * 864e5).toISOString();
+  const clone = x => JSON.parse(JSON.stringify(x));
+  const listing = over => Object.assign({ id: 'p1', slug: 'p1', version: 1, kind: 'sale', stage: 'Prep', de_stage: 'Live', de_listing_id: '900001', market: 'NYC', core: { address: '100 Example St', unit: '4A' }, milestones: {},
+    asana: { gid: 'g1', name: '100 Example St - 4A', section: 'In Prep to List', status: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep', statusSince: day(20).slice(0, 10), relistAt: day(20), fields: {}, checklist: [] },
+    match: { list: [], dismissed: {} } }, over || {});
+  const stored = (seen, over) => Object.assign({ de_listing_id: '900001', feed: 'featured', kind: 'sale', gvc_listed: true, property_id: 'p1', ignored: false, courtesy: null, last_seen: seen, raw: { street: '100 Example St', unit: '4A' } }, over || {});
+  const base = (props, de) => {
+    const t = { properties: clone(props), de_listings: clone(de), changes: [], sync_runs: [], dev_projects: [], asana_people: [] };
+    const db = { t, asked: [], fail: null,
+      select: async (n, m, cols) => { db.asked.push([n, cols]); if (db.fail === n) throw new Error('down'); return clone(t[n] || []); },
+      insert: async (n, rows) => { const l = [].concat(rows).map((r, i) => Object.assign({ id: n + (t[n].length + i) }, r)); t[n].push(...l); return clone(l); },
+      update: async (n, m, patch) => { const r = t[n].find(x => x.id === m.id); Object.assign(r, clone(patch), n === 'properties' ? { version: r.version + 1 } : {}); return [clone(r)]; },
+      upsert: async (n, rows) => { rows.forEach(x => { const was = t[n].find(y => y.de_listing_id === x.de_listing_id); if (was) Object.assign(was, clone(x)); else t[n].push(clone(x)); }); } };
+    return db;
+  };
+  const people = { roster: [], initials: {}, people: [] };
+  const asanaRun = async db => { await storeMatches(Object.assign({ client: db, rows: await db.select('properties'), now: NOW, runId: 'a' }, people)); };
+  const deRow = { id: '900001', feed: 'featured', kind: 'sale', stage: 'Live', status: 'Active', street: '100 Example St', unit: '4A', price: 1000000, address: '100 Example St' };
+  const ellimanRun = async (db, rows) => { await DE.applyRun({ client: db, rows, report: { ok: true, totals: {} }, now: new Date(NOW), roster: [], initials: {}, courtesy: async () => ({ gvcListed: false }), log: () => {} }); };
+  const m1 = db => (db.t.properties[0].match.list || []).filter(m => m.code === 'M1').map(m => [m.fixAt, m.since]);
+  const logged = db => db.t.changes.filter(c => c.source === 'match' && /M1/.test(String(c.old_value) + String(c.new_value))).length;
+  const LINE = [['DE', '2026-09-30']];
+
+  { const db = base([listing()], [stored(day(1))]); await asanaRun(db);
+    check('relist, the Asana run: Elliman\'s row is asked for its last seen day, and used', [db.asked.filter(x => x[0] === 'de_listings').map(x => /(^|,)last_seen(,|$)/.test(x[1])), m1(db)], [[true], LINE]); }
+
+  /* each case of the plan's table: the same answer from an Elliman run, an Asana run and an Elliman run again, and no new log line after the first */
+  for (const [nm, rows, de, want] of [
+    ['in the feed today', [deRow], [stored(day(1))], LINE],
+    ['gone from the feed, seen 3 days ago', [], [stored(day(3))], LINE],
+    ['gone from the feed for 9 days', [], [stored(day(9))], []],
+    ['no stored row at all', [], [], []],
+    ['a stored row with no last seen', [], [stored(null)], []]
+  ]) {
+    const db = base([listing()], de), got = [];
+    for (const step of [ellimanRun, asanaRun, ellimanRun]) { await step(db, rows); got.push([m1(db), logged(db)]); }
+    check('relist, ' + nm + ': the same line in every run and one log line at most', got, Array(3).fill([want, want.length]));
+  }
+  { const db = base([listing({ de_listing_id: null })], [stored(day(1), { property_id: null })]), got = [];
+    for (const step of [asanaRun, asanaRun]) { await step(db); got.push(m1(db)); }
+    check('relist, a listing with no Elliman number: no line', got, [[], []]); }
+
+  /* the rows could not be read: what is stored stays, and nothing is made */
+  { const db = base([listing()], [stored(day(1))]); await asanaRun(db); const before = JSON.stringify(db.t.properties[0].match), n = db.t.changes.length;
+    db.fail = 'de_listings'; await asanaRun(db);
+    check('relist, a failed read keeps the stored line and logs nothing', [JSON.stringify(db.t.properties[0].match) === before, db.t.changes.length - n], [true, 0]);
+    const none = base([listing()], [stored(day(1))]); none.fail = 'de_listings'; await asanaRun(none);
+    check('relist, a failed read makes no line', m1(none), []); }
+  { const db = base([listing()], [stored(day(1))]);
+    await storeMatches(Object.assign({ client: db, rows: await db.select('properties'), now: NOW, runId: 'x', deListings: [stored(day(1))] }, people));
+    check('relist, listings given with no last seen map: not known, so no line is made', m1(db), []); }
+
+  /* M19 (the same home twice at Elliman) works from deListings alone, as before */
+  { const twin = stored(day(1), { de_listing_id: '900002', property_id: null }), db = base([listing({ stage: 'Live', kind: 'rental', asana: Object.assign(listing().asana, { relistAt: undefined }) })], [stored(day(1)), twin]);
+    await asanaRun(db); const a = db.t.properties[0].match.list.filter(m => m.code === 'M19').length;
+    db.fail = 'de_listings'; await asanaRun(db); const b = db.t.properties[0].match.list.filter(m => m.code === 'M19').length;
+    check('relist, M19 as before: found from the stored rows, left out when they can\'t be read', [a, b], [1, 0]); }
+}
+
 (async () => {
   const asked = [];
   const ROWS = [{ id: 'a', status: 'active' }, { id: 'b', status: 'dormant' }, { id: 'c', status: 'finished' }, { id: 'd' }];
@@ -24,6 +88,7 @@ function check(name, got, want) {
   check('devRows: reads status with the columns M29 needs', asked, [['dev_projects', 'id,slug,label,status,archived_at,house_listing_id']]);
   check('devRows: live developments only (a row before 0036 has no status and counts as active)', got.map(r => r.id), ['a', 'd']);
   check('devRows: a failed read leaves M29 out, never the run', await devRows({ select: async () => { throw new Error('down'); } }), []);
+  await relist();
   console.log(pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
   failures.forEach(f => console.log('\n  FAIL ' + f));
   process.exit(failures.length ? 1 : 0);

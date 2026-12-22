@@ -6,7 +6,7 @@
          the new `match` ({ list, dismissed }, since carried over) and one
          `changes` row (source 'match') per mismatch found or cleared;
          null when the stored result is already this one
-     await storeMatches({ client, rows, now, runId, roster?, initials?, people?, skip?, deListings?, devs? })
+     await storeMatches({ client, rows, now, runId, roster?, initials?, people?, skip?, deListings?, deSeen?, devs? })
          runs GVC_MATCH.check on every staged listing in `rows` (the run's
          in-memory rows, already updated) and writes `match` where it changed,
          with `rows`' stageless ones as the library (M20) and the de_listings
@@ -15,6 +15,9 @@
          place of its house_listing_id row, so a repeat listing on the house's place is no M29,
          version-checked: a row someone changed meanwhile is skipped, and one
          row failing (a network blip) is noted while the rest are stored.
+         deSeen (M1 on a listing sent back to Prep to relist, R11b): a Map of a de_listings id to its last_seen. The Elliman run gives one made from
+         every stored row it read, not only the ones in its feeds; with no deListings it is made from the rows read here, so both runs say the same.
+         null (deListings given without it, or the read failed): not known, and a line already stored stays.
          skip: a Set of row ids that already conflicted in this run (left alone).
        → { stored, errors: [{ what: 'conflict' | 'match', detail, row }] }
 
@@ -48,9 +51,9 @@ async function devRows(client) {
   try { return ((await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id')) || []).filter(d => !d.status || d.status === 'active'); } catch (e) { return []; }
 }
 
-/* the DE listings M19 looks at: a failed read leaves M19 out, never the run */
+/* the DE listings M19 looks at, and when each was last seen: null when the read failed (M19 is then left out, never the run) */
 async function deRows(client) {
-  try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,raw')) || []; } catch (e) { return []; }
+  try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,last_seen,raw')) || []; } catch (e) { return null; }
 }
 
 async function storeMatches(o) {
@@ -58,14 +61,16 @@ async function storeMatches(o) {
   const roster = o.roster || require('./roster.js').roster();
   const initials = o.initials || require('./roster.js').rosterInitials();
   const people = o.people || await latestPeople(client);
-  const deListings = o.deListings || await deRows(client);
+  const read = o.deListings ? null : await deRows(client);
+  const deListings = o.deListings || read || [];
+  const deSeen = o.deSeen || (read ? new Map(read.map(d => [d.de_listing_id, d.last_seen])) : null);
   const placeOf = new Map(rows.map(r => [r.id, r.place_id || null]));
   const devs = (o.devs || await devRows(client)).map(d => Object.assign({}, d, { house_place_id: (d.house_listing_id && placeOf.get(d.house_listing_id)) || null }));
   const library = rows.filter(r => !r.stage);
   const out = { stored: 0, errors: [] };
   for (const p of rows) {
     if (!p.stage || (o.skip && o.skip.has(p.id))) continue;   // library rows aren't jobs
-    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, library, devs }), now, { property_id: p.id }, runId);
+    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, library, devs }), now, { property_id: p.id }, runId);
     if (!u) continue;
     try {
       const r = await client.update('properties', { id: p.id }, { match: u.match }, { version: p.version });

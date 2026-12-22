@@ -25,6 +25,7 @@
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
+             deSeen   Map of a de_listings id to its last_seen (M1 on a relisting; the helper's). null or not given: not known
        code    'M1' … 'M35'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
@@ -69,6 +70,10 @@
    milestone overdue 14 days (M12), file on Drive 7 days (M8), dates 3 days (M5).
    M1 counts its grace from Asana's status date; with none (the
    first runs after go-live), from the day the mismatch was first found.
+   A listing the workspace itself sent from Active back to In Prep to List (asana.relistAt, R11b) while Elliman still shows it Active is
+   the one case where Elliman is ahead and Elliman is what to fix: 14 days from the day of the move, nothing written while it waits, and
+   then only while Elliman's row was seen in the last 7 days (its feeds drop a listing without a word, and de_stage is never cleared).
+   With deSeen not known, a line already stored stays and none is made.
    M5 compares closing dates only: DE publishes no listing date (its feeds have
    closeDate and nothing else, checked 2026-10-21), so there is no listed half.
    M12 on a task ticked ahead of its date says so, rather than "open".
@@ -168,6 +173,7 @@
 })(typeof window !== 'undefined' ? window : globalThis, function (MAP, F, KIT, global, libs) {
   'use strict';
 
+  var DE_SEEN_DAYS = 7;   // as workspace-data.js alsoRent asks (RENT_SEEN_DAYS)
   var GRACE_AHEAD = 14, GRACE_OVERDUE = 14, GRACE_FILE = 7, DATE_SLACK = 3;
   var GRACE_CLOSING = 7, GRACE_CC = 3, STUCK = { 'In contract': 120, 'Accepted offer': 60 }, GRACE_STAGE_DATE = 7, GRACE_FELL_BACK = 7, EXCL_SOON = 14, PRICE_SLACK = 0.01;
   var PROPERTY_TYPES = ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Industrial', 'Mixed Use'];   // Asana's building types as its Property Type offers them (Matt, 2026-12-15: "match prop type rule"): Cond-op is a condop (a co-op with condo rules, Ayuen 2026-12-14); Multi-family isn't an Asana option; Residential, Resale and New Development are tags beside one
@@ -392,6 +398,13 @@
     return w;
   }
 
+  /* was Elliman's own row for this listing seen in the last 7 days; with that not known, what the stored check said stands */
+  function stillAtElliman(job, ctx, prev) {
+    if (!ctx.deSeen) return (prev.list || []).some(function (m) { return (m.key || m.code) === 'M1' && m.fixAt === 'DE'; });
+    var seen = Date.parse(job.de_listing_id ? ctx.deSeen.get(job.de_listing_id) : '');
+    return seen >= (ctx.now ? +new Date(ctx.now) : Date.now()) - DE_SEEN_DAYS * 864e5;
+  }
+
   /* ---------- a listing ---------- */
   function checkListing(job, ctx) {
     var a = ctx.asana || job.asana || null;
@@ -452,7 +465,10 @@
         var deAhead = stage === 'Off market' ? (deStage === 'Sold' || deStage === 'Rented') : dr > ar;
         var asanaAhead = stage === 'Off market' ? !deAhead : ar > dr;
         var vals = { asana: stage, de: deStage };
-        if (deAhead) add('M1', 'M1', 'DE says ' + deStage + '; Asana still says ' + stage + '.', vals, 'Asana');
+        var moved = stage === 'Prep' && deStage === 'Live' && typeof a.relistAt === 'string' && !isNaN(Date.parse(a.relistAt)) ? MAP.localDay(a.relistAt) : null;
+        if (moved) {   // the workspace sent it back to Prep on purpose, so it is Elliman that lags
+          if (days(moved, now) > GRACE_AHEAD && stillAtElliman(job, ctx, prev)) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(moved, now) + '; DE still says ' + deStage + '.', vals, 'DE', moved);
+        } else if (deAhead) add('M1', 'M1', 'DE says ' + deStage + '; Asana still says ' + stage + '.', vals, 'Asana');
         else if (asanaAhead && since) {
           if (days(since, now) > GRACE_AHEAD) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(since, now) + '; DE still says ' + deStage + '.', vals, 'DE', since);
         } else if (asanaAhead) {

@@ -87,6 +87,39 @@ check('M1: statusSince from history', M.statusSince([
   { type: 'status', at: '2026-10-03T15:00:00Z', from: 'Active', to: 'Accepted Offer/Attorney Review' }], 'Accepted offer'), '2026-10-03');
 check('M1: statusSince none', M.statusSince([], 'Live'), null);
 
+/* ---------- M1 on a listing the workspace itself sent from Active back to In Prep to List (R11b): 14 days, then Elliman is what to fix ---------- */
+{
+  const at = d => '2026-10-' + d + 'T16:00:00Z';
+  const re = (marker, over) => job(Object.assign({ stage: 'Prep' }, over || {}, { asana: Object.assign({ status: 'In Prep to List', section: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep', statusSince: '2026-10-04' }, marker ? { relistAt: marker } : {}, (over || {}).asana || {}) }));
+  const seen = (iso, id) => new Map([[id || '900001', iso]]);
+  const run = (j, now, deSeen) => { const l = M.check(j, ctx({ now, deSeen })); return [has(l, 'M1').map(m => [m.text, m.fixAt, m.since, m.values]), l.waiting]; };
+  const MOVED = '2026-10-03T15:00:00.000Z';
+  const LINE = [['Asana says Prep since 3 Oct; DE still says Live.', 'DE', '2026-10-03', { asana: 'Prep', de: 'Live' }]];
+  const AHEAD = [['DE says Live; Asana still says Prep.', 'Asana', null, { asana: 'Prep', de: 'Live' }]];
+  check('M1 relist: 1 and 14 days after the move, no line, and the wait writes nothing', [run(re(MOVED), at('04'), seen(at('04'))), run(re(MOVED), at('17'), seen(at('17')))], [[[], {}], [[], {}]]);
+  check('M1 relist: day 15: a line to fix at Elliman, since the day the workspace made the move (not Asana\'s status day)', run(re(MOVED), at('18'), seen(at('18'))), [LINE, {}]);
+  check('M1 relist: the day is New York\'s (a move at 9 pm there is the next day in UTC)', run(re('2026-10-04T01:00:00.000Z'), at('18'), seen(at('18')))[0], LINE);
+  check('M1 relist: an old marker still words the line this way', run(re(MOVED), '2027-03-01T16:00:00Z', seen('2027-03-01T06:00:00Z'))[0].map(x => [x[1], x[2]]), [['DE', '2026-10-03']]);
+  check('M1 relist: the Listing Date, new, old or blank, changes nothing', ['2026-12-01', '2026-09-01', null].map(d => [at('10'), at('18')].map(n => run(re(MOVED, { milestones: d ? { listedOn: { on: d, planned: d > '2026-10-18' } } : {},
+    asana: { fields: Object.assign({}, job().asana.fields, { '🗓️ Listing Date': d }) } }), n, seen(n))[0])), Array(3).fill([[], LINE]));
+  check('M1 relist: dragged to Prep by hand in Asana (no marker): at once, fix Asana, as before', run(re(null), at('04'), seen(at('04'))), [AHEAD, {}]);
+  check('M1 relist: a marker that is no time is no marker', [run(re('soon'), at('04'), seen(at('04')))[0], run(re(true), at('04'), seen(at('04')))[0]], [AHEAD, AHEAD]);
+  check('M1 relist: Elliman past Active: at once, as before, marker or not', ['Accepted offer', 'In contract', 'Sold'].map(s => run(re(MOVED, { de_stage: s }), at('04'), seen(at('04')))[0].map(x => [x[0], x[1]])),
+    [[['DE says Accepted offer; Asana still says Prep.', 'Asana']], [['DE says In contract; Asana still says Prep.', 'Asana']], [['DE says Sold; Asana still says Prep.', 'Asana']]]);
+  check('M1 relist: Elliman seen 6 days ago, and exactly 7: the line; 8 days ago: none', [12, 11, 10].map(d => run(re(MOVED), at('18'), seen(at(d)))[0].length), [1, 1, 0]);
+  check('M1 relist: no stored row at Elliman, no last seen, or no Elliman number: not seen, no line', [run(re(MOVED), at('18'), new Map())[0], run(re(MOVED), at('18'), seen(null))[0], run(re(MOVED), at('18'), seen(at('18'), '900002'))[0], run(re(MOVED, { de_listing_id: null }), at('18'), seen(at('18')))[0]], [[], [], [], []]);
+  check('M1 relist: a rental is the same', run(re(MOVED, { kind: 'rental' }), at('18'), seen(at('18')))[0], LINE);
+  check('M1 relist: the marker on a listing that is Active does nothing', run(re(MOVED, { stage: 'Live' }), at('18'), seen(at('18')))[0], []);
+  // when Elliman's rows could not be read (or a page asks): what the stored check said stands
+  const kept = { list: [{ code: 'M1', key: 'M1', text: LINE[0][0], values: LINE[0][3], fixAt: 'DE', who: ['Ann Example'], since: '2026-10-03' }], dismissed: {} };
+  const wrong = { list: [{ code: 'M1', key: 'M1', text: AHEAD[0][0], values: AHEAD[0][3], fixAt: 'Asana', who: ['Ann Example'], since: '2026-10-02' }], dismissed: {} };
+  check('M1 relist: last seen not given: the stored line stays, only one to fix at Elliman, and none is made', [run(re(MOVED, { match: kept }), at('20'))[0], run(re(MOVED, { match: kept }), at('20'), null)[0], run(re(MOVED, { match: wrong }), at('20'), null)[0], run(re(MOVED), at('20'), null)[0], run(re(MOVED, { match: kept }), at('10'), null)[0]],
+    [LINE, LINE, [], [], []]);
+  { const w = { list: [], dismissed: {}, waiting: { M23: '2026-10-02' } }, j = re(MOVED, { match: w }); check('M1 relist: the wait adds nothing to the stored waiting days', M.check(j, ctx({ now: at('10'), deSeen: seen(at('10')) })).waiting.M1, undefined); }
+}
+/* a first listing Elliman shows before Asana says Active: at once, as before */
+check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep', asana: { status: 'In Prep to List', section: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep' } }), ctx({ deSeen: new Map([['900001', NOW]]) })), 'M1').map(m => m.fixAt), ['Asana']);
+
 /* ---------- M2: Asana task gone (Matt's pick B, 2026-12-11: no "not on Elliman" line) ---------- */
 let m2 = has(M.check(job({ asana: { gone: '2026-10-19T07:00:00Z' } }), ctx()), 'M2');
 check('M2: gone', m2.map(m => [m.text, m.fixAt, m.since]), [['Asana task gone.', 'Asana', '2026-10-19']]);

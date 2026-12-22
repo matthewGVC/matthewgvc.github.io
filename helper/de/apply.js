@@ -232,7 +232,9 @@ async function writeRows(o, run, out, now) {
 
   // Match, from the rows as they now stand (spec §5), with this run's DE listings as they will be cached (M19)
   const deListings = cache.map(e => Object.assign({}, known.get(e.de_listing_id) || {}, e));
-  const ms = await storeMatches({ client, rows: props, now, runId: run.id, roster: o.roster, initials: o.initials, skip: conflicted, deListings });
+  // when Elliman last showed each listing: every stored row, this run's on top, so one that just left the feeds reads as it does in the Asana run
+  const deSeen = new Map([...known.values(), ...cache].map(d => [d.de_listing_id, d.last_seen]));
+  const ms = await storeMatches({ client, rows: props, now, runId: run.id, roster: o.roster, initials: o.initials, skip: conflicted, deListings, deSeen });
   out.errors.push(...ms.errors);
 
   // PostgREST writes one column list per batch and fills the gaps with null, so

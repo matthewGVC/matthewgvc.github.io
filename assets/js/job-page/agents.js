@@ -15,7 +15,8 @@
    asana_writes row for field agentIds (ctx.agentWrite): "Waiting to go to Asana", "Sent to Asana's
    Point Person <day>", or "Asana didn't take it: …" with Try again. The "Asana's Point Person now
    suggests" note is held while that write waits, failed, or landed under 5 minutes ago, and compares
-   the people and the lead, not the order after the lead.
+   the people and the lead, not the order after the lead. In a market whose Asana has no Point Person field
+   (GVC_MARKETS.pointPerson: New Jersey, Florida) nothing is sent, so neither the line nor that note is drawn.
    An id no longer on the roster shows as "Unknown agent (id)" with ×.
    ============================================================ */
 (function (global) {
@@ -35,7 +36,7 @@
   /* the newest agents write to Asana's Point Person (asana_writes, field agentIds): { state: 'waiting'|'done'|'failed', ... } or null */
   function writeOf(ctx) {
     var w = ctx.agentWrite;
-    if (!w || ctx.kind === 'pitch' || ctx.kind === 'dev') return null;
+    if (!w || ctx.kind === 'pitch' || ctx.kind === 'dev' || !global.GVC_MARKETS.pointPerson(ctx.row.market)) return null;
     if (w.status === 'waiting' || w.status === 'working') return { state: 'waiting' };
     if (w.status === 'failed') return window.GVC_ASANA_FIX.stale(w, Date.now()) ? null : { state: 'failed', text: window.GVC_ASANA_FIX.failedText(w.error) };
     if (w.status === 'done') return { state: 'done', at: w.done_at };
@@ -98,7 +99,7 @@
       var wr = writeOf(ctx);
       // our own write: no "ask the team" note while it waits, failed, or has just landed (the next Asana read follows within about a minute)
       var fresh = wr && wr.state === 'done' && wr.at && Date.now() - Date.parse(wr.at) < WAIT_MS;
-      if (conf && sug.length && !same(conf.from, sug) && !(wr && (wr.state !== 'done' || fresh))) {
+      if (conf && sug.length && global.GVC_MARKETS.pointPerson(ctx.row.market) && !same(conf.from, sug) && !(wr && (wr.state !== 'done' || fresh))) {
         body += '<p class="aw-n" role="note">' + ctx.I('alert') + esc('Asana\'s Point Person now suggests ' + sug.map(nameOf).join(', ') + '. The confirmed agents stay; if they are right, ask the team to update the Point Person in Asana.') + '</p>';
       }
     } else if (sug.length) {

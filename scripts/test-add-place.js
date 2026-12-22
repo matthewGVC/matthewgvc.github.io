@@ -20,6 +20,8 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 const json = (r, status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// a listing's page goes by its slug, never its id: every row here has both, so a link built on the wrong one fails
+const slugged = rows => (rows || []).map(x => Object.assign({ slug: 'slug-' + x.id }, x));
 const NYC = { name: 'Ayuen', initials: 'AG', role: 'ops', market: 'NYC' };
 
 async function open(browser, opts) {
@@ -42,8 +44,8 @@ async function open(browser, opts) {
     if (table === 'sync_state' && /stage-write/.test(u.search)) return json(r, 200, (opts.back || ['stage-write']).map(k => ({ kind: k, ok: true, detail: 'on+back', checked_at: new Date().toISOString() })));
     if (table === 'buildings' && /select=id,label,market/.test(u.search)) return json(r, 200, opts.buildings || []);
     if (table === 'places' && /select=address,town,market/.test(u.search)) return json(r, 200, opts.places || []);
-    if (table === 'properties' && /asana_gid,core/.test(decodeURIComponent(u.search))) return json(r, 200, opts.props || []);
-    if (table === 'properties' && /select=id,label,drive_folder/.test(u.search)) return json(r, 200, opts.there || []);
+    if (table === 'properties' && /asana_gid,core/.test(decodeURIComponent(u.search))) return json(r, 200, slugged(opts.props));
+    if (table === 'properties' && /select=id,slug,label,drive_folder/.test(u.search)) return json(r, 200, slugged(opts.there));
     if (table === 'members') return json(r, 200, [opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }]);
     if (table === 'folder_requests' && m === 'POST') {
       const body = JSON.parse(r.request().postData() || '{}');
@@ -71,10 +73,21 @@ const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, '
 const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
 const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRects().length > 0).catch(() => false);
 
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/4 ... 4/4), each running the sections PART_OF
+   gives it; with no SHARD every section runs, in order. A new section takes the next number and a shard here. */
+const SHARDS = 4;
+const PART_OF = [1, 2, 3, 4];   // folder only · a listing ask, start to finish · the stops, the roles, narrow screens · a home that comes back
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+function part(n) {
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
+
 (async () => {
   const browser = await chromium.launch();
   let t, p;
 
+  if (part(0)) {
   /* ---------- the page loads its words and markets first ---------- */
   t = await open(browser);
   p = t.page;
@@ -114,7 +127,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await t.ctx.close();
 
   /* ---------- the role gate ---------- */
-  for (const [role, may] of [['owner', true], ['ops', true], ['ops', false], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+  for (const [role, may] of [['owner', true], ['admin', true], ['ops', true], ['ops', false], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { member: { name: 'Some One', initials: 'SO', role, market: may && role === 'ops' ? 'NYC' : null } });
     // the shell refuses the page (data-page add-place, who-sees.js) for anyone who may not ask: main stays hidden and the refusal stands
     check('role ' + role + (may ? ' sees the form' : ' is refused by the shell, no form'), [await visible(t.page, '#form'), await visible(t.page, '#gate'), await visible(t.page, '.ws-refuse')], may ? [true, false, false] : [false, false, true]);
@@ -178,11 +191,11 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   p = t.page;
   await p.click('[data-mkt="FL"]'); await p.fill('#apAddress', '5 Palm Way'); await p.click('#apGo');
   await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent);
-  check('a refusal reads as one plain sentence', await text(p, '#apErr'), 'Only the owner and ops managers can make a folder.');
+  check('a refusal reads as one plain sentence', await text(p, '#apErr'), 'Only the owner, admins and ops managers can make a folder.');
   await t.ctx.close();
 
   /* ---------- the Resell page's link ---------- */
-  for (const [role, may] of [['owner', true], ['ops', true], ['ops', false], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+  for (const [role, may] of [['owner', true], ['admin', true], ['ops', true], ['ops', false], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { path: '/workspace/jobs/', member: { name: 'Some One', initials: 'SO', role, market: may && role === 'ops' ? 'NYC' : null } });
     check('Resell: ' + role + (may ? ' sees Add a property to Drive' : ' does not'), await t.page.$eval('#addPlace', a => [!a.hidden && a.getClientRects().length > 0, a.getAttribute('href')]), [may, '../add-place/']);
     await t.ctx.close();
@@ -212,12 +225,14 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   check('no em or en dash shown on the page', (await t.page.evaluate(() => document.body.innerText)).match(/[\u2013\u2014]/g), null);
   await t.ctx.close();
 
+  }
+
   /* ==========================================================================================================
      Start a listing (R6 part 1). The switch is the sync_state row 'start-listing'; nothing writes it yet, so every
      answer here is the test's own. Off (no row, or a stale one) the page is the one tested above.
      ========================================================================================================== */
   const mine = (t, re) => t.reads.filter(x => re.test(x));
-  const KNOWN = [/^buildings\?select=id,label,market/, /^places\?select=address,town,market/, /^properties\?select=id,label,kind,stage,market,side,asana_gid,core->>address/];
+  const KNOWN = [/^buildings\?select=id,label,market/, /^places\?select=address,town,market/, /^properties\?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address/];
   const YEAR = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date());
   const ON_NYC = { detail: 'on:NYC' }, ON_ALL = { detail: 'on:NYC,NJ,FL' };
   const BUILDINGS = [{ id: 'b1', label: '1 Test St', market: 'NYC' }, { id: 'b2', label: '1 Test St', market: 'NYC' }, { id: 'b3', label: '12 Test Ave', market: 'NYC' }, { id: 'b4', label: null, market: 'NYC' }, { id: 'b5', label: '1 Test Blvd', market: 'FL' }];
@@ -243,6 +258,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   const failSend = async p => { await p.evaluate(() => { window.GVC_FOLDER_ASK.send = () => Promise.reject({}); }); await p.click('#apGo'); await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent); return text(p, '#apErr'); };
   const swReads = t => mine(t, /^sync_state\?kind=eq\.start-listing/).length;
 
+  if (part(1)) {
   /* ---------- switch off: today's page, one small read, nothing else ---------- */
   t = await open(browser);
   p = t.page;
@@ -274,7 +290,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   check('on: no page errors', t.errors, []);
   check('on: the three reads are made once each, ordered and capped at 1,000; houses are asked for only where a market files by house; closed stages are left out',
     KNOWN.map(re => mine(t, re)), [['buildings?select=id,label,market&order=label.asc&limit=1000'], ['places?select=address,town,market&market=in.(NJ,FL)&order=address.asc&limit=1000'],
-      ['properties?select=id,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
+      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
   await p.click('[data-mkt="NJ"]');
   check('on for NYC: New Jersey still gets today\'s page', [await text(p, 'h1'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), (await goState(p))[1], await p.$('select')], ['Add a property to Drive', ['Market', 'It is a', 'Address', 'Unit', 'Town', 'Where it goes'], 'Make the folder', null]);
   await p.fill('#apAddress', '1 Test Ln'); await p.fill('#apTown', 'Testville'); await p.click('#apGo');
@@ -455,6 +471,9 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     ['Folder made: 1 Test St, 4A', ['The listing was not started: starting listings is switched off just now.'], null, null, 'Open folder', 'Start another']);
   await t.ctx.close();
 
+  }
+
+  if (part(2)) {
   /* ---------- the two stops ---------- */
   const stopFor = async (props, form, sw) => {
     const x = await open(browser, { sw: sw || ON_ALL, props, places: PLACES });
@@ -471,8 +490,8 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     check('stop: and should the folder rule ever take one, the listing still does not start without a number', await x.page.evaluate(() => /if \(!\/\^\\d\/\.test\(a\)\) return \{ text: 'Start the address with its street number/.test([...document.scripts].map(s => s.textContent).join(''))), true);
     await x.ctx.close();
   }
-  check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This listing is already in the workspace. Open 1 Test St - 4A', true, ['Open 1 Test St - 4A', '../job/?listing=live1']]);
-  check('stop: the address and unit are compared as the sync compares them (spelling, "Apt")', await stopFor([deal({ id: 'live2', address: '1 Test Street', unit: 'Apt 4A', stage: 'In contract' })]).then(r => r[2]), ['Open 1 Test St - 4A', '../job/?listing=live2']);
+  check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This listing is already in the workspace. Open 1 Test St - 4A', true, ['Open 1 Test St - 4A', '../job/?listing=slug-live1']]);
+  check('stop: the address and unit are compared as the sync compares them (spelling, "Apt")', await stopFor([deal({ id: 'live2', address: '1 Test Street', unit: 'Apt 4A', stage: 'In contract' })]).then(r => r[2]), ['Open 1 Test St - 4A', '../job/?listing=slug-live2']);
   check('stop: an older row that keeps its unit in the address line still counts', (await stopFor([deal({ id: 'live3', address: '1 Test St, Apt 4A', unit: null, stage: 'Prep' })]))[1], true);
   check('stop: another unit, the other kind, another market, our own purchase and a closed deal stop nothing',
     [await stopFor([deal({ unit: '5B' })]), await stopFor([deal({ kind: 'rental' })]), await stopFor([deal({ market: 'FL' })]), await stopFor([deal({ side: 'buy' })]), await stopFor([deal({ stage: 'Sold' }), deal({ stage: 'Archived' })])], [CLEAR, CLEAR, CLEAR, CLEAR, CLEAR]);
@@ -503,7 +522,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await t.ctx.close();
 
   /* ---------- who gets it: each role, and under View as ---------- */
-  for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+  for (const [role, may] of [['owner', true], ['ops', true], ['admin', true], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { sw: ON_ALL, member: { name: 'Some One', initials: 'SO', role, market: 'NYC' } });
     check('on, role ' + role + (may ? ': the new form, the switch read once and the three reads' : ': refused by the shell, no form, and no read of the switch or of the three'),
       [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), await visible(t.page, 'select#apLead'), swReads(t), KNOWN.map(re => mine(t, re).length)], may ? [true, false, true, 1, [1, 1, 1]] : [false, true, false, 0, [0, 0, 0]]);
@@ -521,7 +540,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   p = t.page;
   await startForm(p); await p.click('#apGo');
   await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent);
-  check('on: a refusal reads as one plain sentence, and the form stays', [await text(p, '#apErr'), await p.inputValue('#apAddress')], ['Only the owner and ops managers can make a folder.', '1 Test St']);
+  check('on: a refusal reads as one plain sentence, and the form stays', [await text(p, '#apErr'), await p.inputValue('#apAddress')], ['Only the owner, admins and ops managers can make a folder.', '1 Test St']);
   await t.ctx.close();
   t = await open(browser, { sw: ON_NYC, member: NYC });
   p = t.page;
@@ -550,8 +569,10 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     await t.ctx.close();
   }
 
+  }
+
   /* ---------- a home that comes back (R7, D166) ---------- */
-  {
+  if (part(3)) {
     const HOME = 'GVC - New York/Building Information/1 Test St/4A', LISTED = x => Object.assign({ id: 'L1', label: '1 Test St - 4A', kind: 'sale', stage: 'Prep', market: 'NYC', side: 'list', asana_gid: 'g', address: '1 Test St', unit: '4A', city: null, drive_folder: HOME, folder_state: 'linked', dev_project_id: null, created_at: '2026-12-01T00:00:00Z' }, x || {});
     const at = async (o, form) => { t = await open(browser, Object.assign({ sw: ON_ALL, member: NYC }, o)); p = t.page; await startForm(p, form); await p.waitForTimeout(150); return t; };
     const btn = () => text(p, '#apFreshGo');
@@ -577,7 +598,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     check('fresh: focus is on that line, and the address is under it', [await focus(), await text(p, '#apPlace')], ['apState', '1 Test St - 4A']);
     Object.assign(t.T.folder_requests[0], { status: 'done', result: { path: HOME + '/' + YEAR + ' listing', url: 'https://drive.google.com/drive/folders/F', asana: null } });
     await p.waitForSelector('#apListing');
-    check('fresh: made: the path and Open the listing, nothing else to press', [await text(p, '#form .ap-path'), await p.$$eval('#form a.b, #form button', e => e.map(x => [x.textContent.trim(), x.getAttribute('href')])), await text(p, 'h1'), t.errors], [HOME + '/' + YEAR + ' listing', [['Open 1 Test St - 4A', '../job/?listing=L1']], 'Start a listing', []]);
+    check('fresh: made: the path and Open the listing, nothing else to press', [await text(p, '#form .ap-path'), await p.$$eval('#form a.b, #form button', e => e.map(x => [x.textContent.trim(), x.getAttribute('href')])), await text(p, 'h1'), t.errors], [HOME + '/' + YEAR + ' listing', [['Open 1 Test St - 4A', '../job/?listing=slug-L1']], 'Start a listing', []]);
     check('fresh: made says what to do next; there is no Earlier files here, so it names none', await text(p, '#apState'), 'Fresh folder made. It starts empty: copy the new photos in, then make the pieces again.');
     await t.ctx.close();
     for (const [what, x, form] of [['past Prep', { stage: 'Live' }], ['a pitch stage', { stage: 'Pitch' }], ['not linked', { folder_state: 'unlinked' }], ['broken link', { folder_state: 'broken' }], ['no folder', { drive_folder: null }], ['a development\'s house', { dev_project_id: 'd1' }], ['already on this year\'s', { drive_folder: HOME + '/' + YEAR + ' listing' }], ['linked to the building', { drive_folder: 'GVC - New York/Building Information/1 Test St' }]]) {
@@ -607,9 +628,9 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     const OLD = x => LISTED(Object.assign({ id: 'O1', stage: 'Sold', created_at: '2019-01-01T00:00:00Z' }, x || {}));
     await at({ there: [OLD({ drive_folder: 'GVC - New York/Building Information/1 East Test/4A/2025 listing' })] });
     check('earlier listing: the path is its home folder, with the sentence', await where(), ['GVC - New York/Building Information/1 East Test/4A', NOTE('listing', true)]);
-    check('earlier listing: one read, by the street number, 50 at most', mine(t, /^properties\?select=id,label,drive_folder/), ['properties?select=id,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city&market=eq.NYC&core->>address=ilike.1 *&order=created_at.desc&limit=50']);
+    check('earlier listing: one read, by the street number, 50 at most', mine(t, /^properties\?select=id,slug,label,drive_folder/), ['properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city&market=eq.NYC&core->>address=ilike.1 *&order=created_at.desc&limit=50']);
     await p.fill('#apAddress', '1 Test Street');
-    check('earlier listing: typing on makes no second read for the number', [mine(t, /^properties\?select=id,label,drive_folder/).length, (await where())[1]], [1, NOTE('listing', true)]);
+    check('earlier listing: typing on makes no second read for the number', [mine(t, /^properties\?select=id,slug,label,drive_folder/).length, (await where())[1]], [1, NOTE('listing', true)]);
     await p.click('#apGo'); await p.waitForSelector('#apSteps');
     Object.assign(t.T.folder_requests[0], { status: 'done', step: 'listing', listing_id: 'N1', result: { path: HOME + '/' + YEAR + ' listing', url: 'https://drive.google.com/drive/folders/F', olderFolder: HOME } });
     await p.waitForSelector('#apListing');
@@ -628,7 +649,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     await t.ctx.close();
     const BACK = 'The earlier listing is off the market. If this is the same listing coming back, bring it back instead. Open 1 Test St - 4A';
     await at({ there: [OLD({ stage: 'Off market' })] });
-    check('off market: the hint, with its link; the form can still go', [await text(p, '#apBack'), await p.$eval('#apBack a', a => a.getAttribute('href')), (await goState(p))[0]], [BACK, '../job/?listing=O1', false]);
+    check('off market: the hint, with its link; the form can still go', [await text(p, '#apBack'), await p.$eval('#apBack a', a => a.getAttribute('href')), (await goState(p))[0]], [BACK, '../job/?listing=slug-O1', false]);
     await p.click('[data-type="rental"]');
     check('off market: not for the other kind', await text(p, '#apBack'), '');
     await t.ctx.close();

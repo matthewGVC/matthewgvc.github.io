@@ -17,13 +17,13 @@
      GVC_JP.folder.html(ctx) / wire(host, ctx)   the card
      GVC_JP.folder.freshNext(ctx)                will it offer Start a fresh folder once this listing is back in Prep
 
-   Make its folder (stage 9, owner and ops only): a deal with no folder linked shows the path the rule wants and
+   Make its folder (stage 9, owner, admins and ops only): a deal with no folder linked shows the path the rule wants and
    asks Matt's desktop to make it (GVC_FOLDER_ASK, the folder_requests table), then follows the request every 3 s:
    waiting, making, made (the page reloads and the card shows the folder), or not made (with why, and a new try).
    A Pitch-stage deal always asks Sale or Rental first (its kind is only the default); any other deal uses its kind.
    Developments and their houses never get it (decision 21).
 
-   Start a fresh folder (R7, D166; owner and ops): a listing in Prep gets a clean year folder ("5A/2026 listing") inside the
+   Start a fresh folder (R7, D166; owner, admins and ops): a listing in Prep gets a clean year folder ("5A/2026 listing") inside the
    one it has, after a sentence that says so and a second press. Not drawn once it is on this year's, unless an older listing
    is on the same folder; a folder the standard would not keep it in says so instead. With no folder linked, it is offered
    only where a request stopped at the home's old folder (result.existing), and then in place of Make its folder. While a listing is on a year folder the

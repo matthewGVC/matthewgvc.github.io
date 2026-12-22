@@ -496,12 +496,15 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         return d && W.homesOf(d) > 1 ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(d.id) + '&select=id,slug,stage,side,core,dev_project_id,gone:asana->>gone').then(function (rows) { return { dev: d, rows: rows || [] }; }) : null;
       }).catch(function () { return null; });
   }
+  // a job's address is its slug; a link that only has the row's id (a folder request knows no slug) opens the same page
+  var ROW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   function load() {
     setKind(urlKind); state.dev = null; state.devJob = null; state.listed = false; state.lot = null;
     if (!TABLE || !slug) return Promise.resolve(missing());
-    return rest('/' + TABLE + '?slug=eq.' + encodeURIComponent(slug) + '&select=*').then(function (rows) {
+    return rest('/' + TABLE + '?' + (ROW_ID.test(slug) ? 'id' : 'slug') + '=eq.' + encodeURIComponent(slug) + '&select=*').then(function (rows) {
       var row = rows && rows[0];
       if (!row) return missing();
+      if (row.slug && row.slug !== slug) { slug = row.slug; history.replaceState(null, '', '?' + urlKind + '=' + encodeURIComponent(slug) + location.hash); }
       // D141: a house listing that is its development opens as the development, its only page
       if (kind === 'listing' && row.dev_project_id) {
         return rest('/dev_projects?house_listing_id=eq.' + encodeURIComponent(row.id) + '&select=slug').then(function (d) {

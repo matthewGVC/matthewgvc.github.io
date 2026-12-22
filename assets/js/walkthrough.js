@@ -48,7 +48,7 @@
     job: [
       { id: 'stages', target: '#stagesCard', title: 'Where it stands', text: 'The job\'s stages, and under them every date the deal has, done or planned.' },
       { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job as a tile: whether it is made and up to date. Click a tile\'s name to open its file; the three dots on the tile (a row of buttons under it on a phone) hold its other buttons, such as Open and Copy Drive link.' },
-      { id: 'facts', target: '#factsHost', title: 'The facts', can: 'editFacts', text: 'Click a value to change it. The zip, the lot size and the agents go on to Asana too; building facts change for every unit in the building.' },
+      { id: 'facts', target: '#factsHost', title: 'The facts', can: 'editFacts', text: 'Click a value to change it. The zip and the lot size go on to Asana too; building facts change for every unit in the building.' },
       { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', can: 'editSellers', text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
       { id: 'factsRead', target: '#factsHost', title: 'The facts', cannot: 'editFacts', text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
       { id: 'notes', target: '#logHost', title: 'Notes', views: ['owner', 'full', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },

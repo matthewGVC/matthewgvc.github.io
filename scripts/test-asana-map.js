@@ -391,6 +391,8 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
   check('markets: the pages\' stage control asks markets.js, and tests no market by name', /'(NYC|NJ|FL)'/.test(require('fs').readFileSync(require('path').join(__dirname, '../assets/js/job-page/stage-ask.js'), 'utf8')), false);
   check('markets: nobody has watched a move from Active back to In Prep to List, so no market says it is quiet', ['NYC', 'NJ', 'FL', 'CT'].map(m => [(MK.get(m) || { asana: {} }).asana.quietPrep, MK.asanaRule(m, 'quietPrep')]),
     [[null, null], [null, null], [null, null], [undefined, null]]);
+  check('markets: only New York\'s listings project has a Point Person field; a job with no known market counts as New York\'s',
+    ['NYC', 'NJ', 'FL', 'CT', null].map(m => MK.pointPerson(m)), [true, false, false, true, true]);
   /* R11b: may an Active listing go back to In Prep to List without a new checklist */
   const ready = (market, fields, over) => MK.relistReady(T(market, fields, over));
   check('relisting: date filled, blank (null or empty), not there at all, by market', ['NYC', 'NJ', 'FL', 'CT', null].map(m => [ready(m, { [X]: '2026-11-02' }), ready(m, { [X]: null }), ready(m, { [X]: '' }), ready(m, {})]),

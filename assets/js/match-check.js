@@ -148,7 +148,7 @@
      M35  Folder would go here (stage 9, decision 25): a deal in Prep, Live, Accepted offer or In contract
           with no folder linked and no folder found, whose scan.wouldGo (helper/scan.js, from folder-where.js)
           says where the standard would put one. Takes M6's place. A deal on a development, a Pitch, and any deal
-          past In contract never gets it (M6 stays). Its Make its folder queues a folder_requests row (owner and ops).
+          past In contract never gets it (M6 stays). Its Make its folder queues a folder_requests row (owner, admins and ops).
           Values { path, type, address, unit, town, why, certain, stage }. fixAt Drive.
      M43  No zip code (R10): an open listing (Prep, Live, Accepted offer, In contract) whose Asana task has the Zip field, blank. Not a home still being built (its task in TJ New Dev).
           No line when the task has no such field. Values { de } (Elliman's zip, or null). fixAt Asana.
@@ -470,6 +470,8 @@
         var ar = RANK[stage], dr = RANK[deStage];
         var deAhead = stage === 'Off market' ? (deStage === 'Sold' || deStage === 'Rented') : dr > ar;
         var asanaAhead = stage === 'Off market' ? !deAhead : ar > dr;
+        // a home for sale and for rent at once: Asana's For Rent says the deal is the rental's, so the sale is rightly still Active at Elliman
+        if (asanaAhead && job.kind === 'sale' && deStage === 'Live' && (stage === 'Accepted offer' || stage === 'In contract') && String(f['Sale/Rent'] || '').trim() === 'For Rent') asanaAhead = false;
         var vals = { asana: stage, de: deStage };
         var moved = stage === 'Prep' && deStage === 'Live' && typeof a.relistAt === 'string' && !isNaN(Date.parse(a.relistAt)) ? MAP.localDay(a.relistAt) : null;
         if (moved) {   // the workspace sent it back to Prep on purpose, so it is Elliman that lags
@@ -673,10 +675,12 @@
         add('M10', 'M10', 'Asana task has ' + said + '.', { missing: missing }, 'Asana');
       }
 
-      /* M11: once Matt confirmed the agents, only a change in Asana's suggestion; before that, Point Person vs core.agentIds */
+      /* M11: once Matt confirmed the agents, only a change in Asana's suggestion; before that, Point Person vs core.agentIds.
+         Not where Asana has no Point Person field (New Jersey, Florida): the task's assignee there is not the listing's agent */
       var ag = who.agents, nm = function (id) { return who.byId[id] ? who.byId[id].name : id; };
       var cfm = core.agentsConfirmed && Array.isArray(core.agentsConfirmed.from) ? core.agentsConfirmed : null;
-      if (cfm) {
+      var hasPoint = libs().M.pointPerson(job.market);
+      if (hasPoint && cfm) {
         if (ag.ids.length && !ag.ask.length && !ag.others.length) {
           var from = cfm.from.slice().sort(), now1 = ag.ids.slice().sort();
           if (from.length !== now1.length || from.some(function (id, k) { return id !== now1[k]; })) {
@@ -685,7 +689,7 @@
               { pointPerson: a.pointPerson, asana: now1, confirmedFrom: from }, 'Asana');
           }
         }
-      } else {
+      } else if (hasPoint) {
         var conf = core.agentIds;
         if (Array.isArray(conf) && conf.length && ag.ids.length && !ag.ask.length && !ag.others.length) {
           var A1 = ag.ids.slice().sort(), B1 = conf.slice().sort();
@@ -934,7 +938,7 @@
     M43: 'The listing\'s Asana task has no zip code. Only for a listing that is still open.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
-    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner and ops managers).',
+    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',

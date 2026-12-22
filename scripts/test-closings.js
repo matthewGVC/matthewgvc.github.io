@@ -114,6 +114,15 @@ const why = b => b.held.map(h => h.why);
 
   check('a task deleted in Asana is counted, not shown', (x => [x.own.length, x.counts.notSeen])(story('deleted', { tasks: [task('12 Example St - 4A', '2026-10-01', 'Buy Side', { seen: '2026-12-10T08:00:00.000Z' })] })), [0, 1]);
   check('a task seen by the last full read at another time zone\'s spelling of the same moment counts', story('seen', { tasks: [task('12 Example St - 4A', '2026-10-01', 'Buy Side', { seen: '2026-12-20T08:00:00+00:00' })] }).own.length, 1);
+  b = story('a town the sold list has never had', { list: TOWNS, tasks: [njt('12 Example St', '2026-10-01', 'List Side', { fields: { '📍 City/Hood': 'Sampleton' } }), njt('14 Example St', '2026-10-01', 'List Side', { fields: { '📍 City/Hood': '12 / 4' } })] });
+  check('Asana\'s City/Hood is shown as the town when nothing else names one, and only when it is a name', b.own.map(r => r.town), ['Sampleton', null]);
+  b = story('an address put right by hand', { fixes: require('../helper/deals/address-fixes.js').make([{ market: 'NYC', was: '12 Exampel Avenue', town: '', address: '12 Example Avenue' }]), list: [line('12 Exampel Avenue', '1A', '2019-01-10')], records: [sheet('d1', '12 Example Avenue', '1A', 1000000, '2019-01-10')], places: [{ id: 'p1', key: require('../assets/js/places.js').placeKey({ address: '12 Exampel Avenue', unit: '1A' }, 'NYC'), address: '12 Exampel Avenue', town: null, market: 'NYC', building_id: 'b1' }] });
+  check('...is spelled right, finds its deal sheet, and keeps the place saved under the old spelling', b.own.map(r => [r.address, r.deal_id, r.place_id]), [['12 Example Avenue', 'd1', 'p1']]);
+  const fixed = require('../helper/deals/address-fixes.js').make([{ market: 'NJ', was: '12 Exampel St', town: 'Red Bank', address: '12 Example Avenue' }]);
+  b = story('a task with no town, beside a line that was put right', { fixes: fixed, list: TOWNS.concat(nj('12 Exampel St', null, '2015-01-10', 'Red Bank')), tasks: [njt('12 Exampel St', '2015-06-20')] });
+  check('...is spelled right with it, so it is held and not counted twice', [b.own.map(r => r.address), why(b).length], [['12 Example Avenue'], 1]);
+  b = story('a City/Hood that is not the place\'s town', { list: TOWNS, tasks: [njt('12 Example St', '2026-10-01', 'List Side', { fields: { '📍 City/Hood': 'Sampleton' } })], places: [{ id: 'p2', key: require('../assets/js/places.js').placeKey({ address: '12 Example St', unit: '' }, 'NJ'), address: '12 Example St', town: 'Brielle', market: 'NJ', building_id: null }] });
+  check('...is shown, and the place is still found', b.own.map(r => [r.town, r.place_id]), [['Sampleton', 'p2']]);
   b = story('a surname after a dash, with no City/Hood', { list: TOWNS, tasks: [njt('12 Example St - Sample', '2026-10-01', 'Buy Side'), njt('12 Example St - 4A Sample', '2026-10-01', 'Buy Side')] });
   check('...both held, the word nowhere', [b.own.length, JSON.stringify([b.rows, b.held]).includes('Sample')], [0, false]);
 

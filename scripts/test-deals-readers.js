@@ -18,11 +18,13 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 
-const NAMES = ['deal_records', 'deal_parties', 'may_read_deals', 'deal_closings', 'deal_sold_list', 'may_read_deal_market', 'team_track_record', 'deal_points'];
+const NAMES = ['deal_records', 'deal_parties', 'may_read_deals', 'deal_closings', 'deal_sold_list', 'may_read_deal_market', 'team_track_record', 'deal_points', 'deal_address_fixes'];
 const ALLOWED = [
   'supabase/migrations/0040_deal_records.sql',
   'supabase/migrations/0048_deal_closings.sql',
   'supabase/migrations/0050_team_track_record.sql',   // the same deals for agents and marketing, with no price to give
+  'supabase/migrations/0057_deal_address_fixes.sql',  // the addresses put right by hand: the table, not the addresses
+  'helper/deals/address-fixes.js', // reads that list
   'supabase/migrations/0056_deal_points.sql',         // where those deals are: a key and a point, nothing else
   'helper/deals/points.js',     // looks each address up once, and writes only the points
   'helper/deals/import.js',     // the hand-run import: the only writer of the deal sheets

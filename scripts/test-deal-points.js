@@ -45,9 +45,9 @@ const census = rows => rows.map(r => r.map(c => '"' + c + '"').join(',')).join('
     return calls.filter(c => c[0] === 'census').length % 2 ? reply(census([['0', 'x', 'No_Match'], ['1', 'x', 'Match', 'Exact', '7 SAMPLE WAY, RED BANK, NJ, 07701', '-74.06,40.35', '1', 'L']])) : reply(census([['0', 'x', 'Match', 'Exact', '483 LOCUST POINT RD, RUMSON, NJ, 07760', '-74.02174,40.39161', '1', 'R']]));
   };
   const rows = [deal('NYC', '12 East 70th Street', '4A', 'New York', '10021'), deal('NJ', '483 Locust Point Road', null, 'Middletown', '07748'), deal('NJ', '7 Sample Way', null, 'Red Bank', '07701')];
-  const db = stored => ({ saved: [], select: async () => stored, rpc: async function (n, a) { this.saved.push([n, a]); } });
+  const db = (stored, fixes) => ({ saved: [], select: async t => (t === 'deal_address_fixes' ? fixes || [] : stored), rpc: async function (n, a) { this.saved.push([n, a]); } });
   let c = db([]), r = await P.topUp({ client: c, rows, max: 25, fetch: fake, gap: 0 });
-  check('a run looks up what is new and saves it in one call, with every address a closed deal has', [r, c.saved.length, c.saved[0][0], c.saved[0][1].rows.map(p => [p.status, p.zip]), c.saved[0][1].keys.length], [{ asked: 3, placed: 3, off: 0, left: 0, failed: null }, 1, 'save_deal_points', [['placed', '10021'], ['placed', '07760'], ['placed', '07701']], 3]);
+  check('a run looks up what is new and saves it in one call, with every address a closed deal has', [r, c.saved.length, c.saved[0][0], c.saved[0][1].rows.map(p => [p.status, p.zip]), c.saved[0][1].keys.length], [{ asked: 3, byHand: 0, placed: 3, off: 0, left: 0, failed: null }, 1, 'save_deal_points', [['placed', '10021'], ['placed', '07760'], ['placed', '07701']], 3]);
   check('the unit is never sent', calls.some(x => /4A/i.test(x[1])), false);
   const stored = c.saved[0][1].rows.map(p => ({ key: p.key, status: p.status, live: true })); calls.length = 0;
   c = db(stored); r = await P.topUp({ client: c, rows, max: 25, fetch: fake, gap: 0 });
@@ -68,6 +68,18 @@ const census = rows => rows.map(r => r.map(c => '"' + c + '"').join(',')).join('
   const runs = async (no, boro) => { const seen = []; const x = await P.find([{ key: 'k', market: 'NYC', address: no + ' West 77th Street', town: 'New York', zip: '', flat: false }], { gap: 0, fetch: async u => { seen.push(u); return reply('', { features: seen.length === 1 ? [] : [hit(no.split('-')[0], 'WEST 77 STREET', boro, '10024', 40.78, -73.97)] }); } }); return x.points[0].status; };
   check('a run of numbers is placed by its first one in Manhattan, and not in Queens, where it is one number', [await runs('6-16', 'Manhattan'), await runs('11-33', 'Queens')], ['placed', 'none']);
   check('what the log says holds no address', /Locust|Sample|70th/.test(P.said(r)), false);
+
+  /* put right by hand: address-fixes.js. The list itself is in the database only; these are made up */
+  const FX = require('../helper/deals/address-fixes.js'), LIST = [{ market: 'NYC', was: '12 Exampel Avenue', town: '', address: '12 Example Avenue', zip: '10040', lat: '40.85', lng: '-73.93' }, { market: 'NJ', was: '7 Sample St', town: 'Red Bank', address: '7 Sample Avenue', zip: '07701', lat: 40.35, lng: -74.06 }, { market: 'NJ', was: '1 Made Up Ln', town: 'Edison', address: null, zip: '08837', lat: 40.49, lng: -74.36 }], fx = FX.make(LIST);
+  check('a name is spelled right, in its own town only', [fx.right({ market: 'NYC', address: '12 Exampel Ave', town: 'New York' }), fx.right({ market: 'NJ', address: '7 Sample Street', town: 'Red Bank' }), fx.right({ market: 'NJ', address: '7 Sample Street', town: 'Rumson' }), fx.right({ market: 'NJ', address: '1 Made Up Lane', town: 'Edison' })], ['12 Example Avenue', '7 Sample Avenue', '7 Sample Street', '1 Made Up Lane']);
+  const mine = [deal('NYC', '12 Example Avenue', '1A', 'New York', null), deal('NJ', '1 Made Up Ln', null, 'Edison', '08837')], never = async () => { throw new Error('asked'); };
+  c = db([{ key: M.keyOf(mine[1]), status: 'none', source: 'census', live: true, lat: null, lng: null }], LIST); r = await P.topUp({ client: c, rows: mine, max: 25, fetch: never, gap: 0 });
+  check('its point comes from the list with nobody asked, even where a service had given up', [r.asked, r.byHand, r.placed, r.off, r.failed, c.saved[0][1].rows.map(p => [p.status, p.source, p.zip])], [0, 2, 2, 0, null, [['placed', 'checked', '10040'], ['placed', 'checked', '08837']]]);
+  c = db(c.saved[0][1].rows.map(p => Object.assign({ live: true }, p, { lat: String(p.lat) })), LIST); await P.topUp({ client: c, rows: mine, max: 25, again: true, fetch: never, gap: 0 });
+  check('...once: the next day writes nothing', c.saved.length, 0);
+  c = db([{ key: M.keyOf(mine[1]), status: 'placed', source: 'checked', live: true, lat: 40.49, lng: -74.36, zip: '08800' }], LIST); await P.topUp({ client: c, rows: mine.slice(1), max: 25, fetch: never, gap: 0 });
+  check('...and a zip put right later is saved', c.saved[0][1].rows.map(p => p.zip), ['08837']);
+  check('no address is written in the code', /\d{5}'|\d+ [A-Z][a-z]+ (St|Ave|Avenue|Road|Lane|Ln|Drive|Ct)\b|lat: \d/.test(require('fs').readFileSync(require('path').join(__dirname, '../helper/deals/address-fixes.js'), 'utf8')), false);
 
   /* the map's sums */
   const pts = [{ key: M.keyOf(rows[0]), lat: 40.77, lng: -73.965 }, { key: M.keyOf(rows[1]), lat: 40.39161, lng: -74.02174 }], ix = M.index(DATA, pts), all = rows.concat(rows[0]);

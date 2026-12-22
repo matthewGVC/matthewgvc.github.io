@@ -109,7 +109,7 @@
     var was = (global.history && global.history.state && global.history.state.track) || {}, opened = Array.isArray(was.open) ? was.open : null;
     var f = { kind: was.kind === 'rental' ? 'rental' : 'sale', market: markets.length > 1 && markets.indexOf(was.market) !== -1 ? was.market : '', by: 'year', q: '', at: null };
     var M = global.GVC_TRACK_MAP, DATA = global.GVC_DEAL_MAP_DATA, ix = M && DATA && points ? M.index(DATA, points) : null, map = null, was_at = was.at;
-    if (ix && was_at && (typeof was_at.area === 'string' || was_at.off === true)) f.at = was_at;
+    if (ix && was_at && (typeof was_at.area === 'string' || (was_at.off === true && rows.some(function (r) { return !M.placeOf(ix, r); })))) f.at = was_at;   // not back to a list that has since emptied
     var can = function () { return T.bys(f.market ? [f.market] : markets); };
     if (can().some(function (o) { return o[0] === was.by; })) f.by = was.by;
     host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(full,

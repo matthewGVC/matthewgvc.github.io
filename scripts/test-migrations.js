@@ -133,7 +133,7 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -3415,6 +3415,23 @@ const UNCONFIRMED = ['tvfake'];
     check('0056: the undo applies, twice, and leaves the closings alone', [e56, await fn56(), (await db.query(`select to_regclass('public.deal_points')::text a, to_regclass('public.deal_closings')::text b`)).rows[0]], [null, [], { a: null, b: 'deal_closings' }]);
     await db.exec(SQL56);
     check('0056: it applies again after the undo', await fn56(), want56);
+
+    /* ---------- 0057: a point found by hand ---------- */
+    if (UPTO >= '0057') {
+      const file = d => fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => /^0057_.*\.sql$/.test(f))), 'utf8'), SQL57 = file(DIR), UNDO57 = file(path.join(__dirname, '..', 'supabase', 'undo'));
+      const hand = [pt('NJ|11 sample|redbank', 'NJ', { source: 'checked' })], both = keys.concat('NJ|11 sample|redbank');
+      await save56('helper', all, keys);
+      const before = typeof await save56('helper', hand, both);
+      let e57 = null; try { await db.exec(SQL57); await db.exec(SQL57); } catch (e) { e57 = e.message; }
+      check('0057: a point found by hand is refused before it and saved after, twice run; a source nobody knows still is not', [before, e57, await save56('helper', hand, both), (await see56('matt')).length, typeof await save56('helper', [pt('NJ|13 sample|redbank', 'NJ', { source: 'guess' })], both)], ['string', null, 1, 4, 'string']);
+      const fix57 = (was, more) => { const v = Object.assign({ was, zip: '07701', lat: 40.3, from: 'one; two' }, more); return db.query('insert into public.deal_address_fixes (market, was, town, zip, lat, lng, found_in) values ($1, $2, $3, $4, $5, $6, $7)', ['NJ', v.was, 'Red Bank', v.zip, v.lat, -74, v.from]).then(() => 'saved', () => 'refused'); };
+      check('0057: an address with its zip, its spot and two sources is kept once; a private number, no house number, one source or half a zip is not', [await fix57('11 Sample St'), await fix57('11 Sample St'), await fix57('123-45-6789'), await fix57('Sample St'), await fix57('12 Sample St', { from: 'one' }), await fix57('12 Sample St', { zip: '077' })], ['saved', 'refused', 'refused', 'refused', 'refused', 'refused']);
+      const r57 = {}; for (const w of W56) r57[w] = await as(w, 'select was from public.deal_address_fixes').then(r => r.rows.length, () => 'refused');
+      check('0057: the helper alone reads the list, and nobody signed in writes it', [r57, await Promise.all(W56.map(w => refused(w, `insert into public.deal_address_fixes (market, was, zip, lat, lng, found_in) values ('NJ', '5 x', '07701', 40, -74, 'a; b')`)))], [{ matt: 0, adminu: 0, karl: 0, helper: 1, mktg: 0, teamrole: 0, team: 0, stranger: 0, tv: 0, anon: 'refused' }, W56.map(() => true)]);
+      try { await db.exec(UNDO57); await db.exec(UNDO57); } catch (e) { e57 = e.message; }
+      check('0057: the undo takes those points only, and refuses new ones', [e57, (await see56('matt')).length, typeof await save56('helper', hand, both)], [null, 3, 'string']);
+      await db.exec(SQL57);
+    }
   }
 
   /* ---------- 0051: a listing's dates, zip and Elliman link put right in Asana (R9): ask_fix, `seen`, the ops market rule, the guard, and the undo ---------- */

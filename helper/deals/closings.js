@@ -28,6 +28,8 @@
      rows, when the sold list is empty, or when Asana was last read in full more than 3 days ago.
 
    - The same sale typed twice in the sold list (every column the same) counts once: `twice` in the report names the rows.
+   - An address no service could place is put right in deal_address_fixes (address-fixes.js), spelling and spot, never in the set itself or the team's sheet.
+   - Asana's City/Hood decides nothing about which deals are one, unless the sold list has that town; a row with no other town shows it.
    - A zip is the address service's where the address was placed (deal_points): the sold list's own has slips in it.
    - After the set is saved, the morning job looks up at most 25 new addresses for the map (points.js; free).
 
@@ -37,6 +39,7 @@
 
 const fs = require('fs'), path = require('path');
 const A = require('../../assets/js/address-aliases.js');
+const FIX = require('./address-fixes.js');
 const GP = require('../../assets/js/places.js');
 const MAP = require('../../assets/js/asana-map.js');
 const G = require('./guard.js');
@@ -176,16 +179,17 @@ function onceEach(list) {
 }
 
 /* ---------------- the whole set ---------------- */
-/* inputs: { points, list, tasks, properties, places, buildings, records, people, lastFull, today, listings, roster, initials }
+/* inputs: { points, fixes, list, tasks, properties, places, buildings, records, people, lastFull, today, listings, roster, initials }
    → { rows, counts, held: [{ gid, why, with }], groups: [[gid]], gaps: [gid], closePairs: [[row, row]], twice: [[row, row]] } */
 function build(o) {
   const held = [], hold = (t, why, w) => { held.push({ gid: t.gid, why, with: (w || []).slice().sort() }); };
   const marketOf = {}; Object.keys(o.listings).forEach(m => { marketOf[o.listings[m]] = m; });
   const props = new Map((o.properties || []).map(p => [p.id, p]));
+  const fix = o.fixes || FIX.make([]);
   const counts = { list: (o.list || []).length, notSeen: 0, duplicates: 0 };
 
   /* step 1: the list. Its lines never join each other */
-  const { once, twice } = onceEach(o.list || []);
+  const { once, twice } = onceEach((o.list || []).map(l => Object.assign({}, l, { address: fix.right(l), typed: l.address })));   // spelled right before anything is matched
   counts.twice = twice.length;
   const lines = once.map(l => ({ line: l, kind: 'sale', on: day(l.closed_on), spot: spot(l.market, l.address, l.unit, l.town), tasks: [] }));
   const lastDay = lines.reduce((d, r) => (r.on > d ? r.on : d), '');
@@ -219,8 +223,9 @@ function build(o) {
     const rental = /^(tenant|landlord)$/i.test(String(f['Deal Side']).trim()) || stage === 'Rented' || saleRentOf(t) === 'rental';
     // the town the name gives, else City/Hood when the sold list knows it; never one for New York
     const hood = str(f['📍 City/Hood']), town = market === 'NYC' ? null : a.town || (hood && about[market].towns.some(x => oneTown(x, hood)) ? hood : null);
-    const it = { gid: t.gid, side, kind: rental ? 'rental' : 'sale', on: day(f['🗓️ Closing Date']), signed: day(f['🗓️ CS Date']) || day(f['🗓️ AO Date']),
-      address: a.street, unit: a.unit, town, zip: a.zip || zipOf(f['📍 Zip']), gone_id: t.property_id || null, agents: MAP.agentsOf(t, o.initials, o.roster).ids, spot: spot(market, a.street, a.unit, town) };
+    const street = fix.right({ market, address: a.street, town });
+    const it = { gid: t.gid, side, hood: market !== 'NYC' && hood && /^[a-z][a-z .'-]{1,40}$/i.test(hood) ? hood : null, kind: rental ? 'rental' : 'sale', on: day(f['🗓️ Closing Date']), signed: day(f['🗓️ CS Date']) || day(f['🗓️ AO Date']),
+      address: street, typed: a.street, unit: a.unit, town, zip: a.zip || zipOf(f['📍 Zip']), gone_id: t.property_id || null, agents: MAP.agentsOf(t, o.initials, o.roster).ids, spot: spot(market, street, a.unit, town) };
     if (side === 'buy' && it.kind === 'sale' && ours(it)) return hold(t, 'our own purchase');   // a tenant's lease is never a purchase
     if (!done) { if (t.completed_at) return hold(t, 'under contract but ticked complete'); contract.push(it); return; }
     if (it.on && it.on > o.today) return hold(t, 'a closing date still to come');
@@ -298,7 +303,7 @@ function build(o) {
 
   /* step 5: the deal sheets, for closed New York sales */
   const rows = lines.concat(kept), sales = rows.filter(r => r.kind === 'sale' && r.spot.market === 'NYC');
-  const sheets = (o.records || []).filter(d => !d.gone_at && !blank(d.address)).map(d => ({ d, spot: spot('NYC', d.address, d.unit, null), price: d.sale_price === null || d.sale_price === undefined ? null : Number(d.sale_price), on: day(d.closing_date) }));
+  const sheets = (o.records || []).filter(d => !d.gone_at && !blank(d.address)).map(d => ({ d, spot: spot('NYC', fix.right({ market: 'NYC', address: d.address }), d.unit, null), price: d.sale_price === null || d.sale_price === undefined ? null : Number(d.sale_price), on: day(d.closing_date) }));
   const pairs = [];
   sheets.forEach(s => {
     const here = sales.filter(r => samePlace(r.spot, s.spot)), alsoSheets = sheets.filter(x => samePlace(x.spot, s.spot)).length;
@@ -332,6 +337,8 @@ function build(o) {
     const ts = r.tasks.slice().sort((a, b) => byGid(a.gid, b.gid)), l = r.line || {}, t0 = ts[0] || {}, market = r.spot.market, closedRow = state === 'closed', d = r.sheet && r.sheet.d;
     const pick = k => { const t = ts.find(x => !blank(x[k])); return t ? t[k] : null; };
     const row = { market, state, kind: ts.length && r.kind === 'any' ? t0.was : r.kind, address: l.address || t0.address, unit: r.line ? l.unit || null : pick('unit'), town: str(l.town) || (market === 'NYC' ? null : pick('town')), zip: l.zip || pick('zip') };
+    const matched = row.town;   // what the deals and places were matched by; Asana's City/Hood is only shown
+    if (!row.town && market !== 'NYC') row.town = pick('hood');
     row.zip = zipAt.get(keyOf(row)) || row.zip;
     const sides = new Set(ts.map(t => t.side));
     row.side = sides.size > 1 ? 'both' : sides.size ? [...sides][0] : (d && d.side) || null;
@@ -347,8 +354,10 @@ function build(o) {
     else if (closedRow && row.kind === 'sale' && soldAt > 0 && soldOn && row.closed_on && near(soldOn, row.closed_on)) { row.price = soldAt; row.price_from = 'elliman'; }
     const fromSheet = d ? idsOf(people.get(d.id) || []) : [], fromTasks = ts.reduce((x, t) => x.concat(t.agents.filter(i => x.indexOf(i) === -1)), []);
     row.agents = (fromSheet.length ? fromSheet : fromTasks.length ? fromTasks : p.agentIds || []).filter(i => rosterIds.has(i));
-    const place = findPlace(cache, { core: { address: row.address, unit: row.unit || '', city: row.town }, market });
-    const bKey = GP.buildingKey({ address: row.address }, market), b = bKey && cache.buildings.find(x => x.key === bKey);
+    // the workspace may still have the home under the spelling that was put right
+    const spelt = [row.address, l.typed || t0.typed].filter((x, i, all) => x && all.indexOf(x) === i), firstOf = f => spelt.reduce((got, x) => got || f(x), null);
+    const place = firstOf(x => findPlace(cache, { core: { address: x, unit: row.unit || '', city: matched }, market }));
+    const b = firstOf(x => { const key = GP.buildingKey({ address: x }, market); return key && cache.buildings.find(y => y.key === key); });
     row.place_id = place ? place.id : null;
     row.building_id = (place && place.building_id) || (b ? b.id : null);
     row.deal_id = d ? d.id : null;
@@ -395,7 +404,7 @@ async function gather(o) {
   // the map's zips only put a slip right: without them the set is still built
   const points = await client.select('deal_points', {}, 'key,zip').catch(() => []);
   return {
-    points: points || [], list, lastFull: full.started_at, today: C.nyDay(at), listings: cfg.asana.listings, roster: o.roster || R.roster(), initials: o.initials || R.rosterInitials(),
+    points: points || [], fixes: await FIX.load(client), list, lastFull: full.started_at, today: C.nyDay(at), listings: cfg.asana.listings, roster: o.roster || R.roster(), initials: o.initials || R.rosterInitials(),
     tasks: await read(client, 'asana_tasks', { kind: 'listing' }, 'gid,kind,name,section,project_gid,property_id,fields,history,last_seen,completed_at'),
     properties: await read(client, 'properties', {}, 'id,side,core->closePrice,core->closeDate,core->agentIds'),
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),

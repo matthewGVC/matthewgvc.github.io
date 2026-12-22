@@ -91,6 +91,13 @@ other = [area('', g, .0004, 2e-6) for n, g in land]
 near = [f for f in tiger('nj_near_counties.json', 'State_County', 11, "STATE='34' AND NAME IN ('Hudson County','Bergen County','Essex County')")]
 ny_back = [area('', unary_union([shape(f['geometry']) for f in near]).intersection(box(-74.12, 40.6, -73.85, 40.95)), .0004)]
 
+# just north of the city: one Westchester town's outline, on its county
+west_c = tiger('ny_westchester.json', 'State_County', 11, "STATE='36' AND NAME='Westchester County'")
+west_t = [f for f in tiger('ny_westchester_towns.json', 'Places_CouSub_ConCity_SubMCD', 7, "STATE='36' AND COUNTY='119'") if re.sub(r' (city|town)$', '', f['properties']['NAME']) == 'Harrison']
+ny_back.append(area('', unary_union([shape(f['geometry']) for f in west_c]).intersection(box(-73.95, 40.87, -73.45, 41.08)), .0006))
+for f in west_t[:1]:
+    nyc.append(dict(area('Harrison', shape(f['geometry']), .0006, 1e-6), b='Westchester'))
+
 STREETS = ['Broadway', '1st Avenue', '2nd Avenue', '3rd Avenue', 'Lexington Avenue', 'Park Avenue', 'Park Avenue South', 'Madison Avenue', '5th Avenue', '6th Avenue', '7th Avenue', '8th Avenue',
            '9th Avenue', '10th Avenue', '11th Avenue', 'Amsterdam Avenue', 'Columbus Avenue', 'Central Park West', 'West End Avenue', 'Riverside Drive', 'York Avenue', 'East End Avenue', 'West Street', '12th Avenue',
            'FDR Drive', 'Henry Hudson Parkway', 'Bowery', 'Canal Street', 'East Houston Street', 'West Houston Street', 'Frederick Douglass Boulevard', 'Adam Clayton Powell Jr. Boulevard', 'Malcolm X Boulevard',

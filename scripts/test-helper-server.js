@@ -222,7 +222,7 @@ function req(method, p, headers, body) {
 
   /* a job that finishes without throwing but says it did not finish cleanly is a failure, not a success */
   const rf = mk({
-    asanaWrite: async () => ({ ok: false, changes: 1, created: 0, errors: [{ what: 'partial', detail: 'NJ listings could not be read' }], report: { ok: true, aborted: null } }),
+    asanaWrite: async () => ({ ok: false, changes: 1, created: 0, errors: [{ what: 'conflict', detail: 'a note' }, { what: 'partial', detail: 'NJ listings could not be read' }], report: { ok: true, aborted: null } }),
     budget: async () => ({ ok: false, errors: [] }),
     asanaFull: async () => ({ ok: true, report: { ok: false, aborted: 'Asana refused the token' } }),
     people: async () => ({ ok: true, changes: 0, report: { ok: true, aborted: null } }) }, {});
@@ -254,6 +254,9 @@ function req(method, p, headers, body) {
   check('/asana/sync: a partial run is not OK, and says why', [partialRun.ok, partialRun.aborted], [false, 'NJ listings could not be read: x']);
   const noPlanRun = await asanaSyncRoute(async () => ({ ok: false, report: { ok: true, aborted: null, warnings: [] }, changes: 0, created: 0, errors: [{ what: 'no plan', detail: 'No link plan applied yet' }] }))();
   check('/asana/sync: no plan yet is not OK, and says why', [noPlanRun.ok, noPlanRun.aborted], [false, 'No link plan applied yet']);
+  const noted = await asanaSyncRoute(async () => ({ ok: false, report: { ok: true, aborted: null, warnings: ['a task\'s checklist could not be read', 'NJ listings could not be read: x'] }, changes: 1, created: 0,
+    errors: [{ what: 'conflict', detail: 'a note' }, { what: 'partial', detail: 'NJ listings could not be read: x' }] }))();
+  check('/asana/sync: the real reason, not a note or a small warning before it', noted.aborted, 'NJ listings could not be read: x');
   const both = await syncRoute({
     asana: async () => ({ ok: true, changes: 2, created: 0, skipped: 0, aborted: null }),
     de: async () => ({ ok: true, changes: 5, created: 1, skipped: 0, aborted: null }) })();

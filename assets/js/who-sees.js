@@ -12,6 +12,7 @@
      nav       side-panel tab ids: overview resell newdev calendar cheat match tools, and site (a site lead's only tab, 0041)
      pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
                and building (R2: a New York building's page, for exactly the views that have cheat; never a tab of its own)
+               and start-dev (R12: Start a development, for who can('startDev') in New Jersey or Florida; reached from New Dev, never a tab)
                and deals (R5: the track record, for exactly the people who can readTrack; the deal sheets on it ask readDeals; never a tab)
      A site lead (role site, 0041: a builder's own person) sees one page, `site`, and nothing else: no job, guide or platforms page, no
      developments (devStates []), and every other field at its most closed value. The owner, admin and ops open the `site` page too
@@ -28,7 +29,7 @@
      eventInScope(ev, job), errorInScope(line, job)
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
-               can('folders', market): in that market; with no market, in any.
+               can('folders', market), can('startDev', market): in that market; with no market, in any.
 
    Capabilities. Every page and script that needs to know whether a person may act asks can(); none keeps a role
    list of its own. Each row is the database's own rule (the migration that enforces it is named), so the button is
@@ -60,6 +61,8 @@
                                                  rule only: it shows nothing the Overview hadn't already read
      fixInAsana   owner, admin, ops              change a listing's dates in Asana, or put an Errors line right from the line: ask_fix() (0051), which also holds an
                                                  ops manager to their own markets (the page asks mayEdit(job) too); behind a switch
+     startDev     owner, admin, ops              start a development, or have its Asana project made, an ops manager in their own markets only: may_start_dev()
+                                                 (0054); behind a switch, and only where markets.js names a usual kind (usualDev)
      readDeals    owner, admin, ops              read a past deal's sheet on screen (workspace/deals/, and its line on a listing's page): the private
                                                  deal tables (0040). An ops manager's reads are narrowed to their own markets by the page
      readTrack    owner, admin, marketing, ops, team   read the track record of closed deals (same page). Without readDeals it comes from a database
@@ -99,6 +102,8 @@
     markStage: EDITORS, fixOwnErrors: ['ops'],
     /* R9 (0051): a listing's dates, zip and Elliman link, put right in Asana */
     fixInAsana: EDITORS,
+    /* R12 (0054): a new development, and its Asana project */
+    startDev: EDITORS,
     /* R5: the private deal tables (0040) */
     readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the Overview's "To make next" card */
@@ -118,10 +123,10 @@
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 
-  /* `market` is for folders alone (R11): the owner in every market, an ops manager in their own; with none given it means "in any market" */
+  /* `market` is for folders (R11) and startDev (R12) alone: the owner (and an admin, for startDev) in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
-    if (cap !== 'folders' || who.role !== 'ops') return true;
+    if ((cap !== 'folders' && cap !== 'startDev') || who.role !== 'ops') return true;
     var own = marketsOf(who, 'ops');
     return market === undefined ? !!own.length : has(own, market);
   }
@@ -171,6 +176,7 @@
     if (view === 'owner' || view === 'full' || view === 'ops') pages.push('guide');
     if (view === 'owner' || view === 'full' || view === 'ops' || view === 'agent') pages.push('platforms');   // Platforms we use: every person on the team (no prices or logins on it)
     if (can(who, 'folders')) pages.push('add-place');   // Add a property to Drive: the people who may ask for a folder
+    if (can(who, 'startDev', 'NJ') || can(who, 'startDev', 'FL')) pages.push('start-dev');   // Start a development: none in New York
     if (who.role === 'owner' || who.role === 'admin' || who.role === 'ops') pages.push('site');   // TJ's screen (0041): by role, so marketing (view full) has no page for it
     if (can(who, 'readTrack')) pages.push('deals');   // the track record (R5); the deal sheets on the same page ask readDeals; never a tab
 

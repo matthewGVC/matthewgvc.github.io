@@ -548,7 +548,7 @@ function createMaker(o) {
      unit in another town. → { town, shares }, or null. shares: that home's folder would be this one's too, by the rule (not where the town is in the
      path, and not between a rental and a sale kept under two roots). made: the request's task is made, so its house is not refused now. A place with no listing or pitch to say its kind counts as sharing */
   async function otherTown(mine, home, all, read, made) {
-    const devs = await read(db.select('dev_projects', { market: mine.market }, 'id,slug,label,market,status,archived_at,house_listing_id', { limit: 200 }));
+    const devs = await read(db.select('dev_projects', { market: mine.market }, 'id,slug,label,market,status,archived_at,house_listing_id,facts', { limit: 200 }));
     if (!made && knownHomes({ devs }).devAt({ address: home.address, unit: home.unit, city: tidy(home.town) }, all.props)) throw fail(DEV_MSG);
     const spots = await read(db.select('places', { market: mine.market }, 'id,address,town,key'));
     const key = GP.placeKey(home, mine.market), away = t => !!tidy(t) && !GP.sameTown(t, home.town);

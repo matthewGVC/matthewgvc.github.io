@@ -184,6 +184,25 @@ The old files are never moved, renamed or read as the new listing's.
 Tests: `test-folder-make.js`, `test-asana-write.js`, `test-asana-events.js`, `test-start-prove.js`, `test-add-place.js`,
 `test-migrations.js`.
 
+## Start a development (R12, migration 0054: `dev-make.js`): switched off
+`startDevMaker` is started by `server.js` once the app has its port, so a second copy never works an ask. It looks every 15 seconds while something is going and makes one small read a minute when nothing is. Each step is saved as it
+happens and can be done again after a stop: the check (switch, address, folder, one level down too), the development's row (its id is the ask's own), its folder and starter folders,
+its facts and pipeline lines, then the Asana project if a construction start was given.
+- **The switch** is `%USERPROFILE%\.gvc-helper\start-dev.json`, read at each step up to the send. With no file, or a damaged one, it is off:
+  `{ "on": true, "markets": ["NJ"], "existing": false, "privacy": "private_to_team", "templates": { "house": { "gid": "…", "name": "…" }, "building": { "gid": "…", "name": "…" } } }`.
+  `privacy` is the value two real development projects have; without it, or without the template a development needs, no project is made. A template found under another name than the file's stops the ask. `existing` also
+  offers Make its Asana project on developments that were here before. The `sync_state` row `start-dev` says it to the pages: once a minute while on, `off` once.
+- **One send, ever.** The count (`start-dev-count.json`, three projects a day; a damaged file counts as the cap reached) and the step `sending` are saved before the request. Refused by Asana: the ask stops, the count is handed back, and Try again is offered.
+  Any other end past the send is "may have been made": Check Asana again only reads (the job, then the team's projects by the exact name sent). The owner can clear one only when a finished check an hour or more
+  after the send found none. With the switch off, one already sent is still followed and linked. A save that keeps failing is given up after 8 tries.
+- **The folder** is the standard's, under the market's New Development folder. One already there is used only when it is empty or holds only starter folders; a TJ New Dev house's own folder under New Development is
+  used as it stands; anything else stops with its path. Nothing is moved, renamed or deleted.
+- **The proof**, on Matt's OK: Matt makes a private team with only the app's own account in it, saves a copy of both templates there and looks each over for assignees, followers, members and rules (Asana lets no program read them).
+  Then `node helper/dev-prove.js <template number> <team number> house`, and once that is clean, `building`. Each sends one request for one private project, once a day at most, and says how long it took, its members, tasks, dates and privacy. Matt looks at both and deletes them.
+- **To switch off**, set `"on": false` or take the file away; nothing made is undone. `supabase/undo/0054_undo.sql` takes the table away, and is for after the pages and the app are rolled back.
+- `POST /asana/project` is the owner's link box on a development's page asking what a project is called: one read.
+Tests: `test-dev-make.js`, `test-dev-start-up.js`, `test-dev-prove.js`, `test-dev-streets.js`, `test-dev-requests-db.js`, `test-start-development.js`, `test-dev-facts.js`.
+
 ## When Asana is tidied (D167: `asana/ask.js`, `asana/homes.js`, `asana/apply.js`)
 
 - **Nothing is called gone until Asana is asked.** At the 3:00 full read, a listing whose task did not come back is asked about by

@@ -116,6 +116,12 @@ const state = page => page.evaluate(() => ({
       await t.ctx.close();
     }
   }
+  // Start a development (R12): the owner, an admin, and an ops manager with New Jersey or Florida; this New York ops manager, marketing and an agent are refused
+  for (const [who, ok] of [['owner', true], ['admin', true], ['ops', false], ['marketing', false], ['agent', false], ['shared', false]]) {
+    t = await openPage(browser, who, '/workspace/start-development/');
+    check(who + ' on /workspace/start-development/: ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
+    await t.ctx.close();
+  }
   // Add a property to Drive: ops let in, admin refused (the same people the database lets ask for a folder)
   t = await openPage(browser, 'ops', '/workspace/add-place/');
   check('ops on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });

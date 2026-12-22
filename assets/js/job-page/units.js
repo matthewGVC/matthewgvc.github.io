@@ -1,8 +1,8 @@
 /* ============================================================
    JOB PAGE: a development's units, as Elliman lists them (overhaul 7b).
 
-     GVC_JP.units.of(deRows, slug)  → the development's units: Elliman listings at its
-                                      street (GVC_DEV_ADDRESSES), for sale first, then by unit
+     GVC_JP.units.of(deRows, dev)   → the development's units: Elliman listings at its street (GVC_DEV_ADDRESSES.unitsAt; `dev` its
+                                      row, or a slug), in its town where that is given, for sale first, then by unit
      GVC_JP.units.houses(rows)      → (7b-2) the development's own house listings as units: the
                                       properties with its dev_project_id, archived ones and our own
                                       purchase of the land (side 'buy') left out
@@ -35,11 +35,11 @@
     return o || String(a.unit || '').localeCompare(String(b.unit || ''), undefined, { numeric: true });
   }
 
-  function of(rows, slug) {
-    var D = global.GVC_DEV_ADDRESSES, A = global.GVC_ADDR, streets = D && D.of ? D.of(slug) : [];
+  function of(rows, dev) {
+    var D = global.GVC_DEV_ADDRESSES, A = global.GVC_ADDR, G = global.GVC_PLACES, streets = D && D.unitsAt ? D.unitsAt(typeof dev === 'string' ? { slug: dev } : dev) : [];
     if (!streets.length || !A) return [];
     return (rows || []).map(function (r) { return Object.assign({ id: r.de_listing_id }, r.raw || {}); })
-      .filter(function (u) { return u.street && streets.some(function (s) { return A.sameStreet(u.street, s); }); })
+      .filter(function (u) { return u.street && streets.some(function (s) { return A.sameStreet(u.street, s.street) && (!s.town || !G || G.sameTown(s.town, u.city)); }); })
       .map(function (u) { u.word = WORD[u.status] || u.status || ''; return u; })
       .sort(sortUnits);
   }

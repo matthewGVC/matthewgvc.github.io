@@ -61,6 +61,10 @@ check('unknown status left alone', [odd.seen, odd.listed], [1, 1]);
 const rent = O.unitsOf({ facts: { units: 2 } }, { deRows: [row(1, 'p1', 'B', 'Rented', { kind: 'rental' })], houses: lrHouses, changes: [], now: NOW });
 check('rental rows never count', rent.seen, 0);
 
+/* ---------- two houses on one lot, neither listed: the lot's own number of homes (R12: from its facts, or the list in code) ---------- */
+check('two homes in the facts count as two', O.unitsOf({ slug: '12-sample-ln', facts: { homes: 2 } }, { deRows: [], houses: [], changes: [], now: NOW }).total, 2);
+check('a lot in the list still counts as two', O.unitsOf({ slug: '304-union-ln', facts: {} }, { deRows: [], houses: [], changes: [], now: NOW }).total, 2);
+
 /* ---------- one-house NJ: no facts.units, total from the house listing ---------- */
 const njHouses = [{ id: 'h1', side: 'list', stage: 'Sold' }, { id: 'h0', side: 'list', stage: 'Archived' }];
 const nj = O.unitsOf({ facts: {} }, { deRows: [row(5, 'h1', null, 'Sold')], houses: njHouses,

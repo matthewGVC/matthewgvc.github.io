@@ -199,7 +199,7 @@
     var esc = ctx.esc, j = ctx.job, today = ctx.W.today();
     var head = '<div class="card-h"><div><h2>Schedule</h2><p>Each phase with its trades, from the 🚧 Asana project. Every date is a tentative target.</p></div>' +
       (j.asanaUrl && !ctx.sfh && !ctx.slim ? '<a class="b sm" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open in Asana</a>' : '') + '</div>';
-    if (!ctx.row.schedule) return '<div class="card" id="schedCard" data-open>' + head + '<p class="soft">' + (ctx.row.asana_project_gid ? 'The next Asana read brings the schedule in.' : 'Link the development\'s 🚧 Asana project to see its schedule.') + '</p></div>';
+    if (!ctx.row.schedule) return '<div class="card" id="schedCard" data-open>' + head + '<p class="soft">' + (ctx.row.asana_project_gid ? 'The next Asana read brings the schedule in.' : 'No Asana project is linked yet, so there is no schedule.') + '</p>' + (ctx.row.asana_project_gid ? '' : '<div class="ds-in" id="devProjHost"></div>') + '</div>';   // Make its Asana project (dev-project.js)
     var items = B.workItems(ctx.row.schedule);
     // a single house: every phase, no search; "Show late" is the one filter (Needs attention may still open "soon",
     // and the same button then reads "Show all")

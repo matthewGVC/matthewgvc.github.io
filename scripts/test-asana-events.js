@@ -191,6 +191,8 @@ async function check1(o) {
   t = await check1({ sync: fakeSync({ ok: false, report: { ok: true, warnings: ['NJ listings could not be read: Asana answered 500'] } }), events: { [NYC]: [{ data: [ev('g1')], sync: 'tN2' }] } });
   check('a partial read is a failed run too', [t.r.ok, tokensIn(t.stateFile)[NYC], t.state.ok, t.state.detail], [false, 'tN', false, 'NJ listings could not be read: Asana answered 500']);
 
+  t = await check1({ sync: fakeSync({ ok: false, errors: [{ what: 'conflict', detail: 'a note' }, { what: 'partial', detail: 'NJ listings could not be read: x' }], report: { ok: true, warnings: ['a small warning', 'NJ listings could not be read: x'] } }), events: { [NYC]: [{ data: [ev('g1')], sync: 'tN2' }] } });
+  check('a partial read with notes and a small warning before it: the real reason', t.state.detail, 'NJ listings could not be read: x');
   t = await check1({ events: { [NYC]: [{ data: [ev('s9')], sync: 'tN2' }] } });
   check('a deleted subtask doesn\'t stop the feed', [t.r.ok, t.r.gap, t.sync.calls, t.state.ok, tokensIn(t.stateFile)[NYC]], [true, false, [], true, 'tN2']);
 

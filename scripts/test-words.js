@@ -46,6 +46,7 @@ check('markets', [MK.CODES, MK.byState('ny').code, MK.signage('NYC'), MK.signage
 check('byState takes the full names ND Pipeline uses, in any case, and nothing else', [MK.byState('New York').code, MK.byState('New Jersey').code, MK.byState('florida').code, MK.byState(' FL ').code, MK.byState('Colorado'), MK.byState('Multiple'), MK.byState(''), MK.byState(null)],
   ['NYC', 'NJ', 'FL', 'FL', null, null, null, null]);
 check('StreetEasy links: New York City only', [MK.hasStreetEasy('NYC'), MK.hasStreetEasy('NJ'), MK.hasStreetEasy('FL'), MK.hasStreetEasy('XX'), MK.hasStreetEasy()], [true, false, false, false, false]);
+check('what a new development usually is there: a house in New Jersey, a building in Florida, none in New York', [MK.usualDev('NJ'), MK.usualDev('FL'), MK.usualDev('NYC'), MK.usualDev('XX')], ['house', 'building', null, null]);
 check('coming to market nearby: New Jersey and Florida only', [MK.comingUp('NYC'), MK.comingUp('NJ'), MK.comingUp('FL'), MK.comingUp('XX'), MK.comingUp()], [false, true, true, false, false]);
 check('a calendar event\'s kind in words', [W.kind('listing_showing'), W.kind('buyer_showing'), W.kind('open_house'), W.kind('other_work'), W.kind('nope')],
   ['Showing', 'Buyer-side showing', 'Open house', 'Other work', 'Other work']);

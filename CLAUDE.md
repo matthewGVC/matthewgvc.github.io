@@ -243,6 +243,19 @@ before then does not count ("Not in this folder yet", "Not made yet"), and the p
 stop in words. A closed listing's facts are never copied onto a new one: the Facts card lists them, each with **Use it**.
 `node helper/scan.js --would-go` shows what the scan would ask for and changes nothing. Details: `helper/README.md`.
 
+### Starting a development
+**Start a development** (R12, migration 0054; built and switched off) is `workspace/start-development/`, reached from New Dev and from a pipeline line there. For one house, two houses on one
+lot or a building in New Jersey or Florida it makes the development's page and Drive folder, and, once a construction start is given, its Asana project from the
+template; without a date the project waits, and **Make its Asana project** in the page's Schedule card asks for the day later. Who may ask is `GVC_SEES.can(who, 'startDev', market)`: the
+owner, admins, and an ops manager in their own markets; never marketing or an agent. A market is offered only when `usualDev` in `markets.js` names what is usually built there.
+An ask is a row in `dev_requests`; the desktop app (`helper/dev-make.js`) works them one at a time, and the rules and every sentence both ends share are `assets/js/dev-start.js`.
+**One ask never makes two projects**: the request to Asana goes once (`projectMaker` in `helper/asana-write.js`), and an answer that can't be told from a made project is "may have been made", with only Check Asana
+again, never a retry. A stopped ask can be put away by the person who asked or the owner, only when nothing reached Asana or Asana refused. Three projects a day (`start-dev-count.json`). Nothing in Drive is moved, renamed or deleted; the South Street folders are never written; the home's task in TJ New Dev and the project's portfolio stay a person's to do.
+The switch is `%USERPROFILE%\.gvc-helper\start-dev.json`, made by hand; the templates' numbers and the projects' privacy live only there, never in the repo (`helper/README.md` has its shape). The app says it in the `sync_state` row
+`start-dev`; `+existing` there means Make its Asana project is also offered on developments that were here before. `helper/dev-prove.js` is the proof, run by a person on Matt's own OK before the file is made.
+**On a development's page** the owner alone has two more rows in Development facts: What it is (House or Building, `facts.kind`) and Asana project, a box for its link (`link_dev_project`; it is checked in Asana first, so only on Matt's own computer).
+A development's own street and town are `facts.address` and `facts.town`, its number of homes `facts.homes`, and its pipeline lines `facts.pipeline`; `assets/js/dev-addresses.js` and `LINKS` hold only those from before the form. The same street in two towns is two places.
+
 ### Making a job's pieces through the desktop helper
 Make or Update on a job page's Marketing materials card (small tiles: the name opens the file, the other buttons sit behind a three-dots menu, or in a row under the tile on a phone; the owner alone sees Make) queues a row in `piece_requests` (migration 0017). Matt's desktop
 helper claims it, lays the piece out and saves the PDF into the job's Drive folder. The list of
@@ -310,8 +323,8 @@ The New Dev board groups by state and draws the lines in life order, with the pi
 `assets/js/who-sees.js`). It only reads: nothing in the pipeline project is ever written.
 
 ### A new development home shows once
-One rule in `assets/js/workspace-data.js` decides where a home shows (D169). `HOMES` names every house development and how many homes it has
-(**a new house development is one line there**; one it doesn't name, like Casa Avenida, is untouched). A home folds into its development while its
+One rule in `assets/js/workspace-data.js` decides where a home shows (D169). How many homes a house development has is its own `facts.homes`, written when it is started from the form (R12),
+or for the older ones its line in `HOMES` (one with neither, like Casa Avenida, is untouched). A home folds into its development while its
 listing is at Prep and its Asana task sits in TJ New Dev; from then on it is a listing (`ownListing`). Once every home is a listing the
 development is `homesListed`: `onceEach` takes it off the Overview and the New Dev rows, and the board names it right after its state's rows
 ("Now a listing: ..."). An agent may not list a sold home, so a lot with one sold and one for sale stays a development for them until it is set to

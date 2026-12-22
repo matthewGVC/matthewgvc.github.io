@@ -19,6 +19,7 @@
                                  // default <home>\google-calendar.json (helper/calendar/sign-in.js, D143)
                                  // calendarAccount (optional): the account the calendar sign-in offers,
                                  // default info@gvcrealestateteam.com
+     teamLists(cfg.asana)        the gids of the team's own list projects, never a development's
      DEFAULTS                    the shipped defaults (asana gids aren't secret)
    ============================================================ */
 'use strict';
@@ -119,4 +120,11 @@ function mergeAsana(own) {
         ? o.pipelineFields : Object.assign({}, DEFAULTS.asana.pipelineFields) });
 }
 
-module.exports = { loadConfig, home, DEFAULTS, MAIN_EXPORTS };
+/* the team's own list projects: the listings, the loose lists, the people, the posts and the pipeline. None is ever a development's project
+   (R12: routes.js, and link_dev_project in 0054, which scripts/test-dev-requests-db.js holds to this). `devs` are developments' own projects,
+   so they are not here */
+function teamLists(a) {
+  return Object.values(a.listings || {}).concat(a.loose || [], a.people, a.posts, a.pipeline).filter(Boolean).map(String);
+}
+
+module.exports = { loadConfig, home, teamLists, DEFAULTS, MAIN_EXPORTS };

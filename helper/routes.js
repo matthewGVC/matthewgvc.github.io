@@ -5,6 +5,8 @@
      POST /de/sync      {}                        → one Elliman read and write (joins one already running)
      POST /asana/sync   {}                        → one Asana read (joins one already running)
      POST /sync         {}                        → Asana, then DE: {asana:{...}, de:{...}}
+     POST /asana/project {gid}                    → {ok:true, name} or {ok:false, why: none | archived | ours | away}: is this an Asana
+                                                    project, for the owner's link on a development's page (R12). One read, writes nothing
      POST /open-folder  {folder}                  → opens the job's folder in File Explorer
      POST /drive-link   {folder, file?}           → {url} (the real Google Drive link; paperwork refused)
      POST /piece        {propertyId, tool, state, paper}
@@ -27,6 +29,7 @@
 
 const fs = require('fs'), path = require('path');
 const { route } = require('./server.js');
+const { runReason } = require('../assets/js/workspace-data.js');
 
 function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
 
@@ -52,7 +55,7 @@ function shapeRun(r) {
   const ok = r.ok === undefined ? !!r.report.ok : !!r.ok;
   const errs = r.errors || [];
   const why = r.report.aborted || (ok ? null
-    : ((errs.find(e => e.what === 'no plan') || errs.find(e => e.what === 'failed') || {}).detail || (r.report.warnings || [])[0] || 'the run was not complete'));
+    : (runReason(errs) || (r.report.warnings || [])[0] || 'the run was not complete'));
   return { ok, changes: r.changes, created: r.created, skipped: errs.length, aborted: why || null };
 }
 function asanaSyncRoute(syncNow) {
@@ -182,4 +185,19 @@ const reviewApi = cfg => require('./calendar/review.js').createApi({ cfg, db: (r
 route('POST', '/calendar/review', (body, cfg) => reviewApi(cfg).list(body));
 route('POST', '/calendar/review/answer', (body, cfg) => reviewApi(cfg).answer(body));
 
-module.exports = { driveLinkRoute, openFolderRoute, asanaSyncRoute, syncRoute, jobReadRoutes };
+/* the owner's link to a development's Asana project: its name, so the owner sees which one it is before linking it */
+function asanaProjectRoute(o) {
+  return async b => {
+    const gid = String((b && b.gid) || ''), no = why => ({ ok: false, why });
+    if (!/^\d{1,30}$/.test(gid)) return no('none');
+    if (require('./config.js').teamLists(o.cfg.asana).indexOf(gid) !== -1) return no('ours');
+    if (!o.asana.ready()) return no('away');
+    let p;
+    try { p = (await o.asana.get('/projects/' + gid, { opt_fields: 'name,archived', limit: null }))[0]; }
+    catch (e) { return no(e.status === 404 || e.status === 403 || e.status === 400 ? 'none' : 'away'); }
+    return !p ? no('none') : p.archived ? no('archived') : { ok: true, name: String(p.name || '') };
+  };
+}
+route('POST', '/asana/project', b => { const cfg = require('./config.js').loadConfig(); return asanaProjectRoute({ cfg, asana: require('./asana/client.js').createAsana(cfg) })(b); });
+
+module.exports = { asanaProjectRoute, driveLinkRoute, openFolderRoute, asanaSyncRoute, syncRoute, jobReadRoutes };

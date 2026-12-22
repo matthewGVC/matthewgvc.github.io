@@ -107,7 +107,7 @@
   var NOTE = 'Elliman\'s site is not changed by this.';
   /* R11b: when the Exclusive Date is blank in the workspace's copy; and the line that names the next step when the Folder card will offer it */
   function blankSays(n, form) {   // form: the button opens Change the dates, so its boxes' names (asana-fix.js); else the names Asana shows
-    return WORDS['to-prep'].says(n) + (form ? ' Exclusive starts' : ' Its Exclusive Date in Asana') + ' is blank, so Asana would add a new checklist. First fill in the day this exclusive started. If a new exclusive has been signed, change ' +
+    return 'Before ' + n + ' can go back to In Prep to List, fill in the day this exclusive started. ' + (form ? 'Exclusive starts' : 'Its Exclusive Date in Asana') + ' is blank, so Asana would add a new checklist. If a new exclusive has been signed, change ' +
       (form ? 'Exclusive ends' : 'Exclusive Expires') + ' too.';
   }
   var FRESH_NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card next.';

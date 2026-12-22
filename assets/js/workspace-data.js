@@ -10,7 +10,7 @@
          (dev_projects.house_listing_id, D141) is one job: its house listing
          folds into it, bringing its errors (each still the listing's own,
          owner { id, table }), agents and price.
-         A development named in HOMES (D169) keeps each home once: a home at Prep in TJ New Dev folds into it
+         A development whose number of homes is known (homesOf, D169) keeps each home once: a home at Prep in TJ New Dev folds into it
          (job.homes [{ id, n, name, href, asanaUrl, market, agentIds }], one for each), any other is a listing with ownListing true,
          and homesListed says every home is a listing. onceEach(all, list) then leaves that development out of a list.
          A listing Job has closed (stage Sold, Rented or Off market: the stage itself stays
@@ -75,6 +75,8 @@
                            datesOf's keys), a few sync fields, else the name humanised
                            ("someNewField" → "Some new field"); never the raw name
      syncHealth(lastDeRun, now)      → { state: 'ok'|'amber'|'red'|'never', text, why }   36 h
+     runReason(errors)               → why a failed run failed: the real failure among everything the run stored, never an ordinary note stored
+                                       before it; null when nothing was stored. The desktop app asks it too
      asanaHealth(lastAsanaRun, now)  → the same for Asana, amber after 6 h
      matchByJob(jobs, drift, loose?) → [{ kind: 'job', job, href, id, table, who, items }, …,
                            { kind: 'loose', items }, { kind: 'roster', items }]   the Errors
@@ -83,8 +85,8 @@
                            asanaUrl, paste, deUrl, fixAt, who } says where to fix it (Asana, DE,
                            Drive, Matt) and who Asana names. loose = looseMatch(...) lines, which
                            belong to no job; roster = drift.
-     looseMatch({ deListings, asanaRun, ignoredGids, linkedGids, linkedDeIds, claims, devStreets, sameStreet }, GVC_MATCH) → [{ fixAt, who, item }]
-                          devStreets [{ street, slug }] (GVC_DEV_ADDRESSES.streets()): a DE listing at a
+     looseMatch({ deListings, asanaRun, ignoredGids, linkedGids, linkedDeIds, claims, devStreets, sameStreet, sameTown }, GVC_MATCH) → [{ fixAt, who, item }]
+                          devStreets [{ street, slug, town? }] (GVC_DEV_ADDRESSES.streets(devs); a town is compared by sameTown, GVC_PLACES.sameTown): a DE listing at a
                           development's street is its unit, never a line; sameStreet (GVC_ADDR.sameStreet)
                           compares, else the streets must match apart from case, dots and spacing
                           claims { DE id: job name }: a DE line a job's M19 ("probably the same
@@ -339,11 +341,15 @@
 
   /* ---------- a new development's homes (D169) ----------
      A home shows once: under its development while it is at Prep in Asana's TJ New Dev (or the page read no section), and as a listing of
-     its own from In Prep to List on. HOMES names every house development and how many homes it is; one not named here folds only its
-     house_listing_id row, as before. A new house development is one more line here. */
+     its own from In Prep to List on. How many homes a house development is: its own facts say (facts.homes, 1 or 2, written when it is
+     started from the form, R12; a small read may name the column `homes`), else HOMES, the ones from before the form. One with neither
+     folds only its house_listing_id row, as before. */
   var HOMES = { '304-union-ln': 2, '405-old-bridge-rd': 2, '315-foreman-ave': 2,
     '308-south-st': 1, '366-north-3rd-street': 1, '401-brown-st': 1, '610-agnes': 1, '619-bradley': 1, '806-riverview-drive': 1, 'opus': 1 };
-  function homesOf(d) { return d && Object.prototype.hasOwnProperty.call(HOMES, d.slug) ? HOMES[d.slug] : 0; }
+  function homesOf(d) {
+    var n = d && (d.facts && d.facts.homes !== undefined ? d.facts.homes : d.homes);
+    return n === 1 || n === 2 ? n : d && Object.prototype.hasOwnProperty.call(HOMES, d.slug) ? HOMES[d.slug] : 0;
+  }
   /* which home a row is: 1 when there is one; on a two-home lot the house listing is 1 whatever its unit, "House 2" or "2" is 2, else null */
   function homeNo(d, p) {
     if (homesOf(d) === 1 || p.id === d.house_listing_id) return 1;
@@ -356,7 +362,7 @@
   function goneOf(p) { return !!((p.asana && p.asana.gone) || p.gone); }
   function inTjList(p) { var s = (p.asana && p.asana.section) || p.asana_section; return !s || /TJ New Dev/i.test(s); }   // Asana's own name for it starts with an emoji
   var ON_SALE = ['Live', 'Accepted offer', 'In contract'], LISTED = ['Prep', 'Sold', 'Rented'];   // not Off market: that house is still being built
-  /* one development in HOMES: marks its listings' jobs, takes the folded ones out of `jobs` and onto its own */
+  /* one development homesOf knows: marks its listings' jobs, takes the folded ones out of `jobs` and onto its own */
   function foldHomes(d, props, jobs) {
     var live = isLiveDev(d), total = homesOf(d), rowsOf = {}, folded = [], own = [];
     var dj = jobs.filter(function (j) { return j.type === 'development' && j.id === d.id; })[0];
@@ -795,13 +801,21 @@
       });
   }
 
+  /* what a failed run stores beside its notes, the surest first. A new way for a run to fail is a new word here */
+  var RUN_FAILED = ['aborted', 'failed', 'run', 'no plan', 'partial', 'sheet', 'warning'];
+  function runReason(errors) {
+    var list = (errors || []).filter(Boolean), e = null;
+    RUN_FAILED.some(function (what) { e = list.filter(function (x) { return x.what === what; })[0]; return !!e; });
+    e = e || list[0] || {};
+    return e.detail || e.what || null;
+  }
+
   function health(name, run, now, lateMs, lateWords) {
     now = now || new Date();
     if (!run) return { state: 'never', text: name + ' hasn\'t synced yet', why: null };
     var at = new Date(run.started_at);
     if (run.ok === false) {
-      var e = (run.errors && run.errors[0]) || {};
-      return { state: 'red', text: name + ' sync failed ' + fmtWhen(run.started_at), why: e.detail || e.what || 'No reason was recorded.' };
+      return { state: 'red', text: name + ' sync failed ' + fmtWhen(run.started_at), why: runReason(run.errors) || 'No reason was recorded.' };
     }
     if (now - at > lateMs) return { state: 'amber', text: lateWords(fmtWhen(run.started_at)), why: null };
     return { state: 'ok', text: name === 'DE' ? 'DE synced ' + fmtWhen(run.started_at) : name + ' last synced ' + fmtWhen(run.started_at), why: null };
@@ -831,8 +845,7 @@
     var failed = null;   // the newest failed attempt that came after the last good one
     if (stAt && state.ok === false && (!good || stAt > good)) failed = { at: stAt, why: state.detail };
     if (runAt && run.ok === false && (!good || runAt > good) && (!failed || runAt > failed.at)) {
-      var e = (run.errors && run.errors[0]) || {};
-      failed = { at: runAt, why: e.detail || e.what || 'No reason was recorded.' };
+      failed = { at: runAt, why: runReason(run.errors) || 'No reason was recorded.' };
     }
     if (failed) return { state: 'red', text: good ? words : 'Sync failed', why: failed.why || 'No reason was recorded.' };
     if (!good) return { state: 'never', text: words, why: null };
@@ -861,9 +874,9 @@
     (o.linkedDeIds || []).forEach(function (id) { held[id] = true; });
     var plain = function (s) { return String(s || '').toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ').trim(); };
     var same = o.sameStreet || function (a, b) { return plain(a) === plain(b); };
-    var devUnit = function (street) { return !!street && (o.devStreets || []).some(function (d) { return d && d.street && same(street, d.street); }); };
+    var devUnit = function (raw) { return !!raw.street && (o.devStreets || []).some(function (d) { return d && d.street && same(raw.street, d.street) && (!d.town || !o.sameTown || o.sameTown(d.town, raw.city)); }); };
     (o.deListings || []).forEach(function (r) {
-      var m = r && !r.ignored && !held[r.de_listing_id] && !devUnit((r.raw || {}).street) && M && M.checkDeListing ? M.checkDeListing(r) : null;
+      var m = r && !r.ignored && !held[r.de_listing_id] && !devUnit(r.raw || {}) && M && M.checkDeListing ? M.checkDeListing(r) : null;
       if (!m) return;
       var raw = r.raw || {}, street = raw.street ? String(raw.street).trim() : null, unit = street && raw.unit ? String(raw.unit).trim() : null;
       out.push({ fixAt: m.fixAt, who: m.who || [], item: { job: (street ? readable(street) + (unit ? ' ' + unit : '') + ' · ' : '') + 'DE listing ' + r.de_listing_id, href: null, id: null, table: null, code: m.code, key: m.key,
@@ -1018,7 +1031,7 @@
 
   return { devAgentIds: devAgentIds, keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
-    recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
+    recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
 });

@@ -214,8 +214,8 @@
           linkedGids: props.map(function (p) { return p.asana_gid; }).filter(Boolean),
           linkedDeIds: props.map(function (p) { return p.de_listing_id; }).filter(Boolean), claims: claims,
           // a development's units on DE (Casa Avenida, Le Reve, Westwood …) are never "On DE, not in Asana"
-          devStreets: window.GVC_DEV_ADDRESSES ? GVC_DEV_ADDRESSES.streets() : [],
-          sameStreet: window.GVC_ADDR && GVC_ADDR.sameStreet }, M) };
+          devStreets: window.GVC_DEV_ADDRESSES ? GVC_DEV_ADDRESSES.streets(r[1] || []) : [],
+          sameStreet: window.GVC_ADDR && GVC_ADDR.sameStreet, sameTown: window.GVC_PLACES && GVC_PLACES.sameTown }, M) };
       data.claims = null;
       if (r[6]) { data.claims = {}; r[6].forEach(function (c) { data.claims[c.owner_table + '|' + c.owner_id + '|' + c.key] = c; }); }
       data.lastSync = (r[7] || []).reduce(function (m, x) { return x && x.started_at && Date.parse(x.started_at) > Date.parse(m || 0) ? x.started_at : m; }, '');

@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="../../assets/css/job-dev.css">
 <link rel="stylesheet" href="../../assets/css/skeleton.css">
 <link rel="stylesheet" href="../../assets/css/new-dev.css">
+<link rel="stylesheet" href="../../assets/css/dev-start.css">
 <style>
 .hd{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin:10px 0 24px}
 .hd > div{min-width:0}
@@ -403,6 +404,9 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 <script src="../../assets/js/walkthrough.js"></script>
 <script src="../../assets/js/dev-build.js"></script>
 <script src="../../assets/js/job-page/build.js"></script>
+<script src="../../assets/js/dev-start.js"></script>
+<script src="../../assets/js/dev-ask.js"></script>
+<script src="../../assets/js/job-page/dev-project.js"></script>
 <!-- Drive cards: the folder tree and health, the marketing track, floorplans, photos, the details doc.
      The details doc is read with the Showsheet's own reader (same pinned mammoth as tools/showsheet). -->
 <script async id="mammothJs" src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" integrity="sha384-/cXAMbzovUIKbBERjPmR3SnPTh8siWr5lsvFYj1Uq4XP0yaJUZJmsh0YXyGv5P0y" crossorigin="anonymous" onerror="this.dataset.failed='1'"></script>
@@ -487,7 +491,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
   /* the two-home lot a page belongs to: { dev, rows: its houses' listings }, else null */
   function lotOf(row, dv) {
     var dev = dv || (kind === 'dev' ? row : null);
-    return (dev || kind !== 'listing' || !row.dev_project_id ? Promise.resolve(dev) : rest('/dev_projects?id=eq.' + encodeURIComponent(row.dev_project_id) + '&select=id,slug,label,house_listing_id').then(function (d) { return d && d[0]; }))
+    return (dev || kind !== 'listing' || !row.dev_project_id ? Promise.resolve(dev) : rest('/dev_projects?id=eq.' + encodeURIComponent(row.dev_project_id) + '&select=id,slug,label,house_listing_id,homes:facts->homes').then(function (d) { return d && d[0]; }))
       .then(function (d) {
         return d && W.homesOf(d) > 1 ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(d.id) + '&select=id,slug,stage,side,core,dev_project_id,gone:asana->>gone').then(function (rows) { return { dev: d, rows: rows || [] }; }) : null;
       }).catch(function () { return null; });
@@ -539,7 +543,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         // a development's own house listings: where it is and who sells it (overhaul 7a)
         kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=slug,label,stage,side,core,de_listing_id,dev_project_id').catch(function () { return []; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
-        kind === 'dev' && GVC_DEV_ADDRESSES.of(row.slug).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,raw').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
         dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
@@ -578,7 +582,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         state.houses = r[8] || [];
         state.lot = r[18] || null;
         state.deals = r[13] || [];
-        state.units = JP.units.of(r[9], row.slug);
+        state.units = JP.units.of(r[9], row);
         // an Elliman unit that is a deal here (helper/dev-units.js, decision 71) opens that deal
         state.units.forEach(function (u) {
           var deal = state.houses.filter(function (h) { return h.de_listing_id && h.de_listing_id === u.id; })[0];
@@ -829,7 +833,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if (kind === 'dev') {
       var hc = (state.houses || []).map(function (h) { return h.core || {}; });
       var town = hc.map(function (c) { return c.city; }).concat((state.units || []).map(function (u) { return u.city; })).filter(Boolean)[0] || '';
-      var street = (window.GVC_DEV_ADDRESSES && GVC_DEV_ADDRESSES.of ? GVC_DEV_ADDRESSES.of(r.slug) : [])[0] || '';
+      var street = (window.GVC_DEV_ADDRESSES && GVC_DEV_ADDRESSES.ofDev ? GVC_DEV_ADDRESSES.ofDev(r) : [])[0] || '';
       var where = [street, town].filter(Boolean).join(', ');
       if (where) sub.push(esc(where));
       var ids = []; hc.forEach(function (c) { (c.agentIds || []).forEach(function (a) { if (ids.indexOf(a) === -1) ids.push(a); }); });
@@ -904,7 +908,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     // "Take it off the market" (stage-ask.js, R3): a link in the Stages and dates card's header (steps(sa)) and its line under the name; both hosts stay empty where there is nothing to ask
     var sa = kind === 'listing' && JP.stageAsk && JP.stageAsk.houseCard(c) ? JP.stageAsk.html(c) : null;
     page('<div class="hd"><div><h1>' + esc(j.name) + ' ' + stage + '</h1>' +
-      (sa ? '<div id="stageLineHost" role="status" aria-live="polite">' + sa.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(sa.msg) + '</p>' : '') + '<div class="sub">' + sub[0] + sub.slice(1).map(function (x) { return '<span> · ' + x + '</span>'; }).join('') + '</div>' + 
+      (sa ? '<div id="stageLineHost" role="status" aria-live="polite">' + sa.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(sa.msg) + '</p>' : '') + '<div class="sub">' + sub[0] + sub.slice(1).map(function (x, i) { return '<span> ' + (i ? '· ' : '') + x + '</span>'; }).join('') + '</div>' + 
       (kind === 'listing' && JP.alsoRent ? JP.alsoRent.html(c) : '') +   // "Also for rent": one line, only on a home for sale that is for rent too
       // the folder's path itself isn't shown (Open folder and the Drive links reach it); only a problem with it is; an agent has no folder tools
       (JP.slim ? '' : !r.drive_folder ? '<div class="path" style="margin-top:8px">No Drive folder linked yet</div>' : r.folder_state === 'broken' ? '<div class="path" style="margin-top:8px"><span class="chip stale">Drive folder moved or renamed</span></div>' : '') +
@@ -923,6 +927,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if ($('piecesHost')) JP.kit.wirePieces(c);
     if (kind === 'dev') { JP.dev.wire($('msHost'), c); JP.build.wire($('buildHost'), c); }
     if (dv) { JP.dev.wire($('msHost'), dc); JP.build.wire($('buildHost'), dc); }
+    if ($('devProjHost')) JP.devProject.wire($('devProjHost'), dv ? dc : c);
     if ($('devFactsHost')) JP.devFacts.wire($('devFactsHost'), dv ? dc : c);
     if ($('leadsHost')) JP.leads.wire($('leadsHost'), leadsCtx());
     if ($('finHost')) JP.finishes.wire($('finHost'), dv ? dc : c);

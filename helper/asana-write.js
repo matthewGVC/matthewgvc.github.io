@@ -1018,6 +1018,19 @@ function creatorCaller(cfg, fetch) {
   return token ? asanaCall({ token, fetch, tries: 2, maxWait: 10 }) : null;
 }
 
+/* the ONE request that makes a development's Asana project from its template (R12; helper/dev-make.js and helper/dev-prove.js hand it the
+   template's number, which is only ever in the switch file): projectMaker(cfg) → (templateGid, data) → Asana's job { gid, status, new_project }.
+   One ask in all, a busy answer included: it never repeats itself. An error has `.status` only when Asana answered with one. */
+function projectMaker(cfg, fetch) {
+  const token = cfg && cfg.asanaToken;
+  if (!token) return null;
+  const call = asanaCall({ token, fetch, tries: 1 });
+  return async (templateGid, data) => {
+    if (!/^\d{1,30}$/.test(String(templateGid))) throw new Error('That template has no number');
+    return call('POST', '/project_templates/' + templateGid + '/instantiateProject?opt_fields=status,new_project.gid,new_project.name', { data });
+  };
+}
+
 /* a time budget: a read that starts after it, or outlasts it, is "Asana was slow" and nothing was made */
 function makeBudget(ms, clock) {
   const now = clock || Date.now, until = now() + ms;
@@ -1249,4 +1262,4 @@ module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,
-  creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };
+  creatorCaller, projectMaker, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };

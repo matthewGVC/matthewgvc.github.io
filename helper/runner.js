@@ -33,6 +33,7 @@
 
 const path = require('path'), fs = require('fs');
 const { due } = require('./schedule.js');
+const { runReason } = require('../assets/js/workspace-data.js');
 
 const POLL_EVERY_MS = 15000;   // how often to look for a waiting edit to Asana (decision 39)
 
@@ -51,7 +52,7 @@ function createRunner(o) {
       // false (an Asana read that was partial, a budget read where every sheet failed)
       const notOk = r && (r.ok === false || (r.report && r.report.ok === false));
       const stopped = r && ((r.report && r.report.ok === false && r.report.aborted) || r.aborted)
-        || (notOk && ((r.report && r.report.aborted) || r.aborted || (r.errors && r.errors[0] && r.errors[0].detail) || 'The run did not finish cleanly'));
+        || (notOk && ((r.report && r.report.aborted) || r.aborted || runReason(r.errors) || 'The run did not finish cleanly'));
       results[k] = stopped ? { at: last[k].toISOString(), ok: false, error: stopped } : { at: last[k].toISOString(), ok: true };
     }
     catch (e) { results[k] = { at: last[k].toISOString(), ok: false, error: e.message }; }

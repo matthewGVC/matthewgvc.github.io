@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GVC Workspace</title>
+<meta name="description" content="Start a new development: its page, its Drive folder and its Asana project.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+<link rel="stylesheet" href="../../assets/css/skeleton.css">
+<link rel="stylesheet" href="../../assets/css/dev-start.css">
+</head>
+<body data-nav="newdev" data-page="start-dev" data-root="../">
+<main class="wrap ds">
+  <div class="page-h">
+    <div>
+      <h1>Start a development</h1>
+      <p id="dsIntro" hidden>Fill this in once. The workspace makes the rest, one step at a time.</p>
+    </div>
+  </div>
+  <div id="gate" hidden></div>
+  <div id="dsWait"></div>
+  <section class="card" id="dsAsk" hidden aria-label="How it is going"></section>
+  <section class="card" id="dsForm" hidden aria-label="Start a development"></section>
+  <section class="card ds-list" id="dsList" hidden></section>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/dev-milestones.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/places.js"></script>
+<script src="../../assets/js/address-aliases.js"></script>
+<script src="../../assets/js/dev-addresses.js"></script>
+<script src="../../assets/js/dev-start.js"></script>
+<script src="../../assets/js/dev-ask.js"></script>
+<script src="../../assets/js/skeleton.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script defer src="../../assets/js/ws-collapse.js"></script>
+<script>
+/* Start a development: one form, then how it is going. Every rule and sentence is assets/js/dev-start.js; the desktop app does the work */
+(function () {
+  'use strict';
+  var P = window.GVC_PROPS, F = window.GVC_DEV_START, ASK = window.GVC_DEV_ASK, MK = window.GVC_MARKETS, esc = window.GVC_ESC;
+  var $ = function (id) { return document.getElementById(id); };
+  var shell = GVC_SHELL.mount({ noDrive: true });
+  var S = null, me = null, sw = { markets: [], existing: false, away: false }, swAt = 0, since = 0, devs = [], lines = [], asks = [], there = {};
+  var f = null, req = null, slug = '', busy = false, err = '', timer = null, readWait = null, joined = false;
+
+  function gate(title, text, button) {
+    ['dsForm', 'dsAsk', 'dsList', 'dsIntro'].forEach(function (k) { $(k).hidden = true; });
+    GVC_SKEL.done($('dsWait')); $('gate').hidden = false;
+    $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
+  }
+  /* may this person start one, and where: who-sees.js decides, and the page refuses by itself, whatever led here */
+  function mayStart() { return !!S && S.can('startDev') && S.pageAllowed('start-dev'); }
+  function markets() { return F.offered(S.markets); }
+  function onHere() { return markets().filter(function (m) { return sw.markets.indexOf(m) !== -1; }); }
+
+  /* ---------- the form ---------- */
+  function fresh(m) { return { market: m, kind: F.defaultKind(m), address: '', name: '', town: '', units: '', dated: false, startOn: '', pipeline: [], from: null, confirmedNew: false }; }
+  function openDevs() {   // an ask under way counts as a development already here
+    return asks.filter(function (a) { return a.ask === 'new' && (a.status === 'waiting' || a.status === 'working'); }).filter(function (a) { return !devs.some(function (d) { return d.id === a.id; }); })
+      .map(function (a) { return { id: a.id, label: a.name, market: a.market, facts: { address: a.address, town: a.town }, asked: true }; });
+  }
+  function key() { var n = F.number(f.address); return n ? f.market + '|' + n + (/^\d+\s/.test(F.tidy(f.address)) ? ' ' : '') : ''; }
+  /* the listings at the street number typed: one small read a number, once the typing pauses */
+  function readThere() {
+    var k = key();
+    if (!k || there[k]) return;
+    clearTimeout(readWait);
+    readWait = setTimeout(function () {
+      if (there[k]) return;
+      there[k] = [];
+      P.call('/rest/v1/properties?select=' + F.LISTING_COLS + '&market=eq.' + k.split('|')[0] + '&core->>address=ilike.' + encodeURIComponent(k.split('|')[1]) + '*&limit=' + F.LISTING_CAP)
+        .then(function (r) { there[k] = r || []; refresh(); }, function () { /* the desktop app looks again before it makes anything */ });
+    }, 350);
+  }
+  function form() { return { market: f.market, kind: f.kind, address: f.address, name: f.name, town: f.town, units: f.units, startOn: f.dated ? f.startOn : '', pipeline: f.pipeline, confirmedNew: f.confirmedNew }; }
+  /* what is known about the address typed: { stop, href } a stop, near [dev], house, same / like pipeline lines not answered */
+  function look() {
+    var x = form(), out = { near: [], ask: [] };
+    if (!F.hasNumber(x.address) || !/\s\S/.test(F.tidy(x.address))) return out;
+    var c = F.compare(x, devs.concat(openDevs())), h = F.houses(x, there[key()] || []);
+    if (c.stop) { out.stop = c.stop.dev.asked ? 'This development is already being started: ' + c.stop.dev.label + '.' : c.stop.say; out.href = c.stop.dev.asked ? '?ask=' + encodeURIComponent(c.stop.dev.id) : '../job/?dev=' + encodeURIComponent(c.stop.dev.slug); out.open = c.stop.dev.asked ? 'See how it is going' : 'Open its page'; return out; }
+    if (h.stop) { out.stop = h.stop; return out; }
+    out.near = c.near.filter(function (d) { return !d.asked; });
+    out.house = h.house || null;
+    if (!f.pipeline.length && !f.confirmedNew) { var l = F.lines(x, lines); out.ask = l.same.concat(l.like).slice(0, 4); }
+    return out;
+  }
+  function sayHtml(v) {
+    if (v.stop) return '<p class="stop">' + esc(v.stop) + '</p>' + (v.href ? '<ul><li><a href="' + esc(v.href) + '">' + esc(v.open) + '</a></li></ul>' : '');
+    var out = '';
+    if (v.house) out += '<p>' + esc(F.houseSay(form())) + '</p>';
+    if (v.near.length) out += '<p>Is it one of these? If it isn’t, carry on.</p><ul>' + v.near.slice(0, 5).map(function (d) { return '<li><a href="../job/?dev=' + esc(encodeURIComponent(d.slug)) + '">' + esc(d.label + ((d.facts || {}).town ? ', ' + d.facts.town : '')) + '</a></li>'; }).join('') + '</ul>';
+    if (v.ask.length) out += '<p>' + (v.ask.length === 1 ? 'Is it this line in the pipeline?' : 'Is it one of these lines in the pipeline?') + '</p><div class="ds-picks">' + v.ask.map(function (l) { return '<button class="b" type="button" data-line="' + esc(l.asana_gid) + '">' + esc(F.bare(l.name) + (l.town ? ', ' + l.town : '')) + '</button>'; }).join('') + '<button class="b" type="button" id="dsNew">No, it’s a new one</button></div>';
+    return out;
+  }
+  function why(v) { return v.stop ? '' : F.problem(form()) || (f.dated && !f.startOn ? 'Pick the day construction starts, or choose Not yet.' : v.ask.length ? 'Answer the question about the pipeline first.' : ''); }
+  function seg(id, label, list, on, tall) {
+    return '<div class="ds-row"><span class="lbl" id="' + id + 'L">' + esc(label) + '</span><div class="seg' + (tall ? ' tall' : '') + '" role="group" aria-labelledby="' + id + 'L" id="' + id + '">' + list.map(function (x) { return '<button type="button" data-v="' + esc(x.id) + '" aria-pressed="' + (x.id === on) + '">' + esc(x.label) + '</button>'; }).join('') + '</div></div>';
+  }
+  function field(id, label, value, more) { return '<label class="ds-row"><span class="lbl">' + esc(label) + '</span><input class="inp" id="' + id + '" autocomplete="off" value="' + esc(value) + '" ' + (more || 'maxlength="120"') + '></label>'; }
+  function formHtml() {
+    var ms = onHere(), b = f.kind === 'building';
+    return '<div class="ds-form">' + (f.from ? '<p class="ds-from">From the pipeline: ' + esc(f.from) + ' <button class="b ghost" type="button" id="dsDrop">Not this one</button></p>' : '') +
+      (ms.length > 1 ? seg('dsMarket', 'Market', ms.map(function (m) { return { id: m, label: F.marketName(m) }; }), f.market) : '') +
+      seg('dsKind', 'What it is', F.KINDS, f.kind, true) +
+      field('dsAddress', 'Street address', f.address, 'maxlength="120" placeholder="For example 12 Main St"') +
+      '<div class="ds-say" id="dsSay" role="status"></div>' +
+      (b ? field('dsName', 'Name', f.name, 'maxlength="120" aria-describedby="dsNameH"') + '<p class="ds-hint" id="dsNameH" style="margin-top:-14px">Leave it empty to use the address.</p>' : '') +
+      field('dsTown', 'Town', f.town, 'maxlength="80"') +
+      (b ? '<div class="ds-short">' + field('dsUnits', 'Number of units', f.units, 'inputmode="numeric" maxlength="4" placeholder="If known"') + '</div>' : '') +
+      seg('dsStart', 'Construction start', [{ id: 'no', label: 'Not yet' }, { id: 'yes', label: 'On a date' }], f.dated ? 'yes' : 'no') +
+      (f.dated ? '<div class="ds-short">' + field('dsDate', 'The day it starts', f.startOn, 'type="date"') + '</div>' : '') +
+      '<div class="ds-end"><div id="dsPromise"></div><button class="b primary" type="button" id="dsGo" aria-describedby="dsWhy dsPromise">Start the development</button><p class="ds-hint" id="dsWhy"></p>' +
+      (me && me.preview ? '<span class="ds-pre">Preview only</span>' : '') + '<p class="ds-err" id="dsErr" role="alert"></p></div></div>';
+  }
+  /* what typing changes, without drawing the fields again */
+  var was = '';
+  function refresh() {
+    if (!$('dsGo')) return;
+    readThere();
+    var v = look(), w = why(v), h = sayHtml(v);
+    if (h !== was) { $('dsSay').innerHTML = h; was = h; }
+    $('dsPromise').innerHTML = F.promise(form()).map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('');
+    $('dsWhy').textContent = F.tidy(f.address) ? w : '';
+    $('dsGo').disabled = !!(busy || v.stop || w || (me && me.preview));
+    $('dsErr').textContent = err;
+  }
+  function paintForm() { var k = document.activeElement && document.activeElement.id; was = ''; $('dsForm').innerHTML = formHtml(); refresh(); if (k && $(k)) $(k).focus(); }
+
+  function useLine(l, typed) {
+    var x = F.fromLine(l, lines);
+    f.pipeline = x.pipeline; f.kind = x.kind; f.from = F.bare(l.name); f.confirmedNew = false;
+    if (!typed || !F.tidy(f.address)) f.address = x.address;
+    f.pickedAt = [F.clean(f.address), x.address].filter(Boolean);   // none for a line that is only a name: its street is still to be typed
+    if (!F.tidy(f.town)) f.town = x.town;
+    if (!F.tidy(f.name)) f.name = x.name;
+    if (!F.tidy(f.units)) f.units = String(x.units || '');
+  }
+  /* another address than the one the line was picked for lets the line go; the same street written another way doesn't */
+  function dropLine() {
+    if (!f.pipeline.length || !f.pickedAt.length || f.pickedAt.some(function (a) { return GVC_ADDR.sameStreet(a, F.clean(f.address)); })) return;
+    f.pipeline = []; f.from = null;
+    var p = $('dsForm').querySelector('.ds-from'); if (p) p.remove();   // the fields stay as they are, cursor and all
+  }
+  /* two houses take both lines of a split lot; anything else takes one, with no house number */
+  function fitLines() {
+    if (!f.pipeline.length) return;
+    var l = lines.filter(function (x) { return x.asana_gid === f.pipeline[0].gid; })[0], t = l && f.kind === 'two' ? F.fromLine(l, lines) : null;
+    f.pipeline = t && t.kind === 'two' ? t.pipeline : [{ gid: f.pipeline[0].gid }];
+  }
+
+  /* ---------- how an ask is going ---------- */
+  function own(q) { return mayStart() && markets().indexOf(q.market) !== -1; }
+  function paintAsk() {
+    ASK.card($('dsAsk'), req, { may: own(req), retry: sw.markets.indexOf(req.market) !== -1, owner: S.view === 'owner', mine: !!(me && me.name && me.name === req.asked_name), away: sw.away, since: since,
+      behind: asks.some(function (a) { return a.id !== req.id && (a.status === 'working' || (a.status === 'waiting' && Date.parse(a.asked_at) < Date.parse(req.asked_at))); }), preview: !!(me && me.preview), slug: slug, busy: busy, err: err });
+    if (joined && !$('dsJoined')) { var p = document.createElement('p'); p.className = 'ds-lead'; p.id = 'dsJoined'; p.textContent = 'This address was already asked for. Here is how it is going.'; $('dsAsk').insertBefore(p, $('dsAsk').children[1]); }
+  }
+  function findSlug() {
+    if (!req || slug || (req.status !== 'done' && req.status !== 'cleared')) return Promise.resolve();
+    return P.call('/rest/v1/dev_projects?select=slug&id=eq.' + encodeURIComponent(req.dev_project_id || '') + '&limit=1').then(function (r) { slug = (r && r[0] && r[0].slug) || ''; }, function () { /* the title stands without its link */ });
+  }
+  /* is Matt's computer still there: once a minute while an ask is followed */
+  function lookAgain() {
+    if (Date.now() - swAt < (window.__jobPollMs || 3000) * 20) return Promise.resolve();
+    swAt = Date.now();
+    return Promise.all([ASK.readSwitch(), ASK.unfinished()]).then(function (r) { sw = r[0]; asks = r[1]; });
+  }
+  function follow() {
+    clearTimeout(timer);
+    if (!req || !ASK.open(req)) return;
+    var id = req.id, began = Date.now();
+    (function again() {
+      timer = setTimeout(function () {
+        ASK.get(id).then(function (q) {
+          if (!req || req.id !== id) return;
+          if (q) req = q;
+          Promise.all([findSlug(), lookAgain()]).then(function () { paintAsk(); if (ASK.open(req)) again(); });
+        });
+      }, window.__jobPollMs || (Date.now() - began < 180000 ? 3000 : 15000));   // a slow one is looked at less often
+    })();
+  }
+  function show(q, focus) {
+    req = q; slug = ''; err = '';
+    $('dsForm').hidden = true; $('dsIntro').hidden = true; $('dsAsk').hidden = false;
+    history.replaceState(null, '', '?ask=' + encodeURIComponent(q.id));
+    findSlug().then(function () { paintAsk(); paintList(); if (focus) $('dsAsk').querySelector('.ds-title').focus(); follow(); });
+  }
+  /* what was pressed here has changed the list: read it again */
+  function relist() { return ASK.unfinished().then(function (r) { asks = r; paintList(); }); }
+  function paintList() {
+    var word = { waiting: 'Waiting', working: 'Being made', maybe: 'Check Asana', refused: 'Stopped', stopped: 'Stopped' };
+    var list = asks.filter(function (a) { return own(a) && !(req && req.id === a.id); });
+    $('dsList').hidden = !list.length;
+    $('dsList').innerHTML = list.length ? '<h2>Not finished yet</h2><ul>' + list.map(function (a) { return '<li><a href="?ask=' + esc(encodeURIComponent(a.id)) + '">' + esc(a.name) + '<span>' + esc(word[F.stateOf(a).state] || '') + '</span></a></li>'; }).join('') + '</ul>' : '';
+  }
+
+  function wire() {
+    var box = $('dsForm');
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var g = b.closest('.seg'), v = b.dataset.v;
+      if (g) {
+        if (g.id === 'dsMarket') { if (f.kind === F.defaultKind(f.market)) f.kind = F.defaultKind(v); f.market = v; f.confirmedNew = false; f.pipeline = []; f.from = null; }
+        if (g.id === 'dsKind') { f.kind = v; fitLines(); }
+        if (g.id === 'dsStart') f.dated = v === 'yes';
+        err = ''; paintForm();
+        var on = $(g.id) && $(g.id).querySelector('[data-v="' + v + '"]'); if (on) on.focus();
+        return;
+      }
+      if (b.dataset.line) { var l = lines.filter(function (x) { return x.asana_gid === b.dataset.line; })[0]; if (l) { useLine(l, true); paintForm(); $('dsTown').focus(); } return; }
+      if (b.id === 'dsNew') { f.confirmedNew = true; refresh(); $('dsTown').focus(); return; }
+      if (b.id === 'dsDrop') { f.pipeline = []; f.from = null; paintForm(); $('dsAddress').focus(); return; }
+      if (b.id === 'dsGo') go();
+    });
+    box.addEventListener('input', function (e) {
+      var k = { dsAddress: 'address', dsName: 'name', dsTown: 'town', dsUnits: 'units', dsDate: 'startOn' }[e.target.id];
+      if (!k) return;
+      f[k] = e.target.value; err = '';
+      if (k === 'address') { f.confirmedNew = false; dropLine(); }
+      refresh();
+    });
+    $('dsAsk').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-press]');
+      if (!b || busy || (me && me.preview) || !own(req)) return;
+      busy = true; err = ''; paintAsk();
+      ASK.press(b.dataset.press, req.id).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; relist(); return findSlug(); }, function (x) { busy = false; err = x.message; })
+        .then(function () { paintAsk(); $('dsAsk').querySelector('.ds-title').focus(); follow(); });
+    });
+  }
+  function go() {
+    var v = look();
+    if (busy || !mayStart() || (me && me.preview) || v.stop || why(v) || onHere().indexOf(f.market) === -1) return;
+    busy = true; err = ''; refresh();
+    var x = form(); if (v.house) x.listingId = v.house.id;
+    ASK.send(x).then(function (r) { busy = false; since = r.joined ? 0 : Date.now(); joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });
+  }
+
+  function load() {
+    $('gate').hidden = true; GVC_SKEL.show($('dsWait'), 'row', 4);
+    P.whoAmI().then(function (w) {
+      me = w; S = w && !w.checkFailed ? GVC_SEES.of(w) : null;
+      if (!mayStart()) return gate('This page isn’t open to you', w && w.checkFailed ? 'Your access couldn’t be checked. Reload the page.' : 'Starting a development is for the owner, admins and ops managers.');
+      var q = new URLSearchParams(location.search), rest = function (path) { return P.call('/rest/v1' + path); };
+      return Promise.all([ASK.readSwitch(), ASK.unfinished(), q.get('ask') ? ASK.get(q.get('ask')) : null,
+        rest('/dev_projects?select=id,slug,label,market,status,archived_at,facts'),
+        rest('/dev_pipeline?select=asana_gid,name,section,town,state,units,dev_project_id,lot,gone_at&gone_at=is.null&dev_project_id=is.null&order=asana_gid&limit=300').then(null, function () { return []; })
+      ]).then(function (r) {
+        sw = r[0]; swAt = Date.now(); asks = r[1]; devs = r[3] || []; lines = r[4] || [];
+        GVC_SKEL.done($('dsWait'));
+        if (r[2] && own(r[2])) { show(r[2]); return; }
+        paintList();
+        var ms = onHere();
+        if (!ms.length) {
+          $('gate').hidden = false;
+          $('gate').innerHTML = sw.away ? '<div class="card empty"><b>Matt’s computer isn’t running just now</b>A development can be started when it is.</div>' : '<div class="card empty"><b>Switched off</b>Starting developments is switched off right now.</div>';
+          return;
+        }
+        f = fresh(ms[0]);
+        var l = q.get('line') && lines.filter(function (x) { return x.asana_gid === q.get('line') && ms.indexOf(x.state) !== -1; })[0];
+        if (l) { f.market = l.state; useLine(l); }
+        $('dsForm').hidden = false; $('dsIntro').hidden = false; paintForm();
+      });
+    }).then(null, function (e) { GVC_SKEL.done($('dsWait')); GVC_SHELL.couldntLoad({ host: $('gate'), hide: $('dsForm'), title: 'This page couldn’t load', e: e, needs: ['GVC_PROPS', 'GVC_SEES', 'GVC_DEV_START', 'GVC_DEV_ASK', 'GVC_ADDR', 'GVC_PLACES', 'GVC_DEV_ADDRESSES'] }); $('gate').hidden = false; });
+  }
+  wire();
+  if (P.signedIn()) load();
+  else {
+    gate('Sign in', 'For the GVC team.', 'Sign in');
+    $('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } }); });
+  }
+})();
+</script>
+</body>
+</html>

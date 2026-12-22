@@ -510,6 +510,13 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   await syncNow({ cfg, client: db9, fetch: replayFetch(FIX, Object.assign(world(), { fail: { [NJ]: 500 } })), full: true, now: new Date('2026-10-20T13:00:00Z') });
   const partial = db9.T.sync_runs[2];
   check('one project failing: the run is not good, the reason is stored', [partial.ok, /NJ listings could not be read/.test(JSON.stringify(partial.errors))], [false, true]);
+  const small = await (async () => {   // a small warning first (a task's checklist), then New Jersey's listings fail
+    const db = fakeDb({ asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] }), w = world(), W = require('../assets/js/workspace-data.js');
+    const r = await syncNow({ cfg, client: db, fetch: replayFetch(FIX, Object.assign(w, { fail: { [NJ]: 500 }, failTask: { '9000000000041': 500 } })), full: true, now: NOW }), e = db.T.sync_runs[0].errors;
+    if (!W.runReason) return null;
+    return [/^NJ listings/.test(W.runReason(e)), e.filter(x => /^NJ listings/.test(x.detail)).length, e.some(x => x.what === 'warning' && /checklist/.test(x.detail)), /^NJ listings/.test(W.runReason(r.errors))];
+  })();
+  check('one project failing after a small warning: its reason is the one shown, stored once, and the warning is kept', small, [true, 1, true, true]);
   const seen9 = [];
   await syncNow({ cfg, client: db9, fetch: async (u, i) => { seen9.push(String(u)); return replayFetch(FIX, world())(u, i); }, now: new Date('2026-10-20T13:30:00Z') });
   check('after a bad run, since stays at the last good run', seen9.filter(u => /\/1\.0\/tasks\?/.test(u)).every(u => u.includes('modified_since=' + encodeURIComponent(goodStart))), true);

@@ -124,6 +124,17 @@ function startServer(cfg) {
   });
 }
 
+/* The port first, then the asks to start a development (dev-make.js): a second copy of the app never gets the port, so it never works them.
+   start(cfg) → the maker, or null with no account; whatever it throws, the app goes on. */
+function startWhenBound(cfg, start, log) {
+  return startServer(cfg).then(server => {
+    log('GVC helper listening on http://127.0.0.1:' + server.address().port);
+    try { log(start(cfg) ? 'Developments on: every 15 seconds, when start-dev.json says so.' : 'No helper account yet: developments off.'); }
+    catch (e) { log('Developments failed to start: ' + e.message); }
+    return server;
+  });
+}
+
 /* The start-up line: the daily jobs that are really switched on (runner.js's startRunner wires them).
    on = { budget, calendar, leads, newsletter, mail }: whether the Google budget sign-in, the calendar sign-in, the Follow Up Boss key file,
    the newsletter's switch with both its keys, and the mail sign-in exist. */
@@ -142,7 +153,7 @@ function dailyJobsLine(cfg, on) {
   return 'Daily jobs on: ' + jobs.join(', ') + off.map(x => '; ' + x).join('') + '.';
 }
 
-module.exports = { startServer, route, healthAsana, dailyJobsLine, VERSION };
+module.exports = { startServer, startWhenBound, route, healthAsana, dailyJobsLine, VERSION };
 
 if (require.main === module) {
   require('./routes.js');
@@ -164,5 +175,6 @@ if (require.main === module) {
   // 0033: the property folders asked for on the job page, the Add a property page, the Errors page or by the scan (folder-make.js)
   try { console.log(require('./folder-make.js').startMaker(cfg) ? 'Folder requests on: every 15 seconds.' : 'No helper account yet: folder requests off.'); }
   catch (e) { console.log('Folder requests failed to start: ' + e.message); }
-  startServer(cfg).then(() => console.log('GVC helper listening on http://127.0.0.1:' + cfg.port));
+  // 0054: the developments asked for on Start a development, or Make its Asana project (dev-make.js)
+  startWhenBound(cfg, c => require('./dev-make.js').startDevMaker(c), m => console.log(m));
 }

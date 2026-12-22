@@ -21,7 +21,7 @@ const TABLES = ['properties', 'documents', 'photos', 'developments', 'todos', 'm
   'dev_projects', 'dev_budgets', 'changes', 'floorplans', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people',
   'places', 'buildings', 'building_changes', 'streeteasy', 'deal_sellers', 'deal_seller_changes', 'calendar_events', 'showing_feedback', 'typed_showings', 'folder_requests',
   'match_claims', 'piece_requests', 'asana_writes', 'sync_state', 'lead_doors', 'lead_days', 'lead_state', 'dev_pipeline', 'deal_records', 'deal_parties',
-  'deal_sold_list', 'deal_closings'];
+  'deal_sold_list', 'deal_closings', 'dev_requests'];
 // Not here, on purpose: invites, google_tokens and screen_logins. No signed-in account may read google_tokens or
 // screen_logins (all access revoked), and only the owner reads invites, so the helper's account cannot select them. scripts/test-helper-db.js fails when a
 // table a migration creates is neither in TABLES nor on its exclude list.

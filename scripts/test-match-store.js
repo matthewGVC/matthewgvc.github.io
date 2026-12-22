@@ -85,7 +85,7 @@ async function relist() {
   const ROWS = [{ id: 'a', status: 'active' }, { id: 'b', status: 'dormant' }, { id: 'c', status: 'finished' }, { id: 'd' }];
   const db = { select: async (t, m, cols) => { asked.push([t, cols]); return ROWS; } };
   const got = await devRows(db);
-  check('devRows: reads status with the columns M29 needs', asked, [['dev_projects', 'id,slug,label,status,archived_at,house_listing_id']]);
+  check('devRows: reads status with the columns M29 needs', asked, [['dev_projects', 'id,slug,label,status,archived_at,house_listing_id,facts']]);
   check('devRows: live developments only (a row before 0036 has no status and counts as active)', got.map(r => r.id), ['a', 'd']);
   check('devRows: a failed read leaves M29 out, never the run', await devRows({ select: async () => { throw new Error('down'); } }), []);
   await relist();

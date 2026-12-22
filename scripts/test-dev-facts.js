@@ -22,7 +22,7 @@ function check(name, got, want) {
 
 const ROW = {
   id: 'd1', slug: 'casa', label: 'Casa Test', market: 'FL', status: 'active', version: 4,
-  facts: { kind: 'multi', units: 8, completion: 'Q4 2027', town: 'Delray Beach', developer: 'Sample Developer', website: 'https://www.example.com/',
+  facts: { kind: 'multi', homes: 2, pipeline: [{ gid: 'g1', lot: '1' }], units: 8, completion: 'Q4 2027', town: 'Delray Beach', developer: 'Sample Developer', website: 'https://www.example.com/',
     checkedOn: '2026-11-20', sources: { units: { from: 'Fact sheet', url: 'https://docs.google.com/x', on: '2026-11-20' }, town: { from: 'Fact sheet' }, developer: { from: 'Matt', on: '2026-12-01' } } }
 };
 const HOUSE = { id: 'd3', slug: 'agnes', label: '610 Test Ave', market: 'NJ', status: 'active', version: 2,
@@ -43,7 +43,15 @@ async function open(browser, opts) {
     if (conflicts > 0) { conflicts--; return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) }); }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([Object.assign({}, b, { version: b.p_version + 1 })]) });
   });
+  const links = [], asked = [];
+  await page.route('**/rest/v1/rpc/link_dev_project', r => {
+    links.push(JSON.parse(r.request().postData()));
+    const m = (opts.linkSays || [])[links.length - 1];
+    return r.fulfill({ status: m ? 400 : 200, contentType: 'application/json', body: JSON.stringify(m ? { code: 'P0001', message: m } : { id: 'd1' }) });
+  });
   await page.goto(BASE + '/scripts/fixtures/new-dev-board.html');
+  await page.exposeFunction('__asked', (m, p, b) => { asked.push([m, p, b]); return opts.app === undefined ? { ok: true, name: '🚧 610 Test Ave' } : opts.app; });
+  await page.evaluate(() => { window.GVC_SHELL = { helper: (m, p, b) => window.__asked(m, p, b).then(x => { if (x === null) throw new Error('not running'); return x; }) }; });
   await page.evaluate(o => {
     window.__reloads = 0;
     window.__row = o.row;
@@ -54,7 +62,7 @@ async function open(browser, opts) {
     h.innerHTML = GVC_JP.devFacts.html(window.__ctx);
     GVC_JP.devFacts.wire(h, window.__ctx);
   }, opts);
-  return { page, ctx, errs, saves };
+  return { page, ctx, errs, saves, links, asked };
 }
 const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList li')].map(li => [li.dataset.fact, (li.querySelector('.df-v') || {}).innerText || '']));
 
@@ -103,7 +111,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     /* ---------- the owner: every field, edit in place, status ---------- */
     o = await open(browser, { row: ROW, canEdit: true });
     let q = o.page;
-    check('owner: every field listed, the empty ones say so', (await facts(q)).map(x => x[0]), ['town', 'units', 'completion', 'developer', 'architect', 'builder', 'interiors', 'size', 'website']);
+    check('owner: every field listed, the empty ones say so', (await facts(q)).map(x => x[0]), ['town', 'units', 'completion', 'developer', 'architect', 'builder', 'interiors', 'size', 'website', 'kind', 'asana']);
     check('owner: Not set', (await facts(q)).filter(x => x[0] === 'architect')[0][1], 'Not set');
     check('owner: status control', await q.evaluate(() => [...document.querySelectorAll('#dfStatus button')].map(b => [b.textContent, b.getAttribute('aria-pressed')])),
       [['Active', 'true'], ['Possible return', 'false'], ['Finished', 'false']]);
@@ -119,6 +127,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     const s1 = o.saves[0];
     check('save: dev_projects, at the row version', [s1.p_table, s1.p_id, s1.p_version], ['dev_projects', 'd1', 4]);
     check('save: the whole facts back, units changed, source Matt', [s1.p_set.facts.units, s1.p_set.facts.sources.units.from, s1.p_set.facts.town, s1.p_set.facts.sources.town.from], [9, 'Matt', 'Delray Beach', 'Fact sheet']);
+    check('save: the number of homes and the pipeline lines stay as they were (R12)', [s1.p_set.facts.homes, s1.p_set.facts.pipeline], [2, [{ gid: 'g1', lot: '1' }]]);
     check('save: one change row', s1.p_changes, [{ field: 'facts', old_value: 8, new_value: 9, note: 'Units set by hand.' }]);
     await o.ctx.close();
 
@@ -147,6 +156,47 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     o = await open(browser, { row: Object.assign({}, HOUSE, { overview: { asanaOpen: { tco: '2027-05-01' } } }), canEdit: false });
     check('completion: the workspace\'s own stays', (await facts(o.page)).filter(x => x[0] === 'completion')[0][1].split('\n')[0], 'Q1 2026');
     await o.ctx.close();
+
+    /* ---------- the owner alone: a house or a building, and its Asana project (R12) ---------- */
+    const said = x => x.page.evaluate(() => document.getElementById('dfMsg').textContent), PLAIN = Object.assign({}, HOUSE, { facts: { town: 'Fair Haven' }, asana_project_gid: null });
+    o = await open(browser, { row: PLAIN, canEdit: false });
+    check('a reader has neither', await o.page.$$eval('[data-kind], [data-fact="kind"], [data-fact="asana"]', x => x.length), 0); await o.ctx.close();
+    o = await open(browser, { row: PLAIN, canEdit: true }); q = o.page;
+    check('neither pressed until it is said', await q.$$eval('[data-kind]', x => x.map(b => [b.textContent, b.getAttribute('aria-pressed')])), [['House', 'false'], ['Building', 'false']]);
+    await q.click('[data-kind="sfh"]'); await q.waitForFunction(() => window.__reloads > 0);
+    check('House is saved with the rest of the facts kept', [o.saves[0].p_set.facts.kind, o.saves[0].p_set.facts.town, o.saves[0].p_set.facts.sources.kind.from, o.saves[0].p_changes], ['sfh', 'Fair Haven', 'Matt', [{ field: 'facts', old_value: null, new_value: 'sfh', note: 'What it is: House.' }]]);
+    await o.ctx.close();
+    for (const row of [Object.assign({}, HOUSE, { facts: { kind: 'sfh', homes: 2 } }), Object.assign({}, HOUSE, { house_listing_id: 'h1' })]) {
+      o = await open(browser, { row, canEdit: true }); await o.page.click('[data-kind="multi"]');
+      check('one with a house of its own is never made a building', [await said(o), o.saves.length], ['A house listing belongs to this development, so it stays a house.', 0]); await o.ctx.close();
+    }
+    o = await open(browser, { row: PLAIN, canEdit: true }); q = o.page;
+    check('no project: it says so', await q.$eval('[data-fact="asana"]', e => e.innerText.replace(/\s+/g, ' ')), 'Asana project Not linked Link');
+    await q.click('#dfLink');
+    const paste = async (page, x) => { await page.fill('#dfUrl', x); await page.click('#dfCheck'); await page.waitForTimeout(60); return page.evaluate(() => document.getElementById('dfMsg').textContent); };
+    const BAD = 'Paste the project’s link from Asana. It starts https://app.asana.com/', TASK = 'That is the link to a task. Open the project itself in Asana and copy its link.';
+    check('a link that isn\'t a project\'s', [await paste(q, ''), await paste(q, 'https://example.com/0/123456'), await paste(q, 'https://app.asana.com/0/portfolio/123456/list'), await paste(q, 'https://app.asana.com/0/123456/789012'), await paste(q, 'https://app.asana.com/1/9/project/123456/task/789012'), await paste(q, 'https://app.asana.com/0/0/789012/f')],
+      [BAD, BAD, BAD, TASK, TASK, TASK]);
+    check('and nothing was asked of Asana', o.asked, []);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/40-owner-link-box.png', fullPage: true });
+    await paste(q, 'https://app.asana.com/1/9/project/123456/list/77');
+    check('Asana is asked for that one, and its name is shown first', [o.asked, await q.$eval('[data-fact="asana"]', e => e.innerText.replace(/\s+/g, ' ')), o.links], [[['POST', '/asana/project', { gid: '123456' }]], 'Asana project Asana calls it “610 Test Ave”. Link it Cancel', []]);
+    if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + '/41-owner-link-confirm.png', fullPage: true }); await q.setViewportSize({ width: 390, height: 844 }); await q.screenshot({ path: process.env.SHOTS + '/41-owner-link-confirm-390.png', fullPage: true }); }
+    await q.click('#dfLinkYes'); await q.waitForFunction(() => window.__reloads > 0);
+    check('linked at the row\'s version', o.links, [{ p_id: 'd3', p_version: 2, p_gid: '123456' }]); await o.ctx.close();
+    for (const [app, want] of [[{ ok: false, why: 'none' }, 'Asana has no project with that link, or doesn’t show it to this account.'], [{ ok: false, why: 'archived' }, 'That project is archived in Asana.'], [{ ok: false, why: 'ours' }, 'That is one of the team’s own lists, not a development’s project.'],
+      [{ ok: false, why: 'away' }, 'Asana couldn’t be reached. Try again in a few minutes.'], [null, 'This can only be checked on your own computer, with the desktop app running.'], [{ error: 'no such route' }, 'This can only be checked on your own computer, with the desktop app running.']]) {
+      o = await open(browser, { row: PLAIN, canEdit: true, app }); await o.page.click('#dfLink');
+      check('checked: ' + want, [await paste(o.page, 'https://app.asana.com/0/123456/list'), await o.page.$('#dfLinkYes'), o.links], [want, null, []]); await o.ctx.close();
+    }
+    for (const [linkSays, want, tries] of [[['taken: 9 Other St'], 'That project already belongs to 9 Other St.', 1], [['team list'], 'That is one of the team’s own lists, not a development’s project.', 1], [['not allowed'], 'Only the owner can link a project.', 1], [['conflict', 'conflict'], 'This development changed a moment ago. Try again.', 2], [['no function'], 'It couldn’t be linked. Try again in a minute.', 1]]) {
+      o = await open(browser, { row: PLAIN, canEdit: true, linkSays }); await o.page.click('#dfLink'); await paste(o.page, 'https://app.asana.com/0/123456'); await o.page.click('#dfLinkYes'); await o.page.waitForFunction(() => /\.$/.test(document.getElementById('dfMsg').textContent));
+      check('not linked: ' + want, [await said(o), o.links.length], [want, tries]); await o.ctx.close();
+    }
+    o = await open(browser, { row: Object.assign({}, HOUSE, { asana_project_gid: '55' }), canEdit: true });
+    check('one with a project: linked, and it can be put right', await o.page.$eval('[data-fact="asana"]', e => [e.innerText.replace(/\s+/g, ' '), e.querySelector('a').getAttribute('href')]), ['Asana project Linked Change', 'https://app.asana.com/0/55']);
+    if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/42-owner-linked.png', fullPage: true });
+    check('no page errors in any of it', o.errs, []); await o.ctx.close();
 
     /* ---------- a conflict: reloads and tries once more on the fresh version ---------- */
     o = await open(browser, { row: ROW, canEdit: true, conflicts: 1 });

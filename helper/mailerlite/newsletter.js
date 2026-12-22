@@ -11,7 +11,8 @@
      node helper/mailerlite/newsletter.js leave <n>    marks the n new forms as not to be added (a flood of fake ones)
 
    WHAT HAPPENS TO A TICKED FORM, first line that fits:
-     unreadable    no address in it, or one MailerLite won't take. Never tried again, said in that week's Sunday email
+     unreadable    no address in it. Never tried again, said in that week's Sunday email
+     refused       MailerLite won't take the address. Tried on three days, then left; said in the Sunday email too
      test          example.com and the other reserved test addresses. Left
      stuck         the same address as one sent before that MailerLite has not shown yet. Never sent twice
      repeat        the same address as an earlier form in this read. Left
@@ -20,7 +21,7 @@
    At most 10 are added a day. With more, nobody is, and the Sunday email says so.
 
    FILES in the helper's home (no address, no name in any): newsletter-on.json, the switch, { "on": true }, made by hand;
-   newsletter-ticks.json, { "<Follow Up Boss event id>": { s: "sent" | "added" | "left" | "unreadable", at: day } }; newsletter-run.json, the day's run;
+   newsletter-ticks.json, { "<Follow Up Boss event id>": { s: "sent" | "added" | "left" | "unreadable" | "refused", at: day } }; newsletter-run.json, the day's run;
    newsletter-lock, there while a run or a hand command is working, so two never work at once.
    Someone is written as "sent" before the call that adds them. A clear refusal takes it out; an unclear answer leaves it,
    and "added" is written once MailerLite shows them. If the ticks file is lost or damaged after the first run, nobody is
@@ -62,7 +63,7 @@ function writeFile(home, name, data) {
   try { fs.writeFileSync(f + '.tmp', JSON.stringify(data)); fs.renameSync(f + '.tmp', f); } catch (e) { throw problem('file'); }
 }
 const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
-const readTicks = home => readFile(home, TICKS_FILE, d => Object.values(d).every(v => v && ['sent', 'added', 'left', 'unreadable'].includes(v.s) && isDay(v.at)));
+const readTicks = home => readFile(home, TICKS_FILE, d => Object.values(d).every(v => v && ['sent', 'added', 'left', 'unreadable', 'refused'].includes(v.s) && isDay(v.at)));
 const readRun = home => readFile(home, RUN_FILE, d => isDay(d.day));
 const switchedOn = home => { const r = readFile(home, ON_FILE, () => true); return r.state === 'ok' && r.data.on === true; };
 const ready = home => { try { return ['fub.json', KEY_FILE].every(f => fs.existsSync(path.join(home, f))); } catch (e) { return false; } };
@@ -74,7 +75,7 @@ async function alone(home, work) {
   catch (e) {
     let old = false;
     try { old = Date.now() - fs.statSync(f).mtimeMs > LOCK_MS; } catch (x) { /* gone already, or not ours to read */ }
-    if (!old) throw problem('locked');
+    if (!old) throw problem(e.code === 'EEXIST' ? 'locked' : 'file');
     try { fs.unlinkSync(f); make(); } catch (x) { throw problem('locked'); }
   }
   try { return await work(); } finally { try { fs.unlinkSync(f); } catch (e) { /* taken over in an hour */ } }
@@ -88,22 +89,28 @@ function ticksOrStop(home, run) {
   throw problem('file');
 }
 
+const REFUSED_DAYS = 3;
+const firstRefused = t => (t && t.s === 'refused' ? t.at : null);
+const isNew = (t, today) => !t || (t.s === 'refused' && C.daysBetween(t.at, today) < REFUSED_DAYS);
+
 /* where every ticked form stands. Asks MailerLite about each address once; changes nothing there, and `ticks` only in memory */
 async function weigh({ fub, ml, ticks, now, most }) {
   const today = day(now), forms = (await fub.tickedForms(Math.max(now - WINDOW_MS, LIVE))).slice().reverse();   // oldest first
   const old = Object.keys(ticks).filter(id => ticks[id].at < C.addDays(today, -KEEP_DAYS));
   old.forEach(id => { delete ticks[id]; });
-  const n = { fresh: 0, unreadable: 0, test: 0, stuck: 0, repeat: 0, unsubscribed: 0, bounced: 0, unconfirmed: 0, receiving: 0 };
-  const leave = (f, why) => { ticks[f.id] = { s: why === 'unreadable' ? why : 'left', at: today }; n[why]++; };
-  const sent = forms.filter(f => ticks[f.id] && ticks[f.id].s === 'sent' && f.email), fresh = forms.filter(f => !ticks[f.id]);
+  const n = { fresh: 0, unreadable: 0, refused: 0, test: 0, stuck: 0, repeat: 0, unsubscribed: 0, bounced: 0, unconfirmed: 0, receiving: 0 };
+  const leave = (f, why) => { ticks[f.id] = { s: why === 'unreadable' || why === 'refused' ? why : 'left', at: firstRefused(ticks[f.id]) || today }; n[why]++; };
+  const sent = forms.filter(f => ticks[f.id] && ticks[f.id].s === 'sent' && f.email), fresh = forms.filter(f => isNew(ticks[f.id], today));
   n.fresh = fresh.length;
-  const ask = new Set(sent.map(f => f.email)); fresh.forEach(f => { if (f.email && !isTest(f.email)) ask.add(f.email); });
+  n.stuck = Object.values(ticks).filter(t => t.s === 'sent').length;
+  const ask = new Set(); fresh.forEach(f => { if (f.email && !isTest(f.email)) ask.add(f.email); });
   const out = { today, n, add: [], over: 0, fresh };
   if (ask.size > most) { out.over = ask.size; return out; }
-  const answers = new Map();
+  for (const f of sent) if (ask.size < most) ask.add(f.email);   // the ones not shown yet, with what is left
+  const answers = new Map(); let odd = 0;
   for (const a of ask) {
     try { answers.set(a, await ml.lookup(a)); }
-    catch (e) { if (!refused(e)) throw e; answers.set(a, null); }   // one odd address never stops the others
+    catch (e) { if (!refused(e) && (e.code !== 'other' || ++odd > 2)) throw e; answers.set(a, null); }   // one odd address never stops the others
   }
   sent.forEach(f => { const a = answers.get(f.email); if (a && settled(a)) ticks[f.id] = { s: 'added', at: today }; });
   const waiting = new Set(sent.filter(f => ticks[f.id].s === 'sent').map(f => f.email)), seen = new Set();
@@ -114,7 +121,7 @@ async function weigh({ fub, ml, ticks, now, most }) {
     if (waiting.has(f.email) || seen.has(f.email)) { leave(f, 'repeat'); continue; }   // written down, or it would look new once the first one is past the 30 days
     seen.add(f.email);
     const a = answers.get(f.email);
-    if (!a) leave(f, 'unreadable');
+    if (!a) leave(f, 'refused');
     else if (receiving(a)) leave(f, 'receiving');
     else if (a.status === 'unsubscribed' || a.status === 'unconfirmed') leave(f, a.status);
     else if (a.status === 'bounced' || a.status === 'junk') leave(f, 'bounced');
@@ -125,33 +132,34 @@ async function weigh({ fub, ml, ticks, now, most }) {
 
 /* adds these forms' addresses and says how many MailerLite then shows. `sent` is on disk before the call */
 async function add({ home, ml, ticks, forms, today, wait }) {
-  forms.forEach(f => { ticks[f.id] = { s: 'sent', at: today }; });
-  writeFile(home, TICKS_FILE, ticks);
-  const notTaken = e => e.code === 'toomany' || (e.status >= 400 && e.status < 500);
-  const give = async (some, rest) => {
+  const save = () => writeFile(home, TICKS_FILE, ticks), since = {};
+  forms.forEach(f => { since[f.id] = firstRefused(ticks[f.id]) || today; ticks[f.id] = { s: 'sent', at: today }; });
+  save();
+  const give = async some => {
     try { await ml.addToDelray(some.map(f => f.email)); return true; }
     catch (e) {
       if (refused(e)) return false;
-      (notTaken(e) ? some.concat(rest) : rest).forEach(f => { delete ticks[f.id]; });
-      writeFile(home, TICKS_FILE, ticks);
+      if (e.code === 'toomany' || (e.status >= 400 && e.status < 500)) { some.forEach(f => { delete ticks[f.id]; }); save(); }
       throw Object.assign(problem(codeOf(e)), { status: e.status });
     }
   };
   let taken = forms;
-  if (!await give(forms, [])) {   // one of them is refused: each by itself, so the others still get in
+  if (!await give(forms)) {   // one of them is refused: each by itself, so the others still get in. Each is "sent" only for its own call
     taken = [];
-    for (let i = 0; i < forms.length; i++) {
+    forms.forEach(f => { delete ticks[f.id]; }); save();
+    for (const f of forms) {
       await wait(ONE_BY_ONE_MS);
-      if (await give([forms[i]], forms.slice(i + 1))) taken.push(forms[i]);
-      else { ticks[forms[i].id] = { s: 'unreadable', at: today }; writeFile(home, TICKS_FILE, ticks); }
+      ticks[f.id] = { s: 'sent', at: today }; save();
+      if (await give([f])) taken.push(f);
+      else { ticks[f.id] = { s: 'refused', at: since[f.id] }; save(); }
     }
   }
-  if (!taken.length) return 0;
+  if (!taken.length) return { shown: 0, refused: forms.length };
   await wait(READ_BACK_MS);
   let shown = 0;
   try { for (const f of taken) if (settled(await ml.lookup(f.email))) { ticks[f.id] = { s: 'added', at: today }; shown++; } }
   finally { writeFile(home, TICKS_FILE, ticks); }
-  return shown;
+  return { shown, refused: forms.length - taken.length };
 }
 
 const makeFub = (o, home) => o.fub || require('../fub/read.js').createFub({ home, perRun: FUB_REQUESTS });
@@ -179,12 +187,12 @@ async function runAlone(o) {
     entry.over = w.over || (w.add.length > MAX_A_DAY ? w.add.length : 0);
     entry.stuck = w.n.stuck;
     writeFile(home, TICKS_FILE, ticks);
-    const shown = w.add.length && !entry.over ? await add({ home, ml, ticks, forms: w.add, today, wait: waiter(o) }) : 0;
-    entry.unreadable = Object.values(ticks).filter(t => t.s === 'unreadable' && t.at > C.addDays(today, -7)).length;   // the week's, for the Sunday email
+    const { shown, refused: no } = w.add.length && !entry.over ? await add({ home, ml, ticks, forms: w.add, today, wait: waiter(o) }) : { shown: 0, refused: 0 }, unseen = entry.over ? 0 : w.add.length - no - shown;
+    entry.unreadable = Object.values(ticks).filter(t => (t.s === 'unreadable' || t.s === 'refused') && t.at > C.addDays(today, -7)).length;   // the week's, for the Sunday email
     delete entry.problem; entry.lastGood = today;
     writeFile(home, RUN_FILE, entry);
     log('newsletter: ' + w.n.fresh + ' new with the box ticked, ' + shown + ' added' + (entry.over ? ', ' + entry.over + ' at once, so nobody was added' : '') +
-      (w.add.length && !entry.over && shown < w.add.length ? ', ' + (w.add.length - shown) + ' sent and not shown yet' : '') + (entry.stuck ? ', ' + entry.stuck + ' stuck' : '') + '.');
+      (no + w.n.refused ? ', ' + (no + w.n.refused) + ' refused by MailerLite' : '') + (unseen ? ', ' + unseen + ' sent and not shown yet' : '') + (entry.stuck ? ', ' + entry.stuck + ' stuck' : '') + '.');
     return { ok: true, added: shown, over: entry.over, stuck: entry.stuck, unreadable: entry.unreadable };
   } catch (e) {
     entry.problem = codeOf(e);
@@ -204,7 +212,7 @@ function status(home, now) {
   const say = [];
   if (d.over > 0) say.push(d.over + ' came at once, so nobody was added until someone looks');
   if (d.stuck > 0) say.push(d.stuck + ' sent to MailerLite and not on the list');
-  if (d.unreadable > 0) say.push(d.unreadable + ' form' + (d.unreadable === 1 ? '' : 's') + ' had no email address we could read');
+  if (d.unreadable > 0) say.push(d.unreadable + ' form' + (d.unreadable === 1 ? '' : 's') + ' had an email address that doesn\'t work');
   return say.length ? HEAD + say.join('; ') + '.' : '';
 }
 
@@ -213,7 +221,7 @@ async function hand(cmd, count, o) {
   const home = o.home || homeDir(), log = o.log || (m => console.log(m)), now = nowMs(o.now), run = readRun(home);
   const ticks = ticksOrStop(home, run), fub = makeFub(o, home), ml = makeMl(o, home);
   if (cmd === 'leave') {
-    const fresh = (await fub.tickedForms(Math.max(now - WINDOW_MS, LIVE))).filter(f => !ticks[f.id]);
+    const fresh = (await fub.tickedForms(Math.max(now - WINDOW_MS, LIVE))).filter(f => isNew(ticks[f.id], day(now)));
     if (fresh.length !== count) { log('There are ' + fresh.length + ' new forms, not ' + count + '. Nothing was done.'); return { done: false }; }
     fresh.forEach(f => { ticks[f.id] = { s: 'left', at: day(now) }; });
     writeFile(home, TICKS_FILE, ticks);
@@ -227,7 +235,7 @@ async function hand(cmd, count, o) {
     log('Nobody was added.'); return w;
   }
   if (w.over || w.add.length !== count || !count) { log((w.over || w.add.length) + ' are waiting, not ' + count + (w.over ? ' or fewer than ' + (MAX_BY_HAND + 1) : '') + '. Nobody was added.'); return { done: false }; }
-  const shown = await add({ home, ml, ticks, forms: w.add, today: w.today, wait: waiter(o) });
+  const { shown } = await add({ home, ml, ticks, forms: w.add, today: w.today, wait: waiter(o) });
   log(count + ' sent, ' + shown + ' on the list now.'); return { done: true, shown };
 }
 

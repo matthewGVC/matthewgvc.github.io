@@ -79,15 +79,31 @@ const ok = (body, status) => ({ status: status || 200, body: JSON.stringify(body
   {
     const odd = Object.assign(new Error('x'), { code: 'other', status: 422 }), w = world([form(1, 'bad..x@x.co', 3), form(2, 'good@x.co')], {});
     const plain = w.ml.lookup; w.ml.lookup = async a => { if (/bad/.test(a)) throw odd; return plain(a); };
-    const r = await w.run(); check('an address MailerLite will not look up is set aside, and the others get in', [r.ok, w.added, w.ticks()[1].s, r.unreadable], [true, [['good@x.co']], 'unreadable', 1]);
+    const r = await w.run(); check('an address MailerLite will not look up is set aside, and the others get in', [r.ok, w.added, w.ticks()[1].s, r.unreadable], [true, [['good@x.co']], 'refused', 1]);
     w.opts.now = NOW + 6 * DAY; const sixth = await w.run(); w.opts.now = NOW + 7 * DAY; const seventh = await w.run();
     check('it is counted for the week, then no more', [sixth.unreadable, seventh.unreadable], [1, 0]);
     const v = world([form(1, 'a@x.co', 4), form(2, 'bad..x@x.co', 3), form(3, 'c@x.co', 2)], {}), take = v.ml.addToDelray;
     v.ml.addToDelray = async l => { if (l.some(a => /bad/.test(a))) { v.added.push('refused ' + l.length); throw odd; } return take(l); };
-    const rv = await v.run(); check('a refused add is tried one by one, and only the odd one is left out', [v.added, rv.added, [1, 2, 3].map(i => v.ticks()[i].s), v.waits], [['refused 3', ['a@x.co'], 'refused 1', ['c@x.co']], 2, ['added', 'unreadable', 'added'], 4]);
+    const rv = await v.run(); check('a refused add is tried one by one, and only the odd one is left out', [v.added, rv.added, [1, 2, 3].map(i => v.ticks()[i].s), v.waits], [['refused 3', ['a@x.co'], 'refused 1', ['c@x.co']], 2, ['added', 'refused', 'added'], 4]);
     const u = world([form(1, 'bad..x@x.co', 4), form(2, 'b@x.co', 3), form(3, 'c@x.co', 2)], {}); let calls = 0;
     u.ml.addToDelray = async () => { calls++; throw calls === 1 || calls === 2 ? odd : Object.assign(new Error('x'), { code: 'network' }); };
-    await u.run(); check('one by one, no answer: that one stays sent, the ones never tried are new again', [calls, [1, 2, 3].map(i => (u.ticks()[i] || { s: null }).s)], [3, ['unreadable', 'sent', null]]);
+    await u.run(); check('one by one, no answer: that one stays sent, the ones never tried are new again', [calls, [1, 2, 3].map(i => (u.ticks()[i] || { s: null }).s)], [3, ['refused', 'sent', null]]);
+  }
+  {
+    const odd = Object.assign(new Error('x'), { code: 'other', status: 422 }), seen = [], w = world([form(1, 'a@x.co', 4), form(2, 'b@x.co', 3), form(3, 'c@x.co', 2)], {}), take = w.ml.addToDelray;
+    w.ml.addToDelray = async l => { seen.push([1, 2, 3].map(i => (read(w.h, N.TICKS_FILE)[i] || { s: '-' }).s).join()); if (l.length > 1) throw odd; return take(l); };
+    await w.run(); check('one by one, a stop at any call would leave only that one as sent', seen, ['sent,sent,sent', 'sent,-,-', 'sent,sent,-', 'sent,sent,sent']);
+    const d = world([form(1, 'a@x.co', 4), form(2, 'b@x.co', 3)], {}, { addFails: odd }); const r = await d.run();
+    check('MailerLite refusing everybody for a day is not for good', [r.added, d.lines[0]], [0, 'newsletter: 2 new with the box ticked, 0 added, 2 refused by MailerLite.']);
+    const next = world([form(1, 'a@x.co', 4), form(2, 'b@x.co', 3)], {}, { home: d.h, now: NOW + DAY }); await next.run(); check('the next day they get in', next.added, [['a@x.co', 'b@x.co']]);
+    const g = world([form(1, 'a@x.co')], {}, { addFails: odd }); for (let i = 0; i < 6; i++) { g.opts.now = NOW + i * DAY; await g.run(); } check('one refused each time is tried on three days, twice each, then left', g.added.length, 6);
+    const e5 = world([form(1, 'odd@x.co', 2), form(2, 'ok@x.co')], {}), plain = e5.ml.lookup; e5.ml.lookup = async a => { if (/odd/.test(a)) throw Object.assign(new Error('x'), { code: 'other', status: 500 }); return plain(a); };
+    await e5.run(); check('one address MailerLite fails on does not stop the others', e5.added, [['ok@x.co']]);
+    const all = world(Array.from({ length: 4 }, (_, i) => form(i + 1, 'p' + i + '@x.co')), {}); all.ml.lookup = async () => { throw Object.assign(new Error('x'), { code: 'other', status: 500 }); };
+    const ra = await all.run(); check('MailerLite failing on three stops the run, and nobody is marked', [ra.ok, all.ticks()], [false, {}]);
+    const stuck = {}; for (let i = 0; i < 25; i++) stuck[i + 50] = { s: 'sent', at: '2027-01-09' };
+    const st25 = world(Array.from({ length: 25 }, (_, i) => form(i + 50, 's' + i + '@x.co', 2)).concat(form(1, 'n@x.co')), {}, { files: { 'newsletter-ticks.json': stuck, 'newsletter-run.json': { day: '2027-01-09', lastGood: '2027-01-09' } } });
+    const rs = await st25.run(); check('stuck ones never crowd out somebody new', [st25.added, rs.stuck, st25.looked.length], [[['n@x.co']], 25, 26]);
   }
   {
     const w = world([form(1, 'a@x.co')], {}), lock = path.join(w.h, 'newsletter-lock'); fs.writeFileSync(lock, '');
@@ -96,7 +112,7 @@ const ok = (body, status) => ({ status: status || 200, body: JSON.stringify(body
     check('a lock left by a crash is taken over, and none is left behind', [w.added.length, fs.existsSync(lock)], [1, false]);
     check('on means both keys and the switch', [N.isOn(w.h), N.isOn(home({ 'fub.json': {} })), N.isOn(home({ 'fub.json': {}, 'newsletter-on.json': null }))], [false, true, false]);
   }
-  for (const [status, s] of [[422, 'unreadable'], [401, null], [500, 'sent']]) { const w = world([form(1, 'a@x.co')], {}, { addFails: Object.assign(new Error('x'), { code: 'other', status }) }); await w.run(); check('an add answered ' + status, (w.ticks()[1] || { s: null }).s, s); }
+  for (const [status, s] of [[422, 'refused'], [401, null], [500, 'sent']]) { const w = world([form(1, 'a@x.co')], {}, { addFails: Object.assign(new Error('x'), { code: 'other', status }) }); await w.run(); check('an add answered ' + status, (w.ticks()[1] || { s: null }).s, s); }
   { const w = world([form(1, 'a@x.co')], {}, { lost: true }); const r = await w.run(); check('taken but not shown yet: said, and still sent', [r.added, w.ticks()[1].s, w.lines[0]], [0, 'sent', 'newsletter: 1 new with the box ticked, 0 added, 1 sent and not shown yet.']); }
   { const w = world([form(1, 'a@x.co', 2), form(2, 'b@x.co')], {}, { lookupFails: 2 }); const r = await w.run(); check('a refusal while asking: nobody is added', [r.ok, w.added, w.lines], [false, [], ['newsletter: stopped (busy, HTTP 429).']]); }
   { const w = world([], {}, { fubFails: Object.assign(new Error('x'), { code: 'signin' }) }); await w.run(); const first = [w.runFile().problem, w.ticks()];
@@ -128,7 +144,7 @@ const ok = (body, status) => ({ status: status || 200, body: JSON.stringify(body
   check('quiet when well or off', [st(good()), st(good({ over: 12 }), false), st(good({ lastGood: '2027-01-08', problem: 'busy' }))], ['', '', '']);
   check('what it says when something is wrong', [st(null), st(good({ lastGood: '2027-01-07' })), st(good({ over: 12, stuck: 1, unreadable: 1 }))], [
     'Delray newsletter sign-ups: the daily check has not run.', 'Delray newsletter sign-ups: the daily check has not finished since 2027-01-07.',
-    'Delray newsletter sign-ups: 12 came at once, so nobody was added until someone looks; 1 sent to MailerLite and not on the list; 1 form had no email address we could read.']);
+    'Delray newsletter sign-ups: 12 came at once, so nobody was added until someone looks; 1 sent to MailerLite and not on the list; 1 form had an email address that doesn\'t work.']);
 
   console.log((fail ? 'FAILED ' : 'ok ') + 'test-newsletter: ' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);

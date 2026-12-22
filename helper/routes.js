@@ -29,6 +29,7 @@
 
 const fs = require('fs'), path = require('path');
 const { route } = require('./server.js');
+const { runReason } = require('../assets/js/workspace-data.js');
 
 function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
 
@@ -54,7 +55,7 @@ function shapeRun(r) {
   const ok = r.ok === undefined ? !!r.report.ok : !!r.ok;
   const errs = r.errors || [];
   const why = r.report.aborted || (ok ? null
-    : ((errs.find(e => e.what === 'no plan') || errs.find(e => e.what === 'failed') || {}).detail || (r.report.warnings || [])[0] || 'the run was not complete'));
+    : (runReason(errs) || (r.report.warnings || [])[0] || 'the run was not complete'));
   return { ok, changes: r.changes, created: r.created, skipped: errs.length, aborted: why || null };
 }
 function asanaSyncRoute(syncNow) {

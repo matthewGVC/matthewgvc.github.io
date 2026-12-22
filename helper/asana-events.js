@@ -84,12 +84,13 @@ function taskOf(e) {
   return null;
 }
 
+const { runReason } = require('../assets/js/workspace-data.js');
+
 /* why a sync's answer is a failed run, or null when it's good */
 function failure(r) {
   if (!r || (r.ok !== false && !(r.report && r.report.ok === false))) return null;
   const rep = r.report || {};
-  const err = (r.errors || []).find(x => x && x.what !== 'warning');
-  return rep.aborted || (rep.warnings && rep.warnings[0]) || (err && err.detail) || 'the read didn\'t finish';
+  return rep.aborted || runReason(r.errors) || (rep.warnings && rep.warnings[0]) || 'the read didn\'t finish';
 }
 
 async function checkEvents(o) {

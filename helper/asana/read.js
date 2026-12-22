@@ -46,7 +46,8 @@
              only treats a task as gone when its project was read whole)
 
    partial   true when a listing project failed to read (the rest was read):
-             the writer stores the warnings and doesn't count the run as good
+             the writer stores the warnings and doesn't count the run as good;
+             partialWhy is the warning that says which
 
    Stops: a refused token ("Asana refused the token": a 401 anywhere, or a 403
    on a listing project), every listing project failing ("Asana couldn't be
@@ -175,6 +176,7 @@ async function readRun(o) {
         listingError = true;
         firstError = firstError || e.message;
         out.warnings.push(market + ' listings could not be read: ' + e.message);
+        out.partialWhy = out.partialWhy || out.warnings[out.warnings.length - 1];
         continue;
       }
       for (const t of kept) if (changed(t)) await detail(t, true);

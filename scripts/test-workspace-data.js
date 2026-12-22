@@ -235,6 +235,13 @@ check('fresh', W.syncHealth({ started_at: '2026-10-20T07:00:00Z', ok: true }, no
 check('over 36 h', W.syncHealth({ started_at: '2026-10-18T21:00:00Z', ok: true }, now).state, 'amber');
 const red = W.syncHealth({ started_at: '2026-10-20T07:00:00Z', ok: false, errors: [{ what: 'aborted', detail: 'DE used a status the workspace doesn\'t know: "Withdrawn".' }] }, now);
 check('failed run in plain words', [red.state, /Withdrawn/.test(red.why)], ['red', true]);
+const NOTES = [{ what: 'development in another town', detail: 'a note' }, { what: 'conflict', detail: 'another note' }, { what: 'warning', detail: 'a small warning' }];
+['aborted', 'failed', 'run', 'no plan', 'partial', 'sheet'].forEach(what => {
+  const run = { started_at: '2026-10-20T07:00:00Z', ok: false, errors: NOTES.concat([{ what, detail: 'the real reason' }]) };
+  check('failed run (' + what + '): the real reason is shown, whatever notes came before it', [W.syncHealth(run, now).why, W.asanaHealth(run, now).why, W.syncedAgo(null, run, now).why, run.errors.length], ['the real reason', 'the real reason', 'the real reason', 4]);
+});
+check('failed run, stored before today: its warning rather than a note', W.asanaHealth({ started_at: '2026-10-20T07:00:00Z', ok: false, errors: NOTES }, now).why, 'a small warning');
+check('failed run with no reason stored', W.asanaHealth({ started_at: '2026-10-20T07:00:00Z', ok: false, errors: null }, now).why, 'No reason was recorded.');
 
 /* ---------- local dates ---------- */
 check('a 9:30 pm change stays on its own day', W.day('2026-10-13T01:30:00Z'), '2026-10-12');

@@ -8,7 +8,8 @@
      → { runId, ok, changes, created, errors, unlinked: [{ gid, name, why, market, propertyId? }] }
        ok is what sync_runs.ok says: false when the read was partial
        (run.partial), aborted, or stopped (no plan yet); the read's warnings
-       are stored in sync_runs.errors as { what: 'warning' }.
+       are stored in sync_runs.errors as { what: 'warning' }, the one that made it
+       partial as { what: 'partial' }: GVC_WS.runReason picks the reason a page shows.
        sync_runs.totals.unlinked ([{ gid, name, why, market }], always there on
        a good run (ok) that read listings, never on a failed one) is what the Match page lists as "Asana task not
        linked"; tasks cached as ignored are left out of it. It also lists, as 'no job yet', every
@@ -156,7 +157,7 @@ async function applyRun(o) {
     helper_version: o.helperVersion || null }))[0];
   const out = { runId: sr.id, ok: false, changes: 0, created: 0, errors: [], unlinked: [] };
   // a project that failed to read (or a renamed field) is kept with the run, so the overview can say why
-  const warned = (run.warnings || []).map(w => ({ what: 'warning', detail: w }));
+  const warned = (run.warnings || []).filter(w => !run.partial || w !== run.partialWhy).map(w => ({ what: 'warning', detail: w }));
   // the stored list leaves out tasks cached as ignored (decided by Matt or first met closed)
   const listed = () => out.unlinked.filter(u => !(out.ignored && out.ignored.has(u.gid))).map(u => ({ gid: u.gid, name: u.name || null, why: u.why, market: u.market || null }));
   const finish = (ok, errs) => { out.ok = ok; return client.update('sync_runs', { id: sr.id }, {
@@ -172,6 +173,7 @@ async function applyRun(o) {
     throw e;
   }
   // a run that missed a listing project isn't a good run: the next one asks from the last good one
+  if (run.partial && run.partialWhy) out.errors.push({ what: 'partial', detail: run.partialWhy });
   await finish(!out.stopped && !run.partial, out.errors);
   delete out.ignored;
   return out;

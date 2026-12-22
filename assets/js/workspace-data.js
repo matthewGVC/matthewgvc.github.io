@@ -75,6 +75,8 @@
                            datesOf's keys), a few sync fields, else the name humanised
                            ("someNewField" → "Some new field"); never the raw name
      syncHealth(lastDeRun, now)      → { state: 'ok'|'amber'|'red'|'never', text, why }   36 h
+     runReason(errors)               → why a failed run failed: the real failure among everything the run stored, never an ordinary note stored
+                                       before it; null when nothing was stored. The desktop app asks it too
      asanaHealth(lastAsanaRun, now)  → the same for Asana, amber after 6 h
      matchByJob(jobs, drift, loose?) → [{ kind: 'job', job, href, id, table, who, items }, …,
                            { kind: 'loose', items }, { kind: 'roster', items }]   the Errors
@@ -799,13 +801,21 @@
       });
   }
 
+  /* what a failed run stores beside its notes, the surest first. A new way for a run to fail is a new word here */
+  var RUN_FAILED = ['aborted', 'failed', 'run', 'no plan', 'partial', 'sheet', 'warning'];
+  function runReason(errors) {
+    var list = (errors || []).filter(Boolean), e = null;
+    RUN_FAILED.some(function (what) { e = list.filter(function (x) { return x.what === what; })[0]; return !!e; });
+    e = e || list[0] || {};
+    return e.detail || e.what || null;
+  }
+
   function health(name, run, now, lateMs, lateWords) {
     now = now || new Date();
     if (!run) return { state: 'never', text: name + ' hasn\'t synced yet', why: null };
     var at = new Date(run.started_at);
     if (run.ok === false) {
-      var e = (run.errors && run.errors[0]) || {};
-      return { state: 'red', text: name + ' sync failed ' + fmtWhen(run.started_at), why: e.detail || e.what || 'No reason was recorded.' };
+      return { state: 'red', text: name + ' sync failed ' + fmtWhen(run.started_at), why: runReason(run.errors) || 'No reason was recorded.' };
     }
     if (now - at > lateMs) return { state: 'amber', text: lateWords(fmtWhen(run.started_at)), why: null };
     return { state: 'ok', text: name === 'DE' ? 'DE synced ' + fmtWhen(run.started_at) : name + ' last synced ' + fmtWhen(run.started_at), why: null };
@@ -835,8 +845,7 @@
     var failed = null;   // the newest failed attempt that came after the last good one
     if (stAt && state.ok === false && (!good || stAt > good)) failed = { at: stAt, why: state.detail };
     if (runAt && run.ok === false && (!good || runAt > good) && (!failed || runAt > failed.at)) {
-      var e = (run.errors && run.errors[0]) || {};
-      failed = { at: runAt, why: e.detail || e.what || 'No reason was recorded.' };
+      failed = { at: runAt, why: runReason(run.errors) || 'No reason was recorded.' };
     }
     if (failed) return { state: 'red', text: good ? words : 'Sync failed', why: failed.why || 'No reason was recorded.' };
     if (!good) return { state: 'never', text: words, why: null };
@@ -1022,7 +1031,7 @@
 
   return { devAgentIds: devAgentIds, keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
-    recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
+    recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
 });

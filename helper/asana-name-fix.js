@@ -201,7 +201,10 @@ async function fixNames(o) {
     } catch (e) {
       out.failed++;
       failedOn.set(f.gid, today);
-      await log(f, null, 'Not renamed in Asana: ' + String(e.message).slice(0, 300));
+      // written down once: the same reason for the same name is not repeated each day, or each time the app starts
+      const why = 'Not renamed in Asana: ' + String(e.message).slice(0, 300);
+      const last = ((await db.select('changes', { property_id: f.propertyId, field: 'asana name' }, 'old_value,note', { order: 'at.desc', limit: 1 }).catch(() => [])) || [])[0];
+      if (!last || last.note !== why || norm(last.old_value) !== norm(f.from)) await log(f, null, why);
     }
   }
   return out;

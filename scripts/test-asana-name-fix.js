@@ -46,7 +46,7 @@ function fakeDb(seed) {
   const db = {
     T, writes: [],
     ready: () => true,
-    select: async (t, m) => (T[t] || []).filter(r => matches(r, m)).map(copy),
+    select: async (t, m, cols, o) => { const r = (T[t] || []).filter(r => matches(r, m)).map(copy); if (o && o.order === 'at.desc') r.sort((a, b) => String(b.at).localeCompare(String(a.at))); return o && o.limit ? r.slice(0, o.limit) : r; },
     insert: async (t, rows) => { db.writes.push(['insert', t]); [].concat(rows).forEach(r => T[t].push(copy(r))); return [].concat(rows).map(copy); },
     update: async (t, m, patch) => { db.writes.push(['update', t]); const hit = (T[t] || []).filter(r => matches(r, m)); hit.forEach(r => Object.assign(r, copy(patch))); return hit.map(copy); },
     upsert: async (t) => { db.writes.push(['upsert', t]); return []; }
@@ -268,6 +268,12 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     check('fixNames: a failure is not retried the same day', [r2, fa.calls.slice(n).some(c => c.path.indexOf('/h1') !== -1)], [{ done: 0, failed: 0, skipped: 1 }, false]);
     const r3 = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: new Date('2026-11-08T15:00:00Z') });
     check('fixNames: tried again the next day', [r3.failed, fa.calls.slice(n).some(c => c.path.indexOf('/h1') !== -1)], [1, true]);
+    // the change log already says it, for this name: once is enough, however often it is tried (a new day, or the app started again)
+    const said = () => db.T.changes.filter(c => c.property_id === 'p-h1' && c.field === 'asana name').length;
+    check('fixNames: the same failure is written down once', said(), 1);
+    db.T.changes.push({ property_id: 'p-h1', field: 'asana name', old_value: '200 E 57 - 17A', note: 'Not renamed in Asana: another reason', source: 'Helper', at: '2026-11-08T16:00:00Z' });
+    await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: new Date('2026-11-09T15:00:00Z') });
+    check('fixNames: after another reason, it is written down again', said(), 3);
   }
   {
     const tasks = {}, rows = [];

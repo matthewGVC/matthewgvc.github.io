@@ -199,6 +199,11 @@ details .tr-row{padding-right:24px}   /* prices end where the group's total ends
   .tm-plate .tm-svg{height:190px} .tm-place{flex:1 1 100%}
   details .tr-row{padding-right:0}
   .tr-find{grid-template-columns:minmax(0,1fr)} .tr-find .tr-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .tr-find .tr-pick{min-width:0}
+  /* by year the name is four digits: it sits beside its sum, and the row is one line and its bar */
+  [data-by="year"] .dl-year > summary:has(.tr-bar){grid-template-columns:auto minmax(0,1fr) auto;font-size:20px}
+  [data-by="year"] .dl-year > summary:has(.tr-bar) .tr-sum{grid-column:2;grid-row:1;align-self:center;text-align:right}
+  [data-by="year"] .dl-year > summary:has(.tr-bar)::after{grid-column:3;grid-row:1}
+  [data-by="year"] .dl-year > summary:has(.tr-bar) .tr-bar{grid-column:1 / span 3;grid-row:2}
   .dl-year > summary .tr-bar{grid-column:1;grid-row:3;margin:6px 0 0;height:4px}
   .dl-year > summary:has(.tr-bar) > .tr-title,.dl-year > summary > .tr-title{max-width:none}
   .tr-pick select.inp{padding-left:10px;padding-right:24px}

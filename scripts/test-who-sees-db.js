@@ -341,6 +341,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   // 0048: the track record, one row a market, and the sold list it is partly built from
   await sup(`insert into public.deal_closings (market, state, kind, side, address, closed_on, price, price_from) values ('NYC', 'closed', 'sale', 'list', '1 Seed St', '2020-01-02', 1000000, 'list'), ('NJ', 'closed', 'sale', 'buy', '2 Seed St', '2021-01-02', 1000000, 'list'), ('FL', 'closed', 'rental', 'buy', '3 Seed St', '2022-01-02', null, null)`);
   await sup(`insert into public.deal_sold_list (market, address, price, closed_on) values ('NYC', '1 Seed St', 1000000, '2020-01-02')`);
+  await sup(`insert into public.deal_points (key, market, status, lat, lng, source) values ('NYC|1 seed st|', 'NYC', 'placed', 40.7, -73.9, 'geosearch')`);   // 0056: where it is on the map
   const rowCount = {};
   for (const t of tables) rowCount[t] = (await sup('select count(*)::int n from public.' + t)).rows[0].n;
   check('every public table has at least one row before the sweep (so 0 rows means refused)', tables.filter(t => rowCount[t] === 0), []);
@@ -351,11 +352,11 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('the TV login reads 0 rows from every public table (or is denied)', leaked(tvReads), []);
   check('a non-member and the TV login read no storage.objects row', [await n('stranger', 'storage.objects'), await n('tv', 'storage.objects')], [0, 0]);
   // the owner reads every table with a row in it, except the two nobody signed in can read at all (a token store and the TV logins)
-  // and the sold list, which only the helper reads (0048: a page reads deal_closings)
-  const closedToAll = ['google_tokens', 'screen_logins'], helperOnly = ['deal_sold_list'];
+  // and the sold list, which only the helper reads (0048: a page reads deal_closings), and the map's points (0056: a page calls team_deal_points)
+  const closedToAll = ['google_tokens', 'screen_logins'], helperOnly = ['deal_sold_list', 'deal_points'];
   const ownerReads = {}; for (const t of tables) ownerReads[t] = await n('matt', 'public.' + t);
   check('control: the owner reads more than 0 rows from every table the others were refused (so 0 means refused, not empty)', tables.filter(t => closedToAll.indexOf(t) === -1 && helperOnly.indexOf(t) === -1 && !(ownerReads[t] > 0)), []);
-  check('control: the sold list reads 0 rows for the owner and 1 for the helper', [ownerReads.deal_sold_list, await n('helper', 'public.deal_sold_list')], [0, 1]);
+  check('control: the sold list and the map\'s points read 0 rows for the owner and 1 for the helper', [ownerReads.deal_sold_list, await n('helper', 'public.deal_sold_list'), ownerReads.deal_points, await n('helper', 'public.deal_points')], [0, 1, 0, 1]);
   check('control: the two tables closed to everyone are denied to the owner too', closedToAll.map(t => ownerReads[t]), ['denied', 'denied']);
   check('screen_logins is closed to every signed-in role and to anon (permission denied, not 0 rows)', await Promise.all(['matt', 'helper', 'team', 'adminu', 'stranger', 'tv', 'anon'].map(w => n(w, 'public.screen_logins'))), Array(7).fill('denied'));
   check('screen_logins cannot be written by anyone signed in', await Promise.all(['matt', 'tv', 'stranger'].map(w => fails(w, `insert into public.screen_logins (user_id) values ($1)`, [id.stranger]))), [true, true, true]);

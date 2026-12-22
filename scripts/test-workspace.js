@@ -1607,10 +1607,10 @@ function part(n) {
     await t.ctx.close();
     /* review fixes (stage 8): the narrow Overviews don't read what they hide; the Guide link isn't drawn for an agent on Errors */
     const NOREADS = ['GET todos', 'GET sync_runs', 'GET sync_state'];
-    for (const [label, m, foot] of [['agent', { name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }, ['platforms']], ['shared sign-in', { name: 'GVC Team', initials: 'GT', role: 'shared' }, []]]) {
+    for (const [label, m, foot] of [['agent', { name: 'Elyse B. Gutman', initials: 'EG', role: 'team', market: 'NYC' }, ['platforms', 'deals']], ['shared sign-in', { name: 'GVC Team', initials: 'GT', role: 'shared' }, []]]) {
       const tn = await open(browser, { members: [m] });
       check('Overview, ' + label + ': no to-do, sync-run or sync-state reads (it hides what they hold)', NOREADS.map(r => tn.reads.filter(x => x === r).length), [0, 0, 0]);
-      check('Overview, ' + label + ': the footer has no Tasks, Guide or Deal records link (Platforms for a person only)', await tn.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), foot);
+      check('Overview, ' + label + ': the footer has no Tasks or Guide link (Platforms and Track record for a person only)', await tn.page.$$eval('.foot-links a[data-foot]', as => as.filter(a => !a.hidden).map(a => a.dataset.foot)), foot);
       await tn.ctx.close();
     }
     {

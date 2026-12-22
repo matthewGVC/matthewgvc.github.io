@@ -6,17 +6,20 @@
    A record, not a CRM: no people directory, no search by name, no export.
 
      GVC_DEALS.mount(host, id, view, from)   an id: that one deal (from 'record': its way back is the track record). No id: view 'sheets' is the sheets' list, else the track record.
-                                 Resolves with what it drew: { view: 'none' | 'track' | 'list' | 'deal' | 'missing' | 'failed', ... }
+                                 Resolves with what it drew: { view: 'none' | 'closed' | 'track' | 'list' | 'deal' | 'missing' | 'failed', ... }
 
    THE GATE COMES BEFORE EVERY READ. The page asks who is here (the owner's View as included) and then asks
-   GVC_SEES whether that person can readDeals and may open the `deals` page: the owner, an admin and an ops manager.
+   GVC_SEES whether that person can readTrack and may open the `deals` page. The owner, an admin and an ops manager (readDeals)
+   get all of it. AN AGENT AND MARKETING get the track record alone, from team_track_record() (0050): the database gives them no
+   price, no day, no deal under contract and no deal sheet, so there is none here to hide; for them the other two views are one
+   plain line, and nothing is asked for.
    For anyone else, for no role, an unknown role, or a check that failed, nothing is drawn and no request is made
    (the shell says the page isn't theirs). An ops manager's reads carry their own markets, so another market's rows
    never reach their browser; one with no market gets the empty state and no read.
 
    What is read, and nothing more:
      the track record   deal_closings, the columns in TRACK below, 1,000 a page and three pages at most (past that it says
-                the total is partial), and the buildings' names.
+                the total is partial), and the buildings' names. For an agent and marketing: team_track_record() alone, read the same way.
      the list   deal_records, the twelve light columns in LIST below: no price, no terms, no person. Newest 1,000.
      one deal   that record (DEAL below), and only when it came back, its deal_parties (PEOPLE below).
    The id in the address must be shaped like a uuid or nothing is read.
@@ -54,7 +57,7 @@
     return global.GVC_PROPS.whoAmI().then(function (me) {
       if (!me || me.checkFailed || !me.role || !global.GVC_SEES) return null;
       var S = global.GVC_SEES.of(me);
-      return S.can('readDeals') && S.pageAllowed('deals') ? S : null;
+      return S.can('readTrack') && S.pageAllowed('deals') ? S : null;
     }, function () { return null; });
   }
 
@@ -65,16 +68,16 @@
   }
 
   /* ---------- the track record ---------- */
-  function trackRow(T, DS, r) {
-    var soft = T.soft(r, fmt), price = r.state === 'closed' && r.kind === 'sale' ? (Number(r.price) > 0 ? raw('span', 'tr-price', global.GVC_WS.money(r.price)) : '<span class="tr-price tr-none">No price recorded</span>') : '';
+  function trackRow(T, DS, r, full) {
+    var soft = T.soft(r, fmt), price = full && r.state === 'closed' && r.kind === 'sale' ? (Number(r.price) > 0 ? raw('span', 'tr-price', global.GVC_WS.money(r.price)) : '<span class="tr-price tr-none">No price recorded</span>') : '';
     var inside = '<span class="tr-what">' + raw('b', '', DS.title(r)) + (soft ? raw('small', '', soft) : '') + '</span>' + price;
     return '<li>' + (DS.isId(r.deal_id) ? '<a class="dl-row tr-row" href="?id=' + encodeURIComponent(r.deal_id) + '&from=record">' + inside + '</a>' : '<div class="dl-row tr-row">' + inside + '</div>') + '</li>';
   }
   /* { answer: the sentence and its notes, above the choices; list: the deals, under them } */
-  function trackResults(T, DS, rows, f, labels, names, opened) {
+  function trackResults(T, DS, rows, f, labels, names, opened, full) {
     var norm = global.GVC_ADDR && global.GVC_ADDR.normalize, got = T.filter(rows, f, labels, norm), closed = got.closed, flat = f.q.trim() !== '';
-    var items = function (list) { return '<ul>' + list.map(function (r) { return trackRow(T, DS, r); }).join('') + '</ul>'; };
-    var notes = [f.kind === 'sale' && closed.length ? 'Homes we sold and homes we bought for clients.' : '', T.missing(closed, f.kind), f.by === 'agent' && !flat && closed.length ? 'A shared deal is counted under each of its agents.' : '', T.unchecked(closed)].filter(Boolean);
+    var items = function (list) { return '<ul>' + list.map(function (r) { return trackRow(T, DS, r, full); }).join('') + '</ul>'; };
+    var notes = [f.kind === 'sale' && closed.length ? 'Homes we sold and homes we bought for clients.' : '', full ? T.missing(closed, f.kind) : '', f.by === 'agent' && !flat && closed.length ? 'A shared deal is counted under each of its agents.' : '', T.unchecked(closed)].filter(Boolean);
     var html = '', answer = closed.length ? '<p class="tr-say" id="trSay">' + esc(T.sentence(closed, f.kind)) + '</p>' + (notes.length ? '<p class="dl-note tr-notes" id="trNotes">' + notes.map(esc).join('<br>') + '</p>' : '') : '<p class="tr-say" id="trNoMatch">' + (flat ? 'No closed deal matches that.' : f.kind === 'rental' ? 'No rentals here yet.' : 'No closed deals here yet.') + '</p>';
     if (got.open.length) html += '<section class="dl-year" id="trOpen"><h2>' + (f.kind === 'sale' ? 'Under contract for our buyers, not counted yet' : 'Under way for our tenants, not counted yet') + '</h2>' + items(got.open) + '</section>';
     if (!closed.length) return { answer: answer, list: html };
@@ -86,17 +89,16 @@
         : '<section class="dl-year" data-group="' + esc(g.key) + '"><h2>' + head + '</h2>' + items(g.rows) + '</section>';
     }).join('') };
   }
-  function trackHead(more) {
-    return '<header class="dl-head"><div class="tr-top"><h1>Track record</h1><a class="tr-link" id="trSheets" href="?view=sheets">Deal sheets</a></div>' + (more || '') + '</header>';
+  function trackHead(full, more) {
+    return '<header class="dl-head"><div class="tr-top"><h1>Track record</h1>' + (full ? '<a class="tr-link" id="trSheets" href="?view=sheets">Deal sheets</a>' : '') + '</div>' + (more || '') + '</header>';
   }
   var TRACK_PRINT = 'The track record is not printed from this page.';
   function pick(id, label, opts) {
     return '<label class="tr-pick" for="' + id + '"><span>' + esc(label) + '</span><select class="inp" id="' + id + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></label>';
   }
-  function drawTrack(host, rows, buildings, partial) {
-    var T = global.GVC_TRACK, DS = global.GVC_DEAL_SHEET, labels = {}, names = {};
-    if (!rows.length) { host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead() + '<p class="dl-note" id="trEmpty">No closed deals here yet.</p></div>' + printLine(TRACK_PRINT); return; }
-    (buildings || []).forEach(function (b) { labels[b.id] = b.label; });
+  function drawTrack(host, rows, labels, partial, full) {
+    var T = global.GVC_TRACK, DS = global.GVC_DEAL_SHEET, names = {};
+    if (!rows.length) { host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(full) + '<p class="dl-note" id="trEmpty">No closed deals here yet.</p></div>' + printLine(TRACK_PRINT); return; }
     (global.GVC_ROSTER || []).forEach(function (p) { names[p.id] = p.name; });
     var markets = Object.keys(T.MARKETS).filter(function (m) { return rows.some(function (r) { return r.market === m; }); });
     /* where the person was, for the way back from a deal: the choices, which folds were open (by place, never by name) and the scroll.
@@ -105,7 +107,7 @@
     var f = { kind: was.kind === 'rental' ? 'rental' : 'sale', market: markets.length > 1 && markets.indexOf(was.market) !== -1 ? was.market : '', by: 'year', q: '' };
     var can = function () { return T.bys(f.market ? [f.market] : markets); };
     if (can().some(function (o) { return o[0] === was.by; })) f.by = was.by;
-    host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(
+    host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(full,
       '<div id="trAnswer"></div><label class="sr" for="trSearch">Search an address, building or town</label>' +
       '<input class="inp dl-search" id="trSearch" type="search" placeholder="Search an address, building or town" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
       '<div class="tr-picks">' + pick('trKind', 'Show', [['sale', 'Sales'], ['rental', 'Rentals']]) +
@@ -115,7 +117,7 @@
       '<div id="trResults"></div><p class="sr" id="trStatus" role="status"></p></div>' + printLine(TRACK_PRINT);
     var $ = function (id) { return host.querySelector('#' + id); }, out = $('trResults');
     function draw(said) {
-      var got = trackResults(T, DS, rows, f, labels, names, opened);
+      var got = trackResults(T, DS, rows, f, labels, names, opened, full);
       opened = null;
       $('trBy').disabled = f.q.trim() !== '';   // results are one flat list: nothing to group
       $('trAnswer').innerHTML = got.answer; out.innerHTML = got.list;
@@ -140,24 +142,28 @@
     });
   }
   function track(host, S) {
-    var mp = global.GVC_DEAL_SHEET.marketPart(S);
+    var full = S.can('readDeals'), mp = full ? global.GVC_DEAL_SHEET.marketPart(S) : '';   // an agent's own market narrows nothing here: the team's record is every market
     host.setAttribute('data-view', 'track');
     if (mp === null) {
       host.removeAttribute('aria-busy');
-      host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead() + '<p class="dl-note" id="trEmpty">No closed deals for your markets.</p></div>' + printLine(TRACK_PRINT);
+      host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(full) + '<p class="dl-note" id="trEmpty">No closed deals for your markets.</p></div>' + printLine(TRACK_PRINT);
       return Promise.resolve({ view: 'track', rows: 0 });
     }
     global.GVC_SKEL.show(host, 'row', 8);
     var closings = function (page, had) {
-      return rest('/deal_closings?select=' + TRACK + '&order=closed_on.desc.nullslast,id&limit=' + CAP + (page ? '&offset=' + page * CAP : '') + mp).then(function (rows) {
+      return rest((full ? '/deal_closings?select=' + TRACK + '&order=closed_on.desc.nullslast,id&limit=' : '/rpc/team_track_record?limit=') + CAP + (page ? '&offset=' + page * CAP : '') + mp).then(function (rows) {
         var all = had.concat(rows || []);
         return (rows || []).length < CAP || page + 1 >= PAGES ? { rows: all, partial: (rows || []).length >= CAP } : closings(page + 1, all);
       });
     };
-    return Promise.all([closings(0, []), rest('/buildings?select=id,label')]).then(function (a) {
-      var rows = a[0].rows.filter(function (r) { return r && (S.markets === null || S.markets.indexOf(r.market) !== -1); });
+    return Promise.all([closings(0, []), full ? rest('/buildings?select=id,label') : null]).then(function (a) {
+      var rows, labels = {};
+      if (full) {
+        rows = a[0].rows.filter(function (r) { return r && (S.markets === null || S.markets.indexOf(r.market) !== -1); });
+        (a[1] || []).forEach(function (b) { labels[b.id] = b.label; });
+      } else { var t = global.GVC_TRACK.team(a[0].rows); rows = t.rows; labels = t.labels; }
       host.removeAttribute('aria-busy');
-      drawTrack(host, rows, a[1], a[0].partial);
+      drawTrack(host, rows, labels, a[0].partial, full);
       return { view: 'track', rows: rows.length };
     }).catch(function () {
       host.removeAttribute('aria-busy');
@@ -361,10 +367,19 @@
     }, failed);
   }
 
+  /* the deal sheets and one deal, for a person who has the track record alone: a plain line, and no request */
+  function notHere(host) {
+    host.removeAttribute('aria-busy'); host.setAttribute('data-view', 'closed');
+    host.innerHTML = '<div class="card empty dl-screen" id="dsClosed"><b>Deal sheets are open to admins and ops managers.</b><a class="link" href="./">Back to the track record</a></div>' + printLine('Deal sheets are open to admins and ops managers.');
+    return Promise.resolve({ view: 'closed' });
+  }
+
   function mount(host, id, view, from) {
     return gate().then(function (S) {
       if (!S) { host.removeAttribute('data-view'); host.innerHTML = ''; return { view: 'none' }; }
-      if (id !== null && id !== undefined) return deal(host, S, String(id), from);
+      var one = id !== null && id !== undefined;
+      if (!S.can('readDeals')) return one || view === 'sheets' ? notHere(host) : track(host, S);
+      if (one) return deal(host, S, String(id), from);
       return view === 'sheets' ? list(host, S) : track(host, S);
     });
   }

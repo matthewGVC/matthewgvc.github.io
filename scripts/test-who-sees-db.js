@@ -380,6 +380,34 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const trackReads = {}; for (const w of ['matt', 'adminu', 'jamesu', 'karlu', 'helper', 'mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger', 'anon']) trackReads[w] = await n(w, 'public.deal_closings');
   check('0048: the track record: every market for the owner, an admin and the helper; NJ and FL for James, FL for Karl; nothing for marketing, an agent, the shared sign-in, the TV login, a site lead and a stranger; anon denied', trackReads,
     { matt: 3, adminu: 3, jamesu: 2, karlu: 1, helper: 3, mktg: 0, agentu: 0, team: 0, tv: 0, sitem: 0, stranger: 0, anon: 'denied' });
+  // 0050: the same deals for agents and marketing, from a function that has no price to give
+  await sup(`insert into public.deal_closings (market, state, kind, side, address, deal_id, asana_gids) values ('NYC', 'contract', 'sale', 'buy', '4 Seed Contract St', $1, '{1200000000000009}')`, [dealId]);
+  await sup(`update public.deal_closings set deal_id = $1, asana_gids = '{1200000000000008}' where address = '1 Seed St'`, [dealId]);
+  const teamRows = async w => (await as(w, 'select * from public.team_track_record()')).rows;
+  const COLS50 = ['address', 'agents', 'building', 'kind', 'market', 'side', 'town', 'unit', 'year'];
+  for (const w of ['agentu', 'mktg']) {
+    const got = await teamRows(w), said = JSON.stringify(got);
+    check('0050: ' + w + ' gets every closed deal in every market, newest year first, and no deal under contract', got.map(r => [r.market, r.address, r.year]), [['FL', '3 Seed St', 2022], ['NJ', '2 Seed St', 2021], ['NYC', '1 Seed St', 2020]]);
+    check('0050: ' + w + ' gets nine columns and none is a price, a day, an id, a deal sheet or an Asana number', got.map(r => Object.keys(r).sort()), [COLS50, COLS50, COLS50]);
+    check('0050: ' + w + ': no price, day, sheet id or Asana number is anywhere in the answer', [/1000000/.test(said), /\d{4}-\d{2}-\d{2}/.test(said), said.includes(dealId), /12000000/.test(said), /price|deal_id|gid|closed_on/i.test(said)], Array(5).fill(false));
+    check('0050: ' + w + ' cannot ask the function for a price, or read the table behind it', [await fails(w, 'select price from public.team_track_record()'), await fails(w, 'select closed_on from public.team_track_record()'), await n(w, 'public.deal_closings'), await n(w, 'public.deal_records'), await n(w, 'public.deal_parties')], [true, true, 0, 0, 0]);
+  }
+  const count50 = {}; for (const w of ['matt', 'adminu', 'jamesu', 'karlu', 'helper', 'team', 'tv', 'sitem', 'stranger']) count50[w] = (await teamRows(w)).length;
+  check('0050: the owner and an admin get every market, an ops manager their own; the helper, the shared sign-in, the TV login, a site lead and a stranger get no row', count50, { matt: 3, adminu: 3, jamesu: 2, karlu: 1, helper: 0, team: 0, tv: 0, sitem: 0, stranger: 0 });
+  check('0050: anon cannot call it', await fails('anon', 'select * from public.team_track_record()'), true);
+  // two deals of one year, the later one first by address, one of them in a building we know: the order must not give the day away
+  const bld = (await sup('select id, label from public.buildings limit 1')).rows[0];
+  await sup(`insert into public.deal_closings (market, state, kind, side, address, closed_on, building_id) values ('NYC', 'closed', 'sale', 'list', '7 Seed St', '2019-02-01', $1), ('NYC', 'closed', 'sale', 'list', '6 Seed St', '2019-01-01', null), ('NYC', 'closed', 'sale', 'list', '8 Seed St', '2019-03-01', null)`, [bld.id]);
+  check('0050: within a year the rows come by address, never by day, and a building comes by its name', (await teamRows('agentu')).filter(r => r.year === 2019).map(r => [r.address, r.building]), [['6 Seed St', null], ['7 Seed St', bld.label], ['8 Seed St', null]]);
+  await sup(`delete from public.deal_closings where address in ('6 Seed St', '7 Seed St', '8 Seed St')`);
+  const jm = (await sup('select markets from public.members where user_id = $1', [id.jamesu])).rows[0].markets;
+  await sup('update public.members set markets = null where user_id = $1', [id.jamesu]);   // the table refuses an empty list, so null is the only "none"
+  const none50 = (await teamRows('jamesu')).length;
+  await sup('update public.members set markets = $2 where user_id = $1', [id.jamesu, jm]);
+  check('0050: an ops manager with no markets gets no row', none50, 0);
+  await sup('update public.members set active = false where user_id = $1', [id.agentu]);
+  check('0050: an agent who is switched off gets no row', (await teamRows('agentu')).length, 0);
+  await sup('update public.members set active = true where user_id = $1', [id.agentu]);
   check('0048: may_read_deal_market is false in every market for the same six, and anon cannot call it',
     [(await Promise.all(['mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger'].map(w => as(w, `select public.may_read_deal_market('NYC') or public.may_read_deal_market('NJ') or public.may_read_deal_market('FL') r`).then(r => r.rows[0].r)))), await fails('anon', `select public.may_read_deal_market('NJ')`)], [Array(6).fill(false), true]);
   check('0048: only the helper may replace either set', await Promise.all(['matt', 'adminu', 'jamesu', 'mktg', 'agentu', 'team', 'tv', 'sitem', 'stranger', 'anon'].map(async w => [await fails(w, `select public.replace_deal_closings('[{"market":"NJ","state":"closed","kind":"sale","address":"x"}]'::jsonb, true)`), await fails(w, `select public.replace_deal_sold_list('[{"market":"NJ","address":"x","price":1,"closed_on":"2020-01-01"}]'::jsonb, true)`)].every(Boolean))), Array(10).fill(true));

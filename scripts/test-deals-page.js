@@ -3,8 +3,8 @@
    assets/css/deals.css), stage R5 second half.
 
    What it holds the page to (the sheets' list is ./?view=sheets; ./ alone is the track record, with its own part below):
-     THE GATE  the owner, an admin and an ops manager read; an agent, marketing, the shared sign-in, no role, an unknown
-               role, a failed account check, the shell's 20-second fallback and the owner viewing as an agent get no page
+     THE GATE  the owner, an admin and an ops manager read; an agent and marketing get the track record alone, without
+               prices, from a function of its own (their part is below); the shared sign-in, no role, an unknown role, a failed account check, the shell's 20-second fallback and the owner viewing as an agent get no page
                and make NO REQUEST to either deal table. An ops manager's reads carry their own markets; one with no
                market reads nothing.
      THE READS every claim about what is asked for is made on the request URLs the page sent (the fake below answers
@@ -174,7 +174,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
     if (opts.viewAs) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewAs);
     if (opts.fastFallback) await page.addInitScript(() => { const st = window.setTimeout; window.setTimeout = function (fn, ms) { return st.call(window, fn, ms === 20000 ? 50 : ms, ...[].slice.call(arguments, 2)); }; });
-    const T = { deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
+    const T = { deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], team_track_record: opts.team || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
@@ -285,7 +285,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     check(who + ': let in, the list is drawn, the footer has the Track record link', [s.hidden, s.refusal, await has(t.page, '#dlMain'), await t.page.$eval('.foot-links [data-foot="deals"]', a => [a.hidden, a.textContent, a.getAttribute('href')])], [false, null, true, [false, 'Track record', '../deals/']]);
     await t.ctx.close();
   }
-  for (const who of ['agent', 'marketing', 'shared']) {
+  for (const who of ['shared']) {   // an agent and marketing: with the track record, below
     for (const query of ['', '?id=' + D.coop]) {
       t = await open({ who, query });
       const s = await state(t.page);
@@ -301,7 +301,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     t = await open({ who: 'owner', viewAs: key, query });
     await t.page.waitForTimeout(300);
     check('the owner viewing as ' + key + (query ? ' on a deal' : '') + ': nothing is fetched from either deal table and nothing is drawn', [dealReads(t.reads), NAMES.test(await t.page.content()), /Example St/.test(await bodyText(t.page))], [[], false, false]);
-    if (key !== 'site') check('the owner viewing as ' + key + (query ? ' on a deal' : '') + ': the not-for-you line', (await state(t.page)).refusal, REFUSAL);
+    if (key !== 'site') check('the owner viewing as ' + key + (query ? ' on a deal' : '') + ': the plain line that the sheets are not theirs', await texts(t.page, '#dsClosed b'), ['Deal sheets are open to admins and ops managers.']);
     await t.ctx.close();
   }
   t = await open({ who: 'owner', viewAs: 'ops-nyc' });
@@ -678,7 +678,26 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('printing it prints one line, no row and no price', [await p.isVisible('#trMain'), await texts(p, '.dl-print'), /\$|Example St/.test(await p.$eval('main', m => m.innerText))], [false, ['The track record is not printed from this page.'], false]);
   await t.ctx.close();
 
-  for (const o of [{ who: 'agent' }, { who: 'marketing' }, { who: 'shared' }, { who: 'none' }, { who: 'unknown' }, { checkFails: true }, { viewAs: 'agent-nyc' }, { viewAs: 'site' }]) {
+  const TEAM = [{ market: 'NYC', kind: 'sale', side: 'list', address: '100 Example St', unit: '4A', town: 'New York', building: 'Example House', year: 2024, agents: ['john-gasdaska'] }, { market: 'NJ', kind: 'sale', side: 'buy', address: '4 Ledger Example St', unit: null, town: 'Sampleton', building: null, year: 2025, agents: [] },
+    { market: 'FL', kind: 'sale', side: null, address: '5 Ledger Example St', unit: null, town: '<i>Palm</i>', building: null, year: null, agents: [] }, { market: 'NYC', kind: 'rental', side: 'buy', address: '6 Ledger Example St', unit: null, town: 'New York', building: null, year: 2024, agents: [] }];
+  for (const o of [{ who: 'agent' }, { who: 'marketing' }, { viewAs: 'agent-nyc' }]) {
+    const as = 'the track record as ' + JSON.stringify(o);
+    t = await tk(Object.assign({ team: TEAM }, o)); p = t.page;
+    check(as + ': one request, the function with no price to give, and no table', [dealReads(t.reads), t.reads.filter(x => /^rpc\/|^buildings/.test(x))], [[], ['rpc/team_track_record?limit=1000']]);
+    check(as + ': every market, counted, with no dollar, no day, no link to a sheet and nothing under contract', [await texts(p, '#trSay'), await texts(p, '.tr-title'), await texts(p, '.tr-sum'), await texts(p, '#trResults small'), /\$|price|under contract/i.test(await p.$eval('#trMain', e => e.innerText)), await p.$$eval('#trMain a', a => a.length), await p.$$eval('#trMarket option', x => x.length)],
+      [['3 sales since 2024.'], ['2025', '2024', 'No date'], ['1 sale', '1 sale', '1 sale'], ['Sampleton \u00b7 We brought the buyer \u00b7 2025', 'We listed it \u00b7 2024', '<i>Palm</i> \u00b7 No date'], false, 0, 4]);
+    await p.selectOption('#trBy', 'building'); await p.fill('#trSearch', 'example house');
+    check(as + ': the search and the groups work as they do for everyone', [await texts(p, '#trFlat b'), await p.$eval('#trStatus', e => e.textContent), t.errors], [['100 Example St, 4A'], '1 sale in 2024.', []]);
+    await t.ctx.close();
+    for (const query of ['?view=sheets', '?id=' + D.coop, '?id=' + D.coop + '&from=record']) {
+      t = await tk(Object.assign({ team: TEAM, query }, o));
+      check(as + ', ' + query.slice(0, 12) + ': one plain line, the way back, and NO request', [dealReads(t.reads), t.reads.filter(x => /^rpc\/|^buildings\?select=id,label$/.test(x)), await texts(t.page, '#dsClosed b'), await t.page.$eval('#dsClosed a', a => a.getAttribute('href')), /Example St/.test(await t.page.content())], [[], [], ['Deal sheets are open to admins and ops managers.'], './', false]);
+      await t.ctx.close();
+    }
+  }
+  if (SHOTS) { t = await tk({ who: 'agent', team: Array.from({ length: 60 }, (_, i) => Object.assign({}, TEAM[i % 2], { address: i + ' Ledger Example St', year: 2026 - i % 9 })), viewport: { width: 390, height: 844 } }); await t.page.screenshot({ path: path.join(SHOTS, 'track-agent-phone.png') }); await t.ctx.close(); }
+
+  for (const o of [{ who: 'shared' }, { who: 'none' }, { who: 'unknown' }, { checkFails: true }, { viewAs: 'site' }]) {
     t = await tk(o);
     check('the track record as ' + JSON.stringify(o) + ': nothing is drawn and NO request is made', [dealReads(t.reads), t.reads.filter(x => /^buildings\?select=id,label$/.test(x)), await has(t.page, '#trMain'), /Example St|Ledger/.test(await t.page.content())], [[], [], false, false]);
     await t.ctx.close();

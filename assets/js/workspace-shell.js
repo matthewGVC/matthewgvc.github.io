@@ -167,14 +167,14 @@
     function showMain(on) { if (!main) return; main.hidden = !on; }
     if (pageKey) showMain(false);
     // the footer's Guide, Platforms and Tasks links go only where they lead somewhere: Guide and Platforms where the person may open them, Tasks where the Overview draws it.
-    // Deal records is drawn only for a person who-sees says can read them (never in the fallback footer, which knows nobody's role)
+    // Track record is drawn only for a person who-sees says can read it (never in the fallback footer, which knows nobody's role)
     function footLinks() {
       var g = foot.querySelector('[data-foot="guide"]'), t = foot.querySelector('[data-foot="tasks"]'), pf = foot.querySelector('[data-foot="platforms"]'), dl = foot.querySelector('[data-foot="deals"]');
       var fallback = !global.GVC_SEES && !!(shell && shell.me);   // who-sees.js not loaded: today's links
       foot.querySelector('.foot-links').hidden = !!(sees && sees.view === 'site');   // a site lead's footer is the team line alone
       g.hidden = !(fallback || (sees && sees.pageAllowed('guide')));
       pf.hidden = !(fallback || (sees && sees.pageAllowed('platforms')));
-      dl.hidden = !(sees && sees.can('readDeals') && sees.pageAllowed('deals'));
+      dl.hidden = !(sees && sees.can('readTrack') && sees.pageAllowed('deals'));
       t.hidden = !(fallback || (sees && (sees.view === 'owner' || sees.view === 'full' || sees.view === 'ops')));
     }
     function gate() {

@@ -210,8 +210,8 @@ function part(n) {
     ['nicole', 'cheat', false], ['nicole', 'tools', false], ['nicole', 'resell', false], ['karl', 'cheat', false], ['james', 'cheat', false],
     ['matt', 'tools', true], ['nicole', 'newdev', true], ['ayuen', 'cheat', true], ['ayuen', 'guide', true], ['katie', 'cheat', true], ['katie', 'building', true], ['ayuen', 'building', true], ['jonathan', 'building', true], ['shared', 'building', false], ['nicole', 'building', false], ['james', 'building', false], ['katie', 'job', true], ['shared', 'job', true],
     ['shared', 'overview', true], ['shared', 'calendar', true], ['ayuen', 'match', true], ['jonathan', 'match', true], ['jonathan', 'guide', true],
-    // the deal sheet on screen (R5): the owner, an admin and ops managers; marketing shares the admin's view and is still refused
-    ['matt', 'deals', true], ['jonathan', 'deals', true], ['ayuen', 'deals', true], ['james', 'deals', true], ['sydney', 'deals', false], ['katie', 'deals', false], ['nicole', 'deals', false], ['shared', 'deals', false]
+    // the track record (R5): everyone on the team; what an agent and marketing are given there is test-deals-page.js's
+    ['matt', 'deals', true], ['jonathan', 'deals', true], ['ayuen', 'deals', true], ['james', 'deals', true], ['sydney', 'deals', true], ['katie', 'deals', true], ['nicole', 'deals', true], ['shared', 'deals', false]
   ];
   for (const [who, page, ok] of GATE) {
     t = await open(browser, { who });
@@ -279,7 +279,7 @@ function part(n) {
   if (part(3)) {
   const FOOT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };
   const PLAT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 1, nicole: 1, shared: 0 };   // Platforms we use: every person, not the shared sign-in
-  const DEALS = { matt: 1, jonathan: 1, sydney: 0, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };   // Deal records (R5): the owner, an admin and ops managers; never marketing, an agent or the shared sign-in
+  const DEALS = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 1, nicole: 1, shared: 0 };   // Track record (R5): every person, not the shared sign-in
   for (const who of Object.keys(WHO)) {
     t = await open(browser, { who });
     await go(t, 'overview');
@@ -454,7 +454,7 @@ function part(n) {
   check('view as, picking Katie: the menu still says "Signed in as" the owner, not Katie', mn.first, 'Signed in as Matt Bloomfield');
   check('view as, picking Katie: the menu marks only her as current, and offers "Back to my view" first', [mn.views.filter(v => v.current === 'true').map(v => v.key), mn.views[0]], [['agent-nyc'], { key: '', label: 'Back to my view', current: null }]);
   await closeMenuNow(t.page);
-  check('view as, picking Katie: the footer is an agent\'s (Platforms, no Guide, Deal records or Tasks link)', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, false, true, true]);
+  check('view as, picking Katie: the footer is an agent\'s (Platforms and Track record, no Guide or Tasks link)', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, false, false, true]);
   await go(t, 'job');
   check('view as: the key survives a move to another workspace page in the same tab (bar and name still Katie)', [(await barOf(t.page) || {}).text, (await whoNow(t.page)).name, await keyNow(t.page)], [BAR_KATIE, 'Katie Cook', 'agent-nyc']);
   // the real answer underneath is never changed: take the key away in the page and ask again

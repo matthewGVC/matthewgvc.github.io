@@ -389,7 +389,7 @@ The team's private deal records (D153) live in two tables, `deal_records` and `d
 sheet, with its terms, price and dates, and the buyers, sellers, attorneys and agents on it. Only the owner, admins, ops and the
 helper's account read them, and names never go in a list, a search or an export. Names print in one place only: the
 transaction sheet a person prints from a deal's page (below).
-One page shows them, read-only: `workspace/deals/` (footer link **Track record**, for `GVC_SEES` `readDeals`: the owner, admins and ops
+One page shows them, read-only: `workspace/deals/` (footer link **Track record**; the deal sheets for `GVC_SEES` `readDeals`: the owner, admins and ops
 managers; an ops manager reads their own markets only, on the page and in the database). It opens on the track record (next section);
 `workspace/deals/?view=sheets` finds a deal sheet by address and holds no name or price;
 `workspace/deals/?id=<record id>` is one deal laid out as the paper sheet (`assets/js/deals-page.js`; the labels and words are
@@ -408,7 +408,9 @@ Client names and prices stay in the database: none in the repo, a test, a commit
 
 ### The track record
 `workspace/deals/` opens on every closed deal: a count and a total, by year, building, town or agent, for the same people as the deal
-records (`readDeals`). The rows are `deal_closings` (migration 0048), one per closed deal and per buyer's deal under contract, built whole by
+records (`readDeals`). Agents and marketing (`readTrack`) see it without prices: their page reads one database function, `team_track_record()`
+(migration 0050), which has no price, day, deal under contract or deal sheet in its columns, so nothing is hidden by the page alone; never add one
+of those to it. The rows are `deal_closings` (migration 0048), one per closed deal and per buyer's deal under contract, built whole by
 `helper/deals/closings.js` from the team's sold list ("All Sold", imported by hand into `deal_sold_list`), Asana's listing tasks and the
 deal sheets, and rebuilt each morning at 4:45 (one run a New York day; it reads the database only, so it costs nothing, and stops past
 3,000 rows). When it is unsure it holds a task and names its gid instead of counting a deal twice; the fix is made in Asana or in the sold

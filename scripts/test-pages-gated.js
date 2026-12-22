@@ -108,8 +108,8 @@ const state = page => page.evaluate(() => ({
     check(who + ' on /workspace/building/: ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
     await t.ctx.close();
   }
-  // the deal sheet on screen (R5): the owner, an admin and an ops manager are let in; marketing, an agent and the shared sign-in are refused
-  for (const [who, ok] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['agent', false], ['shared', false]]) {
+  // the track record (R5): everyone on the team is let in (what each is given there is test-deals-page.js's); the shared sign-in is refused
+  for (const [who, ok] of [['owner', true], ['admin', true], ['ops', true], ['marketing', true], ['agent', true], ['shared', false]]) {
     for (const p of ['/workspace/deals/', '/workspace/deals/?id=0d0d0000-0000-4000-8000-000000000001']) {
       t = await openPage(browser, who, p);
       check(who + ' on ' + p + ': ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });

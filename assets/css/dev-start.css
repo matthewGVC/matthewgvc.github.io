@@ -1,0 +1,71 @@
+/* ============================================================
+   START A DEVELOPMENT: the form (workspace/start-development/) and how an ask is going (assets/js/dev-ask.js).
+   Workspace tokens only. One column; on a phone the fields stack and every button is as wide as the page.
+   ============================================================ */
+.ds{max-width:640px}
+.ds-form{display:grid;gap:22px}
+.ds-row{display:grid;gap:8px;justify-items:start;min-width:0;border:0;margin:0;padding:0}
+.ds-row .inp{width:100%}
+.ds-row .lbl{padding:0}
+.ds .card .b,.ds .inp,.ds .seg button{min-height:44px}
+.ds .card .b{height:auto;padding-top:10px;padding-bottom:10px}
+.ds-hint{font-size:13px;line-height:1.45;color:var(--gvc-text-2);margin:0}
+.ds-short .inp{max-width:200px}
+.ds-say{display:grid;gap:10px;justify-items:start}
+.ds-say:empty{display:none}
+.ds-say p{margin:0;font-size:14px;line-height:1.45;color:var(--gvc-text)}
+.ds-say .stop{color:var(--gvc-status-error-fg);font-weight:600}
+.ds-say ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;width:100%}
+.ds-say li a{display:flex;align-items:center;min-height:44px;color:var(--gvc-link);font-size:14px}
+.ds-picks{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.ds-picks .b{white-space:normal;text-align:left}
+.ds-from{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;font-size:14px;color:var(--gvc-text)}
+.ds .card .ds-from .b{padding-left:14px;padding-right:14px}
+.ds-end{display:grid;gap:12px;justify-items:start;padding-top:20px;border-top:1px solid var(--gvc-line)}
+.ds-end p{margin:0;font-size:14px;line-height:1.5;color:var(--gvc-text)}
+.ds-err{margin:0;font-size:14px;color:var(--gvc-status-error-fg)}
+.ds-err:empty{display:none}
+.ds-pre{font-size:13px;color:var(--gvc-text-2);align-self:center}
+
+/* how it is going */
+.ds-title{font:400 24px/1.25 var(--gvc-font-display);margin:0 0 8px;color:var(--gvc-text);overflow-wrap:anywhere}
+.ds-title:focus{outline:none}
+.ds-lead,.ds-first{margin:0 0 6px;font-size:14px;line-height:1.5;color:var(--gvc-text-2)}
+.ds-first{font-size:15px;font-weight:600;color:var(--gvc-text)}
+.ds-steps{list-style:none;margin:16px 0 0;padding:0}
+.ds-steps li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--gvc-line);font-size:15px;color:var(--gvc-text)}
+.ds-steps i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--gvc-line-strong)}
+.ds-steps small{font-size:13px;color:var(--gvc-text-2);text-align:right}
+.ds-steps li[data-state="wait"] span,.ds-steps li[data-state="later"] span{color:var(--gvc-text-2)}
+.ds-steps li[data-state="done"] i{background:var(--gvc-text);box-shadow:none}
+.ds-steps li[data-state="doing"] span{font-weight:700}
+.ds-steps li[data-state="doing"] i{box-shadow:inset 0 0 0 3px var(--cyan);animation:ds-pulse 2.4s ease-in-out infinite}
+.ds-steps li[data-state="stop"] i{background:var(--gvc-status-error-fg);box-shadow:none}
+.ds-steps li[data-state="stop"] small{color:var(--gvc-status-error-fg)}
+.ds-steps li[data-state="maybe"] i{box-shadow:inset 0 0 0 3px var(--gvc-text)}
+@keyframes ds-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.ds-steps li[data-state="doing"] i{animation:none}}
+.ds-next{margin:12px 0 0;padding:0 0 0 18px;display:grid;gap:8px;font-size:15px;line-height:1.5;color:var(--gvc-text)}
+.ds-acts{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 0}
+.ds-acts:empty{display:none}
+#dsAsk .ds-err{margin-top:12px}
+.ds-again{margin:16px 0 0}
+
+/* those not finished yet */
+.ds-list{margin-top:20px}
+.ds-list h2{font:700 15px/1.3 var(--gvc-font-heading);margin:0 0 4px}
+.ds-list ul{list-style:none;margin:0;padding:0}
+.ds-list li{border-top:1px solid var(--gvc-line)}
+.ds-list li:first-child{border-top:0}
+.ds-list a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:8px 0;font-size:14px;color:var(--gvc-link)}
+.ds-list a span{color:var(--gvc-text-2);font-size:13px;text-align:right}
+
+@media (max-width:640px){
+  .ds .seg{display:grid;width:100%;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+  .ds .seg.tall{grid-auto-flow:row}
+  .ds .seg button{width:100%}
+  .ds .card .b{width:100%;justify-content:center}
+  .ds .card .ds-from .b{width:auto}
+  .ds-short .inp{max-width:none}
+  .ds-pre{width:100%;text-align:center}
+}

@@ -1,0 +1,86 @@
+/* ============================================================
+   START A DEVELOPMENT, the browser side: asking Matt's desktop, and how an ask is going (R12, migration 0054). Shared by the form
+   (workspace/start-development/) and, later, Make its Asana project on a development's page. The rules and words are dev-start.js.
+
+     GVC_DEV_ASK.readSwitch()     → Promise<{ markets, existing }>, from the sync_state row 'start-dev'; no market when missing, stale or off
+     GVC_DEV_ASK.get(id)          → Promise<ask | null>
+     GVC_DEV_ASK.unfinished()     → Promise<[ask]>: those waiting, working or stopped, newest first, at most 30 ([] before 0054)
+     GVC_DEV_ASK.send(form)       → Promise<{ req, joined }>: one row; joined when that address was already asked for
+     GVC_DEV_ASK.press(what, id)  → Promise<true | false>: 'retry' · 'check' · 'clear'; false when it had already moved
+     GVC_DEV_ASK.open(req)        → true while something is still to happen (waiting, working, or a check asked for)
+     GVC_DEV_ASK.card(host, req, o) draws how it is going, and changes only what moved when drawn again, so a screen reader hears it.
+                                  o = { may, retry, owner, preview, slug, busy, err }: may they press at all, is the switch on for it
+   Needs property-library.js (GVC_PROPS) and dev-start.js; styles in assets/css/dev-start.css.
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var P = function () { return global.GVC_PROPS; }, F = function () { return global.GVC_DEV_START; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var NOT_YOURS = 'Only the owner, admins and ops managers can start a development, each in their own markets.';
+  var LINE_TAKEN = 'That pipeline line is gone or already has a development. Reload the page.';
+
+  function readSwitch() {
+    return P().call('/rest/v1/sync_state?kind=eq.' + F().SWITCH_KIND + '&select=kind,checked_at,ok,detail&limit=1').then(function (r) { return F().switchOf(r && r[0]); }, function () { return F().switchOf(null); });
+  }
+  function rows(q) { return P().call('/rest/v1/dev_requests?' + q + '&select=*').then(function (r) { return r || []; }); }
+  function get(id) { return rows('id=eq.' + encodeURIComponent(id) + '&limit=1').then(function (r) { return r[0] || null; }, function () { return null; }); }
+  function unfinished() { return rows('status=in.(waiting,working,failed)&order=asked_at.desc&limit=30').then(null, function () { return []; }); }
+  function plain(e) {
+    var m = String((e && e.message) || '');
+    if (e && (e.status === 401 || e.status === 403) || /not allowed|row-level security|permission/i.test(m)) return new Error(NOT_YOURS);
+    if (/pipeline line/i.test(m)) return new Error(LINE_TAKEN);
+    if (/another ask is open/i.test(m)) return new Error('Another ask for this development is open. Finish that one first.');
+    return new Error('It could not be sent. Try again in a minute.');
+  }
+  function send(form) {
+    var row = F().rowOf(form);
+    return P().call('/rest/v1/dev_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) }).then(function (r) { return { req: r && r[0], joined: false }; }, function (e) {
+      if (!e || e.status !== 409) throw plain(e);
+      return unfinished().then(function (list) {
+        var q = list.filter(function (x) { return x.ask === 'new' && x.market === row.market && F().tidy(x.address).toLowerCase() === row.address.toLowerCase(); })[0];
+        if (!q) throw plain(null);
+        return { req: q, joined: true };
+      });
+    });
+  }
+  function press(what, id) {
+    return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request' }[what], { method: 'POST', body: JSON.stringify({ p_id: id }) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
+  }
+  function open(req) { return !!req && (req.status === 'waiting' || req.status === 'working' || F().checking(req)); }
+
+  var LABEL = { open: 'Open its page', retry: 'Try again', check: 'Check Asana again', clear: 'Clear this' };
+  function put(el, html) { if (el.getAttribute('data-was') !== html) { el.innerHTML = html; el.setAttribute('data-was', html); } }
+  function card(host, req, o) {
+    o = o || {};
+    var v = F().stateOf(req, { owner: o.owner }), id = String(req.id);
+    if (host.getAttribute('data-ask') !== id) {
+      host.setAttribute('data-ask', id);
+      host.innerHTML = '<h2 class="ds-title" tabindex="-1" data-p="title"></h2><div data-p="lead" role="status"></div><ol class="ds-steps" data-p="steps" aria-live="polite"></ol><div data-p="next"></div><div class="ds-acts" data-p="acts"></div><p class="ds-err" role="alert" data-p="err"></p>';
+    }
+    var at = function (k) { return host.querySelector('[data-p="' + k + '"]'); };
+    host.setAttribute('data-state', v.state);
+    put(at('title'), esc(v.title));
+    put(at('lead'), v.lead.map(function (t, i) { return '<p class="' + (i === 0 && /maybe|refused|stopped/.test(v.state) ? 'ds-first' : 'ds-lead') + '">' + esc(t) + '</p>'; }).join(''));
+    var ol = at('steps');
+    ol.hidden = !v.steps;
+    (v.steps || []).forEach(function (s, i) {
+      var li = ol.children[i] || ol.appendChild(document.createElement('li'));
+      li.setAttribute('data-state', s.state);
+      put(li, '<i aria-hidden="true"></i><span>' + esc(s.name) + '</span> <small>' + esc(s.word) + '</small>');
+    });
+    while (ol.children.length > (v.steps || []).length) ol.removeChild(ol.lastChild);
+    put(at('next'), v.next.length ? '<ul class="ds-next">' + v.next.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
+    var first = true, dis = o.preview || o.busy ? ' disabled' : '';
+    var btns = v.buttons.map(function (b) {
+      if (b === 'open') return o.slug ? '<a class="b primary" href="../job/?dev=' + esc(encodeURIComponent(o.slug)) + '">' + LABEL.open + '</a>' : '';
+      if (!o.may || (b === 'retry' && !o.retry)) return '';
+      var cls = first ? 'b primary' : 'b'; first = false;
+      return '<button class="' + cls + '" type="button" data-press="' + b + '"' + dis + '>' + LABEL[b] + '</button>';
+    }).join('');
+    put(at('acts'), btns + (o.preview && /data-press/.test(btns) ? '<span class="ds-pre">Preview only</span>' : ''));
+    put(at('err'), esc(o.err || ''));
+    return v;
+  }
+
+  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, send: send, press: press, open: open, card: card, NOT_YOURS: NOT_YOURS };
+})(window);

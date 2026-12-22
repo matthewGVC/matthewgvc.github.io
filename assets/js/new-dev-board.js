@@ -13,6 +13,8 @@
    from Jonathan's ND Pipeline the workspace has no development for: lighter rows, no job page), then folded Paused and Finished.
    A development with no milestones says "Not tracked yet", never six empty bars. Every line fed by the pipeline says the
    pipeline's own section word and how fresh it is (assets/js/dev-pipeline.js does the grouping and the words).
+   Start a development (R12): the button beside the filters and "Start this development" on a pipeline line lead to workspace/start-development/. Drawn
+   only for someone who-sees.js says may (can('startDev') and the page start-dev) and only for the markets its switch names; nobody until then.
    An NJ or FL agent (GVC_SEES devStates) gets their own state's lines only: no archived toggle, lead sentence or owner controls.
    Reads: dev_projects (the columns below), dev_pipeline (the daily read of ND Pipeline: the live lines only, gone_at null, in gid
    order, at most 300; no rows yet draws the developments alone, a failure only says so, and the stalled-read line goes by the
@@ -75,12 +77,12 @@
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
     var PL = global.GVC_PIPELINE, MK = global.GVC_MARKETS;
-    var today = W.today(), f = { market: '', q: '', archived: false }, S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false;
+    var today = W.today(), f = { market: '', q: '', archived: false }, S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [];
     host.classList.add('nd');
     host.innerHTML = '<p class="nd-head" id="ndHead">' + (SK ? '<span class="skel-bar skel-head" aria-hidden="true"></span>' : '') + '</p>' +
       '<div class="nd-bar"><label class="search nd-q"><input id="ndQ" type="search" placeholder="Search developments" aria-label="Search developments"></label>' +
       '<div class="seg mkt" role="group" aria-label="Market" id="ndMkt" hidden></div>' +
-      '<label class="nd-arch" id="ndArchL" hidden><input type="checkbox" id="ndArch"> Show archived</label></div>' +
+      '<label class="nd-arch" id="ndArchL" hidden><input type="checkbox" id="ndArch"> Show archived</label><a class="b nd-start" id="ndStart" href="../start-development/" hidden>Start a development</a></div>' +
       '<section class="card nd-link" id="ndLink" hidden><h3>To link</h3><ul id="ndLinkL"></ul></section>' +
       '<div id="ndList"></div><p class="nd-foot" id="ndFoot"></p>';
     var $ = function (id) { return host.querySelector('#' + id); };
@@ -172,7 +174,8 @@
     function lineHtml(r, group) {
       var town = [r.town, r.units > 0 ? r.units + (+r.units === 1 ? ' home' : ' homes') : ''].filter(Boolean).join(' · ');
       var win = PL.windowWords(r, today) || 'No target given', nc = !PL.confirmed(r, new Date());
-      return '<li class="nd-pl" id="line-' + esc(r.asana_gid) + '" tabindex="-1" data-line="' + esc(r.asana_gid) + '"><div class="nd-pl-name"><span>' + esc(r.name) + '</span>' + (town ? '<small>' + esc(town) + '</small>' : '') + '</div>' +
+      return '<li class="nd-pl" id="line-' + esc(r.asana_gid) + '" tabindex="-1" data-line="' + esc(r.asana_gid) + '"><div class="nd-pl-name"><span>' + esc(r.name) + '</span>' + (town ? '<small>' + esc(town) + '</small>' : '') +
+        (group !== 'archived' && group !== 'finished' && startIn.indexOf(r.state) !== -1 ? '<a class="nd-go" href="../start-development/?line=' + esc(encodeURIComponent(r.asana_gid)) + '">Start this development<span class="sr">: ' + esc(r.name) + '</span></a>' : '') + '</div>' +
         '<div class="nd-pl-when">' + fromHtml(r.section, group) + '<span class="nd-win' + (win === 'Target passed' || win === 'No target given' ? ' passed' : '') + '">' + esc(win) + '</span></div>' +
         '<div class="nd-pl-age">' + freshHtml(r) + (nc ? '<span class="nd-nc">Not confirmed</span>' : '') + '</div></li>';
     }
@@ -222,6 +225,12 @@
         if (LD.showsUnavailable(m)) return { st: st, mode: m, places: null };
         return LD.readPlaces(call).then(function (pl) { return pl ? { st: st, mode: m, places: pl } : null; });
       }).then(null, function () { return null; });
+    }
+    /* the markets this person may start a development in, now: [] unless who-sees.js says they may and the switch is on for one of theirs */
+    function readStart() {
+      var F = global.GVC_DEV_START, A = global.GVC_DEV_ASK;
+      if (!F || !A || !S.can('startDev') || !S.pageAllowed('start-dev')) return Promise.resolve([]);
+      return A.readSwitch().then(function (sw) { return F.offered(S.markets).filter(function (m) { return sw.markets.indexOf(m) !== -1; }); });
     }
     function headline(list) {
       var lead = leadSentence(list), h = headlineOf(list);
@@ -307,9 +316,9 @@
       var ids = function (list) { return '(' + list.map(encodeURIComponent).join(',') + ')'; };
       var lots = rows.filter(function (x) { return W.homesOf(x); }).map(function (x) { return x.id; }), own = rows.map(function (x) { return x.house_listing_id; }).filter(Boolean);
       var asks = [lots.length ? 'dev_project_id.in.' + ids(lots) : '', own.length ? 'id.in.' + ids(own) : ''].filter(Boolean);
-      return Promise.all([asks.length ? rest('/properties?select=' + HOME_COLS + '&or=(' + asks.join() + ')&stage=not.is.null').then(null, function () { return []; }) : [], readLeads()]);
+      return Promise.all([asks.length ? rest('/properties?select=' + HOME_COLS + '&or=(' + asks.join() + ')&stage=not.is.null').then(null, function () { return []; }) : [], readLeads(), readStart()]);
     }).then(function (r) {
-      houses = r[0] || []; leads = r[1];
+      houses = r[0] || []; leads = r[1]; startIn = r[2]; $('ndStart').hidden = !startIn.length;
       build(); paintMarkets(); render();
       if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);
       toLine();

@@ -15,6 +15,7 @@
 
    job is a built job (GVC_WS.buildJobs), row its database row, docs its pieces' records.
    A file or a record made here is the proof; Asana's tick alone is said as such.
+   In a fresh folder (D166) a record made or a step ticked before it began is the old listing's, and doesn't count.
    A folder nobody could read never makes a piece "missing", and a fact that was
    never checked is never called safe.
    ============================================================ */
@@ -30,7 +31,9 @@
   var F = node ? require('./job-facts.js') : global.GVC_FACTS;
   var SJ = node ? require('./sheet-job.js') : global.GVC_SHEETJOB;
   var W = node ? require('./workspace-data.js') : global.GVC_WS;
-  if (!KIT || !F || !SJ || !W) return undefined;   // a script that didn't arrive: no card, and the page is as it was
+  var ST = node ? require('./piece-stale.js') : global.GVC_STALE;
+  var R = node ? require('./drive-rules.js') : global.GVC_DRIVE_RULES;
+  if (!KIT || !F || !SJ || !W || !ST || !R) return undefined;   // a script that didn't arrive: no card, and the page is as it was
 
   var MAKING = ['Prep', 'Live'], DEAL = ['Accepted offer', 'In contract'];
   var PHOTOS_ENOUGH = 3, POST_DAYS = 30;
@@ -47,7 +50,7 @@
     var pieces = (row.scan && row.scan.pieces) || {};
     return KIT.realFiles(pieces[key], key).filter(function (f) { return !f.archived; });
   }
-  function madeHere(docs, tool) { return (docs || []).some(function (d) { return d.tool === tool && !!d.built_from; }); }
+  function madeHere(row, docs, tool) { return (docs || []).some(function (d) { return d.tool === tool && !!d.built_from && ST.counts(d, row); }); }
   function stepsOf(row) {
     return ((row.asana && row.asana.checklist) || []).reduce(function (out, b) { return out.concat(b.steps || []); }, []);
   }
@@ -74,20 +77,20 @@
 
   /* the pieces every listing in Prep or Active needs, as { key, kind, text } for each one not there */
   function gaps(row, docs) {
-    var out = [], track = {};
-    KIT.track({ kind: row.kind, market: row.market, pieces: (row.scan || {}).pieces, checklist: (row.asana || {}).checklist, match: row.match })
+    var out = [], track = {}, fresh = R.freshOf(row);
+    KIT.track({ kind: row.kind, market: row.market, pieces: (row.scan || {}).pieces, checklist: (row.asana || {}).checklist, match: row.match, fresh: fresh })
       .rows.forEach(function (r) { track[r.key] = r; });
     var gap = function (key, label) {
-      var ticked = !!(track[key].step && track[key].step.done);
+      var step = track[key].step, ticked = !!(step && step.done) && !KIT.tickedBefore(step, fresh);
       out.push({ key: key, kind: ticked ? 'ticked' : 'missing', text: label + (ticked ? ' (ticked in Asana, no file in the folder)' : '') });
     };
     var photos = photosLine(row, track);
     if (photos) out.push({ key: 'photos', kind: 'missing', text: photos });
     if (!current(row, 'floorplan').some(function (f) { return PLAN.test(f.name); })) gap('floorplan', 'Floorplan');
-    if (!madeHere(docs, 'showsheet') && !current(row, 'showsheet').some(function (f) { return PRINTS.test(f.name); })) gap('showsheet', 'Showsheet');
+    if (!madeHere(row, docs, 'showsheet') && !current(row, 'showsheet').some(function (f) { return PRINTS.test(f.name); })) gap('showsheet', 'Showsheet');
     // only while Asana asks for it, and only a sale on the market; a Just Sold card is not a Just Listed one
-    var asked = stepsOf(row).some(function (s) { return /just listed postcard/i.test(s.name || '') && !s.done; });
-    if (row.kind !== 'rental' && row.stage === 'Live' && asked && !madeHere(docs, 'postcard-listed') &&
+    var asked = stepsOf(row).some(function (s) { return /just listed postcard/i.test(s.name || '') && (!s.done || KIT.tickedBefore(s, fresh)); });
+    if (row.kind !== 'rental' && row.stage === 'Live' && asked && !madeHere(row, docs, 'postcard-listed') &&
         !current(row, 'postcard').some(function (f) { return PRINTS.test(f.name) && !/sold/i.test(f.name); })) out.push({ key: 'postcard', kind: 'missing', text: 'Just Listed postcard' });
     return out;
   }
@@ -187,15 +190,15 @@
     // a house may have no HOA or common charges at all
     else costs.forEach(function (c) { if (!(kind === 'house' && c.name === 'commonCharges') && none(c.name)) missing.push(word(c.name)); });
     if (!agents && !suggested) missing.push('an agent');
-    if (rental && empty(rent) && check.indexOf('rent') === -1) say('missing', 'Rent not typed in');
+    if (rental && (empty(rent) || Number(rent) === 0) && check.indexOf('rent') === -1) say('missing', 'Rent not typed in');
     missing = missing.filter(function (w) { return !check.some(function (n) { return word(n) === w || (n === 'agents' && w === 'an agent'); }); });
     if (missing.length) say('missing', 'Missing ' + missing.join(', '));
 
     /* not confirmed: nobody could check it. Only the first reason is said */
     if (!row.de_listing_id) say('unconfirmed', 'No Elliman listing linked: check the facts before printing');
-    // never synced, or relinked since: what is here is another listing's
-    else if (!row.match || !F.isListingUrl((row.de || {}).listingUrl, row.de_listing_id)) say('unconfirmed', 'Not checked yet');
-    else if (row.de.pageFactsAt && String(row.de.pageFactsAt).slice(0, 10) < dayBefore(today, READ_DAYS)) say('unconfirmed', 'Not read from Elliman since ' + shortDay(String(row.de.pageFactsAt).slice(0, 10)));
+    // never synced, never read, or relinked since: what is here is another listing's
+    else if (!row.match || !(row.de || {}).pageFactsAt || !F.isListingUrl((row.de || {}).listingUrl, row.de_listing_id)) say('unconfirmed', 'Not checked yet');
+    else if (String(row.de.pageFactsAt).slice(0, 10) < dayBefore(today, READ_DAYS)) say('unconfirmed', 'Not read from Elliman since ' + shortDay(String(row.de.pageFactsAt).slice(0, 10)));
     else {
       var confirm = [price, 'beds', 'baths', 'halfBaths'].concat(costs.map(function (c) { return c.name; }),
         ['yearBuilt', 'sqft', 'lotSize'].filter(function (n) { return printed.indexOf(n) !== -1; }));

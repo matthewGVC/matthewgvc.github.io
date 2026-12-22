@@ -2464,7 +2464,7 @@ function part(n) {
     for (const [role, market, onTasks] of [['owner', null, 3], ['admin', null, 3], ['ops', 'NYC', 2], ['team', 'NYC', 0], ['shared', null, 0]]) {
       t = await open(browser, { rows: HOMES(), members: [{ name: 'Some One', initials: 'SO', role, market }] });
       check('to make: ' + role + ' has no card, and the board is as it was', [await t.page.$('#makeCard'), await t.page.evaluate(() => document.getElementById('board').firstElementChild.className), await taskLines(t.page), t.errors], [null, 'split', onTasks, []]);
-      if (role === 'admin') check('to make: marketing reads what an admin reads', mktReads, t.urls.slice().sort());
+      if (role === 'admin') check('to make: marketing reads what an admin reads, less the showings line, which is not theirs', mktReads, t.urls.filter(u => !/kind=eq\.listing_showing|typed_showings|showing_feedback/.test(u)).sort());
       await t.ctx.close();
     }
     /* the card failing costs nothing else */

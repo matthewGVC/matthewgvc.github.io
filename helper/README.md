@@ -325,10 +325,11 @@ exit ends it). Run it from the main repo folder.
     never left waiting. To switch the take-off on (only after the proof was quiet), the file holds `{ "on": true }`; to add the loud moves
     (only after `back-prove.js` below was clean and Matt said so), `{ "on": true, "back": true }`. To switch off, delete the file or write
     `{ "on": false }`. No restart is needed.
+  - **In every market, a task that sits in another Asana project than its market's listings project is never moved** (a listing with no market counts as New York's; a setup that names no project for a market moves nothing there). It is refused before anything is saved or sent.
   - **New Jersey and Florida (R11, migration 0052; built, off).** The same file turns them on by market, New York's two keys unchanged:
     `{ "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }` (exact `true` only; `back` needs `on`; a market can be on while New York is off). Each market on has its own
     `sync_state` row, `stage-write-nj` or `stage-write-fl`; taken out of the file it says `off` once and its waiting moves fail on the next run. The writer also refuses, before
-    the reason is saved: a buyer's deal (in every market); a task in another project than that market's; a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
+    the reason is saved: a buyer's deal (in every market); a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
     `"pipeline": true` is in the file (its row is `stage-write-pipeline`). `node helper/stage-look.js <NJ|FL>` checks the project's sections, fields and choices by name; `node helper/stage-look.js <task gid> watch` waits for a
     person's first real move and looks 5, 15 and 30 seconds and 5 minutes after. It can only read. Tests: `test-asana-write.js`, `test-stage-look.js`.
   - **The proof, before the switch** (`stage-prove.js`; it works only on the test listing's task, 1221427282771698 in

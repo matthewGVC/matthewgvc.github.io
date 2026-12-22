@@ -46,9 +46,9 @@
      - New Jersey and Florida (R11, migration 0052) each have a part of the same file and a sync_state row of their own ('stage-write-nj',
        'stage-write-fl'; stage-moves.js switchKind): { "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }. Each row is held to
        its own listing's market, New Jersey may be on while New York is off, and a market switched off fails its waiting rows on the next run.
-       Four refusals are theirs alone, before anything is sent: the market is off, the task is not in that market's listings project, the
-       house is still being built, or its task is on ND Pipeline too. That last one is let through once the file also says
-       "pipeline": true (row 'stage-write-pipeline').
+       Three refusals are theirs alone, before anything is sent: the market is off, the house is still being built, or its task is on ND
+       Pipeline too. (A task that is not in its market's own listings project is refused in every market.) That last one of
+       the three is let through once the file also says "pipeline": true (row 'stage-write-pipeline').
      - While off, stage rows are left out of the writer's read and of the runner's 15-second look (queueFilter), so
        they are never claimed.
      - A stage row older than 10 minutes is marked failed ("took too long"; one left working, "took too long. Check
@@ -554,8 +554,9 @@ async function sayStartSwitch(db, sw, at, state) {
    reason words from the listing (a bring-back, and only when the row's own read held one). A move that may have landed (its POST had no
    answer, a server error or a body that would not parse) is stored as awayMaybe, never as a plain failure. The row is marked done by
    the caller and no sync is requested: the stage follows from the sync's next events read.
-   A New Jersey or Florida listing (R11) is refused before anything is stored or sent when its market is off (x.sw), when its task's project is not that
-   market's listings project (x.listings), when it is a house still being built, or when its task is a live line of ND Pipeline and that
+   Any listing is refused before anything is stored or sent when its task's project is not its own market's listings project (x.listings; no market
+   counts as New York's, and a setup that names no project for the market refuses too). A New Jersey or Florida listing (R11) is also refused when its
+   market is off (x.sw), when it is a house still being built, or when its task is a live line of ND Pipeline and that
    has not been released; its live section is tested again just before the move. */
 async function writeStageRow(w, x) {
   if (stageTooOld(w, x.at)) throw stop('Took too long', STAGE_SAY.old);
@@ -569,10 +570,11 @@ async function writeStageRow(w, x) {
   if (!w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', STAGE_SAY.link);
   const projectGid = p.asana && p.asana.projectGid;
   if (!projectGid) throw stop('The workspace does not know which Asana project this listing is in', STAGE_SAY.link);
+  // every market, New York too: the move is made inside the task's own project, so that has to be its market's listings project
+  if (String((x.listings || {})[p.market || 'NYC'] || '') !== String(projectGid)) throw stop('The task is not in its market\'s listings project', STAGE_SAY.project);
   const more = elsewhere(p.market), back = more ? stageFor(x.sw, p.market).back : x.back === true;
   if (more) {
     if (!stageFor(x.sw, p.market).on) throw stop('That market is switched off', STAGE_SAY.dark);
-    if (String((x.listings || {})[p.market] || '') !== String(projectGid)) throw stop('The task is not in its market\'s listings project', STAGE_SAY.project);
     // its development may name it as the house without the listing naming the development (the database asks the same)
     const bare = p.market === 'NJ' && p.stage === 'Prep' && !p.dev_project_id && !p.asana.section;
     const house = bare && ((await x.db.select('dev_projects', { house_listing_id: p.id }, 'id', { limit: 1 })) || [])[0];

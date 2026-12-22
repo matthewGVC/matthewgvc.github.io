@@ -608,19 +608,19 @@ check('a one-house development that is a possible return keeps its house as its 
   const DEVS = { union: { id: 'dU', slug: '304-union-ln', label: '304 Union Ln', market: 'NJ', house_listing_id: 'u1', milestones: {} },
     brad: { id: 'dB', slug: '619-bradley', label: '619 Bradley', market: 'NJ', house_listing_id: 'b1', milestones: {} } };
   const row = (id, dev, unit, stage, over) => Object.assign({ id, slug: id, label: (dev === 'dU' ? '304 Union Ln' : '619 Bradley Ave') + (unit ? ' - ' + unit : ''), kind: 'sale', side: 'list', market: 'NJ', stage, dev_project_id: dev,
-    asana_gid: '77' + id.replace(/\D/g, ''), asana: { section: 'TJ New Dev' }, core: { address: dev === 'dU' ? '304 Union Ln' : '619 Bradley Ave', unit: unit || '' } }, over);
+    asana_gid: '77' + id.replace(/\D/g, ''), asana: { section: '🏗️TJ New Dev' }, core: { address: dev === 'dU' ? '304 Union Ln' : '619 Bradley Ave', unit: unit || '' } }, over);
   const build = (props, devs, opts, more) => W.buildJobs(Object.assign({ properties: props, pitches: [], devProjects: devs, changes: [] }, more), TODAY, opts);
   const say = js => js.map(j => j.type === 'development' ? 'dev' + (j.homesListed ? ':listed' : '') + ((j.homes || []).length ? '(' + j.homes.map(h => h.n).join(',') + ')' : '') : j.id + (j.ownListing ? ':own' : ''));
   const one = (stage, section, dev) => say(build([row('b1', 'dB', '', stage, { asana: section === undefined ? {} : { section } })], [Object.assign({}, DEVS.brad, dev)], { archived: true }));
 
-  check('a home in TJ New Dev folds; its section not known, it folds too', [one('Prep', 'TJ New Dev'), one('Prep', undefined)], [['dev(1)'], ['dev(1)']]);
+  check('a home in TJ New Dev folds; its section not known, it folds too', [one('Prep', '🏗️TJ New Dev'), one('Prep', undefined)], [['dev(1)'], ['dev(1)']]);
   check('the section may come as a column of its own', say(build([row('b1', 'dB', '', 'Prep', { asana: undefined, asana_section: 'In Prep to List' })], [DEVS.brad])), ['b1:own', 'dev:listed']);
   check('from In Prep to List on it is a listing, whatever its stage', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented'].map(s => one(s, 'In Prep to List')), Array(6).fill(['b1:own', 'dev:listed']));
-  check('only a Prep row folds: a stage past it is a listing even in TJ New Dev', one('Live', 'TJ New Dev'), ['b1:own', 'dev:listed']);
+  check('only a Prep row folds: a stage past it is a listing even in TJ New Dev', one('Live', '🏗️TJ New Dev'), ['b1:own', 'dev:listed']);
   check('an Off market home leaves its development on the board: the house is still being built', one('Off market', 'Graveyard'), ['b1:own', 'dev']);
-  check('an Archived row is no home', one('Archived', 'TJ New Dev'), ['b1', 'dev']);
+  check('an Archived row is no home', one('Archived', '🏗️TJ New Dev'), ['b1', 'dev']);
   check('a paused, finished or archived development keeps no home: each is a job of its own, even in TJ New Dev',
-    [one('Prep', 'TJ New Dev', { status: 'dormant' }), one('Prep', 'TJ New Dev', { status: 'finished' }), one('Prep', 'TJ New Dev', { archived_at: '2026-10-01' })], Array(3).fill(['b1:own', 'dev']));
+    [one('Prep', '🏗️TJ New Dev', { status: 'dormant' }), one('Prep', '🏗️TJ New Dev', { status: 'finished' }), one('Prep', '🏗️TJ New Dev', { archived_at: '2026-10-01' })], Array(3).fill(['b1:own', 'dev']));
   check('a sale beside a rental is one home: one of them Active makes it a listing', say(build([row('b1', 'dB', '', 'Prep'), row('b2', 'dB', '', 'Live', { kind: 'rental' })], [DEVS.brad])), ['b2:own', 'dev:listed(1)']);
   check('a relisted home: the sold row and the new one in TJ New Dev', say(build([row('b1', 'dB', '', 'Off market'), row('b2', 'dB', '', 'Prep')], [DEVS.brad])), ['b1:own', 'dev(1)']);
   check('our own purchase of the lot is no home', say(build([row('b1', 'dB', '', 'Prep'), row('b9', 'dB', '', 'Sold', { side: 'buy' })], [DEVS.brad])), ['b9', 'dev(1)']);
@@ -658,11 +658,11 @@ check('a one-house development that is a possible return keeps its house as its 
   /* the review's safeguards */
   const G = o => Object.assign({ core: { address: '304 Union Ln', unit: 'House 2', agentIds: [] }, asana: { section: 'Active', gone: '2026-12-20T10:00:00Z' } }, o);
   check('a house listing that does not point back still folds, unless it names another development', [say(build([row('b1', null, '', 'Prep')], [DEVS.brad])), say(build([row('b1', 'dX', '', 'Prep')], [DEVS.brad]))], [['dev(1)'], ['b1', 'dev']]);
-  const both = build([row('u1', 'dU', 'House 1', 'Live', { asana: { section: 'Active' } }), row('u2', 'dU', 'House 2', 'Prep', { asana: { section: 'TJ New Dev', gone: '2026-12-20T10:00:00Z' } }), row('u9', 'dU', 'House 2', 'Prep', { asana: { section: 'In Prep to List' } })], [DEVS.union]);
+  const both = build([row('u1', 'dU', 'House 1', 'Live', { asana: { section: 'Active' } }), row('u2', 'dU', 'House 2', 'Prep', { asana: { section: '🏗️TJ New Dev', gone: '2026-12-20T10:00:00Z' } }), row('u9', 'dU', 'House 2', 'Prep', { asana: { section: 'In Prep to List' } })], [DEVS.union]);
   const lotJ = both.find(j => j.type === 'development');
   check('a row whose task is gone does not hold its house back when the house has another', [lotJ.homesListed, lotJ.homeRows, lotJ.homes.map(h => [h.id, h.gone])], [true, [['u1'], ['u9']], [['u2', true]]]);
   check('the same from a read with only the column', build([row('u1', 'dU', 'House 1', 'Live', { asana: { section: 'Active' } }), row('u2', 'dU', 'House 2', 'Prep', { gone: '2026-12-20T10:00:00Z' }), row('u9', 'dU', 'House 2', 'Prep', { asana: { section: 'In Prep to List' } })], [DEVS.union]).find(j => j.type === 'development').homesListed, true);
-  check('the only row a house has counts, gone or not', build([row('u1', 'dU', 'House 1', 'Live', { asana: { section: 'Active' } }), row('u2', 'dU', 'House 2', 'Prep', { asana: { section: 'TJ New Dev', gone: 'x' } })], [DEVS.union]).find(j => j.type === 'development').homesListed, false);
+  check('the only row a house has counts, gone or not', build([row('u1', 'dU', 'House 1', 'Live', { asana: { section: 'Active' } }), row('u2', 'dU', 'House 2', 'Prep', { asana: { section: '🏗️TJ New Dev', gone: 'x' } })], [DEVS.union]).find(j => j.type === 'development').homesListed, false);
   check('a lot takes its agents from its listed homes too', build([row('u1', 'dU', 'House 1', 'Prep'), row('u2', 'dU', 'House 2', 'Live', { asana: { section: 'Active' }, core: { address: '304 Union Ln', unit: 'House 2', agentIds: ['agent-z'] } })], [DEVS.union]).find(j => j.type === 'development').agentIds.includes('agent-z'), true);
   const lh = (ps, o) => W.lotHomes(DEVS.union, ps, o).map(h => [h.n, h.id, h.href]);
   check('lotHomes: one a house, the one not gone and still for sale first; the house listing by the lot\'s page', lh([row('u1', 'dU', 'House 1', 'Sold'), G(row('u3', 'dU', 'House 2', 'Live')), row('u2', 'dU', 'House 2', 'Prep')].map((p, i) => i === 1 ? Object.assign(p, { asana: { gone: 'x' } }) : p)), [[1, 'u1', '?dev=304-union-ln'], [2, 'u2', '?listing=u2']]);

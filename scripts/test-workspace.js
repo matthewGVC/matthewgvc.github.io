@@ -2584,6 +2584,10 @@ function part(n) {
       await x.page.fill(l + ' [data-herein]', '7701'); a.push(await save()); await x.page.press(l + ' [data-herein]', 'Enter'); a.push(await text(x.page, l + ' .msg'), asks(x).length);
       await x.page.fill(l + ' [data-herein]', '07701'); await x.page.press(l + ' [data-herein]', 'Enter'); await x.page.waitForTimeout(150); a.push(asks(x), x.errors); await x.ctx.close(); return a;
     })(), [['text', 'numeric', 5, '', true], true, false, 'A zip is five digits.', 0, P1({ zip: { from: null, to: '07701' } }), []]);
+    check('fix here: M43 where the records disagree: an empty box that says why, and Save waits', await (async () => {
+      const x = await see({ list: [L('M43', { de: '10021', disagree: ['10021', '10022'] })], days: { zip: null } }), l = li('M43'); await x.page.click(l + ' [data-here]');
+      const a = [await zbox(x.page, l), await x.page.$eval(l + ' [data-heresave]', b => b.disabled), /Our records disagree about this zip, so the box is blank/.test(await text(x.page, l + ' .fxn')), x.errors]; await shot(x.page, 'fix-1280-M43-disagree'); await x.ctx.close(); return a;
+    })(), [['text', 'numeric', 5, '', true], true, true, []]);
     check('fix here: M43 while the switch is off: Fix in Asana only', await (async () => { const x = await see({ list: [L('M43', { de: '10021' })], days: { zip: null }, sw: null }); const v = [await has(x.page, '[data-here]'), await x.page.$$eval(li('M43') + ' .meta > *', e => e[0].textContent.trim())]; await x.ctx.close(); return v; })(), [0, 'Fix in Asana ↗']);
     check('fix here: M7, the Elliman link', (await go({ list: [L('M7', { field: 'Elliman Link', paste: URL_ }, { key: 'M7:elliman' })] }, 'M7:elliman')).slice(0, 2), [['', [], 'Put the Elliman link in Asana', false], P1({ listingUrl: { from: null, to: URL_ } })]);
 

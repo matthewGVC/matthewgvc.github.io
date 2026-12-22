@@ -24,6 +24,7 @@ const ROSTER = [
 ];
 const INITIALS = { AE: 'agent-one', BS: 'agent-two', CT: 'agent-three', PX: 'past:Pat Former', OX: 'other:Olive Other', QQ: null };
 const NOW = '2026-10-20T16:00:00Z';
+const pending = [];   // checks that wait on the helper's store; the end waits for them
 
 /* a clean job: Asana and DE agree on everything */
 function job(o) {
@@ -544,6 +545,21 @@ check('M24: no status date: nothing', has(M.check(job({ asana: { statusSince: nu
   check('M43: blank in Asana', [z43({ '📍 Zip': null }), z43({ '📍 Zip': '' })], [LINE, LINE]);
   check('M43: with Elliman\'s zip, when it has one', z43({ '📍 Zip': null }, { de: { zip: '10021' } }), [['M43', 'Asana has no zip code for this listing. DE says 10021.', 'Asana', { de: '10021' }]]);
   check('M43: a listing not on Elliman has the line too', z43({ '📍 Zip': null }, { de_listing_id: null, de: null, de_stage: null }), LINE);
+  // the records that disagree: Elliman's, one typed on the listing, or another listing of the same home
+  const typed = (z, core) => Object.assign({ core: Object.assign({}, core, { facts: { zip: { value: z, source: 'Matt', bySource: { Matt: z } } } }) });
+  const other = (de, matt) => ({ id: 'o1', de: de ? { zip: de } : null, core: matt ? typed(matt).core : {} });
+  const dis = (o, homes) => { const x = job(Object.assign({ de: { zip: null } }, o)); x.asana.fields = Object.assign({}, x.asana.fields, { '📍 Zip': null }); return has(M.check(x, Object.assign(ctx(), { homes })), 'M43').map(m => [m.text, m.values])[0]; };
+  check('M43: Elliman and a typed zip disagree', dis(Object.assign({ de: { zip: '10021' } }, typed('10022'))), ['Asana has no zip code for this listing, and our records disagree: DE says 10021 and 10022 was typed in the workspace.', { de: '10021', disagree: ['10021', '10022'] }]);
+  check('M43: another listing of this home says something else', [dis({ de: { zip: '10021' } }, [other('10022')]), dis({}, [other('10021', '10023')])],
+    [['Asana has no zip code for this listing, and our records disagree: DE says 10021 and another listing of this home says 10022.', { de: '10021', disagree: ['10021', '10022'] }], ['Asana has no zip code for this listing, and our records disagree: another listing of this home says 10021 and another listing of this home says 10023.', { de: null, disagree: ['10021', '10023'] }]]);
+  check('M43: records that agree are the line it was', [dis(Object.assign({ de: { zip: '10021' } }, typed('10021')), [other('10021'), other(null, '10021')]), dis({ de: { zip: '10021' } }, [other(null, null)])], Array(2).fill(['Asana has no zip code for this listing. DE says 10021.', { de: '10021' }]));
+  {
+    const { storeMatches } = require('../helper/match-store.js');
+    const mk = (id, o) => { const x = job(Object.assign({ id, version: 1, place_id: 'H1', de: { zip: '10021' } }, o)); x.asana = Object.assign({}, x.asana, { fields: Object.assign({}, x.asana.fields, { '📍 Zip': null }) }, o.asana || {}); return x; };
+    const kept = async list => { const rows = [mk('a', {})].concat(list); await storeMatches({ client: { select: async () => [], update: async () => [], insert: async () => [] }, rows, now: NOW, people: [], deListings: [], devs: [] }); return (rows[0].match.list.find(m => m.code === 'M43') || {}).values; };
+    pending.push((async () => check('the helper gives the check the home\'s other listings, less a purchase, an archived, a gone or a [Duplicate] one, or another home\'s', [await kept([mk('b', { stage: 'Sold', de: { zip: '10022' } })]), await kept([mk('c', { side: 'buy', de: { zip: '10022' } }), mk('d', { stage: 'Archived', de: { zip: '10022' } }), mk('e', { de: { zip: '10022' }, asana: { gone: '2026-12-01' } }), mk('f', { de: { zip: '10022' }, asana: { name: '1 Sample St [Duplicate]' } }), mk('g', { place_id: 'H2', de: { zip: '10022' } }), mk('h', { place_id: null, de: { zip: '10022' } })])],
+      [{ de: '10021', disagree: ['10021', '10022'] }, { de: '10021' }]))());
+  }
   check('M43: the task has no Zip field: nothing', z43({}), []);
   check('M43: filled: nothing', [z43({ '📍 Zip': '10021' }), z43({ '📍 Zip': 7701 })], [[], []]);
   check('M43: every open stage; not a closed, off market or pitch one, nor our own purchase', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Pitch', 'Archived'].map(stage => z43({ '📍 Zip': null }, { stage }).length).concat(z43({ '📍 Zip': null }, { side: 'buy' }).length), [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]);
@@ -796,9 +812,11 @@ want.push('M43');
 check('key: one plain line for every code M1 to M35 except the retired M25, and M43', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 35, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
-if (failures.length) {
-  console.log(pass + ' passed, ' + failures.length + ' failed\n');
-  failures.forEach(f => console.log('  FAIL ' + f));
-  process.exit(1);
-}
-console.log(pass + ' passed');
+Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {
+  if (failures.length) {
+    console.log(pass + ' passed, ' + failures.length + ' failed\n');
+    failures.forEach(f => console.log('  FAIL ' + f));
+    process.exit(1);
+  }
+  console.log(pass + ' passed');
+});

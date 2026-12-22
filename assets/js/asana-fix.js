@@ -184,7 +184,8 @@
         return names.length ? one({ id: 'clear', label: 'Clear ' + names.join(' and ') + ' in Asana', set: set }) : null;
       }
       case 'M26': return /^\d{5}$/.test(String(v.de || '')) ? one({ id: 'zip', label: 'Use Elliman\'s zip, ' + v.de, set: { zip: String(v.de) } }) : null;
-      case 'M43': return one(Object.assign({ id: 'zip', label: 'Zip', input: 'zip' }, /^\d{5}$/.test(String(v.de || '')) ? { value: String(v.de) } : {}));
+      case 'M43': return v.disagree ? one({ id: 'zip', label: 'Zip', input: 'zip' }, { note: 'Our records disagree about this zip, so the box is blank. Check which one is right before you type it.' })
+        : one(Object.assign({ id: 'zip', label: 'Zip', input: 'zip' }, /^\d{5}$/.test(String(v.de || '')) ? { value: String(v.de) } : {}));
       case 'M7': return line.key === 'M7:elliman' && String(v.paste || '').indexOf(LINK) === 0 ? one({ id: 'link', label: 'Put the Elliman link in Asana', set: { listingUrl: String(v.paste) } }) : null;
       default: return null;
     }

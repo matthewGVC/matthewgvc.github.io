@@ -25,6 +25,7 @@
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
+             homes    the other listings of this home, by place (M43; the helper's)
        code    'M1' … 'M35'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
@@ -146,6 +147,7 @@
           Values { path, type, address, unit, town, why, certain, stage }. fixAt Drive.
      M43  No zip code (R10): an open listing (Prep, Live, Accepted offer, In contract) whose Asana task has the Zip field, blank.
           No line when the task has no such field. Values { de } (Elliman's zip, or null). fixAt Asana.
+          When Elliman's, a typed one and those of the home's other listings (ctx.homes) aren't all one zip, the line says so and values.disagree lists them.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -705,8 +707,14 @@
 
       /* M43: a blank Zip on an open listing (R10) */
       if (PREP_ON.indexOf(stage) !== -1 && CLOSED.indexOf(stage) === -1 && !a.gone && Object.prototype.hasOwnProperty.call(f, '📍 Zip') && empty(f['📍 Zip'])) {
-        var z43 = deZip(de);
-        add('M43', 'M43', 'Asana has no zip code for this listing.' + (z43 ? ' DE says ' + z43 + '.' : ''), { de: z43 }, 'Asana');
+        // every zip on record for this home, less what is only shown: Elliman's and a person's, here and on its other listings
+        var z43 = deZip(de), says43 = [], z43s = [];
+        var see43 = function (z, words) { if (!z) return; if (z43s.indexOf(z) === -1) z43s.push(z); if (says43.indexOf(words) === -1) says43.push(words); };
+        var typed43 = function (r) { return zip5((((((r.core || {}).facts || {}).zip || {}).bySource) || {}).Matt); };
+        see43(z43, 'DE says ' + z43); see43(typed43(job), typed43(job) + ' was typed in the workspace');
+        (ctx.homes || []).forEach(function (r) { [deZip(r.de), typed43(r)].forEach(function (z) { see43(z, 'another listing of this home says ' + z); }); });
+        if (z43s.length > 1) add('M43', 'M43', 'Asana has no zip code for this listing, and our records disagree: ' + says43.slice(0, -1).join(', ') + ' and ' + says43[says43.length - 1] + '.', { de: z43, disagree: z43s.sort() }, 'Asana');
+        else add('M43', 'M43', 'Asana has no zip code for this listing.' + (z43 ? ' DE says ' + z43 + '.' : ''), { de: z43 }, 'Asana');
       }
 
       /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */

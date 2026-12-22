@@ -148,7 +148,7 @@
      M35  Folder would go here (stage 9, decision 25): a deal in Prep, Live, Accepted offer or In contract
           with no folder linked and no folder found, whose scan.wouldGo (helper/scan.js, from folder-where.js)
           says where the standard would put one. Takes M6's place. A deal on a development, a Pitch, and any deal
-          past In contract never gets it (M6 stays). Its Make its folder queues a folder_requests row (owner and ops).
+          past In contract never gets it (M6 stays). Its Make its folder queues a folder_requests row (owner, admins and ops).
           Values { path, type, address, unit, town, why, certain, stage }. fixAt Drive.
      M43  No zip code (R10): an open listing (Prep, Live, Accepted offer, In contract) whose Asana task has the Zip field, blank. Not a home still being built (its task in TJ New Dev).
           No line when the task has no such field. Values { de } (Elliman's zip, or null). fixAt Asana.
@@ -936,7 +936,7 @@
     M43: 'The listing\'s Asana task has no zip code. Only for a listing that is still open.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
-    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner and ops managers).',
+    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',

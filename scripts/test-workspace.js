@@ -1074,7 +1074,7 @@ function part(n) {
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);
   await t.ctx.close();
-  // stage 9: M35 "Folder would go here", its request overlay, and Make it for the owner and ops managers only
+  // stage 9: M35 "Folder would go here", its request overlay, and Make it for the owner, admins and ops managers only
   {
     const m35Rows = (reqs, CERTAIN) => {
       const R = rowsFor({ folder_requests: reqs });
@@ -1110,9 +1110,9 @@ function part(n) {
       check('M35 certain, request ' + status + ': "being made for you" only while it is true', /being made for you/.test(l35.text), status === 'waiting' || status === 'working');
       await tf.ctx.close();
     }
-    for (const role of ['marketing', 'admin']) {
+    for (const [role, may] of [['marketing', false], ['admin', true]]) {
       tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([]), members: [{ name: 'Someone', initials: 'SO', role }] });
-      check('M35: no Make it for ' + role, [!!(await line35(tf.page)), (await line35(tf.page) || {}).make], [true, false]);
+      check('M35: ' + (may ? '' : 'no ') + 'Make it for ' + role, [!!(await line35(tf.page)), (await line35(tf.page) || {}).make], [true, may]);
       await tf.ctx.close();
     }
     // stage 8: an agent not on the job sees no M35 line at all (old: the line, without Make it)

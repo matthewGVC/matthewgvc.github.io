@@ -227,7 +227,7 @@
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
       data.canLink = data.sees.can('linkErrors');
       data.showings = r[9] || null;
-      // the newest request for each job (newest by asked_at); only the owner and ops managers make a folder (the database says the same)
+      // the newest request for each job (newest by asked_at); only the owner, admins and ops managers make a folder (the database says the same)
       data.folders = null;
       if (r[10]) { data.folders = {}; r[10].forEach(function (f) { var o = data.folders[f.property_id]; if (!o || String(f.asked_at) > String(o.asked_at)) data.folders[f.property_id] = f; }); }
       data.canFolder = !!(FR && data.folders && data.sees.can('folders'));
@@ -287,7 +287,7 @@
     } else if (it.id && data.claims && fixer) {
       meta.push('<button class="lnk do" type="button" data-claim>I\'m on it</button>');
     }
-    // M35: where its folder request stands, and Make it for the owner and ops managers
+    // M35: where its folder request stands, and Make it for the owner, admins and ops managers
     var note = '', info = '', itText = it.text;
     if (it.code === 'M35' && it.id && data.folders) {
       var rq = data.folders[it.id] || null, st = rq && rq.status, res = (rq && rq.result) || {};
@@ -358,7 +358,7 @@
   }
 
   /* Make it (M35): queues the folder the line names; the desktop makes it and the next load shows how it went.
-     Only the owner and ops managers see the button; the database refuses anyone else. */
+     Only the owner, admins and ops managers see the button; the database refuses anyone else. */
   function makeFolder(li) {
     if (busy || !FR) return;
     var msg = li.querySelector('.msg'), id = li.dataset.id, nt = li.querySelector('.mnote');
@@ -373,7 +373,7 @@
         busy = false;
         // already asked (one open ask per place): show where that one stands
         if (e.status === 409) return load();
-        msg.textContent = /row-level security|permission/i.test(e.message) ? 'Only the owner and ops managers can make a folder.' : e.message;
+        msg.textContent = /row-level security|permission/i.test(e.message) ? 'Only the owner, admins and ops managers can make a folder.' : e.message;
         li.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
       });
   }

@@ -1612,7 +1612,7 @@ const UNCONFIRMED = ['tvfake'];
     check('0033: a helper ask with no name is called Workspace', (await as('helper', `insert into public.folder_requests (market, type, address) values ('FL', 'resale', '36 Folder St') returning asked_name`)).rows[0].asked_name, 'Workspace');
     const noAsk = {};
     for (const w of ['adminu', 'mktg', 'teamrole', 'team', 'agentu', 'stranger', 'anon']) noAsk[w] = !!(await askErr33(w, '37 Folder St ' + w, null));
-    check('0033: admin, marketing, a team member, the shared sign-in, an agent, a stranger and anon may not ask', noAsk, { adminu: true, mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
+    check('0033: marketing, a team member, the shared sign-in, an agent, a stranger and anon may not ask, nor an admin before 0055', noAsk, { adminu: UPTO < '0055', mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
     if (UPTO >= '0044') check('0033: an ask made the old way is a folder ask (0044\'s columns default to no listing, no step, no task)', [r33.start_listing, r33.point_person, r33.step, r33.task_gid, r33.listing_id], [false, null, null, null, null]);
     check('0033: a person cannot pretend to be the helper by sending its name', (await ask33('matt', '38 Folder St', null, true)).rows[0].asked_name === 'Spoofed', false);
 
@@ -2849,7 +2849,7 @@ const UNCONFIRMED = ['tvfake'];
       (await as('helper', SPOOF, ['46 Start St', null])).rows.map(r => [r.start_listing, r.step, r.task_gid, r.listing_id])[0]], [[true, null, null, null], [true, null, null, null]]);
     const no44 = {};
     for (const w of ['adminu', 'mktg', 'teamrole', 'team', 'agentu', 'stranger', 'anon']) no44[w] = !!(await msg44(w, `insert into public.folder_requests (market, type, address, start_listing, point_person) values ('NYC', 'resale', $1, true, 'some-agent')`, ['47 Start St ' + w]));
-    check('0044: who may ask is unchanged: admin, marketing, a team member, the shared sign-in, an agent, a stranger and anon may not start a listing', no44, { adminu: true, mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
+    check('0044: who may ask is unchanged: marketing, a team member, the shared sign-in, an agent, a stranger and anon may not start a listing, nor an admin before 0055', no44, { adminu: UPTO < '0055', mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
     check('0044: one open ask per place still holds across the two kinds (a listing ask where a folder is being made is refused, and the other way round)',
       [/folder_requests_open_place/.test(await msg44('matt', `insert into public.folder_requests (market, type, address, unit, start_listing, point_person) values ('NYC', 'resale', '44 plain st', '2b', true, 'some-agent')`) || ''),
         /folder_requests_open_place/.test(await msg44('karl', `insert into public.folder_requests (market, type, address, unit) values ('NYC', 'resale', '44 START ST', '3c')`) || '')], [true, true]);
@@ -3352,7 +3352,7 @@ const UNCONFIRMED = ['tvfake'];
     check('0049: an ask is never both a fresh folder and a new listing', /folder_requests_fresh_folder_check/.test(await msg49('matt', `insert into public.folder_requests (market, type, address, start_listing, point_person, fresh_folder) values ('NYC', 'resale', '49 Fresh St', true, 'some-agent', true)`) || ''), true);
     const no49 = {};
     for (const w of ['adminu', 'mktg', 'teamrole', 'team', 'agentu', 'stranger', 'anon']) no49[w] = !!(await msg49(w, ASK49, ['50 Fresh St ' + w, p49]));
-    check('0049: who may ask is unchanged', no49, { adminu: true, mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
+    check('0049: who may ask is unchanged (an admin may from 0055)', no49, { adminu: UPTO < '0055', mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
     check('0049: one open ask per place still holds', /folder_requests_open_place/.test(await msg49('matt', ASK49, ['49 fresh st', p49]) || ''), true);
     await db.query('delete from public.properties where id = $1', [p49]);
     check('0049: deleting the listing is not blocked: the ask stays, naming no listing', (await db.query('select property_id, fresh_folder from public.folder_requests where id = $1', [ask49.id])).rows, [{ property_id: null, fresh_folder: true }]);
@@ -3857,6 +3857,70 @@ const UNCONFIRMED = ['tvfake'];
     await db.query(`delete from public.properties where slug like '53-test-%'`);
     await db.query(`delete from public.sync_state where kind like 'stage-write%'`);
     for (const k of ['ops53', 'opsnj53', 'opsnone53', 'agent53']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0055: an admin asks for a folder, starts a listing and starts a fresh folder in every market ---------- */
+  if (UPTO >= '0055') {
+    const file = (dir, f) => fs.readFileSync(path.join(__dirname, '..', 'supabase', dir, f), 'utf8');
+    const named = n => file('migrations', fs.readdirSync(DIR).find(f => f.startsWith(n + '_')));
+    const SQL52 = named('0052'), SQL53 = named('0053'), SQL55 = named('0055'), undo55 = file('undo', '0055_undo.sql');
+    const SEES = require('../assets/js/who-sees.js');
+    const M3 = ['NYC', 'NJ', 'FL'], L = {};
+    for (const [k, role, mk, active] of [['admin55', 'admin', null, true], ['adminoff55', 'admin', null, false], ['ops55', 'ops', ['NJ', 'FL'], true], ['agent55', 'team', ['NYC'], true]]) {
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
+      await db.query(`insert into public.members (user_id, name, initials, role, markets, active) values ($1, $2, 'XX', $3, $4, $5)`, [id[k], k, role, mk, active]);
+    }
+    for (const m of M3) L[m] = (await db.query(`insert into public.properties (slug, label, market, stage, side, core) values ($1, $2, $3, 'Prep', 'list', '{}') returning id`, ['55-test-' + m.toLowerCase(), '55 Test St ' + m, m])).rows[0].id;
+    let n55 = 0;
+    const ask = (w, m, o) => as(w, `insert into public.folder_requests (market, type, address, property_id, start_listing, point_person, fresh_folder) values ($1, 'resale', $2, $3, $4, $5, $6) returning *`,
+      [m, '55 Folder St ' + (++n55), (o || {}).pid || null, !!(o || {}).start, (o || {}).start ? 'some-agent' : null, !!(o || {}).fresh]).then(r => r.rows[0], e => /row-level security|permission denied/.test(e.message) ? 'no' : e.message);
+    const word = async (w, m, o) => { const r = await ask(w, m, o); return typeof r === 'string' ? r : 'in'; };
+    const three = async (w, of) => { const out = []; for (const m of M3) out.push(await word(w, m, of && of(m))); return out.join(); };
+    const WHO = { matt: 'owner', admin55: 'admin', ops55: 'ops', helper: 'helper', adminoff55: null, mktg: 'marketing', agent55: 'team', team: 'shared', stranger: null, anon: null };
+    const table = async () => { const out = {}; for (const w of Object.keys(WHO)) out[w] = await three(w); return out; };
+    const fn = async () => JSON.stringify((await db.query(`select p.prosrc, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p where p.oid = 'public.may_ask_folder_for(text,uuid)'::regprocedure`)).rows[0]);
+    const pols = async () => JSON.stringify((await db.query(`select policyname, cmd, qual, with_check from pg_policies where tablename = 'folder_requests' order by 1`)).rows);
+
+    // the sections above leave 0052's function, or 0033's policy: 0052 and 0053 go on again, then 0055, as a numbered run leaves it
+    await db.exec(SQL52); await db.exec(SQL53);
+    const f52 = await fn(), p52 = await pols();
+    const before = await table();
+    check('0055: before it, an admin asks nowhere', before.admin55, 'no,no,no');
+    await db.exec(SQL55);
+    const f55 = await fn();
+    const now = await table();
+    check('0055: the owner, an admin and the desktop app in every market, an ops manager in their own, nobody else (an admin switched off included)', now,
+      { matt: 'in,in,in', admin55: 'in,in,in', ops55: 'no,in,in', helper: 'in,in,in', adminoff55: 'no,no,no', mktg: 'no,no,no', agent55: 'no,no,no', team: 'no,no,no', stranger: 'no,no,no', anon: 'no,no,no' });
+    check('0055: only the admin\'s answer changed', Object.keys(now).filter(w => now[w] !== before[w]), ['admin55']);
+    check('0055: the page shows it to the same people in the same markets (who-sees.js)', Object.keys(WHO).filter(w => WHO[w] && w !== 'helper').map(w => [w, M3.map(m => SEES.can({ role: WHO[w], markets: w === 'ops55' ? ['NJ', 'FL'] : null }, 'folders', m) ? 'in' : 'no').join()]),
+      Object.keys(WHO).filter(w => WHO[w] && w !== 'helper').map(w => [w, now[w]]));
+
+    /* an admin's three kinds of ask, end to end: the row comes back to the page, waiting and in their name */
+    check('0055: an admin starts a listing in every market', await three('admin55', () => ({ start: true })), 'in,in,in');
+    check('0055: and starts a fresh folder for a listing in every market', await three('admin55', m => ({ pid: L[m], fresh: true })), 'in,in,in');
+    check('0055: a listing named must be in the market the ask names, for an admin too, and must be there', [await word('admin55', 'NJ', { pid: L.NYC }), await word('admin55', 'NJ', { pid: '00000000-0000-0000-0000-000000000055' })], ['no', 'no']);
+    const mine = await ask('admin55', 'NJ', { start: true });
+    check('0055: the row the page gets back is waiting, in the admin\'s own name', [mine.status, mine.asked_name, mine.asked_by === id.admin55, mine.start_listing], ['waiting', 'admin55', true, true]);
+    check('0055: the admin can follow it', (await as('admin55', 'select status from public.folder_requests where id = $1', [mine.id])).rows, [{ status: 'waiting' }]);
+    const rowsOf = (w, sql) => as(w, sql, [mine.id]).then(r => r.affectedRows || 0, () => 'refused');
+    check('0055: and can neither change it nor delete it; the desktop app can work it', [await rowsOf('admin55', `update public.folder_requests set status = 'done' where id = $1`), await rowsOf('admin55', 'delete from public.folder_requests where id = $1'),
+      await rowsOf('helper', `update public.folder_requests set status = 'working', step = 'folder' where id = $1`)], [0, 0, 1]);
+
+    /* run again, the grants, the one line that differs, and the way back */
+    await db.exec(SQL55);
+    check('0055: running it again changes nothing, and it touches no policy', [await fn() === f55, await pols() === p52], [true, true]);
+    check('0055: security definer, the search path pinned; a signed-in person runs it, anon does not', (({ prosecdef, proconfig, a, n }) => [prosecdef, proconfig, a, n])(JSON.parse(f55)), [true, ['search_path=public'], true, false]);
+    const lines = j => JSON.parse(j).prosrc.replace(/\r\n/g, '\n').split('\n').map(l => l.trim());
+    check('0055: one line of 0052\'s function is changed', [lines(f52).filter(l => lines(f55).indexOf(l) === -1), lines(f55).filter(l => lines(f52).indexOf(l) === -1)],
+      [["when m.role not in ('owner', 'ops') then false"], ["when m.role not in ('owner', 'admin', 'ops') then false"]]);
+    await db.exec(undo55); await db.exec(undo55);
+    check('0055: the undo, run twice, is 0052\'s function to the letter; an admin\'s ask already in the table stays', [await fn() === f52, await pols() === p52, await word('admin55', 'NYC'), (await db.query('select count(*)::int n from public.folder_requests where id = $1', [mine.id])).rows[0].n], [true, true, 'no', 1]);
+    await db.exec(SQL55);
+    check('0055: it applies again after the undo', await fn() === f55, true);
+
+    await db.query(`delete from public.folder_requests where address like '55 Folder St %'`);
+    await db.query(`delete from public.properties where slug like '55-test-%'`);
+    for (const k of ['admin55', 'adminoff55', 'ops55', 'agent55']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
   /* ---------- the switch: the shared account stops ---------- */

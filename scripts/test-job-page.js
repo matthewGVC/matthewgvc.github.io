@@ -4468,7 +4468,7 @@ function part(n) {
     const SMALL = ['It\'s no longer ours.', 'They don\'t want it listed, and there\'s no plan to relist it.', 'It should come back later. We aren\'t preparing it yet.', 'Work on the new listing is starting now.'];
     const GOES = N + ' goes back to In Prep to List. The workspace moves the task in Asana', READY = GOES + ', and Asana adds no new checklist.', UNREAD = GOES + '. If its Exclusive Date is blank there, nothing is moved and this page says so.';
     // the blank step: the form's names when its button opens the form, Asana's when it opens Asana
-    const blank = (starts, ends) => N + ' goes back to In Prep to List. ' + starts + ' is blank, so Asana would add a new checklist. First fill in the day this exclusive started. If a new exclusive has been signed, change ' + ends + ' too.';
+    const blank = (starts, ends) => 'Before ' + N + ' can go back to In Prep to List, fill in the day this exclusive started. ' + starts + ' is blank, so Asana would add a new checklist. If a new exclusive has been signed, change ' + ends + ' too.';
     const BLANK = blank('Its Exclusive Date in Asana', 'Exclusive Expires'), BLANK_FORM = blank('Exclusive starts', 'Exclusive ends');
     const NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card next.', NOTE = 'Elliman\'s site is not changed by this.';
     // p1, Active; o: { market, prop, asana, date (undefined: the field isn't there), sw (the switch rows; its market's own on and prep naming all three when left out), writes }

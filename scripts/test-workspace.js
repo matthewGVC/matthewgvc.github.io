@@ -149,7 +149,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -2678,6 +2678,61 @@ function part(n) {
       check('fix here: phone, ' + tag + ': stacked, full width, 44 px targets, nothing sideways', await p.$eval(li(k) + ' .fxf', f => { const r = f.getBoundingClientRect();
         return [[...f.querySelectorAll('input[type="date"], button')].every(e => { const x = e.getBoundingClientRect(); return x.height >= 44 && (e.classList.contains('lnk') || x.width >= r.width - 2); }), [...f.querySelectorAll('.fxr')].every(e => e.getBoundingClientRect().height >= 44), document.documentElement.scrollWidth <= innerWidth]; }), [true, true, true]);
       await shot(p, 'fix-390-' + tag); await t.ctx.close();
+    }
+  }
+
+  /* ---------- a home for sale and for rent at once: "Also for rent" on the Overview, Resell and the search ---------- */
+  if (part(16)) {
+    const both = o => {
+      const R = rowsFor({ de_listings: [Object.assign({ de_listing_id: '9301', kind: 'rental', feed: 'featured', property_id: 'p1', last_seen: iso(NOW - 864e5), raw: { price: 4000, status: 'Active', listingUrl: 'https://www.elliman.com/listing/sample/9301' } }, o)] });
+      Object.assign(R.properties[0], { stage: 'Accepted offer', asana: Object.assign({}, R.properties[0].asana, { section: '🔵 Accepted Offer/Attorney Review', fields: { 'Sale/Rent': 'For Rent' } }) });
+      return R;
+    };
+    const asked = t => t.urls.filter(u => /de_listings/.test(u)).length;
+    const see = async o => { const t = await open(browser, Object.assign({ rows: both() }, o)); t.metas = await t.page.$$eval('#jobs .pj', e => e.filter(x => /Also for rent/.test(x.textContent)).map(x => [x.querySelector('b').textContent, x.querySelector('.pj-m').textContent])); return t; };
+    const ONE = [['100 Example St 4A', 'NYC · $4,500,000 · 4 bd · 4 ba · Testville · Also for rent']];
+    const katie = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], marli = [{ name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ' }];
+
+    t = await see();
+    check('also for rent, Overview: said once, last among the small words, beside the sale\'s own price', [t.metas, asked(t), t.writes, t.errors], [ONE, 1, [], []]);
+    check('also for rent, Overview: the count of jobs is the same', await t.page.$$eval('#jobs .pj', e => e.filter(x => /100 Example/.test(x.textContent)).length), 1);
+    await t.page.click('#wsSearchBtn'); await t.page.fill('#wsSearchGlobal', 'example st'); await t.page.waitForTimeout(400);
+    check('also for rent, search on the Overview: the same words, and no read of its own', [await t.page.$$eval('#wsSearchRes a', e => e.filter(x => /100 Example/.test(x.textContent)).map(x => x.querySelector('small').textContent)), asked(t)], [['NYC · Accepted offer · Also for rent'], 1]);
+    await t.ctx.close();
+    t = await see({ members: katie });
+    check('also for rent, Overview: an agent who sees the listing', [t.metas.length, asked(t), t.errors], [1, 1, []]);
+    await t.ctx.close();
+    const R = both(); R.properties[2].kind = 'rental';
+    t = await see({ members: marli, rows: R });
+    check('also for rent, Overview: an agent with no listing it could apply to asks for nothing', [t.metas, asked(t), t.errors], [[], 0, []]);
+    await t.ctx.close();
+    for (const [why, o] of [['the read failed', { missing: ['de_listings'] }], ['last seen 8 days ago', { rows: both({ last_seen: iso(NOW - 8 * 864e5) }) }], ['marked Not ours', { rows: both({ ignored: true }) }],
+      ['the rental is under contract', { rows: both({ raw: { price: 4000, status: 'ActiveUnderContract' } }) }], ['the rental is pending', { rows: both({ raw: { price: 4000, status: 'Pending' } }) }]]) {
+      t = await see(o);
+      check('also for rent, Overview: nothing when ' + why, [t.metas, await visible(t.page, '#board'), t.errors], [[], true, []]);
+      await t.ctx.close();
+    }
+    // loaded again on the same page (after a sync): a failed read keeps the words, a read that finds no rental takes them away
+    const R2 = both(), gone = [];
+    t = await see({ rows: R2, missing: gone, drive: true, syncResult: { ok: true } });
+    t.page.on('dialog', d => d.accept());
+    const again = async () => { const n = asked(t); await t.page.click('#wsSync'); for (let i = 0; i < 50 && asked(t) === n; i++) await t.page.waitForTimeout(100); await t.page.waitForTimeout(400);
+      return [await t.page.$$eval('#jobs .pj', e => e.filter(x => /Also for rent/.test(x.textContent)).length), asked(t) - n]; };
+    gone.push('de_listings');
+    const failed = await again();
+    gone.pop(); R2.de_listings = [];
+    check('also for rent, Overview loaded again: a failed read keeps the words, an empty one takes them away', [t.metas.length, failed, await again(), t.errors], [1, [1, 1], [0, 1], []]);
+    await t.ctx.close();
+    for (const width of [1280, 390]) {
+      t = await see({ viewport: { width, height: 844 } });
+      check('also for rent, Overview at ' + width + ': seen once, no sideways scroll', await t.page.evaluate(() => [[...document.querySelectorAll('#jobs .pj-m, #jobs .pj-r')].filter(e => e.getClientRects().length && /Also for rent/.test(e.textContent)).length, document.documentElement.scrollWidth <= innerWidth + 1]), [1, true]);
+      if (width === 1280) check('also for rent, Overview: neither the town nor the words are cut off', await t.page.$eval('#jobs .pj-m:has(+ .pj-r)', e => e.scrollHeight <= e.clientHeight + 1), true);
+      if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/overview-' + width + '.png', fullPage: true });
+      await t.ctx.close();
+      t = await open(browser, { path: '/workspace/jobs/', rows: both(), viewport: { width, height: 844 } });
+      check('also for rent, Resell at ' + width + ': under the name, one row', [await t.page.$$eval('#rows td.nm', e => e.filter(x => /100 Example/.test(x.textContent)).map(x => x.querySelector('small').textContent)), asked(t), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), t.errors], [['Testville · Also for rent'], 1, true, []]);
+      if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/resell-' + width + '.png', fullPage: true });
+      await t.ctx.close();
     }
   }
 

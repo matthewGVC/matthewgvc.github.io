@@ -44,6 +44,8 @@
 .pj-m{font-size:13px;line-height:1.35;color:var(--gvc-text-2);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}   /* two lines before anything is cut: the town is what tells two jobs apart */
 .pj-w{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font:600 12px/1.2 var(--gvc-font-label);color:var(--gvc-status-error-fg);white-space:nowrap}
 .pj-e{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;font:600 12px/1 var(--gvc-font-label);color:var(--gvc-status-error-fg);white-space:nowrap}
+.pj-r{display:none}   /* "Also for rent" on a phone, where the small words (.pj-m) step aside */
+.pj-m:has(+ .pj-r){-webkit-line-clamp:4;line-clamp:4}   /* those words come last, and are never cut off */
 .pj .face{width:26px;height:26px}
 .pj .faces{flex-wrap:nowrap;gap:0;justify-content:flex-end}
 .pj .face + .face{margin-left:-6px}
@@ -97,6 +99,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   .pj-e{grid-column:3;grid-row:1}
   .pj-d{grid-column:2 / -1;grid-row:2}
   .pj-m,.pj .faces{display:none}
+  .pj-r{display:block;grid-column:2 / -1;font-size:13px;line-height:1.35;color:var(--gvc-text-2)}
 }
 /* To make next: marketing's opening list. One listing a row: what it is, its next piece in bold, and whether its facts can go on it */
 #makeCard{margin-bottom:24px}
@@ -287,6 +290,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('up')); }
         applyView(); home(); sinceStart(); render(); tasks(); leadWarn(); GVC_USAGE.show($('usageNote'), { can: S.can('seeUsage'), call: P.call, signedOutOnly: true }); showWaits();
+        shell.readRentals(jobsNow()).then(function (some) { if (some) render(); });   // "Also for rent" (GVC_WS.alsoRent)
       } catch (e) { return failed(e); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
@@ -508,11 +512,12 @@ a.up-i:hover .up-n{text-decoration:underline}
   function iconOf(j) { return j.type === 'development' ? 'buildings' : j.type === 'pitch' ? 'handshake' : j.type === 'rental' ? 'key' : 'house-line'; }
   function row(j, g) {
     var k = W.keyDate(j, today), errs = g ? errsOf(g) : 0, w = warnOf(j);
-    var meta = [];
+    var meta = [], rent = W.alsoRentWord(j, shell.rentals);
     if ((manyMarkets && !f.market) || (j.ownListing && !S.inState(j))) meta.push(j.market);
     if (j.type === 'rental') meta.push('Rental');
     if (j.price) meta.push(j.price); if (j.rooms) meta.push(j.rooms); if (j.place) meta.push(j.place);
     if (j.type === 'development' && j.construction) meta.push(j.construction.done + ' of ' + j.construction.total + ' built');
+    if (rent) meta.push(rent);   // last, so the home's own facts keep their place
     // the place's other live deals, each as its own chip
     var more = g ? g.live.filter(function (d) { return d !== j; }).map(function (d) { return '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('') : '';
     var stale = (j.stale || []).length ? '<span class="chip stale stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' stale: ' + x.words.join(', '); }).join('; ')) + '">Piece out of date</span>' : '';
@@ -520,7 +525,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     return '<a class="pj' + (quiet ? ' quiet' : '') + '" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + iconOf(j) + '" aria-hidden="true"></i></span>' +
       '<span class="pj-n"><b>' + esc(j.name) + '</b><span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + more + stale + '</span>' +
       '<span class="pj-d ' + (k ? k.kind : 'none') + '">' + (k ? esc(k.text) : '') + (w ? '<span class="pj-w" title="' + esc(w[1]) + '">' + I('alert') + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>' : '') + '</span>' +
-      '<span class="pj-m">' + esc(meta.filter(Boolean).join(' · ')) + '</span>' +
+      '<span class="pj-m">' + esc(meta.filter(Boolean).join(' · ')) + '</span>' + (rent ? '<span class="pj-r">' + rent + '</span>' : '') +
       ((j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '<span></span>') +
       (errs ? '<span class="pj-e" title="' + errs + ' error' + (errs === 1 ? '' : 's') + ' to fix">' + I('alert') + errs + '<span class="visually-hidden"> error' + (errs === 1 ? '' : 's') + '</span></span>' : '<span></span>') + '</a>';
   }

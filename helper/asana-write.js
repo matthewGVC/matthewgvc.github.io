@@ -43,6 +43,12 @@
        on only when the file is an object whose `on` is exactly true; `back` is true only with `on` and the key exactly true (any
        other key is ignored). Anything else is off.
        It ships off: no such file is made by any code here.
+     - New Jersey and Florida (R11, migration 0052) each have a part of the same file and a sync_state row of their own ('stage-write-nj',
+       'stage-write-fl'; stage-moves.js switchKind): { "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }. Each row is held to
+       its own listing's market, New Jersey may be on while New York is off, and a market switched off fails its waiting rows on the next run.
+       Four refusals are theirs alone, before anything is sent: the market is off, the task is not in that market's listings project, the
+       house is still being built, or its task is on ND Pipeline too. That last one is let through once the file also says
+       "pipeline": true (row 'stage-write-pipeline').
      - While off, stage rows are left out of the writer's read and of the runner's 15-second look (queueFilter), so
        they are never claimed.
      - A stage row older than 10 minutes is marked failed ("took too long"; one left working, "took too long. Check
@@ -109,7 +115,7 @@
      stageRecord(call, taskGid, projectGid, { who? }) → what the proof compares: name, completed, status, section, followers, subtasks, comments (three GETs);
                                   with { who: true } (the bring-back proof only) each subtask also says who it is assigned to and `stories` counts by subtype
      plainReason(e) → a stage row's stored reason (one of STAGE_SAY); fullReason(e) → the log's and the proof's words
-     readStageSwitch(file) → { on, back }; stageSwitchFile(home); stageWord(sw) → 'off', 'on' or 'on+back'; queueFilter(sw); WORKSPACE_KEYS
+     readStageSwitch(file) → { on, back, markets?, pipeline? }; stageFor(sw, market) → that market's { on, back }; stageSwitchFile(home); stageWord(sw) → 'off', 'on' or 'on+back'; queueFilter(sw); WORKSPACE_KEYS
      asanaCall({ token, fetch, sleep }) → (method, path, body) → data: the request (a 429 waits and tries again, up to 3 times), shared with
                                     asana-name-fix.js and asana-backfill.js (the only other files that change Asana)
      valueFor(field, value)  → what Asana takes for that field, or throws (tested)
@@ -130,6 +136,7 @@ const MOVES = require('../assets/js/stage-moves.js');
 const FR = require('../assets/js/folder-request.js');
 const ROSTER = require('./roster.js');
 const FIX = require('../assets/js/asana-fix.js');
+const MK = require('../assets/js/markets.js');
 const { findField, valueOf } = require('./asana/allow.js');
 
 /* the value as Asana takes it, by the field's type */
@@ -268,21 +275,39 @@ const STAGE_TASK_FIELDS = ['name', 'completed', 'memberships.project.gid', 'memb
   'custom_fields.enum_options.enabled'].join(',');
 const SECTIONS = new Map();        // a project's sections, read once per helper run
 const SAID = { at: 0 };            // when the switch's word last went to sync_state
+const MORE_MARKETS = MK.CODES.filter(m => m !== 'NYC' && MOVES.switchKind(m));   // the markets R11 added, each with a switch row of its own
+const elsewhere = market => MORE_MARKETS.indexOf(market) !== -1;
 
-/* the switch, read strictly and never thrown from: { on, back }. `back` (R3c) is true only when `on` is too and the key is exactly true:
+/* the switch, read strictly and never thrown from: { on, back } for New York. A file that names other markets (R11,
+   { "on": true, "markets": { "NJ": { "on": true } } }) adds `markets` ({ NJ: { on, back } }, for the ones it names, on or not), and one that has the
+   word `pipeline` adds that (exactly true lets a task that is on ND Pipeline too be moved). A file with neither gives New York's two and nothing else,
+   and a market can be on while New York is off. `back` (R3c) is true only when `on` is too and the key is exactly true:
    it is the second word that lets the moves that email people (bring it back, the deal that fell through) be made */
 function readStageSwitch(file) {
   const off = { on: false, back: false };
   try {
     const j = JSON.parse(fs.readFileSync(typeof file === 'function' ? file() : file, 'utf8'));
-    if (!j || typeof j !== 'object' || Array.isArray(j) || j.on !== true) return off;
-    return { on: true, back: j.back === true };
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return off;
+    const one = m => { const on = !!m && typeof m === 'object' && !Array.isArray(m) && m.on === true; return { on, back: on && m.back === true }; };
+    const sw = one(j), own = k => Object.prototype.hasOwnProperty.call(j, k);
+    if (own('markets') && j.markets && typeof j.markets === 'object' && !Array.isArray(j.markets)) {
+      const named = MORE_MARKETS.filter(m => Object.prototype.hasOwnProperty.call(j.markets, m));
+      if (named.length) sw.markets = Object.assign({}, ...named.map(m => ({ [m]: one(j.markets[m]) })));
+    }
+    if (own('pipeline')) sw.pipeline = j.pipeline === true;
+    return sw;
   } catch (e) { return off; }
 }
+/* one market's own part of it ({ on, back }); a listing with no market is New York's, as it always was here */
+function stageFor(sw, market) {
+  if (!elsewhere(market)) return { on: !!sw && sw.on === true, back: !!sw && sw.on === true && sw.back === true };
+  return (sw && sw.markets && sw.markets[market]) || { on: false, back: false };
+}
+const anyStageOn = sw => !!sw && (sw.on === true || MORE_MARKETS.some(m => stageFor(sw, m).on));
 function stageSwitchFile(home) { return path.join(home || require('./config.js').home(), 'stage-write.json'); }
 function stageWord(sw) { return sw && sw.on === true ? (sw.back === true ? 'on+back' : 'on') : 'off'; }
-/* the queue's read: only the workspace's field edits, stage rows only while the stage switch is on, fix rows (R9) only while theirs is */
-function queueFilter(sw, fix) { return 'field=in.(' + WORKSPACE_KEYS.concat(sw && sw.on === true ? ['stage'] : [], fix && fix.on === true ? [FIX.FIELD] : []).join(',') + ')'; }
+/* the queue's read: only the workspace's field edits, stage rows only while the stage switch is on in some market (each is then held to its own), fix rows (R9) only while theirs is */
+function queueFilter(sw, fix) { return 'field=in.(' + WORKSPACE_KEYS.concat(anyStageOn(sw) ? ['stage'] : [], fix && fix.on === true ? [FIX.FIELD] : []).join(',') + ')'; }
 
 /* every reason a stage row can store. The job page shows it after "Asana could not be updated: ", so each starts
    lower-case (or with "Asana"), ends without a full stop and uses no word of the workspace's insides. The page reads
@@ -306,6 +331,9 @@ const STAGE_SAY = {
   moved: 'it has already been moved in Asana',
   notGrave: 'it is not in Asana\'s Graveyard any more',
   busy: 'Asana is busy. Try again in a few minutes',
+  built: 'this house is still being built. Move it in Asana when it\'s ready to list',
+  pipeline: 'this listing is on the new development pipeline too. Move it in Asana',
+  project: 'this listing is in a different Asana project from its market\'s. Tell Matt',
   gone: 'the Asana task is gone',
   wrong: 'something went wrong. Tell Matt'
 };
@@ -352,7 +380,7 @@ function stageShape(task, projectGid) {
    A task already in the section returns with nothing written, before any other test of its stage (a retry after
    Asana's rule has set the status finds it quiet). Every refusal comes before the write: a completed task, a task not
    in that project, a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
-   lag a section move, so the section is that move's own test), a stage the move is not allowed from (opts.allowed), a missing
+   lag a section move, so the section is that move's own test), a house whose task is in TJ New Dev now (opts.notBuilt, its market), a stage the move is not allowed from (opts.allowed), a missing
    section. A failure of the POST itself carries `wrote` (and `before`) so the caller knows the move may have landed. */
 async function writeStage(taskGid, projectGid, target, opts) {
   const o = opts || {}, call = o.call;
@@ -370,6 +398,7 @@ async function writeStage(taskGid, projectGid, target, opts) {
   const wantSection = [].concat(target.section).map(MAP.norm).filter(Boolean);
   if (!wantSection.length) throw new Error('There is no section to move the task to');
   const wrote = { section: false };
+  if (o.notBuilt && MOVES.beingBuilt({ market: o.notBuilt, asana: { section: before.section } })) throw stop('The Asana task is in TJ New Dev', STAGE_SAY.built);
   if (wantSection.indexOf(MAP.norm(before.section)) !== -1) return { before, wrote };
   if (o.fromSection) {
     const from = [].concat(o.fromSection).map(MAP.norm).filter(Boolean);
@@ -450,26 +479,45 @@ async function stageRecord(call, taskGid, projectGid, opts) {
 const stageTooOld = (w, at) => { const t = Date.parse(w && w.asked_at); return !Number.isFinite(t) || at.getTime() - t > STAGE_OLD_MS; };
 
 /* old stage rows are never written: every waiting or working one older than 10 minutes is failed, one by id,
-   whatever the switch says (equality filters, a capped read) */
-async function failOldStageRows(db, at) {
+   whatever the switch says (equality filters, a capped read). Then (R11) a waiting row of a New Jersey or Florida listing whose market is
+   off is failed at once: with that market the only one on and then switched off, nothing else would look at its rows for ten
+   minutes. New York's are left waiting, as they always were. */
+async function failOldStageRows(db, at, sw) {
   let n = 0;
+  const young = [];
   for (const status of ['waiting', 'working']) {
-    const rows = await db.select('asana_writes', { field: 'stage', status }, 'id,status,asked_at', { order: 'asked_at.asc', limit: STAGE_OLD_READ });
+    const rows = await db.select('asana_writes', { field: 'stage', status }, 'id,status,asked_at,property_id', { order: 'asked_at.asc', limit: STAGE_OLD_READ });
     for (const w of rows || []) {
-      if (!stageTooOld(w, at)) continue;
+      if (!stageTooOld(w, at)) { if (status === 'waiting' && w.property_id) young.push(w); continue; }
       // a waiting row was never started, so nothing was written; a working one may have been stopped part-way
       const hit = await db.update('asana_writes', { id: w.id, status }, { status: 'failed', done_at: at.toISOString(), error: status === 'working' ? STAGE_SAY.oldWorking : STAGE_SAY.old });
       if (hit && hit.length) n++;
     }
   }
+  if (!young.length || (sw && sw.on === true)) return n;   // with New York on every stage row is taken in the same run, and writeStageRow refuses these there
+  const ids = [...new Set(young.map(w => String(w.property_id)))];
+  const props = await db.select('properties', {}, 'id,market', { limit: ids.length, where: ['id=in.(' + ids.join(',') + ')'] });
+  const marketOf = new Map((props || []).map(p => [String(p.id), p.market]));
+  for (const w of young) {
+    const market = marketOf.get(String(w.property_id));
+    if (!elsewhere(market) || stageFor(sw, market).on) continue;
+    const hit = await db.update('asana_writes', { id: w.id, status: 'waiting' }, { status: 'failed', done_at: at.toISOString(), error: STAGE_SAY.dark });
+    if (hit && hit.length) n++;
+  }
   return n;
 }
 
-/* the switch's word for the page and ask_stage: one row upserted, at most once a minute, no table read */
+/* the switch's word for the page and ask_stage: one row upserted, at most once a minute, no table read. A market the file names has a row of its
+   own beside it, and so has the pipeline's release; one it named before and names no longer is said to be off (once, or it would stand for 15 minutes). */
 async function sayStageSwitch(db, sw, at, state) {
   if (typeof db.upsert !== 'function' || (state.at && Math.abs(at.getTime() - state.at) < STAGE_SAY_MS)) return false;
   state.at = at.getTime();
-  try { await db.upsert('sync_state', [{ kind: 'stage-write', checked_at: at.toISOString(), ok: true, detail: stageWord(sw) }], 'kind'); return true; }
+  const word = {}, was = state.words || {}, more = sw && sw.markets;
+  MORE_MARKETS.forEach(m => { if (more && more[m]) word[MOVES.switchKind(m)] = stageWord(stageFor(sw, m)); });
+  if (sw && 'pipeline' in sw) word[MOVES.PIPELINE_KIND] = sw.pipeline === true ? 'on' : 'off';
+  Object.keys(was).forEach(k => { if (!(k in word) && was[k] !== 'off') word[k] = 'off'; });
+  const row = (kind, detail) => ({ kind, checked_at: at.toISOString(), ok: true, detail });
+  try { await db.upsert('sync_state', [row('stage-write', stageWord(sw))].concat(Object.keys(word).map(k => row(k, word[k]))), 'kind'); state.words = word; return true; }
   catch (e) { state.at = 0; return false; }
 }
 
@@ -503,19 +551,35 @@ async function sayStartSwitch(db, sw, at, state) {
    else STAGE_SAY.dark, before anything is written), makes the one section move, and only after the move landed clears the old
    reason words from the listing (a bring-back, and only when the row's own read held one). A move that may have landed (its POST had no
    answer, a server error or a body that would not parse) is stored as awayMaybe, never as a plain failure. The row is marked done by
-   the caller and no sync is requested: the stage follows from the sync's next events read. */
+   the caller and no sync is requested: the stage follows from the sync's next events read.
+   A New Jersey or Florida listing (R11) is refused before anything is stored or sent when its market is off (x.sw), when its task's project is not that
+   market's listings project (x.listings), when it is a house still being built, or when its task is a live line of ND Pipeline and that
+   has not been released; its live section is tested again just before the move. */
 async function writeStageRow(w, x) {
   if (stageTooOld(w, x.at)) throw stop('Took too long', STAGE_SAY.old);
   if (w.asana_field !== STAGE_FIELD) throw stop('The workspace does not write that as a stage', STAGE_SAY.link);
   const word = typeof w.value === 'string' ? w.value : '', move = MOVES.of(word);
   if (!move) throw stop('The workspace does not know that change', STAGE_SAY.link);
-  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,asana_gid,asana', { limit: 1 }) : [];
+  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,market,dev_project_id,asana_gid,asana', { limit: 1 }) : [];
   const p = props && props[0];
   if (!p) throw stop('The listing is no longer in the workspace', STAGE_SAY.link);
   if (!w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', STAGE_SAY.link);
   const projectGid = p.asana && p.asana.projectGid;
   if (!projectGid) throw stop('The workspace does not know which Asana project this listing is in', STAGE_SAY.link);
-  if (move.loud && x.back !== true) throw stop('That change is switched off', STAGE_SAY.dark);
+  const more = elsewhere(p.market), back = more ? stageFor(x.sw, p.market).back : x.back === true;
+  if (more) {
+    if (!stageFor(x.sw, p.market).on) throw stop('That market is switched off', STAGE_SAY.dark);
+    if (String((x.listings || {})[p.market] || '') !== String(projectGid)) throw stop('The task is not in its market\'s listings project', STAGE_SAY.project);
+    // its development may name it as the house without the listing naming the development (the database asks the same)
+    const bare = p.market === 'NJ' && p.stage === 'Prep' && !p.dev_project_id && !p.asana.section;
+    const house = bare && ((await x.db.select('dev_projects', { house_listing_id: p.id }, 'id', { limit: 1 })) || [])[0];
+    if (MOVES.beingBuilt(house ? Object.assign({}, p, { dev_project_id: house.id }) : p)) throw stop('The house is still being built', STAGE_SAY.built);
+    if (!x.sw || x.sw.pipeline !== true) {
+      const line = ((await x.db.select('dev_pipeline', { asana_gid: String(w.task_gid) }, 'id,gone_at', { limit: 1 })) || [])[0];
+      if (line && !line.gone_at) throw stop('The task is on ND Pipeline too, and that is not released', STAGE_SAY.pipeline);
+    }
+  }
+  if (move.loud && !back) throw stop('That change is switched off', STAGE_SAY.dark);
   if (!move.loud) {
     // The reason is stored before the "already moved on" refusal on purpose. A word left on a listing that was never moved is not shown
     // (the page needs Off market to show it) and the sync drops it after ten minutes.
@@ -524,6 +588,7 @@ async function writeStageRow(w, x) {
   }
   // a bring-back is tested by the Graveyard section alone (a status can lag), the deal move by Asana's stage alone
   const opts = { call: x.call, sections: x.sections };
+  if (more) opts.notBuilt = p.market;
   if (move.fromSection) opts.fromSection = move.fromSection; else opts.allowed = stage => MOVES.allowedFrom(word, stage);
   let res;
   try { res = await writeStage(w.task_gid, projectGid, { section: move.section }, opts); }
@@ -538,6 +603,12 @@ async function writeStageRow(w, x) {
   return res;
 }
 
+/* a stage row's market, read before it is taken; null (New York's way) when the listing is not there: the row then fails in its own words */
+async function marketOfRow(db, w) {
+  const p = w.property_id ? ((await db.select('properties', { id: w.property_id }, 'id,market', { limit: 1 })) || [])[0] : null;
+  return (p && p.market) || null;
+}
+
 async function writeWaiting(o) {
   const db = o.db, token = o.cfg && o.cfg.asanaToken;
   if (!token) return { done: 0, failed: 0 };
@@ -548,7 +619,7 @@ async function writeWaiting(o) {
   // the stage switch, read at use; old stage rows failed first, whatever it says; then its word for the page
   const swFile = o.switchFile || stageSwitchFile(o.home || (o.cfg && o.cfg.home));
   const sw = readStageSwitch(swFile);
-  try { failed += await failOldStageRows(db, clock()); } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
+  try { failed += await failOldStageRows(db, clock(), sw); } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   await sayStageSwitch(db, sw, clock(), o.stageState || SAID);
   // Start a listing's switch, said to the page beside the stage one (and only from a home the app knows: a file that is not there says nothing)
   const startFile = o.startFile || ((o.home || (o.cfg && o.cfg.home)) ? startSwitchFile(o.home || o.cfg.home) : null);
@@ -584,9 +655,9 @@ async function writeWaiting(o) {
       }
       continue;
     }
-    // a stage row is touched only while the switch says on, asked again here (it may have been switched off mid-run)
+    // a stage row is touched only while the switch says on in its listing's own market, asked again here (it may have been switched off mid-run)
     const swNow = isStage ? readStageSwitch(swFile) : null;
-    if (isStage && !swNow.on) continue;
+    if (isStage && !swNow.on && (!anyStageOn(swNow) || !stageFor(swNow, await marketOfRow(db, w)).on)) continue;   // (with New York on, writeStageRow refuses the others')
     // take it: a second helper (or a second tick) finds it no longer waiting
     const took = await db.update('asana_writes', { id: w.id, status: 'waiting' }, { status: 'working' });
     if (!took || !took.length) continue;
@@ -594,7 +665,7 @@ async function writeWaiting(o) {
     let landed = false;   // true once a section move's POST has returned: any later failure of this row is "Check Asana", never a plain one
     try {
       if (isStage) {
-        const res = await writeStageRow(w, { db, call, at: clock(), sections: o.sections, keepWhy: o.keepWhy, log: o.log, back: swNow.back === true });
+        const res = await writeStageRow(w, { db, call, at: clock(), sections: o.sections, keepWhy: o.keepWhy, log: o.log, back: swNow.back === true, sw: swNow, listings: listingsOf(o.cfg) });
         landed = !!(res && res.wrote && res.wrote.section === true);
         await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
         done++; continue;
@@ -826,7 +897,6 @@ async function writeFixRow(w, x) {
   throw old ? stop('Asana did not save it', FIX_SAY.unsaved) : stop('Asana holds something else after the change was sent', FIX_SAY.maybe);
 }
 /* ---------- a new listing's Asana task (R6 part 2: the header says the rules) ---------- */
-const MK = require('../assets/js/markets.js');
 const LINK = require('./asana/link.js');
 const NY = require('./fub/counts.js');
 const { CREATE_FIELDS } = require('./asana/allow.js');
@@ -1087,7 +1157,7 @@ async function syncOneTask(o) {
 }
 
 module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
-  writeStage, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
+  writeStage, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,
   creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };

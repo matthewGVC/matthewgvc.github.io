@@ -23,6 +23,7 @@
                `newdev` in nav and pages (stage R1, Jonathan 2026-12-17); no archived toggle, lead sentence, Errors or owner controls
      leads     which developments' lead counts a person's cards may show (stage 11d): 'all' (owner, admin, marketing), 'open' (ops: the
                developments they can already open), 'mine' (an agent: a development with a listing of theirs), 'none' (shared, no role)
+     inState(job) in one of the person's own states (narrower than inList, which keeps an ops manager another state's listed development home, D169),
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search; an agent lists only their devStates' developments, D155),
      eventInScope(ev, job), errorInScope(line, job)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
@@ -179,9 +180,13 @@
       return true;
     }
 
+    /* in one of the person's own states: what "my state's listings" means on Resell and in "N listings need you" (inList is wider) */
+    function inState(job) { return !closed && !!job && marketOk(job.market); }
+
     function inList(job) {
       if (closed || !job) return false;
-      if (job.devProjectId && !marketOk(job.market)) return false;   // another state's unit shows on its development's own page
+      // another state's unit shows on its development's own page; a home that is a listing of its own (D169) stays with an ops manager, who listed it as a development
+      if (job.devProjectId && !marketOk(job.market) && !(view === 'ops' && job.ownListing)) return false;
       if (!marketOk(job.market) && !exception(job)) return false;
       if (view === 'agent' && job.type === 'development' && !job.devProjectId && !has(devStates, job.market)) return false;   // D155: an agent lists only their own state's developments; a New York agent, none (a one-house development's house is its unit, above)
       if (narrow && !isLive(job)) return false;
@@ -190,7 +195,7 @@
 
     function eventInScope(ev, job) {
       if (closed || !ev) return false;
-      if (job) return inList(job);
+      if (job) return inList(job) && (!job.ownListing || inState(job));   // a showing at another state's home is that state's
       if (ev.property_id || ev.propertyId) return false;   // tied to a deal that isn't there
       return everyState || marketOk(ev.market);
     }
@@ -217,7 +222,7 @@
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap) { return can(who, cap); },
-      isMine: isMine, inScope: inScope, inList: inList, eventInScope: eventInScope, errorInScope: errorInScope
+      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope
     };
   }
 

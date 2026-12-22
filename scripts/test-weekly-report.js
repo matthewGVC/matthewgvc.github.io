@@ -37,6 +37,13 @@ const m34 = R.build({ properties: [prop({ match: { list: [{ code: 'M34', key: 'M
 check('an M34 line is on the agenda, by its short name', [m34.counts.agenda, /Contract closing passed/.test(m34.html)], [1, true]);
 check('another market\'s edition leaves it out', R.build({ properties: [prop()] }, { today: '2026-11-02', market: 'NYC' }).counts.contract, 0);
 check('no banned words', /\bDE\b|helper/.test(R.build({ properties: [prop({ match: { list: [{ code: 'M3', key: 'M3', text: 'Asana says $1; DE says $2.' }] } })] }, { today: '2026-11-02' }).html), false);
+/* a new development whose every home is a listing (D169): counted once, as that listing */
+{
+  const d = { id: 'dB', slug: '619-bradley', label: '619 Bradley', market: 'NJ', status: 'active', house_listing_id: 'b1', milestones: {}, facts: {}, overview: {} };
+  const h = (o) => prop(Object.assign({ id: 'b1', slug: '619-bradley-ave', label: '619 Bradley Ave', market: 'NJ', stage: 'Live', dev_project_id: 'dB', core: { address: '619 Bradley Ave' }, asana: { section: 'Active' } }, o));
+  const listed = R.build({ properties: [h()], devProjects: [d] }, { today: '2026-11-02' }).html, folded = R.build({ properties: [h({ stage: 'Prep', asana: { section: 'TJ New Dev' } })], devProjects: [d] }, { today: '2026-11-02' }).html;
+  check('a listed home\'s development leaves the no-schedule line; one still to be listed is on it', [/No schedule linked yet/.test(listed), /No schedule linked yet[\s\S]*619 Bradley/.test(folded)], [false, true]);
+}
 const n = R.build({ properties: [prop()], changes: [{ property_id: 'p1', at: '2026-11-01T10:00:00Z', field: null, note: 'Buyer\'s lender asked for the appraisal' },
   { property_id: 'p1', at: '2026-11-01T11:00:00Z', field: 'piece:showsheet', new_value: 'x.pdf', note: 'Showsheet made' }] }, { today: '2026-11-02' });
 check('notes under What changed; pieces made under Marketing', [/What changed this week[\s\S]*appraisal/.test(n.html), /Made this week[\s\S]*1 Test St/.test(n.html), /x\.pdf/.test(n.html)], [true, true, false]);

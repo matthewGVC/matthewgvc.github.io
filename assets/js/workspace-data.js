@@ -10,6 +10,9 @@
          (dev_projects.house_listing_id, D141) is one job: its house listing
          folds into it, bringing its errors (each still the listing's own,
          owner { id, table }), agents and price.
+         A development named in HOMES (D169) keeps each home once: a home at Prep in TJ New Dev folds into it
+         (job.homes [{ id, n, name, href, asanaUrl, market, agentIds }], one for each), any other is a listing with ownListing true,
+         and homesListed says every home is a listing. onceEach(all, list) then leaves that development out of a list.
          A listing Job has closed (stage Sold, Rented or Off market: the stage itself stays
          Asana's, so a closed deal comes back when Asana moves the task back; not the name
          `archived`, which a development Job already uses), archivedWhy (closed or Archived:
@@ -328,6 +331,93 @@
   /* a live development: not archived, status active (0036; a row read before 0036 has no status and counts as active) */
   function isLiveDev(d) { return !!d && !(d.archived_at || d.archived) && (d.status || 'active') === 'active'; }
 
+  /* ---------- a new development's homes (D169) ----------
+     A home shows once: under its development while it is at Prep in Asana's TJ New Dev (or the page read no section), and as a listing of
+     its own from In Prep to List on. HOMES names every house development and how many homes it is; one not named here folds only its
+     house_listing_id row, as before. A new house development is one more line here. */
+  var HOMES = { '304-union-ln': 2, '405-old-bridge-rd': 2, '315-foreman-ave': 2,
+    '308-south-st': 1, '366-north-3rd-street': 1, '401-brown-st': 1, '610-agnes': 1, '619-bradley': 1, '806-riverview-drive': 1, 'opus': 1 };
+  function homesOf(d) { return d && Object.prototype.hasOwnProperty.call(HOMES, d.slug) ? HOMES[d.slug] : 0; }
+  /* which home a row is: 1 when there is one; on a two-home lot the house listing is 1 whatever its unit, "House 2" or "2" is 2, else null */
+  function homeNo(d, p) {
+    if (homesOf(d) === 1 || p.id === d.house_listing_id) return 1;
+    var m = /^(?:house\s+)?(\d+)$/i.exec(addrUnit(p.core).unit || String(p.unit || '').trim());
+    return m ? +m[1] : null;
+  }
+  /* a development's own row; its house listing counts even when that row doesn't name the development */
+  function belongs(d, p) { return p.dev_project_id === d.id || (p.id === d.house_listing_id && !p.dev_project_id); }
+  /* its Asana task was deleted, merged away or marked a duplicate: from the row, or the column a small read asks for */
+  function goneOf(p) { return !!((p.asana && p.asana.gone) || p.gone); }
+  function inTjList(p) { var s = (p.asana && p.asana.section) || p.asana_section; return !s || s === 'TJ New Dev'; }
+  var ON_SALE = ['Live', 'Accepted offer', 'In contract'], LISTED = ['Prep', 'Sold', 'Rented'];   // not Off market: that house is still being built
+  /* one development in HOMES: marks its listings' jobs, takes the folded ones out of `jobs` and onto its own */
+  function foldHomes(d, props, jobs) {
+    var live = isLiveDev(d), total = homesOf(d), rowsOf = {}, folded = [], own = [];
+    var dj = jobs.filter(function (j) { return j.type === 'development' && j.id === d.id; })[0];
+    props.filter(function (p) { return belongs(d, p) && p.side !== 'buy' && p.stage && p.stage !== 'Archived'; }).forEach(function (p) {
+      var i = jobs.map(function (j) { return j.id; }).indexOf(p.id), n = homeNo(d, p), fold = !!dj && live && p.stage === 'Prep' && inTjList(p);
+      if (n) (rowsOf[n] = rowsOf[n] || []).push({ id: p.id, stage: p.stage, fold: fold, gone: goneOf(p) });
+      if (i === -1) return;
+      if (fold) folded.push({ n: n, job: jobs.splice(i, 1)[0] }); else { jobs[i].ownListing = true; own.push(jobs[i]); }
+    });
+    if (!dj) return;
+    // a row whose task is gone says nothing about its house while the house has another row; its own entry in `homes` is marked
+    var past = {};
+    Object.keys(rowsOf).forEach(function (n) {
+      var here = rowsOf[n].filter(function (r) { return !r.gone; });
+      if (here.length && here.length < rowsOf[n].length) { rowsOf[n].forEach(function (r) { if (r.gone) past[r.id] = true; }); rowsOf[n] = here; }
+    });
+    folded.sort(function (a, b) { return (a.n || 99) - (b.n || 99); });
+    dj.homes = folded.map(function (f) {
+      var h = { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market, agentIds: f.job.agentIds || [] };
+      if (past[h.id]) h.gone = true;
+      return h;
+    });
+    var has = function (rows, stages) { return rows.some(function (r) { return !r.fold && stages.indexOf(r.stage) !== -1; }); };
+    dj.homeRows = []; dj.homesListed = live;
+    for (var k = 1; k <= total; k++) {
+      var rows = rowsOf[k] || [];
+      dj.homeRows.push(rows.map(function (r) { return r.id; }));
+      if (!has(rows, ON_SALE) && (rows.some(function (r) { return r.fold; }) || !has(rows, LISTED))) dj.homesListed = false;
+    }
+    var takeAgents = function (h) {
+      h.agents.forEach(function (a) { if (dj.agents.indexOf(a) === -1) dj.agents.push(a); });
+      dj.agentIds = (dj.agentIds || []).concat(h.agentIds.filter(function (a) { return (dj.agentIds || []).indexOf(a) === -1; }));
+    };
+    folded.forEach(function (f) {
+      var h = f.job, first = total > 1 && f.n ? 'House ' + f.n + ': ' : '';
+      dj.match = dj.match.concat(h.match.map(function (m) { return Object.assign({}, m, { text: first + m.text, owner: { id: h.id, table: 'properties', name: h.name, asanaUrl: h.asanaUrl } }); }));
+      takeAgents(h);
+      dj.place = dj.place || h.place; dj.asanaUrl = dj.asanaUrl || h.asanaUrl;
+      if (h.id === d.house_listing_id) dj.house = { id: h.id, slug: h.slug, href: h.href };
+    });
+    own.forEach(takeAgents);   // a home that is a listing now is still on this lot, and so are its agents
+    dj.mismatches = dj.match.length;
+    if (folded.length === 1) dj.price = dj.price || folded[0].job.price;
+  }
+  /* a two-home lot's houses, in order: [{ n, id, href }], href the page of each house's listing (the house listing's is the lot's own page).
+     One row a house: one whose task isn't gone first, then one still for sale or in prep, then the last one. { open: true } leaves closed
+     houses out (an agent may not list them). [] for any other development. What the pages of a lot, and its row on the board, link to */
+  function lotHomes(d, props, o) {
+    var of = {}, rank = function (p) { return (goneOf(p) ? 0 : 2) + (CLOSED.indexOf(p.stage) === -1 ? 1 : 0); };
+    if (homesOf(d) < 2) return [];
+    (props || []).forEach(function (p) {
+      var n = belongs(d, p) && p.side !== 'buy' && p.stage && p.stage !== 'Archived' && homeNo(d, p);
+      if (n && (!of[n] || rank(p) > rank(of[n]) || (rank(p) === rank(of[n]) && CLOSED.indexOf(p.stage) !== -1))) of[n] = p;
+    });
+    return Object.keys(of).sort().filter(function (n) { return !(o && o.open && CLOSED.indexOf(of[n].stage) !== -1); }).map(function (n) {
+      return { n: +n, id: of[n].id, href: of[n].id === d.house_listing_id ? '?dev=' + encodeURIComponent(d.slug) : '?listing=' + encodeURIComponent(of[n].slug) };
+    });
+  }
+  /* `list` without the developments whose every home is a listing among `all`, the jobs this person may see (a person who may not list
+     one of them keeps the development) */
+  function onceEach(all, list) {
+    var seen = {}; (all || []).forEach(function (j) { seen[j.id] = true; });
+    return (list || []).filter(function (j) {
+      return !(j.type === 'development' && j.homesListed && j.homeRows.every(function (ids) { return ids.some(function (id) { return seen[id]; }); }));
+    });
+  }
+
   /* one development row → its Job (new developments, 2026-12): the stage is its phase (GVC_DEVMS.stageWord), the
      steps the six phases; next = the earliest open work item (overview.open), else Asana's next milestone, else the
      first open milestone with a date; units from overview.units. Only an active development asks to be linked. */
@@ -362,6 +452,8 @@
     // the build phase Asana's schedule is in goes in the hover (the job page reads schedule; the lists leave it out)
     var B = buildApi(), ph = B && d.schedule ? B.currentPhase(d.schedule) : null;
     var phaseNow = ph ? (ph.section ? B.sectionLabel(ph.section) + ': ' + ph.name : ph.name) : null;
+    // the completion: what the workspace holds; with none, the certificate of occupancy date Asana has open (D169)
+    var tco = !facts.completion && !done('tco') ? day((ov.asanaOpen || {}).tco) : null;
     var phases = M ? M.PHASES.map(function (p) { return p.name; }) : [];
     return {
       id: d.id, slug: d.slug, type: 'development', market: d.market || '', name: d.label, status: status,
@@ -372,7 +464,7 @@
       dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [],
       asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
       next: next, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
-      construction: cons, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || '',
+      construction: cons, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
       last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
     };
   }
@@ -534,8 +626,9 @@
       if (d.archived_at && !archived) return;
       jobs.push(devJob(d, today));
     });
-    // a development that is one house (D141): the house listing folds into it, so the job shows once
+    // a development that is one house (D141), or a lot of two: its homes fold into it, so each shows once (D169)
     (rows.devProjects || []).forEach(function (d) {
+      if (homesOf(d)) { foldHomes(d, rows.properties || [], jobs); return; }
       if (!d.house_listing_id || !isLiveDev(d)) return;   // a possible return or a finished one: its house listing stays its own job, so the lists that leave the development out still show the house
       var dj = jobs.filter(function (j) { return j.type === 'development' && j.id === d.id; })[0];
       var hi = -1; jobs.forEach(function (j, i) { if (j.id === d.house_listing_id && j.type !== 'development') hi = i; });
@@ -685,6 +778,7 @@
   function recentChanges(changes, jobs, n) {
     var owner = {};
     jobs.forEach(function (j) { owner[j.id] = j; });
+    jobs.forEach(function (j) { (j.homes || []).forEach(function (h) { owner[h.id] = owner[h.id] || j; }); });   // a folded home's changes are its development's
     return (changes || []).slice().sort(function (a, b) { return a.at > b.at ? -1 : 1; })
       .filter(function (c) { return c.field !== 'milestone_hints' && owner[c.property_id || c.pitch_id || c.dev_project_id]; })
       .slice(0, n).map(function (c) {
@@ -789,7 +883,7 @@
       var items = (j.match || []).map(function (m) {
         // a folded house's line stays the house listing's own (D141): it is dismissed there
         return { job: j.name, href: j.href, id: m.owner ? m.owner.id : j.id, table: m.owner ? m.owner.table : j.type === 'development' ? 'dev_projects' : j.type === 'pitch' && !j.fromDeal ? 'pitches' : 'properties',
-          code: m.code, key: m.key || m.code, text: m.text, since: m.since || null, asanaUrl: j.asanaUrl || null,
+          code: m.code, key: m.key || m.code, text: m.text, since: m.since || null, asanaUrl: (m.owner && m.owner.asanaUrl) || j.asanaUrl || null,
           paste: m.values && typeof m.values.paste === 'string' ? m.values.paste : null,
           fixAt: FIX.indexOf(m.fixAt) === -1 ? 'Matt' : m.fixAt, who: (m.who || []).slice(), help: m.help, toMatt: !!m.toMatt };
       });
@@ -891,7 +985,7 @@
   }
 
   return { devAgentIds: devAgentIds, keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
-    buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
+    HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };

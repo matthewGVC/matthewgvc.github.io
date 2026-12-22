@@ -26,6 +26,7 @@
      GVC_DEVMS.phases(row)                           → [{ key, name, state: 'done'|'progress'|'not', keys }]
      GVC_DEVMS.currentPhase(row)                     → index 0-5, or -1 when nothing is known
      GVC_DEVMS.stageWord(row)                        → 'Selling', 'Not tracked yet', …
+     GVC_DEVMS.openIn(tasks, mapped, done)           → { key: latest due day | null }: the milestones Asana still has open, less those also done (D169)
      GVC_DEVMS.nextOf(tasks, mapped, earlyGids)      → { key, name, dueOn } | null (earlyGids: early ticks not trusted)
    row = { slug, milestones, facts: { kind }, overview: { units } } (a full row or tv_board's reduced one).
 
@@ -182,6 +183,16 @@
 
   // asana-map's next. earlyGids = the early batch ticks still NOT trusted (res.early minus the passed gids):
   // those count as open; every other ticked task is done
+  function openIn(tasks, mapped, done) {
+    var out = {};
+    (tasks || []).forEach(function (t) {
+      var k = (mapped || {})[t.gid], due = t.dueOn ? String(t.dueOn).slice(0, 10) : null;
+      if (!k || t.completed || (done && done[k]) || /\(if applicable\)/i.test(t.name || '')) return;
+      if (!(k in out) || (due && (!out[k] || due > out[k]))) out[k] = due;
+    });
+    return out;
+  }
+
   function nextOf(tasks, mapped, earlyGids) {
     var early = {}, next = null, m = mapped || {};
     (earlyGids || []).forEach(function (g) { early[g] = true; });
@@ -195,5 +206,5 @@
 
   return { PHASES: PHASES, OPTIONAL: OPTIONAL, PROOF_KEYS: PROOF_KEYS, merge: merge, fromHints: fromHints, batchPassed: batchPassed,
     asanaEntries: asanaEntries, fromElliman: fromElliman, phases: phases, currentPhase: currentPhase, stageWord: stageWord,
-    nextOf: nextOf, kindOf: kindOf };
+    openIn: openIn, nextOf: nextOf, kindOf: kindOf };
 });

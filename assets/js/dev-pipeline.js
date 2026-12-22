@@ -16,13 +16,14 @@
      GVC_PIPELINE.confirmed(row, now)     false for a line nobody has touched in 60 days ("Not confirmed")
      GVC_PIPELINE.windowWords(row, today) "aiming Jan to Feb 2027", "Target passed", "Listed Oct 2026" or ''
      GVC_PIPELINE.stalled(lines, now)     { since: '14 Dec' } when the newest read is over two days old, else null
-     GVC_PIPELINE.homesWord(lines)        "2 homes (-1, -2)" for two lines on one development, else ''
+     GVC_PIPELINE.homesWord(lines)        "House 1 · House 2" for the lots of one development's lines, else ''
      GVC_PIPELINE.stateCounts(g)          "n under way, n in the pipeline" for one state group
 
    group(devs, lines, o): devs are the board's development jobs ({ id, market, status: active | dormant | finished | archived }),
    lines the dev_pipeline rows, o = { order: ['NJ','FL','NYC'], first: ['FL'], sort: fn(a, b) over jobs }. Returns the states in
    order (a state with nothing is left out; "No state yet" is last, only when a line has none):
-     { code, under: [{ job, lines }], pipeline: [line], paused: [{ job, lines } | { line }], finished: [...], archived: [...] }
+     { code, under: [{ job, lines }], pipeline: [line], paused: [{ job, lines } | { line }], finished: [...], archived: [...], listed: [job] }
+   listed: o.listed as given, the developments whose every home is now a listing (D169): in no count, their lines not drawn.
    A line whose task is gone from Asana (gone_at) is never drawn. A linked line sits with its development, which sits where the
    workspace's own status puts it, whatever the line's section says. An unlinked line: Pause is paused, Closed and Graveyard are
    archived (the owner's toggle), anything else is "in the pipeline".
@@ -107,11 +108,16 @@
     return { since: +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1] };
   }
 
-  /* two lines on one development: "2 homes (-1, -2)" */
+  /* the lots a development's lines name, once each */
+  function lotsOf(lines) {
+    return (lines || []).map(function (r) { return r.lot; }).filter(Boolean).map(String).sort().filter(function (l, i, a) { return l !== a[i - 1]; });
+  }
+  /* two lines on one development: "House 1 · House 2" */
   function homesWord(lines) {
     if (!lines || lines.length < 2) return '';
-    var lots = lines.map(function (r) { return r.lot; }).filter(Boolean).sort();
-    return lines.length + ' homes' + (lots.length === lines.length ? ' (' + lots.map(function (l) { return '-' + l; }).join(', ') + ')' : '');
+    if (!lines.every(function (r) { return r.lot; })) return lines.length + ' homes';
+    var lots = lotsOf(lines);   // a home may have two lines: name the homes
+    return lots.length < 2 ? '' : lots.map(function (l) { return 'House ' + l; }).join(' · ');
   }
 
   function sectionKind(section) {
@@ -138,8 +144,9 @@
     var by = {};
     var at = function (code) {
       var k = code && order.indexOf(code) !== -1 ? code : '';
-      return by[k] || (by[k] = { code: k || null, under: [], pipeline: [], paused: [], finished: [], archived: [] });
+      return by[k] || (by[k] = { code: k || null, under: [], pipeline: [], paused: [], finished: [], archived: [], listed: [] });
     };
+    (o.listed || []).forEach(function (j) { at(j.market).listed.push(j); });
     var shown = {};
     (devs || []).forEach(function (j) {
       shown[j.id] = true;
@@ -175,5 +182,5 @@
   }
 
   return { nyDay: today, LINKS: LINKS, STALE_DAYS: STALE_DAYS, freshness: freshness, confirmed: confirmed, windowWords: windowWords, stalled: stalled,
-    homesWord: homesWord, sectionKind: sectionKind, group: group, stateCounts: stateCounts };
+    homesWord: homesWord, lotsOf: lotsOf, sectionKind: sectionKind, group: group, stateCounts: stateCounts };
 });

@@ -322,6 +322,18 @@ check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested
   check('view as: each person is on their own roster row (so "your listings" are theirs)', PREVIEWS.filter(x => !of(x.who, { roster: win.GVC_ROSTER }).isMine({ agentIds: [win.GVC_ROSTER.filter(p => p.name === x.who.name)[0].id] }) && x.who.role === 'team').map(x => x.key), []);
 }
 
+/* a development home that is a listing of its own (D169): an ops manager elsewhere keeps it, as they had it as a development */
+{
+  const home = o => job(Object.assign({ id: 'h619', type: 'listing', market: 'NJ', stage: 'Live', devProjectId: 'dB', ownListing: true, match: [] }, o));
+  const who = ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'marli', 'katie', 'nicole', 'shared', 'tj'], of = f => who.filter(w => f(P[w]));
+  check('a listed home: listed by the every-state views, every ops manager, and its own state\'s agents', of(p => p.inList(home())), ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'marli', 'shared']);
+  check('a unit that is not its own listing is still cut for an ops manager elsewhere', P.ayuen.inList(home({ ownListing: false })), false);
+  check('inState: the person\'s own states only', of(p => p.inState(home())), ['matt', 'jonathan', 'sydney', 'james', 'marli', 'shared']);
+  check('a sold home: not listed for an agent, still for ops', [P.marli.inList(home({ stage: 'Sold', closed: true })), P.ayuen.inList(home({ stage: 'Sold', closed: true }))], [false, true]);
+  check('its Errors lines follow the list', of(p => p.errorInScope(line({}), home())), ['matt', 'jonathan', 'sydney', 'ayuen', 'james']);
+  check('a showing at it shows only in its own state', of(p => p.eventInScope({ property_id: 'h619' }, home())), ['matt', 'jonathan', 'sydney', 'james', 'marli', 'shared']);
+}
+
 if (failures.length) {
   console.error('FAIL ' + failures.length + ' of ' + (pass + failures.length));
   failures.forEach(f => console.error('  - ' + f));

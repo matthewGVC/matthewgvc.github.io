@@ -85,7 +85,7 @@ function build(rows, opts) {
     return { job: j, done: items.filter(t => t.completed).length, total: items.length, late, due: items.filter(t => B.statusOf(t, today) === 'soon') };
   });
   const scheduled = devLines.filter(d => d.total).sort((a, b) => b.late.length - a.late.length || (a.job.name < b.job.name ? -1 : 1));
-  const unscheduled = devLines.filter(d => !d.total);
+  const unscheduled = devLines.filter(d => !d.total && !d.job.homesListed);   // one whose every home is a listing is in the listings (D169)
 
   /* errors: one count for every job in this edition, and how many are over a week old */
   const errors = jobs.reduce((n, j) => n + (j.match || []).length, 0);
@@ -188,8 +188,8 @@ function build(rows, opts) {
     if (!sh || !opts.now) return '';
     const houses = new Set((rows.devProjects || []).map(d => d.house_listing_id).filter(Boolean));
     const owner = {};
-    listings.forEach(j => { if (!j.devProjectId || houses.has(j.id)) owner[j.id] = j; });
-    devs.forEach(j => { if (j.house) owner[j.house.id] = j; });
+    listings.forEach(j => { if (!j.devProjectId || j.ownListing || houses.has(j.id)) owner[j.id] = j; });
+    devs.forEach(j => { (j.homes || []).forEach(h => { owner[h.id] = h; }); if (j.house) owner[j.house.id] = j; });
     const list = S.join(sh.events, sh.typed), wait = new Set(S.waiting(list, sh.feedback, today)), by = {};
     S.week(list, opts.now).forEach(e => {
       if (!owner[e.property_id]) return;

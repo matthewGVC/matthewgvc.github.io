@@ -12,6 +12,8 @@
          links    { '<pipeline task gid>': { slug, lot } }: which development a line belongs to, and its lot ('1', '2').
                   assets/js/dev-pipeline.js holds the map (its LINKS); with none given, it is taken from there if that
                   file exists, else {}. A gid not in the map stays unlinked: no fuzzy matching, ever.
+                  A line whose task is a listing's own under a development (a home's task moved here from TJ New Dev, D169) joins that
+                  development, by the task's id only, its lot from the listing's unit.
          force    a hand run (`node helper/pipeline.js now`): ignores the run file, never the caps
 
    THE RULES
@@ -93,19 +95,23 @@ async function run(o) {
     const devs = await client.select('dev_projects', {}, 'id,slug,market');
     const bySlug = new Map(devs.map(d => [d.slug, d]));
     const existing = await client.select('dev_pipeline', {}, 'asana_gid,gone_at');
+    const homes = devs.length ? (await client.select('properties', {}, 'asana_gid,dev_project_id,unit:core->>unit', { where: ['dev_project_id=in.(' + devs.map(d => d.id).join(',') + ')'] })) || [] : [];
+    const homeOf = new Map(homes.filter(p => p.asana_gid && p.dev_project_id).map(p => [String(p.asana_gid), p]));
+    const lotNo = unit => (/^(?:house\s+)?(\d+)$/i.exec(String(unit || '').trim()) || [])[1] || null;
     const readAt = at.toISOString();
     const goneAt = new Map(existing.map(r => [r.asana_gid, r.gone_at]));
     const rows = tasks.map(raw => {
       const t = keepPipelineTask(raw, project, fieldGids);
       const link = Object.prototype.hasOwnProperty.call(links, t.gid) ? links[t.gid] : null;
-      const dev = link ? bySlug.get(link.slug) : null;
+      const own = link ? null : homeOf.get(String(t.gid));
+      const dev = link ? bySlug.get(link.slug) : own ? devs.find(d => d.id === own.dev_project_id) : null;
       const market = (dev && dev.market) || (MK.byState(t.state) || {}).code || null;
       const listing = dateOnly(t.listing);
       return {
         asana_gid: t.gid, name: plain(t.name), section: t.section, town: plain(t.town), state: market, units: units(t.units),
         company: plain(t.company), window_start: dateOnly(t.startOn), window_end: dateOnly(t.dueOn), est_listing: dateOnly(t.estListing),
         listing_date: listing && listing < today ? listing : null, done: t.completed, touched_at: t.modifiedAt, read_at: readAt,
-        dev_project_id: dev ? dev.id : null, lot: dev && link.lot !== undefined && link.lot !== null ? String(link.lot) : null,
+        dev_project_id: dev ? dev.id : null, lot: !dev ? null : own ? lotNo(own.unit) : link.lot !== undefined && link.lot !== null ? String(link.lot) : null,
         gone_at: isDuplicate(t.name) ? goneAt.get(t.gid) || readAt : null
       };
     });

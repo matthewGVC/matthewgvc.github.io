@@ -63,10 +63,10 @@ function network(taskPages, sectionPages, one) {   // one: { gid: status | [proj
 /* ---- a fake database ---- */
 function fakeDb(o) {
   o = o || {};
-  const T = { dev_projects: (o.devs || []).map(d => Object.assign({}, d)), dev_pipeline: (o.rows || []).map(r => Object.assign({}, r)) };
-  const writes = [];
-  return { T, writes,
-    select: async (t, m, cols) => T[t].map(r => Object.assign({}, r)),
+  const T = { properties: (o.props || []).map(r => Object.assign({}, r)), dev_projects: (o.devs || []).map(d => Object.assign({}, d)), dev_pipeline: (o.rows || []).map(r => Object.assign({}, r)) };
+  const writes = [], asked = [];
+  return { T, writes, asked,
+    select: async (t, m, cols, q) => (asked.push({ t, cols, where: q && q.where }), T[t]).map(r => Object.assign({}, r)),
     upsert: async (t, rows, key) => {
       if (o.failWrite) throw Object.assign(new Error('boom'), { status: 500 });
       writes.push({ t, rows: JSON.parse(JSON.stringify(rows)), key });
@@ -213,6 +213,17 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     check('a gid that only nearly matches is not linked', [by('g4').dev_project_id, by('g4').lot], [null, null]);
     check('full names map to markets (New Jersey, Florida, New York); Multiple and a blank are null', [by('g6').state, by('g7').state, by('g8').state, by('g4').state, by('g5').state], ['NJ', 'FL', 'NYC', null, null]);
     check('with no links given and no map file, nothing is linked', (await (async () => { const d = fakeDb({ devs }); await go(d, network([[task(1)]])); return d.T.dev_pipeline[0].dev_project_id; })()), null);
+  }
+
+  /* a home's own listing task moved into ND Pipeline (D169): linked by its id, never by its name */
+  {
+    const devs = [{ id: 'dU', slug: '7-made-up-rd', market: 'NJ' }];
+    const props = [{ asana_gid: 'g1', dev_project_id: 'dU', unit: 'House 2' }, { asana_gid: 'g2', dev_project_id: 'dU', unit: '1' }, { asana_gid: 'g3', dev_project_id: 'dU', unit: null }, { asana_gid: 'g4', dev_project_id: null, unit: '2' }];
+    const db = fakeDb({ devs, props }), of = g => { const r = db.T.dev_pipeline.find(x => x.asana_gid === g); return [r.dev_project_id, r.lot, r.state]; };
+    await go(db, network([thirtyEight()]), { links: { g5: { slug: '7-made-up-rd', lot: '1' } } });
+    check('a line with a home\'s own task id joins its development; the lot is the number only', ['g1', 'g2', 'g3'].map(of), [['dU', '2', 'NJ'], ['dU', '1', 'NJ'], ['dU', null, 'NJ']]);
+    check('a listing under no development links nothing; the map still does', [of('g4')[0], of('g5')], [null, ['dU', '1', 'NJ']]);
+    check('it asks for the listings of the developments in hand only', db.asked.filter(a => a.t === 'properties').map(a => [a.cols, a.where]), [['asana_gid,dev_project_id,unit:core->>unit', ['dev_project_id=in.(dU)']]]);
   }
 
   /* failures: Asana down, the database refusing; each is one log line and no row */

@@ -54,7 +54,7 @@ check('kept: coming lines only (gone, paused, closed, the graveyard and Active a
   E([L('A', 'Brielle'), L('B', 'Brielle', { gone_at: '2026-12-01' }), L('C', 'Brielle', { section: 'Pause' }), L('D', 'Brielle', { section: 'Closed' }), L('E', 'Brielle', { section: 'Graveyard' }), L('F', 'Brielle', { section: 'Active' }), L('G', 'Brielle', { section: 'DD/Approvals' })]).map(e => e.name), ['A', 'G']);
 check('kept: only the person\'s states, and never a line with no state', [E([L('A', 'Delray Beach', { state: 'FL' }), L('B', 'x', { state: null }), L('C', 'x', { state: 'NYC' })]).length, E([L('A', 'Delray Beach', { state: 'FL' })], ['FL']).length], [0, 1]);
 check('a linked line wears its development\'s name and page; one whose development this person was not offered is dropped', E([L('Their name', 'Brielle', { dev_project_id: 'd1' }), L('Hidden', 'Brielle', { dev_project_id: 'd9' })]).map(e => [e.name, e.href, e.dev]), [['12 Sample Ln', 'job/?dev=12-sample-ln', 'd1']]);
-check('a loose line opens the New Dev board', E([L('A', 'Brielle')])[0].href, 'new-dev/');
+check('a loose line opens the New Dev board at itself', E([L('A', 'Brielle', { asana_gid: '77' })])[0].href, 'new-dev/#line-77');
 {
   const two = (a, b) => E([L('Lot 1', '', Object.assign({ dev_project_id: 'd1' }, a)), L('Lot 2', 'Brielle', Object.assign({ dev_project_id: 'd1' }, b))]);
   check('two lots are one row: the sooner window, the first town given, how many homes', two({ window_start: '2027-05-15', window_end: '2027-06-15' }, {}).map(e => [e.town, e.units, e.when]), [['Brielle', 2, 'aiming Jan to Feb 2027']]);

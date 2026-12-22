@@ -22,12 +22,17 @@
   function listings(ctx) {
     var S = ctx.S, all = S.can('addFeedback'), out = {};
     if (!all && !(S.view === 'agent' && ctx.rosterId)) return null;
+    var mineAt = function (ids) { return all || (ids || []).indexOf(ctx.rosterId) !== -1; };
+    var own = {}; ctx.jobs.forEach(function (j) { if (j.type !== 'development') own[j.id] = true; });
     ctx.jobs.forEach(function (j) {
       if (j.side === 'buy') return;   // our own purchases are on none of the Overview's lists
-      var id = j.type === 'development' ? j.house && j.house.id : j.devProjectId && ctx.houses.indexOf(j.id) === -1 ? null : j.id;
-      if (!id || (S.markets && S.markets.indexOf(j.market) === -1)) return;
-      if (!all && (j.agentIds || []).indexOf(ctx.rosterId) === -1) return;
-      out[id] = j;
+      var id = j.type === 'development' ? j.house && j.house.id : j.devProjectId && !j.ownListing && ctx.houses.indexOf(j.id) === -1 ? null : j.id;
+      if (S.markets && S.markets.indexOf(j.market) === -1) return;
+      if (j.type !== 'development') { if (id && mineAt(j.agentIds)) out[id] = j; return; }
+      // a lot's houses that aren't listings yet, each by its own agents (the development's are everyone's on it), the other house by its own name and page
+      var homes = j.homes || [];
+      homes.forEach(function (h) { if (mineAt(h.agentIds)) out[h.id] = h.id === id ? j : h; });
+      if (id && !own[id] && !homes.some(function (h) { return h.id === id; }) && mineAt(j.agentIds)) out[id] = j;
     });
     return Object.keys(out).length ? out : null;
   }

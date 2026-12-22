@@ -37,7 +37,7 @@
 .pj > *{min-width:0}
 .pj .thumb{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--gvc-surface-2);color:var(--gvc-text-2);font-size:18px}
 .pj-n{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}
-.pj-n b{font:600 15px/1.3 var(--gvc-font-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pj-n b{font:600 15px/1.3 var(--gvc-font-body);overflow-wrap:anywhere;max-width:100%}   /* it wraps: the end of a name is the house or unit that tells two jobs apart */
 .pj-d{font-size:13.5px;line-height:1.35}
 .pj-d.late{color:var(--gvc-status-error-fg);font-weight:600}
 .pj-d.soft{color:var(--gvc-text-2)}
@@ -361,8 +361,8 @@ a.up-i:hover .up-n{text-decoration:underline}
   }
 
   // our own purchases never show; a development's own house listing shows on its development,
-  // as on Resell and New Dev (overhaul 1f)
-  function keep(j) { return j.side !== 'buy' && !j.devProjectId; }
+  // as on Resell and New Dev (overhaul 1f), until that house is a listing of its own (D169, GVC_WS.HOMES)
+  function keep(j) { return j.side !== 'buy' && (!j.devProjectId || j.ownListing); }
   function inMarket(j) { return !f.market || j.market === f.market; }
   function pass(j) { return keep(j) && passes(j); }
   function passes(j) {
@@ -403,7 +403,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   var theirs = null;   // worked out once per data load, market and view, not per keystroke in the search
   function theirListings() {
     if (theirs && theirs.d === data && theirs.m === f.market && theirs.v === S.view) return theirs.js;
-    var js = built().filter(keep).filter(function (j) { return (j.type === 'listing' || j.type === 'rental') && inMarket(j); });
+    var js = built().filter(keep).filter(function (j) { return (j.type === 'listing' || j.type === 'rental') && inMarket(j) && S.inState(j); });
     theirs = { d: data, m: f.market, v: S.view, js: js };
     return js;
   }
@@ -476,7 +476,7 @@ a.up-i:hover .up-n{text-decoration:underline}
   function row(j, g) {
     var k = W.keyDate(j, today), errs = g ? errsOf(g) : 0, w = warnOf(j);
     var meta = [];
-    if (manyMarkets && !f.market) meta.push(j.market);
+    if ((manyMarkets && !f.market) || (j.ownListing && !S.inState(j))) meta.push(j.market);
     if (j.type === 'rental') meta.push('Rental');
     if (j.price) meta.push(j.price); if (j.rooms) meta.push(j.rooms); if (j.place) meta.push(j.place);
     if (j.type === 'development' && j.construction) meta.push(j.construction.done + ' of ' + j.construction.total + ' built');
@@ -570,7 +570,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     var lines = mineOf(cu.late).map(toLine(true));
     var soon = mineOf(cu.soon).map(toLine(false));
     // an agent's own showings and open houses, between the dates
-    var byId = {}; deals.forEach(function (j) { byId[j.id] = j; });
+    var byId = {}; deals.forEach(function (j) { byId[j.id] = j; (j.homes || []).forEach(function (h) { byId[h.id] = h; }); });   // a home folded into its development keeps its own name and link
     (data.showings || []).forEach(function (e) {
       var j = e.property_id && byId[e.property_id], on = W.day(e.starts_at);
       var at = W.fmtWhen(e.starts_at).split(', ')[1] || '', word = KIND_WORD[e.kind] || 'Showing';
@@ -624,7 +624,7 @@ a.up-i:hover .up-n{text-decoration:underline}
 
   function render() {
     // Coming up reads every live deal in the market; the list is one row per place (GVC_PLACES.shown), on its lead deal
-    var deals = jobsNow(), js = deals.filter(pass);
+    var deals = jobsNow(), js = W.onceEach(built(), deals.filter(pass));
     var rs = GVC_PLACES.shown(deals, js, visibleRows());
     // the error total counts every job that passes the filters, closed deals too
     // the same jobs the count beside Errors adds up (every job this person sees, a development's units too), through the page's filters

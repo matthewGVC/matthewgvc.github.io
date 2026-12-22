@@ -134,6 +134,20 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('status: saved with a change row', [o.saves[0].p_set, o.saves[0].p_changes], [{ status: 'dormant' }, [{ field: 'status', old_value: 'active', new_value: 'dormant', note: 'Status: Possible return.' }]]);
     await o.ctx.close();
 
+    /* ---------- no completion on the row: Asana's open date, and it says so (D169) ---------- */
+    const TCO = Object.assign({}, HOUSE, { milestones: {}, overview: { asanaOpen: { tco: '2027-05-01' } }, facts: { kind: 'sfh', town: 'Fair Haven' } });
+    o = await open(browser, { row: TCO, canEdit: true });
+    check('completion: Asana\'s open date, From Asana', (await facts(o.page)).filter(x => x[0] === 'completion')[0][1], '1 May 2027\nFrom Asana');
+    await o.page.click('[data-edit="completion"]');
+    check('completion: editing starts empty, never with Asana\'s date typed in', await o.page.inputValue('#dfIn'), '');
+    await o.ctx.close();
+    o = await open(browser, { row: Object.assign({}, TCO, { overview: { asanaOpen: { tco: '2026-01-05' } } }), canEdit: false });
+    check('completion: an Asana date gone by says so too', await o.page.evaluate(() => (document.getElementById('dfStale') || {}).textContent), 'The completion date has passed, so these facts may be out of date.');
+    await o.ctx.close();
+    o = await open(browser, { row: Object.assign({}, HOUSE, { overview: { asanaOpen: { tco: '2027-05-01' } } }), canEdit: false });
+    check('completion: the workspace\'s own stays', (await facts(o.page)).filter(x => x[0] === 'completion')[0][1].split('\n')[0], 'Q1 2026');
+    await o.ctx.close();
+
     /* ---------- a conflict: reloads and tries once more on the fresh version ---------- */
     o = await open(browser, { row: ROW, canEdit: true, conflicts: 1 });
     q = o.page;

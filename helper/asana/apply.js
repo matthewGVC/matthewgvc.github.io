@@ -96,6 +96,8 @@
      (ignored, section "Gone from Asana"); totals.asked = { asked, waiting, gone }. All of D167's rules:
      a task named "[Duplicate]" makes nothing and freezes a listing it holds; a pipeline task of a known home (homes.js) makes no
      listing; another task behind a listing keeps the old dates, agents and checklist (keptOf).
+   - "House 2" or "2" on the street of a known two-home lot joins that development, a new listing or one already here (homes.lotAt, D169),
+     and so does its place; a task with a unit never becomes a development's house listing.
    - match: after the run, GVC_MATCH.check on every staged listing (and each
      linked development, from its 🚧 tasks) is stored in `match` where it
      changed (helper/match-store.js), found / cleared logged as source 'match'.
@@ -408,8 +410,8 @@ async function writeRun(o, sr, out, now) {
       if (!eq(next, row.next_milestone)) patch.next_milestone = next;
       const schedule = steps ? { tasks: steps } : row.schedule;
       if (steps && !eq(schedule, row.schedule)) patch.schedule = schedule;
-      // every open work item with a target date, earliest first (the board's next and overdue); only this key of overview
-      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule) });
+      // every open work item with a target date, earliest first (the board's next and overdue), and the milestones Asana has open; only these keys of overview
+      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule), asanaOpen: DEVMS.openIn(tasks, res.mapped, ae.entries) });
       if (!eq(ov, row.overview || {})) patch.overview = ov;
       const mu = matchUpdate(row, GM.check(Object.assign({}, row, { milestones: filled }), { asana: { tasks, early }, now }), now, { dev_project_id: row.id }, sr.id);
       if (mu) { patch.match = mu.match; changes.push(...mu.changes); }
@@ -432,12 +434,21 @@ async function writeRun(o, sr, out, now) {
   const newestOn = (placeId, has) => props.filter(p => p.place_id === placeId && p.side !== 'buy' && (!has || has(p)))
     .reduce((m, p) => (!m || String(p.created_at || '') >= String(m.created_at || '') ? p : m), null);
 
+  /* a house joins its lot (D169), and its place with it when the place had no development; the log says both, so both can be undone */
+  const joinedNote = (dev, place) => 'Joined the development ' + dev.label + ' (the same address)' + (place && !place.dev_project_id ? '. Its place joined too' : '');
+  async function joinPlace(place, dev) {
+    if (!place || place.dev_project_id) return;
+    await client.update('places', { id: place.id }, { dev_project_id: dev.id });
+    place.dev_project_id = dev.id;
+  }
+
   /* opt.side 'buy' (our own purchase); opt.placeId the place matchTask named (a repeat deal) */
   async function createListing(t, stage, pitch, entry, opt) {
     const side = (opt && opt.side) || 'list', buy = side === 'buy';
     const a = L.addrOf(t.name);
-    const atDev = !devOfListing[t.gid] && !A.unitKey(a.unit) && a.street ? devAt(a.street) : null;
     let core = { address: a.street, unit: a.unit || '' };
+    const lot = !buy && !devOfListing[t.gid] ? homes.lotAt(core) : null;
+    const atDev = lot || (!devOfListing[t.gid] && !A.unitKey(a.unit) && a.street ? devAt(a.street) : null);
     let facts = {};
     const f0 = factsOf(t);
     Object.keys(f0).forEach(k => { facts = F.applyFact(facts, k, 'Asana', f0[k]).facts; core[k] = facts[k].value; });
@@ -448,7 +459,7 @@ async function writeRun(o, sr, out, now) {
     const kind = MAP.factsOf(t).kind || 'sale';
     const devId = devOfListing[t.gid] || (atDev && atDev.id) || null;
     const place = (opt && opt.placeId && places.places.find(x => x.id === opt.placeId)) ||
-      await findOrMakePlace(client, places, { core, market: t.market || null, devId });
+      await findOrMakePlace(client, places, { core, market: t.market || null, devId: lot ? null : devId });
     const prev = !buy && place ? newestOn(place.id, p => GP.LIVE.indexOf(p.stage) !== -1) : null;
     const folderOf = !buy && place ? newestOn(place.id, p => !!p.drive_folder && !DR.LISTING_FOLDER.test(p.drive_folder.split('/').pop())) : null;
     const fill = prev ? GP.inherit(prev.core, core, { building: !!(place && place.building_id) }) : core;
@@ -468,12 +479,13 @@ async function writeRun(o, sr, out, now) {
       .concat(inherited.map(k => log(own, k, null, core[k], 'From the earlier deal at this place')));
     if (buy) changes.push(log(own, 'side', null, 'buy', 'Our own purchase'));
     if (folderOf) changes.push(log(own, 'drive_folder', null, row.drive_folder, 'The folder of the earlier deal at this place'));
-    if (atDev) changes.push(log(own, 'dev_project_id', null, atDev.id, buy ? 'Our own purchase for the development ' + atDev.label
-      : 'Joined the development ' + atDev.label + ' (the same address)'));
+    if (atDev) changes.push(log(own, 'dev_project_id', null, atDev.id, buy ? 'Our own purchase for the development ' + atDev.label : joinedNote(atDev, lot && place)));
+    if (lot) await joinPlace(place, lot);
     await client.insert('changes', changes);
     // a single-family new development (no house listing of its own yet) is this house: one job (D141);
     // never our purchase of its land, which doesn't keep a listing from becoming the house either
-    if (!buy && atDev && !atDev.house_listing_id && !props.some(p => p.id !== made.id && p.dev_project_id === atDev.id && p.stage !== 'Archived' && p.side !== 'buy')) {
+    // (nor a task with a unit: "House 2" is not the lot, D169)
+    if (!buy && atDev && !a.unit && !atDev.house_listing_id && !props.some(p => p.id !== made.id && p.dev_project_id === atDev.id && p.stage !== 'Archived' && p.side !== 'buy')) {
       await save('dev_projects', atDev, { house_listing_id: made.id },
         [log({ dev_project_id: atDev.id }, 'house_listing_id', null, made.id, 'Made one job: this development is the single-family house ' + (made.label || a.street))]);
     }
@@ -575,7 +587,12 @@ async function writeRun(o, sr, out, now) {
       patch.dev_project_id = devOfListing[t.gid];
       changes.push(log(own, 'dev_project_id', p.dev_project_id || null, devOfListing[t.gid]));
     }
+    // a house of a known lot that belongs to no development yet joins it (D169)
+    const lot = p.side !== 'buy' && p.stage !== 'Archived' && !p.dev_project_id && !patch.dev_project_id ? homes.lotAt(core) : null;
+    const lotPlace = lot && places.places.find(x => x.id === (patch.place_id || p.place_id));
+    if (lot) { patch.dev_project_id = lot.id; changes.push(log(own, 'dev_project_id', null, lot.id, joinedNote(lot, lotPlace))); }
     const saved = await save('properties', p, patch, changes);
+    if (saved && lot) await joinPlace(lotPlace, lot);
     // the place's name is its newest list-side deal's
     if (saved && 'label' in patch && p.place_id && newestOn(p.place_id) === p) {
       const pl = places.places.find(x => x.id === p.place_id);

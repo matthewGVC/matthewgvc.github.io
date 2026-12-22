@@ -745,20 +745,15 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ zipNumber: true, held: { zip: 7760 } }); r = await go(a, [fr({ zip: { from: null, to: '07760' } })]);
     check('a number zip of 7760 is 07760: already there', brief(r), ['done', null, 'GET']);
 
-    // the person's own save of the last hour
-    const mine = (to, min, by) => fr(END('2026-12-20', to), { id: 'old', status: 'done', asked_by: by || 'Avery Sample', done_at: ago(min) });
-    const again = async (o, prev) => { const x = fake(o), y = await go(x, [fr(END('2026-12-20', '2027-08-01')), prev]); return [y.row.status, y.row.error || null, x.bodies.length]; };
-    check('a second edit before the first was read back is written; the same from 61 minutes ago, or someone else\'s, is refused',
-      [await again({ held: { exclusiveExpiresOn: NEW } }, mine(NEW, 59)), await again({ held: { exclusiveExpiresOn: NEW } }, mine(NEW, 61)), await again({ held: { exclusiveExpiresOn: NEW } }, mine(NEW, 5, 'Blake Sample'))],
-      [['done', null, 1], ['failed', S.changed, 0], ['failed', S.changed, 0]]);
-    a = fake({ held: { exclusiveExpiresOn: '2027-05-05' } }); r = await go(a, [fr(END(NEW, '2027-08-01')), mine(NEW, 5)]);
-    check('our own save was what the person saw, but Asana now holds a correction: refused, nothing written', [brief(r), r.row.seen], [['failed', S.changed, 'GET'], { exclusiveExpiresOn: '2027-05-05' }]);
-
-    // the same box, saved from Facts: a row of field 'zip'
-    const factRow = (min, by) => ({ id: 'old', status: 'done', property_id: 'p7', field: 'zip', value: '10013', asked_by: by || 'Avery Sample', done_at: ago(min) });
-    const zipAgain = async prev => { const x = fake({ held: { zip: '10013' } }), y = await go(x, [fr({ zip: { from: '10012', to: '10021' } }), prev]); return [y.row.status, y.row.error || null, x.st.zip]; };
-    check('their own zip from Facts within the hour is what they saw; someone else\'s, or an older one, is not', [await zipAgain(factRow(5)), await zipAgain(factRow(5, 'Blake Sample')), await zipAgain(factRow(61))],
-      [['done', null, '10021'], ['failed', S.changed, '10013'], ['failed', S.changed, '10013']]);
+    // only what the person saw is ever written over: their own newer save, from here, from Facts or from another tab, is as safe as anyone's
+    const mine = (to, min) => fr(END('2026-12-20', to), { id: 'old', status: 'done', done_at: ago(min) });
+    const again = async (from, prev) => { const x = fake({ held: { exclusiveExpiresOn: NEW } }), y = await go(x, [fr(END(from, '2027-08-01')), prev]); return [y.row.status, y.row.error || null, x.bodies.length]; };
+    check('a second edit from what the first one saved is written; one from the older date is refused, their own save or not', [await again(NEW, mine(NEW, 1)), await again('2026-12-20', mine(NEW, 1))], [['done', null, 1], ['failed', S.changed, 0]]);
+    const factRow = { id: 'old', status: 'done', property_id: 'p7', field: 'zip', value: '10003', asked_by: 'Avery Sample', done_at: ago(1) };
+    a = fake({ held: { zip: '10003' } }); r = await go(a, [fr({ zip: { from: '10001', to: '10002' } }), factRow]);
+    check('a zip asked for over 10001 never replaces the 10003 the same person has saved in Facts since', [r.row.status, r.row.error, r.row.seen, a.bodies.length, a.st.zip], ['failed', S.changed, { zip: '10003' }, 0, '10003']);
+    a = fake({ held: { ccOn: '2027-02-15' } }); r = await go(a, [fr({ ccOn: { from: null, to: '2027-04-04' } }), fr({ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } }, { id: 'old', status: 'done', done_at: ago(1) })]);
+    check('a date that only had to stay is not the person\'s own save of it', [r.row.status, r.row.seen, a.bodies.length], ['failed', { ccOn: '2027-02-15' }, 0]);
 
     // the listing may have changed since it was asked
     const since = async prop => { const x = fake(), y = await go(x, [FIX1()], { prop: P7(prop) }); return [y.row.status, y.row.error || null, x.calls.length]; };

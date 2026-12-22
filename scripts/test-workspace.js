@@ -2612,18 +2612,28 @@ function part(n) {
     await t.ctx.close();
     const line = async over => { const x = await see(Object.assign({ writes: [wr('failed', over)] }, M9)); const v = [await text(x.page, li('M9') + ' .mnote'), await has(x.page, li('M9') + ' [data-here]')]; await x.ctx.close(); return v; };
     check('fix here: failed, and unsure', [await line({ error: FX.SAY.busy }), await line({ error: FX.SAY.maybe })],
-      [['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Not saved: Exclusive ends ' + w(T9) + '. Try again', 1], ['Asana did not answer. Check Asana before trying again.', 1]]);
-    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9)); await t.page.click(li('M9') + ' [data-heredo]'); await t.page.waitForTimeout(150);
-    check('fix here: Try again sends it once', asks(t), P1(VAL)); await t.ctx.close();
-    // changed in Asana since the failure: the newer date and its choices, never a Try again over it
+      [['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 1], ['Asana did not answer. Check Asana before trying again.', 1]]);
+    // a failure is never sent again by itself: the ordinary button, the reason above it, and the form with what Asana holds and what was asked for
     for (const [what, w0] of [['failed', { status: 'failed', error: FX.SAY.busy }], ['waited too long', { status: 'waiting', asked_at: new Date(real - 11 * 60e3).toISOString() }]]) {
-      const N = plus(20), rs = RS(Object.assign({ writes: [wr(w0.status, Object.assign({ value: { exclusiveExpiresOn: { from: '2025-01-01', to: T9 } } }, w0))] }, M9));
-      rs.properties[0].asana = Object.assign({}, rs.properties[0].asana, { fields: Object.assign({}, rs.properties[0].asana.fields, { [FX.asanaField('exclusiveExpiresOn')]: N }) });
-      t = await see(null, { rows: rs });
-      const was = await text(t.page, li('M9') + ' .mnote'); await t.page.click(li('M9') + ' [data-heredo]'); await t.page.waitForTimeout(150);
-      check('fix here: ' + what + ', and changed in Asana since: the newer date, then the form with both, nothing sent', [was, await text(t.page, li('M9') + ' .fxu'), asks(t).length],
-        ['Not saved. Asana already says ' + w(N) + ' for Exclusive ends. Look again', 'Asana has ' + w(N) + '. You asked for ' + w(T9) + '. Use it', 0]); await t.ctx.close();
+      t = await see(Object.assign({ writes: [wr(w0.status, w0)] }, M9)); p = t.page;
+      const was = [await has(p, li('M9') + ' [data-heredo]'), await text(p, li('M9') + ' .mnote')]; await p.click(li('M9') + ' [data-here]');
+      check('fix here: ' + what + ': no second button; the form has both dates under the reason, nothing sent', [was[0], await text(p, li('M9') + ' .mnote') === was[1], await text(p, li('M9') + ' .fxu'), asks(t).length], [0, true, 'Asana has ' + w(Y) + '. You asked for ' + w(T9) + '. Use it', 0]);
+      await p.click(li('M9') + ' [data-hereuse]'); await p.click(li('M9') + ' [data-heresave]'); await p.waitForTimeout(150);
+      check('fix here: ' + what + ': saved again from the form', asks(t), P1(VAL)); await t.ctx.close();
     }
+    // the exclusive's start saved a minute ago is known on the end date's line
+    t = await see({ list: [L('M9', { expires: Y })], days: { exclusiveOn: plus(45), exclusiveExpiresOn: Y }, writes: [wr('done', { value: { exclusiveOn: { from: plus(45), to: '2026-01-05' } } })] }); p = t.page;
+    await p.click(li('M9') + ' [data-here]'); await p.fill(li('M9') + ' [data-herein]', T9); await p.click(li('M9') + ' [data-heresave]'); await p.waitForTimeout(150);
+    check('fix here: the end date is judged by the start saved a minute ago', asks(t), P1(VAL)); await t.ctx.close();
+    // Contract closing holds the day already, from a save not read back yet
+    t = await see({ list: [L('M33', { closedOn: T5 })], days: { closedOn: T5 }, writes: [wr('failed', { id: 'b', error: FX.SAY.busy, value: { closedOn: { from: T5, to: null }, ccOn: { from: T5, to: T5 } } }), wr('done', { id: 'a', value: { ccOn: { from: null, to: T5 } } })] }); p = t.page;
+    await p.click(li('M33') + ' [data-here]'); await p.click(li('M33') + ' [data-heresave]'); await p.waitForTimeout(150);
+    check('fix here: M33, moved to a day Contract closing holds already: it must still be there', asks(t), P1({ closedOn: { from: T5, to: null }, ccOn: { from: T5, to: T5 } })); await t.ctx.close();
+    // the zip saved in Facts since the failure, not read back yet: that is what the line is about, and the older one can't be sent
+    { const Z = { list: [L('M26', { asana: '10001', de: '10002' })], days: { zip: '10001' } }, bad = wr('failed', { id: 'b', error: FX.SAY.busy, asked_at: iso(real - 5 * 60e3), value: { zip: { from: '10001', to: '10002' } } }), good = s_ => wr(s_, { id: 'c', field: 'zip', value: '10003', seen: { v: '10001' } });
+      const at = async writes => { const x = await see(Object.assign({ writes }, Z)); const v = [await text(x.page, li('M26') + ' .mnote'), await has(x.page, li('M26') + ' [data-here]')]; await x.ctx.close(); return v; };
+      check('fix here: a zip that failed, then saved in Facts: our newer save is shown and the button waits for it', [await at([bad]), await at([good('waiting'), bad]), await at([good('done'), bad])],
+        [['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 1], [SAVING, 0], ['Asana has it. This page catches up in a minute or two.', 0]]); }
     // Asana had something newer: Look again waits for it, then the form opens with both
     const S = plus(10), nr = RS(Object.assign({ writes: [wr('failed', { error: FX.SAY.changed, seen: { exclusiveExpiresOn: S } })] }, M9));
     t = await see(null, { rows: nr }); p = t.page; await p.click(li('M9') + ' [data-heredo]');
@@ -2636,9 +2646,6 @@ function part(n) {
     check('fix here: refused by the database: said on the line, the form keeps the date', [await text(p, li('M9') + ' .msg'), await p.$eval(li('M9') + ' [data-herein]', i => i.value)], ['Asana is being updated for this listing right now. Try again in a few minutes.', T9]);
     const at = pg => pg.evaluate(() => { const a = document.activeElement; return ['data-heresave', 'data-heredo', 'data-herein'].filter(n => a.hasAttribute(n))[0] || a.tagName; });
     check('fix here: refused: the focus is back on Save', await at(p), 'data-heresave');
-    await t.ctx.close();
-    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9), { refuseFix: 'busy' }); p = t.page; await p.click(li('M9') + ' [data-heredo]'); await p.waitForTimeout(150);
-    check('fix here: a refused Try again: the focus is back on it', [await text(p, li('M9') + ' .msg'), await at(p)], ['Asana is being updated for this listing right now. Try again in a few minutes.', 'data-heredo']);
     await t.ctx.close();
     t = await see(M9); p = t.page; await p.click(li('M9') + ' [data-here]'); await p.focus(li('M9') + ' [data-herein]'); await p.keyboard.press('Enter');
     const none = [await form(p, 'M9').then(f => f && f[3]), asks(t).length];
@@ -2662,13 +2669,13 @@ function part(n) {
     await p.evaluate(() => { const b = document.querySelector('[data-here]'); b.disabled = false; b.click(); });
     check('fix here: View as: a forced click opens and sends nothing', [await has(p, '.fxf'), asks(t).length, t.errors], [0, 0, []]);
     await t.ctx.close();
-    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9), { init: ['sessionStorage.setItem("gvc.viewas", "ops-nyc");'] }); p = t.page;
+    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.changed, seen: { exclusiveExpiresOn: plus(10) } })] }, M9), { init: ['sessionStorage.setItem("gvc.viewas", "ops-nyc");'] }); p = t.page;
     await p.evaluate(() => { const b = document.querySelector('[data-heredo]'); b.disabled = false; b.click(); });
-    check('fix here: View as: nor a forced Try again', asks(t).length, 0); await t.ctx.close();
+    check('fix here: View as: nor a forced Look again', [asks(t).length, await has(p, '.fxf')], [0, 0]); await t.ctx.close();
 
     /* a phone */
-    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9), { viewport: { width: 390, height: 844 } }); p = t.page;
-    check('fix here: phone: "Fix it here" is 44 px, and so is "Try again", which leaves the sentence\'s lines as they were', await p.$eval(li('M9'), l => {
+    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.changed, seen: { exclusiveExpiresOn: plus(10) } })] }, M9), { viewport: { width: 390, height: 844 } }); p = t.page;
+    check('fix here: phone: "Fix it here" is 44 px, and so is "Look again", which leaves the sentence\'s lines as they were', await p.$eval(li('M9'), l => {
       const n = l.querySelector('.mnote'), b = n.querySelector('[data-heredo]'), tall = b.getBoundingClientRect().height, was = n.getBoundingClientRect().height;
       b.style.cssText = 'display:inline;min-height:0;margin:0;padding:0';
       return [l.querySelector('[data-here]').getBoundingClientRect().height >= 44, tall >= 44, Math.abs(n.getBoundingClientRect().height - was) <= 1]; }), [true, true, true]);

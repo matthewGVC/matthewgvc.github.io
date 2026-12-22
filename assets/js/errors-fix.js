@@ -4,7 +4,7 @@
    sent on by the desktop app, and the read that brings the date back judges the line again, so nobody presses Mark fixed.
 
      GVC_ERRORS_FIX.set(ctx)       on each load of the page: ctx = { rows, sw, me, sees, rowOf(id), esc, redraw(it), reload(), today }
-                                   rows: the last day's asana_writes of field 'fix', newest first; sw: the sync_state row 'fix-write'
+                                   rows: the last day's asana_writes of field 'fix', 'zip' and 'listingUrl', newest first; sw: the sync_state row 'fix-write'
      GVC_ERRORS_FIX.parts(it)      → { btn, form, status } the line's pieces of HTML ('' where there is nothing to draw)
      GVC_ERRORS_FIX.click(b, li, it)   → true when the click was one of its own
      GVC_ERRORS_FIX.after()        after the lines are drawn: watches what is on its way, and opens a form "Look again" waited for
@@ -29,9 +29,10 @@
     if (!offer) return null;
     var keys = {};
     offer.options.forEach(function (o) { if (o.input) keys[o.input] = 1; Object.keys(o.set || {}).forEach(function (k) { keys[k] = 1; }); });
-    var mine = (C.rows || []).filter(function (w) { return w.property_id === row.id && Object.keys(w.value || {}).some(function (k) { return keys[k]; }); });
+    var at = Date.now(), all = (C.rows || []).filter(function (w) { return w.property_id === row.id; }).map(function (w) { return FX().asFix(w, at); }).filter(Boolean);
+    var mine = all.filter(function (w) { return Object.keys(FX().changes(w.value)).some(function (k) { return keys[k]; }); });   // the line's own; `all` are the listing's
     var held = FX().stored(row);
-    return { row: row, offer: offer, rows: mine, held: held, on: FX().isOn(C.sw, row.market, Date.now()), line: FX().lineOf(mine, held, row.kind, Date.now()) };
+    return { row: row, offer: offer, rows: mine, all: all, held: held, on: FX().isOn(C.sw, row.market, Date.now()), line: FX().lineOf(mine, held, row.kind, Date.now()) };
   }
   function looking(it) { return again && again.line === keyOf(it) ? again : null; }
 
@@ -45,7 +46,7 @@
     if (!l) return '';
     var pre = C.me && C.me.preview;
     return '<span class="fxs' + (/^(newer|failed|old|unsure)$/.test(l.kind) ? ' bad' : '') + '" tabindex="-1" data-state="' + l.kind + '">' + C.esc(l.text).replace('Check Asana', link(a.row, 'Check Asana')) + '</span>' +
-      (l.act && a.on ? ' <button class="lnk do" type="button" data-heredo="' + l.act + '"' + (pre ? ' disabled' : '') + '>' + (l.act === 'look' ? 'Look again' : 'Try again') + '</button>' + (pre ? ' <span class="pre">Preview only</span>' : '') : '');
+      (l.kind === 'newer' && a.on ? ' <button class="lnk do" type="button" data-heredo' + (pre ? ' disabled' : '') + '>Look again</button>' + (pre ? ' <span class="pre">Preview only</span>' : '') : '');
   }
   function parts(it) {
     var a = about(it), none = { btn: '', form: '', status: '' };
@@ -59,10 +60,11 @@
 
   /* ---------- the form ---------- */
   function formHtml(it, a) {
-    var o = a.offer, esc = C.esc, id = 'fx-' + it.id + '-' + it.key.replace(/\W/g, ''), g = looking(it), pick = o.pick;
+    var o = a.offer, esc = C.esc, id = 'fx-' + it.id + '-' + it.key.replace(/\W/g, ''), g = looking(it), pick = o.pick, l = a.line;
+    var asked = FX().changes(g ? g.row.value : l && (l.kind === 'failed' || l.kind === 'old') ? l.row.value : {}), seen = now(a);   // what a failed save asked for
     var opts = o.options.map(function (x, i) {
-      var iid = id + '-' + i, w = g && x.input && g.row.value[x.input], own = w && w.to;
-      var use = own ? { label: 'Use it', value: own, say: (a.held[x.input] ? 'Asana has ' + FX().words(a.held[x.input]) + '. ' : '') + 'You asked for ' + FX().words(own) + '. ' } : x.use;
+      var iid = id + '-' + i, own = x.input && asked[x.input];
+      var use = own ? { label: 'Use it', value: own, say: (seen[x.input] ? 'Asana has ' + FX().words(seen[x.input]) + '. ' : '') + 'You asked for ' + FX().words(own) + '. ' } : x.use;
       var box = x.input ? '<input class="inp" type="date" id="' + iid + '" data-herein="' + i + '"' + (pick ? ' aria-label="' + esc(x.label) + '"' : '') + '>' +
         (use ? '<span class="fxu">' + esc(use.say || '') + '<button class="lnk" type="button" data-hereuse="' + esc(use.value) + '" data-for="' + iid + '">' + esc(use.label) + '</button></span>' : '') : '';
       if (pick) return '<div class="fxo"><label class="fxr"><input type="radio" name="' + id + '" value="' + i + '"> <span>' + esc(x.label) + '</span></label>' + box + '</div>';
@@ -107,7 +109,7 @@
     return FX().ask(o.set || set, now(a), o.hold);
   }
   /* what the person sees now: Asana's dates as last read, with a change of ours laid over them until it is read back */
-  function now(a) { return Object.assign({}, a.held, FX().overlay(a.rows, a.held, Date.now())); }
+  function now(a) { return Object.assign({}, a.held, FX().overlay(a.all, a.held, Date.now())); }
 
   /* `p`: ask_fix's p_set. `b`: the button that was pressed: a refusal puts the focus back on it */
   function send(li, it, a, p, b) {
@@ -139,13 +141,11 @@
     else if (b.hasAttribute('data-hereoff')) shut(li);
     else if (b.hasAttribute('data-hereuse')) { var i = global.document.getElementById(b.getAttribute('data-for')); i.value = b.getAttribute('data-hereuse'); i.focus(); chose(li.querySelector('.fxf'), i); }
     else if (b.hasAttribute('data-heresave')) send(li, it, a, setOf(li.querySelector('.fxf'), a), b);
-    else if (a.line && a.line.act === 'look') {
+    else if (a.line && a.line.kind === 'newer') {
       again = { line: keyOf(it), id: it.id, row: a.line.row, ready: FX().caughtUp(a.line.row, a.held), late: false };
       since = Date.now();
       li = draw(it, true);
       if (again.ready) openForm(li, it, about(it)); else watch();
-    } else if (a.line && a.line.act === 'retry') {
-      send(li, it, a, FX().again(a.line.row, a.held), b);
     }
     return true;
   }
@@ -193,7 +193,7 @@
   }
   // select=*, never the newest column by name: a read must not fail while the database is a step behind
   function read() {
-    return global.GVC_PROPS.call('/rest/v1/asana_writes?field=eq.fix&select=*&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString()) + '&order=asked_at.desc&limit=200')
+    return global.GVC_PROPS.call('/rest/v1/asana_writes?field=in.(fix,zip,listingUrl)&select=*&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - 864e5).toISOString()) + '&order=asked_at.desc&limit=200')
       .catch(function () { return null; });
   }
 

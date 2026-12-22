@@ -27,7 +27,7 @@
   var FX = function () { return global.GVC_ASANA_FIX; };
   var again = null;   // "Look again" across the page's own reload: { id, row, since, late, ready }
   var st = fresh(null);
-  function fresh(row) { return { row: row, sw: null, rows: [], read: false, seen: {}, mine: {}, draft: null, msg: '', busy: false, timer: null, since: 0 }; }
+  function fresh(row) { return { row: row, sw: null, rows: [], read: false, seen: {}, mine: {}, draft: null, busy: false, timer: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -82,7 +82,7 @@
     }
     if (!l) return '';
     var off = preview(ctx) || st.busy ? ' disabled' : '', on = FX().isOn(st.sw, ctx.row.market, Date.now());
-    var act = l.act && on ? ' <button class="linkb" type="button" id="datesAct" data-act="' + l.act + '"' + off + '>' + (l.act === 'look' ? 'Look again' : 'Try again') + '</button>' +
+    var act = l.act && on ? ' <button class="linkb" type="button" id="datesAct""' + off + '>' + 'Look again' + '</button>' +
       (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') : '';
     return '<p class="sa-line' + (/^(newer|failed|old|unsure)$/.test(l.kind) ? ' bad' : '') + '" id="datesLine" data-state="' + l.kind + '" tabindex="-1">' +
       esc(l.text).replace('Check Asana', asanaLink(ctx, 'Check Asana')) + act + '</p>';
@@ -137,7 +137,7 @@
     var d = sheet(), btn = $('datesBtn');
     if (!d || d.open || st.busy) return;
     if (!draft) { st.seen = seenNow(ctx); st.mine = mine || {}; }
-    st.draft = draft || {}; st.msg = ''; $('datesMsg').textContent = '';
+    st.draft = draft || {};
     d.innerHTML = formHtml(ctx);
     Object.keys(st.draft).forEach(function (k) { if ($('da-' + k)) $('da-' + k).value = st.draft[k]; });
     $('datesSave').disabled = !changed(ctx);
@@ -165,30 +165,21 @@
   function send(ctx, set) {
     if (st.busy || preview(ctx)) return;
     st.busy = true;
-    var form = isOpen(), mine = st, off = function (on) { [].slice.call(($('datesAskHost') || document).querySelectorAll('button')).forEach(function (b) { b.disabled = on; }); };
+    var mine = st, off = function (on) { [].slice.call(($('datesAskHost') || document).querySelectorAll('button')).forEach(function (b) { b.disabled = on; }); };
     off(true);
     call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_set: set }) }).then(function (r) {
       if (st !== mine) return;
       var row = Array.isArray(r) ? r[0] : r;
-      st.busy = false; st.msg = ''; st.since = Date.now(); again = null;
-      if (form) closeForm(false);
+      st.busy = false; st.since = Date.now(); again = null;
+      closeForm(false);
       if (row && row.id) st.rows = [row].concat(st.rows);
       paint(ctx);
       if ($('datesLine')) $('datesLine').focus();
     }, function (e) {
       if (st !== mine) return;
       st.busy = false; off(false);
-      if (form && isOpen()) { step(null); err(FX().said(e)); } else refused(FX().said(e));
+      if (isOpen()) { step(null); err(FX().said(e)); }
     });
-  }
-  /* a refused "Try again": said under the line, the focus back on its button */
-  function refused(text) { st.msg = text; $('datesMsg').textContent = text; if ($('datesAct')) $('datesAct').focus(); }
-  /* Try again: the same dates, from what the person saw the first time, so a date that has moved in Asana since is never written over */
-  function retry(ctx, w) {
-    var set = FX().again(w, held(ctx));
-    var no = FX().refuse(FX().changes(set), ctx.row, FX().nyDay(Date.now()), seenNow(ctx));
-    if (no) { refused(no); return; }
-    send(ctx, set);
   }
   function look(ctx, w) {
     var a = again = { id: ctx.row.id, row: w, since: Date.now(), late: false, ready: false };
@@ -203,7 +194,6 @@
     if ($('dealDatesHost')) $('dealDatesHost').innerHTML = listHtml(ctx);
     if (!$('datesAskHost')) return;
     $('datesLineHost').innerHTML = lineHtml(ctx);
-    $('datesMsg').textContent = st.msg;
     // drawn again only when it would differ, so a read landing in the background never takes the focus off the link
     var h = controlHtml(ctx), c = $('datesControl');
     if (c._was !== h) { c.innerHTML = h; c._was = h; }
@@ -211,8 +201,7 @@
     var a = looking(ctx);
     if (a && a.ready && $('datesBtn')) {
       again = null;
-      var mine = {};
-      Object.keys(a.row.value || {}).forEach(function (k) { mine[k] = a.row.value[k].to; });
+      var mine = FX().changes(a.row.value);
       $('datesLineHost').innerHTML = lineHtml(ctx); bind(ctx);
       if (!preview(ctx)) openForm(ctx, mine);
     }
@@ -223,7 +212,7 @@
     if (btn && !btn.disabled && !btn._da) { btn._da = true; btn.addEventListener('click', function () { if (isOpen()) closeForm(); else openForm(ctx); }); }
     if (act && !act.disabled && !act._da) {
       act._da = true;
-      act.addEventListener('click', function () { var l = line(ctx); if (!l || preview(ctx) || st.busy || isOpen()) return; if (act.getAttribute('data-act') === 'look') look(ctx, l.row); else retry(ctx, l.row); });
+      act.addEventListener('click', function () { var l = line(ctx); if (!l || preview(ctx) || st.busy || isOpen()) return; look(ctx, l.row); });
     }
     if (!d || d._da) return;
     d._da = true;
@@ -299,7 +288,7 @@
     html: function (ctx) {
       var ready = may(ctx) && st.row === ctx.row && st.read;
       return '<div id="dealDatesHost">' + listHtml(ctx) + '</div>' + (may(ctx) ? '<div class="da" id="datesAskHost"><div id="datesLineHost" role="status">' + (ready ? lineHtml(ctx) : '') + '</div>' +
-        '<p class="fmsg" id="datesMsg" role="alert"></p><div id="datesControl"></div></div>' : '');
+        '<div id="datesControl"></div></div>' : '');
     },
     wire: function (ctx) {
       if (!fits(ctx)) return;

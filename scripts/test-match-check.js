@@ -769,6 +769,10 @@ check('M2: Nicole Sobol\'s own rental: nothing (her rentals are never in Asana)'
 check('M2: Nicole Sobol\'s sale: the line', (M.checkDeListing(nicole({ kind: 'sale' })) || {}).code, 'M2');
 check('M2: a rental Nicole shares with the team: the line', (M.checkDeListing(nicole({ courtesy: 'Douglas Elliman: John Gasdaska, Nicole Sobol' })) || {}).code, 'M2');
 
+/* the two zip readers the zip fill shares (helper/zip-fill.js): Elliman's zip is its own, else the five digits ending its link */
+check('zip5: five digits, whatever it was typed as', [M.zip5('10021'), M.zip5(7701), M.zip5('07701-1234'), M.zip5('n/a'), M.zip5('')], ['10021', '07701', '07701', null, null]);
+check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ zip: '10021', listingUrl: 'https://www.elliman.com/x/1-test-st-new-york-ny-10022/9' }), M.deZip({ zip: null, listingUrl: 'https://www.elliman.com/x/1-test-st-new-york-ny-10022/9' }), M.deZip({ listingUrl: 'https://www.elliman.com/x/10022' }), M.deZip(null)], ['10021', '10022', null, null]);
+
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);

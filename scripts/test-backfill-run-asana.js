@@ -163,6 +163,37 @@ const taskOf = (name, extra) => ({ name, custom_fields: [text('fh', '📍 City/H
     check('no story option: neither the rename nor the field fill sends a comment', [q1.done, q2.done, Q.tasks.t1.stories || []], [true, true, []]);
   }
 
+  /* the zip fill's needs (R10): a check on the task just read, before anything is sent; and a zip compared as five digits */
+  {
+    const opts = [], live = Object.assign(taskOf('6 Sample Rd'), { completed: false, memberships: [{ project: { gid: 'P1' }, section: { name: '🟢  Active' } }] });
+    const A = fakeAsana({ t1: live }, {}), call = async (m, p, b) => { if (m === 'GET') opts.push(decodeURIComponent(p)); return A.call(m, p, b); };
+    const op = { op: 'asana-field', gid: 't1', field: '📍 Zip', value: '07701' }, seen = [];
+    const no = await AB.applyAsana(op, { call, check: async (t, f) => { seen.push([t.name, t.completed, t.memberships[0].project.gid, f.name]); return 'It was moved'; } });
+    check('a check that says why not: nothing is written, and the reason comes back', [no, A.calls.map(c => c.method)], [{ done: false, why: 'It was moved' }, ['GET']]);
+    check('the check is handed the task as just read, and its field', seen, [['6 Sample Rd', false, 'P1', '📍 Zip Code']]);
+    check('the read asks for the name, the projects and completion', ['name', 'completed', 'memberships.project.gid'].every(k => opts[0].split('opt_fields=')[1].split(',').indexOf(k) !== -1), true);
+    let threw = null; try { await AB.applyAsana(op, { call, check: async () => { throw new Error('stop here'); } }); } catch (e) { threw = e.message; }
+    check('a check that throws: nothing is written', [threw, A.calls.some(c => c.method === 'PUT')], ['stop here', false]);
+    const yes = await AB.applyAsana(op, { call, check: async () => null });
+    check('a check that passes: written, no comment', [yes.done, A.tasks.t1.custom_fields[1].display_value, A.tasks.t1.stories || []], [true, '07701', []]);
+    let asked = 0; const full = await AB.applyAsana(op, { call, check: async () => { asked++; return null; } });
+    check('a filled zip never reaches the check', [full.done, full.why, asked], [false, 'Zip is already filled', 0]);
+    // undo: the same check, and the same read
+    const before = { gid: 't1', field: '📍 Zip', value: null }, uop = { op: 'asana-field', gid: 't1', field: '📍 Zip' };
+    const un = await AB.undoAsana(uop, before, { call, after: { value: '07701' }, check: async t => 'Moved: ' + t.memberships.length });
+    check('undo: a check that says why not', [un, A.tasks.t1.custom_fields[1].display_value], [{ done: false, why: 'Moved: 1' }, '07701']);
+    A.tasks.t1.custom_fields[1].display_value = '7701';
+    check('undo compares a zip as five digits: 7701 is still 07701', [await AB.undoAsana(uop, before, { call, after: { value: '07701' } }), A.tasks.t1.custom_fields[1].display_value], [{ done: true }, null]);
+    for (const [now, ours] of [['07702', '07701'], [null, '07701'], ['near the park', 'by the sea']]) {
+      A.tasks.t1.custom_fields[1].display_value = now;
+      let e1 = null; try { await AB.undoAsana(uop, before, { call, after: { value: ours } }); } catch (e) { e1 = e.message; }
+      check('undo refuses a zip that is not ours any more (' + now + ')', [e1, A.tasks.t1.custom_fields[1].display_value], ['Changed since the run', now]);
+    }
+    A.tasks.t1.custom_fields[2].display_value = '7701';
+    let e2 = null; try { await AB.undoAsana({ op: 'asana-field', gid: 't1', field: '📍 County' }, before, { call, after: { value: '07701' } }); } catch (e) { e2 = e.message; }
+    check('any other field is still compared as text', e2, 'Changed since the run');
+  }
+
   check('asanaCaller needs the token', (() => { try { AB.asanaCaller({}); return null; } catch (e) { return e.message; } })(), 'No Asana token yet: add asanaToken to the helper\'s config.');
 
   console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

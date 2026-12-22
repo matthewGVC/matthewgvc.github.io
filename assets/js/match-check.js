@@ -49,6 +49,8 @@
      merge(prevMatch, list, now) → { match: { list, dismissed, waiting? }, found, cleared, changed }
          the stored shape; since carried over; found / cleared keys for the log;
          waiting (list.waiting) kept only while there is some
+     zip5(v), deZip(de)        a zip as five digits; Elliman's zip for a listing (its own, else its link's). Shared with
+                               helper/asana-backfill.js and helper/zip-fill.js
      rosterDrift(roster, people, inactive) → [{ name, text }]   D71, not per job
          inactive: names the roster keeps off on purpose (GVC_ROSTER_INACTIVE), never
          "not on the roster"; a DE profile link is expected of agents only (Sales Agents,
@@ -255,6 +257,8 @@
     var m = /^(\d{5})/.exec(s);
     return m ? m[1] : null;
   }
+  /* Elliman's own zip for a listing: the snapshot's, else the five digits that end its link; else null */
+  function deZip(de) { return de ? zip5(de.zip) || zip5((/-(\d{5})\/[^\/]+\/?$/.exec(de.listingUrl || '') || [])[1]) : null; }
   function folderIdOf(url) {
     var m = /\/folders\/([\w-]+)/.exec(url || '') || /[?&]id=([\w-]+)/.exec(url || '');
     return m ? m[1] : null;
@@ -545,7 +549,7 @@
       }
 
       /* M26: zip */
-      var az = zip5(f['📍 Zip']), dz = zip5(de.zip) || zip5((/-(\d{5})\/[^\/]+\/?$/.exec(de.listingUrl || '') || [])[1]);
+      var az = zip5(f['📍 Zip']), dz = deZip(de);
       if (az && dz && az !== dz) add('M26', 'M26', 'Asana\'s Zip is ' + az + '; DE says ' + dz + '.', { asana: az, de: dz }, 'Asana');
     }
 
@@ -902,5 +906,5 @@
   };
 
   return { check: check, cardOf: cardOf, checkDeListing: checkDeListing, statusSince: statusSince, sectionDisagrees: sectionDisagrees,
-    applyDismissed: applyDismissed, merge: merge, rosterDrift: rosterDrift, KEY: KEY };
+    applyDismissed: applyDismissed, merge: merge, rosterDrift: rosterDrift, zip5: zip5, deZip: deZip, KEY: KEY };
 });

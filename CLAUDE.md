@@ -350,9 +350,11 @@ still owes sits at its foot for marketing, and on the Tasks card for everyone el
 
 ### Since you last looked
 The Overview opens on a few plain sentences about what changed on the listings a person answers for (an agent's own, an ops manager's
-markets, the whole book for the owner, admins and marketing), one line a listing, and nothing at all when nothing changed. The rules are
-`assets/js/since.js` (`node scripts/test-since.js`): it reads only a change row's listing, time, field and source, never a price, a name or
-the row's note, and it makes no read of its own. The last look is kept in the browser only (`gvc.since.<email>`), never under View as. An
+markets, the whole book for the owner, admins and marketing) and on their developments (an ops manager's own states, an agent's the ones they
+have a home on), one line a listing or development, and nothing at all when nothing changed. The rules are `assets/js/since.js`
+(`node scripts/test-since.js`): it reads only a change row's listing, time, field and source, never a price, a name or the row's note, and it
+makes no read of its own. A development's milestone and completion values are compared with what it holds now, never shown; a milestone
+filled in late, for a day over 30 days before, says nothing. The last look is kept in the browser only (`gvc.since.<email>`), never under View as. An
 ops manager's lead line says "N listings need you" with up to three names; everyone else's "N errors" is as it was.
 
 ### The search, and what is coming to market nearby

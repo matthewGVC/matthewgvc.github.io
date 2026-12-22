@@ -210,7 +210,48 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   check('only the allowed columns of a row are read (the others throw here)', got, [[1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0]]);
   const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'since.js'), 'utf8');
   check('since.js never reads a row\'s note', [/\.note\b/.test(src), /\[\s*['"]note['"]\s*\]/.test(src)], [false, false]);
-  check('since.js prints no value of a row: new_value is only tested, old_value only compared', [(src.match(/new_value/g) || []).length, (src.match(/old_value/g) || []).length], [1, 3]);
+  check('since.js uses a row\'s values in these places only: tested or compared, never shown (a new one needs a look)', [(src.match(/new_value/g) || []).length, (src.match(/old_value/g) || []).length], [5, 5]);
+}
+
+/* ---------- developments ---------- */
+{
+  const MS = require('../assets/js/dev-milestones.js');
+  const on = d => ago(d).slice(0, 10);
+  const E = (d, src, over) => Object.assign({ done: true, on: on(d), source: src || 'Asana', auto: true, note: 'Asana: Dana Planted $9,999,999', evidence: 'e' + d }, over);
+  const dev = (id, over, row) => Object.assign({ id, name: id + ' Dev', href: 'job/?dev=' + id, live: true, homes: [], row: Object.assign({ slug: id, status: 'active', milestones: {}, facts: { kind: 'multi' }, overview: {} }, row) }, over);
+  const dr = (id, field, days, was, now, over) => Object.assign({ dev_project_id: id, field, at: ago(days), source: 'Asana', old_value: was, new_value: now, note: 'Dana Planted' }, over);
+  const drun = (devs, changes, over) => SN.devLines(Object.assign({ devs, changes, from: NOW - 7 * DAY, now: NOW, phaseOf: r => MS.currentPhase(r) >= 0 ? MS.stageWord(r) : null, labels: WS.DEV_LABEL, dateKeys: DATE_KEYS, factNames: FACT_NAMES }, over));
+  const said = (ms, rows, row, over) => drun([dev('d', over, Object.assign({ milestones: ms }, row))], rows).map(l => l.text);
+  const flat = x => Object.keys(x).sort().reverse().reduce((m, k) => { m[k] = x[k]; return m; }, {});
+
+  const R1 = E(2), F1 = E(3), B1 = E(1);
+  check('dev: a milestone ticked off, whatever the key order', said({ finishes: R1 }, [dr('d', 'milestones', 1, null, flat(R1))]), ['ticked off Finishes.']);
+  check('dev: two are named, three are counted', [said({ finishes: R1, branding: F1 }, [dr('d', 'milestones', 1, null, R1), dr('d', 'milestones', 1, null, F1)])[0], said({ finishes: R1, branding: F1, renders: B1 }, [R1, F1, B1].map(e => dr('d', 'milestones', 1, null, e)))[0]].map(t => /(?:^|\. )(?:ticked off )?((?:Finishes and Branding|Branding and Finishes)|3 milestones)/i.test(t)), [true, true]);
+  check('dev: a late fill of an old day is not news; a person\'s tick always is', [said({ finishes: E(31 + 1) }, [dr('d', 'milestones', 1, null, E(32))]), said({ finishes: E(90, 'Matt') }, [dr('d', 'milestones', 1, null, E(90, 'Matt'), { source: 'Matt' })])], [[], ['ticked off Finishes.']]);
+  check('dev: a day within 30 days before the row is', said({ finishes: E(30) }, [dr('d', 'milestones', 1, null, E(30))]), ['ticked off Finishes.']);
+  check('dev: South Street\'s folder counts for milestones, a seed or a match never does', [said({ finishes: R1 }, [dr('d', 'milestones', 1, null, R1, { source: 'folder' })]), said({ finishes: R1 }, [dr('d', 'milestones', 1, null, R1, { source: 'seed' })]), said({}, [dr('d', 'match', 1, 1, 2), dr('d', 'milestone_hints', 1, 1, 2), dr('d', 'drive_folder', 1, 'a', 'b')])], [['ticked off Finishes.'], [], []]);
+  check('dev: undone since, in progress, or already done before: nothing', [said({}, [dr('d', 'milestones', 2, null, R1), dr('d', 'milestones', 1, R1, null)]), said({ permits: { done: false, inProgress: true, source: 'SSDG' } }, [dr('d', 'milestones', 1, null, { done: false, inProgress: true, source: 'SSDG' })]), said({ finishes: R1 }, [dr('d', 'milestones', 1, F1, R1)])], [[], [], []]);
+  check('dev: ticked, then a better source took it over in the window: still one tick', said({ finishes: R1 }, [dr('d', 'milestones', 3, null, F1, { source: 'folder' }), dr('d', 'milestones', 1, F1, R1)]), ['ticked off Finishes.']);
+  check('dev: its evidence reworded since: found by its day and source, but only when one milestone has them',
+    [said({ finishes: Object.assign({}, R1, { note: 'other' }) }, [dr('d', 'milestones', 1, null, R1)]), said({ finishes: Object.assign({}, R1, { note: 'x' }), branding: Object.assign({}, R1, { note: 'y' }) }, [dr('d', 'milestones', 1, null, R1)])], [['ticked off Finishes.'], []]);
+  { const before = { agreement: E(200), renders: E(200), finishes: E(200), floorplans: E(200), listingAgreement: E(200) }, now = Object.assign({}, before, { branding: R1 });
+    const a = MS.stageWord({ slug: 'd', milestones: before, facts: { kind: 'multi' }, overview: {} }), b = MS.stageWord({ slug: 'd', milestones: now, facts: { kind: 'multi' }, overview: {} });
+    check('dev: the last milestone of a phase moves it on', [a !== b, said(now, [dr('d', 'milestones', 1, null, R1)])], [true, ['moved to ' + b + '. Branding also ticked off.']]); }
+  const Q = { facts: { kind: 'multi', completion: 'Q4 2027' } };
+  check('dev: a completion date, new, changed, and changed then put back', [said({}, [dr('d', 'facts', 1, null, 'Q4 2027', { source: 'Matt' })], Q), said({}, [dr('d', 'facts', 3, 'Q2 2027', 'Q3 2027', { source: 'Matt' }), dr('d', 'facts', 1, 'Q3 2027', 'Q4 2027', { source: 'Matt' })], Q),
+    said({}, [dr('d', 'facts', 3, 'Q4 2027', 'Q3 2027', { source: 'Matt' }), dr('d', 'facts', 1, 'Q3 2027', 'Q4 2027', { source: 'Matt' })], Q)], [['has a completion date.'], ['has a new completion date.'], []]);
+  check('dev: other facts: one, or more than one (never counted: they may be one fact twice)', [said({}, [dr('d', 'facts', 1, 'a', 'b')]), said({}, [dr('d', 'facts', 2, 'a', 'b'), dr('d', 'facts', 1, 'b', 'c')])], [['had 1 detail updated.'], ['had details updated.']]);
+  check('dev: new on the board (its other rows left out), finished, and one not live that did not just finish',
+    [said({ finishes: R1 }, [dr('d', 'created', 1, null, 'x', { source: 'Helper' }), dr('d', 'milestones', 1, null, R1)]), said({ finishes: R1 }, [dr('d', 'status', 1, 'active', 'finished', { source: 'Matt' }), dr('d', 'milestones', 1, null, R1)], { status: 'finished' }, { live: false }),
+      said({ finishes: R1 }, [dr('d', 'milestones', 1, null, R1)], { status: 'dormant' }, { live: false })], [['is new on the board.'], ['is finished.'], []]);
+  const H = { homes: [{ id: 'h1', createdAt: ago(90) }, { id: 'h2', createdAt: ago(2) }] };
+  check('dev: a home folded into it: its price and dates, never its stage, nothing of a home made in the window',
+    [said({}, [row('h1', 'price', 1), row('h1', 'stage', 1, { old_value: 'Prep', new_value: 'Live' }), row('h1', 'beds', 2), row('h1', 'beds', 1)], {}, H), said({}, [row('h2', 'price', 1), row('zz', 'price', 1)], {}, H)], [['the price changed. 1 detail also changed.'], []]);
+  check('dev: outside the window, ahead of the clock, another development\'s: nothing', said({ finishes: R1 }, [dr('d', 'milestones', 8, null, R1), dr('d', 'milestones', -1, null, R1), dr('x', 'milestones', 1, null, R1)]), []);
+  const all = drun([dev('d', H, { milestones: { finishes: R1 }, facts: { completion: 'Planted Q1 2030' } }), dev('e', {}, { milestones: { renders: R1 } })],
+    [dr('d', 'milestones', 2, null, R1), dr('d', 'facts', 1, 'Planted', 'Planted Q1 2030'), row('h1', 'price', 1, { old_value: '$9,999,999', new_value: '$8,888,888' }), dr('e', 'milestones', 1, null, R1)]);
+  check('dev: one line each, newest first, and no value, day, person or note in any', [all.map(l => l.id), /Planted|\$|9,999|8,888|20\d\d|Q1/.test(JSON.stringify(all.map(l => l.text)))], [['e', 'd'], false]);
+  check('dev: nothing to go on is nothing', [SN.devLines(), SN.devLines({ devs: [null, dev('d')], changes: [null, {}] })], [[], []]);
 }
 
 if (failures.length) {

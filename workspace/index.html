@@ -442,7 +442,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       .sort(function (a, b) { return (b[1] - a[1]) || String(a[0].name).localeCompare(String(b[0].name)); }).map(function (x) { return x[0]; });
   }
 
-  /* ---------- Since you last looked (R4): a few sentences on what changed on this person's listings, absent when nothing did ---------- */
+  /* ---------- Since you last looked (R4): a few sentences on what changed on this person's listings and developments, absent when nothing did ---------- */
   var sinceFrom = null, sinceAll = false;
   // this tab's window: from the last look this browser remembers for the person. Nothing is kept for a person on their way to another home, or under View as.
   function sinceStart() {
@@ -452,6 +452,16 @@ a.up-i:hover .up-n{text-decoration:underline}
     var local = null, session = null;
     try { local = window.localStorage; session = window.sessionStorage; } catch (e) { /* no storage: the last 7 days */ }
     sinceFrom = SN.start({ local: local, session: session, email: who.email || who.name, now: Date.now(), preview: !!who.preview }).from;
+  }
+  // the developments this person answers for (inList decides the state): an agent's are the ones they have a home on. One whose every home is a listing is told by its homes (D169)
+  function theirDevs() {
+    var all = built(), made = {}, rows = {};
+    data.properties.forEach(function (p) { made[p.id] = p.created_at; }); data.devProjects.forEach(function (d) { rows[d.id] = d; });
+    return W.onceEach(all, all.filter(function (j) {
+      return j.type === 'development' && inMarket(j) && S.inState(j) && (S.view !== 'agent' || S.isMine({ agentIds: W.devAgentIds(j.id, all) }));
+    })).map(function (j) {
+      return { id: j.id, name: j.name, href: j.href, live: W.isLiveDev(j), row: rows[j.id], homes: (j.homes || []).map(function (h) { return { id: h.id, createdAt: made[h.id] }; }) };
+    });
   }
   var sinceSig = null;   // what the block on the page was drawn from: the data, the market, the view and whether the fold is open
   function noSince() { var el = $('since'); if (el && el.parentNode) el.parentNode.removeChild(el); sinceSig = null; }
@@ -466,7 +476,9 @@ a.up-i:hover .up-n{text-decoration:underline}
       var asana = {}; data.properties.forEach(function (p) { asana[p.id] = p.asana; });
       sp = SN.span(sinceFrom, now, data.changes);
       ls = SN.lines({ jobs: js, asana: asana, changes: data.changes, from: sp.from, now: now, stageWord: W.stageWord,
-        dateKeys: Object.keys(W.DATE_LABEL), factNames: ((window.GVC_FACTS || {}).FIELDS || []).map(function (x) { return x.name; }) });
+        dateKeys: Object.keys(W.DATE_LABEL), factNames: ((window.GVC_FACTS || {}).FIELDS || []).map(function (x) { return x.name; }) })
+        .concat(SN.devLines({ devs: theirDevs(), changes: data.changes, from: sp.from, now: now, phaseOf: function (r) { var D = window.GVC_DEVMS; return D && D.currentPhase(r) >= 0 ? D.stageWord(r) : null; }, labels: W.DEV_LABEL,
+          dateKeys: Object.keys(W.DATE_LABEL), factNames: ((window.GVC_FACTS || {}).FIELDS || []).map(function (x) { return x.name; }) })).sort(SN.byTime);
     }
     sinceSig = { d: data, m: f.market, v: S.view, a: sinceAll, has: false };
     if (!ls.length) { if (el) el.parentNode.removeChild(el); return; }

@@ -176,7 +176,7 @@
     if (!closed) pages.push('job');
     if (view === 'owner' || view === 'full' || view === 'ops') pages.push('guide');
     if (view === 'owner' || view === 'full' || view === 'ops' || view === 'agent') pages.push('platforms');   // Platforms we use: every person on the team (no prices or logins on it)
-    if (can(who, 'folders')) pages.push('add-place');   // Add a property to Drive: the people who may ask for a folder
+    if (can(who, 'folders')) pages.push('add-place');   // Add a property/building: the people who may ask for a folder
     if (can(who, 'startDev', 'NJ') || can(who, 'startDev', 'FL')) pages.push('start-dev');   // Start a development: none in New York
     if (who.role === 'owner' || who.role === 'admin' || who.role === 'ops') pages.push('site');   // TJ's screen (0041): by role, so marketing (view full) has no page for it
     if (can(who, 'readTrack')) pages.push('deals');   // the track record (R5); the deal sheets on the same page ask readDeals; never a tab

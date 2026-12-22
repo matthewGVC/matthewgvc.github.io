@@ -47,7 +47,7 @@ Everyone else sees the status, Open and Copy Drive link. Tests: `scripts/test-jo
 **Property folders (stage 9, migration 0033):** a property's Drive folder is made by the rule (`assets/js/naming.js`,
 `place-folder.js`, `markets.js`), by the desktop helper, from a row in `folder_requests`. Only the owner, admins and ops (and the
 helper itself) may ask (`assets/js/folder-request.js`); making pieces stays the owner's alone. Three ways in: **Make its
-folder** on a job page with no folder, **Add a property to Drive** (`workspace/add-place/`: a building or property with
+folder** on a job page with no folder, **Add a property/building** (`workspace/add-place/`: a building or property with
 no deal yet; market, address, unit, town, Sale or Rental, with the path shown before Make it), and the Errors page's
 **Folder would go here** line (M35, below). The helper only ever makes folders (never renames, moves or deletes) and says
 why when it refuses. Its rules, switch and tests are in `helper/README.md`.
@@ -187,7 +187,7 @@ Standalone the choices are kept in `localStorage`; opened from a job it makes th
 job's agents and listing QR and saves through the helper (Slice 6). Tests: `scripts/test-pdf-render.js`.
 
 ## Listing Cheat Sheet tool
-`tools/cheat-sheet/?listing=<slug>`, opened from the Cheat sheet button on a job's Facts card: one Letter
+`tools/cheat-sheet/?listing=<slug>`, opened from the screen Cheat Sheet (`workspace/cheat-sheet/`), which a New York listing's Cheat Sheet button opens: one Letter
 page for the agents (team only) with the listing's money, board and building rules, building, keys and
 management, drawn live from the job's facts (`assets/js/job-facts.js`, the `rules`, `money` and `building`
 groups; first filled from Ayuen's Notion on 11-04). Nothing is saved. Checked by `verify-local.js` and `interact-local.js`.

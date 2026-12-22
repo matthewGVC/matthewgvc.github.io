@@ -22,6 +22,8 @@
              first_seen; contractOn = the earliest Elliman change to In contract or Archived
      openOf(schedule, now)
          → [{ label, on }] every open work item with a target date, earliest first, at most 50
+     lastDoneOf(schedule)
+         → the day the newest finished step was ticked, or null (stuck.js: a development that hasn't moved)
    ============================================================ */
 'use strict';
 
@@ -99,4 +101,8 @@ function openOf(schedule) {
     .map(t => ({ label: t.name, on: day(t.dueOn) }));
 }
 
-module.exports = { unitsOf, openOf, GONE_DAYS, OPEN_MAX };
+function lastDoneOf(schedule) {
+  return ((schedule || {}).tasks || []).filter(t => t && t.completed && t.completedAt).map(t => day(t.completedAt)).sort().pop() || null;
+}
+
+module.exports = { unitsOf, openOf, lastDoneOf, GONE_DAYS, OPEN_MAX };

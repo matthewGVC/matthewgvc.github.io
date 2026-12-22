@@ -27,6 +27,7 @@ function settleMarket(){
 function rentalSheet(){ return state.kind === 'rental'; }
 function ownLabel(){
   if(state.ownership === 'house') return esc(String(state.propertyType || 'House')).toUpperCase();
+  if(GVC_FACTS.condopSheet(state.propertyType, state.ownership)) return 'CONDO / CO-OP';   // Matt, 2026-12-22
   return {'co-op':'CO-OP', 'condo':'CONDO', 'new-con':'NEW CONSTRUCTION', 'none':''}[state.ownership] ?? 'CO-OP';
 }
 function chipHtml(){
@@ -137,6 +138,13 @@ function renderFront(){
     <div class="safe"></div>
     ${cropMarks()}`;
 }
+/* John Gasdaska prints before Katie Cook, whoever leads the listing (Matt, 2026-10-30); everyone else keeps the job's order.
+   A print rule only: moving John up on the job page would make him the lead there and in Asana. */
+function printOrder(ids){
+  const out = ids.slice(), j = out.indexOf('john-gasdaska'), k = out.indexOf('katie-cook');
+  if(k !== -1 && j > k){ out.splice(j, 1); out.splice(k, 0, 'john-gasdaska'); }
+  return out;
+}
 /* a monthly figure says so: "$150" prints "$150 / mo" */
 function perMonth(v){
   const t = moneyText(v);
@@ -165,9 +173,10 @@ function ledgerRows(){
   // every val in this list is escaped here, because renderBack writes them raw
   L.push({lab:'Asking Price', val: state.price ? esc(displayPrice(state.price)) : '—', lead:true});
   for(const c of GVC_LISTING.costs(state)) if(!blankish(state[c.name])) L.push({lab: costLabel(c), val: esc(moneyText(state[c.name]))});
-  if(state.ownership === 'co-op' && !blankish(state.maintenance)){
+  const coop = state.ownership === 'co-op';
+  if((coop || GVC_FACTS.condopSheet(state.propertyType, state.ownership)) && !blankish(state.maintenance)){
     L.push({note:'Real estate taxes are included in the monthly maintenance.'});
-    if(!blankish(state.taxDeductible)) L.push({note:`Approximately ${esc(state.taxDeductible)} of maintenance is tax-deductible.`});
+    if(coop && !blankish(state.taxDeductible)) L.push({note:`Approximately ${esc(state.taxDeductible)} of maintenance is tax-deductible.`});
   }
   if(!blankish(state.maxFinancing)) L.push({lab:'Max Financing', val: esc(state.maxFinancing)});
   L.push({lab:'Assessments', val: blankish(state.assessments) ? 'None' : esc(moneyText(state.assessments))});
@@ -233,7 +242,7 @@ function renderBack(){
        </div>`
     : `<div class="fp-empty">Floorplan available upon request</div>`;
 
-  const agents = state.agentIds.map(id=>ROSTER.find(a=>a.id===id)).filter(Boolean);
+  const agents = printOrder(state.agentIds).map(id=>ROSTER.find(a=>a.id===id)).filter(Boolean);
   const n = Math.max(1, Math.min(4, agents.length || 1));
   const qr = state.listingUrl ? qrSvg(state.listingUrl) : '';
   const qrInFooter = agents.length >= 4 && qr;

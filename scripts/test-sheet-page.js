@@ -497,11 +497,20 @@ function part(n) {
     r.core.maintenance = 3000; r.core.facts.maintenance = rec(3000, 'DE');
     const x = await open(browser, { rows });
     const got = await x.page.evaluate(() => [[...document.querySelectorAll('.lg-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).filter(s => /Maint|Carrying|Charges|Taxes/.test(s)), document.querySelector('[data-field="maintenance"]').closest('.field').style.display !== 'none',
-      document.querySelector('[data-field="taxDeductible"]').closest('.field').style.display !== 'none', /taxes are included/.test(document.body.textContent)]);
+      document.querySelector('[data-field="taxDeductible"]').closest('.field').style.display !== 'none', /taxes are included in the monthly maintenance/.test(document.querySelector('#sheetBack').textContent), (document.querySelector('#sheetBack .b-own') || document.querySelector('.b-own')).textContent.split('·')[0]]);
     const errs = x.errors.slice(); await x.ctx.close(); return [got, errs];
   };
-  check('Condop: the sheet prints Maintenance and the monthly total, and its box shows; no co-op note or tax-deductible box', await costs('Cond-op'), [[['Maintenance$3,000', 'Est. Monthly Carrying$3,000'], true, false, false], []]);
-  check('Condo: no Maintenance line and no box', await costs('Condo'), [[[], false, false, false], []]);
+  check('Condop: the sheet prints Maintenance and the monthly total, and its box shows; it says Condo / Co-op and that taxes are included; no tax-deductible box', await costs('Cond-op'), [[['Maintenance$3,000', 'Est. Monthly Carrying$3,000'], true, false, true, 'CONDO / CO-OP'], []]);
+  check('Condo: no Maintenance line and no box', await costs('Condo'), [[[], false, false, false, 'CONDO'], []]);
+  // John prints before Katie whoever leads the listing (Matt, 2026-10-30); the others keep the job's order, and the job's own order is untouched
+  const order = async ids => {
+    const rows = rowsFor({}); rows.properties[0].core.agentIds = ids;
+    const x = await open(browser, { rows });
+    const got = await x.page.evaluate(() => [[...document.querySelectorAll('#sheetBack .ag-card .an')].map(e => e.textContent), state.agentIds]);
+    await x.ctx.close(); return got;
+  };
+  check('agents: John before Katie on the sheet, the job keeps its lead', await order(['katie-cook', 'jonathan-conlon', 'john-gasdaska']), [['John Gasdaska', 'Katie Cook', 'Jonathan Conlon'], ['katie-cook', 'jonathan-conlon', 'john-gasdaska']]);
+  check('agents: any other order is the job\'s', (await order(['jonathan-conlon', 'john-gasdaska']))[0], ['Jonathan Conlon', 'John Gasdaska']);
   // the panel asks for the costs the sheet prints, by the same names, and always for the monthly figure
   const boxes = async (market, type) => {
     const rows = rowsFor({}); rows.properties[0].market = market; rows.properties[0].core.propertyType = type;

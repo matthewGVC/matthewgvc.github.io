@@ -75,3 +75,13 @@ Add a dated line after each job. Newest last.
   folder's own archive; now a hard rule in SKILL.md.
 - **Old "Showsheet details" doc was another listing's** (340 E23 5M), which is why the job's facts were
   empty. The August GVC sheet was the source for numbers.
+
+## 2026-12-22, 401 E89 18/19E (a Condop)
+- **Condop:** the sheet says "Condo / Co-op" by itself and prints max financing and the taxes line (Matt, 12-22). Old wording
+  in the Building fields ("Full-Service Cond-op") does not change by itself: retype it on the sheet.
+- **John before Katie** is the sheet's own rule now. Never reorder the Agents card for it: the first name there is the lead, in Asana too.
+- **Paper:** the saved sheet said Letter; the team's printed sheets are all A5. Set A5 before Save.
+- **Plan with a colour band over the drawing:** the band's fade ran under the balcony, so the plan was put together from the
+  clean two-version export beside it (Floor 1 and Floor 2, the alternate left out) and saved in `Floorplan\Unbranded\`.
+- **"Drive hasn't downloaded this yet" in the preview** is the browser's read only; the PDF had every picture.
+- The older files at the Showsheet folder's top, the Word details file too, went to `Archive\` when the new one was made.

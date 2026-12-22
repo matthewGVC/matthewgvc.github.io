@@ -64,7 +64,7 @@
   function marketKey(m) { return MK.key(m); }   // 'nyc' | 'nj' | 'fl'; a row with no market is MK.DEFAULT's
   function ownershipOf(row) {
     var k = F.homeKind(row, row && row.market);
-    return k === 'condop' ? 'condo' : k;   // a Condop's sheet is a condo's, with its own monthly costs (F.costsFor)
+    return k === 'condop' ? 'condo' : k;   // a Condop's sheet is a condo's, with its own label, terms and monthly costs (F.condopSheet, F.costsFor)
   }
 
   /* the shown value of a job fact (DE > Matt > Asana > …), else what core holds */
@@ -96,7 +96,7 @@
     if (!rental) {
       out.push('assessments');
       F.costsFor(mkt, F.typeOf(row), own).forEach(function (c) { out.push(c.name); });
-      if (coop && own === 'co-op') out.push('maxFinancing', 'flipTax');
+      if (coop && (own === 'co-op' || F.condopSheet(row, own))) out.push('maxFinancing', 'flipTax');
     }
     if (house) out.push('sqft', 'lotSize', 'parking');
     return out;
@@ -127,8 +127,8 @@
     MONEY.forEach(function (n) { s[n] = ''; });
     if (s.kind !== 'rental') F.costsFor(s.market, s.propertyType, s.ownership).forEach(function (c) { var x = v(c.name); s[c.name] = x === null ? '' : (numOf(x) !== null ? money(numOf(x)) : String(x)); });
     var mf = v('maxFinancing');
-    // an NYC co-op's line only, as FIELDS says: a condo's max financing (since the cheat sheet, 11-04) stays off the sheet
-    if (!(s.ownership === 'co-op' && MK.coopMaintenance(MK.orDefault(row.market)))) mf = null;
+    // an NYC co-op's or Condop's line only, as FIELDS says: a condo's max financing (since the cheat sheet, 11-04) stays off the sheet
+    if (!((s.ownership === 'co-op' || F.condopSheet(row, s.ownership)) && MK.coopMaintenance(MK.orDefault(row.market)))) mf = null;
     s.maxFinancing = mf === null ? '' : (numOf(mf) !== null ? numOf(mf) + '%' : String(mf));
     s.flipTax = text(v('flipTax'));
     s.assessments = text(v('assessments'));

@@ -75,7 +75,7 @@ the matching site code must be on `main`.
 
 ## Property folders (stage 9, migration 0033: `folder-make.js`, `folder-where.js`)
 
-A row in `folder_requests` (from the job page's Make its folder, the Add a property to Drive page, the Errors page's
+A row in `folder_requests` (from the job page's Make its folder, the Add a property/building page, the Errors page's
 Make it, or the nightly scan when the answer is certain) asks the helper to make a property's Drive folder. It checks
 every 15 seconds (a request is picked up within 15 seconds; the page doesn't call `POST /folders/run`, which would start it at once); it works through the waiting rows oldest first, one at a time, and a
 row left `working` by a helper that stopped goes back to waiting. Only the owner, admins, ops (in their own markets) and the helper may add a row (0055); two
@@ -187,7 +187,7 @@ The old files are never moved, renamed or read as the new listing's.
 Tests: `test-folder-make.js`, `test-asana-write.js`, `test-asana-events.js`, `test-start-prove.js`, `test-add-place.js`,
 `test-migrations.js`.
 
-## Start a development (R12, migration 0054: `dev-make.js`): switched off
+## Start a development (R12, migration 0054: `dev-make.js`): on for New Jersey and Florida since 2026-12-22
 `startDevMaker` is started by `server.js` once the app has its port, so a second copy never works an ask. It looks every 15 seconds while something is going and makes one small read a minute when nothing is. Each step is saved as it
 happens and can be done again after a stop: the check (switch, address, folder, one level down too), the development's row (its id is the ask's own), its folder and starter folders,
 its facts and pipeline lines, then the Asana project if a construction start was given.
@@ -353,8 +353,8 @@ exit ends it). Run it from the main repo folder.
     (only after `back-prove.js` below was clean and Matt said so), `{ "on": true, "back": true }`. To switch off, delete the file or write
     `{ "on": false }`. No restart is needed.
   - **In every market, a task that sits in another Asana project than its market's listings project is never moved** (a listing with no market counts as New York's; a setup that names no project for a market moves nothing there). It is refused before anything is saved or sent.
-  - **New Jersey and Florida (R11, migration 0052; only New Jersey's take-off is on, since 2026-12-22).** The same file turns them on by market, New York's two keys unchanged:
-    `{ "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }` (exact `true` only; `back` needs `on`; a market can be on while New York is off). Each market on has its own
+  - **New Jersey and Florida (R11, migration 0052; all three moves are on in both since 2026-12-22, and `"pipeline": true` is set).** The same file turns them on by market, New York's two keys unchanged:
+    `{ "on": true, "back": true, "markets": { "NJ": { "on": true, "back": true }, "FL": { "on": true, "back": true } } }` (exact `true` only; `back` needs `on`; a market can be on while New York is off). Each market on has its own
     `sync_state` row, `stage-write-nj` or `stage-write-fl`; taken out of the file it says `off` once and its waiting moves fail on the next run. The writer also refuses, before
     the reason is saved: a buyer's deal (in every market); a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
     `"pipeline": true` is in the file (its row is `stage-write-pipeline`). `node helper/stage-look.js <NJ|FL>` checks the project's sections, fields and choices by name (Point Person in New York only); `node helper/stage-look.js <task gid> watch` waits for a
@@ -397,7 +397,7 @@ exit ends it). Run it from the main repo folder.
     again and check the process's start time; (6) read `helper.log`. **It never reruns itself:** a rerun needs the task put back in
     the Graveyard by hand and Matt told again. The test listing is then left in In Prep to List holding a second checklist; deleting
     the extra subtasks is Matt's call, by hand in Asana. Test: `node scripts/test-back-prove.js` (a made-up Asana; no network).
-- **A listing's dates, zip and Elliman link** (R9, D171; migration 0051; built, switched off until the proof). `ask_fix` adds one `asana_writes` row of field
+- **A listing's dates, zip and Elliman link** (R9, D171; migration 0051; on for New York since 2026-12-22, its proof passed that day). `ask_fix` adds one `asana_writes` row of field
   `fix` holding every change of one save, each with what the person saw (`from`) and wants (`to`). `writeFixRow` in `asana-write.js` makes at most three calls:
   it reads the task, writes all of them in **one** write of `custom_fields` and nothing else, and reads again only when the answer is unclear. It writes only when
   Asana holds `from`, what the person saw; anything else, their own newer save included, fails "Asana has something newer" and the row's `seen` says what. It

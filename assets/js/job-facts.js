@@ -321,6 +321,8 @@
     if (t === 'Co-op' || t === 'Condop' || t === 'Condo') return t.toLowerCase();
     return HOUSES.indexOf(t) !== -1 || MK.houses(market) ? 'house' : null;
   }
+  /* a Showsheet that is a Condop's: its ownership button is a condo's, its terms are a co-op's (Matt, 2026-12-22) */
+  function condopSheet(type, ownership) { return ownership === 'condo' && typeOf(type) === 'Condop'; }
   /* The monthly costs and taxes a home has (GVC_MARKETS.monthlyCosts): the one answer the job page, the Cheat Sheet, the
      Showsheet and the Seller Package all draw from. market: 'NYC' or a sheet's 'nyc'. ownership: a Showsheet's own choice
      ('co-op', 'condo', 'new-con', 'none', 'house'), which wins over the type except that a condo's sheet may be a Condop's,
@@ -512,7 +514,7 @@
   /* is this Elliman page address the one of listing `id`? (the address always holds the listing's own number) */
   function isListingUrl(url, id) { return !!id && new RegExp('(^|\\D)' + String(id).replace(/\W/g, '') + '(\\D|$)').test(String(url || '')); }
 
-  return { RANK: RANK, isListingUrl: isListingUrl, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
+  return { condopSheet: condopSheet, RANK: RANK, isListingUrl: isListingUrl, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
            READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownValue: shownValue, factSame: factSame,
            BADGE: BADGE, FIELDS: FIELDS, GROUPS: GROUPS, typeOf: typeOf, typeWord: typeWord, homeKind: homeKind, costsFor: costsFor, fieldsFor: fieldsFor, shown: shown, clear: clear, forget: forget, parseValue: parseValue };
 });

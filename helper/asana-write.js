@@ -1089,5 +1089,5 @@ async function syncOneTask(o) {
 module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
   writeStage, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
-  readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY,
+  readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,
   creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };

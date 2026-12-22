@@ -16,8 +16,8 @@
                            A town the rename would move to an empty City/Hood that isn't one of
                            hoodOptions (City/Hood is a choice field) -> a question, no ops
      fields({ task, town, core, nameOp, de, base, options, hoodOptions, override }) -> { ops, lines, inside, questions }
-                           rule 2: City/Hood, County, Zip only when the task has the field and
-                           Asana's is empty; Property Type given one of the seven, its other tags
+                           rule 2: City/Hood and County only when the task has the field and
+                           Asana's is empty (never the Zip: helper/zip-fill.js, R10); Property Type given one of the seven, its other tags
                            (Residential, Resale) kept (decision 17 as Matt read it 11-23)
    ============================================================ */
 'use strict';
@@ -26,7 +26,7 @@ const N = require('../../assets/js/naming.js');
 const MAP = require('../../assets/js/asana-map.js');
 const A = require('../../assets/js/address-aliases.js');
 
-const F = { hood: '📍 City/Hood', county: '📍 County', zip: '📍 Zip', type: 'ℹ️ Property Type', side: 'Deal Side',
+const F = { hood: '📍 City/Hood', county: '📍 County', type: 'ℹ️ Property Type', side: 'Deal Side',
   saleRent: 'Sale/Rent', link: '🛜 Google Drive Link', state: '📍 State' };
 const ALIASES = { '📍 Zip Code': '📍 Zip' };
 const SEVEN = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];
@@ -103,7 +103,6 @@ function fields(o) {
   };
   if (!(o.nameOp && o.nameOp.town)) fill(F.hood, o.town);
   fill(F.county, core.county);
-  fill(F.zip, /^\d{5}$/.test(spaced(core.zip)) ? core.zip : null);
 
   // Property Type: one of the seven; other tags such as Residential or Resale stay (decision 17, Matt 11-23)
   if (!has(f, F.type)) { out.inside.push('The task has no Property Type field'); return out; }

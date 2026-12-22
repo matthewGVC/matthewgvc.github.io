@@ -49,6 +49,8 @@
      merge(prevMatch, list, now) → { match: { list, dismissed, waiting? }, found, cleared, changed }
          the stored shape; since carried over; found / cleared keys for the log;
          waiting (list.waiting) kept only while there is some
+     zip5(v), deZip(de)        a zip as five digits; Elliman's zip for a listing (its own, else its link's). Shared with
+                               helper/asana-backfill.js and helper/zip-fill.js
      rosterDrift(roster, people, inactive) → [{ name, text }]   D71, not per job
          inactive: names the roster keeps off on purpose (GVC_ROSTER_INACTIVE), never
          "not on the roster"; a DE profile link is expected of agents only (Sales Agents,
@@ -247,14 +249,17 @@
       return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
     }).join(' ');
   }
-  /* a zip as five digits ("7701" from a number field is "07701") */
+  /* a zip as five digits: five as they are, a ZIP+4's first five, or four that lost their zero ("7701" from a number field is "07701").
+     Anything else, "100210" too, is no zip: never cut down to one */
   function zip5(v) {
     if (v === null || v === undefined || v === '') return null;
     var s = String(v).trim();
-    if (/^\d{1,5}$/.test(s)) return ('00000' + s).slice(-5);
-    var m = /^(\d{5})/.exec(s);
+    if (/^\d{4}$/.test(s)) return '0' + s;
+    var m = /^(\d{5})(-\d{4})?$/.exec(s);
     return m ? m[1] : null;
   }
+  /* Elliman's own zip for a listing: the snapshot's, else the five digits that end its link; else null */
+  function deZip(de) { return de ? zip5(de.zip) || zip5((/-(\d{5})\/[^\/]+\/?$/.exec(de.listingUrl || '') || [])[1]) : null; }
   function folderIdOf(url) {
     var m = /\/folders\/([\w-]+)/.exec(url || '') || /[?&]id=([\w-]+)/.exec(url || '');
     return m ? m[1] : null;
@@ -545,7 +550,7 @@
       }
 
       /* M26: zip */
-      var az = zip5(f['📍 Zip']), dz = zip5(de.zip) || zip5((/-(\d{5})\/[^\/]+\/?$/.exec(de.listingUrl || '') || [])[1]);
+      var az = zip5(f['📍 Zip']) || String(f['📍 Zip'] == null ? '' : f['📍 Zip']).trim(), dz = deZip(de);   // one mistyped is shown as it is
       if (az && dz && az !== dz) add('M26', 'M26', 'Asana\'s Zip is ' + az + '; DE says ' + dz + '.', { asana: az, de: dz }, 'Asana');
     }
 
@@ -902,5 +907,5 @@
   };
 
   return { check: check, cardOf: cardOf, checkDeListing: checkDeListing, statusSince: statusSince, sectionDisagrees: sectionDisagrees,
-    applyDismissed: applyDismissed, merge: merge, rosterDrift: rosterDrift, KEY: KEY };
+    applyDismissed: applyDismissed, merge: merge, rosterDrift: rosterDrift, zip5: zip5, deZip: deZip, KEY: KEY };
 });

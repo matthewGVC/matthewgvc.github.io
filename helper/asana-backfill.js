@@ -15,7 +15,9 @@
      readPropertyTypeOptions(call, gid) -> [name]          the enabled option names of the task's
                                                            Property Type field (found by its spaced name)
      readHoodOptions(call, gid) -> [name]                  the same for its City/Hood field ([] when it isn't a choice field)
-     applyAsana(op, { call, story }) -> { done, why?, before?, after?, filled? }
+     applyAsana(op, { call, story, check }) -> { done, why?, before?, after?, filled? }
+         check: async (task, field) => why not, or null (asana-field only; helper/zip-fill.js). Run on the task just read (its name,
+         projects and completion are asked for too), once the field is found and empty and before anything is sent. A reason: nothing is written
          story: a comment is sent only when story is true; the default is quiet (Asana emails every follower)
          asana-name             GET; already op.to: skipped; any other name than op.from: failed
                                 ({ failed: true }, so the row stops before its Drive ops); PUT the name (and an
@@ -34,8 +36,8 @@
                                 with the address as the first line. before { projectGid, html_notes },
                                 after { html_notes }
      fieldStory(call, gid, filled) -> one story for the fields filled on a task
-     undoAsana(op, before, { call, after }) -> { done, why? }   the live value must still be `after`
-                                (project: its first line), else throws 'Changed since the run'. A Property Type tag
+     undoAsana(op, before, { call, after, check }) -> { done, why? }   the live value must still be `after` (a zip as five digits, so
+                                7701 is 07701; a project: its first line), else throws 'Changed since the run'. `check` as above. A Property Type tag
                                 already on the task is written by its own gid (a retired option stays). A cleared
                                 field or empty Property Type goes as null directly, never through valueFor.
    ============================================================ */
@@ -43,11 +45,13 @@
 
 const { asanaCall, valueFor } = require('./asana-write.js');
 const { ALIASES, spaced } = require('./asana/allow.js');
+const { zip5 } = require('../assets/js/match-check.js');
 
-const HOOD = '📍 City/Hood', TYPE = 'ℹ️ Property Type';
-const WRITABLE = [HOOD, '📍 County', '📍 Zip', TYPE];   // compared through allow.js's aliases: "📍 Zip Code" is "📍 Zip"
+const HOOD = '📍 City/Hood', TYPE = 'ℹ️ Property Type', ZIP = '📍 Zip';
+const WRITABLE = [HOOD, '📍 County', ZIP, TYPE];   // compared through allow.js's aliases: "📍 Zip Code" is "📍 Zip"
 const FIELD_OPTS = 'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,'
   + 'custom_fields.enum_options.enabled,custom_fields.display_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name,custom_fields.multi_enum_values.gid';
+const CHECK_OPTS = FIELD_OPTS + ',completed,memberships.project.gid';   // what a check looks at besides the field
 const CHANGED = 'Changed since the run';
 const SEVEN = ['Co-op', 'Condo', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Multi-family'];   // helper/backfill/plan-asana.js SEVEN
 const sameSet = (a, b) => JSON.stringify((a || []).slice().sort()) === JSON.stringify((b || []).slice().sort());
@@ -122,9 +126,9 @@ function mayWrite(field) {
   if (WRITABLE.indexOf(one(field)) === -1) throw new Error("The backfill doesn't write Asana's " + spaced(field) + '.');
 }
 
-async function applyField(op, call, story) {
+async function applyField(op, call, story, check) {
   mayWrite(op.field);
-  const task = await call('GET', taskPath(op.gid) + '?opt_fields=' + encodeURIComponent(FIELD_OPTS));
+  const task = await call('GET', taskPath(op.gid) + '?opt_fields=' + encodeURIComponent(CHECK_OPTS));
   const f = fieldOf(task, op.field);
   if (!f) return { done: false, why: 'The task has no ' + short(op.field) + ' field' };
   const before = { gid: String(op.gid), field: op.field };
@@ -140,6 +144,8 @@ async function applyField(op, call, story) {
     before.value = null;
     after = { value: spaced(op.value) };
   }
+  const no = check ? await check(task, f) : null;
+  if (no) return { done: false, why: no };
   await call('PUT', taskPath(op.gid), { data: { custom_fields: { [f.gid]: isType(op.field) ? typeGids(f, after.value) : valueFor(f, op.value) } } });
   const filled = short(op.field) + ' (' + spaced(op.value) + ')';
   let why;
@@ -164,7 +170,7 @@ async function applyProject(op, call) {
 async function applyAsana(op, o) {
   const call = o.call;
   if (op.op === 'asana-name') return applyName(op, call, o.story);
-  if (op.op === 'asana-field') return applyField(op, call, o.story);
+  if (op.op === 'asana-field') return applyField(op, call, o.story, o.check);
   if (op.op === 'asana-project-address') return applyProject(op, call);
   throw new Error('Not an Asana operation: ' + op.op);
 }
@@ -190,7 +196,7 @@ async function undoAsana(op, before, o) {
   if (op.op === 'asana-field') {
     const gid = op.gid || before.gid, name = op.field || before.field;
     mayWrite(name);
-    const task = await call('GET', taskPath(gid) + '?opt_fields=' + encodeURIComponent(FIELD_OPTS));
+    const task = await call('GET', taskPath(gid) + '?opt_fields=' + encodeURIComponent(CHECK_OPTS));
     const f = fieldOf(task, name);
     if (!f) throw new Error('The task has no ' + short(name) + ' field');
     let value;
@@ -198,9 +204,12 @@ async function undoAsana(op, before, o) {
       if (!sameSet(namesOf(f), after.value)) throw new Error(CHANGED);
       value = blank(before.value) ? null : typeGids(f, before.value);
     } else {
-      if (shown(f) !== spaced(after.value)) throw new Error(CHANGED);
+      const same = shown(f) === spaced(after.value) || (one(name) === ZIP && !!zip5(shown(f)) && zip5(shown(f)) === zip5(after.value));
+      if (!same) throw new Error(CHANGED);
       value = null;
     }
+    const no = o.check ? await o.check(task, f) : null;
+    if (no) return { done: false, why: no };
     await call('PUT', taskPath(gid), { data: { custom_fields: { [f.gid]: value } } });
     return { done: true };
   }

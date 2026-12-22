@@ -186,6 +186,8 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   // R6 part 2: the new-listing task is made in asana-write.js and nowhere else; the proof reaches it only through the creator and the shared reads
   check('CREATE_FIELDS: exactly the seven fields a new listing is made with, each a kept field name', [allow.CREATE_FIELDS, allow.CREATE_FIELDS.filter(n => allow.KEPT_FIELDS.indexOf(n) === -1)],
     [['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person'], []]);
+  const zf = fs.readFileSync(path.join(helperDir, 'zip-fill.js'), 'utf8');
+  check('zip-fill.js is not a writer: no Asana address, no asanaCall and no write verb (asana-backfill.js writes for it)', [/app\.asana\.com|\basanaCall\b/.test(zf), writeVerb(zf), writers.indexOf('zip-fill.js')], [false, false, -1]);
   const proof = path.join(helperDir, 'start-prove.js');
   if (fs.existsSync(proof)) {
     const ps = fs.readFileSync(proof, 'utf8');

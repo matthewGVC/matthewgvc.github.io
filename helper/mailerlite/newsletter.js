@@ -108,14 +108,16 @@ async function weigh({ fub, ml, ticks, now, most }) {
   const out = { today, n, add: [], over: 0, fresh };
   if (ask.size > most) { out.over = ask.size; return out; }
   for (const f of sent) if (ask.size < most) ask.add(f.email);   // the ones not shown yet, with what is left
-  const answers = new Map();
+  const answers = new Map(); let last = null;
   for (const a of ask) {
     try { answers.set(a, await ml.lookup(a)); }
     catch (e) {   // one odd address never stops the others: a refused one is marked, one MailerLite fails on is asked about tomorrow
       if (refused(e)) answers.set(a, null);
-      else if (e.code !== 'other' || ++n.unanswered > 2) throw e;
+      else if (e.code !== 'other') throw e;
+      else { n.unanswered++; last = e; }
     }
   }
+  if (n.unanswered > 2 && !answers.size) throw last;   // it answered about nobody: MailerLite is down, not three odd addresses
   sent.forEach(f => { const a = answers.get(f.email); if (a && settled(a)) ticks[f.id] = { s: 'added', at: today }; });
   const waiting = new Set(sent.filter(f => ticks[f.id].s === 'sent').map(f => f.email)), seen = new Set();
   n.stuck = Object.values(ticks).filter(t => t.s === 'sent').length;

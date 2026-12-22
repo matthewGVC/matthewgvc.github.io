@@ -101,7 +101,9 @@ const ok = (body, status) => ({ status: status || 200, body: JSON.stringify(body
     const re = await e5.run(); check('one address MailerLite fails on does not stop the others, and is not marked', [e5.added, e5.ticks()[1] || null, e5.runFile().unanswered, re.unreadable], [[['ok@x.co']], null, 1, 0]);
     e5.ml.lookup = plain; e5.opts.now = NOW + DAY; await e5.run(); check('it gets in once MailerLite answers', e5.added[1], ['odd@x.co']);
     const all = world(Array.from({ length: 4 }, (_, i) => form(i + 1, 'p' + i + '@x.co')), {}); all.ml.lookup = async () => { throw Object.assign(new Error('x'), { code: 'other', status: 500 }); };
-    const ra = await all.run(); check('MailerLite failing on three stops the run, and nobody is marked', [ra.ok, all.ticks()], [false, {}]);
+    const ra = await all.run(); check('MailerLite answering about nobody stops the run, and nobody is marked', [ra.ok, all.ticks()], [false, {}]);
+    const some = world([1, 2, 3, 4].map(i => form(i, 'odd' + i + '@x.co', 3)).concat(form(9, 'ok@x.co')), {}), ask = some.ml.lookup; some.ml.lookup = async a => { if (/odd/.test(a)) throw Object.assign(new Error('x'), { code: 'other', status: 500 }); return ask(a); };
+    await some.run(); check('however many odd addresses there are, somebody it does answer about gets in', [some.added, some.runFile().unanswered], [[['ok@x.co']], 4]);
     const stuck = {}; for (let i = 0; i < 25; i++) stuck[i + 50] = { s: 'sent', at: '2027-01-09' };
     const st25 = world(Array.from({ length: 25 }, (_, i) => form(i + 50, 's' + i + '@x.co', 2)).concat(form(1, 'n@x.co')), {}, { files: { 'newsletter-ticks.json': stuck, 'newsletter-run.json': { day: '2027-01-09', lastGood: '2027-01-09' } } });
     const rs = await st25.run(); check('stuck ones never crowd out somebody new', [st25.added, rs.stuck, st25.looked.length], [[['n@x.co']], 25, 26]);

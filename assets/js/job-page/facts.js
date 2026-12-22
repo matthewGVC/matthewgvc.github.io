@@ -21,7 +21,7 @@
        A unit with no building shows none of this.
 
    A zip or lot size goes on to Asana. When the newest send failed (ctx.factWrites, asana_writes newest first), the fact says so in one plain line
-   (GVC_ASANA_FIX.failedText) to the people who can change it, until a later send lands or Asana holds the value (R9, D171).
+   (GVC_ASANA_FIX.failedText) to the people who can change it, for a day, until a later send lands or Asana holds the value (R9, D171).
 
    From the earlier listing (R7, D166): on a live listing, for the same three roles, the home's facts this listing lacks and
    the newest closed listing of ours made before it has, each with Use it (the card's own save). Nothing is copied unasked.
@@ -63,7 +63,7 @@
   /* why the newest send of this fact to Asana failed, or '' ('fix' rows are the Errors page's sends: one of those can be the good one) */
   function unsent(f, ctx) {
     var FX = global.GVC_ASANA_FIX, w = (ctx.factWrites || []).filter(function (x) { return x.field === f.name || (x.field === 'fix' && x.value && x.value[f.name]); })[0];
-    if (!FX || !w || w.field === 'fix' || w.status !== 'failed') return '';
+    if (!FX || !w || w.field === 'fix' || w.status !== 'failed' || FX.stale(w, Date.now())) return '';
     var rec = ((ctx.row.core || {}).facts || {})[f.name], asana = rec && rec.bySource && rec.bySource.Asana;
     return asana !== null && asana !== undefined && String(asana) === String(w.value) ? '' : FX.failedText(w.error);
   }

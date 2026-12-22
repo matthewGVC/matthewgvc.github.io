@@ -70,7 +70,7 @@
     }).join('');
     var one = !pick && o.options[0].set;
     return (o.ask ? '<p class="fxq" id="' + id + '-q">' + esc(o.ask) + '</p>' : '') + '<div class="fxg"' + (pick ? ' role="radiogroup" aria-label="' + esc(o.ask || 'Which is it?') + '"' : '') + '>' + opts + '</div>' +
-      (o.note ? '<p class="fxn">' + esc(o.note) + '</p>' : '') +
+      '<p class="fxn">' + esc((o.note ? o.note + ' ' : '') + FX().WHERE) + '</p>' +
       '<div class="fxb"><button class="b sm primary" type="button" data-heresave' + (one ? '' : ' disabled') + '>' + esc(one ? o.options[0].label : 'Save to Asana') + '</button><button class="b sm" type="button" data-hereoff>Cancel</button></div>' +
       (o.off && it.href ? '<p class="fxn">If it ended, <a class="link" href="../' + esc(it.href) + '">take it off the market on its page</a>.</p>' : '');
   }
@@ -80,7 +80,10 @@
     f.innerHTML = formHtml(it, a);
     f.hidden = false; b.setAttribute('aria-expanded', 'true');
     li.querySelector('.msg').textContent = '';
-    if (!f._fx) { f._fx = true; f.addEventListener('input', function (e) { chose(f, e.target); }); f.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !busy) { e.stopPropagation(); shut(li); } }); }
+    if (!f._fx) { f._fx = true; f.addEventListener('input', function (e) { chose(f, e.target); }); f.addEventListener('keydown', function (e) { 
+      if (e.key === 'Escape' && !busy) { e.stopPropagation(); shut(li); }
+      var go = f.querySelector('[data-heresave]');
+      if (e.key === 'Enter' && e.target.type === 'date') { e.preventDefault(); if (go && !go.disabled) go.click(); } }); }
     (f.querySelector('input') || f.querySelector('button')).focus();
   }
   function shut(li) {
@@ -105,12 +108,13 @@
     return set;
   }
 
-  function send(li, it, a, set) {
+  /* `b`: the button that was pressed: a refusal puts the focus back on it */
+  function send(li, it, a, set, b) {
     var msg = li.querySelector('.msg');
     if (busy || (C.me && C.me.preview)) return;
     var p = FX().ask(set, Object.assign({}, a.held, FX().overlay(a.rows, a.held, Date.now())));
     var no = FX().refuse(set, a.row, C.today) || (Object.keys(p).length ? '' : 'That is what Asana already says.');
-    if (no) { msg.textContent = no; return; }
+    if (no) { msg.textContent = no; b.focus(); return; }
     var off = function (on) { [].slice.call(li.querySelectorAll('button')).forEach(function (b) { b.disabled = on; }); };
     busy = true; msg.textContent = ''; off(true);
     global.GVC_PROPS.call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: a.row.id, p_set: p }) }).then(function (r) {
@@ -119,7 +123,7 @@
       if (w && w.id) C.rows = [w].concat(C.rows || []);
       draw(it, true);
       watch();
-    }, function (e) { busy = false; off(false); msg.textContent = FX().said(e); });
+    }, function (e) { busy = false; off(false); msg.textContent = FX().said(e); if (b.isConnected) b.focus(); });
   }
   function draw(it, focus) {
     var li = C.redraw(it), s = li && focus && li.querySelector('.fxs');
@@ -134,7 +138,7 @@
     if (b.hasAttribute('data-here')) { if (li.querySelector('.fxf').hidden) openForm(li, it, a); else shut(li); }
     else if (b.hasAttribute('data-hereoff')) shut(li);
     else if (b.hasAttribute('data-hereuse')) { var i = global.document.getElementById(b.getAttribute('data-for')); i.value = b.getAttribute('data-hereuse'); i.focus(); chose(li.querySelector('.fxf'), i); }
-    else if (b.hasAttribute('data-heresave')) send(li, it, a, setOf(li.querySelector('.fxf'), a));
+    else if (b.hasAttribute('data-heresave')) send(li, it, a, setOf(li.querySelector('.fxf'), a), b);
     else if (a.line && a.line.act === 'look') {
       again = { line: keyOf(it), id: it.id, row: a.line.row, ready: FX().caughtUp(a.line.row, a.held), late: false };
       since = Date.now();
@@ -143,7 +147,7 @@
     } else if (a.line && a.line.act === 'retry') {
       var set = {}, v = a.line.row.value || {};
       Object.keys(v).forEach(function (k) { set[k] = v[k].to; });
-      send(li, it, a, set);
+      send(li, it, a, set, b);
     }
     return true;
   }

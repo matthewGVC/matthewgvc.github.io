@@ -64,14 +64,14 @@
 .fxf .fxn{margin-top:10px;font-size:13px;color:var(--ink-soft)}
 .fxf .fxb{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .fxf .fxb .b{height:auto;min-height:44px;white-space:normal}
-@media (max-width:720px){ .fxf .fxo{flex-direction:column;align-items:stretch} .fxf .fxo > label{flex:none} .fxf .inp{flex:none;width:100%} .fxf .fxb{flex-direction:column} .fxf .fxb .b{width:100%} .fxf .link{display:inline-flex;align-items:center;min-height:44px} .mline .mnote .link,.mline .mnote .lnk{min-height:44px;display:inline-flex;align-items:center} .fxf .fxu .lnk{min-height:44px} }
+@media (max-width:720px){ .fxf .fxo{flex-direction:column;align-items:stretch} .fxf .fxo > label{flex:none} .fxf .inp{flex:none;width:100%} .fxf .fxb{flex-direction:column} .fxf .fxb .b{width:100%} .fxf .link{display:inline-flex;align-items:center;min-height:44px} .mline .mnote .link,.mline .mnote .lnk{min-height:44px;margin:-13px 0;display:inline-flex;align-items:center} .fxf .fxu .lnk{min-height:44px} }
 /* who is dealing with it (0011): claimed, fixed and waiting for a sync, or still wrong */
 .mline .claim{font:700 12px var(--gvc-font-label);border-radius:999px;padding:2px 8px;background:var(--paper-2);color:var(--ink)}
 .mline .claim.still{background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 .mline.waiting{opacity:.62}
 .mline .lnk.do{font-weight:600}
 .mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
-@media (max-width:720px){ .mline .meta{gap:0 16px} .mline .lnk,.mline .meta .fix{min-height:40px;display:inline-flex;align-items:center} }   /* phone: each action is a full tap */
+@media (max-width:720px){ .mline .meta{gap:0 16px} .mline .lnk,.mline .meta .fix{min-height:40px;display:inline-flex;align-items:center} .mline .meta .lnk[data-here]{min-height:44px} }   /* phone: each action is a full tap */
 .mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 /* where leads come from (stage 11d): the owner's list, on the job lists' table that folds into blocks on a phone */
 #leadDoors{margin-top:24px}

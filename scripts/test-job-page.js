@@ -4106,6 +4106,8 @@ function part(n) {
     await shot(p, 'dates-1280-clear');
     await p.click('#datesBack');
     check('dates: Back returns to the form with what was typed', [await p.$eval('#datesForm', f => f.hidden), await p.$eval('#da-contractOn', i => i.value)], [false, '']);
+    await p.click('#datesSave'); await p.keyboard.press('Escape');
+    check('dates: so does Escape on the question', [await isOpen(p), await p.$eval('#datesForm', f => f.hidden), await p.$eval('#da-contractOn', i => i.value), t.fixes.length], [true, false, '', 0]);
     await p.click('#datesSave'); await p.click('#datesYes');
     await p.waitForSelector('#datesLine');
     check('dates: one call, only what changed, with what the person saw', t.fixes, [{ p_id: 'p1', p_set: { contractOn: { from: '2026-11-20', to: null } } }]);
@@ -4145,6 +4147,15 @@ function part(n) {
     t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }); p = t.page;
     await p.click('#datesAct'); await p.waitForFunction(() => /Saving/.test(document.getElementById('datesLine').textContent));
     check('dates: Try again sends the same change once', t.fixes, [{ p_id: 'p1', p_set: END }]);
+    await t.ctx.close();
+
+    t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }, { fixFail: 'busy' }); p = t.page;
+    await p.click('#datesAct'); await p.waitForFunction(() => document.getElementById('datesMsg').textContent);
+    check('dates: a refused Try again: said, and the focus is back on its button', [await text(p, '#datesMsg'), await focusId(p)], ['Asana is being updated for this listing right now. Try again in a few minutes.', 'datesAct']);
+    await t.ctx.close();
+    t = await see({ days: { exclusiveOn: '2026-06-01', exclusiveExpiresOn: '2026-07-01' } });
+    const past = await dates(t.page); await t.ctx.close(); t = await see();
+    check('dates: the list calls the exclusive\'s dates what the form does, done or ahead', [past, (await dates(t.page)).filter(x => /^Exclusive/.test(x))], [['Exclusive starts1 Jun 2026', 'Exclusive ends1 Jul 2026'], ['Exclusive starts1 Jun 2026', 'Exclusive ends1 Jun 2027']]);
     await t.ctx.close();
 
     /* Asana had something newer */
@@ -4196,7 +4207,8 @@ function part(n) {
     /* a fact whose send failed (Facts): one plain line under it, gone after a good save, and for the people who can change it */
     const sent = (field, value, status, over) => Object.assign({ id: field + status, property_id: 'p1', field, asana_field: 'x', value, asked_by: 'Owner Sample', status, error: status === 'failed' ? FX.SAY.changed : null, asked_at: iso(real - 60e3) }, over || {});
     const fact = async (writes, o) => { const x = await see(Object.assign({ sw: null, writes }, o)); const v = await text(x.page, '[data-fact="zip"] [data-unsent]'); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : v; };
-    check('facts: a failed zip says so under the zip', await fact([sent('zip', '10001', 'failed')]), 'Asana could not be updated: Asana has something newer.');
+    check('facts: a failed zip says so under the zip', await fact([sent('zip', '10001', 'failed')]), 'Not saved in Asana: it already has a different value there.');
+    check('facts: a failure is a day\'s news', [await fact([sent('zip', '10001', 'failed', { asked_at: iso(real - 23 * 3600e3) })]) !== null, await fact([sent('zip', '10001', 'failed', { asked_at: iso(real - 25 * 3600e3) })])], [true, null]);
     check('facts: raw text from an older row is never shown', await fact([sent('zip', '10001', 'failed', { error: 'Asana answered 500: <b>x</b>' })]), 'Asana could not be updated: something went wrong. Tell Matt.');
     check('facts: gone after a good save, one on its way, or a good one from the Errors page', [await fact([sent('zip', '10001', 'done'), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })]), await fact([sent('zip', '10001', 'waiting'), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })]),
       await fact([wr('done', { zip: { from: '10002', to: '10001' } }), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })])], [null, null, null]);
@@ -4206,6 +4218,7 @@ function part(n) {
     /* View as */
     t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }, { init: () => { window.__datesPollMs = 100; sessionStorage.setItem('gvc.viewas', 'ops-nyc'); } }); p = t.page;
     check('dates: View as: drawn, disabled, "Preview only"', [await p.$eval('#datesBtn', b => b.disabled), await p.$eval('#datesControl', c => c.textContent.trim()), await p.$eval('#datesAct', b => b.disabled)], [true, 'Change the dates Preview only', true]);
+    check('dates: View as: the two "Preview only" are one size', await p.$$eval('.da .sa-pre', e => e.map(x => getComputedStyle(x).fontSize + ' ' + getComputedStyle(x).color)).then(s => [s.length, new Set(s).size]), [2, 1]);
     await p.evaluate(() => { ['datesBtn', 'datesAct'].forEach(i => document.getElementById(i).dispatchEvent(new MouseEvent('click', { bubbles: true }))); });
     check('dates: View as: a forced click opens and sends nothing', [await isOpen(p), t.fixes.length], [null, 0]);
     await t.ctx.close();
@@ -4226,7 +4239,10 @@ function part(n) {
     check('dates: phone: the status line is whole', [await text(p, '#datesLine'), await p.$eval('#datesLine', e => e.scrollWidth <= e.clientWidth), t.errors], ['Saving to Asana. This takes about a minute.', true, []]);
     await shot(p, 'dates-390-waiting');
     await t.ctx.close();
-    t = await see({ writes: [NEWER] }, { phone: true }); await shot(t.page, 'dates-390-newer'); await t.ctx.close();
+    t = await see({ writes: [NEWER] }, { phone: true }); p = t.page; await shot(p, 'dates-390-newer');
+    check('dates: phone: "Look again" is 44 px and leaves the sentence\'s lines as they were', await p.$eval('#datesLine', n => { const b = document.getElementById('datesAct'), tall = b.getBoundingClientRect().height, was = n.getBoundingClientRect().height;
+      b.style.cssText = 'display:inline;margin:0;padding:0'; return [tall >= 44, Math.abs(n.getBoundingClientRect().height - was) <= 1]; }), [true, true]);
+    await t.ctx.close();
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

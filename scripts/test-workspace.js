@@ -2541,10 +2541,17 @@ function part(n) {
       [['', ['Closed [date]'], 'Save to Asana', true], P1({ closedOn: { from: '2026-11-01', to: '2026-11-12' } }), SAVING]);
     check('fix here: M23, the one missing date', (await go({ list: [L('M23', { missing: 'CS Date' })] }, 'M23', date(0, Y)))[1], P1({ contractOn: { from: null, to: Y } }));
     check('fix here: M24, clears the dates it names', (await go({ prop: { stage: 'Live' }, list: [L('M24', { aoDate: '2026-10-01', csDate: '2026-10-20' })], days: { acceptedOfferOn: '2026-10-01', contractOn: '2026-10-20' } }, 'M24')).slice(0, 2),
-      [['', [], 'Clear Offer accepted and Contract signed', false], P1({ acceptedOfferOn: { from: '2026-10-01', to: null }, contractOn: { from: '2026-10-20', to: null } })]);
+      [['', [], 'Clear Offer accepted and Contract signed in Asana', false], P1({ acceptedOfferOn: { from: '2026-10-01', to: null }, contractOn: { from: '2026-10-20', to: null } })]);
     check('fix here: M26, Elliman\'s zip', (await go({ list: [L('M26', { asana: '10022', de: '10021' })], days: { zip: '10022' } }, 'M26')).slice(0, 2), [['', [], 'Use Elliman\'s zip, 10021', false], P1({ zip: { from: '10022', to: '10021' } })]);
     const URL_ = 'https://www.elliman.com/x/100-example';
     check('fix here: M7, the Elliman link', (await go({ list: [L('M7', { field: 'Elliman Link', paste: URL_ }, { key: 'M7:elliman' })] }, 'M7:elliman')).slice(0, 2), [['', [], 'Put the Elliman link in Asana', false], P1({ listingUrl: { from: null, to: URL_ } })]);
+
+    /* what every form says: where it is saved */
+    const says = async (o, k) => { const x = await see(o); await x.page.click(li(k) + ' [data-here]'); const v = await x.page.$$eval(li(k) + ' .fxn', e => e.map(y => y.textContent)); await x.ctx.close(); return v; };
+    const WHERE = 'Saved in Asana, on this listing\'s task.';
+    check('fix here: every form says where it is saved, the one-button ones too; the two closing days say Closed goes either way',
+      [await says({ list: [L('M26', { asana: '10022', de: '10021' })], days: { zip: '10022' } }, 'M26'), await says({ list: [L('M33', { closedOn: T5 })], days: { closedOn: T5, ccOn: T9 } }, 'M33'), (await says({ list: [L('M9', { expires: Y })], days: { exclusiveExpiresOn: Y } }, 'M9'))[0]],
+      [[WHERE], ['Closed is cleared either way. ' + WHERE], WHERE]);
 
     /* the line itself */
     const M9 = { list: [L('M9', { expires: Y })], days: { exclusiveExpiresOn: Y } }, VAL = { exclusiveExpiresOn: { from: Y, to: T9 } };
@@ -2587,6 +2594,16 @@ function part(n) {
     await t.ctx.close();
     t = await see(M9, { refuseFix: 'busy' }); p = t.page; await p.click(li('M9') + ' [data-here]'); await p.fill(li('M9') + ' [data-herein]', T9); await p.click(li('M9') + ' [data-heresave]'); await p.waitForTimeout(150);
     check('fix here: refused by the database: said on the line, the form keeps the date', [await text(p, li('M9') + ' .msg'), await p.$eval(li('M9') + ' [data-herein]', i => i.value)], ['Asana is being updated for this listing right now. Try again in a few minutes.', T9]);
+    const at = pg => pg.evaluate(() => { const a = document.activeElement; return ['data-heresave', 'data-heredo', 'data-herein'].filter(n => a.hasAttribute(n))[0] || a.tagName; });
+    check('fix here: refused: the focus is back on Save', await at(p), 'data-heresave');
+    await t.ctx.close();
+    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9), { refuseFix: 'busy' }); p = t.page; await p.click(li('M9') + ' [data-heredo]'); await p.waitForTimeout(150);
+    check('fix here: a refused Try again: the focus is back on it', [await text(p, li('M9') + ' .msg'), await at(p)], ['Asana is being updated for this listing right now. Try again in a few minutes.', 'data-heredo']);
+    await t.ctx.close();
+    t = await see(M9); p = t.page; await p.click(li('M9') + ' [data-here]'); await p.focus(li('M9') + ' [data-herein]'); await p.keyboard.press('Enter');
+    const none = [await form(p, 'M9').then(f => f && f[3]), asks(t).length];
+    await p.fill(li('M9') + ' [data-herein]', T9); await p.keyboard.press('Enter'); await p.waitForSelector(li('M9') + ' .fxs');
+    check('fix here: Enter in a date box does nothing while Save is off, then saves once', [none, asks(t)], [[true, 0], P1(VAL)]);
     await t.ctx.close();
 
     /* the lines and people without it */
@@ -2610,6 +2627,12 @@ function part(n) {
     check('fix here: View as: nor a forced Try again', asks(t).length, 0); await t.ctx.close();
 
     /* a phone */
+    t = await see(Object.assign({ writes: [wr('failed', { error: FX.SAY.busy })] }, M9), { viewport: { width: 390, height: 844 } }); p = t.page;
+    check('fix here: phone: "Fix it here" is 44 px, and so is "Try again", which leaves the sentence\'s lines as they were', await p.$eval(li('M9'), l => {
+      const n = l.querySelector('.mnote'), b = n.querySelector('[data-heredo]'), tall = b.getBoundingClientRect().height, was = n.getBoundingClientRect().height;
+      b.style.cssText = 'display:inline;min-height:0;margin:0;padding:0';
+      return [l.querySelector('[data-here]').getBoundingClientRect().height >= 44, tall >= 44, Math.abs(n.getBoundingClientRect().height - was) <= 1]; }), [true, true, true]);
+    await shot(p, 'fix-390-failed'); await t.ctx.close();
     for (const [tag, o, k] of [['two', { list: [L('M33', { closedOn: T5 })], days: { closedOn: T5, ccOn: T9 } }, 'M33'], ['M34', { list: [L('M34', { ccOn: Y })], days: { ccOn: Y } }, 'M34'], ['M9', M9, 'M9']]) {
       t = await see(o, { viewport: { width: 390, height: 844 } }); p = t.page; await p.click(li(k) + ' [data-here]');
       check('fix here: phone, ' + tag + ': stacked, full width, 44 px targets, nothing sideways', await p.$eval(li(k) + ' .fxf', f => { const r = f.getBoundingClientRect();

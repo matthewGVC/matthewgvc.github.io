@@ -56,6 +56,8 @@
     Object.keys(over).forEach(function (k) {
       if (over[k] && W.DATE_LABEL[k]) list.push({ key: k, label: W.DATE_LABEL[k][over[k] > today ? 1 : 0], on: over[k] });
     });
+    // the exclusive's two dates go by the form's words here, done or ahead: one name each on this card (the rest of the site keeps DATE_LABEL)
+    if (FX()) list = list.map(function (d) { return /^exclusive(On|ExpiresOn)$/.test(d.key) ? Object.assign({}, d, { label: FX().label(d.key, kind(ctx)) }) : d; });
     return list.sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function listHtml(ctx) {
@@ -104,7 +106,7 @@
   }
   function formHtml(ctx) {
     var F = FX(), esc = ctx.esc;
-    return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">Saved in Asana, on this listing\'s task.</p><div class="da-grid">' +
+    return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">' + esc(F.WHERE) + '</p><div class="da-grid">' +
       keys(ctx).map(function (k) {
         return '<div class="da-f"><label for="da-' + k + '">' + esc(F.label(k, kind(ctx))) + '</label><input class="inp" type="date" id="da-' + k + '" data-key="' + k + '" value="' + esc(st.seen[k] || '') + '"' +
           (F.HINTS[k] ? ' aria-describedby="dah-' + k + '"' : '') + '>' + hint(ctx, k) + '</div>';
@@ -176,9 +178,11 @@
     }, function (e) {
       if (st !== mine) return;
       st.busy = false; off(false);
-      if (form && isOpen()) { step(null); err(FX().said(e)); } else { st.msg = FX().said(e); $('datesMsg').textContent = st.msg; }
+      if (form && isOpen()) { step(null); err(FX().said(e)); } else refused(FX().said(e));
     });
   }
+  /* a refused "Try again": said under the line, the focus back on its button */
+  function refused(text) { st.msg = text; $('datesMsg').textContent = text; if ($('datesAct')) $('datesAct').focus(); }
   /* Try again: the same dates, from what Asana is known to hold now */
   function retry(ctx, w) {
     var want = {};
@@ -186,7 +190,7 @@
     var set = FX().ask(want, seenNow(ctx));
     Object.keys(want).forEach(function (k) { if (!set[k]) delete want[k]; });
     var no = FX().refuse(want, ctx.row, FX().nyDay(Date.now()));
-    if (no) { st.msg = no; $('datesMsg').textContent = no; return; }
+    if (no) { refused(no); return; }
     send(ctx, set);
   }
   function look(ctx, w) {
@@ -242,8 +246,15 @@
       else if (b.id === 'datesYes') save(ctx, true);
       else if (b.hasAttribute('data-use-date')) { var i = $('da-' + b.getAttribute('data-for')); i.value = b.getAttribute('data-use-date'); i.focus(); touched(); }
     });
-    d.addEventListener('cancel', function (e) { e.preventDefault(); if (!st.busy) closeForm(); });
-    d.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!st.busy) closeForm(); } });
+    // Escape: from the question back to the form, which keeps what was typed; from the form, shut. One press can come as both events
+    var last = 0, esc = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (st.busy || Date.now() - last < 50) return;
+      last = Date.now();
+      if (!$('datesSure').hidden) step(null); else closeForm();
+    };
+    d.addEventListener('cancel', esc);
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape') esc(e); });
   }
 
   /* ---------- while it is on its way ---------- */

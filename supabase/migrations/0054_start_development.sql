@@ -76,11 +76,12 @@ create index if not exists dev_requests_dev on public.dev_requests (dev_project_
 create index if not exists dev_requests_asked on public.dev_requests (asked_at desc);
 
 -- ---------- who ----------
--- the owner and admins in either market, an ops manager in their own (a null on either side is a no)
+-- the owner and admins in either market, an ops manager in their own: their list, else the one market of an older sign-in, as 0052 asks it
+-- (a null on either side is a no)
 create or replace function public.may_start_dev(p_market text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.members where user_id = auth.uid() and active
-                   and (role in ('owner', 'admin') or (role = 'ops' and (p_market = any (markets)) is true)))
+                   and (role in ('owner', 'admin') or (role = 'ops' and (p_market = any (case when cardinality(markets) > 0 then markets else array[market] end)) is true)))
 $$;
 revoke execute on function public.may_start_dev(text) from public, anon;
 grant  execute on function public.may_start_dev(text) to authenticated;
@@ -250,9 +251,14 @@ grant  execute on function public.put_away_dev_request(uuid) to authenticated;
 create or replace function public.link_dev_project(p_id uuid, p_version integer, p_gid text) returns jsonb
 language plpgsql security invoker set search_path = public as $$
 declare v public.dev_projects%rowtype; v_taken text; v_row jsonb;
+  -- the team's own lists: the listings (New York, New Jersey, Florida), the three loose lists, the people, the posts and the pipeline.
+  -- Kept the same as `asana` in helper/config.js by scripts/test-dev-requests-db.js; a new list there is a new line here
+  v_lists constant text[] := array['1209188026968555', '1209188026968552', '1209188026968549', '1211384244337827', '1211306429530596',
+    '1209322192180451', '1209434796793215', '1209188026768032', '1209197618877705'];
 begin
   if public.member_role() is distinct from 'owner' then raise exception 'not allowed'; end if;
   if p_gid is null or p_gid !~ '^[0-9]{1,30}$' then raise exception 'bad project'; end if;
+  if p_gid = any (v_lists) then raise exception 'team list'; end if;
   perform pg_advisory_xact_lock(hashtext('link_dev_project'));   -- one at a time, so two links can't take the same project
   select coalesce(label, slug) into v_taken from public.dev_projects where asana_project_gid = p_gid and id <> p_id limit 1;
   if v_taken is not null then raise exception 'taken: %', v_taken; end if;

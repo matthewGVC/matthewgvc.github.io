@@ -57,7 +57,8 @@ const D = 'gvcrealestateteam.com';
   for (let round = 1; round <= 2; round++) for (const f of files.filter(f => f >= '0004')) { try { await db.exec(sqlOf(f)); } catch (e) { failures.push('apply ' + f + ' (round ' + round + '): ' + e.message); } }
   const member = async (key, role, markets) => { await user(key, key + '@' + D); await db.query('insert into public.members (user_id, name, initials, role, markets, email) values ($1, $2, \'XX\', $3, $4, $5)', [id[key], key, role, markets, key + '@' + D]); };
   await member('admin', 'admin', null); await member('mktg', 'marketing', null); await member('opsnj', 'ops', ['NJ']); await member('opsfl', 'ops', ['FL']); await member('opsny', 'ops', ['NYC']);
-  await member('opsnone', 'ops', null); await member('agent', 'team', ['NJ']); await member('site', 'site', ['NJ']);
+  await member('opsnone', 'ops', null); await member('opsone', 'ops', null); await db.query("update public.members set market = 'NJ' where user_id = $1", [id.opsone]);   // one market in the old single column, none in the list
+  await member('agent', 'team', ['NJ']); await member('site', 'site', ['NJ']);
 
   const as = async (who, sql, params) => {
     if (who === 'anon') await db.exec("set role anon; select set_config('request.jwt.claim.sub', '', false);");
@@ -75,10 +76,10 @@ const D = 'gvcrealestateteam.com';
   const NO = 'not allowed';
 
   /* ---------- who may ask ---------- */
-  const who = ['matt', 'admin', 'opsnj', 'opsfl', 'opsny', 'opsnone', 'mktg', 'agent', 'site', 'shared', 'helper', 'stranger', 'tv'];
+  const who = ['matt', 'admin', 'opsnj', 'opsfl', 'opsny', 'opsnone', 'opsone', 'mktg', 'agent', 'site', 'shared', 'helper', 'stranger', 'tv'];
   const got = {};
   for (const w of who) { await wipe(); const nj = ok(await ask(w)), fl = ok(await ask(w, { market: 'FL' })); got[w] = [nj, fl]; }
-  check('who may ask, New Jersey then Florida', got, { matt: ['ok', 'ok'], admin: ['ok', 'ok'], opsnj: ['ok', NO], opsfl: [NO, 'ok'], opsny: [NO, NO], opsnone: [NO, NO], mktg: [NO, NO], agent: [NO, NO], site: [NO, NO],
+  check('who may ask, New Jersey then Florida', got, { matt: ['ok', 'ok'], admin: ['ok', 'ok'], opsnj: ['ok', NO], opsfl: [NO, 'ok'], opsny: [NO, NO], opsnone: [NO, NO], opsone: ['ok', NO], mktg: [NO, NO], agent: [NO, NO], site: [NO, NO],
     shared: [NO, NO], helper: [NO, NO], stranger: [NO, NO], tv: [NO, NO] });
   await wipe();
   check('nobody signed in: refused', typeof (await ask('anon')), 'string');
@@ -114,11 +115,11 @@ const D = 'gvcrealestateteam.com';
     await ask('matt'); await ask('matt', { market: 'FL', address: '9 Sample Way' });
     const seen = {};
     for (const w of who.concat('anon')) { try { seen[w] = (await as(w, 'select market from public.dev_requests order by market')).rows.map(r => r.market).join(); } catch (e) { seen[w] = 'refused'; } }
-    check('who reads: the people who may ask, in their own markets, and the desktop app', seen, { matt: 'FL,NJ', admin: 'FL,NJ', opsnj: 'NJ', opsfl: 'FL', opsny: '', opsnone: '', mktg: '', agent: '', site: '', shared: '', helper: 'FL,NJ', stranger: '', tv: '', anon: seen.anon });
+    check('who reads: the people who may ask, in their own markets, and the desktop app', seen, { matt: 'FL,NJ', admin: 'FL,NJ', opsnj: 'NJ', opsfl: 'FL', opsny: '', opsnone: '', opsone: 'NJ', mktg: '', agent: '', site: '', shared: '', helper: 'FL,NJ', stranger: '', tv: '', anon: seen.anon });
     check('nobody signed in reads nothing', ['', 'refused'].indexOf(seen.anon) !== -1, true);
     const ch = {};
     for (const w of who) ch[w] = (await as(w, "update public.dev_requests set message = 'x'")).affectedRows;
-    check('only the desktop app changes a row', ch, { matt: 0, admin: 0, opsnj: 0, opsfl: 0, opsny: 0, opsnone: 0, mktg: 0, agent: 0, site: 0, shared: 0, helper: 2, stranger: 0, tv: 0 });
+    check('only the desktop app changes a row', ch, { matt: 0, admin: 0, opsnj: 0, opsfl: 0, opsny: 0, opsnone: 0, opsone: 0, mktg: 0, agent: 0, site: 0, shared: 0, helper: 2, stranger: 0, tv: 0 });
     const del = [];
     for (const w of who) del.push((await as(w, 'delete from public.dev_requests')).affectedRows);
     check('nobody deletes one', del, who.map(() => 0));
@@ -200,7 +201,7 @@ const D = 'gvcrealestateteam.com';
       by[w] = [await fn(w, 'retry_dev_request', await put('failed', 'folder')), await fn(w, 'check_dev_request', await put('failed', 'making')), await fn(w, 'clear_dev_request', await put('failed', 'making', clearable))].map(x => (x === true || x === NO ? x : 'refused'));
     }
     const yes = [true, true, NO], none = [NO, NO, NO];
-    check('who may press: Try again, Check, Clear', by, { matt: [true, true, true], admin: yes, opsnj: yes, opsfl: none, opsny: none, opsnone: none, mktg: none, agent: none, site: none, shared: none, helper: none, stranger: none, tv: none, anon: ['refused', 'refused', 'refused'] });
+    check('who may press: Try again, Check, Clear', by, { matt: [true, true, true], admin: yes, opsnj: yes, opsfl: none, opsny: none, opsnone: none, opsone: yes, mktg: none, agent: none, site: none, shared: none, helper: none, stranger: none, tv: none, anon: ['refused', 'refused', 'refused'] });
 
     const states = [['waiting', null], ['working', 'check'], ['working', 'sending'], ['working', 'making'], ['failed', null], ['failed', 'check'], ['failed', 'development'], ['failed', 'folder'], ['failed', 'ready'], ['failed', 'sending'], ['failed', 'making'], ['done', 'making'], ['cleared', 'making']];
     const res = {};
@@ -210,7 +211,7 @@ const D = 'gvcrealestateteam.com';
 
     const away = {};
     for (const w of who.concat('anon')) { const x = await fn(w, 'put_away_dev_request', await put('failed', 'folder')); away[w] = x === true || x === NO ? x : 'refused'; }
-    check('who may put one away: the person who asked, and the owner', away, { matt: true, admin: NO, opsnj: true, opsfl: NO, opsny: NO, opsnone: NO, mktg: NO, agent: NO, site: NO, shared: NO, helper: NO, stranger: NO, tv: NO, anon: 'refused' });
+    check('who may put one away: the person who asked, and the owner', away, { matt: true, admin: NO, opsnj: true, opsfl: NO, opsny: NO, opsnone: NO, opsone: NO, mktg: NO, agent: NO, site: NO, shared: NO, helper: NO, stranger: NO, tv: NO, anon: 'refused' });
     let i = await put('failed', 'ready', { sent_at: ago(5) });
     check('one Asana refused may be put away; pressed twice, the second does nothing', [await fn('opsnj', 'put_away_dev_request', i), await fn('opsnj', 'put_away_dev_request', i)], [true, false]);
     { const n = await now(i); check('it keeps its story, and is never tried again', [n.status, n.step, n.message, !!n.cleared_at, await fn('opsnj', 'retry_dev_request', i)], ['cleared', 'ready', 'why', true, false]); }
@@ -257,6 +258,11 @@ const D = 'gvcrealestateteam.com';
     for (const who of ['admin', 'mktg', 'opsnj', 'agent', 'site', 'shared', 'helper', 'stranger', 'tv', 'anon']) refused[who] = await link(who, 0, '4001');
     check('nobody but the owner links a development to a project', Object.keys(refused).filter(k => !/not allowed|permission denied/.test(refused[k])), []);
     check('not a number: no', [await link('matt', 0, 'abc'), await link('matt', 0, null)], ['bad project', 'bad project']);
+    // the team's own lists, by the settings the desktop app ships with; its `devs` are developments' own projects, so they aren't lists
+    const { asana: S } = require('../helper/config.js').DEFAULTS, lists = Object.values(S.listings).concat(S.loose, S.people, S.posts, S.pipeline), said = [];
+    for (const g of lists) said.push(await link('matt', 0, g));
+    check('none of the team\'s own lists is ever a development\'s project', [lists.length, said.filter(x => x !== 'team list'), (await now(0)).g], [9, [], null]);
+    check('and the function names those and no other', (/v_lists constant text\[\] := array\[([^\]]*)\]/.exec(sqlOf(file)) || ['', ''])[1].match(/\d+/g), lists);
     const v0 = (await now(0)).v;
     check('the owner links it', [await link('matt', 0, '4001'), (await now(0)).g, (await now(0)).v > v0], ['ok', '4001', true]);
     check('the log says so, once, even when it is asked for again', [await link('matt', 0, '4001'), (await q("select field, new_value, note, source from public.changes where dev_project_id = $1", [two[0].id]))], ['ok', [{ field: 'asana_project_gid', new_value: '4001', note: 'Linked to its Asana project by hand', source: 'Matt' }]]);

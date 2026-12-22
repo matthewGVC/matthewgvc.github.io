@@ -2,14 +2,16 @@
    START A DEVELOPMENT, the browser side: asking Matt's desktop, and how an ask is going (R12, migration 0054). Shared by the form
    (workspace/start-development/) and, later, Make its Asana project on a development's page. The rules and words are dev-start.js.
 
-     GVC_DEV_ASK.readSwitch()     → Promise<{ markets, existing }>, from the sync_state row 'start-dev'; no market when missing, stale or off
+     GVC_DEV_ASK.readSwitch()     → Promise<{ markets, existing, away }>, from the sync_state row 'start-dev'; no market when missing, stale or off
      GVC_DEV_ASK.get(id)          → Promise<ask | null>
-     GVC_DEV_ASK.unfinished()     → Promise<[ask]>: those waiting, working or stopped, newest first, at most 30 ([] before 0054)
+     GVC_DEV_ASK.unfinished()     → Promise<[ask]>: those waiting, working or stopped, newest first, at most 30 ([] before 0054); not a stopped
+                                    one whose address has a later one that is done
      GVC_DEV_ASK.send(form)       → Promise<{ req, joined }>: one row; joined when that address was already asked for
-     GVC_DEV_ASK.press(what, id)  → Promise<true | false>: 'retry' · 'check' · 'clear'; false when it had already moved
+     GVC_DEV_ASK.press(what, id)  → Promise<true | false>: 'retry' · 'check' · 'clear' · 'away' (put it away); false when it had already moved
      GVC_DEV_ASK.open(req)        → true while something is still to happen (waiting, working, or a check asked for)
      GVC_DEV_ASK.card(host, req, o) draws how it is going, and changes only what moved when drawn again, so a screen reader hears it.
-                                  o = { may, retry, owner, preview, slug, busy, err }: may they press at all, is the switch on for it
+                                  o = { may, retry, owner, mine, away, behind, since, preview, slug, busy, err }: may they press at all, is the switch
+                                  on for it, and what stateOf asks (dev-start.js)
    Needs property-library.js (GVC_PROPS) and dev-start.js; styles in assets/css/dev-start.css.
    ============================================================ */
 (function (global) {
@@ -24,12 +26,29 @@
   }
   function rows(q) { return P().call('/rest/v1/dev_requests?' + q + '&select=*').then(function (r) { return r || []; }); }
   function get(id) { return rows('id=eq.' + encodeURIComponent(id) + '&limit=1').then(function (r) { return r[0] || null; }, function () { return null; }); }
-  function unfinished() { return rows('status=in.(waiting,working,failed)&order=asked_at.desc&limit=30').then(null, function () { return []; }); }
+  function unfinished() {
+    return rows('status=in.(waiting,working,failed)&order=asked_at.desc&limit=30').then(function (list) {
+      if (!list.some(function (a) { return a.status === 'failed' && !F().mayExist(a); })) return list;
+      return P().call('/rest/v1/dev_requests?status=eq.done&order=asked_at.desc&limit=100&select=ask,market,address,town,dev_project_id,asked_at,status').then(function (done) { return F().stillOpen(list, done || []); }, function () { return list; });
+    }, function () { return []; });
+  }
+  /* the database's reasons (0054), each as what is true and what to do */
+  var REASONS = [
+    [/not finished/, function () { return 'This development isn’t finished being started. Open it under “Not finished yet”, on Start a development, first.'; }],
+    [/already has a project/, function () { return 'This development already has an Asana project. Reload the page to see it.'; }],
+    [/not started here/, function () { return F().SAY.notStartedHere; }],
+    [/may have been made/, function () { return 'An Asana project may already have been made for this development. Open it under “Not finished yet”, on Start a development, and press Check Asana again.'; }],
+    [/not a live development/, function () { return F().SAY.notLive; }],
+    [/no such development/, function () { return 'This development isn’t here any more. Reload the page.'; }],
+    [/no such listing/, function () { return 'The house it was going to use isn’t here any more. Reload the page.'; }],
+    [/start date out of range/, function () { return F().SAY.startRange; }],
+    [/another ask is open/, function () { return F().SAY.other; }],
+    [/pipeline line/, function () { return LINE_TAKEN; }]
+  ];
   function plain(e) {
     var m = String((e && e.message) || '');
     if (e && (e.status === 401 || e.status === 403) || /not allowed|row-level security|permission/i.test(m)) return new Error(NOT_YOURS);
-    if (/pipeline line/i.test(m)) return new Error(LINE_TAKEN);
-    if (/another ask is open/i.test(m)) return new Error('Another ask for this development is open. Finish that one first.');
+    for (var i = 0; i < REASONS.length; i++) if (REASONS[i][0].test(m)) return new Error(REASONS[i][1]());
     return new Error('It could not be sent. Try again in a minute.');
   }
   function send(form) {
@@ -44,15 +63,15 @@
     });
   }
   function press(what, id) {
-    return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request' }[what], { method: 'POST', body: JSON.stringify({ p_id: id }) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
+    return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request', away: 'put_away_dev_request' }[what], { method: 'POST', body: JSON.stringify({ p_id: id }) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
   }
   function open(req) { return !!req && (req.status === 'waiting' || req.status === 'working' || F().checking(req)); }
 
-  var LABEL = { open: 'Open its page', retry: 'Try again', check: 'Check Asana again', clear: 'Clear this' };
+  var LABEL = { open: 'Open its page', retry: 'Try again', check: 'Check Asana again', clear: 'Clear this', away: 'Put this away' };
   function put(el, html) { if (el.getAttribute('data-was') !== html) { el.innerHTML = html; el.setAttribute('data-was', html); } }
   function card(host, req, o) {
     o = o || {};
-    var v = F().stateOf(req, { owner: o.owner }), id = String(req.id);
+    var v = F().stateOf(req, { owner: o.owner, mine: o.mine, away: o.away, behind: o.behind, since: o.since }), id = String(req.id);
     if (host.getAttribute('data-ask') !== id) {
       host.setAttribute('data-ask', id);
       host.innerHTML = '<h2 class="ds-title" tabindex="-1" data-p="title"></h2><div data-p="lead" role="status"></div><ol class="ds-steps" data-p="steps" aria-live="polite"></ol><div data-p="next"></div><div class="ds-acts" data-p="acts"></div><p class="ds-err" role="alert" data-p="err"></p>';
@@ -74,7 +93,7 @@
     var btns = v.buttons.map(function (b) {
       if (b === 'open') return o.slug ? '<a class="b primary" href="../job/?dev=' + esc(encodeURIComponent(o.slug)) + '">' + LABEL.open + '</a>' : '';
       if (!o.may || (b === 'retry' && !o.retry)) return '';
-      var cls = first ? 'b primary' : 'b'; first = false;
+      var cls = first && b !== 'away' ? 'b primary' : 'b'; first = false;
       return '<button class="' + cls + '" type="button" data-press="' + b + '"' + dis + '>' + LABEL[b] + '</button>';
     }).join('');
     put(at('acts'), btns + (o.preview && /data-press/.test(btns) ? '<span class="ds-pre">Preview only</span>' : ''));

@@ -217,6 +217,7 @@
     notSaved: 'The workspace couldn’t save this just now. Try again.',
     other: 'Another ask for this development isn’t finished. Open it under “Not finished yet”, on Start a development, and finish it or put it away. If it says a project may have been made, ask Matt to clear it.',
     away: 'Matt’s computer isn’t running just now. This will carry on when it is.',
+    awayRetry: 'Matt’s computer isn’t running just now. Try again when it is.',
     gaveUp: 'The workspace couldn’t save this after several tries. Ask Matt.',
     wrong: 'Something went wrong on Matt’s computer. Try again, or ask Matt.',
     refusedBy: { 401: 'Asana doesn’t let this account use the template. Ask Matt.', 403: 'Asana doesn’t let this account use the template. Ask Matt.', 404: 'Asana can’t find the template. Ask Matt.', 429: 'Asana is busy. Try again in a few minutes.', other: 'Asana didn’t accept what was sent. Ask Matt.' },
@@ -276,7 +277,7 @@
       return out;
     }
     out.state = req.step === 'ready' && req.sent_at ? 'refused' : 'stopped';
-    out.lead = [out.state === 'refused' ? 'Asana refused, so no project was made.' : 'Nothing was sent to Asana.', req.message || SAY.wrong];
+    out.lead = [out.state === 'refused' ? 'Asana refused, so no project was made.' : 'Nothing was sent to Asana.', req.message || SAY.wrong].concat(o.away ? [SAY.awayRetry] : []);
     out.buttons = ['retry'].concat(o.owner || o.mine ? ['away'] : []);
     return out;
   }

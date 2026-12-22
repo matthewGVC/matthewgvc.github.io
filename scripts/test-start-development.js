@@ -69,12 +69,13 @@ async function open(browser, o) {
       if (o.refuse) return json(r, o.refuse[0], { message: o.refuse[1] });
       const a = ask(Object.assign({}, b, { id: 'a' + (t.asks.length + 1) })); t.asks.unshift(a); return json(r, 201, [a]);
     }
-    if (table === 'dev_requests') { const id = u.searchParams.get('id'); return json(r, 200, id ? t.asks.filter(a => 'eq.' + a.id === id) : t.asks.filter(a => /waiting|working|failed/.test(a.status))); }
+    if (table === 'dev_requests') { const id = u.searchParams.get('id'); if (u.searchParams.get('status') === 'eq.done') return json(r, 200, t.asks.filter(a => a.status === 'done')); return json(r, 200, id ? t.asks.filter(a => 'eq.' + a.id === id) : t.asks.filter(a => /waiting|working|failed/.test(a.status))); }
     if (/_dev_request$/.test(table)) {
       t.calls.push([table, JSON.parse(r.request().postData()).p_id]);
       const a = t.asks[0];
       if (table === 'check_dev_request') a.check_asked_at = new Date().toISOString();
       if (table === 'retry_dev_request') Object.assign(a, { status: 'waiting', step: null, message: null, sent_at: null });
+      if (table === 'put_away_dev_request') Object.assign(a, { status: 'cleared' });
       if (table === 'clear_dev_request') Object.assign(a, { status: 'cleared' });
       return json(r, 200, true);
     }
@@ -162,10 +163,14 @@ const FINE = { wide: false, small: [], narrow: [] };
   await p.fill('#dsAddress', '9 Sample Way'); await settle(p);
   check('a building already here under another name is found by its street', await text(p, '#dsSay'), 'This development is already here: The Sample. Open its page');
   await p.fill('#dsAddress', '11 Sample Way'); await p.fill('#dsUnits', '20'); await settle(p);
+  check('the town is asked for', [await off(p, '#dsGo'), await text(p, '#dsWhy')], [true, 'Type its town.']);
+  await p.fill('#dsTown', 'Delray Beach');
   check('ready, and what it will do', [await off(p, '#dsGo'), await text(p, '#dsPromise')], [false, 'This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']);
   await shot(t, '02-form-building');
   await p.click('#dsStart [data-v="yes"]');
   check('a date asked for and not given', [await off(p, '#dsGo'), await text(p, '#dsWhy')], [true, 'Pick the day construction starts, or choose Not yet.']);
+  await p.fill('#dsDate', '2047-03-01');
+  check('a date too far off', [await off(p, '#dsGo'), await text(p, '#dsWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
   await p.fill('#dsDate', '2027-03-01');
   check('with a date: the project too, and the email', [await off(p, '#dsGo'), await text(p, '#dsPromise')], [false, 'This makes its page, its Drive folder and its Asana project. Asana may email people.']);
   await shot(t, '03-form-with-date');
@@ -174,6 +179,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   const type = async (a, town) => { await p.fill('#dsAddress', a); await p.fill('#dsTown', town === undefined ? 'Madeup' : town); await settle(p); return [await text(p, '#dsSay'), await off(p, '#dsGo')]; };
   await p.click('#dsStart [data-v="no"]');
   check('no street number', (await type('Sample St'), await text(p, '#dsWhy')), 'Start the address with its number, like 12 Main St.');
+  check('a full stop at the end is fine', (await type('12 Main St.'))[1], false);
   check('one letter out: it asks, and the button stays', await type('315 Sample Ave'), ['Is it one of these? If it isn’t, carry on. 315 Sampel Ave, Madeup', false]);
   await shot(t, '04-form-near-match');
   check('a possible return', await type('40 Old Road'), ['This development is already here: 40 Old Rd. Matt can set it to Active on its page. Open its page', true]);
@@ -188,20 +194,30 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('a new one: said once, not asked again', [await text(p, '#dsSay'), await off(p, '#dsGo')], ['', false]);
   await p.fill('#dsAddress', '30 Sample Ln'); await settle(p);
   await p.click('[data-line="7702"]');
+  await p.fill('#dsAddress', '30 Sample Lane');
+  check('the same street written another way keeps the line', await text(p, '.ds-from'), 'From the pipeline: 30 Sample Ln - 2 Not this one');
+  await p.fill('#dsAddress', '32 Sample Ln'); await settle(p);
+  check('another address drops it, without moving the cursor', [await text(p, '.ds-from'), await p.evaluate(() => document.activeElement.id)], [null, 'dsAddress']);
+  await p.fill('#dsAddress', '30 Sample Ln'); await settle(p);
+  check('and back again: it asks again', await off(p, '#dsGo'), true);
+  await p.click('[data-line="7702"]');
   check('a split lot\'s line brings both houses', [await text(p, '.ds-from'), await text(p, '#dsKind [aria-pressed="true"]'), await off(p, '#dsGo')], ['From the pipeline: 30 Sample Ln - 2 Not this one', 'Two houses on one lot', false]);
   await p.click('#dsGo'); await p.waitForSelector('#dsAsk .ds-title');
   check('what was sent', t.sent[0], { ask: 'new', market: 'NJ', kind: 'two', name: '30 Sample Ln', address: '30 Sample Ln', town: 'Madeup', units: null, start_on: null, confirmed_new: false, pipeline: [{ gid: '7701', lot: '1' }, { gid: '7702', lot: '2' }] });
   check('sent once, the form gone, the focus on how it is going, and the link keeps it', [t.sent.length, await vis(p, '#dsForm'), await p.evaluate(() => document.activeElement.className), new URL(p.url()).search], [1, false, 'ds-title', '?ask=a1']);
-  check('waiting its turn', await text(p, '#dsAsk'), '30 Sample Ln Waiting for another development to finish. You can leave this page. Its page Next Its folder Next Its Asana project Waits for the construction schedule');
+  check('waiting its turn', await text(p, '#dsAsk'), '30 Sample Ln This starts in about a minute. You can leave this page. Its page Next Its folder Next Its Asana project Waits for the construction schedule');
   t.asks[0].status = 'working'; t.asks[0].step = 'folder'; await p.waitForTimeout(300);
   check('it moves by itself', await p.$$eval('.ds-steps li', x => x.map(e => e.dataset.state)), ['done', 'doing', 'later']);
   Object.assign(t.asks[0], { status: 'done', dev_project_id: 'x' }); await p.waitForTimeout(300);
-  check('done, no date, two houses', [await text(p, '#dsAsk'), await p.$eval('#dsAsk a.b', a => a.getAttribute('href'))], ['30 Sample Ln is ready Its Asana project waits. Make it from its page when the schedule is ready. Next: add the two houses to TJ New Dev in Asana, as “30 Sample Ln - 1” and “30 Sample Ln - 2”. They join this page by themselves. Open its page', '../job/?dev=12-sample-st']);
+  check('done, no date, two houses', [await text(p, '#dsAsk'), await p.$eval('#dsAsk a.b', a => a.getAttribute('href'))], ['30 Sample Ln is ready Its Asana project waits. Make it from its page when the schedule is ready. Add the two houses to TJ New Dev in Asana, as “30 Sample Ln - 1” and “30 Sample Ln - 2”. They join this page by themselves. Open its page', '../job/?dev=12-sample-st']);
   check('no page errors after all of it', t.errors, []);
   await t.ctx.close();
 
   t = await open(browser, { q: '?line=7704', who: KARL });
   check('Karl from a Florida line: one market, a building, its street still to type', [await vis(t.page, '#dsMarket'), await text(t.page, '#dsKind [aria-pressed="true"]'), await t.page.$eval('#dsName', e => e.value), await t.page.$eval('#dsUnits', e => e.value), await t.page.$eval('#dsAddress', e => e.value), await off(t.page, '#dsGo')], [false, 'A building', 'The Towers', '20', '', true]);
+  await t.page.fill('#dsAddress', '14 Sample Way');
+  check('typing the street of a named line keeps the line', await text(t.page, '.ds-from'), 'From the pipeline: The Towers Not this one');
+  await t.page.fill('#dsAddress', '');
   await shot(t, '08-form-from-a-line'); await t.ctx.close();
   t = await open(browser, { q: '?line=7701', who: KARL });
   check('a line of a market that isn\'t Karl\'s fills in nothing', await t.page.$eval('#dsAddress', e => e.value), '');
@@ -211,9 +227,28 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('one under way for this address stops the form, with a link to it', await t.page.$eval('#dsSay', e => [e.innerText.replace(/\s+/g, ' ').trim(), e.querySelector('a').getAttribute('href')]), ['This development is already being started: 12 Sample St. See how it is going', '?ask=z']);
   await t.ctx.close();
   t = await open(browser, { refuse: [400, 'not allowed'] });
-  await t.page.fill('#dsAddress', '12 Sample St'); await settle(t.page); await t.page.click('#dsGo'); await t.page.waitForTimeout(200);
+  await t.page.fill('#dsAddress', '12 Sample St'); await t.page.fill('#dsTown', 'Madeup'); await settle(t.page); await t.page.click('#dsGo'); await t.page.waitForTimeout(200);
   check('refused by the database, in words, and it can be pressed again', [await text(t.page, '#dsErr'), await off(t.page, '#dsGo')], ['Only the owner, admins and ops managers can start a development, each in their own markets.', false]);
   await t.ctx.close();
+  {
+    // every reason the database has, each with a true sentence of its own
+    t = await open(browser);
+    const why = await t.page.evaluate(async list => { const out = {}; const was = GVC_PROPS.call; for (const m of list) { GVC_PROPS.call = () => Promise.reject(Object.assign(new Error(m), { status: 400 })); out[m] = await GVC_DEV_ASK.press('retry', 'x').then(() => null, e => e.message); } GVC_PROPS.call = was; return out; },
+      ['not finished', 'already has a project', 'not started here', 'may have been made', 'not a live development', 'no such development', 'no such listing', 'no such pipeline line', 'start date out of range', 'another ask is open', 'something else']);
+    check('the database\'s reasons, in words', why, {
+      'not finished': 'This development isn’t finished being started. Open it under “Not finished yet”, on Start a development, first.',
+      'already has a project': 'This development already has an Asana project. Reload the page to see it.',
+      'not started here': 'Projects can’t be made yet for developments that were here before.',
+      'may have been made': 'An Asana project may already have been made for this development. Open it under “Not finished yet”, on Start a development, and press Check Asana again.',
+      'not a live development': 'This development isn’t active any more. Ask Matt.',
+      'no such development': 'This development isn’t here any more. Reload the page.',
+      'no such listing': 'The house it was going to use isn’t here any more. Reload the page.',
+      'no such pipeline line': 'That pipeline line is gone or already has a development. Reload the page.',
+      'start date out of range': 'Pick a start day no more than two years back or five years ahead.',
+      'another ask is open': 'Another ask for this development isn’t finished. Open it under “Not finished yet”, on Start a development, and finish it or put it away. If it says a project may have been made, ask Matt to clear it.',
+      'something else': 'It could not be sent. Try again in a minute.' });
+    await t.ctx.close();
+  }
 
   /* ---------- View as, and the switch ---------- */
   t = await open(browser, { who: MATT, viewas: 'ops-nj-fl' });
@@ -228,20 +263,34 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('switched off: no form; those not finished are still there', [await vis(t.page, '#dsForm'), await text(t.page, '#gate'), await text(t.page, '#dsList')], [false, 'Switched off Starting developments is switched off right now.', 'Not finished yet 12 Sample St Check Asana 14 Sample St Stopped']);
   await shot(t, '10-switched-off'); await t.ctx.close();
 
+  t = await open(browser, { asks: [stopped(), stopped({ id: 'a2', name: '14 Sample St', address: '14 Sample St' }), maybe({ id: 'a3', name: '16 Sample St', address: '16 Sample St' }), ask({ id: 'b1', status: 'done', asked_at: new Date().toISOString() }), ask({ id: 'b2', status: 'done', address: '16 Sample St', asked_at: new Date().toISOString() })] });
+  check('a stopped one goes from the list once a later one for its address is done; one that may have made a project stays', await text(t.page, '#dsList'), 'Not finished yet 14 Sample St Stopped 16 Sample St Check Asana');
+  await t.ctx.close();
+  t = await open(browser, { swAt: ago(20 * 60000) });
+  check('Matt\'s computer is off: no form, and it says so', [await vis(t.page, '#dsForm'), await text(t.page, '#gate')], [false, 'Matt’s computer isn’t running just now A development can be started when it is.']);
+  await shot(t, '22-computer-off-form'); await t.ctx.close();
+  t = await open(browser, { swAt: ago(20 * 60000), asks: [ask({ start_on: '2027-03-01' })], q: '?ask=a1' });
+  check('nor does an ask under way wait for another development', await text(t.page, '#dsAsk'), '12 Sample St Matt’s computer isn’t running just now. This will carry on when it is. You can leave this page. Its page Next Its folder Next Its Asana project Next');
+  await shot(t, '23-computer-off-waiting'); await t.ctx.close();
+  t = await open(browser, { asks: [ask({ start_on: '2027-03-01' }), ask({ id: 'a2', name: '14 Sample St', address: '14 Sample St', status: 'working', step: 'folder' })], q: '?ask=a1' });
+  check('behind another', await text(t.page, '#dsAsk .ds-lead'), 'Waiting for another development to finish.'); await shot(t, '24-behind-another'); await t.ctx.close();
+
   /* ---------- every state of an ask ---------- */
   const R = (await (async () => { require('module'); return require('../assets/js/dev-start.js').SAY; })());
   const states = [
     ['11-working', ask({ status: 'working', step: 'folder', start_on: '2027-03-01' }), {}, '12 Sample St You can leave this page. Its page Made Its folder Being made Its Asana project Next'],
     ['12-asana-slow', ask({ status: 'working', step: 'making', start_on: '2027-03-01', sent_at: ago(4 * 60000) }), {}, '12 Sample St Asana is still making the project. This can take a while. You can leave this page. Its page Made Its folder Made Its Asana project Being made'],
-    ['13-done', ask({ status: 'done', step: 'making', start_on: '2027-03-01', project_gid: '1', dev_project_id: 'x' }), {}, '12 Sample St is ready Add it to Single Family Homes in Asana. Next: add the house to TJ New Dev in Asana. It joins this page by itself. Open its page'],
-    ['14-done-no-date', ask({ status: 'done', step: 'folder', dev_project_id: 'x' }), {}, '12 Sample St is ready Its Asana project waits. Make it from its page when the schedule is ready. Next: add the house to TJ New Dev in Asana. It joins this page by itself. Open its page'],
-    ['15-refused', ask({ status: 'failed', step: 'ready', start_on: '2027-03-01', sent_at: ago(60000), message: R.refusedBy[403] }), {}, '12 Sample St Asana refused, so no project was made. Asana doesn’t let this account use the template. Ask Matt. Its page Made Its folder Made Its Asana project Not made Try again'],
-    ['16-stopped', stopped(), {}, '12 Sample St Nothing was sent to Asana. Google Drive isn’t there, so its folder wasn’t made. Try again later. Its page Made Its folder Not made Its Asana project Next Try again'],
-    ['17-cap', ask({ status: 'failed', step: 'check', start_on: '2027-03-01', message: R.cap }), {}, '12 Sample St Nothing was sent to Asana. Three projects were made today, which is the limit. Try again tomorrow. Its page Not made Its folder Next Its Asana project Next Try again'],
+    ['13-done', ask({ status: 'done', step: 'making', start_on: '2027-03-01', project_gid: '1', dev_project_id: 'x' }), {}, '12 Sample St is ready Add it to Single Family Homes in Asana. Add the house to TJ New Dev in Asana. It joins this page by itself. Open its page'],
+    ['14-done-no-date', ask({ status: 'done', step: 'folder', dev_project_id: 'x' }), {}, '12 Sample St is ready Its Asana project waits. Make it from its page when the schedule is ready. Add the house to TJ New Dev in Asana. It joins this page by itself. Open its page'],
+    ['15-refused', ask({ status: 'failed', step: 'ready', start_on: '2027-03-01', sent_at: ago(60000), message: R.refusedBy[403] }), {}, '12 Sample St Asana refused, so no project was made. Asana doesn’t let this account use the template. Ask Matt. Its page Made Its folder Made Its Asana project Not made Try again Put this away'],
+    ['16-stopped', stopped(), {}, '12 Sample St Nothing was sent to Asana. Google Drive isn’t there, so its folder wasn’t made. Try again later. Its page Made Its folder Not made Its Asana project Not made Try again Put this away'],
+    ['17-cap', ask({ status: 'failed', step: 'check', start_on: '2027-03-01', message: R.cap }), {}, '12 Sample St Nothing was sent to Asana. Three projects were made today, which is the limit. Try again tomorrow. Its page Not made Its folder Not made Its Asana project Not made Try again Put this away'],
     ['18-may-exist', maybe(), {}, '12 Sample St The Asana project may have been made. Check Asana before trying again. Its page Made Its folder Made Its Asana project May have been made Check Asana again'],
     ['19-couldnt-check', maybe({ check_asked_at: ago(3000), checked_at: ago(2000), message: R.noCheck }), {}, '12 Sample St The Asana project may have been made. Check Asana before trying again. Asana couldn’t be checked just now. Try again in a few minutes. Its page Made Its folder Made Its Asana project May have been made Check Asana again'],
     ['20-none-found', maybe({ check_asked_at: ago(3000), checked_at: ago(2000), check_found: 0, message: R.foundNone }), {}, '12 Sample St No project with this name was found in Asana. Check again an hour after it was started. If it is still not there, Matt can clear this. Its page Made Its folder Made Its Asana project May have been made Check Asana again'],
-    ['21-owner-may-clear', maybe({ sent_at: ago(2 * 3600000), check_asked_at: ago(3000), checked_at: ago(2000), check_found: 0, message: R.foundNone }), { who: MATT }, '12 Sample St No project with this name was found in Asana. You can clear this, then make its project from its page. Its page Made Its folder Made Its Asana project May have been made Check Asana again Clear this']
+    ['21-owner-may-clear', maybe({ sent_at: ago(2 * 3600000), check_asked_at: ago(3000), checked_at: ago(2000), check_found: 0, message: R.foundNone }), { who: MATT }, '12 Sample St No project with this name was found in Asana. You can clear this, then make its project from its page. Its page Made Its folder Made Its Asana project May have been made Check Asana again Clear this'],
+    ['25-put-away', stopped({ status: 'cleared', dev_project_id: 'x' }), {}, '12 Sample St This was put away. Nothing was sent to Asana. Its page Made Its folder Not made Its Asana project Not made Open its page'],
+    ['26-folder-in-the-way', stopped({ step: 'check', message: R.folderFull('GVC - New Jersey/New Development/12 Sample St') }), {}, '12 Sample St Nothing was sent to Asana. ' + R.folderFull('GVC - New Jersey/New Development/12 Sample St') + ' Its page Not made Its folder Not made Its Asana project Not made Try again Put this away']
   ];
   for (const [name, a, o, want] of states) {
     t = await open(browser, Object.assign({ asks: [a], q: '?ask=a1' }, o));
@@ -263,7 +312,16 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('Try again: one call, waiting', [t.calls, await t.page.$eval('#dsAsk', e => e.dataset.state)], [[['retry_dev_request', 'a1']], 'waiting']);
   await t.ctx.close();
   t = await open(browser, { asks: [stopped()], q: '?ask=a1', sw: 'on:FL' });
-  check('no Try again where it is switched off', await t.page.$('[data-press]') === null, true); await t.ctx.close();
+  check('no Try again where it is switched off, but it can be put away', await t.page.$$eval('[data-press]', x => x.map(b => b.innerText)), ['Put this away']); await t.ctx.close();
+  t = await open(browser, { asks: [stopped()], q: '?ask=a1' }); await t.page.click('[data-press="away"]'); await t.page.waitForTimeout(200);
+  check('Put this away: one call, over, and off the list', [t.calls, await t.page.$eval('#dsAsk', e => e.dataset.state), await vis(t.page, '#dsList')], [[['put_away_dev_request', 'a1']], 'cleared', false]);
+  await t.ctx.close();
+  t = await open(browser, { asks: [stopped()], q: '?ask=a1', who: JON });
+  check('someone else\'s: Try again, but not Put this away', await t.page.$$eval('[data-press]', x => x.map(b => b.innerText)), ['Try again']); await t.ctx.close();
+  t = await open(browser, { asks: [stopped()], q: '?ask=a1', who: MATT });
+  check('the owner may put anyone\'s away', await t.page.$$eval('[data-press]', x => x.map(b => b.innerText)), ['Try again', 'Put this away']); await t.ctx.close();
+  t = await open(browser, { asks: [stopped()], q: '?ask=a1', swAt: ago(20 * 60000) });
+  check('Matt\'s computer is off: why there is no Try again', [/Matt’s computer isn’t running just now\. Try again when it is\./.test(await text(t.page, '#dsAsk')), await t.page.$('[data-press="retry"]') === null], [true, true]); await t.ctx.close();
   t = await open(browser, { asks: [maybe()], q: '?ask=a1', sw: null });
   check('Check stays when it is switched off', await t.page.$$eval('[data-press]', x => x.map(b => b.innerText)), ['Check Asana again']); await t.ctx.close();
   t = await open(browser, { asks: [maybe()], q: '?ask=a1', who: MATT, viewas: 'ops-nj-fl' });

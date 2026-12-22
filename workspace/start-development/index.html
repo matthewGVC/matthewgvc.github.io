@@ -59,7 +59,7 @@
   var P = window.GVC_PROPS, F = window.GVC_DEV_START, ASK = window.GVC_DEV_ASK, MK = window.GVC_MARKETS, esc = window.GVC_ESC;
   var $ = function (id) { return document.getElementById(id); };
   var shell = GVC_SHELL.mount({ noDrive: true });
-  var S = null, me = null, sw = { markets: [], existing: false }, devs = [], lines = [], asks = [], there = {};
+  var S = null, me = null, sw = { markets: [], existing: false, away: false }, swAt = 0, since = 0, devs = [], lines = [], asks = [], there = {};
   var f = null, req = null, slug = '', busy = false, err = '', timer = null, readWait = null, joined = false;
 
   function gate(title, text, button) {
@@ -112,7 +112,7 @@
     if (v.ask.length) out += '<p>' + (v.ask.length === 1 ? 'Is it this line in the pipeline?' : 'Is it one of these lines in the pipeline?') + '</p><div class="ds-picks">' + v.ask.map(function (l) { return '<button class="b" type="button" data-line="' + esc(l.asana_gid) + '">' + esc(F.bare(l.name) + (l.town ? ', ' + l.town : '')) + '</button>'; }).join('') + '<button class="b" type="button" id="dsNew">No, it’s a new one</button></div>';
     return out;
   }
-  function why(v) { return F.problem(form()) || (f.dated && !f.startOn ? 'Pick the day construction starts, or choose Not yet.' : v.stop ? '' : v.ask.length ? 'Answer the question about the pipeline first.' : ''); }
+  function why(v) { return v.stop ? '' : F.problem(form()) || (f.dated && !f.startOn ? 'Pick the day construction starts, or choose Not yet.' : v.ask.length ? 'Answer the question about the pipeline first.' : ''); }
   function seg(id, label, list, on, tall) {
     return '<div class="ds-row"><span class="lbl" id="' + id + 'L">' + esc(label) + '</span><div class="seg' + (tall ? ' tall' : '') + '" role="group" aria-labelledby="' + id + 'L" id="' + id + '">' + list.map(function (x) { return '<button type="button" data-v="' + esc(x.id) + '" aria-pressed="' + (x.id === on) + '">' + esc(x.label) + '</button>'; }).join('') + '</div></div>';
   }
@@ -150,9 +150,16 @@
     var x = F.fromLine(l, lines);
     f.pipeline = x.pipeline; f.kind = x.kind; f.from = F.bare(l.name); f.confirmedNew = false;
     if (!typed || !F.tidy(f.address)) f.address = x.address;
+    f.pickedAt = [F.clean(f.address), x.address].filter(Boolean);   // none for a line that is only a name: its street is still to be typed
     if (!F.tidy(f.town)) f.town = x.town;
     if (!F.tidy(f.name)) f.name = x.name;
     if (!F.tidy(f.units)) f.units = String(x.units || '');
+  }
+  /* another address than the one the line was picked for lets the line go; the same street written another way doesn't */
+  function dropLine() {
+    if (!f.pipeline.length || !f.pickedAt.length || f.pickedAt.some(function (a) { return GVC_ADDR.sameStreet(a, F.clean(f.address)); })) return;
+    f.pipeline = []; f.from = null;
+    var p = $('dsForm').querySelector('.ds-from'); if (p) p.remove();   // the fields stay as they are, cursor and all
   }
   /* two houses take both lines of a split lot; anything else takes one, with no house number */
   function fitLines() {
@@ -164,12 +171,19 @@
   /* ---------- how an ask is going ---------- */
   function own(q) { return mayStart() && markets().indexOf(q.market) !== -1; }
   function paintAsk() {
-    ASK.card($('dsAsk'), req, { may: own(req), retry: sw.markets.indexOf(req.market) !== -1, owner: S.view === 'owner', preview: !!(me && me.preview), slug: slug, busy: busy, err: err });
+    ASK.card($('dsAsk'), req, { may: own(req), retry: sw.markets.indexOf(req.market) !== -1, owner: S.view === 'owner', mine: !!(me && me.name && me.name === req.asked_name), away: sw.away, since: since,
+      behind: asks.some(function (a) { return a.id !== req.id && (a.status === 'working' || (a.status === 'waiting' && Date.parse(a.asked_at) < Date.parse(req.asked_at))); }), preview: !!(me && me.preview), slug: slug, busy: busy, err: err });
     if (joined && !$('dsJoined')) { var p = document.createElement('p'); p.className = 'ds-lead'; p.id = 'dsJoined'; p.textContent = 'This address was already asked for. Here is how it is going.'; $('dsAsk').insertBefore(p, $('dsAsk').children[1]); }
   }
   function findSlug() {
     if (!req || slug || (req.status !== 'done' && req.status !== 'cleared')) return Promise.resolve();
     return P.call('/rest/v1/dev_projects?select=slug&id=eq.' + encodeURIComponent(req.dev_project_id || '') + '&limit=1').then(function (r) { slug = (r && r[0] && r[0].slug) || ''; }, function () { /* the title stands without its link */ });
+  }
+  /* is Matt's computer still there: once a minute while an ask is followed */
+  function lookAgain() {
+    if (Date.now() - swAt < (window.__jobPollMs || 3000) * 20) return Promise.resolve();
+    swAt = Date.now();
+    return Promise.all([ASK.readSwitch(), ASK.unfinished()]).then(function (r) { sw = r[0]; asks = r[1]; });
   }
   function follow() {
     clearTimeout(timer);
@@ -180,7 +194,7 @@
         ASK.get(id).then(function (q) {
           if (!req || req.id !== id) return;
           if (q) req = q;
-          findSlug().then(function () { paintAsk(); if (ASK.open(req)) again(); });
+          Promise.all([findSlug(), lookAgain()]).then(function () { paintAsk(); if (ASK.open(req)) again(); });
         });
       }, window.__jobPollMs || (Date.now() - began < 180000 ? 3000 : 15000));   // a slow one is looked at less often
     })();
@@ -191,6 +205,8 @@
     history.replaceState(null, '', '?ask=' + encodeURIComponent(q.id));
     findSlug().then(function () { paintAsk(); paintList(); if (focus) $('dsAsk').querySelector('.ds-title').focus(); follow(); });
   }
+  /* what was pressed here has changed the list: read it again */
+  function relist() { return ASK.unfinished().then(function (r) { asks = r; paintList(); }); }
   function paintList() {
     var word = { waiting: 'Waiting', working: 'Being made', maybe: 'Check Asana', refused: 'Stopped', stopped: 'Stopped' };
     var list = asks.filter(function (a) { return own(a) && !(req && req.id === a.id); });
@@ -220,14 +236,14 @@
       var k = { dsAddress: 'address', dsName: 'name', dsTown: 'town', dsUnits: 'units', dsDate: 'startOn' }[e.target.id];
       if (!k) return;
       f[k] = e.target.value; err = '';
-      if (k === 'address') f.confirmedNew = false;
+      if (k === 'address') { f.confirmedNew = false; dropLine(); }
       refresh();
     });
     $('dsAsk').addEventListener('click', function (e) {
       var b = e.target.closest('[data-press]');
       if (!b || busy || (me && me.preview) || !own(req)) return;
       busy = true; err = ''; paintAsk();
-      ASK.press(b.dataset.press, req.id).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; if (q) req = q; return findSlug(); }, function (x) { busy = false; err = x.message; })
+      ASK.press(b.dataset.press, req.id).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; relist(); return findSlug(); }, function (x) { busy = false; err = x.message; })
         .then(function () { paintAsk(); $('dsAsk').querySelector('.ds-title').focus(); follow(); });
     });
   }
@@ -236,7 +252,7 @@
     if (busy || !mayStart() || (me && me.preview) || v.stop || why(v) || onHere().indexOf(f.market) === -1) return;
     busy = true; err = ''; refresh();
     var x = form(); if (v.house) x.listingId = v.house.id;
-    ASK.send(x).then(function (r) { busy = false; joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });
+    ASK.send(x).then(function (r) { busy = false; since = r.joined ? 0 : Date.now(); joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });
   }
 
   function load() {
@@ -249,14 +265,14 @@
         rest('/dev_projects?select=id,slug,label,market,status,archived_at,facts'),
         rest('/dev_pipeline?select=asana_gid,name,section,town,state,units,dev_project_id,lot,gone_at&gone_at=is.null&dev_project_id=is.null&order=asana_gid&limit=300').then(null, function () { return []; })
       ]).then(function (r) {
-        sw = r[0]; asks = r[1]; devs = r[3] || []; lines = r[4] || [];
+        sw = r[0]; swAt = Date.now(); asks = r[1]; devs = r[3] || []; lines = r[4] || [];
         GVC_SKEL.done($('dsWait'));
         if (r[2] && own(r[2])) { show(r[2]); return; }
         paintList();
         var ms = onHere();
         if (!ms.length) {
           $('gate').hidden = false;
-          $('gate').innerHTML = '<div class="card empty"><b>Switched off</b>Starting developments is switched off right now.</div>';
+          $('gate').innerHTML = sw.away ? '<div class="card empty"><b>Matt’s computer isn’t running just now</b>A development can be started when it is.</div>' : '<div class="card empty"><b>Switched off</b>Starting developments is switched off right now.</div>';
           return;
         }
         f = fresh(ms[0]);

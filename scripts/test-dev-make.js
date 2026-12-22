@@ -212,8 +212,8 @@ const only = (a, b) => a.sent.length - a.refused;
     check('and one the code\'s own list gives a street', cmp({ market: 'FL', address: '102 SE 5th Avenue', town: '' }, at('Casa Avenida', { slug: 'casa-avenida', market: 'FL' })), 'stop');
     check('a building\'s name, accents and emoji off', cmp({ kind: 'building', name: 'Le Rêve Sample', address: '9 New St' }, at('🏗️ Le Reve Sample')), 'stop');
     check('the same name in another town only asks', cmp({ kind: 'building', name: 'The Sample', address: '9 New St' }, at('The Sample', { facts: { town: 'Brick' } })), 'near');
-    check('the same street in another town, or another state, stops for now, in words', [F.compare(form(), [at('12 Sample St', { facts: { town: 'Brick' } })]).stop.say, F.compare(form(), [at('12 Sample St', { market: 'FL', facts: {} })]).stop.say],
-      ['There is already a development at this address in Brick. Ask Matt.', 'This development is already here: 12 Sample St.'].map((s, i) => i ? 'There is already a development at this address in Florida. Ask Matt.' : s));
+    check('the same street: another town only asks, another state is another place, a town nobody knows stops',
+      [cmp({}, at('12 Sample St', { facts: { town: 'Brick' } })), cmp({}, at('12 Sample St', { market: 'FL', facts: {} })), cmp({}, at('12 Sample St', { facts: {} }))], ['near', 'none', 'stop']);
     check('a possible return, a finished and an archived one', [{ status: 'dormant' }, { status: 'finished' }, { archived_at: '2026-01-01' }].map(x => F.compare(form(), [at('12 Sample St', x)]).stop.say),
       ['This development is already here: 12 Sample St. Matt can set it to Active on its page.', 'This development is already here: 12 Sample St. It is marked Finished. Ask Matt.', 'This development is already here: 12 Sample St. It is archived. Ask Matt.']);
 
@@ -281,7 +281,7 @@ const only = (a, b) => a.sent.length - a.refused;
     let race = 0;
     check('taken in the same moment: the next is tried', await slug([], {}, { beforeInsert(t, r) { if (t === 'dev_projects' && race++ === 0) throw Object.assign(new Error('409'), { status: 409 }); } }), '12-sample-st-red-bank');
     check('five taken in a row: a stop', await slug([], {}, { beforeInsert(t) { if (t === 'dev_projects') throw Object.assign(new Error('409'), { status: 409 }); } }), F.SAY.slug);
-    check('the same street in two towns stops, whatever the slug could be', await slug([dev({ slug: '12-sample-st', label: '12 Sample St', facts: { town: 'Brick' } })]), 'There is already a development at this address in Brick. Ask Matt.');
+    check('the same street in two towns: a page of its own, its link with its town', await slug([dev({ slug: '12-sample-st', label: '12 Sample St', facts: { town: 'Brick' } })]), '12-sample-st-red-bank');
   }
   {
     const h = home(), w = world({ D: { properties: [h, home({ stage: 'Sold', core: { address: '12 Sample St', city: 'Red Bank' } })], dev_requests: [ask()] } }), r = await w.run();
@@ -430,6 +430,9 @@ const only = (a, b) => a.sent.length - a.refused;
   }
   {
     const stopped = async (a, o, more) => { const w = await go(a, more, o); return [w.r.status, w.r.step, w.r.message, w.a.sent.length, w.n()]; };
+    check('the other town\'s project, linked to its own development, is not in the way', await (async () => {
+      const w = world({ D: { dev_projects: [dev({ label: '12 Sample St', facts: { town: 'Brick' }, asana_project_gid: '1' })], dev_requests: [ask({ start_on: '2027-03-01', confirmed_new: true })] }, a: asana({ projects: [{ gid: '1', name: '12 Sample St' }] }) });
+      const r = await w.run(); return [r.status, w.a.sent.length]; })(), ['done', 1]);
     check('a project for the address is there', await stopped(asana({ projects: [{ gid: '1', name: '🏗️ 12 Sample Street - Red Bank' }] })), ['failed', 'ready', F.SAY.projectThere('12 Sample Street - Red Bank'), 0, 0]);
     check('the template wants a due date', await stopped(asana({ template: { requested_dates: [{ gid: '1' }, { gid: '2' }] } })), ['failed', 'check', F.SAY.otherDate, 0, 0]);
     check('the template has another name', await stopped(asana({ template: { name: 'Sample House Template (old)' } })), ['failed', 'check', F.SAY.wrongTemplate, 0, 0]);

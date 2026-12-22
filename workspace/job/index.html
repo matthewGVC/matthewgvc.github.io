@@ -487,7 +487,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
   /* the two-home lot a page belongs to: { dev, rows: its houses' listings }, else null */
   function lotOf(row, dv) {
     var dev = dv || (kind === 'dev' ? row : null);
-    return (dev || kind !== 'listing' || !row.dev_project_id ? Promise.resolve(dev) : rest('/dev_projects?id=eq.' + encodeURIComponent(row.dev_project_id) + '&select=id,slug,label,house_listing_id').then(function (d) { return d && d[0]; }))
+    return (dev || kind !== 'listing' || !row.dev_project_id ? Promise.resolve(dev) : rest('/dev_projects?id=eq.' + encodeURIComponent(row.dev_project_id) + '&select=id,slug,label,house_listing_id,homes:facts->homes').then(function (d) { return d && d[0]; }))
       .then(function (d) {
         return d && W.homesOf(d) > 1 ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(d.id) + '&select=id,slug,stage,side,core,dev_project_id,gone:asana->>gone').then(function (rows) { return { dev: d, rows: rows || [] }; }) : null;
       }).catch(function () { return null; });
@@ -539,7 +539,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         // a development's own house listings: where it is and who sells it (overhaul 7a)
         kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=slug,label,stage,side,core,de_listing_id,dev_project_id').catch(function () { return []; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
-        kind === 'dev' && GVC_DEV_ADDRESSES.of(row.slug).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,raw').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
         dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
@@ -578,7 +578,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         state.houses = r[8] || [];
         state.lot = r[18] || null;
         state.deals = r[13] || [];
-        state.units = JP.units.of(r[9], row.slug);
+        state.units = JP.units.of(r[9], row);
         // an Elliman unit that is a deal here (helper/dev-units.js, decision 71) opens that deal
         state.units.forEach(function (u) {
           var deal = state.houses.filter(function (h) { return h.de_listing_id && h.de_listing_id === u.id; })[0];
@@ -829,7 +829,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     if (kind === 'dev') {
       var hc = (state.houses || []).map(function (h) { return h.core || {}; });
       var town = hc.map(function (c) { return c.city; }).concat((state.units || []).map(function (u) { return u.city; })).filter(Boolean)[0] || '';
-      var street = (window.GVC_DEV_ADDRESSES && GVC_DEV_ADDRESSES.of ? GVC_DEV_ADDRESSES.of(r.slug) : [])[0] || '';
+      var street = (window.GVC_DEV_ADDRESSES && GVC_DEV_ADDRESSES.ofDev ? GVC_DEV_ADDRESSES.ofDev(r) : [])[0] || '';
       var where = [street, town].filter(Boolean).join(', ');
       if (where) sub.push(esc(where));
       var ids = []; hc.forEach(function (c) { (c.agentIds || []).forEach(function (a) { if (ids.indexOf(a) === -1) ids.push(a); }); });

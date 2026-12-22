@@ -184,7 +184,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   await shot(t, '04-form-near-match');
   check('a possible return', await type('40 Old Road'), ['This development is already here: 40 Old Rd. Matt can set it to Active on its page. Open its page', true]);
   await shot(t, '05-form-already-here');
-  check('the same street in another town', await type('40 Old Rd', 'Elsewhere'), ['There is already a development at this address in Madeup. Ask Matt. Open its page', true]);
+  check('the same street in another town', await type('40 Old Rd', 'Elsewhere'), ['Is it one of these? If it isn’t, carry on. 40 Old Rd, Madeup', false]);
   check('a house in TJ New Dev', await type('60 Sample St'), ['This house is already in New Jersey’s list. It will become this development’s house.', false]);
   await shot(t, '06-form-house-in-the-list');
   check('one on the market', await type('70 Sample St'), ['This address is already a listing, on the market or under contract. Ask Matt.', true]);

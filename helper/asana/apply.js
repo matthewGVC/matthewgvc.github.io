@@ -346,6 +346,12 @@ async function writeRun(o, sr, out, now) {
       last_seen: now, batch_day: false, property_id: null, pitch_id: null, dev_project_id: null, ignored: false }, extra);
   }
 
+  // more than one development a home could belong to (R12): it joins none, and the run says so, once a task
+  const notSure = (t, n) => {
+    if (out.errors.some(e => e.what === 'development not sure' && e.gid === t.gid)) return;
+    out.errors.push({ what: 'development not sure', gid: t.gid, detail: t.name + ': ' + n + ' developments are at this address' + (L.asanaTown({ asana: t }) ? '' : ' and Asana names no town for it') + ', so it was joined to neither.' });
+  };
+
   /* ---------- developments first: they say which house rows belong where ---------- */
   const devOfListing = {}, devOfLoose = {};
   const allListing = new Map(cacheRows.filter(c => c.kind === 'listing')   // a deleted task's line too: what it filled on its development stays
@@ -376,10 +382,12 @@ async function writeRun(o, sr, out, now) {
     read.forEach(t => entries.push(cacheEntry(t, 'dev', { dev_project_id: dev ? dev.id : null,
       batch_day: !!t.completedAt && batch.indexOf(MAP.localDay(t.completedAt)) !== -1 })));
     if (!dev) continue;
-    const addrs = L.devAddresses(dev, d.project);
-    const atDev = siteTasks.filter(t => addrs.some(x => A.sameStreet(t.name, x)));
+    const addrs = L.devAddresses(dev, d.project).concat(DA.ofDev(dev).filter(s => s === (dev.facts || {}).address));
+    const onIt = siteTasks.filter(t => addrs.some(x => A.sameStreet(t.name, x))).map(t => ({ t, is: homes.ofProject(dev, t, props) }));   // the same street in another town is not this one (R12)
+    onIt.forEach(x => { if (x.is.unsure && !x.is.joins && fresh.has(x.t.gid)) notSure(x.t, x.is.n); });
+    const atDev = onIt.filter(x => x.is.fills).map(x => x.t);
     const houses = atDev.filter(t => MAP.isGvcListing(t)), lands = atDev.filter(t => !MAP.isGvcListing(t));
-    houses.forEach(h => { devOfListing[h.gid] = dev.id; });
+    onIt.filter(x => x.is.joins && MAP.isGvcListing(x.t)).forEach(x => { devOfListing[x.t.gid] = dev.id; });
     const needles = looseNeedles([dev, { name: d.project.name }]);
     const loose = (run.loose || []).filter(l => namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
@@ -434,10 +442,6 @@ async function writeRun(o, sr, out, now) {
   /* ---------- listings ---------- */
   const factsOf = t => { const f = MAP.factsOf(t); delete f.kind; return f; };
 
-  // a development at this street: a house with no unit there is that development's (D141)
-  const devAt = street => devs.find(d => !d.archived_at && DA.of(d.slug).concat(/^\d/.test(d.label || '') ? [d.label] : [])
-    .some(s => A.sameStreet(s, street)));
-
   // the place's newest list-side deal (that passes `has`): a new deal there takes its place facts from the newest live
   // one, and its folder from the newest that has one of the home's (never another listing's own year folder): D166
   const newestOn = (placeId, has) => props.filter(p => p.place_id === placeId && p.side !== 'buy' && (!has || has(p)))
@@ -456,8 +460,10 @@ async function writeRun(o, sr, out, now) {
     const side = (opt && opt.side) || 'list', buy = side === 'buy';
     const a = L.addrOf(t.name);
     let core = { address: a.street, unit: a.unit || '' };
-    const lot = !buy && !devOfListing[t.gid] ? homes.lotAt(core) : null;
-    const atDev = lot || (!devOfListing[t.gid] && !A.unitKey(a.unit) && a.street ? devAt(a.street) : null);
+    // a development at this street: "House 2" is its lot's (D169), a house with no unit there is that development's (D141); never another town's (R12)
+    const found = devOfListing[t.gid] ? { dev: null } : homes.at(core, L.asanaTown({ asana: t }), props);
+    if (found.unsure) notSure(t, found.n);
+    const atDev = buy && found.lot ? null : found.dev, lot = found.lot ? atDev : null;
     let facts = {};
     const f0 = factsOf(t);
     Object.keys(f0).forEach(k => { facts = F.applyFact(facts, k, 'Asana', f0[k]).facts; core[k] = facts[k].value; });
@@ -600,7 +606,7 @@ async function writeRun(o, sr, out, now) {
       changes.push(log(own, 'dev_project_id', p.dev_project_id || null, devOfListing[t.gid]));
     }
     // a house of a known lot that belongs to no development yet joins it (D169)
-    const lot = p.side !== 'buy' && p.stage !== 'Archived' && !p.dev_project_id && !patch.dev_project_id ? homes.lotAt(core) : null;
+    const lot = p.side !== 'buy' && p.stage !== 'Archived' && !p.dev_project_id && !patch.dev_project_id ? homes.lotAt(core, L.asanaTown({ asana: t }) || core.city, props) : null;
     const lotPlace = lot && places.places.find(x => x.id === (patch.place_id || p.place_id));
     if (lot) { patch.dev_project_id = lot.id; changes.push(log(own, 'dev_project_id', null, lot.id, joinedNote(lot, lotPlace))); }
     const saved = await save('properties', p, patch, changes);

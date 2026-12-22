@@ -122,20 +122,16 @@
   function hereSay(d) {
     return 'This development is already here' + (d.label ? ': ' + d.label + '.' : '.') + (status(d) === 'dormant' ? ' Matt can set it to Active on its page.' : status(d) === 'archived' ? ' It is archived. Ask Matt.' : status(d) === 'finished' ? ' It is marked Finished. Ask Matt.' : '');
   }
-  /* The same street in another town stops for now: a home is joined to a development by its street alone until task 1b teaches that about
-     towns. To relax it, make this false: such a one is then only asked about, as a near match. */
-  var ANY_TOWN_STOPS = true;
+  /* the same street in another town of the same state is another place: only asked about, as a near match */
   function compare(f, devs) {
     var address = clean(f.address), name = plain(nameOf(f)), stop = null, near = [];
     (devs || []).forEach(function (d) {
       var town = (d.facts || {}).town, there = PL().sameTown(f.town, town);
       var street = !!address && streetsOf(d).some(function (s) { return A().sameStreet(s, address); });
       var here = d.market === f.market, named = here && !!name && plain(d.label) === name;
-      if (here && (street || named) && there) { if (!stop || stop.far) stop = { dev: d, say: hereSay(d) }; return; }
-      if (street && ANY_TOWN_STOPS) { if (!stop) stop = { dev: d, far: true, say: 'There is already a development at this address in ' + (tidy(town) || marketName(d.market)) + '. Ask Matt.' }; return; }
+      if (here && (street || named) && there) { if (!stop) stop = { dev: d, say: hereSay(d) }; return; }
       if (here && (street || named || (number(address) && streetsOf(d).some(function (s) { return number(s) === number(address); })))) near.push(d);
     });
-    if (stop) stop = { dev: stop.dev, say: stop.say };
     return { stop: stop, near: near };
   }
 

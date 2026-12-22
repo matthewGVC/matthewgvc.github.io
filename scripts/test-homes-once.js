@@ -130,7 +130,12 @@ async function search(page, q) {
     if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/bradley.png' });
     check('job page, one home: the development\'s title, no such line', await sub(t.page), ['619 Bradley', [], 'NJ']);
     await t.ctx.close();
-    t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2', { fail: (n, u) => n === 'dev_projects' && /slug,label,house_listing_id$/.test(u.searchParams.get('select')) && u.searchParams.has('id') });
+    t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2', { fail: (n, u) => n === 'dev_projects' && /slug,label,house_listing_id,homes:facts->homes$/.test(u.searchParams.get('select')) && u.searchParams.has('id') });
+    const own = BOOK(); own.dev_projects.push(dev('dS', '9-sample-ct', '9 Sample Ct', { facts: { kind: 'sfh', homes: 2, address: '9 Sample Ct', town: 'Rumson' }, homes: 2 }));
+    own.properties.push(home('s1', '9-sample-ct-house-1', '9 Sample Ct (House 1)', 'dS', 'Sold', 'House 1', LISTED), home('s2', '9-sample-ct-house-2', '9 Sample Ct (House 2)', 'dS', 'Live', 'House 2', LISTED));
+    const t9 = await open(browser, 'matt', 'job/?listing=9-sample-ct-house-2', { book: own });
+    check('job page, a lot whose two homes only its own facts name (R12): the same links', await sub(t9.page), ['9 Sample Ct (House 2)', [['House 1', '?listing=9-sample-ct-house-1'], ['9 Sample Ct', '?dev=9-sample-ct']], 'NJ · Other house: House 1 · Part of 9 Sample Ct']);
+    await t9.ctx.close();
     check('job page: that read failing only leaves the line out', [await sub(t.page), t.errs], [['304 Union Ln (House 2)', [], 'NJ'], []]);
     await t.ctx.close();
     /* ---------- the book as each person sees it (the plan's section 4) ---------- */

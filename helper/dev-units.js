@@ -9,7 +9,7 @@
    2 and 8) sell their units through the development, so they have no Asana task. Run by
    de-sync.js after every good Elliman read (never an aborted one):
    - a GVC-listed de_listings row that isn't set aside, at a street of a development that
-     isn't archived (GVC_DEV_ADDRESSES), with no property_id, becomes a deal in that
+     isn't archived (GVC_DEV_ADDRESSES, and a building's own facts.address in its own town, R12), with no property_id, becomes a deal in that
      development: slug as an Asana-made deal's (the Elliman id's last six on a clashing slug),
      label by the naming rule (GVC_NAME.nameOf: "200 E Boca Raton Rd - B", never " (Rental)", as an
      Asana-linked deal's label), the development's own spelling of the street and its market, stage source 'DE',
@@ -46,6 +46,7 @@ const P = require('../assets/js/property-library.js');
 const A = require('../assets/js/address-aliases.js');
 const DA = require('../assets/js/dev-addresses.js');
 const W = require('../assets/js/workspace-data.js');
+const GP = require('../assets/js/places.js');
 const N = require('../assets/js/naming.js');
 const { mapStage } = require('./de/status.js');
 const { findOrMakePlace } = require('./place-store.js');
@@ -70,24 +71,22 @@ function ruleLabel(core, market) {
   return N.nameOf({ street: core.address, unit: core.unit }, market, {});
 }
 
-/* the development whose street this is, and that street as the workspace spells it */
-function devStreet(street) {
-  for (const slug of Object.keys(DA.BY_SLUG)) {
-    const s = DA.BY_SLUG[slug].find(x => A.sameStreet(x, street));
-    if (s) return { slug, street: s };
-  }
-  return null;
+/* the development whose street this is, and that street as the workspace spells it; two that could be it are nobody's */
+function devStreet(raw, streets) {
+  const hits = streets.filter(x => A.sameStreet(x.street, raw.street) && (!x.town || GP.sameTown(x.town, raw.city)));
+  return hits.length && hits.every(h => h.slug === hits[0].slug) ? { slug: hits[0].slug, street: hits[0].street } : null;
 }
 
 async function syncDevUnits(client, o) {
   o = o || {};
   const now = (o.now || new Date()).toISOString(), log = o.log || (m => console.error(m));
   const out = { created: 0, moved: 0 };
+  const devs = await client.select('dev_projects', null, 'id,slug,label,market,archived_at,facts'), streets = DA.streets(devs);
   const units = (await client.select('de_listings'))
-    .map(d => ({ d, at: d.gvc_listed && !d.ignored && d.raw && d.raw.street ? devStreet(d.raw.street) : null }))
+    .map(d => ({ d, at: d.gvc_listed && !d.ignored && d.raw && d.raw.street ? devStreet(d.raw, streets) : null }))
     .filter(u => u.at);
   if (!units.length) return out;   // nothing at a development's street: the other tables aren't read
-  const devs = await client.select('dev_projects'), props = await client.select('properties');
+  const props = await client.select('properties');
   const cache = { places: await client.select('places'), buildings: await client.select('buildings') };
   const slugs = new Set(props.map(p => p.slug));
   const change = (pid, field, oldV, newV, note) => ({ property_id: pid, at: now, field, old_value: oldV === undefined ? null : oldV,

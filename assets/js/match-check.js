@@ -375,7 +375,9 @@
     return devs.filter(function (d) {
       // the house itself, or another deal on the house's place (a repeat listing), is the same job
       if (!d || d.archived_at || (d.status && d.status !== 'active') || d.house_listing_id === job.id || (d.house_place_id && d.house_place_id === job.place_id)) return false;
-      var streets = (D && D.of ? D.of(d.slug) : []).concat(/^\d/.test(d.label || '') ? [d.label] : []);
+      var f = d.facts || {};
+      if (f.address && f.town && L.G && !L.G.sameTown(f.town, (job.core || {}).city)) return false;   // started from the form (R12): the same street in another town
+      var streets = (D && D.ofDev ? D.ofDev(d) : []).concat(/^\d/.test(d.label || '') ? [d.label] : []);
       return streets.some(function (s) { return A.sameStreet(s, mine.address); });
     });
   }

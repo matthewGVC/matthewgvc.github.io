@@ -411,7 +411,10 @@ function createDevMaker(o) {
     let list;
     try { list = await teamList(t.team); }
     catch (e) { throw stop(/more than \d+ pages/.test(e.message) ? F.SAY.manyProjects : F.SAY.asanaAway); }
-    const there = list.find(p => namesPlace(p.name, null, dev.label) || streets.some(s => namesPlace(p.name, s)));
+    const same = list.filter(p => namesPlace(p.name, null, dev.label) || streets.some(s => namesPlace(p.name, s)));
+    // one that is another development's already (the same street in another town) is not this one's
+    const taken = same.length ? (await db.select('dev_projects', {}, 'id,asana_project_gid')).filter(d => d.id !== dev.id && d.asana_project_gid).map(d => String(d.asana_project_gid)) : [];
+    const there = same.find(p => taken.indexOf(String(p.gid)) === -1);
     if (there) throw stop(F.SAY.projectThere(F.bare(there.name)));
 
     // the last look at the switch, then the count, then 'sending': from here a stop says a project may exist

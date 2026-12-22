@@ -119,7 +119,7 @@ async function prove(o) {
     for (const s of LOOKS) {
       await sleep((s - at) * 1000); at = s;
       try { last = await read(); }
-      catch (e) { result.notProven = true; say('The look at ' + s + ' s failed: ' + AW.fullReason(e) + '.'); return over('Not proven, do not rerun: look at the task in Asana'); }
+      catch (e) { result.notProven = true; result.last = last || from; result.blind = names; say('The look at ' + s + ' s failed: ' + AW.fullReason(e) + '.'); return over('Not proven, do not rerun: look at the task in Asana'); }
       const d = differences(from, last, names).concat(bad ? [] : keys.filter(k => !FX.same(held(last, k), value[k].to)).map(k => 'The field ' + FX.asanaField(k) + ' holds ' + show(held(last, k)) + ', not ' + show(value[k].to)));
       say('   At ' + s + ' s: ' + (d.length ? d.join('; ') : 'nothing else differs') + '.');
       if (d.length) { result.last = last; return over((bad ? [bad] : []).concat(d)); }
@@ -139,8 +139,9 @@ async function prove(o) {
   }
 
   const end = rec || result.last || null;
-  if (end) result.left = FX.KEYS.filter(k => !FX.same(held(end, k), held(base, k))).map(k => nameOf(base, k));
-  delete result.last;
+  // a look that failed says nothing of the write before it, so its boxes are named too: somebody has to look at them
+  if (end) result.left = FX.KEYS.map(k => [k, nameOf(base, k)]).filter(x => (result.blind || []).indexOf(x[1]) !== -1 || !FX.same(held(end, x[0]), held(base, x[0]))).map(x => x[1]);
+  delete result.last; delete result.blind;
   result.ok = !!rec && !result.found.length;
   say('');
   if (result.ok) say('The proof passed: nothing but the fields written changed, at any look. Now look at the task in Asana, and at Matt\'s and Ilin\'s inboxes: this can\'t see an email.');

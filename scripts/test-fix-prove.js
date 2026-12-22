@@ -115,6 +115,10 @@ const go = async (a, extra) => {
   check('refused: stops, not passed', [x.r.ok, a.puts.length, /did not accept/.test(x.r.found[0])], [false, 1, true]);
   a = asana({ failReads: [3, 4] }); x = await go(a);
   check('a look that fails twice: not proven, do not rerun', [x.r.ok, x.r.notProven, a.puts.length, /do not rerun/.test(x.out)], [false, true, 1, true]);
+  const byHand = o => (/^Left different from the start, to put back by hand in Asana: (.*)\.$/m.exec(o) || [])[1];
+  check('...and the box just written is named, to put back by hand', [x.r.left.length > 0 && x.r.left, byHand(x.out)], [FP.STEPS[0].keys.map(FX.asanaField), FP.STEPS[0].keys.map(FX.asanaField).join(', ')]);
+  a = asana({ failReads: [4, 5] }); x = await go(a);
+  check('a later look that fails after a good one: the same, and nothing more is written', [x.r.left, a.puts.length], [FP.STEPS[0].keys.map(FX.asanaField), 1]);
   a = asana({ failReads: [3] }); x = await go(a);
   check('a look that fails once is read again', x.r.ok, true);
 

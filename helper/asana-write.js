@@ -335,6 +335,7 @@ const STAGE_SAY = {
   built: 'this house is still being built. Move it in Asana when it\'s ready to list',
   pipeline: 'this listing is on the new development pipeline too. Move it in Asana',
   project: 'this listing is in a different Asana project from its market\'s. Tell Matt',
+  buy: 'this is a buyer\'s deal, so it can\'t be moved from here',
   gone: 'the Asana task is gone',
   wrong: 'something went wrong. Tell Matt'
 };
@@ -561,9 +562,10 @@ async function writeStageRow(w, x) {
   if (w.asana_field !== STAGE_FIELD) throw stop('The workspace does not write that as a stage', STAGE_SAY.link);
   const word = typeof w.value === 'string' ? w.value : '', move = MOVES.of(word);
   if (!move) throw stop('The workspace does not know that change', STAGE_SAY.link);
-  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,market,dev_project_id,asana_gid,asana', { limit: 1 }) : [];
+  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,side,market,dev_project_id,asana_gid,asana', { limit: 1 }) : [];
   const p = props && props[0];
   if (!p) throw stop('The listing is no longer in the workspace', STAGE_SAY.link);
+  if (p.side === 'buy') throw stop('The listing is a buyer\'s deal', STAGE_SAY.buy);   // every move, every market; ask_stage() refuses one too
   if (!w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', STAGE_SAY.link);
   const projectGid = p.asana && p.asana.projectGid;
   if (!projectGid) throw stop('The workspace does not know which Asana project this listing is in', STAGE_SAY.link);
@@ -1025,7 +1027,7 @@ async function checkBefore(call, req, rows, o) {
   // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
   const tasks = rows.tasks || [];
   if (tasks.length >= READ_CAP) throw stop(START_SAY.wide);
-  const hits = tasks.filter(t => t && t.property_id == null && t.ignored !== true && !LINK.isDuplicate(t.name) && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameHome(Object.assign({}, t, { market: req.market }), coreOf(req)) &&
+  const hits = tasks.filter(t => t && t.property_id == null && t.ignored !== true && !LINK.isDuplicate(t.name) && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameHome(Object.assign({}, t, { market: req.market }), coreOf(req), FR.tidy(req.town)) &&
     LINK.saleRentOf(t) === kindOf(req) && (LINK.ACTIVE.indexOf(MAP.stageOf(t).stage) !== -1 || MAP.stageOf(t).stage === 'Pitch'))
     .sort((x, y) => { const a = LINK.ACTIVE.indexOf(MAP.stageOf(x).stage), c = LINK.ACTIVE.indexOf(MAP.stageOf(y).stage);
       return (a === -1 ? 9 : a) - (c === -1 ? 9 : c) || String(y.modified_at || '').localeCompare(String(x.modified_at || '')); });

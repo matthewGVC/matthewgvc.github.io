@@ -537,15 +537,22 @@ function createMaker(o) {
     result: Object.assign({ path: r.path, url: r.url, place_id: r.place_id, asana: r.asana }, r.olderFolder ? { olderFolder: r.olderFolder } : {}, r.townLeftOut ? { townLeftOut: r.townLeftOut } : {}) }, extra || {});
 
   /* New Jersey and Florida (R11), before anything is made: a development's own house is made by hand, and a home at the same street, number and
-     unit in another town. → that town, or null */
+     unit in another town. → { town, shares }, or null. shares: that home's folder would be this one's too, by the rule (not where the town is in the
+     path, and not between a rental and a sale kept under two roots). A place with no listing or pitch to say its kind counts as sharing */
   async function otherTown(mine, home, all, read) {
     const devs = await read(db.select('dev_projects', { market: mine.market }, 'id,slug,label,market,status,archived_at,house_listing_id', { limit: 200 }));
     if (knownHomes({ devs }).devAt({ address: home.address, unit: home.unit, city: tidy(home.town) }, all.props)) throw fail(DEV_MSG);
-    const spots = await read(db.select('places', { market: mine.market }, 'address,town,key'));
+    const spots = await read(db.select('places', { market: mine.market }, 'id,address,town,key'));
     const key = GP.placeKey(home, mine.market), away = t => !!tidy(t) && !GP.sameTown(t, home.town);
-    const r = all.props.filter(p => p.side !== 'buy').concat(all.pitches).map(FF.homeOf).find(h => away(h.town) && FF.sameHome(Object.assign({}, h, { town: '' }), home));
-    const p = r ? null : spots.find(x => away(x.town) && x.key === key && ADDR.sameStreet(x.address, GP.cleanStreet(home.address)));
-    return r ? tidy(r.town) : p ? tidy(p.town) : null;
+    const m = mkt.get(mine.market), root = rental => (rental ? m.folders.rental : m.folders.resale), rental = mine.type === 'rental';
+    const deals = all.props.filter(p => p.side !== 'buy').concat(all.pitches);
+    const near = deals.map(r => ({ h: FF.homeOf(r), r })).filter(x => away(x.h.town) && FF.sameHome(Object.assign({}, x.h, { town: '' }), home))
+      .map(x => ({ town: tidy(x.h.town), one: root(x.r.kind === 'rental') === root(rental) }));
+    spots.filter(x => away(x.town) && x.key === key && ADDR.sameStreet(x.address, GP.cleanStreet(home.address)))
+      .forEach(x => { if (!deals.some(r => r.place_id && r.place_id === x.id)) near.push({ town: tidy(x.town), one: true }); });
+    if (!near.length) return null;
+    const shared = m.needsTownFolder && !rental ? null : near.find(x => x.one);
+    return { town: (shared || near[0]).town, shares: !!shared };
   }
 
   async function makeListing(mine) {
@@ -564,7 +571,7 @@ function createMaker(o) {
       const read = p => b.race(p);
       const rows = {
         requests: await read(db.select('folder_requests', { market: mine.market, start_listing: true }, 'id,market,address,unit,town,type,status,step,task_gid,asked_at', { order: 'asked_at.desc', limit: 20 })),
-        properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
+        properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink,asana', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
         tasks: await read(db.select('asana_tasks', { project_gid: String(project), kind: 'listing', ignored: false }, 'gid,name,section,fields,modified_at,property_id,ignored', { where: ['name=ilike.' + pattern], order: 'modified_at.desc', limit: 200 }))
       };
       const all = await read(marketRows(mine.market));
@@ -572,8 +579,8 @@ function createMaker(o) {
       const not = gid => r => !gid || String(r.asana_gid || '') !== String(gid);
       const same = all.props.filter(r => r.side !== 'buy' && FF.sameHome(FF.homeOf(r), home));
       const taken = same.filter(not(mine.task_gid)).some(r => GP.LIVE.indexOf(r.stage) !== -1 && (r.kind || 'sale') === kind);
-      const other = byTown && !task ? await otherTown(mine, home, all, read) : null, m = mkt.get(mine.market);
-      if (other && !taken && !(m.needsTownFolder && kind === 'sale')) throw fail(AW.sharedSay(other));
+      const other = byTown && !task ? await otherTown(mine, home, all, read) : null;
+      if (other && other.shares && !taken) throw fail(AW.sharedSay(other.town));
       const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken });
       if (other && !found.adopt && !AW.hasTown(await AW.readProject(call, project, b.until), mine.town)) throw fail(AW.townSay(tidy(mine.town)));
       if (found.adopt) {

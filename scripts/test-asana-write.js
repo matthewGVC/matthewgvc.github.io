@@ -624,6 +624,11 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const LIVE = F(T2, T2), none = r => [r.rows, r.calls, r.why];
       x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ asana: { ...PROP.asana, projectGid: 'PNY' } })]);
       check('a listing in another project than its market\'s: refused in plain words, Asana never called', none(x), [[['failed', 'this listing is in a different Asana project from its market\'s. Tell Matt']], [], undefined]);
+      for (const [m, p] of [['New Jersey', NJP({ side: 'buy' })], ['New York', { ...PROP, market: 'NYC', side: 'buy' }]]) for (const mv of ['lost', 'deal-fell-through']) {
+        x = await go(stageAsana({}), [stageRow(mv)], LIVE, [Object.assign(p, mv === 'lost' ? {} : { stage: 'In contract' })]);
+        check('a buyer\'s deal is never moved, whatever was asked: ' + m + ', ' + mv, none(x), [[['failed', 'this is a buyer\'s deal, so it can\'t be moved from here']], [], undefined]);
+      }
+      check('the listing\'s side is in the read', /'id,version,stage,side,/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana-write.js'), 'utf8')), true);
       x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', asana: { ...PROP.asana, section: '🏗️TJ New Dev' } })]);
       check('a house still being built, by its stored section', none(x), [[['failed', 'this house is still being built. Move it in Asana when it\'s ready to list']], [], undefined]);
       x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', dev_project_id: 'd1', asana: { ...PROP.asana, section: undefined } })]);

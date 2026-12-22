@@ -950,8 +950,8 @@
     return '/rest/v1/de_listings?kind=eq.rental&feed=eq.featured&ignored=is.false&property_id=' + (id ? 'eq.' + encodeURIComponent(id) : 'not.is.null') +
       '&select=property_id,kind,feed,ignored,last_seen,raw&order=last_seen.desc&limit=200';
   }
-  /* Asana's Sale/Rent, from a listing's row or its Job */
-  function saleRentOf(r) { return r.saleRent !== undefined ? r.saleRent : String((((r.asana || {}).fields) || {})['Sale/Rent'] || '').trim(); }
+  /* Asana's Sale/Rent, from a listing's row (whole, or the search's one column of it) or its Job */
+  function saleRentOf(r) { return r.saleRent !== undefined ? r.saleRent : String((((r.asana || {}).fields) || {})['Sale/Rent'] || r.sale_rent || '').trim(); }
   var RENT_STATUS = ['Active', 'ActiveUnderContract', 'Pending'];   // any other: the rental is over, or not one we can put in words
   function alsoRent(row, rentals, now) {
     if (!mayAlsoRent(row)) return null;

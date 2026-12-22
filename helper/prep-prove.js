@@ -26,7 +26,9 @@
    says where the task is and what to do. The one rule: NEVER MOVE THE TASK TO IN PREP TO LIST WHILE ITS EXCLUSIVE DATE IS BLANK.
 
      prove({ call, home, helperUp, say, sleep, now }) → { ok, stop, found, blankProven, mayHaveLanded, newSubtasks, writes, last }   (stop: a key of STOPS, or null)
-     setAside(base, now) → [base, now] without what a section move itself does
+     setAside(base, now, me, known) → [base, now] made ready for fix-prove.js's differences(): this project's section taken out of `places`, and the two
+       stories of a move (this account's section change; the rule's status change, whoever Asana says it is from) written as changes of two fields of ours,
+       so the one rule about the stories Asana takes back (fix-prove.js, storyLines) covers them and nothing else. known: the numbers of step 1's stories
      main(argv, deps)   the command line; deps are a test's stand-ins
    ============================================================ */
 'use strict';
@@ -36,7 +38,7 @@ const AW = require('./asana-write.js');
 const MAP = require('../assets/js/asana-map.js');
 const MOVES = require('../assets/js/stage-moves.js');
 const FX = require('../assets/js/asana-fix.js');
-const { differences } = require('./fix-prove.js');
+const { differences, ownStory } = require('./fix-prove.js');
 const { findField } = require('./asana/allow.js');
 
 /* the one task this script may ever touch */
@@ -46,6 +48,7 @@ const NAME = '1 Test St - 1A';
 const PREP = MOVES.of('to-prep').section, ACTIVE = MOVES.of('back-active').section;   // the two sections, as the move table names them
 const STATUS = 'Listing Status';
 const LOOKS = [5, 15, 30, 60], LONG = LOOKS.concat([300]);   // seconds after a write
+const SECTION = 'The section in NYC Listings';   // a name for differences() only: no such field
 const STATUS_LAG = 5;                 // Asana's rule sets the status a second or two after the move: at the first look it may still be the old one
 const MOST = 3;                       // writes in all
 const USAGE = 'node helper/prep-prove.js     the proof on the test listing, about 14 minutes';
@@ -75,12 +78,12 @@ function modeOf(argv) {
 }
 
 const copy = x => JSON.parse(JSON.stringify(x));
-/* what the move itself does, taken out of both records: this project's section and one story that says so (the status is named to differences()) */
-function setAside(base, now) {
+/* the header says */
+function setAside(base, now, me, known) {
   const out = [copy(base), copy(now)];
   out.forEach(r => { r.places = r.places.map(p => (p.gid.indexOf(PROJECT + '/') === 0 ? { gid: PROJECT, project: p.project, section: null } : p)); });
-  if ((out[1].stories.section_changed || 0) > (out[0].stories.section_changed || 0)) out[1].stories.section_changed--;
-  if (!out[1].stories.section_changed) delete out[1].stories.section_changed;
+  out.forEach(r => { r.list = r.list.map(s => (s.kind === 'section_changed' && s.by === me ? Object.assign(s, { kind: 'section_custom_field_changed', field: SECTION })
+    : s.field && known.indexOf(s.gid) === -1 && findField([{ name: s.field }], STATUS) ? Object.assign(s, { by: me }) : s)); });
   return out;
 }
 
@@ -98,14 +101,14 @@ async function prove(o) {
   /* the gate: every read passes; a write passes only when the step it belongs to allows that very one, once, and never a fourth */
   const writes = [];
   let may = null, tried = 0, sections = null;
-  const call = async (method, p, body, until) => {
+  const call = async (method, p, body, until, again) => {
     if (method !== 'GET') {
       tried++;
       const ok = may && writes.length < MOST && may(method, p, body);
       may = null;
       if (!ok) throw new Error('The proof does not let that write through');
       writes.push({ method, at: clock().toISOString() });
-      return o.call(method, p, body, until);
+      return o.call(method, p, body, until, again);
     }
     const out = await o.call(method, p, body, until);
     if (Array.isArray(out) && /sections/.test(p)) sections = out;
@@ -115,12 +118,13 @@ async function prove(o) {
   const oneDate = gid => (method, p, body) => { const f = body && body.data && body.data.custom_fields; return !!f && Object.keys(body.data).length === 1 && Object.keys(f).join() === String(gid); };
 
   const result = { ok: false, stop: null, found: [], blankProven: false, mayHaveLanded: false, newSubtasks: [], writes, last: null };
-  const record = () => AW.stageRecord(call, TASK, PROJECT, { who: true, full: true });
+  const record = () => AW.stageRecord(call, TASK, PROJECT, { who: true, full: true, list: true });
   const read = async () => { try { return await record(); } catch (e) { return await record(); } };
   const time = () => clock().toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
   const nameOf = rec => (findField(Object.keys(rec.fields).map(name => ({ name })), FX.asanaField('exclusiveOn')) || {}).name;
   const dateOf = rec => { const v = rec.fields[nameOf(rec)]; return v ? String(v).slice(0, 10) : null; };
-  let start = null;
+  let start = null, me = null;
+  const mine = {};   // the first move's own stories, by number, once its looks came out clean
   const finish = (stop, why) => {
     result.stop = stop; result.found = result.found.concat(why || []);
     if (start && result.last) result.newSubtasks = result.last.subtasks.filter(s => !start.subtasks.some(x => x.gid === s.gid)).map(s => ({ name: s.name, assignee: s.assignee }));
@@ -137,7 +141,7 @@ async function prove(o) {
   };
 
   /* step 1 */
-  try { start = await read(); }
+  try { start = await read(); me = await AW.accountOf(call); }
   catch (e) { return finish('step 1', 'The first read of the task failed: ' + AW.fullReason(e)); }
   result.last = start;
   const refuse = why => { throw new Error(why + ' Nothing was done.'); };
@@ -145,7 +149,9 @@ async function prove(o) {
   if (!start.inProject) refuse('The test listing\'s task is not in the NYC Listings project.');
   if (start.completed) refuse('The test listing\'s task is marked complete.');
   if (MAP.norm(start.section) !== MAP.norm(PREP)) refuse('The test listing is in ' + (start.section || 'no section') + '; the proof starts from In Prep to List.');
-  const filled = dateOf(start) !== null;
+  const filled = dateOf(start) !== null, known = start.list.map(s => s.gid);
+  const statusName = (findField(Object.keys(start.fields).map(name => ({ name })), STATUS) || { name: STATUS }).name, ours = [statusName, SECTION];
+  const isIn = word => MAP.norm(result.last.section) === MAP.norm(word);   // where the task was when it was last read
   say('The proof, on "' + start.name + '" (task ' + TASK + '). It takes about 14 minutes.');
   say('1. It starts in ' + start.section + ', status ' + (start.status || '(none)') + ', Exclusive Date ' + (dateOf(start) || 'blank') + '; ' + start.subtasks.length + ' subtask(s), ' + start.followers.length + ' follower(s), ' + start.comments + ' comment(s).');
 
@@ -157,7 +163,8 @@ async function prove(o) {
       try { rec = await read(); }
       catch (e) { result.found.push('The look at ' + s + ' s failed twice: ' + AW.fullReason(e)); say('   At ' + s + ' s the look failed twice.'); return null; }
       result.last = rec;
-      const pair = moved ? setAside(base, rec) : [base, rec], d = differences(pair[0], pair[1], moved ? [STATUS] : [nameOf(base)]).concat(more ? more(rec) : []);
+      const pair = moved ? setAside(base, rec, me, known) : [base, rec], own = { me, mine: {} }; ours.forEach(n => { own.mine[n] = (mine[n] || []).slice(-1)[0]; });
+      const d = (moved ? differences(pair[0], pair[1], ours, own) : differences(base, rec, [nameOf(base)])).concat(more ? more(rec) : []);
       if (moved) {
         if (MAP.norm(rec.section) !== MAP.norm(moved)) d.push('The section is ' + (rec.section || '(none)'));
         if (MAP.norm(rec.status) !== MAP.norm(moved) && s > STATUS_LAG) d.push('The status is ' + (rec.status || '(none)'));
@@ -186,7 +193,8 @@ async function prove(o) {
   let did = await move(ACTIVE, { fromSection: [PREP] });
   if (did !== 'done') return finish('step 2, ' + (did === 'refused' ? 'refused' : 'no clear answer'));
   const active = await looks(start, LONG, ACTIVE);
-  if (!active) return finish('step 2, a look');
+  if (!active) return finish(isIn(ACTIVE) ? 'step 2, a look' : 'step 2, no clear answer');
+  { const pair = setAside(start, active, me, known); ours.forEach(n => { mine[n] = ownStory([], pair[0], pair[1], n, me); }); }
   let base = active;
 
   const opts = () => AW.prepOptions('NYC', 'sale', 'list');   // what the desktop app itself gives the writer
@@ -235,7 +243,7 @@ async function prove(o) {
   if (did === 'refused') return finish('step 5, refused');
   if (did === 'unclear') { result.mayHaveLanded = true; say('   It may have landed: ' + result.found.pop() + '. The looks decide.'); }
   const end = await looks(base, LONG, PREP);
-  if (!end) return finish(did === 'unclear' && (!result.last || MAP.norm(result.last.section) !== MAP.norm(PREP)) ? 'step 5, no clear answer' : 'step 6, a look');
+  if (!end) return finish(isIn(PREP) ? 'step 6, a look' : 'step 5, no clear answer');   // it names In Prep to List only when that is what was read last
   finish(null);
   say('');
   say('The proof passed as far as it can see: ' + writes.length + ' writes, and after the move back no new subtask, follower or comment, at any look.');

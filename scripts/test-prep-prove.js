@@ -21,11 +21,13 @@ const copy = x => JSON.parse(JSON.stringify(x));
 const PREP = '🛠️ In Prep to List', ACTIVE = '🟢  Active', SECS = [['s1', PREP], ['s2', ACTIVE], ['s3', '🪦 Graveyard']];
 
 /* a made-up Asana with the one task. o: { name, completed, noMember, section, date, noDate, noRule (the status never follows),
+   ruleBy (who Asana says its rule's story is from), fold ('gone', 'new' or 'words': what becomes of the first move's two stories when the second is made),
    fail: { <nth write>: 'throw' | <status> }, lands: [nth write that lands although it failed], failReads: [nth full read], after(st, nth write) what Asana's rules do } */
 function asana(o) {
   o = o || {};
   const st = { name: o.name || PP.NAME, completed: !!o.completed, section: o.section || 's1', followers: [{ gid: 'u1', name: 'Owner Person' }],
-    subtasks: [{ gid: 'k1', name: 'Old step', completed: false, assignee: { gid: 'u2', name: 'Pat' }, due_on: null }], stories: [{ gid: 'z1', type: 'comment', resource_subtype: 'comment_added' }],
+    subtasks: [{ gid: 'k1', name: 'Old step', completed: false, assignee: { gid: 'u2', name: 'Pat' }, due_on: null }], stories: [{ gid: 'z1', type: 'comment', resource_subtype: 'comment_added', created_by: { gid: 'u2', resource_type: 'user' } },
+      { gid: 'z2', type: 'system', resource_subtype: 'section_changed', created_by: ME }, { gid: 'z3', type: 'system', resource_subtype: 'enum_custom_field_changed', created_by: ME, custom_field: { name: 'Listing Status' }, text: 'old' }],
     status: 'In Prep to List', date: o.date || null };
   const calls = [], writes = [];
   let reads = 0;
@@ -34,20 +36,28 @@ function asana(o) {
     memberships: o.noMember ? [] : [{ project: { gid: P, name: 'Listings' }, section: { gid: st.section, name: nameOf(st.section) } }],
     custom_fields: [{ gid: 'cfS', name: 'Listing Status', resource_subtype: 'enum', enum_value: { gid: 'x', name: st.status }, enum_options: ['In Prep to List', 'Active', 'Graveyard'].map((n, i) => ({ gid: 'o' + i, name: n, enabled: true })) },
       { gid: 'cfL', name: '🗓️ Listing Date', resource_subtype: 'date', date_value: null }].concat(o.noDate ? [] : [{ gid: 'cfX', name: FX.asanaField('exclusiveOn'), resource_subtype: 'date', date_value: st.date ? { date: st.date } : null }]) });
-  const story = kind => st.stories.push({ gid: 'z' + (st.stories.length + 1), type: 'system', resource_subtype: kind });
+  let nextGid = 4;
+  const story = (kind, field, by) => st.stories.push(Object.assign({ gid: 'z' + nextGid++, type: 'system', resource_subtype: kind, created_by: by === undefined ? ME : by }, field ? { custom_field: { name: field }, text: field + ' ' + nextGid } : {}));
+  let first = null;   // the first move's own two stories
+  st.foldNow = how => { if (how === 'words') st.stories.filter(s => first.indexOf(s.gid) !== -1).forEach(s => { s.text = 'written afresh'; }); else st.stories = st.stories.filter(s => first.indexOf(s.gid) === -1); };
   const call = async (method, p, body) => {
     const bare = p.split('?')[0];
     calls.push(method + ' ' + bare);
     if (method === 'GET' && bare === '/tasks/' + T) { if (/followers/.test(p) && (o.failReads || []).indexOf(++reads) !== -1) throw new Error('Asana couldn\'t be reached'); return task(); }
     if (method === 'GET' && bare === '/tasks/' + T + '/subtasks') return copy(st.subtasks);
     if (method === 'GET' && bare === '/tasks/' + T + '/stories') return copy(st.stories);
+    if (method === 'GET' && bare === '/users/me') return { gid: 'me1', name: 'Owner Person' };
     if (method === 'GET' && bare === '/projects/' + P + '/sections') return SECS.map(s => ({ gid: s[0], name: s[1] }));
     const add = /^\/sections\/([^/]+)\/addTask$/.exec(bare), put = method === 'PUT' && bare === '/tasks/' + T;
     if (!(method === 'POST' && add) && !put) throw new Error('not a call the proof may make: ' + method + ' ' + p);
     writes.push(add ? 'move ' + nameOf(add[1]) : body.data.custom_fields); const n = writes.length, bad = (o.fail || {})[n];
     const land = () => {
-      if (add) { st.section = add[1]; story('section_changed'); if (!o.noRule) { st.status = nameOf(add[1]).replace(/^\S+\s+/, ''); story('enum_custom_field_changed'); } }
-      else { st.date = body.data.custom_fields.cfX.date; story('date_custom_field_changed'); }
+      if (add) {
+        const back = !!first && !!o.fold; if (back) st.foldNow(o.fold);
+        st.section = add[1]; if (!back || o.fold === 'new') story('section_changed');
+        if (!o.noRule) { st.status = nameOf(add[1]).replace(/^\S+\s+/, ''); if (!back || o.fold === 'new') story('enum_custom_field_changed', 'Listing Status', o.ruleBy); }
+        if (!first) first = st.stories.slice(-2).map(s => s.gid);
+      } else { st.date = body.data.custom_fields.cfX.date; story('date_custom_field_changed', FX.asanaField('exclusiveOn')); }
       if (o.after) o.after(st, n);
     };
     if (!bad || (o.lands || []).indexOf(n) !== -1) land();
@@ -65,6 +75,7 @@ const go = async (a, extra) => {
   return { r, err, naps, home: o.home, out: said.join('\n') };
 };
 const MOVE1 = 'move ' + ACTIVE, FILL = { cfX: { date: DAY } }, MOVE2 = 'move ' + PREP;
+const ME = { gid: 'me1', resource_type: 'user' };
 const step9 = st => st.subtasks.push({ gid: 'k9', name: 'Order photos', completed: false, assignee: { gid: 'u2', name: 'Pat' }, due_on: null });
 
 (async () => {
@@ -91,6 +102,12 @@ const step9 = st => st.subtasks.push({ gid: 'k9', name: 'Order photos', complete
   a = asana({ date: '2026-10-01' }); x = await go(a);
   check('the date filled already: two writes, and it says the stop was not proven', [x.r.ok, x.r.blankProven, a.writes, a.st.date, /NOT proven on the real task/.test(x.out)], [true, false, [MOVE1, MOVE2], '2026-10-01', true]);
 
+  /* Asana folds an account's own stories of a thing it changes and soon changes back (fix-prove.js: storyLines) */
+  for (const [nm, o] of [['taken away, with none in their place', { fold: 'gone' }], ['taken away, with a new one each', { fold: 'new' }], ['written afresh', { fold: 'words' }], ['taken away, and Asana names nobody for its rule\'s story', { fold: 'new', ruleBy: null }], ['kept, and its rule\'s story is somebody else\'s', { ruleBy: { gid: 'u5', resource_type: 'user' } }], ['taken away, the date filled already', { fold: 'gone', date: '2026-10-01' }]]) {
+    a = asana(o); x = await go(a); check('the first move\'s own stories ' + nm + ': the proof goes on to its last look', [x.r.stop, x.r.found, x.naps.slice(-1)], [null, [], [240]]);
+  }
+  { let slept = 0; a = asana(); x = await go(a, { sleep: async () => { if (++slept === 14) a.st.foldNow('gone'); } }); check('the same when Asana does it only by the five-minute look', [x.r.stop, x.r.found], [null, []]); }
+
   /* each stop: which, how many writes, where it says the task is, what to do */
   const reached = new Set();
   const stop = async (name, o, want, writes, re, extra) => {
@@ -109,6 +126,8 @@ const step9 = st => st.subtasks.push({ gid: 'k9', name: 'Order photos', complete
   check('   each new subtask by name and who has it', [x.r.newSubtasks, x.r.found], [[{ name: 'Order photos', assignee: 'Pat' }], ['A new subtask: Order photos (Pat)']]);
   await stop('the status never follows the move', { noRule: true }, 'step 2, a look', 1, /The status is In Prep to List/);
   await stop('a look fails twice', { failReads: [3, 4] }, 'step 2, a look', 1, /failed twice/);
+  { // what the last read before a second try finds reaches the writer through the gate
+    a = asana(); const inner = a.call; let given = 0; x = await go(a, { call: (m, p, b, u, again) => { if (m === 'POST' && typeof again === 'function') given++; return inner(m, p, b); } }); check('the writer\'s own last look goes through the gate, on the new move only', [x.r.ok, given], [true, 1]); }
   a = asana({ failReads: [3] }); x = await go(a); check('a look that fails once is read again', x.r.ok, true);
   await stop('no Exclusive Date field on the task', { noDate: true }, 'step 3', 1, /refused with other words: Asana has no Exclusive Date/);
   AW.prepOptions = (...q) => Object.assign(real(...q), { ready: () => {} });
@@ -123,6 +142,18 @@ const step9 = st => st.subtasks.push({ gid: 'k9', name: 'Order photos', complete
   x = await stop('the second checklist comes after all', { after: (st, n) => { if (n === 3) { step9(st); st.followers.push({ gid: 'u7', name: 'New Follower' }); } } }, 'step 6, a look', 3, /New subtasks: Order photos \(Pat\)/);
   check('   the follower too', x.r.found, ['A new follower: New Follower', 'A new subtask: Order photos (Pat)']);
   await stop('a comment after the move back', { after: (st, n) => { if (n === 3) st.stories.push({ gid: 'zz', type: 'comment', resource_subtype: 'comment_added' }); } }, 'step 6, a look', 3, /comment_added/);
+  const third = f => ({ after: (st, n) => { if (n === 3) f(st); } });
+  await stop('an older section story goes, which the proof did not make', third(st => { st.stories = st.stories.filter(s => s.gid !== 'z2'); }), 'step 6, a look', 3, /fewer of the story kind section/);
+  await stop('an older status story goes', third(st => { st.stories = st.stories.filter(s => s.gid !== 'z3'); }), 'step 6, a look', 3, /fewer of the story kind enum_custom_field_changed/);
+  await stop('the date\'s own story goes', third(st => { st.stories = st.stories.filter(s => s.resource_subtype !== 'date_custom_field_changed'); }), 'step 6, a look', 3, /fewer of the story kind date_custom_field_changed/);
+  await stop('a comment goes', third(st => { st.stories = st.stories.filter(s => s.gid !== 'z1'); }), 'step 6, a look', 3, /comment/);
+  await stop('somebody else\'s section change', third(st => { st.stories.push({ gid: 'zz', type: 'system', resource_subtype: 'section_changed', created_by: { gid: 'u2', resource_type: 'user' } }); }), 'step 6, a look', 3, /1 new of the story kind section_changed/);
+  await stop('one section change too many', third(st => { st.stories.push({ gid: 'zz', type: 'system', resource_subtype: 'section_changed', created_by: ME }); }), 'step 6, a look', 3, /new stories/);
+  await stop('the first move\'s stories go while it is still in Active', { after: (st, n) => { if (n === 2) st.foldNow('gone'); } }, 'step 4, a look', 2, /fewer/);
+  /* the place it names is the last one read */
+  await stop('the move back was taken, but no look after it could be read', { failReads: [11, 12] }, 'step 5, no clear answer', 3, /failed twice/);
+  await stop('the move back was taken, and it is somewhere else by a later look', {}, 'step 5, no clear answer', 3, /The section is .*Graveyard/, (() => { let slept = 0; return { sleep: async () => { if (++slept === 12) a.st.section = 's3'; } }; })());
+  await stop('the first move was taken, but no look after it could be read', { failReads: [2, 3] }, 'step 2, no clear answer', 1, /failed twice/);
   await stop('it appears late: only the five-minute look sees it', { after: (st, n) => { if (n === 3) st.late = true; } }, 'step 6, a look', 3, /At 300 s/, (() => { let slept = 0; return { sleep: async ms => { slept++; if (slept === 14) step9(a.st); } }; })());
   { // the date's answer and the read after it both lost
     a = asana({ fail: { 2: 'throw' }, lands: [2] }); let sent = false; const inner = a.call;

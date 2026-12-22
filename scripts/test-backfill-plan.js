@@ -246,7 +246,7 @@ const placeId = x => 'P:' + x.prop.place_id;
   r = go(full({ 'ℹ️ Property Type': null }), { de: [{ raw: { street: '400 E 59TH ST', unit: '3H', propertyLabel: 'Single Family Townhouse' } }] });
   check('Property Type from Elliman by address', opsOf(r, 'asana-field').map(o => o.value), ['Townhouse']);
   r = go(full({ '📍 Zip': null }), { core: { zip: '10022' } });
-  check('Zip filled when Asana\'s is empty', opsOf(r, 'asana-field'), [{ op: 'asana-field', gid: r.tasks[0], field: '📍 Zip', value: '10022' }]);
+  check('an empty Zip is never planned: only the zip fill writes one (R10)', r, undefined);
   r = go(full({ '📍 Zip': '10021' }), { core: { zip: '10022' } });
   check('Zip left when Asana has one', r, undefined);
   const f = full({ 'ℹ️ Property Type': ['Residential'] }); delete f['📍 County'];
@@ -399,9 +399,9 @@ const placeId = x => 'P:' + x.prop.place_id;
 
 /* ---------------- a doubt that stops the folder op: question only ---------------- */
 {
-  // each fixture's name ('12 Elm Road') and empty Zip would otherwise give asana ops: the row must have none
-  const needs = o => deal(Object.assign({ name: '12 Elm Road', market: 'NJ', core: { zip: '07722' } }, o,
-    { fields: full(Object.assign({ '📍 City/Hood': 'Colts Neck', '📍 Zip': null }, o.f || {})) }));
+  // each fixture's name ('12 Elm Road') and empty County would otherwise give asana ops: the row must have none
+  const needs = o => deal(Object.assign({ name: '12 Elm Road', market: 'NJ', core: { county: 'Monmouth' } }, o,
+    { fields: full(Object.assign({ '📍 City/Hood': 'Colts Neck', '📍 County': null }, o.f || {})) }));
   const s = snap({ [NJR]: [d('Colts Neck', d('12 Elm Rd, Colts Neck NJ', 'Photos'), d('12 Elm Rd', 'Photos')), d('Wall Township'), d('Elsewhere', d('12 Elm Road'))],
     [FLR]: [d('12 Elm Road')] });
   const cases = [
@@ -421,7 +421,7 @@ const placeId = x => 'P:' + x.prop.place_id;
   });
   const fine = needs({ folder: NJR + '/Colts Neck/12 Elm Rd' });
   check('the same fixture with no doubt has its asana ops', kinds(rowOf(plan(input({ deals: [fine], snapshot: s })), placeId(fine))), ['asana-name', 'asana-field']);
-  const ny = deal({ name: '400 E59 - 3H', market: 'NYC', folder: NY + '/400 E59', core: { zip: '10022' }, fields: full({ '📍 Zip': null }) });
+  const ny = deal({ name: '400 E59 - 3H', market: 'NYC', folder: NY + '/400 E59', core: { county: 'New York' }, fields: full({ '📍 County': null }) });
   check('question only: no unit folder under the stored building', rowOf(plan(input({ deals: [ny], snapshot: snap({ [NY]: [d('400 E59', d('5A'))] }) })), placeId(ny)).ops, []);
   const closedRoot = snap({ [NJR]: [] }); closedRoot.roots[NJR].error = 'EPERM';
   const c = needs({ folder: NJR + '/Elsewhere/12 Elm Road' });

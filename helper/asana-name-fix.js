@@ -3,20 +3,20 @@
    (decision 12, stage 2). OFF unless the helper's config says
    "asanaNameFix": true, which Matt sets after reading the dry run.
 
-   What it may write, and nothing else: the task's name; its 📍 City/Hood and
-   📍 Zip, each only when that field is empty on the live task and only as part
-   of a rename (City/Hood from the town the name carried, else the job's hood or
-   town; Zip from the job); and, only when the config also says "asanaNameFixComment": true
+   What it may write, and nothing else: the task's name; its 📍 City/Hood,
+   only when that field is empty on the live task and only as part
+   of a rename (from the town the name carried, else the job's hood or
+   town); and, only when the config also says "asanaNameFixComment": true
    (off by default: a comment emails the task's followers), one comment (a story) saying what
-   changed, holding only the new name, the town and the zip. Without it no comment is posted;
+   changed, holding only the new name and the town. Without it no comment is posted;
    the changes row records each rename. A past deal the history import made (core.history, stage 4) is
-   renamed with no comment and no Zip fill, and City/Hood only when the rename drops a town from the name
+   renamed with no comment, and City/Hood only when the rename drops a town from the name
    into an empty City/Hood. A field the task lacks, or a value
    Asana refuses, is left out (logged) and never blocks the rename. Never a
-   price, commission, contract field or client name. A name ruleName isn't sure of is
+   zip (helper/zip-fill.js, R10), price, commission, contract field or client name. A name ruleName isn't sure of is
    never touched: it is left for Matt (Errors M30).
 
-     planFixes(props, { skip }) → { fixes: [{ gid, propertyId, from, to, town, fill: { hood, zip }, why }], left: [{ gid, propertyId, name, why }] }
+     planFixes(props, { skip }) → { fixes: [{ gid, propertyId, from, to, town, fill: { hood }, why }], left: [{ gid, propertyId, name, why }] }
          pure. Rows with an Asana task and a stage; skip holds the gids Matt said no to (cfg.nameFixSkip).
          The newest deal wins (decision 13): deals on one place take the base name of the place's
          newest list-side deal, plus " (Rental)" for a rental, when that answer is sure and every
@@ -43,7 +43,7 @@ const GP = require('../assets/js/places.js');
 const { asanaCall, valueFor } = require('./asana-write.js');
 const { findField } = require('./asana/allow.js');
 
-const HOOD = '📍 City/Hood', ZIP = '📍 Zip';
+const HOOD = '📍 City/Hood';
 const PER_RUN = 20;
 const NOTE = 'Renamed in Asana by the helper (naming rule)';
 const TASK_FIELDS = 'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,'
@@ -52,11 +52,11 @@ const COLS = 'id,asana_gid,dev_project_id,asana,market,kind,side,stage,place_id,
 /* The each-minute run reads only the parts of core and asana it uses (the whole columns came to about 0.64 MB a read):
    the columns come back flat and slim() puts them where the rest of this file looks for them. */
 const SLIM_COLS = 'id,asana_gid,dev_project_id,market,kind,side,stage,place_id,created_at,' +
-  'c_neighborhood:core->neighborhood,c_city:core->city,c_zip:core->zip,c_history:core->history,a_name:asana->name,a_fields:asana->fields';
+  'c_neighborhood:core->neighborhood,c_city:core->city,c_history:core->history,a_name:asana->name,a_fields:asana->fields';
 function slim(r) {
   if (!r || r.core !== undefined || r.asana !== undefined) return r;   // already a whole row
   const out = { id: r.id, asana_gid: r.asana_gid, dev_project_id: r.dev_project_id, market: r.market, kind: r.kind, side: r.side, stage: r.stage, place_id: r.place_id, created_at: r.created_at };
-  out.core = { neighborhood: r.c_neighborhood, city: r.c_city, zip: r.c_zip, history: r.c_history };
+  out.core = { neighborhood: r.c_neighborhood, city: r.c_city, history: r.c_history };
   out.asana = r.a_name == null && r.a_fields == null ? null : { name: r.a_name, fields: r.a_fields };
   return out;
 }
@@ -73,9 +73,7 @@ function placeOf(name, market) {
 
 function hoodOf(p) { const f = (p.asana && p.asana.fields) || {}; return f[HOOD]; }
 
-function zipOf(p) { const f = (p.asana && p.asana.fields) || {}; return f[ZIP]; }
-
-/* what the job itself knows to fill in when a rename happens: its hood (NYC) or town (NJ, FL), and its zip.
+/* what the job itself knows to fill in when a rename happens: its hood (NYC) or town (NJ, FL).
    null for a value the snapshot's field already holds, one the job doesn't know, or the name's own text. */
 function fillOf(p, own) {
   const core = p.core || {};
@@ -83,8 +81,7 @@ function fillOf(p, own) {
   const h = norm(place);
   const leftover = h && fieldKey(h) === fieldKey(N.baseName(p.asana.name));
   const hood = !own.town && blank(hoodOf(p)) && h && !leftover ? h : null;
-  const z = norm(core.zip);
-  return { hood, zip: blank(zipOf(p)) && /^\d{5}$/.test(z) ? z : null };
+  return { hood };
 }
 
 function answerOf(p) {
@@ -187,10 +184,7 @@ async function fixNames(o) {
         try { data.custom_fields = Object.assign({}, data.custom_fields, { [f.gid]: valueFor(f, want) }); said.push(key + ' set to ' + want); }
         catch (e) { left.push(label + ' (' + String(e.message).slice(0, 120) + ')'); }
       };
-      const fields = task.custom_fields || [];
-      const zipField = findField(fields, ZIP);
       if (!f.history && !town && f.fill && f.fill.hood) extra('City/Hood', f.fill.hood, 'City/Hood', field);
-      if (!f.history && f.fill && f.fill.zip) extra('Zip', f.fill.zip, 'Zip', zipField);
       await call('PUT', at, { data });
       out.done++;
       let note = NOTE;
@@ -232,7 +226,7 @@ async function dryRun(o) {
     '## Renames', ''];
   if (!plan.fixes.length) lines.push('None.');
   plan.fixes.forEach(f => lines.push('- ' + norm(f.from) + ' → ' + f.to + (f.town ? ' (City/Hood: ' + f.town + ')' : '')
-      + (f.fill && (f.fill.hood || f.fill.zip) ? ' (' + [f.fill.hood ? 'City/Hood: ' + f.fill.hood : '', f.fill.zip ? 'Zip: ' + f.fill.zip : ''].filter(Boolean).join(', ') + ')' : '') + ' [' + f.gid + ']'));
+      + (f.fill && f.fill.hood ? ' (City/Hood: ' + f.fill.hood + ')' : '') + ' [' + f.gid + ']'));
   lines.push('', '## Left for Matt', '');
   if (!plan.left.length) lines.push('None.');
   plan.left.forEach(l => lines.push('- ' + norm(l.name) + ': ' + l.why + ' [' + l.gid + ']'));

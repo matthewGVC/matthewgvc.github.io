@@ -214,8 +214,10 @@
     return A.staleOpts ? A.staleOpts(o) : o;
   }
   function staleNow() { try { return ST.stale(M.doc, M.row, staleOpts()); } catch (e) { return { state: 'none', changes: [] }; } }
+  // the made PDF's record, when it is this folder's (GVC_STALE.counts)
+  function madeHere() { return ST.counts(M.doc, M.row) ? M.doc.output : null; }
   function fileLinks() {
-    var out = M.doc && M.doc.output;
+    var out = madeHere();
     if (!out || out.via !== 'helper' || !/^https:\/\/drive\.google\.com\//.test(String(out.url || ''))) return '';
     return ' · <a data-open href="' + esc(out.url) + '" target="_blank" rel="noopener">Open</a>' +
       ' · <button type="button" class="linkbtn" data-copy>Copy Drive link</button>';
@@ -285,7 +287,7 @@
       if (!M.canEdit) html += '<div class="jb-n">Read only: only the owner account saves this ' + esc(lower()) + '\'s wording. Make PDF asks the helper to make it as last saved.</div>';
     } else {
       // someone who may not make pieces (Make is Matt's alone) gets the PDF from Drive when there is one
-      var pdf = M.doc && M.doc.output, got = pdf && /^https:\/\/drive\.google\.com\//.test(String(pdf.url || '')) ? pdf.url : null;
+      var pdf = madeHere(), got = pdf && /^https:\/\/drive\.google\.com\//.test(String(pdf.url || '')) ? pdf.url : null;
       if (got) html += '<div class="jb-b"><a class="btn sm" data-get href="' + esc(got) + '" target="_blank" rel="noopener">Get PDF</a></div>';
       html += '<div class="jb-n">Read only: only the owner account saves this ' + esc(lower()) + '. Print still works.</div>';
     }

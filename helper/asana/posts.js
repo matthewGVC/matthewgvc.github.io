@@ -88,16 +88,20 @@ function devFor(tag, devs) {
   return hits.length === 1 ? hits[0] : null;
 }
 
+/* A completed post keeps the listing it is on while that listing exists; one on none goes only to a listing that was here
+   before it was completed, so an old post never moves to a home's next listing (D166). An open post goes to the lead deal. */
 async function applyPosts(o) {
   const { client, posts } = o;
   const now = (o.now || new Date()).toISOString();
   const props = await client.select('properties', {}, 'id,label,stage,units,core,side,kind,place_id,created_at');
   const devs = await client.select('dev_projects', {}, 'id,label');
-  const cached = await client.select('asana_tasks', { kind: 'post' }, 'gid,project_gid');
+  const cached = await client.select('asana_tasks', { kind: 'post' }, 'gid,project_gid,property_id');
+  const had = new Map(cached.filter(c => c.property_id).map(c => [c.gid, props.find(p => p.id === c.property_id)]));
   const unlinked = new Set();
   const rows = posts.map(p => {
-    let job = null, dev = null;
-    for (const tag of p.tags) { job = jobFor(tag, props); if (job) break; }
+    let job = (p.completedAt && had.get(p.gid)) || null, dev = null;
+    const open = p.completedAt && !job ? props.filter(x => !x.created_at || Date.parse(x.created_at) < Date.parse(p.completedAt)) : props;
+    if (!job) for (const tag of p.tags) { job = jobFor(tag, open); if (job) break; }
     if (!job) for (const tag of p.tags) { dev = devFor(tag, devs); if (dev) break; }
     if (!job && !dev) p.tags.forEach(t => unlinked.add(t));
     return { gid: p.gid, project_gid: p.projectGid, kind: 'post', section: p.section, name: p.name,

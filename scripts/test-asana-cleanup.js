@@ -218,6 +218,13 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     check('subtasks that failed to read are judged as nothing: the old checklist stays, and is still kept', await first(blank({ subtasks: undefined })), ALL);
     check('one ticked on the first read wins at once', (await first(blank({ subtasks: [sub(PREP, true)] })))[3], ['agents', 'dates']);
     check('"[Duplicate]" in the old name is the same home', await first(blank(), { asana: { gid: 'old', name: '[Duplicate] 1 Test St - 4A', projectGid: NJ, checklist: old } }), ALL);
+    // R11: the same street and unit in another town, in New Jersey and Florida, is another home; only when Asana named both towns
+    const inTown = (was, name) => ({ market: 'NJ', asana: { gid: 'old', name: name || '1 Test St - 4A', projectGid: NJ, checklist: old, fields: { '📍 City/Hood': was } } }), to = t => task('new', '1 Test St - 4A', { market: 'NJ', fields: { '📍 City/Hood': t } });
+    check('R11: a relink to the same street in another town keeps nothing', [await first(to('Middletown'), inTown('Red Bank')), await first(to('Middletown'), inTown(null, '1 Test St - 4A, Red Bank NJ'))], [NONE, NONE]);
+    check('R11: the same town, or one Asana never named, keeps everything; New York asks no town', [await first(to('Wall Township'), inTown('Wall')), await first(to('Middletown'), inTown(null)), await first(task('new', '1 Test St - 4A', { market: 'NYC', fields: { '📍 City/Hood': 'Chelsea' } }), Object.assign(inTown('SoHo'), { market: 'NYC' }))], [ALL, ALL, ALL]);
+    // a task made again with another town, on a listing whose town came from Elliman or a person: never a second listing
+    { const again = async was => { const d = relinked(Object.assign(inTown(was), { asana_gid: 'old', core: { address: '1 Test St', unit: '4A', city: 'Red Bank' } })); await go(d, [to('Middletown')]); return d.T.properties.length; };
+      check('R11: a remade task whose town differs only from a town Asana never gave makes no second listing; two towns Asana named are two homes', [await again(null), await again('Red Bank')], [1, 2]); }
     const other = { asana: { gid: 'old', name: '9 Other St - 1B', projectGid: NJ, checklist: old } };
     check('a relink to another home keeps nothing', await first(blank(), other), NONE);
     check('nor the old checklist when the new one failed to read', await first(blank({ subtasks: undefined }), other), NONE);

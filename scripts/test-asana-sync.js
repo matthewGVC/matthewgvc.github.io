@@ -783,13 +783,16 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   const kTask = (sr, extra) => ({ gid: 'g-k1', name: '404 Park Ave S - 6A', fields: Object.assign({ 'Sale/Rent': sr }, extra || {}) });
   const kMatch = sr => matchTask(kTask(sr), { properties: kProps, pitches: [] }, 'listing');
   check('K1 For Rent task: no match to the sale job (a new listing)', kMatch('For Rent'), {});
-  // R11: outside New York one street and number in two towns is two homes; a town missing on either side still matches
+  // R11: outside New York one street and number in two towns is two homes, but only when Asana names both: the new task's town, and the row's own (its task's
+  // name or City/Hood, in the stored copy). A town only Elliman or a person gave never makes a second listing
   const tTask = (market, town, extra) => Object.assign({ gid: 'g-t', name: '12 Elm St', market, fields: { 'Sale/Rent': 'For Sale', '📍 City/Hood': town } }, extra || {});
-  const tRow = x => [Object.assign({ id: 'p-t', kind: 'sale', stage: 'Live', asana_gid: null, core: { address: '12 Elm St', city: 'Wall' } }, x || {})];
+  const tRow = x => [Object.assign({ id: 'p-t', kind: 'sale', stage: 'Live', asana_gid: null, core: { address: '12 Elm St', city: 'Wall' }, asana: { name: '12 Elm St', fields: { '📍 City/Hood': 'Wall' } } }, x || {})];
   const tMatch = (t, rows) => matchTask(t, { properties: rows, pitches: [] }, 'listing');
   check('R11 towns: another town is another home in New Jersey and Florida, linked or not', [tMatch(tTask('NJ', 'Red Bank'), tRow()), tMatch(tTask('FL', 'Red Bank'), tRow({ asana_gid: 'x' })), tMatch(tTask('NJ', null, { name: '12 Elm St, Red Bank NJ' }), tRow())], [{}, {}, {}]);
-  check('R11 towns: the same town, "Wall Township" for "Wall", or a town missing on one side, is the same home', [tMatch(tTask('NJ', 'Wall'), tRow()), tMatch(tTask('NJ', 'Wall Township'), tRow()), tMatch(tTask('NJ', null), tRow()), tMatch(tTask('NJ', 'Red Bank'), tRow({ core: { address: '12 Elm St' } }))],
+  check('R11 towns: the same town, "Wall Township" for "Wall", or a town missing on one side, is the same home', [tMatch(tTask('NJ', 'Wall'), tRow()), tMatch(tTask('NJ', 'Wall Township'), tRow()), tMatch(tTask('NJ', null), tRow()), tMatch(tTask('NJ', 'Red Bank'), tRow({ asana: { name: '12 Elm St', fields: {} } }))],
     [{ propertyId: 'p-t' }, { propertyId: 'p-t' }, { propertyId: 'p-t' }, { propertyId: 'p-t' }]);
+  check('R11 towns: a row Asana gave no town is matched as before, whatever town Elliman or a person gave it: free it is linked, live it is taken', [tMatch(tTask('NJ', 'Red Bank'), tRow({ asana: null })), tMatch(tTask('FL', 'Red Bank'), tRow({ asana_gid: 'x', asana: { name: '12 Elm St', fields: { '📍 City/Hood': null } } }))], [{ propertyId: 'p-t' }, { taken: 'p-t' }]);
+  check('R11 towns: the row\'s Asana town counts though the shown one is another\'s, and the one in its task\'s name comes first', [tMatch(tTask('NJ', 'Red Bank'), tRow({ core: { address: '12 Elm St', city: 'Red Bank' } })), tMatch(tTask('NJ', 'Red Bank'), tRow({ asana: { name: '12 Elm St, Red Bank NJ', fields: { '📍 City/Hood': 'Wall' } } }))], [{}, { propertyId: 'p-t' }]);
   check('R11 towns: New York is matched as before, and a task already linked keeps its listing whatever the towns say', [tMatch(tTask('NYC', 'Chelsea'), tRow()), tMatch(tTask('NJ', 'Red Bank'), tRow({ asana_gid: 'g-t' }))], [{ propertyId: 'p-t' }, { propertyId: 'p-t' }]);
   check('K1 For Sale task: matches the sale job', kMatch('For Sale'), { propertyId: 'p-sale' });
   check('K1 For Sale or Rent: matches either', kMatch('For Sale or Rent'), { propertyId: 'p-sale' });

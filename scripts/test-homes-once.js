@@ -177,7 +177,8 @@ async function search(page, q) {
     }
     /* ---------- showings at a lot's second house: a listing of its own ---------- */
     const past = { id: 'e9', event_key: 'k9', title: 'Showing', location: null, starts_at: iso(-3), ends_at: null, all_day: false, kind: 'listing_showing', cancelled: false, market: 'NJ', agent_ids: ['marli-silver'], place_id: null, property_id: 'o2', notes_feedback: [] };
-    const shown = () => Object.assign(BOOK(), { calendar_events: [past] });
+    const early = Object.assign({}, past, { id: 'e8', event_key: 'k8', property_id: 'u2' });   // House 2 still under its development
+    const shown = e => Object.assign(BOOK(), { calendar_events: [e || past] });
     t = await open(browser, 'matt', 'job/?listing=405-old-bridge-rd-house-2', { book: shown() });
     await t.page.waitForFunction(() => /Add a showing/.test((document.querySelector('#showingsCard') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     check('job page, a listed House 2: showings can be written down, and the owner\'s update is there', await t.page.$eval('#showingsCard', c => [/Add a showing/.test(c.textContent), !!c.querySelector('#shwUp')]), [true, true]);
@@ -186,10 +187,14 @@ async function search(page, q) {
     await t.page.waitForFunction(() => /needs? feedback/.test(document.body.innerText), null, { timeout: 8000 }).catch(() => {});
     check('Overview: that showing is on the feedback line', await t.page.evaluate(() => /1 showing needs feedback/i.test(document.body.innerText)), true);
     await t.ctx.close();
+    t = await open(browser, 'matt', '', { book: shown(early) });
+    await t.page.waitForSelector('#shWait a', { state: 'attached', timeout: 8000 }).catch(() => {});
+    check('Overview: a showing at a second house that is not a listing yet counts too, and opens that house', await t.page.$$eval('#shWait a', as => as.map(a => [a.textContent, a.getAttribute('href')])), [['1 showing needs feedback', 'job/?listing=304-union-ln-house-2']]);
+    await t.ctx.close();
     /* ---------- the Sunday email: once each ---------- */
     {
-      const bk = BOOK(), h = require('../helper/weekly-report.js').build({ properties: bk.properties, devProjects: bk.dev_projects, changes: [], showings: { events: [past], typed: [], feedback: [] } }, { today: day(0), nyToday: day(0), now: NOW }).html;
-      check('the email: a listed House 2\'s showing is counted', /405 Old Bridge Rd \(House 2\): 1 showing/.test(h.replace(/<[^>]*>/g, '')), true);
+      const bk = BOOK(), h = require('../helper/weekly-report.js').build({ properties: bk.properties, devProjects: bk.dev_projects, changes: [], showings: { events: [past, early], typed: [], feedback: [] } }, { today: day(0), nyToday: day(0), now: NOW }).html;
+      check('the email: a listed House 2\'s showing is counted, and one not listed yet', [/405 Old Bridge Rd \(House 2\): 1 showing/, /304 Union Ln \(House 2\): 1 showing/].map(r => r.test(h.replace(/<[^>]*>/g, ''))), [true, true]);
     }
     {
       const bk = BOOK(), r = require('../helper/weekly-report.js').build({ properties: bk.properties, devProjects: bk.dev_projects, changes: [] }, { today: day(0), nyToday: day(0) });

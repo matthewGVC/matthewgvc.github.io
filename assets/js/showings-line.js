@@ -25,9 +25,10 @@
     ctx.jobs.forEach(function (j) {
       if (j.side === 'buy') return;   // our own purchases are on none of the Overview's lists
       var id = j.type === 'development' ? j.house && j.house.id : j.devProjectId && !j.ownListing && ctx.houses.indexOf(j.id) === -1 ? null : j.id;
-      if (!id || (S.markets && S.markets.indexOf(j.market) === -1)) return;
+      if (S.markets && S.markets.indexOf(j.market) === -1) return;
       if (!all && (j.agentIds || []).indexOf(ctx.rosterId) === -1) return;
-      out[id] = j;
+      if (id) out[id] = j;
+      (j.homes || []).forEach(function (h) { if (h.id !== id) out[h.id] = h; });   // a lot's other house, not a listing yet: by its own name and page
     });
     return Object.keys(out).length ? out : null;
   }

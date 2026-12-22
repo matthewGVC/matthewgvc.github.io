@@ -189,7 +189,7 @@ function build(rows, opts) {
     const houses = new Set((rows.devProjects || []).map(d => d.house_listing_id).filter(Boolean));
     const owner = {};
     listings.forEach(j => { if (!j.devProjectId || j.ownListing || houses.has(j.id)) owner[j.id] = j; });
-    devs.forEach(j => { if (j.house) owner[j.house.id] = j; });
+    devs.forEach(j => { (j.homes || []).forEach(h => { owner[h.id] = h; }); if (j.house) owner[j.house.id] = j; });
     const list = S.join(sh.events, sh.typed), wait = new Set(S.waiting(list, sh.feedback, today)), by = {};
     S.week(list, opts.now).forEach(e => {
       if (!owner[e.property_id]) return;

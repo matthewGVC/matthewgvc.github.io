@@ -210,7 +210,7 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   check('only the allowed columns of a row are read (the others throw here)', got, [[1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0]]);
   const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'since.js'), 'utf8');
   check('since.js never reads a row\'s note', [/\.note\b/.test(src), /\[\s*['"]note['"]\s*\]/.test(src)], [false, false]);
-  check('since.js uses a row\'s values in these places only: tested or compared, never shown (a new one needs a look)', [(src.match(/new_value/g) || []).length, (src.match(/old_value/g) || []).length], [5, 5]);
+  check('since.js uses a row\'s values in these places only: tested or compared, never shown (a new one needs a look)', [(src.match(/new_value/g) || []).length, (src.match(/old_value/g) || []).length], [6, 7]);
 }
 
 /* ---------- developments ---------- */
@@ -240,6 +240,10 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   const Q = { facts: { kind: 'multi', completion: 'Q4 2027' } };
   check('dev: a completion date, new, changed, and changed then put back', [said({}, [dr('d', 'facts', 1, null, 'Q4 2027', { source: 'Matt' })], Q), said({}, [dr('d', 'facts', 3, 'Q2 2027', 'Q3 2027', { source: 'Matt' }), dr('d', 'facts', 1, 'Q3 2027', 'Q4 2027', { source: 'Matt' })], Q),
     said({}, [dr('d', 'facts', 3, 'Q4 2027', 'Q3 2027', { source: 'Matt' }), dr('d', 'facts', 1, 'Q3 2027', 'Q4 2027', { source: 'Matt' })], Q)], [['has a completion date.'], ['has a new completion date.'], []]);
+  check('dev: one milestone taken out, another ticked for the first time: the tick is still news', said({ finishes: R1 }, [dr('d', 'milestones', 3, F1, null), dr('d', 'milestones', 1, null, R1)]), ['ticked off Finishes.']);
+  check('dev: a tick taken out and put back is no news', said({ finishes: R1 }, [dr('d', 'milestones', 3, R1, null), dr('d', 'milestones', 1, null, Object.assign({}, R1, { note: 'x' }))]), []);
+  check('dev: ticked, then turned down: another milestone with the same day and source is never named for it', said({ renders: { done: false, off: true }, floorplans: Object.assign({}, R1, { note: 'y' }) }, [dr('d', 'milestones', 3, null, R1), dr('d', 'milestones', 1, R1, { done: false, off: true }, { source: 'Matt' })]), []);
+  check('dev: another fact cleared, then a first completion date: it is the first, and the cleared fact still counts', said({}, [dr('d', 'facts', 3, 'Planted', null, { source: 'Matt' }), dr('d', 'facts', 1, null, 'Q4 2027', { source: 'Matt' })], Q), ['has a completion date. 1 detail also changed.']);
   check('dev: other facts: one, or more than one (never counted: they may be one fact twice)', [said({}, [dr('d', 'facts', 1, 'a', 'b')]), said({}, [dr('d', 'facts', 2, 'a', 'b'), dr('d', 'facts', 1, 'b', 'c')])], [['had 1 detail updated.'], ['had details updated.']]);
   check('dev: new on the board (its other rows left out), finished, and one not live that did not just finish',
     [said({ finishes: R1 }, [dr('d', 'created', 1, null, 'x', { source: 'Helper' }), dr('d', 'milestones', 1, null, R1)]), said({ finishes: R1 }, [dr('d', 'status', 1, 'active', 'finished', { source: 'Matt' }), dr('d', 'milestones', 1, null, R1)], { status: 'finished' }, { live: false }),

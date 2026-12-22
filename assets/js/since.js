@@ -177,21 +177,23 @@
     return '{' + Object.keys(x).sort().map(function (k) { return JSON.stringify(k) + ':' + canon(x[k]); }).join(',') + '}';
   }
   function gist(e) { return e && e.done ? [e.on, e.source].join('|') : ''; }
-  /* what a value was before the window: back from a row, through the older rows that led to it (each one goes in `via`) */
+  /* what a value was before the window: back from a row, through the older rows that led to it (each one goes in `via`). An empty value
+     says nothing about which milestone or fact the older row was, so it is followed only when that row took out this same value: removed, then put back */
   function before(r, rows, via) {
     var was = r.old_value, i = rows.indexOf(r);
-    while (i-- > 0) if (canon(rows[i].new_value) === canon(was)) { was = rows[i].old_value; if (via) via.push(rows[i]); }
+    var alike = function (a, b) { return canon(a) === canon(b) || (!!gist(a) && gist(a) === gist(b)); };
+    while (i-- > 0) if (canon(rows[i].new_value) === canon(was) && (canon(was) !== 'null' || alike(rows[i].old_value, r.new_value))) { was = rows[i].old_value; if (via) via.push(rows[i]); }
     return was === undefined ? null : was;
   }
   /* the milestones ticked off in the window: [{ key, at, was }]. A row is a milestone's when its entry is the one held now; an entry whose
-     evidence was reworded since has the same day and source, which counts only when one milestone alone has them. */
+     evidence was reworded since has the same day and source, which counts only when one milestone alone has them and no later row replaced it. */
   function ticked(ms1, rows) {
     var keys = Object.keys(ms1 || {}).filter(function (k) { return ms1[k] && ms1[k].done; }), got = {};
-    rows.forEach(function (r) {
+    rows.forEach(function (r, i) {
       var now = r.new_value;
       if (!now || !now.done) return;
       var hit = keys.filter(function (k) { return canon(ms1[k]) === canon(now); });
-      if (!hit.length) hit = keys.filter(function (k) { return gist(ms1[k]) === gist(now); });
+      if (!hit.length && !rows.slice(i + 1).some(function (x) { return canon(x.old_value) === canon(now); })) hit = keys.filter(function (k) { return gist(ms1[k]) === gist(now); });
       if (hit.length !== 1) return;
       var was = before(r, rows), at = ms(r.at), on = ms(now.on);
       if (was && was.done) return;

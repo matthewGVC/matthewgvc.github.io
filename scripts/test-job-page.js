@@ -354,7 +354,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 7;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4];   // (26, "Take it off the market", is about 90 seconds: a shard of its own; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1];   // (26, "Take it off the market", is about 90 seconds: a shard of its own; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -4254,6 +4254,51 @@ function part(n) {
     check('dates: phone: "Look again" is 44 px and leaves the sentence\'s lines as they were', await p.$eval('#datesLine', n => { const b = document.getElementById('datesAct'), tall = b.getBoundingClientRect().height, was = n.getBoundingClientRect().height;
       b.style.cssText = 'display:inline;margin:0;padding:0'; return [tall >= 44, Math.abs(n.getBoundingClientRect().height - was) <= 1]; }), [true, true]);
     await t.ctx.close();
+  }
+
+  /* ---------- a home for sale and for rent at once: one line under its name ---------- */
+  if (part(30)) {
+    const LINK = 'https://www.elliman.com/listing/sample/9301';
+    const both = (prop, de, sr) => {
+      const R = rowsFor();
+      Object.assign(R.properties[0], prop);
+      R.properties[0].asana = Object.assign({}, R.properties[0].asana, { section: '🔵 Accepted Offer/Attorney Review', fields: { 'Sale/Rent': sr || 'For Sale or Rent' } });
+      R.de_listings = [Object.assign({ de_listing_id: '9301', kind: 'rental', feed: 'featured', property_id: 'p1', last_seen: iso(NOW - 864e5), raw: { price: 4000, status: 'Active', listingUrl: LINK } }, de)];
+      return R;
+    };
+    const at = async (rows, o) => { t = await open(browser, Object.assign({ path: '/workspace/job/?listing=100-example-st-4a', rows }, o)); p = t.page; return t; };
+    const line = () => text(p, '#alsoRent'), asked = () => t.urls.filter(u => /^de_listings/.test(u)).length, FOR = 'Also for rent: $4,000 a month, Active on Elliman';
+
+    await at(both());
+    check('also for rent: the line, its link, one read, nothing written', [await line(), await p.$$eval('#alsoRent a', e => e.map(a => [a.textContent, a.href, a.target, a.rel])), asked(), t.saves, t.writes, t.errors],
+      [FOR, [['$4,000 a month, Active on Elliman', LINK, '_blank', 'noopener']], 1, [], [], []]);
+    await p.evaluate(() => GVC_JP.redraw());
+    check('also for rent: a redraw keeps the line and asks nothing again', [await line(), asked()], [FOR, 1]);
+    await t.ctx.close();
+    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. The accepted offer is on the rental, by Asana.'], ['In contract', 'For Rent', '. The deal is on the rental, by Asana.'], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
+      await at(both({ stage }, {}, sr));
+      check('also for rent: ' + stage + ', Asana says ' + sr, await line(), FOR + more);
+      await t.ctx.close();
+    }
+    await at(both({}, { raw: { price: null, status: 'Active', listingUrl: null } }));
+    check('also for rent: no rent and no link', [await line(), await p.$('#alsoRent a')], ['Also for rent: Active on Elliman', null]);
+    await t.ctx.close();
+    await at(both(), { members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+    check('also for rent: an agent who may open the listing', [await line(), asked(), t.errors], [FOR, 1, []]);
+    await t.ctx.close();
+    for (const [why, rows, o, reads] of [['the read failed', both(), { refuseTables: ['de_listings'] }, 1], ['last seen 8 days ago', both({}, { last_seen: iso(NOW - 8 * 864e5) }), {}, 1], ['a rental listing', both({ kind: 'rental' }), {}, 0],
+      ['a sold one', both({ stage: 'Sold' }), {}, 0], ['another state\'s agent', both(), { members: [{ name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ' }] }, 0]]) {
+      await at(rows, o);
+      check('also for rent: nothing, ' + why, [await line(), asked(), t.errors], [null, reads, []]);
+      await t.ctx.close();
+    }
+    for (const width of [1280, 390]) {
+      await at(both({ stage: 'Accepted offer' }, {}, 'For Rent'));
+      await p.setViewportSize({ width, height: 844 }); await settle(p);
+      check('also for rent at ' + width + ': inside the page', await p.evaluate(() => { const r = document.getElementById('alsoRent').getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth, document.documentElement.scrollWidth <= innerWidth + 1]; }), [true, true]);
+      if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/listing-' + width + '.png' });
+      await t.ctx.close();
+    }
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

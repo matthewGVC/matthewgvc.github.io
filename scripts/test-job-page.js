@@ -261,7 +261,7 @@ async function open(browser, opts) {
       (T.asana_writes = T.asana_writes || []).unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
-    if (table === 'ask_fix') {   // R9 (0050): the dates form's one call; the answer is the row it added
+    if (table === 'ask_fix') {   // R9 (0051): the dates form's one call; the answer is the row it added
       const body = JSON.parse(r.request().postData() || '{}');
       fixes.push(body);
       if (opts.fixFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.fixFail }) });
@@ -4046,7 +4046,7 @@ function part(n) {
     await t.ctx.close();
   }
 
-  /* ---------- R9 (D171): "Change the dates" under a listing's dates (dates-ask.js, asana-fix.js, migration 0050) ---------- */
+  /* ---------- R9 (D171): "Change the dates" under a listing's dates (dates-ask.js, asana-fix.js, migration 0051) ---------- */
   if (part(29)) {
     const real = Date.now(), FX = require('../assets/js/asana-fix.js');
     const OWNER = { name: 'Owner Sample', initials: 'OS', role: 'owner' }, MKT = { name: 'Marketing Sample', initials: 'MS', role: 'marketing' };
@@ -4189,7 +4189,7 @@ function part(n) {
     check('dates: not when off, unsaid, stale, or on only for another market', [await drawn({ sw: { detail: 'off' } }), await drawn({ sw: null }), await drawn({ sw: { checked_at: iso(real - 16 * 60e3) } }), await drawn({ sw: { detail: 'on:NJ' } })], [[0, 0], [0, 0], [0, 0], [0, 0]]);
     check('dates: not with no Asana task, a gone one, or an archived listing', [await drawn({ prop: { asana_gid: null } }), await drawn({ asana: { gone: true } }), await drawn({ prop: { stage: 'Archived' } })], [[0, 0], [0, 0], [0, 0]]);
     check('dates: not on a development', await drawn(null, { path: '/workspace/job/?dev=619-example-ave' }), [0, 0]);
-    // the edit buttons follow the market (0050): an ops manager reads another state's listing, and edits none of it
+    // the edit buttons follow the market (0051): an ops manager reads another state's listing, and edits none of it
     const edits = async who => { const x = await see({ who, sw: null }); const n = [await has(x.page, '#factsCard [data-edit]') > 0, await has(x.page, '#agentsHost button') > 0]; await x.ctx.close(); return n; };
     check('edit buttons: an ops manager in their own market, and on another state\'s listing', [await edits(OPS), await edits(OPSFL)], [[true, true], [false, false]]);
 

@@ -793,7 +793,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const x = fake(), looked = new Set(); await go(x, null, { db: d, looked }); const mid = d.rows[0].status; await go(x, null, { db: d, looked });
       check('Asana has it but our row could not be marked: it is not called failed, and the next run marks it done', [mid, d.rows[0].status, x.bodies.length, d.notes.length], ['working', 'done', 1, 1]); }
 
-    /* ---------- the six older fields: the same compare, by `seen` (0050), and the same fixed reasons ---------- */
+    /* ---------- the six older fields: the same compare, by `seen` (0051), and the same fixed reasons ---------- */
     const CF = (name, type, v) => ({ gid: 'cf', name, resource_subtype: type, text_value: type === 'text' ? v : null, number_value: type === 'number' ? v : null, display_value: v === null ? null : String(v) });
     const six = async (field, cf, value, seen, o) => {
       o = o || {}; const puts = [], logged = [], F6 = { zip: '📍 Zip', lotSize: 'ℹ️ Acreage', agentIds: PPF };

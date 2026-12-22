@@ -1,6 +1,6 @@
 /* ============================================================
    ERRORS PAGE: "Fix it here" (R9, D171). A line whose answer is one of a listing's dates, its zip or its Elliman link gets a small form
-   of its own, beside "Fix in Asana". What each line offers and every sentence are assets/js/asana-fix.js; the change is one ask_fix call (0050),
+   of its own, beside "Fix in Asana". What each line offers and every sentence are assets/js/asana-fix.js; the change is one ask_fix call (0051),
    sent on by the desktop app, and the read that brings the date back judges the line again, so nobody presses Mark fixed.
 
      GVC_ERRORS_FIX.set(ctx)       on each load of the page: ctx = { rows, sw, me, sees, rowOf(id), esc, redraw(it), reload(), today }

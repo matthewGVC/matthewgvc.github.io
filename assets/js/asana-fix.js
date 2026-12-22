@@ -4,7 +4,7 @@
    One table and one set of sentences, read by everything that needs them, so the pages, the database and the desktop app
    cannot drift:
      - the listing page's "Change the dates" (assets/js/job-page/dates-ask.js) and the Errors page's "Fix it here";
-     - ask_fix() (migration 0050) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
+     - ask_fix() (migration 0051) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
      - the desktop app's writer (helper/asana-write.js) sends one edit as ONE write to one Asana task, after comparing Asana with
        what the person saw. Asana stays the master of every one of these fields.
 

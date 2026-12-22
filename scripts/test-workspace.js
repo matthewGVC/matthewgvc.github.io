@@ -115,7 +115,7 @@ async function open(browser, opts) {
     }
     if (m === 'POST' && table === 'save_lead_door' && opts.leadSaveFail) { writes.push('POST save_lead_door (failed)'); return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: opts.leadSaveFail }) }); }
     if (m === 'POST' && table === 'match_claims' && opts.refuseClaims) { writes.push('POST match_claims (refused)'); return r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: '42501', message: 'new row violates row-level security policy for table "match_claims"' }) }); }
-    if (table === 'ask_fix') {   // R9 (0050): "Fix it here"; the answer is the row it added
+    if (table === 'ask_fix') {   // R9 (0051): "Fix it here"; the answer is the row it added
       writes.push('POST ask_fix ' + r.request().postData());
       if (opts.refuseFix) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.refuseFix }) });
       const b = JSON.parse(r.request().postData()), row = { id: 'fw' + writes.length, property_id: b.p_id, field: 'fix', asana_field: 'Dates and links', value: b.p_set, status: 'waiting', error: null, seen: null, asked_at: new Date().toISOString(), done_at: null };
@@ -2492,7 +2492,7 @@ function part(n) {
     await t.ctx.close();
   }
 
-  /* ---------- R9 (D171): "Fix it here" on the Errors page (errors-fix.js, asana-fix.js, migration 0050) ---------- */
+  /* ---------- R9 (D171): "Fix it here" on the Errors page (errors-fix.js, asana-fix.js, migration 0051) ---------- */
   if (part(15)) {
     const FX = require('../assets/js/asana-fix.js'), real = Date.now(), MATCH = '/workspace/match/', KC = FX.nyDay(real);
     const plus = n => FX.nyDay(real + n * 864e5), w = FX.words;

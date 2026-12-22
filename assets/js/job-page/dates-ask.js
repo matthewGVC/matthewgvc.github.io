@@ -5,7 +5,7 @@
      GVC_JP.datesAsk.wire(ctx)  → reads the listing's last five changes and, for a person who may change them, the switch (once per
                                   page load), draws, wires
 
-   Asana stays the master of these dates. The form asks the database (ask_fix, migration 0050) for up to six of them at once; the
+   Asana stays the master of these dates. The form asks the database (ask_fix, migration 0051) for up to six of them at once; the
    desktop app compares Asana with what the person saw, writes once and marks the row; the normal read brings the date back. What each
    date may be and every sentence are assets/js/asana-fix.js.
 

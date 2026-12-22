@@ -586,7 +586,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     check('markStage: no refusal left a row, and no one may add an asana_writes row by hand', [(await sup(`select count(*)::int n from public.asana_writes where field = 'stage'`)).rows[0].n,
       await Promise.all(['matt', 'adminu', 'opsnyc', 'mktg', 'team'].map(w => fails(w, `insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g6', 'stage', 'Listing Status', '"lost"')`, [ap.nyc])))], [0, Array(5).fill(true)]);
 
-    // R9 (0050): the same people may put a listing's dates right in Asana, and only save facts in their own markets
+    // R9 (0051): the same people may put a listing's dates right in Asana, and only save facts in their own markets
     const FIXF = '🗓️ CC Date';
     await sup(`insert into public.sync_state (kind, checked_at, ok, detail) values ('fix-write', now(), true, 'on:NYC')`);
     await sup(`update public.properties set asana = coalesce(asana, '{}') || jsonb_build_object('gid', asana_gid, 'section', 'Active', 'fields', jsonb_build_object($2::text, null)) where id = $1`, [ap.nyc, FIXF]);

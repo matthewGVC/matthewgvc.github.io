@@ -17,7 +17,7 @@
    a departed person's are dropped, and a write is skipped (the row marked
    done) when Asana already says the same people with the same lead.
 
-   Before each of these writes Asana's value is compared with what it was last known to hold when the edit was made (`seen`, migration 0050): the new
+   Before each of these writes Asana's value is compared with what it was last known to hold when the edit was made (`seen`, migration 0051): the new
    value already there is done, the last-seen one (or the same person's own save of the last hour) is written over, anything else, a field someone
    has cleared included, fails as "Asana has something newer". A row with no `seen` is written as before. A failed row stores one of
    asana-fix.js's fixed sentences (SAY); the full reason goes to the log.
@@ -84,7 +84,7 @@
        Asana's own rules in the listings project then make the usual checklist and tell the people on it (Matt, 2026-12-20: yes).
        The proof, helper/start-prove.js, runs createListingTask in a private project of its own and makes at most one task a run.
 
-   A listing's dates, zip and Elliman link (R9, migration 0050's ask_fix; docs/superpowers/plans/2026-12-21-2330-r9-dates-and-fixes-to-asana.md):
+   A listing's dates, zip and Elliman link (R9, migration 0051's ask_fix; docs/superpowers/plans/2026-12-21-2330-r9-dates-and-fixes-to-asana.md):
    a row whose field is 'fix' holds { "<key>": { "from", "to" } } for up to six fields of ONE listing (the keys, their Asana fields and every
    sentence are assets/js/asana-fix.js). All of them go in one PUT of custom_fields and nothing else: no comment, follower, status, section.
      - The switch is fix-write.json in the desktop app's home, { "on": true, "markets": ["NYC"] }, read strictly before each row; off by default (no code
@@ -693,7 +693,7 @@ async function ownLast(db, w, at, pick) {
   return null;
 }
 
-/* the six older fields: may this row still be written? `seen` is what Asana was last known to hold when the edit was made (0050).
+/* the six older fields: may this row still be written? `seen` is what Asana was last known to hold when the edit was made (0051).
    → 'done' (Asana has it already), 'write', or throws "Asana has something newer". A row with no `seen` is written as it always was. */
 async function compareSeen(db, w, field, at, initials, people) {
   if (!w.seen || typeof w.seen !== 'object' || !('v' in w.seen)) return 'write';

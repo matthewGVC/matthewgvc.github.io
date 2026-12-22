@@ -144,7 +144,7 @@
 .fmsg{font-size:13px;color:var(--danger);margin-top:6px;min-height:1.2em}
 .fmsg:empty{min-height:0;margin:0}
 .fnote{font-size:13px;color:var(--ink-soft);margin-top:6px}
-/* Make its folder (folder.js): the path the rule wants, then one button; owner and ops only */
+/* Make its folder (folder.js): the path the rule wants, then one button; owner, admins and ops only */
 .fmk{display:grid;gap:10px;margin-top:12px}
 .fmk:empty{display:none;margin:0}
 .fmk-form{display:grid;gap:12px}
@@ -555,7 +555,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,core,milestones,created_at').catch(function () { return []; }) : Promise.resolve([]),
         // its building (stage 5, 0025): the place's building and the facts it holds for every unit; unreadable means none, as the deals read does
         kind === 'listing' && row.place_id ? rest('/places?id=eq.' + encodeURIComponent(row.place_id) + '&select=building_id,buildings(id,key,label,facts,version)').catch(function () { return []; }) : Promise.resolve([]),
-        // the newest agents write to Asana's Point Person (0021, 0028); unreadable means none
+        // the newest agents write to Asana's Point Person (0021, 0028; New York's Asana alone has that field); unreadable means none
         kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=eq.agentIds&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([]),
         // its StreetEasy link (stage 11, 0030), New York City listings only; a failed read is null, never "no link"
         seOn(row) ? rest('/streeteasy?property_id=eq.' + encodeURIComponent(row.id) + '&select=url,set_by,set_at').catch(function () { return null; }) : Promise.resolve(null),
@@ -602,7 +602,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         JP.canFacts = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editFacts');
         JP.canAgents = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editAgents');
         JP.canAsk = state.see.can('makePieces');
-        // making a property's folder is the owner's and ops managers' (Matt, 2026-12-11), an ops manager's in their own markets (0052)
+        // making a property's folder is the owner's, admins' and ops managers' (Matt, 2026-12-11 and 2026-12-22), an ops manager's in their own markets (0055)
         JP.canFolder = state.see.can('folders', row.market || null);
         JP.slim = !!state.see && (state.see.view === 'agent' || state.see.view === 'shared');
         JP.shared = !!state.see && state.see.view === 'shared';

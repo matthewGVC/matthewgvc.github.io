@@ -10,7 +10,7 @@
      view      'owner' | 'full' (admin, marketing) | 'ops' | 'agent' (team) | 'shared' | 'site' | 'none'
      markets   null = every state (owner, admin, marketing, shared only); [] = none
      nav       side-panel tab ids: overview resell newdev calendar cheat match tools, and site (a site lead's only tab, 0041)
-     pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, ops)
+     pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, admin, ops)
                and building (R2: a New York building's page, for exactly the views that have cheat; never a tab of its own)
                and start-dev (R12: Start a development, for who can('startDev') in New Jersey or Florida; reached from New Dev, never a tab)
                and deals (R5: the track record, for exactly the people who can readTrack; the deal sheets on it ask readDeals; never a tab)
@@ -42,7 +42,8 @@
      editJob      owner                          stage, photos, a sheet's saved wording: save_job's owner-only branch (0028). The job page also keeps its
                                                  Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
      makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
-     folders      owner, ops                     ask the helper for a Drive folder, an ops manager in their own markets only: may_ask_folder_for() (0052; it also lets the helper in)
+     folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
+                                                 (0055; it also lets the helper in)
      fixErrors    owner, admin, marketing        claim and fix ANY Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
@@ -87,7 +88,7 @@
     editFacts: EDITORS, editAgents: EDITORS, editSellers: EDITORS,
     readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
     editJob: ['owner'], makePieces: ['owner'],
-    folders: ['owner', 'ops'],
+    folders: EDITORS,
     fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,
     addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the calendar (0032): add_feedback() lets these add to any showing (a showing's own agents add to theirs: calendar-page.js);
@@ -123,7 +124,7 @@
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 
-  /* `market` is for folders (R11) and startDev (R12) alone: the owner (and an admin, for startDev) in every market, an ops manager in their own; with none given it means "in any market" */
+  /* `market` is for folders (R11) and startDev (R12) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
     if ((cap !== 'folders' && cap !== 'startDev') || who.role !== 'ops') return true;
@@ -175,7 +176,7 @@
     if (!closed) pages.push('job');
     if (view === 'owner' || view === 'full' || view === 'ops') pages.push('guide');
     if (view === 'owner' || view === 'full' || view === 'ops' || view === 'agent') pages.push('platforms');   // Platforms we use: every person on the team (no prices or logins on it)
-    if (can(who, 'folders')) pages.push('add-place');   // Add a property to Drive: the people who may ask for a folder
+    if (can(who, 'folders')) pages.push('add-place');   // Add a property/building: the people who may ask for a folder
     if (can(who, 'startDev', 'NJ') || can(who, 'startDev', 'FL')) pages.push('start-dev');   // Start a development: none in New York
     if (who.role === 'owner' || who.role === 'admin' || who.role === 'ops') pages.push('site');   // TJ's screen (0041): by role, so marketing (view full) has no page for it
     if (can(who, 'readTrack')) pages.push('deals');   // the track record (R5); the deal sheets on the same page ask readDeals; never a tab

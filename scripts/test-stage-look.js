@@ -15,7 +15,7 @@ function check(name, got, want) {
 }
 const NJ = '9990000000000003', TASK = '9990000000000100';
 const e = (name, list) => ({ gid: 'f-' + name, name, resource_subtype: 'enum', enum_options: list.map((n, i) => ({ gid: name + i, name: n, enabled: true })) }), txt = name => ({ gid: 'f-' + name, name, resource_subtype: 'text' });
-const FIELDS = () => [e('Listing Status', ['Active', 'In Prep to List', 'Graveyard']), e('Deal Side', ['List Side', 'Landlord']), e('Sale/Rent', ['For Sale', 'For Rent']), e('📍 State', ['New Jersey']), e('📍 City/Hood', ['Red Bank']), txt('🛜 Google Drive Link'), txt('🧑‍💼 Point Person')];
+const FIELDS = () => [e('Listing Status', ['Active', 'In Prep to List', 'Graveyard']), e('Deal Side', ['List Side', 'Landlord']), e('Sale/Rent', ['For Sale', 'For Rent']), e('📍 State', ['New York', 'New Jersey']), e('📍 City/Hood', ['Red Bank']), txt('🛜 Google Drive Link'), txt('🧑‍💼 Point Person')];
 const SECTIONS = ['🟡 In Prep to List', '🟢  Active', '🪦 Graveyard', '🏗️TJ New Dev'].map((name, i) => ({ gid: 's' + i, name }));
 
 /* st: what the task is now; `move` runs on the given sleep */
@@ -35,13 +35,15 @@ function asana(o) {
   };
   return { call, calls, st };
 }
-const go = async (argv, a, onNap) => { const said = [], naps = []; const r = await SL.main(argv, { cfg: { asana: { listings: { NJ } } }, call: a.call, say: s => said.push(s), sleep: async ms => { naps.push(ms); if (onNap) onNap(naps.length); } }).catch(x => ({ err: x.message })); return { r, said, naps }; };
+const go = async (argv, a, onNap) => { const said = [], naps = []; const r = await SL.main(argv, { cfg: { asana: { listings: { NJ, NYC: NJ } } }, call: a.call, say: s => said.push(s), sleep: async ms => { naps.push(ms); if (onNap) onNap(naps.length); } }).catch(x => ({ err: x.message })); return { r, said, naps }; };
 
 (async () => {
   { const a = asana(), x = await go(['NJ'], a);
     check('a market: its sections and fields are listed and found, by reads only', [x.r, x.said[1], a.calls], [{ ok: true, missing: [] }, 'Sections: ' + SECTIONS.map(s => s.name).join(' | '), ['GET', 'GET']]); }
   { const a = asana({ fields: FIELDS().filter(f => f.name !== '🧑‍💼 Point Person').map(f => (f.name === 'Deal Side' ? e('Deal Side', ['List Side']) : f)), sections: SECTIONS.slice(0, 2) }), x = await go(['NJ'], a);
-    check('a market: what is missing is named', x.r, { ok: false, missing: ['section "graveyard": 0 found, one is needed', 'Deal Side choice "Landlord"', 'field 🧑‍💼 Point Person'] }); }
+    check('a market: what is missing is named', x.r, { ok: false, missing: ['section "graveyard": 0 found, one is needed', 'Deal Side choice "Landlord"'] }); }
+  { const no = FIELDS().filter(f => f.name !== '🧑‍💼 Point Person'), nj = await go(['NJ'], asana({ fields: no })), ny = await go(['NYC'], asana({ fields: no }));
+    check('a market: Point Person is expected in New York only', [nj.r, nj.said.some(s => /Point Person/.test(s)), ny.r], [{ ok: true, missing: [] }, false, { ok: false, missing: ['field 🧑‍💼 Point Person'] }]); }
   { const a = asana(), x = await go([TASK], a);
     check('a task: its status, every project and section it is in, and the three counts', x.said, ['Now', '  Status: Graveyard', '  In: NJ Listings / 🪦 Graveyard; ND Pipeline / Closed', '  1 subtask, 2 followers, 0 comments']);
     check('a task: nobody is named', /Some Person/.test(x.said.join()), false); }

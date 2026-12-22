@@ -45,7 +45,7 @@ disclosure menu (Esc or a click outside closes it); at 600px and below the butto
 Everyone else sees the status, Open and Copy Drive link. Tests: `scripts/test-job-page.js`.
 
 **Property folders (stage 9, migration 0033):** a property's Drive folder is made by the rule (`assets/js/naming.js`,
-`place-folder.js`, `markets.js`), by the desktop helper, from a row in `folder_requests`. Only the owner and ops (and the
+`place-folder.js`, `markets.js`), by the desktop helper, from a row in `folder_requests`. Only the owner, admins and ops (and the
 helper itself) may ask (`assets/js/folder-request.js`); making pieces stays the owner's alone. Three ways in: **Make its
 folder** on a job page with no folder, **Add a property/building** (`workspace/add-place/`: a building or property with
 no deal yet; market, address, unit, town, Sale or Rental, with the path shown before Make it), and the Errors page's
@@ -54,7 +54,7 @@ why when it refuses. Its rules, switch and tests are in `helper/README.md`.
 
 **Folder would go here (decision 25):** the nightly scan works out, for each deal in Prep to In contract with no folder
 and none found, where the standard would put one (`scan.wouldGo`, `helper/folder-where.js`). Errors shows it as M35
-(it takes M6's place for those deals) with a **Make it** button for the owner and ops. When the answer is certain the
+(it takes M6's place for those deals) with a **Make it** button for the owner, admins and ops. When the answer is certain the
 scan asks for the folder itself. `node helper/scan.js --would-go` lists what it would ask for today and changes nothing.
 
 **The launch cleanup counter (decision 61):** `node helper/launch-cleanup.js [--out <dir>] [--no-sheet]` counts, for

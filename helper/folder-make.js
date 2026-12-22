@@ -28,7 +28,8 @@
        record of the address; and a live listing of this home under another spelling), 2 the folder (when the home already has one, a
        clean year folder inside it: below), 3 ONE Asana task (asana-write.js createListingTask: step 'sending' first, then the post, then
        'task' with its gid), 4 the sync of that one task (asana-write.js syncOneTask) and a look for the listing it makes, 5 the
-       folder linked to the new listing (in place of the one the sync copied from the earlier listing, never one a person linked), 6 done (listing_id, step 'listing').
+       folder linked to the new listing (in place of the one the sync copied from the earlier listing, never one a person linked) and, where Asana has no
+       Point Person field (New Jersey, Florida), the person chosen saved as its agent when it has none, 6 done (listing_id, step 'listing').
    A task that is made but whose listing has not appeared stays 'working' at step 'task'; finishTasks() (the top of each runAll)
    finishes it when the listing shows up and fails it after 30 minutes, and recover() and reclaim() leave it alone. This file
    holds no Asana call: the creator is reached through asana-write.js.
@@ -527,10 +528,31 @@ function createMaker(o) {
     return null;
   }
 
-  /* steps 5 and 6's work: the folder linked to the new row (when it has none, or only the earlier listing's, which the sync copied), the
+  /* where Asana has no Point Person field (markets.js), the person chosen is saved as the listing's agent, unless it has an agents list already (an
+     emptied one counts). → a note when it could not be saved: that never fails the request */
+  async function keepPerson(req, row) {
+    if (!req.point_person || MK.pointPerson(req.market)) return [];
+    const list = [req.point_person];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const fresh = (await db.select('properties', { id: row.id }, '*'))[0];
+        if (!fresh || (fresh.core || {}).agentIds) return [];
+        await db.update('properties', { id: row.id }, { core: Object.assign({}, fresh.core, { agentIds: list }) }, { version: fresh.version });
+      } catch (e) {
+        if (e.name === 'ConflictError' && attempt === 0) continue;
+        log('the point person of listing ' + row.id + ' could not be saved: ' + e.message);
+        break;
+      }
+      try { await db.insert('changes', [change(row.id, 'agentIds', null, list)]); } catch (e) { log('the point person of listing ' + row.id + ' is saved, but not its change line: ' + e.message); }
+      return [];
+    }
+    return ['The point person could not be saved on the listing. Add them on its Agents card.'];
+  }
+
+  /* steps 5 and 6's work: the point person kept (keepPerson), the folder linked to the new row (when it has none, or only the earlier listing's, which the sync copied), the
      Drive Link filled when it was left out of the create call, and the result a done row carries */
   async function finish(req, row, folder, sentLink) {
-    const notes = [];
+    const notes = await keepPerson(req, row);
     if (folder.path && !(linkedAlready(row) && FF.norm(row.drive_folder) === FF.norm(folder.path))) {
       const x = await linkRow(row, folder.path, {
         may: async r => !linkedAlready(r) || ((await db.select('changes', { property_id: r.id, field: 'drive_folder' }, 'at,source', { order: 'at.desc', limit: 1 }))[0] || {}).source === 'Asana',

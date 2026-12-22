@@ -831,6 +831,12 @@ function part(n) {
     c = await card(RW([wr('waiting')]), [{ name: 'Sydney', initials: 'S', role: 'marketing' }]);
     check('agents: marketing sees the line and no Try again, Change or Add', [c.line, await c.x.page.$$eval('#agChange, #agRetry, #agConfirm', e => e.length)], ['Waiting to go to Asana', 0]);
     await c.x.ctx.close();
+    // New Jersey and Florida: Asana has no Point Person field there, so the card says nothing of Asana
+    for (const market of ['NJ', 'FL']) for (const w of [[], [wr('waiting')], [wr('done')], [wr('failed', { error: 'x' })]]) {
+      const R = RW(w); R.properties[1].market = market; c = await card(R);
+      check('agents: ' + market + ', ' + (w.length ? 'a ' + w[0].status : 'no') + ' write: no line, no Try again and no Point Person note', [c.line, c.retry, c.note, await c.x.page.$$eval('#agChange', e => e.length)], [null, 0, 0, 1]);
+      await c.x.ctx.close();
+    }
     // the card compares the people and the lead, not the order after the lead
     const SAME = ['john-gasdaska', 'tj-verdiglione', 'katie-cook'];
     for (const [name, from, sug, notes] of [['same people and lead, tail in another order', SAME, ['john-gasdaska', 'katie-cook', 'tj-verdiglione'], 0],
@@ -2556,7 +2562,7 @@ function part(n) {
   }
 
 
-  /* ---------- Make its folder (stage 9, Task 4): owner and ops, a deal with no folder, the request followed ---------- */
+  /* ---------- Make its folder (stage 9, Task 4): owner, admins and ops, a deal with no folder, the request followed ---------- */
   if (part(21)) {
   {
     const FOLD = '/workspace/job/?listing=30-first-ave-2c';
@@ -2564,7 +2570,7 @@ function part(n) {
     const fbtn = p => p.$('#fmkGo');
     const STARTERS = ', with Photos, Photos/1 Raw and Floorplan inside.';
     // the role gate
-    for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+    for (const [role, may] of [['owner', true], ['ops', true], ['admin', true], ['marketing', false], ['team', false], ['shared', false]]) {
       t = await open(browser, { path: FOLD, members: [{ name: 'Some One', initials: 'SO', role }] });
       check('folder: ' + role + (may ? ' sees Make its folder' : ' does not'), !!(await fbtn(t.page)), may);
       await t.ctx.close();
@@ -3955,7 +3961,7 @@ function part(n) {
     const sure = () => p.$$eval('#fmkSure p', e => e.map(x => x.textContent)), focus = () => p.evaluate(() => { const a = document.activeElement; return a.id || a.dataset.fstate || a.dataset.use || a.className; });
     const low = sel => p.$$eval(sel, e => e.filter(x => x.getClientRects().length && x.getBoundingClientRect().height < 43.5).length);
 
-    for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false]]) {
+    for (const [role, may] of [['owner', true], ['ops', true], ['admin', true], ['marketing', false], ['team', false]]) {
       await at({ members: [{ name: 'Some One', initials: 'SO', role }] });
       check('fresh folder: ' + role + (may ? ' may ask' : ' has no button'), await btn().catch(() => null), may ? 'Start a fresh folder' : null);
       await t.ctx.close();
@@ -4309,7 +4315,7 @@ function part(n) {
     await p.evaluate(() => GVC_JP.redraw());
     check('also for rent: a redraw keeps the line and asks nothing again', [await line(), asked()], [FOR, 1]);
     await t.ctx.close();
-    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. Asana has this home as For Rent.'], ['In contract', 'For Rent', '. Asana has this home as For Rent.'], ['In contract', 'For Sale', ''], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
+    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. The accepted offer is on the rental: Asana has this home as For Rent.'], ['In contract', 'For Rent', '. The contract is on the rental: Asana has this home as For Rent.'], ['In contract', 'For Sale', ''], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
       await at(both({ stage }, {}, sr));
       check('also for rent: ' + stage + ', Asana says ' + sr, await line(), FOR + more);
       await t.ctx.close();
@@ -4576,7 +4582,7 @@ function part(n) {
       const cases = [['a linked folder, the owner', L], ['its ops manager', L, { who: OPS(['NYC']) }], ['an admin', L, { who: ADMIN }], ['no folder', { drive_folder: null, folder_state: 'unlinked' }], ['already on this year\'s', { drive_folder: HOME + '/' + YEAR + ' listing', folder_state: 'linked' }],
         ['a folder the standard would not keep it in', { drive_folder: 'GVC - New Jersey/Listings/Somewhere/100 Example St', folder_state: 'linked' }], ['a home of a development', Object.assign({ dev_project_id: 'd1' }, L)]];
       const got = [], card = []; for (const [, prop, o] of cases) { got.push(await next(prop, o)); card.push(await will(prop, o)); }
-      check('relist: the fresh folder line, case by case: ' + cases.map(c => c[0]).join('; '), got, [NEXT, NEXT, null, null, null, null, null]);
+      check('relist: the fresh folder line, case by case: ' + cases.map(c => c[0]).join('; '), got, [NEXT, NEXT, NEXT, null, null, null, null]);
       check('relist: the Folder card agrees, once the listing is in Prep', card, got); }
 
     /* --- the line under the name, refusals, Try again --- */

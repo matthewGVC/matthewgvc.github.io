@@ -155,10 +155,11 @@
   function townAsked() { return FP.townRequired(f.market, f.type) || (starting() && MK.townMatters(f.market)); }
   function townKey(t) { return FR.tidy(String(t || '').replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/gi, ' ')).toLowerCase(); }
 
-  /* the agents a listing can be led by: the roster's people Asana's Point Person field can name, this market's and the founders */
+  /* the agents a listing can be led by, this market's and the founders. In New York only the people Asana's Point Person field can name, by their
+     initials; New Jersey's and Florida's Asana have no such field (pointPerson in markets.js), so anyone on the roster there can lead one */
   function leads() {
-    var named = window.GVC_ROSTER_INITIALS || {}, ids = Object.keys(named).map(function (k) { return named[k]; });
-    return (window.GVC_ROSTER || []).filter(function (a) { return ids.indexOf(a.id) !== -1 && (!a.market || a.market === f.market); });
+    var all = !MK.pointPerson(f.market), named = window.GVC_ROSTER_INITIALS || {}, ids = Object.keys(named).map(function (k) { return named[k]; });
+    return (window.GVC_ROSTER || []).filter(function (a) { return (all || ids.indexOf(a.id) !== -1) && (!a.market || a.market === f.market); });
   }
   /* buildings (a market that files by building) or houses the workspace already has that match what is typed */
   function suggestions() {
@@ -503,7 +504,7 @@
 
   var wired = false;
   function show(me, markets) {
-    if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner and ops managers', 'Ask Matt or the ops manager to add it.');
+    if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner, admins and ops managers', 'Ask Matt or the ops manager to add it.');
     preview = !!me.preview;
     mine = MK.CODES.filter(function (c) { return GVC_SEES.can(me, 'folders', c); });
     if (!f.market && mine.length === 1) f.market = mine[0];

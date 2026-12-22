@@ -78,7 +78,7 @@ the matching site code must be on `main`.
 A row in `folder_requests` (from the job page's Make its folder, the Add a property/building page, the Errors page's
 Make it, or the nightly scan when the answer is certain) asks the helper to make a property's Drive folder. It checks
 every 15 seconds (a request is picked up within 15 seconds; the page doesn't call `POST /folders/run`, which would start it at once); it works through the waiting rows oldest first, one at a time, and a
-row left `working` by a helper that stopped goes back to waiting. Only the owner, ops and the helper may add a row; two
+row left `working` by a helper that stopped goes back to waiting. Only the owner, admins, ops (in their own markets) and the helper may add a row (0055); two
 open asks for one place are refused.
 
 - **What it does:** works out the name and path by the rule, looks for a folder already there, makes the place folder (and
@@ -129,6 +129,8 @@ listing. Asana stays the master of which listings exist: the form never writes a
   A place is stricter (`placeOfTown` in `place-store.js`, used by the sync's new listings and by a started one): an earlier listing's place, and so its folder and facts, is taken only when the towns are both known and the
   same. A blank on either side makes a new place: a second place for one home is seen and put right, another home's folder is not. A development's houses and our own purchases go by address, as before.
   A folder already at the address with files in it, which no listing or pitch is linked to, stops the request when another town has a home there, unless the folder is filed under this town (a New Jersey sale).
+  Their listings projects have no Point Person field (`pointPerson` in `assets/js/markets.js`; seen 2026-12-22), so the task is made without it and with no assignee (Asana's own rules and people do that),
+  and the person chosen, who must still be on the roster, is saved as the new listing's agent (`core.agentIds`, `keepPerson` in `folder-make.js`) when it has no agents list yet. If that can't be saved the request still finishes, with a note on it.
 - **The switch** is `%USERPROFILE%\.gvc-helper\start-listing.json`, `{ "on": true, "markets": ["NYC"] }`. `writeWaiting` reads it beside the
   stage switch and says it to the page (one `sync_state` row, kind `start-listing`, detail `on:NYC`, at most once a minute, nothing
   while off). It is the same commit that lets the app make the task, so the form never opens before the task can be made. With the
@@ -160,7 +162,8 @@ listing. Asana stays the master of which listings exist: the form never writes a
   It refuses any project that is not private with the token's own user as its only member, or whose gid is anywhere in `cfg.asana`,
   or whose fields differ from the real project's (one allowance: a text field that lives only in the real project, Point Person,
   may be missing from the private one; the task is then made without it, via `skipFields`, which can name only a text field);
-  makes at most one task, reads it back three times and leaves it.
+  makes at most one task, reads it back three times and leaves it. For New Jersey and Florida, Point Person is not looked for at all, and one line says so;
+  any other field missing from the real project refuses.
 - **The money rule:** the creator is held to ten a day (`START_DAILY`) by a count file written before each call; the Claude and
   Asana-read caps elsewhere are untouched.
 
@@ -296,7 +299,8 @@ exit ends it). Run it from the main repo folder.
 - Asana writes (D77 lifted 11-03, migration 0021): a fact changed on a job page is queued in
   `asana_writes`; `asana-write.js` writes it to the listing's Asana field (the runner looks for a
   waiting one every 15 seconds, decision 39), only the fields in its list, and marks it done or failed.
-  A job's agents go to the `🧑‍💼 Point Person` text field as initials (`asana-map.js`); only an
+  A job's agents go to the `🧑‍💼 Point Person` text field as initials (`asana-map.js`), in New York only: New Jersey's
+  and Florida's projects have no such field, so a row for them is marked done without asking Asana, and the agents card and check M11 say nothing of it. Only an
   owner's, admin's or ops manager's edit is queued (0029; 0034 dropped the shared sign-in). It
   writes field values only: it never assigns, comments or completes, so it notifies no one.
 - A listing's stage (R3, R3b and R3c, D158, D164 and D165; migrations 0045 and 0046): the link in the header of a listing's
@@ -353,7 +357,7 @@ exit ends it). Run it from the main repo folder.
     `{ "on": true, "back": true, "markets": { "NJ": { "on": true, "back": false } } }` (exact `true` only; `back` needs `on`; a market can be on while New York is off). Each market on has its own
     `sync_state` row, `stage-write-nj` or `stage-write-fl`; taken out of the file it says `off` once and its waiting moves fail on the next run. The writer also refuses, before
     the reason is saved: a buyer's deal (in every market); a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
-    `"pipeline": true` is in the file (its row is `stage-write-pipeline`). `node helper/stage-look.js <NJ|FL>` checks the project's sections, fields and choices by name; `node helper/stage-look.js <task gid> watch` waits for a
+    `"pipeline": true` is in the file (its row is `stage-write-pipeline`). `node helper/stage-look.js <NJ|FL>` checks the project's sections, fields and choices by name (Point Person in New York only); `node helper/stage-look.js <task gid> watch` waits for a
     person's first real move and looks 5, 15 and 30 seconds and 5 minutes after. It can only read. Tests: `test-asana-write.js`, `test-stage-look.js`.
   - **Back to In Prep to be relisted (R11b, migration 0053; built, off).** `"prep": ["NYC"]` in the same file lists the markets where an Active listing may go back to In Prep to List from its page (a list of markets only; anything else is none, and a market needs its own
     `on` too). Its `sync_state` row is `stage-write-prep`, `on:NYC`; with the key taken out it says `off` once, and with no key it is never written. The move keeps no reason. It is made only while the task, read just before, is in the Active section, at Active, and has its Exclusive Date

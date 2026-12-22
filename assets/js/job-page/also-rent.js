@@ -20,7 +20,7 @@
     var says = [a.rent ? ctx.W.money(a.rent) + ' a month' : '', a.status + ' on Elliman'].filter(Boolean).join(', ');
     return '<div class="sa-line sa-quiet" id="alsoRent">' + (a.active ? 'Also for rent: ' : 'Also listed as a rental: ') +
       (a.href ? '<a href="' + esc(a.href) + '" target="_blank" rel="noopener">' + esc(says) + '</a>' : esc(says)) +
-      (a.asanaForRent ? '. Asana has this home as For Rent.' : '') + '</div>';
+      (a.onRental ? '. The ' + (a.onRental === 'offer' ? 'accepted offer' : 'contract') + ' is on the rental: Asana has this home as For Rent.' : '') + '</div>';
   }
 
   function html(ctx) { return ctx.W.mayAlsoRent(ctx.row) ? '<div id="alsoRentHost">' + line(ctx) + '</div>' : ''; }

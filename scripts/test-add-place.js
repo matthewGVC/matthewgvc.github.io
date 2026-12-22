@@ -127,7 +127,7 @@ function part(n) {
   await t.ctx.close();
 
   /* ---------- the role gate ---------- */
-  for (const [role, may] of [['owner', true], ['ops', true], ['ops', false], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+  for (const [role, may] of [['owner', true], ['admin', true], ['ops', true], ['ops', false], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { member: { name: 'Some One', initials: 'SO', role, market: may && role === 'ops' ? 'NYC' : null } });
     // the shell refuses the page (data-page add-place, who-sees.js) for anyone who may not ask: main stays hidden and the refusal stands
     check('role ' + role + (may ? ' sees the form' : ' is refused by the shell, no form'), [await visible(t.page, '#form'), await visible(t.page, '#gate'), await visible(t.page, '.ws-refuse')], may ? [true, false, false] : [false, false, true]);
@@ -191,11 +191,11 @@ function part(n) {
   p = t.page;
   await p.click('[data-mkt="FL"]'); await p.fill('#apAddress', '5 Palm Way'); await p.click('#apGo');
   await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent);
-  check('a refusal reads as one plain sentence', await text(p, '#apErr'), 'Only the owner and ops managers can make a folder.');
+  check('a refusal reads as one plain sentence', await text(p, '#apErr'), 'Only the owner, admins and ops managers can make a folder.');
   await t.ctx.close();
 
   /* ---------- the Resell page's link ---------- */
-  for (const [role, may] of [['owner', true], ['ops', true], ['ops', false], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+  for (const [role, may] of [['owner', true], ['admin', true], ['ops', true], ['ops', false], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { path: '/workspace/jobs/', member: { name: 'Some One', initials: 'SO', role, market: may && role === 'ops' ? 'NYC' : null } });
     check('Resell: ' + role + (may ? ' sees Add a property/building' : ' does not'), await t.page.$eval('#addPlace', a => [!a.hidden && a.getClientRects().length > 0, a.getAttribute('href')]), [may, '../add-place/']);
     await t.ctx.close();
@@ -522,6 +522,17 @@ function part(n) {
   check('houses: Florida suggests its own', await p.$$eval('#apSug button', e => e.map(x => x.textContent)), ['1 Test Way']);
   await t.ctx.close();
 
+  /* ---------- who can lead one: everyone on the roster where Asana has no Point Person field ---------- */
+  t = await open(browser, { sw: ON_ALL });
+  for (const mk of ['NYC', 'NJ', 'FL']) {
+    await t.page.click('[data-mkt="' + mk + '"]');
+    check('point person, ' + mk + ': ' + (mk === 'NYC' ? 'only the people Asana can name by their initials' : 'everyone on the roster there, initials or not'), await t.page.$$eval('#apLead option', (o, m) => {
+      const named = Object.values(window.GVC_ROSTER_INITIALS), want = window.GVC_ROSTER.filter(x => (!x.market || x.market === m) && (m !== 'NYC' || named.includes(x.id))).map(x => x.id);
+      return JSON.stringify([...o].slice(1).map(x => x.value)) === JSON.stringify(want);
+    }, mk), true);
+  }
+  await t.ctx.close();
+
   /* ---------- just a folder, where a listing can be started too ---------- */
   t = await open(browser, { sw: ON_NYC, member: NYC, props: [deal({ id: 'live5' })] });
   p = t.page;
@@ -542,7 +553,7 @@ function part(n) {
   await t.ctx.close();
 
   /* ---------- who gets it: each role, and under View as ---------- */
-  for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+  for (const [role, may] of [['owner', true], ['ops', true], ['admin', true], ['marketing', false], ['team', false], ['shared', false]]) {
     t = await open(browser, { sw: ON_ALL, member: { name: 'Some One', initials: 'SO', role, market: 'NYC' } });
     check('on, role ' + role + (may ? ': the new form, the switch read once and the three reads' : ': refused by the shell, no form, and no read of the switch or of the three'),
       [await visible(t.page, '#form'), await visible(t.page, '.ws-refuse'), await visible(t.page, 'select#apLead'), swReads(t), KNOWN.map(re => mine(t, re).length)], may ? [true, false, true, 1, [1, 1, 1]] : [false, true, false, 0, [0, 0, 0]]);
@@ -562,7 +573,7 @@ function part(n) {
   p = t.page;
   await startForm(p); await p.click('#apGo');
   await p.waitForFunction(() => document.getElementById('apErr') && document.getElementById('apErr').textContent);
-  check('on: a refusal reads as one plain sentence, and the form stays', [await text(p, '#apErr'), await p.inputValue('#apAddress')], ['Only the owner and ops managers can make a folder.', '1 Test St']);
+  check('on: a refusal reads as one plain sentence, and the form stays', [await text(p, '#apErr'), await p.inputValue('#apAddress')], ['Only the owner, admins and ops managers can make a folder.', '1 Test St']);
   await t.ctx.close();
   t = await open(browser, { sw: ON_NYC, member: NYC });
   p = t.page;

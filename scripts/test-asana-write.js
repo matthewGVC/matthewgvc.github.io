@@ -1035,7 +1035,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const six = async (field, cf, value, seen, o) => {
       o = o || {}; const puts = [], logged = [], F6 = { zip: '📍 Zip', lotSize: 'ℹ️ Acreage', agentIds: PPF };
       const d = mkDb([Object.assign({ id: 's1', status: 'waiting', property_id: 'p7', task_gid: 't7', field, asana_field: F6[field], value, asked_by: 'Avery Sample', asked_at: ago(600) }, seen === undefined ? {} : { seen })].concat(o.prev || []), P7(Object.assign('market' in o ? { market: o.market } : {}, o.prop)));
-      const fetch = async (url, init) => { if (init.method === 'PUT') { puts.push(Object.values(JSON.parse(init.body).data.custom_fields)[0]); if (o.put === 'down') throw new Error('net'); if (o.put) return { ok: false, status: o.put }; } else if (o.get) return { ok: false, status: o.get }; return { ok: true, status: 200, json: async () => ({ data: { gid: 't7', memberships: (o.projects || []).map(g => ({ project: { gid: g } })), custom_fields: cf ? [cf] : [] } }) }; };
+      const fetch = async (url, init) => { if (o.asked) o.asked.push(init.method); if (init.method === 'PUT') { puts.push(Object.values(JSON.parse(init.body).data.custom_fields)[0]); if (o.put === 'down') throw new Error('net'); if (o.put) return { ok: false, status: o.put }; } else if (o.get) return { ok: false, status: o.get }; return { ok: true, status: 200, json: async () => ({ data: { gid: 't7', memberships: (o.projects || []).map(g => ({ project: { gid: g } })), custom_fields: cf ? [cf] : [] } }) }; };
       await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch, home: home(null), now: AT, sleep: async () => {}, stageState: { at: 0 }, fixState: { at: 0 }, fixLooked: new Set(), log: m => logged.push(m), roster: ROS.roster, initials: ROS.initials });
       return [d.rows[0].status, d.rows[0].error || null, puts].concat(o.log ? [logged] : []);
     };
@@ -1043,6 +1043,10 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('six: a zip changed in Asana after the edit is left alone', await six('zip', Z('10021'), '10013', { v: '10012' }), ['failed', S.changed, []]);
     check('six: a zip cleared in Asana after the edit is left alone', await six('zip', Z(null), '10013', { v: '10012' }), ['failed', S.changed, []]);
     check('six: a Point Person changed in Asana after the edit is left alone', await six('agentIds', PP('KC'), ['john-gasdaska', 'katie-cook'], { v: 'JG' }), ['failed', S.changed, []]);
+    { const got = [], asked = [];
+      for (const market of ['NJ', 'FL']) got.push(await six('agentIds', null, ['john-gasdaska'], { v: null }, { market, asked, log: true }));
+      check('six: the agents of a New Jersey or Florida listing are done quietly: Asana is never called and nothing is logged', [got, asked], [Array(2).fill(['done', null, [], []]), []]);
+      check('six: a listing with no market is asked about as before', (await six('agentIds', null, ['john-gasdaska'], undefined, { market: null, asked })).slice(0, 2).concat(asked), ['failed', S.field, 'GET']); }
     check('six: compared by the field\'s type: 0.5 is "0.50", 7760 is "07760"', [await six('lotSize', CF('ℹ️ Acreage', 'number', 0.5), 2, { v: '0.50' }), await six('zip', ZN(7760), '07761', { v: '07760' }), await six('zip', ZN(7760), '07760', { v: '10012' })], [['done', null, [2]], ['done', null, [7761]], ['done', null, []]]);
     check('six: as last seen, a blank still blank, and an old row with no `seen`: written', [await six('zip', Z('10012'), '10013', { v: '10012' }), await six('zip', Z(null), '10013', { v: null }), await six('zip', Z('10021'), '10013'), await six('zip', Z('10021'), '10013', null)], Array(4).fill(['done', null, ['10013']]));
     const prev = (value, min, by, field) => [{ id: 's0', status: 'done', property_id: 'p7', field: field || 'zip', value, asked_by: by || 'Avery Sample', done_at: ago(min) }];
@@ -1168,13 +1172,22 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('creator: the count file already says one when the post is made', seenAtPost, 1);
     const rental = asana(); await go(rental, hooks([], { req: REQ({ type: 'rental', unit: '', town: 'Red Bank', market: 'NJ' }) }));
     check('creator: a rental is "(Rental)", Landlord and For Rent; the market\'s full name is the State; a town Asana has is the City/Hood',
-      rental.posts()[0][2].data, { name: '1 Test St (Rental)', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd3', fR: 'r1', fT: 't1', fC: 'c0', fP: 'JG' } });
+      rental.posts()[0][2].data, { name: '1 Test St (Rental)', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd3', fR: 'r1', fT: 't1', fC: 'c0' } });
     const odd = asana(); await go(odd, hooks([], { req: REQ({ town: 'Nowhere' }) }));
     check('creator: a town Asana has no choice for is left out (never created)', Object.keys(odd.posts()[0][2].data.custom_fields).indexOf('fC'), -1);
     const njOdd = asana(), nj = await go(njOdd, hooks([], { req: REQ({ market: 'NJ', unit: '', town: 'Nowhere' }) }));
     check('creator: in New Jersey and Florida the answer names a town Asana has no choice for', [nj[1].townLeftOut, rental.posts().length, 'fC' in njOdd.posts()[0][2].data.custom_fields], ['Nowhere', 1, false]);
-    const noPP = asana({ fields: FIELDS().filter(f => f.name !== PPF) }), np = await go(noPP, hooks([], { req: REQ({ market: 'NJ', unit: '', town: 'Red Bank' }) }));
+    const noPP = asana({ fields: FIELDS().filter(f => f.name !== PPF) }), np = await go(noPP, hooks([]));
     check('creator: a listings project with no Point Person field: a plain sentence and no task', [np, noPP.posts().length], [['stop', 'The Asana listings project has no 🧑‍💼 Point Person field. Nothing was made. Ask Matt.'], 0]);
+    // New Jersey's and Florida's projects have no such field: the task is made without it, by nobody else's name (no assignee), and the person must still be ours
+    for (const m of ['NJ', 'FL']) {
+      const a = asana({ fields: FIELDS().filter(f => f.name !== PPF) }), r = await go(a, hooks([], { req: REQ({ market: m, unit: '', town: 'Red Bank' }) })), sent = (a.posts()[0] || [])[2];
+      check('creator: ' + m + ' has no Point Person field: the task is made without it, and with no assignee', [r[0], a.posts().length, sent && Object.keys(sent.data.custom_fields), /assignee/.test(JSON.stringify(sent))], ['ok', 1, ['fS', 'fD', 'fR', 'fT', 'fC'], false]);
+      const b = asana({ fields: FIELDS().filter(f => f.name !== PPF) }), no = await go(b, hooks([], { req: REQ({ market: m, unit: '', town: 'Red Bank', point_person: 'not-on-the-roster' }) }));
+      check('creator: ' + m + ': a point person who is not on the roster still stops it, with nothing posted', [no, b.posts().length], [['stop', 'The point person is not on the roster. Nothing was made.'], 0]);
+      const c = asana({ fields: FIELDS().filter(f => f.name !== PPF && f.name !== 'Deal Side') }), gap = await go(c, hooks([], { req: REQ({ market: m, unit: '', town: 'Red Bank' }) }));
+      check('creator: ' + m + ': any other missing field still stops it', [gap, c.posts().length], [['stop', 'The Asana listings project has no Deal Side field. Nothing was made. Ask Matt.'], 0]);
+    }
     const withLink = asana(); const rl = await go(withLink, hooks([], { driveLink: 'https://drive.example/f/1' }));
     check('creator: the Drive link goes in the create call only when it is handed in, and then says so', [withLink.posts()[0][2].data.custom_fields.fL, rl[1].sentLink, a1.posts()[0][2].data.custom_fields.fL], ['https://drive.example/f/1', true, undefined]);
     // the name must read as the address by the sync's own rule

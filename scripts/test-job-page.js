@@ -4465,9 +4465,11 @@ function part(n) {
     const KIND = { NYC: 'stage-write', NJ: 'stage-write-nj', FL: 'stage-write-fl' }, PREP = 'stage-write-prep', X = '🗓️ Exclusive Date', XE = require('../assets/js/asana-fix.js').asanaField('exclusiveExpiresOn');
     const N = '100 Example St 4A', PERMA = 'https://app.asana.com/0/1/1201', YEAR = require('../assets/js/folder-request.js').nyYear();
     const OFF = 'Take it off the market', THREE = ['We lost it', 'The seller withdrew it', 'Off the market for now'], FOUR = THREE.concat(['We\'re getting it ready to relist']);
-    const SMALL = ['It\'s no longer ours.', 'They don\'t want it listed, and there\'s no plan to relist it.', 'It should come back later. We aren\'t preparing it yet.', 'We\'re preparing it now, whoever asked for the break.'];
+    const SMALL = ['It\'s no longer ours.', 'They don\'t want it listed, and there\'s no plan to relist it.', 'It should come back later. We aren\'t preparing it yet.', 'Work on the new listing is starting now.'];
     const GOES = N + ' goes back to In Prep to List. The workspace moves the task in Asana', READY = GOES + ', and Asana adds no new checklist.', UNREAD = GOES + '. If its Exclusive Date is blank there, nothing is moved and this page says so.';
-    const BLANK = N + ' has no Exclusive Date in Asana, so Asana would add a new checklist. Fill in the day this exclusive started. If a new one has been signed, change its end date too.';
+    // the blank step: the form's names when its button opens the form, Asana's when it opens Asana
+    const blank = (starts, ends) => N + ' goes back to In Prep to List. ' + starts + ' is blank, so Asana would add a new checklist. First fill in the day this exclusive started. If a new exclusive has been signed, change ' + ends + ' too.';
+    const BLANK = blank('Its Exclusive Date in Asana', 'Exclusive Expires'), BLANK_FORM = blank('Exclusive starts', 'Exclusive ends');
     const NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card next.', NOTE = 'Elliman\'s site is not changed by this.';
     // p1, Active; o: { market, prop, asana, date (undefined: the field isn't there), sw (the switch rows; its market's own on and prep naming all three when left out), writes }
     const book = o => {
@@ -4525,9 +4527,9 @@ function part(n) {
 
     /* --- the Exclusive Date blank --- */
     const GO = 'It\'s filled in, go ahead', NEWDEV = { fields: { 'ℹ️ Property Type': '🏗️ New Development' } };
-    check('relist: blank: what to do and a link to the task, then the way on', await asked({ date: null }), { say: BLANK, note: null, next: null, buttons: ['Open it in Asana', GO, 'Cancel'], all: BLANK + 'Open it in Asana' + GO + 'Cancel' });
+    check('relist: blank: what to do and a link to the task, then the way on', await asked({ date: null }), { say: BLANK, note: NOTE, next: null, buttons: ['Open it in Asana', GO, 'Cancel'], all: BLANK + NOTE + 'Open it in Asana' + GO + 'Cancel' });
     check('relist: blank on a New Development, and in New Jersey, a rental too: the same', [(await asked(Object.assign({ date: null }, NEWDEV))).say, (await asked(Object.assign({ date: null, market: 'NJ' }, NEWDEV))).say, (await asked({ date: null, market: 'NJ', prop: { kind: 'rental' } })).say], [BLANK, BLANK, BLANK]);
-    check('relist: blank with no link to the task: no such button', (await asked({ date: null, asana: { permalink: null } })).buttons, [GO, 'Cancel']);
+    { const r = await asked({ date: null, asana: { permalink: null } }); check('relist: blank with no link to the task: no such button, Asana\'s own names', [r.say, r.buttons], [BLANK, [GO, 'Cancel']]); }
     { const x = await go({ date: null }), p = x.page; await pick(p);
       check('relist: blank: the focus is on the sentence, the link opens the task in a new tab, and Tab goes round all three', [await focusId(p), await p.$eval('#stageAsana', a => [a.getAttribute('href'), a.target, a.rel]), await (async () => { const o = []; for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); o.push(await focusId(p)); } return o; })()],
         ['stageConfirmText', [PERMA, '_blank', 'noopener'], ['stageAsana', 'stageYes', 'stageNo', 'stageAsana']]);
@@ -4536,14 +4538,15 @@ function part(n) {
       check('relist: blank: It\'s filled in sends the one ask', [x.asks, x.errors], [[{ p_id: 'p1', p_move: 'to-prep' }], []]); await x.ctx.close(); }
     { const FIX = S('fix-write', 'on:NYC'), sw = [S('stage-write', 'on'), S(PREP, 'on:NYC'), FIX], ENDED = { [XE]: '2026-09-01' };
       const x = await go({ date: null, sw, fields: ENDED }), p = x.page; await p.waitForSelector('#datesBtn'); await pick(p);
-      check('relist: blank, where the dates can be changed here: that button first, no link', (await step(p)).buttons, ['Change the dates', GO, 'Cancel']);
+      check('relist: blank, where the dates can be changed here: that button first, no link, and the form\'s own names for the dates', [(({ say, note, buttons }) => [say, note, buttons])(await step(p)), await p.$eval('#stageSheet', d => d.getAttribute('aria-describedby'))], [[BLANK_FORM, NOTE, ['Change the dates', GO, 'Cancel']], 'stageConfirmNote']);
       await p.click('#stageDates');
       check('relist: Change the dates shuts this and opens the form on Exclusive starts', [await p.$eval('#stageSheet', d => d.open), await p.$eval('#datesSheet', d => d.open), await focusId(p), x.asks], [false, true, 'da-exclusiveOn', []]);
+      check('relist: and the form has boxes by those very names', await p.$$eval('#datesSheet label', l => ['Exclusive starts', 'Exclusive ends'].map(n => l.some(e => e.textContent.trim().startsWith(n)))), [true, true]);
       await p.fill('#da-exclusiveOn', '2026-10-01'); await p.click('#datesSave');
       check('relist: an exclusive already ended: a start after its end is refused there', [/can't end before it starts/.test(await text(p, '#datesErr')), x.fixes.length], [true, 0]);
       await p.fill('#da-exclusiveOn', '2026-03-01'); await p.click('#datesSave'); await p.waitForSelector('#datesLine');
       check('relist: the day it began is taken', x.fixes.map(f => f.p_set.exclusiveOn), [{ from: null, to: '2026-03-01' }]);
-      await pick(p); check('relist: while that is on its way: the link to Asana, and the way on still there', (await step(p)).buttons, ['Open it in Asana', GO, 'Cancel']); await x.ctx.close();
+      await pick(p); check('relist: while that is on its way: the link to Asana, and the way on still there', (({ say, buttons }) => [say, buttons])(await step(p)), [BLANK, ['Open it in Asana', GO, 'Cancel']]); await x.ctx.close();
       const y = await go({ sw, asana: { fields: ENDED, permalink: PERMA }, market: 'NYC' }); await pick(y.page); check('relist: a task with no such field asks as normal', (await step(y.page)).say, UNREAD); await y.ctx.close(); }
 
     /* --- the line about a fresh folder: only when the card will offer it --- */
@@ -4562,7 +4565,7 @@ function part(n) {
     check('relist: once done, the line; and with the stage read back, none', [(await line(wr('done', { done_at: iso(Date.now() - 60e3) })))[0], (await line(wr('done', { done_at: iso(Date.now() - 60e3) }), { prop: { stage: 'Prep' } }))[0]], ['Asana has been updated. The stage here follows shortly.', null]);
     { const got = []; for (const k of ['noDate', 'noDateField', 'moved', 'dark', 'project', 'buy', 'awayMaybe']) got.push(await line(wr('failed', { error: SAY[k] })));
       check('relist: each refusal, whole, with Try again', got, [AU + 'its Exclusive Date is blank in Asana. Fill it in, then try again.' + NC, AU + 'Asana has no Exclusive Date on this listing. Tell Matt.' + NC, 'It has already been moved in Asana.' + NC, AU + 'that change is switched off right now. Change it in Asana.' + NC,
-        AU + 'this listing is in a different Asana project from its market\'s. Tell Matt.' + NC, AU + 'this is a buyer\'s deal, so it can\'t go back to In Prep.' + NC, 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.'].map(s => [s + (/did not answer/.test(s) ? '' : '') + 'Try again', 1]).map(x => [x[0].replace(/([.])Try again$/, '$1 Try again'), 1])); }
+        AU + 'this listing is in a different Asana project from its market\'s. Tell Matt.' + NC, AU + 'this is a buyer\'s deal, so it can\'t be moved from here.' + NC, 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.'].map(s => [s + (/did not answer/.test(s) ? '' : '') + 'Try again', 1]).map(x => [x[0].replace(/([.])Try again$/, '$1 Try again'), 1])); }
     check('relist: a failed one is offered again only while the row itself would be', [(await line(wr('failed', { error: SAY.noDate }), { prop: { stage: 'Prep' } }))[1], (await line(wr('failed', { error: SAY.noDate }), { prop: { stage: 'Off market' }, asana: { section: '🪦 Graveyard' } }))[1], (await line(wr('failed', { error: SAY.noDate }), { sw: [S('stage-write', 'on')] }))[1]], [0, 0, 0]);
     { const x = await go({ date: D, writes: [wr('failed', { error: SAY.noDate })] }); await x.page.click('#stageRetry'); await x.page.waitForFunction(() => { const l = document.getElementById('stageLine'); return l && l.dataset.state === 'waiting'; });
       check('relist: Try again asks once more', x.asks, [{ p_id: 'p1', p_move: 'to-prep' }]); await x.ctx.close(); }
@@ -4584,6 +4587,8 @@ function part(n) {
       await p.focus('#stageAskBtn'); await p.keyboard.press('Enter'); await shot(p, 'four-rows');
       check('relist at ' + width + ': four rows of 56px or more, nothing cut or running past, the first has the focus', [await p.$$eval('#stageAskMenu .sa-row', b => b.every(e => e.getBoundingClientRect().height >= 56 && e.scrollWidth <= e.clientWidth + 1)), await side(p), await focusId(p)], [true, [true, true], 'lost']);
       check('relist at ' + width + ': a row\'s small line is under its label, smaller, and part of the button', await p.$eval('[data-stage-move="to-prep"]', b => { const s = b.querySelector('small'), r = document.createRange(); r.selectNode(b.querySelector('span').firstChild); return [s.getBoundingClientRect().top >= r.getBoundingClientRect().bottom - 1, getComputedStyle(s).fontSize]; }), [true, '13px']);
+      check('relist at ' + width + ': a row has room at its sides for the focus ring, and its words still line up with the question', await p.$eval('#stageAskMenu', d => { const b = d.querySelector('.sa-row'), s = getComputedStyle(b), l = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().left; };
+        return [parseFloat(s.paddingLeft) >= 4 && parseFloat(s.paddingRight) >= 4, Math.abs(l(b) - l(document.getElementById('stageSheetH'))) < 1, b.getBoundingClientRect().left - document.getElementById('stageSheet').getBoundingClientRect().left >= 5]; }), [true, true, true]);
       await p.click('[data-stage-move="to-prep"]'); await shot(p, 'confirm');
       check('relist at ' + width + ': the confirm step: buttons 44px or more', [await p.$$eval('#stageConfirm .b', b => b.every(e => e.getBoundingClientRect().height >= 44)), await side(p)], [true, [true, true]]);
       await p.click('#stageYes'); await p.waitForSelector('#stageLine'); await shot(p, 'waiting'); await x.ctx.close();

@@ -91,7 +91,7 @@
     'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
     'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now' },
     /* R11b: an Active listing taken off to be relisted. What Asana does is sayOf's own branch */
-    'to-prep':   { label: 'We\'re getting it ready to relist', small: 'We\'re preparing it now, whoever asked for the break.', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, back to In Prep', did: 'sent it back to In Prep to relist' },
+    'to-prep':   { label: 'We\'re getting it ready to relist', small: 'Work on the new listing is starting now.', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, back to In Prep', did: 'sent it back to In Prep to relist' },
     /* the loud moves (R3c, D165): none takes WILL. `rental` gives the word
        for a rental (the sheet shows an Accepted offer as "Application accepted"); `trigger` is the header link's words. What Asana then does
        follows the sentence (after(), below). */
@@ -106,7 +106,10 @@
   var WILL = ' The workspace moves the task in Asana.', QUIET = ' Nobody is emailed.';
   var NOTE = 'Elliman\'s site is not changed by this.';
   /* R11b: when the Exclusive Date is blank in the workspace's copy; and the line that names the next step when the Folder card will offer it */
-  var BLANK = ' has no Exclusive Date in Asana, so Asana would add a new checklist. Fill in the day this exclusive started. If a new one has been signed, change its end date too.';
+  function blankSays(n, form) {   // form: the button opens Change the dates, so its boxes' names (asana-fix.js); else the names Asana shows
+    return WORDS['to-prep'].says(n) + (form ? ' Exclusive starts' : ' Its Exclusive Date in Asana') + ' is blank, so Asana would add a new checklist. First fill in the day this exclusive started. If a new exclusive has been signed, change ' +
+      (form ? 'Exclusive ends' : 'Exclusive Expires') + ' too.';
+  }
   var FRESH_NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card next.';
   /* the stored reasons the page reads for itself (helper/asana-write.js STAGE_SAY; scripts/test-asana-write.js holds both ends to them) */
   var KEEP = 'the reason could not be saved. Try again';
@@ -282,9 +285,10 @@
   /* R11b, the Exclusive Date blank: what to do about it first, then the way on (the desktop app reads the task itself, so the date may just have been filled in) */
   function blankHtml(ctx) {
     var esc = ctx.esc, off = st.busy ? ' disabled' : '', link = String((ctx.row.asana && ctx.row.asana.permalink) || '');
-    var fix = JP.datesAsk && JP.datesAsk.can(ctx) ? '<button class="b primary" type="button" id="stageDates"' + off + '>Change the dates</button>'
+    var form = !!(JP.datesAsk && JP.datesAsk.can(ctx));
+    var fix = form ? '<button class="b primary" type="button" id="stageDates"' + off + '>Change the dates</button>'
       : /^https:\/\/app\.asana\.com\//.test(link) ? '<a class="b primary" id="stageAsana" href="' + esc(link) + '" target="_blank" rel="noopener">Open it in Asana</a>' : '';
-    return '<div id="stageConfirm" data-step="blank"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(ctx.job.name + BLANK) + '</p><div class="sa-yn sa-stack">' + fix +
+    return '<div id="stageConfirm" data-step="blank"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(blankSays(ctx.job.name, form)) + '</p><p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p><div class="sa-yn sa-stack">' + fix +
       '<button class="b" type="button" id="stageYes"' + off + '>It\'s filled in, go ahead</button><button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
   }
   /* what the open dialog holds: the rows, or (once a row is chosen) the one confirm step */

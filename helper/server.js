@@ -129,7 +129,7 @@ function startServer(cfg) {
 function dailyJobsLine(cfg, on) {
   on = on || {};
   const jobs = ['DE 7:00', 'scan 2:00', 'backup 2:30', 'facts backup 2:45'], off = [];
-  if (cfg.asanaToken) jobs.push('Asana every 30 minutes (full 3:00, People 3:15)', 'edits to Asana every minute', 'the pipeline read 4:30');
+  if (cfg.asanaToken) jobs.push('Asana every 30 minutes (full 3:00, People 3:15)', 'edits to Asana every minute', 'the pipeline read 4:30', 'the track record 4:45');
   else off.push('Asana off until its token is in the config');
   if (on.budget) jobs.push('the budget read hourly');
   if (on.calendar) jobs.push('the calendar read once an hour');

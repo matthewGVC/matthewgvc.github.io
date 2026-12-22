@@ -1,0 +1,240 @@
+/* node scripts/test-closings.js: the track record (helper/deals/closings.js, sold-list.py; stage R5, second half).
+   No request leaves this test: the database is a fake held in memory. Every address, name and price is made up.
+   Each story runs again with its inputs shuffled and must give the same rows. */
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
+const X = require('../helper/deals/closings.js');
+const { DEFAULTS } = require('../helper/config.js');
+
+let pass = 0, fail = 0;
+const check = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else { fail++; console.log(name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got)); } };
+const L = DEFAULTS.asana.listings, FULL = '2026-12-20T08:00:00.000Z', TODAY = '2026-12-21';
+const ROSTER = [{ id: 'jamie-lister', name: 'Jamie Q. Lister' }, { id: 'robin-seller', name: 'Robin Seller' }, { id: 'lee-agent', name: 'Lee Agent' }], INITIALS = { JL: 'jamie-lister', RS: 'robin-seller' };
+
+/* ---- makers ---- */
+let gid = 100;
+const line = (address, unit, closed_on, more) => Object.assign({ market: 'NYC', address, unit, town: 'New York', zip: '10001', price: 1000000, closed_on }, more);
+const nj = (address, unit, closed_on, town, more) => line(address, unit, closed_on, Object.assign({ market: 'NJ', town, zip: '08000' }, more));
+function task(name, on, side, more) {
+  const e = Object.assign({ m: 'NYC', status: 'Post-Closing', fields: {} }, more), f = Object.assign({ 'Deal Side': side || 'List Side', 'Listing Status': e.status }, on ? { '🗓️ Closing Date': on } : {}, e.fields);
+  delete f.undefined;
+  return Object.assign({ gid: String(e.gid || ++gid), kind: 'listing', name, section: e.section || 'Post-Closing', project_gid: L[e.m], property_id: e.property || null, fields: f, history: e.history || [], last_seen: e.seen || FULL, completed_at: e.done || null });
+}
+const njt = (name, on, side, more) => task(name, on, side, Object.assign({ m: 'NJ' }, more));
+const sheet = (id, address, unit, price, on, more) => Object.assign({ id, source: 'nyc-closed', address, unit, side: 'list', sale_price: price, closing_date: on, gone_at: null }, more);
+const TOWNS = [nj('900 Filler Rd', null, '2015-01-01', 'Brielle'), nj('901 Filler Rd', null, '2015-06-01', 'Wall Township'), nj('902 Filler Rd', null, '2016-01-01', 'Red Bank')];   // so the towns are known
+
+const inputs = o => Object.assign({ list: [], tasks: [], properties: [], places: [], buildings: [], records: [], people: [], lastFull: FULL, today: TODAY, listings: L, roster: ROSTER, initials: INITIALS }, o);
+function shuffled(list, seed) { const a = list.slice(); let s = seed; for (let i = a.length - 1; i > 0; i--) { s = (s * 1103515245 + 12345) % 2147483648; const j = s % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const LISTS = ['list', 'tasks', 'properties', 'places', 'buildings', 'records', 'people'];
+/* the story's rows (fillers left out), after proving the order of the inputs does not matter */
+function story(name, o) {
+  const inp = inputs(o), b = X.build(inp);
+  const same = [1, 2, 3, 4, 5, 6, 7, 8].every(seed => { const i2 = Object.assign({}, inp); LISTS.forEach((k, n) => { i2[k] = shuffled(inp[k], seed * 31 + n); }); const c = X.build(i2); return JSON.stringify([c.rows, c.held, c.groups, c.gaps]) === JSON.stringify([b.rows, b.held, b.groups, b.gaps]); });
+  check(name + ': the same rows whatever the order', same, true);
+  const counted = b.rows.reduce((n, r) => n + r.asana_gids.length, 0) + b.held.length + b.counts.notSeen + b.counts.duplicates;
+  if (!o.skipCount) check(name + ': every task is in a row, held or counted, once', counted, inp.tasks.length);
+  const bad = b.rows.filter(r => !(['NYC', 'NJ', 'FL'].includes(r.market) && ['closed', 'contract'].includes(r.state) && ['sale', 'rental'].includes(r.kind) && [null, 'list', 'buy', 'both'].includes(r.side) && r.address && (r.price === null) === (r.price_from === null) && [null, 'list', 'sheet', 'elliman'].includes(r.price_from) && (r.state === 'closed' || (r.closed_on === null && r.price === null))));
+  check(name + ': every row is one the table takes', bad, []);
+  b.own = b.rows.filter(r => !/Filler/.test(r.address));
+  return b;
+}
+const brief = b => b.own.map(r => [r.address + (r.unit ? ' #' + r.unit : ''), r.closed_on, r.asana_gids.length]);
+const why = b => b.held.map(h => h.why);
+
+/* ---- reading a name ---- */
+{
+  const ny = { market: 'NYC', streets: new Set(['7 odd one two']), towns: [] }, j = { market: 'NJ', streets: new Set(), towns: ['Brielle', 'Wall Township', 'Red Bank'], cityHood: '' }, f = Object.assign({}, j, { market: 'FL', towns: ['Delray Beach'] });
+  const r = (n, c) => { const a = X.readName(n, c); return a.why ? 'held' : [a.street, a.unit, a.town, a.zip].map(v => v || '').join('|'); };
+  const good = [['555 W59 - PHC', ny, '555 W59|PHC||'], ['401 E 89 - 12C', ny, '401 E 89|12C||'], ['250 East 99th Street, Apt. 504', ny, '250 East 99th Street|504||'], ['200 Central Park West - 4A', ny, '200 Central Park West|4A||'], ['120 Avenue A - 3', ny, '120 Avenue A|3||'],
+    ['12 St Marks Place - 2', ny, '12 St Marks Place|2||'], ['12 Example Street, Penthouse, New York, NY 10001', ny, '12 Example Street|Penthouse||10001'], ['7 Odd One Two - 4A', ny, '7 Odd One Two|4A||'], ['12 Example St - 4A & 4B', ny, '12 Example St|4A & 4B||'], ['12 Example St - 6B/SR14', ny, '12 Example St|6B/SR14||'],
+    ['12 Example St - 3rd Floor', ny, '12 Example St|3rd Floor||'], ['12 Example St - TH', ny, '12 Example St|TH||'], ['12 Example St - Garden', ny, '12 Example St|Garden||'], ['12 Example St - 4A (Rental)', ny, '12 Example St|4A||'], ['12 Example St - 4A Rental', ny, '12 Example St|4A||'], ['12 Example St - 1st', ny, '12 Example St|1st||'],
+    ['12 Example St, Brielle', j, '12 Example St||Brielle|'], ['12 Example St, Wall', j, '12 Example St||Wall|'], ['12 Example St, Brielle NJ 08730', j, '12 Example St||Brielle|08730'], ['12 Example St, Brielle 08730', j, '12 Example St||Brielle|08730'], ['12 Example St (House 1)', j, '12 Example St|House 1||'], ['1800 Route 35, Wall', j, '1800 Route 35||Wall|'],
+    ['2100 Highway 35 - Red Bank', j, '2100 Highway 35||Red Bank|'], ['12 Example Way - 4A', j, '12 Example Way|4A||'], ['12 Example Ave, Delray Beach, FL 33483', f, '12 Example Ave||Delray Beach|33483'], ['4800 South Example Boulevard Unit 1106', f, '4800 South Example Boulevard|1106||'], ['47 Southeast 5th Avenue, Suite 4', f, '47 Southeast 5th Avenue|4||']];
+  good.forEach(g => check('name kept: ' + g[0], r(g[0], g[1]), g[2]));
+  const bad = [['12 Example St - Sample', j], ['12 Example St, Sample', j], ['12 Example St Sample', ny], ['12 Example St - 4A Sample', ny], ['12 Example St, Unit 4A Duplex', ny], ['12 Example St - 4A - Sample', ny], ['12 Example St – Sample', j], ['12 Example St / Sample', j], ['12 Example St Buyer Sample', j], ['12 Example St - Sample', ny],
+    ['12 Example St - Rear', j], ['12 Example St - Front Unit', ny], ['12 Example St - Front Unit', j], ['12 Example St - PH A', j], ['12 Example St (Upper)', j], ['12 Example St, Brielle - 1st', j], ['12 Example St, Brielle - Rear', j], ['12 Example St, Brielle (Unit 2)', j], ['12 Example Way 4A', ny], ['250 East 99th Street 4A', ny], ['Sample House', j], ['', j],
+    ['12 Example St, NJ - Sample', j], ['12 Example St - Unit Sample', ny], ['12 Example St - Unit Sample', j], ['12 Example St - 123-45-6789', ny]];
+  bad.forEach(g => check('name held: ' + g[0] + ' (' + g[1].market + ')', r(g[0], g[1]), 'held'));
+  check('a town the list lacks is kept when the task\'s own City/Hood says it', r('12 Example St, Sampleton', Object.assign({}, j, { cityHood: 'Sampleton' })), '12 Example St||Sampleton|');
+  check('a blank City/Hood never vouches for a word', r('12 Example St, Sample', Object.assign({}, j, { cityHood: null })), 'held');
+}
+
+/* ---- the list's own lines ---- */
+{
+  const raw = (more) => Object.assign({ row: 5, no: '12', street: 'Example Street', unit: '4A', city: 'New York', state: 'NY', zip: '10001', price: 1000000, closed: '2020-01-02' }, more);
+  check('a line becomes a market, an address and a price', X.linesOf([raw()]).lines, [{ market: 'NYC', address: '12 Example Street', unit: '4A', town: 'New York', zip: '10001', price: 1000000, closed_on: '2020-01-02', row: 5 }]);
+  check('a line is dropped, with its reason and row, for another State, no number, no street, no price, no date or a private number',
+    X.linesOf([raw({ state: 'CO', row: 1 }), raw({ no: null, row: 2 }), raw({ street: null, row: 3 }), raw({ price: null, row: 4 }), raw({ closed: null, row: 5 }), raw({ unit: '123-45-6789', row: 6 })]).dropped.map(d => [d.row, d.why]),
+    [[1, 'a State other than NY, NJ or FL'], [2, 'no house number'], [3, 'no street'], [4, 'no price'], [5, 'no date'], [6, 'a number shaped like a private one']]);
+  check('a line with no unit, town or zip is kept', X.linesOf([raw({ unit: null, city: null, zip: 'abc' })]).lines[0].zip, null);
+}
+
+/* ---- the stories ---- */
+{
+  let b = story('a task joins its line', { list: [line('12 Example Street', '4A', '2025-03-01', { price: 2000000 })], tasks: [task('12 Example St - 4A', '2025-03-10', 'List Side', { fields: { '🧑‍💼 Point Person': 'JL/RS', '💵 Current Price': 9999999 } })] });
+  check('...one row: the line\'s date and price, the task\'s side and agents, and Asana\'s price nowhere', b.own.map(r => [r.closed_on, r.price, r.price_from, r.side, r.agents, r.from_list, JSON.stringify(r).includes('9999999')]), [['2025-03-01', 2000000, 'list', 'list', ['jamie-lister', 'robin-seller'], true, false]]);
+
+  b = story('a resale years later', { list: [line('12 Example Street', '4A', '2015-03-01')], tasks: [task('12 Example St - 4A', '2026-10-10', 'Buy Side')] });
+  check('...two rows', brief(b), [['12 Example Street #4A', '2015-03-01', 0], ['12 Example St #4A', '2026-10-10', 1]]);
+
+  b = story('before the list ends, on another date', { list: [line('12 Example Street', '4A', '2015-03-01'), line('80 Other Street', '1', '2026-08-28')], tasks: [task('12 Example St - 4A', '2025-10-10')] });
+  check('...held: the list has the home', [b.own.length, why(b)], [2, ['the sold list has this home on another date']]);
+
+  b = story('a sale the list should have', { list: [line('80 Other Street', '1', '2026-08-28')], tasks: [task('12 Example St - 4A', '2025-10-10', 'List Side', { gid: 71 })] });
+  check('...a row, named as a gap', [b.own.length, b.gaps], [2, ['71']]);
+
+  b = story('two lines within 60 days', { list: [line('12 Example Street', '4A', '2025-03-01', { row: 8 }), line('12 Example Street', '4A', '2025-03-20', { row: 9 })], tasks: [task('12 Example St - 4A', '2025-03-10')] });
+  check('...both lines stand, the task is held, and the pair is named by its rows', [b.own.length, why(b), b.closePairs], [2, ['two lines of the sold list fit it'], [[8, 9]]]);
+
+  b = story('our own land purchase, open and closed, beside a TJ New Dev house', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side'), njt('12 Example St, Brielle', null, 'Buy Side', { status: 'In contract' }), njt('12 Example St, Brielle (House 1)', null, null, { status: 'Active', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' } }), njt('40 Sample Rd, Brielle', '2026-10-01', 'Buy Side', { property: 'p1' }), njt('50 Sample Rd', '2026-10-01', 'Buy Side')],
+    properties: [{ id: 'p1', side: 'buy' }], places: [{ id: 'pl', key: 'NJ|50 sample|HOUSE2', address: '50 Sample Rd', town: 'Brielle', market: 'NJ', dev_project_id: 'd1' }], skipCount: true });
+  check('...all four are held', [b.own.length, why(b)], [0, Array(4).fill('our own purchase')]);
+  b = story('a TJ New Dev house that moved on, and a tenant beside it', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side'), njt('12 Example St, Brielle', '2026-11-20', 'Tenant'), njt('12 Example St, Brielle (House 2)', null, 'List Side', { status: 'Active', history: [{ at: FULL, type: 'section', from: 'TJ New Dev', to: 'Active' }] })], skipCount: true });
+  check('...the purchase is held, the lease is a deal', [brief(b), why(b)], [[['12 Example St', '2026-11-20', 1]], ['our own purchase']]);
+
+  b = story('Elm Street and Elm Avenue in two towns, years apart', { list: TOWNS, tasks: [njt('12 Elm St, Brielle', '2024-10-01', 'Buy Side'), njt('12 Elm Ave, Red Bank', '2026-10-01', 'Buy Side')] });
+  check('...two deals', b.own.length, 2);
+
+  b = story('House 1 and House 2', { list: TOWNS, tasks: [njt('12 Example St, Brielle (House 1)', '2026-10-01'), njt('12 Example St, Brielle (House 2)', '2026-10-05')] });
+  check('...two deals', brief(b), [['12 Example St #House 1', '2026-10-01', 1], ['12 Example St #House 2', '2026-10-05', 1]]);
+
+  b = story('a direct deal\'s two tasks', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-05', 'List Side', { gid: 501, fields: { '🧑‍💼 Point Person': 'JL' } }), njt('12 Example St, Brielle', '2026-10-01', 'Buy Side', { gid: 502, fields: { '🧑‍💼 Point Person': 'RS' } })] });
+  check('...one row: both sides, both agents, the earliest date', [b.own.map(r => [r.closed_on, r.side, r.agents, r.asana_gids]), b.groups], [[['2026-10-01', 'both', ['jamie-lister', 'robin-seller'], ['501', '502']]], [['501', '502']]]);
+
+  const past = { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side')] };
+  check('a renamed task: the next run is simply right', [brief(story('before', past)), brief(story('after', { list: TOWNS, tasks: [njt('14 Example St, Brielle', '2026-10-01', 'Buy Side')] }))], [[['12 Example St', '2026-10-01', 1]], [['14 Example St', '2026-10-01', 1]]]);
+  check('a corrected date too', brief(story('corrected', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-12', 'Buy Side')] })), [['12 Example St', '2026-10-12', 1]]);
+
+  b = story('under contract for a buyer at a home the team once sold', { list: [line('12 Example Street', '4A', '2015-03-01')], tasks: [task('12 Example St - 4A', null, 'Buy Side', { status: 'In contract', fields: { '🗓️ Closing Date': '2027-01-10' } })] });
+  check('...a closed row and a contract row, with no date and no price on the second', b.own.map(r => [r.state, r.closed_on, r.price, r.price_from]), [['closed', '2015-03-01', 1000000, 'list'], ['contract', null, null, null]]);
+  check('a contract that falls through leaves; a seller\'s contract never shows', story('fell through', { tasks: [task('12 Example St - 4A', null, 'Buy Side', { status: 'Graveyard' }), task('14 Example St - 4A', null, 'List Side', { status: 'In contract' })], skipCount: true }).own.length, 0);
+  b = story('a contract ticked complete, and two tasks for one home', { tasks: [task('12 Example St - 4A', null, 'Buy Side', { status: 'In contract', done: FULL }), task('14 Example St - 4A', null, 'Buy Side', { status: 'In contract' }), task('14 E Example St - 4A', null, 'Buy Side', { status: 'Accepted offer' }), task('14 Example Street, Apt. 4A', null, 'Tenant', { status: 'Accepted offer' })] });
+  check('...the first is held, the same home is one row', [b.own.map(r => [r.address, r.asana_gids.length]), why(b)], [[['14 E Example St', 1], ['14 Example St', 2]], ['under contract but ticked complete']]);
+
+  check('a task deleted in Asana is counted, not shown', (x => [x.own.length, x.counts.notSeen])(story('deleted', { tasks: [task('12 Example St - 4A', '2026-10-01', 'Buy Side', { seen: '2026-12-10T08:00:00.000Z' })] })), [0, 1]);
+  check('a task seen by the last full read at another time zone\'s spelling of the same moment counts', story('seen', { tasks: [task('12 Example St - 4A', '2026-10-01', 'Buy Side', { seen: '2026-12-20T08:00:00+00:00' })] }).own.length, 1);
+  b = story('a surname after a dash, with no City/Hood', { list: TOWNS, tasks: [njt('12 Example St - Sample', '2026-10-01', 'Buy Side'), njt('12 Example St - 4A Sample', '2026-10-01', 'Buy Side')] });
+  check('...both held, the word nowhere', [b.own.length, JSON.stringify([b.rows, b.held]).includes('Sample')], [0, false]);
+
+  b = story('one task with no town, dated first, beside two that have one', { list: TOWNS, tasks: [njt('12 Example St', '2026-10-01', 'Buy Side'), njt('12 Example St, Brielle', '2026-10-05', 'Buy Side'), njt('12 Example St, Red Bank', '2027-01-05', 'Buy Side')], today: '2027-02-01' });
+  check('...it joins the only one it fits', b.own.map(r => [r.town, r.asana_gids.length]), [['Brielle', 2], ['Red Bank', 1]]);
+  b = story('the same, when it fits both', { list: TOWNS, tasks: [njt('12 Example St', '2026-10-01', 'Buy Side'), njt('12 Example St, Brielle', '2026-10-05', 'Buy Side'), njt('12 Example St, Red Bank', '2026-10-06', 'Buy Side')] });
+  check('...it is held, and of the two in one month one waits for a look', [b.own.length, why(b).sort()], [1, ['could be more than one deal', 'much like another deal']]);
+  b = story('a no-town task that would stretch a deal past 60 days', { list: TOWNS, tasks: [njt('12 Example St', '2026-08-20', 'Buy Side'), njt('12 Example St, Brielle', '2026-09-20', 'Buy Side'), njt('12 Example St, Brielle', '2026-11-01', 'Buy Side')] });
+  check('...does not join it', b.own.filter(r => r.asana_gids.length === 3).length, 0);
+
+  b = story('front and rear, PH A and PH B, 1st and 2nd after a town', { list: TOWNS, tasks: ['12 Example St - Front', '12 Example St - Rear', '14 Example St, Brielle - 1st', '14 Example St, Brielle - 2nd'].map(n => njt(n, '2026-10-01', 'Tenant')).concat(['16 Example St - PH A', '16 Example St - PH B'].map(n => task(n, '2026-10-01', 'Tenant'))) });
+  check('...all held, never merged', [b.own.length, b.held.length], [0, 6]);
+  check('1st and 2nd with no town are two homes', story('floors', { list: TOWNS, tasks: [njt('14 Example St - 1st', '2026-10-01', 'Tenant'), njt('14 Example St - 2nd', '2026-10-01', 'Tenant')] }).own.length, 2);
+
+  b = story('PH against Penthouse, House 1 against 1, 1st against 1', { list: [line('12 Example Street', 'PH', '2025-03-01'), nj('14 Example St', '1', '2025-03-01', 'Brielle'), nj('16 Example St', '1', '2025-03-01', 'Brielle')], tasks: [task('12 Example St, Penthouse', '2025-03-05'), njt('14 Example St, Brielle (House 1)', '2025-03-05'), njt('16 Example St - 1st', '2025-03-05')] });
+  check('...each is one home', brief(b).map(r => r[2]), [1, 1, 1]);
+  b = story('a home and its storage room', { list: [line('12 Example Street', '6B', '2025-03-01'), line('12 Example Street', '6A', '2025-03-03')], tasks: [task('12 Example St - 6B/SR14', '2025-03-01')] });
+  check('...is not counted twice', [b.own.length, why(b)], [2, ['the sold list has one much like it']]);
+
+  b = story('one deal spelled two ways after the list ends', { list: TOWNS, tasks: [task('12 Exampel St - 4A', '2026-11-01', 'List Side', { gid: 900 }), task('12 Example St - 4A', '2026-11-03', 'Buy Side', { gid: 901 })] });
+  check('...one row, the other held and pointed at it', [b.own.length, b.held], [1, [{ gid: '901', why: 'much like another deal', with: ['900'] }]]);
+  b = story('a misspelled street, dated and undated', { list: [line('12 Example Street', '4A', '2025-03-01')], tasks: [task('12 Exmple St - 4A', '2025-03-01'), task('12 Exampl St - 4A', null)] });
+  check('...both held', [b.own.length, b.held.length], [1, 2]);
+  check('two units of one building in one month are two deals', story('two units', { tasks: [task('12 Example St - 4A', '2026-11-01'), task('12 Example St - 4B', '2026-11-03')] }).own.length, 2);
+  check('East 72nd and East 73rd are not alike', story('numbered', { tasks: [task('200 E72 - 4A', '2026-11-01'), task('200 E73', '2026-11-03')] }).own.length, 2);
+
+  /* no closing date */
+  b = story('no closing date, a contract date and one row after it', { list: [line('12 Example Street', '4A', '2025-06-01'), line('12 Example Street', '4A', '2010-06-01')], tasks: [task('12 Example St - 4A', null, 'List Side', { fields: { '🗓️ CS Date': '2025-02-01' } })] });
+  check('...joins that row', brief(b), [['12 Example Street #4A', '2010-06-01', 0], ['12 Example Street #4A', '2025-06-01', 1]]);
+  b = story('no date at all', { list: [line('12 Example Street', '4A', '2025-06-01')], tasks: [task('12 Example St - 4A', null), task('14 Sample St - 4A', null), task('16 Sample St - 4A', null), task('16 Sample St - 4A', null)] });
+  check('...held where the home has a deal or a twin, else a row with no date', [b.own.filter(r => !r.closed_on).map(r => r.address), b.held.length], [['14 Sample St'], 3]);
+  check('a task marked [Duplicate] is counted, never held or shown', (x => [x.own.length, x.held.length, x.counts.duplicates])(story('duplicate', { tasks: [task('[Duplicate] 12 Example St - 4A', '2026-11-01'), task('12 Example St - 4A', '2026-11-01')] })), [1, 0, 1]);
+  check('a closing date still to come is held', why(story('future', { tasks: [task('12 Example St - 4A', '2027-03-01')] })), ['a closing date still to come']);
+  check('no Deal Side, or one nobody listed, is held', why(story('sides', { tasks: [task('12 Example St - 4A', '2026-11-01', null, { fields: { 'Deal Side': '' } }), task('14 Example St - 4A', '2026-11-01', 'Referral')] })), Array(2).fill('no Deal Side the record knows'));
+  b = story('sales and rentals', { list: [line('12 Example Street', '4A', '2025-06-01')], tasks: [task('12 Example St - 4A', '2025-06-10', 'Tenant'), task('14 Example St - 4A (Rental)', '2026-10-10', 'List Side'), task('16 Example St - 4A', '2026-10-10', 'Landlord')] });
+  check('...a lease never joins a sale, and has no price', b.own.map(r => [r.kind, r.side, r.price]), [['sale', null, 1000000], ['rental', 'buy', null], ['rental', 'list', null], ['rental', 'list', null]]);
+
+  /* deal sheets */
+  b = story('two sales at one home at one price, with an undated sheet', { list: [line('12 Example Street', '4A', '2010-01-01'), line('12 Example Street', '4A', '2020-01-01')], records: [sheet('s1', '12 Example Street', '4A', 1000000, null)] });
+  check('...it attaches to neither', b.own.map(r => r.deal_id), [null, null]);
+  b = story('two sales and two sheets', { list: [line('12 Example Street', '4A', '2010-01-01'), line('12 Example Street', '4A', '2020-01-01')], records: [sheet('s1', '12 Example Street', '4A', 1000000, null), sheet('s2', '12 Example St', '4A', 1000000, '2020-01-15', { side: 'buy' })], people: [{ deal_id: 's2', name: 'Jamie Lister & Robin Seller', ours: true }, { deal_id: 's2', name: 'Somebody Gone', ours: true }] });
+  check('...the dated one takes its sale, then the other falls to the one left', b.own.map(r => [r.deal_id, r.side, r.agents]), [['s1', 'list', []], ['s2', 'buy', ['jamie-lister', 'robin-seller']]]);
+  b = story('a sheet that disagrees, one years off, one gone, one for a contract', { list: [line('12 Example Street', '4A', '2010-01-01'), line('14 Example Street', '4A', '2010-01-01'), line('16 Example Street', '4A', '2010-01-01')], tasks: [task('18 Example St - 4A', null, 'Buy Side', { status: 'In contract' })],
+    records: [sheet('s1', '12 Example Street', '4A', 900000, '2010-01-01'), sheet('s2', '14 Example Street', '4A', 1000000, '2014-01-01'), sheet('s3', '16 Example Street', '4A', 1000000, '2010-01-01', { gone_at: FULL }), sheet('s4', '18 Example Street', '4A', 1000000, null)] });
+  check('...none attaches', b.own.map(r => r.deal_id), [null, null, null, null]);
+  b = story('a sheet fills what is missing', { tasks: [task('12 Example St - 4A', null, 'Buy Side'), task('14 Example St - 4A', '2026-10-01', 'Buy Side')], records: [sheet('s1', '12 Example Street', '4A', 1500000, '2024-05-01', { contract_date: '2024-01-01' }), sheet('s2', '14 Example Street', '4A', 1600000, '2026-10-20'), sheet('s3', '99 Never Street', '1', 1, '2020-01-01')] });
+  check('...a date and a price; a sheet alone makes no row', b.own.map(r => [r.address, r.closed_on, r.price, r.price_from]), [['12 Example St', '2024-05-01', 1500000, 'sheet'], ['14 Example St', '2026-10-01', 1600000, 'sheet']]);
+  b = story('a sheet with a closing still to come', { tasks: [task('12 Example St - 4A', null, 'Buy Side')], records: [sheet('s1', '12 Example Street', '4A', 1500000, '2027-03-01', { source: 'nyc-progress' })] });
+  check('...lends no date to a closed deal', b.own.map(r => [r.closed_on, r.deal_id]), [[null, 's1']]);
+  b = story('a closed file\'s sheet over one in progress', { list: [line('12 Example Street', '4A', '2010-01-01')], records: [sheet('s1', '12 Example Street', '4A', 1000000, '2010-01-01', { source: 'nyc-progress' }), sheet('s2', '12 Example Street', '4A', 1000000, '2010-01-01')] });
+  check('...the closed one', b.own[0].deal_id, 's2');
+
+  /* links, Elliman's price, agents */
+  const prop = { id: 'p9', side: 'list', closePrice: 1700000, closeDate: '2026-10-10', agentIds: ['lee-agent', 'left-us'] };
+  b = story('the listing\'s close price and agents', { tasks: [task('12 Example St - 4A', '2026-10-01', 'List Side', { property: 'p9' }), task('14 Example St - 4A', '2024-10-01', 'List Side', { property: 'p9' }), task('16 Example St - 4A', '2026-10-01', 'Landlord', { property: 'p9' })], properties: [prop],
+    places: [{ id: 'pl1', key: 'NYC|12 example|4A', address: '12 Example St', town: null, market: 'NYC', building_id: 'b1', dev_project_id: null }], buildings: [{ id: 'b1', key: 'NYC|12 example', market: 'NYC' }, { id: 'b2', key: 'NYC|14 example', market: 'NYC' }] });
+  check('...within 60 days, for a sale only; the place and building found; a person off the roster left out', b.own.map(r => [r.address, r.price, r.price_from, r.agents, r.place_id, r.building_id, r.property_id]).sort(),
+    [['12 Example St', 1700000, 'elliman', ['lee-agent'], 'pl1', 'b1', 'p9'], ['14 Example St', null, null, ['lee-agent'], null, 'b2', 'p9'], ['16 Example St', null, null, ['lee-agent'], null, null, 'p9']]);
+  b = story('a House place', { list: TOWNS, tasks: [njt('12 Example St, Brielle (House 1)', '2026-10-01', 'List Side')], places: [{ id: 'h1', key: 'NJ|12 example|HOUSE1', address: '12 Example St', town: 'Brielle', market: 'NJ', building_id: null, dev_project_id: 'd' }] });
+  check('...is found by its own key', b.own[0].place_id, 'h1');
+  check('a row\'s keys are the columns the database takes', Object.keys(b.own[0]).sort(), ['address', 'agents', 'asana_gids', 'building_id', 'closed_on', 'deal_id', 'from_list', 'kind', 'market', 'place_id', 'price', 'price_from', 'property_id', 'side', 'state', 'town', 'unit', 'zip']);
+  check('an empty set builds to nothing', X.build(inputs({})).rows, []);
+}
+
+/* ---- the workbook, the import and the daily job ---- */
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-closings-')), py = process.env.PYTHON || 'python', book = path.join(dir, 'made-up.xlsx');
+  const make = (tab, heads) => spawnSync(py, ['-c', 'import openpyxl,datetime,sys\nw=openpyxl.Workbook();w.active.title="Not This One";w.active.append(["#","Street","SECRETNOTE"]);s=w.create_sheet(sys.argv[2])\ns.append(["Made up"]);s.append(sys.argv[3].split("|"))\n' +
+    's.append([12.0,"Example  Street","4A","New York","NY",10001,1000000,datetime.datetime(2020,1,2)])\ns.append([None]*8)\ns.append(["14A","Sample Rd",3.0,"Brielle","NJ",8730.0,2000000.5,datetime.date(2021,1,2)])\ns.append([16,"Sample Rd",None,"Brielle","CO","08730-1234","TBD","soon"])\nw.save(sys.argv[1])', book, tab, heads], { encoding: 'utf8' });
+  const HEADS = '#|Street|Unit|City|State|Zip|Contract Price|Closing Date', made = make('All Sold', HEADS);
+  check('openpyxl is here (pip install -r scripts/requirements.txt)', made.status, 0);
+  const raw = X.readWorkbook(book, py);
+  check('sold-list.py: numbers lose their .0, a zip gets its zero back, an empty row is passed over, a date that is no date is left out', raw, [
+    { row: 3, no: '12', street: 'Example Street', unit: '4A', city: 'New York', state: 'NY', zip: '10001', price: 1000000, closed: '2020-01-02' },
+    { row: 5, no: '14A', street: 'Sample Rd', unit: '3', city: 'Brielle', state: 'NJ', zip: '08730', price: 2000000.5, closed: '2021-01-02' },
+    { row: 6, no: '16', street: 'Sample Rd', unit: null, city: 'Brielle', state: 'CO', zip: '08730-1234', price: null, closed: null }]);
+  const refusal = f => { try { X.readWorkbook(f, py); return null; } catch (e) { return [e.plain, e.message]; } };
+  make('Sold All', HEADS); check('...another tab is refused', refusal(book), [true, 'the workbook could not be read: its "All Sold" tab or its headings are not the ones expected']);
+  make('All Sold', HEADS.replace('Zip', 'Post Code')); check('...so is a changed heading', (refusal(book) || [])[0], true);
+  check('...and a file that is not there, in plain words', refusal(path.join(dir, 'none.xlsx')), [true, 'the workbook could not be read']);
+
+  const NOW = Date.parse('2026-12-21T09:46:00Z');   // 04:46 in New York
+  const db = over => { const t = Object.assign({ sync_runs: [{ started_at: FULL }], deal_sold_list: [line('12 Example Street', '4A', '2025-03-01')], asana_tasks: [task('12 Example St - 4A', '2025-03-10'), task('77 Private Ln - Sample', '2025-03-10')], properties: [], places: [], buildings: [], deal_records: [], deal_parties: [] }, over), calls = [];
+    return { calls, asked: [], select: async function (n, m, c, o) { this.asked.push([n, m, c, o]); if (t[n] instanceof Error) throw t[n]; return t[n]; }, rpc: async (n, a) => { calls.push([n, a]); if (t.refuse) throw Object.assign(new Error('address 12 Example Street is bad'), { status: 400 }); if (t.short) throw Object.assign(new Error('Supabase 400: the set is shorter by more than 20 rows (700 now, 1 given)'), { status: 400 }); return a.rows.length; }, count: async n => (t.had || {})[n] || 0 }; };
+  const cfg = { asana: { listings: L } }, home = () => fs.mkdtempSync(path.join(dir, 'h'));
+  const go = async (c, more) => { const log = [], h = home(), o = Object.assign({ client: c, cfg, home: h, now: NOW, log: m => log.push(m), roster: ROSTER, initials: INITIALS }, more); const r = await X.run(o); return { r, log, h: o.home }; };
+
+  let c = db(), a = await go(c);
+  check('the daily job replaces the set once, without force', [a.r.ok, a.r.saved, c.calls.length, c.calls[0][0], c.calls[0][1].force, c.calls[0][1].rows.length], [true, 1, 1, 'replace_deal_closings', false, 1]);
+  check('its log line is counts', a.log, ['track record 2026-12-21: 1 deals (1 sales, 0 rentals, 0 under contract), 1 held: 1 words left over in the name'.replace('1 words left over in the name', '1 a town that is not known')]);
+  check('...and once a day', [(await go(c, { home: a.h })).r.skipped, c.calls.length], ['Already built today.', 1]);
+  check('it asks for the light columns and our own people only', [c.asked.find(x => x[0] === 'deal_parties')[1], /terms|\*/.test(c.asked.map(x => x[2]).join()), c.asked.find(x => x[0] === 'sync_runs')[1]], [{ ours: true }, false, { kind: 'asana', ok: true, 'totals->>full': 'true' }]);
+  c = db(); a = await go(c, { now: NOW - 2 * 60000 });
+  check('before 4:45 in New York it does nothing, and the day is not used up', [a.r.skipped, c.asked.length, fs.existsSync(path.join(a.h, X.RUN_FILE))], ['Not before 4:45.', 0, false]);
+  const h = home(); fs.writeFileSync(path.join(h, X.RUN_FILE), '{oops'); c = db(); a = await go(c, { home: h });
+  check('a damaged run file counts as built today, and is written afresh', [a.r.ok, c.asked.length, JSON.parse(fs.readFileSync(path.join(h, X.RUN_FILE), 'utf8'))], [false, 0, { day: '2026-12-21' }]);
+  check('by hand it runs at any hour, on any day', (await go(db(), { home: h, now: NOW - 3 * 3600000, force: true })).r.ok, true);
+  const refused = async over => { const d = db(over), x = await go(d); return [x.r.ok, d.calls.length, x.log[0].replace(/^.*\(/, '(')]; };
+  check('it writes nothing with no sold list, no full read, an old full read, or a read past 3,000 rows', [await refused({ deal_sold_list: [] }), await refused({ sync_runs: [] }), await refused({ sync_runs: [{ started_at: '2026-12-17T08:00:00Z' }] }), await refused({ asana_tasks: Array(3001).fill({}) })],
+    [[false, 0, '(the sold list has not been imported yet)'], [false, 0, '(Asana has not been read in full yet)'], [false, 0, '(Asana was last read in full more than 3 days ago)'], [false, 0, '(asana_tasks has more than 3000 rows)']]);
+  check('a refusal from the database is logged by its number, never its words', [await refused({ refuse: true }), await refused({ places: Object.assign(new Error('12 Example Street'), { status: 500 }) })], [[false, 1, '(the database refused it, HTTP 400)'], [false, 0, '(the database refused it, HTTP 500)']]);
+
+  check('a much shorter set is refused with its two counts', await refused({ short: true }), [false, 1, '(the new set is more than 20 rows shorter: 700 now, 1 given; --force lets it through)']);
+  check('a fault in the build is not blamed on the database', await refused({ asana_tasks: [null] }), [false, 0, '(the database could not be reached, or something failed before it was asked)']);
+  { const c2 = db(), early = await go(c2, { now: NOW - 3 * 3600000, force: true }); check('a hand run in the small hours leaves the morning run its turn', [early.r.ok, (await go(c2, { home: early.h })).r.saved], [true, 1]); }
+  const raws = raw.slice(0, 2), exportsDir = path.join(dir, 'exports'); fs.mkdirSync(exportsDir);
+  const imp = (d, more) => X.importList(Object.assign({ client: d, cfg, raw, at: NOW, roster: ROSTER, initials: INITIALS, exportsDir }, more));
+  c = db(); let b = await imp(c); const said = X.report(b).join('\n');
+  check('the import is a dry run unless told: nothing is written, the stored list is not read', [c.calls.length, c.asked.some(x => x[0] === 'deal_sold_list'), b.applied, b.dropped.length], [0, false, false, 1]);
+  check('what it prints holds a row number and a gid, and no address, name or price', [/row 6: a State other than/.test(said), /held/.test(said), /Example|Sample|Private|1000000|2000000/.test(said)], [true, true, false]);
+  const err = async p => { try { await p; return null; } catch (e) { return [!!e.plain, /backup/.test(e.message)]; } };
+  check('--apply needs a backup from the last hour that holds both new tables', [await err(imp(db(), { apply: true })), await (async () => { const d = path.join(exportsDir, 'supabase-backup-a'); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'manifest.json'), JSON.stringify({ takenAt: new Date(NOW - 60000).toISOString(), tables: { deal_sold_list: 0, deal_closings: 'not created yet' } })); return err(imp(db(), { apply: true })); })()], [[true, true], [true, true]]);
+  fs.writeFileSync(path.join(exportsDir, 'supabase-backup-a', 'manifest.json'), JSON.stringify({ takenAt: new Date(NOW - 60000).toISOString(), tables: { deal_sold_list: 0, deal_closings: 0 } }));
+  c = db(); await imp(c, { apply: true });
+  check('...then the list goes in first, without its sheet rows, and the set after it', [c.calls.map(x => [x[0], x[1].rows.length, x[1].force]), Object.keys(c.calls[0][1].rows[0])], [[['replace_deal_sold_list', raws.length, false], ['replace_deal_closings', 3, false]], ['market', 'address', 'unit', 'town', 'zip', 'price', 'closed_on']]);
+  c = db({ had: { deal_closings: 700 } });
+  const short = await imp(c, { apply: true }).then(() => null, e => [!!e.plain, /700 now, 3 given/.test(e.message)]);
+  check('...and when either set would be much shorter, neither is written, unless forced', [short, c.calls.length, (await imp(c, { apply: true, shorter: true })).applied, c.calls.length], [[true, true], 0, true, 2]);
+  check('an old backup does not do', X.freshBackup(exportsDir, NOW + 2 * 3600000), false);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log(pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('FAIL ' + (e.stack || e)); process.exit(1); });

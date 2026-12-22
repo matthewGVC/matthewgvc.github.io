@@ -522,6 +522,34 @@ function part(n) {
   check('houses: Florida suggests its own', await p.$$eval('#apSug button', e => e.map(x => x.textContent)), ['1 Test Way']);
   await t.ctx.close();
 
+  /* ---------- arriving with no market pressed ---------- */
+  for (const [who, member, pick] of [['Matt', undefined, true], ['Jonathan', { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, true], ['an ops manager with two markets', { name: 'Some One', initials: 'SO', role: 'ops', market: null, markets: ['NJ', 'FL'] }, true], ['an ops manager with one', NYC, false]]) {
+    t = await open(browser, { sw: ON_ALL, member });
+    p = t.page;
+    check('arriving, ' + who + ': the page opens as the new form, with both choices' + (pick ? ' and no market chosen for them' : ', on their own market'),
+      [(await goState(p)), await p.$$eval('#apWhat button', e => e.length), (await p.$$('#apMkt [aria-pressed="true"]')).length, await p.$eval('#apLead', s => s.options[0].textContent), await visible(p, '#apMail'), t.errors],
+      [[true, 'Start the listing'], 2, pick ? 0 : 1, pick ? 'Choose a market first' : 'Choose an agent', !pick, []]);
+    if (pick) {
+      await p.fill('#apAddress', '12 Test Ave'); await p.click('#apWhatFolder');
+      check('arriving, ' + who + ': Just a folder works before a market is pressed, and what was typed stays', [await goState(p), await p.inputValue('#apAddress')], [[true, 'Make the folder'], '12 Test Ave']);
+      await p.click('#apWhatNew'); await p.click('[data-mkt="NJ"]');
+      check('arriving, ' + who + ': a market pressed fills the agents and keeps the address', [await p.$eval('#apLead', s => s.options.length > 2), await p.inputValue('#apAddress')], [true, '12 Test Ave']);
+    }
+    await t.ctx.close();
+  }
+  t = await open(browser, { sw: ON_NYC });
+  check('arriving, with only New York on: the short form until a market is pressed', [await goState(t.page), await t.page.$('#apWhat')], [[true, 'Make the folder'], null]);
+  await t.ctx.close();
+
+  /* ---------- just a folder in a state with towns: a listing in another town is not this property ---------- */
+  t = await open(browser, { sw: ON_ALL, props: [deal({ id: 'fl1', market: 'FL', address: '12 Elm St', unit: null, city: 'Delray Beach', label: '12 Elm St' })] });
+  p = t.page;
+  await p.click('[data-mkt="FL"]'); await p.click('#apWhatFolder'); await p.fill('#apAddress', '12 Elm St'); await p.fill('#apTown', 'Delray Beach');
+  check('just a folder in Florida: the town is asked, and the same town is already here', [(await text(p, '#apStop')).slice(0, 29), await visible(p, '#apGo')], ['This property already exists.', false]);
+  await p.fill('#apTown', 'Boca Raton');
+  check('just a folder in Florida: the same street in another town can be added', [await text(p, '#apStop'), await goState(p)], ['', [false, 'Make the folder']]);
+  await t.ctx.close();
+
   /* ---------- who can lead one: everyone on the roster where Asana has no Point Person field ---------- */
   t = await open(browser, { sw: ON_ALL });
   for (const mk of ['NYC', 'NJ', 'FL']) {

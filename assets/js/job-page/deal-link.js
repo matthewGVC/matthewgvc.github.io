@@ -32,13 +32,13 @@
 
   function dayOf(m) { return String((m && typeof m === 'object' ? m.on : m) || '').slice(0, 10); }
   function closed(row) { return row.stage === 'Sold' || row.stage === 'Rented'; }
-  /* the first day a closed record could be this listing's: the day it was listed or signed. With neither, one still in Prep
-     or Active, or off the market, has closed nothing, so every closed record came before it; any other gets two years before it closed, or
+  /* the first day a closed record could be this listing's: the day it was listed or signed. With neither, one that is not
+     in contract, sold or rented has closed nothing, so every closed record came before it; any other gets two years before it closed, or
      before its row here was made (a listing older than the workspace has a row younger than itself) */
   function began(row) {
     var ms = row.milestones || {}, day = [dayOf(ms.listedOn), dayOf(ms.exclusiveOn)].filter(Boolean).sort()[0];
     if (day) return day;
-    if (row.stage === 'Prep' || row.stage === 'Live' || row.stage === 'Off market') return '9999';
+    if (!closed(row) && row.stage !== 'In contract') return '9999';
     var end = dayOf(ms.closedOn) || String(row.created_at || '').slice(0, 10);
     return /^\d{4}/.test(end) ? (+end.slice(0, 4) - 2) + end.slice(4) : '';
   }

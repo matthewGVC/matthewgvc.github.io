@@ -51,7 +51,7 @@
 .ap-here .ap-path{background:var(--gvc-card)}
 .ap-ways{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 14px;align-items:center}
 .ap-ways p{font-size:14px;line-height:1.45;color:var(--ink-soft);margin:0}
-.ap-form > .ap-err:empty,.ap-here:not(.on):not(:has(.ap-stop:not(:empty))){display:none}
+.ap-form > .ap-err:empty,.ap-mail:empty,.ap-here:not(.on):not(:has(.ap-stop:not(:empty))){display:none}
 .ap-sure{display:grid;gap:10px}
 .ap-need{font-size:13px;color:var(--ink);margin:0}
 .ap-need:empty{display:none}
@@ -149,10 +149,12 @@
   }
   function plan() { return FP.of(f); }
   // the new form is for a market the switch names; a request on screen says for itself which kind it is
-  function canStart() { return startOn.indexOf(f.market) !== -1; }
+  // with no market pressed yet, it is the new form when every market the person may use is on
+  function onIn(list) { return f.market ? list.indexOf(f.market) !== -1 : list.length > 0 && list.length === mine.length; }
+  function canStart() { return onIn(startOn); }
   function starting() { return req ? req.start_listing === true : canStart() && !f.only; }
-  // a new listing says its town where two towns can hold one street and number; its folder uses it only where the rule does
-  function townAsked() { return FP.townRequired(f.market, f.type) || (starting() && MK.townMatters(f.market)); }
+  // the town is asked where two towns can hold one street and number, so one town's listing never answers for the other's; the folder uses it only where the rule does
+  function townAsked() { return FP.townRequired(f.market, f.type) || ((starting() || canStart()) && MK.townMatters(f.market)); }
   function townKey(t) { return FR.tidy(String(t || '').replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/gi, ' ')).toLowerCase(); }
 
   /* the agents a listing can be led by, this market's and the founders. In New York only the people Asana's Point Person field can name, by their
@@ -191,7 +193,7 @@
   /* the listings at the street number typed, closed ones too: one read a number, newest first; [] until it lands, or when it fails */
   function readThere() {
     var m = /^(\d+)\s+\S/.exec(FR.tidy(f.address)), key = m && f.market + '|' + m[1];
-    if (!key || there[key]) return;
+    if (!key || !f.market || there[key]) return;
     there[key] = [];
     P.call('/rest/v1/properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city&market=eq.' + f.market +
       '&core->>address=ilike.' + m[1] + encodeURIComponent(' ') + '*&order=created_at.desc&limit=50').then(function (r) { there[key] = r || []; if (!req) refresh(); }, function () { /* the page then promises only the rule's path */ });
@@ -267,7 +269,7 @@
     if (canStart()) readThere();
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
         mine.map(function (c) { return '<button type="button" id="apMkt' + c + '" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
-    var what = !canStart() ? (paused.indexOf(f.market) === -1 ? '' : '<p class="ap-need" id="apPaused">New listings are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for just a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
+    var what = !canStart() ? (!onIn(paused) ? '' : '<p class="ap-need" id="apPaused">New listings are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for just a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
         '<button type="button" id="apWhatNew" data-only="" aria-pressed="' + !f.only + '">A new listing</button><button type="button" id="apWhatFolder" data-only="1" aria-pressed="' + f.only + '">Just a folder</button></div></div>';
     var type = '<div class="ap-row"><span class="lbl" id="apTypeL">Sale or rental</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
         '<button type="button" id="apSale" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" id="apRental" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>';
@@ -282,18 +284,18 @@
       return '<div class="ap-form">' + market + what + type + address + hint + town + (canStart() ? box : '') + '<div class="ap-form" id="apRest"' + (here ? ' hidden' : '') + '>' + where +
         '<div class="ap-acts" style="margin-top:0"><button class="b primary" type="button" id="apGo"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('folder') + 'Make the folder</button>' + PRE() + '</div></div>' + error;
     }
-    var people = leads();
+    var people = f.market ? leads() : [];
     if (f.lead && !people.some(function (a) { return a.id === f.lead; })) f.lead = '';
     // everything that decides whether the property is already here comes first; then that answer; then, only when it isn't, what starts a listing
     return '<div class="ap-form">' + market + what + type + address +
       '<p class="ap-hint" id="apHow"' + (here ? ' hidden' : '') + '>' + (house ? 'Start with the street number, like 12 Elm St. Leave Unit blank for a house.' : 'Start with the street number, like 153 E57. Leave Unit blank for a house or a whole building.') + '</p>' +
       '<div class="ap-sug" id="apSug"' + (here ? ' hidden' : '') + '>' + sugHtml() + '</div>' + town +
       box + '<p class="ap-need" id="apBack">' + backHtml(s) + '</p>' +
-      '<div class="ap-form" id="apRest"' + (here ? ' hidden' : '') + '><label class="ap-row"><span class="lbl">Point person</span><select class="inp" id="apLead"><option value="">Choose an agent</option>' +
+      '<div class="ap-form" id="apRest"' + (here ? ' hidden' : '') + '><label class="ap-row"><span class="lbl">Point person</span><select class="inp" id="apLead"><option value="">' + (f.market ? 'Choose an agent' : 'Choose a market first') + '</option>' +
         people.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === f.lead ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></label>' +
       '<p class="ap-hint">The agent who leads the listing. Every other fact is filled in on the listing\'s page.</p>' + where +
       // why the button waits sits beside the button
-      '<div><p class="ap-mail" id="apMail">' + esc(MK.startWords(f.market, f.type).before) + '</p><div class="ap-acts" style="margin-top:0"><button class="b primary" type="button" id="apGo" aria-describedby="apNeed apMail"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + 'Start the listing</button>' + PRE() + '</div><p class="ap-need" id="apNeed" style="margin-top:8px">' + esc(needWord(w, s)) + '</p></div></div>' + error;
+      '<div><p class="ap-mail" id="apMail">' + esc(f.market ? MK.startWords(f.market, f.type).before : '') + '</p><div class="ap-acts" style="margin-top:0"><button class="b primary" type="button" id="apGo" aria-describedby="apNeed apMail"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + 'Start the listing</button>' + PRE() + '</div><p class="ap-need" id="apNeed" style="margin-top:8px">' + esc(needWord(w, s)) + '</p></div></div>' + error;
   }
   function placeOf() { return req.address + (req.unit ? ' - ' + req.unit : ''); }
   // the place in a listing ask's own sentences, as people write it (a folder's or a task's name is the rule's, never this)

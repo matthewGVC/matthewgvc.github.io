@@ -893,7 +893,9 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
     // a development shows its phase (dev-milestones.js stage word); the step its build is on (Asana's schedule) is the hover
     var dj = kind === 'dev' ? j : dv ? state.devJob : null;
     var own = '<span class="chip ' + j.chip + '">' + esc(W.stageWord(j.stage, j.kind, r.asana)) + '</span>';
-    var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? (dv && state.listed ? own + ' ' : '') + '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + esc(dj.stage) + '</span>' : own;
+    // a development that is one house, with its Stages and dates card or listed: the house's own stage first, then the development's phase, named as that
+    var carded = !!dv && !!JP.stageAsk && JP.stageAsk.houseCard(c), two = !!dv && (state.listed || carded);
+    var stage = isArchived() ? '<span class="chip">Archived</span>' : dj ? (two ? own + ' ' : '') + '<span class="chip"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + (carded ? 'Development: ' : '') + esc(dj.stage) + '</span>' : own;
     // "Take it off the market" (stage-ask.js, R3): a link in the Stages and dates card's header (steps(sa)) and its line under the name; both hosts stay empty where there is nothing to ask
     var sa = kind === 'listing' && JP.stageAsk && JP.stageAsk.houseCard(c) ? JP.stageAsk.html(c) : null;
     page('<div class="hd"><div><h1>' + esc(j.name) + ' ' + stage + '</h1>' +

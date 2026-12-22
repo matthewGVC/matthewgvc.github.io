@@ -4420,6 +4420,13 @@ function part(n) {
     check('still being built: the line is for those who may mark a stage there', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ), { members: [JAMES] }), drawn(book('sale', { stage: 'Prep' }, TJ), AG('NJ'))]), [[null, null, BUILT], [null, null, null]]);
     /* on the pipeline too */
     const REL = S('stage-write-pipeline', 'on'), NJ = S(KIND.NJ, 'on+back'), held = (sw, o) => drawn(book('sale', Object.assign({ asana_gid: HELD }, o), null, sw));
+    const PIPE = 'This listing is on the new development pipeline too, so it can\'t be moved from here. To take it off the market, move it in Asana.';
+    { const line = async (sw, o, a, who) => { const x = await go(book('sale', Object.assign({ asana_gid: HELD }, o), a, sw), who), r = [await text(x.page, '#stagePipeline'), await text(x.page, '#stageBringBack'), await text(x.page, '#stageBuilding')]; await x.ctx.close(); return r; };
+      check('on the pipeline too: one line says why there is no control, switched on or off, and goes once it is released', await Promise.all([line([NJ]), line([]), line([NJ, REL]), line([NJ], { asana_gid: '1207' })]), [[PIPE, null, null], [PIPE, null, null], [null, null, null], [null, null, null]]);
+      check('on the pipeline too: off the market, or in a deal, the line that says how stands alone; still being built says so instead; nothing once sold or completed', await Promise.all([line([NJ], { stage: 'Off market' }, Object.assign({ fields: { [X]: '2026-11-02' } }, GR)), line([NJ], { stage: 'In contract' }), line([NJ], { stage: 'Prep' }, TJ), line([NJ], { stage: 'Sold' }), line([NJ], {}, { completed: true })]),
+        [[null, QOFF, null], [null, QDEAL, null], [null, null, BUILT], [null, null, null], [null, null, null]]);
+      check('on the pipeline too: the line is for those who may mark a stage there', await Promise.all([line([NJ], {}, null, { members: [JAMES] }), line([NJ], {}, null, AG('NJ'))]), [[PIPE, null, null], [null, null, null]]);
+      if (process.env.SHOTS) for (const width of [1280, 390]) { const y = await go(book('sale', { asana_gid: HELD }, null, [NJ])); await y.page.setViewportSize({ width, height: 844 }); await settle(y.page); await y.page.screenshot({ path: process.env.SHOTS + '/r11-on-the-pipeline-' + width + '.png' }); await y.ctx.close(); } }
     check('on the pipeline too: no control until it is released, by a fresh word that says on; the same home off that list has it', [(await held([NJ]))[0], (await held([NJ, REL]))[0], (await held([REL]))[0], (await held([NJ, S('stage-write-pipeline', 'on', { checked_at: iso(Date.now() - 16 * 60e3) })]))[0], (await held([NJ, S('stage-write-pipeline', 'off')]))[0], (await held([NJ], { asana_gid: '1207' }))[0]],
       [null, OFF, null, null, null, OFF]);
     { const x = await go(book('sale'));
@@ -4433,9 +4440,12 @@ function part(n) {
     const DEV = { path: '/workspace/job/?dev=619-example-ave' };
     const card = async (rows, o) => { const x = await go(rows, Object.assign({}, DEV, o)); const r = [await n(x.page, '#stagesCard'), await text(x.page, '#stageAskBtn')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
     { const x = await go(house(), DEV), p = x.page;
-      check('one house, listed: the Stages and dates card sits under the header and above Milestones, with the house\'s stages; the chip still says the phase and Milestones stays',
+      check('one house, listed: the Stages and dates card sits under the header and above Milestones, with the house\'s stages, and Milestones stays',
         await p.evaluate(() => { const c = document.getElementById('stagesCard'), m = document.getElementById('msHost'), h = document.querySelector('.hd'), F = Node.DOCUMENT_POSITION_FOLLOWING;
           return [!!(h.compareDocumentPosition(c) & F), !!(c.compareDocumentPosition(m) & F), !!c.querySelector('.step.cur') && /Active|Live/.test(c.querySelector('.step.cur').textContent), !!document.querySelector('#msList'), document.querySelector('h1').textContent.indexOf('619 Example Ave') === 0, document.querySelectorAll('h1 .chip').length >= 1]; }), [true, true, true, true, true, true]);
+      const chips = async pg => pg.$$eval('.hd h1 .chip', e => e.map(c => c.textContent));
+      check('one house, listed: the header says the stage the card says, then names the other as the development\'s', [await chips(p), /Live/.test(await p.$eval('#stagesCard .step.cur', e => e.textContent))], [['Live', 'Development: Design'], true]);
+      { const y = await go(house({ stage: 'Prep' }, TJ), DEV), z = await go(house({ market: 'NYC' }, null, []), DEV); check('one house: with no card (still being built, or New York) the header is as it was', [await chips(y.page), await chips(z.page)], [['Design'], ['Design']]); await y.ctx.close(); await z.ctx.close(); }
       check('one house, listed: no Change the dates there, no page errors', [await n(p, '#datesBtn'), x.errors], [0, []]);
       for (const width of [1280, 390]) { await p.setViewportSize({ width, height: 844 }); await settle(p); check('one house at ' + width + ': nothing scrolls sideways', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r11-one-house-' + width + '.png' }); }
       await p.click('#stageAskBtn'); await p.click('[data-stage-move="lost"]');

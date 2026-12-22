@@ -232,8 +232,8 @@
   function stopHtml(s) { return s ? esc(s.text) + (s.href ? ' <a class="tap" href="' + esc(s.href) + '">' + esc(s.link) + '</a>' : '') : ''; }
   function ready(w, s) { return !!w.path && (!starting() || (!!f.lead && !s && !noTown())); }
   function noTown() { return townAsked() && !FR.tidy(f.town); }
-  // the button's reason, said only when the town or the point person is the one thing missing
-  function needWord(w, s) { return !starting() || !w.path || s || !f.lead === noTown() ? '' : f.lead ? NEED_TOWN : NEED; }
+  // the button's reason, once the address reads: the town first, then the point person
+  function needWord(w, s) { return !starting() || !w.path || s ? '' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   function formHtml() {
     var w = plan(), needTown = townAsked(), on = starting(), house = on && MK.townMatters(f.market), s = on ? stopOf() : null, fresh = on ? freshHtml(s) : '';

@@ -126,7 +126,7 @@ async function search(page, q) {
     if (process.env.SHOTS) { await t.page.setViewportSize({ width: 390, height: 844 }); await t.page.screenshot({ path: process.env.SHOTS + '/house2-phone.png' }); }
     await t.ctx.close();
     t = await open(browser, 'matt', 'job/?dev=619-bradley');
-    check('job page, one home that is a listing: the header says Active, then the build\'s phase', await t.page.$$eval('.hd h1 .chip', l => l.map(c => c.textContent)), ['Active', 'Land & plans']);
+    check('job page, one home that is a listing: the header says Active, then the development\'s phase by name', await t.page.$$eval('.hd h1 .chip', l => l.map(c => c.textContent)), ['Active', 'Development: Land & plans']);
     if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/bradley.png' });
     check('job page, one home: the development\'s title, no such line', await sub(t.page), ['619 Bradley', [], 'NJ']);
     await t.ctx.close();

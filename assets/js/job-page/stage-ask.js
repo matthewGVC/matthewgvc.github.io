@@ -135,9 +135,9 @@
   }
   /* a development's one house: its row may leave the development unsaid */
   function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }
-  /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only outside New York and
-     once the house is no longer being built */
-  function houseCard(ctx) { return !ctx.dev || (ctx.row.market !== 'NYC' && !!SM() && !!SM().switchKind(ctx.row.market) && !built(ctx)); }
+  /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only where its market has one
+     (GVC_MARKETS.oneHouseStages) and once the house is no longer being built */
+  function houseCard(ctx) { return !ctx.dev || (!!MK() && MK().oneHouseStages(ctx.row.market) && !built(ctx)); }
   /* never moved from here: still being built, or on the new development pipeline too and not released */
   function stays(ctx) { return built(ctx) || (SM().onPipeline(ctx.row) && !(st.released && st.released.ok === true && st.released.detail === 'on' && age(st.released.checked_at) < FRESH_MS)); }
   function may(ctx) {
@@ -254,7 +254,7 @@
     var steps = (ctx.row.asana && ctx.row.asana.checklist) || [], stage = SM().of(move).to, adds = MK().asanaAdds(ctx.row, stage);
     text += after(ctx, stage);
     if (adds === false) return text;
-    if (ctx.row.market !== 'NYC') return text + (steps.some(function (b) { return (b && b.steps || []).length; }) ? ' It already has a checklist, so there ' + (adds ? 'will' : 'may') + ' be two. Nothing here removes the old one.' : '');
+    if (MK().asanaRule(ctx.row.market, 'openStepsOnly') !== true) return text + (steps.some(function (b) { return (b && b.steps || []).length; }) ? ' It already has a checklist, so there ' + (adds ? 'will' : 'may') + ' be two. Nothing here removes the old one.' : '');
     var open = steps.some(function (b) { return (b && b.steps || []).some(function (x) { return x && x.done === false; }); });
     return text + (open ? TWO_SETS : '');
   }
@@ -272,13 +272,16 @@
       list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + esc(rowLabel(ctx, k)) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
   }
+  function asanaLink(ctx, t) {
+    var esc = ctx.esc, link = String((ctx.row.asana && ctx.row.asana.permalink) || '');
+    return /^https:\/\/app\.asana\.com\//.test(link) ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : esc(t);
+  }
   /* the quiet line: how a listing comes back, or a deal that falls through, is done in Asana. For the people who may see the control; no button.
      Drawn by lineHtml only when no control is drawn and no line sits under the name. */
   function bringBackHtml(ctx) {
     var r = ctx.row, stage = r && r.stage, esc = ctx.esc;
     if (!SM() || SM().ASANA_ONLY.indexOf(stage) === -1 || !fits(ctx) || !may(ctx)) return '';
-    var link = String((r.asana && r.asana.permalink) || '');
-    var a = function (t) { return /^https:\/\/app\.asana\.com\//.test(link) ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : esc(t); };
+    var a = function (t) { return asanaLink(ctx, t); };
     var html = stage === 'Off market'
       ? 'To bring it back, ' + a('move it in Asana') + '.' + esc(after(ctx, 'Prep', true))
       : 'If the deal falls through, ' + a('move it back to Active in Asana') + '.';
@@ -289,6 +292,12 @@
     var s = ctx.row && ctx.row.stage;
     if (!SM() || !fits(ctx) || !may(ctx) || !built(ctx) || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     return '<p class="sa-line sa-quiet" id="stageBuilding">This house is still being built. When it\'s ready to list, move it to In Prep to List in Asana.</p>';
+  }
+  /* a listing on the new development pipeline too, not released: why there is no control. Off the market and in a deal the quiet line above says how */
+  function pipelineHtml(ctx) {
+    var s = ctx.row && ctx.row.stage;
+    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || !SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
+    return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. To take it off the market, ' + asanaLink(ctx, 'move it in Asana') + '.</p>';
   }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
      failed loud move, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
@@ -308,7 +317,7 @@
       out += '<p class="sa-line' + (l.kind === 'failed' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
     // the quiet line only when no control is drawn and no line is drawn under the name
-    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || bringBackHtml(ctx));
+    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx));
   }
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */

@@ -380,6 +380,8 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
   check('checklist: New Jersey\'s is for the list side; New York\'s rule asks no side', [adds(T('NJ', { [X]: null }, { side: 'buy' })), adds(T('NYC', { [X]: null }, { side: 'buy' }))], [false, true]);
   check('checklist: a New Jersey rental (Landlord, not List Side) can\'t be told while the date is empty', [adds(T('NJ', { [X]: null }, { kind: 'rental' })), adds(T('NJ', { [X]: '2026-11-02' }, { kind: 'rental' })), adds(T('NYC', { [X]: null }, { kind: 'rental' }))], [null, false, true]);
   check('checklist: into Active or the Graveyard, none in any market, whatever is known', ['NYC', 'NJ', 'FL'].map(m => [adds(T(m, { [X]: null }), 'Live'), adds(T(m, {}), 'Off market')]), Array(3).fill([false, false]));
+  check('markets: the Stages and dates card on a one-house development, and a second checklist said only over open steps', ['NYC', 'NJ', 'FL', null].map(m => [MK.oneHouseStages(m), MK.asanaRule(m, 'openStepsOnly')]), [[false, true], [true, null], [true, null], [false, null]]);
+  check('markets: the pages\' stage control asks markets.js, and tests no market by name', /'(NYC|NJ|FL)'/.test(require('fs').readFileSync(require('path').join(__dirname, '../assets/js/job-page/stage-ask.js'), 'utf8')), false);
   check('markets: a rule nobody named is not known', [MK.asanaRule('NYC', 'nope'), MK.asanaRule('NYC', 'toString')], [null, null]);
 }
 

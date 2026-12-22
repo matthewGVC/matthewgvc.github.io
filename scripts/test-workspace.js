@@ -2720,9 +2720,9 @@ function part(n) {
 
   /* ---------- a home for sale and for rent at once: "Also for rent" on the Overview, Resell and the search ---------- */
   if (part(16)) {
-    const both = o => {
+    const both = (o, sr) => {
       const R = rowsFor({ de_listings: [Object.assign({ de_listing_id: '9301', kind: 'rental', feed: 'featured', property_id: 'p1', last_seen: iso(NOW - 864e5), raw: { price: 4000, status: 'Active', listingUrl: 'https://www.elliman.com/listing/sample/9301' } }, o)] });
-      Object.assign(R.properties[0], { stage: 'Accepted offer', asana: Object.assign({}, R.properties[0].asana, { section: '🔵 Accepted Offer/Attorney Review', fields: { 'Sale/Rent': 'For Rent' } }) });
+      Object.assign(R.properties[0], { stage: 'Accepted offer', asana: Object.assign({}, R.properties[0].asana, { section: '🔵 Accepted Offer/Attorney Review', fields: { 'Sale/Rent': sr || 'For Sale or Rent' } }) });
       return R;
     };
     const asked = t => t.urls.filter(u => /de_listings/.test(u)).length;
@@ -2769,6 +2769,12 @@ function part(n) {
       t = await open(browser, { path: '/workspace/jobs/', rows: both(), viewport: { width, height: 844 } });
       check('also for rent, Resell at ' + width + ': under the name, one row', [await t.page.$$eval('#rows td.nm', e => e.filter(x => /100 Example/.test(x.textContent)).map(x => x.querySelector('small').textContent)), asked(t), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), t.errors], [['Testville · Also for rent'], 1, true, []]);
       if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/resell-' + width + '.png', fullPage: true });
+      await t.ctx.close();
+      // Asana has the home as For Rent, so the deal is the rental's
+      t = await see({ rows: both({}, 'For Rent'), viewport: { width, height: 844 } });
+      check('the offer is on the rental, Overview at ' + width + ': seen once, not cut off, no sideways scroll', await t.page.evaluate(() => { const on = [...document.querySelectorAll('#jobs .pj-m, #jobs .pj-r')].filter(e => e.getClientRects().length && /The offer is on the rental/.test(e.textContent));
+        return [on.length, on.every(e => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), document.documentElement.scrollWidth <= innerWidth + 1, /Also for rent/.test(document.querySelector('#jobs').textContent)]; }), [1, true, true, false]);
+      if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/onrental-' + width + '.png', fullPage: true });
       await t.ctx.close();
     }
   }

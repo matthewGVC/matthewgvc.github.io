@@ -72,6 +72,10 @@ check('every item has the shape', Object.keys(M.check(job({ de_stage: 'In contra
 const ao = { stage: 'Accepted offer', asana: { status: 'Accepted Offer/Attorney Review', section: 'Accepted Offer/Attorney Review',
   stageFromStatus: 'Accepted offer', stageFromSection: 'Accepted offer', statusSince: '2026-10-03' } };
 check('M1: Accepted offer 14 days, DE Active → not yet', has(M.check(job(ao), ctx({ now: '2026-10-17T16:00:00Z' })), 'M1').length, 0);
+{ // the offer is the rental's: the sale is rightly still Active at Elliman
+  const sr = (v, o) => { const j = job(Object.assign({}, ao, { kind: 'sale' }, o)); j.asana = Object.assign({}, j.asana, { fields: Object.assign({}, j.asana.fields, { 'Sale/Rent': v }) }); return has(M.check(j, ctx({ now: '2026-10-18T16:00:00Z' })), 'M1').length; };
+  check('M1: an offer on the rental says nothing about the sale', [sr('For Rent'), sr('For Sale'), sr('For Sale or Rent'), sr('For Rent', { kind: 'rental' })], [0, 1, 1, 1]);
+}
 let m1 = has(M.check(job(ao), ctx({ now: '2026-10-18T16:00:00Z' })), 'M1');
 check('M1: day 15 → fires', m1.length, 1);
 check('M1: text', m1[0] && m1[0].text, 'Asana says Accepted offer since 3 Oct; DE still says Live.');

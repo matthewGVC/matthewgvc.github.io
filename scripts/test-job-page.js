@@ -4295,7 +4295,7 @@ function part(n) {
     await p.evaluate(() => GVC_JP.redraw());
     check('also for rent: a redraw keeps the line and asks nothing again', [await line(), asked()], [FOR, 1]);
     await t.ctx.close();
-    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. Asana has this home as For Rent.'], ['In contract', 'For Rent', '. Asana has this home as For Rent.'], ['In contract', 'For Sale', ''], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
+    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. The accepted offer is on the rental: Asana has this home as For Rent.'], ['In contract', 'For Rent', '. The contract is on the rental: Asana has this home as For Rent.'], ['In contract', 'For Sale', ''], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
       await at(both({ stage }, {}, sr));
       check('also for rent: ' + stage + ', Asana says ' + sr, await line(), FOR + more);
       await t.ctx.close();

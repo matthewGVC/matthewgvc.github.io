@@ -470,6 +470,8 @@
         var ar = RANK[stage], dr = RANK[deStage];
         var deAhead = stage === 'Off market' ? (deStage === 'Sold' || deStage === 'Rented') : dr > ar;
         var asanaAhead = stage === 'Off market' ? !deAhead : ar > dr;
+        // a home for sale and for rent at once: Asana's For Rent says the deal is the rental's, so the sale is rightly still Active at Elliman
+        if (asanaAhead && job.kind === 'sale' && deStage === 'Live' && (stage === 'Accepted offer' || stage === 'In contract') && String(f['Sale/Rent'] || '').trim() === 'For Rent') asanaAhead = false;
         var vals = { asana: stage, de: deStage };
         var moved = stage === 'Prep' && deStage === 'Live' && typeof a.relistAt === 'string' && !isNaN(Date.parse(a.relistAt)) ? MAP.localDay(a.relistAt) : null;
         if (moved) {   // the workspace sent it back to Prep on purpose, so it is Elliman that lags

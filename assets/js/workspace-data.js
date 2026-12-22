@@ -62,12 +62,14 @@
                            with the value: "MLS number set to 123456", "Exclusive date set
                            to 27 May", "DE stage moved to In contract". DE's 0 sq ft or
                            0 baths reads as blank (GVC_FACTS.deBlank, Match's M4 rule).
-     alsoRent(row, rentals, now?) → { rent, status, href, active, asanaForRent } | null: a home for sale that Elliman lists as a rental too.
+     alsoRent(row, rentals, now?) → { rent, status, href, active, onRental } | null: a home for sale that Elliman lists as a rental too.
                            `row` is a listing row or its Job; `rentals` the de_listings rows read with alsoRentPath(propertyId?). Null unless
                            the row mayAlsoRent (our own sale, still open) and Elliman's rental of it, not marked "Not ours", was seen in the
                            last 7 days and is Active, under contract or Pending. status is Elliman's word; active: it is still for rent;
-                           asanaForRent: in a deal, and Asana's Sale/Rent is For Rent (needs the row's `asana`)
-     alsoRentWord(row, rentals) → 'Also for rent' while that rental is active, else '' (the lists and the search)
+                           onRental: in a deal, and Asana's Sale/Rent is For Rent, so the offer or contract is the rental's and the
+                           sale is still open: 'offer' | 'contract' | null (Matt, 2026-12-22; a row's `asana`, a Job's `saleRent`)
+     alsoRentWord(row, rentals) → 'The offer is on the rental' or 'The contract is on the rental', else 'Also for rent' while that rental is
+                           active, else '' (the lists and the search)
      postsOf(rows)        → { posted, coming } a job's social posts (asana_tasks kind 'post'),
                            newest first; "Did Not Post" left out
      fieldLabel(field)    → a field's name in words, from one map: the facts list's labels
@@ -607,7 +609,7 @@
         deStatus: p.de_status || de.status || null, deId: p.de_listing_id || null, listingUrl: core.listingUrl || de.listingUrl || null,
         folder: p.drive_folder || null, folderState: p.folder_state, pitchedOn: pitchedOn,
         steps: steps, stageIdx: steps.indexOf(p.stage === 'Rented' && steps.indexOf('Rented') === -1 ? 'Sold' : p.stage), done: done, bars: bars, ticks: ticks,
-        dates: datesOf(p.milestones, today), match: match, mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
+        dates: datesOf(p.milestones, today), match: match, mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), saleRent: saleRentOf(p), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
         activity: (p.scan && p.scan.weeks) || {}, flags: flags, last: dates.length ? dates[dates.length - 1] : null,
         href: 'job/?listing=' + encodeURIComponent(p.slug), version: p.version,
         closed: CLOSED.indexOf(p.stage) !== -1, archivedWhy: isArchived(p) ? archivedWhy(p, closedOn, movedOn) : null,
@@ -948,6 +950,8 @@
     return '/rest/v1/de_listings?kind=eq.rental&feed=eq.featured&ignored=is.false&property_id=' + (id ? 'eq.' + encodeURIComponent(id) : 'not.is.null') +
       '&select=property_id,kind,feed,ignored,last_seen,raw&order=last_seen.desc&limit=200';
   }
+  /* Asana's Sale/Rent, from a listing's row or its Job */
+  function saleRentOf(r) { return r.saleRent !== undefined ? r.saleRent : String((((r.asana || {}).fields) || {})['Sale/Rent'] || '').trim(); }
   var RENT_STATUS = ['Active', 'ActiveUnderContract', 'Pending'];   // any other: the rental is over, or not one we can put in words
   function alsoRent(row, rentals, now) {
     if (!mayAlsoRent(row)) return null;
@@ -961,9 +965,12 @@
     var raw = r.raw || {}, url = String(raw.listingUrl || '');
     return { rent: Number(raw.price) > 0 ? Number(raw.price) : null, status: deLabel(raw.status), href: url.indexOf('https://www.elliman.com/') === 0 ? url : null,
       active: raw.status === 'Active',
-      asanaForRent: (row.stage === 'Accepted offer' || row.stage === 'In contract') && String((((row.asana || {}).fields) || {})['Sale/Rent'] || '').trim() === 'For Rent' };
+      onRental: saleRentOf(row) !== 'For Rent' ? null : row.stage === 'Accepted offer' ? 'offer' : row.stage === 'In contract' ? 'contract' : null };
   }
-  function alsoRentWord(row, rentals) { var a = alsoRent(row, rentals); return a && a.active ? 'Also for rent' : ''; }
+  function alsoRentWord(row, rentals) {
+    var a = alsoRent(row, rentals);
+    return !a ? '' : a.onRental ? 'The ' + a.onRental + ' is on the rental' : a.active ? 'Also for rent' : '';
+  }
 
   /* ---------- the one date a row shows, and what is coming up (stage 11b) ----------
      keyDate(job, today) → null, or { kind, label, on, text }:

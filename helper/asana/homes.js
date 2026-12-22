@@ -9,13 +9,12 @@
      H.rowOf(home, props) → the home's listing: list side, not Archived, unit "House <lot>" or "<lot>", linked to that development
                             (first choice) or on its street
      H.names(home, name, core) → the task's name reads exactly "House <lot>" on the listing's own street, so it may name the listing
-     H.at(core, town, props) → { dev, lot, unsure, n } which development a home at this address joins (`town`: the one Asana names, or ''):
+     H.at(core, town, props) → { dev, lot, unsure, n, away } which development a home at this address joins (`town`: the one Asana names, or ''):
                             "House 2" or "2" is a lot's (D169: how a second house joins its lot; `lot` true), no unit is any development's on that
                             street. Never an archived one, and with both towns known and different, never (a development's towns are its own
                             and its houses'). One whose town is the task's wins over one whose town nobody knows; more than one left is `unsure`
-                            (`n` of them), and nobody joins
-     H.lotAt(core, town, props) → the same, a lot's house only: the development or null
-     H.ofProject(dev, task, props) → { fills, joins } for a listing task on a development's street while its own project is read: `fills` its
+                            (`n` of them), and nobody joins. `away` [{ dev, town }]: the ones the town alone kept it out of, so the run can say so
+     H.ofProject(dev, task, props) → { fills, joins, unsure, n, away } for a listing task on a development's street while its own project is read: `fills` its
                             milestones may come from it, `joins` its listing is the development's. One already linked to it is always both; for a
                             development from before the form, another town alone never takes a milestone away
      H.devAt(core, props)  → the live house development whose street and number this address is, whatever its unit says ("", "2", "House 2",
@@ -56,12 +55,12 @@ function knownHomes(o) {
   function pick(cands, town, props) {
     const t = String(town || '').trim(), rows = cands.map(d => ({ d, towns: townsOf(d, props) }));
     const same = t ? rows.filter(r => r.towns.some(x => GP.sameTown(x, t))) : [], left = same.length ? same : t ? rows.filter(r => !r.towns.length) : rows;
-    return { dev: left.length === 1 ? left[0].d : null, unsure: left.length > 1, n: left.length };
+    return { dev: left.length === 1 ? left[0].d : null, unsure: left.length > 1, n: left.length, away: left.length ? [] : rows.map(r => ({ dev: r.d, town: r.towns[0] })) };
   }
   const live = devs.filter(d => !d.archived_at);
   const onAny = street => live.filter(d => DA.ofDev(d).concat(/^\d/.test(d.label || '') ? [d.label] : []).some(s => A.sameStreet(s, street)));
   function at(core, town, props) {
-    const a = P.unitOf(core || {}), unit = String(a.unit || '').trim(), lot = /^(house\s+)?\d+$/i.test(unit), none = { dev: null, lot: false, unsure: false, n: 0 };
+    const a = P.unitOf(core || {}), unit = String(a.unit || '').trim(), lot = /^(house\s+)?\d+$/i.test(unit), none = { dev: null, lot: false, unsure: false, n: 0, away: [] };
     if (!a.address) return none;
     if (lot) return Object.assign(pick(live.filter(d => slugs.indexOf(d.slug) !== -1 && onStreet(d.slug, a.address)), town, props), { lot: true });
     return A.unitKey(unit) ? none : Object.assign(pick(onAny(a.address), town, props), { lot: false });
@@ -72,7 +71,7 @@ function knownHomes(o) {
     if (p && others.some(d => d.id === p.dev_project_id)) return { fills: false, joins: false };
     const got = pick([dev].concat(others), town, props), mine = got.dev === dev;
     const plain = !others.length && !(dev.facts || {}).address;   // from before the form, and alone on its street
-    return { fills: mine || plain, joins: mine || (plain && !!p), unsure: got.unsure, n: got.n };
+    return { fills: mine || plain, joins: mine || (plain && !!p), unsure: got.unsure, n: got.n, away: got.away };
   }
 
   function rowOf(home, props) {
@@ -84,7 +83,6 @@ function knownHomes(o) {
     const a = L.addrOf(name);
     return a.unit.toLowerCase() === 'house ' + home.lot.toLowerCase() && A.sameStreet(a.street, P.unitOf(core || {}).address);
   }
-  function lotAt(core, town, props) { const x = at(core, town, props); return x.lot ? x.dev : null; }
   function devAt(core, props) {
     const street = P.unitOf(core || {}).address, town = (core || {}).city;
     if (!street) return null;
@@ -103,7 +101,7 @@ function knownHomes(o) {
     const slug = on.length > 1 ? (pick(on.map(devOf).filter(Boolean), L.asanaTown({ asana: task })).dev || {}).slug : on[0];
     return slug ? slug + '#' + lotOf(a.unit) : null;
   }
-  return { of, rowOf, names, keyOf, at, lotAt, ofProject, devAt };
+  return { of, rowOf, names, keyOf, at, ofProject, devAt };
 }
 
 module.exports = { knownHomes };

@@ -211,7 +211,8 @@ async function writeRows(o, run, out, now) {
       // sale of that unit. A link made by hand is the listing's own de_listing_id, so it is `p` above and never comes here
       if (r.kind === 'rental' && !cached.ignored) {
         const sales = props.filter(x => x.kind === 'sale' && x.side !== 'buy' && (() => {
-          const u = P.unitOf(x.core); return !!u.unit && A.same(u.address, r.street) && A.unitKey(u.unit) === A.unitKey(r.unit);
+          const u = P.unitOf(x.core), z = v => String(v || '').slice(0, 5);   // two zips that differ: the same street name in another town
+          return !!u.unit && A.same(u.address, r.street) && A.unitKey(u.unit) === A.unitKey(r.unit) && !(z(r.zip) && z(x.core.zip) && z(r.zip) !== z(x.core.zip));
         })());
         const open = sales.filter(x => OPEN.indexOf(x.stage) !== -1), tied = sales.find(x => x.id === cached.property_id);
         if (open.length && (!cached.property_id || (tied && W.isArchived(tied) && open.length === 1))) entry.property_id = open[0].id;

@@ -171,6 +171,9 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     await moved([old('Sold'), fresh({ side: 'buy' })]), await moved([old('Sold'), fresh({ stage: 'Pitch' })])], ['old', 'old', 'old', 'old', 'old']);
   check('...never off a listing the twin rule could not have tied: a rental, another unit, one that is not here', [await moved([old('Rented', { kind: 'rental', de_listing_id: '1' }), fresh()]),
     await moved([old('Sold', { core: { address: '100 Example St', unit: '9Z' } }), fresh()]), await moved([fresh()], { property_id: 'elsewhere' })], ['old', 'old', 'elsewhere']);
+  const inZip = z => fresh({ core: { address: '100 Example St', unit: '4A', zip: z } });
+  check('...never to the same street in another town (two zips that differ); no zip, or the same, is no bar', [await moved([old('Sold'), inZip('08742')], {}, { zip: '08730' }),
+    await moved([inZip('08742')], { property_id: null }, { zip: '08730' }), await moved([old('Sold'), inZip('08730')], {}, { zip: '08730-1234' }), await moved([old('Sold'), inZip(null)], {}, { zip: '08730' })], ['old', null, 'new', 'new']);
   check('...never one a person linked by hand (the listing holds its Elliman id)', await moved([old('Sold', { de_listing_id: '900088' }), fresh()]), 'old');
 
   /* ---------- D78: Matt's typed price holds while DE's own price hasn't moved ---------- */

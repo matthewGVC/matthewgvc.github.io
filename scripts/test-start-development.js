@@ -2,8 +2,7 @@
    Browser tests for Start a development (workspace/start-development/, assets/js/dev-ask.js, R12) and its way in on the New Dev
    board. The database is a stand-in (made-up rows); the desktop app is this test, moving an ask along by hand.
 
-   Nobody may open the page yet: who-sees.js gains its page key and its 'startDev' line in the second half (7b). The first checks hold
-   the page and the button to that; the rest hand the browser who-sees.js with those two lines added, as 7b will write them.
+   and Make its Asana project on a development's page (assets/js/job-page/dev-project.js, 7b).
 
      BASE=http://localhost:8090 node scripts/test-start-development.js        (SHOTS=<folder> also saves a picture of each state)
    ============================================================ */
@@ -19,14 +18,6 @@ function check(name, got, want) {
   const g = JSON.stringify(got), w = JSON.stringify(want);
   if (g === w) { pass++; return; }
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
-}
-/* who-sees.js as the second half leaves it; once it holds the lines itself, it is used as it stands */
-function seesAfter7b() {
-  let s = fs.readFileSync(path.join(REPO, 'assets/js/who-sees.js'), 'utf8');
-  if (/startDev:/.test(s)) return s;
-  const caps = 'fixInAsana: EDITORS,', page = "if (can(who, 'folders')) pages.push('add-place');";
-  if (s.split(caps).length !== 2 || s.split(page).length !== 2) throw new Error('who-sees.js moved: update this test');
-  return s.replace(caps, caps + ' startDev: EDITORS,').replace(page, page + " if (can(who, 'startDev')) pages.push('start-dev');");
 }
 const MATT = { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null, markets: null };
 const JAMES = { name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] };
@@ -61,15 +52,16 @@ async function open(browser, o) {
     if (!post) t.reads.push(table + q);
     if (table === 'members') return json(r, 200, [o.who || JAMES]);
     if (table === 'sync_state' && /start-dev/.test(q)) return json(r, 200, o.sw === null ? [] : [{ kind: 'start-dev', ok: true, detail: o.sw || 'on:NJ,FL', checked_at: o.swAt || new Date().toISOString() }]);
+    if (table === 'dev_projects' && o.dev) return json(r, 200, [Object.assign({ id: 'd9', slug: '12-sample-st', label: '12 Sample St', market: 'NJ', status: 'active', version: 3, archived_at: null, asana_project_gid: null, house_listing_id: null, facts: { kind: 'sfh', town: 'Madeup' }, overview: {}, milestones: [], match: [] }, o.dev)]);
     if (table === 'dev_projects') return json(r, 200, /select=slug/.test(q) ? [{ slug: '12-sample-st' }] : DEVS);
     if (table === 'dev_pipeline') return json(r, 200, LINES);
     if (table === 'properties') return json(r, 200, HOMES.filter(h => q.indexOf('ilike.' + h.address.slice(0, 2)) !== -1));
     if (table === 'dev_requests' && post) {
       const b = JSON.parse(r.request().postData()); t.sent.push(b);
       if (o.refuse) return json(r, o.refuse[0], { message: o.refuse[1] });
-      const a = ask(Object.assign({}, b, { id: 'a' + (t.asks.length + 1) })); t.asks.unshift(a); return json(r, 201, [a]);
+      const a = ask(Object.assign({}, b, { id: 'a' + (t.asks.length + 1) }, b.ask === 'project' ? { kind: null, address: null, town: null } : {})); t.asks.unshift(a); return json(r, 201, [a]);
     }
-    if (table === 'dev_requests') { const id = u.searchParams.get('id'); if (u.searchParams.get('status') === 'eq.done') return json(r, 200, t.asks.filter(a => a.status === 'done')); return json(r, 200, id ? t.asks.filter(a => 'eq.' + a.id === id) : t.asks.filter(a => /waiting|working|failed/.test(a.status))); }
+    if (table === 'dev_requests') { const id = u.searchParams.get('id'), of = u.searchParams.get('dev_project_id'); if (of) return json(r, 200, t.asks.filter(a => 'eq.' + a.dev_project_id === of)); if (u.searchParams.get('status') === 'eq.done') return json(r, 200, t.asks.filter(a => a.status === 'done')); return json(r, 200, id ? t.asks.filter(a => 'eq.' + a.id === id) : t.asks.filter(a => /waiting|working|failed/.test(a.status))); }
     if (/_dev_request$/.test(table)) {
       t.calls.push([table, JSON.parse(r.request().postData()).p_id]);
       const a = t.asks[0];
@@ -83,9 +75,8 @@ async function open(browser, o) {
   });
   await page.route('**/auth/v1/user', r => json(r, 200, { id: 'u1', email: 'x@example.com' }));
   await page.route('http://localhost:47610/**', r => r.abort());
-  if (!o.today) await page.route('**/assets/js/who-sees.js*', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: seesAfter7b() }));
   await page.goto(BASE + (o.path || '/workspace/start-development/') + (o.q || ''), { waitUntil: 'load' });   // an ask still going is read again and again, so the network is never idle
-  await page.waitForFunction(() => document.querySelector('.ws-refuse') || [...document.querySelectorAll('#dsForm, #dsAsk, #gate')].some(e => !e.hidden && e.innerHTML.trim()) || document.querySelector('.nd-state'), null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('.ws-refuse') || [...document.querySelectorAll('#dsForm, #dsAsk, #gate')].some(e => !e.hidden && e.innerHTML.trim()) || document.querySelector('.nd-state') || document.querySelector('#schedCard'), null, { timeout: 15000 });
   await page.waitForTimeout(200);
   return t;
 }
@@ -110,18 +101,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   const browser = await chromium.launch();
   let t, p;
 
-  /* ---------- today: the page opens for nobody, and there is no way in ---------- */
-  for (const [name, who] of [['the owner', MATT], ['James', JAMES], ['Jonathan', JON], ['an agent', AGENT]]) {
-    t = await open(browser, { who, today: true });
-    check('until 7b the page refuses ' + name, [await vis(t.page, '#dsForm'), await vis(t.page, '.ws-refuse')], [false, true]);
-    check('and it asked for nothing it would need (' + name + ')', t.reads.some(x => /^dev_requests|sync_state.*start-dev/.test(x)), false);
-    await t.ctx.close();
-  }
-  t = await open(browser, { who: MATT, today: true, path: '/workspace/new-dev/' });
-  check('until 7b the New Dev board shows no button and no link, with the switch on', [await vis(t.page, '#ndStart'), await t.page.$$eval('.nd-go', x => x.length), t.reads.some(x => /start-dev/.test(x))], [false, 0, false]);
-  await t.ctx.close();
-
-  /* ---------- after 7b: who ---------- */
+  /* ---------- who ---------- */
   for (const [name, who] of [['an agent', AGENT], ['marketing', SYD]]) {
     t = await open(browser, { who });
     check(name + ' is refused', [await vis(t.page, '#dsForm'), await vis(t.page, '.ws-refuse')], [false, true]);
@@ -131,10 +111,10 @@ const FINE = { wide: false, small: [], narrow: [] };
     await t.ctx.close();
   }
   t = await open(browser, { who: AYUEN });
-  check('a New York ops manager has no market to start one in', [await vis(t.page, '#dsForm'), await text(t.page, '#gate')], [false, 'Switched off Starting developments is switched off right now.']);
+  check('a New York ops manager is refused too: New York has none', [await vis(t.page, '#dsForm'), await vis(t.page, '.ws-refuse')], [false, true]);
   await t.ctx.close();
   // the page's own refusal, whatever the frame around it lets through
-  t = await open(browser, { who: AGENT, today: true });
+  t = await open(browser, { who: AGENT });
   check('the page refuses by itself too', await t.page.evaluate(() => { document.querySelector('main').hidden = false; return [document.getElementById('dsForm').hidden, document.getElementById('gate').innerText.replace(/\s+/g, ' ').trim()]; }), [true, 'This page isn’t open to you Starting a development is for the owner, admins and ops managers.']);
   await t.ctx.close();
 
@@ -328,6 +308,48 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('View as: the button drawn, disabled', [await off(t.page, '[data-press="check"]'), /Preview only/.test(await text(t.page, '#dsAsk'))], [true, true]); await t.ctx.close();
   t = await open(browser, { asks: [stopped()], q: '?ask=a1', who: KARL });
   check('Karl can\'t open a New Jersey one by its link', [await vis(t.page, '#dsAsk'), await vis(t.page, '#dsForm')], [false, true]); await t.ctx.close();
+
+  /* ---------- Make its Asana project, on a development's page (7b) ---------- */
+  {
+    const DEV = '/workspace/job/', mine = x => Object.assign({ path: DEV, q: '?dev=12-sample-st', dev: {} }, x), made = ask({ id: 'd9', status: 'done', step: 'ready', dev_project_id: 'd9' });
+    const proj = r => ask(Object.assign({ id: 'p1', ask: 'project', kind: null, address: null, town: null, dev_project_id: 'd9', start_on: '2027-03-01' }, r));
+    const btn = t => vis(t.page, '#dpOpen');
+    const look = async o => { const x = await open(browser, mine(o)); const v = await btn(x); await x.ctx.close(); return v; };
+    check('started here: offered to the owner, Jonathan and James', [await look({ who: MATT, asks: [made] }), await look({ who: JON, asks: [made] }), await look({ asks: [made] })], [true, true, true]);
+    check('never to marketing, an agent, or an ops manager of another market', [await look({ who: SYD, asks: [made] }), await look({ who: AGENT, asks: [made] }), await look({ who: KARL, asks: [made] }), await look({ who: AYUEN, asks: [made] })], [false, false, false, false]);
+    check('here before: only when the switch says so', [await look({}), await look({ sw: 'on:NJ+existing' })], [false, true]);
+    check('switched off, stale, or on for Florida alone: not offered', [await look({ asks: [made], sw: null }), await look({ asks: [made], swAt: ago(16 * 60000) }), await look({ asks: [made], sw: 'on:FL' })], [false, false, false]);
+    check('one that has its project, is a possible return, finished or archived: not offered', [await look({ asks: [made], dev: { asana_project_gid: '55' } }), await look({ asks: [made], dev: { status: 'dormant' } }), await look({ asks: [made], dev: { status: 'finished' } }), await look({ asks: [made], dev: { archived_at: ago(1) } })], [false, false, false, false]);
+    check('New York: never', await look({ who: MATT, sw: 'on:NJ,FL+existing', dev: { market: 'NYC' } }), false);
+    t = await open(browser, mine({ asks: [made] })); p = t.page;
+    check('no page errors on the development', t.errors, []);
+    await shot(t, '30-development-page-offered');
+    await p.click('#dpOpen');
+    check('it asks for the day alone, and says Asana may email', [await p.$$eval('#devProjHost input', x => x.length), await off(p, '#dpGo'), await text(p, '#dpNote')], [1, true, 'This makes its Asana project from the template. Asana may email people.']);
+    await p.fill('#dpDate', '2047-03-01');
+    check('a date too far off', [await off(p, '#dpGo'), await text(p, '#dpWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
+    await p.fill('#dpDate', '2027-03-01'); await shot(t, '31-development-page-the-day');
+    await p.click('#dpGo'); await p.waitForSelector('#devProjHost[data-ask]');
+    check('one ask, naming the development and the day', t.sent, [{ ask: 'project', market: 'NJ', dev_project_id: 'd9', start_on: '2027-03-01', name: '12 Sample St' }]);
+    check('and how it is going, in its place', [await vis(p, '#dpOpen'), /This starts in about a minute/.test(await text(p, '#devProjHost'))], [false, true]);
+    Object.assign(t.asks[0], { status: 'working', step: 'making', sent_at: ago(1000) }); await p.waitForFunction(() => /Being made|You can leave this page/.test(document.getElementById('devProjHost').innerText));
+    await shot(t, '32-development-page-being-made');
+    Object.assign(t.asks[0], { status: 'done', project_gid: '800' }); await p.waitForFunction(() => /is ready/.test(document.getElementById('devProjHost').innerText));
+    check('done: what is left to do in Asana', /Add it to Single Family Homes or Multi-Unit in Asana/.test(await text(p, '#devProjHost')), true);
+    await shot(t, '33-development-page-done'); await t.ctx.close();
+    t = await open(browser, mine({ asks: [proj({ status: 'failed', step: 'making', sent_at: ago(9e6), job_gid: '1' }), made], who: MATT }));
+    check('one that may have been made: no second button, Check Asana again', [await btn(t), await vis(t.page, '#devProjHost [data-press="check"]')], [false, true]);
+    await shot(t, '34-development-page-may-exist'); await t.page.click('[data-press="check"]'); await t.page.waitForTimeout(200);
+    check('and it presses that', t.calls, [['check_dev_request', 'p1']]); await t.ctx.close();
+    t = await open(browser, mine({ asks: [ask({ id: 'd9', status: 'failed', step: 'folder', dev_project_id: 'd9', message: 'x' })] }));
+    check('one not finished being started: sent to where it is finished', [await btn(t), await text(t.page, '#devProjHost'), await t.page.$eval('#devProjHost a', a => a.getAttribute('href'))], [false, 'This development isn’t finished being started. See how it is going', '../start-development/?ask=d9']); await t.ctx.close();
+    t = await open(browser, mine({ asks: [made], refuse: [400, 'may have been made'] })); await t.page.click('#dpOpen'); await t.page.fill('#dpDate', '2027-03-01'); await t.page.click('#dpGo'); await t.page.waitForTimeout(200);
+    check('refused by the database: said in words, and nothing lost', [/may already have been made/.test(await text(t.page, '#dpErr')), await t.page.$eval('#dpDate', e => e.value)], [true, '2027-03-01']); await t.ctx.close();
+    t = await open(browser, mine({ who: MATT, viewas: 'ops-nj-fl', asks: [made] }));
+    check('View as: drawn, disabled, and it says so', [await off(t.page, '#dpOpen'), /Preview only/.test(await text(t.page, '#devProjHost'))], [true, true]); await t.ctx.close();
+    t = await open(browser, mine({ phone: true, asks: [made] })); await t.page.click('#dpOpen');
+    check('on a phone: nothing wider than it, and a finger can press all of it', await t.page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, [...document.querySelectorAll('#devProjHost .b, #devProjHost .inp')].every(e => e.getBoundingClientRect().height >= 43.5)]), [false, true]); await t.ctx.close();
+  }
 
   /* ---------- a phone, and the words ---------- */
   t = await open(browser, { phone: true }); p = t.page;

@@ -43,8 +43,6 @@
   function DA() { return inNode ? require('./dev-addresses.js') : global.GVC_DEV_ADDRESSES; }
 
   var KINDS = [{ id: 'house', label: 'One house' }, { id: 'two', label: 'Two houses on one lot' }, { id: 'building', label: 'A building' }];
-  /* what a market usually builds. It belongs in markets.js; a market with none is not offered */
-  var USUAL = { NJ: 'house', FL: 'building' };
   var SWITCH_KIND = 'start-dev', FRESH_MS = 15 * 60 * 1000, SLOW_MS = 2 * 60 * 1000, CLEAR_MS = 60 * 60 * 1000, SOON_MS = 90 * 1000;
   var LISTING_COLS = 'id,slug,label,stage,side,market,version,dev_project_id,place_id,drive_folder,folder_state,address:core->>address,unit:core->>unit,city:core->>city,section:asana->>section,gone:asana->>gone';
   var LISTING_CAP = 200;
@@ -60,9 +58,9 @@
   function marketName(code) { var m = MK().get(code); return m ? m.name : 'that market'; }
 
   /* ---------- the markets, the switch ---------- */
-  function defaultKind(code) { return USUAL[code] || null; }
+  function defaultKind(code) { return MK().usualDev(code); }   // a market with none is not offered
   function offered(codes) {
-    return MK().CODES.filter(function (c) { var f = MK().folders(c); return !!(f && f.newdev && USUAL[c]) && (!codes || codes.indexOf(c) !== -1); });
+    return MK().CODES.filter(function (c) { var f = MK().folders(c); return !!(f && f.newdev && MK().usualDev(c)) && (!codes || codes.indexOf(c) !== -1); });
   }
   function wordOf(sw) {
     var m = sw && sw.on === true ? offered(sw.markets || []) : [];
@@ -101,9 +99,10 @@
     if (address.length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';
     if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,4}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
     if (f.startOn && !day(f.startOn)) return 'Pick the day construction starts, or choose Not yet.';
-    if (f.startOn && !sensible(f.startOn, now)) return SAY.startRange;
-    return null;
+    return f.startOn ? startProblem(f.startOn, now) : null;
   }
+  /* a start day by itself: what is wrong with it, or null */
+  function startProblem(s, now) { return !day(s) ? 'Pick the day construction starts.' : sensible(s, now) ? null : SAY.startRange; }
   function rowOf(f) {
     var row = { ask: 'new', market: f.market, kind: f.kind, name: nameOf(f), address: clean(f.address), town: tidy(f.town) || null,
       units: f.kind === 'building' && tidy(f.units) ? +f.units : null, start_on: f.startOn || null, confirmed_new: f.confirmedNew === true,
@@ -187,7 +186,7 @@
     notStartedHere: 'Projects can’t be made yet for developments that were here before.',
     deleted: 'This development was deleted after it was started. Start it again from the form.',
     notLive: 'This development isn’t active any more. Ask Matt.',
-    noKind: 'Nothing here says whether this is a house or a building. Ask Matt to set it, then press Try again.',
+    noKind: 'Nothing here says whether this is a house or a building. Ask Matt to set it on the development’s page, then press Try again.',
     startRange: 'Pick a start day no more than two years back or five years ahead.',
     lineGone: 'The pipeline line it was started from isn’t there any more. Start it again from the form.',
     lineTaken: 'The pipeline line it was started from belongs to another development now. Ask Matt.',
@@ -290,6 +289,6 @@
   function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'Asana may email people.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
 
   return { KINDS: KINDS, SWITCH_KIND: SWITCH_KIND, LISTING_COLS: LISTING_COLS, LISTING_CAP: LISTING_CAP, SAY: SAY, CLEAR_MS: CLEAR_MS, tidy: tidy, clean: clean, plain: plain, bare: bare, hasNumber: hasNumber, number: number, offered: offered, defaultKind: defaultKind, marketName: marketName,
-    wordOf: wordOf, switchOf: switchOf, problem: problem, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
+    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
     mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise };
 });

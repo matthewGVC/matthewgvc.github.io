@@ -1,5 +1,6 @@
 /* ============================================================
    START A DEVELOPMENT: the form (workspace/start-development/) and how an ask is going (assets/js/dev-ask.js).
+   And .ds-in: Make its Asana project, inside a development's Schedule card.
    Workspace tokens only. One column; on a phone the fields stack and every button is as wide as the page.
    ============================================================ */
 .ds{max-width:640px}
@@ -26,6 +27,15 @@
 .ds-err{margin:0;font-size:14px;color:var(--gvc-status-error-fg)}
 .ds-err:empty{display:none}
 .ds-pre{font-size:13px;color:var(--gvc-text-2);align-self:center}
+
+/* inside another card */
+.ds-in:not(:empty){margin-top:16px;max-width:640px}
+.ds-in .b,.ds-in .inp{min-height:44px}
+.ds-in .b{height:auto;padding-top:10px;padding-bottom:10px}
+.ds-in .ds-end{padding-top:0;border-top:0}
+.ds-in .ds-form{gap:16px}
+.ds-in .ds-end .ds-acts{margin:0}
+.ds-in .ds-err{margin-top:12px}
 
 /* how it is going */
 .ds-title{font:400 24px/1.25 var(--gvc-font-display);margin:0 0 8px;color:var(--gvc-text);overflow-wrap:anywhere}
@@ -68,4 +78,5 @@
   .ds .card .ds-from .b{width:auto}
   .ds-short .inp{max-width:none}
   .ds-pre{width:100%;text-align:center}
+  .ds-in .b{width:100%;justify-content:center}
 }

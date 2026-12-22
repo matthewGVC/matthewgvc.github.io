@@ -218,7 +218,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
-  fixInAsana: ['owner', 'admin', 'ops'],
+  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'],
   readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
@@ -236,6 +236,13 @@ check('folders by market: the owner everywhere; an ops manager in their own mark
 check('folders with no market named means in any market: yes for an ops manager with one, no for one with none', [P.james, P.karl, of({ name: 'x', role: 'ops' }, { roster }), of({ name: 'x', role: 'ops', markets: [] }, { roster }), P.matt].map(w => w.can('folders')), [true, true, false, false, true]);
 check('folders on a listing that has no market: the owner only', [P.matt, P.james].map(w => [w.can('folders', null), w.can('folders', '')]), [[true, true], [false, false]]);
 check('an ops manager with no market is not offered Add a property to Drive', of({ name: 'x', role: 'ops' }, { roster }).pageAllowed('add-place'), false);
+// R12: a development is started in a market (may_start_dev, 0054, says the same)
+check('starting a development, by market: the owner and an admin everywhere; an ops manager in their own markets; nobody else',
+  [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('startDev', m))).join('')),
+  ['111', '111', '100', '011', '001', '000', '000', '000', '000', '000', '000']);
+check('its page: the owner, an admin, and an ops manager with New Jersey or Florida; never marketing, an agent or a New York ops manager',
+  [P.matt, P.jonathan, P.james, P.karl, P.ayuen, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper, P.nullRole].map(w => w.pageAllowed('start-dev')), [true, true, true, true, false, false, false, false, false, false, false, false]);
+check('its page is in no one\'s nav', [P.matt, P.jonathan, P.james].map(w => w.nav.indexOf('start-dev')), [-1, -1, -1]);
 check('a market never opens any other capability', [P.james.can('editFacts', 'NYC'), P.sydney.can('folders', 'NJ'), P.james.can('nope', 'NJ')], [true, false, false]);
 check('can: nobody, or a capability that does not exist, is false', [SEES.can(null, 'editFacts'), SEES.can(undefined, 'folders'), SEES.can({ role: 'owner' }, 'nope'), SEES.can({ role: 'owner' }), P.unknown.can('editFacts'), P.matt.can('constructor')], [false, false, false, false, false, false]);
 // R3 (0043): who may say a listing left the market, and ops' own Errors lines

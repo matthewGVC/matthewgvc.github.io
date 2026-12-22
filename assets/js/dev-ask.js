@@ -1,12 +1,14 @@
 /* ============================================================
    START A DEVELOPMENT, the browser side: asking Matt's desktop, and how an ask is going (R12, migration 0054). Shared by the form
-   (workspace/start-development/) and, later, Make its Asana project on a development's page. The rules and words are dev-start.js.
+   (workspace/start-development/) and Make its Asana project on a development's page (job-page/dev-project.js). The rules and words are dev-start.js.
 
      GVC_DEV_ASK.readSwitch()     → Promise<{ markets, existing, away }>, from the sync_state row 'start-dev'; no market when missing, stale or off
      GVC_DEV_ASK.get(id)          → Promise<ask | null>
      GVC_DEV_ASK.unfinished()     → Promise<[ask]>: those waiting, working or stopped, newest first, at most 30 ([] before 0054); not a stopped
                                     one whose address has a later one that is done
      GVC_DEV_ASK.send(form)       → Promise<{ req, joined }>: one row; joined when that address was already asked for
+     GVC_DEV_ASK.forDev(id)       → Promise<[ask] | null>: every ask about one development, newest first; null when they can't be read
+     GVC_DEV_ASK.sendProject(dev, day) → Promise<ask>: Make its Asana project; the one already open when there is one
      GVC_DEV_ASK.press(what, id)  → Promise<true | false>: 'retry' · 'check' · 'clear' · 'away' (put it away); false when it had already moved
      GVC_DEV_ASK.open(req)        → true while something is still to happen (waiting, working, or a check asked for)
      GVC_DEV_ASK.card(host, req, o) draws how it is going, and changes only what moved when drawn again, so a screen reader hears it.
@@ -62,6 +64,13 @@
       });
     });
   }
+  function forDev(id) { return rows('dev_project_id=eq.' + encodeURIComponent(id) + '&order=asked_at.desc&limit=20').then(null, function () { return null; }); }
+  function sendProject(d, startOn) {
+    return P().call('/rest/v1/dev_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify({ ask: 'project', market: d.market, dev_project_id: d.id, start_on: startOn, name: d.label }) }).then(function (r) { return r[0]; }, function (e) {
+      if (!e || e.status !== 409) throw plain(e);
+      return forDev(d.id).then(function (list) { var q = (list || []).filter(function (x) { return x.status === 'waiting' || x.status === 'working'; })[0]; if (!q) throw plain(null); return q; });
+    });
+  }
   function press(what, id) {
     return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request', away: 'put_away_dev_request' }[what], { method: 'POST', body: JSON.stringify({ p_id: id }) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
   }
@@ -101,5 +110,5 @@
     return v;
   }
 
-  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, send: send, press: press, open: open, card: card, NOT_YOURS: NOT_YOURS };
+  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, forDev: forDev, send: send, sendProject: sendProject, press: press, open: open, card: card, NOT_YOURS: NOT_YOURS };
 })(window);

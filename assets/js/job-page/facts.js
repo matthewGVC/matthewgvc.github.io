@@ -6,7 +6,7 @@
      The header links to the screen Cheat Sheet (workspace/cheat-sheet/?listing=<slug>, same tab), on New York listings only (GVC_MARKETS.cheatSheet),
      and, beside it, "The building" (workspace/building/?id=<building id>) when the listing's place has a building (ctx.row.building). Grouped extras
      (GVC_FACTS.GROUPS: board rules, money, building) each get their own closed section after Extras.
-       ctx = { kind, table, row, job, canFacts, W, I, esc }   canFacts: owner, admin and ops (stage 5, decision 43)
+       ctx = { kind, table, row, job, canFacts, factWrites, W, I, esc }   canFacts: owner, admin and ops (stage 5, decision 43)
 
    Stage 5 (migration 0028, decisions 41-43):
      - price, original price, beds, baths, half baths, sq ft and the description (GVC_FACTS.READONLY) are read-only
@@ -19,6 +19,9 @@
        (save_building, logged in building_changes) and "Only this unit" (the unit's own value, kept as Matt's).
        A unit's own value shows "Overrides the building's …" and a "Use the building's" button that drops it.
        A unit with no building shows none of this.
+
+   A zip or lot size goes on to Asana. When the newest send failed (ctx.factWrites, asana_writes newest first), the fact says so in one plain line
+   (GVC_ASANA_FIX.failedText) to the people who can change it, until a later send lands or Asana holds the value (R9, D171).
 
    From the earlier listing (R7, D166): on a live listing, for the same three roles, the home's facts this listing lacks and
    the newest closed listing of ours made before it has, each with Use it (the card's own save). Nothing is copied unasked.
@@ -57,6 +60,14 @@
     return v && typeof v === 'object' && !Array.isArray(v) && 'value' in v ? v.value : v;
   }
 
+  /* why the newest send of this fact to Asana failed, or '' ('fix' rows are the Errors page's sends: one of those can be the good one) */
+  function unsent(f, ctx) {
+    var FX = global.GVC_ASANA_FIX, w = (ctx.factWrites || []).filter(function (x) { return x.field === f.name || (x.field === 'fix' && x.value && x.value[f.name]); })[0];
+    if (!FX || !w || w.field === 'fix' || w.status !== 'failed') return '';
+    var rec = ((ctx.row.core || {}).facts || {})[f.name], asana = rec && rec.bySource && rec.bySource.Asana;
+    return asana !== null && asana !== undefined && String(asana) === String(w.value) ? '' : FX.failedText(w.error);
+  }
+
   function row(f, ctx) {
     var W = ctx.W, esc = ctx.esc, I = ctx.I, rec = ((ctx.row.core || {}).facts || {})[f.name];
     var editing = open && open.name === f.name;
@@ -89,6 +100,8 @@
       lines += '<div class="fo" data-override>' + esc('Overrides the building\'s ' + words(f.kind, bv0, W)) + '</div>' +
         (ctx.canFacts && !editing ? '<div class="fbtn"><button class="b sm" type="button" data-usebuilding="' + esc(f.name) + '">Use the building\'s</button></div>' : '');
     }
+    var no = unsent(f, ctx);
+    if (no) lines += '<div class="fw" role="note" data-unsent>' + esc(no) + '</div>';
     var cell = ctx.canFacts && !editing && !locked
       ? '<button class="fe" type="button" data-edit="' + esc(f.name) + '" aria-label="Edit ' + esc(f.label) + '">' + shown + '</button>' + badge
       : shown + badge;

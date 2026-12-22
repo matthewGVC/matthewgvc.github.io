@@ -549,7 +549,9 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         // Make its folder (stage 9, 0033): the newest folder request for this deal; unreadable (0033 not run yet) means none
         kind === 'listing' ? rest('/folder_requests?property_id=eq.' + encodeURIComponent(row.id) + '&select=*&order=asked_at.desc&limit=1').catch(function () { return []; }) : Promise.resolve([]),
         // a two-home lot (D169): the lot and its houses, for the links between their pages; unreadable leaves the links out
-        lotOf(row, dv)
+        lotOf(row, dv),
+        // the newest sends of the facts that go on to Asana (R9): Facts says when one failed; unreadable means none
+        kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=in.(zip,lotSize,fix)&select=*&order=asked_at.desc&limit=20').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
         row.building = bld;   // decided from the row: a unit shows building facts only when its place is in a building
@@ -561,6 +563,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
         state.changes = (r[0] || []).concat(r[10] || [], (bc || []).map(function (c) { return Object.assign({}, c, { source: 'Building' }); })).sort(function (a, b) { return a.at > b.at ? -1 : a.at < b.at ? 1 : 0; });
         state.me = r[3];
         state.folderReq = (r[17] || [])[0] || null;
+        state.factWrites = r[19] || [];
         state.docs = r[4] || [];
         state.posts = (r[5] || []).concat(r[11] || []);
         state.budget = (r[6] || [])[0] || (r[12] || [])[0] || null;
@@ -622,7 +625,7 @@ button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;col
 
   function ctx() {
     return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, see: state.see, folderReq: state.folderReq, dev: state.dev, lot: state.lot, drive: state.drive, W: W, I: I, esc: esc,
-      doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, onSheet: paintRebuild,
+      doc: state.doc, docs: state.docs, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, factWrites: state.factWrites, onSheet: paintRebuild,
       currentRow: function () { return state.row; } };
   }
   // the Leads card's inputs (stage 11d): the development, who is looking, and the listings on it with their agents

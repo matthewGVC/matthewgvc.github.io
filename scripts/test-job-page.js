@@ -4193,6 +4193,16 @@ function part(n) {
     const edits = async who => { const x = await see({ who, sw: null }); const n = [await has(x.page, '#factsCard [data-edit]') > 0, await has(x.page, '#agentsHost button') > 0]; await x.ctx.close(); return n; };
     check('edit buttons: an ops manager in their own market, and on another state\'s listing', [await edits(OPS), await edits(OPSFL)], [[true, true], [false, false]]);
 
+    /* a fact whose send failed (Facts): one plain line under it, gone after a good save, and for the people who can change it */
+    const sent = (field, value, status, over) => Object.assign({ id: field + status, property_id: 'p1', field, asana_field: 'x', value, asked_by: 'Owner Sample', status, error: status === 'failed' ? FX.SAY.changed : null, asked_at: iso(real - 60e3) }, over || {});
+    const fact = async (writes, o) => { const x = await see(Object.assign({ sw: null, writes }, o)); const v = await text(x.page, '[data-fact="zip"] [data-unsent]'); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : v; };
+    check('facts: a failed zip says so under the zip', await fact([sent('zip', '10001', 'failed')]), 'Asana could not be updated: Asana has something newer.');
+    check('facts: raw text from an older row is never shown', await fact([sent('zip', '10001', 'failed', { error: 'Asana answered 500: <b>x</b>' })]), 'Asana could not be updated: something went wrong. Tell Matt.');
+    check('facts: gone after a good save, one on its way, or a good one from the Errors page', [await fact([sent('zip', '10001', 'done'), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })]), await fact([sent('zip', '10001', 'waiting'), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })]),
+      await fact([wr('done', { zip: { from: '10002', to: '10001' } }), sent('zip', '10001', 'failed', { asked_at: iso(real - 3600e3) })])], [null, null, null]);
+    check('facts: gone once Asana holds the value anyway', await fact([sent('zip', '10002', 'failed')]), null);
+    check('facts: an agent and an ops manager from another state see no such line', [await fact([sent('zip', '10001', 'failed')], { who: AGENT }), await fact([sent('zip', '10001', 'failed')], { who: OPSFL })], [null, null]);
+
     /* View as */
     t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }, { init: () => { window.__datesPollMs = 100; sessionStorage.setItem('gvc.viewas', 'ops-nyc'); } }); p = t.page;
     check('dates: View as: drawn, disabled, "Preview only"', [await p.$eval('#datesBtn', b => b.disabled), await p.$eval('#datesControl', c => c.textContent.trim()), await p.$eval('#datesAct', b => b.disabled)], [true, 'Change the dates Preview only', true]);

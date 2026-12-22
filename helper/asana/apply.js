@@ -191,7 +191,10 @@ async function writePeople(client, people, now) {
    row compares equal and nothing is rewritten. They carry while the task's section is the Graveyard, while the section
    is empty or absent (a partial read), and for WHY_FRESH_MS after they were written (the move may not have landed
    yet); on any other read they are dropped. offFrom (R3c, D165) is the stage it left, Prep or Live, written by the same
-   write and carried under the same rule (and only while offWhy is). `at` is the time of the read (tests pass their own). */
+   write and carried under the same rule (and only while offWhy is). `at` is the time of the read (tests pass their own).
+   relistAt (R11b) is when the workspace itself sent the listing from Active back to In Prep to be relisted, written just before the move. It is
+   kept, for the same task only, while the task is in In Prep to List (or the section can't be read) and, in Active, for WHY_FRESH_MS (the move
+   may not have landed yet); in any other section it goes at once. Left out unless set. */
 const WHY_FRESH_MS = 10 * 60000;
 function snapshotOf(t, prev, at) {
   const f = t.fields || {}, status = f['Listing Status'] || null;
@@ -217,6 +220,11 @@ function snapshotOf(t, prev, at) {
       const from = prev && prev.offFrom;
       if (from === 'Prep' || from === 'Live') out.offFrom = from;
     }
+  }
+  const relist = prev && prev.gid === t.gid && typeof prev.relistAt === 'string' ? Date.parse(prev.relistAt) : NaN;
+  if (Number.isFinite(relist)) {
+    const sec = t.section ? MAP.norm(t.section) : '';
+    if (!sec || sec === 'in prep to list' || (sec === 'active' && (at === undefined ? Date.now() : at) - relist < WHY_FRESH_MS)) out.relistAt = prev.relistAt;
   }
   return out;
 }

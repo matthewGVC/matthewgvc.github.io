@@ -673,6 +673,104 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       }
     }
 
+    /* ---------- R11b: an Active listing back to In Prep to List, to be relisted ---------- */
+    {
+      const DATE = '🗓️ Exclusive Date', PJ = { NYC: 'PNY', NJ: 'PNJ', FL: 'PFL' };
+      const file = (markets, more) => JSON.stringify(Object.assign({ on: true, markets: { NJ: { on: true }, FL: { on: true } }, prep: markets }, more || {}));
+      // the task's date fields come only when the read asks for them, as Asana does; o.date undefined: the field is not on the task
+      const prepAsana = o => {
+        o = o || {}; const a = stageAsana(o), inner = a.fetch, asked = [], log = o.log || [];
+        const fetch = async (url, init) => {
+          asked.push(decodeURIComponent(url.split('?')[1] || '')); log.push(init.method);
+          if (o.noAnswer && init.method === 'POST') { a.calls.push('POST ' + url.replace(BASE, '')); throw new Error('network'); }
+          const r = await inner(url, init);
+          if (init.method !== 'GET' || !/\/tasks\/t9\?/.test(url) || !/custom_fields\.date_value/.test(url)) return r;
+          const j = await r.json();
+          if (o.date !== undefined) j.data.custom_fields.push({ gid: 'cfD', name: o.dateName || DATE, type: 'date', resource_subtype: 'date', date_value: o.date ? { date: o.date } : null, display_value: o.date || null });
+          if (o.type) j.data.custom_fields.push({ gid: 'cfT', name: 'ℹ️ Property Type', resource_subtype: 'multi_enum', multi_enum_values: [{ name: o.type }] });
+          return Object.assign({}, r, { json: async () => j });
+        };
+        return Object.assign(a, { fetch, asked, log, call: AW.asanaCall({ token: 'tok', fetch, sleep: () => Promise.resolve() }) });
+      };
+      const LP = (m, over) => Object.assign({ ...PROP, market: m, kind: 'sale', side: 'list', dev_project_id: null, asana: { ...PROP.asana, section: '🟢 Active', fields: { [DATE]: '2026-06-01' } } }, over || {});
+      const back = async (m, o, over, x) => {
+        x = x || {}; const a = prepAsana(o), d = fakeDb(x.rows || [stageRow('to-prep')], [LP(m, over)]), inner = d.select, upd = d.update, logged = [];
+        if (x.conflicts) d.conflicts = x.conflicts;
+        d.select = async (t, mm, c, oo) => (t === 'dev_pipeline' || t === 'dev_projects' ? ((x.tables || {})[t] || []).filter(r => Object.keys(mm).every(k => r[k] === mm[k])) : inner(t, mm, c, oo));
+        d.update = async (t, mm, patch, oo) => { const out = await upd(t, mm, patch, oo); if (t === 'properties') a.log.push('relistAt' in patch.asana ? 'marker' : 'no marker'); return out; };
+        const h = home(x.json === undefined ? file(['NYC', 'NJ', 'FL']) : x.json);
+        const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok', asana: { listings: Object.assign({}, PJ, { [x.project || m || 'NYC']: 'P1' }, x.project ? { [m]: 'PX' } : {}) } }, fetch: a.fetch, home: h, now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: q => logged.push(q) });
+        return { res, a, d, st: [d.rows[0].status, d.rows[0].error || null], posts: writes(a), mark: d.props[0].asana.relistAt, stored: d.propLog.length, logged };
+      };
+      const DAY = '2026-06-01', TO_PREP = ['POST /sections/s-prep/addTask'];
+
+      /* the move */
+      for (const m of ['NYC', 'NJ', 'FL']) { const r = await back(m, { date: DAY });
+        check('to-prep in ' + m + ', the date filled: one move, into In Prep to List, and the marker stored', [r.st, r.posts, r.mark, r.a.st.section], [['done', null], TO_PREP, new Date(NOW).toISOString(), '🛠️ In Prep to List']); }
+      { const r = await back('NYC', { date: DAY });
+        check('to-prep: the marker is stored just before the one move, after every read', r.a.log, ['GET', 'GET', 'marker', 'POST']);
+        check('to-prep: no reason words are left on the listing', ['offWhy', 'offWhyAt', 'offFrom'].filter(k => k in r.d.props[0].asana), []);
+        check('to-prep: the one read of the task asks for its date as well, and only this move\'s does', [/custom_fields\.date_value/.test(r.a.asked[0]), await (async () => { const out = []; for (const [mv, st] of [['lost', {}], ['back-active', GRAVE], ['deal-fell-through', DEAL]]) { const a = prepAsana(Object.assign({ date: DAY }, st)); await AW.writeStage('t9', 'P1', MOVES.of(mv), { call: a.call, sections: new Map() }); out.push(a.asked[0]); } return new Set(out).size === 1 && !/date_value|display_value/.test(out[0]); })()], [true, true]); }
+      check('to-prep: Florida asks for no date', [(await back('FL', { date: null })).st, (await back('FL', {})).posts], [['done', null], TO_PREP]);
+      check('to-prep: a New Development with its date filled goes', (await back('NYC', { date: DAY, type: '🏗️ New Development' })).posts, TO_PREP);
+      check('to-prep: the date\'s name spelled with a double space is the same field', [(await back('NYC', { date: DAY, dateName: '🗓️  Exclusive Date' })).posts, (await back('NYC', { date: null, dateName: '🗓️  Exclusive Date' })).st[1]], [TO_PREP, SAY.noDate]);
+      check('to-prep: the task as it is now decides, not the stored copy: stored filled and blank in Asana stops; stored blank and filled in Asana goes',
+        [(await back('NYC', { date: null })).st, (await back('NYC', { date: DAY }, { asana: { ...PROP.asana, section: '🟢 Active', fields: { [DATE]: null } } })).st], [['failed', SAY.noDate], ['done', null]]);
+
+      /* every refusal: no move, nothing stored */
+      const no = async (m, o, over, x) => { const r = await back(m, o, over, x); return [r.st[0], r.st[1], r.posts.length, r.stored, r.mark === undefined]; };
+      const REF = s => ['failed', s, 0, 0, true];
+      const LIVE = [
+        ['the date blank, New York', 'NYC', { date: null }, SAY.noDate], ['the date blank, New Jersey', 'NJ', { date: null }, SAY.noDate],
+        ['the date blank on a New Development', 'NYC', { date: null, type: '🏗️ New Development' }, SAY.noDate], ['the same in New Jersey', 'NJ', { date: null, type: '🏗️ New Development' }, SAY.noDate],
+        ['no such field on the task', 'NYC', {}, SAY.noDateField],
+        ['the section is the Graveyard while the status still says Active (a status lags)', 'NYC', { date: DAY, section: '🪦 Graveyard' }, SAY.moved],
+        ['the status says Accepted Offer while the section is Active', 'NYC', { date: DAY, status: 'Accepted Offer' }, SAY.moved],
+        ['another section', 'NYC', { date: DAY, status: 'Accepted Offer', section: '🤝 Accepted Offer/Attorney Review' }, SAY.moved],
+        ['a completed task', 'NYC', { date: DAY, completed: true }, SAY.complete], ['a task that has left the project', 'NYC', { date: DAY, noMember: true }, SAY.link],
+        ['a house whose task is in TJ New Dev now', 'NJ', { date: DAY, section: '🏗️TJ New Dev', status: null }, SAY.built],
+        ['no In Prep section in the project', 'NYC', { date: DAY, sections: SECS.filter(s => s[0] !== 's-prep') }, SAY.setup]
+      ];
+      for (const [nm, m, o, say] of LIVE) {
+        check('to-prep refused: ' + nm, await no(m, o), REF(say));
+        const a = prepAsana(o); let said = null, before = 0;
+        try { await AW.writeStage('t9', 'P1', MOVES.of('to-prep'), Object.assign({ call: a.call, sections: new Map(), before: async () => { before++; } }, AW.prepOptions(m, 'sale', 'list'))); } catch (e) { said = AW.plainReason(e); }
+        check('   and in the same words through writeStage with prepOptions (the proof\'s way)', [said, writes(a).length, before], [say, 0, 0]);
+      }
+      check('to-prep refused: a buy side, with Asana never called', [await no('NYC', { date: DAY }, { side: 'buy' }), (await back('NYC', { date: DAY }, { side: 'buy' })).a.calls], [REF(SAY.buy), []]);
+      check('to-prep refused: another market\'s project, each way, with Asana never called', [await no('NYC', { date: DAY }, {}, { project: 'NJ' }), await no('NJ', { date: DAY }, {}, { project: 'NYC' }), (await back('NYC', { date: DAY }, {}, { project: 'NJ' })).a.calls], [REF(SAY.project), REF(SAY.project), []]);
+      check('to-prep refused: on the new development pipeline (New Jersey); New York is not asked', [await no('NJ', { date: DAY }, {}, { tables: { dev_pipeline: [{ id: 1, asana_gid: 't9', gone_at: null }] } }), (await back('NYC', { date: DAY }, {}, { tables: { dev_pipeline: [{ id: 1, asana_gid: 't9', gone_at: null }] } })).st], [REF(SAY.pipeline), ['done', null]]);
+      check('to-prep refused: its own switch off, missing, or naming another market', [await no('NYC', { date: DAY }, {}, { json: '{"on":true}' }), await no('NYC', { date: DAY }, {}, { json: '{"on":true,"back":true}' }), await no('NYC', { date: DAY }, {}, { json: file(['NJ']) }), await no('NYC', { date: DAY }, {}, { json: file(true) }), await no('NJ', { date: DAY }, {}, { json: file(['NYC']) })], Array(5).fill(REF(SAY.dark)));
+      check('to-prep refused: New Jersey off while the prep list names it', await no('NJ', { date: DAY }, {}, { json: '{"on":true,"prep":["NYC","NJ"]}' }), REF(SAY.dark));
+      { // switched off between the read of the queue and this row: the switch is read again just before it is taken
+        const a = prepAsana({ date: DAY }), d = fakeDb([stageRow('to-prep')], [LP('NYC')]), h = home(file(['NYC'])), inner = d.select;
+        d.select = async (t, m, c, o) => { const out = await inner(t, m, c, o); if (t === 'asana_writes' && !m.field) fs.writeFileSync(path.join(h, 'stage-write.json'), '{"on":true}'); return out; };
+        await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok', asana: { listings: { NYC: 'P1' } } }, fetch: a.fetch, home: h, now: NOW, sections: new Map(), stageState: { at: 0 }, log: () => {} });
+        check('to-prep: taken out of the switch between the ask and the move: refused, nothing sent or stored', [d.rows[0].status, d.rows[0].error, a.calls, d.propLog.length], ['failed', SAY.dark, [], 0]); }
+      { const r = await back('NYC', { date: DAY }, {}, { rows: [stageRow('to-prep', { asked_at: OLD })] }); check('to-prep: one over ten minutes old is never sent', [r.st, r.a.calls, r.stored], [['failed', SAY.old], [], 0]); }
+      { const r = await back('NYC', { status: '🛠️ nothing', section: '🛠️ In Prep to List' }); check('to-prep: already in In Prep to List: done, nothing sent, no marker', [r.st, r.a.calls, r.stored], [['done', null], ['GET /tasks/t9'], 0]); }
+
+      /* the marker around the move */
+      { const r = await back('NYC', { date: DAY, failAdd: 400 }); check('to-prep: plainly refused by Asana: the marker is taken out again', [r.st[0], / Check Asana$/.test(r.st[1]), r.a.log, 'relistAt' in r.d.props[0].asana], ['failed', false, ['GET', 'GET', 'marker', 'POST', 'no marker'], false]); }
+      for (const [nm, o] of [['a server error', { date: DAY, failAdd: 500 }], ['no answer', { date: DAY, noAnswer: true }]]) { const r = await back('NYC', o); check('to-prep: ' + nm + ': it may have landed, and the marker stays', [r.st, !!r.mark], [['failed', SAY.awayMaybe], true]); }
+      { const r = await back('NYC', { date: DAY }, {}, { conflicts: 3 }); check('to-prep: a marker that could not be stored is logged, and the move is still made', [r.st, r.posts, r.mark, r.logged.length], [['done', null], TO_PREP, undefined, 1]);
+        const q = await back('NYC', { date: DAY }, {}, { conflicts: 2 }); check('to-prep: two conflicts, then it is stored', [q.posts, !!q.mark], [TO_PREP, true]); }
+      check('prepOptions: what it gives writeStage, and nothing stored by it', ['NYC', 'NJ', 'FL'].map(m => { const p = AW.prepOptions(m, 'sale', 'list'); return [Object.keys(p).sort(), p.fromSection, p.notBuilt, p.moved, p.allowed('Live'), p.allowed('Prep')]; }),
+        ['NYC', 'NJ', 'FL'].map(m => [['allowed', 'fromSection', 'moved'].concat(m === 'NYC' ? [] : ['notBuilt'], ['ready']), ['active'], m === 'NYC' ? undefined : m, true, true, false]).map(x => [x[0], x[1], x[2], x[3], x[4], x[5]]));
+
+      /* the switch file and its row */
+      const read = j => AW.readStageSwitch(AW.stageSwitchFile(home(j)));
+      check('switch: no prep key, no prep in the answer', ['{"on":true}', '{"on":true,"back":true,"markets":{"NJ":{"on":true}}}', undefined, '{oops'].map(j => 'prep' in read(j)), [false, false, false, false]);
+      check('switch: prep is a list of known markets, and anything else is an empty one', [read('{"on":true,"prep":["FL","NYC","CT",7]}').prep, read('{"on":true,"prep":true}').prep, read('{"on":true,"prep":"NYC"}').prep, read('{"on":true,"prep":{"NYC":true}}').prep, read('{"on":true,"prep":[]}').prep], [['NYC', 'FL'], [], [], [], []]);
+      const said = async files => { const d = fakeDb([], props()), state = { at: 0 }; let i = 0; for (const f of files) await AW.writeWaiting({ db: d, cfg: NYCFG, fetch: stageAsana({}).fetch, home: home(f), now: new Date(Date.parse(NOW) + 61000 * i++).toISOString(), stageState: state }); return d.said.map(s => s[1].map(r => r.kind + ' ' + r.detail)); };
+      check('said: with no prep key, the same rows as before', await said(['{"on":true,"back":true}', '{"on":true}']), [['stage-write on+back'], ['stage-write on']]);
+      check('said: the markets it is on in, only the ones that are on themselves; the key gone, it says off once', await said([file(['NYC', 'NJ', 'FL'], { markets: { NJ: { on: true }, FL: { on: false } } }), '{"on":true}', '{"on":true}']),
+        [['stage-write on', 'stage-write-nj on', 'stage-write-fl off', 'stage-write-prep on:NYC,NJ'], ['stage-write on', 'stage-write-nj off', 'stage-write-prep off'], ['stage-write on']]);
+      check('said: off while New York itself is off', await said(['{"on":false,"prep":["NYC"]}']), [['stage-write off', 'stage-write-prep off']]);
+      { const d = fakeDb([], props()); await AW.writeWaiting({ db: d, cfg: NYCFG, fetch: stageAsana({}).fetch, home: home(file(['NYC'])), now: NOW, stageState: { at: 0 } }); const row = d.said[0][1].find(r => r.kind === MOVES.PREP_KIND);
+        check('said: and the page reads that word as on', [MOVES.prepOn(row, 'NYC', NOW), MOVES.prepOn(row, 'NJ', NOW)], [true, false]); }
+    }
+
     /* every reason a person can be shown: one of STAGE_SAY, reading on after "Asana could not be updated: " */
     check('reasons: the shared request\'s words are made plain for the page, and anything unknown is never shown as it came',
       ['Asana refused the helper\'s token for this task', 'Asana answered 500', 'Asana couldn\'t be reached', 'The Asana task is gone', 'Asana is busy; try again in a few minutes', 'Ends in a stop. ', 'fetch failed: ECONNRESET at helper/asana-write.js:1', ''].map(m => AW.plainReason(new Error(m))),

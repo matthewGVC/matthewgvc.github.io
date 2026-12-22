@@ -297,6 +297,15 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
       [['Off market', 'Accepted offer', '', 7, null].map(v => 'offFrom' in snapshotOf(task('🪦 Graveyard'), withFrom(ago(60), v), T0)), 'offFrom' in snapshotOf(task('🪦 Graveyard'), { offFrom: 'Live' }, T0)], [Array(5).fill(false), false]);
     check('offFrom: the snapshot\'s other keys are as before', Object.keys(snapshotOf(task('🪦 Graveyard'), withFrom(ago(60), 'Live'), T0)).filter(k => !/^off/.test(k)), Object.keys(bare));
 
+    /* relistAt (R11b): the workspace itself sent this listing from Active back to In Prep to be relisted */
+    { const mk = (at, over) => Object.assign({ gid: 'tw', relistAt: at }, over || {}), at = (sec, m, over) => snapshotOf(task(sec), mk(ago(m), over), T0).relistAt;
+      check('relistAt: kept in In Prep to List (emoji and all) however old, and on a read with no section', ['🛠️ In Prep to List', 'In Prep to List', '', null, undefined].map(s => at(s, 60 * 24 * 40)), Array(5).fill(ago(60 * 24 * 40)));
+      check('relistAt: in Active, kept for ten minutes (the move may not have landed yet), then dropped', [at('🟢 Active', 0), at('🟢 Active', 9), at('🟢 Active', 10), at('🟢 Active', 11)], [ago(0), ago(9), undefined, undefined]);
+      check('relistAt: anywhere else it is dropped at once, the Graveyard at 2 minutes among them', ['🪦 Graveyard', '🤝 Accepted Offer/Attorney Review', '🏗️TJ New Dev', 'Something new'].map(s => at(s, 2)), Array(4).fill(undefined));
+      check('relistAt: dropped for another task, for a stored copy that names none, and when it is no time', [at('In Prep to List', 2, { gid: 'other' }), at('In Prep to List', 2, { gid: undefined }), snapshotOf(task('In Prep to List'), mk('soon'), T0).relistAt, snapshotOf(task('In Prep to List'), mk(true), T0).relistAt], Array(4).fill(undefined));
+      check('relistAt: left out unless set, and every other key is as before', ['relistAt' in bare, Object.keys(snapshotOf(task('In Prep to List'), mk(ago(2)), T0)).filter(k => k !== 'relistAt')], [false, Object.keys(bare)]);
+      check('relistAt: read after read it is the same row, so nothing is rewritten', (() => { const a = snapshotOf(task('In Prep to List'), mk(ago(60)), T0); return JSON.stringify(snapshotOf(task('In Prep to List'), a, T0)) === JSON.stringify(a); })(), true); }
+
     /* the sync's own save is checked by version: a copy read before the app wrote the word loses to it, and the next run does it again with the word in hand */
     w = world();
     status(find(w, '9000000000023'), 'Active');

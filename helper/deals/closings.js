@@ -23,9 +23,13 @@
    - Asana's own price is never used: it is usually the asking price.
    - No name of a client, no address and no price is ever printed or logged. Gids and sheet row numbers are.
    - Written only through replace_deal_sold_list and replace_deal_closings (migration 0048), whole sets at a time.
-   - The daily job (04:45) costs nothing: no Claude, Google or Asana call. One run a New York day, kept in
+   - The daily job (04:45) costs nothing: no Claude, Google or Asana call (the map's two address services are free). One run a New York day, kept in
      <home>\closings-run.json and written before the first read. It stops, writing nothing, when a read passes 3,000
      rows, when the sold list is empty, or when Asana was last read in full more than 3 days ago.
+
+   - The same sale typed twice in the sold list (every column the same) counts once: `twice` in the report names the rows.
+   - A zip is the address service's where the address was placed (deal_points): the sold list's own has slips in it.
+   - After the set is saved, the morning job looks up at most 25 new addresses for the map (points.js; free).
 
    scripts/test-closings.js holds this file to all of it.
    ============================================================ */
@@ -39,6 +43,7 @@ const G = require('./guard.js');
 const C = require('../fub/counts.js');
 const { addrOf, saleRentOf, isDuplicate } = require('../asana/link.js');
 const { findPlace } = require('../place-store.js');
+const { keyOf } = require('../../assets/js/track-map.js');
 
 const NEAR = 60, AFTER_CONTRACT = 270, SHEET_YEAR = 366;   // days
 const MAX_ROWS = 3000, STALE_DAYS = 3, RUN_FILE = 'closings-run.json', AT = [4, 45];
@@ -157,9 +162,22 @@ function linesOf(raw) {
   return { lines, dropped };
 }
 
+/* one sale typed twice: every column the same, and the line says which home it was (a New York line with no unit could be two
+   apartments in one building) → { once, twice: [[row, row]] } */
+function onceEach(list) {
+  const seen = new Map(), once = [], twice = [];
+  list.forEach(l => {
+    const k = l.market === 'NYC' && blank(l.unit) ? null : JSON.stringify([l.market, norm(l.address), norm(l.unit), norm(l.town), zipOf(l.zip), Number(l.price), day(l.closed_on)]);
+    if (k && seen.has(k)) { twice.push([seen.get(k).row || null, l.row || null]); return; }
+    if (k) seen.set(k, l);
+    once.push(l);
+  });
+  return { once, twice };
+}
+
 /* ---------------- the whole set ---------------- */
-/* inputs: { list, tasks, properties, places, buildings, records, people, lastFull, today, listings, roster, initials }
-   → { rows, counts, held: [{ gid, why, with }], groups: [[gid]], gaps: [gid], closePairs: [[row, row]] } */
+/* inputs: { points, list, tasks, properties, places, buildings, records, people, lastFull, today, listings, roster, initials }
+   → { rows, counts, held: [{ gid, why, with }], groups: [[gid]], gaps: [gid], closePairs: [[row, row]], twice: [[row, row]] } */
 function build(o) {
   const held = [], hold = (t, why, w) => { held.push({ gid: t.gid, why, with: (w || []).slice().sort() }); };
   const marketOf = {}; Object.keys(o.listings).forEach(m => { marketOf[o.listings[m]] = m; });
@@ -167,7 +185,9 @@ function build(o) {
   const counts = { list: (o.list || []).length, notSeen: 0, duplicates: 0 };
 
   /* step 1: the list. Its lines never join each other */
-  const lines = (o.list || []).map(l => ({ line: l, kind: 'sale', on: day(l.closed_on), spot: spot(l.market, l.address, l.unit, l.town), tasks: [] }));
+  const { once, twice } = onceEach(o.list || []);
+  counts.twice = twice.length;
+  const lines = once.map(l => ({ line: l, kind: 'sale', on: day(l.closed_on), spot: spot(l.market, l.address, l.unit, l.town), tasks: [] }));
   const lastDay = lines.reduce((d, r) => (r.on > d ? r.on : d), '');
   const about = {};
   ['NYC', 'NJ', 'FL'].forEach(m => { const own = lines.filter(r => r.spot.market === m); about[m] = { market: m, streets: new Set(own.map(r => A.normalize(r.line.address))), towns: own.map(r => r.line.town).filter(Boolean) }; });
@@ -306,11 +326,13 @@ function build(o) {
   const rosterIds = new Set((o.roster || []).map(p => p.id));
   const byName = (o.roster || []).map(p => { const w = words(p.name); return { id: p.id, first: w[0], last: w[w.length - 1] }; });
   const idsOf = names => { const out = []; names.forEach(n => String(n || '').split(/\/|,|&|\band\b/i).forEach(s => { const w = words(s), m = w.length > 1 && byName.find(p => p.first === w[0] && w.indexOf(p.last) > 0); if (m && out.indexOf(m.id) === -1) out.push(m.id); })); return out; };
+  const zipAt = new Map((o.points || []).filter(p => p.zip).map(p => [p.key, p.zip]));
   const cache = { places: o.places || [], buildings: o.buildings || [] };
   function finish(r, state) {
     const ts = r.tasks.slice().sort((a, b) => byGid(a.gid, b.gid)), l = r.line || {}, t0 = ts[0] || {}, market = r.spot.market, closedRow = state === 'closed', d = r.sheet && r.sheet.d;
     const pick = k => { const t = ts.find(x => !blank(x[k])); return t ? t[k] : null; };
     const row = { market, state, kind: ts.length && r.kind === 'any' ? t0.was : r.kind, address: l.address || t0.address, unit: r.line ? l.unit || null : pick('unit'), town: str(l.town) || (market === 'NYC' ? null : pick('town')), zip: l.zip || pick('zip') };
+    row.zip = zipAt.get(keyOf(row)) || row.zip;
     const sides = new Set(ts.map(t => t.side));
     row.side = sides.size > 1 ? 'both' : sides.size ? [...sides][0] : (d && d.side) || null;
     row.closed_on = closedRow ? r.on || (r.sheet && r.sheet.on && r.sheet.on <= o.today ? r.sheet.on : null) : null;   // a closed deal never shows a day still to come
@@ -348,7 +370,7 @@ function build(o) {
     byMarket: { NYC: n(r => r.market === 'NYC'), NJ: n(r => r.market === 'NJ'), FL: n(r => r.market === 'FL') }, bySide: { list: n(r => r.side === 'list'), buy: n(r => r.side === 'buy'), both: n(r => r.side === 'both'), none: n(r => !r.side) },
     joined: lines.reduce((s, r) => s + r.tasks.length, 0), tasksAlone: kept.length, sheets: n(r => r.deal_id), noPrice: n(r => closedRows(r) && r.kind === 'sale' && r.price === null), noAgent: n(r => !r.agents.length), noDate: n(r => closedRows(r) && !r.closed_on),
     held: held.length, why });
-  return { rows: out, counts, held, groups, closePairs, gaps: kept.filter(r => r.kind === 'sale' && r.on && r.on <= lastDay).reduce((l, r) => l.concat(r.tasks.map(t => t.gid)), []).sort(byGid) };
+  return { rows: out, counts, held, groups, closePairs, twice, gaps: kept.filter(r => r.kind === 'sale' && r.on && r.on <= lastDay).reduce((l, r) => l.concat(r.tasks.map(t => t.gid)), []).sort(byGid) };
 }
 
 /* ---------------- running it ---------------- */
@@ -370,8 +392,10 @@ async function gather(o) {
   const list = o.lines || await read(client, 'deal_sold_list', {}, 'market,address,unit,town,zip,price,closed_on');
   if (!list.length) throw plain('the sold list has not been imported yet');
   const R = require('../roster.js');
+  // the map's zips only put a slip right: without them the set is still built
+  const points = await client.select('deal_points', {}, 'key,zip').catch(() => []);
   return {
-    list, lastFull: full.started_at, today: C.nyDay(at), listings: cfg.asana.listings, roster: o.roster || R.roster(), initials: o.initials || R.rosterInitials(),
+    points: points || [], list, lastFull: full.started_at, today: C.nyDay(at), listings: cfg.asana.listings, roster: o.roster || R.roster(), initials: o.initials || R.rosterInitials(),
     tasks: await read(client, 'asana_tasks', { kind: 'listing' }, 'gid,kind,name,section,project_gid,property_id,fields,history,last_seen,completed_at'),
     properties: await read(client, 'properties', {}, 'id,side,core->closePrice,core->closeDate,core->agentIds'),
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
@@ -382,7 +406,7 @@ async function gather(o) {
 }
 
 const WHY_LINE = why => Object.keys(why).map(k => why[k] + ' ' + k).join('; ');
-const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '');
+const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '') + (c.twice ? '; ' + c.twice + ' typed twice in the sold list, counted once' : '');
 /* an error in words that can be logged: the database's own message may quote a row, so only its two counts are ever taken from it */
 function whyOf(e) {
   if (e && e.plain) return e.message;
@@ -411,6 +435,8 @@ async function run(o) {
     const b = build(await gather(Object.assign({}, o, { at: +at })));
     await client.rpc('replace_deal_closings', { rows: b.rows, force: !!o.shorter });
     log('track record ' + today + ': ' + oneLine(b.counts));
+    // the map comes after, and never undoes the set: what could not be asked today is asked tomorrow
+    try { const P = require('./points.js'); log('track record ' + P.said(await (o.lookUp || P.topUp)({ client, rows: b.rows, max: P.MAX_DAY }))); } catch (e) { log('track record map: not looked up (' + whyOf(e) + ')'); }
     return { ok: true, saved: b.rows.length, counts: b.counts, held: b.held };
   } catch (e) { return stop(whyOf(e)); }
 }
@@ -457,6 +483,7 @@ function report(b) {
     b.held.length ? 'held (fix the name, date or Deal Side in Asana):' + b.held.map(h => '\n  ' + h.gid + ': ' + h.why + (h.with.length ? ' (with ' + h.with.join(', ') + ')' : '')).join('') : null,
     b.gaps.length ? 'sales the sold list should have and does not (a gap in it, or a unit spelled another way):\n  ' + b.gaps.join('\n  ') : null,
     b.groups.length ? 'tasks read as one deal:\n  ' + b.groups.map(g => g.join(' + ')).join('\n  ') : null,
+    b.twice.length ? 'the same sale typed twice in the list (counted once): ' + b.twice.map(p => 'rows ' + p.join(' and ')).join('; ') : null,
     b.closePairs.length ? 'lines of the list at one home within 60 days (both are counted): ' + b.closePairs.map(p => 'rows ' + p.join(' and ')).join('; ') : null
   ].filter(Boolean);
 }
@@ -468,7 +495,7 @@ function readWorkbook(file, python) {
   return JSON.parse(r.stdout);
 }
 
-module.exports = { build, linesOf, readName, run, importList, readWorkbook, report, freshBackup, lookAlike, MAX_ROWS, RUN_FILE };
+module.exports = { onceEach, build, linesOf, readName, run, importList, readWorkbook, report, freshBackup, lookAlike, MAX_ROWS, RUN_FILE };
 
 if (require.main === module) {
   const a = process.argv.slice(2), i = a.indexOf('--list'), file = i !== -1 ? a[i + 1] : null, shorter = a.includes('--force');
@@ -484,7 +511,7 @@ if (require.main === module) {
     report(b).forEach(l => console.log(l));
     if (apply) {
       const out = path.join(exportsDir, 'track-record-' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16) + '.json');
-      fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), counts: b.counts, held: b.held, dropped: b.dropped, groups: b.groups, gaps: b.gaps, closePairs: b.closePairs }, null, 2));
+      fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), counts: b.counts, held: b.held, dropped: b.dropped, groups: b.groups, gaps: b.gaps, closePairs: b.closePairs, twice: b.twice }, null, 2));
       console.log('counts saved to ' + out);
     }
     return 0;

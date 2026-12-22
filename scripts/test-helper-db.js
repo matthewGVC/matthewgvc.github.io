@@ -106,6 +106,8 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   T.deal_sellers = [{ property_id: 'p1', sellers: 'Pat Example' }]; T.deal_seller_changes = [{ id: 'c1', property_id: 'p1' }];
   await c.select('deal_sellers'); await c.select('deal_seller_changes');
   check('the seller table is read in property_id order (it has no id)', /[?&]order=property_id(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_sellers/.test(l)).pop()), true);
+  T.deal_points = [{ key: 'NYC|x|', zip: null }]; await c.select('deal_points', {}, 'key,zip');
+  check('the map\'s points are read in key order (they have no id)', /[?&]order=key(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_points/.test(l)).pop()), true);
   check('its log has an id and is read in id order', /[?&]order=id(&|$)/.test(fake.log.filter(l => /^GET \/rest\/v1\/deal_seller_changes/.test(l)).pop()), true);
   check('filtered select',(await c.select('properties', { slug: 'b' })).map(r => r.id), ['p2']);
   /* C1: order and limit read just the newest rows, in one request */
@@ -137,7 +139,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   /* ---------- backup ---------- */
   check('backup covers every workspace table, the Asana cache and People too', ['properties', 'pitches', 'dev_projects', 'dev_budgets', 'changes', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people', 'streeteasy'].every(t => TABLES.indexOf(t) !== -1), true);
   check('backup covers the pipeline list (stage R1)', TABLES.indexOf('dev_pipeline') !== -1, true);
-  check('backup covers the track record and the sold list behind it (stage R5)', ['deal_sold_list', 'deal_closings'].every(t => TABLES.indexOf(t) !== -1), true);
+  check('backup covers the track record and the sold list behind it (stage R5)', ['deal_sold_list', 'deal_closings', 'deal_points'].every(t => TABLES.indexOf(t) !== -1), true);
   check('backup covers the lead tables (stage 11d: doors, days, state)', ['lead_doors', 'lead_days', 'lead_state'].every(t => TABLES.indexOf(t) !== -1), true);
   check('backup covers the seller table and its log (stage 7, Matt\'s PC only)', ['deal_sellers', 'deal_seller_changes'].every(t => TABLES.indexOf(t) !== -1), true);
   {

@@ -118,9 +118,11 @@ const SHAPES = [
 ];
 const WORDS = /\b(ssn\b|social security|soc\.? ?sec\b|tax ?id\b|taxpayer id|ein\b|routing\b|aba ?#|iban\b|acct\b|account ?(#|no\b|number|\d)|passport|dob\b|date of birth|driver['\u2019]?s? ?licen[cs]e)/i;
 
+/* a value with black blocks in it is a number somebody covered, perhaps only in part: left out whole, so no last digits are kept */
+const MASKED = /\u2588/;
 function isPrivate(v) {
   const t = text(v);
-  return !!t && (SHAPES.some(re => re.test(t)) || WORDS.test(t));
+  return !!t && (SHAPES.some(re => re.test(t)) || WORDS.test(t) || MASKED.test(t));
 }
 function clean(v) {
   const t = text(v);

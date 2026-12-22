@@ -195,19 +195,34 @@ const why = b => b.held.map(h => h.why);
   make('All Sold', HEADS.replace('Zip', 'Post Code')); check('...so is a changed heading', (refusal(book) || [])[0], true);
   check('...and a file that is not there, in plain words', refusal(path.join(dir, 'none.xlsx')), [true, 'the workbook could not be read']);
 
+  /* one sale typed twice, and zips */
+  { const L2 = (row, more) => nj('7 Sample Way', null, '2025-05-01', 'Red Bank', Object.assign({ row }, more));
+    let b2 = story('typed twice', { list: TOWNS.concat([L2(527), L2(528), L2(567, { closed_on: '2025-12-19' })]) });
+    check('the same sale typed twice counts once, the later sale of the home on its own, and the report names the rows', [b2.own.map(r => r.closed_on), b2.twice, b2.counts.twice, b2.closePairs], [['2025-05-01', '2025-12-19'], [[527, 528]], 1, []]);
+    check('...in the hand run, by row number only', X.report(Object.assign(b2, { dropped: [] })).filter(l => /typed twice in the list/.test(l)), ['the same sale typed twice in the list (counted once): rows 527 and 528']);
+    b2 = story('one column apart', { list: TOWNS.concat([L2(1), L2(2, { price: 1000001 }), L2(3, { closed_on: '2025-05-02' })]) });
+    check('a price or a day apart: both count', [b2.own.length, b2.twice], [3, []]);
+    b2 = story('New York, no unit', { list: [line('12 Example Street', null, '2025-05-01', { row: 1 }), line('12 Example Street', null, '2025-05-01', { row: 2 }), line('14 Example Street', '2A', '2025-05-01', { row: 3 }), line('14 Example Street', '2A', '2025-05-01', { row: 4 })] });
+    check('in New York two lines with no unit could be two apartments, so both count; with the unit they are one', [b2.own.length, b2.twice], [3, [[3, 4]]]);
+    const MAP2 = require('../assets/js/track-map.js'), key = a => MAP2.keyOf(a);
+    b2 = story('zips', { list: TOWNS.concat([L2(1)]), points: [{ key: key({ market: 'NJ', address: '7 Sample Way', town: 'Red Bank' }), zip: '08111' }, { key: key({ market: 'NJ', address: '900 Filler Rd', town: 'Brielle' }), zip: null }] });
+    check('a placed address has the address service\'s zip; one that was not placed keeps the list\'s', [b2.own[0].zip, b2.rows.find(r => r.address === '900 Filler Rd').zip], ['08111', '08000']); }
+
   const NOW = Date.parse('2026-12-21T09:46:00Z');   // 04:46 in New York
   const db = over => { const t = Object.assign({ sync_runs: [{ started_at: FULL }], deal_sold_list: [line('12 Example Street', '4A', '2025-03-01')], asana_tasks: [task('12 Example St - 4A', '2025-03-10'), task('77 Private Ln - Sample', '2025-03-10')], properties: [], places: [], buildings: [], deal_records: [], deal_parties: [] }, over), calls = [];
     return { calls, asked: [], select: async function (n, m, c, o) { this.asked.push([n, m, c, o]); if (t[n] instanceof Error) throw t[n]; return t[n]; }, rpc: async (n, a) => { calls.push([n, a]); if (t.refuse) throw Object.assign(new Error('address 12 Example Street is bad'), { status: 400 }); if (t.short) throw Object.assign(new Error('Supabase 400: the set is shorter by more than 20 rows (700 now, 1 given)'), { status: 400 }); return a.rows.length; }, count: async n => (t.had || {})[n] || 0 }; };
   const cfg = { asana: { listings: L } }, home = () => fs.mkdtempSync(path.join(dir, 'h'));
-  const go = async (c, more) => { const log = [], h = home(), o = Object.assign({ client: c, cfg, home: h, now: NOW, log: m => log.push(m), roster: ROSTER, initials: INITIALS }, more); const r = await X.run(o); return { r, log, h: o.home }; };
+  const go = async (c, more) => { const log = [], h = home(), o = Object.assign({ client: c, cfg, home: h, now: NOW, log: m => log.push(m), roster: ROSTER, initials: INITIALS, lookUp: async () => ({ asked: 0, placed: 1, off: 0, left: 0, failed: null }) }, more); const r = await X.run(o); return { r, log, h: o.home }; };
 
   let c = db(), a = await go(c);
   check('the daily job replaces the set once, without force', [a.r.ok, a.r.saved, c.calls.length, c.calls[0][0], c.calls[0][1].force, c.calls[0][1].rows.length], [true, 1, 1, 'replace_deal_closings', false, 1]);
-  check('its log line is counts', a.log, ['track record 2026-12-21: 1 deals (1 sales, 0 rentals, 0 under contract), 1 held: 1 words left over in the name'.replace('1 words left over in the name', '1 a town that is not known')]);
+  check('its log line is counts', a.log, ['track record 2026-12-21: 1 deals (1 sales, 0 rentals, 0 under contract), 1 held: 1 words left over in the name'.replace('1 words left over in the name', '1 a town that is not known'), 'track record map: 0 addresses looked up; 1 on the map, 0 could not be placed']);
   check('...and once a day', [(await go(c, { home: a.h })).r.skipped, c.calls.length], ['Already built today.', 1]);
   check('it asks for the light columns and our own people only', [c.asked.find(x => x[0] === 'deal_parties')[1], /terms|\*/.test(c.asked.map(x => x[2]).join()), c.asked.find(x => x[0] === 'sync_runs')[1]], [{ ours: true }, false, { kind: 'asana', ok: true, 'totals->>full': 'true' }]);
   c = db(); a = await go(c, { now: NOW - 2 * 60000 });
   check('before 4:45 in New York it does nothing, and the day is not used up', [a.r.skipped, c.asked.length, fs.existsSync(path.join(a.h, X.RUN_FILE))], ['Not before 4:45.', 0, false]);
+  { const c3 = db(), said3 = []; const x = await go(c3, { lookUp: async o => { said3.push(o.max, o.rows.length, c3.calls.length); throw new Error('12 Example Street'); } });
+    check('the map is looked up after the set is saved, 25 at most, and its failure costs only the map and quotes nothing', [said3, x.r.ok, x.r.saved, /Example/.test(x.log.join())], [[25, 1, 1], true, 1, false]); }
   const h = home(); fs.writeFileSync(path.join(h, X.RUN_FILE), '{oops'); c = db(); a = await go(c, { home: h });
   check('a damaged run file counts as built today, and is written afresh', [a.r.ok, c.asked.length, JSON.parse(fs.readFileSync(path.join(h, X.RUN_FILE), 'utf8'))], [false, 0, { day: '2026-12-21' }]);
   check('by hand it runs at any hour, on any day', (await go(db(), { home: h, now: NOW - 3 * 3600000, force: true })).r.ok, true);

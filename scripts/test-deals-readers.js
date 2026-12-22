@@ -18,14 +18,17 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 
-const NAMES = ['deal_records', 'deal_parties', 'may_read_deals', 'deal_closings', 'deal_sold_list', 'may_read_deal_market', 'team_track_record'];
+const NAMES = ['deal_records', 'deal_parties', 'may_read_deals', 'deal_closings', 'deal_sold_list', 'may_read_deal_market', 'team_track_record', 'deal_points'];
 const ALLOWED = [
   'supabase/migrations/0040_deal_records.sql',
   'supabase/migrations/0048_deal_closings.sql',
   'supabase/migrations/0050_team_track_record.sql',   // the same deals for agents and marketing, with no price to give
+  'supabase/migrations/0056_deal_points.sql',         // where those deals are: a key and a point, nothing else
+  'helper/deals/points.js',     // looks each address up once, and writes only the points
   'helper/deals/import.js',     // the hand-run import: the only writer of the deal sheets
   'helper/deals/closings.js',   // the track record: reads them, writes its own two tables
   'helper/backup.js',
+  'helper/supabase.js',         // only the order deal_points is read in (it has no id)
   'assets/js/deals-page.js',              // the track record and the deal sheet on screen (workspace/deals/): its gate comes before every read
   'assets/js/job-page/deal-link.js'       // a listing's "Deal sheet" line: ids and dates only, for the same people
 ];

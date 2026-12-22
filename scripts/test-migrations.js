@@ -133,7 +133,7 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties', 'deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -3382,6 +3382,39 @@ const UNCONFIRMED = ['tvfake'];
     check('0050: the undo applies, twice, and takes the function alone', [u50, (await fn50()).length, (await db.query(`select to_regclass('public.deal_closings')::text t`)).rows[0].t], [null, 0, 'deal_closings']);
     await db.exec(SQL50);
     check('0050: it applies again after the undo', await fn50(), want50);
+  }
+
+  /* ---------- 0056: where each closed deal is: who reads, the one writer and its limits, and the way back ---------- */
+  if (UPTO >= '0056') {
+    const SQL56 = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(f => /^0056_.*\.sql$/.test(f))), 'utf8'), UNDO56 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0056_undo.sql'), 'utf8');
+    const W56 = ['matt', 'adminu', 'karl', 'helper', 'mktg', 'teamrole', 'team', 'stranger', 'tv', 'anon'];
+    const pt = (key, market, more) => Object.assign({ key, market, status: 'placed', lat: 40.7, lng: -73.9, zip: '10001', source: 'geosearch' }, more);
+    const save56 = async (who, rows, keys) => { try { return (await as(who, 'select public.save_deal_points($1, $2) n', [JSON.stringify(rows), keys])).rows[0].n; } catch (e) { return e.message.replace(/ for function .*/, ''); } };
+    const see56 = async who => { try { return (await as(who, 'select key from public.team_deal_points()')).rows.map(r => r.key); } catch (e) { return 'refused'; } };
+    const all = [pt('NYC|12 example|', 'NYC'), pt('NJ|7 sample|redbank', 'NJ', { zip: null, source: 'census' }), pt('NJ|9 sample|redbank', 'NJ', { status: 'none', lat: null, lng: null, zip: null, source: 'census' }), pt('FL|3 palm|delraybeach', 'FL', { source: 'census' })], keys = all.map(p => p.key);
+    const who56 = {}; for (const w of W56.filter(x => x !== 'helper')) who56[w] = typeof await save56(w, all, keys);
+    check('0056: the helper alone writes the points', [who56, (await db.query('select count(*)::int n from public.deal_points')).rows[0].n], [Object.fromEntries(W56.filter(x => x !== 'helper').map(w => [w, 'string'])), 0]);
+    check('0056: it saves what was looked up', await save56('helper', all, keys), 4);
+    await db.query(`update public.members set role = 'ops', active = true, markets = '{NJ}' where user_id = $1`, [id.karl]);
+    const sees = {}; for (const w of W56) sees[w] = await see56(w);
+    const every = ['FL|3 palm|delraybeach', 'NJ|7 sample|redbank', 'NYC|12 example|'];
+    check('0056: the owner, an admin, marketing and an agent get every placed address, an ops manager their own market\'s, nobody else any', sees,
+      { matt: every, adminu: every, karl: ['NJ|7 sample|redbank'], helper: [], mktg: every, teamrole: every, team: [], stranger: [], tv: [], anon: 'refused' });
+    const direct = {}; for (const w of W56) direct[w] = await as(w, 'select key from public.deal_points').then(r => r.rows.length, () => 'refused');
+    check('0056: the table itself is read by the helper only', direct, { matt: 0, adminu: 0, karl: 0, helper: 4, mktg: 0, teamrole: 0, team: 0, stranger: 0, tv: 0, anon: 'refused' });
+    check('0056: nobody writes it directly', await Promise.all(W56.map(w => refused(w, `insert into public.deal_points (key, market, status, source) values ('NYC|1 x|', 'NYC', 'none', 'census')`))), W56.map(() => true));
+    check('0056: an address with no closed deal today is kept and not shown, and comes back when its deal does', [await save56('helper', [], ['NYC|12 example|']), await see56('matt'), (await db.query('select count(*)::int n from public.deal_points')).rows[0].n, await save56('helper', [], keys), (await see56('matt')).length], [0, ['NYC|12 example|'], 4, 0, 3]);
+    check('0056: asked again, an address takes the new answer', [await save56('helper', [pt('NJ|9 sample|redbank', 'NJ', { source: 'census' })], keys), (await see56('matt')).length], [1, 4]);
+    const bad = []; for (const [rows, k] of [[[], []], [[pt('NYC|123-45-6789 x|', 'NYC')], keys], [[pt('NYC|5 x|', 'NYC', { lat: null })], keys], [[pt('NYC|5 x|', 'NYC', { status: 'none' })], keys], [[pt('NYC|5 x|', 'NYC', { zip: '1000' })], keys], [Array(1001).fill(0).map((x, i) => pt('NYC|' + i + ' x|', 'NYC')), keys]]) bad.push(typeof await save56('helper', rows, k));
+    check('0056: refused: no addresses at all, a private number, a placed one with no point, a point on one not placed, half a zip, over 1,000', bad, bad.map(() => 'string'));
+    const fn56 = async () => (await db.query(`select proname p, prosecdef d, provolatile v, proconfig c, pg_get_function_result(oid) r, has_function_privilege('anon', oid, 'execute') n from pg_proc where proname in ('team_deal_points', 'save_deal_points') order by 1`)).rows;
+    const want56 = [{ p: 'save_deal_points', d: true, v: 'v', c: ['search_path=public'], r: 'integer', n: false }, { p: 'team_deal_points', d: true, v: 's', c: ['search_path=public'], r: 'TABLE(key text, lat numeric, lng numeric)', n: false }];
+    let e56 = null; try { await db.exec(SQL56); await db.exec(SQL56); } catch (e) { e56 = e.message; }
+    check('0056: the file runs twice more, keeps its rows, and a page gets a key and a point and nothing else', [e56, await fn56(), (await see56('matt')).length], [null, want56, 4]);
+    try { await db.exec(UNDO56); await db.exec(UNDO56); } catch (e) { e56 = e.message; }
+    check('0056: the undo applies, twice, and leaves the closings alone', [e56, await fn56(), (await db.query(`select to_regclass('public.deal_points')::text a, to_regclass('public.deal_closings')::text b`)).rows[0]], [null, [], { a: null, b: 'deal_closings' }]);
+    await db.exec(SQL56);
+    check('0056: it applies again after the undo', await fn56(), want56);
   }
 
   /* ---------- 0051: a listing's dates, zip and Elliman link put right in Asana (R9): ask_fix, `seen`, the ops market rule, the guard, and the undo ---------- */

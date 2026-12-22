@@ -22,6 +22,10 @@ check('a rental never shows a dollar', [T.sentence(rent, 'rental'), T.missing(re
 
 check('search: address as spelled either way, building, town, never an agent', ['12 Example Street', 'example house', 'brielle', 'al agent', '  '].map(q => T.filter([row({ building_id: 'b1', agents: ['al'] }), row({ address: '40 Sample Rd', market: 'NJ', town: 'Brielle' })], Object.assign({}, all, { q }), LABELS, A.normalize).closed.length), [1, 1, 1, 0, 2]);
 check('a town written as one word or two is one search', ['red bank', 'redbank'].map(q => T.filter([row({ market: 'NJ', town: 'Redbank' }), row({ market: 'NJ', town: 'Red Bank' })], Object.assign({}, all, { q }), {}, A.normalize).closed.length), [2, 2]);
+{ const g = T.team([{ market: 'NYC', kind: 'sale', side: 'list', address: '1 Example St', unit: '4A', town: 'New York', building: 'Example House', year: 2024, agents: ['a'] }, { market: 'NYC', kind: 'sale', address: '2 Example St', building: null, year: null, agents: [] }]);
+  check('the team\'s rows: a count and no dollar, by year and by building, the year alone on a row', [T.sentence(g.rows, 'sale'), T.sum(g.rows), T.groups(g.rows, 'year', g.labels, {}, A.normalize).map(x => [x.title, T.groupLine(x.rows, 'sale')]), T.filter(g.rows, { kind: 'sale', market: '', q: 'example house' }, g.labels, A.normalize).closed.length, g.rows.map(r => T.soft(r, () => 'A DAY'))],
+    ['2 sales in 2024.', 0, [['2024', '1 sale'], ['No date', '1 sale']], 1, ['We listed it \u00b7 2024', 'No date']]);
+  check('...and no row has a price to show', g.rows.some(r => 'price' in r), false); }
 check('market', T.filter(rows, Object.assign({}, all, { market: 'NJ' }), {}, A.normalize).closed.length, 1);
 
 const view = (list, by) => T.groups(T.filter(list, all, LABELS, A.normalize).closed, by, LABELS, NAMES, A.normalize).map(x => [x.title, x.rows.length, x.own]);

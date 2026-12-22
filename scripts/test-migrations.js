@@ -3319,6 +3319,20 @@ const UNCONFIRMED = ['tvfake'];
     await db.query('update public.members set markets = $2 where user_id = $1', [id.karl, was48]);
   }
 
+  /* ---------- 0050: the track record without prices: one function, its shape, run again, and the way back ---------- */
+  if (UPTO >= '0050') {
+    const SQL50 = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(f => /^0050_.*\.sql$/.test(f))), 'utf8'), UNDO50 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0050_undo.sql'), 'utf8');
+    const fn50 = async () => (await db.query(`select prosecdef d, provolatile v, proconfig c, pg_get_function_result(oid) r, has_function_privilege('authenticated', oid, 'execute') a, has_function_privilege('anon', oid, 'execute') n from pg_proc where proname = 'team_track_record'`)).rows;
+    const want50 = [{ d: true, v: 's', c: ['search_path=public'], r: 'TABLE(market text, kind text, side text, address text, unit text, town text, building text, year integer, agents text[])', a: true, n: false }];
+    check('0050: security definer, read only, its search path pinned, nine columns and no price among them; anon may not call it', await fn50(), want50);
+    let e50 = null; try { await db.exec(SQL50); await db.exec(SQL50); } catch (e) { e50 = e.message; }
+    check('0050: the file runs twice more', [e50, await fn50()], [null, want50]);
+    let u50 = null; try { await db.exec(UNDO50); await db.exec(UNDO50); } catch (e) { u50 = e.message; }
+    check('0050: the undo applies, twice, and takes the function alone', [u50, (await fn50()).length, (await db.query(`select to_regclass('public.deal_closings')::text t`)).rows[0].t], [null, 0, 'deal_closings']);
+    await db.exec(SQL50);
+    check('0050: it applies again after the undo', await fn50(), want50);
+  }
+
   /* ---------- the switch: the shared account stops ---------- */
   await db.query(`update public.members set active = false where role = 'shared'`);
   check('shared account switched off', (await as('team', 'select count(*)::int n from public.properties')).rows[0].n, 0);

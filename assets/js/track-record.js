@@ -14,7 +14,9 @@
                               under each of its agents
      groupLine(rows, kind)    "14 sales, $48.2 million"
      bys(markets)             the ways to group that make sense for the markets in view (a building only with New York)
-     soft(row, fmt)           a row's second line: town · side · closing date
+     soft(row, fmt)           a row's second line: town · side · closing date (the year alone where that is all the reader is given)
+     team(rows)               what an agent or marketing is given, as rows the rest of this file takes: { rows, labels }. They hold no price,
+                              so nothing here can total one
      unchecked(closed)        the line New Jersey and Florida sales carry until James and Karl have confirmed their lists
 
    What Elliman calls a rental's price may be a month's rent, so no dollar is ever shown for a rental.
@@ -118,12 +120,21 @@
   function side(r) { return r.kind === 'rental' && r.side === 'buy' ? 'We brought the tenant' : DS.sideWords(r.side); }
   function soft(r, fmt) {
     if (r.state !== 'closed') return r.market === 'NYC' ? '' : txt(r.town);
-    return [r.market === 'NYC' ? '' : txt(r.town), side(r), r.closed_on ? fmt(r.closed_on) : 'No date'].filter(Boolean).join(' \u00b7 ');
+    return [r.market === 'NYC' ? '' : txt(r.town), side(r), r.year ? String(r.year) : r.closed_on ? fmt(r.closed_on) : 'No date'].filter(Boolean).join(' \u00b7 ');
+  }
+  function team(rows) {
+    var labels = {};
+    return { labels: labels, rows: (rows || []).map(function (r) {
+      var b = txt(r.building);
+      if (b) labels[b] = b;
+      return { market: r.market, state: 'closed', kind: r.kind, side: r.side, address: r.address, unit: r.unit, town: r.town, year: r.year || null,
+        closed_on: r.year ? r.year + '-' : null, agents: r.agents, building_id: b || null };
+    }) };
   }
   function unchecked(closed) {
     var m = UNCHECKED.filter(function (k) { return closed.some(function (r) { return r.market === k && r.kind === 'sale'; }); });
     return m.length ? m.map(function (k) { return MARKETS[k]; }).join(' and ') + (m.length > 1 ? ' come' : ' comes') + ' from the team\'s sold list and ' + (m.length > 1 ? 'are' : 'is') + ' not checked yet.' : '';
   }
 
-  return { MARKETS: MARKETS, filter: filter, sentence: sentence, missing: missing, sum: sum, big: big, groups: groups, groupLine: groupLine, bys: bys, soft: soft, unchecked: unchecked };
+  return { MARKETS: MARKETS, filter: filter, sentence: sentence, missing: missing, sum: sum, big: big, groups: groups, groupLine: groupLine, bys: bys, soft: soft, team: team, unchecked: unchecked };
 });

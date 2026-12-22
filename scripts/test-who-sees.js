@@ -127,16 +127,16 @@ check('pages: a site lead opens the site page and nothing else (no job, guide, p
 check('pages: the site page is for the owner, admin and ops by role; marketing (the admin\'s view), an agent, shared, the helper and no role have none',
   [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.marli, P.shared, P.helper, P.nullRole, P.unknown].map(w => w.pageAllowed('site')), [true, true, false, true, true, true, false, false, false, false, false, false]);
 check('pages: the site page is in no one\'s nav but a site lead\'s', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared].map(w => w.nav.indexOf('site')), Array(6).fill(-1));
-// R5: the deal sheet on screen. The owner, an admin and ops managers only, by role: marketing shares the admin's view and has no page for it
+// R5: the track record, for everyone on the team; the deal sheets on the same page ask readDeals (the owner, an admin and ops managers)
 const SEES_ = require('../assets/js/who-sees.js');
-check('pages: the deals page is for the owner, an admin and ops; never marketing, an agent, the shared sign-in, the helper, a site lead, no role or an unknown one',
-  [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.marli, P.shared, P.helper, P.tj, P.nullRole, P.unknown, P.nomarket].map(w => w.pageAllowed('deals')), [true, true, false, true, true, true, false, false, false, false, false, false, false, false]);
+check('pages: the deals page is for the owner, an admin, ops, marketing and an agent; never the shared sign-in, the helper, a site lead, no role or an unknown one',
+  [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.marli, P.shared, P.helper, P.tj, P.nullRole, P.unknown, P.nomarket].map(w => w.pageAllowed('deals')), [true, true, true, true, true, true, true, true, false, false, false, false, false, true]);
 check('pages: the deals page is in no one\'s nav', [P.matt, P.jonathan, P.sydney, P.ayuen, P.katie, P.shared, P.tj].map(w => w.nav.indexOf('deals')), Array(7).fill(-1));
-check('pages: the deals page is open to exactly the people who can readDeals', [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.marli, P.shared, P.helper, P.tj, P.nullRole, P.unknown].map(w => w.pageAllowed('deals') === w.can('readDeals')), Array(13).fill(true));
+check('pages: the deals page is open to exactly the people who can readTrack', [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.karl, P.katie, P.marli, P.shared, P.helper, P.tj, P.nullRole, P.unknown].map(w => w.pageAllowed('deals') === w.can('readTrack')), Array(13).fill(true));
 check('readDeals: the owner, an admin and an ops manager; never marketing, an agent, the shared sign-in, a site lead or the helper',
   ['owner', 'admin', 'ops', 'marketing', 'team', 'shared', 'site', 'helper'].map(role => SEES_.can({ role }, 'readDeals')), [true, true, true, false, false, false, false, false]);
-check('readDeals, the previews: Jonathan and both ops managers; no agent and not the site lead (so View as an agent reads nothing)',
-  SEES_.PREVIEWS.map(p => [p.key, SEES_.can(p.who, 'readDeals'), SEES_.of(p.who, { roster }).pageAllowed('deals')].join()), ['admin,true,true', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'agent-nyc,false,false', 'agent-nj,false,false', 'agent-fl,false,false', 'site,false,false']);
+check('readDeals, the previews: Jonathan and both ops managers; no agent and not the site lead (so View as an agent opens the track record and no deal sheet)',
+  SEES_.PREVIEWS.map(p => [p.key, SEES_.can(p.who, 'readDeals'), SEES_.of(p.who, { roster }).pageAllowed('deals')].join()), ['admin,true,true', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'agent-nyc,false,true', 'agent-nj,false,true', 'agent-fl,false,true', 'site,false,false']);
 check('who-sees.js names the capability and nothing of the database behind it', /deal_(records|parties)|may_read_deals/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'js', 'who-sees.js'), 'utf8')), false);
 check('pages: null role nothing', ['overview', 'job', 'guide'].map(k => P.nullRole.pageAllowed(k)), [false, false, false]);
 
@@ -218,7 +218,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
-  readDeals: ['owner', 'admin', 'ops']
+  readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
 check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());

@@ -66,7 +66,7 @@ const D = 'gvcrealestateteam.com';
   };
   /* an ask by a person → its row, or the reason it was refused */
   const ask = async (who, over) => {
-    const r = Object.assign({ ask: 'new', market: 'NJ', kind: 'house', name: '', street: '12 Sample Ln', town: 'Madeup' }, over), k = Object.keys(r);
+    const r = Object.assign({ ask: 'new', market: 'NJ', kind: 'house', name: '', address: '12 Sample Ln', town: 'Madeup' }, over), k = Object.keys(r);
     const sql = 'insert into public.dev_requests (' + k.join(',') + ') values (' + k.map((_, i) => '$' + (i + 1)).join(',') + ') returning *';
     try { return (await as(who, sql, k.map(x => (x === 'pipeline' && typeof r[x] !== 'string' ? JSON.stringify(r[x]) : r[x])))).rows[0]; } catch (e) { return e.message; }
   };
@@ -87,24 +87,24 @@ const D = 'gvcrealestateteam.com';
   /* ---------- what a person sends is only the ask ---------- */
   {
     const r = await ask('opsnj', { status: 'done', step: 'making', job_gid: '1', project_gid: '2', sent_at: '2020-01-01', checked_at: '2020-01-01', check_asked_at: '2020-01-01', check_found: 0, cleared_at: '2020-01-01', message: 'x',
-      started_at: '2020-01-01', finished_at: '2020-01-01', sent_name: 'x', asked_name: 'Somebody Else', asked_at: '2020-01-01', asked_by: id.matt, name: 'Another Name', street: '  12   Sample Ln ', town: ' Madeup ', homes: 2, units: 9 });
-    check('an outcome a person sets is dropped, and the ask is their own', [r.status, r.step, r.job_gid, r.project_gid, r.sent_at, r.checked_at, r.check_asked_at, r.check_found, r.cleared_at, r.message, r.started_at, r.finished_at, r.sent_name, r.asked_name, r.asked_by === id.opsnj, new Date(r.asked_at) > new Date('2026-01-01')],
-      ['waiting', null, null, null, null, null, null, null, null, null, null, null, null, 'opsnj', true, true]);
-    check('a house is named by its street, tidied; homes follow the kind; units are a building\'s', [r.name, r.street, r.town, r.homes, r.units], ['12 Sample Ln', '12 Sample Ln', 'Madeup', 1, null]);
-    check('a second open ask for the address is refused, however it is typed', /duplicate key/.test(await ask('matt', { street: '12 SAMPLE LN', town: 'madeup' })), true);
+      started_at: '2020-01-01', finished_at: '2020-01-01', sent_name: 'x', team_gid: '3', asked_name: 'Somebody Else', asked_at: '2020-01-01', asked_by: id.matt, name: 'Another Name', address: '  12   Sample Ln ', town: ' Madeup ', homes: 2, units: 9 });
+    check('an outcome a person sets is dropped, and the ask is their own', [r.status, r.step, r.job_gid, r.project_gid, r.sent_at, r.checked_at, r.check_asked_at, r.check_found, r.cleared_at, r.message, r.started_at, r.finished_at, r.sent_name, r.team_gid, r.asked_name, r.asked_by === id.opsnj, new Date(r.asked_at) > new Date('2026-01-01')],
+      ['waiting', null, null, null, null, null, null, null, null, null, null, null, null, null, 'opsnj', true, true]);
+    check('a house is named by its street, tidied; homes follow the kind; units are a building\'s', [r.name, r.address, r.town, r.homes, r.units], ['12 Sample Ln', '12 Sample Ln', 'Madeup', 1, null]);
+    check('a second open ask for the address is refused, however it is typed', /duplicate key/.test(await ask('matt', { address: '12 SAMPLE LN', town: 'madeup' })), true);
     await db.query("update public.dev_requests set status = 'failed', step = 'check' where id = $1", [r.id]);
     check('once it is finished the address may be asked for again', ok(await ask('matt')), 'ok');
     await wipe();
-    const two = await ask('opsnj', { kind: 'two' }), b = await ask('opsfl', { kind: 'building', market: 'FL', name: ' Sample  Court', street: '40 Sample Ave', units: 9, town: '' });
-    check('two houses are two homes; a building keeps its name, its street and its units, and may have no town', [two.homes, b.homes, b.name, b.street, b.units, b.town], [2, null, 'Sample Court', '40 Sample Ave', 9, null]);
-    check('a building with no name is called by its street', (await ask('opsfl', { kind: 'building', market: 'FL', street: '41 Sample Ave' })).name, '41 Sample Ave');
-    check('no kind, no street, a street with no number, another kind: refused', [typeof (await ask('matt', { kind: null, street: '1 A St' })), typeof (await ask('matt', { street: '  ' })), typeof (await ask('matt', { kind: 'building', name: 'Sample Court', street: null })), typeof (await ask('matt', { street: 'Sample Ln' })), typeof (await ask('matt', { kind: 'castle' }))], Array(5).fill('string'));
+    const two = await ask('opsnj', { kind: 'two' }), b = await ask('opsfl', { kind: 'building', market: 'FL', name: ' Sample  Court', address: '40 Sample Ave', units: 9, town: '' });
+    check('two houses are two homes; a building keeps its name, its street and its units, and may have no town', [two.homes, b.homes, b.name, b.address, b.units, b.town], [2, null, 'Sample Court', '40 Sample Ave', 9, null]);
+    check('a building with no name is called by its street', (await ask('opsfl', { kind: 'building', market: 'FL', address: '41 Sample Ave' })).name, '41 Sample Ave');
+    check('no kind, no street, a street with no number, another kind: refused', [typeof (await ask('matt', { kind: null, address: '1 A St' })), typeof (await ask('matt', { address: '  ' })), typeof (await ask('matt', { kind: 'building', name: 'Sample Court', address: null })), typeof (await ask('matt', { address: 'Sample Ln' })), typeof (await ask('matt', { kind: 'castle' }))], Array(5).fill('string'));
     await wipe();
   }
 
   /* ---------- who reads and who changes ---------- */
   {
-    await ask('matt'); await ask('matt', { market: 'FL', street: '9 Sample Way' });
+    await ask('matt'); await ask('matt', { market: 'FL', address: '9 Sample Way' });
     const seen = {};
     for (const w of who.concat('anon')) { try { seen[w] = (await as(w, 'select market from public.dev_requests order by market')).rows.map(r => r.market).join(); } catch (e) { seen[w] = 'refused'; } }
     check('who reads: the people who may ask, in their own markets, and the desktop app', seen, { matt: 'FL,NJ', admin: 'FL,NJ', opsnj: 'NJ', opsfl: 'FL', opsny: '', opsnone: '', mktg: '', agent: '', site: '', shared: '', helper: 'FL,NJ', stranger: '', tv: '', anon: seen.anon });
@@ -145,7 +145,7 @@ const D = 'gvcrealestateteam.com';
 
   /* ---------- a project for a development already here ---------- */
   const word = async (detail, age, okay) => { await db.exec("delete from public.sync_state where kind = 'start-dev'"); if (detail) await db.query("insert into public.sync_state (kind, checked_at, ok, detail) values ('start-dev', now() - ($2 || ' minutes')::interval, $3, $1)", [detail, String(age || 0), okay !== false]); };
-  const proj = (w, d, over) => ask(w, Object.assign({ ask: 'project', kind: null, name: 'x', street: null, town: null, dev_project_id: d, start_on: '2027-03-01' }, over));
+  const proj = (w, d, over) => ask(w, Object.assign({ ask: 'project', kind: null, name: 'x', address: null, town: null, dev_project_id: d, start_on: '2027-03-01' }, over));
   const one = async (w, d, over) => { await wipe(); return ok(await proj(w, d, over)); };
   {
     const NOT = 'not started here';
@@ -154,8 +154,8 @@ const D = 'gvcrealestateteam.com';
     check('`existing`: no row, off, on, on for both, stale, another market, off, not ok, another word', seen, [NOT, NOT, 'ok', 'ok', NOT, NOT, NOT, NOT, NOT]);
     await word('on:NJ,FL+existing');
     await wipe();
-    const r = await proj('opsnj', D1, { homes: 2, units: 4, kind: 'two', town: 'x', street: '1 x', pipeline: [{ gid: '101' }], confirmed_new: true });
-    check('the development says its name; nothing else of the form is kept', [r.name, r.kind, r.street, r.town, r.homes, r.units, r.pipeline, r.confirmed_new], ['1 Old Rd', null, null, null, null, null, [], false]);
+    const r = await proj('opsnj', D1, { homes: 2, units: 4, kind: 'two', town: 'x', address: '1 x', pipeline: [{ gid: '101' }], confirmed_new: true });
+    check('the development says its name; nothing else of the form is kept', [r.name, r.kind, r.address, r.town, r.homes, r.units, r.pipeline, r.confirmed_new], ['1 Old Rd', null, null, null, null, null, [], false]);
     check('a second open ask for the development is refused', /duplicate key/.test(await proj('matt', D1)), true);
     check('missing, another market, a possible return, archived, one with a project',
       [await one('matt', '00000000-0000-4000-8000-000000000001'), await one('matt', DFL), await one('matt', DSLEEP), await one('matt', DARCH), await one('matt', DHAS)],

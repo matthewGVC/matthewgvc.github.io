@@ -29,7 +29,7 @@ create table if not exists public.dev_requests (
   market          text not null check (market in ('NJ', 'FL')),
   kind            text check (kind in ('house', 'two', 'building')),
   name            text not null check (length(name) between 1 and 200),
-  street          text check (street is null or (length(street) <= 200 and street ~ '^[0-9]')),
+  address         text check (address is null or (length(address) <= 200 and address ~ '^[0-9]')),
   town            text check (town is null or length(town) between 1 and 80),
   homes           integer check (homes is null or homes in (1, 2)),
   units           integer check (units is null or units between 1 and 5000),
@@ -41,6 +41,7 @@ create table if not exists public.dev_requests (
   status          text not null default 'waiting' check (status in ('waiting', 'working', 'done', 'failed', 'cleared')),
   step            text check (step is null or step in ('check', 'development', 'folder', 'ready', 'sending', 'making')),
   sent_name       text,
+  team_gid        text check (team_gid is null or team_gid ~ '^[0-9]{1,30}$'),
   job_gid         text check (job_gid is null or job_gid ~ '^[0-9]{1,30}$'),
   project_gid     text check (project_gid is null or project_gid ~ '^[0-9]{1,30}$'),
   sent_at         timestamptz,
@@ -54,17 +55,17 @@ create table if not exists public.dev_requests (
   asked_at        timestamptz not null default now(),
   started_at      timestamptz,
   finished_at     timestamptz,
-  constraint dev_requests_ask_fits check (case ask when 'new' then kind is not null and street is not null else dev_project_id is not null and start_on is not null end)
+  constraint dev_requests_ask_fits check (case ask when 'new' then kind is not null and address is not null else dev_project_id is not null and start_on is not null end)
 );
 comment on table public.dev_requests is 'Asks to start a new development, or to make the Asana project of one already here (0054). The desktop app works through them one at a time; only it changes a row. Rows are kept: they are the record that one ask made at most one project.';
-comment on column public.dev_requests.street is 'Its street address. A house is named by it; a building may have a name of its own, and its street is still asked for, so one already here can be found.';
+comment on column public.dev_requests.address is 'Its street address. A house is named by it; a building may have a name of its own, and its street is still asked for, so one already here can be found.';
 comment on column public.dev_requests.pipeline is 'The ND Pipeline lines this development was started from: [{ "gid": "<task>", "lot": "1" }]; lot only when one lot holds two houses.';
-comment on column public.dev_requests.sent_name is 'The project name as it was sent to Asana. A check looks for exactly this one.';
+comment on column public.dev_requests.sent_name is 'The project name as it was sent to Asana. A check looks for exactly this one, in team_gid.';
 
 -- one open ask for a development, and one for an address
 create unique index if not exists dev_requests_open_dev on public.dev_requests (dev_project_id)
   where status in ('waiting', 'working') and dev_project_id is not null;
-create unique index if not exists dev_requests_open_place on public.dev_requests (market, lower(street), coalesce(lower(town), ''))
+create unique index if not exists dev_requests_open_place on public.dev_requests (market, lower(address), coalesce(lower(town), ''))
   where status in ('waiting', 'working') and ask = 'new';
 create index if not exists dev_requests_dev on public.dev_requests (dev_project_id, asked_at desc);
 create index if not exists dev_requests_asked on public.dev_requests (asked_at desc);
@@ -99,7 +100,7 @@ begin
   new.asked_name := (select name from public.members where user_id = auth.uid());
   new.asked_at := now();
   new.status := 'waiting';
-  new.step := null; new.sent_name := null; new.job_gid := null; new.project_gid := null; new.sent_at := null; new.check_asked_at := null;
+  new.step := null; new.sent_name := null; new.team_gid := null; new.job_gid := null; new.project_gid := null; new.sent_at := null; new.check_asked_at := null;
   new.checked_at := null; new.check_found := null; new.cleared_at := null; new.message := null; new.started_at := null; new.finished_at := null;
 
   if new.ask = 'project' then
@@ -120,16 +121,16 @@ begin
       raise exception 'may have been made';
     end if;
     new.name := v_dev.label;   -- the rest comes from the development
-    new.kind := null; new.street := null; new.town := null; new.homes := null; new.units := null; new.listing_id := null; new.pipeline := '[]'::jsonb; new.confirmed_new := false;
+    new.kind := null; new.address := null; new.town := null; new.homes := null; new.units := null; new.listing_id := null; new.pipeline := '[]'::jsonb; new.confirmed_new := false;
     return new;
   end if;
 
   -- a new one
   if new.dev_project_id is not null then raise exception 'a new one names no development'; end if;
   if exists (select 1 from public.dev_projects where id = new.id) then raise exception 'a new one names no development'; end if;
-  new.street := btrim(regexp_replace(coalesce(new.street, ''), '\s+', ' ', 'g'));
+  new.address := btrim(regexp_replace(coalesce(new.address, ''), '\s+', ' ', 'g'));
   new.name := btrim(regexp_replace(coalesce(new.name, ''), '\s+', ' ', 'g'));
-  if new.kind is distinct from 'building' or new.name = '' then new.name := new.street; end if;   -- only a building has a name of its own
+  if new.kind is distinct from 'building' or new.name = '' then new.name := new.address; end if;   -- only a building has a name of its own
   new.town := nullif(btrim(regexp_replace(coalesce(new.town, ''), '\s+', ' ', 'g')), '');
   new.homes := case new.kind when 'house' then 1 when 'two' then 2 end;
   if new.kind is distinct from 'building' then new.units := null; end if;
@@ -186,7 +187,7 @@ begin
     raise exception 'another ask is open';
   end if;
   begin
-    update public.dev_requests set status = 'waiting', step = null, message = null, started_at = null, finished_at = null, sent_name = null, sent_at = null,
+    update public.dev_requests set status = 'waiting', step = null, message = null, started_at = null, finished_at = null, sent_name = null, team_gid = null, sent_at = null,
       job_gid = null, check_asked_at = null, checked_at = null, check_found = null where id = p_id;
   exception when unique_violation then raise exception 'another ask is open';
   end;

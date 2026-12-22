@@ -149,8 +149,8 @@ const err = async f => { try { await f(); return null; } catch (e) { return e; }
     const b = make([hundred(0), hundred(100), [form(500, 2, T + 'late@example.com | ' + BOX + ': on')]]);
     check('forms: a full page is followed by the next', [(await b.fub.tickedForms(SINCE)).map(x => x.id), b.sent.length], [[500], 4]);
     const bad = async (g, reg, since) => { const e = await err(() => make(g, reg).fub.tickedForms(since === undefined ? SINCE : since)); return e ? [e.code, /example\.com/.test(e.message)] : null; };
-    check('forms: more than three pages, no list, a wrong order, another kind and no first day each stop it, with no address in the words', [
-      await bad([hundred(0), hundred(100), hundred(200)]), await bad([undefined]),
+    check('forms: more than ten pages, no list, a wrong order, another kind and no first day each stop it, with no address in the words', [
+      await bad(Array.from({ length: 10 }, (_, i) => hundred(i * 100))), await bad([undefined]),
       await bad([[form(1, 3, T + 'one@example.com'), form(2, 1, T + 'one@example.com')]]), await bad([[form(1, 1, T + 'one@example.com', { type: 'Viewed Page' })]]), await bad([[]], [[]], null)],
       Array(5).fill(['other', false]));
     check('get refuses a form, the list or one by its number', [await err(() => make([[]]).fub.get('events')), await err(() => make([[]]).fub.get('events/5'))].map(e => /tickedForms/.test(e.message)), [true, true]);

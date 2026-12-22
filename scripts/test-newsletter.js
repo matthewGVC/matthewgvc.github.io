@@ -51,8 +51,8 @@ const ok = (body, status) => ({ status: status || 200, body: JSON.stringify(body
     const r = await w.run();
     check('who is added: somebody new, and somebody only on another list, once each, oldest first', w.added, [['other@x.co', 'new@x.co']]);
     check('test and unreadable ones are never asked about', w.looked.filter(a => /example|test|^$/.test(a)), []);
-    check('everybody else is left', [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => w.ticks()[i].s).join(), Array(9).fill('left').join());
-    check('sent was on disk before the call, added after', [w.onDisk[10].s, w.onDisk[11].s, w.ticks()[10], w.ticks()[11].s, w.ticks()[12] || null], ['sent', 'sent', { s: 'added', at: TODAY }, 'added', null]);
+    check('everybody else is left', [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => w.ticks()[i].s).join(), ['unreadable'].concat(Array(8).fill('left')).join());
+    check('sent was on disk before the call, added after', [w.onDisk[10].s, w.onDisk[11].s, w.ticks()[10], w.ticks()[11].s, w.ticks()[12].s], ['sent', 'sent', { s: 'added', at: TODAY }, 'added', 'left']);
     check('the answer and the line', [r.added, r.unreadable, w.lines], [2, 1, ['newsletter: 12 new with the box ticked, 2 added.']]);
     check('no address in the log or in any file', [w.lines.join()].concat(fs.readdirSync(w.h).map(f => fs.readFileSync(path.join(w.h, f), 'utf8'))).some(t => /@/.test(t)), false);
     check('a second start the same day does nothing', [(await w.run()).skipped, w.added.length], ['Already run today.', 1]);
@@ -70,11 +70,33 @@ const ok = (body, status) => ({ status: status || 200, body: JSON.stringify(body
     check('no answer to the add: kept as sent, said by code', [r.ok, w.ticks()[1].s, w.runFile().problem, w.lines], [false, 'sent', 'network', ['newsletter: stopped (network).']]);
     w.opts.now = NOW + DAY; const r2 = await w.run(); check('and never sent again by itself', [w.added.length, r2.stuck], [1, 1]);
     const again = world([form(1, 'a@x.co', 2), form(2, 'a@x.co')], {}, { home: w.h, now: NOW + 2 * DAY }); await again.run();
-    check('nor when the same person ticks a second form', [again.added, again.ticks()[1].s, again.ticks()[2] || null], [[], 'sent', null]);
+    check('nor when the same person ticks a second form', [again.added, again.ticks()[1].s, again.ticks()[2].s], [[], 'sent', 'left']);
+    const late = world([form(2, 'a@x.co', 5)], {}, { home: w.h, now: NOW + 2 * DAY }); late.opts.now = NOW + 24 * DAY; await late.run();
+    check('nor once the first form is past the 30 days', late.added, []);
     const shown = world([form(1, 'a@x.co', 2)], { 'a@x.co': active(DELRAY) }, { home: w.h, now: NOW + 3 * DAY }); const r3 = await shown.run();
     check('once MailerLite shows them they count as added', [shown.ticks()[1].s, r3.stuck, shown.added], ['added', 0, []]);
   }
-  for (const [status, s] of [[422, null], [401, null], [500, 'sent']]) { const w = world([form(1, 'a@x.co')], {}, { addFails: Object.assign(new Error('x'), { code: 'other', status }) }); await w.run(); check('an add answered ' + status, (w.ticks()[1] || { s: null }).s, s); }
+  {
+    const odd = Object.assign(new Error('x'), { code: 'other', status: 422 }), w = world([form(1, 'bad..x@x.co', 3), form(2, 'good@x.co')], {});
+    const plain = w.ml.lookup; w.ml.lookup = async a => { if (/bad/.test(a)) throw odd; return plain(a); };
+    const r = await w.run(); check('an address MailerLite will not look up is set aside, and the others get in', [r.ok, w.added, w.ticks()[1].s, r.unreadable], [true, [['good@x.co']], 'unreadable', 1]);
+    w.opts.now = NOW + 6 * DAY; const sixth = await w.run(); w.opts.now = NOW + 7 * DAY; const seventh = await w.run();
+    check('it is counted for the week, then no more', [sixth.unreadable, seventh.unreadable], [1, 0]);
+    const v = world([form(1, 'a@x.co', 4), form(2, 'bad..x@x.co', 3), form(3, 'c@x.co', 2)], {}), take = v.ml.addToDelray;
+    v.ml.addToDelray = async l => { if (l.some(a => /bad/.test(a))) { v.added.push('refused ' + l.length); throw odd; } return take(l); };
+    const rv = await v.run(); check('a refused add is tried one by one, and only the odd one is left out', [v.added, rv.added, [1, 2, 3].map(i => v.ticks()[i].s), v.waits], [['refused 3', ['a@x.co'], 'refused 1', ['c@x.co']], 2, ['added', 'unreadable', 'added'], 4]);
+    const u = world([form(1, 'bad..x@x.co', 4), form(2, 'b@x.co', 3), form(3, 'c@x.co', 2)], {}); let calls = 0;
+    u.ml.addToDelray = async () => { calls++; throw calls === 1 || calls === 2 ? odd : Object.assign(new Error('x'), { code: 'network' }); };
+    await u.run(); check('one by one, no answer: that one stays sent, the ones never tried are new again', [calls, [1, 2, 3].map(i => (u.ticks()[i] || { s: null }).s)], [3, ['unreadable', 'sent', null]]);
+  }
+  {
+    const w = world([form(1, 'a@x.co')], {}), lock = path.join(w.h, 'newsletter-lock'); fs.writeFileSync(lock, '');
+    check('two never work at once', [(await w.run()).ok, w.added, w.lines, (await err(() => N.byHand('add', 1, w.opts))).code], [false, [], ['newsletter: not run (locked).'], 'locked']);
+    fs.utimesSync(lock, new Date(Date.now() - 2 * 36e5), new Date(Date.now() - 2 * 36e5)); await w.run();
+    check('a lock left by a crash is taken over, and none is left behind', [w.added.length, fs.existsSync(lock)], [1, false]);
+    check('on means both keys and the switch', [N.isOn(w.h), N.isOn(home({ 'fub.json': {} })), N.isOn(home({ 'fub.json': {}, 'newsletter-on.json': null }))], [false, true, false]);
+  }
+  for (const [status, s] of [[422, 'unreadable'], [401, null], [500, 'sent']]) { const w = world([form(1, 'a@x.co')], {}, { addFails: Object.assign(new Error('x'), { code: 'other', status }) }); await w.run(); check('an add answered ' + status, (w.ticks()[1] || { s: null }).s, s); }
   { const w = world([form(1, 'a@x.co')], {}, { lost: true }); const r = await w.run(); check('taken but not shown yet: said, and still sent', [r.added, w.ticks()[1].s, w.lines[0]], [0, 'sent', 'newsletter: 1 new with the box ticked, 0 added, 1 sent and not shown yet.']); }
   { const w = world([form(1, 'a@x.co', 2), form(2, 'b@x.co')], {}, { lookupFails: 2 }); const r = await w.run(); check('a refusal while asking: nobody is added', [r.ok, w.added, w.lines], [false, [], ['newsletter: stopped (busy, HTTP 429).']]); }
   { const w = world([], {}, { fubFails: Object.assign(new Error('x'), { code: 'signin' }) }); await w.run(); const first = [w.runFile().problem, w.ticks()];

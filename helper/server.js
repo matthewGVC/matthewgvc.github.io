@@ -154,7 +154,7 @@ if (require.main === module) {
       budget: ready(() => require('./budget/sheets.js').createSheets(cfg).ready()),
       calendar: ready(() => require('./calendar/google.js').createCalendar(cfg).ready()),
       leads: ready(() => require('./runner.js').leadsReady(cfg)),
-      newsletter: ready(() => { const N = require('./mailerlite/newsletter.js'), home = cfg.home || require('./config.js').home(); return N.ready(home) && N.switchedOn(home); }),
+      newsletter: ready(() => { const N = require('./mailerlite/newsletter.js'), home = cfg.home || require('./config.js').home(); return N.isOn(home); }),
       mail: ready(() => require('./mail/gmail.js').createMail(cfg).ready())
     }) : 'No helper account yet: daily jobs off.');
   }, e => console.log('Daily jobs failed to start: ' + e.message));

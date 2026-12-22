@@ -62,7 +62,7 @@ const PEOPLE_FIELDS = ['id', 'created', 'updated', 'createdVia', 'lastActivity',
    Follow Up Boss keeps a form's answers in the event's description as "label: value" joined by " | "; a box that isn't
    ticked isn't sent at all. A website form has come as either type (seen 2026-12-21), so both are read. */
 const FORM_SITES = ['casaavenidadelray.com', 'lerevebocaraton.com', 'theedgedelray.com'], FORM_TYPES = ['General Inquiry', 'Registration'];
-const BOX = 'Send me the monthly Delray newsletter. I can unsubscribe at any time.', FORM_PAGE = 100, FORM_PAGES = 3;
+const BOX = 'Send me the monthly Delray newsletter. I can unsubscribe at any time.', FORM_PAGE = 100, FORM_PAGES = 10;
 const norm = v => String(v == null ? '' : v).trim().toLowerCase();
 const answers = d => String(d == null ? '' : d).split(' | ');
 const ticked = d => { const last = norm(answers(d).pop()); return last === norm(BOX) + ': on' || last === norm(BOX) + ': yes'; };

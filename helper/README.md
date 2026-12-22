@@ -412,12 +412,12 @@ Claude account ran out of credit and the database went over its monthly traffic 
   `usage.json` in the helper's home (counts only).
 - **The Delray newsletter sign-ups: `mailerlite/newsletter.js`**, each day at 5:20, once `newsletter-on.json` (`{ "on": true }`, made by hand)
   is in the helper's home beside `fub.json` and `mailerlite.json`. Whoever ticked the newsletter box on a Delray site's form is added to MailerLite's
-  "Delray Drip Campaign" list. At most 7 requests to Follow Up Boss and 40 to MailerLite a run, both free, nothing retried. By hand:
+  "Delray Drip Campaign" list. At most 21 requests to Follow Up Boss (2 on a normal day) and 50 to MailerLite a run, both free, nothing retried. By hand:
   `node helper/mailerlite/newsletter.js look` (what the next run would do, counts only, adds nobody); `add <n>` (after a person has looked at a day with
-  more than 10; `n` must be the number `look` gives); `leave <n>` (a flood of fake forms: the `n` new ones are never added).
-  **Stuck** means MailerLite took someone and doesn't show them: look them up in MailerLite by hand; they are never sent again by themselves, and the count
-  clears once MailerLite shows them or after 60 days. **If `newsletter-ticks.json` is lost or damaged** nobody is added: move the damaged one aside, make a
-  new one holding `{}`, run `look`, and if it would add anyone MailerLite once deleted, `leave` them. Test: `node scripts/test-newsletter.js`.
+  more than 10, 30 at most; `n` must be the number `look` gives); `leave <n>` (a flood of fake forms: the `n` new ones are never added).
+  **Stuck** means MailerLite took someone and doesn't show them: look them up in MailerLite by hand; they are never sent again by themselves. The count
+  clears once MailerLite shows them within 30 days of the form, or after 60 days. **If `newsletter-ticks.json` is lost or damaged** nobody is added: first take `newsletter-on.json` away, move the damaged one aside, make a
+  new one holding `{}`, run `look`, and if it would add anyone MailerLite once deleted, `leave` them; put the switch back last. Test: `node scripts/test-newsletter.js`.
 - **Follow Up Boss, read-only: `fub/read.js`.** GET only, a fixed list of paths, people without
   personal details, and its own caps (5 a second, 1,500 a run, 3,000 a day, counted in `fub-usage.json` in the helper's home).
   The key is `fub.json` in the helper's home (`{ apiKey, system, systemKey }`), made by Matt. `node helper/fub/read.js hello`

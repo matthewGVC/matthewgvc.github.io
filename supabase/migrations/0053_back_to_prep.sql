@@ -28,8 +28,8 @@ declare
 begin
   select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))), p.prosecdef and p.proconfig = array['search_path=public']
     into v_body, v_safe from pg_proc p where p.oid = to_regprocedure('public.ask_stage(uuid,text)');
-  if v_safe is not true or v_body not in ('0f01b8b153fd8fef6d82aabbc845b1ae',   -- 0052's
-                                          '8357d4c2d2642fa8f9af7047454eec32') then -- this file's own
+  if v_safe is not true or v_body not in ('0c86e56a371c3d4b681a9f14bbe5104e',   -- 0052's
+                                          '4678b638609e5eba991330029c6bfe0a') then -- this file's own
     raise exception 'ask_stage is not the one from 0052: nothing was changed';
   end if;
 end $$;
@@ -64,7 +64,9 @@ declare
   v_retry   boolean := false;
   v_row     jsonb;
 begin
-  select role, name, markets into v_role, v_name, v_markets from public.members where user_id = auth.uid() and active;
+  -- the markets a person works: the list, or the one market when the list is empty (who-sees.js: marketsOf)
+  select role, name, case when cardinality(markets) > 0 then markets else array[market] end
+    into v_role, v_name, v_markets from public.members where user_id = auth.uid() and active;
   if v_role is null or v_role not in ('owner', 'admin', 'ops') then raise exception 'not allowed'; end if;
   if v_from is null then raise exception 'bad move'; end if;
 

@@ -1,10 +1,11 @@
 /* ============================================================
-   STAGE MOVES — the moves a New York listing makes from the workspace: off the market, back, and a deal that falls through (R3, R3b and R3c, D158, D164 and D165).
+   STAGE MOVES — the moves a listing makes from the workspace: off the market, back, and a deal that falls through (R3, R3b and R3c, D158, D164 and D165;
+   every market since R11, each with its own switch).
 
    One table, read by everything that needs it, so the page, the database and the desktop app cannot drift:
      - the job page's "Take it off the market" menu (assets/js/job-page/stage-ask.js) offers a listing only the moves
        allowed from its stored stage;
-     - ask_stage() (migration 0046) holds an SQL copy of `from` and of which moves are `loud`; scripts/test-migrations.js holds
+     - ask_stage() (migration 0046, and 0052 for New Jersey and Florida) holds an SQL copy of `from` and of which moves are `loud`; scripts/test-migrations.js holds
        that copy to this file;
      - the desktop app's writer turns a move into ONE write to Asana, a move of the task into one section, and checks
        Asana's own stage (or, for a bring-back, its section) before it writes. It never writes the Listing Status: Asana's own rule
@@ -25,6 +26,13 @@
    it rebuilds the checklist and emails the team, which is why they are `loud` (R3c: Matt, 2026-12-20, single moves that notify are fine).
    ASANA_ONLY are the stages where the control may not be drawn (the switch is not on+back, the task is complete, or a bring-back is
    not offered), so the job page may show a quiet line saying to do it in Asana.
+
+   Not every home is moved from here (New Jersey and Florida; ask_stage() and the desktop app hold the same two tests):
+     beingBuilt(row)   a development's house that isn't ready to list: its task is in Asana's TJ New Dev section, or it is at In Prep in a
+                       New Jersey development with no section stored. A person moves it to In Prep to List in Asana.
+     onPipeline(row)   its one task is on Jonathan's ND Pipeline too, where another rule could react. PIPELINE_HELD names those tasks for the
+                       page (the database and the desktop app read dev_pipeline itself), until the switch row PIPELINE_KIND is on.
+   switchKind(market) names a market's own switch row in sync_state; a market with none is never on.
 
    Every section word must be a key of asana-map.js's stage table (STAGES); scripts/test-asana-map.js checks it. This
    file holds no copy of that table or of norm().
@@ -63,7 +71,23 @@
   /* the moves a listing at this stored stage is offered, in menu order */
   function movesFrom(stage) { return ORDER.filter(function (k) { return allowedFrom(k, stage); }); }
 
-  /* the switch's "on" word (sync_state kind 'stage-write', column detail) */
+  /* the switch row each market reads (sync_state.kind); New York keeps the one it had */
+  var KIND = { NYC: 'stage-write', NJ: 'stage-write-nj', FL: 'stage-write-fl' }, PIPELINE_KIND = 'stage-write-pipeline';
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function switchKind(market) { return own(KIND, market) ? KIND[market] : null; }
+
+  function elsewhere(row) { return !!row && !!switchKind(row.market) && row.market !== 'NYC'; }
+  /* Asana's own section names start with an emoji ("🏗️TJ New Dev"), so the words are looked for, never the whole name */
+  function beingBuilt(row) {
+    if (!elsewhere(row)) return false;
+    var s = (row.asana && row.asana.section) || '';
+    return /TJ New Dev/i.test(s) || (!s && row.market === 'NJ' && row.stage === 'Prep' && !!row.dev_project_id);
+  }
+  /* listings whose task is also a line of the new development pipeline, by the task's number */
+  var PIPELINE_HELD = { '1212670906141693': '619-bradley' };
+  function onPipeline(row) { return elsewhere(row) && own(PIPELINE_HELD, String(row.asana_gid || '')); }
+
+  /* the switch's "on" word (sync_state, column detail) */
   var ON = ['on', 'on+back'];     // the quiet take-off family
   var ON_LOUD = ['on+back'];      // the words a loud move needs
   /* with no move: the quiet take-off family; with a loud move: on+back only; with a reason: either word */
@@ -73,5 +97,6 @@
     return (m && m.loud ? ON_LOUD : ON).indexOf(detail) !== -1;
   }
 
-  return { MOVES: MOVES, ORDER: ORDER, ASANA_ONLY: ASANA_ONLY, ON: ON, ON_LOUD: ON_LOUD, of: of, allowedFrom: allowedFrom, movesFrom: movesFrom, isOn: isOn };
+  return { MOVES: MOVES, ORDER: ORDER, ASANA_ONLY: ASANA_ONLY, ON: ON, ON_LOUD: ON_LOUD, of: of, allowedFrom: allowedFrom, movesFrom: movesFrom, isOn: isOn,
+    switchKind: switchKind, PIPELINE_KIND: PIPELINE_KIND, beingBuilt: beingBuilt, PIPELINE_HELD: PIPELINE_HELD, onPipeline: onPipeline };
 });

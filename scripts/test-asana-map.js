@@ -351,6 +351,28 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
     [SM.isOn('on'), SM.isOn('on+back'), SM.isOn('on', 'lost'), SM.isOn('on+back', 'lost'), SM.isOn('on+back', 'back-active'), SM.isOn('on', 'back-active'), SM.isOn('on', 'deal-fell-through'), SM.isOn('on+back', 'deal-fell-through'), SM.isOn('on', 'nonesuch')]
       .concat(['off', 'ON', null, 'on+deals'].map(w => [SM.isOn(w), SM.isOn(w, 'lost'), SM.isOn(w, 'back-prep')]).flat(), [SM.hasDeals, SM.needsDeals, SM.DEAL_STAGES, SM.of('lost') === SM.MOVES.lost, SM.of('toString'), SM.allowedFrom('toString', 'Live')]),
     [true, true, true, true, true, false, false, true, false].concat(Array(12).fill(false), [undefined, undefined, undefined, true, null, false]));
+
+  /* R11: each market has its own switch, and some homes are never moved from here */
+  check('switch rows: New York keeps the one it has; New Jersey and Florida have their own; nothing else has one',
+    ['NYC', 'NJ', 'FL', 'nyc', '', null, undefined, 'CT', 'toString'].map(SM.switchKind), ['stage-write', 'stage-write-nj', 'stage-write-fl', null, null, null, null, null, null]);
+  check('the pipeline\'s release has a row of its own', SM.PIPELINE_KIND, 'stage-write-pipeline');
+  const row = o => Object.assign({ market: 'NJ', stage: 'Prep', dev_project_id: null, asana: { section: '🟢  Active' } }, o);
+  check('still being built: Asana\'s TJ New Dev section, emoji and all, whichever development or stage it is stored at',
+    [row({ asana: { section: '🏗️TJ New Dev' } }), row({ asana: { section: '🏗️TJ New Dev' }, dev_project_id: 'd1' }), row({ asana: { section: 'TJ New Dev' }, stage: 'Live' })].map(SM.beingBuilt), [true, true, true]);
+  check('still being built: no stored section, at In Prep, in a development; never outside one, nor at another stage, nor with another section',
+    [row({ asana: {}, dev_project_id: 'd1' }), row({ asana: null, dev_project_id: 'd1' }), row({ asana: {} }), row({ asana: {}, dev_project_id: 'd1', stage: 'Live' }), row({ asana: { section: '📝 In Prep to List' }, dev_project_id: 'd1' }), row({ dev_project_id: 'd1' })].map(SM.beingBuilt),
+    [true, true, false, false, false, false]);
+  check('still being built: never in New York, and nothing with no listing', [row({ market: 'NYC', asana: { section: '🏗️TJ New Dev' } }), row({ market: 'NYC', asana: {}, dev_project_id: 'd1' }), null, undefined].map(SM.beingBuilt), [false, false, false, false]);
+  const HELD = Object.keys(SM.PIPELINE_HELD)[0];
+  check('held: a listing whose task is on the new development pipeline too, by its number, outside New York only',
+    [!!HELD, SM.onPipeline(row({ asana_gid: HELD })), SM.onPipeline(row({ asana_gid: HELD, market: 'NYC' })), SM.onPipeline(row({ asana_gid: 'another' })), SM.onPipeline(row({ asana_gid: 'toString' })), SM.onPipeline(row({})), SM.onPipeline(null)], [true, true, false, false, false, false, false]);
+}
+/* R11: what Asana's own rules are known to do in each market: true, false, or null while nobody has read them */
+{
+  const MK = require('../assets/js/markets.js');
+  check('markets: New York\'s Asana rules are known; New Jersey\'s and Florida\'s are not yet, and nothing is claimed for them',
+    ['NYC', 'NJ', 'FL', 'CT', null].map(m => [MK.asanaRule(m, 'checklist'), MK.asanaRule(m, 'quietOff')]), [[true, true], [null, null], [null, null], [null, null], [null, null]]);
+  check('markets: a rule nobody named is not known', [MK.asanaRule('NYC', 'nope'), MK.asanaRule('NYC', 'toString')], [null, null]);
 }
 
 if (failures.length) {

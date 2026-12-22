@@ -37,6 +37,9 @@
      GVC_MARKETS.devHousesOnResale(code) → a resale house may sit in a development's folder, so folder suggestions look there too (NJ)
      GVC_MARKETS.comingUp(code)   → does the search show what is coming to market near a place (NJ and FL: Jonathan's pipeline has nothing to say about New York)
      GVC_MARKETS.bringBack(code)  → is a listing that is off the market brought back from its own page (NYC); elsewhere it is moved in Asana
+     GVC_MARKETS.asanaRule(code, 'checklist') → does Asana build a listing's checklist and email the team when it enters In Prep to List or Active: true, false,
+                                    or null while nobody has read that project's rules (the pages then promise nothing)
+     GVC_MARKETS.asanaRule(code, 'quietOff')  → is taking a listing off the market quiet there (nobody is emailed): true, false or null, the same
      GVC_MARKETS.cheatSheet(code) → does the market have the Cheat Sheet (its facts, the seller
                                     lines, the pied-a-terre figure); true for NYC only. The database
                                     asks the same question in cheat_sheet_market() (0031): change both.
@@ -56,6 +59,7 @@
       needsTownFolder: false, buildingFolders: true,
       // street names the New York way; the name's town must be the hood; co-ops show maintenance; the Just Listed email leaves no file
       nycStreets: true, hoodAfterStreet: true, coopMaintenance: true, listedEmailNoFile: true, devHousesOnResale: false, bringBack: true,
+      asana: { checklist: true, quietOff: true },   // read and watched, 2026-12-20
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
       mls: ['REBNY RLS'], timeZone: 'America/New_York', zoneLabel: 'ET' },
@@ -64,6 +68,7 @@
       // a resale is filed under its town's folder (a rental goes under Rentals with no town)
       needsTownFolder: true, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: true, bringBack: false,
+      asana: { checklist: null, quietOff: null },   // not read yet: set each once the project's rules have been (R11)
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
@@ -71,6 +76,7 @@
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, comingUp: true, guideCard: 'fl-resale',
       needsTownFolder: false, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, listedEmailNoFile: false, devHousesOnResale: false, bringBack: false,
+      asana: { checklist: null, quietOff: null },   // not read yet
       // a rental is filed under Resale
       folders: { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' },
       mls: ['BeachesMLS', 'Miami MLS', 'Stellar MLS'], timeZone: 'America/New_York', zoneLabel: 'ET' }
@@ -93,6 +99,7 @@
     if ((BY[code] || BY[DEFAULT]).coopMaintenance) return coop ? [MAINTENANCE] : kind ? [COMMON, TAXES_MO] : [MAINTENANCE, COMMON, TAXES_MO];
     return [TAXES_YR, coop ? MAINTENANCE : kind === 'condo' ? COMMON : HOA];
   }
+  function asanaRule(code, k) { var a = BY[code] && BY[code].asana; return a && typeof a[k] === 'boolean' ? a[k] : null; }
   function flag(k) { return function (code) { var m = get(code); return !!(m && m[k]); }; }
 
   return {
@@ -105,7 +112,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), bringBack: flag('bringBack'),
+    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), bringBack: flag('bringBack'), asanaRule: asanaRule,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

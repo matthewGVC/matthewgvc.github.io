@@ -39,6 +39,7 @@ async function open(browser, opts) {
     if (m === 'GET') reads.push(table + decodeURIComponent(u.search));
     // Start a listing's own reads (the switch row and what the workspace already knows): the test's answers, nothing real
     if (table === 'sync_state' && /start-listing/.test(u.search)) return json(r, 200, opts.sw ? [{ kind: 'start-listing', ok: opts.sw.ok !== false, detail: opts.sw.detail, checked_at: opts.sw.at || new Date().toISOString() }] : []);
+    if (table === 'sync_state' && /stage-write/.test(u.search)) return json(r, 200, (opts.back || ['stage-write']).map(k => ({ kind: k, ok: true, detail: 'on+back', checked_at: new Date().toISOString() })));
     if (table === 'buildings' && /select=id,label,market/.test(u.search)) return json(r, 200, opts.buildings || []);
     if (table === 'places' && /select=address,town,market/.test(u.search)) return json(r, 200, opts.places || []);
     if (table === 'properties' && /asana_gid,core/.test(decodeURIComponent(u.search))) return json(r, 200, opts.props || []);
@@ -113,8 +114,8 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await t.ctx.close();
 
   /* ---------- the role gate ---------- */
-  for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
-    t = await open(browser, { member: { name: 'Some One', initials: 'SO', role, market: null } });
+  for (const [role, may] of [['owner', true], ['ops', true], ['ops', false], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+    t = await open(browser, { member: { name: 'Some One', initials: 'SO', role, market: may && role === 'ops' ? 'NYC' : null } });
     // the shell refuses the page (data-page add-place, who-sees.js) for anyone who may not ask: main stays hidden and the refusal stands
     check('role ' + role + (may ? ' sees the form' : ' is refused by the shell, no form'), [await visible(t.page, '#form'), await visible(t.page, '#gate'), await visible(t.page, '.ws-refuse')], may ? [true, false, false] : [false, false, true]);
     await t.ctx.close();
@@ -181,8 +182,8 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
   await t.ctx.close();
 
   /* ---------- the Resell page's link ---------- */
-  for (const [role, may] of [['owner', true], ['ops', true], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
-    t = await open(browser, { path: '/workspace/jobs/', member: { name: 'Some One', initials: 'SO', role, market: null } });
+  for (const [role, may] of [['owner', true], ['ops', true], ['ops', false], ['admin', false], ['marketing', false], ['team', false], ['shared', false]]) {
+    t = await open(browser, { path: '/workspace/jobs/', member: { name: 'Some One', initials: 'SO', role, market: may && role === 'ops' ? 'NYC' : null } });
     check('Resell: ' + role + (may ? ' sees Add a property to Drive' : ' does not'), await t.page.$eval('#addPlace', a => [!a.hidden && a.getClientRects().length > 0, a.getAttribute('href')]), [may, '../add-place/']);
     await t.ctx.close();
   }
@@ -637,8 +638,46 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
     t = await open(browser, { sw: ON_ALL, there: [OLD({ market: 'NJ', address: '12 Elm St', unit: null, city: null, stage: 'Off market', drive_folder: 'GVC - New Jersey/1. Residential Sales/1. Resale/Wall/12 Elm St' })] }); p = t.page;
     await p.click('[data-mkt="NJ"]'); await p.fill('#apAddress', '12 Elm St'); await p.fill('#apTown', 'Brielle'); await p.waitForTimeout(150);
     check('off market outside New York: it is moved back in Asana; its link is 44 px', [await text(p, '#apBack'), await p.$eval('#apBack a', a => a.getBoundingClientRect().height >= 43.5)], ['The earlier listing is off the market. If this is the same listing coming back, move it back in Asana instead. Open 1 Test St - 4A', true]);
+    await t.ctx.close();
+    t = await open(browser, { sw: ON_ALL, back: ['stage-write', 'stage-write-nj'], there: [OLD({ market: 'NJ', address: '12 Elm St', unit: null, city: null, stage: 'Off market', drive_folder: 'GVC - New Jersey/1. Residential Sales/1. Resale/Wall/12 Elm St' })] }); p = t.page;
+    await p.click('[data-mkt="NJ"]'); await p.fill('#apAddress', '12 Elm St'); await p.fill('#apTown', 'Brielle'); await p.waitForTimeout(150);
+    check('off market in New Jersey with its switch on: it is brought back from its own page', /coming back, bring it back instead\./.test(await text(p, '#apBack')), true);
     check('an earlier listing with no town, linked in another town\'s folder, is not promised as the base', (await where())[0], 'GVC - New Jersey/1. Residential Sales/1. Resale/Brielle/12 Elm St');
     await t.ctx.close();
+    // New Jersey and Florida (R11): the town, a house's example, what Asana does there
+    const form = async (mkt, type) => { await p.click('[data-mkt="' + mkt + '"]'); await p.click('[data-type="' + type + '"]'); return [await text(p, '#apMail'), !!(await p.$('#apTown'))]; };
+    t = await open(browser, { sw: ON_ALL }); p = t.page;
+    check('R11: what Asana does is said for each market and kind, and the town is asked in New Jersey and Florida', [await form('NYC', 'resale'), await form('NYC', 'rental'), await form('NJ', 'resale'), await form('NJ', 'rental'), await form('FL', 'resale'), await form('FL', 'rental')],
+      [['Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', false], ['Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', false], ['Asana adds its checklist and may email people. It takes a few minutes.', true],
+        ['Asana may add its checklist and email people. It takes a few minutes.', true], ['Asana adds the Florida team to the task, and one step for its picture. It takes a few minutes.', true], ['Asana adds the Florida team to the task, and one step for its picture. It takes a few minutes.', true]]);
+    await p.fill('#apAddress', '12 Elm St');
+    const lead = await p.$eval('#apLead option:nth-child(2)', o => o.value); await p.selectOption('#apLead', lead);
+    const noTown = [await text(p, '#apNeed'), (await goState(p))[0]]; await p.fill('#apTown', 'Red Bank');
+    check('R11: the button waits for the town and says so; the unit may stay blank; the folder is the rule\'s, with no town in it; the examples are a house', [noTown, [await text(p, '#apNeed'), (await goState(p))[0]], (await where())[0], await p.getAttribute('#apAddress', 'placeholder'), await p.getAttribute('#apUnit', 'placeholder'), await text(p, '#apHow')],
+      [['Type the town to start.', true], ['', false], 'GVC - Florida/Resale/12 Elm St', 'For example 12 Elm St', 'Blank for a house', 'Start with the street number, like 12 Elm St. Leave Unit blank for a house.']);
+    for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r11-start-form-fl-' + w + '.png', fullPage: true }); }
+    check('R11: 390 px: nothing wider than the screen', await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    check('R11: the ask carries the town', t.writes, [{ market: 'FL', type: 'rental', address: '12 Elm St', unit: null, town: 'Red Bank', start_listing: true, point_person: lead }]);
+    Object.assign(t.T.folder_requests[0], { status: 'done', step: 'listing', listing_id: 'N1', result: { path: 'GVC - Florida/Resale/12 Elm St', url: 'https://drive.google.com/drive/folders/F', townLeftOut: 'Red Bank' } });
+    await p.waitForSelector('#apListing');
+    check('R11: a town Asana lacks is said, and Florida is promised no checklist', [await text(p, '#apTownLeft'), await p.$('#apDoneNote')], ['Asana\'s City/Hood list has no Red Bank, so it was left blank. Add it in Asana.', null]);
+    for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r11-start-done-fl-' + w + '.png', fullPage: true }); }
+    await t.ctx.close();
+    t = await open(browser, { sw: ON_ALL, props: [Object.assign(LISTED(), { market: 'FL', label: '12 Elm St', address: '12 Elm St', unit: null, city: 'Wall' })] }); p = t.page;
+    await p.click('[data-mkt="FL"]'); await p.fill('#apAddress', '12 Elm St'); await p.fill('#apTown', 'Red Bank'); const away = await text(p, '#apStop'); await p.fill('#apTown', 'Wall');
+    check('R11: a listing in another town does not stop this one; the same town does', [away, /already in the workspace/.test(await text(p, '#apStop'))], ['', true]);
+    check('R11: a request already open is looked for by town where the town matters', await p.evaluate(async () => {
+      const was = GVC_PROPS.call, row = (id, market, town) => ({ id, market, town, address: '12 Elm St', unit: null });
+      GVC_PROPS.call = async u => [row('a', 'NJ', 'Wall'), row('b', 'NJ', 'Red Bank')]; const o = m => ({ market: m, address: '12 Elm St', unit: '', town: 'Red Bank' });
+      const out = [(await GVC_FOLDER_ASK.find(o('NJ'))).id, (await GVC_FOLDER_ASK.find(o('NYC'))).id]; GVC_PROPS.call = was; return out;
+    }), ['b', 'a']);
+    await t.ctx.close();
+    for (const [market, sw] of [['NJ', ON_ALL], ['NYC', ON_ALL], ['FL', undefined]]) {
+      t = await open(browser, { sw, member: { name: 'Some One', initials: 'SO', role: 'ops', market } });
+      check('R11: an ops manager sees only their own market: ' + market, await t.page.$$eval('[data-mkt]', e => e.map(x => x.dataset.mkt + x.getAttribute('aria-pressed'))), [market + 'true']);
+      await t.ctx.close();
+    }
     // 390 px
     await at({ props: [LISTED()], viewport: { width: 390, height: 844 } });
     await p.click('#apFreshGo');

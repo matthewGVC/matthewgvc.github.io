@@ -734,7 +734,7 @@ async function writeRun(o, sr, out, now) {
     const t = fresh.get(e.gid);
     if (!t || L.isDuplicate(t.name) || homes.of(e.gid) || !MAP.isGvcListing(t) || out.unlinked.some(u => u.gid === e.gid)) return;
     if (MAP.stageOf(t).stage === 'Off market' && !L.offMarketOf(t, now).recent) return;   // never a job: not Matt's to link (D88)
-    const hit = props.find(p => p.asana_gid && p.asana_gid !== e.gid && p.side !== 'buy' && L.sameAddress(t.name, p.core));
+    const hit = props.find(p => p.asana_gid && p.asana_gid !== e.gid && p.side !== 'buy' && L.sameHome(Object.assign({ market: p.market }, t), p.core));
     if (hit) out.unlinked.push({ gid: e.gid, name: t.name, why: 'same address', propertyId: hit.id });
   });
   /* a List-Side task at Prep to In contract that no job or pitch holds: listed as "no job yet" (a Lead
@@ -761,7 +761,7 @@ async function writeRun(o, sr, out, now) {
       return;
     }
     if (!MAP.isGvcListing(t)) return;
-    const m = stage === 'Pitch' && L.hasNumber(t.name) ? L.matchTask(t, { properties: props, pitches }, 'listing') : {};
+    const m = stage === 'Pitch' && L.hasNumber(t.name) ? L.matchTask(Object.assign({}, t, { market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }), { properties: props, pitches }, 'listing') : {};
     const why = ACTIVE.indexOf(stage) !== -1 ? 'no job yet' : stage !== 'Pitch' ? null : !L.hasNumber(t.name) ? 'no street number'
       : m.taken ? 'same address' : m.tie ? 'more than one job at this address' : 'no job yet';
     if (why) out.unlinked.push(Object.assign({ gid: e.gid, name: t.name, why, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null },

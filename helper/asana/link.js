@@ -18,6 +18,10 @@
          Sale vs rental (plan §5): a job only matches when its kind agrees with
          the task's Sale/Rent. A sale and a rental of one unit are two listings.
          "For Sale or Rent", a blank Sale/Rent or a job with no kind match either.
+     townsAgree(task, core)    → outside New York (GVC_MARKETS.townMatters), false when the task and the row name two towns: the task's
+                                 is the one in its name, else its City/Hood (R11). A missing one agrees. matchTask asks it everywhere
+                                 but the stored gid and the Drive Link
+     sameHome(task, core)      → sameAddress and townsAgree
      saleRentOf(task)          → 'sale' | 'rental' | null (both or unknown); a name ending
                                  "(Rental)" is a rental, whatever Sale/Rent says
      isDuplicate(name)         → the name carries "[Duplicate]"; withoutDuplicate(name) takes it out
@@ -49,6 +53,8 @@ const A = require('../../assets/js/address-aliases.js');
 const P = require('../../assets/js/property-library.js');
 const MAP = require('../../assets/js/asana-map.js');
 const N = require('../../assets/js/naming.js');
+const MK = require('../../assets/js/markets.js');
+const GP = require('../../assets/js/places.js');
 
 const ACTIVE = ['Prep', 'Live', 'Accepted offer', 'In contract'];
 const CLOSED = ['Sold', 'Rented', 'Off market'];
@@ -82,6 +88,12 @@ function sameAddress(name, core) {
   return !ta || !tb || ta === tb;
 }
 
+function townsAgree(task, core) {
+  if (!task || !MK.townMatters(task.market)) return true;
+  return GP.sameTown(addrOf(task.name).town || (task.fields && task.fields['📍 City/Hood']), (core || {}).city);
+}
+const sameHome = (task, core) => sameAddress(task.name, core) && townsAgree(task, core);
+
 /* a name ending "(Rental)" is a rental, whatever Sale/Rent says (decision 12) */
 function saleRentOf(task) {
   if (N.isRental(task && task.name)) return 'rental';
@@ -113,11 +125,11 @@ function matchTask(task, existing, kind) {
     if (byDrive.length === 1) return { propertyId: byDrive[0].id };
   }
   // a street spelled two ways is one street here, so a task made again finds its own row (D169)
-  const same = p => sameAddress(task.name, p.core) || sameAddress(oneSpelling(task.name), p.core && Object.assign({}, p.core, { address: oneSpelling(p.core.address) }));
+  const same = p => townsAgree(task, p.core) && (sameAddress(task.name, p.core) || sameAddress(oneSpelling(task.name), p.core && Object.assign({}, p.core, { address: oneSpelling(p.core.address) })));
   const at = props.filter(p => p.stage !== 'Archived' && p.side !== 'buy' && kindAgrees(task, p) && same(p));
   const free = at.filter(p => !p.asana_gid);
   if (kind === 'pitch') {
-    const pf = pitches.filter(p => !p.asana_gid && p.outcome === 'open' && sameAddress(task.name, p.core));
+    const pf = pitches.filter(p => !p.asana_gid && p.outcome === 'open' && sameHome(task, p.core));
     if (pf.length === 1) return { pitchId: pf[0].id };
     if (pf.length > 1) return { tie: pf.map(p => p.id) };
     return {};
@@ -148,11 +160,11 @@ function devFor(project, devs) {
 
 function makePlan(run, existing) {
   const ex = existing || {};
-  const rows = [], saleRent = {};
+  const rows = [], saleRent = {}, taskOf = {};
   (run.listings || []).forEach(t => {
     if (!MAP.isGvcListing(t)) return;
     const base = { gid: t.gid, name: t.name, market: t.market || null };
-    saleRent[t.gid] = saleRentOf(t);
+    saleRent[t.gid] = saleRentOf(t); taskOf[t.gid] = t;
     const st = MAP.stageOf(t);
     if (st.unknown) { rows.push(Object.assign(base, { kind: 'listing', stage: null, tick: false, match: null, why: 'Listing Status not known yet: ' + st.unknown })); return; }
     let kind = 'listing', tick, why;
@@ -181,7 +193,7 @@ function makePlan(run, existing) {
   // two ticked rows at one address: the first (the more active) keeps the tick
   const order = s => (ACTIVE.indexOf(s) === -1 ? 9 : ACTIVE.indexOf(s));
   rows.filter(r => r.kind === 'listing' && r.tick).sort((x, y) => order(x.stage) - order(y.stage)).forEach((r, i, all) => {
-    const first = all.slice(0, i).find(o => o.tick && sameAddress(r.name, addrCore(o.name)) &&
+    const first = all.slice(0, i).find(o => o.tick && sameAddress(r.name, addrCore(o.name)) && townsAgree(taskOf[r.gid], { city: addrOf(o.name).town || (taskOf[o.gid].fields || {})['📍 City/Hood'] }) &&
       (!saleRent[o.gid] || !saleRent[r.gid] || saleRent[o.gid] === saleRent[r.gid]));
     if (first) { r.tick = false; r.why = 'same address as ' + first.gid + ': one job per address'; }
   });
@@ -230,4 +242,4 @@ function readPlanFile(file) {
   return plan;
 }
 
-module.exports = { addrOf, hasNumber, sameAddress, saleRentOf, oneSpelling, kindAgrees, isDuplicate, withoutDuplicate, matchTask, makePlan, writePlanFiles, readPlanFile, devAddresses, devFor, offMarketOf, ACTIVE, IMPORTED_BEFORE };
+module.exports = { addrOf, hasNumber, sameAddress, townsAgree, sameHome, saleRentOf, oneSpelling, kindAgrees, isDuplicate, withoutDuplicate, matchTask, makePlan, writePlanFiles, readPlanFile, devAddresses, devFor, offMarketOf, ACTIVE, IMPORTED_BEFORE };

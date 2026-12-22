@@ -134,7 +134,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), bringBack: function (code) { return code === 'NYC'; }, asanaRule: asanaRule, asanaAdds: asanaAdds, startWords: startWords,
+    coopMaintenance: flag('coopMaintenance'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), asanaRule: asanaRule, asanaAdds: asanaAdds, startWords: startWords,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

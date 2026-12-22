@@ -126,7 +126,7 @@ function fakeDb(T, o) {
 
 const baseTables = () => ({ folder_requests: [], properties: [], places: [], buildings: [], changes: [] });
 let reqN = 0;
-const request = (T, r) => { const x = Object.assign({ id: 'r' + (++reqN), status: 'waiting', asked_at: '2026-12-11T10:' + String(reqN).padStart(2, '0') + ':00Z', type: 'resale', unit: null, town: null, property_id: null }, r); T.folder_requests.push(x); return x; };
+const request = (T, r) => { const x = Object.assign({ id: 'r' + (++reqN), status: 'waiting', asked_at: '2026-12-11T10:' + String(reqN).padStart(2, '0') + ':00Z', type: 'resale', unit: null, town: null, property_id: null }, r); if (!x.market) x.market = ((T.properties || []).find(p => p.id === x.property_id) || {}).market || 'NYC'; T.folder_requests.push(x); return x; };
 
 function maker(root, T, o) {
   o = o || {};
@@ -377,7 +377,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const lst = x => Object.assign({ id: 'pA', slug: 'pA', label: '1 Test St - 4A', market: 'NYC', kind: 'sale', stage: 'Prep', side: 'list', version: 5, created_at: '2026-12-01T00:00:00Z', folder_state: 'linked', drive_folder: HOME, place_id: 'plA', asana_gid: 'gA',
       core: { address: '1 Test St', unit: '4A' }, asana: { fields: {} }, scan: { found: { showsheet: '2024-01-01' } }, photo_hero: 'Photos/2 Edits/a.jpg', photo_order: ['Photos/2 Edits/a.jpg'] }, x || {});
     const world = (rows, more) => Object.assign(baseTables(), { properties: rows, pitches: [], piece_requests: [], places: [{ id: 'plA', address: '1 Test St', key: 'k', market: 'NYC', dev_project_id: null }] }, more || {});
-    const ask = x => Object.assign({ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', property_id: 'pA', fresh_folder: true, asked_at: '2026-12-21T15:00:00Z', result: null }, x || {});
+    const ask = x => Object.assign({ type: 'resale', address: '1 Test St', unit: '4A', property_id: 'pA', fresh_folder: true, asked_at: '2026-12-21T15:00:00Z', result: null }, x || {});
     const NOW = { now: () => new Date('2026-12-21T15:00:05Z') };
     const fresh = async (dirs, T, x, o) => { const root = drive(dirs), before = tree(root), r = await run(root, T, ask(x), Object.assign({}, NOW, o)); return Object.assign(r, { root, made: newOnes(before, tree(root)), gone: newOnes(tree(root), before), p: T.properties.find(q => q.id === 'pA') }); };
     const url = p => 'https://drive.google.com/drive/folders/id' + path.basename(p).replace(/\W/g, '') + '0123456789';
@@ -708,6 +708,80 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const T = tables(), fake = asanaFake({ tasks: { gx: { gid: 'gx', custom_fields: [] } } });
       const r = await go(REQ({ task_gid: 'gx', step: 'task', result: { partial: true, path: NYB + '/1 Test St/4A', url: 'https://u' } }), T, fake);
       check('resume: a row put back with its task reads the task, makes the folder and the listing, and never posts', [r.req.status, r.req.step, fake.posts().length, fake.taskReads().map(c => c[1]), r.req.listing_id], ['done', 'listing', 0, ['/tasks/gx'], 'new-gx']);
+    }
+    // ---- New Jersey and Florida (R11)
+    {
+      const NJ = x => REQ(Object.assign({ market: 'NJ', address: '12 Elm St', unit: null, town: 'Red Bank' }, x || {})), FL = x => NJ(Object.assign({ market: 'FL' }, x || {}));
+      const elm = p => tree(p).filter(x => /Elm St/.test(x) && !/Photos|Floorplan/.test(x));
+      const tabs = () => Object.assign(tables(), { dev_projects: [], pitches: [] });
+      const listing = x => Object.assign({ id: 'px', asana_gid: 'gx', market: 'NJ', side: 'list', stage: 'Live', kind: 'sale', place_id: null, drive_folder: null, folder_state: 'unlinked', created_at: '2025-01-01T00:00:00Z', core: { address: '12 Elm St', city: 'Wall' } }, x || {});
+      const out = r => [r.req.status, r.req.message], NONE = f => f.posts().length;
+      const place = [], posted = [];
+      for (const [q, root] of [[NJ(), drive([NJR + '/Red Bank'])], [NJ({ type: 'rental' }), drive()], [FL({ type: 'rental' }), drive()], [FL(), drive()]]) {
+        const f = asanaFake(), r = await go(q, tabs(), f, null, root);
+        place.push([r.req.status, r.req.result && r.req.result.path, (r.req.result || {}).townLeftOut]); posted.push((f.posts()[0] || [])[2].data.custom_fields.fC);
+      }
+      check('R11: a New Jersey sale goes under its town; a New Jersey rental and Florida take the town for Asana only', [place, posted],
+        [[['done', NJR + '/Red Bank/12 Elm St', undefined], ['done', NJRENT + '/12 Elm St', undefined], ['done', FLR + '/12 Elm St', undefined], ['done', FLR + '/12 Elm St', undefined]], ['c0', 'c0', 'c0', 'c0']]);
+      { const f = asanaFake(), r = await go(NJ({ town: 'Wall' }), tabs(), f); check('R11: a missing town folder stops before any task', [out(r), NONE(f)], [['failed', 'There\'s no Wall folder under Resale yet. Make the town folder first.'], 0]); }
+      for (const q of [NJ({ town: null }), NJ({ town: ' ', type: 'rental' }), FL({ town: null })]) {
+        const f = asanaFake(), r = await go(q, tabs(), f, null, drive([NJR + '/Red Bank'])); check('R11: no town is refused: ' + q.market + ' ' + (q.type || 'sale'), [out(r), NONE(f), elm(r.root)], [['failed', 'The town is missing. Reload the page and fill it in.'], 0, []]);
+      }
+      // a town Asana lacks
+      { const f = asanaFake(), r = await go(FL({ town: 'Exampleton' }), tabs(), f);
+        check('R11: a town Asana lacks: the task is made with the field blank, and the result names the town', [r.req.status, r.req.result.townLeftOut, 'fC' in f.posts()[0][2].data.custom_fields], ['done', 'Exampleton', false]);
+        const T = tabs(), f2 = asanaFake(), r2 = await go(FL({ town: 'Exampleton' }), T, f2, { sync: { nothing: true } });
+        const kept = r2.req.result.townLeftOut; T.properties.push(listing({ id: 'late', asana_gid: 'g-new', market: 'FL', stage: 'Prep', core: { address: '12 Elm St' } }));
+        await r2.m.finishTasks();
+        check('R11: and still names it when the listing shows up later', [kept, r2.req.status, r2.req.result.townLeftOut], ['Exampleton', 'done', 'Exampleton']);
+      }
+      // one street and number, two towns
+      { const wall = NJR + '/Wall/12 Elm St', T = tabs(), f = asanaFake(); T.properties.push(listing({ drive_folder: wall, folder_state: 'linked' }));
+        const root = drive([wall + '/Photos', NJR + '/Red Bank']), r = await go(NJ(), T, f, null, root);
+        check('R11: two towns, a New Jersey sale: the other town\'s linked folder is passed over', [r.req.status, r.req.result.path, NONE(f), T.properties[0].drive_folder], ['done', NJR + '/Red Bank/12 Elm St', 1, wall]);
+        const T2 = tabs(), f2 = asanaFake(); T2.properties.push(listing());
+        const r2 = await go(NJ(), T2, f2, null, drive([wall + '/Photos', NJR + '/Red Bank']));
+        check('R11: and an unlinked one still stops', [r2.req.status, /^There is a folder that looks like this home: .*Wall\/12 Elm St/.test(r2.req.message), NONE(f2)], ['failed', true, 0]);
+        const T3 = tabs(), f3 = asanaFake(); T3.properties.push(listing({ drive_folder: wall, folder_state: 'linked' }));
+        const r3 = await go(NJ({ town: 'Exampleton' }), T3, f3, null, drive([wall, NJR + '/Exampleton']));
+        check('R11: two towns where Asana lacks the new one: a stop, nothing made', [out(r3), NONE(f3), elm(r3.root)], [['failed', 'Asana\'s City/Hood list has no Exampleton, and there is another home at this address. Ask Matt.'], 0, [wall + '/']]);
+      }
+      const SHARED = 'There is another home at this address in Wall, and they would share a folder. Ask Matt to make this one by hand.';
+      for (const [q, had] of [[NJ({ type: 'rental' }), NJRENT + '/12 Elm St'], [FL(), FLR + '/12 Elm St']]) {
+        const T = tabs(), f = asanaFake(); T.properties.push(listing({ market: q.market, kind: q.type === 'rental' ? 'rental' : 'sale', drive_folder: had, folder_state: 'linked' }));
+        const r = await go(q, T, f, null, drive([had + '/Photos', had + '/Floorplan']));
+        const T2 = tabs(), f2 = asanaFake(); T2.places.push({ id: 'pl', market: q.market, address: '12 Elm St', town: 'Wall', key: q.market + '|12 elm|' });
+        const r2 = await go(q, T2, f2, null, drive([had + '/Photos']));
+        check('R11: two towns, one folder (' + q.market + '): the by-hand stop, also when the first folder holds only starter folders, and for a home only its place names', [out(r), NONE(f), out(r2), NONE(f2)], [['failed', SHARED], 0, ['failed', SHARED], 0]);
+      }
+      { const T = tabs(), f = asanaFake(); T.properties.push(listing({ core: { address: '12 Elm St', city: 'Red Bank' } }));
+        const r = await go(NJ(), T, f, null, drive([NJR + '/Red Bank'])); check('R11: the same town is the same listing', [out(r), NONE(f)], [['failed', S.taken], 0]);
+        const T2 = tabs(), f2 = asanaFake({ tasks: { gold: { gid: 'gold', custom_fields: [] } } });
+        T2.folder_requests.push({ id: 'o', market: 'NJ', address: '12 Elm St', unit: null, town: null, type: 'resale', status: 'failed', step: 'task', task_gid: 'gold', start_listing: true, asked_at: '2026-12-10T10:00:00Z' });
+        const r2 = await go(NJ(), T2, f2, null, drive([NJR + '/Red Bank'])); check('R11: asked twice, once with no town: one task', [r2.req.status, r2.req.task_gid, NONE(f2)], ['done', 'gold', 0]);
+        const T3 = tabs(), f3 = asanaFake(); T3.folder_requests.push({ id: 'o', market: 'NJ', address: '12 Elm St', unit: null, town: 'Wall', type: 'resale', status: 'failed', step: 'task', task_gid: 'gold', start_listing: true, asked_at: '2026-12-10T10:00:00Z' });
+        const r3 = await go(NJ(), T3, f3, null, drive([NJR + '/Red Bank'])); check('R11: an earlier request in another town is another home', [r3.req.status, r3.req.task_gid, NONE(f3)], ['done', 'g-new', 1]);
+      }
+      // a development's own house, whatever its unit says
+      { const dev = { id: 'd1', slug: '304-union-ln', label: '304 Union Ln', market: 'NJ', status: 'active', archived_at: null, house_listing_id: 'h1' }, got = [];
+        const T = (d, city) => { const t = tabs(); t.dev_projects.push(Object.assign({}, dev, d)); t.properties.push(listing({ id: 'h1', stage: 'Prep', dev_project_id: 'd1', core: { address: '304 Union Ln', unit: 'House 1', city } })); return t; };
+        const ask = (u, t) => { const f = asanaFake(); return go(NJ({ address: '304 Union Ln', unit: u }), t, f, null, drive([NJR + '/Red Bank'])).then(r => [r.req.status, r.req.message, NONE(f)]); };
+        for (const u of [null, 'House 2', 'Unit 2', 'Lot 2', '2', 'B']) got.push(await ask(u, T({}, 'Red Bank')));
+        check('R11: a development\'s house is refused whatever its unit says', got, got.map(() => ['failed', 'Developments and their houses are made by hand.', 0]));
+        check('R11: also when the house\'s town isn\'t known; the same street in another town, and a finished development, are let through', [(await ask(null, T({}, null)))[0], (await ask(null, T({}, 'Wall'))).slice(0, 1), (await ask('9', T({ status: 'finished', archived_at: '2026-01-01T00:00:00Z' }, 'Red Bank')))[0]], ['failed', ['done'], 'done']);
+      }
+      // stopped while asking Asana: the same words with the market on, off, and after a restart
+      { const got = [];
+        for (const sw of [['NYC', 'NJ'], ['NYC'], []]) { const T = tabs(), f = asanaFake(), r = await go(NJ({ step: 'sending' }), T, f, { listing: { switch: () => ({ on: sw.length > 0, markets: sw }) } }); got.push([out(r), NONE(f)]); }
+        const T = tabs(), f = asanaFake(), w = MAKER(drive(), T, f, { listing: { switch: () => ({ on: false, markets: [] }) } }); request(T, NJ({ step: 'sending', status: 'working', started_at: '2026-12-20T10:00:00Z' }));
+        guard.on = true; await w.m.recover(); await w.m.runAll(); guard.on = false; got.push([[T.folder_requests[0].status, T.folder_requests[0].message], NONE(f)]);
+        check('R11: stopped while asking Asana keeps its words, market on, off or after a restart', got, got.map(() => [['failed', S.maybe], 0]));
+      }
+      // the listing's own market must be the request's
+      { const T = tabs(); T.properties.push(listing({ id: 'pm', stage: 'Prep', label: '12 Elm St' })); const got = [];
+        for (const x of [{}, { fresh_folder: true }]) got.push((await run(drive([NJR + '/Wall']), T, Object.assign({ market: 'FL', type: 'resale', address: '12 Elm St', property_id: 'pm' }, x))).req.message);
+        check('R11: a request for a listing in another market is refused', got, got.map(() => 'This listing is in a different market from the one that was asked for. Reload the page and try again.'));
+      }
     }
     // ---- an earlier request's task is adopted while no listing holds it, and not after
     {

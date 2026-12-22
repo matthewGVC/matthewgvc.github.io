@@ -137,6 +137,7 @@ const FR = require('../assets/js/folder-request.js');
 const ROSTER = require('./roster.js');
 const FIX = require('../assets/js/asana-fix.js');
 const MK = require('../assets/js/markets.js');
+const GP = require('../assets/js/places.js');
 const { findField, valueOf } = require('./asana/allow.js');
 
 /* the value as Asana takes it, by the field's type */
@@ -927,11 +928,15 @@ const START_SAY = {
   unsaved: 'The Asana task was found but not saved. Try again.',
   noSignIn: 'Asana is not signed in on this computer. Nothing was made. Ask Matt.',
   noNumber: 'The address needs a street number. Nothing was made.',
+  noTown: 'The town is missing. Reload the page and fill it in.',
   refused: 'Asana refused the new task. Nothing was made. Ask Matt.',
   busy: 'Asana is busy. Nothing was made. Try again in a few minutes.',
   countBad: 'Today\'s count of started listings could not be read. Nothing was made. Ask Matt.',
   notSent: 'The database was away, so nothing was sent to Asana. Try again.'
 };
+/* two homes at one street and number in two towns (R11): they would share a folder, or the sync could not tell them apart */
+const sharedSay = town => 'There is another home at this address in ' + town + ', and they would share a folder. Ask Matt to make this one by hand.';
+const townSay = town => 'Asana\'s City/Hood list has no ' + town + ', and there is another home at this address. Ask Matt.';
 const capSay = cap => (cap === START_DAILY ? 'Ten listings were started today. Ask Matt.' : cap === 1 ? 'A listing was already started today. Ask Matt.' : cap + ' listings were started today. Ask Matt.');
 
 /* the caller the creator uses: two asks and a wait of at most ten seconds, so one call takes at most 70 */
@@ -996,7 +1001,8 @@ async function checkBefore(call, req, rows, o) {
     return { adopt: { gid: String(req.task_gid), own: true } };
   }
   if (req.step === 'sending') throw stop(START_SAY.look);
-  const here = r => r && r.id !== req.id && r.market === req.market && lc(r.address) === lc(req.address) && lc(r.unit) === lc(req.unit) && (r.type || 'resale') === (req.type || 'resale');
+  const here = r => r && r.id !== req.id && r.market === req.market && lc(r.address) === lc(req.address) && lc(r.unit) === lc(req.unit) && (r.type || 'resale') === (req.type || 'resale') &&
+    (!MK.townMatters(req.market) || GP.sameTown(r.town, req.town));
   const props = (rows.properties || []);
   const earlier = (rows.requests || []).filter(here);
   // earlier requests that hold a task and whose task is not yet a listing (a listing holding it means that request is finished business)
@@ -1006,7 +1012,7 @@ async function checkBefore(call, req, rows, o) {
   if (earlier.some(r => r.step === 'sending' && !r.task_gid && now - (Date.parse(r.asked_at) || 0) < FAILING_MS)) throw stop(START_SAY.look);
   // its properties rows (every stage), by the sync's own match
   if (props.length >= READ_CAP) throw stop(START_SAY.wide);
-  const task = { gid: 'new-listing', name: taskNameOf(req), fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale' } };
+  const task = { gid: 'new-listing', name: taskNameOf(req), market: req.market, fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale', '📍 City/Hood': FR.tidy(req.town) || null } };
   const withCore = props.map(p => Object.assign({}, p, { core: { address: p.address, unit: p.unit, city: p.city, driveLink: p.driveLink } }));
   const m = LINK.matchTask(task, { properties: withCore, pitches: [] }, 'listing');
   if (m.taken) throw stop(START_SAY.taken);
@@ -1019,7 +1025,7 @@ async function checkBefore(call, req, rows, o) {
   // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
   const tasks = rows.tasks || [];
   if (tasks.length >= READ_CAP) throw stop(START_SAY.wide);
-  const hits = tasks.filter(t => t && t.property_id == null && t.ignored !== true && !LINK.isDuplicate(t.name) && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameAddress(t.name, coreOf(req)) &&
+  const hits = tasks.filter(t => t && t.property_id == null && t.ignored !== true && !LINK.isDuplicate(t.name) && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameHome(Object.assign({}, t, { market: req.market }), coreOf(req)) &&
     LINK.saleRentOf(t) === kindOf(req) && (LINK.ACTIVE.indexOf(MAP.stageOf(t).stage) !== -1 || MAP.stageOf(t).stage === 'Pitch'))
     .sort((x, y) => { const a = LINK.ACTIVE.indexOf(MAP.stageOf(x).stage), c = LINK.ACTIVE.indexOf(MAP.stageOf(y).stage);
       return (a === -1 ? 9 : a) - (c === -1 ? 9 : c) || String(y.modified_at || '').localeCompare(String(x.modified_at || '')); });
@@ -1055,7 +1061,11 @@ async function readProject(call, project, until) {
   } catch (e) { throw readFailure(e, true); }
 }
 
-/* the create call's body, from what the project says: { data, sentLink }. Throws a stop (nothing made) for a missing field, a choice Asana
+/* does the project's City/Hood list have this town */
+const hasTown = (read, town) => ((findField(read.fields, '📍 City/Hood') || {}).enum_options || []).some(x => String(x.name).trim().toLowerCase() === FR.tidy(town).toLowerCase());
+
+/* the create call's body, from what the project says: { data, sentLink }, and townLeftOut (the town) when a New Jersey or Florida town is not in the
+   City/Hood list, so the field is left blank and the page says so. Throws a stop (nothing made) for a missing field, a choice Asana
    lacks or has twice or switched off, a name that does not read as the address, or a point person the roster cannot place. */
 function buildCreate(req, project, read, o) {
   o = o || {};
@@ -1072,7 +1082,8 @@ function buildCreate(req, project, read, o) {
   const sr = need('Sale/Rent'); fields[sr.gid] = optionGid(sr, rental ? 'For Rent' : 'For Sale');
   const st = need('📍 State'); fields[st.gid] = optionGid(st, market.name);
   const town = FR.tidy(req.town), city = find('📍 City/Hood');
-  if (town && city && (city.enum_options || []).some(x => String(x.name).trim().toLowerCase() === town.toLowerCase())) fields[city.gid] = optionGid(city, town);
+  const townThere = !!town && hasTown(read, town);
+  if (townThere) fields[city.gid] = optionGid(city, town);
   const ppName = '🧑‍💼 Point Person';
   if (skip.indexOf(ppName) === -1) {
   const pp = need(ppName);
@@ -1089,7 +1100,7 @@ function buildCreate(req, project, read, o) {
   const sections = (read.sections || []).filter(s => s && s.gid && MAP.norm(s.name) === wantSection);
   if (sections.length !== 1) throw stop('The Asana listings project has no single "' + START_SECTION + '" section. Nothing was made. Ask Matt.');
   // Asana refuses a new task with memberships alone ("You should specify one of workspace, parent, projects": the proof, 2026-12-20), so the project is named too
-  return { data: { name, projects: [String(project)], memberships: [{ project: String(project), section: sections[0].gid }], custom_fields: fields }, sentLink };
+  return { data: { name, projects: [String(project)], memberships: [{ project: String(project), section: sections[0].gid }], custom_fields: fields }, sentLink, townLeftOut: town && !townThere && MK.townMatters(req.market) ? town : null };
 }
 
 /* the daily count: one file { day, n } (a New York day), added to BEFORE the post and given back when Asana refuses */
@@ -1103,7 +1114,7 @@ function readCount(file, at) {
 function writeCount(file, c) { fs.writeFileSync(file, JSON.stringify(c)); }
 
 /* ----- step 3: the task. o: { req, project, countFile, dailyCap, onSending, onCreated, onReset, driveLink, now, log, budgetMs, initials, roster }
-     → { gid, sentLink }, or throws a stop. Never edits the task afterwards: no status, section, comment, follower or subtask. */
+     → { gid, sentLink }, and townLeftOut when buildCreate says one (onCreated is handed it too, as { townLeftOut }), or throws a stop. Never edits the task afterwards: no status, section, comment, follower or subtask. */
 const RESETS = [400, 401, 403, 404, 409, 422, 429];
 async function createListingTask(call, o) {
   const req = o.req, clock = typeof o.now === 'function' ? () => +o.now() : Date.now;
@@ -1133,9 +1144,10 @@ async function createListingTask(call, o) {
   }
   const gid = data && data.gid ? String(data.gid) : '';
   if (!gid) throw stop(START_SAY.maybe);
-  try { await o.onCreated(gid); }
+  const left = built.townLeftOut ? { townLeftOut: built.townLeftOut } : {};
+  try { await o.onCreated(gid, left); }
   catch (e) { log('start a listing: the task ' + gid + ' was made but could not be saved on its request: ' + e.message); throw stop(START_SAY.maybe); }
-  return { gid, sentLink: built.sentLink };
+  return Object.assign({ gid, sentLink: built.sentLink }, left);
 }
 
 /* ----- step 4's wait: the sync of that one task, run in the one-at-a-time slot. Waiting for the slot is bounded (slotMs, 60 s); a
@@ -1160,4 +1172,4 @@ module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCal
   writeStage, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,
-  creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };
+  creatorCaller, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS };

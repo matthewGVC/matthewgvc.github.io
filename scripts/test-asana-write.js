@@ -1027,6 +1027,10 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       rental.posts()[0][2].data, { name: '1 Test St (Rental)', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd3', fR: 'r1', fT: 't1', fC: 'c0', fP: 'JG' } });
     const odd = asana(); await go(odd, hooks([], { req: REQ({ town: 'Nowhere' }) }));
     check('creator: a town Asana has no choice for is left out (never created)', Object.keys(odd.posts()[0][2].data.custom_fields).indexOf('fC'), -1);
+    const njOdd = asana(), nj = await go(njOdd, hooks([], { req: REQ({ market: 'NJ', unit: '', town: 'Nowhere' }) }));
+    check('creator: in New Jersey and Florida the answer names a town Asana has no choice for', [nj[1].townLeftOut, rental.posts().length, 'fC' in njOdd.posts()[0][2].data.custom_fields], ['Nowhere', 1, false]);
+    const noPP = asana({ fields: FIELDS().filter(f => f.name !== PPF) }), np = await go(noPP, hooks([], { req: REQ({ market: 'NJ', unit: '', town: 'Red Bank' }) }));
+    check('creator: a listings project with no Point Person field: a plain sentence and no task', [np, noPP.posts().length], [['stop', 'The Asana listings project has no 🧑‍💼 Point Person field. Nothing was made. Ask Matt.'], 0]);
     const withLink = asana(); const rl = await go(withLink, hooks([], { driveLink: 'https://drive.example/f/1' }));
     check('creator: the Drive link goes in the create call only when it is handed in, and then says so', [withLink.posts()[0][2].data.custom_fields.fL, rl[1].sentLink, a1.posts()[0][2].data.custom_fields.fL], ['https://drive.example/f/1', true, undefined]);
     // the name must read as the address by the sync's own rule

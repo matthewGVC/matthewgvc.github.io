@@ -59,12 +59,15 @@ const PS = require('./place-store.js');
 const FF = require('./fresh-folder.js');
 const GP = require('../assets/js/places.js');
 const JOBF = require('../scripts/job-folders.js');
+const ADDR = require('../assets/js/address-aliases.js');
+const { knownHomes } = require('./asana/homes.js');
 
 const EVERY_MS = 15 * 1000;
 // a new folder's real Drive id comes about a minute after it is made: wait for it (piece-build.js does the same)
 const LINK_MS = 3 * 60 * 1000;
 // a request 'working' longer than this was left by a helper that stopped: runAll takes it back
 const STUCK_MS = 10 * 60 * 1000;
+const OTHER_MARKET = 'This listing is in a different market from the one that was asked for. Reload the page and try again.';
 const DEV_MSG = 'Developments and their houses are made by hand.';
 // a task that is made but whose listing has not appeared: finishTasks fails it this long after it was claimed (the in-line phase is up to
 // 520 s of it, then one full 15-minute plain read (asana-events.js PLAIN_EVERY), a plain run and a margin)
@@ -276,8 +279,16 @@ function createMaker(o) {
     const exact = await realPath(D, plan.path);
     if (exact && !startersIn(exact)) { FF.oneHome(c, exact); return { base: exact, m, plan }; }
     const ex = await FW.existingFolders(D, FW.probeRow(c.row, c));
-    // a New Jersey folder under the other type's root is another folder, not a similar one
-    const mine = ex.hits.filter(h => FR.fits(c.fit, h) !== 'other'), others = mine.filter(h => !exact || lc(h) !== lc(exact));
+    // a New Jersey folder under the other type's root is another folder, not a similar one; nor is one filed under another town, once a
+    // listing in that town is linked to it (R11: one address, two towns)
+    const elsewhere = h => {
+      const t = m.needsTownFolder && tidy(c.home.town) ? (FF.folderHome(c.market, h) || {}).town : '';
+      return !!t && !GP.sameTown(t, c.home.town) && c.rows.some(r => {
+        const w = FF.homeOf(r);
+        return linkedAlready(r) && FF.under(r.drive_folder, h) && !!tidy(w.town) && GP.sameTown(w.town, t) && FF.sameHome(Object.assign({}, w, { town: '' }), c.home);
+      });
+    };
+    const mine = ex.hits.filter(h => FR.fits(c.fit, h) !== 'other' && !elsewhere(h)), others = mine.filter(h => !exact || lc(h) !== lc(exact));
     if (others.length) {
       const h = others[0], home = FF.folderHome(c.market, h);
       const sure = others.length === 1 && !ex.capped && !exact && FR.fits(c.fit, h) === 'ok' && FF.sameHome(home, c.home) && (!m.needsTownFolder || (tidy(home.town) && tidy(c.home.town)));
@@ -331,6 +342,7 @@ function createMaker(o) {
       if (!w) throw fail('The job\'s name can\'t be read, so its folder can\'t be told.');
       if (w.type === 'build' || w.type === 'newdev') throw fail(DEV_MSG);
       market = w.market || row.market; name = w.name; town = w.town || null;
+      if (req.market && market !== req.market) throw fail(OTHER_MARKET);
       const m0 = mkt.get(market);
       if (req.type === 'resale' && !town && m0 && m0.needsTownFolder) {   // wantOf gives a town only for its own resale type: a rental-labelled deal whose card asks Sale still has its city
         const f = (row.asana && row.asana.fields) || {};
@@ -449,6 +461,7 @@ function createMaker(o) {
     const w = CK.wantOf(row, null, []);
     if (!w) throw fail('The job\'s name can\'t be read, so its folder can\'t be told.');
     if (w.type === 'build' || w.type === 'newdev') throw fail(DEV_MSG);
+    if (req.market && (w.market || row.market) !== req.market) throw fail(OTHER_MARKET);
     const market = w.market || row.market, year = freshYear(req), all = await marketRows(market);
     const others = all.props.filter(r => r.id !== row.id);
     const from = linkedAlready(row) ? row.drive_folder : null, was = row.drive_folder || null;
@@ -518,16 +531,30 @@ function createMaker(o) {
       notes.push.apply(notes, x.notes);
     }
     const asana = !sentLink && folder.url ? await quiet(req, req.task_gid, folder.url, false) : null;
-    return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes, olderFolder: folder.olderFolder };
+    return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes, olderFolder: folder.olderFolder, townLeftOut: folder.townLeftOut };
   }
   const doneRow = (r, extra) => Object.assign({ status: 'done', finished_at: now().toISOString(), message: r.notes.join(' ') || null,
-    result: Object.assign({ path: r.path, url: r.url, place_id: r.place_id, asana: r.asana }, r.olderFolder ? { olderFolder: r.olderFolder } : {}) }, extra || {});
+    result: Object.assign({ path: r.path, url: r.url, place_id: r.place_id, asana: r.asana }, r.olderFolder ? { olderFolder: r.olderFolder } : {}, r.townLeftOut ? { townLeftOut: r.townLeftOut } : {}) }, extra || {});
+
+  /* New Jersey and Florida (R11), before anything is made: a development's own house is made by hand, and a home at the same street, number and
+     unit in another town. → that town, or null */
+  async function otherTown(mine, home, all, read) {
+    const devs = await read(db.select('dev_projects', { market: mine.market }, 'id,slug,label,market,status,archived_at,house_listing_id', { limit: 200 }));
+    if (knownHomes({ devs }).devAt({ address: home.address, unit: home.unit, city: tidy(home.town) }, all.props)) throw fail(DEV_MSG);
+    const spots = await read(db.select('places', { market: mine.market }, 'address,town,key'));
+    const key = GP.placeKey(home, mine.market), away = t => !!tidy(t) && !GP.sameTown(t, home.town);
+    const r = all.props.filter(p => p.side !== 'buy').concat(all.pitches).map(FF.homeOf).find(h => away(h.town) && FF.sameHome(Object.assign({}, h, { town: '' }), home));
+    const p = r ? null : spots.find(x => away(x.town) && x.key === key && ADDR.sameStreet(x.address, GP.cleanStreet(home.address)));
+    return r ? tidy(r.town) : p ? tidy(p.town) : null;
+  }
 
   async function makeListing(mine) {
     const S = AW.START_SAY, call = LS.call && LS.call();
     if (!call) throw fail(S.noSignIn);
     const pattern = AW.addressPattern(mine.address);
     if (!pattern) throw fail(S.noNumber);
+    const byTown = MK.townMatters(mine.market);
+    if (byTown && !tidy(mine.town)) throw fail(S.noTown);
     const project = LS.project && LS.project(mine.market);
     if (!project) throw fail(S.noProject);
     let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false;
@@ -536,7 +563,7 @@ function createMaker(o) {
       const b = AW.makeBudget(LS.checkMs || 30000);
       const read = p => b.race(p);
       const rows = {
-        requests: await read(db.select('folder_requests', { market: mine.market, start_listing: true }, 'id,market,address,unit,type,status,step,task_gid,asked_at', { order: 'asked_at.desc', limit: 20 })),
+        requests: await read(db.select('folder_requests', { market: mine.market, start_listing: true }, 'id,market,address,unit,town,type,status,step,task_gid,asked_at', { order: 'asked_at.desc', limit: 20 })),
         properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
         tasks: await read(db.select('asana_tasks', { project_gid: String(project), kind: 'listing', ignored: false }, 'gid,name,section,fields,modified_at,property_id,ignored', { where: ['name=ilike.' + pattern], order: 'modified_at.desc', limit: 200 }))
       };
@@ -544,7 +571,11 @@ function createMaker(o) {
       // a row that holds this request's own task is this listing, not an earlier one
       const not = gid => r => !gid || String(r.asana_gid || '') !== String(gid);
       const same = all.props.filter(r => r.side !== 'buy' && FF.sameHome(FF.homeOf(r), home));
-      const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken: same.filter(not(mine.task_gid)).some(r => GP.LIVE.indexOf(r.stage) !== -1 && (r.kind || 'sale') === kind) });
+      const taken = same.filter(not(mine.task_gid)).some(r => GP.LIVE.indexOf(r.stage) !== -1 && (r.kind || 'sale') === kind);
+      const other = byTown && !task ? await otherTown(mine, home, all, read) : null, m = mkt.get(mine.market);
+      if (other && !taken && !(m.needsTownFolder && kind === 'sale')) throw fail(AW.sharedSay(other));
+      const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken });
+      if (other && !found.adopt && !AW.hasTown(await AW.readProject(call, project, b.until), mine.town)) throw fail(AW.townSay(tidy(mine.town)));
       if (found.adopt) {
         task = found.adopt;
         // whenever a task is adopted it is saved on this row first, so finishTasks and recover find it after a stop
@@ -561,6 +592,7 @@ function createMaker(o) {
     const r = await make(mine, { before });
     // step 2 done: the path and link are kept on the row, where finishTasks reads them after a stop
     const folder = { path: r.path, url: r.url, base: r.base, baseUrl: r.baseUrl, olderFolder: r.olderFolder };
+    if ((mine.result || {}).townLeftOut) folder.townLeftOut = mine.result.townLeftOut;   // worked again after its task was made
     await setStatus(mine, Object.assign({ result: Object.assign({ partial: true }, folder) }, task ? {} : { step: 'folder' }));
     // step 3: the task, once and only once
     if (!task) {
@@ -568,7 +600,7 @@ function createMaker(o) {
       const made = await AW.createListingTask(call, { req: mine, project, countFile: LS.countFile, dailyCap: LS.dailyCap, driveLink: sw.on === true && r.url ? r.url : null,
         now, log, initials: LS.initials, roster: LS.roster, budgetMs: LS.readMs,
         onSending: () => setStatus(mine, { step: 'sending' }),
-        onCreated: gid => setStatus(mine, { task_gid: gid, step: 'task' }),
+        onCreated: (gid, x) => { Object.assign(folder, x); return setStatus(mine, Object.assign({ task_gid: gid, step: 'task' }, x.townLeftOut ? { result: Object.assign({ partial: true }, folder) } : {})); },
         onReset: () => setStatus(mine, { step: 'folder' }) });
       task = { gid: made.gid }; sentLink = made.sentLink;
       mine.task_gid = task.gid;

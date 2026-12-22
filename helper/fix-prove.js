@@ -40,7 +40,8 @@ const NAME = '1 Test St - 1A';
 const LOOKS = [5, 15, 30, 60];        // seconds after each write
 /* what each step writes: days from today; two choices, so there is always one the task does not hold already */
 const DAYS = { exclusiveOn: [-30, -31], exclusiveExpiresOn: [60, 61], ccOn: [45, 46], acceptedOfferOn: [-10, -11], contractOn: [-5, -6], closedOn: [-1, -2] };
-const TEXT = { zip: ['10001', '10002'], listingUrl: [FX.LINK + 'gvc-test', FX.LINK + 'gvc-test-2'] };
+const TEXT = { zip: ['10002', '10003'],   // Asana's Zip is a dropdown: both are on its list
+  listingUrl: [FX.LINK + 'gvc-test', FX.LINK + 'gvc-test-2'] };
 const STEPS = [['exclusiveOn'], ['exclusiveExpiresOn'], ['ccOn'], ['acceptedOfferOn'], ['contractOn'], ['closedOn'], ['ccOn', 'contractOn'], ['zip'], ['listingUrl']].map(keys => ({ keys }));
 const USAGE = 'node helper/fix-prove.js     the proof on the test listing, about 18 minutes';
 

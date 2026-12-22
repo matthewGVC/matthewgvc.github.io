@@ -32,6 +32,8 @@
    made that edit (a follower, comment, subtask, status or section goes to Matt all the same), or the app's own account did because the workspace asked
    for it (a finished row in asana_writes with the value the task holds). --matt-saw <task> lets go whatever else differs on that one task, a rule's edit
    or one that left no story too: the log keeps what it was, and nothing is ever sent to that task again, not even by undo.
+   Asana takes back or rewrites its own story when one account changes a field twice soon. So where this script writes a zip a second time (the proof, and
+   undo's clear), its own newest Zip story, known by its number, may be gone or rewritten, and nothing else (fix-prove.js, storyLines). Never on a fill.
    Which stories are new is told by the ids the record took before the write, never by a clock.
    UNDO closes everything planned before it: no group goes on, passed or not, before a new plan. It clears a zip only while the stories show that nobody but
    the app's own account touched it since; anything else is left and named for a person. A group whose zips never landed is closed the same way.
@@ -266,7 +268,7 @@ function writesOf(events) {
   const open = new Map(), by = new Map(), all = [];   // by: the newest of each task, which is the one a check is about
   events.forEach(x => {
     if (x.event === 'before') open.set(x.gid, x);
-    else if (x.event === 'writing') { const b = open.get(x.gid) || {}; const w = { gid: x.gid, id: b.id, label: b.label, state: b.state, group: b.group, cmd: b.cmd, file: x.file, base: b.record, at: b.at, name: x.name, want: x.want, ours: x.ours }; by.set(x.gid, w); all.push(w); }
+    else if (x.event === 'writing') { const b = open.get(x.gid) || {}; const w = { gid: x.gid, id: b.id, label: b.label, state: b.state, group: b.group, cmd: b.cmd, file: x.file, base: b.record, at: b.at, name: x.name, want: x.want, ours: x.ours, own: x.own }; by.set(x.gid, w); all.push(w); }
     else if (by.has(x.gid) && x.event === 'checked') Object.assign(by.get(x.gid), { checked: true, landed: x.landed === true });
     else if (by.has(x.gid) && x.event === 'forgot') by.get(x.gid).forgot = true;
   });
@@ -398,7 +400,7 @@ function runOf(d, kind, cmd) {
     // the ids of the stories it already has (`had`), out of the same answer: what is new later is told by them, never by a clock (Asana's is not this PC's)
     let had = [];
     const call = async (m, p) => { const a = await d.call(m, p); if (/\/stories\?/.test(p)) had = (a || []).map(s => String(s.gid)); return a; };
-    const ask = async () => { const x = await AW.stageRecord(call, gid, project, { who: true, full: true }); return Object.assign(x, { had }); };
+    const ask = async () => { const x = await AW.stageRecord(call, gid, project, { who: true, full: true, list: kind !== 'log' }); return Object.assign(x, { had }); };
     try { return await ask(); } catch (e) { if (e.status === 404) throw e; return ask(); }
   };
   const away = e => new Stop('Asana could not be read (' + AW.fullReason(e) + '). Run it again later: what is not checked yet is checked first.');
@@ -414,10 +416,11 @@ function runOf(d, kind, cmd) {
     try { rows = (await d.db.select('asana_writes', { task_gid: gid }, 'field,asana_field,value,status,done_at')) || []; } catch (e) { throw new Stop('The database could not be read (' + e.message + '). Nothing was sent.'); }
     return { stories: Array.isArray(had) ? stories.filter(s => s && had.indexOf(String(s.gid)) === -1) : [], rows: rows.filter(q => q.status === 'done' && Date.parse(q.done_at) >= Date.parse(at)) };
   }
-  /* undo: is the zip in Asana surely ours? Only the app's own account may have touched it since our write, and the workspace itself must not have asked for one */
+  /* undo: is the zip in Asana surely ours? Only the app's own account may have touched it since our write, and the workspace itself must not have asked for one.
+     No story of it left (Asana took it back) is no proof of anything: not ours. → the number of its story, or null */
   async function surelyOurs(e) {
     const s = await newSince(e.gid, e.had, e.at), zips = s.stories.filter(isZip);
-    return !!me && zips.length > 0 && zips.every(x => byApp(x, me)) && !s.rows.some(q => { const put = putBy(q, ZIP); return !!put && text(put.v) !== null; });
+    return !!me && zips.length > 0 && zips.every(x => byApp(x, me)) && !s.rows.some(q => { const put = putBy(q, ZIP); return !!put && text(put.v) !== null; }) ? String(zips[zips.length - 1].gid) : null;
   }
 
   function count() {
@@ -455,7 +458,7 @@ function runOf(d, kind, cmd) {
   /* one write: `want` a zip to fill, or null to clear `ours`. → null when nothing was sent (skipped, and logged), else the write to look at */
   async function send(e, want, how, ours) {
     const project = d.listings[e.state];
-    let base, sent = false, res = null, err = null, name = null, missing = false;
+    let base, sent = false, res = null, err = null, name = null, missing = false, own;
     const skip = why => { log({ event: 'skipped', gid: e.gid, why }); say('  Skipped ' + e.label + ': ' + why + '.'); return null; };
     const person = why => { log({ event: 'skipped', gid: e.gid, why, person: true }); say('  For a person: "' + e.label + '" (task ' + e.gid + '): ' + why + '.'); return null; };
     if (seenIn(known).has(e.gid)) return person('Matt has seen something else on this task, so nothing more is sent to it');
@@ -464,7 +467,12 @@ function runOf(d, kind, cmd) {
     const check = async (task, field) => {
       const why = await liveWhy(task, field, e, how);
       if (why) return why;
-      if (how === 'undo' && !(await surelyOurs(e))) return NOT_SURE;
+      if (how !== 'fill') {   // a box this script wrote before: which story is its own
+        const story = how === 'undo' ? await surelyOurs(e) : e.story;
+        if (how === 'undo' && !story) return NOT_SURE;
+        if (!me) { try { me = await AW.accountOf(d.call); } catch (x) { throw away(x); } }
+        own = { me: String(me), story: story || null };
+      }
       // before it is counted or put on the permanent list: once somebody adds the choice, this zip can still go
       const list = choicesOf(field);
       if (want !== null && list && !list.has(want)) { missing = true; return notListed(want); }
@@ -473,7 +481,7 @@ function runOf(d, kind, cmd) {
       if (how === 'fill' && written[pair]) return 'This zip was sent before';
       count();
       if (how === 'fill') addWritten(d.dir, written, pair, clock().toISOString());   // before the log and the write: at worst a zip is never sent
-      log({ event: 'writing', gid: e.gid, name, old: want === null ? ours : null, want, ours });
+      log({ event: 'writing', gid: e.gid, name, old: want === null ? ours : null, want, ours, own });
       sent = true;
       return null;
     };
@@ -489,12 +497,12 @@ function runOf(d, kind, cmd) {
     if (!sent) return res.why === NOT_SURE ? person(notSure(ours)) : missing ? person(res.why) : skip(res.why);
     r.sent++;
     log({ event: 'written', gid: e.gid, want, unclear: err ? AW.fullReason(err) : undefined });
-    return { gid: e.gid, id: e.id, label: e.label, state: e.state, base, name, want, ours, err };
+    return { gid: e.gid, id: e.id, label: e.label, state: e.state, base, name, want, ours, own, err };
   }
 
   /* the task now against its record → { found, landed, blank } */
   function compare(w, now) {
-    const holds = text(now.fields[w.name]), found = FP.differences(w.base, now, [w.name]), landed = holds === w.want;
+    const holds = text(now.fields[w.name]), own = w.own && { me: w.own.me, mine: { [w.name]: w.own.story } }, found = FP.differences(w.base, now, [w.name], own), landed = holds === w.want;
     const untouched = w.want === null ? !!holds && zip5(holds) === zip5(w.ours) : holds === null;
     if (!landed && !untouched) found.push('The zip now holds ' + (holds || 'nothing') + ', not ' + (w.want || 'blank'));
     return { found, landed, now };
@@ -679,12 +687,15 @@ async function prove(d) {
   say('The proof, on "' + base.name + '" (task ' + FP.TASK + '). Its zip is ' + (noted || 'blank') + '. Followers: ' + (base.followers.map(f => f.name).join(', ') || 'nobody') + '.');
   // [what to write, what must be there first]: clear a zip that is there, write the proof's, put back what was there
   const steps = (noted ? [[null, noted]] : []).concat([[put, null], [null, put]], noted ? [[noted, null]] : []);
+  let stories = [];   // the Zip stories this proof made that still stand
   try {
     for (const s of steps) {
+      e.story = stories[stories.length - 1];
       const w = await r.send(e, s[0], 'prove', s[1]);
       if (!w) throw new Stop('The write was not made.');
       say('  ' + (s[0] ? 'Wrote ' + s[0] : 'Cleared the zip') + '.');
       if (await r.fourLooks(w) !== 'landed') throw new Stop('Asana did not keep the change.');
+      stories = FP.ownStory(stories, w.base, w.last, w.name, w.own.me);
     }
   } catch (x) {
     if (x instanceof Stop) throw new Stop(x.message + '\nThe proof did NOT pass. The test listing\'s zip was ' + (noted || 'blank') + ' before it: look at the task, put that back by hand if it differs, and tell Matt.');

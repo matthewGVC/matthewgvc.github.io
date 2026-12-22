@@ -500,7 +500,7 @@ async function stageRecord(call, taskGid, projectGid, opts) {
   const gid = encodeURIComponent(taskGid);
   const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + ',followers.name' + (full ? ',due_on,assignee.name,memberships.project.name,' + VALUE_FIELDS : ''));
   const subs = await call('GET', '/tasks/' + gid + '/subtasks?opt_fields=name,completed' + (who ? ',assignee.name' : '') + (full ? ',due_on' : ''));
-  const stories = await call('GET', '/tasks/' + gid + '/stories?opt_fields=type' + (who ? ',resource_subtype' : ''));
+  const stories = await call('GET', '/tasks/' + gid + '/stories?opt_fields=type' + (who ? ',resource_subtype' : '') + (opts && opts.list ? ',created_by.gid,created_by.resource_type,custom_field.name,text' : ''));
   const now = stageShape(task, projectGid);
   const by = (a, b) => String(a.gid).localeCompare(String(b.gid));
   return Object.assign({ name: String((task && task.name) || ''), completed: !!(task && task.completed), inProject: !!now.member,
@@ -511,7 +511,17 @@ async function stageRecord(call, taskGid, projectGid, opts) {
     fields: ((task && task.custom_fields) || []).reduce((n, f) => { const v = valueOf(f); n[String(f.name)] = v === undefined ? null : v; return n; }, {}),
     due: (task && task.due_on) || null, assignee: task && task.assignee ? String(task.assignee.name || task.assignee.gid) : null,
     places: ((task && task.memberships) || []).filter(m => m && m.project).map(m => ({ gid: String(m.project.gid) + '/' + String((m.section && m.section.gid) || ''), project: String(m.project.name || m.project.gid), section: (m.section && m.section.name) || null })).sort(by)
+  } : {}, opts && opts.list ? {   // each story by its number, for the scripts that change one field twice (fix-prove.js `storyLines`); the words of a field's change only, never a comment's
+    list: (stories || []).filter(Boolean).map(s => { const kind = String(s.resource_subtype || s.type || 'unknown'), one = { gid: String(s.gid), kind, by: s.created_by && s.created_by.gid && s.created_by.resource_type === 'user' ? String(s.created_by.gid) : null };
+      return /custom_field_changed$/.test(kind) ? Object.assign(one, { field: (s.custom_field && s.custom_field.name) || null, text: s.text || null }) : one; })
   } : {});
+}
+
+/* the account every write here is made under, by its number: whose stories are the app's own */
+async function accountOf(call) {
+  const me = await call('GET', '/users/me?opt_fields=name');
+  if (!me || !me.gid) throw new Error('Asana did not say which account this is');
+  return String(me.gid);
 }
 
 const stageTooOld = (w, at) => { const t = Date.parse(w && w.asked_at); return !Number.isFinite(t) || at.getTime() - t > STAGE_OLD_MS; };
@@ -1217,7 +1227,7 @@ async function syncOneTask(o) {
   return { res: fin.v };
 }
 
-module.exports = { writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
+module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,

@@ -221,16 +221,23 @@ A job with no folder gets **Make its folder** on its page; a building or propert
 here** line (M35, from the nightly scan's decision-25 pass), add a `folder_requests` row (migration 0033). Only Matt and
 ops may ask; Matt's desktop helper (`helper/folder-make.js`) makes the folder and its starter folders by the rule and
 only ever makes folders, and its quiet Asana step is switched by `%USERPROFILE%\.gvc-helper\folder-asana.json` (the Drive Link fill is on; the subtask tick is off).
-**Start a listing** (R6) is built into the same page and switched off: when the `sync_state` row `start-listing` is fresh and names a
+**Start a listing** (R6) is built into the same page and on for New York since 2026-12-20: when the `sync_state` row `start-listing` is fresh and names a
 market, `workspace/add-place/` becomes one form for a new listing there (address with the buildings or houses the workspace knows, unit, sale or
 rental, point person), stops at a listing that already exists, and follows three lines (folder, Asana task, listing). The desktop app writes that
-row from `%USERPROFILE%\.gvc-helper\start-listing.json` (`{"on":true,"markets":["NYC"]}`, made by hand, off by default) and, only while the file is on for the
+row from `%USERPROFILE%\.gvc-helper\start-listing.json` (`{"on":true,"markets":["NYC"]}`, made by hand; with no file it is off) and, only while the file is on for the
 request's market, makes the folder, then one Asana task (`createListingTask` in `helper/asana-write.js`, ten a day, a count written before each call),
 then asks the sync for that one task and links the folder to the listing it makes (`makeListing` and `finishTasks` in `helper/folder-make.js`; migration 0044,
 applied). Asana stays the master of which listings exist: the page never writes a listing, and one request never makes two tasks. A stop after the create call
 that cannot be told from a made task ("sending") is never asked again and the page draws no retry for it; a damaged daily-count file counts as the cap reached.
 With the file off the page is "Add a property to Drive" and a listing request is a folder only; with it on for the market, the page is the new form and the steps above run. `node helper/start-prove.js <project gid>` proves the creator on a private
 Asana project of Matt's (the gid on the command line only, never in the repo). The words and rules both ends share are in `assets/js/folder-request.js`.
+**A fresh folder for a home that comes back** (R7, D166): the new listing gets a clean year folder inside the home's own one, `5A/2026 listing` or
+`5A/2026 rental` (then `2026 listing 2`), and the old files stay where they are. Start a listing does it whenever the home already has a folder; a listing already
+here and in Prep gets it from **Start a fresh folder** (its Folder card, or under the form's stop; the owner and ops), a `folder_requests` row with `fresh_folder`
+(migration 0049). The names are `LISTING_FOLDER` in `assets/js/drive-rules.js`, exact case (a hand-made "2026 Sale" is something else), and an old listing
+never reads a newer one's year folder. `scan.fresh` on the listing remembers when it began and the link to the folder before it: a step ticked or a piece made
+before then does not count ("Not in this folder yet", "Not made yet"), and the page links **Earlier files**. Which folder is a home's is decided once, in `helper/fresh-folder.js`; a doubtful one is a
+stop in words. A closed listing's facts are never copied onto a new one: the Facts card lists them, each with **Use it**.
 `node helper/scan.js --would-go` shows what the scan would ask for and changes nothing. Details: `helper/README.md`.
 
 ### Making a job's pieces through the desktop helper

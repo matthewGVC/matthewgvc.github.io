@@ -37,6 +37,14 @@
      GVC_DRIVE_RULES.STARTER                            → ['Photos', 'Photos/1 Raw', 'Floorplan']: a new place
      GVC_DRIVE_RULES.DEAL_FOLDER                        → a deal's year folder inside a place ('2026 Sale',
                                                             '2016 Purchase', '2025 - Rental'): see-through
+     GVC_DRIVE_RULES.LISTING_FOLDER                     → a listing's own year folder ('2026 listing', '2026 rental',
+                                                            '2026 listing 2'; exact case, D166): it belongs to the
+                                                            listing linked to it and is never see-through
+     GVC_DRIVE_RULES.isYearFolder(name)                 → either of the two; isDealFolder(name) → the see-through one
+     GVC_DRIVE_RULES.freshBase(path)                    → the path less a last year folder ('…/5A/2026 listing' → '…/5A')
+     GVC_DRIVE_RULES.freshName('sale', 2026, 2)         → '2026 listing 2' (a rental: '2026 rental 2')
+     GVC_DRIVE_RULES.freshOf(row)                       → row.scan.fresh { since, earlierUrl, own }, only while the row's
+                                                            folder is a LISTING_FOLDER; else null
      GVC_DRIVE_RULES.finishFile('0 - Approved Assets/Finishes/Le Reve Finish Schedule.pdf') → true: a PDF
                                                             in a folder or with a name that says "finish",
                                                             never paperwork (a development's Finishes card)
@@ -91,6 +99,22 @@
      as if they were at the top, and everything else in it is refused like any other top file, so its
      paperwork is still never listed or opened */
   var DEAL_FOLDER = /^(19|20)\d{2}\s*[-–]?\s*(sale|rental|purchase)s?$/i;
+  /* "2026 listing", "2026 rental 2": the clean folder the desktop app makes for a home that comes back (D166). Lower case on
+     purpose: people write "2026 Rental" for the see-through kind above */
+  var LISTING_FOLDER = /^(19|20)\d{2} (listing|rental)( [2-9])?$/;
+  function isYearFolder(name) { var s = String(name == null ? '' : name); return DEAL_FOLDER.test(s) || LISTING_FOLDER.test(s); }
+  function isDealFolder(name) { var s = String(name == null ? '' : name); return DEAL_FOLDER.test(s) && !LISTING_FOLDER.test(s); }
+  function segsOf(path) { return String(path == null ? '' : path).split(/[\\/]+/).filter(Boolean); }
+  function freshBase(path) {
+    var s = segsOf(path);
+    if (s.length > 1 && isYearFolder(s[s.length - 1])) s.pop();
+    return s.join('/');
+  }
+  function freshName(kind, year, n) { return year + (kind === 'rental' ? ' rental' : ' listing') + (n > 1 ? ' ' + n : ''); }
+  function freshOf(row) {
+    var f = row && row.scan && row.scan.fresh, s = segsOf(row && row.drive_folder);
+    return f && LISTING_FOLDER.test(s[s.length - 1] || '') ? f : null;
+  }
 
   function allowedInJob(path) {
     var r = rel(path);
@@ -103,7 +127,7 @@
       if (hasPaperworkWord(parts[i])) return false;
       if (i < parts.length - 1 && isPaperworkFolder(parts[i])) return false;
     }
-    if (DEAL_FOLDER.test(parts[0])) {
+    if (isDealFolder(parts[0])) {
       if (parts.length === 1) return true;
       parts = parts.slice(1);
     }
@@ -278,7 +302,7 @@
     var r = rel(relPath);
     if (!r) return null;
     var parts = r.split('/');
-    var deal = DEAL_FOLDER.test(parts[0]) ? [parts.shift()] : [];
+    var deal = isDealFolder(parts[0]) ? [parts.shift()] : [];
     return { deal: deal, parts: parts };
   }
 
@@ -339,5 +363,6 @@
     isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, isAlternate: isAlternate,
     layout: layout, missingFolders: missingFolders, TYPES: Object.keys(TYPES),
     standardName: standardName, ownChange: ownChange, photoSet: photoSet, usablePhotos: usablePhotos,
-    STARTER: STARTER.slice(), DEAL_FOLDER: DEAL_FOLDER };
+    STARTER: STARTER.slice(), DEAL_FOLDER: DEAL_FOLDER, LISTING_FOLDER: LISTING_FOLDER, isYearFolder: isYearFolder, isDealFolder: isDealFolder,
+    freshBase: freshBase, freshName: freshName, freshOf: freshOf };
 });

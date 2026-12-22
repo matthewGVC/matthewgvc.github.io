@@ -1,6 +1,8 @@
 /* ============================================================
    BACKFILL PLAN TREE: the planner's view of the drive snapshot (helper/backfill/plan.js).
 
+   Finished one-off work. Before it is ever run again, teach it drive-rules.js LISTING_FOLDER ("2026 listing", D166).
+
    Pure. Paths are relative to G:\Shared drives, "/"-separated, compared ignoring case (G: ignores case).
 
      P            path helpers: norm, lc, join, parent, last, under, rebase, drive, SSDG

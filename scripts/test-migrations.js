@@ -3319,6 +3319,47 @@ const UNCONFIRMED = ['tvfake'];
     await db.query('update public.members set markets = $2 where user_id = $1', [id.karl, was48]);
   }
 
+  /* ---------- 0049: a fresh folder for a relist: one more column on folder_requests, and the undo ---------- */
+  if (UPTO >= '0049') {
+    const F49 = fs.readdirSync(DIR).find(f => /^0049_.*\.sql$/.test(f));
+    const SQL49 = fs.readFileSync(path.join(DIR, F49), 'utf8');
+    const undo49 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0049_undo.sql'), 'utf8');
+    const msg49 = async (who, sql, params) => { try { await as(who, sql, params); return null; } catch (e) { return e.message; } };
+    const col49 = async () => (await db.query(`select data_type t, is_nullable n, column_default d from information_schema.columns where table_schema = 'public' and table_name = 'folder_requests' and column_name = 'fresh_folder'`)).rows;
+    const rest49 = async () => JSON.stringify([(await db.query(`select policyname, cmd, qual, with_check from pg_policies where tablename = 'folder_requests' order by 1`)).rows,
+      (await db.query(`select indexdef from pg_indexes where tablename = 'folder_requests' order by 1`)).rows, (await db.query(`select prosrc from pg_proc where proname in ('folder_requests_stamp', 'may_ask_folder', 'may_read_folder_requests') order by proname`)).rows,
+      (await db.query('select count(*)::int n from public.folder_requests')).rows]);
+    const all49 = async () => JSON.stringify([await rest49(), await col49(), (await db.query(`select conname, pg_get_constraintdef(oid) d from pg_constraint where conrelid = 'public.folder_requests'::regclass order by 1`)).rows]);
+    // the 0044 section above took its own columns off and put them back: 0049 goes on top again, as a numbered run leaves it
+    await db.exec(SQL49);
+    check('0049: fresh_folder is there, never null, false unless asked for', await col49(), [{ t: 'boolean', n: 'NO', d: 'false' }]);
+
+    const p49 = (await db.query(`insert into public.properties (slug, label, core) values ('49-fresh-st', '49 Fresh St', '{}') returning id`)).rows[0].id;
+    const ASK49 = `insert into public.folder_requests (market, type, address, unit, property_id, fresh_folder) values ('NYC', 'resale', $1, '1A', $2, true) returning *`;
+    const plain49 = (await as('matt', `insert into public.folder_requests (market, type, address) values ('NYC', 'resale', '48 Fresh St') returning fresh_folder`)).rows;
+    check('0049: a plain ask is not a fresh-folder ask', plain49, [{ fresh_folder: false }]);
+    const ask49 = (await as('karl', ASK49, ['49 Fresh St', p49])).rows[0];
+    check('0049: an ops manager asks for a fresh folder for a listing, and it waits', [ask49.fresh_folder, ask49.property_id, ask49.start_listing, ask49.status, ask49.asked_by], [true, p49, false, 'waiting', id.karl]);
+    check('0049: an ask is never both a fresh folder and a new listing', /folder_requests_fresh_folder_check/.test(await msg49('matt', `insert into public.folder_requests (market, type, address, start_listing, point_person, fresh_folder) values ('NYC', 'resale', '49 Fresh St', true, 'some-agent', true)`) || ''), true);
+    const no49 = {};
+    for (const w of ['adminu', 'mktg', 'teamrole', 'team', 'agentu', 'stranger', 'anon']) no49[w] = !!(await msg49(w, ASK49, ['50 Fresh St ' + w, p49]));
+    check('0049: who may ask is unchanged', no49, { adminu: true, mktg: true, teamrole: true, team: true, agentu: true, stranger: true, anon: true });
+    check('0049: one open ask per place still holds', /folder_requests_open_place/.test(await msg49('matt', ASK49, ['49 fresh st', p49]) || ''), true);
+    await db.query('delete from public.properties where id = $1', [p49]);
+    check('0049: deleting the listing is not blocked: the ask stays, naming no listing', (await db.query('select property_id, fresh_folder from public.folder_requests where id = $1', [ask49.id])).rows, [{ property_id: null, fresh_folder: true }]);
+
+    const s49 = await all49(), r49 = await rest49();
+    let e49 = null; try { await db.exec(SQL49); await db.exec(SQL49); } catch (e) { e49 = e.message; }
+    check('0049: running it twice more changes nothing', [e49, await all49() === s49], [null, true]);
+    check('0049: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
+    let u49 = null; try { await db.exec(undo49); await db.exec(undo49); } catch (e) { u49 = e.message; }
+    check('0049: the undo applies, twice: the column and its check are gone; the policies, the index, the stamp and every ask are as they were',
+      [u49, await col49(), (await db.query(`select count(*)::int n from pg_constraint where conname = 'folder_requests_fresh_folder_check'`)).rows[0].n, await rest49() === r49], [null, [], 0, true]);
+    let b49 = null; try { await db.exec(SQL49); } catch (e) { b49 = e.message; }
+    check('0049: it applies again after the undo', [b49, await col49()], [null, [{ t: 'boolean', n: 'NO', d: 'false' }]]);
+    await db.query(`delete from public.folder_requests where address ~* '^(4[7-9]|50) fresh st'`);
+  }
+
   /* ---------- 0050: the track record without prices: one function, its shape, run again, and the way back ---------- */
   if (UPTO >= '0050') {
     const SQL50 = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(f => /^0050_.*\.sql$/.test(f))), 'utf8'), UNDO50 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0050_undo.sql'), 'utf8');

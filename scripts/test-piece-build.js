@@ -199,6 +199,7 @@ function fakeDb(T, o) {
   const rdF = rel => { try { const f = readJobFile(flat, rel); return [f.type, f.buf.length > 0]; } catch (e) { return [e.status, e.message]; } };
   check('read: a picture in Pitch', (put(flat, 'Pitch/Map.png'), rdF('Pitch/Map.png')), ['image/png', true]);
   check('read: a picture in Docs refused', (put(flat, 'Docs/x.png'), rdF('Docs/x.png'))[0], 403);
+  check('read: never a photo in another listing\'s year folder', (put(flat, '2026 listing/Photos/a.jpg'), rdF('2026 listing/Photos/a.jpg'))[0], 403);
   check('read: a photo in a deal folder', (put(flat, '2026 Sale/Photos/a.jpg'), rdF('2026 Sale/Photos/a.jpg')), ['image/jpeg', true]);
   check('read: the numbered photo folders and every flat piece folder, any case',
     ['Photos/5 Finals/a.jpg', 'showsheet/a.jpg', 'Brochure/a.jpg', 'POSTCARD/a.jpg', 'Signage/a.jpg', 'Open House/a.jpg', '2026 - Rental/Pitch/a.jpg'].map(r => (put(flat, r), rdF(r)[0])),

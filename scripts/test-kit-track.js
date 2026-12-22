@@ -39,6 +39,13 @@ check('video tracked', row(res, 'video').state, 'tracked');
 check('nothing yet', res.rows.filter((r) => ['notUsed', 'tracked'].indexOf(r.state) === -1).map((r) => r.state), ['notStarted', 'notStarted', 'notStarted', 'notStarted', 'notStarted', 'notStarted']);   // the open house row too (the job page hides it with no file)
 check('no checklist only', res.checklistOnly, []);
 
+/* a listing on a fresh folder (D166): a step ticked before it began is not a missing file */
+const FRESH = { since: '2026-10-02T03:30:00.000Z' };   // 1 Oct, 11:30 at night in New York
+const onFresh = (doneOn, fresh, pieces) => row(K.track({ kind: 'sale', market: 'NYC', pieces: pieces || {}, checklist: [{ block: 'm', steps: [step('Create Show Sheet', true, doneOn)] }], fresh }), 'showsheet').state;
+check('fresh folder: ticked before, that day, no date, after', [onFresh('2026-09-01', FRESH), onFresh('2026-10-01', FRESH), onFresh(null, FRESH), onFresh('2026-10-02', FRESH)], ['notHere', 'notHere', 'notHere', 'tickedNoFile']);
+check('no fresh folder, or a file already here: as ever', [onFresh('2026-09-01', null), onFresh('2026-09-01', FRESH, { showsheet: [file('new.pdf', '2026-10-03T10:00:00Z')] })], ['tickedNoFile', 'done']);
+check('tickedBefore: an open step, or no fresh folder, never is', [K.tickedBefore({ done: false }, FRESH), K.tickedBefore({ done: true }, null), K.tickedBefore(null, FRESH)], [false, false, false]);
+
 /* NJ signage is a normal row */
 check('a rental: no postcard (overhaul 6)', row(K.track({ kind: 'rental', market: 'NJ', pieces: {}, checklist: [] }), 'postcard').state, 'notUsed');
 check('NJ signage not notUsed', row(K.track({ kind: 'sale', market: 'NJ', pieces: {}, checklist: [] }), 'signage').state, 'notStarted');

@@ -2,7 +2,7 @@
    BACK PROVE — the proof of the bring-back move on the test listing (R3c, D165; Matt, 2026-12-20: single moves that email people are fine).
 
    Unlike stage-prove.js (a move into the Graveyard, which is quiet) this proof is NOISY on purpose: it moves the test listing out of the
-   Graveyard into In Prep to List, and Asana's own rules then make about ten subtasks and email the people on them. So the person who runs it
+   Graveyard into In Prep to List, and Asana's own rules then make about twenty subtasks and email the people on them. So the person who runs it
    tells Matt first (what will be moved, who is emailed, that the test task ends with a second checklist). The order is in helper/README.md.
 
      node helper/back-prove.js     one move, Graveyard to In Prep to List, then reads of the task 5, 15, 30 and 60 seconds after it.
@@ -112,7 +112,7 @@ async function prove(o) {
   if (sec(start) === MAP.norm(target.section)) refuse('Nothing to prove: the test listing is already in In Prep to List.');
   if (start.stage !== 'Off market' || target.fromSection.indexOf(sec(start)) === -1) refuse('The test listing is in ' + (start.stage || 'no stage') + ', section ' + (start.section || '(none)') + '; the proof moves it out of the Graveyard. Put it back in the Graveyard in Asana by hand first.');
 
-  say('The proof, on "' + start.name + '" (task ' + TASK + '). It will make about ten new subtasks and Asana will email people.');
+  say('The proof, on "' + start.name + '" (task ' + TASK + '). It will make about twenty new subtasks and Asana will email people.');
   say('It starts at: ' + where(start) + '; ' + start.followers.length + ' follower(s), ' + start.subtasks.length + ' subtask(s), ' + start.comments + ' comment(s), ' + (start.completed ? 'complete' : 'not complete') + '.');
 
   /* the one move */

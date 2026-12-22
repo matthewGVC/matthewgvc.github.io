@@ -80,6 +80,19 @@ check('STARTER', R.STARTER, ['Photos', 'Photos/1 Raw', 'Floorplan']);
 check('DEAL_FOLDER', ['2026 Sale', '2016 Purchase', '2026 - Sale', '2025 - Rental', '2024 – Sales', '2026 Plans', 'Sale', '2026'].map(n => R.DEAL_FOLDER.test(n)),
   [true, true, true, true, true, false, false, false]);
 
+check('LISTING_FOLDER: exact case, a number to 9', ['2026 listing', '2026 rental', '2026 listing 2', '2026 rental 9', '2026 Rental', '2026 Listing', '2026 listing 1', '2026 listing 10', '2026 sale', '2026 listings'].map(n => R.LISTING_FOLDER.test(n)),
+  [true, true, true, true, false, false, false, false, false, false]);
+check('isYearFolder takes both', ['2026 listing', '2026 rental', '2026 Sale', '2026 Plans', '5A', null].map(R.isYearFolder), [true, true, true, false, false, false]);
+check('isDealFolder is the see-through one only', ['2026 Sale', '2026 Rental', '2026 rental', '2026 listing', null].map(R.isDealFolder), [true, true, false, false, false]);
+check('freshBase: one last year folder off', ['a/5A', 'a/5A/2026 listing', 'a/5A/2024 Sale', 'a\\5A\\2026 rental 2', 'a/2026 listing/5A', ''].map(R.freshBase), ['a/5A', 'a/5A', 'a/5A', 'a/5A', 'a/2026 listing/5A', '']);
+check('freshName', [R.freshName('sale', 2026, 1), R.freshName('rental', 2026, 1), R.freshName('sale', '2027', 3)], ['2026 listing', '2026 rental', '2027 listing 3']);
+const F1 = { since: '2026-12-21T10:00:00.000Z' };
+check('freshOf: only while the listing is on a listing folder', [
+  R.freshOf({ drive_folder: 'a/5A/2026 listing', scan: { fresh: F1 } }), R.freshOf({ drive_folder: 'a/5A', scan: { fresh: F1 } }),
+  R.freshOf({ drive_folder: 'a/5A/2026 Rental', scan: { fresh: F1 } }), R.freshOf({ drive_folder: 'a/5A/2026 listing', scan: null }), R.freshOf({}), R.freshOf(null)],
+  [F1, null, null, null, null, null]);
+check('a listing folder keeps its own name, and nothing inside it is standardised from above', [R.standardName('2026 listing'), R.standardName('2026 rental/Photos/Edited')], [null, null]);
+
 const tree = d => fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory())
   .flatMap(e => [e.name].concat(tree(path.join(d, e.name)).map(c => e.name + '\\' + c)));
 const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'jobfolders-'));

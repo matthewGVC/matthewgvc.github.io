@@ -27,9 +27,10 @@
      by address, or made; two new tasks at one new address in one run share one), and a linked
      row with no place gets one. A new list-side deal on a place that already has one (a repeat
      listing, a rental beside a sale, a listing after our purchase) takes its blank place facts
-     from the newest list-side deal there (GVC_PLACES.inherit, with their records), and its folder
-     (drive_folder, folder_state) from the newest list-side deal there that has one (a later lost
-     pitch may have none). Our own purchase (MAP.ownPurchase: Buy Side at a development's lot or
+     from the newest live list-side deal there (GVC_PLACES.inherit, with their records; a closed deal's are
+     shown on the job page to accept, never copied: D166), and its folder (drive_folder, folder_state) from the
+     newest list-side deal there that has one (a later lost pitch may have none), never another listing's own
+     year folder ("2026 listing", drive-rules.js LISTING_FOLDER). Our own purchase (MAP.ownPurchase: Buy Side at a development's lot or
      house not yet listed by us, or beside a TJ New Dev listing) is a deal with side 'buy': it
      inherits nothing, never becomes a development's house and never makes a listing "same
      address"; its joining a development at the same address is logged as our purchase. A
@@ -114,6 +115,7 @@ const MAP = require('../../assets/js/asana-map.js');
 const F = require('../../assets/js/job-facts.js');
 const L = require('./link.js');
 const GM = require('../../assets/js/match-check.js');
+const DR = require('../../assets/js/drive-rules.js');
 const { matchUpdate, storeMatches } = require('../match-store.js');
 const { looseNeedles, namesOne } = require('./read.js');
 const { askAll } = require('./ask.js');
@@ -425,8 +427,8 @@ async function writeRun(o, sr, out, now) {
   const devAt = street => devs.find(d => !d.archived_at && DA.of(d.slug).concat(/^\d/.test(d.label || '') ? [d.label] : [])
     .some(s => A.sameStreet(s, street)));
 
-  // the place's newest list-side deal (that passes `has`): a new deal there takes its place facts from the
-  // newest, and its folder from the newest that has one
+  // the place's newest list-side deal (that passes `has`): a new deal there takes its place facts from the newest live
+  // one, and its folder from the newest that has one of the home's (never another listing's own year folder): D166
   const newestOn = (placeId, has) => props.filter(p => p.place_id === placeId && p.side !== 'buy' && (!has || has(p)))
     .reduce((m, p) => (!m || String(p.created_at || '') >= String(m.created_at || '') ? p : m), null);
 
@@ -447,8 +449,8 @@ async function writeRun(o, sr, out, now) {
     const devId = devOfListing[t.gid] || (atDev && atDev.id) || null;
     const place = (opt && opt.placeId && places.places.find(x => x.id === opt.placeId)) ||
       await findOrMakePlace(client, places, { core, market: t.market || null, devId });
-    const prev = !buy && place ? newestOn(place.id) : null;
-    const folderOf = !buy && place ? newestOn(place.id, p => !!p.drive_folder) : null;
+    const prev = !buy && place ? newestOn(place.id, p => GP.LIVE.indexOf(p.stage) !== -1) : null;
+    const folderOf = !buy && place ? newestOn(place.id, p => !!p.drive_folder && !DR.LISTING_FOLDER.test(p.drive_folder.split('/').pop())) : null;
     const fill = prev ? GP.inherit(prev.core, core, { building: !!(place && place.building_id) }) : core;
     const inherited = Object.keys(fill).filter(k => k !== 'facts' && !(k in core));
     core = fill;

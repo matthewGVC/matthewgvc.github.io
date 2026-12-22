@@ -678,6 +678,12 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('folder step: tick:false never ticks; the open subtask is reported', [r.ticked, r.stepOpen, puts(f).length, f.calls.some(c => c[1] === '/users/me')], [false, true, 1, false]);
     f = fake({ filled: 'https://old' }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: false });
     check('folder step: an already filled Drive Link is left alone', [r.wrote, puts(f).length], [false, 0]);
+    // a fresh folder (D166): the field that holds the old folder's id is written over; any other value is left
+    const OLD = 'https://drive.google.com/drive/folders/old1234567890';
+    for (const [what, filled, replaces, wrote] of [['blank', '', OLD, true], ['the old folder', OLD, OLD, true], ['the old folder, another shape of link', 'https://drive.google.com/open?id=old1234567890', OLD, true], ['a longer id that starts the same', OLD + 'x', OLD, false], ['another folder', 'https://drive.google.com/drive/folders/zzz1234567890', OLD, false], ['words', 'see Teams', 'not a link', false]]) {
+      f = fake({ filled }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: false, replaces });
+      check('folder step, replaces: the field holds ' + what, [r.wrote, puts(f).length], [wrote, wrote ? 1 : 0]);
+    }
     f = fake({ subFollowers: [{ gid: 'me' }], parentAssignee: { gid: 'me' } }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: true });
     check('folder step: a subtask with only the helper\'s own account on it is ticked (quiet)', [r.ticked, r.stepOpen, puts(f).map(x => x[0])], [true, false, ['/tasks/t1', '/tasks/sub1']]);
     f = fake({ subFollowers: [{ gid: 'someone' }] }); r = await AW.writeFolderStep(f.call, { taskGid: 't1', url: URL, tick: true });

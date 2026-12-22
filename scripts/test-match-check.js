@@ -633,6 +633,13 @@ check('M31: no field at all: a line', m31(undefined).length, 1);
 check('M31: no stage: nothing', has(M.check(Object.assign(withType([]), { stage: null }), ctx()), 'M31').length, 0);
 check('M31: a Pitch deal: nothing', has(M.check(Object.assign(withType([]), { stage: 'Pitch' }), ctx()), 'M31').length, 0);
 
+/* ---------- M8 on a fresh folder (D166): a step ticked before the move is not a missing file ---------- */
+const FRESH = { since: '2026-10-02T03:30:00.000Z', earlierUrl: null, own: true };   // 1 Oct, 11:30 at night in New York
+const m8f = (doneOn, folder) => has(M.check(job({ drive_folder: folder || 'GVC - New York/Building Information/100 Example St/4A/2026 listing', scan: { found: {}, fresh: FRESH },
+  asana: { checklist: [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn, who: null }] }] } }), ctx()), 'M8').map(m => m.key);
+check('M8 on a fresh folder: ticked before, on the day, with no date: nothing; after: a line', [m8f('2026-09-01'), m8f('2026-10-01'), m8f(null), m8f('2026-10-02')], [[], [], [], ['M8:showsheet']]);
+check('M8: back on the old folder it is checked as ever', m8f('2026-09-01', 'GVC - New York/Building Information/100 Example St/4A'), ['M8:showsheet']);
+
 /* ---------- M32: the folder isn't what the standard says (stage 3) ---------- */
 const NYC_PLACE = 'GVC - New York/Building Information/100 Example St/4A';
 const withRule = (rule, folder) => job({ drive_folder: folder === undefined ? NYC_PLACE : folder, scan: Object.assign({}, job().scan, { folderRule: rule }) });
@@ -641,6 +648,7 @@ check('M32: the folder is the one wanted: nothing', m32({ want: NYC_PLACE, renam
 check('M32: a year folder inside the right place: nothing', m32({ want: NYC_PLACE, renames: [] }, NYC_PLACE + '/2026 Sale').length, 0);
 check('M32: a stored unit folder 10E/2026 Sale: nothing', m32({ want: 'GVC - New York/Building Information/565 WEA/10E', renames: [] },
   'GVC - New York/Building Information/565 WEA/10E/2026 Sale').length, 0);
+check('M32: a listing\'s own year folder in the right place: nothing (D166)', ['/2026 listing', '/2026 rental', '/2026 listing 2'].map(x => m32({ want: NYC_PLACE, renames: [] }, NYC_PLACE + x).length), [0, 0, 0]);
 check('M32: the wrong place folder', m32({ want: 'GVC - New York/Building Information/100 Example St/4A', renames: [] }, 'GVC - New York/Building Information/100 Example St - 4A').map(m => [m.key, m.text, m.fixAt, m.values]),
   [['M32:p1', 'The folder should be GVC - New York/Building Information/100 Example St/4A.', 'Drive',
     { want: 'GVC - New York/Building Information/100 Example St/4A', have: 'GVC - New York/Building Information/100 Example St - 4A', renames: [] }]]);

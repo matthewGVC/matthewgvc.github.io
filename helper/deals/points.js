@@ -41,12 +41,12 @@ const zip5 = v => { const m = /^(\d{5})/.exec(text(v)); return m ? m[1] : ''; };
 const { keyOf, townKey, isNewYork } = MAP;
 const inBox = (m, lat, lng) => { const b = BOX[m]; return !!b && lat >= b[0] && lat <= b[2] && lng >= b[1] && lng <= b[3]; };
 /* only a number and a street is ever sent: an address with anything left over (a unit, a note, a name) is not asked about */
-const TYPE = /^(street|st|avenue|ave|av|road|rd|lane|ln|place|pl|drive|dr|court|ct|boulevard|blvd|way|terrace|ter|circle|cir|parkway|pkwy|square|sq|plaza|plz|highway|hwy|trail|trl|broadway|bowery|row|slip|walk|mews|loop|run|path)$/, SIDE = /^(n|s|e|w|north|south|east|west|ne|nw|se|sw)$/;
+const TYPE = /^(street|st|avenue|ave|av|road|rd|lane|ln|place|pl|drive|dr|court|ct|boulevard|blvd|way|terrace|ter|circle|cir|parkway|pkwy|square|sq|plaza|plz|highway|hwy|trail|trl|broadway|bowery|row|slip|walk|mews|loop|run|path|alley|oval|yards|heights|key)$/, SIDE = /^(n|s|e|w|north|south|east|west|ne|nw|se|sw)$/;
 function onlyStreet(address) {
   const s = text(address).toLowerCase();
   if (!/^\d[\w/-]* [a-z0-9]/.test(s) || /[^\w\s.,'\u2019/-]| - |\b(apt|apartment|unit|suite|ste|ph\w{0,3}|penthouse|floor|fl|garden|basement|th|townhouse|maisonette|duplex|triplex|rear)\b/.test(s) || /\//.test(s.replace(/^\d+ 1\/2 /, ''))) return false;
   const w = s.replace(/[.,]/g, ' ').trim().split(/\s+/), said = w.join(' '); let last = -1;
-  if (/^\S+( (n|s|e|w|north|south|east|west))? (state )?(route|rte|rt|highway|hwy) \d+( (n|s|e|w|north|south|east|west))?$/.test(said) || /^\S+ (avenue|ave|av) [a-d]$/.test(said) || /^\S+ (avenue|ave|av) of the americas$/.test(said) || /^\S+ (central|prospect) park (north|south|west|southwest)$/.test(said)) return true;
+  if (/^\S+( (n|s|e|w|north|south|east|west))? (state )?(route|rte|rt|highway|hwy) \d+( (n|s|e|w|north|south|east|west))?$/.test(said) || /^\S+ (avenue|ave|av) [a-d]$/.test(said) || /^\S+ (avenue|ave|av) of the americas$/.test(said) || /^\S+ ((central|prospect|gramercy) park( (north|south|east|west|southwest))?|battery park)$/.test(said)) return true;
   for (let i = 2; i < w.length; i++) if (TYPE.test(w[i])) last = i;
   if (TYPE.test(w[1]) && last === -1) last = 1;
   const after = last === -1 ? [] : w.slice(last + 1);

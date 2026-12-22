@@ -62,6 +62,10 @@
                            with the value: "MLS number set to 123456", "Exclusive date set
                            to 27 May", "DE stage moved to In contract". DE's 0 sq ft or
                            0 baths reads as blank (GVC_FACTS.deBlank, Match's M4 rule).
+     alsoRent(row, rentals, now?) → { rent, status, href, offerOnRental } | null: a home for sale that is for rent too. `row` is a
+                           listing row or its Job; `rentals` the de_listings rows read with alsoRentPath(propertyId?). Null unless the
+                           row mayAlsoRent (our own sale, still open) and Elliman's rental of it was seen in the last 7 days.
+                           status is Elliman's word; offerOnRental: Asana says For Rent and the stage is a deal (needs the row's `asana`)
      postsOf(rows)        → { posted, coming } a job's social posts (asana_tasks kind 'post'),
                            newest first; "Did Not Post" left out
      fieldLabel(field)    → a field's name in words, from one map: the facts list's labels
@@ -920,6 +924,27 @@
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending', Sold: 'Sold', Rented: 'Rented' };
   function deLabel(s) { return s ? DE_WORDS[s] || s : ''; }
 
+  /* ---------- a home for sale and for rent at once ----------
+     It is one Asana task and one listing, the sale (Ayuen, 2026-12-14); the Elliman sync ties Elliman's rental of the unit to that sale
+     (helper/de/apply.js, the twin rule, whose open stages these are). Every page asks alsoRent(); none reads the rental row itself. */
+  var RENT_OPEN = ['Prep', 'Live', 'Accepted offer', 'In contract'], RENT_SEEN_DAYS = 7;
+  function mayAlsoRent(row) { return !!row && row.kind === 'sale' && row.side !== 'buy' && RENT_OPEN.indexOf(row.stage) !== -1; }
+  function alsoRentPath(id) {
+    return '/rest/v1/de_listings?kind=eq.rental&feed=eq.featured&property_id=' + (id ? 'eq.' + encodeURIComponent(id) : 'not.is.null') +
+      '&select=property_id,kind,feed,last_seen,raw&order=last_seen.desc&limit=200';
+  }
+  function alsoRent(row, rentals, now) {
+    if (!mayAlsoRent(row)) return null;
+    var since = (now === undefined ? Date.now() : +new Date(now)) - RENT_SEEN_DAYS * 864e5;
+    var r = (rentals || []).filter(function (x) {
+      return x && x.kind === 'rental' && x.feed === 'featured' && x.property_id === row.id && Date.parse(x.last_seen) >= since;
+    }).sort(function (a, b) { return Date.parse(b.last_seen) - Date.parse(a.last_seen); })[0];
+    if (!r) return null;
+    var raw = r.raw || {}, sr = String((((row.asana || {}).fields) || {})['Sale/Rent'] || '');
+    return { rent: Number(raw.price) > 0 ? Number(raw.price) : null, status: deLabel(raw.status), href: web(raw.listingUrl),
+      offerOnRental: (row.stage === 'Accepted offer' || row.stage === 'In contract') && /rent/i.test(sr) && !/sale/i.test(sr) };
+  }
+
   /* ---------- the one date a row shows, and what is coming up (stage 11b) ----------
      keyDate(job, today) → null, or { kind, label, on, text }:
        'late'  a sale whose contract closing has passed (the job carries the Errors line M34, so this row and the
@@ -988,5 +1013,5 @@
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,
-    changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, DATE_LABEL: DATE_LABEL };
+    changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, DATE_LABEL: DATE_LABEL };
 });

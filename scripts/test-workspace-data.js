@@ -855,6 +855,29 @@ check('a one-house development that is a possible return keeps its house as its 
   check('a development\'s optional step is never what\'s next', dev([{ label: 'Demo/Launch Video (if applicable)', on: '2026-05-08' }, { label: 'Framing', on: '2026-12-20' }]).next.label, 'Framing');
 }
 
+/* a home for sale and for rent at once: each side of every condition */
+{
+  const NOW = '2026-10-20T12:00:00Z', ago = n => new Date(Date.parse(NOW) - n * 864e5).toISOString();
+  const sale = o => Object.assign({ id: 'h1', kind: 'sale', side: 'list', stage: 'Live', asana: { section: '🟢 Active', fields: { 'Sale/Rent': 'For Sale or Rent' } } }, o);
+  const rental = o => Object.assign({ property_id: 'h1', kind: 'rental', feed: 'featured', last_seen: ago(1), raw: { price: 4000, status: 'Active', listingUrl: 'https://www.elliman.com/listing/sample/1' } }, o);
+  const is = (s, r) => W.alsoRent(sale(s), [rental(r)], NOW), yes = (s, r) => !!is(s, r);
+  check('alsoRent: the rent, Elliman\'s word and the link', is(), { rent: 4000, status: 'Active', href: 'https://www.elliman.com/listing/sample/1', offerOnRental: false });
+  check('alsoRent: every open stage, and no other', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Pitch', 'Sold', 'Rented', 'Off market', 'Archived'].filter(stage => yes({ stage })), ['Prep', 'Live', 'Accepted offer', 'In contract']);
+  check('alsoRent: not a rental listing, not our own purchase', [yes({ kind: 'rental' }), yes({ side: 'buy' }), yes({ side: null })], [false, false, true]);
+  check('alsoRent: only Elliman\'s live rental of this home', [yes({}, { kind: 'sale' }), yes({}, { feed: 'transactions' }), yes({}, { property_id: 'h2' }), yes({}, { property_id: null })], [false, false, false, false]);
+  check('alsoRent: seen in the last 7 days', [yes({}, { last_seen: ago(7) }), yes({}, { last_seen: ago(7.01) }), yes({}, { last_seen: null })], [true, false, false]);
+  check('alsoRent: two rentals, the one seen last', W.alsoRent(sale(), [rental({ last_seen: ago(3), raw: { price: 1 } }), rental()], NOW).rent, 4000);
+  check('alsoRent: no rentals read, or no listing', [W.alsoRent(sale(), null, NOW), W.alsoRent(sale(), [], NOW), W.alsoRent(null, [rental()], NOW)], [null, null, null]);
+  check('alsoRent: no price and an unsafe link are left out', is({}, { raw: { price: 0, status: 'Active', listingUrl: 'javascript:alert(1)' } }), { rent: null, status: 'Active', href: null, offerOnRental: false });
+  const offer = (stage, sr) => is({ stage, asana: { section: '🔵 Accepted Offer/Attorney Review', fields: { 'Sale/Rent': sr } } }).offerOnRental;
+  check('alsoRent: the offer is on the rental only when Asana plainly says For Rent', ['For Rent', 'For Sale', 'For Sale or Rent', null].map(x => offer('Accepted offer', x)), [true, false, false, false]);
+  check('alsoRent: ...and only at an accepted offer or in contract', ['Prep', 'Live', 'Accepted offer', 'In contract'].map(x => offer(x, 'For Rent')), [false, false, true, true]);
+  check('alsoRent: no Asana task at all', is({ stage: 'In contract', asana: null }).offerOnRental, false);
+  const job = W.buildJobs({ properties: [{ id: 'h1', slug: 'h', label: 'H', kind: 'sale', stage: 'Live', core: {} }], pitches: [], devProjects: [], changes: [] }, TODAY)[0];
+  check('alsoRent: a built job asks the same way as its row', !!W.alsoRent(job, [rental()], NOW), true);
+  check('alsoRentPath: one listing, or all of them, never more than 200', [/property_id=eq\.h1&/.test(W.alsoRentPath('h1')), /property_id=not\.is\.null&/.test(W.alsoRentPath()), /limit=200$/.test(W.alsoRentPath())], [true, true, true]);
+}
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

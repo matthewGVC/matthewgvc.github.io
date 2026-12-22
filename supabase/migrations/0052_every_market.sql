@@ -9,8 +9,10 @@
 --                            Prep with no section stored;
 --       'on the pipeline'    its Asana task is a live line of dev_pipeline, unless the row 'stage-write-pipeline' says 'on' and
 --                            was heard from in the last 15 minutes.
---                     Every other rule is 0046's to the letter: the six moves, the roles, an ops manager's own markets, never a buy
---                     side, one at a time, ten minutes between loud moves, ten asks an hour.
+--                     An ops manager's own markets are members.markets, or members.market when that is empty, as who-sees.js has it
+--                     (0046 read the list only); with neither, none.
+--                     Every other rule is 0046's to the letter: the six moves, the roles, never a buy side, one at a time, ten
+--                     minutes between loud moves, ten asks an hour.
 --
 --   may_ask_folder_for(p_market, p_property_id)   who may ask for a Drive folder, and where. It takes the place of
 --                     may_ask_folder() (role only) in the insert policy of folder_requests:
@@ -60,7 +62,9 @@ declare
   v_retry   boolean := false;
   v_row     jsonb;
 begin
-  select role, name, markets into v_role, v_name, v_markets from public.members where user_id = auth.uid() and active;
+  -- the markets a person works: the list, or the one market when the list is empty (who-sees.js: marketsOf)
+  select role, name, case when cardinality(markets) > 0 then markets else array[market] end
+    into v_role, v_name, v_markets from public.members where user_id = auth.uid() and active;
   if v_role is null or v_role not in ('owner', 'admin', 'ops') then raise exception 'not allowed'; end if;
   if v_from is null then raise exception 'bad move'; end if;
 

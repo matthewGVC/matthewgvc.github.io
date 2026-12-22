@@ -3584,7 +3584,7 @@ const UNCONFIRMED = ['tvfake'];
     const SM = require('../assets/js/stage-moves.js');
     // the 0033, 0045 and 0046 sections above put their own bodies back: 0052 goes on top again, as a numbered run leaves it
     await db.exec(SQL52);
-    for (const [k, role, mk, only] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['opsone52', 'ops', null, 'NJ'], ['opsmoved52', 'ops', ['FL'], 'NJ'], ['agent52', 'team', ['NJ']]]) {
+    for (const [k, role, mk, only] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['opsone52', 'ops', null, 'NJ'], ['opsmoved52', 'ops', ['FL'], 'NJ'], ['opsoneny52', 'ops', null, 'NYC'], ['agent52', 'team', ['NJ']]]) {
       id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
       await db.query(`insert into public.members (user_id, name, initials, role, markets, market) values ($1, $2, 'XX', $3, $4, $5)`, [id[k], k, role, mk, only || null]);
     }
@@ -3621,6 +3621,11 @@ const UNCONFIRMED = ['tvfake'];
     for (const w of ['matt', 'adminu', 'ops52', 'opsnj52', 'opsboth52', 'opsnone52', 'mktg', 'agent52', 'helper', 'team', 'stranger']) who[w] = (await each(M3, m => one(w, L52[m]))).map(r => r === 'asked' ? 1 : r === 'not allowed' ? 0 : r).join('');
     check('0052: the owner and an admin everywhere; an ops manager in their own markets; nobody else anywhere', who,
       { matt: '111', adminu: '111', ops52: '100', opsnj52: '010', opsboth52: '011', opsnone52: '000', mktg: '000', agent52: '000', helper: '000', team: '000', stranger: '000' });
+    const ONE52 = { opsone52: { market: 'NJ', markets: null }, opsoneny52: { market: 'NYC', markets: null }, opsmoved52: { market: 'NJ', markets: ['FL'] }, opsnone52: { market: null, markets: null } }, oneSt = {};
+    for (const w of Object.keys(ONE52)) oneSt[w] = (await each(M3, m => one(w, L52[m]))).join();
+    check('0052: a stage move: an ops manager with one market and no list asks there and nowhere else; the list wins when there is one; with neither, nowhere', oneSt,
+      { opsone52: 'not allowed,asked,not allowed', opsoneny52: 'asked,not allowed,not allowed', opsmoved52: 'not allowed,not allowed,asked', opsnone52: 'not allowed,not allowed,not allowed' });
+    check('0052: and those are the markets who-sees.js gives them', Object.keys(ONE52).map(w => M3.filter((m, i) => oneSt[w].split(',')[i] === 'asked')), Object.keys(ONE52).map(w => require('../assets/js/who-sees.js').of(Object.assign({ role: 'ops' }, ONE52[w])).markets));
     check('0052: no market, an unknown one, a buy side and no Asana task are still "not this listing"', [await one('matt', await mk52(null, 'Live')), await one('matt', await mk52('NJ', 'Live', { side: 'buy' })), await one('matt', await mk52('FL', 'Live', { gid: null }))], Array(3).fill('not this listing'));
     const got = {}, want = {};
     for (const mv of Object.keys(SM.MOVES)) for (const s of ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived']) { got[mv + s] = await one('matt', await mk52('NJ', s), mv) === 'asked'; want[mv + s] = SM.allowedFrom(mv, s); }
@@ -3687,7 +3692,7 @@ const UNCONFIRMED = ['tvfake'];
       ['ask_stage', 'may_ask_folder_for'].map(f => ({ proname: f, sd: true, cfg: ['search_path=public'], a: true, n: false })));
     const body = f => { const t = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => x.startsWith(f))), 'utf8').replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.ask_stage(')) + 2; return t.slice(i, t.indexOf('$$;', i)).split('\n'); };
     check('0052: only these lines of 0046\'s ask_stage are not in it', body('0046').filter(l => body('0052').indexOf(l) === -1).map(l => l.trim()),
-      ['select market, side, asana_gid, stage into v_market, v_side, v_gid, v_stage from public.properties where id = p_id;', "if v_market is distinct from 'NYC' or coalesce(v_side, '') = 'buy' or coalesce(v_gid, '') = '' then",
+      ['select role, name, markets into v_role, v_name, v_markets from public.members where user_id = auth.uid() and active;', 'select market, side, asana_gid, stage into v_market, v_side, v_gid, v_stage from public.properties where id = p_id;', "if v_market is distinct from 'NYC' or coalesce(v_side, '') = 'buy' or coalesce(v_gid, '') = '' then",
         '-- the switch: on, and heard from in the last 15 minutes', "where kind = 'stage-write' and ok and detail in ('on', 'on+back') and checked_at > now() - interval '15 minutes';"]);
     check('0052: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
 
@@ -3702,6 +3707,7 @@ const UNCONFIRMED = ['tvfake'];
     await clear();
     const src = async () => (await db.query(`select prosrc from pg_proc where proname = 'ask_stage'`)).rows[0].prosrc.replace(/\r\n/g, '\n');
     check('0052: after the undo ask_stage is 0046\'s to the letter, the folder policy asks the role only, and the new function is gone', [await src() === body('0046').join('\n'), await one('matt', L52.NJ), await FQ('opsnj52', 'NYC', addr()), (await db.query(`select count(*)::int n from pg_proc where proname = 'may_ask_folder_for'`)).rows[0].n], [true, 'not this listing', 'in', 0]);
+    check('0052: and an ops manager\'s markets are 0046\'s again: the list only', [await one('ops52', L52.NYC), await one('opsoneny52', L52.NYC)], ['asked', 'not allowed']);
     const s52u = await sig52();
     await db.exec('begin'); await db.exec(SQL52); await db.exec('rollback');
     check('0052: run inside one transaction and rolled back, it leaves nothing', await sig52() === s52u, true);

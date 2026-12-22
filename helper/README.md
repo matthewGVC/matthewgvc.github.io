@@ -10,6 +10,9 @@ top of `helper/routes.js`.
 
 ## Daily jobs (`schedule.js`, `runner.js`)
 
+Every time here is the PC's own clock, not New York's: with the PC on Mountain time the 2:00 scan runs at 4:00 in New York. A job that runs once "a New York day"
+counts its days in New York whatever the PC says, and after New York's midnight a restart runs the leads, pipeline and newsletter jobs at once. The track record never runs before 4:45 in New York.
+
 DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's folder into
 `dev_projects.scan`, 0023), Supabase backup 2:30 (every table the helper can read, to `exports/supabase-nightly-<date>/`,
 newest 14 kept; `invites`, `google_tokens` and `screen_logins` are left out because the helper's login can't read them), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at

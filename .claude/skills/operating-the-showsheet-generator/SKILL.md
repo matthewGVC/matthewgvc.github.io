@@ -62,7 +62,8 @@ Files beside this one:
      job's address; typing it on the sheet doesn't stick.
    - Neighborhood (prints on the back's tag), and anything else the old sheet proves.
    Agents card: the agents Matt wants on the sheet, in print order. **John Gasdaska goes before
-   Katie Cook, always** (Matt 10-30).
+   Katie Cook, always** (Matt 10-30): the sheet does that by itself (`printOrder` in `sheet.js`), so never
+   reorder them on the card for it; the first agent there is the listing's lead, in Asana too.
 4. **Photos.** The generator fills photos by itself only from an edited-photo folder
    (`Photos\5 Finals`, else `Photos\2 Edits`, with `Photos\6 Selects` first). Otherwise pick them: make a contact sheet of the best
    set (PIL, in the scratchpad), choose a strong wide living-room or hero shot first, then up to 11

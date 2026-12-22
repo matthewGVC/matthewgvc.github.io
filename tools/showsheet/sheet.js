@@ -138,6 +138,13 @@ function renderFront(){
     <div class="safe"></div>
     ${cropMarks()}`;
 }
+/* John Gasdaska prints before Katie Cook, whoever leads the listing (Matt, 2026-10-30); everyone else keeps the job's order.
+   A print rule only: moving John up on the job page would make him the lead there and in Asana. */
+function printOrder(ids){
+  const out = ids.slice(), j = out.indexOf('john-gasdaska'), k = out.indexOf('katie-cook');
+  if(k !== -1 && j > k){ out.splice(j, 1); out.splice(k, 0, 'john-gasdaska'); }
+  return out;
+}
 /* a monthly figure says so: "$150" prints "$150 / mo" */
 function perMonth(v){
   const t = moneyText(v);
@@ -235,7 +242,7 @@ function renderBack(){
        </div>`
     : `<div class="fp-empty">Floorplan available upon request</div>`;
 
-  const agents = state.agentIds.map(id=>ROSTER.find(a=>a.id===id)).filter(Boolean);
+  const agents = printOrder(state.agentIds).map(id=>ROSTER.find(a=>a.id===id)).filter(Boolean);
   const n = Math.max(1, Math.min(4, agents.length || 1));
   const qr = state.listingUrl ? qrSvg(state.listingUrl) : '';
   const qrInFooter = agents.length >= 4 && qr;

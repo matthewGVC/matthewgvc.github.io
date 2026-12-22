@@ -10,6 +10,9 @@ top of `helper/routes.js`.
 
 ## Daily jobs (`schedule.js`, `runner.js`)
 
+Every time here is the PC's own clock, not New York's: with the PC on Mountain time the 2:00 scan runs at 4:00 in New York. A job that runs once "a New York day"
+counts its days in New York whatever the PC says, and after New York's midnight a restart runs the leads, pipeline and newsletter jobs at once. The track record never runs before 4:45 in New York.
+
 DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's folder into
 `dev_projects.scan`, 0023), Supabase backup 2:30 (every table the helper can read, to `exports/supabase-nightly-<date>/`,
 newest 14 kept; `invites`, `google_tokens` and `screen_logins` are left out because the helper's login can't read them), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
@@ -346,13 +349,13 @@ exit ends it). Run it from the main repo folder.
 - **A listing's dates, zip and Elliman link** (R9, D171; migration 0051; built, switched off until the proof). `ask_fix` adds one `asana_writes` row of field
   `fix` holding every change of one save, each with what the person saw (`from`) and wants (`to`). `writeFixRow` in `asana-write.js` makes at most three calls:
   it reads the task, writes all of them in **one** write of `custom_fields` and nothing else, and reads again only when the answer is unclear. It writes only when
-  Asana holds `from`, or this same person's own last save within the hour; anything else fails "Asana has something newer" and the row's `seen` says what. It
+  Asana holds `from`, what the person saw; anything else, their own newer save included, fails "Asana has something newer" and the row's `seen` says what. It
   refuses a task relinked, marked "[Duplicate]" or outside its market's listings project. A waiting row over 10 minutes old is failed, never sent, whatever the
-  switch says; one left half-done is never written again: Asana is asked at most twice whether it landed. It also refuses a listing archived, or gone back under its development, since it was asked. A person's own last save counts wherever
-  they made it: Facts and the Errors page write the same zip and Elliman link. The six older fields (zip, lot size, county, map link,
-  Elliman link, agents) are compared too, through `seen`; one whose task sits only in another market's listings project is refused (a task in none is written as before), so is one whose listing was relinked since the edit (an archived listing's facts still go), and every failure stores one of `FIX_SAY`, never raw text.
-  A key whose `from` and `to` are alike (Contract closing, while Closed is cleared) is a date that must still be there: checked, never written. **Try again** sends the row's own `from`, and is
-  offered only while the workspace still holds it; once the date has moved, the line says what Asana has instead.
+  switch says; one left half-done is never written again: Asana is asked at most twice whether it landed. It also refuses a listing archived, or gone back under its development, since it was asked. The six older fields (zip, lot size, county, map link,
+  Elliman link, agents) are compared too, through `seen` (what the workspace last read) or the same person's own save of the last hour, from Facts or the Errors page; one whose task sits only in another market's listings project is refused (a task in none is written as before), so is one whose listing was relinked since the edit (an archived listing's facts still go), and every failure stores one of `FIX_SAY`, never raw text.
+  A key whose `from` and `to` are alike (Contract closing, while Closed is cleared) is a date that must still be there: checked, never written.
+  **Nothing that failed is sent again by itself.** On a listing's page the line offers **Look again**, which opens the form with what Asana holds and what was asked for; on the Errors page the line's
+  own **Fix it here** comes back under the reason. The person saves from there. A zip or link saved in Facts and not read back yet shows as "Saving to Asana" or "Asana has it" on the Errors line, whose button waits for it.
   - **The switch is `%USERPROFILE%\.gvc-helper\fix-write.json`**, `{ "on": true, "markets": ["NYC"] }`, read at use; no code makes it. The writer says its word in
     `sync_state` (kind `fix-write`) once a minute, and the pages and `ask_fix` need it within 15 minutes. To switch off, delete the file: the controls go within 15
     minutes. At most 60 writes a New York day, counted in `fix-write-count.json` before each write; a damaged count stops them.

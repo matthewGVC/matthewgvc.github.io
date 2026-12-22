@@ -21,7 +21,6 @@
      refuse(set, row, today, saved) → '' or the one sentence that says why { key: new value } can't be saved; saved: { key: value } what our
                             own saves put there and the workspace has not read back yet (overlay's), for the exclusive's other date
      ask(set, seen, hold)   → ask_fix's p_set, only what differs from `seen`, with the dates in `hold` that must still be there
-     again(row, stored)     → ask_fix's p_set for "Try again": the failed row's own from and to, less what Asana has already
      changes(value)         → { key: new value } without the dates that only stay
      offerOf(line, row, today) → what an Errors line offers, or null:
          { options: [{ id, label, input?, use?, set?, hold? }], pick, ask?, note?, off }
@@ -29,8 +28,10 @@
          hold  { key: date } the date the button says will stay
          pick   the person must choose one (nothing is picked for them); off  "take it off the market" is the other way out
      lineOf(rows, stored, kind, now) → the status line { kind, text, act, row } or null; rows newest first
-         kind 'waiting' | 'done' | 'newer' | 'failed' | 'old' | 'unsure'; act 'look' | 'retry' | null. 'retry' only while Asana still holds
-         every date as the person saw it; once one has moved the line is 'newer' and its row's `seen` says what Asana holds
+         kind 'waiting' | 'done' | 'newer' | 'failed' | 'old' | 'unsure'; act 'look' | null: a failure is never sent again by itself, the
+         form opens with what Asana holds and what was asked for
+     asFix(row, now)        a zip or Elliman link saved from Facts (an asana_writes row of that field) as one of these rows, while it is on its way or
+                            just landed; null once it can't be told, and any of these rows as it is
      overlay(rows, stored, now) → { key: value } the asked dates to show in place of the stored ones
      caughtUp(row, stored)  the workspace holds everything a refused row's `seen` names: "Look again" may open the form
      stale(row, now)        asked more than a day ago: a failure that old is not shown any more
@@ -125,11 +126,6 @@
     Object.keys(value || {}).forEach(function (k) { if (!stays(value[k])) out[k] = value[k].to; });
     return out;
   }
-  function again(w, held) {
-    var out = {}, v = w.value || {};
-    Object.keys(v).forEach(function (k) { if (stays(v[k]) || !same(held[k], v[k].to)) out[k] = { from: v[k].from, to: v[k].to }; });
-    return Object.keys(changes(out)).length ? out : {};
-  }
 
   /* ---------- what a value may be (ask_fix says the same) ---------- */
   function refuse(set, row, today, saved) {
@@ -174,9 +170,9 @@
         var c = now.closedOn;   // Asana's own, as last read: never the line's older copy
         if (!c) return null;
         if (kind === 'rental') return one([{ id: 'clear', label: 'Clear the date', set: { closedOn: null } }, { id: 'closed', label: 'It closed on', input: 'closedOn' }], { pick: true });
-        if (!now.ccOn) return one({ id: 'move', label: 'Move ' + words(c) + ' to Contract closing', set: { closedOn: null, ccOn: c } });
+        if (!now.ccOn) return one({ id: 'move', label: 'Move ' + words(c) + ' to Contract closing', set: { closedOn: null, ccOn: c }, hold: { ccOn: c } });
         if (now.ccOn === c) return one({ id: 'keep', label: 'Clear Closed in Asana and keep ' + words(c) + ' in Contract closing', set: { closedOn: null }, hold: { ccOn: c } });
-        return one([{ id: 'keep', label: words(now.ccOn) + ' (Contract closing now)', set: { closedOn: null }, hold: { ccOn: now.ccOn } }, { id: 'move', label: words(c) + ' (Closed now)', set: { closedOn: null, ccOn: c } }],
+        return one([{ id: 'keep', label: words(now.ccOn) + ' (Contract closing now)', set: { closedOn: null }, hold: { ccOn: now.ccOn } }, { id: 'move', label: words(c) + ' (Closed now)', set: { closedOn: null, ccOn: c }, hold: { ccOn: c } }],
           { pick: true, ask: 'Which day do you expect to close?', note: 'Closed is cleared either way.' });
       }
       case 'M5': return one({ id: 'closed', label: label('closedOn', kind), input: 'closedOn', use: realDay(v.de) && v.de <= today ? { label: 'Use Elliman\'s date, ' + words(v.de), value: v.de } : null });
@@ -255,26 +251,12 @@
     if (same(v, pair(rows[i], k).from)) return true;
     return rows.slice(i + 1).some(function (w) { var p = landed(w, now) && pair(w, k); return !!p && (same(v, p.from) || same(v, p.to)); });
   }
-  /* does Asana still hold for k what the person saw? The row's own from; or, not read back yet, what stood there before their own saves
-     of the last ten minutes that led to it */
-  function still(rows, i, k, v, now) {
-    var from = pair(rows[i], k).from;
-    if (same(v, from)) return true;
-    for (var j = i + 1; j < rows.length; j++) {
-      var p = landed(rows[j], now) && pair(rows[j], k);
-      if (!p || stays(p)) continue;
-      if (!same(p.to, from)) return false;
-      from = p.from;
-      if (same(v, from)) return true;
-    }
-    return false;
-  }
-  /* what Try again would send, by name */
-  function sends(set, kind) {
-    var c = changes(set), n = KEYS.filter(function (k) { return own(c, k); }).map(function (k) {
-      return label(k, kind) + (k === 'listingUrl' ? '' : c[k] === null ? ' cleared' : ' ' + shown(k, c[k]));
-    });
-    return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || '';
+  function asFix(w, now) {
+    if (w.field === FIELD) return w;
+    if (!has(w.field) || w.value === null || w.value === undefined || !(landed(w, now) || (open(w) && age(w.asked_at, now) < WAIT_MS))) return null;
+    var was = w.seen && w.seen.v, v = {};
+    v[w.field] = { from: was === null || was === undefined || was === '' ? null : String(was), to: String(w.value) };
+    return Object.assign({}, w, { field: FIELD, value: v });
   }
   function overlay(rows, held, now) {
     var out = {}, done = {};
@@ -300,20 +282,11 @@
   function lineOf(rows, held, kind, now) {
     var w = (rows || [])[0];
     if (!w || w.field !== FIELD) return null;
-    var say = function (k, text, act, row) { return { kind: k, text: text, act: act || null, row: row || w }; };
-    /* nothing was sent: Try again, unless Asana has moved on since. Then its own dates are shown, with the choices "Look again" gives */
-    var retry = function (k, text) {
-      var set = again(w, held), moved = {};
-      if (!Object.keys(set).length) return null;   // Asana says it already
-      Object.keys(set).forEach(function (x) { if (!still(rows, 0, x, held[x], now)) moved[x] = held[x] === undefined ? null : held[x]; });
-      if (!Object.keys(moved).length) return say(k, text + ' Not saved: ' + sends(set, kind) + '.', 'retry');
-      var row = Object.assign({}, w, { seen: moved });
-      return say('newer', newerText(row, kind), 'look', row);
-    };
+    var say = function (k, text, act) { return { kind: k, text: text, act: act || null, row: w }; };
     if (open(w)) {
       if (age(w.asked_at, now) < WAIT_MS) return say('waiting', 'Saving to Asana. This takes about a minute.');
       if (age(w.asked_at, now) >= DAY_MS) return null;
-      return w.status === 'waiting' ? retry('old', OLD) : say('unsure', UNSURE);
+      return w.status === 'waiting' ? say('old', OLD, 'look') : say('unsure', UNSURE);
     }
     if (w.status === 'done') {
       return landed(w, now) && Object.keys(w.value || {}).some(function (k) { return has(k) && isOld(rows, 0, k, held[k], now); })
@@ -324,8 +297,10 @@
     if (e === SAY.changed) return say('newer', newerText(w, kind), 'look');
     if (e === SAY.maybe) return say('unsure', 'Asana did not answer. Check Asana before trying again.');
     if (e === SAY.unsure) return say('unsure', UNSURE);
-    if (e === SAY.old) return retry('old', OLD);
-    return retry('failed', 'Asana could not be updated: ' + (e || SAY.wrong) + '. Nothing changed.');
+    var c = changes(w.value);
+    if (Object.keys(c).every(function (k) { return same(held[k], c[k]); })) return null;   // Asana says it already
+    if (e === SAY.old) return say('old', OLD, 'look');
+    return say('failed', 'Asana could not be updated: ' + (e || SAY.wrong) + '. Nothing changed.', 'look');
   }
   function stale(w, now) { return age(w && w.asked_at, now) >= DAY_MS; }
   function caughtUp(w, held) { var s = (w && w.seen) || {}; return Object.keys(s).every(function (k) { return same(s[k], held[k]); }); }
@@ -349,6 +324,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, nyDay: nyDay, clearAsk: clearAsk, underDev: underDev, fits: fits, isOn: isOn, stored: stored, ask: ask, again: again, changes: changes, refuse: refuse, offerOf: offerOf,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, nyDay: nyDay, clearAsk: clearAsk, underDev: underDev, fits: fits, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

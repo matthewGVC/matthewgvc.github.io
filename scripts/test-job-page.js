@@ -4127,6 +4127,20 @@ function part(n) {
     await t.ctx.close();
 
     /* a refusal by the database keeps the form and what was typed */
+    /* a zip or a link is put right on its Errors line: the form has no box for it, so no button here leads nowhere */
+    for (const [what, value, shows] of [['a zip', { zip: { from: '10002', to: '10001' } }, 0], ['a date', END, 1], ['a zip and a date', Object.assign({ zip: { from: '10002', to: '10001' } }, END), 1]]) {
+      t = await see({ writes: [wr('failed', value, { error: 'Asana is busy. Try again in a few minutes' })] });
+      check('dates: a failed save of ' + what + ': said, with Look again only where the form has it', [await has(t.page, '#datesLine[data-state="failed"]'), await has(t.page, '#datesAct'), await has(t.page, '#datesBtn'), t.errors], [1, shows, 1, []]);
+      await t.ctx.close();
+    }
+    /* refused while the form was closed: it comes back as typed, with the reason */
+    t = await see(null, { fixFail: 'busy' }); p = t.page;
+    await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01');
+    await p.evaluate(() => { document.getElementById('datesSave').click(); document.getElementById('datesSheet').close(); });
+    await p.waitForFunction(() => { const e = document.getElementById('datesErr'); return e && e.textContent; }, null, { timeout: 5000 });
+    check('dates: refused after the form was closed: it opens again as typed, and says why', [await isOpen(p), await p.$eval('#da-exclusiveExpiresOn', i => i.value), (await text(p, '#datesErr')).length > 0, t.fixes.length], [true, '2027-09-01', true, 1]);
+    await t.ctx.close();
+
     t = await see(null, { fixFail: 'busy' }); p = t.page;
     await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01'); await p.click('#datesSave');
     await p.waitForFunction(() => document.getElementById('datesErr').textContent);
@@ -4136,33 +4150,27 @@ function part(n) {
 
     /* every other state of the line */
     const line = async (w, more) => { const x = await see(Object.assign({ writes: [].concat(w) }, more || {})); const out = [await text(x.page, '#datesLine'), await text(x.page, '#datesAct'), await has(x.page, '#datesBtn')]; await shot(x.page, 'dates-1280-' + (w.id || 'x') + '-' + String(w.error || '').slice(0, 12).replace(/\W/g, '')); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : out; };
-    check('dates: failed', await line(wr('failed', END, { error: FX.SAY.busy })), ['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Not saved: Exclusive ends 1 Sep 2027. Try again', 'Try again', 1]);
+    check('dates: failed', await line(wr('failed', END, { error: FX.SAY.busy })), ['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed. Look again', 'Look again', 1]);
     check('dates: nobody knows', await line(wr('failed', END, { error: FX.SAY.maybe })), ['Asana did not answer. Check Asana before trying again.', null, 1]);
-    check('dates: never started in ten minutes', await line(wr('waiting', END, { asked_at: iso(real - 11 * 60e3) })), ['It waited too long, so nothing was sent. Not saved: Exclusive ends 1 Sep 2027. Try again', 'Try again', 1]);
+    check('dates: never started in ten minutes', await line(wr('waiting', END, { asked_at: iso(real - 11 * 60e3) })), ['It waited too long, so nothing was sent. Look again', 'Look again', 1]);
     check('dates: started, no result in ten minutes', await line(wr('working', END, { asked_at: iso(real - 11 * 60e3) })), ['We can\'t tell if Asana took it. Check Asana before trying again.', null, 1]);
     check('dates: a failure older than a day is not shown', await line(wr('failed', END, { error: FX.SAY.busy, asked_at: iso(real - 25 * 3600e3) })), [null, null, 1]);
     t = await see({ writes: [wr('failed', END, { error: FX.SAY.maybe })] });
     check('dates: "Check Asana" opens the task', await t.page.$eval('#datesLine a', a => [a.textContent, a.getAttribute('href')]), ['Check Asana', 'https://app.asana.com/0/1/1201']);
     await t.ctx.close();
 
-    /* Try again only while Asana still holds what the person saw; a newer date is shown, never written over */
+    /* a failure is never sent again by itself: Look again opens the form with what Asana holds and what was asked for */
     for (const [what, w0] of [['failed', { status: 'failed', error: FX.SAY.busy }], ['waited too long', { status: 'waiting', asked_at: iso(real - 11 * 60e3) }]]) {
       t = await see({ writes: [wr(w0.status, { exclusiveExpiresOn: { from: '2026-05-05', to: '2027-03-01' } }, w0)], days: { exclusiveExpiresOn: '2027-09-30' } }); p = t.page;
-      check('dates: ' + what + ', and changed in Asana since: the newer date, no Try again', [await text(p, '#datesLine'), await text(p, '#datesAct')], ['Not saved. Asana already says 30 Sep 2027 for Exclusive ends. Look again', 'Look again']);
       await p.click('#datesAct'); await p.waitForSelector('#datesSheet[open]');
-      check('dates: ...its choices: the form with Asana\'s date and theirs, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), /You asked for 1 Mar 2027\./.test(await text(p, '#datesForm')), t.fixes.length], ['2027-09-30', true, 0]);
+      check('dates: ' + what + ': the form with Asana\'s date and theirs, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#da-exclusiveExpiresOn', i => i.closest('.da-f').querySelector('small').textContent), t.fixes.length], ['2027-09-30', 'You asked for 1 Mar 2027. Use it', 0]);
+      await p.click('[data-use-date]'); await p.click('#datesSave'); await p.waitForFunction(() => /Saving/.test((document.getElementById('datesLine') || {}).textContent || ''));
+      check('dates: ...saved again from there, over what the form showed', t.fixes, [{ p_id: 'p1', p_set: { exclusiveExpiresOn: { from: '2027-09-30', to: '2027-03-01' } } }]);
       await t.ctx.close();
     }
-
-    /* Try again */
-    t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }); p = t.page;
-    await p.click('#datesAct'); await p.waitForFunction(() => /Saving/.test(document.getElementById('datesLine').textContent));
-    check('dates: Try again sends the same change once', t.fixes, [{ p_id: 'p1', p_set: END }]);
-    await t.ctx.close();
-
-    t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }, { fixFail: 'busy' }); p = t.page;
-    await p.click('#datesAct'); await p.waitForFunction(() => document.getElementById('datesMsg').textContent);
-    check('dates: a refused Try again: said, and the focus is back on its button', [await text(p, '#datesMsg'), await focusId(p)], ['Asana is being updated for this listing right now. Try again in a few minutes.', 'datesAct']);
+    t = await see({ writes: [wr('failed', { closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } }, { error: FX.SAY.changed, seen: { ccOn: '2027-04-04' } })], days: { closedOn: '2027-03-03', ccOn: '2027-04-04' } }); p = t.page;
+    await p.click('#datesAct'); await p.waitForSelector('#datesSheet[open]');
+    check('dates: a Contract closing that only had to stay is not said to have been asked for; the cleared Closed is', await p.$$eval('#datesForm [data-use-date]', b => b.map(x => x.getAttribute('data-for'))), ['closedOn']);
     await t.ctx.close();
     t = await see({ days: { exclusiveOn: '2026-06-01', exclusiveExpiresOn: '2026-07-01' } });
     const past = await dates(t.page); await t.ctx.close(); t = await see();

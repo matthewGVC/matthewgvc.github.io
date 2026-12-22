@@ -89,9 +89,9 @@
    sentence are assets/js/asana-fix.js). All of them go in one PUT of custom_fields and nothing else: no comment, follower, status, section.
      - The switch is fix-write.json in the desktop app's home, { "on": true, "markets": ["NYC"] }, read strictly before each row; off by default (no code
        makes it). Its word ('on:NYC' or 'off') goes to sync_state (kind 'fix-write') at most once a minute; the pages and ask_fix need it.
-     - The compare: Asana has the new value already → done, nothing written; Asana holds what the person saw, or that same person's own save of the last
-       hour → one write; anything else, for any key → nothing is written and the row's `seen` says what Asana holds.
-       A key with `from` and `to` alike is a date that must still be there: checked, never written, and nobody's own save excuses it.
+     - The compare: Asana has the new value already → done, nothing written; Asana holds what the person saw → one write;
+       anything else, for any key, their own newer save included → nothing is written and the row's `seen` says what Asana holds.
+       A key with `from` and `to` alike is a date that must still be there: checked, never written.
      - Three calls a row at most (read, write, one more read when the answer is unclear), two tries on "busy"; 60 writes a day, counted in
        fix-write-count.json before each write (a damaged file is the cap reached).
      - A row waiting over ten minutes is failed, never sent, whatever the switch says. A row left half-done is never written again: Asana is asked
@@ -644,7 +644,7 @@ async function writeWaiting(o) {
 /* ---------- a listing's dates, zip and Elliman link (R9): the header says the rules ---------- */
 const FIX_SAY = FIX.SAY;           // every reason a failed row stores, for these rows and the six older fields
 const FIX_DAILY = 60;              // writes in a New York day, over every market
-const FIX_OWN_MS = 60 * 60000;     // a person's own save of a date is accepted as what they saw for this long
+const FIX_OWN_MS = 60 * 60000;     // for the six older fields, a person's own save is taken as what they saw for this long
 const FIX_OWN_READ = 20;           // the finished rows of one listing looked at for it
 const FIX_OLD_READ = 50;           // the old-row reads' cap
 const FIX_STATE = { at: 0 };       // when the fix switch's word last went to sync_state
@@ -803,11 +803,7 @@ async function writeFixRow(w, x) {
   const parts = fixParts(w, task), todo = parts.filter(q => !sameIn(q.field, q.now, q.to)), newer = {};
   if (!todo.length) return { wrote: false, kind: p.kind };
   for (const q of todo) {
-    if (sameIn(q.field, q.now, q.from)) continue;
-    // from and to alike: a date that must still be there. It isn't, whoever moved it, so nothing is written (and it is never put back)
-    if (sameIn(q.field, q.from, q.to)) { newer[q.k] = plainOf(q.field, q.now) === null ? null : String(q.now).slice(0, 10); continue; }
-    const own = await ownLast(x.db, w, x.at, q.k);
-    if (own && sameIn(q.field, q.now, own.v)) continue;
+    if (sameIn(q.field, q.now, q.from)) continue;   // a date that must still be there has from and to alike, so one that has moved stops here too
     newer[q.k] = plainOf(q.field, q.now) === null ? null : FIX.TABLE[q.k].date ? String(q.now).slice(0, 10) : String(q.now);
   }
   if (Object.keys(newer).length) throw Object.assign(stop('Asana holds something newer', FIX_SAY.changed), { seen: newer });

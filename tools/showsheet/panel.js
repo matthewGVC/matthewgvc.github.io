@@ -175,7 +175,7 @@ function applyParsedDocx(blocks){
   const moved = (title.address && state.address && norm(title.address)!==norm(state.address)) ||
                 (title.unit    && state.unit    && norm(title.unit)   !==norm(state.unit));
   if(moved) state = freshListing();
-  const { building, residence, found, ...facts } = GVC_LISTING.read(blocks, state.ownership);
+  const { building, residence, found, ...facts } = GVC_LISTING.read(blocks, state.ownership, state);
   Object.assign(state, facts);
   Object.assign(state.building, building);
   Object.assign(state.residence, residence);

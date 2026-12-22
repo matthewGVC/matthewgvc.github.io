@@ -204,7 +204,7 @@ function ledgerStrip(carry){
 function carryingNow(){
   if(rentalSheet()) return null;
   const c = GVC_LISTING.carrying(state);
-  if(c && state.ownership === 'house') c.what = c.what.replace(/^Common charges/, 'HOA').replace(/common charges/, 'HOA');
+  if(c && GVC_LISTING.costs(state).some(x => x.label === 'HOA')) c.what = c.what.replace(/^Common charges/, 'HOA').replace(/common charges/, 'HOA');
   return c;
 }
 function renderBack(){

@@ -149,6 +149,13 @@ check("lines are cleaned like a doc's", L.buildingFrom(['  • Built 1929 ']).bu
 check('no dash: the whole title is the address', L.titleOf([p('10 Main Street')]).address, '10 Main Street');
 check('a dash inside the address survives', L.titleOf([p('10 - 12 Main Street - 4B')]).address, '10 - 12 Main Street');
 check('empty document', L.read([], 'co-op').found, []);
+/* the Maintenance/CC cell goes where this home prints it (GVC_FACTS.costsFor) */
+{
+  const CC = [p('1 A St'), row('CC', '$900'), row('Taxes', '$300')];
+  const got = (own, home) => { const r = L.read(CC, own, home); return [r.maintenance, r.commonCharges, r.taxesMonthly]; };
+  check('Maintenance/CC: a Condop, a co-op, a condo, a New Jersey condo and house', [got('condo', { market: 'nyc', propertyType: 'Condop' }), got('co-op', { market: 'nyc' }), got('condo', { market: 'nyc' }), got('condo', { market: 'nj', propertyType: 'Condo' }), got('house', { market: 'nj' })],
+    [['$900', undefined, undefined], ['$900', undefined, undefined], [undefined, '$900', '$300'], [undefined, '$900', '$300'], [undefined, '$900', '$300']]);
+}
 
 console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
 if (failures.length) {

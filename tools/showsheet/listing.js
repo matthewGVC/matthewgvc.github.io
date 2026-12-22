@@ -209,10 +209,10 @@
      the result over a sheet never blanks what the agent already typed.
 
      ownershipNow is what the sheet says when the document names neither
-     condo nor co-op: the single "Maintenance/CC" cell goes to maintenance on
-     a co-op and to common charges otherwise. `found` names what was read, in
+     condo nor co-op, and home its market and property type: the single
+     "Maintenance/CC" cell goes to whichever of the two this home has. `found` names what was read, in
      document order, for the "Prefilled: …" message. */
-  function read(blocks, ownershipNow) {
+  function read(blocks, ownershipNow, home) {
     const f = { building: {}, residence: {} }, found = [];
     const title = titleOf(blocks);
     if (title.address) { f.address = title.address; found.push('address'); }
@@ -264,12 +264,14 @@
     else if (hasCondo && !hasCoop) f.ownership = 'condo';
     if (hasCoop || hasCondo) found.push('ownership');
     const ownership = f.ownership || ownershipNow;
+    // each figure goes where this home prints it (costsFor, the one rule)
+    const mine = costs({ market: (home || {}).market, propertyType: (home || {}).propertyType, ownership }), has = n => mine.some(c => c.name === n);
     if (ccValue) {
-      if (ownership === 'condo') { f.commonCharges = ccValue; found.push('common charges'); }
+      if (!has('maintenance')) { f.commonCharges = ccValue; found.push('common charges'); }
       else { f.maintenance = ccValue; found.push('maintenance'); }
     }
     // a co-op's taxes are inside its maintenance
-    if (taxesValue && ownership === 'condo') { f.taxesMonthly = taxesValue; found.push('taxes'); }
+    if (taxesValue && has('taxesMonthly')) { f.taxesMonthly = taxesValue; found.push('taxes'); }
 
     const bb = everything.match(BEDS_BATHS);
     if (bb) { f.beds = bb[1]; f.baths = bb[2]; found.push('beds/baths'); }

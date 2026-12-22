@@ -11,10 +11,12 @@
 --     sent_at      when the one request went to Asana. A failed row at 'ready' that has it was refused by Asana in plain words.
 --     check_found  how many projects a finished check found; empty while a check runs or when one could not finish.
 --   Who asks: the owner and admins anywhere, an ops manager in their own markets; New Jersey and Florida only. Who reads: the same, and the
---   desktop app. Only the desktop app changes a row; a person has the three functions below. Nobody deletes one.
+--   desktop app. Only the desktop app changes a row; a person has the four functions below. Nobody deletes one.
 --   retry_dev_request(id)  a failed one that never reached Asana, or that Asana refused: back to waiting, from the first step
 --   check_dev_request(id)  one whose project may exist: asks the desktop app to look in Asana. Writes nothing else
 --   clear_dev_request(id)  the owner alone, when a finished check an hour or more after the send found no project
+--   put_away_dev_request(id)  the person who asked, or the owner, on a failed one that never reached Asana or that Asana refused: it is over,
+--                  and leaves the list of those not finished. Its status is then 'cleared', with the step it stopped at
 --     Each answers true when it did it and false when the row had already moved on, so a second press does nothing.
 --   The switch is the desktop app's own row in sync_state, kind 'start-dev': 'on:NJ', 'on:NJ,FL', with '+existing' at the end when projects may
 --   also be made for developments that were not started here.
@@ -55,7 +57,7 @@ create table if not exists public.dev_requests (
   asked_at        timestamptz not null default now(),
   started_at      timestamptz,
   finished_at     timestamptz,
-  constraint dev_requests_ask_fits check (case ask when 'new' then kind is not null and address is not null else dev_project_id is not null and start_on is not null end)
+  constraint dev_requests_ask_fits check (case ask when 'new' then kind is not null and address is not null and town is not null else dev_project_id is not null and start_on is not null end)
 );
 comment on table public.dev_requests is 'Asks to start a new development, or to make the Asana project of one already here (0054). The desktop app works through them one at a time; only it changes a row. Rows are kept: they are the record that one ask made at most one project.';
 comment on column public.dev_requests.address is 'Its street address. A house is named by it; a building may have a name of its own, and its street is still asked for, so one already here can be found.';
@@ -92,6 +94,8 @@ declare
 begin
   if auth.uid() is null then return new; end if;   -- the SQL Editor, a restore
   if not public.may_start_dev(new.market) then raise exception 'not allowed'; end if;
+  -- the form says the same, to the day; a day more here, for the time zones
+  if new.start_on < current_date - interval '2 years 1 day' or new.start_on > current_date + interval '5 years 1 day' then raise exception 'start date out of range'; end if;
   -- one ask is weighed at a time, so two sent together can't both pass
   perform pg_advisory_xact_lock(hashtext('dev_requests'));
 
@@ -128,8 +132,8 @@ begin
   -- a new one
   if new.dev_project_id is not null then raise exception 'a new one names no development'; end if;
   if exists (select 1 from public.dev_projects where id = new.id) then raise exception 'a new one names no development'; end if;
-  new.address := btrim(regexp_replace(coalesce(new.address, ''), '\s+', ' ', 'g'));
-  new.name := btrim(regexp_replace(coalesce(new.name, ''), '\s+', ' ', 'g'));
+  new.address := btrim(regexp_replace(regexp_replace(coalesce(new.address, ''), '\s+', ' ', 'g'), '[., ]+$', ''));   -- "12 Main St." is "12 Main St"
+  new.name := btrim(regexp_replace(regexp_replace(coalesce(new.name, ''), '\s+', ' ', 'g'), '[., ]+$', ''));
   if new.kind is distinct from 'building' or new.name = '' then new.name := new.address; end if;   -- only a building has a name of its own
   new.town := nullif(btrim(regexp_replace(coalesce(new.town, ''), '\s+', ' ', 'g')), '');
   new.homes := case new.kind when 'house' then 1 when 'two' then 2 end;
@@ -225,6 +229,19 @@ begin
 end $$;
 revoke execute on function public.clear_dev_request(uuid) from public, anon;
 grant  execute on function public.clear_dev_request(uuid) to authenticated;
+
+create or replace function public.put_away_dev_request(p_id uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v public.dev_requests%rowtype;
+begin
+  select * into v from public.dev_requests where id = p_id for update;
+  if not found or not public.may_start_dev(v.market) or (v.asked_by = auth.uid() or public.member_role() = 'owner') is not true then raise exception 'not allowed'; end if;
+  if v.status <> 'failed' or coalesce(v.step, 'check') in ('sending', 'making') then return false; end if;   -- past the send a project may exist
+  update public.dev_requests set status = 'cleared', cleared_at = now(), finished_at = now() where id = p_id;
+  return true;
+end $$;
+revoke execute on function public.put_away_dev_request(uuid) from public, anon;
+grant  execute on function public.put_away_dev_request(uuid) to authenticated;
 
 -- ---------- row security ----------
 alter table public.dev_requests enable row level security;

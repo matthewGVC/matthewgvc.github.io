@@ -95,8 +95,15 @@ const D = 'gvcrealestateteam.com';
     await db.query("update public.dev_requests set status = 'failed', step = 'check' where id = $1", [r.id]);
     check('once it is finished the address may be asked for again', ok(await ask('matt')), 'ok');
     await wipe();
-    const two = await ask('opsnj', { kind: 'two' }), b = await ask('opsfl', { kind: 'building', market: 'FL', name: ' Sample  Court', address: '40 Sample Ave', units: 9, town: '' });
-    check('two houses are two homes; a building keeps its name, its street and its units, and may have no town', [two.homes, b.homes, b.name, b.address, b.units, b.town], [2, null, 'Sample Court', '40 Sample Ave', 9, null]);
+    const two = await ask('opsnj', { kind: 'two' }), b = await ask('opsfl', { kind: 'building', market: 'FL', name: ' Sample  Court', address: '40 Sample Ave', units: 9 });
+    check('two houses are two homes; a building keeps its name, its street and its units', [two.homes, b.homes, b.name, b.address, b.units, b.town], [2, null, 'Sample Court', '40 Sample Ave', 9, 'Madeup']);
+    await wipe();
+    check('no town is refused, for a house and for a building', [await ask('matt', { town: '  ' }), await ask('matt', { town: null, kind: 'building', name: 'Sample Court' })].map(x => /dev_requests_ask_fits/.test(x)), [true, true]);
+    const dot = await ask('matt', { address: '12 Sample Ln., ', kind: 'building', name: 'Sample Court.' });
+    check('a full stop or a comma at the end is dropped', [dot.address, dot.name], ['12 Sample Ln', 'Sample Court']);
+    check('so the same address with one is a second ask', /duplicate key/.test(await ask('matt', { address: '12 Sample Ln' })), true);
+    const inY = async y => { await wipe(); const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() + Math.trunc(y)); d.setUTCDate(d.getUTCDate() + (y % 1 ? Math.sign(y) * 10 : 0)); return ok(await ask('matt', { start_on: d.toISOString().slice(0, 10) })); };
+    check('a start no more than two years back or five ahead', [await inY(-2), await inY(-2.5), await inY(5), await inY(5.5)], ['ok', 'start date out of range', 'ok', 'start date out of range']);
     check('a building with no name is called by its street', (await ask('opsfl', { kind: 'building', market: 'FL', address: '41 Sample Ave' })).name, '41 Sample Ave');
     check('no kind, no street, a street with no number, another kind: refused', [typeof (await ask('matt', { kind: null, address: '1 A St' })), typeof (await ask('matt', { address: '  ' })), typeof (await ask('matt', { kind: 'building', name: 'Sample Court', address: null })), typeof (await ask('matt', { address: 'Sample Ln' })), typeof (await ask('matt', { kind: 'castle' }))], Array(5).fill('string'));
     await wipe();
@@ -180,7 +187,7 @@ const D = 'gvcrealestateteam.com';
   /* ---------- Try again, Check, Clear ---------- */
   {
     const fn = async (w, name, i) => { try { return (await as(w, 'select public.' + name + '($1) r', [i])).rows[0].r; } catch (e) { return e.message; } };
-    const FULL = { retry_dev_request: 'retry', check_dev_request: 'check', clear_dev_request: 'clear' };
+    const FULL = { retry_dev_request: 'retry', check_dev_request: 'check', clear_dev_request: 'clear', put_away_dev_request: 'away' };
     const put = async (st, step, more) => { await wipe(); const r = await ask('opsnj'); await db.exec('alter table public.dev_requests disable trigger dev_requests_guard');
       const m = Object.assign({ status: st, step, message: 'why', sent_at: /sending|making/.test(step || '') ? new Date(Date.now() - 2 * 3600e3).toISOString() : null }, more), k = Object.keys(m);
       await db.query('update public.dev_requests set ' + k.map((x, i) => x + ' = $' + (i + 2)).join(', ') + ' where id = $1', [r.id].concat(k.map(x => m[x]))); await db.exec('alter table public.dev_requests enable trigger dev_requests_guard'); return r.id; };
@@ -198,10 +205,17 @@ const D = 'gvcrealestateteam.com';
     const states = [['waiting', null], ['working', 'check'], ['working', 'sending'], ['working', 'making'], ['failed', null], ['failed', 'check'], ['failed', 'development'], ['failed', 'folder'], ['failed', 'ready'], ['failed', 'sending'], ['failed', 'making'], ['done', 'making'], ['cleared', 'making']];
     const res = {};
     for (const [st, step] of states) { res[st + ' ' + step] = []; for (const f of Object.keys(FULL)) if (await fn('matt', f, await put(st, step, clearable)) === true) res[st + ' ' + step].push(FULL[f]); }
-    check('which press does something, at each status and step', res, { 'waiting null': [], 'working check': [], 'working sending': [], 'working making': [], 'failed null': ['retry'], 'failed check': ['retry'], 'failed development': ['retry'], 'failed folder': ['retry'],
-      'failed ready': ['retry'], 'failed sending': ['check', 'clear'], 'failed making': ['check', 'clear'], 'done making': [], 'cleared making': [] });
+    check('which press does something, at each status and step', res, { 'waiting null': [], 'working check': [], 'working sending': [], 'working making': [], 'failed null': ['retry', 'away'], 'failed check': ['retry', 'away'], 'failed development': ['retry', 'away'], 'failed folder': ['retry', 'away'],
+      'failed ready': ['retry', 'away'], 'failed sending': ['check', 'clear'], 'failed making': ['check', 'clear'], 'done making': [], 'cleared making': [] });
 
-    let i = await put('failed', 'ready', { sent_at: ago(5), sent_name: 'x' });
+    const away = {};
+    for (const w of who.concat('anon')) { const x = await fn(w, 'put_away_dev_request', await put('failed', 'folder')); away[w] = x === true || x === NO ? x : 'refused'; }
+    check('who may put one away: the person who asked, and the owner', away, { matt: true, admin: NO, opsnj: true, opsfl: NO, opsny: NO, opsnone: NO, mktg: NO, agent: NO, site: NO, shared: NO, helper: NO, stranger: NO, tv: NO, anon: 'refused' });
+    let i = await put('failed', 'ready', { sent_at: ago(5) });
+    check('one Asana refused may be put away; pressed twice, the second does nothing', [await fn('opsnj', 'put_away_dev_request', i), await fn('opsnj', 'put_away_dev_request', i)], [true, false]);
+    { const n = await now(i); check('it keeps its story, and is never tried again', [n.status, n.step, n.message, !!n.cleared_at, await fn('opsnj', 'retry_dev_request', i)], ['cleared', 'ready', 'why', true, false]); }
+    check('its address may be asked for again', ok(await ask('opsnj')), 'ok');
+    i = await put('failed', 'ready', { sent_at: ago(5), sent_name: 'x' });
     check('Try again, pressed twice: the second does nothing', [await fn('opsnj', 'retry_dev_request', i), await fn('opsnj', 'retry_dev_request', i)], [true, false]);
     check('it starts again from the beginning', await now(i), { status: 'waiting', step: null, message: null, sent_at: null, check_asked_at: null, checked_at: null, check_found: null, cleared_at: null });
     i = await put('failed', 'folder'); await ask('matt');
@@ -240,7 +254,7 @@ const D = 'gvcrealestateteam.com';
     await wipe(); await ask('matt');
     let err = null;
     try { await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }
-    const left = await q("select (select count(*)::int from pg_proc where proname in ('retry_dev_request','check_dev_request','clear_dev_request','dev_requests_stamp','dev_requests_guard','may_start_dev')) f, to_regclass('public.dev_requests') t, (select count(*)::int from public.dev_projects) d");
+    const left = await q("select (select count(*)::int from pg_proc where proname in ('retry_dev_request','check_dev_request','clear_dev_request','put_away_dev_request','dev_requests_stamp','dev_requests_guard','may_start_dev')) f, to_regclass('public.dev_requests') t, (select count(*)::int from public.dev_projects) d");
     check('the undo runs, twice, takes the table and the functions away and leaves the developments', [err, left[0].f, left[0].t, left[0].d >= 5], [null, 0, null, true]);
     try { await db.exec(sqlOf(file)); } catch (e) { err = e.message; }
     check('and the migration can run again after it', [err, ok(await ask('matt'))], [null, 'ok']);

@@ -1,0 +1,328 @@
+/* ============================================================
+   The zip fill (helper/zip-fill.js; R10): which zip, and the careful runner around the write.
+     node scripts/test-zip-fill.js
+   Asana and the database are made-up stand-ins, and the folders are this test's own: nothing leaves this PC.
+   Every address, zip and id is made up, except the test listing's own two.
+   ============================================================ */
+'use strict';
+const fs = require('fs'), path = require('path'), os = require('os');
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-zip-fill-'));
+process.env.GVC_HELPER_HOME = ROOT;
+const Z = require('../helper/zip-fill.js');
+const FP = require('../helper/fix-prove.js');
+let pass = 0, fail = 0;
+function check(name, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  ok ? pass++ : fail++;
+  if (!ok) console.log('  FAIL ' + name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got));
+}
+const copy = x => JSON.parse(JSON.stringify(x));
+const LIST = { NYC: '1209188026968555', NJ: '1209188026968552', FL: '1209188026968549' };
+const ZIP = '📍 Zip', DEV = '🏗️TJ New Dev', ACTIVE = '🟢  Active';
+
+/* ---------- 1. which zip (pure) ---------- */
+let n = 0;
+/* a listing. o: { de, link, typed, facts, zip, asana (the Zip in Asana; absent: no field), noField, city, borough, place, ... } */
+function row(o) {
+  o = o || {}; n++;
+  const id = o.id || 'p' + n, gid = o.gid === undefined ? String(9000 + n) : o.gid, market = o.market || 'NJ', address = o.address || (n + ' Sample Rd'), unit = o.unit || '';
+  const by = Object.assign({}, o.facts || {}, o.typed ? { Matt: o.typed } : {}), city = o.city === undefined ? (market === 'NYC' ? 'New York' : 'Oakton') : o.city;
+  return { id, version: 1, asana_gid: gid, dev_project_id: o.dev || null, market, side: o.side || 'sell', stage: o.stage || 'Live', place_id: o.place || 'pl-' + id, label: address + (unit ? ' - ' + unit : ''),
+    core: Object.assign({ address, unit, city, borough: o.borough || null, listingUrl: o.typedLink || null }, o.zip ? { zip: o.zip } : {}, Object.keys(by).length ? { facts: { zip: { value: by.Matt || Object.values(by)[0], source: Object.keys(by)[0], bySource: by } } } : {}),
+    de: o.de || o.link ? { zip: o.de || null, listingUrl: o.link || null } : null,
+    asana: gid ? { gid, name: o.name || address + (unit ? ' - ' + unit : ''), projectGid: o.project || LIST[market], section: o.section || ACTIVE, completed: !!o.completed, gone: o.gone || undefined, fields: Object.assign({ 'Listing Status': 'Active' }, o.noField ? {} : { [ZIP]: o.asana === undefined ? null : o.asana }) } : null };
+}
+const planOf = (props, places, sent) => Z.planZips({ props, places: places || [], listings: LIST, sent: new Set(sent || []) });
+const fillOf = (props, places) => { const p = planOf(props, places), e = p.fill.find(x => x.id === props[0].id); return e ? [e.zip, e.source] : (p.person.find(x => x.id === props[0].id) || {}).kind || null; };
+const url = z => 'https://www.elliman.com/new-york-city/1-sample-st-new-york-ny-' + z + '/900001';
+
+check('Elliman\'s own zip', fillOf([row({ de: '07701' })]), ['07701', 1]);
+check('Elliman\'s zip from the end of its link', fillOf([row({ market: 'NYC', link: url('10021') })]), ['10021', 1]);
+check('Elliman\'s zip keeps its first zero, even as a number', fillOf([row({ de: 7701 })]), ['07701', 1]);
+check('a link someone typed is no source', fillOf([row({ market: 'NYC', typedLink: url('10021') })]), null);
+check('a person\'s zip', fillOf([row({ typed: '33483', market: 'FL' })]), ['33483', 2]);
+check('a zip from a form, a document or the old sheets is no source', ['Form', 'Doc', 'Legacy'].map(s => fillOf([row({ facts: { [s]: '07701' } })])), [null, null, null]);
+check('the shown zip alone is no source', fillOf([row({ zip: '07701' })]), null);
+check('Elliman and a person agree', fillOf([row({ de: '07701', typed: '07701' })]), ['07701', 1]);
+check('Elliman and a person disagree: a person looks', fillOf([row({ de: '07701', typed: '07702' })]), 'disagree');
+check('a zip of another state: a person looks', [fillOf([row({ de: '10021' })]), fillOf([row({ market: 'NYC', de: '10501' })]), fillOf([row({ market: 'FL', de: '07701' })])], ['state', 'state', 'state']);
+check('New York takes 100 to 104 and 110 to 116', ['10021', '10451', '11101', '11694'].map(z => fillOf([row({ market: 'NYC', city: 'Queens', de: z })])[0]), ['10021', '10451', '11101', '11694']);
+
+/* another listing of the same home */
+const home = o => row(Object.assign({ place: 'H1' }, o));
+check('another listing of the same home, Elliman\'s or typed', [fillOf([home({}), home({ de: '07701', stage: 'Sold' })]), fillOf([home({}), home({ typed: '07701', stage: 'Sold' })])], [['07701', 3], ['07701', 3]]);
+check('its zip from any other source does not count', fillOf([home({}), home({ zip: '07701', facts: { Asana: '07701', Form: '07701' } })]), null);
+check('a town missing on either: no', [fillOf([home({ city: null }), home({ de: '07701' })]), fillOf([home({}), home({ de: '07701', city: '' })])], [null, null]);
+check('another town: no', fillOf([home({}), home({ de: '07701', city: 'Elmwood' })]), null);
+check('a purchase, a gone, a [Duplicate] or the test listing is no source', [{ side: 'buy' }, { gone: '2026-12-01' }, { name: '1 Sample Rd [Duplicate]' }, { gid: FP.TASK }].map(o => fillOf([home({}), home(Object.assign({ de: '07701' }, o))])), [null, null, null, null]);
+check('its own zip and the home\'s other one disagree', fillOf([home({ typed: '07702' }), home({ de: '07701' })]), 'disagree');
+
+/* New York: other units of the building */
+const B = ['a', 'b', 'c', 'd'].map(id => ({ id, building_id: 'B1' }));
+const apt = (place, unit, o) => row(Object.assign({ market: 'NYC', place, unit, address: '10 Sample St' }, o));
+check('one other unit without Elliman: not enough', fillOf([apt('a', '1A'), apt('b', '2A', { typed: '10021' })], B), null);
+check('one other unit with Elliman\'s: enough', fillOf([apt('a', '1A'), apt('b', '2A', { de: '10021' })], B), ['10021', 4]);
+check('two different units that agree', fillOf([apt('a', '1A'), apt('b', '2A', { typed: '10021' }), apt('c', '3A', { typed: '10021' })], B), ['10021', 4]);
+check('two listings of one unit are one unit', [fillOf([apt('a', '1A'), apt('b', '2A', { typed: '10021' }), apt('b', '2A', { typed: '10021', stage: 'Sold' })], B), fillOf([apt('a', '1A'), apt('b', '2A', { typed: '10021' }), apt('c', 'Apt 2A', { typed: '10021' })], B)], [null, null]);
+check('this very unit under another place, or a listing with no unit, is not another unit', ['1A', ''].map(u => fillOf([apt('a', '1A'), apt('b', u, { de: '10021' })], B)), [null, null]);
+check('units that disagree: a person looks', fillOf([apt('a', '1A'), apt('b', '2A', { de: '10021' }), apt('c', '3A', { typed: '10022' })], B), 'disagree');
+check('another building is no help', fillOf([apt('a', '1A'), apt('z', '2A', { de: '10021' })], B.concat({ id: 'z', building_id: 'B2' })), null);
+check('a building outside New York is never used', fillOf([row({ place: 'a', unit: '1A' }), row({ place: 'b', unit: '2A', de: '07701' })], B), null);
+check('Astoria is Queens, by its borough or its town', [fillOf([apt('a', '1A', { city: 'Astoria' }), apt('b', '2A', { de: '11101', city: 'Long Island City' })], B), fillOf([apt('a', '1A', { city: 'Astoria' }), apt('b', '2A', { de: '11101', borough: 'Queens' })], B)], [['11101', 4], ['11101', 4]]);
+check('another borough, a town not on the list, or none: no', ['Brooklyn', 'Sampleville', null].map(city => fillOf([apt('a', '1A', { city }), apt('b', '2A', { de: '11101', city: 'Queens' })], B)), [null, null, null]);
+{
+  const odd = row({ market: 'NYC', city: 'New York', de: '11201' });
+  check('an Elliman "New York" zip outside 100 to 102: what rests on "New York" goes to a person', fillOf([apt('a', '1A'), apt('b', '2A', { de: '10021' }), odd], B), 'newyork');
+  check('but not a listing with its own zip, nor one resting on a borough', [fillOf([apt('a', '1A', { de: '10021' }), odd], B), fillOf([apt('a', '1A', { borough: 'Manhattan' }), apt('b', '2A', { de: '10021', borough: 'Manhattan' }), odd], B)], [['10021', 1], ['10021', 4]]);
+  const p = planOf([odd, row({ market: 'NYC', city: 'Sampleville' })]);
+  check('the plan names every New York town, and the odd zip', [p.cities, p.newYorkBad.map(x => x.zip)], [{ 'New York': { listings: 1, borough: 'manhattan' }, Sampleville: { listings: 1, borough: null } }, ['11201']]);
+}
+
+/* who is in it, and which group */
+{
+  const home1 = row({ de: '07701', stage: 'Prep', section: DEV, dev: 'dev-1' });
+  const p = planOf([home1, row({ de: '07701', stage: 'Sold' }), row({ de: '07701', stage: 'Sold', completed: true }), row({ de: '07701', completed: true })]);
+  check('a home still under its development is open; closed; a completed task is completed whatever its stage', p.fill.map(e => e.group), ['open', 'closed', 'completed', 'completed']);
+  const left = planOf([row({ de: '07701', side: 'buy' }), row({ de: '07701', gone: '2026-12-01' }), row({ de: '07701', name: '9 Sample Rd [Duplicate]' }), row({ de: '07701', gid: null }), row({ de: '07701', project: '1200000000000001' }),
+    row({ de: '07701', stage: 'Pitch' }), row({ de: '07701', stage: 'Archived' }), row({ de: '10021', market: 'NYC', gid: FP.TASK })]);
+  check('left out: a purchase, gone, [Duplicate], no task, another project (the pipeline, a development), a pitch, archived, the test listing', [left.fill.length, Object.values(left.left).reduce((a, b) => a + b, 0)], [0, 8]);
+  const relinked = row({ de: '07701' }); relinked.asana.gid = '1'; check('left out: linked to another task since Asana was read', planOf([relinked]).fill.length, 0);
+  const q = planOf([row({ de: '07701', asana: '07701' }), row({ de: '07701', asana: '7701' }), row({ de: '07701', asana: '07702' }), row({ de: '07701', noField: true }), row({}), row({ de: '07701', name: '77 Elsewhere Ave' })]);
+  check('filled, differing, no field, no source, a name that is another address', [q.fill.length, q.filled.length, q.differing.map(e => [e.asana, e.zip]), q.noField.length, q.noSource.length, q.person.map(e => e.kind)], [0, 2, [['07702', '07701']], 1, 1, ['address']]);
+  const old = row({ de: '07701' }); old.asana.fields = { '📍 Zip Code': null }; check('the field by its other name', planOf([old]).fill.length, 1);
+  const s = row({ de: '07701' }); check('a pair ever sent is not planned again', planOf([s], [], [s.asana_gid + '|07701']).person.map(e => e.kind), ['sent']);
+  const flat = { id: 'x', version: 3, asana_gid: '5', market: 'NJ', side: 'sell', stage: 'Live', place_id: 'q', label: '5 Sample Rd', address: '5 Sample Rd', city: 'Oakton', f_zip: null, de_zip: '07701', a_gid: '5', a_name: '5 Sample Rd', a_project: LIST.NJ, a_completed: false, a_fields: { [ZIP]: null } };
+  check('a row read by its parts plans the same', planOf([flat]).fill.map(e => [e.zip, e.group]), [['07701', 'open']]);
+}
+
+/* ---------- the stand-ins ---------- */
+/* o: { fieldType, onPut(task, zip), rules, me } */
+function world(rows, o) {
+  o = o || {};
+  const w = { dir: fs.mkdtempSync(path.join(ROOT, 'out-')), home: fs.mkdtempSync(path.join(ROOT, 'home-')), rows, changes: [], t: Date.parse('2026-12-22T15:00:00Z'), calls: [], puts: [], said: [], up: false, o };
+  const story = (t, sub, who, field) => t.stories.push({ gid: 's' + t.stories.length, type: sub === 'comment_added' ? 'comment' : 'system', resource_subtype: sub, created_at: new Date(w.t).toISOString(), created_by: who ? { gid: who, resource_type: 'user' } : null, custom_field: field ? { name: field } : undefined });
+  w.story = story;
+  w.tasks = {};
+  rows.filter(r => r.asana_gid).forEach(r => {
+    const z = r.asana.fields[ZIP];
+    w.tasks[r.asana_gid] = { gid: r.asana_gid, name: r.asana.name, completed: r.asana.completed, due_on: null, assignee: { gid: 'u1', name: 'Pat' }, followers: [{ gid: 'u1', name: 'Pat' }],
+      memberships: [{ project: { gid: r.asana.projectGid, name: '📋 Listings' }, section: { gid: 'sec1', name: r.asana.section } }], subtasks: [], stories: [],
+      custom_fields: [{ gid: 'cfS', name: 'Listing Status', resource_subtype: 'enum', enum_value: { gid: 'e1', name: 'Active' }, enum_options: [{ gid: 'e1', name: 'Active', enabled: true }] },
+        { gid: 'cfN', name: 'Note', resource_subtype: 'text', text_value: 'kept', display_value: 'kept' }, { gid: 'cfZ', name: '📍 Zip Code', resource_subtype: o.taskType || 'text', text_value: z, display_value: z }] };
+  });
+  w.zip = gid => w.tasks[gid].custom_fields[2].display_value;
+  w.setZip = (gid, v, who) => { const f = w.tasks[gid].custom_fields[2]; f.text_value = f.display_value = v; if (who) story(w.tasks[gid], 'text_custom_field_changed', who, '📍 Zip Code'); };
+  w.call = async (method, p, body) => {
+    const bare = p.split('?')[0]; w.calls.push(method + ' ' + bare);
+    if (o.onCall) await o.onCall(method, bare, w);
+    if (bare === '/users/me') return { gid: 'app', name: 'The app' };
+    let m = /^\/projects\/(\d+)\/(custom_field_settings|sections)$/.exec(bare);
+    if (m && method === 'GET') return m[2] === 'sections' ? [] : [{ custom_field: { gid: 'cfZ', name: '📍 Zip Code', resource_subtype: (o.types || {})[m[1]] || 'text' } }];
+    m = /^\/tasks\/(\d+)(\/subtasks|\/stories)?$/.exec(bare);
+    const t = m && w.tasks[m[1]];
+    if (m && !t) throw Object.assign(new Error('The Asana task is gone'), { status: 404 });
+    if (method === 'GET') return copy(m[2] === '/subtasks' ? t.subtasks : m[2] === '/stories' ? t.stories : t);
+    if (method === 'PUT' && !m[2] && Object.keys(body.data).join() === 'custom_fields' && Object.keys(body.data.custom_fields).join() === 'cfZ') {
+      const v = body.data.custom_fields.cfZ; w.puts.push([t.gid, v]);
+      const land = () => { w.setZip(t.gid, v, 'app'); if (o.onPut) o.onPut(t, v, w); };
+      if (o.failPut) { const f = o.failPut(w.puts.length); if (f) { if (f.lands) land(); throw f.error; } }
+      if (!o.deaf) land();
+      return {};
+    }
+    throw new Error('not a call this may make: ' + method + ' ' + p);
+  };
+  w.db = {
+    select: async (table, match, cols, opt) => { if (table === 'places') return copy(o.places || []); if (table !== 'properties') throw new Error('not a table this may read: ' + table);
+      return copy(w.rows.filter(r => !match || Object.keys(match).every(k => String(r[k]) === String(match[k]))).slice(0, (opt && opt.limit) || 1e9)); },
+    update: async (table, match, patch, v) => { const r = w.rows.find(x => x.id === match.id); if (o.conflict && o.conflict-- > 0) { r.version++; } if (r.version !== v.version) throw Object.assign(new Error('changed'), { name: 'ConflictError' }); Object.assign(r, copy(patch)); r.version++; return [r]; },
+    insert: async (table, rows2) => { w.changes.push.apply(w.changes, rows2.map(x => Object.assign({ table }, x))); return rows2; }
+  };
+  w.deps = () => ({ call: w.call, db: w.db, dir: w.dir, home: w.home, listings: LIST, helperUp: async () => w.up, say: s => w.said.push(s), sleep: async ms => { w.t += ms; if (o.onSleep) o.onSleep(ms, w); }, now: () => new Date(w.t), onLog: w.onLog });
+  w.go = async line => { w.t += 60000; w.said = []; let r = null, err = null; try { r = await Z.main(line.split(' '), w.deps()); } catch (e) { err = e.message; } return { r, err, out: w.said.join('\n') }; };
+  w.logs = re => fs.readdirSync(w.dir).filter(f => (re || /^zip-fill-(log|undo|prove)/).test(f)).sort();
+  w.events = () => w.logs(/^zip-fill-(log|undo)/).reduce((all, f) => all.concat(fs.readFileSync(path.join(w.dir, f), 'utf8').trim().split('\n').map(x => JSON.parse(x))), []);
+  w.proved = () => fs.writeFileSync(path.join(w.dir, 'zip-fill-prove-2026-12-21-000000-prove.jsonl'), JSON.stringify({ at: '2026-12-21T00:00:00Z', event: 'proof-start' }) + '\n' + JSON.stringify({ at: '2026-12-21T00:01:00Z', event: 'proof-done' }) + '\n');
+  w.written = () => Object.keys(JSON.parse(fs.readFileSync(path.join(w.dir, 'zip-fill-written.json'), 'utf8')));
+  w.count = f => JSON.parse(fs.readFileSync(path.join(w.home, f || 'zip-fill-count.json'), 'utf8')).n;
+  return w;
+}
+const TEST = o => row(Object.assign({ gid: FP.TASK, market: 'NYC', address: '1 Test St', unit: '1A', stage: 'Prep', section: '🟡  In Prep to List' }, o));
+const many = (k, o) => Array.from({ length: k }, () => row(Object.assign({ market: 'NYC', de: '10021' }, o)));
+const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.proved(); const p = await w.go('plan'); if (p.err) throw new Error(p.err); w.calls.length = 0; return w; };
+
+(async () => {
+  /* ---------- plan ---------- */
+  {
+    const w = world([row({ market: 'NYC', de: '10021' }), row({ de: '07701', asana: '07702' }), row({ place: 'H9' }), row({ place: 'H9', de: '07703', stage: 'Sold', completed: true }), TEST()]);
+    const p = await w.go('plan');
+    check('plan: reads only', [p.err, w.calls.every(c => /^GET /.test(c)), w.puts.length, w.changes.length], [null, true, 0, 0]);
+    check('plan: the counts by market and group', p.r.counts.filter(c => c.fill || c.differing).map(c => [c.state, c.group, c.fill, c.differing]), [['NYC', 'open', 1, 0], ['NJ', 'open', 1, 1], ['NJ', 'completed', 1, 0]]);
+    check('plan: says the field, who the app is, who follows the test task, the ones with no zip of their own, the towns', [/Text in all three/, /writes in Asana as: The app/, /Following the test task: Pat/, /changed fact: 1\./, /New York \(\d, manhattan\)/, /rules/].map(re => re.test(p.out)), [true, true, true, true, true, true]);
+    check('plan: a dated list, to read and to run from', fs.readdirSync(w.dir).map(f => /^zip-fill-plan-2026-12-22-\d{6}\.(json|md)$/.test(f)), [true, true]);
+    const num = world([row({ de: '07701' }), TEST()], { types: { [LIST.NJ]: 'number' } }); num.proved();
+    const np = await num.go('plan'), nf = await num.go('first NYC open');
+    check('a Zip field that is not text in one project: said, and nothing runs', [/STOP AND ASK MATT/.test(np.out), /not text/.test(nf.err), num.puts.length], [true, true, 0]);
+  }
+  /* ---------- prove ---------- */
+  {
+    const w = world([TEST({ asana: '10001' }), row({ de: '07701' })]);
+    let p = await w.go('prove');
+    check('prove: clears what was there, writes 10021, clears it, puts back what was there; that one task only', [p.err, w.puts], [null, [[FP.TASK, null], [FP.TASK, '10021'], [FP.TASK, null], [FP.TASK, '10001']]]);
+    check('prove: each counted, none on the permanent list', [w.count(), fs.existsSync(path.join(w.dir, 'zip-fill-written.json'))], [4, false]);
+    check('prove: looks at 5, 15, 30 and 60 seconds after each', (p.out.match(/At (\d+) s/g) || []).join(' '), Array(4).fill('At 5 s At 15 s At 30 s At 60 s').join(' '));
+    const b = world([TEST()]); p = await b.go('prove'); check('prove, blank to begin with: writes and clears', [p.err, b.puts.map(x => x[1]), b.zip(FP.TASK)], [null, ['10021', null], null]);
+    check('prove takes no task', [/first <state>/.test((await b.go('prove 9001')).err), (await (async () => { try { await Z.main(['prove'], Object.assign(b.deps(), { task: '9001' })); } catch (e) { return e.message; } })())], [true, 'The proof runs on the test listing only.']);
+    for (const [name, o, up, re] of [['the desktop app runs', {}, true, /is running/], ['another name', { name: '2 Other St' }, false, /not the test listing/], ['complete', { completed: true }, false, /complete/], ['another project', { project: LIST.NJ }, false, /not in the NYC/]]) {
+      const x = world([TEST(o)]); x.up = up; p = await x.go('prove'); check('prove refuses: ' + name, [re.test(p.err), x.puts.length], [true, 0]);
+    }
+    const c = world([TEST()], { onPut: (t, v, y) => { if (v) { t.followers.push({ gid: 'u9', name: 'Sam' }); } } });
+    p = await c.go('prove'); check('prove: a new follower stops it, and it has not passed', [/A new follower: Sam/.test(p.err), /did NOT pass/.test(p.err), c.puts.length], [true, true, 1]);
+    p = await c.go('prove'); check('prove: a proof that did not finish is not begun again until the zip is put back', [/put it back by hand/.test(p.err), c.puts.length], [true, 1]);
+    c.setZip(FP.TASK, null, 'u1'); c.o.onPut = null; p = await c.go('prove'); check('prove: put back, it runs', p.err, null);
+    const f = await (async () => { const x = world([row({ market: 'NYC', de: '10021' }), TEST()]); await x.go('plan'); return x.go('first NYC open'); })();
+    check('first refuses before the proof', /run prove first/.test(f.err), true);
+  }
+  /* ---------- first, pass, rest ---------- */
+  {
+    const rows = many(30), w = await ready(rows);
+    let r = await w.go('rest NYC open'); check('rest refuses without a pass', [/has not passed/.test(r.err), w.puts.length], [true, 0]);
+    r = await w.go('pass NYC open'); check('pass refuses when nothing landed', [/Not passed/.test(r.err)], [true]);
+    const t0 = w.t; r = await w.go('first NYC open');
+    check('first: five, one at a time, a minute each', [r.err, r.r.landed, w.puts.length, (w.t - t0) / 1000 >= 300], [null, 5, 5, true]);
+    check('first says whose inbox it waits on', /whose inbox/.test(r.out), true);
+    check('no comment, name or anything but the Zip is ever sent', [w.calls.filter(c => !/^GET /.test(c)).every(c => /^PUT \/tasks\/\d+$/.test(c)), rows.slice(0, 5).every(x => w.tasks[x.asana_gid].stories.every(s => s.type !== 'comment'))], [true, true]);
+    check('the log: the whole record before, then writing, written, checked', w.events().slice(0, 4).map(x => [x.event, !!x.record]), [['before', true], ['writing', false], ['written', false], ['checked', false]]);
+    r = await w.go('first NYC closed'); check('closed waits for open\'s pass', /NYC open comes first/.test(r.err), true);
+    r = await w.go('first NJ open'); check('New Jersey waits for New York', /NYC open comes first/.test(r.err), true);
+    r = await w.go('pass NYC open'); check('pass records it, and writes nothing in Asana', [r.err, w.puts.length], [null, 5]);
+    r = await w.go('first NYC open'); check('first is over once passed', /passed already/.test(r.err), true);
+    const before = w.t; r = await w.go('rest NYC open');
+    check('rest: the others, each read again', [r.err, r.r.sent, w.puts.length, w.events().filter(x => x.event === 'checked').length], [null, 25, 30, 30]);
+    check('rest: 5 seconds between writes and a minute after each batch', (w.t - before - 60000) / 1000, 24 * 5 + 2 * 60);
+    check('the permanent list holds every task and zip', [w.written().length, w.written()[0]], [30, rows[0].asana_gid + '|10021']);
+    check('the counts', w.count(), 30);
+  }
+  {
+    const w = await ready(many(3)); let r = await w.go('first NYC open');
+    check('a group of three: all three are the trial', [r.err, r.r.landed], [null, 3]); r = await w.go('pass NYC open'); check('and it can pass', r.err, null);
+  }
+  /* what is skipped, on the live task */
+  {
+    const rows = many(9), w = await ready(rows), g = i => rows[i].asana_gid;
+    w.setZip(g(0), '10099', 'u1'); w.tasks[g(1)].memberships[0].project.gid = LIST.NJ; w.tasks[g(2)].name = '77 Elsewhere Ave'; w.tasks[g(3)].name += ' [Duplicate]'; delete w.tasks[g(4)]; w.tasks[g(5)].completed = true;
+    w.rows[6].asana_gid = '4444'; w.rows[7].de.zip = '10022';
+    const r = await w.go('first NYC open'), why = w.events().filter(x => x.event === 'skipped').map(x => x.why);
+    check('skipped and logged: filled, moved, renamed, [Duplicate], gone, completed since, relinked, its own zip changed', [r.err, w.puts, why], [null, [[g(8), '10021']],
+      ['Zip is already filled', 'The task is not in its state\'s listings project', 'The task\'s name does not read as the listing\'s address', 'The task is marked [Duplicate]', 'the task is gone', 'The task was completed since the plan', 'The listing is linked to another task now', 'The listing\'s own zip has changed since the plan']]);
+    check('a filled zip is left alone', w.zip(g(0)), '10099');
+    const x = await ready(many(1), { taskType: 'number' }), q = await x.go('first NYC open'); check('a number field on the task: refused', [/not a text field/.test(q.err), x.puts.length], [true, 0]);
+  }
+  /* every kind of change stops it */
+  const KINDS = [['a follower', t => t.followers.push({ gid: 'u9', name: 'Sam' }), 'follower_added', true], ['a comment', () => {}, 'comment_added', true], ['a subtask', t => t.subtasks.push({ gid: 'k9', name: 'Step', completed: false }), 'subtask_added', true],
+    ['the status', t => { t.custom_fields[0].enum_value = { gid: 'e2', name: 'Closed' }; }, 'enum_custom_field_changed', true, 'Listing Status'], ['the section', t => { t.memberships[0].section = { gid: 'sec2', name: '🪦  Graveyard' }; }, 'section_changed', true],
+    ['the due date', t => { t.due_on = '2027-01-01'; }, 'due_date_changed', false], ['the assignee', t => { t.assignee = { gid: 'u2', name: 'Lee' }; }, 'assigned', false], ['completion', t => { t.completed = true; }, 'marked_complete', false],
+    ['another field', t => { t.custom_fields[1].text_value = t.custom_fields[1].display_value = 'new'; }, 'text_custom_field_changed', false, 'Note'], ['the name', t => { t.name += ' A'; }, 'name_changed', false]];
+  for (const [name, change, sub, matt, field] of KINDS) {
+    const w = await ready(many(2), { onPut: (t, v, y) => { if (y.done) return; y.done = true; change(t); y.story(t, sub, y.who, field); } });
+    let r = await w.go('first NYC open'); const gid = w.puts[0][0];
+    check('a change of ' + name + ' stops it' + (matt ? ', and goes to Matt' : ''), [/^STOPPED/.test(r.err || ''), /goes to Matt/.test(r.err || ''), w.puts.length], [true, matt, 1]);
+    r = await w.go('first NYC open'); check('  and a new run stops on it too, when nobody made it', [/^STOPPED/.test(r.err || ''), w.puts.length], [true, 1]);
+    r = await w.go('pass NYC open'); check('  and pass refuses', /not checked yet/.test(r.err || ''), true);
+    w.tasks[gid].stories.forEach(s => { if (s.resource_subtype === sub && (!field || s.custom_field.name === field)) s.created_by = { gid: 'app', resource_type: 'user' }; });
+    r = await w.go('first NYC open'); check('  the app\'s own account is not a teammate', /^STOPPED/.test(r.err || ''), true);
+    w.tasks[gid].stories.forEach(s => { if (s.resource_subtype === sub && (!field || s.custom_field.name === field)) s.created_by = { gid: 'u1', resource_type: 'user' }; });
+    r = await w.go('first NYC open'); check('  a teammate\'s edit: ' + (matt ? 'still waits for Matt' : 'the run goes on'), [/^STOPPED/.test(r.err || ''), w.puts.length], matt ? [true, 1] : [false, 2]);
+    if (matt) { r = await w.go('first NYC open --matt-saw ' + gid); check('  and goes on once Matt has seen it', [r.err, w.puts.length], [null, 2]); }
+  }
+  {
+    // a teammate types another zip right after ours
+    const w = await ready(many(2), { onPut: (t, v, y) => { if (!y.done) { y.done = true; y.setZip(t.gid, '10077', 'u1'); } } });
+    let r = await w.go('first NYC open'); check('another zip there: stopped', /The zip now holds 10077/.test(r.err), true);
+    r = await w.go('first NYC open'); check('typed by a teammate: the next run goes on, and leaves it', [r.err, w.zip(w.puts[0][0]), w.puts.length], [null, '10077', 2]);
+    const x = await ready(many(2), { onPut: (t, v, y) => { if (!y.done) { y.done = true; y.setZip(t.gid, '10077', null); y.story(t, 'text_custom_field_changed', null, '📍 Zip Code'); } } });
+    await x.go('first NYC open'); r = await x.go('first NYC open'); check('changed by a rule: it stays stopped', /^STOPPED/.test(r.err), true);
+  }
+  /* the cap, the count and the files */
+  {
+    const w = await ready(many(8)), day = '2026-12-22', set = c => fs.writeFileSync(path.join(w.home, 'zip-fill-count.json'), c);
+    set('{"day":"' + day + '","n":98}');
+    let r = await w.go('first NYC open'); check('the 101st write of the day is not sent', [/100 changes are used up/.test(r.err), w.puts.length, w.count()], [true, 2, 100]);
+    set('nonsense'); r = await w.go('first NYC open'); check('a damaged count stops it', [/cannot be read/.test(r.err), w.puts.length], [true, 2]);
+    set('{"day":"' + day + '","n":0}'); fs.renameSync(path.join(w.dir, 'zip-fill-written.json'), path.join(w.dir, 'gone'));
+    for (const c of ['plan', 'first NYC open', 'pass NYC open']) { r = await w.go(c); check('the permanent list missing while a log shows a write: ' + c + ' stops', [/is missing/.test(r.err), w.puts.length], [true, 2]); }
+    fs.writeFileSync(path.join(w.dir, 'zip-fill-written.json'), '{"1|10021":"x"}'); check('a list that lacks what a log shows', /lacks a zip/.test((await w.go('first NYC open')).err), true);
+    fs.writeFileSync(path.join(w.dir, 'zip-fill-written.json'), '{'); check('a damaged list', /cannot be read/.test((await w.go('first NYC open')).err), true);
+    fs.renameSync(path.join(w.dir, 'gone'), path.join(w.dir, 'zip-fill-written.json'));
+    fs.appendFileSync(path.join(w.dir, w.logs(/^zip-fill-log/)[0]), '{"event":"wri'); check('a log line that cannot be read stops it', /cannot be read/.test((await w.go('first NYC open')).err), true);
+    const b = await ready(many(120)); r = await b.go('first NYC open'); await b.go('pass NYC open'); r = await b.go('rest NYC open');
+    check('rest stops at the hundredth, with every one read again', [/used up/.test(r.err), b.puts.length, b.events().filter(x => x.event === 'checked').length], [true, 100, 100]);
+    b.t += 864e5; r = await b.go('rest NYC open'); check('a plan over a day old is refused', [/over a day old/.test(r.err), b.puts.length], [true, 100]);
+    b.rows.forEach(x => { if (b.tasks[x.asana_gid]) x.asana.fields[ZIP] = b.zip(x.asana_gid); }); await b.go('plan'); r = await b.go('rest NYC open'); check('the next day, on a new plan, the last of them', [r.err, b.puts.length], [null, 120]);
+    const l = await ready(many(1)); fs.writeFileSync(path.join(l.dir, 'zip-fill.lock'), String(process.pid)); check('one run at a time', /Another zip run/.test((await l.go('first NYC open')).err), true);
+    fs.writeFileSync(path.join(l.dir, 'zip-fill.lock'), '999999999'); check('a lock left by a run that died is taken over', (await l.go('first NYC open')).err, null);
+  }
+  {
+    // a person cleared one of ours: never sent again
+    const rows = many(6), w = await ready(rows); await w.go('first NYC open'); await w.go('pass NYC open');
+    w.setZip(rows[0].asana_gid, null, 'u1'); w.rows.forEach(x => { x.asana.fields[ZIP] = w.zip(x.asana_gid); }); const p = await w.go('plan'), r = await w.go('rest NYC open');
+    check('a zip a person cleared stays cleared', [p.r.person.map(e => [e.gid, e.kind]), r.r.sent, w.zip(rows[0].asana_gid)], [[[rows[0].asana_gid, 'sent']], 1, null]);
+  }
+  /* stopped dead at each step of the log, then begun again */
+  for (const step of ['before', 'writing', 'written', 'checked']) {
+    const rows = many(2), w = await ready(rows);
+    w.onLog = x => { if (x.event === step) throw new Error('the PC went off'); };
+    let r = await w.go('first NYC open'); w.onLog = null; const gone = r.err;
+    r = await w.go('first NYC open');
+    // "writing" is logged before the write: that one never left, stays blank and is never sent again
+    const sentTwice = rows.some(x => w.puts.filter(q => q[0] === x.asana_gid).length > 1);
+    check('stopped at "' + step + '", then run again', [gone, r.err, sentTwice, rows.map(x => w.zip(x.asana_gid))], ['the PC went off', null, false, step === 'writing' ? [null, '10021'] : ['10021', '10021']]);
+    if (step === 'writing') check('  the one that never left is on the person\'s list', [/For a person/.test(r.out), w.events().some(x => x.event === 'checked' && x.landed === false && x.person)], [true, true]);
+  }
+  /* no clear answer, a refusal, and an Asana that keeps nothing */
+  {
+    const off = () => new Error('Asana couldn\'t be reached'), no = () => Object.assign(new Error('Asana answered 400'), { status: 400 });
+    let w = await ready(many(3), { failPut: k => (k === 1 ? { error: off(), lands: true } : null) }), r = await w.go('first NYC open');
+    check('no answer, but it landed: looked at, and the run goes on', [r.err, r.r.landed, w.puts.length], [null, 3, 3]);
+    w = await ready(many(3), { failPut: k => (k === 1 ? { error: no() } : null) }); r = await w.go('first NYC open');
+    check('refused and blank: a person\'s, and the run stops', [/did not take the change/.test(r.err), w.puts.length], [true, 1]);
+    r = await w.go('first NYC open'); check('  the next run leaves that one alone', [r.err, r.r.landed, w.puts.length], [null, 2, 3]);
+    w = await ready(many(2), { deaf: true }); r = await w.go('first NYC open'); check('taken but still blank: a person\'s, the run goes on, nothing landed', [r.err, r.r.landed, w.puts.length], [null, 0, 2]);
+    check('  and pass refuses', /none of NYC open landed/.test((await w.go('pass NYC open')).err), true);
+    w = await ready(many(9)); await w.go('first NYC open'); await w.go('pass NYC open'); let first = true; w.o.failPut = () => { if (!first) return null; first = false; return { error: off(), lands: true }; };
+    r = await w.go('rest NYC open'); check('rest: no answer but it landed: all the others still go', [r.err, w.puts.length], [null, 9]);
+    w = await ready(many(9)); await w.go('first NYC open'); await w.go('pass NYC open'); w.o.onPut = (t, v, y) => { if (!y.done) { y.done = true; t.followers.push({ gid: 'u9', name: 'Sam' }); } };
+    r = await w.go('rest NYC open'); check('rest: a change on one stops it, with the rest of the batch still checked', [/A new follower/.test(r.err), w.events().filter(x => x.event === 'writing').length - w.events().filter(x => x.event === 'checked').length], [true, 1]);
+    w = await ready(many(1)); let reads = 0; w.o.onCall = (m, p) => { if (w.puts.length && m === 'GET' && /^\/tasks\/\d+$/.test(p) && ++reads <= 2) throw off(); };
+    r = await w.go('first NYC open'); check('a look that fails twice: stopped, not called clean', [/could not be read/.test(r.err), w.events().some(x => x.event === 'checked')], [true, false]);
+    r = await w.go('first NYC open'); check('  and the next run checks it first', [r.err, r.r.landed, w.puts.length], [null, 1, 1]);
+  }
+  /* ---------- undo ---------- */
+  {
+    const rows = [row({ de: '07701' }), row({ typed: '07702' }), row({ de: '07703' })], w = await ready(rows), g = i => rows[i].asana_gid;
+    let r = await w.go('first NJ open'); check('New Jersey runs when New York has nothing to fill', [r.err, r.r && r.r.landed], [null, 3]);
+    // the sync brought each in; one was then changed by hand, one lost its first zero
+    rows.forEach((x, i) => { const y = w.rows[i], z = w.zip(g(i)), by = Object.assign({ Asana: z }, i === 1 ? { Matt: z } : {}); y.core.facts = { zip: { value: z, source: i === 1 ? 'Matt' : 'Asana', bySource: by } }; y.core.zip = z; });
+    w.setZip(g(2), '07799', 'u1'); w.setZip(g(0), '7701', 'u1');
+    const log = w.logs(/^zip-fill-log/)[0], n0 = w.puts.length;
+    w.up = true; r = await w.go('undo ' + log); check('undo refuses while the desktop app runs', [/is running/.test(r.err), w.puts.length], [true, n0]); w.up = false;
+    w.o.conflict = 1; r = await w.go('undo ' + log);
+    check('undo: clears ours (7701 is 07701), leaves the changed one', [r.err, [0, 1, 2].map(i => w.zip(g(i)))], [null, [null, null, '07799']]);
+    check('undo: Asana\'s value goes; the next source shows, or none', [w.rows[0].core.zip === undefined, w.rows[0].core.facts, w.rows[1].core.zip, w.rows[1].core.facts.zip.bySource, w.rows[2].core.zip], [true, {}, '07702', { Matt: '07702' }, '07703']);
+    check('undo: a note of what the listing shows now, only where it changed', w.changes.map(c => [c.table, c.property_id, c.old_value, c.new_value]), [['changes', rows[0].id, '07701', null]]);
+    check('undo: its own count, and the permanent list stays', [w.count('zip-fill-undo-count.json'), w.count(), w.written().length], [2, 3, 3]);
+    r = await w.go('undo ' + log); check('undo again: nothing left to clear', [r.err, w.puts.length], [null, n0 + 2]);
+    check('undo wants a log of this script', [(await w.go('undo zip-fill-plan-x.json')).err, (await w.go('undo ../secret.jsonl')).err].map(e => /Name one of/.test(e)), [true, true]);
+    const x = await ready([row({ de: '07701' })]); await x.go('first NJ open'); const f = x.rows[0]; f.core.facts = { zip: { value: '07701', source: 'Asana', bySource: { Asana: '07701' } } }; f.core.zip = '07701';
+    x.onLog = e => { if (e.event === 'written') throw new Error('the PC went off'); }; await x.go('undo ' + x.logs(/^zip-fill-log/)[0]); x.onLog = null;
+    check('undo stopped after the clear: the listing still shows it', [x.zip(f.asana_gid), f.core.zip], [null, '07701']);
+    r = await x.go('undo ' + x.logs(/^zip-fill-log/)[0]); check('  and undo again puts the listing right', [r.err, f.core.zip, x.puts.length], [null, undefined, 2]);
+    const c = await ready(many(1)); await c.go('first NYC open'); fs.writeFileSync(path.join(c.home, 'zip-fill-undo-count.json'), '{"day":"2026-12-22","n":100}');
+    r = await c.go('undo ' + c.logs(/^zip-fill-log/)[0]); check('undo has its own hundred', [/used up/.test(r.err), c.puts.length], [true, 1]);
+  }
+  /* the command line */
+  check('what it will not take', ['', 'fill', 'plan now', 'first', 'first NYC', 'first CT open', 'rest NYC all', 'pass NYC open --matt-saw 5', 'first NYC open --matt-saw', 'undo'].map(l => { try { Z.argsOf(l ? l.split(' ') : []); return l; } catch (e) { return null; } }).filter(Boolean), []);
+
+  fs.rmSync(ROOT, { recursive: true, force: true });
+  console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('FAIL (threw) ' + (e && e.stack || e)); process.exit(1); });

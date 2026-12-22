@@ -2334,7 +2334,7 @@ function part(n) {
   await t.ctx.close();
 
   /* stage 11d part 2: showings written down on the page */
-  const etDay = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() + n * 864e5);
+  const etDay = n => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now()) + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);   // whole calendar days: 24-hour steps slip a day late in the evening across a clock change
   const typed = (n, day, o) => Object.assign({ id: n, event_key: 'typed:' + n, property_id: 'p1', shown_on: day, shown_by: 'Pat Example, Example Realty', separate: false, by_initials: 'XX', by_user: 'other', created_at: iso(NOW - 864e5) }, o);
   const E0 = o => Object.assign(SH(), { calendar_events: [], showing_feedback: [], typed_showings: [] }, o);
   const pastEv = () => { const e = SH().calendar_events[0]; e.notes_feedback = []; e.starts_at = etDay(-3) + 'T15:00:00Z'; return e; };   // 10 or 11 AM in New York

@@ -165,7 +165,7 @@ function syncNow(opts) {
    read asks only for tasks changed in Asana, so without this they would wait for the 03:00 full read. */
 const MAX_RELINKED = 20;
 async function relinked(client) {
-  const rows = await client.select('properties', null, 'asana_gid,was:asana->>gid');
+  const rows = await client.select('properties', null, 'asana_gid,was:asana->>gid', { order: 'updated_at.desc' });   // the newest first: one that can't be read never holds up the rest
   return rows.filter(r => r.asana_gid && String(r.asana_gid) !== String((r.asana ? r.asana.gid : r.was) || '')).map(r => String(r.asana_gid)).slice(0, MAX_RELINKED);
 }
 

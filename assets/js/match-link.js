@@ -150,6 +150,9 @@
       if (facts[k]) core[k] = facts[k].value; else delete core[k];
     });
     if (core.facts) core.facts = facts;
+    // the sale it closed on, when that came from this listing
+    var snap = row.de || {};
+    ['closePrice', 'closeDate'].forEach(function (k) { if (snap[k] != null && core[k] === snap[k]) delete core[k]; });
     if (core.listingUrl && String(core.listingUrl).indexOf(old) !== -1) delete core.listingUrl;
     return api.call('/rest/v1/properties?id=eq.' + enc(row.id) + '&version=eq.' + enc(row.version), { method: 'PATCH', prefer: 'return=representation',
       body: JSON.stringify({ de_listing_id: null, de: null, de_status: null, de_stage: null, core: core }) }).then(function (rows) {

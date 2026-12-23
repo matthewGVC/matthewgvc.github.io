@@ -24,7 +24,7 @@
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var MONEY = ['price', 'rent', 'maintenance', 'commonCharges', 'taxesMonthly'];
-  var kept = [], crops = {}, savedPlanFrom = null, fpSrc = null, ph = { front: null, back: null, tray: [] }, lastPlan = '';
+  var kept = [], laidRow = null, crops = {}, savedPlanFrom = null, fpSrc = null, ph = { front: null, back: null, tray: [] }, lastPlan = '';
   window.GVC_SHEETMODE = PM;
   PM.floorplan = null;   // the plan the job gives { version, render, path, modified }
 
@@ -108,7 +108,7 @@
       FIELDS: function (row, state) { return SJ.FIELDS(row, (state || SH.state || {}).ownership); },
       value: function (row, n) { return SJ.valueOf(row, n); },
       factEdits: function (state, row) { return SJ.factEdits(state, row); },
-      leftOut: function (state, row) { return SJ.leftOut(state, row); },
+      leftOut: function (state, row) { return SJ.leftOut(state, laidRow || row); },
       applyEdits: function (row, edits, opts) { return SJ.applyEdits(row, edits, opts); },
       builtFrom: function (state, row, ctx) { return SJ.builtFrom(state, row, ctx); },
       maxAgents: 99   // the sheet prints every confirmed agent; only the "not confirmed" note applies
@@ -144,7 +144,7 @@
       if (saved) delete saved.leftOut;
       SH.LIBRARY.setDoc(saved);
       var f = SJ.fill(SH.state, row, { previous: prev, leftOut: leftOut });
-      kept = f.kept;
+      kept = f.kept; laidRow = row;
       f.state.photos = []; f.state.heroIndex = 0; f.state.secondaryIndex = null;
       f.state.floorplan = null; f.state.floorplan2 = null;
       f.state.disclaimer = window.GVC_LEGAL.listing(f.state.market);
@@ -215,7 +215,7 @@
       delete d.secondaryPhoto;
       d.floorplan = null; d.floorplan2 = null;
       d.floorplanFrom = planFrom();
-      var out = SJ.leftOut(SH.state, PM.row);
+      var out = SJ.leftOut(SH.state, laidRow || PM.row);
       if (out.length) d.leftOut = out;   // figures the job holds that this sheet leaves off
       return d;
     },

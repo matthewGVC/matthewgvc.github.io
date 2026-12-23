@@ -70,6 +70,9 @@ function snapshot(r) {
 }
 function sameValue(k, a, b) { return a === b || (k === 'halfBaths' && (a == null ? 0 : a) === (b == null ? 0 : b)); }
 
+/* unlinked from this Elliman listing by hand (GVC_MATCH_LINK.untie): the sync never ties the pair again */
+const untied = (p, r) => !!(p.core && Array.isArray(p.core.notDe) && p.core.notDe.indexOf(r.id) !== -1);
+
 async function applyRun(o) {
   const { client, report } = o;
   const now = (o.now || new Date()).toISOString();
@@ -127,7 +130,7 @@ async function writeRows(o, run, out, now) {
       // a deal at this address that hasn't been tied to DE yet: a live one, else one off market
       // (never an old sold or archived one, a Pitch deal, our own purchase or an imported past deal: an old
       // sale of the unit must not take today's listing of it, stage 4)
-      const here = props.filter(x => !x.de_listing_id && !(x.core && Array.isArray(x.core.notDe) && x.core.notDe.indexOf(r.id) !== -1) && x.kind === r.kind && x.side !== 'buy' && !(x.core && x.core.history) && (() => {
+      const here = props.filter(x => !x.de_listing_id && !untied(x, r) && x.kind === r.kind && x.side !== 'buy' && !(x.core && x.core.history) && (() => {
         const u = P.unitOf(x.core); return A.same(u.address, r.street) && A.unitKey(u.unit) === A.unitKey(r.unit);
       })());
       p = here.find(x => OPEN.indexOf(x.stage) !== -1) || here.find(x => x.stage === 'Off market');
@@ -210,7 +213,7 @@ async function writeRows(o, run, out, now) {
       // (never one marked "Not ours"). The home back as a new sale: the tie moves off its closed one, only onto the one open
       // sale of that unit. A link made by hand is the listing's own de_listing_id, so it is `p` above and never comes here
       if (r.kind === 'rental' && !cached.ignored) {
-        const sales = props.filter(x => x.kind === 'sale' && x.side !== 'buy' && (() => {
+        const sales = props.filter(x => x.kind === 'sale' && x.side !== 'buy' && !untied(x, r) && (() => {
           const u = P.unitOf(x.core), z = v => String(v || '').slice(0, 5);   // two zips that differ: the same street name in another town
           return !!u.unit && A.same(u.address, r.street) && A.unitKey(u.unit) === A.unitKey(r.unit) && !(z(r.zip) && z(x.core.zip) && z(r.zip) !== z(x.core.zip));
         })());

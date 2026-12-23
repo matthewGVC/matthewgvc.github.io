@@ -154,10 +154,11 @@
     var pf = (prev && prev.facts) || null;
     var bl = v('buildingFeatures'), il = v('interiorFeatures');
     // a section worded by hand since then is kept (kept: said in the banner); one that still says what the old list made is redone
+    var alone = !!(ctx && ctx.alone);   // what the job alone would print: every section from its list
     var L0 = function (x) { return Array.isArray(x) ? x : []; };
     var bWas = pf ? L.buildingFrom(L0(pf.buildingFeatures)).building : null, rWas = pf ? L.residenceFrom(L0(pf.interiorFeatures)).residence : null;
     if (Array.isArray(bl) && bl.length && (!pf || JSON.stringify(pf.buildingFeatures || null) !== JSON.stringify(bl))) {
-      if (pf && byHand(s.building, bWas, ['stories', 'residences', 'service', 'policy', 'amenities'])) kept.push('building'); else {
+      if (pf && !alone && byHand(s.building, bWas, ['stories', 'residences', 'service', 'policy', 'amenities'])) kept.push('building'); else {
       var b = L.buildingFrom(bl).building;
       ['builtYear', 'stories', 'residences', 'service', 'policy'].forEach(function (k) { if (k !== 'builtYear' || v('yearBuilt') === null) s.building[k] = b[k] || (k === 'builtYear' ? s.building[k] || '' : ''); });
       s.building.amenities = b.amenities || [];
@@ -165,7 +166,7 @@
       }
     }
     if (Array.isArray(il) && il.length && (!pf || JSON.stringify(pf.interiorFeatures || null) !== JSON.stringify(il))) {
-      if (pf && byHand(s.residence, rWas, ['exposures', 'outdoor', 'ceiling', 'climate', 'features'])) kept.push('residence'); else {
+      if (pf && !alone && byHand(s.residence, rWas, ['exposures', 'outdoor', 'ceiling', 'climate', 'features'])) kept.push('residence'); else {
       var r = L.residenceFrom(il).residence;
       ['exposures', 'outdoor', 'ceiling', 'climate'].forEach(function (k) { s.residence[k] = r[k] || ''; });
       s.residence.features = r.features || [];
@@ -173,7 +174,9 @@
       }
     }
     // figures left off this sheet by hand: the job still holds them
-    ((ctx && ctx.leftOut) || []).forEach(function (k) { if (EDITABLE(row).some(function (e) { return e[0] === k; })) setAt(s, k, ''); });
+    // (never one Elliman or Asana has taken over since: its box is shut, so it couldn't be typed back in)
+    var shut = ctx && ctx.leftOut && ctx.leftOut.length ? lockedKeys(row).map(function (l) { return l.key; }) : [];
+    ((ctx && ctx.leftOut) || []).forEach(function (k) { if (shut.indexOf(k) === -1 && EDITABLE(row).some(function (e) { return e[0] === k; })) setAt(s, k, ''); });
     return { state: s, redone: redone, kept: kept };
   }
   /* does a section say something other than what the list before it made? An empty section is nobody's wording */
@@ -184,12 +187,13 @@
   }
 
   function fieldOf(key, row) { return EDITABLE(row).filter(function (e) { return e[0] === key; }).map(function (e) { return e[1] || placeField(row); })[0] || null; }
-  /* the sheet's fields that are blank while the job holds a figure this sheet prints: left off by hand */
+  /* the sheet's fields that are blank while the job holds a figure this sheet prints: left off by hand. row is the job as it was
+     laid on the sheet: a figure the job gained since was never on it to be left off */
   function leftOut(state, row) {
-    var shown = fill(clone(state || {}), row || {}, { previous: { facts: { buildingFeatures: null, interiorFeatures: null } } }).state;
-    var printed = FIELDS(row || {}, (state || {}).ownership);
+    var shown = fill(clone(state || {}), row || {}, { alone: true, previous: { facts: { buildingFeatures: null, interiorFeatures: null } } }).state;
+    var printed = FIELDS(row || {}, (state || {}).ownership), shut = lockedKeys(row || {}).map(function (l) { return l.key; });
     return EDITABLE(row).filter(function (e) {
-      return printed.indexOf(e[1] || placeField(row)) !== -1 && !text(at(state || {}, e[0])).trim() && !!text(at(shown, e[0])).trim();
+      return shut.indexOf(e[0]) === -1 && printed.indexOf(e[1] || placeField(row)) !== -1 && !text(at(state || {}, e[0])).trim() && !!text(at(shown, e[0])).trim();
     }).map(function (e) { return e[0]; });
   }
 
@@ -223,7 +227,7 @@
     // what the job alone would put in each field: the editable fields cleared, then the job laid on
     var base = clone(state);
     EDITABLE(row).forEach(function (e) { setAt(base, e[0], ''); });
-    var shown = fill(base, row, { previous: { facts: { buildingFeatures: null, interiorFeatures: null } } }).state;
+    var shown = fill(base, row, { alone: true, previous: { facts: { buildingFeatures: null, interiorFeatures: null } } }).state;
     var printed = FIELDS(row, state.ownership), edits = [], errors = [];
     EDITABLE(row).forEach(function (e) {
       var key = e[0], field = e[1] || placeField(row), kind = e[2];

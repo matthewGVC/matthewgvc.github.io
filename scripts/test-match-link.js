@@ -190,12 +190,12 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
     [true, { property_id: null }, 'Relinked to DE by hand']);
 
   api = fakeApi([['PATCH', '/rest/v1/properties', [{ id: 'p3', version: 2 }]]]);
-  const tied = Object.assign({}, ROWS[2], { de_listing_id: '8001', de_stage: 'Sold', core: { price: 5, beds: 2, listingUrl: 'https://www.elliman.com/x/8001',
+  const tied = Object.assign({}, ROWS[2], { de_listing_id: '8001', de_stage: 'Sold', de: { closePrice: 7, closeDate: '2026-01-02' }, core: { closePrice: 7, closeDate: '2026-03-03', price: 5, beds: 2, listingUrl: 'https://www.elliman.com/x/8001',
     facts: { price: { value: 5, source: 'DE', bySource: { DE: 5, Asana: 4 } }, beds: { value: 2, source: 'DE', bySource: { DE: 2 } } } } });
   await L.untie(api, tied);
   const ub = api.calls[0][2];
   check('unlink from Elliman: the link, its snapshot, status and stage all go', [ub.de_listing_id, ub.de, ub.de_status, ub.de_stage], [null, null, null, null]);
-  check('unlink from Elliman: its facts and link go, the next source shows, and the pair is remembered', [ub.core.price, ub.core.beds, ub.core.listingUrl, ub.core.notDe], [4, undefined, undefined, ['8001']]);
+  check('unlink from Elliman: its facts and link go, the next source shows, and the pair is remembered', [ub.core.price, ub.core.beds, ub.core.listingUrl, ub.core.notDe, ub.core.closePrice, ub.core.closeDate], [4, undefined, undefined, ['8001'], undefined, '2026-03-03']);
   check('unlink from Elliman: then the listing lets go and it is logged', [api.calls[1][2], api.calls[2][2].note, tied.core.price], [{ property_id: null }, 'Unlinked from DE by hand', 5]);
 
   /* ---------- stage 10, Task 9: a calendar showing linked to a listing ---------- */

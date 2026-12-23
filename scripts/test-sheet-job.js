@@ -123,6 +123,8 @@ lo.maintenance = ''; lo.flipTax = '';
 check('left off: only the figures the job holds and the sheet blanks', S.leftOut(lo, coop).sort(), ['flipTax', 'maintenance']);
 const back = S.fill(lo, coop, { leftOut: ['maintenance'] }).state;
 check('left off stays off when the sheet opens again; the rest comes back', [back.maintenance, !!back.flipTax], ['', true]);
+const by = job({ facts: { buildingFeatures: ['Built 1929', 'Full-time doorman', '12 stories'] } });
+check('an untouched sheet asks for no change, a year built in the list included', S.factEdits(S.fill(blank(), by, {}).state, by).edits, []);
 check('left off is no change to the job', S.factEdits(back, coop).edits, []);
 }
 check('no list on the job: saved section stays', S.fill(saved, job({}), {}).state.building.service, 'My words');

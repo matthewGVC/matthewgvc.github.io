@@ -116,6 +116,9 @@
     marketingHome: ['marketing']
   };
 
+  /* our test listing (one real Asana task, for sync tests): in no list, count or search but the owner's. Its own link still opens */
+  var TEST_LISTING = /^1 Test St\b/i;
+
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }
 
   /* a development's own job is live unless archived or not active (a possible return or finished, 0036); a listing or pitch
@@ -245,6 +248,7 @@
 
     function inList(job) {
       if (closed || !job) return false;
+      if (view !== 'owner' && TEST_LISTING.test(job.name || '')) return false;
       // another state's unit shows on its development's own page; a home that is a listing of its own (D169) stays with an ops manager, who listed it as a development
       if (job.devProjectId && !marketOk(job.market) && !(view === 'ops' && job.ownListing)) return false;
       if (!marketOk(job.market) && !exception(job)) return false;

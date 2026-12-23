@@ -57,6 +57,12 @@ const nycArchived = job({ id: 'ar', type: 'listing', market: 'NYC', stage: 'Arch
 const all = [njListing, flDev, nycOff, nycUnitOfFl, flUnitSold, flUnitLive, nycSold, notWon, nycLive, nycPitchSuggested, archivedDev, nycArchived];
 const ids = (who, fn) => all.filter(j => P[who][fn](j)).map(j => j.id);
 
+// the test listing is in nobody's lists but the owner's; its own link still opens for the people of its market
+const testHome = job({ id: 't', name: '1 Test St - 1A', type: 'listing', market: 'NYC', stage: 'Prep' }), nearly = job({ id: 't2', name: '1 Testament St', type: 'listing', market: 'NYC', stage: 'Prep' });
+check('test listing: in the owner\'s lists only', Object.keys(P).filter(n => P[n].inList(testHome)), ['matt']);
+check('test listing: its own link still opens', [P.ayuen.inScope(testHome), P.jonathan.inScope(testHome)], [true, true]);
+check('test listing: a street that only starts the same is a real one', P.ayuen.inList(nearly), true);
+
 // views
 check('view: owner', P.matt.view, 'owner');
 check('view: admin', P.jonathan.view, 'full');

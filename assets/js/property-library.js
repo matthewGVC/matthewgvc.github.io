@@ -101,7 +101,12 @@
       });
   }
 
-  function signOut() { me = null; asking = null; keepSession(null); }
+  /* CHOOSE: after a sign-out Google is asked to show its list of accounts, or it would hand the same one straight back */
+  var CHOOSE = 'gvc.signin.choose';
+  function signOut() {
+    me = null; asking = null; keepSession(null);
+    try { global.localStorage.setItem(CHOOSE, '1'); } catch (e) { /* no storage: Google decides */ }
+  }
 
   /* Sign in with Google (overhaul 4b, migration 0020): Supabase sends the person to
      Google and back to this page with the session in the address's #fragment.
@@ -110,18 +115,22 @@
   /* Drive comes with it (overhaul 9b, Matt 11-03): read-only Drive is asked for at sign-in, and
      Google's long-lasting permission is kept by the drive-token server function (0022), which
      hands drive-web.js a fresh pass each hour. { consent: true } asks Google to show its page
-     again, for when that permission is missing.
+     again, for when that permission is missing, for the account already signed in. hd keeps Google's list to GVC
+     accounts: with only a personal one in the browser it asks for the GVC one, where it used to end on Google's own refusal.
      The site lead's page (workspace/site/, 0041) is for a builder's own person, from outside the team, whom the team's
      Google sign-in turns away. It has one of its own (siteGoogleClient in supabase-config.js), which asks only who they
      are: Google hands the page a signed note of the name and email (an ID token), Supabase checks it and answers with a
      session. Never their Drive, and nothing of Google's is kept. */
-  var DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+  var DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly', GVC_DOMAIN = 'gvcrealestateteam.com';
   function outsiderPage() { return String((global.location && global.location.pathname) || '').indexOf('/workspace/site/') !== -1; }
   function googleSignIn(opts) {
     if (outsiderPage()) return siteSignIn();
     var here = global.location.origin + global.location.pathname + global.location.search;
+    var consent = !!(opts && opts.consent), choose = false;
+    try { choose = !signedIn() && !!global.localStorage.getItem(CHOOSE); } catch (e) { /* no storage */ }
     global.location.assign(CFG.url + '/auth/v1/authorize?provider=google&scopes=' + encodeURIComponent(DRIVE_SCOPE) +
-      '&access_type=offline' + (opts && opts.consent ? '&prompt=consent' : '') + '&redirect_to=' + encodeURIComponent(here));
+      '&access_type=offline&hd=' + GVC_DOMAIN + (consent ? '&prompt=consent' : choose ? '&prompt=select_account' : '') +
+      (consent && me && me.email ? '&login_hint=' + encodeURIComponent(me.email) : '') + '&redirect_to=' + encodeURIComponent(here));
   }
   /* The site page's trip to Google. The one-time number (nonce) goes to Google hashed and to Supabase as it is, so a note
      made for another visit is refused; the state proves the answer belongs to this tab's own ask. */
@@ -157,15 +166,28 @@
     return fetch(CFG.url + '/functions/v1/drive-token', { method: 'POST',
       headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + access, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
+  /* Google closed or refused: Supabase comes back to the page with error=... in both the search and the fragment. The page's
+     own address is put back, and the sign-in box says so once (the shell opens it) to someone who isn't signed in. */
+  var googleSaid = '';
+  function takeGoogleError(h) {
+    if (!/[#&]error=/.test(h)) return;
+    var q = new URLSearchParams(global.location.search);
+    ['error', 'error_code', 'error_description'].forEach(function (k) { q.delete(k); });
+    var rest = q.toString();
+    try { global.history.replaceState(null, '', global.location.pathname + (rest ? '?' + rest : '')); } catch (e) { /* the address keeps it */ }
+    if (!signedIn()) googleSaid = 'Google didn\'t finish signing you in. Try again.';
+  }
+  function googleFailed() { return !!googleSaid; }
   var siteReturn = Promise.resolve(null);
   function siteReturned() { return siteReturn; }
   function takeGoogleReturn() {
     var h = String((global.location && global.location.hash) || '');
     if (outsiderPage()) { siteReturn = takeSiteReturn(h); siteReturn.catch(function () { /* the page says it (siteReturned) */ }); return false; }
-    if (h.indexOf('access_token=') === -1) return false;
+    if (h.indexOf('access_token=') === -1) { takeGoogleError(h); return false; }
     var q = new URLSearchParams(h.slice(1));
     if (!q.get('access_token') || !q.get('refresh_token')) return false;
     keepSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 }, true);
+    try { global.localStorage.removeItem(CHOOSE); } catch (e) { /* no storage */ }
     // Drive's pass for this hour, and the long-lasting permission for the server to keep
     if (q.get('provider_token')) {
       try { global.sessionStorage.setItem('gvc.drive.web.token', JSON.stringify({ value: q.get('provider_token'), until: Date.now() + 3500 * 1000 })); } catch (e) { /* this tab only */ }
@@ -242,14 +264,18 @@
     });
   }
 
-  /* The one sign-in box every tool uses: email + password, in a dialog.
-     Both are needed. Resolves true when
-     signed in, false when cancelled. The email is remembered on this device. */
+  /* The one sign-in box every page uses. The team signs in with Google and has no passwords, so Google is the one button; the
+     password form waits behind a quiet link. { password: true } is the office TV's: its own login, the form straight away, no Google.
+     Resolves true when signed in, false when cancelled. The email is remembered on this device. */
   var EMAIL_KEY = 'gvc.signin.email';
-  function askSignIn(reason) {
+  function askSignIn(reason, opts) {
     if (signedIn()) return Promise.resolve(true);
     if (outsiderPage()) return siteSignIn().then(function () { return false; }, function () { return false; });   // no team email box here: straight to Google
-    var doc = global.document;
+    var doc = global.document, office = !!(opts && opts.password);
+    var FIELD = 'font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--rule,#c9c4b8);border-radius:6px;background:#fff;color:inherit';   // 16px: an iPhone zooms into anything smaller
+    var BTN = 'font:700 15px/1.2 var(--sans,system-ui,sans-serif);min-height:44px;padding:0 18px;border-radius:999px;cursor:pointer;';
+    var MAIN = BTN + 'border:1px solid var(--ink,#00273a);background:var(--ink,#00273a);color:var(--paper,#f4f1ea)';
+    var QUIET = BTN + 'border:0;background:none;color:var(--ink-soft,#4a5a63);font-weight:400;font-size:13.5px';
     return new Promise(function (resolve) {
       var d = doc.createElement('dialog');
       d.className = 'gvc-signin';
@@ -257,40 +283,48 @@
       d.style.cssText = 'margin:auto;border:1px solid var(--rule,#c9c4b8);border-radius:10px;padding:22px 24px;max-width:360px;width:calc(100% - 32px);' +
         'background:var(--paper,#f4f1ea);color:var(--ink,#00273a);font:15px/1.45 var(--sans,system-ui,sans-serif)';
       d.innerHTML =
-        '<form method="dialog" style="display:grid;gap:12px">' +
+        '<div style="display:grid;gap:12px">' +
           '<h2 id="gvcSigninH" style="margin:0;font:400 22px/1.2 var(--serif,Georgia,serif)">Sign in</h2>' +
           '<p class="gvc-signin-why" style="margin:0;color:var(--ink-soft,#4a5a63);font-size:13.5px"></p>' +
-          '<button type="button" class="btn gvc-signin-google" style="justify-content:center">Sign in with Google</button>' +
-          '<p style="margin:2px 0 0;color:var(--ink-soft,#4a5a63);font-size:12.5px">Or use your email and password:</p>' +
-          '<label style="display:grid;gap:4px;font-size:13px">Email<input type="email" name="email" autocomplete="username" ' +
-            'placeholder="you@gvcrealestateteam.com" style="font:inherit;padding:8px 10px;border:1px solid var(--rule,#c9c4b8);border-radius:6px;background:#fff;color:inherit"></label>' +
-          '<label style="display:grid;gap:4px;font-size:13px">Password<input type="password" name="password" autocomplete="current-password" required ' +
-            'style="font:inherit;padding:8px 10px;border:1px solid var(--rule,#c9c4b8);border-radius:6px;background:#fff;color:inherit"></label>' +
-          '<p class="gvc-signin-msg" role="alert" style="margin:0;min-height:1.2em;color:var(--danger,#9b2c2c);font-size:13px"></p>' +
-          '<div style="display:flex;gap:10px;justify-content:flex-end">' +
-            '<button type="button" value="cancel" class="btn">Cancel</button>' +
-            '<button type="submit" class="btn">Sign in</button>' +
+          (office ? '' : '<button type="button" class="gvc-signin-google" style="' + MAIN + '">Sign in with Google</button>') +
+          '<form method="dialog" class="gvc-signin-pw" style="display:grid;gap:12px"' + (office ? '' : ' hidden') + '>' +
+            '<label style="display:grid;gap:4px;font-size:13px">Email<input type="email" name="email" autocomplete="username" style="' + FIELD + '"></label>' +
+            '<label style="display:grid;gap:4px;font-size:13px">Password<input type="password" name="password" autocomplete="current-password" required style="' + FIELD + '"></label>' +
+            '<button type="submit" style="' + MAIN + '">Sign in</button>' +
+          '</form>' +
+          '<p class="gvc-signin-msg" role="alert" style="margin:0;color:var(--danger,#9b2c2c);font-size:13.5px"></p>' +
+          '<div style="display:flex;gap:10px;justify-content:space-between;margin:0 -18px -10px">' +
+            (office ? '<span></span>' : '<button type="button" class="gvc-signin-usepw" style="' + QUIET + '">Use a password instead</button>') +
+            '<button type="button" value="cancel" style="' + QUIET + '">Cancel</button>' +
           '</div>' +
-        '</form>';
+        '</div>';
       d.querySelector('.gvc-signin-why').textContent = reason || 'Sign in to open the workspace.';
-      var email = d.querySelector('input[name=email]'), pw = d.querySelector('input[name=password]');
+      var form = d.querySelector('form'), email = d.querySelector('input[name=email]'), pw = d.querySelector('input[name=password]');
+      var google = d.querySelector('.gvc-signin-google'), usePw = d.querySelector('.gvc-signin-usepw');
       var msg = d.querySelector('.gvc-signin-msg');
       try { email.value = global.localStorage.getItem(EMAIL_KEY) || ''; } catch (e) { /* no storage */ }
+      if (!office && googleSaid) { var said = googleSaid; googleSaid = ''; setTimeout(function () { msg.textContent = said; }, 0); }   // after the box is open, so a screen reader says it
+      if (form.hidden) form.style.display = 'none';
+      var toForm = function () { (email.value ? pw : email).focus(); };
       var done = function (ok) { d.close(); d.remove(); resolve(ok); };
       d.querySelector('button[value=cancel]').addEventListener('click', function () { done(false); });
-      d.querySelector('.gvc-signin-google').addEventListener('click', function () { msg.textContent = 'Opening Google…'; googleSignIn(); });
+      if (google) google.addEventListener('click', function () { msg.textContent = 'Opening Google…'; googleSignIn(); });
+      if (usePw) usePw.addEventListener('click', function () { form.hidden = false; form.style.display = 'grid'; usePw.style.visibility = 'hidden'; msg.textContent = ''; toForm(); });
       d.addEventListener('cancel', function (e) { e.preventDefault(); done(false); });
-      d.querySelector('form').addEventListener('submit', function (e) {
+      form.addEventListener('submit', function (e) {
         e.preventDefault();
         msg.textContent = 'Signing in…';
         signIn(email.value, pw.value).then(function () {
           try { if (email.value.trim()) global.localStorage.setItem(EMAIL_KEY, email.value.trim()); } catch (x) { /* no storage */ }
           done(true);
-        }, function (err) { msg.textContent = err.message; pw.select(); });
+        }, function (err) {
+          msg.textContent = /invalid login/i.test(err.message) ? 'That email and password didn\'t work.' + (office ? '' : ' On the GVC team? Use Sign in with Google.') : err.message;
+          pw.select();
+        });
       });
       doc.body.appendChild(d);
       d.showModal();
-      (email.value ? pw : email).focus();
+      if (google) google.focus(); else toForm();
     });
   }
 
@@ -926,7 +960,7 @@
   global.GVC_PROPS = {
     asMe: asMe,
     TOOLS: TOOLS, STATUSES: STATUSES,
-    signIn: signIn, signOut: signOut, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, takeGoogleReturn: takeGoogleReturn, siteReturned: siteReturned,
+    signIn: signIn, signOut: signOut, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, googleFailed: googleFailed, takeGoogleReturn: takeGoogleReturn, siteReturned: siteReturned,
     drivePass: function () { return fresh().then(function (s) { return driveToken({ action: 'mint' }, s.access_token); }); },
     list: list, load: load, create: create, findByAddress: findByAddress,
     saveCore: saveCore, saveLabel: saveLabel, mergeCore: mergeCore, saveDoc: saveDoc, saveDocument: saveDocument,

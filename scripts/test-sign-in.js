@@ -133,6 +133,9 @@ const P = require('../assets/js/property-library.js');
     check('dialog opens instead of a prompt', await dlg.isVisible(), true);
     /* the box no longer offers the team password, and an empty email is refused on screen with no request; Cancel closes it and the page stays usable */
     check('the box does not mention the team password', /team password/i.test(await dlg.innerText()), false);
+    check('Google is the one button, focused; the password form waits behind the link', await page.evaluate(() => { const d = document.querySelector('dialog.gvc-signin'), g = d.querySelector('.gvc-signin-google');
+      return [document.activeElement === g, g.getBoundingClientRect().height >= 44, d.querySelector('form').getClientRects().length]; }), [true, true, 0]);
+    await page.click('dialog.gvc-signin .gvc-signin-usepw');
     const before2 = seen.length;
     await page.fill('dialog.gvc-signin input[type=email]', '');
     await page.fill('dialog.gvc-signin input[type=password]', 'anything');
@@ -145,11 +148,12 @@ const P = require('../assets/js/property-library.js');
     await page.click('#btnSignIn');
     await dlg.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
     if (await dlg.isVisible()) {
+      await page.click('dialog.gvc-signin .gvc-signin-usepw');
       await page.fill('dialog.gvc-signin input[type=email]', 'matt@example.com');
       await page.fill('dialog.gvc-signin input[type=password]', 'wrong');
       await page.click('dialog.gvc-signin button[type=submit]');
-      await page.waitForFunction(() => /Invalid/.test(document.querySelector('dialog.gvc-signin .gvc-signin-msg').textContent));
-      check('wrong password shown in the dialog', await dlg.isVisible(), true);
+      await page.waitForFunction(() => /didn't work/.test(document.querySelector('dialog.gvc-signin .gvc-signin-msg').textContent));
+      check('wrong password: plain words, and the way in for the team', [await dlg.isVisible(), await page.locator('dialog.gvc-signin .gvc-signin-msg').innerText()], [true, 'That email and password didn\'t work. On the GVC team? Use Sign in with Google.']);
       await page.fill('dialog.gvc-signin input[type=password]', 'right');
       await page.click('dialog.gvc-signin button[type=submit]');
       await dlg.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
@@ -167,8 +171,19 @@ const P = require('../assets/js/property-library.js');
     await Promise.all([p3.waitForURL('**/auth/v1/authorize**', { timeout: 5000 }).catch(() => {}), p3.click('dialog.gvc-signin .gvc-signin-google').catch(() => {})]);
     const go = new URL(p3.url());
     check('Google: to Supabase\'s Google door, coming back to the same page', [go.pathname, go.searchParams.get('provider'), new URL(go.searchParams.get('redirect_to') || 'x:').pathname], ['/auth/v1/authorize', 'google', '/tools/todo/']);
-    check('9b: the sign-in asks for read-only Drive, lasting, without forcing Google\'s page', [go.searchParams.get('scopes'), go.searchParams.get('access_type'), go.searchParams.get('prompt')],
-      ['https://www.googleapis.com/auth/drive.readonly', 'offline', null]);
+    check('9b: the sign-in asks for read-only Drive, lasting, without forcing Google\'s page', [go.searchParams.get('scopes'), go.searchParams.get('access_type'), go.searchParams.get('prompt'), go.searchParams.get('hd')],
+      ['https://www.googleapis.com/auth/drive.readonly', 'offline', null, 'gvcrealestateteam.com']);
+    /* Google closed or refused: back on the same page, its own address kept, and told once */
+    const said3 = async path => { await p3.goto(BASE + path, { waitUntil: 'networkidle' }); await p3.locator('dialog.gvc-signin').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+      return [new URL(p3.url()).search + new URL(p3.url()).hash, await p3.locator('dialog.gvc-signin .gvc-signin-msg').innerText().catch(() => null)]; };
+    check('Google closed: the workspace opens the box again and says so, on the page they were opening',
+      await said3('/workspace/job/?listing=1-example-st&error=access_denied&error_description=x#error=access_denied&error_description=x&sb='), ['?listing=1-example-st', 'Google didn\'t finish signing you in. Try again.']);
+    await p3.click('dialog.gvc-signin button[value=cancel]');
+    check('...and says it once', await p3.evaluate(() => { GVC_PROPS.askSignIn('x'); return new Promise(r => setTimeout(() => r(document.querySelector('dialog.gvc-signin .gvc-signin-msg').textContent), 50)); }), '');
+    /* after a sign-out Google shows its list of accounts */
+    await p3.evaluate(() => GVC_PROPS.signOut());
+    const asked2 = async fn => { await Promise.all([p3.waitForURL('**/auth/v1/authorize**', { timeout: 5000 }), p3.evaluate(fn)]); const q = new URL(p3.url()).searchParams; return [q.get('prompt'), q.get('login_hint')]; };
+    check('after a sign-out: Google asks which account', await asked2(() => { GVC_PROPS.googleSignIn(); }), ['select_account', null]);
     const kept = [], asked3 = [];
     p3.on('request', r => { const m = /claim_member|drive-token/.exec(r.url()); if (m && r.method() === 'POST') asked3.push(m[0]); });
     await p3.route('**/functions/v1/drive-token', r => { kept.push({ auth: r.request().headers().authorization, body: JSON.parse(r.request().postData()) }); r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
@@ -178,7 +193,10 @@ const P = require('../assets/js/property-library.js');
     check('9b: ...only after the person has their place on the team', asked3, ['claim_member', 'drive-token']);
     check('Google return: the session kept, the tokens gone from the address', [JSON.parse(await p3.evaluate(() => localStorage.getItem('gvc.props.session')) || '{}').access_token,
       new URL(p3.url()).hash], ['ga', '']);
+    check('signed in again: the next sign-in goes straight through', await p3.evaluate(() => localStorage.getItem('gvc.signin.choose')), null);
     check('9b: nothing of Google\'s left in the address or local storage', await p3.evaluate(() => JSON.stringify(localStorage).includes('prt') || location.href.includes('prt')), false);
+    await p3.goto(BASE + '/tools/todo/?error=access_denied&error_description=x#error=access_denied&error_description=x', { waitUntil: 'networkidle' });
+    check('Connect Drive closed while signed in: still signed in, nothing said, a clean address', await p3.evaluate(() => [GVC_PROPS.signedIn(), GVC_PROPS.googleFailed(), location.search + location.hash, !!document.querySelector('dialog.gvc-signin')]), [true, false, '', false]);
     await p3.close();
     /* the site lead's page: an outside person is asked only who they are, and nothing of Google's is kept */
     const p4 = await browser.newPage(), kept4 = [];

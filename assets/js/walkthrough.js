@@ -7,7 +7,7 @@
    new VERSION never brings a tour back by itself (Matt, 2026-12-14: "the tour pops up like 50% of the time but
    I've skipped it so many times already"). "Show me around" in the account menu always starts it.
 
-     GVC_WALK.STEPS[page]        → [{ id, target, title, text, views?, can?, cannot? }]
+     GVC_WALK.STEPS[page]        → [{ id, target, title, text, views?, can?, cannot?, page?, noPage? }]
      GVC_WALK.start(page, who)   → shows the tour now; who = whoAmI() (the person's view and capabilities filter steps)
      GVC_WALK.offer(page, who)   → starts it only if this person has never seen this page's tour and never skipped one
      GVC_WALK.missing(page, who) → ids of steps whose target isn't on the page
@@ -16,7 +16,7 @@
 
    A step with no views, can or cannot is for everyone. views: ['owner','full','ops','agent','shared','site'] (GVC_SEES.of(who).view);
    a site lead (0041) has one screen and no steps at all, whatever a step's own views say;
-   can / cannot: a GVC_SEES capability the person has / lacks. The tour asks who-sees.js; it keeps no role list of its own.
+   can / cannot: a GVC_SEES capability the person has / lacks; page / noPage: a page they may / may not open. The tour asks who-sees.js; it keeps no role list of its own.
 
    KEEP IT CURRENT: when a page changes, change its steps here in the same
    commit. scripts/test-workspace.js and scripts/test-job-page.js fail when a
@@ -30,7 +30,8 @@
   var STEPS = {
     overview: [
       // optional: an agent's phone opens on this box; it isn't shown on a computer
-      { id: 'find', target: '#wsFind', views: ['agent'], optional: true, title: 'Search', text: 'Type an address or a town to find a job. For New Jersey and Florida agents it also shows what is coming to market nearby.' },
+      { id: 'find', target: '#wsFind', views: ['agent'], optional: true, title: 'Search', noPage: 'newdev', text: 'Type an address or a building to find a job.' },
+      { id: 'findNear', target: '#wsFind', views: ['agent'], page: 'newdev', optional: true, title: 'Search', text: 'Type an address or a town to find a job, and what is coming to market nearby.' },
       // optional: drawn only for some people (market buttons: every-state views and James); missing() skips them
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
       { id: 'toMake', target: '#makeCard', optional: true, title: 'What to make next', text: 'Each listing\'s next piece, and whether its facts can go on it.' },
@@ -91,9 +92,10 @@
     var S = global.GVC_SEES && who && who.role ? global.GVC_SEES.of(who) : null;
     if (S && S.view === 'site') return [];
     return (STEPS[page] || []).filter(function (s) {
-      if (!s.views && !s.can && !s.cannot) return true;
+      if (!s.views && !s.can && !s.cannot && !s.page && !s.noPage) return true;
       if (!S) return false;
-      return (!s.views || s.views.indexOf(S.view) !== -1) && (!s.can || S.can(s.can)) && (!s.cannot || !S.can(s.cannot));
+      return (!s.views || s.views.indexOf(S.view) !== -1) && (!s.can || S.can(s.can)) && (!s.cannot || !S.can(s.cannot)) &&
+        (!s.page || S.pageAllowed(s.page)) && (!s.noPage || !S.pageAllowed(s.noPage));
     });
   }
   function shown(el) { return !!(el && !el.hidden && el.getClientRects().length); }

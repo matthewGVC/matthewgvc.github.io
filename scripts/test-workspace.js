@@ -1065,7 +1065,7 @@ function part(n) {
   for (const [name, path] of [['overview', '/workspace/'], ['match', '/workspace/match/']]) {
     t = await open(browser, { path, members: [] });
     check('B5 ' + name + ': not on the team list says so', [await visible(t.page, '#gate'), await visible(t.page, '#board'),
-      ((await text(t.page, '#gate')) || '').includes('Your account isn\'t on the GVC team list yet. Ask Matt to add you.'), t.errors], [true, false, true, []]);
+      ((await text(t.page, '#gate')) || '').includes('This Google account isn\'t on the GVC team list. Sign out from the round button in the top corner and use your GVC account, or ask Matt to add you.'), t.errors], [true, false, true, []]);
     await t.ctx.close();
     // B5-fix: the team list couldn't be read: say that, never "not on the team list"
     t = await open(browser, { path, membersFail: true });
@@ -1579,7 +1579,7 @@ function part(n) {
     await t.page.click('.walk [data-w=next]');
     check('tour: Next moves on, to the agent\'s own deals', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)], ['Step 3 of 6', 'Your deals first']);
     check('tour: the Overview\'s steps, in order (Needs you, then Next two weeks, after the market buttons)', await t.page.evaluate(() => GVC_WALK.STEPS.overview.map(x => x.id)),
-      ['find', 'market', 'toMake', 'needs', 'coming', 'ownFirst', 'jobs', 'search', 'searchOwn', 'calendar', 'calendarRead', 'errors', 'account']);
+      ['find', 'findNear', 'market', 'toMake', 'needs', 'coming', 'ownFirst', 'jobs', 'search', 'searchOwn', 'calendar', 'calendarRead', 'errors', 'account']);
     check('tour: both steps point at their cards, which are on the page', await t.page.evaluate(() => ['needs', 'coming'].map(id => GVC_WALK.STEPS.overview.filter(x => x.id === id)[0].target).map(q => [q, !!document.querySelector(q)])), [['#needCard', true], ['#upCard', true]]);
     await t.page.click('.walk [data-w=skip]');
     check('tour: Skip closes it and it stays seen', [await t.page.$('.walk'), await t.page.evaluate(() => localStorage.getItem('gvc.walk.overview'))], [null, String(await t.page.evaluate(() => GVC_WALK.VERSION))]);

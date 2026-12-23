@@ -566,6 +566,7 @@ function part(n) {
     await page.goto(BASE + '/workspace/tv/?NYC');
     await page.waitForSelector('dialog.gvc-signin[open]');
     check('signed out: the sign-in box appears once', await page.locator('dialog.gvc-signin').count(), 1);
+    check('signed out: the office login\'s form straight away, no Google', [await page.locator('dialog.gvc-signin input[name=password]').isVisible(), await page.locator('.gvc-signin-google, .gvc-signin-usepw').count()], [true, 0]);
     check('signed out: nothing read yet', st.calls, 0);
     await page.context().close();
   }

@@ -684,6 +684,11 @@ async function marketOfRow(db, w) {
   return (p && p.market) || null;
 }
 
+/* no edit is waiting or half-done; a read that fails says nothing, so the run goes on as usual */
+async function nothingOpen(db) {
+  try { const r = await db.select('asana_writes', {}, 'id,status', { limit: 1, where: ['status=in.(waiting,working)'] }); return Array.isArray(r) && !r.length; } catch (e) { return false; }
+}
+
 async function writeWaiting(o) {
   const db = o.db, token = o.cfg && o.cfg.asanaToken;
   if (!token) return { done: 0, failed: 0 };
@@ -694,21 +699,22 @@ async function writeWaiting(o) {
   // the stage switch, read at use; old stage rows failed first, whatever it says; then its word for the page
   const swFile = o.switchFile || stageSwitchFile(o.home || (o.cfg && o.cfg.home));
   const sw = readStageSwitch(swFile);
-  try { failed += await failOldStageRows(db, clock(), sw); } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
+  const idle = await nothingOpen(db);   // most minutes: one read then answers for the five below
+  if (!idle) try { failed += await failOldStageRows(db, clock(), sw); } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   await sayStageSwitch(db, sw, clock(), o.stageState || SAID);
   // Start a listing's switch, said to the page beside the stage one (and only from a home the app knows: a file that is not there says nothing)
   const startFile = o.startFile || ((o.home || (o.cfg && o.cfg.home)) ? startSwitchFile(o.home || o.cfg.home) : null);
   if (startFile) await sayStartSwitch(db, readStartSwitch(startFile), clock(), o.startState);
   // a listing's dates (R9): old rows failed and half-done ones looked at whatever the switch says; then the switch's word
   const home = o.home || (o.cfg && o.cfg.home), fixFile = o.fixFile || fixSwitchFile(home), fixCall = asanaCall({ token, fetch: o.fetch, sleep: o.sleep, tries: 2, maxWait: 10 });
-  try {
+  if (!idle) try {
     failed += await failOldFixRows(db, clock());
     const h = await finishHalfDone(db, { call: fixCall, at: clock(), looked: o.fixLooked || FIX_LOOKED });
     done += h.done; failed += h.failed;
   } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   const fixSw = readFixSwitch(fixFile);
   await sayFixSwitch(db, fixSw, clock(), o.fixState || FIX_STATE);
-  const rows = await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw)] });
+  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw)] });
   for (const w of rows) {
     const isStage = w.field === 'stage', isFix = w.field === FIX.FIELD;
     if (isFix) {

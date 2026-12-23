@@ -134,12 +134,15 @@
   function setsOf(tree) {
     var ph = (tree.children || []).filter(function (c) { return c.kind === 'directory' && !c.skipped && /^photos$/i.test(c.name); })[0];
     if (!ph) return null;
-    var out = [];
+    var out = [], dirs = function (n) { return (n.children || []).filter(function (c) { return c.kind === 'directory' && !c.skipped; }); }, setName = global.GVC_DRIVE_RULES.photoSet;
+    // a set sits in Photos itself, or one folder down (Photos/Assets/Edited): last night's count finds it there too (folder-health.js)
+    var places = dirs(ph).map(function (d) { return { d: d, path: ph.name + '/' + d.name }; });
+    dirs(ph).forEach(function (h) { if (!setName(h.name) && !/^archive$/i.test(h.name)) dirs(h).forEach(function (d) { places.push({ d: d, path: ph.name + '/' + h.name + '/' + d.name }); }); });
     SETS.forEach(function (s) {
-      var d = (ph.children || []).filter(function (c) { return c.kind === 'directory' && global.GVC_DRIVE_RULES.photoSet(c.name) === s[0]; })[0];
+      var at = places.filter(function (x) { return setName(x.d.name) === s[0]; })[0], d = at && at.d;
       if (!d) return;
       var files = (d.children || []).filter(function (c) { return c.kind === 'file'; });
-      out.push({ key: s[0], label: s[1], path: ph.name + '/' + d.name, count: s[0] === 'raw' ? files.length : files.filter(function (f) { return IMG.test(f.name); }).length });
+      out.push({ key: s[0], label: s[1], path: at.path, count: s[0] === 'raw' ? files.length : files.filter(function (f) { return IMG.test(f.name); }).length });
     });
     // the tile above counts these when there is no finished set (folder-health.js), so they are drawn too
     var loose = (ph.children || []).filter(function (c) { return c.kind === 'file' && IMG.test(c.name); }).length;

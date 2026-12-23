@@ -76,7 +76,8 @@
   /* "due 14 Dec, 3 days late"; from 14 days on, whole weeks rounded down: "due 1 Dec, 2 weeks late" (the day is the task's own due day, never a weekday) */
   function lateWords(d, today) {
     var n = between(d, today);
-    return 'due ' + short(d, today) + ', ' + (n >= 14 ? Math.floor(n / 7) + ' weeks' : plural(n, 'day', 'days')) + ' late';
+    // half a year back, a day without its year reads as one still to come
+    return 'due ' + (n > 182 ? short(d) + ' ' + d.slice(0, 4) : short(d, today)) + ', ' + (n >= 14 ? Math.floor(n / 7) + ' weeks' : plural(n, 'day', 'days')) + ' late';
   }
   /* when the schedule was last read, in New York time: "Thu 17 Dec, 3:20 pm" ('' when there is no time) */
   function readWords(iso) {
@@ -93,7 +94,7 @@
   function house(dev, today) {
     var tasks = Array.isArray(dev && dev.tasks) ? dev.tasks : [];
     var h = { slug: dev.slug, label: dev.label || '', market: dev.market || '', town: dev.town || '', hasSchedule: tasks.length > 0,
-      late: [], next: [], done: [], doneMore: 0, older: [], undated: 0, upcoming: null };
+      late: [], next: [], done: [], doneRest: [], doneMore: 0, older: [], undated: 0, upcoming: null };
     var open = [], doneAll = [];
     tasks.forEach(function (t) {
       if (!t || t.parent === true || !String(t.name == null ? '' : t.name).trim()) return;   // headings are not the work, and a row with no name says nothing
@@ -119,6 +120,7 @@
     upcoming.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : byName(a, b); });
     doneAll.sort(function (a, b) { return a.doneOn < b.doneOn ? 1 : a.doneOn > b.doneOn ? -1 : byName(a, b); });   // newest first
     h.done = doneAll.slice(0, DONE_MAX);
+    h.doneRest = doneAll.slice(DONE_MAX);
     h.doneMore = Math.max(0, doneAll.length - DONE_MAX);
     h.upcoming = upcoming[0] || null;                           // the next thing due, however far off
     return h;
@@ -185,7 +187,7 @@
       h.older.length ? '<details class="st-old"><summary>' + plural(h.older.length, 'older item', 'older items') + '</summary><ul class="st-list">' + lateRows(h.older) + '</ul></details>' : '');
     if (h.next.length) out += group('next', 'Next two weeks', h.next.map(function (t) { return row(t, 'next', today); }).join(''));
     if (h.done.length) out += group('done', 'Done lately', h.done.map(function (t) { return row(t, 'done', today); }).join(''),
-      h.doneMore ? '<p class="st-more">and ' + h.doneMore + ' more</p>' : '');
+      h.doneMore ? '<details class="st-old st-more"><summary>' + h.doneMore + ' more</summary><ul class="st-list">' + h.doneRest.map(function (t) { return row(t, 'done', today); }).join('') + '</ul></details>' : '');
     if (!h.lateCount && !h.next.length && !h.done.length) out += '<p class="st-quiet">Nothing due in the next two weeks.</p>';
     if (h.undated) out += '<p class="st-foot">' + plural(h.undated, 'item has', 'items have') + ' no date.</p>';
     return out + '</article>';

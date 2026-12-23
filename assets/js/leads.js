@@ -218,11 +218,18 @@
     if (top.n === total) return 'all from ' + top.label;
     return top.n * 2 > total ? 'most from ' + top.label : '';
   }
+  /* "16 from the Casa Avenida Facebook forms and 4 from the website"; '' unless two or three places had someone (more is a list, not a sentence) */
+  function eachPlace(byDoor) {
+    var l = (byDoor || []).filter(function (d) { return d.n > 0; }).sort(function (a, b) { return b.n - a.n; });
+    if (l.length < 2 || l.length > 3) return '';
+    var w = l.map(function (d) { return d.n + ' from ' + d.label; });
+    return w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1];
+  }
   function cardText(o) {
-    var stale = o.mode === 'stale', most = mostFrom(o.byDoor, o.placeCount), core;
+    var stale = o.mode === 'stale', each = eachPlace(o.byDoor), most = mostFrom(o.byDoor, o.placeCount), core;
     var lead = stale ? 'As of ' + fmtDay(o.readDay, o.year) + ': ' : '';
     if (!o.lastDay) core = stale ? 'no one had come in on their own yet.' : 'No one has come in on their own yet.';
-    else if (o.total > 0) core = people(o.total) + ' came in on their own in the ' + (stale ? '30 days before' : 'last 30 days') + (most ? ', ' + most : '') + '. Last one on ' + fmtDay(o.lastDay, o.year) + '.';
+    else if (o.total > 0) core = people(o.total) + ' came in on their own in the ' + (stale ? '30 days before' : 'last 30 days') + (each ? ': ' + each : most ? ', ' + most : '') + '. Last one on ' + fmtDay(o.lastDay, o.year) + '.';
     else core = (stale ? 'no one had come in on their own in the 30 days before' : 'No one has come in on their own in the last 30 days') + '. The last one was on ' + fmtDay(o.lastDay, o.year) + '.';
     return lead + core + ' ' + CLOSING;
   }

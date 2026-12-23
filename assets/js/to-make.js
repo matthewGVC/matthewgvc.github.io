@@ -215,7 +215,7 @@
       if (unsure.length) say('unconfirmed', 'Not confirmed by Elliman: ' + unsure.map(word).join(', '));
     }
 
-    return { state: state, text: state === 'safe' ? 'Facts match Elliman' : parts.join(' · ') };
+    return { state: state, text: state === 'safe' ? 'Facts match Elliman' : parts.join(' · ') + (parts.length === 1 && missing.length === 1 && missing[0] === 'an agent' ? '. Its facts match Elliman' : '') };
   }
 
   /* ---------- the two lists ---------- */

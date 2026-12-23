@@ -5,7 +5,7 @@
      GVC_JP.devFacts.card(ctx, who)   → a development's Facts card: a few facts in two columns, then "All facts and milestones" (this card and
                                         dev.js's), and for the owner "Add a fact". who: { street, town, days: [[name, day]] }
      GVC_JP.devFacts.inner(ctx)       → what that opens, in its hosts #devFactsHost and #msHost; a development that is one house has it in its house's Facts card
-     GVC_JP.devFacts.html(ctx)        → the card ('' where the page is slim: agents, the shared sign-in)
+     GVC_JP.devFacts.html(ctx)        → the card (an agent reads the facts that are set, without who entered each; '' for the shared sign-in)
      GVC_JP.devFacts.wire(host, ctx)  → the owner's in-place edits and the status control
      GVC_JP.devFacts.projectOf(link)  → { gid } from a pasted Asana project link, or { say } why it isn't one
      GVC_JP.devFacts.stale(facts, today) → why the facts may be out of date, or ''
@@ -82,7 +82,7 @@
   }
 
   function html(ctx) {
-    if (ctx.slim) return '';
+    if (ctx.shared) return '';
     var esc = ctx.esc;
     if (ctx.loading || !ctx.row) return '<div class="card" id="devFactsCard" data-collapse="off"><div class="card-h"><div><h2>Development facts</h2></div></div><div id="devFactsSkel"></div></div>';
     var r = ctx.row, f = r.facts || {}, W = ctx.W, job = W.devJob(r, W.today()), note = stale(Object.assign({}, f, { completion: job.completionOn }), W.today());
@@ -90,7 +90,7 @@
     // the completion is the job's (workspace-data.js devJob): the fact, else the date Asana has open; an edit still starts from the fact
     var shownOf = function (k) { return k === 'completion' ? job.completion : f[k]; };
     var rows = FIELDS.filter(function (x) { return ctx.canEdit || shownOf(x[0]) != null && shownOf(x[0]) !== ''; }).map(function (x) {
-      var k = x[0], v = shownOf(k), has = v != null && v !== '', src = !has ? '' : k === 'completion' && job.completionFrom ? 'From ' + job.completionFrom : sourceLine(ctx, k), act = '';
+      var k = x[0], v = shownOf(k), has = v != null && v !== '', src = !has ? '' : k === 'completion' && job.completionFrom ? 'From ' + job.completionFrom : ctx.slim ? '' : sourceLine(ctx, k), act = '';
       if (ctx.canEdit) {
         if (editing && editing.key === k) {
           return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +
@@ -101,13 +101,14 @@
       return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><span class="df-k">' + esc(x[1]) + '</span><div class="df-v">' + (has ? valueHtml(ctx, k, v) : '<span class="soft">Not set</span>') +
         (src ? '<small>' + esc(src) + '</small>' : '') + '</div>' + act + '</li>';
     }).join('') + (ctx.canEdit ? ownRows(ctx) : '');
-    var dil = (f.diligence || []).filter(Boolean);
+    if (ctx.slim && !rows) return '';
+    var dil = (ctx.slim ? [] : f.diligence || []).filter(Boolean);
     var house = r.market === 'NJ' && f.kind === 'sfh';
     return '<div class="card" id="devFactsCard" data-collapse="off"><div class="card-h"><div><h2>Development facts</h2>' +
       (house && dil.length ? '<p>From the South Street folders.</p>' : '') + '</div>' +
       (ctx.canEdit ? '<div class="seg" role="group" aria-label="Status" id="dfStatus">' + STATUS.map(function (s) {
         return '<button type="button" data-status="' + s[0] + '" aria-pressed="' + (status === s[0]) + '">' + esc(s[1]) + '</button>';
-      }).join('') + '</div>' : '<span class="chip pre">' + esc((STATUS.filter(function (s) { return s[0] === status; })[0] || STATUS[0])[1]) + '</span>') + '</div>' +
+      }).join('') + '</div>' : ctx.slim ? '' : '<span class="chip pre">' + esc((STATUS.filter(function (s) { return s[0] === status; })[0] || STATUS[0])[1]) + '</span>') + '</div>' +
       (note ? '<p class="df-stale" id="dfStale">' + esc(note) + '</p>' : '') +
       '<p class="fmsg" id="dfMsg" role="alert">' + esc((editing && editing.msg) || '') + '</p>' +
       (rows ? '<ul class="log df-list" id="dfList">' + rows + '</ul>' : '<p class="soft" id="dfNone">No facts yet.</p>') +
@@ -219,7 +220,7 @@
     var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = ctx.job, u = ((ctx.row.overview || {}).units || {}).total || f.units;
     var rows = function (list) { return list.filter(function (x) { return x[1]; }).slice(0, 4).map(function (x) { return X.line(x[0], x[1]); }); };
     var sum = X.columns(rows([['Address', [who.street, who.town].filter(Boolean).join(', ')], ['Units', u ? String(u) : ''], ['Completion', job.completion ? String(job.completion) : '']]),
-      rows((ctx.slim ? [] : [['Developer', f.developer], ['Architect', f.architect]]).filter(function (x) { return x[1]; }).slice(0, 1).concat(who.days)));
+      rows((ctx.shared ? [] : [['Developer', f.developer], ['Architect', f.architect]]).filter(function (x) { return x[1]; }).slice(0, 1).concat(who.days)));
     var all = inner(ctx);
     return '<div class="card" id="devCard" data-open><div class="card-h"><div><h2>Facts</h2></div></div>' + sum + X.ways({ want: !!editing, all: 'All facts and milestones', missing: X.blanksIn(all) }) + X.panel(all, !!editing, editing ? 'both' : '') + '</div>';
   }

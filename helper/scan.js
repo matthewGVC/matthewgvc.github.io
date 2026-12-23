@@ -232,6 +232,8 @@ const DEV_FILES_MAX = 3000;   // a 3D-assets folder can hold thousands of textur
    finished file (Source and Archive subfolders are working copies, never shown). Names of folders only. */
 const EVENTS_DIR = /^(\d+\s*[-.)]\s*)?events?$/i;
 const WORKING_DIR = /^(source|archive|archived|old|previous)$/i;
+const OLD_DIR = /^_?(archives?|archived|old|previous)\b/i;
+const APPROVED_PIECES = [['brochure', /brochure/i], ['factsheet', /fact ?sheet/i], ['floorplans', /floor[ -]?plans?/i], ['finishes', /finish/i]];
 function devEvents(top, read, skip) {
   const newestIn = (dir, left) => {
     let best = null;
@@ -277,21 +279,27 @@ function devScan(abs) {
     if (skip(e)) return;
     if (!e.isDirectory()) { if (e.isFile()) looseTop++; return; }
     const top = path.join(abs, e.name), files = [];
-    (function walk(dir, left) {
+    (function walk(dir, left, old) {
       read(dir).forEach(c => {
         if (skip(c) || files.length >= DEV_FILES_MAX) return;
         const p = path.join(dir, c.name);
-        if (c.isDirectory()) { if (left > 1) walk(p, left - 1); return; }
+        if (c.isDirectory()) { if (left > 1) walk(p, left - 1, old || OLD_DIR.test(c.name)); return; }
         if (!c.isFile()) return;
         let modified = null;
         try { modified = fs.statSync(p).mtime.toISOString(); } catch (err) { /* no date */ }
-        files.push({ name: c.name, abs: p, modified });
+        files.push({ name: c.name, abs: p, modified, old: !!old });
       });
-    })(top, 4);
+    })(top, 4, OLD_DIR.test(e.name));
     const newest = files.reduce((m, f) => (f.modified && f.modified > m ? f.modified : m), '');
-    const shown = files.filter(f => FINISHED.test(f.name)).sort((a, b) => String(b.modified).localeCompare(String(a.modified))).slice(0, 5)
-      .map(f => ({ name: f.name, modified: f.modified, url: driveLink(f.abs, false) }));
+    // what is in an Archive folder is counted, never offered
+    const now = files.filter(f => !f.old && FINISHED.test(f.name)).sort((a, b) => String(b.modified).localeCompare(String(a.modified)));
+    const say = f => ({ name: f.name, modified: f.modified, url: driveLink(f.abs, false) }), shown = now.slice(0, 5).map(say);
     const g = { name: e.name, url: driveLink(top, true), count: files.length, newest: newest || null, files: shown };
+    // the approved folder: the newest PDF of each kind an agent's page offers (job-page/devfiles.js), however many newer files sit beside it
+    if (/^0\b.*approved/i.test(e.name)) {
+      g.pieces = {};
+      APPROVED_PIECES.forEach(([k, re]) => { const f = now.filter(x => /\.pdf$/i.test(x.name) && re.test(x.name))[0]; if (f) g.pieces[k] = say(f); });
+    }
     const events = devEvents(top, read, skip);
     if (events.length) g.events = events;
     groups.push(g);

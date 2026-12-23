@@ -254,7 +254,7 @@
       var d = doc.createElement('dialog');
       d.className = 'gvc-signin';
       d.setAttribute('aria-labelledby', 'gvcSigninH');
-      d.style.cssText = 'border:1px solid var(--rule,#c9c4b8);border-radius:10px;padding:22px 24px;max-width:360px;width:calc(100% - 32px);' +
+      d.style.cssText = 'margin:auto;border:1px solid var(--rule,#c9c4b8);border-radius:10px;padding:22px 24px;max-width:360px;width:calc(100% - 32px);' +
         'background:var(--paper,#f4f1ea);color:var(--ink,#00273a);font:15px/1.45 var(--sans,system-ui,sans-serif)';
       d.innerHTML =
         '<form method="dialog" style="display:grid;gap:12px">' +

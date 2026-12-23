@@ -308,6 +308,7 @@ check('M11: a departed initial (others) in Asana stays silent', m11('AE/PX', Obj
 const dev = { id: 'dev1', label: 'Example Dev', asana_project_gid: '1210000000000001', next_milestone: { early: [] } };
 const devTask = due => ({ gid: 't1', name: 'Foundation Complete', completed: false, dueOn: due, assignee: 'Ben Sample' });
 check('M12: 14 days overdue → not yet', has(M.check(dev, ctx({ asana: { tasks: [devTask('2026-10-06')] } })), 'M12').length, 0);
+check('M12: a step that may not apply is never late', has(M.check(dev, ctx({ asana: { tasks: [Object.assign(devTask('2026-09-01'), { name: 'Drone video (if applicable)' })] } })), 'M12').length, 0);
 const m12 = has(M.check(dev, ctx({ asana: { tasks: [devTask('2026-10-05')] } })), 'M12');
 check('M12: 15 days overdue → fires', m12.map(m => [m.key, m.text, m.fixAt, m.who]),
   [['M12:t1', 'Foundation Complete is open in Asana and was due on 5 Oct.', 'Asana', ['Ben Sample']]]);

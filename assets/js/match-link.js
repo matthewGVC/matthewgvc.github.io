@@ -39,7 +39,7 @@
          round, from a job page's Link Asana / Link DE (tune-ups 3): the job's
          candidates (Asana listing tasks not ignored, not another job's and not marked "[Duplicate]"; DE
          listings seen in the last 30 days, featured or the team's, same kind),
-         same street first. A job already linked is relinked: the old task or
+         same street first, then the same house number. A job already linked is relinked: the old task or
          listing lets go of it (replace).
      linkTo(api, row, link, { replace: true }) skips the "already linked" refusal.
    A change the database refuses for the person's role (only the owner, admins and ops managers
@@ -160,7 +160,7 @@
       var d = doc.createElement('dialog');
       d.className = 'gvc-link gvc-mlink';
       d.setAttribute('aria-labelledby', 'mlTitle');
-      d.style.cssText = 'border:1px solid var(--rule);border-radius:10px;padding:22px 24px;max-width:560px;width:calc(100% - 32px);background:var(--paper);color:var(--ink)';
+      d.style.cssText = 'margin:auto;border:1px solid var(--rule);border-radius:10px;padding:22px 24px;max-width:560px;width:calc(100% - 32px);background:var(--paper);color:var(--ink)';
       var noun = o.noun || 'job';   // the Errors page's showings pick a listing
       d.innerHTML = '<h2 id="mlTitle" style="font-size:22px;margin:0 0 4px">' + esc(o.title || 'Link to a job') + '</h2>' +
         '<p class="soft" style="margin:0 0 12px;font-size:13.5px" id="mlWhat"></p>' +
@@ -225,7 +225,7 @@
   var MONTH = 30 * 864e5;
   var DUPLICATE = /\[\s*duplicate\s*\]/i;   // the same test as isDuplicate in helper/asana/link.js (D167)
   function jobCandidates(row, type, list, A) {
-    var addr = addressOf(row), out = [];
+    var addr = addressOf(row), out = [], no = function (s) { return (String(s || '').match(/^\s*(\d+)/) || [])[1] || ''; };
     (list || []).forEach(function (x) {
       var c;
       if (type === 'asana') {
@@ -243,9 +243,10 @@
           sub: [raw.city, raw.status, 'DE ' + x.de_listing_id].filter(Boolean).join(' · '), street: street, current: x.de_listing_id === row.de_listing_id };
       }
       c.same = !!(addr && c.street && A && A.sameStreet(c.street, addr));
+      c.near = !!(no(addr) && no(c.street) === no(addr));   // the same house number, on a street written another way (12 Elm Ln, 12 Elm Avenue)
       out.push(c);
     });
-    var by = function (a, b) { return a.current !== b.current ? (a.current ? -1 : 1) : a.same !== b.same ? (a.same ? -1 : 1) : a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1; };
+    var by = function (a, b) { return a.current !== b.current ? (a.current ? -1 : 1) : a.same !== b.same ? (a.same ? -1 : 1) : a.near !== b.near ? (a.near ? -1 : 1) : a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1; };
     return out.sort(by);
   }
   function openForJob(o) {
@@ -258,7 +259,7 @@
         var d = doc.createElement('dialog');
         d.className = 'gvc-link gvc-mlink';
         d.setAttribute('aria-labelledby', 'mjTitle');
-        d.style.cssText = 'border:1px solid var(--rule);border-radius:10px;padding:22px 24px;max-width:560px;width:calc(100% - 32px);background:var(--paper);color:var(--ink)';
+        d.style.cssText = 'margin:auto;border:1px solid var(--rule);border-radius:10px;padding:22px 24px;max-width:560px;width:calc(100% - 32px);background:var(--paper);color:var(--ink)';
         d.innerHTML = '<h2 id="mjTitle" style="font-size:22px;margin:0 0 4px"></h2><p class="soft" style="margin:0 0 12px;font-size:13.5px" id="mjWhat"></p>' +
           '<input class="inp" id="mjSearch" type="search" aria-label="Search" autocomplete="off" style="width:100%;margin-bottom:10px">' +
           '<div id="mjList" style="max-height:min(50vh,420px);overflow:auto"></div>' +

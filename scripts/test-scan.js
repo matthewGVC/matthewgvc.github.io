@@ -141,6 +141,11 @@ function file(root, rel, date) {
   check('development: a piece links to its own file, not an archived one', ds.groups[0].events[0].pieces.map(p => p.modified.slice(0, 10)), ['2026-11-05', '2026-11-01']);
   check('an archived development is not scanned', T.dev_projects[1].scan, undefined);
   check('devScan reads names only', JSON.stringify(devScan(path.join(root, 'NJ', 'Dev'))).indexOf('Wire'), -1);
+  ['Brochure & Presentations/Brochure.pdf|2026-05-01', 'Brochure & Presentations/Archives/Brochure v1.pdf|2026-11-30', '_Archive/Fact Sheet.pdf|2026-11-30', 'Floor Plans/Unit A Floorplan.pdf|2026-05-01', 'Floor Plans/Floor Plan Book.pdf|2026-05-02', 'Finish board.png|2026-05-02']
+    .concat([1, 2, 3, 4, 5, 6].map(n => 'Renders/r' + n + '.jpg|2026-11-0' + n)).forEach(x => file(root, 'NJ/Dev/0 - Approved Assets/' + x.split('|')[0], x.split('|')[1]));
+  const ap = devScan(path.join(root, 'NJ', 'Dev')).groups[0];
+  check('development: the approved folder keeps the newest PDF of each kind, never an archived one, however many newer renders there are', [Object.keys(ap.pieces).map(k => k + ': ' + ap.pieces[k].name), ap.count, ap.files.some(f => /v1|Fact/.test(f.name))],
+    [['brochure: Brochure.pdf', 'floorplans: Floor Plan Book.pdf'], 12, false]);
   check('scan stored', Object.keys(T.properties[0].scan.weeks), ['2026-09-28']);
   check('the folder never moves the stage', [T.properties[0].stage, T.properties[0].stage_source, 'folderStage' in require('../helper/scan.js')], ['Prep', 'Asana', false]);
   check('pieces found are kept in the scan', T.properties[0].scan.found, { floorplan: '2026-10-01' });

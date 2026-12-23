@@ -298,6 +298,13 @@
       if (fixUrl) { if (main) menu.push(ext('link ' + cls, fixUrl, WHERE[fix])); else main = ext('b sm quiet ' + cls, fixUrl, WHERE[fix]); }
       else if (!main && !it.link) main = '<span class="fix say">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>';
     }
+    // the listing's Asana task was deleted: a link to it leads nowhere, so the button links the task that took its place
+    var gone = it.code === 'M2' && it.id && it.table === 'properties' ? rowOf(it.id) : null;
+    if (gone) {
+      menu = []; main = '<span class="fix say">Fix in the workspace</span>';
+      if (relinked[it.id] || (gone.asana || {}).gid && gone.asana_gid !== gone.asana.gid) { main = ''; st.push('<span class="claim">Linked. This line goes at the next sync</span>'); }
+      else if (data.canLink && L) main = '<button class="b sm primary" type="button" data-relink>Link its new task</button>';
+    }
     if (it.help != null && guideOk()) menu.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
     if (it.asanaUrl && fix !== 'Roster' && fix !== 'Asana') menu.push(ext('link asana', it.asanaUrl, 'Open in Asana'));
     if (it.deUrl && fix !== 'DE') menu.push(ext('link de', it.deUrl, 'Open on DE'));
@@ -694,6 +701,14 @@
     if (!it || busy) return;
     L.open({ link: it.link, rows: data.properties.filter(function (r) { return data.listIds && data.listIds[r.id]; }), nameOf: nameOf, what: it.job }).then(function (ok) { if (ok) load(); });
   }
+  function rowOf(id) { return data.properties.filter(function (x) { return x.id === id; })[0] || null; }
+  var relinked = {};   // linked on this visit: a listing no sync ever read has no old task to compare with
+  function relinkLine(li) {
+    var r = rowOf(li.dataset.id), msg = li.querySelector('.msg');
+    if (!r || busy) return;
+    msg.textContent = '';
+    L.openForJob({ row: r, type: 'asana', name: nameOf(r) }).then(function (ok) { if (ok) { relinked[r.id] = true; load(); } }, function (e) { msg.textContent = e.message; });
+  }
   function asideLine(li) {
     var it = data.links[li.dataset.key], msg = li.querySelector('.msg');
     if (!it || busy) return;
@@ -721,6 +736,7 @@
       return;
     }
     if (b.hasAttribute('data-link')) { linkLine(b.closest('.mline')); return; }
+    if (b.hasAttribute('data-relink')) { relinkLine(b.closest('.mline')); return; }
     // Not ours / Ignore can't be undone here: the first click asks, the second does it (overhaul 1a)
     if (b.hasAttribute('data-aside')) {
       if (!b.dataset.sure) {

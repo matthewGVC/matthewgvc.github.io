@@ -292,6 +292,11 @@ backfill's plan never fill one. `exports\zip-fill-written.json` lists every zip 
 An open listing whose Zip is still blank has the Errors line **No zip code** (M43), fixed there by the box in Fix it here or in Asana. The box starts with Elliman's zip, or
 blank when Elliman, a zip typed here and the home's other listings don't all say the same: the line then says what each has.
 
+### The Errors page
+`workspace/match/index.html` is one list: each listing on the left, and beside it a short sentence for what is wrong with one button that fixes it. Everything else about a line (its full
+sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its three-dots menu. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
+listing is linked to and roster differences are cards of their own below. An open listing Elliman's site has stopped showing has the line **Gone from Elliman** (M44, `match-check.js`), and its own page and the lists say "Not on Elliman since".
+
 ### Follow Up Boss (read-only)
 `helper/fub/read.js` is the only way this project talks to Follow Up Boss, and it can only read: one request function, the
 method written as GET, a fixed list of paths, people's rows without names, phones or emails, and caps in code (5 a second,
@@ -389,7 +394,7 @@ have a home on), one line a listing or development, and nothing at all when noth
 (`node scripts/test-since.js`): it reads only a change row's listing, time, field and source, never a price, a name or the row's note, and it
 makes no read of its own. A development's milestone and completion values are compared with what it holds now, never shown; a milestone
 filled in late, for a day over 30 days before, says nothing. The last look is kept in the browser only (`gvc.since.<email>`), never under View as. An
-ops manager's lead line says "N listings need you" with up to three names; everyone else's "N errors" is as it was.
+ops manager's lead line says "N listings need you" and the count of errors in all beside it, with up to three names; everyone else's "N errors" is as it was.
 
 ### A job that hasn't moved
 The Overview's rows carry one quiet line under the date when a job hasn't moved: 60 days in Prep ("62 days in Prep"), 90 Active with no price or stage change, 30 for a pitch (a note
@@ -424,6 +429,10 @@ something a step points at, change that step in the same commit**: `scripts/test
 Skip turns every page's tour off for good ("Show me around" in the account menu still starts it): bumping `VERSION`
 re-offers nothing.
 
+### The team's figures, and street names
+What the team has sold and its years together print from one place, `assets/js/team-figures.js`; change them there, never in a tool. `assets/js/street-name.js` writes a New York street out in full on a
+piece ("999 E57" to "999 East 57th Street") and finds one however it is typed. A development's steps for buying the land and setting up its company are left off an agent's pages (`steps`, `seesStep` and `devRows` in `assets/js/who-sees.js`; Matt, 2026-12-22: "Not for agents"); the page hides them, the database doesn't.
+
 ### Plain words and the three markets
 The team aren't developers, so the workspace never shows "DE", "helper" or a bare check code.
 `assets/js/words.js` holds the swaps (DE → Elliman; the stage stored as Live is shown as Active) and each Errors check's short name, and rewrites
@@ -442,7 +451,7 @@ The sheet is two halves, **The apartment** and **The building** (Building costs,
 building, Keys and management); a row is the building's when its field is a building fact (`GVC_FACTS.BUILDING_FACTS`,
 which now includes bikes and waitlists) or one of the seven listing fields that describe the building. A building has a page
 of its own, `workspace/building/?id=<building id>` (`assets/js/building-page.js`): read-only, one search away (Ctrl K and the
-Cheat Sheet's own search list buildings first), and never sellers, attorneys, buyers, prices or offers. It works only from the
+Cheat Sheet's own search find it; Ctrl K puts a building first only when the words are its own address), and never sellers, attorneys, buyers, prices or offers. It works only from the
 listings `GVC_SEES.inList` leaves for that person, so an agent sees nothing from a closed listing, neither the Before list nor
 a fact taken from one; `GVC_CHEAT.buildingRows` builds its facts.
 

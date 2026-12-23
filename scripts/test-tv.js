@@ -285,7 +285,7 @@ function part(n) {
       const pitch = all.filter((m) => (m.pipe.find((s) => s.on) || {}).name === 'Pitch' && m.kind !== 'chapter');
       ok('pitches: the pitch-stage deal and the open pitch, and no price on either', pitch.some((m) => /11 Hudson Street/.test(m.sceneText.replace(/\s+/g, ' '))) && pitch.some((m) => /88 Crosby Street/.test(m.sceneText.replace(/\s+/g, ' '))) && pitch.every((m) => !/\$/.test(m.sceneText)) && !/777,777|424,242/.test(text));
       const devs = all.find((m) => m.kind === 'devs'), dates = all.find((m) => m.kind === 'dates');
-      ok('the development is one row with its phase in words', /The Meridian/.test(devs.sceneText) && /DESIGN/i.test(devs.sceneText), devs.sceneText);
+      ok('the development is one row with its phase in words', /The Meridian/.test(devs.sceneText) && /BUILD/i.test(devs.sceneText), devs.sceneText);
       ok('a development\'s units never appear', !/Meridian Way|4B Meridian/.test(text));
       ok('our own purchase never appears', !/BUYSECRET/.test(text));
       SECRETS.forEach((s) => ok('never drawn: ' + s, text.indexOf(s) === -1));

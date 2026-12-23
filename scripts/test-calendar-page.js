@@ -727,6 +727,8 @@ function part(n) {
     document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5) && !e.closest('.seg')) out.push(e.tagName + '.' + e.className); });
     return [document.documentElement.scrollWidth <= 376, out];
   }), [true, []]);
+  check('375 px: a row\'s title has the whole line, with the faces up beside the time', await p.$$eval('.cal-row', rs => rs.filter(r => r.querySelector('.cal-side') && r.querySelector('.cal-side').getClientRects().length && r.querySelector('.cal-what').getClientRects().length).map(r => { const b = s => r.querySelector(s).getBoundingClientRect(); return b('.cal-side').bottom <= b('.cal-what').top + 1 && b('.cal-what').width > r.getBoundingClientRect().width * 0.8; }).every(Boolean)), true);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375.png' });
   check('375 px: seven tabs along the bottom, Calendar current', await p.$$eval('.nav a', as => [as.length, as.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.textContent.trim())]), [7, ['Calendar']]);
   check('375 px: Meetings is open, with its rows', [await p.$eval('#meetBox', e => e.open), await p.isVisible('.cal-row[data-key="m6"]')], [true, true]);
   check('375 px: the touch targets are 40 px or more (filters, Meetings, Show two more weeks, feedback count)',

@@ -27,11 +27,7 @@
   function lock() {
     var pick = document.getElementById('rosterPick');
     if (pick) {
-      var names = (B.state.agents || []).map(function (id) {
-        var a = (window.GVC_ROSTER || []).filter(function (x) { return x.id === id; })[0];
-        return '<li>' + PM._.esc(a ? a.name : id) + '</li>';
-      }).join('');
-      pick.innerHTML = '<ol style="margin:0 0 6px;padding-left:18px">' + names + '</ol><p class="note">These are the job\'s agents. Change agents on the job page.</p>';
+      pick.innerHTML = PM._.agentList(B.state.agents);
     }
     Array.prototype.forEach.call(document.querySelectorAll('#kindPick button'), function (b) { b.disabled = true; });
     ['#fAddress', '#fUnit'].forEach(function (sel) { var el = document.querySelector(sel); if (el) el.readOnly = true; });
@@ -43,7 +39,7 @@
     ready: function () { return B.ready(); },
     note: function (row) {
       if (row.kind === 'rental') return 'The kit has no postcard for a rental; this prints, but nothing expects it.';
-      if (sold && J.FIELDS('postcard-sold', row)[0] !== 'closePrice') return 'DE has no closing price for this job yet, so the card prints the last asking price.';
+      if (sold && J.FIELDS('postcard-sold', row)[0] !== 'closePrice') return 'Elliman has no closing price for this job yet, so the card prints the last asking price.';
       return '';
     },
     lay: function (doc, row, prev) {

@@ -6,6 +6,9 @@
      GVC_JP.units.houses(rows)      → (7b-2) the development's own house listings as units: the
                                       properties with its dev_project_id, archived ones and our own
                                       purchase of the land (side 'buy') left out
+     GVC_JP.units.withOff(units, rows) → Elliman's units with the development's own homes that aren't among them added (all of them when Elliman
+                                      has none). Each home that isn't on Elliman, while others are, says so in `off`: "Not on Elliman", or since when
+                                      for one last seen there more than GONE_DAYS ago (the Errors check "Gone from Elliman" waits the same)
      GVC_JP.units.html(ctx)         → the Units card ('' when there are none); ctx.unitsFrom says
                                       where they came from ('elliman' or 'workspace'). Its count line is
                                       the helper's nightly overview.units when there is one (N of TOTAL
@@ -38,7 +41,7 @@
   function of(rows, dev) {
     var D = global.GVC_DEV_ADDRESSES, A = global.GVC_ADDR, G = global.GVC_PLACES, streets = D && D.unitsAt ? D.unitsAt(typeof dev === 'string' ? { slug: dev } : dev) : [];
     if (!streets.length || !A) return [];
-    return (rows || []).map(function (r) { return Object.assign({ id: r.de_listing_id }, r.raw || {}); })
+    return (rows || []).map(function (r) { return Object.assign({ id: r.de_listing_id, lastSeen: r.last_seen || null }, r.raw || {}); })
       .filter(function (u) { return u.street && streets.some(function (s) { return A.sameStreet(u.street, s.street) && (!s.town || !G || G.sameTown(s.town, u.city)); }); })
       .map(function (u) { u.word = WORD[u.status] || u.status || ''; return u; })
       .sort(sortUnits);
@@ -46,25 +49,42 @@
   function houses(rows) {
     return (rows || []).filter(function (r) { return r && r.slug && r.stage !== 'Archived' && r.side !== 'buy'; }).map(function (r) {
       var c = r.core || {};
-      return { unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
+      return { deId: r.de_listing_id || null, unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
         price: c.price, closePrice: c.closePrice, fromAsana: true, over: !!(global.GVC_WS && global.GVC_WS.isArchived(r)), word: STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
     }).sort(sortUnits);
   }
 
-  /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 not on Elliman." */
-  function line(u) {
+  var GONE_DAYS = 3, COUNT_DAYS = 30;   // the nightly count (helper/dev-overview.js) still counts a home for 30 days after it was last seen
+  function withOff(units, rows) {
+    var A = global.GVC_ADDR, key = function (u) { return A && A.unitKey ? A.unitKey(u) : String(u || '').toUpperCase(); };
+    units = units || [];
+    units.forEach(function (u) {
+      var ago = u.word !== 'Sold' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
+      u.off = ago > GONE_DAYS ? 'Not on Elliman since ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
+      u.inCount = ago > COUNT_DAYS;
+    });
+    var ours = houses(rows).filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit); }); });
+    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !!h.off; });
+    return units.concat(ours).sort(sortUnits);
+  }
+
+  /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 not on Elliman." The homes that aren't are named
+     in the list below, so only those with no line there are counted here ("2 more not on Elliman."). */
+  function line(u, rows) {
     if (!u || !(u.total > 0)) return '';
     var parts = [];
     if (u.sold) parts.push(u.sold + ' sold');
     if (u.contract) parts.push(u.contract + ' in contract');
     parts.push((u.left != null ? u.left : Math.max(0, u.total - (u.sold || 0) - (u.contract || 0))) + ' left');
-    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (u.offElliman ? ' ' + u.offElliman + ' not on Elliman.' : '');
+    var named = (rows || []).filter(function (r) { return r.inCount; }).length, rest = Math.max(0, (u.offElliman || 0) - named);
+    var more = (rows || []).some(function (r) { return r.off; }) ? ' more' : '';
+    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (rest ? ' ' + rest + more + ' not on Elliman.' : '');
   }
 
   function money(n) { return n ? '$' + Number(n).toLocaleString('en-US') : ''; }
 
   function html(ctx) {
-    var esc = ctx.esc, I = ctx.I, units = ctx.units || [], counted = line(((ctx.row || {}).overview || {}).units);
+    var esc = ctx.esc, I = ctx.I, units = ctx.units || [], counted = line(((ctx.row || {}).overview || {}).units, units);
     if (!units.length && !counted) return '';
     if (!units.length) return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2><p>' + esc(counted) + ' None listed on Elliman yet.</p></div></div></div>';
     var count = {}; units.forEach(function (u) { count[u.word] = (count[u.word] || 0) + 1; });
@@ -79,11 +99,11 @@
         // on a phone the rooms and size sit under the unit, so price, status and Open always fit
         return '<tr><td data-sub="' + esc([rooms, size].filter(Boolean).join(' · ')) + '"><b>' + esc(u.unit || '—') + '</b></td><td class="u-wide">' + esc(rooms) + '</td>' +
           '<td class="r u-wide">' + esc(size) + '</td>' +
-          '<td class="r">' + esc(money(u.fromAsana && u.over ? u.closePrice : u.word === 'Sold' && u.closePrice ? u.closePrice : u.price)) + '</td><td>' + esc(u.word) + '</td>' +
+          '<td class="r">' + esc(money(u.fromAsana && u.over ? u.closePrice : u.word === 'Sold' && u.closePrice ? u.closePrice : u.price)) + '</td><td>' + esc(u.word) + (u.off ? '<small>' + esc(u.off) + '</small>' : '') + '</td>' +
           '<td>' + (u.jobUrl ? '<a href="' + esc(u.jobUrl) + '">' + I('arrow') + ' Open</a>'
             : u.listingUrl && /^https:\/\//.test(u.listingUrl) ? '<a href="' + esc(u.listingUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Elliman</a>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
   }
 
-  JP.units = { of: of, houses: houses, html: html, line: line };
+  JP.units = { of: of, houses: houses, withOff: withOff, html: html, line: line };
 })(typeof window !== 'undefined' ? window : globalThis);

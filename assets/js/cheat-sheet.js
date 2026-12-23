@@ -18,7 +18,8 @@
                                        [{ title, half, rows: [{ name, label, text, blank }] }] from
                                        GVC_FACTS.shown(core, job); a row with no words is left off
                                        unless blanks is true (then blank: true); a section with no
-                                       rows is left off
+                                       rows is left off. job.alsoRent (GVC_WS.alsoRent's answer) adds
+                                       its rent under the price
      GVC_CHEAT.piedATerre(core, job)   { pct, pctText, share, year } or null. pct is the unit's
                                        shares over the building's total shares (a fraction);
                                        share is pct times the building's tax figure, rounded to
@@ -28,6 +29,8 @@
      GVC_CHEAT.piedText(p)             the printed and on-screen line for piedATerre's answer
      GVC_CHEAT.withPied(secs, line)    sections() with the line set as .pied on Board and building rules, the section created
                                        (rows: []) in its place when the building has no rule rows; no line, no change
+     GVC_CHEAT.withRules(secs, job)    sections() with Board and building rules always there for a home in a building: with
+                                       no rule known the section is one line, .none 'Not known yet' (the screen's; print leaves it off)
      GVC_CHEAT.pick(rows, { closed })  the picker's list: NYC deals Prep through In contract, by
                                        place name; closed: true adds Sold, Rented, Off market and
                                        Archived. A pitch is not a deal and is left out.
@@ -104,6 +107,8 @@
         var w = words(f, core);
         if (!w && !blanks) return;
         rows.push({ name: f.name, label: f.label.replace(' (%)', ''), text: w, blank: !w });
+        var also = f.name === 'price' && job && job.alsoRent;
+        if (also && also.rent) rows.push({ name: 'alsoRent', label: also.active ? 'Also for rent' : 'Also a rental', text: '$' + commas(also.rent) + ' a month', blank: false });
       });
       if (rows.length) out.push({ title: s.title, half: s.half, rows: rows });
     });
@@ -184,9 +189,7 @@
      carrying the line as .pied; when the building has no rule rows the section is created (rows: []) at its place in the
      model's order, so the line always has a home, on screen and in print. No line: the sections as they were. */
   var RULES_TITLE = 'Board and building rules';
-  function withPied(secs, line) {
-    var out = (secs || []).slice();
-    if (!line) return out;
+  function rulesAt(out) {   // where that section is in `out`, made there when it is missing
     var rank = function (t) { for (var i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].title === t) return i; return SECTIONS.length; };
     var at = -1, i;
     for (i = 0; i < out.length; i++) if (out[i].title === RULES_TITLE) at = i;
@@ -195,7 +198,20 @@
       for (i = 0; i < out.length; i++) if (rank(out[i].title) > rank(RULES_TITLE)) { at = i; break; }
       out.splice(at, 0, { title: RULES_TITLE, half: 'building', rows: [] });
     }
+    return at;
+  }
+  function withPied(secs, line) {
+    var out = (secs || []).slice();
+    if (!line) return out;
+    var at = rulesAt(out);
     out[at] = Object.assign({}, out[at], { pied: line });
+    return out;
+  }
+  function withRules(secs, job) {
+    var out = (secs || []).slice(), core = (job && job.core) || {};
+    if (!out.length || !(core.unit || (job && job.building))) return out;   // nothing known at all, or a house with no building over it
+    var at = rulesAt(out);
+    if (!out[at].rows.length) out[at] = Object.assign({}, out[at], { none: 'Not known yet' });
     return out;
   }
 
@@ -212,5 +228,5 @@
       .sort(function (a, b) { return nm(a).localeCompare(nm(b), 'en', { numeric: true, sensitivity: 'base' }); });
   }
 
-  return { HALVES: HALVES, SECTIONS: SECTIONS, SEVEN_LISTING_FIELDS: SEVEN_LISTING_FIELDS, buildingRows: buildingRows, LIVE: LIVE, CLOSED: CLOSED, words: words, sections: sections, piedATerre: piedATerre, piedText: piedText, withPied: withPied, pick: pick };
+  return { HALVES: HALVES, SECTIONS: SECTIONS, SEVEN_LISTING_FIELDS: SEVEN_LISTING_FIELDS, buildingRows: buildingRows, LIVE: LIVE, CLOSED: CLOSED, words: words, sections: sections, piedATerre: piedATerre, piedText: piedText, withPied: withPied, withRules: withRules, pick: pick };
 });

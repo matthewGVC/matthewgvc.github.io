@@ -190,6 +190,33 @@ const save = async t => { await t.page.click('.plib-save'); await t.page.waitFor
     check(path + ': the agents note is on the page', await t.page.$eval('[data-agents-note]', e => e.textContent), 'Agents are changed on the job page. Picking here only changes what this piece prints.');
     await t.ctx.close();
   }
+  /* ---------- one status word a row, no status box; found however the street is typed; written out here, stored as it was ---------- */
+  const E57 = () => stored({ slug: '999-e57-3c', label: '999 E57, Residence 3C, New York, NY', core: { address: '999 E57', unit: '3C', state: 'NY', city: 'New York', price: 1500000, beds: 0, baths: 1, facts: {} } });
+  const hits = (t, q) => t.page.evaluate(q => { const f = document.querySelector('.plib-find'); f.value = q; f.dispatchEvent(new Event('input')); return document.querySelectorAll('.plib-pick option').length - 1; }, q);
+  t = await open(browser, { row: E57() });
+  await t.page.waitForFunction(() => document.querySelectorAll('.plib-pick option').length > 1);
+  check('the row says Active, never Live, and there is no second status box', [await t.page.$eval('.plib-pick option:nth-child(2)', e => / Active$/.test(e.textContent.trim()) && !/Live/.test(e.textContent)), await t.page.$('.plib-status')], [true, null]);
+  check('found by "East", "East 57", "E57" and the street written out; not by another street', [await hits(t, 'East'), await hits(t, 'East 57'), await hits(t, 'E57'), await hits(t, '999 East 57th Street'), await hits(t, 'West 57')], [1, 1, 1, 1, 0]);
+  await hits(t, '');
+  await load(t);
+  check('the sheet writes the street out', await t.page.evaluate(() => [window.__test.state.address, window.__test.state.unit]), ['999 East 57th Street', '3C']);
+  check('no agent on the listing: none on the sheet, and the panel says to pick one', await t.page.evaluate(() => [window.__test.state.agentIds, document.querySelector('#agentNone').hidden, document.querySelectorAll('#sheetBack .ag-card').length, /Select|Pick an agent/.test(document.querySelector('#sheetBack').textContent)]), [[], false, 0, false]);
+  await save(t);
+  check('a save asks nothing about the address and keeps the listing\'s own spelling', [t.log.dialogs, t.log.patches.map(p => p.core.address)], [[], ['999 E57']]);
+  await t.ctx.close();
+
+  /* ---------- the Brochure: a listing picked here opens as it does from its own page, unless its saved one holds uploaded photos ---------- */
+  t = await open(browser, { path: '/tools/brochure/', row: E57() });
+  await t.page.waitForFunction(() => document.querySelectorAll('.plib-pick option').length > 1);
+  await t.page.selectOption('.plib-pick', 'p1');
+  await t.page.waitForURL(/\?listing=999-e57-3c$/, { timeout: 8000 }).catch(() => {});
+  check('brochure: the listing\'s own brochure opens', new URL(t.page.url()).search, '?listing=999-e57-3c');
+  await t.ctx.close();
+  t = await open(browser, { path: '/tools/brochure/', row: Object.assign(E57(), { documents: [{ tool: 'brochure', saved_at: '2026-12-01T10:00:00Z', state: { images: [{ id: 1, name: 'a', url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', ar: 1.5, role: 'auto' }] } }] }) });
+  await load(t);
+  check('brochure: one saved with uploaded photos still loads here', [new URL(t.page.url()).search, await t.page.evaluate(() => [window.__piece.state.images.length, window.__piece.state.address])], ['', [1, '999 East 57th Street, Residence 3C']]);
+  await t.ctx.close();
+
   // job mode loads neither twice
   for (const path of ['/tools/brochure/?listing=x', '/tools/showsheet/?listing=x', '/tools/postcard/?listing=x']) {
     t = await open(browser, { path });

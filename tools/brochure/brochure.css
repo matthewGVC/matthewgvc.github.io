@@ -635,7 +635,13 @@ body.paper-half .ag.solo .ag-hero{padding:1.2in 0 1.9in;}
 /* the extra 2.14in lands in the .legal joint now, so the footer keeps its
    own tight gap on both sheets */
 
+/* no banner photo: the page starts at its text. While photos are being placed the banner stays on screen to drop one on. */
+.info.no-top.bare{--band:0in !important;}
+.info.no-top.bare .info-tr{display:none;}
 @media print{
+  .info.no-top{--band:0in !important;}
+  .info.no-top .info-tr{display:none;}
+  .page:has(> .gal-empty){display:none !important;}
   .empty-note,.over-flag{display:none !important;}
   .is-over{outline:none !important;}
 }

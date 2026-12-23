@@ -125,6 +125,28 @@ check('M1: statusSince none', M.statusSince([], 'Live'), null);
 /* a first listing Elliman shows before Asana says Active: at once, as before */
 check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep', asana: { status: 'In Prep to List', section: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep' } }), ctx({ deSeen: new Map([['900001', NOW]]) })), 'M1').map(m => m.fixAt), ['Asana']);
 
+/* ---------- M44: an open listing Elliman stopped showing (2026-12-22) ---------- */
+{
+  const at = d => '2026-10-' + d + 'T16:00:00Z', N = at('20');
+  // the listing last seen on `d`; another row read today keeps the feed fresh unless `feed` says when it was last read
+  const seen = (d, feed) => new Map([['900001', d], ['900009', feed || N]]);
+  const run = (o, deSeen, now) => has(M.check(job(o), ctx({ now: now || N, deSeen })), 'M44').map(m => [m.text, m.fixAt, m.since, m.values]);
+  const LINE = [['Not on Elliman since 15 Oct.', 'DE', '2026-10-15', { lastSeen: '2026-10-15' }]];
+  check('M44: gone more than 3 days: one plain line', run({}, seen(at('15'))), LINE);
+  check('M44: 3 days is not yet, 4 is', [run({}, seen(at('17'))).length, run({}, seen(at('16'))).length], [0, 1]);
+  check('M44: still there today: nothing', run({}, seen(N)), []);
+  check('M44: Accepted offer, In contract and a rental too', [{ stage: 'Accepted offer' }, { stage: 'In contract' }, { kind: 'rental' }].map(o => run(o, seen(at('15'))).length), [1, 1, 1]);
+  check('M44: Prep, a closed one, an archived one, our own purchase: nothing', [{ stage: 'Prep' }, { stage: 'Sold' }, { stage: 'Rented' }, { stage: 'Off market' }, { stage: 'Archived' }, { side: 'buy' }].map(o => run(o, seen(at('10'))).length), [0, 0, 0, 0, 0, 0]);
+  check('M44: never on Elliman (no number, or no row of it): nothing', [run({ de_listing_id: null }, seen(at('10'))), run({}, new Map([['900009', N]]))], [[], []]);
+  check('M44: the whole feed stale (last read 40 hours ago): nothing', run({}, seen(at('10'), '2026-10-19T00:00:00Z')), []);
+  check('M44: 14 days after "getting it ready to relist": nothing until day 15', [run({ asana: { relistAt: at('06') } }, seen(at('10'))).length, run({ asana: { relistAt: at('05') } }, seen(at('10'))).length], [0, 1]);
+  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since 15 Oct.', []]]);
+  check('M44: the year is said when it isn\'t this one', run({}, new Map([['900001', '2026-12-28T16:00:00Z'], ['900009', '2027-01-05T16:00:00Z']]), '2027-01-05T16:00:00Z').map(x => x[0]), ['Not on Elliman since 28 Dec 2026.']);
+  const kept = { list: [{ code: 'M44', key: 'M44', text: LINE[0][0], values: LINE[0][3], fixAt: 'DE', who: [], since: '2026-10-15' }], dismissed: {} };
+  check('M44: last seen not known: the stored line stays, none is made', [run({ match: kept }, null), run({}, null)], [LINE, []]);
+  check('M44: it stands alone: no line saying what Elliman "still" shows', has(M.check(job({ stage: 'In contract', asana: { statusSince: '2026-09-01' } }), ctx({ now: N, deSeen: seen(at('10')) })), 'M1').length, 0);
+}
+
 /* ---------- M2: Asana task gone (Matt's pick B, 2026-12-11: no "not on Elliman" line) ---------- */
 let m2 = has(M.check(job({ asana: { gone: '2026-10-19T07:00:00Z' } }), ctx()), 'M2');
 check('M2: gone', m2.map(m => [m.text, m.fixAt, m.since]), [['Asana task gone.', 'Asana', '2026-10-19']]);
@@ -850,8 +872,8 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-want.push('M43');
-check('key: one plain line for every code M1 to M35 except the retired M25, and M43', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 35, false]);
+want.push('M43', 'M44');
+check('key: one plain line for every code M1 to M35 except the retired M25, M43 and M44', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 36, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {

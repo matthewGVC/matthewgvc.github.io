@@ -118,8 +118,8 @@ async function followRename(client, cache, { deal, core, market, devId, others }
   const own = cache.places.find(p => p.id === deal.place_id);
   const known = cache.places.find(p => p.id !== deal.place_id && p.key === key && GP.samePlace(p, { address, town }));
   if (own && !(others || []).length && !known) {
-    if (own.key === key) return own.id;
     const patch = { key, address, label: P.labelOf(core) };
+    if (own.key === key && own.address === address && own.label === patch.label) return own.id;   // the key leaves out the street's ending, so St to Avenue still has to reach the place
     const building = await buildingFor(client, cache, split, market, address);
     if (building) patch.building_id = building.id;
     await client.update('places', { id: own.id }, patch);

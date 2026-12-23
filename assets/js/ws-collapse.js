@@ -8,6 +8,7 @@
 
      <div class="card" data-open>…           open until folded
      <div class="card" data-collapse="off">  never folds
+     …/job/?listing=x#showingsCard           opens that card and goes to it
      localStorage gvc.collapse.all = 'open'  everything open (the page tests)
 
    The title is the card's .card-h, else its first h2 or h3.
@@ -20,6 +21,8 @@
   var allOpen = false;
   try { allOpen = global.localStorage.getItem(KEY + '.all') === 'open'; } catch (e) { /* private window: defaults */ }
   var page = global.location.pathname.replace(/index\.html$/, '');
+
+  var aim = global.location.hash.slice(1);
 
   function save() { try { global.localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* nothing kept */ } }
   function headOf(card) {
@@ -54,6 +57,8 @@
     b.addEventListener('click', function (e) { e.stopPropagation(); toggle(); });
     // the title itself folds too (not the buttons and links beside it)
     head.addEventListener('click', function (e) { if (!e.target.closest('button, a, input, select, label, summary')) toggle(); });
+    // a link to this card (job/?listing=…#showingsCard): it opens, and is scrolled to once, as it is often drawn after the page's own jump
+    if (aim && card.id === aim) { aim = null; store[id] = true; set(card, true); global.requestAnimationFrame(function () { card.scrollIntoView({ block: 'start' }); }); return; }
     set(card, allOpen || (id in store ? store[id] : card.hasAttribute('data-open')));
   }
   function scan(root) { (root.querySelectorAll ? root.querySelectorAll('.card') : []).forEach(wire); }

@@ -103,7 +103,10 @@ const LIBRARY = {
     renderImgList(); renderFpList(); renderGalleryPanel(); redraw(); updateBentoNote();
   }
 };
-if (!JOB_MODE) GVC_PROPBAR.mount(Object.assign({ host: $('#propBar'), tool: 'brochure' }, LIBRARY));
+/* A listing picked here opens as it does from its own page, with the photos and plans of its folder, unless
+   its saved brochure holds photos uploaded in this tool. */
+const fromListing = doc => !['images', 'floorplans'].some(k => ((doc && doc[k]) || []).some(x => x && x.url));
+if (!JOB_MODE) GVC_PROPBAR.mount(Object.assign({ host: $('#propBar'), tool: 'brochure', fromListing }, LIBRARY));
 // webfont metrics change block heights, so re-measure once they land
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(checkOverflow);
 
@@ -181,9 +184,11 @@ window.__render = async function (s) {
   window.__rendered = false; window.__renderError = null;
   try { return await drawGiven(s); }
   catch (e) { window.__renderError = String(e && e.message || e); throw e; }
+  finally { drawing = false; }
 };
 async function drawGiven(s) {
   if (!builder) throw new Error('The brochure page did not finish loading.');
+  drawing = true;
   window.__piece.set(s);
   // every wait is capped: a font or an image that never settles must not hang the helper
   const capped = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);

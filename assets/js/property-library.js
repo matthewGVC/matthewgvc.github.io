@@ -680,13 +680,6 @@
     return false;
   }
 
-  function setStatus(id, status) {
-    if (STATUSES.indexOf(status) === -1) return Promise.reject(new Error('Unknown status: ' + status));
-    return rest('/properties?id=eq.' + id, {
-      method: 'PATCH', body: JSON.stringify({ status: status })
-    });
-  }
-
   /* ---------------- documents ---------------- */
 
   function saveDoc(id, tool, state) {
@@ -972,7 +965,7 @@
     list: list, load: load, create: create, findByAddress: findByAddress,
     saveCore: saveCore, saveLabel: saveLabel, mergeCore: mergeCore, saveDoc: saveDoc, saveDocument: saveDocument,
     hydrate: hydrate, retokenize: retokenize, docSavedAt: docSavedAt,
-    setStatus: setStatus, changesAgainst: changesAgainst,
+    changesAgainst: changesAgainst,
     putPhoto: putPhoto, photoUrls: photoUrls, removePhoto: removePhoto,
     stripPhotos: stripPhotos,
     slugOf: slugOf, slugOfCore: slugOfCore, labelOf: labelOf,

@@ -85,7 +85,7 @@ function blankUnit(){
     maxFinancing:'', assessments:'', capitalContributions:'', flipTax:'',
     building:{builtYear:'', architect:'', stories:'', residences:'', service:'', policy:'', amenities:[]},
     residence:{exposures:'', outdoor:'', ceiling:'', climate:'', features:[]},
-    agentIds:['john-gasdaska','tj-verdiglione'],
+    agentIds:[],
     disclaimer: DEFAULT_DISCLAIMER
   };
 }

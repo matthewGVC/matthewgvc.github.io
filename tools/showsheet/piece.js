@@ -79,8 +79,6 @@ const LIBRARY = {
     // the other builders read the shared feature list; a showsheet started on
     // a property made elsewhere should too (a saved sheet's own list still wins)
     if (Array.isArray(core.features) && core.features.length) state.residence.features = core.features.slice();
-    // the roster is team-level and carries between listings on purpose; a
-    // property with no agents falls back to the default pair, not the last one's
     // a property that knows its state or zip is in that market; else New York, as before
     coreMarket = (core.state || core.zip) ? GVC_LEGAL.marketOf(core) : null;
     if (coreMarket) state.market = coreMarket;
@@ -90,8 +88,7 @@ const LIBRARY = {
       const kind = GVC_FACTS.homeKind(core.propertyType, marketKey(state.market).toUpperCase());
       state.ownership = kind === 'condop' ? 'condo' : kind || '';   // a Condop's sheet is a condo's, with its own monthly costs
     }
-    state.agentIds = (core.agentIds && core.agentIds.length)
-      ? core.agentIds.slice() : BLANK_DOC.agentIds.slice();
+    state.agentIds = (core.agentIds || []).slice();   // none on the property: none here, never the last one's
     hydrateForm(); render();
   },
 

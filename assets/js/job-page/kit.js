@@ -502,13 +502,19 @@
         (x && x.mismatch && !ctx.slim ? '<div class="d kmm"><span class="code" title="' + esc(x.mismatch.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(x.mismatch.code) : x.mismatch.code)) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
   }
 
+  /* a storage or parking picture alone is not the home's photos: true when every current photo's name says it is one. `total` is how many
+     there are, where the scan kept only the newest few: with some unseen, nobody can tell, so false */
+  function sideOnly(files, total) {
+    var ph = global.GVC_KIT.realFiles(files, 'photos').filter(function (f) { return !f.archived && IMG.test(f.name || ''); });
+    return ph.length > 0 && !(total > ph.length) && ph.every(function (f) { return /\b(storage|parking)\b/i.test(String(f.name).replace(/_/g, ' ')); });
+  }
   /* a row with no piece made from the job (floorplan, photos, video): the track's state, its file's
      date and count, and its buttons */
   function trackRow(ctx, x, cur, pieces, live) {
     var esc = ctx.esc, I = ctx.I, D = JP.drive, st = STATE[x.state] || [x.state, ''];
     if (ctx.slim && x.state === 'tracked') st = ['On Drive', ''];
     var when = function (f) { return f && f.modified ? 'Updated ' + D.day(f.modified) : 'On Drive'; };
-    var file;
+    var file, side = false;
     if (x.key === 'photos' && x.file) {
       // last night's scan keeps only the newest few photos: its own count of the usable ones says how many
       // (Selects + Finals or Edits, GVC_HEALTH; a scan made before it has only edited)
@@ -516,6 +522,8 @@
       var counted = sc.usable != null ? sc.usable : sc.edited;
       var n = !live && +counted ? +counted : global.GVC_KIT.realFiles(pieces.photos, 'photos').filter(function (f) { return !f.archived && IMG.test(f.name || ''); }).length;
       file = esc([when(x.file), n ? plural(n, 'photo') : ''].filter(Boolean).join(' · '));
+      side = x.state === 'done' && sideOnly(pieces.photos, n);
+      if (side) st = ['Storage or parking only', ''];
     } else if (x.key === 'openhouse' && x.file) {
       // the open house folder holds several pieces (e-invite, trifold, flyer): its current PDFs, not "older versions"
       var nOh = global.GVC_KIT.realFiles(pieces.openhouse, 'openhouse').filter(function (f) { return !f.archived; }).length || 1;
@@ -550,7 +558,7 @@
     // the main control: the photos folder, or the one file (several plans: the menu lists each level)
     var main = !cur || levels.length ? null : x.key === 'photos' && ctx.row.drive_folder ? { open: 'photos' } : fileMain(cur, live);
     if (main && main.open === null) main = { open: x.key };
-    return { done: x.state === 'done', has: !!(cur || x.file || x.older), title: x.label, html: tile(ctx, { key: x.key, title: x.label, icon: ICON[x.key] || 'file', cls: cls, main: main, acts: lv + acts,
+    return { done: x.state === 'done' && !side, has: !!(cur || x.file || x.older), title: x.label, html: tile(ctx, { key: x.key, title: x.label, icon: ICON[x.key] || 'file', cls: cls, main: main, acts: lv + acts,
       body: '<div class="d kt-st"><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></div>' +
         (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + (step ? '<div class="d" data-step>' + step + '</div>' : '') +
         (x.mismatch && !ctx.slim ? '<div class="d kmm"><span class="code" title="' + esc(x.mismatch.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(x.mismatch.code) : x.mismatch.code)) + '</span> ' + esc(x.mismatch.text) + '</div>' : '') }) };
@@ -580,6 +588,9 @@
     return { html: '<div class="kit">' + out.join('') + '</div>' + only, done: done, of: counted, all: judgeAll(ctx, pieces, live) };
   }
 
+  /* a development's home with no folder of its own: its pieces are the development's, so the card says that and links there (ctx.parent: { slug, label }) */
+  function withDev(ctx) { return ctx.parent && !ctx.row.drive_folder ? ctx.parent : null; }
+
   /* the Marketing card: every row at once, from last night's scan (no files when the folder isn't
      linked) until Drive is read here, then from Drive. inner: the floorplans, photos and posts below. */
   /* an agent has no Folder card: when this listing was moved to a fresh folder, the way back to the folder it had (never a
@@ -589,17 +600,21 @@
     return f && f.own && DRIVE_LINK.test(f.earlierUrl || '') ? '<a class="b sm tap" data-earlier href="' + ctx.esc(asMe(f.earlierUrl)) + '" target="_blank" rel="noopener">Earlier files</a>' : '';
   }
   function html(ctx, inner) {
-    var m = JP.drive.mode(ctx);
+    var m = JP.drive.mode(ctx), dev = withDev(ctx);
+    var there = dev ? '<p id="kitDev">Its pieces are with <a class="link" href="?dev=' + encodeURIComponent(dev.slug) + '">' + ctx.esc(dev.label) + '</a>.</p>' : '';
+    // an agent reads that one line; everyone else keeps the tiles too, which say what Asana has ticked
+    if (dev && ctx.slim) return '<div class="card" id="kitCard" data-open><div class="card-h"><div><h2>Marketing materials</h2></div></div>' + there + (inner || '') + '</div>';
     var x = rowsHtml(m === 'none' ? {} : (ctx.row.scan && ctx.row.scan.pieces) || {}, ctx, false);
-    var note = m === 'none' ? 'Link the job\'s Drive folder to see its files.' : m === 'checking' ? 'Checking Drive…' : m === 'live' ? 'Reading the folder…' : '';
+    var note = dev ? '' : m === 'none' ? 'Link the job\'s Drive folder to see its files.' : m === 'checking' ? 'Checking Drive…' : m === 'live' ? 'Reading the folder…' : '';
     return '<div class="card" id="kitCard" data-open><div class="card-h"><div><h2>Marketing materials</h2>' + (ctx.slim ? '' : '<p>Each piece: made or not, up to date or not, and its files.</p>') + '</div>' +
       // someone who only opens the files gets no tally: their tiles are the pieces that exist, and a count of tracked steps would not match them
       (ctx.slim ? earlierFiles(ctx) : '<span class="chip" id="kitCount" title="The pieces tracked in Asana or made here">' + x.done + ' of ' + x.of + ' tracked done</span>') + '</div>' +
-      (note ? '<p class="soft' + (m === 'none' ? '' : ' skel-wait') + '" data-reading>' + note + '</p>' : '') + (m === 'scan' ? '<p class="soft"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open these files.</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
+      there + (note ? '<p class="soft' + (m === 'none' ? '' : ' skel-wait') + '" data-reading>' + note + '</p>' : '') + (m === 'scan' ? '<p class="soft"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open these files.</p>' : '') + '<div id="kitBody" tabindex="-1">' + x.html + '</div>' +
       '<p class="soft" id="kitMsg" role="status" style="font-size:13px;margin-top:8px">' + ctx.esc(JP.drive.msgs.kit || '') + '</p>' + (inner || '') + '</div>';
   }
 
   function wire(host, ctx) {
+    if (withDev(ctx) && ctx.slim) return;
     var r = ctx.row, msg = host.querySelector('#kitMsg'), body = host.querySelector('#kitBody');
     bindDocument();
     var count = function (x) { var c = host.querySelector('#kitCount'); if (c) c.textContent = x.done + ' of ' + x.of + ' tracked done'; };

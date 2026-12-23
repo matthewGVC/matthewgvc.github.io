@@ -15,11 +15,7 @@
   function lock() {
     var pick = document.getElementById('rosterPick');
     if (pick) {
-      var names = (B.state.agents || []).map(function (id) {
-        var a = (window.GVC_ROSTER || []).filter(function (x) { return x.id === id; })[0];
-        return '<li>' + PM._.esc(a ? a.name : id) + '</li>';
-      }).join('');
-      pick.innerHTML = '<ol style="margin:0 0 6px;padding-left:18px">' + names + '</ol><p class="note">These are the job\'s agents. Change agents on the job page.</p>';
+      pick.innerHTML = PM._.agentList(B.state.agents);
     }
     Array.prototype.forEach.call(document.querySelectorAll('#kindPick button, #marketPick button'), function (b) { b.disabled = true; });
     var qr = document.getElementById('fQr');
@@ -32,7 +28,7 @@
     note: function (row) {
       var n = [];
       if (row.market === 'NYC') n.push('The kit doesn\'t use signs in New York; this one prints all the same.');
-      if (!J.linkOf(row)) n.push('No DE listing link yet: the QR points at the team\'s site.');
+      if (!J.linkOf(row)) n.push('No Elliman listing link yet: the QR points at the team\'s site.');
       return n.join(' ');
     },
     lay: function (doc, row, prev) {

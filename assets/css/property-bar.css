@@ -36,10 +36,8 @@
 .plib-find:focus-visible{border-color:var(--sky);outline:2px solid var(--sky);outline-offset:1px;}
 .plib-save{flex:none;white-space:nowrap;}
 
-/* the status select and the way through to the Properties page share a row,
-   so the link costs the bar no extra height */
+/* the way through to the Properties page */
 .plib-foot{display:flex;align-items:center;gap:10px;margin-top:8px;}
-.plib-status{flex:none;width:auto;min-width:10em;}
 .plib-more{margin-left:auto;flex:none;font:400 11px var(--mono);color:var(--ink-soft);
   text-decoration:none;border-bottom:1px solid var(--rule);padding-bottom:1px;white-space:nowrap;}
 .plib-more:hover{color:var(--ink);border-bottom-color:var(--ink);}
@@ -48,7 +46,7 @@
 /* ---------- the two dropdowns ----------
    Matched to the builders' own fields, with the platform arrow replaced by
    ours so the control is the same height and colour on every OS. */
-.plib-pick,.plib-status{
+.plib-pick{
   appearance:none;-webkit-appearance:none;
   border:1px solid var(--rule);border-radius:6px;background-color:#fff;
   padding:7px 30px 7px 9px;font:500 12.5px var(--sans-body);color:var(--ink);
@@ -57,8 +55,8 @@
   background-repeat:no-repeat;background-position:right 10px center;background-size:11px 7px;
   transition:border-color .15s,box-shadow .15s;
 }
-.plib-pick:hover,.plib-status:hover{border-color:var(--cyan);}
-.plib-pick:focus-visible,.plib-status:focus-visible{
+.plib-pick:hover{border-color:var(--cyan);}
+.plib-pick:focus-visible{
   border-color:var(--sky);outline:2px solid var(--sky);outline-offset:1px;}
 /* the placeholder row reads as a prompt, not as a property */
 .plib-pick:has(option[value='']:checked){color:var(--ink-soft);font-weight:400;}

@@ -18,6 +18,9 @@
   var files = ['who-sees.js', 'markets.js', 'drive-rules.js', 'drive-web.js', 'drive.js', 'folder-health.js', 'job-facts.js', 'sheet-job.js', 'piece-job.js', 'piece-stale.js', 'workspace-shell.js']
     .filter(function (f) { return !(f === 'markets.js' && window.GVC_MARKETS) && !(f === 'job-facts.js' && window.GVC_FACTS) && !(f === 'who-sees.js' && window.GVC_SEES); })
     .map(function (f) { return A + f; });
+  // the street written out, and the team's words (the standalone tools with a property bar have them already)
+  if (!window.GVC_STREET) files.unshift(A + 'address-aliases.js', A + 'street-name.js');
+  if (!window.GVC_WORDS) files.unshift(A + 'words.js');
   if (!window.GVC_IMAGES) files.push(A + 'images.js');
   // the sign-in and the job's rows come through the property library (the Postcard doesn't load it itself)
   if (!window.GVC_PROPS) files.unshift(A + 'supabase-config.js', A + 'property-library.js');

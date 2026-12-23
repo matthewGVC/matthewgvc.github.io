@@ -15,10 +15,12 @@
      GVC_SITE.mount(host, { now })    draws the screen; resolves with what it drew
 
    The rules (the plan's numbers, kept here so the test can hold them): only a task with no subtasks of its own is listed;
-   Late = not ticked off and due in the last 30 days (older ones are one muted line at the block's foot); Next two weeks =
+   what is late and what is next is GVC_DEVBUILD.lateAndNext, the development page's own rule, so both say the same number.
+   Late = not ticked off and past its due day; the ones over 30 days late sit folded at the group's foot and are counted
+   with the rest; Next two weeks =
    not ticked off, due today to 14 days out; Done lately = ticked off in the last 7 days, at most 3; an unticked task with
    no due date is only counted. Days are New York days. The page never says where the schedule is kept or who reads it.
-   Needs (browser): markets.js, property-library.js, who-sees.js, skeleton.js.
+   Needs (browser): dev-build.js, markets.js, property-library.js, who-sees.js, skeleton.js.
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -27,6 +29,8 @@
 })(typeof window !== 'undefined' ? window : globalThis, function (global) {
   'use strict';
 
+  var BUILD = typeof module === 'object' && module.exports ? require('./dev-build.js') : null;
+  var rules = function () { return BUILD || global.GVC_DEVBUILD; };
   var LATE_DAYS = 30, AHEAD_DAYS = 14, DONE_DAYS = 7, DONE_MAX = 3, STALE_HOURS = 24;
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -59,19 +63,20 @@
   };
   var utc = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); };
   var between = function (a, b) { return Math.round((utc(b) - utc(a)) / 864e5); };   // whole days from a to b
-  var short = function (d) { return +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1]; };
-  var withDow = function (d) { return DOW[new Date(utc(d)).getUTCDay()] + ' ' + short(d); };
+  // the year is said when it isn't today's (leave today out and it never is)
+  var short = function (d, today) { return +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1] + (today && d.slice(0, 4) !== today.slice(0, 4) ? ' ' + d.slice(0, 4) : ''); };
+  var withDow = function (d, today) { return DOW[new Date(utc(d)).getUTCDay()] + ' ' + short(d, today); };
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
 
   /* "today", "tomorrow", else "Tue 22 Dec" */
   function dayWord(d, today) {
     var n = between(today, d);
-    return n === 0 ? 'today' : n === 1 ? 'tomorrow' : withDow(d);
+    return n === 0 ? 'today' : n === 1 ? 'tomorrow' : withDow(d, today);
   }
   /* "due 14 Dec, 3 days late"; from 14 days on, whole weeks rounded down: "due 1 Dec, 2 weeks late" (the day is the task's own due day, never a weekday) */
   function lateWords(d, today) {
     var n = between(d, today);
-    return 'due ' + short(d) + ', ' + (n >= 14 ? Math.floor(n / 7) + ' weeks' : plural(n, 'day', 'days')) + ' late';
+    return 'due ' + short(d, today) + ', ' + (n >= 14 ? Math.floor(n / 7) + ' weeks' : plural(n, 'day', 'days')) + ' late';
   }
   /* when the schedule was last read, in New York time: "Thu 17 Dec, 3:20 pm" ('' when there is no time) */
   function readWords(iso) {
@@ -88,27 +93,28 @@
   function house(dev, today) {
     var tasks = Array.isArray(dev && dev.tasks) ? dev.tasks : [];
     var h = { slug: dev.slug, label: dev.label || '', market: dev.market || '', town: dev.town || '', hasSchedule: tasks.length > 0,
-      late: [], next: [], done: [], doneMore: 0, older: 0, undated: 0, upcoming: null };
-    var upcoming = [], doneAll = [];
+      late: [], next: [], done: [], doneMore: 0, older: [], undated: 0, upcoming: null };
+    var open = [], doneAll = [];
     tasks.forEach(function (t) {
-      if (!t || t.parent === true) return;                      // headings are not the work
-      var due = dayOf(t.dueOn), item = { name: String(t.name == null ? '' : t.name), section: t.section ? String(t.section) : '', milestone: t.milestone === true, due: due };
+      if (!t || t.parent === true || !String(t.name == null ? '' : t.name).trim()) return;   // headings are not the work, and a row with no name says nothing
+      var due = dayOf(t.dueOn), item = { name: String(t.name == null ? '' : t.name), section: t.section ? String(t.section) : '', milestone: t.milestone === true, due: due, dueOn: due };
       if (t.completed === true) {
         var c = doneDay(t.completedAt);
         if (c && between(c, today) >= 0 && between(c, today) <= DONE_DAYS) { item.doneOn = c; doneAll.push(item); }
         return;
       }
       if (!due) { h.undated++; return; }
-      var ago = between(due, today);                            // > 0: the day has passed
-      if (ago > LATE_DAYS) h.older++;
-      else if (ago > 0) { item.daysLate = ago; h.late.push(item); }
-      else {
-        upcoming.push(item);
-        if (-ago <= AHEAD_DAYS) h.next.push(item);
-      }
+      open.push(item);
     });
+    var when = rules().lateAndNext(open, today);
+    when.late.forEach(function (x) { x.daysLate = between(x.due, today); (x.daysLate > LATE_DAYS ? h.older : h.late).push(x); });
+    var upcoming = when.ahead.slice();
+    h.next = upcoming.filter(function (x) { return between(today, x.due) <= AHEAD_DAYS; });
     var byName = function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; };
-    h.late.sort(function (a, b) { return a.due < b.due ? 1 : a.due > b.due ? -1 : byName(a, b); });          // newest due day first: the least late on top
+    var newest = function (a, b) { return a.due < b.due ? 1 : a.due > b.due ? -1 : byName(a, b); };          // newest due day first: the least late on top
+    h.late.sort(newest);
+    h.older.sort(newest);
+    h.lateCount = h.late.length + h.older.length;
     h.next.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : byName(a, b); });
     upcoming.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : byName(a, b); });
     doneAll.sort(function (a, b) { return a.doneOn < b.doneOn ? 1 : a.doneOn > b.doneOn ? -1 : byName(a, b); });   // newest first
@@ -120,7 +126,7 @@
 
   /* the board's order: a house with something late first, then by the day of its next due thing (none last), then by name */
   function order(a, b) {
-    var la = a.late.length ? 0 : 1, lb = b.late.length ? 0 : 1;
+    var la = a.lateCount ? 0 : 1, lb = b.lateCount ? 0 : 1;
     if (la !== lb) return la - lb;
     var na = a.upcoming ? a.upcoming.due : '9999', nb = b.upcoming ? b.upcoming.due : '9999';
     if (na !== nb) return na < nb ? -1 : 1;
@@ -136,8 +142,8 @@
     houses.forEach(function (h) { if (h.upcoming && (!next || h.upcoming.due < next.on)) next = { name: h.upcoming.name, house: h.label, on: h.upcoming.due }; });
     return {
       houses: houses, bare: bare, next: next,
-      lateCount: houses.reduce(function (n, h) { return n + h.late.length; }, 0),
-      lateHouses: houses.filter(function (h) { return h.late.length; })
+      lateCount: houses.reduce(function (n, h) { return n + h.lateCount; }, 0),
+      lateHouses: houses.filter(function (h) { return h.lateCount; })
     };
   }
 
@@ -164,7 +170,7 @@
 
   /* ---------- drawing ---------- */
   function row(it, kind, today) {
-    var when = kind === 'late' ? lateWords(it.due, today) : kind === 'done' ? (it.doneOn === today ? 'today' : withDow(it.doneOn)) : it.due ? dayWord(it.due, today).replace(/^./, function (c) { return c.toUpperCase(); }) : '';
+    var when = kind === 'late' ? lateWords(it.due, today) : kind === 'done' ? (it.doneOn === today ? 'today' : withDow(it.doneOn, today)) : it.due ? dayWord(it.due, today).replace(/^./, function (c) { return c.toUpperCase(); }) : '';
     if (kind === 'done') return '<li class="st-row dn' + (it.milestone ? ' ms' : '') + '"><span class="st-name">' + (it.milestone ? '<i class="st-ms" aria-hidden="true"></i><span class="sr">Milestone: </span>' : '') + esc(it.name) + '</span><span class="st-when">' + esc(when) + '</span></li>';
     return '<li class="st-row' + (it.milestone ? ' ms' : '') + '"><span class="st-name">' + (it.milestone ? '<i class="st-ms" aria-hidden="true"></i><span class="sr">Milestone: </span>' : '') + esc(it.name) + '</span>' +
       '<span class="st-meta"><span class="st-when">' + esc(when) + '</span>' + (it.section ? '<span class="st-sec">' + esc(it.section) + '</span>' : '') + '</span></li>';
@@ -174,15 +180,14 @@
   }
   function houseHtml(h, today, lvl) {
     var out = '<article class="st-house" data-slug="' + esc(h.slug) + '"><header class="st-hh"><h' + lvl + ' class="st-hname">' + esc(h.label) + '</h' + lvl + '>' + (h.town ? '<span class="st-town">' + esc(h.town) + '</span>' : '') + '</header>';
-    if (h.late.length) out += group('late', 'Late \u00b7 ' + h.late.length, h.late.map(function (t) { return row(t, 'late', today); }).join(''));
+    var lateRows = function (list) { return list.map(function (t) { return row(t, 'late', today); }).join(''); };
+    if (h.lateCount) out += group('late', 'Late \u00b7 ' + h.lateCount, lateRows(h.late),
+      h.older.length ? '<details class="st-old"><summary>' + plural(h.older.length, 'older item', 'older items') + '</summary><ul class="st-list">' + lateRows(h.older) + '</ul></details>' : '');
     if (h.next.length) out += group('next', 'Next two weeks', h.next.map(function (t) { return row(t, 'next', today); }).join(''));
     if (h.done.length) out += group('done', 'Done lately', h.done.map(function (t) { return row(t, 'done', today); }).join(''),
       h.doneMore ? '<p class="st-more">and ' + h.doneMore + ' more</p>' : '');
-    if (!h.late.length && !h.next.length && !h.done.length) out += '<p class="st-quiet">Nothing due in the next two weeks.</p>';
-    var foot = [];
-    if (h.older) foot.push(plural(h.older, 'older item is', 'older items are') + ' still not ticked off');
-    if (h.undated) foot.push(plural(h.undated, 'item has', 'items have') + ' no date');
-    if (foot.length) out += '<p class="st-foot">' + foot.map(esc).join('. ') + '.</p>';
+    if (!h.lateCount && !h.next.length && !h.done.length) out += '<p class="st-quiet">Nothing due in the next two weeks.</p>';
+    if (h.undated) out += '<p class="st-foot">' + plural(h.undated, 'item has', 'items have') + ' no date.</p>';
     return out + '</article>';
   }
 

@@ -48,7 +48,10 @@
   function html(ctx) {
     var W = ctx.W, I = ctx.I, esc = ctx.esc, r = ctx.row, j = ctx.job, ms = r.milestones || {}, nx = [];
     var keys = ctx.sfh && r.schedule ? HOUSE_KEYS : W.DEV_KEYS;
-    if (j.next) nx.push('<span class="dmk planned' + (j.next.overdue ? ' over' : '') + '">' + esc('Next: ' + j.next.label + (j.next.on ? ', ' + W.fmtDay(j.next.on) : '') + (j.next.overdue ? ' (overdue)' : '')) + '</span>');
+    // the schedule's own next step when there is one (dev-build.js lateAndNext); a day that has passed is late, never next
+    var B = global.GVC_DEVBUILD, step = r.schedule && B ? B.lateAndNext(B.workItems(r.schedule), W.today()).next : null;
+    var next = step ? { label: step.name, on: step.dueOn } : j.next && !(r.schedule && j.next.overdue) ? j.next : null;
+    if (next) nx.push('<span class="dmk planned' + (next.overdue ? ' over' : '') + '">' + esc((next.overdue ? 'Late: ' : 'Next: ') + next.label + (next.on ? ', ' + W.fmtDay(next.on) : '')) + '</span>');
     if (j.construction) nx.push('<span>' + esc('Construction ' + j.construction.done + ' of ' + j.construction.total) + '</span>');
     // a single-house development opens Asana from the page header only
     return '<div class="card" id="msCard"><div class="card-h"><div><h2>Milestones</h2><p>Filled in from Asana, the South Street folders and Elliman.' +

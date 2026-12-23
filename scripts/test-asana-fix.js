@@ -181,6 +181,9 @@ const texts = [];
 [['M9', { exclusiveExpiresOn: '2026-12-20' }], ['M34', { ccOn: '2026-12-01' }], ['M33', { closedOn: '2027-03-03' }], ['M5', { de: '2026-11-20' }], ['M24', { aoDate: '2026-10-01', csDate: '2026-10-02' }], ['M26', { de: '10021' }]].forEach(x => {
   const o = offer(x[0], x[1], x[0] === 'M33' ? row({ [F.closedOn]: '2027-03-03' }) : row()); texts.push(o.ask || '', o.note || ''); o.options.forEach(p => texts.push(p.label, (p.use && p.use.label) || '')); });
 const bad = t => WORDS.BANNED.some(b => b.test(t)) || /\bM\d+\b|\b(AO|CS|CC) Date\b|—/.test(t);
+const few = (code, values, key) => FX.brief({ code, key: key || code, values }, TODAY);
+check('a line in few words: this year is left off, another year is said; a line with more to explain keeps its own words', [few('M34', { ccOn: '2026-07-31' }), few('M9', { exclusiveExpiresOn: '2025-09-20' }), few('M27', { exclusiveExpiresOn: '2027-01-01' }), few('M43', { de: '10021' }), few('M43', { de: '10021', disagree: ['10021', '10022'] }), few('M34', {}), few('M33', { closedOn: '2027-03-03' })],
+  ['Closing was due 31 Jul. Did it close?', 'Exclusive ended 20 Sep 2025', 'Exclusive ends 1 Jan 2027', 'No zip code. Elliman says 10021', null, null, null]);
 check('there are sentences to read', texts.filter(Boolean).length > 60, true);
 check('no sentence says "DE", "helper", a check code or an Asana field\'s own shorthand', texts.filter(bad), []);
 check('a stored reason starts lower-case or with Asana, and has no full stop at its end', Object.values(FX.SAY).filter(t => !/^([a-z]|Asana)/.test(t) || /\.$/.test(t)), []);

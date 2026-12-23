@@ -240,7 +240,7 @@ function fakeDb(T, o) {
     check('e2e showsheet: laid out, nothing missing', sheet.why, undefined);
     check('e2e showsheet: two photos and the plan, inline, from the folder', [sheet.state.photos.length, sheet.state.photos.every(p => /^data:image\//.test(p.src)), /^data:image\//.test(sheet.state.floorplan || ''), sheet.paper],
       [2, true, true, 'a5']);
-    check('e2e showsheet: the job\'s facts and the sheet\'s own wording', [sheet.state.address, sheet.state.price, sheet.state.residence.features], ['100 Example St', '$4,500,000', ['Kept wording']]);
+    check('e2e showsheet: the job\'s facts and the sheet\'s own wording', [sheet.state.address, sheet.state.price, sheet.state.residence.features], ['100 Example Street', '$4,500,000', ['Kept wording']]);
     check('e2e showsheet: built_from names the files it printed', [sheet.builtFrom.photos.front.path, sheet.builtFrom.photos.back.path, sheet.builtFrom.floorplan.path, sheet.builtFrom.via],
       ['Photos/Edited/01.jpg', 'Photos/Edited/02.jpg', 'Floorplan/v2/Plan v2.jpg', 'helper']);
     check('e2e showsheet: what is kept has paths, no pictures', [JSON.stringify(sheet.storable).includes('data:'), sheet.storable.photos.map(p => p.path)], [false, ['Photos/Edited/01.jpg', 'Photos/Edited/02.jpg']]);

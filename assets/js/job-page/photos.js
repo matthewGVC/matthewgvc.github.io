@@ -8,7 +8,9 @@
    Finals, Edits, Virtual Staged, PS, Print, Web, and Raw (a count only, never
    opened). The set shown first is the first usable one (usablePhotos:
    Selects when it has photos, then Finals, else Edits), else the first set
-   with photos. Thumbnails only from JPG / PNG / WebP, read four at a time as
+   with photos. When neither Finals nor Edits has any, the photos lying loose
+   in Photos\ are a set too, as the Photos tile counts them (folder-health.js).
+   Thumbnails only from JPG / PNG / WebP, read four at a time as
    they scroll into view, shrunk to 400 px and kept for this page visit. A
    file Drive won't serve within the time limit says "Drive hasn't
    downloaded this yet." on its own tile.
@@ -137,6 +139,9 @@
       var files = (d.children || []).filter(function (c) { return c.kind === 'file'; });
       out.push({ key: s[0], label: s[1], path: ph.name + '/' + d.name, count: s[0] === 'raw' ? files.length : files.filter(function (f) { return IMG.test(f.name); }).length });
     });
+    // the tile above counts these when there is no finished set (folder-health.js), so they are drawn too
+    var loose = (ph.children || []).filter(function (c) { return c.kind === 'file' && IMG.test(c.name); }).length;
+    if (loose && !out.some(function (s) { return (s.key === 'finals' || s.key === 'edits') && s.count; })) out.unshift({ key: 'loose', label: 'Photos', path: ph.name, count: loose });
     return out;
   }
 
@@ -321,5 +326,5 @@
     });
   }
 
-  JP.photos = { html: html, wire: wire };
+  JP.photos = { html: html, wire: wire, setsOf: setsOf };
 })(window);

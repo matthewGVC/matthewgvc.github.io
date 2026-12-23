@@ -11,8 +11,10 @@
    next. Grouped by STATE (New Jersey, Florida, New York, then "No state yet": order from GVC_MARKETS.devOrder, a person's own
    state first), and inside a state in a development's life order: under way (overdue, then next date), "In the pipeline" (lines
    from Jonathan's ND Pipeline the workspace has no development for: lighter rows, no job page), then folded Paused and Finished.
-   A development with no milestones says "Not tracked yet", never six empty bars. Every line fed by the pipeline says the
-   pipeline's own section word and how fresh it is (assets/js/dev-pipeline.js does the grouping and the words).
+   A development with no milestones says "Not tracked yet", never six empty bars. Every line fed by the pipeline carries the
+   pipeline's own section word and the month it was last touched, in grey (assets/js/dev-pipeline.js does the grouping and the words);
+   one sentence at the top says what the grey words are. A development with no town or homes of its own takes its line's.
+   One the person may list but not open (an agent and a paused or finished one) is a name without a link.
    Start a development (R12): the button beside the filters and "Start this development" on a pipeline line lead to workspace/start-development/. Drawn
    only for someone who-sees.js says may (can('startDev') and the page start-dev) and only for the markets its switch names; nobody until then.
    An NJ or FL agent (GVC_SEES devStates) gets their own state's lines only: no archived toggle, lead sentence or owner controls.
@@ -35,6 +37,7 @@
   var FOLDED = [['paused', 'Paused'], ['finished', 'Finished'], ['archived', 'Archived']];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var NOT_YET = 'Not listed yet';
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
   function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MON[d.getMonth()]; }
 
@@ -42,7 +45,7 @@
   function unitsWord(row, u) {
     var M = global.GVC_DEVMS;
     if (!u || !(+u.total > 0)) return null;
-    if (M.kindOf(row) === 'sfh' && +u.total === 1) return +u.sold ? 'Sold' : +u.contract ? 'In contract' : +u.listed ? 'For sale' : 'Not listed yet';
+    if (M.kindOf(row) === 'sfh' && +u.total === 1) return +u.sold ? 'Sold' : +u.contract ? 'In contract' : +u.listed ? 'For sale' : NOT_YET;
     return u.left + ' of ' + u.total + ' left';
   }
 
@@ -67,7 +70,7 @@
     var segs = j.phases.map(function (p, i) {
       var cur = i === j.stageIdx && p.state !== 'done', note = '';
       if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>';
-      if (p.key === 'build' && j.construction) note += '<span class="nd-build">' + esc(j.construction.done + ' of ' + j.construction.total) + '</span>';
+      if (p.key === 'build' && j.construction) note += '<span class="nd-build">' + esc(j.construction.done + ' of ' + j.construction.total + ' steps done') + '</span>';
       var word = p.state === 'done' ? 'done' : p.state === 'progress' ? 'in progress' : 'not started';
       return '<li class="nd-seg ' + p.state + (cur ? ' cur' : '') + '"><i aria-hidden="true"></i><b>' + esc(p.name) + '</b><span class="sr">: ' + word + '</span>' + note + '</li>';
     }).join('');
@@ -83,7 +86,7 @@
       '<div class="nd-bar"><label class="search nd-q"><input id="ndQ" type="search" placeholder="Search developments" aria-label="Search developments"></label>' +
       '<div class="seg mkt" role="group" aria-label="Market" id="ndMkt" hidden></div>' +
       '<label class="nd-arch" id="ndArchL" hidden><input type="checkbox" id="ndArch"> Show archived</label><a class="b nd-start" id="ndStart" href="../start-development/" hidden>Start a development</a></div>' +
-      '<section class="card nd-link" id="ndLink" hidden><h3>To link</h3><ul id="ndLinkL"></ul></section>' +
+      '<section class="card nd-link" id="ndLink" hidden><h3>To link <span class="n" id="ndLinkN"></span></h3><ul id="ndLinkL"></ul></section>' +
       '<div id="ndList"></div><p class="nd-foot" id="ndFoot"></p>';
     var $ = function (id) { return host.querySelector('#' + id); };
     if (SK) SK.show($('ndList'), 'dev', 6);
@@ -101,7 +104,7 @@
       j.lot.all.forEach(function (n) { if (ns.indexOf(String(n)) === -1) ns.push(String(n)); });
       ns = ns.sort().filter(function (n) { return link[n] || j.lot.all.indexOf(+n) === -1; });
       if (ns.length > 1 || (ns.length && link[ns[0]])) return '<div class="nd-lot">' + ns.map(function (n) { return link[n] ? '<a href="../job/' + esc(link[n]) + '">House ' + esc(n) + '</a>' : '<span>House ' + esc(n) + '</span>'; }).join('<i aria-hidden="true">·</i>') + '</div>';
-      return !j.unitsWord && PL.homesWord(lines) ? '<small>' + esc(PL.homesWord(lines)) + '</small>' : '';   // the units line already says how many
+      return !j.unitsWord && !j.lineHomes && PL.homesWord(lines) ? '<small>' + esc(PL.homesWord(lines)) + '</small>' : '';   // the units line already says how many
     }
     function build() {
       // an NJ or FL agent sees their own state's developments whatever their status (S.inList would cut a paused or finished one); everyone else as before
@@ -110,8 +113,12 @@
       rows.forEach(function (r) { rowOf[r.id] = r; });
       houses.forEach(function (h) { var on = h.est && h.est.on ? day(h.est.on) : day(h.est); if (on && on >= today) est[h.id] = on; });
       jobs = all.filter(function (j) { return j.type === 'development'; }).map(function (j) {
+        var d = devJob(rowOf[j.id], j, today), ls = pipe.filter(function (r) { return r.dev_project_id === j.id && !r.gone_at; });
+        // its own town and number of homes first, else its pipeline line's (a lot has a line a house)
+        d.town = d.town || ls.map(function (r) { return r.town; }).filter(Boolean)[0] || '';
+        d.lineHomes = d.unitsWord ? 0 : ls.reduce(function (n, r) { return n + (+r.units > 0 ? +r.units : 0); }, 0);
         // a folded home's Est. Listing Date still ahead: the target when the pipeline has none ahead
-        return Object.assign(devJob(rowOf[j.id], j, today), { lot: lotOf(rowOf[j.id]), homeEst: (j.homes || []).map(function (h) { return est[h.id]; }).filter(Boolean).sort()[0] || null });
+        return Object.assign(d, { lot: lotOf(rowOf[j.id]), homeEst: (j.homes || []).map(function (h) { return est[h.id]; }).filter(Boolean).sort()[0] || null });
       }).filter(seen);
       // a development whose every home is a listing this person may list leaves the rows
       var mine = all.filter(S.inList), kept = W.onceEach(mine, jobs), byId = {};
@@ -146,18 +153,20 @@
     // a completion date that has gone by (the Facts card's reading of "Q1 2026", "2027" and the like)
     function passed(c) { var F = global.GVC_JP && global.GVC_JP.devFacts, e = F && F.completionEnd(c); return !!e && e < W.today(); }
     var stall = null;
-    var freshHtml = function (r) {
+    // alone: nothing of the line's stands before it, so a month by itself would read as the building's own date: only an old one is said, in full
+    var freshHtml = function (r, alone) {
       if (stall) return '';   // the read itself has stopped: no line says how fresh it is
       var fr = PL.freshness(r, new Date());
-      return fr.text ? '<span class="nd-fresh' + (fr.stale ? ' stale' : '') + '">' + esc(fr.text) + '</span>' : '';
+      if (alone && !fr.stale) return '';
+      return fr.text ? '<span class="nd-fresh' + (fr.stale ? ' stale' : '') + '" title="' + esc(fr.text) + '">' + esc(alone ? fr.text : fr.text.replace(/^(Updated|Not updated since) /, '')) + '</span>' : '';
     };
-    /* the pipeline's own section word, as plain muted text ("Pipeline list: Imminent"); nothing when it only repeats the group the
-       line sits in (the section Pause under Paused). A paused development whose line says Imminent keeps it: that disagreement is meant to show */
-    var SAME = { paused: ['pause', 'paused'], finished: ['finished'], archived: ['archived'] };
+    /* the pipeline's own section word, as plain muted text ("Imminent"; the page says once whose word it is); nothing when it only repeats
+       the group the line sits in (the section Pause under Paused, Active under way). A paused development whose line says Imminent keeps it: that disagreement is meant to show */
+    var SAME = { under: ['active'], paused: ['pause', 'paused'], finished: ['finished'], archived: ['archived'] };
     function fromHtml(section, group) {
       var w = String(section || '').trim();
       if (!w || (SAME[group] || []).indexOf(w.toLowerCase()) !== -1) return '';
-      return '<span class="nd-from">Pipeline list: ' + esc(w) + '</span>';
+      return '<span class="nd-from" title="' + esc('Pipeline list: ' + w) + '">' + esc(w) + '</span>';
     }
     /* a development the pipeline also lists: its section word, its target when the workspace has no next step, how fresh the line is */
     function feedHtml(j, lines, group) {
@@ -167,7 +176,8 @@
       var lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
       var win = j.next ? '' : lines.map(function (r) { return PL.windowWords(r, today); }).filter(Boolean)[0] || '';
       if (ahead && (!win || win === 'Target passed')) win = ahead;
-      var parts = [fromHtml(lead.section, group), win ? '<span class="nd-win">' + esc(win) + '</span>' : '', freshHtml(lead)].filter(Boolean);
+      var from = fromHtml(lead.section, group);
+      var parts = [from, win ? '<span class="nd-win">' + esc(win) + '</span>' : '', freshHtml(lead, !from && !win)].filter(Boolean);
       return parts.length ? '<p class="nd-feed">' + parts.join('<span class="sr"> · </span>') + '</p>' : '';
     }
     /* a pipeline-only line: no lifeline, no job page (it has none), a lighter row */
@@ -191,11 +201,11 @@
       var e = S.errors !== 'none' ? errN(j) : 0;
       var town = [j.town, j.market].filter(Boolean).join(', ');
       return '<li class="nd-row" data-slug="' + esc(j.slug) + '">' +
-        '<div class="nd-name"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' + (town ? '<small>' + esc(town) + '</small>' : '') + feedHtml(j, lines, group) +
+        '<div class="nd-name">' + (S.inScope(j) ? '<a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' : '<b>' + esc(j.name) + '</b>') + (town ? '<small>' + esc(town) + '</small>' : '') + feedHtml(j, lines, group) +
         (S.syncs && global.GVC_SYNCB ? '<div class="nd-sync">' + global.GVC_SYNCB(W.syncOf(j)) + '</div>' : '') + '</div>' +
         '<div class="nd-life">' + lifeline(j) + '<p class="nd-now">' + esc(j.stage) +
         (j.next ? ' · <span' + (j.next.overdue ? ' class="over"' : '') + '>' + esc(j.next.label) + (j.next.on ? ', ' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') : '') + '</span>' : '') + '</p></div>' +
-        '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : '<span class="soft">Units not set</span>') + lotHtml(j, lines) + '</div>' +
+        '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : '<span class="soft">Units not set</span>') + lotHtml(j, lines) + '</div>' +
         '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completionOn) ? ' <span class="nd-past">passed</span>' : '') + (j.completionFrom ? '<small class="nd-src">From ' + esc(j.completionFrom) + '</small>' : '') : '') + '</div>' +
         '<div class="nd-err">' + (e ? esc(e + (e === 1 ? ' error' : ' errors')) : '') + '</div></li>';
     }
@@ -236,24 +246,26 @@
       var lead = leadSentence(list), h = headlineOf(list);
       return lead ? h + ' ' + esc(lead) : h;
     }
+    /* "17 units left across 5 developments, 4 houses not listed yet": the same words as the rows, so a house that says "Not listed yet" is
+       counted as that and never as a unit left. '' when no development has its units */
+    function unitsLine(act) {
+      var withU = act.filter(function (j) { return j.unitsWord; }), soon = withU.filter(function (j) { return j.unitsWord === NOT_YET; }).length;
+      var n = withU.length - soon, left = withU.reduce(function (t, j) { return t + (j.unitsWord === NOT_YET ? 0 : +j.units.left || 0); }, 0), parts = [];
+      if (n) parts.push(left + ' unit' + (left === 1 ? '' : 's') + ' left across ' + n + ' development' + (n === 1 ? '' : 's'));
+      if (soon) parts.push(soon + ' house' + (soon === 1 ? '' : 's') + ' not listed yet');
+      return parts.join(', ');
+    }
     function headlineOf(list) {
       var act = list.filter(function (j) { return j.status === 'active'; });
       if (!act.length) return 'No active developments.';
       // an NJ or FL agent hears only how many homes are left, in those words: no overdue clause, no next step
-      if (S.devStates) {
-        var au = act.filter(function (j) { return j.units && +j.units.total > 0; });
-        if (!au.length) return 'Units not set yet.';
-        var al = au.reduce(function (n, j) { return n + (+j.units.left || 0); }, 0);
-        return al + ' unit' + (al === 1 ? '' : 's') + ' left across ' + au.length + ' development' + (au.length === 1 ? '' : 's') + '.';
-      }
+      if (S.devStates) return (unitsLine(act) || 'Units not set yet') + '.';
       // how many developments have work past its date (not how many Asana tasks: an old project's open tasks would swamp it)
-      var over = act.filter(function (j) { return j.overdue > 0; }).length;
-      var withU = act.filter(function (j) { return j.units && +j.units.total > 0; });
-      var left = withU.reduce(function (n, j) { return n + (+j.units.left || 0); }, 0);
+      var over = W.lateDevs(act).length, units = unitsLine(act);   // the Overview's count is this one too
       var nx = act.filter(function (j) { return j.upcoming; }).sort(function (a, b) { return a.upcoming.on < b.upcoming.on ? -1 : a.upcoming.on > b.upcoming.on ? 1 : 0; })[0];
       var parts = [];
       parts.push(over ? '<b class="over">Overdue work at ' + over + ' development' + (over === 1 ? '' : 's') + '</b>' : 'Nothing overdue');
-      if (withU.length) parts.push(left + ' unit' + (left === 1 ? '' : 's') + ' left across ' + withU.length + ' development' + (withU.length === 1 ? '' : 's'));
+      if (units) parts.push(units);
       if (nx) parts.push('Next: ' + esc(nx.upcoming.label) + ' at ' + esc(nx.name) + ', ' + esc(fmt(nx.upcoming.on)));
       return parts.join('. ') + '.';
     }
@@ -268,7 +280,8 @@
       var G = PL.group(shown, live, { order: MK.devOrder(), first: S.markets || [], sort: byNext, listed: listed.filter(pass) });
       var oneState = !!S.devStates && S.devStates.length === 1;
       var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
-      $('ndList').innerHTML = (note ? '<p class="nd-stall" role="status">' + esc(note) + '</p>' : '') + G.map(function (g) {
+      var fed = !!live.length && (stall ? 'The words in grey are the pipeline list\'s own.' : 'The words in grey are the pipeline list\'s own, with the month each line was last updated.');
+      $('ndList').innerHTML = (note ? '<p class="nd-stall" role="status">' + esc(note) + '</p>' : '') + (fed ? '<p class="nd-stall nd-fed">' + esc(fed) + '</p>' : '') + G.map(function (g) {
         var name = g.code ? MK.name(g.code) : 'No state yet', counts = PL.stateCounts(g);
         var head = oneState ? '' : '<div class="nd-sh"><h2>' + esc(name) + '</h2>' + (counts ? '<span class="nd-sc">' + esc(counts) + '</span>' : '') + '</div>';
         var under = g.under.length ? '<section class="card nd-group" data-group="active" data-collapse="off"><h3 class="sr">Under way</h3><ul class="nd-rows">' + g.under.map(function (it) { return itemHtml(it, 'under'); }).join('') + '</ul></section>' : '';
@@ -283,7 +296,7 @@
       var n = shown.length;
       $('ndFoot').textContent = n + ' development' + (n === 1 ? '' : 's');
       var tl = S.devStates ? [] : W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
-      $('ndLink').hidden = !tl.length;
+      $('ndLink').hidden = !tl.length; $('ndLinkN').textContent = tl.length;
       $('ndLinkL').innerHTML = tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('');
       if (SK) SK.done($('ndList'));
     }
@@ -311,7 +324,7 @@
       // the pipeline is a bonus: a read that fails only says so, and the developments still draw
       rest('/dev_pipeline?select=' + PIPE_COLS + '&gone_at=is.null&order=asana_gid&limit=300').then(function (x) { return x || []; }, function () { pipeFailed = true; return []; })
     ]).then(function (r) {
-      S = r[0]; rows = r[1] || []; pipe = r[2] || [];
+      S = r[0]; rows = S.devRows(r[1]); pipe = r[2] || [];
       // the homes are a bonus too: a read that fails leaves every development as it is
       var ids = function (list) { return '(' + list.map(encodeURIComponent).join(',') + ')'; };
       var lots = rows.filter(function (x) { return W.homesOf(x); }).map(function (x) { return x.id; }), own = rows.map(function (x) { return x.house_listing_id; }).filter(Boolean);

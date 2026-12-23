@@ -241,6 +241,13 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   t = await scopedOpen(AGENT, 'c-sold');
   check('a NYC agent opening a sold listing by link: the one line, and the switch stays off', [(await t.cs()).includes('This listing isn\'t live.'), await t.page.$$eval('.cs-sec', e => e.length), await t.page.isChecked('#closed')], [true, 0, false]);
   await t.ctx.close();
+  t = await scopedOpen(AGENT, 'a-live');
+  const back = () => t.page.$eval('.mast-lockup', a => [a.querySelector('.mast-label').textContent, a.getAttribute('href')]);
+  check('a person who isn\'t the owner goes back to the Cheat Sheet, at this listing', await back(), ['Cheat Sheet', '../../workspace/cheat-sheet/?listing=a-live']);
+  await t.ctx.close();
+  t = await scopedOpen([{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }], 'a-live');
+  check('the owner still goes back to All tools', await back(), ['All tools', '../../workspace/tools/']);
+  await t.ctx.close();
   t = await scopedOpen(AGENT, 'd-nj');
   check('a NYC agent opening a New Jersey listing by link: the one line', [(await t.cs()).includes('This listing isn\'t in your state.'), await t.page.$$eval('.cs-sec', e => e.length)], [true, 0]);
   await t.ctx.close();

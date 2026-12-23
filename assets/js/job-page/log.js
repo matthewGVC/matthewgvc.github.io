@@ -7,8 +7,11 @@
        ctx.me       { name, role } (any team member may add a note; the shared sign-in reads only)
        ctx.slim     an agent or the shared sign-in (stage 8): the card is "Notes", the notes alone, no change history
 
+     GVC_JP.log.plain(text, names) → a stored line in plain words: places by name ({ slug: name }), Errors checks by theirs, no ids
+     GVC_JP.log.by(change)         → who did it: a person's name, "Asana", "Elliman" or "the workspace"
+
    Each line is worded by GVC_WS.changeTitle (shared with the overview),
-   with its note, who asked and "Only a typo". The "What changed, who
+   with its note, who did it and "Only a typo". The "What changed, who
    asked" box saves a change row with no field through save_job. Entries
    are never edited or deleted.
    ============================================================ */
@@ -17,18 +20,46 @@
   var JP = global.GVC_JP = global.GVC_JP || {};
   var draft = null;   // { text, asked, msg } kept across a reload
 
+  /* a slug as a place's name when nobody here knows it: "100-example-st-4a" → "100 Example St 4A" */
+  function placeOf(slug) {
+    return slug.split('-').map(function (w) { return /^(\d+[a-z]|[a-z])$/.test(w) ? w.toUpperCase() : /^(nyc|nj|fl|ny|e|w|n|s|ne|nw|se|sw)$/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  }
+  function plain(text, names) {
+    var WORDS = global.GVC_WORDS, code = function (m, c) { var w = WORDS ? WORDS.check(c) : c; return w === c ? '' : w; };
+    return String(text == null ? '' : text)
+      .replace(/^(places )?backfill\b.*$/i, '').replace(/^stage list v.*$/i, '')               // how it was loaded, not what happened
+      .replace(/\s*\((?:M\d{1,2})(?::[\w-]+)?\)/g, '').replace(/\bErrors?\s+(M\d{1,2})(?::[\w-]+)?\b/g, code).replace(/\b(M\d{1,2})(?::[\w-]+)?\b/g, function (m, c) { return code(m, c) || m; })
+      .replace(/\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?/gi, '')
+      .replace(/\b(\d+[a-z]?(?:-[a-z0-9]+)*-[a-z]{2,}[a-z0-9-]*)\b/g, function (m) { return (names && names[m]) || (m.split('-').length > 2 && !/-old$/.test(m) ? placeOf(m) : m); })   // "6-month" and "2-family" are words, not places
+      .replace(/\(?#?\b\d{7,}\b\)?/g, '')
+      .replace(/\bthe helper\b/gi, 'the workspace').replace(/\bDE\b/g, 'Elliman')
+      .replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').replace(/[:\s]+$/, '').trim();
+  }
+  var FROM = { DE: 'Elliman', Asana: 'Asana', folder: 'the South Street folder' };
+  function by(c) {
+    if (FROM[c.source]) return FROM[c.source];
+    var who = c.asked_by && !/^helper$/i.test(c.asked_by) ? c.asked_by : '';
+    return who || (c.source === 'Matt' ? 'Matt' : 'the workspace');
+  }
+  // an agent who has left the roster still has a name: their id is it
+  function nameOf(id) { var a = global.GVC_AGENT && global.GVC_AGENT(id); return a ? a.name : String(id).split('-').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' '); }
+
   function html(ctx) {
-    var W = ctx.W, esc = ctx.esc;
+    var W = ctx.W, esc = ctx.esc, names = {};
+    [ctx.row].concat(ctx.deals || [], ctx.houses || [], ctx.dev ? [ctx.dev] : [], ctx.parent ? [ctx.parent] : []).forEach(function (r) { if (r && r.slug && r.label) names[r.slug] = r.label; });
     // a note is a change row with no field (save_job's note branch); the history is every other row
     var shown = ctx.slim ? (ctx.changes || []).filter(function (c) { return !c.field && !c.building_id && c.note; }) : (ctx.changes || []);
     var items = shown.map(function (c) {
       var cls = c.source === 'DE' ? 'de' : c.source === 'Matt' ? 'm' : '';
-      var t = W.changeTitle(c), small = [];
-      if (c.note && c.field && c.note !== t) small.push(c.note);
-      if (c.asked_by) small.push('Asked by ' + c.asked_by + '.');
+      // a note a person wrote is theirs, word for word; who asked for it is who they chose
+      var typed = !c.field && (c.source === 'Matt' || !c.source), t = W.changeTitle(c, nameOf), small = [];
+      if (!typed) t = plain(t, names) || 'Changed';
+      var note = c.note && c.field ? plain(c.note, names) : '';
+      if (note && note !== t) small.push(note);
+      if (typed && c.asked_by) small.push('Asked by ' + c.asked_by + '.');
       if (c.no_rebuild) small.push('Only a typo, so the made pieces stayed up to date.');
       return '<li><span class="dt ' + cls + '"></span><div>' + esc(t) + small.map(function (s) { return '<small>' + esc(s) + '</small>'; }).join('') +
-        '</div><span class="w">' + esc(W.fmtDay(c.at) + ' · ' + c.source) + '</span></li>';
+        '</div><span class="w">' + esc([W.fmtDay(c.at), typed && c.asked_by ? '' : by(c)].filter(Boolean).join(' · ')) + '</span></li>';
     });
     var box = '';
     if (global.GVC_SEES && global.GVC_SEES.can(ctx.me, 'addNote')) {
@@ -65,5 +96,5 @@
     text.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
   }
 
-  JP.log = { html: html, wire: wire };
+  JP.log = { html: html, wire: wire, plain: plain, by: by };
 })(window);

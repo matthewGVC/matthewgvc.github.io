@@ -232,7 +232,8 @@
         if (cells[j].trim()) { val = cells[j].trim(); break; }
         if (j > i + 1) break;
       }
-      if (blankish(val)) continue;
+      // "None" is worth keeping for a charge someone answered; N/A and a dash say nothing
+      if (blankish(val) && !(/^none$/i.test(val) && /^(assessments|flipTax|capitalContributions)$/.test(key))) continue;
       if (key === 'price') { f.price = val; found.push('price'); }
       else if (key === 'cc') ccValue = val;
       else if (key === 'taxes') taxesValue = val;

@@ -46,6 +46,16 @@ check('no schedule, no items', B.workItems(null), []);
 check('status', items.map(t => B.statusOf(t, TODAY)), ['done', 'done', 'late', 'open', 'undated']);
 check('due within 14 days is soon', B.statusOf({ dueOn: '2026-11-12' }, TODAY), 'soon');
 
+/* what is late and what is next: one rule for the development's page and the site lead's (audit 3) */
+const LN = l => { const r = B.lateAndNext(B.workItems({ tasks: l }), TODAY); return [r.late.map(t => t.gid), r.ahead.map(t => t.gid), r.next && r.next.gid]; };
+check('late is behind, next is the first open step from today on',
+  LN([{ gid: 'c', name: 'Paint', dueOn: '2026-12-01' }, { gid: 'a', name: 'Slab', dueOn: '2026-10-28' }, { gid: 'b', name: 'Roof', dueOn: '2026-10-29' }, { gid: 'd', name: 'Old', dueOn: '2025-01-05' }, { gid: 'e', name: 'Done', dueOn: '2026-10-30', completed: true }, { gid: 'f', name: 'Some day' }]),
+  [['d', 'a'], ['b', 'c'], 'b']);
+check('a step that may not apply is never late and never next', [LN([{ gid: 'a', name: 'Drone video (if applicable)', dueOn: '2026-10-01' }, { gid: 'b', name: 'If Applicable - Tree plan', dueOn: '2026-11-01' }]),
+  B.statusOf({ name: 'Drone video (if applicable)', dueOn: '2026-10-01' }, TODAY), B.statusOf({ name: 'Drone video (if applicable)', dueOn: '2026-10-01', completed: true }, TODAY)], [[[], [], null], 'open', 'done']);
+check('everything behind: late, and nothing is next', LN([{ gid: 'a', name: 'Slab', dueOn: '2026-10-01' }]), [['a'], [], null]);
+check('a row with no name is left out', B.workItems({ tasks: [{ gid: 'a', name: '' }, { gid: 'b', name: ' ' }, { gid: 'c', name: 'Slab' }] }).map(t => t.gid), ['c']);
+
 const base = B.totals(budget, false), all = B.totals(budget, true);
 check('base totals leave the upgrades out', [base.lines.length, base.estimate, base.actual, base.remaining], [5, 64500, 76800, -12300]);
 check('with upgrades', [all.lines.length, all.estimate, all.remaining], [6, 94500, 17700]);

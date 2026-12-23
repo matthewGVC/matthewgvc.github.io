@@ -45,8 +45,7 @@
 .pj-w{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font:600 12px/1.2 var(--gvc-font-label);color:var(--gvc-status-error-fg);white-space:nowrap}
 .pj-e{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;font:600 12px/1 var(--gvc-font-label);color:var(--gvc-status-error-fg);white-space:nowrap}
 .pj-q{display:block;margin-top:2px;font-size:12.5px;font-weight:400;line-height:1.35;color:var(--gvc-text-2)}   /* a job that hasn't moved: quiet, never an error */
-.pj-r{display:none}   /* "Also for rent" on a phone, where the small words (.pj-m) step aside */
-.pj-m:has(+ .pj-r){-webkit-line-clamp:4;line-clamp:4}   /* those words come last, and are never cut off */
+.pj-m.rent{-webkit-line-clamp:4;line-clamp:4}   /* "Also for rent" comes last, and is never cut off */
 .pj .face{width:26px;height:26px}
 .pj .faces{flex-wrap:nowrap;gap:0;justify-content:flex-end}
 .pj .face + .face{margin-left:-6px}
@@ -95,12 +94,12 @@ a.up-i:hover .up-n{text-decoration:underline}
 }
 @media (max-width:860px){
   .pj{grid-template-columns:34px minmax(0,1fr) auto;row-gap:2px;padding:12px 16px}
-  .pj .thumb{grid-row:1 / span 2;align-self:start}
+  .pj .thumb{grid-row:1 / span 3;align-self:start}
   .pj-n{grid-column:2}
   .pj-e{grid-column:3;grid-row:1}
   .pj-d{grid-column:2 / -1;grid-row:2}
-  .pj-m,.pj .faces{display:none}
-  .pj-r{display:block;grid-column:2 / -1;font-size:13px;line-height:1.35;color:var(--gvc-text-2)}
+  .pj .faces{display:none}
+  .pj-m{grid-column:2 / -1}
 }
 /* To make next: marketing's opening list. One listing a row: what it is, its next piece in bold, and whether its facts can go on it */
 #makeCard{margin-bottom:24px}
@@ -288,7 +287,7 @@ a.up-i:hover .up-n{text-decoration:underline}
       rest('/changes?select=property_id,pitch_id,at,field,old_value&or=(field.in.(price,rent),field.is.null)&order=at.desc&limit=' + (window.GVC_STUCK ? GVC_STUCK.LIMIT : 1)).then(function (rows) { return rows || []; }, function () { return null; })
     ]).then(function (r) {
       var first = !data;
-      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: (r[6] || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); }), requests: r[7] || [], showings: r[8], claims: r[9] };
+      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: S.devRows(r[2]), changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: (r[6] || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); }), requests: r[7] || [], showings: r[8], claims: r[9] };
       stuckFrom(r[6], r[10]);
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('up')); }
@@ -414,7 +413,9 @@ a.up-i:hover .up-n{text-decoration:underline}
     try { need = needsYou(); } catch (e) { need = []; }
     if (names) names.parentNode.removeChild(names);
     if (need.length && S.pageAllowed('match')) {
-      link = ' · <a class="link" id="mmTotal" href="match/">' + (need.length === 1 ? '1 listing needs you' : need.length + ' listings need you') + '</a>';
+      // the number beside Errors too, so the two never read as disagreeing (the search does not cut it, as it doesn't cut the count of listings)
+      var every = built().filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && inMarket(j); }).reduce(function (c, j) { return c + errN(j); }, 0);
+      link = ' · <a class="link" id="mmTotal" href="match/">' + (need.length === 1 ? '1 listing needs you' : need.length + ' listings need you') + ', ' + every + ' error' + (every === 1 ? '' : 's') + ' in all</a>';
       var nm = need.slice(0, 2).map(function (j) { return '<span data-raw>' + esc(j.name) + '</span>'; });
       names = document.createElement('p'); names.id = 'mmNames';
       names.innerHTML = need.length > 2 ? nm.join(', ') + ' and ' + (need.length - 2) + ' more' : nm.join(' and ');
@@ -534,7 +535,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     if ((manyMarkets && !f.market) || (j.ownListing && !S.inState(j))) meta.push(j.market);
     if (j.type === 'rental') meta.push('Rental');
     if (j.price) meta.push(j.price); if (j.rooms) meta.push(j.rooms); if (j.place) meta.push(j.place);
-    if (j.type === 'development' && j.construction) meta.push(j.construction.done + ' of ' + j.construction.total + ' built');
+    if (j.type === 'development' && j.construction) meta.push(j.construction.done + ' of ' + j.construction.total + ' building steps done');
     if (rent) meta.push(rent);   // last, so the home's own facts keep their place
     // the place's other live deals, each as its own chip
     var more = g ? g.live.filter(function (d) { return d !== j; }).map(function (d) { return '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('') : '';
@@ -543,7 +544,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     return '<a class="pj' + (quiet ? ' quiet' : '') + '" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + iconOf(j) + '" aria-hidden="true"></i></span>' +
       '<span class="pj-n"><b>' + esc(j.name) + '</b><span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + more + stale + '</span>' +
       '<span class="pj-d ' + (k ? k.kind : 'none') + '">' + (k ? esc(k.text) : '') + (w ? '<span class="pj-w" title="' + esc(w[1]) + '">' + I('alert') + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>' : '') + stuckWord(j) + '</span>' +
-      '<span class="pj-m">' + esc(meta.filter(Boolean).join(' · ')) + '</span>' + (rent ? '<span class="pj-r">' + rent + '</span>' : '') +
+      '<span class="pj-m' + (rent ? ' rent' : '') + '">' + esc(meta.filter(Boolean).join(' · ')) + '</span>' +
       ((j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '<span></span>') +
       (errs ? '<span class="pj-e" title="' + errs + ' error' + (errs === 1 ? '' : 's') + ' to fix">' + I('alert') + errs + '<span class="visually-hidden"> error' + (errs === 1 ? '' : 's') + '</span></span>' : '<span></span>') + '</a>';
   }
@@ -615,14 +616,14 @@ a.up-i:hover .up-n{text-decoration:underline}
   var upAll = false;
   function upLine(x, i) {
     var cls = 'up-i' + (x.late ? ' late' : '') + (i >= 8 ? ' x8' : '') + (i >= 3 ? ' x3' : '');
-    var inner = '<span class="up-d">' + esc(x.when) + '</span><span><span class="up-n">' + esc(x.name) + '</span><span class="up-l">' + esc(x.label) + (x.late ? ', late' : '') + '</span></span>';
+    var inner = '<span class="up-d">' + esc(x.when) + '</span><span><span class="up-n">' + esc(x.name) + '</span><span class="up-l">' + esc(x.label) + '</span></span>';
     return x.href ? '<a class="' + cls + '" href="' + esc(x.href) + '">' + inner + '</a>' : '<div class="' + cls + '">' + inner + '</div>';
   }
   function upcoming(deals) {
     var agent = S.view === 'agent';
     var mineOf = function (list) { return agent ? list.filter(function (x) { return S.isMine(x.job || x); }) : list; };
     var cu = W.comingUp(deals, today, UP_DAYS);
-    var toLine = function (late) { return function (l) { return { when: W.fmtWeekday(l.on), sort: l.on + ' ', name: l.job.name, label: l.label, href: l.job.href, late: late }; }; };
+    var toLine = function (late) { return function (l) { return { when: W.fmtWeekday(l.on), sort: l.on + ' ', name: l.job.name, label: l.label + (late && !l.ended ? ', late' : ''), href: l.job.href, late: late }; }; };
     var lines = mineOf(cu.late).map(toLine(true));
     var soon = mineOf(cu.soon).map(toLine(false));
     // an agent's own showings and open houses, between the dates
@@ -687,7 +688,7 @@ a.up-i:hover .up-n{text-decoration:underline}
     lead(js, built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).filter(passes));
     $('jobs').innerHTML = list(rs);
     $('archived').innerHTML = f.archived ? archivedList(archivedNow().filter(pass)) : '';
-    upcoming(deals.filter(inMarket));
+    upcoming(W.onceEach(built(), deals.filter(inMarket)));   // a development whose homes are all listings is off this list too, as on New Dev
     drawWaits();
     try { since(); } catch (e) { noSince(); }   // a failure in the block takes the block away, never the board
     toMake();

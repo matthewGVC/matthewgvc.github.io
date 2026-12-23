@@ -405,7 +405,7 @@
 
     /* ---------- search: its own dropdown on every page (Matt, 10-28) ---------- */
     var searchRows = null;
-    /* Buildings (R2, 2d): for the views that have the building page, up to 3 of the 8 results are buildings (by label), listed first.
+    /* Buildings (R2, 2d): for the views that have the building page, up to 3 of the 8 results are buildings (by label), listed first when the words are a building's own address.
        Their read is caught on its own, so a failure there leaves the job search working; it is made once per page load, capped at 500. */
     var BUILDINGS_MAX = 3, RESULTS_MAX = 8;
     function loadSearchRows() {
@@ -556,8 +556,13 @@
           var hit = rows.filter(function (x) { return words.every(function (w) { return x.hay.indexOf(w) !== -1; }); });
           var bh = hit.filter(function (x) { return x.building; }).slice(0, BUILDINGS_MAX), rest = hit.filter(function (x) { return !x.building; });
           var named = function (x) { return words.every(function (w) { return x.names.indexOf(w) !== -1; }); };
-          rest = rest.filter(named).concat(rest.filter(function (x) { return !named(x); }));   // each part in the order it was in
-          jobs = bh.concat(rest.slice(0, RESULTS_MAX - bh.length));   // buildings first, up to 3 of the 8
+          // open before closed or archived, then what goes by these words before what only sits near them; each part in the order it was in
+          var over = function (x) { return x.job && (x.job.closed || x.job.archived || x.job.archivedWhy) ? 1 : 0; };
+          rest = rest.map(function (x, i) { return [over(x) * 2 + (named(x) ? 0 : 1), i, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
+          // up to 3 of the 8 are buildings: first when the words are how the building's own address starts ("15 e 69"), else after the jobs
+          var own = bh.length && bh.some(function (x) { var w = x.hay.split(/\s+/); return words.every(function (q, i) { return (w[i] || '').indexOf(q) === 0; }); });
+          var js = rest.slice(0, RESULTS_MAX - bh.length);
+          jobs = own ? bh.concat(js) : js.concat(bh);
           near = null; note = ''; active = first;
           waiting = !failedRead && !!(rows.states && rows.states.length) && words.join('').length >= 3;
           if (waiting) loadComing(rows).then(function (c) {

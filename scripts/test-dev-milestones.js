@@ -145,6 +145,10 @@ check('phases: Land & plans in progress', M.phases(hudOnly)[0].state, 'progress'
 const sold = { milestones: { landClosed: D('2026-09-10'), closedOut: D('2026-10-08') }, facts: { kind: 'sfh' } };
 check('phases: closed out → Done whatever is missing', M.stageWord(sold), 'Done');
 
+const building = { milestones: { architecturals: D('2026-01-02'), groundbreaking: D('2026-08-17'), construction: { done: false, inProgress: true } }, facts: { kind: 'sfh' } };
+check('phases: a house under construction is at Build, whatever older step was never ticked', M.stageWord(building), 'Build');
+check('phases: Build stays Build until it is closed out', M.stageWord({ milestones: { groundbreaking: D('2026-01-01'), construction: D('2026-06-01'), tco: D('2026-07-01') }, facts: { kind: 'sfh' } }), 'Build');
+
 const offReq = { milestones: { landClosed: D('2026-01-01'), architecturals: D('2026-01-02'), permits: { done: false, off: true } }, facts: { kind: 'sfh' } };
 check('phases: an off key still holds its phase open', M.phases(offReq)[0].state, 'progress');
 

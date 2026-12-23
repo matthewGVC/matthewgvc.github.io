@@ -1215,6 +1215,12 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   await pdApply(dNF, renamed4);
   check('NF run twice, nothing new', counts(dNF), nf4);
 
+  const ST = { address: '12 Sample St', city: 'Red Bank' };
+  dNF = pdDb({ places: [placeRow('pl-nf6', ST, 'NJ')], properties: [deal('p-nf6', 'g-nf6', Object.assign({}, ST), { market: 'NJ', label: '12 Sample St', place_id: 'pl-nf6' })] });
+  await pdApply(dNF, [pdTask('g-nf6', '12 Sample Ave', 'Active')]);
+  check('NF a street put right from St to Ave reaches the place too, though its key is the same', [dNF.T.places.length, dNF.T.places[0].address, dNF.T.places[0].label, pdJob(dNF, 'g-nf6').core.address, pdJob(dNF, 'g-nf6').place_id],
+    [1, '12 Sample Ave', '12 Sample Ave', '12 Sample Ave', 'pl-nf6']);
+
   dNF = pdDb({ places: [NYCP('pl-nf5a', H4), NYCP('pl-nf5b', H3)],
     properties: [nyDeal('p-nf5old', 'g-nf5old', Object.assign({}, H3), { label: '400 E59 - 3H', stage: 'Sold', place_id: 'pl-nf5b', created_at: '2020-01-01T00:00:00Z' }),
       nyDeal('p-nf5', 'g-nf5', Object.assign({}, H4), { label: '400 E59 - 4H', place_id: 'pl-nf5a', created_at: '2026-06-01T00:00:00Z' })] });

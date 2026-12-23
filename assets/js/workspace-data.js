@@ -749,7 +749,7 @@
   function changeTitle(c, nameOf) {
     nameOf = nameOf || function (id) { var a = global && global.GVC_AGENT && global.GVC_AGENT(id); return a ? a.name : null; };
     var names = function (ids) { return (Array.isArray(ids) ? ids : []).map(function (id) { return nameOf(id) || 'Unknown agent (' + id + ')'; }).join(', '); };
-    if (c.field === 'stage') return 'Stage moved to ' + c.new_value;
+    if (c.field === 'stage') return c.new_value ? 'Stage moved to ' + c.new_value : 'Stage cleared';
     if (c.field === 'price' && c.old_value != null && c.new_value != null) return 'Price ' + money(c.old_value) + ' → ' + money(c.new_value);
     if (c.field === 'closePrice') return 'Closed at ' + money(c.new_value);
     if (c.field === 'history') return c.note || 'From past listings';
@@ -974,12 +974,12 @@
 
   /* ---------- the one date a row shows, and what is coming up (stage 11b) ----------
      keyDate(job, today) → null, or { kind, label, on, text }:
-       'late'  a sale whose contract closing has passed (the job carries the Errors line M34, so this row and the
-               Errors page never disagree), or a development's overdue next step
+       'late'  a sale whose contract closing has passed or an Active listing whose exclusive has ended (the job carries
+               the Errors line M34 or M9, so this row and the Errors page never disagree), or a development's overdue next step
        'soon'  the nearest deal date from today on, in its planned wording (today counts as ahead)
        'next'  a development's next step (on may be null: a step with no date yet)
        'soft'  nothing to act on: "Pitched 4 Aug", "Lead", "Active since 8 May", "No closing date"
-     An exclusive's end only counts inside 60 days; a past one is an Errors line, never the key date. A Closing Date
+     An exclusive's end ahead only counts inside 60 days. A Closing Date
      ahead of today is a data error (M33), never a plan. */
   var KEY_SKIP = { pitchedOn: 1, closedOn: 1 }, EXCL_DAYS = 60;
   function addDays(s, n) { var d = new Date(day(s) + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); }
@@ -988,10 +988,18 @@
       return d.on >= today && !KEY_SKIP[d.key] && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
     }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
+  function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
+  /* "Not on Elliman since 20 Dec" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js) in the same words, for its page */
+  function offElliman(j) {
+    var m = lineOf(j, 'M44'), on = m && m.values && day(m.values.lastSeen);
+    return on ? 'Not on Elliman since ' + fmtDay(on) : '';
+  }
   function keyDate(j, today) {
     if (!j) return null;
-    var m34 = (j.match || []).filter(function (m) { return m.code === 'M34' && m.values && m.values.ccOn; })[0];
-    if (m34) { var cc = day(m34.values.ccOn); return { kind: 'late', label: 'Contract closing', on: cc, text: 'Contract closing ' + fmtDay(cc) + ', late' }; }
+    var m34 = lineOf(j, 'M34');
+    if (m34 && m34.values && m34.values.ccOn) { var cc = day(m34.values.ccOn); return { kind: 'late', label: 'Contract closing', on: cc, text: 'Contract closing ' + fmtDay(cc) + ', late' }; }
+    var m9 = j.type !== 'development' && lineOf(j, 'M9'), ex = m9 && m9.values && day(m9.values.exclusiveExpiresOn);
+    if (ex) return { kind: 'late', label: 'Exclusive ended', on: ex, text: 'Exclusive ended ' + fmtDay(ex), ended: true };
     if (j.type === 'development') {
       var n = j.next; if (!n) return null;
       return { kind: n.overdue ? 'late' : 'next', label: n.label, on: n.on || null, text: 'Next: ' + n.label + (n.on ? ', ' + fmtDay(n.on) : '') + (n.overdue ? ', overdue' : '') };
@@ -1006,16 +1014,18 @@
     }
     return null;
   }
-  /* comingUp(jobs, today, days) → { late: [line], devLate: [job], soon: [line] }, a line = { job, label, on }.
-     late: sales past their contract closing, oldest first. devLate: developments whose next step is overdue (the
+  /* the developments with a step past its date: the one count of them, for the Overview and New Dev (each gives the developments it lists) */
+  function lateDevs(jobs) { return (jobs || []).filter(function (j) { return j.type === 'development' && !!j.next && !!j.next.overdue; }); }
+  /* comingUp(jobs, today, days) → { late: [line], devLate: [job], soon: [line] }, a line = { job, label, on } (ended: true for an exclusive).
+     late: sales past their contract closing and exclusives that ended, oldest first. devLate: lateDevs (the
      page says them as one line, so months-old steps aren't a standing red list). soon: every deal date and
      development step from today through today + days, soonest first. */
   function comingUp(jobs, today, days) {
-    var end = addDays(today, days == null ? 14 : days), out = { late: [], devLate: [], soon: [] };
+    var end = addDays(today, days == null ? 14 : days), out = { late: [], devLate: lateDevs(jobs), soon: [] };
     var byOn = function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : String(a.job.name).localeCompare(String(b.job.name)); };
     (jobs || []).forEach(function (j) {
       var k = keyDate(j, today);
-      if (k && k.kind === 'late') { if (j.type === 'development') out.devLate.push(j); else out.late.push({ job: j, label: k.label, on: k.on }); }
+      if (k && k.kind === 'late') { if (j.type !== 'development') out.late.push(Object.assign({ job: j, label: k.label, on: k.on }, k.ended ? { ended: true } : {})); }
       if (j.type === 'development') { if (k && k.kind === 'next' && k.on && k.on >= today && k.on <= end) out.soon.push({ job: j, label: k.label, on: k.on }); return; }
       aheadDates(j, today).forEach(function (d) { if (d.on <= end) out.soon.push({ job: j, label: d.label, on: d.on }); });
     });
@@ -1036,7 +1046,7 @@
     return out;
   }
 
-  return { devAgentIds: devAgentIds, keyDate: keyDate, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  return { devAgentIds: devAgentIds, keyDate: keyDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,

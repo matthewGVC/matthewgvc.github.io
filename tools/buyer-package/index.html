@@ -430,6 +430,7 @@ body.look-guide .fifty.steps.dense li{padding:.01in 0;}
 <script src="../../assets/js/builder.js"></script>
 <script src="../../assets/js/bios.js"></script>
 <script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/team-figures.js"></script>
 <script src="../../assets/js/photo-dnd.js"></script>
 <script src="../../assets/js/pitch.js"></script>
 <script src="../../assets/js/look.js"></script>
@@ -746,8 +747,8 @@ function pgWhy(n) {
         '</div>' +
         '<div class="tag">The Premier Luxury Real Estate Team Across ' +
           esc(GG.joinStates(state.region, 'abbr', ', & ')) + '</div>' +
-        '<div class="stats">' + stat('$3B+', 'Sold to date') + stat('3', 'States licensed') +
-          stat('50+', 'Years combined experience') + '</div>' +
+        '<div class="stats">' + stat(GVC_TEAM.SOLD_SHORT, 'Sold to date') + stat('3', 'States licensed') +
+          stat(GVC_TEAM.YEARS, 'Years combined experience') + '</div>' +
         '<div class="sts">' + sts.map(s => stateSvg(s.id)).join('<b></b>') + '</div>' +
         '<div class="qcard"><div class="quote"><p>' + esc(q.text) + '</p><div class="who">' + esc(q.who) + '</div></div></div>' +
       '</div>' +

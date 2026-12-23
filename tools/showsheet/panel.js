@@ -130,15 +130,17 @@ function normalizeLayout(){
    replaces its whole state object when it loads a saved sheet or resets
    the form, so the picker has to look the selection up fresh each time
    rather than hold a reference to whichever object existed at startup. */
-const renderAgentPicker = GVC_PICKER($('#agentPick'), () => state, {
+const drawAgentChips = GVC_PICKER($('#agentPick'), () => state, {
   key: 'agentIds',
   max: 4,
-  onChange: render,
+  onChange: () => { sayNoAgent(); render(); },
   onFull: () => {
     toast('Up to four agents fit on the sheet — remove one first.', true);
     return false;
   }
 });
+function sayNoAgent(){ $('#agentNone').hidden = state.agentIds.length > 0; }
+function renderAgentPicker(){ drawAgentChips(); sayNoAgent(); }
 
 /* ============================================================
    DOCX IMPORT

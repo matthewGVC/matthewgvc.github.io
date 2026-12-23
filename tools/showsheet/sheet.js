@@ -157,21 +157,23 @@ function costLabel(c){ return c.label.replace(/\b[a-z]/g, x => x.toUpperCase());
    A rental prints its rent and nothing to carry. */
 function ledgerRowsNjFl(){
   const L = [], rent = rentalSheet();
-  L.push({lab: rent ? 'Monthly Rent' : 'Asking Price', val: state.price ? esc(displayPrice(state.price)) : '—', lead:true});
+  if(state.price) L.push({lab: rent ? 'Monthly Rent' : 'Asking Price', val: esc(displayPrice(state.price)), lead:true});
   if(!rent) for(const c of GVC_LISTING.costs(state)){
     const v = state[c.name], n = c.per === 'yr' ? GVC_LISTING.monthlyAmount(v) : null;
     if(!blankish(v)) L.push({lab: costLabel(c), val: n ? fmtMoney(n * 12) + ' / yr' : c.per === 'yr' ? esc(moneyText(v)) : perMonth(v)});
   }
   if(!blankish(state.lotSize)) L.push({lab:'Lot Size', val: esc(state.lotSize)});
-  if(!rent && !blankish(state.assessments)) L.push({lab:'Assessments', val: esc(moneyText(state.assessments))});
+  if(!rent && said(state.assessments)) L.push({lab:'Assessments', val: said(state.assessments)});
   return L;
 }
+/* a charge as it prints, escaped: none is worth saying when someone set it, and nobody having set it is '' */
+const said = (v, asTyped) => /^none$/i.test(String(v == null ? '' : v).trim()) ? 'None' : blankish(v) ? '' : esc(asTyped ? v : moneyText(v));
 function ledgerRows(){
   if(!nycSheet()) return ledgerRowsNjFl();
-  if(rentalSheet()) return [{lab:'Monthly Rent', val: state.price ? esc(displayPrice(state.price)) : '—', lead:true}];
+  if(rentalSheet()) return state.price ? [{lab:'Monthly Rent', val: esc(displayPrice(state.price)), lead:true}] : [];
   const L = [];
   // every val in this list is escaped here, because renderBack writes them raw
-  L.push({lab:'Asking Price', val: state.price ? esc(displayPrice(state.price)) : '—', lead:true});
+  if(state.price) L.push({lab:'Asking Price', val: esc(displayPrice(state.price)), lead:true});
   for(const c of GVC_LISTING.costs(state)) if(!blankish(state[c.name])) L.push({lab: costLabel(c), val: esc(moneyText(state[c.name]))});
   const coop = state.ownership === 'co-op';
   if((coop || GVC_FACTS.condopSheet(state.propertyType, state.ownership)) && !blankish(state.maintenance)){
@@ -179,9 +181,9 @@ function ledgerRows(){
     if(coop && !blankish(state.taxDeductible)) L.push({note:`Approximately ${esc(state.taxDeductible)} of maintenance is tax-deductible.`});
   }
   if(!blankish(state.maxFinancing)) L.push({lab:'Max Financing', val: esc(state.maxFinancing)});
-  L.push({lab:'Assessments', val: blankish(state.assessments) ? 'None' : esc(moneyText(state.assessments))});
-  if(!blankish(state.capitalContributions)) L.push({lab:'Capital Contribution', val: esc(state.capitalContributions)});
-  if(!blankish(state.flipTax)) L.push({lab:'Flip Tax', val: esc(state.flipTax)});
+  if(said(state.assessments)) L.push({lab:'Assessments', val: said(state.assessments)});
+  if(said(state.capitalContributions, true)) L.push({lab:'Capital Contribution', val: said(state.capitalContributions, true)});
+  if(said(state.flipTax, true)) L.push({lab:'Flip Tax', val: said(state.flipTax, true)});
   return L;
 }
 function specRow(lab, val){
@@ -276,8 +278,8 @@ function renderBack(){
           ${fp}
         </div>
       </div>
-      <div class="ag-band" data-n="${n}">
-        <div class="ag-cards">${cards || '<div class="lg-note">Select 1–4 agents in the editor.</div>'}</div>
+      <div class="ag-band" data-n="${n}"${cards || bandQr ? '' : ' hidden'}>
+        <div class="ag-cards">${cards}</div>
         ${bandQr}
       </div>
       <div class="b-foot${qrInFooter?' has-qr':''}">

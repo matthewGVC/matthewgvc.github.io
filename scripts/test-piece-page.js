@@ -235,7 +235,7 @@ function part(n) {
     ['100 Example St, Residence 4A', 'Testville', 'NJ', '07000', '4500000', '3', '1800', 'A made-up home.', ['john-gasdaska']]);
   check('brochure: features from the job\'s lists', s.features, 'South exposure\nWood floors\nDoorman');
   check('brochure: listing link from DE', s.listingUrl, 'https://www.elliman.com/new-jersey/100-example-st/9001');
-  check('brochure: price badge is Elliman\'s, no warning (Matt entries on the seven are gone, Task 7)', [await text(o.page, '[data-jf="price"] .chip'), await o.page.$('[data-jf="price"] .jfw')], ['DE', null]);
+  check('brochure: price badge is Elliman\'s, no warning (Matt entries on the seven are gone, Task 7)', [await text(o.page, '[data-jf="price"] .chip'), await o.page.$('[data-jf="price"] .jfw')], ['Elliman', null]);
   // decision 42: the facts Elliman and Asana hold are the job's, shown disabled with where to change them
   check('brochure: price, beds, baths, sq ft and the description are locked, each with its line', await o.page.evaluate(() => ['price', 'beds', 'baths', 'sqft', 'blurb'].map(k => {
     const i = document.querySelector('[data-field="' + k + '"]'), l = i.closest('.field').querySelector('[data-fact-lock]');
@@ -278,11 +278,11 @@ function part(n) {
   check('brochure: Make PDF saves, then asks the helper for the brochure', [o.pieces.length, o.pieces[1] && o.pieces[1].p_built_from, o.asks.length, o.asks[0] && o.asks[0].tool, o.asks[0] && o.asks[0].property_id],
     [2, null, 1, 'brochure', 'p1']);
   check('brochure: the helper on this desktop is told to start, never sent a PDF', [o.helper.filter(x => x.path === '/pieces/run').length, o.helper.filter(x => x.path === '/piece').length, await o.printed()], [1, 0, 0]);
-  check('brochure: the bar follows the request', /Waiting for the helper/.test(await text(o.page, '#pieceBar')), true);
+  check('brochure: the bar follows the request', /Waiting for Matt's computer/.test(await text(o.page, '#pieceBar')), true);
   helperMakes(o, 'brochure', 'Brochure - 100 Example St 4A - 2026-10-22.pdf');
   await o.page.waitForTimeout(500);
   check('brochure: made today once the helper is done, no file name', [/^Made today/.test(await text(o.page, '#pieceState')), /Made: the PDF is in the /.test(await text(o.page, '#pieceMsg')),
-    /Waiting for the helper/.test(await text(o.page, '#pieceBar'))], [true, true, false]);
+    /Waiting for Matt's computer/.test(await text(o.page, '#pieceBar'))], [true, true, false]);
   check('brochure: no page errors', o.errors, []);
   await o.ctx.close();
 
@@ -290,17 +290,17 @@ function part(n) {
   o = await open(browser, { path: BRO, helperDown: true });
   await o.page.click('#btnPiecePdf');
   await o.page.waitForTimeout(500);
-  check('brochure: helper away → asked all the same, no print, no record', [o.asks.length, await o.printed(), o.pieces.filter(x => x.p_output).length, /makes it on Matt's desktop/.test(await text(o.page, '#pieceMsg'))], [1, 0, 0, true]);
+  check('brochure: helper away → asked all the same, no print, no record', [o.asks.length, await o.printed(), o.pieces.filter(x => x.p_output).length, /Matt's computer makes it/.test(await text(o.page, '#pieceMsg'))], [1, 0, 0, true]);
   check('brochure: helper away → no print, so no "did the print finish" question', o.dialog.seen, []);
-  check('brochure: the bar says it waits',/Waiting for the helper on Matt's desktop \(asked .* by Matt Bloomfield\)/.test(await text(o.page, '#pieceBar')), true);
+  check('brochure: the bar says it waits',/Waiting for Matt's computer \(asked .* by Matt Bloomfield\)/.test(await text(o.page, '#pieceBar')), true);
   await o.page.click('#btnPiecePdf');
   await o.page.waitForTimeout(400);
-  check('brochure: asking again joins the waiting request', [o.asks.length, o.T.piece_requests.length, /Waiting for the helper/.test(await text(o.page, '#pieceBar'))], [2, 1, true]);
+  check('brochure: asking again joins the waiting request', [o.asks.length, o.T.piece_requests.length, /Waiting for Matt's computer/.test(await text(o.page, '#pieceBar'))], [2, 1, true]);
   await o.ctx.close();
 
   // the helper couldn't: its reason on the bar, nothing recorded, nothing printed
   o = await open(browser, { path: BRO, requests: [{ id: 'old', property_id: 'p1', tool: 'brochure', status: 'failed', asked_at: '2026-10-22T10:00:00Z', message: 'Drive hasn\'t downloaded 01.jpg on Matt\'s desktop yet.' }] });
-  check('brochure: a failed request says why', /The helper couldn't make it: Drive hasn't downloaded 01\.jpg/.test(await text(o.page, '#pieceBar')), true);
+  check('brochure: a failed request says why', /Matt's computer couldn't make it: Drive hasn't downloaded 01\.jpg/.test(await text(o.page, '#pieceBar')), true);
   check('brochure: and nothing printed', await o.printed(), 0);
   await o.ctx.close();
 

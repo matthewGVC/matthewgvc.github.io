@@ -106,6 +106,7 @@
   function el(k) { return document.getElementById(ID[k]); }
   function say(t) { var m = el('msg'); if (m) m.textContent = t || ''; }
   function lower() { return A.label.toLowerCase(); }
+  function inWords(t) { return global.GVC_WORDS ? GVC_WORDS.plain(t) : t; }   // Elliman, never DE
 
   /* ---------- the helper's hidden browser: the job, records, folder and files it hands in ---------- */
   function hbRest(path) {
@@ -123,7 +124,7 @@
       tree: function () { return Promise.resolve(JSON.parse(JSON.stringify(HB.tree))); },
       readJobFile: function (folder, path) {
         return fetch(HB.filePath + '?p=' + encodeURIComponent(path)).then(function (r) {
-          if (!r.ok) return r.text().then(function (t) { throw new Error(t || 'The helper couldn\'t read ' + path.split('/').pop() + '.'); });
+          if (!r.ok) return r.text().then(function (t) { throw new Error(t || 'Matt\'s computer couldn\'t read ' + path.split('/').pop() + '.'); });
           return r.blob().then(function (b) { return new File([b], path.split('/').pop(), { type: b.type }); });
         });
       }
@@ -141,13 +142,13 @@
     state: function () { return Promise.resolve('connected'); },
     tree: function (folder) {
       return shell().helper('POST', '/job-tree', { folder: folder }).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || 'The helper couldn\'t read the folder.');
+        if (!r || !r.ok) throw new Error((r && r.error) || 'Matt\'s computer couldn\'t read the folder.');
         return r.tree;
       });
     },
     readJobFile: function (folder, path) {
       return shell().helper('POST', '/job-file', { folder: folder, file: path }).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || 'The helper couldn\'t read ' + path.split('/').pop() + '.');
+        if (!r || !r.ok) throw new Error((r && r.error) || 'Matt\'s computer couldn\'t read ' + path.split('/').pop() + '.');
         var bin = atob(r.data), bytes = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         return new File([bytes], r.name, { type: r.type, lastModified: Date.parse(r.modified) || Date.now() });
@@ -250,7 +251,7 @@
   }
   /* why Make PDF would certainly be refused, or null (the helper still says anything else) */
   function blocked() {
-    if (HELPER_MAKES.indexOf(A.tool) === -1) return 'The helper doesn\'t make the ' + lower() + '.';
+    if (HELPER_MAKES.indexOf(A.tool) === -1) return 'Matt\'s computer doesn\'t make the ' + lower() + '.';
     if (!M.row.drive_folder) return 'Link the ' + NOUN + '\'s Drive folder on the ' + NOUN + ' page first: the PDF goes there.';
     return null;
   }
@@ -258,9 +259,9 @@
   function requestWords() {
     var r = M.request;
     if (!r) return '';
-    if (r.status === 'waiting') return 'Waiting for the helper on Matt\'s desktop (asked ' + clock(r.asked_at) + (r.asked_name ? ' by ' + r.asked_name : '') + '). It makes it when it next runs.';
-    if (r.status === 'working') return 'The helper is making it now…';
-    if (r.status === 'failed') return 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
+    if (r.status === 'waiting') return 'Waiting for Matt\'s computer (asked ' + clock(r.asked_at) + (r.asked_name ? ' by ' + r.asked_name : '') + '). It makes it when it next runs.';
+    if (r.status === 'working') return 'Matt\'s computer is making it now…';
+    if (r.status === 'failed') return 'Matt\'s computer couldn\'t make it: ' + inWords(r.message || 'it stopped.');
     return '';
   }
   function drawBar() {
@@ -272,7 +273,7 @@
     var note = A.note ? A.note(r) : '';
     if (note) html += '<div class="jb-n">' + esc(note) + '</div>';
     var max = RU.maxAgents;
-    if (max && !ag.confirmed) {
+    if (max && !ag.confirmed && ag.ids.length) {
       html += '<div class="jb-n">Agents not confirmed on the ' + NOUN + ': Asana\'s suggestion prints for now. <a href="' + esc(jobHref()) + '">Confirm them on the ' + NOUN + ' page</a>.</div>';
     }
     if (max && ag.ids.length > max) {
@@ -284,7 +285,7 @@
       html += '<div class="jb-b">' + (M.canEdit ? '<button type="button" class="btn sm" id="' + ID.save + '">Save sheet</button>' : '') +
         '<button type="button" class="btn sm" id="' + ID.pdf + '"' + (why ? ' disabled aria-describedby="' + ID.pdfWhy + '"' : '') + '>Make PDF</button>' +
         (why ? '<span class="jb-why" id="' + ID.pdfWhy + '">' + esc(why) + '</span>' : '') + '</div>';
-      if (!M.canEdit) html += '<div class="jb-n">Read only: only the owner account saves this ' + esc(lower()) + '\'s wording. Make PDF asks the helper to make it as last saved.</div>';
+      if (!M.canEdit) html += '<div class="jb-n">Read only: only the owner account saves this ' + esc(lower()) + '\'s wording. Make PDF asks Matt\'s computer to make it as last saved.</div>';
     } else {
       // someone who may not make pieces (Make is Matt's alone) gets the PDF from Drive when there is one
       var pdf = madeHere(), got = pdf && /^https:\/\/drive\.google\.com\//.test(String(pdf.url || '')) ? pdf.url : null;
@@ -361,13 +362,13 @@
       var x = shown[n] && J.PITCH_FACTS.indexOf(n) === -1 ? shown[n] : { value: val, badge: val !== null ? (J.PITCH_FACTS.indexOf(n) !== -1 ? 'Matt' : 'earlier tool') : null, others: [] };
       var v = n === 'baths' && RU.value(r, 'halfBaths') > 0 ? String(x.value) + '.5' : shownValue(n, x.value);
       var out = '<div class="jf" data-jf="' + esc(n) + '"><span class="jl">' + esc(labelOf(n)) + '</span><span class="jv">' + esc(x.value === null || x.value === undefined ? 'Not set' : v) + '</span>' +
-        (x.badge ? '<span class="chip">' + esc(x.badge) + '</span>' : '');
+        (x.badge ? '<span class="chip">' + esc(inWords(x.badge)) + '</span>' : '');
       var lk = J.PITCH_FACTS.indexOf(n) === -1 ? SJ.lockOf(r, n) : null;
       if (lk) out += '<div class="jfl" data-lock-line="' + esc(n) + '">Read only here: change it in ' + esc(lk.home) + (lk.home === 'Elliman' ? ' first' : '') + '.</div>';
-      if (x.warn) out += '<div class="jfw">' + esc((x.warn.source || 'DE') + ' says ' + shownValue(n, x.warn.value)) + '</div>';
+      if (x.warn) out += '<div class="jfw">' + esc(inWords(x.warn.source || 'DE') + ' says ' + shownValue(n, x.warn.value)) + '</div>';
       (x.others || []).forEach(function (o) {
         if (x.warn && o.source === x.warn.source) return;
-        out += '<div class="jfo">' + esc(o.badge + ' says ' + shownValue(n, o.value)) + '</div>';
+        out += '<div class="jfo">' + esc(inWords(o.badge) + ' says ' + shownValue(n, o.value)) + '</div>';
       });
       if (edits[n] && M.canEdit) {
         out += '<div class="jfe">' + esc(A.editedWords || 'Changed here: yours, saves to the ' + NOUN) +
@@ -405,6 +406,13 @@
   function drawAll() { if (!M.row) return; drawBar(); drawFacts(); }
 
   /* ---------- loading ---------- */
+  /* the row the tool is filled from: New York's street written out (street-name.js). M.row keeps the job's own
+     spelling, so nothing saved, compared or recorded changes with it. */
+  function writtenOut(row) {
+    var c = row.core || {}, G = global.GVC_STREET;
+    if (!G || !c.address) return row;
+    return Object.assign({}, row, { core: Object.assign({}, c, { address: G.out(c.address, GVC_MARKETS.orDefault(row.market)) }) });
+  }
   function lay() {
     var saved = M.doc && M.doc.state && typeof M.doc.state === 'object' ? JSON.parse(JSON.stringify(M.doc.state)) : null;
     var lists = saved && saved.listsFrom && typeof saved.listsFrom === 'object' ? saved.listsFrom : null;
@@ -412,7 +420,7 @@
     var names = RU.FIELDS(M.row, A.state()).filter(function (n) { return /features$/i.test(n); });
     M.laidLists = {};
     names.forEach(function (n) { M.laidLists[n] = RU.value(M.row, n); });
-    var r = A.lay(saved, M.row, lists ? { facts: lists } : (M.doc && M.doc.built_from) || null) || {};
+    var r = A.lay(saved, writtenOut(M.row), lists ? { facts: lists } : (M.doc && M.doc.built_from) || null) || {};
     M.redone = r.redone || [];
     if (A.afterLay) A.afterLay(M.canEdit);
     lockForTeam();
@@ -500,7 +508,7 @@
       var st = pick.state, D = pick.api;
       M.drive = st; M.api = D;
       if (st !== 'connected') {
-        setPhotoHtml(esc('Drive isn\'t connected in this browser, and the helper isn\'t on this computer. The helper still makes the PDF.') +
+        setPhotoHtml(esc('Drive isn\'t connected in this browser, so its photos can\'t show here. Matt\'s computer still makes the PDF.') +
           ' <button type="button" class="btn sm ghost" id="' + ID.reconnect + '">' + (st === 'needs-click' ? 'Reconnect Drive' : 'Connect Drive') + '</button>');
         return;
       }
@@ -701,7 +709,7 @@
       .then(function (rows) { return Array.isArray(rows) ? rows[0] : rows; }, function (e) {
         // one open ask per piece: asking again joins the one already waiting
         if (e && e.status === 409) return lastRequest(M.row);
-        if (e && (e.status === 401 || e.status === 403)) throw new Error('This account can\'t ask the helper for a ' + lower() + '.');
+        if (e && (e.status === 401 || e.status === 403)) throw new Error('This account can\'t ask for a ' + lower() + '.');
         throw e;
       });
   }
@@ -712,7 +720,7 @@
     busy(true);
     var saved = M.canEdit ? (say('Saving…'), saveFacts().then(savePiece)) : Promise.resolve();
     return saved.then(function () {
-      say('Asking the helper…');
+      say('Asking…');
       return ask();
     }).then(function (r) {
       M.request = r || null;
@@ -721,7 +729,7 @@
       var poke = sh && sh.helper ? sh.helper('POST', '/pieces/run', {}).then(function (x) { return !!(x && x.ok); }, function () { return false; }) : Promise.resolve(false);
       return poke.then(function (here) {
         drawAll();
-        say(here ? 'The helper is making it.' : 'Asked. The helper makes it on Matt\'s desktop; this page shows when it is done.');
+        say(here ? 'Making it now.' : 'Asked. Matt\'s computer makes it; this page shows when it is done.');
         follow();
         return true;
       });
@@ -732,7 +740,7 @@
   function notReady() {
     var r = M.row;
     if (!r.drive_folder) return 'This ' + NOUN + ' has no Drive folder linked.';
-    if (M.driveFailed) return 'The helper couldn\'t read the ' + NOUN + '\'s folder.';
+    if (M.driveFailed) return 'Matt\'s computer couldn\'t read the ' + NOUN + '\'s folder.';
     if (M.loading || M.reading) return 'The ' + NOUN + '\'s folder was still being read.';
     var miss = A.missing ? A.missing(M.failed || []) : (M.failed || [])[0];
     if (miss) return 'Drive hasn\'t downloaded ' + miss.split('/').pop() + ' on Matt\'s desktop yet. Open the folder in File Explorer once, then ask again.';
@@ -749,7 +757,17 @@
       paper: A.paper() || null
     };
   };
-  M._ = { drawAll: drawAll, say: say, esc: esc, readDrive: readDrive };
+  /* the agents a piece prints, shown and not changed here; none on the job is none on the piece */
+  function agentList(ids) {
+    var page = '<a href="' + esc(jobHref()) + '">' + NOUN + ' page</a>';
+    var names = (ids || []).map(function (id) {
+      var a = (global.GVC_ROSTER || []).filter(function (x) { return x.id === id; })[0];
+      return '<li>' + esc(a ? a.name : id) + '</li>';
+    }).join('');
+    return names ? '<ol style="margin:0 0 6px;padding-left:18px">' + names + '</ol><p class="note">These are the ' + NOUN + '\'s agents. Change agents on the ' + NOUN + ' page.</p>'
+      : '<p class="note">Pick an agent on the ' + page + '.</p>';
+  }
+  M._ = { drawAll: drawAll, say: say, esc: esc, readDrive: readDrive, agentList: agentList };
 
   /* ---------- the rules a piece is filled by ---------- */
   function rulesFor(a) {

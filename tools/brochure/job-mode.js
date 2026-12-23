@@ -30,11 +30,7 @@
   function lockAgents() {
     var pick = document.getElementById('rosterPick');
     if (!pick) return;
-    var names = (B.state.agents || []).map(function (id) {
-      var a = (window.GVC_ROSTER || []).filter(function (x) { return x.id === id; })[0];
-      return '<li>' + window.GVC_PIECEMODE._.esc(a ? a.name : id) + '</li>';
-    }).join('');
-    pick.innerHTML = '<ol style="margin:0 0 6px;padding-left:18px">' + names + '</ol><p class="note">These are the job\'s agents. Change agents on the job page.</p>';
+    pick.innerHTML = window.GVC_PIECEMODE._.agentList(B.state.agents);
   }
 
   window.GVC_PIECEMODE.start({

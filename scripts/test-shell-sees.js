@@ -158,6 +158,8 @@ function part(n) {
   return !SHARD || PART_OF[n] === +SHARD[1];
 }
 
+// a line's further actions sit behind its three dots (the Errors page): open them, then press
+const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('details'); if (d) d.open = true; }).then(() => page.click(sel));
 (async () => {
   const browser = await chromium.launch();
   let t;
@@ -348,7 +350,7 @@ function part(n) {
 
   /* buildings in the search (R2, 2d): only for the views that have the building page, up to 3 of the 8 results, first, under "Buildings";
      the buildings read is its own (a failure leaves the job search working), made once per page load, capped at 500 */
-  const BLD = n => ({ id: '0b1d0000-0000-4000-8000-00000000000' + n, key: 'example-' + n, label: n + ' Example Tower' });
+  const BLD = n => ({ id: '0b1d0000-0000-4000-8000-00000000000' + n, key: 'example-' + n, label: 'Example Tower ' + n });
   const MANY = { buildings: [1, 2, 3, 4, 5].map(BLD), properties: [1, 2, 3, 4, 5, 6, 7].map(n => prop('e' + n, 'example-' + n, n + ' Example Court', 'NYC', 'Live')) };
   const grouped = page => page.$$eval('#wsSearchRes > *', es => es.map(e => e.tagName === 'A' ? 'a:' + e.querySelector('b').textContent : e.textContent));
   const holder = page => page.$eval('#wsSearchGlobal', i => [i.placeholder, i.getAttribute('aria-label')]);
@@ -358,6 +360,7 @@ function part(n) {
   check('Ctrl K, an NYC agent: three buildings first under a small "Buildings" label, then the jobs, 8 results in all', [hrefs.length, hrefs.slice(0, 3).map(h => /building\/\?id=0b1d0000/.test(h)), hrefs.slice(3).filter(h => /job\/\?listing=/.test(h)).length, (await grouped(t.page))[0]], [8, [true, true, true], 5, 'Buildings']);
   check('Ctrl K: the building rows say Building, and the label is drawn once, above the first', [await t.page.$$eval('#wsSearchRes a small', s => s.slice(0, 3).map(x => x.textContent)), (await grouped(t.page)).filter(x => x === 'Buildings').length], [['Building', 'Building', 'Building'], 1]);
   check('Ctrl K: the placeholder, the label and the empty line cover buildings for this view', [await holder(t.page), (await search(t, 'zzzz'), await t.page.$eval('#wsSearchRes', e => e.textContent))], [['Search a job or a building: address, unit, town', 'Search a job or a building'], 'No job or building matches that.']);
+  check('Ctrl K: words that only sit inside a building\'s name: the listing first, the building after it, under its label', [(await search(t, '1')).map(h => /building\//.test(h)), await grouped(t.page)], [[false, true], ['a:1 Example Court', 'Buildings', 'a:Example Tower 1']]);
   await search(t, 'example');
   check('Ctrl K: the buildings were read once for the page, capped at 500, and not again for the next search', [t.log.urls.filter(u => /^buildings/.test(u)).length, /limit=500/.test(t.log.urls.filter(u => /^buildings/.test(u))[0] || '')], [1, true]);
   check('Ctrl K: no page errors', t.log.errors, []);
@@ -387,7 +390,13 @@ function part(n) {
   }
   t = await open(browser, { who: 'matt', tables: MANY });
   await go(t, 'overview');
-  check('Ctrl K, the owner: buildings first too, and a building by its label', [(await search(t, 'example')).slice(0, 3).every(h => /building\//.test(h)), (await search(t, '4 example tower')).filter(h => /building\//.test(h)).length], [true, 1]);
+  {
+    const o = await open(browser, { who: 'matt', tables: { properties: [prop('s1', 'row-sold', '9 Sample Row', 'NYC', 'Sold'), prop('s2', 'row-archived', '9 Sample Row', 'NYC', 'Archived'), prop('s3', 'row-live', '9 Sample Row', 'NYC', 'Live')] } });
+    await go(o, 'overview');
+    check('Ctrl K: an open listing comes before a sold or archived one with the same words', (await search(o, 'sample row')).map(h => h.split('listing=')[1]), ['row-live', 'row-sold', 'row-archived']);
+    await o.ctx.close();
+  }
+  check('Ctrl K, the owner: buildings first too, and a building by its label', [(await search(t, 'example')).slice(0, 3).every(h => /building\//.test(h)), (await search(t, 'example tower 4')).filter(h => /building\//.test(h)).length], [true, 1]);
   await t.ctx.close();
   t = await open(browser, { who: 'matt' });
   await go(t, 'overview');
@@ -605,9 +614,9 @@ function part(n) {
     match: { list: [{ code: 'M3', key: 'M3', text: 'Asana says $4,750,000; DE says $4,500,000.', values: { asana: 4750000, de: 4500000 }, fixAt: 'Asana', who: ['Elyse Gutman'], since: '2026-10-13' }], dismissed: {} } };
   t = await open(browser, { who: 'matt', viewas: 'admin', tables: { properties: [ROW] } });
   await t.page.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
-  await t.page.waitForSelector('.mline[data-key="M3"] [data-dismiss]');
+  await t.page.waitForSelector('.mline[data-key="M3"] .ovf > summary');
   check('view as, the Errors page as the previewed admin: the bar is there and the page is an admin\'s', [((await barOf(t.page)) || {}).text, await t.page.$eval('main', e => e.hidden)], ['Viewing as Jonathan Conlon (admin). Anything you save is still saved as you.', false]);
-  await t.page.click('.mline[data-key="M3"] [data-dismiss]');
+  await tapMenu(t.page, '.mline[data-key="M3"] [data-dismiss]');
   await t.page.fill('.mline[data-key="M3"] input.reason', 'Agent says Asana is right');
   await t.page.click('.mline[data-key="M3"] [data-confirm]');
   await t.page.waitForTimeout(600);

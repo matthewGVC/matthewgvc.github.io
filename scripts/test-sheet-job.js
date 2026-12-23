@@ -59,7 +59,10 @@ check('rental prints rent, no price, no carrying lines', [S.FIELDS(rental).inclu
 /* ---------- fill ---------- */
 const a = S.fill(blank(), coop, {}).state;
 check('co-op fill', [a.market, a.ownership, a.address, a.unit, a.price, a.beds, a.baths, a.maintenance, a.maxFinancing, a.flipTax, a.taxesMonthly],
-  ['nyc', 'co-op', '100 Example St', '4A', '$2,250,000', '3', '2', '$4,200', '80%', '2%', '']);
+  ['nyc', 'co-op', '100 Example Street', '4A', '$2,250,000', '3', '2', '$4,200', '80%', '2%', '']);
+check('a New York street is written out on the sheet, the unit as it is; New Jersey\'s stays', [S.fill(blank(), job({ core: { address: '999 E57', unit: '3H' } }), {}).state, S.fill(blank(), job({ core: { address: '9 Example Ave' }, row: { market: 'NJ' } }), {}).state].map(s => [s.address, s.unit]),
+  [['999 East 57th Street', '3H'], ['9 Example Ave', '4A']]);
+check('no agent on the job is none on the sheet, whatever a saved sheet held', S.fill(blank(), job({}), {}).state.agentIds, []);
 const condo = job({ core: { propertyType: 'Condo', neighborhood: 'Testville' }, facts: { price: 3100000, commonCharges: 2100, taxesMonthly: 1900 } });
 const b = S.fill(blank(), condo, {}).state;
 check('NYC condo fill', [b.ownership, b.commonCharges, b.taxesMonthly, b.neighborhood], ['condo', '$2,100', '$1,900', 'Testville']);

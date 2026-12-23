@@ -195,8 +195,10 @@ const P = require('../assets/js/property-library.js');
       new URL(p3.url()).hash], ['ga', '']);
     check('signed in again: the next sign-in goes straight through', await p3.evaluate(() => localStorage.getItem('gvc.signin.choose')), null);
     check('9b: nothing of Google\'s left in the address or local storage', await p3.evaluate(() => JSON.stringify(localStorage).includes('prt') || location.href.includes('prt')), false);
+    await p3.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u","email":"karl@gvcrealestateteam.com"}' }));
     await p3.goto(BASE + '/tools/todo/?error=access_denied&error_description=x#error=access_denied&error_description=x', { waitUntil: 'networkidle' });
     check('Connect Drive closed while signed in: still signed in, nothing said, a clean address', await p3.evaluate(() => [GVC_PROPS.signedIn(), GVC_PROPS.googleFailed(), location.search + location.hash, !!document.querySelector('dialog.gvc-signin')]), [true, false, '', false]);
+    check('Connect Drive: Google\'s permission page, for the account already signed in', await asked2(() => { GVC_PROPS.whoAmI().then(() => GVC_PROPS.googleSignIn({ consent: true })); }), ['consent', 'karl@gvcrealestateteam.com']);
     await p3.close();
     /* the site lead's page: an outside person is asked only who they are, and nothing of Google's is kept */
     const p4 = await browser.newPage(), kept4 = [];

@@ -272,7 +272,7 @@
     if (signedIn()) return Promise.resolve(true);
     if (outsiderPage()) return siteSignIn().then(function () { return false; }, function () { return false; });   // no team email box here: straight to Google
     var doc = global.document, office = !!(opts && opts.password);
-    var FIELD = 'font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--rule,#c9c4b8);border-radius:6px;background:#fff;color:inherit';   // 16px: an iPhone zooms into anything smaller
+    var FIELD = 'font:inherit;font-size:16px;min-height:44px;box-sizing:border-box;padding:9px 10px;border:1px solid var(--rule,#c9c4b8);border-radius:6px;background:#fff;color:inherit';   // 16px: an iPhone zooms into anything smaller
     var BTN = 'font:700 15px/1.2 var(--sans,system-ui,sans-serif);min-height:44px;padding:0 18px;border-radius:999px;cursor:pointer;';
     var MAIN = BTN + 'border:1px solid var(--ink,#00273a);background:var(--ink,#00273a);color:var(--paper,#f4f1ea)';
     var QUIET = BTN + 'border:0;background:none;color:var(--ink-soft,#4a5a63);font-weight:400;font-size:13.5px';
@@ -298,7 +298,7 @@
             '<button type="button" value="cancel" style="' + QUIET + '">Cancel</button>' +
           '</div>' +
         '</div>';
-      d.querySelector('.gvc-signin-why').textContent = reason || 'Sign in to open the workspace.';
+      d.querySelector('.gvc-signin-why').textContent = (reason || 'Sign in to open the workspace.') + (office ? '' : ' Use your @' + GVC_DOMAIN + ' account.');   // most of the team also has an Elliman email
       var form = d.querySelector('form'), email = d.querySelector('input[name=email]'), pw = d.querySelector('input[name=password]');
       var google = d.querySelector('.gvc-signin-google'), usePw = d.querySelector('.gvc-signin-usepw');
       var msg = d.querySelector('.gvc-signin-msg');

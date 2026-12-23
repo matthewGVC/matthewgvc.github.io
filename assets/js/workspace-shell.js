@@ -752,7 +752,7 @@
   }
 
   /* a signed-in account with no role on the team list reads nothing (row security): say so (tune-up B5) */
-  var NOT_ON_TEAM = 'This Google account isn\'t on the GVC team list. Sign out from the round button in the top corner and use your GVC account, or ask Matt to add you.';
+  var NOT_ON_TEAM = 'This Google account isn\'t on the GVC team list. Press your name or initials, choose Sign out, then use your GVC account, or ask Matt to add you.';
   var CANT_CHECK = 'Couldn\'t check your account just now. Reload the page to try again.';
   function onTeam() {
     return global.GVC_PROPS.whoAmI().then(function (w) {

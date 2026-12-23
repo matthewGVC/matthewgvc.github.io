@@ -710,7 +710,7 @@ function part(n) {
   /* ---------- gates, phone, the tour ---------- */
   if (part(12)) {
   t = await open(browser, { members: [] });
-  check('not on the team list: the plain gate, no board', [await text(t.page, '#gate'), await t.page.$eval('#board', e => e.hidden)], ['Not on the team list' + 'This Google account isn\'t on the GVC team list. Sign out from the round button in the top corner and use your GVC account, or ask Matt to add you.', true]);
+  check('not on the team list: the plain gate, no board', [await text(t.page, '#gate'), await t.page.$eval('#board', e => e.hidden)], ['Not on the team list' + 'This Google account isn\'t on the GVC team list. Press your name or initials, choose Sign out, then use your GVC account, or ask Matt to add you.', true]);
   await t.ctx.close();
   t = await open(browser, { members: OWNER, rows: Object.assign(rowsFor(), { showing_feedback: [] }) });
   check('no removed feedback: the section is hidden', await t.page.$eval('#removedCard', e => e.hidden), true);

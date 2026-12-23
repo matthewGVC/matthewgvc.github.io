@@ -856,7 +856,7 @@ a.ov-more{display:flex;align-items:center}
 
   function start() {
     if (P.signedIn()) return load();
-    gate('Sign in', 'For the GVC team. Use your GVC Google account.', 'Sign in');
+    gate('Sign in', 'For the GVC team. Use your @gvcrealestateteam.com account.', 'Sign in');
     $('gateBtn').addEventListener('click', function () {
       P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); load(); } });
     });

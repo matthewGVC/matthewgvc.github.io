@@ -1,7 +1,7 @@
 /* ============================================================
    JOB PAGE: a development's milestones (spec §2.9, S10, D66, D67; new developments, 2026-12).
 
-     GVC_JP.dev.html(ctx)            → the Milestones card
+     GVC_JP.dev.html(ctx)            → the Milestones card, which opens inside Facts; one not reached is class "unset" (and "ro" for a person who can't tick it)
      GVC_JP.dev.wire(host, ctx)      → its ticks
 
    D66's 18 milestones fill in by themselves (assets/js/dev-milestones.js): each says where it came from
@@ -46,20 +46,9 @@
   }
 
   function html(ctx) {
-    var W = ctx.W, I = ctx.I, esc = ctx.esc, r = ctx.row, j = ctx.job, ms = r.milestones || {}, nx = [];
+    var W = ctx.W, esc = ctx.esc, r = ctx.row, ms = r.milestones || {};
     var keys = ctx.sfh && r.schedule ? HOUSE_KEYS : W.DEV_KEYS;
-    // the schedule's own next step when there is one (dev-build.js lateAndNext); a day that has passed is late, never next
-    var B = global.GVC_DEVBUILD, step = r.schedule && B ? B.lateAndNext(B.workItems(r.schedule), W.today()).next : null;
-    var next = step ? { label: step.name, on: step.dueOn } : j.next && !(r.schedule && j.next.overdue) ? j.next : null;
-    if (next) nx.push('<span class="dmk planned' + (next.overdue ? ' over' : '') + '">' + esc((next.overdue ? 'Late: ' : 'Next: ') + next.label + (next.on ? ', ' + W.fmtDay(next.on) : '')) + '</span>');
-    if (j.construction) nx.push('<span>' + esc('Construction ' + j.construction.done + ' of ' + j.construction.total) + '</span>');
-    // a single-house development opens Asana from the page header only
-    return '<div class="card" id="msCard"><div class="card-h"><div><h2>Milestones</h2><p>Filled in from Asana, the South Street folders and Elliman.' +
-      (keys === HOUSE_KEYS ? ' The land, the house and the sale; the build is in the Schedule.' : '') +
-      (ctx.canEdit ? ' Tick one by hand with the day it happened, or untick one that\'s wrong.' : '') + '</p></div>' +
-      (j.asanaUrl && !ctx.sfh && !ctx.slim ? '<a class="b sm" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Open in Asana</a>' : '') + '</div>' +
-      '<div class="dates" id="devNext" style="margin:0 0 10px">' + (nx.join('') || '<span>No next milestone yet.</span>') + '</div>' +
-      (j.construction ? '<div class="cons" style="margin-bottom:12px"><i style="width:' + (j.construction.done / j.construction.total * 100) + '%"></i></div>' : '') +
+    return '<div class="card" id="msCard" data-collapse="off"><div class="card-h"><div><h2>Milestones</h2></div></div>' +
       '<p class="fmsg" id="msMsg" role="alert">' + esc((ticking && ticking.msg) || '') + '</p>' +
       '<ul class="log" id="msList">' + keys.map(function (k) {
         var x = ms[k] || {}, slip = slipsOf(r, k), said = wordsOf(W, x, ctx.canEdit), done = x.done && !x.off;
@@ -73,7 +62,7 @@
           else if (done || x.inProgress) act = '<button class="b sm" type="button" data-untick="' + k + '" aria-label="Untick ' + esc(W.DEV_LABEL[k]) + '">Untick</button>';
           else act = '<button class="b sm" type="button" data-tick="' + k + '" aria-label="Tick ' + esc(W.DEV_LABEL[k]) + '">Tick</button>';
         }
-        return '<li data-ms="' + k + '"' + (x.off && ctx.canEdit ? ' class="off"' : '') + '><span class="dt' + (done ? ' m' : x.inProgress && !x.off ? ' ip' : '') + '"></span><div>' + esc(W.DEV_LABEL[k]) +
+        return '<li data-ms="' + k + '"' + (x.off && ctx.canEdit ? ' class="off"' : done || x.inProgress || x.on ? '' : ctx.canEdit ? ' class="unset"' : ' class="unset ro"') + '><span class="dt' + (done ? ' m' : x.inProgress && !x.off ? ' ip' : '') + '"></span><div>' + esc(W.DEV_LABEL[k]) +
           sub.map(function (s) { return '<small>' + esc(s) + '</small>'; }).join('') + '</div><span class="mr"><span class="w">' + esc(said.w) + '</span>' + act + '</span></li>';
       }).join('') + '</ul></div>';
   }

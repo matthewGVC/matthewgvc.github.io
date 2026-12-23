@@ -46,7 +46,7 @@ const props = [
 const pitches = [{ id: 'q1', slug: '90-pitch-st-11b-2026-08-04', label: '90 Pitch St 11B', market: 'NYC', pitched_on: '2026-08-04', outcome: 'open', folder_state: 'linked', drive_folder: 'z' },
   { id: 'q2', slug: 'won-pitch', label: '100 Example St 4A', market: 'NYC', pitched_on: '2026-06-08', outcome: 'won', won_property_id: 'p1', folder_state: 'linked', drive_folder: 'w' }];
 const devs = [{ id: 'd1', slug: '619-example-ave', label: '619 Example Ave', market: 'NJ', milestones: { renders: { done: true, on: '2026-05-21' }, architecturals: { done: true } }, folder_state: 'linked', drive_folder: 'v',
-  next_milestone: { key: 'finishes', name: 'Finishes selected', dueOn: '2026-11-02', family: 'NJ', slips: { g1: { count: 2, days: 10 }, g2: { count: 1, days: 4 } }, construction: { done: 3, total: 12 }, early: [] },
+  next_milestone: { key: 'finishes', name: 'Finishes selected', dueOn: '2026-11-02', family: 'NJ', slips: { g1: { count: 2, days: 10 }, g2: { count: 1, days: 4 } }, early: [] }, overview: { steps: { done: 3, total: 12 } },
   milestone_hints: [{ key: 'floorplans', date: '2026-09-01', approx: false, rule: 'tick', source: 'Asana: Floorplans done', asanaGid: 'g9' }],
   match: { list: [{ code: 'M12', key: 'M12:g7', text: 'Permits is 20 days past due in Asana.', values: { due: '2026-09-30' }, fixAt: 'Asana', who: ['Pat Builder'], since: '2026-10-14' }], dismissed: {} } },
   { id: 'd2', slug: 'west-example', label: 'West Example', market: 'FL', milestones: { agreement: { done: true, on: '2026-01-10' }, groundbreaking: { on: '2026-12-01', planned: true } }, folder_state: 'linked', drive_folder: 'u' }];
@@ -114,7 +114,7 @@ check('mismatch total', W.overviewStats(jobs).mismatches, 4);
 check('development: next milestone from Asana', J('d1').next, { key: 'finishes', label: 'Finishes', on: '2026-11-02', overdue: false });
 check('development: slips counted', J('d1').slips, 3);
 check('development: progress is the furthest of six phases begun (Design, though no agreement was ever ticked)', J('d1').progress, { done: 2, total: 6 });
-check('development: construction bar', J('d1').construction, { done: 3, total: 12 });
+check('development: steps done', J('d1').work, { done: 3, total: 12 });
 check('development: hints waiting for Matt', J('d1').hints, 1);
 check('development: next from its own planned milestones without Asana', [J('d2').next, J('d2').slips, J('d2').construction], [{ key: 'groundbreaking', label: 'Groundbreaking', on: '2026-12-01', overdue: false }, 0, null]);
 check('development: its mismatches count', J('d1').mismatches, 1);
@@ -347,10 +347,10 @@ check('synced: never', [W.syncedAgo(null, null, now).state, W.syncedAgo(null, nu
 check('synced: a failed check with nothing good before it is red', W.syncedAgo({ checked_at: ago(1), ok: false, detail: 'x' }, null, now).state, 'red');
 check('synced: no sync_state yet falls back to the old words', [W.asanaStatus(null, { started_at: '2026-10-20T06:00:00Z', ok: true }, now).synced, /^Asana last synced/.test(W.asanaStatus(null, { started_at: '2026-10-20T06:00:00Z', ok: true }, now).text)], [undefined, true]);
 check('synced: with sync_state, the new words', W.asanaStatus(evOk(ago(4)), null, now).synced, true);
-/* construction counts stored as text are numbers before they're drawn */
+/* step counts stored as text are numbers before they're drawn */
 const consJobs = W.buildJobs({ properties: [], pitches: [], devProjects: [{ id: 'dx', slug: 'x', label: 'X', market: 'NJ', milestones: {},
-  next_milestone: { key: null, construction: { done: '3', total: '12' } } }], changes: [] }, TODAY, {});
-check('development: construction counts coerced to numbers', consJobs[0].construction, { done: 3, total: 12 });
+  next_milestone: { key: null }, overview: { steps: { done: '3', total: '12' } } }], changes: [] }, TODAY, {});
+check('development: step counts coerced to numbers', consJobs[0].work, { done: 3, total: 12 });
 
 /* a unit the address already names shows once (1050 Fifth Avenue, Apt. 2E; Matt 10-30) */
 const unitJobs = W.buildJobs({ properties: [
@@ -836,6 +836,17 @@ check('a one-house development that is a possible return keeps its house as its 
     kd({ stage: 'In contract', dates: [d('ccOn', '2026-12-12')] }), ['soft', 'No closing date']);
   check('keyDate: the nearest date ahead, in its planned wording', kd({ stage: 'In contract', dates: [d('contractOn', '2026-11-01'), d('ccOn', '2027-01-09'), d('boardInterviewOn', '2026-12-18')] }), ['soon', 'Board interview 18 Dec']);
   check('keyDate: today counts as ahead and says today', kd({ stage: 'In contract', dates: [d('ccOn', T)] }), ['soon', 'Contract closing today']);
+  const cd = (o) => { const k = W.closingDate(J(o), T); return k && [k.kind, k.text]; };
+  const listing = [d('listedOn', '2026-12-20'), d('estListingOn', '2026-12-18')];
+  check('keyDate: in a deal a listing date ahead is never the date', [kd({ stage: 'In contract', dates: listing }), kd({ stage: 'Accepted offer', dates: listing.concat(d('ccOn', '2027-01-09')) })], [['soft', 'No closing date'], ['soon', 'Contract closing 9 Jan 2027']]);
+  check('comingUp: nor is it coming up there', W.comingUp([J({ stage: 'In contract', dates: listing })], T, 14).soon, []);
+  check('closingDate: due, today, was due (with its Errors line and without), none, whatever else is dated', [
+    cd({ stage: 'In contract', dates: [d('boardInterviewOn', '2026-12-18'), d('ccOn', '2027-01-09')] }), cd({ stage: 'In contract', dates: [d('ccOn', T)] }),
+    cd({ stage: 'In contract', match: [{ code: 'M34', values: { ccOn: '2026-12-01' } }] }), cd({ stage: 'In contract', dates: [d('ccOn', '2026-12-12')] }),
+    cd({ stage: 'Accepted offer', dates: [d('boardInterviewOn', '2026-12-18')] })],
+    [['soon', 'Contract closing 9 Jan 2027'], ['soon', 'Contract closing today'], ['late', 'Contract closing 1 Dec, late'], ['soft', 'Closing was due 12 Dec'], ['soft', 'No closing date']]);
+  check('closingDate: outside a deal, and for a rental, it is keyDate', [cd({ stage: 'Prep', dates: [d('estListingOn', '2026-12-20')] }), cd({ type: 'rental', stage: 'In contract', dates: [d('ccOn', '2026-12-12')] })], [['soon', 'Est. listing 20 Dec'], ['soft', 'No closing date']]);
+  check('a development\'s step is said without the stray space of its Asana name', W.keyDate(W.devJob({ id: 'x', slug: 'x', label: 'X', overview: { open: [{ label: 'Permit Issuance ', on: '2027-06-12' }] } }, T), T).text, 'Next: Permit Issuance, 12 Jun 2027');
   check('keyDate: a Prep listing shows its estimated listing date', kd({ stage: 'Prep', dates: [d('estListingOn', '2026-12-20')] }), ['soon', 'Est. listing 20 Dec']);
   check('keyDate: a Closing Date ahead is a data error, never the date', kd({ stage: 'In contract', dates: [d('closedOn', '2026-12-30')] }), ['soft', 'No closing date']);
   check('keyDate: an exclusive ending within 60 days counts', kd({ dates: [d('exclusiveExpiresOn', '2027-01-20')] }), ['soon', 'Exclusive expires 20 Jan 2027']);

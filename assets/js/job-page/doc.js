@@ -103,7 +103,7 @@
     if (m === 'live') body += '<p class="soft skel-wait" id="docNow" data-reading>Looking for the details doc…</p>';
     else if (m === 'scan') body += (ctx.row.scan && ctx.row.scan.detailsDoc ? '<p class="soft" style="font-size:13px">The scan found ' + esc(ctx.row.scan.detailsDoc.name || 'a details doc') + '.</p>' : '');
     var btn = ctx.canEdit && m === 'live' ? '<div class="fbtn"><button class="b sm" type="button" id="docRead" disabled>Read details doc</button></div>' : '';
-    return '<div class="card" id="docCard"><div class="card-h"><div><h2>Details doc</h2></div></div>' + body + btn +
+    return '<div class="card" id="docCard"><div class="card-h"><div><h2>Details doc</h2></div><span class="card-n' + (bad ? ' soon' : '') + '">' + (bad ? 'Another home\'s' : (ctx.row.details_doc || {}).file ? 'Read ' + ctx.W.fmtDay(ctx.row.details_doc.readAt) : 'Not read yet') + '</span></div>' + body + btn +
       '<p class="soft" id="docMsg" role="status" style="font-size:13px;margin-top:8px">' + esc(said) + '</p></div>';
   }
 

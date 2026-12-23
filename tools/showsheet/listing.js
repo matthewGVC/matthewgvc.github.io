@@ -69,7 +69,11 @@
     const has = {};
     costs(s).forEach(c => { has[c.name] = true; });
     [['maintenance', 'maintenance'], ['commonCharges', 'common charges'], ['taxesMonthly', 'taxes']].forEach(([k, what]) => { if (has[k]) add(s[k], what); });
-    add(s.assessments, 'assessments');
+    // two assessments running side by side ("$100/mo and $50/mo through May 2027") both count; one after the other, or anything less plain, is read as one figure
+    const each = String(s.assessments || '').match(/\$\s*[\d,]+(?:\.\d+)?\s*(?:\/|per|a)\s*(?:month|mo)\b/gi) || [];
+    const every = String(s.assessments || '').match(/\$/g) || [];
+    if (each.length > 1 && each.length === every.length && /(?:\band\b|\bplus\b|&|\+)/i.test(s.assessments) && !/\b(?:then|or|from|until|after|before|was|were|next|starting|(?:in|de)creas\w*|ris\w*|go(?:es|ing))\b/i.test(s.assessments)) items.push({ n: each.reduce((x, t) => x + monthlyAmount(t), 0), what: 'assessments' });
+    else add(s.assessments, 'assessments');
     if (!items.length) return null;
     const names = items.map(i => i.what);
     const said = names.length > 1 ? names.slice(0, -1).join(', ') + ' & ' + names[names.length - 1] : names[0];

@@ -46,6 +46,14 @@ check('carrying: condo, taxes without a $',
 check('carrying: co-op with a monthly assessment',
   L.carrying({ ownership: 'co-op', maintenance: '$5,559', assessments: '$220/mo' }),
   { total: 5779, what: 'Maintenance & assessments' });
+check('carrying: two monthly assessments at once both count',
+  L.carrying({ ownership: 'co-op', maintenance: '$5,000', assessments: '$100.50/mo and $50/mo through May 2027' }),
+  { total: 5150.5, what: 'Maintenance & assessments' });
+check('carrying: one that follows another counts once',
+  L.carrying({ ownership: 'co-op', maintenance: '$5,000', assessments: '$100/mo through May 2027, then $50/mo' }),
+  { total: 5100, what: 'Maintenance & assessments' });
+['$100/mo until May 2027, $150/mo after', '$100/mo until May 2027 and $150/mo after that', '$100/mo, increasing to $150/mo', '$100/mo (was $150/mo)'].forEach(a =>
+  check('carrying: one assessment after the other counts once: ' + a, L.carrying({ ownership: 'co-op', maintenance: '$5,000', assessments: a }).total, 5100));
 check('carrying: a co-op ignores condo fields',
   L.carrying({ ownership: 'co-op', maintenance: '$5,000', commonCharges: '$9,999', taxesMonthly: '$9,999' }),
   { total: 5000, what: 'Maintenance' });

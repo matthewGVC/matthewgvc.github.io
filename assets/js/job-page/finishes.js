@@ -82,7 +82,7 @@
 
   function html(ctx) {
     if (!ctx.row || SKIP[ctx.row.slug]) return '';
-    return '<div class="card" id="finCard"><div class="card-h"><div><h2>Finishes</h2><p>The finishes and specs that come with the homes, from the finish sheet on Drive.</p></div></div>' +
+    return '<div class="card" id="finCard"><div class="card-h"><div><h2>Finishes</h2></div><span class="card-n">From the finish sheet</span></div>' +
       tbcHtml(ctx) + '<div id="finBody"><p class="soft' + (ctx.drive === 'connected' ? ' skel-wait' : '') + '">' + (ctx.drive === 'connected' ? 'Reading Drive…' :
         '<button class="linkb" type="button" data-connect-drive>Connect Drive</button> to see the finish sheet.') + '</p></div></div>';
   }

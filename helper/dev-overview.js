@@ -22,6 +22,8 @@
              first_seen; contractOn = the earliest Elliman change to In contract or Archived
      openOf(schedule, now)
          → [{ label, on, section? }] every open work item with a target date, earliest first, at most 50
+     stepsOf(schedule)
+         → { done, total } over every work item, the count the development's own page shows; null with no schedule
      lastDoneOf(schedule)
          → the day the newest finished step was ticked, or null (stuck.js: a development that hasn't moved)
    ============================================================ */
@@ -101,8 +103,13 @@ function openOf(schedule) {
     .map(t => Object.assign({ label: t.name, on: day(t.dueOn) }, t.section ? { section: t.section } : {}));   // its section: who-sees.js hides the land steps from an agent by it
 }
 
+function stepsOf(schedule) {
+  const items = B.workItems(schedule);
+  return items.length ? { done: items.filter(t => t.completed).length, total: items.length } : null;
+}
+
 function lastDoneOf(schedule) {
   return ((schedule || {}).tasks || []).filter(t => t && t.completed && t.completedAt).map(t => day(t.completedAt)).sort().pop() || null;
 }
 
-module.exports = { unitsOf, openOf, lastDoneOf, GONE_DAYS, OPEN_MAX };
+module.exports = { unitsOf, openOf, stepsOf, lastDoneOf, GONE_DAYS, OPEN_MAX };

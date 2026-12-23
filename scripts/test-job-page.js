@@ -93,7 +93,7 @@ function rowsFor() {
     dev_projects: [{ id: 'd1', slug: '619-example-ave', label: '619 Example Ave', market: 'NJ', version: 4, folder_state: 'linked', drive_folder: 'v', asana_project_gid: '1300',
       milestones: { agreement: { done: true, on: '2026-01-10', source: 'Matt' }, landClosed: { done: true, on: '2026-02-01', asanaGid: 'g1', confirmedBy: 'Matt Bloomfield' } },
       asana_map: {}, milestone_hints: [],
-      next_milestone: { key: 'permits', dueOn: ymd(NOW + 12 * 864e5), slips: { g1: { count: 2, days: 9 } }, construction: { done: 3, total: 12 } },
+      next_milestone: { key: 'permits', dueOn: ymd(NOW + 12 * 864e5), slips: { g1: { count: 2, days: 9 } } },
       schedule: { tasks: [
         { gid: 't1', name: 'Groundbreaking', section: 'Construction', milestone: true, dueOn: ymd(NOW - 90 * 864e5), completed: true, link: 'https://app.asana.com/0/1/t1' },
         { gid: 't2', name: 'Site Work', section: 'Construction', completed: false },
@@ -137,6 +137,8 @@ const FAKE_DRIVE = `(function () {
   ]);
   if (cfg.numbered) tree.children.filter(function (c) { return c.name === 'Photos'; })[0].children = [d('2 Edits', ['01', '02', '03', '04', '05'].map(function (n) { return f(n + '.jpg', '08'); })),
     d('6 Selects', [f('s1.jpg', '09'), f('s2.jpg', '09')]), d('1 Raw', [f('IMG_9.CR3', '07')])];
+  if (cfg.many) tree.children.filter(function (c) { return c.name === 'Photos'; })[0].children = [d('Edited', Array.from({ length: 14 }, function (x, i) { return f('p' + (10 + i) + '.jpg', '08'); }))];
+  if (cfg.stagedOnly) tree.children.filter(function (c) { return c.name === 'Photos'; })[0].children = [d('Staged', [f('03.jpg', '09')]), d('Raw', [f('IMG_1.CR3', '07')])];
   if (cfg.noSheet) tree.children = tree.children.filter(function (c) { return c.name !== 'Marketing'; });
   if (cfg.openHouse) tree.children.filter(function (c) { return c.name === 'Marketing'; })[0].children.push(d('Open House', [f('notes.md', '14'), f('buydown-report.pdf', '15'),
     d('Trifold', [f('Trifold v2.pdf', '14'), f('Trifold (small) v2.pdf', '16'), f('preview.png', '14'), d('Archive', [f('Trifold v1.pdf', '13')])]),
@@ -330,15 +332,13 @@ async function open(browser, opts) {
 const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const settle = page => page.waitForTimeout(400);
-/* a tile's actions sit behind its "..." button: open it (a phone shows them in a row, so there it does nothing).
-   It first waits until the live Drive read has redrawn the card, since that redraw closes an open menu. */
+/* a piece's row opens in place: open it when it is shut (these tests open everything first, unless a visit is a first one).
+   It first waits until the live Drive read has redrawn the card. */
 async function openKit(page, key, root) {
   root = root || '#kitCard';
-  await page.waitForFunction(() => ![...document.querySelectorAll('#kitCard [data-reading]:not(.fmsg)')].some(e => !/^Link the job's Drive folder/.test(e.textContent.trim())));
-  const more = page.locator(root + ' [data-kit="' + key + '"] .more').first();
-  if (!(await more.count()) || !(await more.isVisible())) return;
-  if (await more.evaluate(m => m.closest('.kt').classList.contains('open'))) return;
-  await more.click();
+  await page.waitForFunction(() => ![...document.querySelectorAll('#kitCard > [data-reading]')].some(e => !/^Link the job's Drive folder/.test(e.textContent.trim())));
+  const line = page.locator(root + ' [data-kit="' + key + '"] > button.kt-row').first();
+  if (await line.count() && await line.getAttribute('aria-expanded') !== 'true') await line.click();
 }
 /* the header's More menu (stage 11b): open it before clicking what sits inside it (Archive, Relink, Edit StreetEasy link) */
 async function openMore(page) {
@@ -431,7 +431,7 @@ function part(n) {
   check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002');
   check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'doc says 10003');
   check('facts: badges', [await text(p, 'tr[data-fact="zip"] .chip'), await text(p, 'tr[data-fact="sqft"] .chip'), await text(p, 'tr[data-fact="price"] .chip')], ['Team', 'Asana', 'DE']);
-  check('facts: the tile shows the price the job now shows, with no says-warning', [(await text(p, '.facts')).includes('$2,250,000'), (await text(p, '.facts')).includes(' says ')], [true, false]);
+  check('facts: the header shows the price the job now shows, with no says-warning', [(await text(p, '#price')).includes('$2,250,000'), (await text(p, '.hd')).includes(' says ')], [true, false]);
   check('facts: extras closed with a count', [await p.$eval('details.fx', d => d.open), (await text(p, 'details.fx summary'))], [false, 'Extras · 1 filled']);
   check('facts: address and unit cannot be edited on a linked deal', [await p.$$eval('[data-edit="address"], [data-edit="unit"]', e => e.length),
     await p.$$eval('tr[data-fact="address"] a, tr[data-fact="unit"] a', as => as.map(x => [x.textContent.trim(), x.getAttribute('href'), x.target, x.rel]))],
@@ -504,8 +504,8 @@ function part(n) {
   // the header (tune-ups 3): Link Google Drive / Asana / DE, green Relink once linked; no Copy button; Archive is back (Matt, 10-30)
   check('header: Open in Asana, no copy button, an Archive button', [await p.$eval('#asanaLink', a => a.getAttribute('href')), await p.$$eval('#copyLink, #copy', e => e.length), await text(p, '#archive')],
     ['https://app.asana.com/0/1/1201', 0, 'Archive']);
-  check('header: the three link buttons', await p.$$eval('.acts .lk', bs => bs.map(b => [b.id, b.textContent.trim(), b.classList.contains('ok')])),
-    [['link', 'Relink Google Drive', true], ['linkAsana', 'Relink Asana', true], ['linkDe', 'Relink DE', true]]);
+  check('header: the three link buttons, settled, so behind More', await p.$$eval('#moreMenu #link, #moreMenu #linkAsana, #moreMenu #linkDe', bs => bs.map(b => [b.id, b.textContent.trim()])),
+    [['link', 'Relink Google Drive'], ['linkAsana', 'Relink Asana'], ['linkDe', 'Relink Elliman']]);
   check('facts: no page errors after saving', t.errors, []);
   await t.ctx.close();
 
@@ -703,7 +703,7 @@ function part(n) {
   // the Cheat Sheet button in the row at the top opens the screen Cheat Sheet in the same tab, on New York listings only, and is the only one on the page
   t = await open(browser, { path: LISTING });
   check('cheat sheet button: an NYC listing goes to the screen page, same tab', await t.page.$eval('#cheatLink', a => [a.getAttribute('href'), a.getAttribute('target'), a.textContent.trim()]), ['../cheat-sheet/?listing=100-example-st-4a', null, 'Cheat Sheet']);
-  check('cheat sheet button: one on the page, last in the row before More, filled so it stands apart from the links beside it, and as tall as they are', await t.page.$eval('#cheatLink', a => { const row = a.parentElement, others = [...row.querySelectorAll(':scope > a.b')].filter(x => x !== a); return [document.querySelectorAll('main a[href*="cheat-sheet/"]').length === 1, others.length > 0 && others.every(o => o.compareDocumentPosition(a) & 4), others.every(o => getComputedStyle(o).backgroundColor !== getComputedStyle(a).backgroundColor), others.every(o => o.getBoundingClientRect().height === a.getBoundingClientRect().height)]; }), [true, true, true, true]);
+  check('cheat sheet button: one on the page, right after Open folder, drawn as More is, and as tall', await t.page.$eval('#cheatLink', a => { const m = document.querySelector('#moreMenu > summary'), o = document.getElementById('open'); return [document.querySelectorAll('main a[href*="cheat-sheet/"]').length, a.previousElementSibling === o, getComputedStyle(a).backgroundColor === getComputedStyle(m).backgroundColor && getComputedStyle(o).backgroundColor !== getComputedStyle(a).backgroundColor, a.getBoundingClientRect().height === m.getBoundingClientRect().height]; }), [1, true, true, true]);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd' });
   check('cheat sheet button: an NJ listing has none', [await t.page.$('#factsCard') !== null, await t.page.$('#cheatLink'), t.errors], [true, null, []]);
@@ -861,7 +861,7 @@ function part(n) {
   if (part(6)) {
   t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
   p = t.page;
-  check('pitch: date and outcome read-only', [(await text(p, '.facts')).includes('4 Aug 2026'), (await text(p, '.facts')).includes('Open'), await p.$$eval('[data-edit], #factsCard', e => e.length)], [true, true, 0]);
+  check('pitch: date and outcome read-only', [(await text(p, '#pitchCard')).includes('4 Aug 2026'), (await text(p, '#pitchCard')).includes('Open'), await p.$$eval('[data-edit], #factsCard', e => e.length)], [true, true, 0]);
   check('pitch: no Archive', await p.$$eval('#archive', e => e.length), 0);
   await p.click('#agConfirm');
   await settle(p);
@@ -921,10 +921,9 @@ function part(n) {
     check('new dev, phone: the Facts heading keeps its room; the status control drops below it with 40px buttons', await p.evaluate(() => { const h = document.querySelector('#devFactsCard .card-h h2').getBoundingClientRect(), s = document.querySelector('#dfStatus').getBoundingClientRect(); return [h.width > 40, s.top >= h.bottom - 1, document.querySelector('#dfStatus button').getBoundingClientRect().height >= 40]; }), [true, true, true]);
     await p.setViewportSize({ width: 1280, height: 900 });
     check('new dev: the owner sees Turned down, with Restore', [(await said('permits')).includes('Turned down by Matt Bloomfield'), !!(await p.$('[data-restore="permits"]'))], [true, true]);
-    check('new dev: the subtitle names the three sources', (await text(p, '#msCard .card-h p')).startsWith('Filled in from Asana, the South Street folders and Elliman.'), true);
-    check('new dev: the Facts card sits above the Units card', await p.evaluate(() => { const f = document.getElementById('devFactsHost'), u = document.getElementById('unitsCard'); return !!f && (!u || !!(f.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING)); }), true);
+    check('new dev: the units come right after the steps, the facts and milestones at the foot', await p.evaluate(() => { const at = ['ovHost', 'unitsCard', 'schedHost', 'devCardHost'].map(i => document.getElementById(i)); return at.every((e, i) => !i || !!(at[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)); }), true);
     check('new dev: the Facts card shows the town and completion', [(await text(p, '#devFactsHost')).includes('Brielle'), (await text(p, '#devFactsHost')).includes('Q4 2027')], [true, true]);
-    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard')).includes('6 units: 2 sold, 1 in contract, 3 left. 2 not on Elliman.'), true);
+    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard .card-n')) === '6 units: 2 sold, 1 in contract, 3 left. 2 not on Elliman', true);
     await p.click('[data-restore="permits"]');
     await settle(p);
     const rs = t.saves[0] || {};
@@ -972,7 +971,7 @@ function part(n) {
     Object.assign(RC.properties.find(x => x.slug === '100-example-st-4a'), { stage, stage_source: src });
     t = await open(browser, { path: LISTING, rows: RC });
     check('closed ' + stage + ' / ' + src + ': one line in place of the Archive button, never the word DE', [await t.page.$('#archive'), await text(t.page, '#closedNote')], [null, want]);
-    check('closed ' + stage + ' / ' + src + ': the chip is the stage, not Archived', await text(t.page, '.hd h1 .chip'), stage);
+    check('closed ' + stage + ' / ' + src + ': the chip is the stage, not Archived', await text(t.page, '.hd h1 .pill'), stage);
     check('closed ' + stage + ' / ' + src + ': no page errors, nothing saved', [t.errors, t.saves.length], [[], 0]);
     await t.ctx.close();
   }
@@ -989,26 +988,25 @@ function part(n) {
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   p = t.page;
   check('build: no page errors', t.errors, []);
-  check('build: attention groups, each a count', await p.$$eval('#attnCard .at-d summary', e => e.map(x => x.querySelector('span').textContent + ': ' + x.querySelector('b').textContent)),
-    ['Past target: 1 item', 'Over estimate: 1 line', 'Due in the next 14 days: 1 item', 'No estimate yet: 1 line', 'Sheet total: Differs', 'Receipts missing: 1 payment']);
-  check('build: overview figures', await p.$$eval('#ovCard .v', e => e.map(v => v.textContent)), ['$50,000', '$58,500', '−$8,500', '$62,500', '2 / 5']);
-  check('build: the final cost outlook says how far off the budget', await text(p, '#ovCard .ov-t:nth-child(4) .s'), '$12,500 over the budget');
+  const BC = '#' + await p.$eval('[data-fold="budget-heading"]', b => b.getAttribute('aria-controls'));
+  const OVER = 'Heading for $62,500, $12,500 over the budget: $58,500 spent and $4,000 still planned.';
+  check('build: the steps card: how far along, what is late, what is next', [await text(p, '#ovCard h2'), await p.$$eval('#ovCard .nx > div', e => e.map(x => x.querySelector('.lab').textContent + ': ' + [...x.querySelectorAll('.ln > b')].map(b => b.textContent).join(', ')))],
+    ['2 of 5 steps done', ['Late: Roofing', 'Next: Stairs']]);
+  check('build: the budget says what is spent of what, and how far over in its header', [await text(p, '#budgetCard .b-sum'), await text(p, '#budgetCard .card-n')], ['$58,500 spent of $50,000', '$12,500 over, 1 line']);
+  check('build: where it is heading, and what the sheet needs looked at, behind one link', [await p.$eval('[data-fold="budget-heading"]', b => b.getAttribute('aria-expanded') !== null), await text(p, '[data-fold="budget-heading"]'), await text(p, BC + ' > p'), await p.$$eval(BC + ' li', e => e.map(x => x.textContent))],
+    [true, 'Where it is heading, 3 to check', OVER, ['No estimate yet: Landscaping.', 'The sheet\'s TOTAL row says $60,000 spent; its lines add up to $58,500. This page uses the lines.', '1 payment with no receipt linked.']]);
   check('build: no Next milestone card', await p.$('#nextCard'), null);
-  check('build: remaining, and what is still planned on open lines', await p.$$eval('#ovCard .ov-t:nth-child(3) .s', e => e.map(s => s.textContent)),
-    ['over the budget', '$4,000 still planned on open lines']);
-  check('build: the header names the development\'s phase, and the build step in its hover', [await text(p, 'h1 .chip'), /^Now: Construction/.test(await p.$eval('h1 .chip', e => e.title))], ['Design', true]);
-  check('build: the sheet total that is off', (await text(p, '#attnCard')).includes('The sheet says $60,000 spent; its lines add up to $58,500.'), true);
-  check('build: past target and over estimate', [(await text(p, '#attnCard .at-d')).includes('Roofing'), (await text(p, '#attnCard')).includes('$12,500 over (31.3%)')], [true, true]);
-  check('build: opens on construction, trades under their phase', [await p.$$eval('.g-row', e => e.length), await text(p, '.sched-n'),
-    await p.$$eval('.g-ph .g-tog', e => e.map(b => b.textContent)), await p.$$eval('.g-row.in', e => e.length)],
-    [4, '2 of 4 work items done in Asana, Construction phase only', ['Site Work'], 3]);
+  check('build: the header names the development\'s phase, and the build step in its hover', [await text(p, 'h1 .pill'), /^Now: Construction/.test(await p.$eval('h1 .pill', e => e.title))], ['Design', true]);
+  const bands = () => p.$$eval('.g-tog', e => e.map(b => b.querySelector('b').textContent + ': ' + b.querySelector('span').textContent + (b.getAttribute('aria-expanded') === 'true' ? ', open' : '')));
+  const named = () => p.$$eval('.g-row', e => e.map(r => r.querySelector('.g-name').firstChild.textContent));
+  check('build: the schedule by phase: what is finished in one shut band, a phase with something late open', [await bands(), await named(), await text(p, '#schedCard .card-n')], [['Finished steps: 2 done', 'Site Work: 1 late, open'], ['Roofing', 'Stairs', 'Cleanup'], '2 of 5 done']);
   await p.click('[data-phase="Site Work"]');
-  check('build: a phase folds', [await p.$$eval('.g-row', e => e.length), await p.$eval('[data-phase="Site Work"]', b => b.getAttribute('aria-expanded'))], [1, 'false']);
+  check('build: a phase folds, and the keyboard stays on it', [await named(), await p.$eval('[data-phase="Site Work"]', b => b.getAttribute('aria-expanded')), await p.evaluate(() => document.activeElement.dataset.phase)], [['Cleanup'], 'false', 'Site Work']);
   await p.click('[data-phase="Site Work"]');
-  check('build: bars and the milestone', [await p.$$eval('.g-bar', e => e.length), await p.$$eval('.g-ms', e => e.length), await p.$$eval('.g-row.s-late', e => e.length)], [3, 1, 1]);
-  await p.$eval('#attnCard .at-d', d => { d.open = true; });
-  await p.click('#attnCard [data-show="late"]');
-  check('build: Needs attention opens its items in the schedule', [await p.$eval('#schedS', x => x.value), await p.$$eval('.g-row', e => e.map(r => r.querySelector('.g-name').firstChild.textContent))], ['late', ['Roofing']]);
+  await p.click('.g-tog');
+  check('build: Finished steps opens in place', (await named()).length, 5);
+  await p.click('.g-tog');
+  check('build: a bar for each step ahead with a date, the late one marked, its day in the Due column', [await p.$$eval('.g-bar', e => e.length), await p.$$eval('.g-row.s-late', e => e.length), await p.$$eval('.g-row .g-due', e => e.length)], [2, 1, 3]);
   await p.selectOption('#schedS', 'all');
   await p.selectOption('#schedSec', 'Construction');
   await p.selectOption('#schedS', 'late');
@@ -1020,13 +1018,15 @@ function part(n) {
   check('build: every phase', await p.$$eval('.tbl.sched tbody tr', e => e.length), 5);
   await p.fill('#schedQ', 'stai');
   check('build: search keeps focus', [await p.$$eval('.tbl.sched tbody tr', e => e.length), await p.evaluate(() => document.activeElement.id)], [1, 'schedQ']);
+  check('build: every budget line starts with a capital', await p.$$eval('.blines .bl-n', e => e.every(x => !/^[a-z]/.test(x.textContent))), true);
   check('build: budget lines, most over first, then most spent', await p.$$eval('.blines li', e => e.map(l => l.querySelector('.bl-n').textContent + ' ' + l.querySelector('.bl-f').textContent)),
-    ['Lumber $52,500 of $40,000', 'Architect $6,000 of $10,000', 'Landscaping No estimate']);
+    ['Lumber $12,500 over', 'Architect $4,000 left', 'Landscaping No estimate']);
   await p.click('[data-up="1"]');
-  check('build: with upgrades, the overview follows', [await p.$eval('#ovCard .v', v => v.textContent), await p.$$eval('.blines li', e => e.length)], ['$80,000', 4]);
+  check('build: the focus stays on the control after its card is drawn again', await p.evaluate(() => document.activeElement.dataset.up), '1');
+  check('build: with upgrades, the sum follows', [(await text(p, '#budgetCard .b-sum')).split(' of ')[1], await p.$$eval('.blines li', e => e.length)], ['$80,000', 4]);
   check('build: the over line is marked', await p.$$eval('.blines li.over .bl-n', e => e.map(d => d.textContent)), ['Lumber']);
-  check('build: payments newest first, missing receipt shown', [await text(p, '.pays summary'), await p.$$eval('.pays tbody tr td:first-child', e => e.map(d => d.textContent)), await text(p, '.pays .miss')],
-    ['2 payments', ['20 May 2026', '16 Dec 2025'], 'Missing']);
+  check('build: payments newest first, missing receipt shown', [await text(p, '[data-fold="budget-pays"]'), await p.$$eval('.pays tbody tr td:first-child', e => e.map(d => d.textContent)), await text(p, '.pays .miss')],
+    ['2 payments', ['20 May', '16 Dec 2025'], 'Missing']);
   await p.click('#budgetChange');
   await p.fill('#budgetSheet', 'https://example.com/nope');
   await p.click('#budgetLink [type="submit"]');
@@ -1049,8 +1049,8 @@ function part(n) {
   check('build: first link is an insert', t.writes.some(w => /^POST dev_budgets .*"sheet_id":"1_brandNewSheetId0123456789"/.test(w)), true);
   await t.ctx.close();
   t = await open(browser, { rows: RB, path: '/workspace/job/?dev=619-example-ave', members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
-  check('build: a teammate sees the schedule, never a budget', [!!(await t.page.$('#schedCard')), await t.page.$('#budgetCard'), (await text(t.page, '#attnCard')).includes('estimate'),
-    await t.page.$$eval('#ovCard .k', e => e.map(k => k.textContent))], [true, null, false, ['Next on the schedule']]);   // an agent reads what comes next; the work-item and past-target counts are the builders' (build.js, stage 11b)
+  check('build: a teammate sees the schedule, never a budget', [!!(await t.page.$('#schedCard')), await t.page.$('#budgetCard'), /estimate|\$/.test(await text(t.page, '#ovCard') + await text(t.page, '#schedCard')),
+    await text(t.page, '#ovCard h2'), await t.page.$$eval('#ovCard .meter', e => e.length), await t.page.$$eval('#ovCard .lab', e => e.map(x => x.textContent))], [true, null, false, 'Next steps', 0, ['Late', 'Next']]);   // the count of steps and its bar are the builders' (build.js, stage 11b)
   await t.ctx.close();
   /* no two cards on a job's page touch (Matt, 2026-12-21: Marketing materials and Finishes did), at a desk, a small window or a phone,
      for the owner and for an agent; and no two carry the same name */
@@ -1099,12 +1099,12 @@ function part(n) {
   p = t.page;
   check('one house: the land, the house and the sale milestones (the build is the Schedule\'s)', await p.$$eval('#msList li', e => e.map(l => l.dataset.ms)), ['landClosed', 'architecturals', 'permits', 'finishes', 'listingAgreement', 'showingAssets', 'listedUnits', 'contractsSales', 'closedOut']);
   check('one house: no Stages bar, no Section line, no suggestions card', [await p.$$eval('.steps-wrap', e => e.length), (await text(p, '#asanaCard')).includes('Section:'), await p.$$eval('#hintsCard, #hints', e => e.length)], [0, false, 0]);
-  check('one house: Open in Asana only in the header', [await p.$$eval('a', e => e.filter(a => /Open in Asana/.test(a.textContent)).map(a => a.id)), await p.$$eval('#asanaCard a.b, #msCard a.b, #schedCard .card-h a', e => e.length)], [['asanaLink'], 0]);
-  check('one house: one budget sheet button, in the header', [await p.$$eval('.acts a', e => e.filter(a => /Budget sheet/.test(a.textContent)).length), await p.$$eval('#budgetCard .card-h a', e => e.length)], [1, 0]);
-  check('one house: no Remaining tile', await p.$$eval('#ovCard .k', e => e.map(k => k.textContent)), ['Total budget', 'Spent to date', 'Final cost outlook', 'Work items']);
+  check('one house: Open in Asana only in the header', [await p.$$eval('#moreMenu a', e => e.map(a => a.id + ': ' + a.textContent.trim())), await p.$$eval('#asanaCard a.b, #msCard a.b, #schedCard .card-h a', e => e.length)], [['asanaLink: Its task in Asana'], 0]);
+  check('one house: one budget sheet button, in the header', [await p.$$eval('.acts a', e => e.filter(a => /Budget/.test(a.textContent)).map(a => a.id)), await p.$$eval('#budgetCard .card-h a', e => e.length)], [['budgetOpen'], 0]);
+  check('one house: the steps card says no money', /\$/.test(await text(p, '#ovCard')), false);
   check('one house: payments as a line to the sheet, receipts missing kept', [await p.$$eval('.pays table', e => e.length), await text(p, '#paysLine'),
-    await p.$eval('#paysLine a', a => a.getAttribute('href')), (await text(p, '#attnCard')).includes('Receipts missing')],
-    [0, '2 payments · Receipts missing: 1 payment · See them in the budget sheet', 'https://docs.google.com/spreadsheets/d/1_exampleSheetId0123456789/edit', true]);
+    await p.$eval('#paysLine', a => a.getAttribute('href')), (await text(p, '#budgetCard .pays')).includes('1 payment with no receipt linked.')],
+    [0, '2 payments, 1 with no receipt', 'https://docs.google.com/spreadsheets/d/1_exampleSheetId0123456789/edit', true]);
   check('one house: one Show late filter in place of the schedule controls', [await p.$$eval('#schedLate', e => e.length), await p.$$eval('#schedS, #schedSec, #schedQ, #schedCsv, [data-view]', e => e.length)], [1, 0]);
   const rowsShown = () => p.$$eval('#schedCard .g-row, #schedCard .tbl.sched tbody tr', e => e.length);
   const allRows = await rowsShown();
@@ -1112,7 +1112,7 @@ function part(n) {
   check('one house: Show late keeps only what is past target', [await p.$eval('#schedLate', b => b.getAttribute('aria-pressed')), await rowsShown(), (await text(p, '#schedCard')).includes('Roofing')], ['true', 1, true]);
   await p.click('#schedLate');
   check('one house: Show late again shows every phase', [await rowsShown(), allRows > 1], [allRows, true]);
-  check('one house: the Elliman tile has no internal id', (await text(p, '#topHost')).includes('9001'), false);
+  check('one house: Elliman\'s status with no internal id', (await text(p, '#factsHost')).includes('9001') || (await text(p, '.hd')).includes('9001'), false);
   check('one house: no page errors', t.errors, []);
   await t.ctx.close();
   delete R1H.properties[0].asana.section;
@@ -1120,12 +1120,10 @@ function part(n) {
   R1H.dev_projects[0].scan = { scannedAt: '2026-11-03T07:00:00Z', groups: [{ name: 'FINAL RENDERS', url: 'https://drive.google.com/drive/folders/f1', count: 29, newest: '2026-10-19T12:00:00Z',
     files: [{ name: 'Left_Front.jpg', modified: '2026-10-19T12:00:00Z', url: 'https://drive.google.com/file/d/a1/view' }] }] };
   t = await open(browser, { rows: R1H, path: '/workspace/job/?dev=619-example-ave' });
-  check('one house: one marketing card, the development folder inside it, no file names', [await t.page.$$eval('h2', e => e.filter(x => x.textContent === 'Marketing materials').length),
-    await t.page.$$eval('#kitCard #devFilesCard h2', e => e.map(x => x.textContent)), await t.page.$$eval('#devFilesCard [data-dev-newest]', e => e.map(a => a.textContent.trim())),
+  check('one house: one marketing card, the development folder inside it, no file names', [await t.page.$$eval('h2', e => e.filter(x => x.textContent === 'Marketing').length),
+    await t.page.$$eval('#kitCard [data-dev-folder]', e => e.length), await t.page.$$eval('#kitCard [data-dev-folder] a', e => e.map(a => a.textContent.trim())),
     /Left_Front|\.jpg/.test(await text(t.page, '#kitCard')), t.errors],
-    [1, ['More in the Drive folder'], ['Open newest'], false, []]);
-  check('tiles: the development-files rows inside the card still compute as a flex column, not the tile grid',
-    await t.page.$eval('#kitCard #devFilesCard .kit', k => { const c = getComputedStyle(k); return [c.display, c.flexDirection]; }), ['flex', 'column']);
+    [1, 1, ['Open newest', 'Open folder'], false, []]);
   await t.ctx.close();
   t = await open(browser, { rows: R1H, path: '/workspace/job/?listing=100-example-st-4a' });
   await t.page.waitForURL(/[?]dev=619-example-ave/);
@@ -1142,7 +1140,7 @@ function part(n) {
       core: { address: '100 Example St', unit: '4A', price: 1700000 } });
   t = await open(browser, { rows: RD, path: LISTING });
   p = t.page;
-  check('deals: the card sits under the facts', await p.evaluate(() => { const f = document.querySelector('.facts'), d = document.getElementById('dealsCard');
+  check('deals: the card sits under the facts', await p.evaluate(() => { const f = document.getElementById('factsCard'), d = document.getElementById('dealsCard');
     return !!(f && d && (f.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)); }), true);
   check('deals: the rental is a link, this page is marked, past deals are rows, newest first', [await p.$$eval('#dealsCard [data-deal-live]', e => e.map(x => (x.textContent.replace(/\s+/g, ' ').trim() + ' ' + [...x.querySelectorAll('a')].map(a => a.getAttribute('href'))).trim())),
     await p.$$eval('#dealsCard details', e => e.map(x => x.querySelector('summary').textContent))],
@@ -1197,10 +1195,10 @@ function part(n) {
   RU.de_listings = [de('1', 'E', 'Active', 5550000), de('2', 'C', 'Pending', 4499000), de('3', 'B', 'Active', 4799000),
     { de_listing_id: '4', raw: { street: '12 Other St', unit: '1', status: 'Active', price: 1 } }];
   t = await open(browser, { rows: RU, path: '/workspace/job/?dev=le-reve' });
-  check('units: Elliman\'s units at its street, for sale first, in plain words', [await text(t.page, '#unitsCard p'),
+  check('units: Elliman\'s units at its street, for sale first, in plain words', [await text(t.page, '#unitsCard .card-n'),
     await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => r.cells[0].textContent + ' ' + r.cells[3].textContent + ' ' + r.cells[4].textContent)),
-    (await text(t.page, '.hd .sub')).includes('200 E Boca Raton Rd, Boca Raton'), t.errors],
-    ['2 for sale · 1 in contract. As listed on Elliman, read each morning.', ['B $4,799,000 For sale', 'E $5,550,000 For sale', 'C $4,499,000 In contract'], true, []]);
+    (await text(t.page, '.hd .sub')).includes('Building in Boca Raton, Florida'), t.errors],
+    ['2 for sale, 1 in contract', ['B $4,799,000 For sale', 'E $5,550,000 For sale', 'C $4,499,000 In contract'], true, []]);
   await t.ctx.close();
   // decision 71: a development opens onto its units; a unit with a deal (helper/dev-units.js) opens that deal
   RU.properties.push({ id: 'u3', slug: '200-e-boca-raton-rd-residence-b', label: '200 E Boca Raton Rd, Residence B, Boca Raton, FL', stage: 'Live', stage_source: 'DE',
@@ -1222,10 +1220,10 @@ function part(n) {
     { id: 'h1', slug: '619-example-ave-house-1', label: '619 Example Ave, House 1', stage: 'Live', kind: 'sale', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 1', price: 2400000, beds: 4, baths: 3, halfBaths: 1, sqft: 3100 } },
     { id: 'h3', slug: '619-example-ave-house-3', label: 'Old house', stage: 'Archived', kind: 'sale', dev_project_id: 'd1', core: { unit: 'House 3' } });
   t = await open(browser, { rows: RHU, path: '/workspace/job/?dev=619-example-ave' });
-  check('units: the development’s own houses, for sale first, each opening its page', [await text(t.page, '#unitsCard p'),
+  check('units: the development’s own houses, for sale first, each opening its page', [await text(t.page, '#unitsCard .card-n'),
     await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => [...r.cells].map(c => c.textContent.trim()).join(' | '))),
     await t.page.$$eval('#unitsCard tbody a', as => as.map(a => a.getAttribute('href'))), t.errors],
-    ['1 for sale · 1 not listed yet. From its listings here; each opens its page.',
+    ['1 for sale, 1 not listed yet',
       ['House 1 | 4 bd / 3 + 1 half ba | 3,100 sq ft | $2,400,000 | For sale | Open', 'House 2 |  |  | $2,500,000 | Not listed yet | Open'],
       ['../job/?listing=619-example-ave-house-1', '../job/?listing=619-example-ave-house-2'], []]);
   await t.ctx.close();
@@ -1277,65 +1275,37 @@ function part(n) {
       pieces: [{ name: 'Trifold', modified: '2026-11-01T12:00:00Z', url: 'https://drive.google.com/file/d/t1/view' }, { name: 'Bad', modified: '2026-11-01T12:00:00Z', url: 'javascript:alert(1)' }] }] },
     { name: 'Site Plan', url: null, count: 1, newest: '2026-05-15T12:00:00Z', files: [] }] };
   t = await open(browser, { rows: RF, path: '/workspace/job/?dev=619-example-ave', members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops' }] });
-  check('dev files: each folder, its count and newest files; a teammate opens, never makes', [await text(t.page, '#devFilesCard p'),
+  check('dev files: each folder, its count and newest files; a teammate opens, never makes', [await text(t.page, '#devFilesCard h2'),
     await t.page.$$eval('#devFilesCard [data-dev-folder]', rs => rs.map(r => r.dataset.devFolder + ' | ' + r.querySelector('.d').textContent + ' | ' + r.querySelectorAll('a').length)),
-    await t.page.$$eval('#devFilesCard [data-dev-piece]', rs => rs.map(r => r.dataset.devPiece + ' | ' + r.querySelector('.t').textContent + ' | ' + r.querySelector('.d').textContent)),
+    await t.page.$$eval('#devFilesCard [data-dev-piece]', rs => rs.map(r => r.dataset.devPiece + ' | ' + r.querySelector('b').textContent + ' | ' + r.querySelector('small').textContent)),
     await t.page.$$eval('#devFilesCard a', as => as.map(a => a.getAttribute('href'))),
     /Make|Rebuild/.test(await text(t.page, '#devFilesCard')), t.errors],
-    ['What is in its Drive folder, read each night (3 Nov).', ['FINAL RENDERS | 29 files · newest 19 Oct | 2', '2 - Marketing Assets | 9 files · newest 5 Nov | 1', 'Site Plan | 1 file · newest 15 May | 0'],
-      ['Gala 2026-12-07 | Trifold | Trifold | Gala 2026-12-07 · 1 Nov'],
+    ['Marketing', ['FINAL RENDERS | 29 files, newest 19 Oct. Read 3 Nov | 2', '2 - Marketing Assets | 9 files, newest 5 Nov. Read 3 Nov | 2', 'Site Plan | 1 file, newest 15 May. Read 3 Nov | 0'],
+      ['Gala 2026-12-07 | Trifold | Trifold | Gala 2026-12-07, 1 Nov'],
       ['https://drive.google.com/file/d/a1/view', 'https://drive.google.com/drive/folders/f1', 'https://drive.google.com/drive/folders/m1', 'https://drive.google.com/file/d/t1/view'], false, []]);
   await t.ctx.close();
-  /* overhaul 7b-4: TJ's phone view, at the top: next up, past target, the outlook, units left */
+  /* a phone has the same cards in the same order: the steps (what is late, what is next) first */
   t = await open(browser, { phone: true, rows: RHU, path: '/workspace/job/?dev=619-example-ave' });
-  check('glance: on a phone, the four things TJ looks for, first on the page', [await t.page.$$eval('#glanceCard li', ls => ls.map(l => [...l.children].map(c => c.textContent).join(' | '))),
-    await t.page.$$eval('#glanceCard li.warn .v', e => e.map(x => x.textContent)),
-    await t.page.evaluate(() => { const g = document.getElementById('glanceCard'), u = document.getElementById('unitsCard'); return !!(g && u && (g.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING)); }),
-    await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), t.errors],
-    // a day that has gone by is late, counted once, never "next up"
-    [['Next up | Stairs | Target ' + await t.page.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW + 9 * 864e5)),
-      'Past target | 1 | work items not done in Asana', 'Final cost outlook | $62,500 | $12,500 over the budget', 'Units left | 2 of 2 | not sold or in contract'],
-      ['1', '$62,500'], true, true, []]);
-  await t.ctx.close();
-  t = await open(browser, { rows: RHU, path: '/workspace/job/?dev=619-example-ave' });
-  check('glance: a computer has the full overview instead', await t.page.$eval('#glanceCard', e => getComputedStyle(e).display), 'none');
+  check('phone: the steps card first, then the units, one column', [await t.page.evaluate(() => { const y = id => document.getElementById(id).getBoundingClientRect(), a = y('ovCard'), u = y('unitsCard'), s = y('schedCard'); return [a.bottom <= u.top, u.bottom <= s.top, a.left === s.left]; }),
+    await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), t.errors], [[true, true, true], true, []]);
   await t.ctx.close();
   t = await open(browser, { phone: true, rows: RF, path: '/workspace/job/?dev=619-example-ave' });
   check('build: no sideways page scroll on a phone', await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await t.ctx.close();
 
-  /* the schedule timeline's header: years on their own row, one per January, never on a month or on each other */
-  const yearRow = async pg => pg.evaluate(() => {
-    const r = e => e.getBoundingClientRect(), ov = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
-    const yrs = [...document.querySelectorAll('.g-head .g-yr')], mos = [...document.querySelectorAll('.g-head .g-mo')];
-    const track = document.querySelector('.g-head .g-track').getBoundingClientRect();
-    let clash = 0;
-    yrs.forEach((y, i) => { yrs.slice(i + 1).forEach(z => { if (ov(r(y), r(z))) clash++; }); mos.forEach(m => { if (ov(r(y), r(m))) clash++; }); });
-    const janAt = mos.filter(m => m.textContent === 'Jan').map(m => r(m).left);
-    const onJan = yrs.every(y => Math.abs(r(y).left - track.left) < 1 || janAt.some(x => Math.abs(x - r(y).left) < 1));
-    const monthsOnly = mos.every(m => !/\d/.test(m.textContent));
-    return { years: yrs.length, clash, onJan, monthsOnly, yearsText: yrs.map(y => y.textContent) };
-  });
+  /* the schedule's scale: month names that never touch, a year said on its January */
   const RY = rowsFor();
-  RY.dev_projects[0].schedule.tasks.push({ gid: 'w8', name: 'Year-end work', parentGid: 't2', startOn: '2026-12-20', dueOn: '2027-02-10', completed: false, deps: [] },
-    { gid: 'w9', name: 'Next year work', parentGid: 't2', startOn: '2027-12-15', dueOn: '2028-02-05', completed: false, deps: [] });
+  RY.dev_projects[0].schedule.tasks.push({ gid: 'w8', name: 'Year-end work', parentGid: 't2', startOn: ymd(NOW + 20 * 864e5), dueOn: ymd(NOW + 70 * 864e5), completed: false, deps: [] },
+    { gid: 'w9', name: 'Later work', parentGid: 't2', startOn: ymd(NOW + 380 * 864e5), dueOn: ymd(NOW + 430 * 864e5), completed: false, deps: [] });
   t = await open(browser, { rows: RY, path: '/workspace/job/?dev=619-example-ave' });
-  await t.page.waitForSelector('.g-head .g-yr');
-  const deskYears = await yearRow(t.page);
-  check('timeline: years on their own row, none clashing, each on a January', [deskYears.years, deskYears.yearsText, deskYears.clash, deskYears.onJan, deskYears.monthsOnly], [3, ['2026', '2027', '2028'], 0, true, true]);
-  check('timeline: the bars use the same positions as the months', await t.page.evaluate(() => {
-    const jan = [...document.querySelectorAll('.g-head .g-mo')].find(m => m.textContent === 'Jan');
-    const yr = [...document.querySelectorAll('.g-head .g-yr')].find(y => y.textContent !== '' && jan && Math.abs(y.getBoundingClientRect().left - jan.getBoundingClientRect().left) < 1);
-    return [!!jan, !!yr];
-  }), [true, true]);
+  await t.page.waitForSelector('.g-head .g-track span');
+  check('timeline: no two month names touch, a January says its year, and the names sit in order', await t.page.evaluate(() => {
+    const m = [...document.querySelectorAll('.g-head .g-track span')], r = m.map(e => e.getBoundingClientRect());
+    return [m.length > 2, r.every((x, i) => !i || r[i - 1].right <= x.left), m.filter(e => /^Jan/.test(e.textContent)).slice(1).every(e => /^Jan \d{4}$/.test(e.textContent))];
+  }), [true, true, true]);
   await t.ctx.close();
   t = await open(browser, { rows: RY, phone: true, path: '/workspace/job/?dev=619-example-ave' });
-  await t.page.waitForSelector('.tbl.sched');
-  check('timeline phone: opens on the list (overhaul 1c)', await t.page.$$eval('.gantt', e => e.length), 0);
-  await t.page.click('[data-view="gantt"]');
-  await t.page.waitForSelector('.g-head .g-yr');
-  const phoneYears = await yearRow(t.page);
-  check('timeline phone: years clear of each other and the months', [phoneYears.clash, phoneYears.onJan, phoneYears.monthsOnly], [0, true, true]);
+  check('timeline phone: the same bands, the bars left out, nothing off the side', await t.page.evaluate(() => [document.querySelectorAll('.g-tog').length, [...document.querySelectorAll('.g-bar')].filter(e => e.getClientRects().length).length, document.documentElement.scrollWidth <= innerWidth]), [2, 0, true]);
   await t.ctx.close();
 
   /* final review 3: the folder link is the owner's; Asana's suggestions have no card any more (11-04) */
@@ -1370,22 +1340,20 @@ function part(n) {
   check('folder: health note from the tree', (await text(p, '#folderBody [data-note="pieceAtTop"]')) || '', 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.');
   check('folder: the tree is read once for every card', await p.evaluate(() => window.__driveLog.tree), 1);
   /* the marketing track */
-  check('kit: one card, one row per piece (no sign in NYC)', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)), ['floorplan', 'photos', 'showsheet', 'brochure', 'postcard', 'seller', 'video']);
+  check('kit: one card, one row per piece (no sign in NYC), then the posts and the checklist', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)), ['photos', 'floorplan', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
   check('kit: no second marketing card', await p.$$eval('#piecesCard, #devFilesCard', e => e.length), 0);
   const kit = async key => (await text(p, '#kitCard [data-kit="' + key + '"]')) || '';
-  check('kit: a piece not made yet says so once, not also Not started / No file found', await p.$$eval('#kitCard .kt', rows => rows.filter(r => r.textContent.includes('Not made yet'))
-    .some(r => /Not started|No file found/.test(r.textContent))), false);
-  check('kit: showsheet: Asana ticked, its older versions, one status word', [(await kit('showsheet')).includes('Asana: Create Show Sheet, ticked 12 Oct by Ayuen'), (await kit('showsheet')).includes('1 older version'),
-    await p.$$eval('#kitCard [data-kit="showsheet"] .chip', e => e.length)], [true, true, 1]);
+  check('kit: an open row never says its word again, and has no chip', await p.$$eval('#kitCard .kt', rows => [rows.reduce((n, r) => n + r.querySelectorAll('.kt-body .chip, .kt-menu .chip').length, 0),
+    /Not made yet|No file found|Not started|Not tracked|Tracked only|kept track|Done(?! by)/.test(rows.map(r => { const b = r.querySelector('.kt-body'); return b ? b.textContent : ''; }).join(' '))]), [0, false]);
+  check('kit: showsheet: Asana ticked, its older versions', [(await kit('showsheet')).includes('Asana: Create Show Sheet, ticked 12 Oct by Ayuen'), (await kit('showsheet')).includes('1 older version')], [true, true]);
   check('kit: no file name on the card', /\.(pdf|jpe?g|png|m4v|docx?)/i.test(await text(p, '#kitCard .kit')), false);
-  check('kit: floorplan file, Asana open', [(await kit('floorplan')).includes('File, Asana open'), (await kit('floorplan')).includes('Asana: Brand Floor Plan, open')], [true, true]);
+  check('kit: floorplan file, Asana open', (await kit('floorplan')).includes('Asana: Brand Floor Plan, open'), true);
   check('kit: a multi-floor plan lists each floor with its own Open and Copy', await p.$$eval('#kitCard [data-kit="floorplan"] [data-level]', els => els.map(e => [e.textContent.includes('FLOOR'), e.querySelector('[data-copy]') !== null, e.querySelector('[data-open]') !== null])), [[true, true, true], [true, true, true]]);
-  check('kit: the multi-floor row names the floor count, not one file', (await kit('floorplan')).includes('2 plans · v2'), true);
-  check('kit: brochure says there is no Asana step', (await kit('brochure')).includes('No Asana step for this piece'), true);
-  check('kit: video tracked', (await kit('video')).includes('Tracked only'), true);
+  check('kit: the multi-floor row names the floor count, not one file', [await text(p, '#kitCard [data-kit="floorplan"] .ln-v'), (await kit('floorplan')).includes('Version 2')], ['2', true]);
   check('kit: the video piece is the film, never its sidecar (tune-up 3)', [/Updated \d+ \w+/.test(await kit('video')), /xmp|desktop\.ini|GVC Video Clips/i.test(await kit('video'))], [true, false]);
-  check('kit: checklist only', await p.$$eval('#kitCard .ck-block li', els => els.map(e => e.textContent.replace(/\d+ \w+$/, '').trim())), ['Advertising Spots', 'Send Just Listed Email']);
-  check('kit: count, the seller package counted too', await text(p, '#kitCount'), '3 of 6 tracked done');
+  check('kit: the checklist lists the pieces and the steps only Asana has, what is open first', await p.$$eval('#kitCard .ck-block li', els => els.map(e => e.textContent.replace(/\d+ \w+( \d{4})?$/, '').trim())), ['Floorplan, open', 'Postcard, open', 'Seller Package, open', 'Send Just Listed Email, open', 'Photos, done', 'Showsheet, done', 'Brochure, done', 'Advertising Spots, done']);
+  check('kit: the count is of what the checklist lists', await text(p, '#kitCount'), await p.$$eval('#kitCard .ck-block li', e => e.filter(x => x.classList.contains('done')).length + ' of ' + e.length + ' done'));
+  check('kit: what is still open comes first', await p.$$eval('#kitCard .ck-block li', e => { const d = e.map(x => x.classList.contains('done')); return d.indexOf(true) > d.lastIndexOf(false); }), true);
   const links = [];
   await p.route('http://localhost:47610/drive-link', r => { links.push(JSON.parse(r.request().postData())); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"url":"https://drive.google.com/file/d/SS1live/view"}' }); });
   await openKit(p, 'showsheet');
@@ -1423,9 +1391,9 @@ function part(n) {
   const toh = await open(browser, { path: LISTING, drive: { openHouse: true } });
   await toh.page.waitForSelector('#kitCard [data-kit="openhouse"] [data-open]', { state: 'attached' });
   const ohRow = (await text(toh.page, '#kitCard [data-kit="openhouse"]')) || '';
-  check('kit: open house row: Done, its two current PDFs, Open and Copy, no file name', [ohRow.includes('Open house'), ohRow.includes('Done'), ohRow.includes('2 PDFs'),
-    await toh.page.$$eval('#kitCard [data-kit="openhouse"] [data-copy]', e => e.length), /\.(pdf|png|html|md)/i.test(ohRow)], [true, true, true, 1, false]);
-  check('kit: the open house row comes after video', await toh.page.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit).slice(-2)), ['video', 'openhouse']);
+  check('kit: open house row: its two current PDFs, Open and Copy, no file name', [ohRow.includes('Open house'), ohRow.includes('2 PDFs'),
+    await toh.page.$$eval('#kitCard [data-kit="openhouse"] [data-copy]', e => e.length), /\.(pdf|png|html|md)/i.test(ohRow)], [true, true, 1, false]);
+  check('kit: the open house row comes after video', await toh.page.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit).slice(3, 5)), ['video', 'openhouse']);
   await toh.ctx.close();
 
   const t2 = await open(browser, { path: LISTING, drive: { design: true } });
@@ -1445,6 +1413,7 @@ function part(n) {
   check('prompt: Copy reads Copied and the clipboard has the text', [await text(p2, '#fpCopy'), (await p2.evaluate(() => navigator.clipboard.readText())).startsWith('Make the floorplan for 100 Example St 4A')], ['Copied', true]);
   await t2.ctx.close();
   /* photos */
+  check('photos: six photos need no "more"', await p.$eval('#phMore', b => b.hidden), true);
   await p.$eval('#photosCard', e => e.scrollIntoView());
   await p.waitForFunction(() => document.querySelectorAll('#phGrid img').length >= 5 && /downloaded/.test(document.querySelector('#phGrid').textContent), null, { timeout: 5000 }).catch(() => {});
   check('photos: sets with counts, raws a count only', await p.$$eval('#photosCard .phs > *', els => els.map(e => e.textContent.trim())), ['Edits6', 'Virtual Staged1', 'Raw2']);
@@ -1514,7 +1483,7 @@ function part(n) {
   await p.click('#kitCard [data-kit="photos"] [data-open-dir]');
   await settle(p);
   check('Drive through Google: Open is the file on Drive, Open folder the Photos folder, no blob, no helper',
-    [await p.evaluate(() => window.__opened), await p.evaluate(() => window.__blobs.length), await p.evaluate(() => window.__helper.filter(x => /drive-link|open-folder/.test(x)))],
+    [await p.evaluate(() => window.__opened), await p.evaluate(() => window.__blobs.filter(x => !/^image/.test(x)).length), await p.evaluate(() => window.__helper.filter(x => /drive-link|open-folder/.test(x)))],
     [[['https://drive.google.com/file/d/Showsheet%20-%20100%20Example%20St%204A%20-%202026-10-12.pdf/view', '_blank', 'noopener'],
       ['https://drive.google.com/drive/folders/Photos', '_blank', 'noopener']], 0, []]);
   check('Drive through Google: no page errors', t.errors, []);
@@ -1540,9 +1509,10 @@ function part(n) {
   await openKit(p, 'video');
   await p.click('#kitCard [data-kit="video"] [data-open]');
   await settle(p);
-  check('Open: an .html piece is never opened as a blob', [await p.evaluate(() => window.__blobs), await p.evaluate(() => window.__opened),
+  check('Open: an .html piece is never opened as a blob', [await p.evaluate(() => window.__blobs.filter(x => !/^image/.test(x))), await p.evaluate(() => window.__opened),
     await p.evaluate(() => window.__driveLog.read.filter(x => /html$/.test(x)).length), await text(p, '#kitMsg')], [[], [], 0, 'Open it from the folder in File Explorer.']);
   await openKit(p, 'showsheet');
+  await p.evaluate(() => { window.__blobs = []; window.__urls = []; window.__revoked = []; });   // the photos' own thumbnails are read by now
   await p.click('#kitCard [data-kit="showsheet"] [data-open]');
   await settle(p);
   check('Open: a PDF opens as a blob, with noopener', [await p.evaluate(() => window.__blobs.length), await p.evaluate(() => window.__opened)], [1, [['blob:', '_blank', 'noopener']]]);
@@ -1592,7 +1562,7 @@ function part(n) {
   t = await open(browser, { rows: R8, path: LISTING, drive: { slow: '100 Example St 4A details.docx' } });
   await t.page.waitForTimeout(900);
   check('slow file times out: the doc card says so', await text(t.page, '#docMsg'), 'Drive hasn\'t downloaded this yet.');
-  check('slow file times out: nothing saved, other cards fine', [t.saves.length, await t.page.$$eval('#kitCard .kt', e => e.length), await t.page.$$eval('#factsCard tr', e => e.length) > 5], [0, 7, true]);
+  check('slow file times out: nothing saved, other cards fine', [t.saves.length, await t.page.$$eval('#kitCard .kt', e => e.length), await t.page.$$eval('#factsCard tr', e => e.length) > 5], [0, 9, true]);
   await t.ctx.close();
 
   /* a teammate on the desktop: everything read-only, the doc not read for them */
@@ -1606,8 +1576,8 @@ function part(n) {
   t = await open(browser, { path: LISTING, drive: { state: 'not-connected' } });
   p = t.page;
   check('scan: no last-night scan lines (Matt, 10-29: visual only)', (await text(p, 'main')).includes('last night'), false);
-  check('scan: kit from the stored pieces', [await text(p, '#kitCard [data-piece-state="showsheet"]'), await p.$eval('#kitCard [data-kit="showsheet"] a', a => a.getAttribute('href')).catch(() => null)],
-    ['Not tracked', 'https://drive.google.com/file/d/SS1/view']);
+  check('scan: kit from the stored pieces', [/^\d+ \w+/.test(await text(p, '#kitCard [data-kit="showsheet"] .ln-v')), await p.$eval('#kitCard [data-kit="showsheet"] a', a => a.getAttribute('href')).catch(() => null)],
+    [true, 'https://drive.google.com/file/d/SS1/view']);
   check('scan: health notes and counts', [(await text(p, '#folderBody')).includes('brochure file sits loose'), (await text(p, '#folderBody')).includes('edited 6 · raws 2')], [true, true]);
   check('scan: floorplans from the stored names', await p.$$eval('#fpCard .ver', els => els.map(e => e.dataset.ver)), ['3', '2']);
   check('scan: picks as names', [await text(p, '#phPicks .phh'), await p.$$eval('#phPicks [data-pk]', els => els.length)], ['Hero: Edits photo', 2]);
@@ -1621,7 +1591,7 @@ function part(n) {
     const tf = await open(browser, { rows: RF3, path: LISTING, drive: { state: 'not-connected' } });
     await tf.page.waitForSelector('#kitCard [data-kit="photos"]');
     check('scan: only Finals, the usable count on the folder, photos and kit cards', [(await text(tf.page, '#folderBody')).includes('edited 3'),
-      (await text(tf.page, '#phBody')).includes('3 finished photos'), (await text(tf.page, '#kitCard [data-kit="photos"]')).includes('3 photos')], [true, true, true]);
+      (await text(tf.page, '#phBody')).includes('3 finished photos'), (await text(tf.page, '#kitCard [data-kit="photos"] .ln-v')) === '3'], [true, true, true]);
     check('scan: only Finals, no page errors', tf.errors, []);
     await tf.ctx.close();
   }
@@ -1704,7 +1674,7 @@ function part(n) {
     p = t.page;
     check('tune-up: every log line in plain words with its value', await p.$$eval('#changeLog li > div', els => els.map(e => e.childNodes[0].textContent)),
       ['Sq ft is blank on Elliman', 'MLS number set to 123456', 'Elliman stage moved to In contract', 'Exclusive date set to 27 May', 'Sale or rental set to Sale', 'Linked to Asana']);
-    check('tune-up: DE\'s 0 sq ft is Not set in the tile and the facts list', [await text(p, '.facts > div:nth-child(3)'), await text(p, 'tr[data-fact="sqft"] .fe')], ['Sq ftNot set', 'Not set']);
+    check('tune-up: DE\'s 0 sq ft is left out of the header and is Not set in the facts list', [/sq ft/.test(await text(p, '.hd')), await text(p, 'tr[data-fact="sqft"] .fe')], [false, 'Not set']);
     check('tune-up: DE\'s 0 sq ft is library-only: the line says so', await text(p, 'tr[data-fact="sqft"] [data-firsthand]'), 'Typed here until Elliman or Asana has it');
     await p.click('tr[data-fact="sqft"] [data-edit]');
     await p.fill('#fIn', '1,550');
@@ -1712,13 +1682,13 @@ function part(n) {
     await settle(p);
     s = t.saves[0] || {};
     check('tune-up: a sq ft typed over DE\'s 0 shows (core) as a form entry while the record keeps the 0', s.p_set && [s.p_set.core.sqft, s.p_set.core.facts.sqft.source, s.p_set.core.facts.sqft.value, s.p_set.core.facts.sqft.bySource.form], [1550, 'DE', 0, 1550]);
-    check('tune-up: no neighborhood shows the city under City', await text(p, '.facts > div:nth-child(5)'), 'CityPoint Pleasant Beach');
+    check('tune-up: no neighborhood shows the city under the name', await text(p, '.hd .sub'), 'Point Pleasant Beach, New York');
     check('tune-up: kit video from the scan is the film, not its sidecar', [(await text(p, '#kitCard [data-kit="video"]')).includes('Updated 5 Oct'), /xmp|14 Oct/.test(await text(p, '#kitCard [data-kit="video"]'))], [true, false]);
     check('tune-up: US spelling only', /neighbour/i.test(await p.evaluate(() => document.body.innerText)), false);
     check('tune-up: no page errors', t.errors, []);
     await t.ctx.close();
     t = await open(browser, { path: LISTING });
-    check('tune-up: a neighborhood shows under Neighborhood', await text(t.page, '.facts > div:nth-child(5)'), 'NeighborhoodTestville');
+    check('tune-up: a neighborhood shows under the name', await text(t.page, '.hd .sub'), 'Testville, New York');
     await t.ctx.close();
   }
   }
@@ -1743,19 +1713,16 @@ function part(n) {
     t = await open(browser, { rows: RA, path: LISTING });
     let p = t.page;
     check('kit: one card, every piece with the track rows, the seller package after the postcards', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)),
-      ['floorplan', 'photos', 'showsheet', 'brochure', 'postcard', 'seller', 'video']);
+      ['photos', 'floorplan', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
     check('kit: the Stages and dates card sits above the Marketing materials card (stage 11b)', await p.evaluate(() => { const a = document.getElementById('kitCard'), b = document.getElementById('stagesCard'); return !!a && !!b && (b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }), true);
-    check('kit: a piece row has its one status word, no track word beside it', await p.$$eval('#kitCard [data-kit="brochure"] .chip, #kitCard [data-kit="showsheet"] .chip', e => e.length), 2);
-    check('kit: one status word per piece', await p.$$eval('#kitCard [data-piece-state]', e => e.map(x => x.dataset.pieceState)),
-      ['showsheet', 'brochure', 'postcard-listed', 'seller', 'pitch-map']);
+    check('kit: a piece has its one word, on its row', await p.$$eval('#kitCard [data-kit]', e => ['brochure', 'postcard', 'seller'].map(k => e.filter(x => x.dataset.kit === k)[0].querySelector('.ln-v').textContent.trim())), ['Out of date', '22 Oct', 'Not made']);
     check('kit: the brochure is out of date on its price: the reason, Update (the helper), Open the PDF and Edit', [await line(p, 'brochure'), await text(p, '#kitCard [data-piece-why="brochure"]'), await builds(p, 'brochure'), await acts(p, 'brochure')],
-      ['Out of date', 'Changed on the job since it was made: price', [['Update brochure', 'brochure', false]], [['Open', 'https://drive.google.com/file/d/brochure/view'], ['Edit brochure', '../../tools/brochure/?listing=100-example-st-4a&rebuild=1']]]);
-    check('kit: the brochure made line', await text(p, '#kitCard [data-piece-made="brochure"]'), 'Made 22 Oct · LETTER');
+      ['Made 22 Oct, Letter', 'Changed on the job since it was made: price', [['Update brochure', 'brochure', false]], [['Open', 'https://drive.google.com/file/d/brochure/view'], ['Edit brochure', '../../tools/brochure/?listing=100-example-st-4a&rebuild=1']]]);
     check('kit: Just Listed up to date, Just Sold once sold', [await line(p, 'postcard-listed'), await line(p, 'postcard-sold')],
-      ['Just Listed postcard: Done', 'Just Sold postcard: once the job is sold']);
+      ['Just Listed postcard: made 22 Oct, Letter', 'Just Sold postcard: once the job is sold']);
     check('kit: the postcard row opens the listed card', await acts(p, 'postcard'), [['Open', 'https://drive.google.com/file/d/postcardlisted/view'], ['Edit Just Listed postcard', '../../tools/postcard/?listing=100-example-st-4a']]);
     check('kit: the seller pitch and its map, not made yet', [await line(p, 'seller'), await line(p, 'pitch-map'), await builds(p, 'seller'), await acts(p, 'seller')],
-      ['Not made yet', 'Map: Not made yet', [['Make seller package', 'seller', false]],
+      [null, null, [['Make seller package', 'seller', false]],
         [['Edit seller package', '../../tools/seller-package/?listing=100-example-st-4a'], ['Make the map', '../../tools/map-studio/?listing=100-example-st-4a']]]);
     check('kit: Update counts every stale piece the helper makes, one click', await p.$$eval('#rebuildStale', els => els.map(a => [a.textContent.trim(), a.tagName, a.dataset.tools])),
       [['Update brochure', 'BUTTON', 'brochure']]);
@@ -1772,7 +1739,7 @@ function part(n) {
     t.T.documents = t.T.documents.filter(d => d.tool !== 'brochure').concat([made]);
     t.T.piece_requests[0].status = 'done';
     await p.waitForTimeout(900);
-    check('kit: once the helper made it, the page shows it up to date', [await line(p, 'brochure'), await builds(p, 'brochure')], ['Done', []]);
+    check('kit: once the helper made it, the page shows it up to date', [await line(p, 'brochure'), await builds(p, 'brochure')], ['Made 22 Oct, Letter', []]);
     check('kit: the documents read asks for this job\'s pieces (again after the helper made one)', await p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name)
       .filter(u => /\/rest\/v1\/documents\?/.test(u)).map(u => /property_id=eq\.p1/.test(u) && !/tool=eq/.test(u))), [true, true]);
     check('kit slice 5: no page errors', t.errors, []);
@@ -1819,9 +1786,9 @@ function part(n) {
     const RF2 = rowsFor(); RF2.documents = [v2('brochure', RF2.properties[0], { facts: { price: 1 } })];
     RF2.piece_requests = [{ id: 'x1', property_id: 'p1', tool: 'brochure', status: 'failed', asked_at: '2026-10-29T10:00:00.000Z', message: 'Drive hasn\'t downloaded 03.jpg on Matt\'s desktop yet.' }];
     t = await open(browser, { rows: RF2, path: LISTING });
-    check('kit: the helper\'s reason on the row, Rebuild again, still one status word', [await text(t.page, '#kitCard [data-build-state="brochure"]'), (await builds(t.page, 'brochure')).map(a => [a[0], a[2]]),
-      await t.page.$$eval('#kitCard [data-piece-state="brochure"]', e => e.length)],
-      ['The helper couldn\'t make it: Drive hasn\'t downloaded 03.jpg on Matt\'s desktop yet.', [['Update brochure', false]], 1]);
+    check('kit: the helper\'s reason on the row, Rebuild again, the row still Out of date', [await text(t.page, '#kitCard [data-build-state="brochure"]'), (await builds(t.page, 'brochure')).map(a => [a[0], a[2]]),
+      await text(t.page, '#kitCard [data-kit="brochure"] .ln-v')],
+      ['The helper couldn\'t make it: Drive hasn\'t downloaded 03.jpg on Matt\'s desktop yet.', [['Update brochure', false]], 'Out of date']);
     await t.ctx.close();
     // no Drive folder: no button, the reason
     const RNF = rowsFor(); delete RNF.properties[0].drive_folder; RNF.properties[0].folder_state = 'unlinked'; RNF.documents = [];
@@ -1839,7 +1806,7 @@ function part(n) {
     t = await open(browser, { rows: RQ, path: '/workspace/job/?pitch=90-pitch-st-11b' });
     p = t.page;
     check('pitch page: a Pieces card', await p.$$eval('#piecesCard [data-kit]', e => e.map(x => x.dataset.kit)), ['seller', 'pitch-map']);
-    check('pitch page: the seller pitch out of date, Rebuild; the map not made', [await text(p, '#piecesCard [data-piece-state="seller"]'),
+    check('pitch page: the seller pitch out of date, Rebuild; the map not made', [await text(p, '#piecesCard [data-kit="seller"] .ln-v'),
       await p.$$eval('#piecesCard [data-build]', els => els.map(b => b.textContent.trim())),
       await p.$$eval('#piecesCard [data-piece]', els => els.map(a => [a.textContent.trim(), a.getAttribute('href')]))],
       ['Out of date', ['Update seller package'], [['Edit seller package', '../../tools/seller-package/?pitch=90-pitch-st-11b&rebuild=1'], ['Make the map', '../../tools/map-studio/?pitch=90-pitch-st-11b']]]);
@@ -1867,7 +1834,7 @@ function part(n) {
     t = await open(browser, { rows: RO, path: LISTING });
     let p = t.page;
     check('kit: the sign not made, Make sign (NJ)', [await line(p, 'signage'), await p.$$eval('#kitCard [data-kit="signage"] [data-build]', els => els.map(b => b.textContent.trim())), await acts(p, 'signage')],
-      ['Not made yet', ['Make sign'], [['Edit sign', '../../tools/signage/?listing=100-example-st-4a']]]);
+      [null, ['Make sign'], [['Edit sign', '../../tools/signage/?listing=100-example-st-4a']]]);
     check('kit: no open house flyer row', await p.$$eval('#kitCard [data-kit="openHouse"], #kitCard [data-piece-line="open-house"]', e => e.length), 0);
     check('kit slice 6: no page errors', t.errors, []);
     await t.ctx.close();
@@ -1901,7 +1868,7 @@ function part(n) {
     };
     const kitRow = '#kitCard [data-kit="showsheet"]';
     const sheetBits = async pg => ({
-      state: await text(pg, kitRow + ' [data-piece-state="showsheet"]'),
+      state: await text(pg, kitRow + ' .ln-v'),
       made: await text(pg, kitRow + ' [data-piece-made="showsheet"]'),
       acts: await pg.$$eval(kitRow + ' [data-piece], ' + kitRow + ' [data-piece-get], ' + kitRow + ' [data-piece-ask]', els => els.map(a => [a.textContent.trim(), a.getAttribute('href')])),
       build: await pg.$$eval(kitRow + ' [data-build]', els => els.map(b => b.textContent.trim())),
@@ -1918,7 +1885,7 @@ function part(n) {
     RN.documents = [];
     t = await open(browser, { rows: RN, path: LISTING });
     check('kit none: Make showsheet (the helper), no Open sheet, no header button', await sheetBits(t.page),
-      { state: 'Not made yet', made: null, acts: [], build: ['Make showsheet'], header: [] });
+      { state: 'Not made', made: null, acts: [], build: ['Make showsheet'], header: [] });
     check('kit none: no page errors', t.errors, []);
     await t.ctx.close();
 
@@ -1926,8 +1893,8 @@ function part(n) {
     const RU = rowsFor();
     RU.documents = [];
     t = await open(browser, { rows: RU, path: LISTING });
-    check('kit untracked: not tracked, no Open sheet', await sheetBits(t.page),
-      { state: 'Not tracked', made: null, acts: [], build: [], header: [] });
+    check('kit untracked: the file\'s day, no Open sheet', await sheetBits(t.page),
+      { state: '12 Oct', made: null, acts: [], build: [], header: [] });
     await t.ctx.close();
 
     // fresh
@@ -1936,7 +1903,7 @@ function part(n) {
     t = await open(browser, { rows: RF, path: LISTING, drive: { state: 'not-connected' } });
     p = t.page;
     check('kit fresh: up to date, Open (the recorded Drive link) and Copy Drive link buttons, no Open sheet (Matt 11-02)', await sheetBits(p),
-      { state: 'Done', made: 'Made 22 Oct · A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: [], header: [] });
+      { state: '22 Oct', made: 'Made 22 Oct, A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: [], header: [] });
     await openKit(p, 'showsheet');
     await p.click(kitRow + ' [data-piece-copy="showsheet"]');
     await settle(p);
@@ -1951,7 +1918,7 @@ function part(n) {
     t = await open(browser, { rows: RS, path: LISTING });
     p = t.page;
     check('kit stale: Out of date, Update (the helper), no Open sheet, header Update showsheet', await sheetBits(p),
-      { state: 'Out of date', made: 'Made 22 Oct · A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: ['Update showsheet'],
+      { state: 'Out of date', made: 'Made 22 Oct, A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: ['Update showsheet'],
         header: [['Update showsheet', 'showsheet']] });
     check('kit stale: the documents read asks for this job\'s pieces (Slice 5: every piece)', await p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name)
       .filter(u => /\/rest\/v1\/documents\?/.test(u)).map(u => /property_id=eq\.p1/.test(u))), [true]);
@@ -1959,7 +1926,7 @@ function part(n) {
     await t.ctx.close();
 
     // a teammate: Open on a made PDF and nothing on an unmade one (stage 8: no "Ask Matt"), never the generator, Make or Rebuild
-    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct · A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, null, null, []]]) {   // an unmade piece has no tile for an agent: it is named on the Not made yet line (stage 11b)
+    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct, A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, 'Not made', null, []]]) {   // an unmade piece has no tile for an agent: it is named on the Not made yet line (stage 11b)
       t = await open(browser, { rows, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
       check('kit team ' + name + ': Open or nothing, no "Ask Matt", no Open sheet, no Make or Rebuild', await sheetBits(t.page), { state, made, acts, build: [], header: [] });
       await t.ctx.close();
@@ -1969,14 +1936,14 @@ function part(n) {
     const RP = rowsFor();
     RP.documents = [docFor(RP.properties[0], { output: { via: 'print', url: null, path: null, paper: 'letter' } })];
     t = await open(browser, { rows: RP, path: LISTING });
-    check('kit printed by hand: says so, no file links', await text(t.page, kitRow + ' [data-piece-made="showsheet"]'), 'Made 22 Oct · LETTER · printed by hand, file not tracked');
+    check('kit printed by hand: says so, no file links', await text(t.page, kitRow + ' [data-piece-made="showsheet"]'), 'Made 22 Oct, Letter, printed by hand');
     await t.ctx.close();
 
     // Drive connected: the photo dates count (a front photo with a new date is stale only live)
     const RL = rowsFor();
     RL.documents = [docFor(RL.properties[0], { photos: { front: { path: 'Photos/Edited/03.jpg', modified: '2026-10-01T10:00:00.000Z' }, back: { path: 'Photos/Edited/99.jpg' } } })];
     t = await open(browser, { rows: RL, path: LISTING });
-    check('kit scan: a photo date is unknown, so fresh', (await sheetBits(t.page)).state, 'Done');
+    check('kit scan: a photo date is unknown, so fresh', (await sheetBits(t.page)).state, '22 Oct');
     await t.ctx.close();
     t = await open(browser, { rows: RL, path: LISTING, drive: {} });
     await t.page.waitForTimeout(800);
@@ -1988,7 +1955,7 @@ function part(n) {
     // live Drive without the showsheet folder: last night's scan still proves a file (as the sheet's own bar does)
     t = await open(browser, { rows: RU, path: LISTING, drive: { noSheet: true } });
     await t.page.waitForTimeout(800);
-    check('kit live, folder not listed now: the scan\'s file still counts', (await sheetBits(t.page)).state, 'Not tracked');
+    check('kit live, folder not listed now: the scan\'s file still counts', (await sheetBits(t.page)).state, 'On Drive');
     await t.ctx.close();
 
     // a stale check that throws never takes the page down
@@ -1998,7 +1965,7 @@ function part(n) {
 
     // a documents read that fails (0009 not run yet): the page still opens, state from the folder
     t = await open(browser, { path: LISTING, documentsFail: true });
-    check('kit documents unreadable: page opens, state from the folder', [(await sheetBits(t.page)).state, t.errors], ['Not tracked', []]);
+    check('kit documents unreadable: page opens, state from the folder', [(await sheetBits(t.page)).state, t.errors], ['12 Oct', []]);
     await t.ctx.close();
 
     // hostile record: shown as text
@@ -2006,14 +1973,14 @@ function part(n) {
     RX.documents = [docFor(RX.properties[0], { output: { name: '<img src=x onerror="window.__xss=7">', paper: '<b onmouseover=1>', url: 'javascript:alert(1)', madeAt: '<i>' } })];
     t = await open(browser, { rows: RX, path: LISTING });
     check('kit hostile record stays inert', [await t.page.evaluate(() => window.__xss || null), await t.page.$$eval(kitRow + ' [data-piece-made="showsheet"] a', els => els.length),
-      await t.page.$$eval(kitRow + ' b, ' + kitRow + ' img, ' + kitRow + ' i:not(.ic):not(.ph)', els => els.length), t.errors], [null, 0, 0, []]);
+      await t.page.$$eval(kitRow + ' .kt-body b, ' + kitRow + ' img, ' + kitRow + ' i:not(.ic):not(.ph)', els => els.length), t.errors], [null, 0, 0, []]);
     await t.ctx.close();
 
     // phone: the state and the helper's one-click buttons (0017: any device may ask), never the piece's own page, no sideways scroll (S20)
     for (const [name, rows, shown] of [['stale', RS, ['Update showsheet', 'Update showsheet']], ['none', RN, ['Make showsheet']]]) {
       t = await open(browser, { rows, path: LISTING, phone: true });
       p = t.page;
-      check('375 px kit ' + name + ': state shown, the helper\'s buttons, no Open', [await p.isVisible(kitRow + ' [data-piece-state="showsheet"]'),
+      check('375 px kit ' + name + ': state shown, the helper\'s buttons, no Open', [await p.isVisible(kitRow + ' .ln-v'),
         await p.evaluate(() => [...document.querySelectorAll('#rebuildStale, [data-kit="showsheet"] [data-build], a[data-piece]')].filter(e => e.getClientRects().length).map(e => e.textContent.trim()))],
         [true, shown]);
       check('375 px kit ' + name + ': no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -2032,58 +1999,53 @@ function part(n) {
       return { property_id: row.id, tool, version: 2, built_from: bf, built_at: (over && over.at) || '2026-10-22T14:00:00.000Z',
         output: { name: tool + '.pdf', url: 'https://drive.google.com/file/d/' + tool.replace(/-/g, '') + '/view', paper: 'letter', madeAt: (over && over.at) || '2026-10-22T14:00:00.000Z', via: 'helper' } };
     };
-    const main = (pg, key, root) => pg.$eval((root || '#kitCard') + ' [data-kit="' + key + '"] .main', e => ({ tag: e.tagName, href: e.getAttribute('href'), open: e.dataset.tileOpen || null, text: e.textContent.trim() })).catch(() => null);
-    const more = (pg, key, root) => pg.$$eval((root || '#kitCard') + ' [data-kit="' + key + '"] .more', e => e.length);
-    const active = pg => pg.evaluate(() => { const a = document.activeElement; return a ? (a.id || (a.closest('[data-kit]') ? a.closest('[data-kit]').dataset.kit + ':' + (a.className || a.tagName) : a.tagName)) : null; });
-    const KEY = 'http://localhost:47610/drive-link';
+    const ROW = (key, root) => (root || '#kitCard') + ' [data-kit="' + key + '"]';
+    // a row: whether it opens, its word at the right, and the links and buttons inside it
+    const rowOf = (pg, key, root) => pg.$eval(ROW(key, root), k => ({ opens: k.firstElementChild.tagName === 'BUTTON', word: k.querySelector('.ln-v').textContent.trim() })).catch(() => null);
+    const hrefs = (pg, key, sel) => pg.$$eval(ROW(key) + ' ' + (sel || '[data-piece-get]'), e => e.map(a => a.getAttribute('href')));
+    const isOpen = (pg, key, root) => pg.isVisible(ROW(key, root) + ' .kt-in');
+    const active = pg => pg.evaluate(() => { const a = document.activeElement; return a ? (a.id || (a.closest('[data-kit]') ? a.closest('[data-kit]').dataset.kit + ':' + (a.classList.contains('kt-row') ? 'row' : a.tagName) : a.tagName)) : null; });
 
     /* the click table, from last night's scan (owner) */
     const RN = rowsFor(); delete RN.properties[0].scan.pieces.showsheet; RN.documents = [];
     t = await open(browser, { rows: RN, path: LISTING, drive: { state: 'not-connected' } });
     p = t.page;
-    check('tiles: a piece not made yet: plain text for its name, the owner\'s Make behind the dots', [await main(p, 'showsheet'), await more(p, 'showsheet'), await p.$$eval('#kitCard [data-kit="showsheet"] a.main, #kitCard [data-kit="showsheet"] button.main', e => e.length)],
-      [{ tag: 'SPAN', href: null, open: null, text: 'Showsheet' }, 1, 0]);
-    check('tiles: the dots button names its piece and points at its menu', await p.$eval('#kitCard [data-kit="showsheet"] .more', b => [b.getAttribute('aria-label'), b.getAttribute('aria-controls'), b.getAttribute('aria-expanded'), b.textContent.trim().length, !!document.getElementById(b.getAttribute('aria-controls'))]),
-      ['More actions for Showsheet', 'kt-menu-showsheet', 'false', 1, true]);
-    check('tiles: a floorplan from the scan, one plan: its name opens it (a link)', [(await main(p, 'floorplan')).tag, (await main(p, 'floorplan')).href], ['A', 'https://drive.google.com/file/d/FP2/view']);
-    check('tiles: no Drive folder to open for photos from the scan: plain text', (await main(p, 'photos')).tag, 'SPAN');
+    check('rows: a piece not made yet says Not made, and the owner\'s Make is inside', [(await rowOf(p, 'showsheet')), await p.$$eval(ROW('showsheet') + ' [data-build]', e => e.length)], [{ opens: true, word: 'Not made' }, 1]);
+    check('rows: the row names its panel', await p.$eval(ROW('showsheet') + ' > button', b => [b.querySelector('b').textContent, b.getAttribute('aria-expanded'), !!document.getElementById(b.getAttribute('aria-controls'))]), ['Showsheet', 'true', true]);
+    check('rows: a floorplan from the scan: Open is a link to it', await p.$$eval(ROW('floorplan') + ' .kt-menu a', e => e.some(a => a.getAttribute('href') === 'https://drive.google.com/file/d/FP2/view')), true);
     await t.ctx.close();
 
     /* one made PDF: the name opens it, and so does the menu's Open */
     const RF = rowsFor(); RF.documents = [mk('showsheet', RF.properties[0])];
     t = await open(browser, { rows: RF, path: LISTING, drive: { state: 'not-connected' } });
     p = t.page;
-    check('tiles: a made PDF: the name is a link to it, the same as the menu\'s Open', [await main(p, 'showsheet'), await p.$eval('#kitCard [data-kit="showsheet"] [data-piece-get]', a => a.getAttribute('href'))].map(x => x.href || x),
-      ['https://drive.google.com/file/d/showsheet/view', 'https://drive.google.com/file/d/showsheet/view']);
-    check('tiles: the first link in a scan-mode tile is its main control', await p.$eval('#kitCard [data-kit="showsheet"] a', a => a.classList.contains('main')), true);
-    check('tiles: the main control carries no data-piece or data-open hook', await p.$$eval('#kitCard .kt .main', els => els.filter(e => [...e.attributes].some(a => /^data-(piece|open)/.test(a.name))).length), 0);
+    check('rows: a made PDF: its Open is a link to it, and the row says when it was made', [await hrefs(p, 'showsheet'), (await rowOf(p, 'showsheet')).word], [['https://drive.google.com/file/d/showsheet/view'], '22 Oct']);
     await t.ctx.close();
 
     /* two PDFs: the newer of the two; one: that one */
     const RS2 = rowsFor(); RS2.properties[0].stage = 'Sold';
     RS2.documents = [mk('postcard-listed', RS2.properties[0], { at: '2026-10-20T10:00:00.000Z' }), mk('postcard-sold', RS2.properties[0], { at: '2026-10-25T10:00:00.000Z' })];
     t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
-    check('tiles: postcard with two PDFs: the name opens the newer one, both are in the menu', [(await main(t.page, 'postcard')).href, await t.page.$$eval('#kitCard [data-kit="postcard"] [data-piece-get]', e => e.map(a => a.getAttribute('href')))],
-      ['https://drive.google.com/file/d/postcardsold/view', ['https://drive.google.com/file/d/postcardlisted/view', 'https://drive.google.com/file/d/postcardsold/view']]);
+    check('rows: postcard with two PDFs: both are inside, and the row says the newer one\'s day', [await hrefs(t.page, 'postcard'), (await rowOf(t.page, 'postcard')).word], [['https://drive.google.com/file/d/postcardlisted/view', 'https://drive.google.com/file/d/postcardsold/view'], '25 Oct']);
     await t.ctx.close();
     RS2.documents = [mk('postcard-listed', RS2.properties[0], { at: '2026-10-20T10:00:00.000Z' }), mk('postcard-sold', RS2.properties[0], { at: '2026-10-19T10:00:00.000Z' })];
     t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
-    check('tiles: postcard, the other way round: the newer is the Just Listed', (await main(t.page, 'postcard')).href, 'https://drive.google.com/file/d/postcardlisted/view');
+    check('rows: postcard, the other way round: the newer is the Just Listed', (await rowOf(t.page, 'postcard')).word, '20 Oct');
     await t.ctx.close();
     RS2.documents = [mk('postcard-listed', RS2.properties[0])]; RS2.properties[0].stage = 'Live';
     t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
-    check('tiles: postcard with one PDF: that one', (await main(t.page, 'postcard')).href, 'https://drive.google.com/file/d/postcardlisted/view');
+    check('rows: postcard with one PDF: that one', await hrefs(t.page, 'postcard'), ['https://drive.google.com/file/d/postcardlisted/view']);
     await t.ctx.close();
     // a PDF made by the helper that is out of date: the name opens the current PDF; Update is in the menu
     const ROD = rowsFor(); ROD.documents = [mk('brochure', ROD.properties[0])]; ROD.documents[0].built_from.facts.price = 1;
     t = await open(browser, { rows: ROD, path: LISTING, drive: { state: 'not-connected' } });
-    check('tiles: out of date: the name opens the current PDF, Update is behind the dots', [(await main(t.page, 'brochure')).href, await t.page.$$eval('#kitCard [data-kit="brochure"] .kt-menu [data-build]', e => e.map(b => b.textContent.trim()))],
-      ['https://drive.google.com/file/d/brochure/view', ['Update brochure']]);
+    check('rows: out of date: the current PDF still opens, with Update beside it', [await hrefs(t.page, 'brochure'), await t.page.$$eval('#kitCard [data-kit="brochure"] .kt-menu [data-build]', e => e.map(b => b.textContent.trim()))],
+      [['https://drive.google.com/file/d/brochure/view'], ['Update brochure']]);
     await t.ctx.close();
     // printed by hand: no link of its own (the found file, else plain text)
     const RPH = rowsFor(); RPH.documents = [mk('showsheet', RPH.properties[0])]; RPH.documents[0].output.via = 'print'; RPH.documents[0].output.url = null;
     t = await open(browser, { rows: RPH, path: LISTING, drive: { state: 'not-connected' } });
-    check('tiles: printed by hand: the found file from the scan opens, never the record', (await main(t.page, 'showsheet')).href, 'https://drive.google.com/file/d/SS1/view');
+    check('tiles: printed by hand: the found file from the scan opens, never the record', await hrefs(t.page, 'showsheet', '.kt-menu a[target]').then(h => h.filter(x => /^https:/.test(x))), ['https://drive.google.com/file/d/SS1/view']);
     await t.ctx.close();
 
     /* live Drive: floorplan with levels, photos, video, and the main control against the menu's Open */
@@ -2091,18 +2053,14 @@ function part(n) {
     p = t.page;
     await p.evaluate(() => { window.__opened = []; window.open = (u, n, f) => { window.__opened.push([String(u), n, f]); return null; }; });
     await p.waitForSelector('#kitCard [data-kit="floorplan"] [data-level]', { state: 'attached' });
-    check('tiles: a floorplan with several levels: plain text, the dots list each level', [(await main(p, 'floorplan')).tag, await more(p, 'floorplan'), await p.$$eval('#kitCard [data-kit="floorplan"] .kt-menu [data-level]', e => e.length)], ['SPAN', 1, 2]);
-    check('tiles: photos: a button in live mode, never an open-folder hook', [await main(p, 'photos'), await p.$$eval('#kitCard [data-kit="photos"] .main[data-open-dir]', e => e.length)],
-      [{ tag: 'BUTTON', href: null, open: 'photos', text: 'Photos' }, 0]);
-    check('tiles: video: a button that opens the file', (await main(p, 'video')).open, 'video');
-    await p.click('#kitCard [data-kit="photos"] button.main');
-    await p.click('#kitCard [data-kit="showsheet"] button.main');
+    check('rows: a floorplan with several levels lists each', [(await rowOf(p, 'floorplan')).opens, await p.$$eval('#kitCard [data-kit="floorplan"] .kt-menu [data-level]', e => e.length)], [true, 2]);
+    await openKit(p, 'photos');
+    await p.click('#kitCard [data-kit="photos"] [data-open-dir]');
     await openKit(p, 'showsheet');
     await p.click('#kitCard [data-kit="showsheet"] [data-open]');
     await settle(p);
     const opened = await p.evaluate(() => window.__opened);
-    check('tiles: the photos tile opens the Photos folder; the live main control and the menu\'s Open open the same file', [opened[0][0], opened.length, opened[1][0] === opened[2][0], /Showsheet/.test(opened[1][0])],
-      ['https://drive.google.com/drive/folders/Photos', 3, true, true]);
+    check('rows: the photos row opens the Photos folder, the showsheet row its file', [opened.length, opened[0][0], /Showsheet/.test(opened[1][0])], [2, 'https://drive.google.com/drive/folders/Photos', true]);
     check('tiles: no page errors (live)', t.errors, []);
     await t.ctx.close();
 
@@ -2113,87 +2071,66 @@ function part(n) {
       p = t.page;
       check('tiles: ' + role + ': no Make, no Edit or View, no Update in the header, anywhere on the page',
         await p.$$eval('[data-build], a[data-piece], #rebuildStale', e => e.length), 0);
-      check('tiles: ' + role + ': the made PDF still opens and copies', [(await main(p, 'brochure')).href, await p.$$eval('#kitCard [data-kit="brochure"] [data-piece-get], #kitCard [data-kit="brochure"] [data-piece-copy]', e => e.length)],
-        ['https://drive.google.com/file/d/brochure/view', 2]);
+      check('tiles: ' + role + ': the made PDF still opens and copies', [await hrefs(p, 'brochure'), await p.$$eval('#kitCard [data-kit="brochure"] [data-piece-get], #kitCard [data-kit="brochure"] [data-piece-copy]', e => e.length)],
+        [['https://drive.google.com/file/d/brochure/view'], 2]);
       await t.ctx.close();
     }
-    // a teammate's no-file tile: no Ask Matt (stage 8), plain text, and no dots
+    // a teammate's piece with no file: no Ask Matt (stage 8), a plain line that doesn't open
     t = await open(browser, { rows: RN, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }], drive: { state: 'not-connected' } });
     p = t.page;
-    check('tiles: an agent gets no tile for a piece with no file, only its name on the Not made yet line; no Ask Matt', [await p.$$eval('#kitCard [data-piece-ask]', e => e.length), await p.$$eval('#kitCard [data-kit="showsheet"]', e => e.length), /^Not made yet: .*Showsheet/.test(await p.$eval('#kitUnmade', e => e.textContent))], [0, 0, true]);
+    check('rows: an agent\'s piece with no file is a plain Not made line; no Ask Matt', [await p.$$eval('#kitCard [data-piece-ask]', e => e.length), await rowOf(p, 'showsheet')], [0, { opens: false, word: 'Not made' }]);
     await t.ctx.close();
-    // the owner's Not-started floorplan tile has nothing to put in a menu either
-    const RNP = rowsFor(); delete RNP.properties[0].scan.pieces.floorplan;
-    t = await open(browser, { rows: RNP, path: LISTING, drive: { state: 'not-connected' } });
-    check('tiles: an owner\'s Not-started floorplan: plain-text name and no dots', [(await main(t.page, 'floorplan')).tag, await more(t.page, 'floorplan')], ['SPAN', 0]);
-    await t.ctx.close();
-    // a non-owner's multi-level floorplan keeps its dots
+    // a non-owner's multi-level floorplan lists each level
     t = await open(browser, { path: LISTING, drive: { web: true }, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
     await t.page.waitForSelector('#kitCard [data-kit="floorplan"] [data-level]', { state: 'attached' });
-    check('tiles: a non-owner\'s multi-level floorplan keeps its dots', await more(t.page, 'floorplan'), 1);
+    check('rows: a non-owner\'s multi-level floorplan lists each level', await t.page.$$eval(ROW('floorplan') + ' [data-level]', e => e.length), 2);
     await t.ctx.close();
     // no Drive folder: the owner is told, others see no Ask Matt (stage 8)
     const RNF = rowsFor(); delete RNF.properties[0].drive_folder; RNF.properties[0].folder_state = 'unlinked'; RNF.documents = []; delete RNF.properties[0].scan.pieces.showsheet; delete RNF.properties[0].scan.pieces.floorplan;
     t = await open(browser, { rows: RNF, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
-    check('tiles: no folder, a non-owner\'s tile: no Ask Matt, no dots', [await t.page.$$eval('#kitCard [data-kit="brochure"] [data-piece-ask]', e => e.length), await more(t.page, 'brochure')], [0, 0]);
+    check('rows: no folder, a non-owner\'s piece: no Ask Matt, nothing to open', [await t.page.$$eval('#kitCard [data-kit="brochure"] [data-piece-ask]', e => e.length), (await rowOf(t.page, 'brochure')).opens], [0, false]);
     await t.ctx.close();
 
-    /* hostile record: no main control ever links to the record's javascript: url */
+    /* hostile record: no link in a row ever goes to the record's javascript: url */
     const RX = rowsFor(); RX.documents = [mk('showsheet', RX.properties[0])]; RX.documents[0].output.url = 'javascript:alert(1)';
     t = await open(browser, { rows: RX, path: LISTING, drive: { state: 'not-connected' } });
-    check('tiles: a hostile output url never becomes a main control link', await t.page.$$eval('#kitCard .kt a.main', els => els.map(a => a.getAttribute('href')).filter(h => /^javascript:/i.test(h || ''))), []);
+    check('rows: a hostile output url never becomes a link', await t.page.$$eval('#kitCard .kt a', els => els.map(a => a.getAttribute('href')).filter(h => /^javascript:/i.test(h || ''))), []);
     await t.ctx.close();
 
-    /* the pitch card uses the same tiles */
+    /* the pitch card uses the same rows */
     const RQ = rowsFor(); const q = RQ.pitches[0];
     q.core = Object.assign({ address: '90 Pitch St', unit: '11B', comps: [{ address: '1 Comp St' }] }, q.core || {});
     RQ.documents = [{ pitch_id: 'q1', tool: 'seller', version: 1, built_from: PJ.builtFrom('seller', {}, q, {}), output: { name: 's.pdf', url: 'https://drive.google.com/file/d/SELL/view', via: 'helper', madeAt: '2026-10-21T10:00:00Z' } }];
     t = await open(browser, { rows: RQ, path: '/workspace/job/?pitch=90-pitch-st-11b' });
     p = t.page;
-    check('tiles: pitch card: tiles, the seller PDF opens from its name, the map has Make the map behind its dots', [await p.$$eval('#piecesCard .kt', e => e.map(x => x.dataset.kit)), (await main(p, 'seller', '#piecesCard')).href,
-      await p.$eval('#piecesCard [data-kit="pitch-map"] .more', b => b.getAttribute('aria-controls')), await p.$$eval('#piecesCard [data-kit="pitch-map"] .kt-menu [data-piece]', e => e.map(a => a.textContent.trim()))],
-      [['seller', 'pitch-map'], 'https://drive.google.com/file/d/SELL/view', 'kt-menu-pitch-pitch-map', ['Make the map']]);
-    await openKit(p, 'pitch-map', '#piecesCard');
-    check('tiles: pitch card: the dots open the menu (the document listener serves this card too)', await p.$eval('#piecesCard [data-kit="pitch-map"]', k => k.classList.contains('open')), true);
-    await p.keyboard.press('Escape');
-    check('tiles: pitch card: Esc closes it and focus returns to the dots', [await p.$eval('#piecesCard [data-kit="pitch-map"]', k => k.classList.contains('open')), await active(p)], [false, 'pitch-map:more']);
+    check('rows: pitch card: the seller PDF opens from its row, the map has Make the map in its own', [await p.$$eval('#piecesCard .kt', e => e.map(x => x.dataset.kit)), await p.$eval('#piecesCard [data-kit="seller"] [data-piece-get]', a => a.getAttribute('href')),
+      await p.$$eval('#piecesCard [data-kit="pitch-map"] [data-piece]', e => e.map(a => a.textContent.trim()))], [['seller', 'pitch-map'], 'https://drive.google.com/file/d/SELL/view', ['Make the map']]);
+    const openWas = await isOpen(p, 'pitch-map', '#piecesCard');
+    await p.click('#piecesCard [data-kit="pitch-map"] > button');
+    check('rows: pitch card: the row opens and shuts in place', [openWas, await isOpen(p, 'pitch-map', '#piecesCard')], [true, false]);
     await t.ctx.close();
 
-    /* keyboard: Tab reaches the dots, Enter opens, Esc closes and returns focus, a click outside closes */
-    t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true });
+    /* keyboard: Tab goes row to row, Enter opens in place, Tab then goes inside; the live read keeps what is open and where the focus is */
+    t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true, firstVisit: true });
     p = t.page;
-    await p.waitForSelector('#kitCard [data-kit="showsheet"] .more');
-    await p.focus('#kitCard [data-kit="showsheet"] a.main');
+    await p.waitForSelector('#kitCard [data-kit="showsheet"] > button');
+    await p.focus('#kitCard [data-kit="floorplan"] > button');
     await p.keyboard.press('Tab');
-    check('tiles keyboard: Tab from the name reaches the dots', await active(p), 'showsheet:more');
+    check('rows keyboard: Tab goes to the next row, past what is shut', await active(p), 'showsheet:row');
+    check('rows keyboard: the focused row is marked', await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== 'none'), true);
     await p.keyboard.press('Enter');
-    check('tiles keyboard: Enter opens the menu', await p.$eval('#kitCard [data-kit="showsheet"] .more', b => [b.getAttribute('aria-expanded'), b.closest('.kt').classList.contains('open')]), ['true', true]);
-    await p.keyboard.press('Tab');
-    check('tiles keyboard: Tab goes into the menu', await p.evaluate(() => !!document.activeElement.closest('.kt-menu')), true);
-    await p.keyboard.press('Shift+Tab');
-    check('tiles keyboard: Shift+Tab out of the first item closes it, focus on the dots', [await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), await active(p)], [false, 'showsheet:more']);
-    await p.keyboard.press('Enter');
-    await p.keyboard.press('Escape');
-    check('tiles keyboard: Esc closes it and returns focus to the dots', [await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), await p.$eval('#kitCard [data-kit="showsheet"] .more', b => b.getAttribute('aria-expanded')), await active(p)], [false, 'false', 'showsheet:more']);
-    await p.keyboard.press('Enter');
-    for (let i = 0; i < 12 && (await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open'))); i++) await p.keyboard.press('Tab');
-    check('tiles keyboard: tabbing past the last item closes it', await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), false);
-    await p.click('#kitCard [data-kit="showsheet"] .more');
-    await p.click('.hd h1');   // not the card's own heading: that folds the card
-    check('tiles keyboard: a click outside closes it', await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), false);
-    await p.click('#kitCard [data-kit="showsheet"] .more');
-    await p.click('#kitCard [data-kit="brochure"] .more');
-    check('tiles keyboard: opening another closes the first', await p.$$eval('#kitCard .kt.open', e => e.map(k => k.dataset.kit)), ['brochure']);
-    // the live read lands late: it redraws the card, closes the menu and puts focus back on the same tile's dots
+    check('rows keyboard: Enter opens it in place', [await isOpen(p, 'showsheet'), await p.$eval('#kitCard [data-kit="showsheet"] > button', b => b.getAttribute('aria-expanded'))], [true, 'true']);
     await p.waitForFunction(() => typeof window.__releaseTree === 'function');   // the read is asked for and held
-    await p.focus('#kitCard [data-kit="showsheet"] .more');
-    await p.keyboard.press('Enter');
-    check('tiles redraw: the menu is open before the folder read lands', await p.$eval('#kitCard [data-kit="showsheet"]', k => k.classList.contains('open')), true);
     await p.evaluate(() => window.__releaseTree());
-    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
+    await p.waitForFunction(() => !document.querySelector('#kitCard > [data-reading]'), null, { timeout: 8000 });
     await p.waitForTimeout(250);   // the redraw and the focus put-back land a moment after the "reading" line goes (slow machines)
-    check('tiles redraw: the live read closed the menu, focus is on the dots of the same tile', [await p.$$eval('#kitCard .kt.open', e => e.length), await active(p)], [0, 'showsheet:more']);
-    check('tiles redraw: no page errors', t.errors, []);
+    check('rows redraw: the live read keeps the row open and the focus on it', [await isOpen(p, 'showsheet'), await active(p)], [true, 'showsheet:row']);
+    await p.keyboard.press('Tab');
+    check('rows keyboard: Tab goes into the open row', await p.evaluate(() => !!document.activeElement.closest('[data-kit="showsheet"] .kt-in')), true);
+    await p.focus('#kitCard [data-kit="showsheet"] > button');
+    await p.keyboard.press('Space');
+    check('rows keyboard: Space shuts it again', await isOpen(p, 'showsheet'), false);
+    check('rows redraw: no page errors', t.errors, []);
     await t.ctx.close();
     // focus in another card is never taken by a redraw
     t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true });
@@ -2202,86 +2139,44 @@ function part(n) {
     await p.focus('details.fx summary');
     await p.waitForFunction(() => typeof window.__releaseTree === 'function');   // the read is asked for and held
     await p.evaluate(() => window.__releaseTree());
-    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
-    check('tiles redraw: focus that sat in another card stays there', await p.evaluate(() => document.activeElement.matches('details.fx summary')), true);
-    await t.ctx.close();
-    // a tile left with nothing to put in a menu: focus goes to its main control or the card
-    t = await open(browser, { path: LISTING, drive: { treeHold: true, noPlan: true }, timeoutMs: 60000, noSettle: true, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
-    p = t.page;
-    await p.waitForSelector('#kitCard [data-kit="floorplan"] .more');
-    await p.focus('#kitCard [data-kit="floorplan"] .more');
-    await p.waitForFunction(() => typeof window.__releaseTree === 'function');   // the read is asked for and held
-    await p.evaluate(() => window.__releaseTree());
-    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'), null, { timeout: 8000 });
-    check('tiles redraw: a tile with no dots left sends focus to the card', [await more(p, 'floorplan'), await active(p)], [0, 'kitBody']);
+    await p.waitForFunction(() => !document.querySelector('#kitCard > [data-reading]'), null, { timeout: 8000 });
+    check('rows redraw: focus that sat in another card stays there', await p.evaluate(() => document.activeElement.matches('details.fx summary')), true);
     await t.ctx.close();
     // the request poll's render(): a request moving from waiting to working
     const RW = rowsFor(); RW.documents = [mk('brochure', RW.properties[0])]; RW.documents[0].built_from.facts.price = 1;
     RW.piece_requests = [{ id: 'w1', property_id: 'p1', tool: 'brochure', status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield' }];
     t = await open(browser, { rows: RW, path: LISTING, drive: { state: 'not-connected' }, noSettle: true });   // the request poll keeps the network busy
     p = t.page;
-    await p.waitForSelector('#kitCard [data-kit="brochure"] .more');
-    await p.focus('#kitCard [data-kit="brochure"] .more');
-    await p.keyboard.press('Enter');
-    check('tiles poll: the menu is open while the request waits', await p.$eval('#kitCard [data-kit="brochure"]', k => k.classList.contains('open')), true);
+    await p.waitForSelector('#kitCard [data-kit="brochure"] > button');
+    await p.focus('#kitCard [data-kit="brochure"] > button');
     t.T.piece_requests[0].status = 'working';
     await p.waitForFunction(() => /making it now/.test(document.querySelector('#kitCard [data-build-state="brochure"]').textContent), null, { timeout: 5000 });
-    check('tiles poll: the redraw closed the menu and focus is on the same tile\'s dots', [await p.$$eval('#kitCard .kt.open', e => e.length), await active(p)], [0, 'brochure:more']);
+    check('rows poll: the redraw keeps the row open and the focus on it', [await isOpen(p, 'brochure'), await active(p)], [true, 'brochure:row']);
     await p.focus('details.fx summary');
     t.T.piece_requests[0].status = 'waiting';
     await p.waitForFunction(() => /Waiting for the helper on/.test(document.querySelector('#kitCard [data-build-state="brochure"]').textContent), null, { timeout: 5000 });
-    check('tiles poll: focus that was outside the card is never moved into it (the page redraw drops it, as it always did)', await p.evaluate(() => !document.activeElement.closest('#kitCard')), true);
+    check('rows poll: focus that was outside the card is never moved into it (the page redraw drops it, as it always did)', await p.evaluate(() => !document.activeElement.closest('#kitCard')), true);
     await t.ctx.close();
 
-    /* the grid and the phone layout */
-    t = await open(browser, { rows: RT, path: LISTING, drive: {} });
+    /* two columns at a desk, one on a phone, in the same order; every action a full finger tall */
+    t = await open(browser, { rows: RT, path: LISTING, drive: { web: true } });
     p = t.page;
-    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'));
-    check('tiles desktop: the icon and name share a line with the dots (centred), and a short tile is not stretched', await p.evaluate(() => [getComputedStyle(document.querySelector('#kitCard .kt .kt-top')).alignItems, getComputedStyle(document.querySelector('#kitBody > .kit')).alignItems]), ['center', 'start']);
-    check('tiles grid: more than one across, never more than four', await p.$$eval('#kitBody > .kit > .kt', ts => { const y = ts[0].offsetTop; const n = ts.filter(x => x.offsetTop === y).length; return n >= 2 && n <= 4; }), true);
+    await p.waitForFunction(() => !document.querySelector('#kitCard > [data-reading]'));
+    const cols = () => p.$$eval('#kitBody > .kit > div', e => new Set(e.map(x => Math.round(x.getBoundingClientRect().left))).size);
+    check('rows desktop: two columns', await cols(), 2);
+    check('rows: every kind has an icon of its own', await p.$$eval('#kitCard .kt-row > i:first-child', e => { const n = e.map(x => x.className); return n.length === new Set(n).size; }), true);
     await t.ctx.close();
-    t = await open(browser, { path: LISTING, drive: {}, phone: true });
+    t = await open(browser, { path: LISTING, drive: { web: true }, phone: true });
     p = t.page;
-    await p.waitForFunction(() => !document.querySelector('#kitCard [data-reading]'));
+    await p.waitForFunction(() => !document.querySelector('#kitCard > [data-reading]'));
     for (const w of [320, 375, 600]) {
       await p.setViewportSize({ width: w, height: 900 });
       await p.waitForTimeout(150);
-      check('tiles ' + w + ' px: two across, no sideways scroll in the card', await p.evaluate(() => { const b = document.getElementById('kitBody'), k = b.firstElementChild;
-        return [getComputedStyle(k).gridTemplateColumns.split(' ').length, b.scrollWidth <= b.clientWidth]; }), [2, true]);
-      check('tiles ' + w + ' px: every visible action in a tile is 44 px or more', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt .b, #kitCard .kt .more, #kitCard .kt a.main, #kitCard .kt button.main')]
+      check('rows ' + w + ' px: one column, nothing off the side', [await cols(), await p.evaluate(() => { const b = document.getElementById('kitBody'); return [b.scrollWidth <= b.clientWidth, document.documentElement.scrollWidth <= innerWidth]; })], [1, [true, true]]);
+      check('rows ' + w + ' px: every row, and every action inside one, is 44 px or more', await p.evaluate(() => [...document.querySelectorAll('#kitCard button.kt-row, #kitCard .kt-menu .b')]
         .filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return [r.width >= 43.5 && r.height >= 43.5, e.textContent.trim()]; }).filter(x => !x[0])), []);
-      check('tiles ' + w + ' px: the dots are hidden, the actions are in a row', await p.evaluate(() => [[...document.querySelectorAll('#kitCard .kt .more')].filter(e => e.getClientRects().length).length,
-        [...document.querySelectorAll('#kitCard [data-kit="showsheet"] .kt-menu .b')].filter(e => e.getClientRects().length).length > 0]), [0, true]);
-    }
-    // stage 9 review: the phone action row is a 2-column grid of 44 px buttons; a long list spans both columns; "Copy link" fits
-    for (const w of [320, 375]) {
-      await p.setViewportSize({ width: w, height: 900 });
-      await p.waitForTimeout(150);
-      check('tiles ' + w + ' px: the action row is a two-column grid', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt .kt-menu')].filter(m => m.getClientRects().length).map(m => {
-        const cs = getComputedStyle(m); return [cs.display, cs.gridTemplateColumns.split(' ').length]; }).filter(x => x[0] !== 'grid' || x[1] !== 2)), []);
-      check('tiles ' + w + ' px: "Copy link" stays on one line and says what it copies', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt [data-copy], #kitCard .kt [data-piece-copy], #kitCard .kt [data-copy-dir]')]
+      check('rows ' + w + ' px: "Copy link" stays on one line and says what it copies', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt [data-copy], #kitCard .kt [data-piece-copy], #kitCard .kt [data-copy-dir]')]
         .filter(e => e.getClientRects().length).map(e => [e.textContent.trim(), /^Copy the .+Drive link$/.test(e.getAttribute('aria-label') || ''), e.getBoundingClientRect().height < 60]).filter(x => x[0] !== 'Copy link' || !x[1] || !x[2])), []);
-    }
-    check('tiles: no tile or button says "Copy Drive link" any more', await p.evaluate(() => [...document.querySelectorAll('#kitCard .kt .b')].filter(e => /Copy Drive link/.test(e.textContent)).length), 0);
-    await p.setViewportSize({ width: 375, height: 812 });
-    await p.waitForTimeout(150);
-    check('tiles 375 px: the status word is visible, Make or Update and Open or Copy show with no hover, Edit does not',
-      await p.evaluate(() => { const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length).length; const k = '#kitCard [data-kit="showsheet"] ';
-        return [vis(k + '[data-piece-state]') > 0, vis(k + '[data-copy], ' + k + '[data-open], ' + k + '[data-piece-get]') > 0, vis('#kitCard a[data-piece]')]; }), [true, true, 0]);
-    check('tiles 375 px: no sideways scroll on the page', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
-    await t.ctx.close();
-    // a floorplan with two levels has four buttons: its tile spans both phone columns; a short one stays in one
-    t = await open(browser, { path: LISTING, drive: { web: true }, phone: true });
-    p = t.page;
-    await p.waitForSelector('#kitCard [data-kit="floorplan"] [data-level]', { state: 'attached' });
-    for (const w of [320, 375]) {
-      await p.setViewportSize({ width: w, height: 900 });
-      await p.waitForTimeout(150);
-      check('tiles ' + w + ' px: a floorplan with levels spans both columns, a one-button tile does not, no sideways scroll', await p.evaluate(() => {
-        const body = document.getElementById('kitBody'), W = body.clientWidth, tiles = [...document.querySelectorAll('#kitCard .kt')];
-        const fp = document.querySelector('#kitCard [data-kit="floorplan"]'), small = tiles.find(k => k.querySelectorAll('.kt-menu .b').length <= 2 && !k.classList.contains('kt-wide'));
-        return [fp.classList.contains('kt-wide'), fp.getBoundingClientRect().width > W * 0.9, !!small && small.getBoundingClientRect().width < W * 0.6, body.scrollWidth <= body.clientWidth,
-          [...fp.querySelectorAll('.kt-menu .b')].every(b => b.getBoundingClientRect().height >= 43.5)]; }), [true, true, true, true, true]);
     }
     await t.ctx.close();
   }
@@ -2323,7 +2218,7 @@ function part(n) {
   await t.ctx.close();
   // Elliman stopped showing it (M44): said on its own page too
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M44', key: 'M44', text: 'x', values: { lastSeen: '2026-12-10' } }] } })) }) });
-  check('a listing Elliman stopped showing says so in its Elliman tile', (await t.page.$eval('#topHost', e => e.textContent)).includes('Not on Elliman since'), true);
+  check('a listing Elliman stopped showing says so under its name', (await text(t.page, '#nowLine')).includes('Not on Elliman since 10 Dec.'), true);
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: SH() });
   p = t.page;
@@ -2519,18 +2414,20 @@ function part(n) {
     for (const [role, edits] of [['owner', true], ['ops', true], ['admin', true], ['marketing', false], ['team', false], ['shared', false]]) {
       t = await open(browser, { rows: RS(), path: LISTING, members: [{ name: 'Some One', initials: 'SO', role }] });
       check('StreetEasy: ' + role + ' sees the link' + (edits ? ' and may edit it' : ' only'), await seBtns(t.page),
-        ['seLink:StreetEasy listing'].concat(edits ? ['seEdit:Edit StreetEasy link'] : []));
+        ['seLink:StreetEasy'].concat(edits ? ['seEdit:Edit StreetEasy link'] : []));
       if (role === 'owner') check('StreetEasy: the link opens StreetEasy in a new tab', await t.page.$eval('#seLink', a => [a.href, a.target, a.rel]), [SE1, '_blank', 'noopener']);
       await t.ctx.close();
     }
     // no link yet: an editor is offered "Link StreetEasy"; Save refuses anything not on streeteasy.com, then upserts the row
     t = await open(browser, { path: LISTING, members: [{ name: 'Ayuen', initials: 'AY', role: 'ops' }] });
     check('StreetEasy: no link yet offers Link StreetEasy', await seBtns(t.page), ['seEdit:Link StreetEasy']);
+    await openMore(t.page);
     await t.page.click('#seEdit');
     check('StreetEasy: the field opens', await t.page.isVisible('#seUrl'), true);
     check('StreetEasy: the button hides while the field is open', await t.page.isVisible('#seEdit'), false);
     await t.page.click('#seCancel');
-    check('StreetEasy: Cancel closes the field and brings the button back', [await t.page.isVisible('#seUrl'), await t.page.isVisible('#seEdit')], [false, true]);
+    check('StreetEasy: Cancel closes the field and brings the button back', [await t.page.isVisible('#seUrl'), await t.page.$eval('#seEdit', b => b.hidden)], [false, false]);
+    await openMore(t.page);
     await t.page.click('#seEdit');
     await t.page.fill('#seUrl', 'https://example.com/listing/1');
     await t.page.click('#seSave'); await settle(t.page);
@@ -2754,8 +2651,8 @@ function part(n) {
       return R;
     };
     const M = role => [{ name: 'Some One', initials: 'SO', role }];
-    const CARDS = ['#asanaCard', '#folderCard', '#docCard', '#postsCard', '#dealsCard', '#open', '#asanaLink'];
-    const ALWAYS = ['#factsCard', '.steps-wrap', '#agentsCard', '#kitCard', '#fpCard', '#photosCard', '#logCard'];
+    const CARDS = ['#asanaCard', '#folderCard', '#docCard', '#postsCount', '#dealsCard', '#open', '#asanaLink'];
+    const ALWAYS = ['#factsCard', '#stagesCard .bars', '#agentsCard', '#kitCard', '#fpCard', '#photosCard', '#logCard'];
     const has = (page, sels) => page.evaluate(ss => ss.map(s => !!document.querySelector(s)), sels);
     // the listing page, by view: an agent and the shared sign-in get facts, stages, agents, marketing, showings, sellers and notes
     for (const [role, full] of [['owner', true], ['admin', true], ['marketing', true], ['ops', true], ['team', false], ['shared', false]]) {
@@ -2806,7 +2703,7 @@ function part(n) {
     for (const role of ['team', 'shared']) {
       t = await open(browser, { path: '/workspace/job/?listing=unit-9-619', rows: WS(), members: M(role) });
       check('scope: ' + role + ' on a sold unit of a development: the page opens as Sold with its price, the trimmed cards, no errors',
-        [await t.page.$$eval('#outOfScope', e => e.length), (await text(t.page, '.hd h1')).includes('Sold') && (await text(t.page, '.facts')).includes('1,150,000'), (await text(t.page, '.facts')).includes('Sold for') && (await text(t.page, '.facts')).includes('1,100,000'), await has(t.page, ['#asanaCard', '#folderCard', '#kitCard']), t.errors], [0, true, true, [false, false, true], []]);
+        [await t.page.$$eval('#outOfScope', e => e.length), (await text(t.page, '.hd h1')).includes('Sold') && (await text(t.page, '#price')) === '$1,100,000 asked $1,150,000', (await text(t.page, '#stagesCard h2')).startsWith('Sold'), await has(t.page, ['#asanaCard', '#folderCard', '#kitCard']), t.errors], [0, true, true, [false, false, true], []]);
       await t.ctx.close();
     }
     // a development's page: every unit (sold too), no Asana project link and no Drive-folder card for an agent or the shared sign-in; ops keep both
@@ -2814,7 +2711,7 @@ function part(n) {
       t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', rows: WS(), members: M(role) });
       p = t.page;
       check('dev ' + role + ': the Drive folder card, the Asana link in the header and the posts card are ' + (full ? 'drawn' : 'not drawn'),
-        [await has(p, ['#devFilesCard', '#postsCard']), (await p.$$eval('a', e => e.filter(x => /^(Open in Asana|Asana project)$/.test(x.textContent.trim())).length)) > 0], [[full, full], full]);
+        [await has(p, ['#devFilesCard', '#postsCount']), !!(await p.$('.acts #asanaLink'))], [[full, full], full]);
       check('dev ' + role + ': the units (the sold one too), the schedule and the notes are drawn', [(await text(p, '#unitsCard')).includes('1,100,000'), await has(p, ['#schedCard', '#logCard', '#msCard'])], [true, [true, true, true]]);
       const dlog = await p.$$eval('#changeLog li', e => e.map(x => x.textContent));
       check('dev ' + role + ': the notes ' + (full ? 'and the history' : 'only, no history'), full ? dlog.length > 1 : [dlog.length, dlog[0].includes('Permit hearing moved')], full ? true : [1, true]);
@@ -2831,22 +2728,22 @@ function part(n) {
     const AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team' }, SHARED = { name: 'Team (shared)', initials: 'GVC', role: 'shared' }, MKT = { name: 'Sydney', initials: 'S', role: 'marketing' };
     const SEURL = 'https://streeteasy.com/building/100-example-street-new_york/4a';
     const withSE = () => { const x = rowsFor(); x.streeteasy = [{ property_id: 'p1', url: SEURL, set_by: 'Ayuen', set_at: '2026-12-11T10:00:00Z' }]; return x; };
-    const moreOf = pg => pg.$$eval('#moreMenu .more-pop button', b => b.map(x => x.id));
-    const rowLinks = pg => pg.$$eval('.acts .links .lk', b => b.map(x => [x.id, x.textContent.trim(), x.classList.contains('ok')]));
+    const moreOf = pg => pg.$$eval('#moreMenu .more-pop button', b => b.map(x => x.id).filter(i => i !== 'agentsMore'));   // the agents have their own test below
+    const rowLinks = pg => pg.$$eval('.acts .links button', b => b.map(x => [x.id, x.textContent.trim()]));
     const seen = (who, rows, path, extra) => open(browser, Object.assign({ path: path || LISTING, rows: rows || rowsFor(), members: [who] }, extra || {}));
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const withYear = d => { const [y, m, dd] = d.split('-'); return +dd + ' ' + MONTHS[+m - 1] + ' ' + y; };
     const noYear = d => withYear(d).replace(/ \d{4}$/, '');
-    const tileOf = pg => pg.$$eval('#nextTile', n => n.map(x => [x.className, x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.querySelector('.s').textContent]));
+    const nextOf = pg => pg.$eval('#nextTile', n => n.textContent).catch(() => null);
 
     /* --- 1. the More menu: who gets what, and that it is not drawn when empty --- */
     t = await seen(OWNER); p = t.page;
-    check('More, owner: the made links and Archive sit in the menu, in this order', await moreOf(p), ['link', 'linkAsana', 'linkDe', 'archive']);
+    check('More, owner: the made links and Archive sit in the menu, in this order', await moreOf(p), ['link', 'linkAsana', 'linkDe', 'seEdit', 'archive']);
     check('More, owner: the summary says More and the menu starts closed', [await text(p, '#moreMenu > summary'), await p.$eval('#moreMenu', m => m.open)], ['More', false]);
     check('More, owner: every link is made, so there is no row of red links', [await rowLinks(p), await p.$$eval('.acts .links', e => e.length)], [[], 0]);
-    check('More, owner: the made links keep their Relink words and green class', await p.$$eval('#moreMenu .lk', b => b.map(x => [x.id, x.textContent.trim(), x.classList.contains('ok')])),
-      [['link', 'Relink Google Drive', true], ['linkAsana', 'Relink Asana', true], ['linkDe', 'Relink DE', true]]);
-    check('More, owner: with no StreetEasy link saved, "Link StreetEasy" stays in the row, not in the menu', [await text(p, '#seEdit'), await p.$eval('#seEdit', e => !!e.closest('#moreMenu'))], ['Link StreetEasy', false]);
+    check('More, owner: the made links read Relink, and Open in Asana is there too', await p.$$eval('#moreMenu #link, #moreMenu #linkAsana, #moreMenu #linkDe, #moreMenu #asanaLink', b => b.map(x => [x.id, x.textContent.trim()])),
+      [['asanaLink', 'Open in Asana'], ['link', 'Relink Google Drive'], ['linkAsana', 'Relink Asana'], ['linkDe', 'Relink Elliman']]);
+    check('More, owner: with no StreetEasy link saved, "Link StreetEasy" is in the menu', [await text(p, '#seEdit'), await p.$eval('#seEdit', e => !!e.closest('#moreMenu'))], ['Link StreetEasy', true]);
     check('More, owner: Open folder stays in the row, not in the menu', [await p.$$eval('#moreMenu #open', e => e.length), await p.$$eval('.acts > #open', e => e.length)], [0, 1]);
     check('More, owner: no page errors', t.errors, []);
     await t.ctx.close();
@@ -2858,22 +2755,30 @@ function part(n) {
     check('More, owner: opening the StreetEasy field closes the menu, and the form stays in the row', [await p.$eval('#moreMenu', m => m.open), await p.isVisible('#seForm'), await p.$eval('#seForm', e => !e.closest('#moreMenu'))], [false, true, true]);
     await t.ctx.close();
     t = await seen(OWNER, rowsFor(), '/workspace/job/?listing=20-sample-ave-7b'); p = t.page;   // 20 Sample Ave 7B: no folder, no Elliman link, an Asana task, hand-archived
-    check('More, owner, links still to make: they stay in the row as plain (not green) buttons', await rowLinks(p), [['link', 'Link Google Drive', false], ['linkDe', 'Link DE', false]]);
-    check('More, owner: the one made link and Restore are in the menu', [await moreOf(p), await text(p, '#archive')], [['linkAsana', 'archive'], 'Restore']);
-    check('More, owner: a link still to make is drawn differently from a made one (red against green)', await p.evaluate(() => {
-      const col = e => getComputedStyle(e).backgroundColor; return col(document.getElementById('link')) !== col(document.getElementById('linkAsana')); }), true);
+    check('More, owner, links still to make: the first due is the one in the row', await rowLinks(p), [['link', 'Link Google Drive']]);
+    check('More, owner: the other links and Restore are in the menu', [await moreOf(p), await text(p, '#linkDe'), await text(p, '#archive')], [['linkAsana', 'linkDe', 'seEdit', 'archive'], 'Link Elliman', 'Restore']);
     await t.ctx.close();
     t = await seen(OPS); p = t.page;
-    check('More, ops (no StreetEasy link): the menu is not drawn, and no link button or Archive is anywhere', [await p.$$eval('#moreMenu', e => e.length), await p.$$eval('#link, #linkAsana, #linkDe, #archive', e => e.length)], [0, 0]);
+    check('More, ops (no StreetEasy link): Link StreetEasy alone, and no link button or Archive is anywhere', [await moreOf(p), await p.$$eval('#link, #linkAsana, #linkDe, #archive', e => e.length)], [['seEdit'], 0]);
     await t.ctx.close();
     t = await seen(OPS, withSE()); p = t.page;
     check('More, ops with a StreetEasy link saved: the menu holds only "Edit StreetEasy link"', [await moreOf(p), await text(p, '#seEdit')], [['seEdit'], 'Edit StreetEasy link']);
     await t.ctx.close();
     for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in'], [MKT, 'marketing']]) {
       t = await seen(who, withSE()); p = t.page;
-      check('More, ' + label + ': no menu is drawn (even with a StreetEasy link saved), and no edit button of any kind', [await p.$$eval('#moreMenu', e => e.length), await p.$$eval('#link, #linkAsana, #linkDe, #archive, #seEdit', e => e.length), t.errors], [0, 0, []]);
+      check('More, ' + label + ': no edit button of any kind (even with a StreetEasy link saved); ' + (who === MKT ? 'Open in Asana alone' : 'no menu is drawn'), [await p.$$eval('#moreMenu .more-pop > *', e => e.map(x => x.id)), await p.$$eval('#link, #linkAsana, #linkDe, #archive, #seEdit, #agentsMore', e => e.length), t.errors], [who === MKT ? ['asanaLink'] : [], 0, []]);
       await t.ctx.close();
     }
+
+    /* the agents: faces beside the name, a click (or More) opens who they are and the change, in place */
+    t = await seen(OPS); p = t.page;
+    await p.evaluate(() => GVC_JP.fold.set('agents', false));
+    const agOpen = () => p.isVisible('#agentsCard');
+    const shutFirst = await agOpen(); await p.click('#agentsBtn');
+    const byFace = [await agOpen(), await p.$eval('#agentsBtn', b => b.getAttribute('aria-expanded'))]; await p.click('#agentsBtn');
+    const again = await agOpen(); await openMore(p); await p.click('#agentsMore');
+    check('agents: shut, open from the faces, shut again, open from More with the keyboard inside', [shutFirst, byFace, again, await agOpen(), await p.evaluate(() => !!document.activeElement.closest('#agentsCard'))], [false, [true, 'true'], false, true, true]);
+    await t.ctx.close();
 
     /* --- 2. the menu: closes on a click outside, stays open across Archive's first click --- */
     t = await seen(OWNER); p = t.page;
@@ -2884,7 +2789,7 @@ function part(n) {
     await p.click('#moreMenu > summary');
     await p.click('#archive');
     check('More: Archive\'s first click only asks, and the menu stays open for the second click', [await text(p, '#archive'), await p.$eval('#moreMenu', m => m.open), t.saves.length], ['Confirm archive?', true, 0]);
-    await p.click('#topHost', { position: { x: 4, y: 4 } });
+    await p.click('h1');
     check('More: a click outside closes it again, and nothing was saved', [await p.$eval('#moreMenu', m => m.open), t.saves.length], [false, 0]);
     await p.focus('#moreMenu > summary');
     await p.keyboard.press('Enter');
@@ -2898,22 +2803,22 @@ function part(n) {
       [[['Open folder', 'https://drive.google.com/drive/folders/FOLDER1', '_blank', 'noopener']], 0]);
     await t.ctx.close();
     t = await seen(SHARED); p = t.page;
-    check('folder, shared sign-in: neither the link, nor the button, nor the "No folder linked yet" words', await p.$$eval('#open, #openFolder, #noFolder', e => e.length), 0);
+    check('folder, shared sign-in: neither the link, nor the button, nor the "No folder yet" words', await p.$$eval('#open, #openFolder, #noFolder', e => e.length), 0);
     await t.ctx.close();
     for (const url of ['javascript:alert(1)', 'https://evil.example/', 'https://drive.google.com.evil.example/drive/folders/X', 'http://drive.google.com/drive/folders/X', 'data:text/html,hi', '']) {
       t = await seen(AGENT, folderRows(url)); p = t.page;
-      check('folder, agent: a folder address of "' + url + '" never becomes a link; the page says No folder linked yet', [await p.$$eval('a#openFolder, a[href^="javascript"], a[href*="evil"]', e => e.length), await text(p, '#noFolder'), t.errors], [0, 'No folder linked yet', []]);
+      check('folder, agent: a folder address of "' + url + '" never becomes a link; the page says No folder yet', [await p.$$eval('a#openFolder, a[href^="javascript"], a[href*="evil"]', e => e.length), await text(p, '#noFolder'), t.errors], [0, 'No folder yet', []]);
       await t.ctx.close();
     }
     {
       const rn = rowsFor(); delete rn.properties[0].scan;
       t = await seen(AGENT, rn); p = t.page;
-      check('folder, agent: a job with no scan says No folder linked yet', [await text(p, '#noFolder'), await p.$$eval('#openFolder', e => e.length)], ['No folder linked yet', 0]);
+      check('folder, agent: a job with no scan says No folder yet', [await text(p, '#noFolder'), await p.$$eval('#openFolder', e => e.length)], ['No folder yet', 0]);
       await t.ctx.close();
     }
     for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops']]) {
       t = await seen(who); p = t.page;
-      check('folder, ' + label + ': the Open folder button stays (a button, not the agent\'s link), and no "No folder linked yet" words', [await p.$$eval('button#open', e => e.length), await p.$$eval('#openFolder, #noFolder', e => e.length)], [1, 0]);
+      check('folder, ' + label + ': the Open folder button stays (a button, not the agent\'s link), and no "No folder yet" words', [await p.$$eval('button#open', e => e.length), await p.$$eval('#openFolder, #noFolder', e => e.length)], [1, 0]);
       await t.ctx.close();
     }
     t = await seen(AGENT, rowsFor(), '/workspace/job/?pitch=90-pitch-st-11b'); p = t.page;
@@ -2926,20 +2831,19 @@ function part(n) {
       await t.ctx.close();
     }
 
-    /* --- 4. every date of the deal, and the next-date tile --- */
+    /* --- 4. every date of the deal, and what is next --- */
     const DAYS = [ymd(NOW - 100 * 864e5), ymd(NOW - 40 * 864e5), ymd(NOW), ymd(NOW + 6 * 864e5), ymd(NOW + 40 * 864e5)];
     const withDates = () => { const x = rowsFor();   // deliberately out of order in the row; the page sorts by day
       x.properties[0].milestones = { contractOn: { on: DAYS[4] }, listedOn: { on: DAYS[0] }, boardApprovedOn: { on: DAYS[3] }, acceptedOfferOn: { on: DAYS[1] }, boardPackageOn: { on: DAYS[2] } }; return x; };
     for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
       t = await seen(who, withDates()); p = t.page;
-      check('dates, ' + label + ': the Stages card is titled "Stages and dates"', await text(p, '#stagesCard h2'), 'Stages and dates');
+      check('dates, ' + label + ': the stages card is headed by where the deal is', /^Live( since \d+ \w+( \d{4})?)?$/.test(await text(p, '#stagesCard h2')), true);
       check('dates, ' + label + ': every date, oldest first, with its year; those after today are marked planned (today is not planned)', await p.$$eval('#stagesCard ul#dealDates.sd > li', l => l.map(x => [x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.classList.contains('ahead')])),
         [['Listed', withYear(DAYS[0]), false], ['Accepted offer', withYear(DAYS[1]), false], ['Board package', withYear(DAYS[2]), false], ['Board approval', withYear(DAYS[3]), true], ['Contract', withYear(DAYS[4]), true]]);
-      check('dates, ' + label + ': the next-date tile is the nearest date ahead (today counts), labelled Next, not late', await tileOf(p), [['', 'Next', noYear(DAYS[2]), 'Board package']]);
-      check('dates, ' + label + ': the tile sits in the top tiles; the date list is under them and above the Marketing materials card', await p.evaluate(() => {
-        const n = document.getElementById('nextTile'), top = document.getElementById('topHost'), st = document.getElementById('stagesCard'), k = document.getElementById('kitCard');
-        if (!top || !st || !k) return ['missing', !!top, !!st, !!k];
-        return [!!n && top.contains(n), !!(top.compareDocumentPosition(st) & Node.DOCUMENT_POSITION_FOLLOWING), !!(st.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING)]; }), [true, true, true]);
+      check('dates, ' + label + ': next is the nearest date ahead (today counts)', await nextOf(p), 'Next: Board package today');
+      check('dates, ' + label + ': the dates open inside the stages card, above the Marketing card', await p.evaluate(() => {
+        const b = document.getElementById('allDates'), st = document.getElementById('stagesCard'), k = document.getElementById('kitCard');
+        return [b.getAttribute('aria-expanded'), !!document.getElementById('dealDates').closest('#stagesCard'), !!(st.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING)]; }), ['true', true, true]);
       check('dates, ' + label + ': no page errors', t.errors, []);
       await t.ctx.close();
     }
@@ -2953,33 +2857,33 @@ function part(n) {
       return [!!(st.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING), !!(st.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING)]; }), [true, true]);
     await t.ctx.close();
     t = await seen(OWNER); p = t.page;
-    check('dates, none on the deal: no date list, no next tile, and the Asana card says nothing about dates', [await p.$$eval('#dealDates, #nextTile', e => e.length), (await text(p, '#asanaCard')).includes('deal dates')], [0, false]);
+    check('dates, none on the deal: no date list, the next stage in place of a date, and the Asana card says nothing about dates', [await p.$$eval('#dealDates', e => e.length), await nextOf(p), (await text(p, '#asanaCard')).includes('deal dates')], [0, 'Next: Accepted offer', false]);
     check('dates, none: the Stages card is still drawn with its steps', await p.$$eval('#stagesCard .step', e => e.length > 0), true);
     await t.ctx.close();
     {
       const rp = rowsFor(); rp.properties[0].milestones = { listedOn: { on: DAYS[0] }, acceptedOfferOn: { on: DAYS[1] } };   // past dates only
       t = await seen(AGENT, rp); p = t.page;
-      check('dates, only past dates: both listed, neither ahead, and no next tile', [await p.$$eval('#dealDates li', l => l.map(x => x.classList.contains('ahead'))), await p.$$eval('#nextTile', e => e.length)], [[false, false], 0]);
+      check('dates, only past dates: both listed, neither ahead, and the next stage is what is next', [await p.$$eval('#dealDates li', l => l.map(x => x.classList.contains('ahead'))), await nextOf(p)], [[false, false], 'Next: Accepted offer']);
       await t.ctx.close();
     }
     {
-      // a closing that has gone by (the Errors page's M34 line): the tile says Late, in red, and beats a date ahead
+      // a closing that has gone by (the Errors page's M34 line): it is said under the name, in the warning colour, for everyone
       const rl = rowsFor(), CC = ymd(NOW - 10 * 864e5);
       rl.properties[0].match = { list: [{ code: 'M34', key: 'M34', text: 'The contract closing date has gone by.', values: { ccOn: CC } }], dismissed: {} };
       rl.properties[0].milestones = { boardApprovedOn: { on: DAYS[3] } };
       for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
         t = await seen(who, rl); p = t.page;
-        check('late tile, ' + label + ': a past contract closing beats a date ahead; the tile is class late, labelled Late', await tileOf(p), [['late', 'Late', noYear(CC), 'Contract closing']]);
+        check('late, ' + label + ': a past contract closing is said under the name', [await text(p, '#nowLine'), await p.isVisible('#nowLine')], ['Contract closing ' + noYear(CC) + ', late.', true]);
         await t.ctx.close();
       }
       t = await seen(OWNER, rl); p = t.page;
-      check('late tile: the label is drawn in a different colour from an ordinary tile\'s (the error colour)', await p.evaluate(() => getComputedStyle(document.querySelector('#nextTile .k')).color !== getComputedStyle(document.querySelector('.facts > div:not(#nextTile) .k')).color), true);
+      check('late: the line is drawn in the warning colour, and a listing with nothing wrong draws none', [await p.evaluate(() => getComputedStyle(document.getElementById('nowLine')).color !== getComputedStyle(document.getElementById('size')).color), await (async () => { const q = await seen(OWNER); const v = await q.page.isVisible('#nowLine'); await q.ctx.close(); return v; })()], [true, false]);
       await t.ctx.close();
       // none on a one-house development's page, whatever its dates
       const rh = rowsFor(); rh.dev_projects[0].house_listing_id = 'p1'; rh.properties[0].dev_project_id = 'd1';
       rh.properties[0].match = rl.properties[0].match; rh.properties[0].milestones = withDates().properties[0].milestones;
       t = await seen(OWNER, rh, '/workspace/job/?dev=619-example-ave'); p = t.page;
-      check('next tile: none on a one-house development\'s page, even with a late closing and dates ahead (its top tiles are still drawn)', [await p.$$eval('#nextTile', e => e.length), await p.$$eval('.facts', e => e.length > 0), t.errors], [0, true, []]);
+      check('next tile: none on a one-house development\'s page, even with a late closing and dates ahead (its build is what the page opens on)', [await p.$$eval('#nextTile', e => e.length), await p.evaluate(() => document.querySelector('.jp .card').id), t.errors], [0, 'ovCard', []]);
       await t.ctx.close();
     }
     t = await seen(OWNER, rowsFor(), '/workspace/job/?dev=619-example-ave'); p = t.page;
@@ -3014,24 +2918,24 @@ function part(n) {
       }
     }
 
-    /* --- 6. the top tiles and the Facts card: a reader sees what is known and nothing about where it came from --- */
+    /* --- 6. the header's figures and the Facts card: a reader sees what is known and nothing about where it came from --- */
     const sparse = () => { const x = rowsFor(), r = x.properties[0];
       delete r.core.sqft; delete r.core.facts.sqft; r.de_listing_id = null;
-      /* Matt's price against Elliman's: the tile warns an editor */ r.core.facts.price = { value: 2250000, source: 'Matt', bySource: { Matt: 2250000, DE: 2400000 } }; r.de = { price: 2250000, beds: 4, baths: 3 }; return x; };
+      /* Matt's price against Elliman's: the Facts card warns an editor */ r.core.facts.price = { value: 2250000, source: 'Matt', bySource: { Matt: 2250000, DE: 2400000 } }; r.de = { price: 2250000, beds: 4, baths: 3 }; return x; };
     t = await seen(OWNER, sparse()); p = t.page;
-    const ownerTiles = await text(p, '.facts');
-    check('tiles, owner (an editor): "Not set" tiles, source chips, a "says" warning and "not matched" all still show', [ownerTiles.includes('Not set'), await p.$$eval('.facts .chip', e => e.length) > 0, ownerTiles.includes(' says '), ownerTiles.includes('not matched to DE yet')], [true, true, true, true]);
+    const clean = async pg => { const h = await text(pg, '.hd'); return [/Not set| says |not matched/.test(h), await pg.$$eval('.hd .chip', e => e.length), await text(pg, '#price'), await text(pg, '#size')]; };
+    const CLEAN = [false, 0, '$2,250,000', '3 bed, 3 bath, 1 half'];
+    check('header, owner: the figures it knows, never "Not set", a source or a "says" line', await clean(p), CLEAN);
+    check('facts, owner: the eight on the card are the ones with a value, and What is missing opens the others', [await p.$$eval('#factsCard .fk-2 .ln', e => e.some(x => /Not set/.test(x.textContent))), !!(await p.$('#factsMissing'))], [false, true]);
     check('facts card, owner (an editor): "Not set" rows, source chips, the "says" lines and "Change it in Asana" all still show', [await p.$$eval('#factsCard tr[data-fact] .soft', e => e.some(x => x.textContent === 'Not set')), await p.$$eval('#factsCard .chip', e => e.length) > 0, await p.$$eval('#factsCard .fw', e => e.length) > 0, (await text(p, '#factsCard')).includes('Change it in Asana')], [true, true, true, true]);
     await t.ctx.close();
     t = await seen(OPS, sparse()); p = t.page;
-    check('tiles and facts, ops (an editor): the same as the owner, with "Not set" and chips', [(await text(p, '.facts')).includes('Not set'), await p.$$eval('.facts .chip', e => e.length) > 0, await p.$$eval('#factsCard .chip', e => e.length) > 0], [true, true, true]);
+    check('header and facts, ops (an editor): the same as the owner', [await clean(p), await p.$$eval('#factsCard .chip', e => e.length) > 0], [CLEAN, true]);
     await t.ctx.close();
     for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in'], [MKT, 'marketing']]) {
       t = await seen(who, sparse()); p = t.page;
-      const tt = await text(p, '.facts'), fc = await text(p, '#factsCard');
-      check('tiles, ' + label + ': no "Not set" tile, no source chip or src line, no "says" warning, no "not matched to Elliman yet"', [tt.includes('Not set'), await p.$$eval('.facts .chip, .facts .src', e => e.length), tt.includes(' says '), /not matched/.test(tt)], [false, 0, false, false]);
-      check('tiles, ' + label + ': the tiles that have a value are still drawn (price, beds and baths)', [tt.includes('$2,250,000'), tt.includes('3 bd')], [true, true]);
-      check('tiles, ' + label + ': a tile with nothing to say (Sq ft) is simply not drawn', await p.$$eval('.facts > div .k', k => k.map(x => x.textContent).includes('Sq ft')), false);
+      const fc = await text(p, '#factsCard');
+      check('header, ' + label + ': the same clean header, and no What is missing', [await clean(p), await p.$$eval('#factsMissing', e => e.length)], [CLEAN, 0]);
       check('facts card, ' + label + ': plain label and value only: no "Not set", no source chip, no "says" line, no "Change it in ...", no edit button', [fc.includes('Not set'), await p.$$eval('#factsCard .chip', e => e.length), await p.$$eval('#factsCard .fw, #factsCard .fo', e => e.length), fc.includes('Change it in'), await p.$$eval('#factsCard [data-edit]', e => e.length)], [false, 0, 0, false, 0]);
       check('facts card, ' + label + ': the facts that have a value are there as label and value (price, zip)', await p.$$eval('#factsCard tr[data-fact="price"], #factsCard tr[data-fact="zip"]', r => r.map(x => [x.querySelector('th').textContent, x.querySelector('td').textContent.trim()]).sort()),
         [['Price', '$2,250,000'], ['Zip', '10001']]);
@@ -3059,7 +2963,7 @@ function part(n) {
       for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
         t = await seen(who, rk); p = t.page;
         check('marketing tiles, ' + label + ': no "Asana: ..." step line and no mismatch line', [await p.$$eval('#kitCard [data-step]', e => e.length), await p.$$eval('#kitCard .kmm', e => e.length), (await text(p, '#kitCard')).includes('Asana:')], [0, 0, false]);
-        check('marketing tiles, ' + label + ': no stale border that came only from the Asana step; a tile for each piece that exists and one line naming the rest', [await p.$$eval('#kitCard .kt.stale', e => e.length), await p.$$eval('#kitCard .kt', e => e.length), /^Not made yet: /.test(await p.$eval('#kitUnmade', e => e.textContent))], [0, 2, true]);
+        check('marketing tiles, ' + label + ': nothing marked stale from the Asana step alone; a piece that exists opens, the rest say so and don\'t', [await p.$$eval('#kitCard .kt.stale', e => e.length), await p.$$eval('#kitCard .kt > button', e => e.length), await p.$$eval('#kitCard .kt > div.off', e => e.length > 0 && e.every(x => /(None yet|Not made)$/.test(x.textContent.trim())))], [0, 2, true]);
         await t.ctx.close();
       }
     }
@@ -3073,11 +2977,11 @@ function part(n) {
       check('Connect Drive: a button.linkb[data-connect-drive] in the Marketing, Floorplans and Photos cards, and no paragraph carries the attribute any more', [
         await p.$$eval('#kitCard button.linkb[data-connect-drive], #fpCard button.linkb[data-connect-drive], #photosCard button.linkb[data-connect-drive]', e => e.length), await p.$$eval('p[data-connect-drive]', e => e.length)], [3, 0]);
       check('floorplans: last night\'s scan shows the plan, and a reference in Design is no version', [((await text(p, '#fpCard')) || '').includes('v2'), ((await text(p, '#fpCard')) || '').includes('v9')], [true, false]);
-      check('Connect Drive: it reads inside its sentence in each card', [await text(p, '#kitCard p:has(button[data-connect-drive])'), await text(p, '#fpCard p:has(button[data-connect-drive])'), await text(p, '#photosCard p:has(button[data-connect-drive])')],
+      check('Connect Drive: it reads inside its sentence in each card', [await text(p, '#kitCard > p:has(button[data-connect-drive])'), await text(p, '#fpCard p:has(button[data-connect-drive])'), await text(p, '#photosCard p:has(button[data-connect-drive])')],
         ['Connect Drive to open these files.', 'Connect Drive to open the floorplans.', 'Connect Drive to see the photos.']);
       check('Connect Drive: a real button (Tab reaches it), with a visible label', await p.$$eval('button[data-connect-drive]', b => b.map(x => [x.tagName, x.type, x.tabIndex >= 0, x.textContent.trim()])), Array(3).fill(['BUTTON', 'button', true, 'Connect Drive']));
       await hook(p);
-      await p.click('#kitCard button[data-connect-drive]');
+      await p.click('#kitCard > p button[data-connect-drive]');
       check('Connect Drive: a click calls the Drive sign-in (the side panel\'s own), once', await conns(p), 1);
       await p.focus('#fpCard button[data-connect-drive]');
       check('Connect Drive: the button takes keyboard focus', await p.evaluate(() => !!document.activeElement && document.activeElement.hasAttribute('data-connect-drive')), true);
@@ -3099,29 +3003,134 @@ function part(n) {
       await t.ctx.close();
     }
 
-    /* --- 9. open on first visit: the Marketing materials and Facts cards (a stored choice still wins) --- */
+    /* --- 9. a first visit: what is open, and that everything else is one click away, in place --- */
     {
       t = await open(browser, { path: LISTING, firstVisit: true }); p = t.page;
-      const shut = () => p.evaluate(() => ['kitCard', 'factsCard'].map(id => document.getElementById(id).classList.contains('cz-shut')));
-      check('first visit: the Marketing materials and Facts cards carry data-open and are open', [await p.$$eval('#kitCard[data-open], #factsCard[data-open]', e => e.length), await shut()], [2, [false, false]]);
-      await p.click('#factsCard .cz-btn');
-      check('first visit: folding the Facts card shuts it', await shut(), [false, true]);
+      check('first visit: the stages, Marketing and Facts cards never fold; every other card starts folded', await p.evaluate(() => { const c = [...document.querySelectorAll('.jp .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length);
+        const shut = c.filter(e => e.classList.contains('cz-shut')).map(e => e.id); return [c.filter(e => !shut.includes(e.id)).map(e => e.id), shut.length > 2]; }), [['stagesCard', 'kitCard', 'factsCard'], true]);
+      check('first visit: every row and "All" link starts shut', await p.$$eval('#page [data-fold]', e => [e.length > 5, e.filter(b => b.getAttribute('aria-expanded') !== 'false').map(b => b.dataset.fold)]), [true, []]);
+      check('first visit: every folded card still says its one figure', await p.$$eval('.jp .card.cz-shut', e => e.filter(c => !(c.querySelector('.card-h .card-n') || {}).textContent).map(c => c.id)), ['folderCard']);   // the folder speaks up only when it is missing or moved
+      const bodyOf = k => p.isVisible('#kitCard [data-kit="' + k + '"] .kt-in');
+      await p.click('#kitCard [data-kit="showsheet"] > button');
+      check('a piece\'s row opens in place, alone', [await bodyOf('showsheet'), await bodyOf('photos')], [true, false]);
+      await p.evaluate(() => GVC_JP.redraw());
+      check('a redraw keeps the row open', await bodyOf('showsheet'), true);
+      await p.focus('#factsAll'); await p.keyboard.press('Enter');
+      check('All facts opens the whole list from the keyboard, and the button says so', [await p.isVisible('#factsCard tr[data-fact="zip"]'), await p.$eval('#factsAll', b => b.getAttribute('aria-expanded'))], [true, 'true']);
+      await p.click('#folderCard .cz-btn');
       await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);
-      check('first visit: the folded choice is kept on the next visit, while the other card stays open', await shut(), [false, true]);
+      check('a card opened stays open on the next visit', await p.$eval('#folderCard', c => c.classList.contains('cz-shut')), false);
+      check('first visit: no page errors', t.errors, []);
+      await t.ctx.close();
+      t = await open(browser, { path: LISTING, firstVisit: true, drive: { many: true, slow: 'none' } }); p = t.page;
+      await p.click('#kitCard [data-kit="photos"] > button');
+      await p.waitForSelector('#phMore:not([hidden])');
+      const seenPh = () => p.$$eval('#phGrid [data-ph]', e => e.filter(x => x.getClientRects().length).length);
+      const nine = [await seenPh(), await text(p, '#phMore')];
+      await p.focus('#phMore'); await p.keyboard.press('Enter');
+      check('photos: the first nine, then the rest in place, the focus kept', [nine, await seenPh(), await p.evaluate(() => [document.activeElement.id, document.activeElement.getAttribute('aria-expanded')])], [[9, '5 more'], 14, ['phMore', 'true']]);
+      await p.focus('#factsAll'); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(100);
+      check('a redraw keeps the keyboard where it was', await p.evaluate(() => document.activeElement.id), 'factsAll');
+      await t.ctx.close();
+      t = await seen(AGENT, rowsFor()); p = t.page;
+      check('marketing: a row with nothing behind it has no button and no arrow', await p.$$eval('#kitCard .kt > .off', e => [e.length > 0, e.every(x => x.tagName === 'DIV' && !x.querySelector('.ln-go'))]), [true, true]);
+      await t.ctx.close();
+      const RBF = rowsFor(); RBF.dev_budgets = [];
+      t = await open(browser, { rows: RBF, path: '/workspace/job/?dev=619-example-ave', firstVisit: true, phone: true }); p = t.page;
+      check('development: no budget sheet: the card starts folded and says so', [await p.$eval('#budgetCard', c => c.classList.contains('cz-shut')), await text(p, '#budgetCard .card-n')], [true, 'No sheet linked']);
+      check('development: the two columns of facts are even', await p.$$eval('#devCard .fk-2 > div', e => e.length === 2 && [0, 1].includes(e[0].children.length - e[1].children.length)), true);
+      check('phone: the breadcrumb link is 44px high', await p.$$eval('.crumb a', e => e.length > 0 && e.every(a => a.getBoundingClientRect().height >= 44)), true);
+      await t.ctx.close();
+    }
+
+    /* --- 9b. what is folded away is one click off, and a problem says so without opening anything --- */
+    {
+      const HOUSE = () => { const R = rowsFor(); R.dev_projects[0].house_listing_id = 'p1'; R.properties[0].dev_project_id = 'd1'; R.dev_projects[0].facts = { kind: 'sfh', town: 'Sample Town' }; return R; };
+      const DEVP = '/workspace/job/?dev=619-example-ave', shut = { firstVisit: true };
+      const inSight = sel => p.$$eval(sel, e => e.filter(x => x.getClientRects().length).length);
+      const BLANKS = '#fold-facts :is(.ft tr, .df-list > li, #msList > li)';
+      for (const [what, who, rows, path] of [['a listing, owner', OWNER, rowsFor(), LISTING], ['a listing, ops', OPS, rowsFor(), LISTING], ['one house, owner', OWNER, HOUSE(), DEVP], ['a development, owner', OWNER, rowsFor(), DEVP]]) {
+        t = await seen(who, rows, path, shut); p = t.page;
+        const n = await p.evaluate(q => document.querySelectorAll(q).length, BLANKS), word = await text(p, '#factsMissing'); await p.click('#factsMissing');
+        check('missing, ' + what + ': one click on Add a fact shows the blanks', [word, n > 0 && await inSight(BLANKS) > 0, await p.$$eval(BLANKS, e => e.filter(x => x.getClientRects().length).every(x => x.classList.contains('unset')))], ['Add a fact', true, true]);
+        if (path === LISTING) check('missing, ' + what + ': the blank Extras and groups are among them', await inSight('#fold-facts details .ft tr') > 0, true);
+        else {
+          check('missing, ' + what + ': blank development facts and milestones are among them', [await inSight('#dfList > li') > 0, await inSight('#msList > li') > 0], [true, true]);
+          await p.click('#dfList [data-edit="architect"]');
+          check('missing, ' + what + ': the blank opens to be filled in, in place', [await p.isVisible('#dfIn'), await p.evaluate(() => document.activeElement.id)], [true, 'dfIn']);
+        }
+        check('missing, ' + what + ': no page errors', t.errors, []);
+        await t.ctx.close();
+      }
+      t = await seen(AGENT, HOUSE(), DEVP, shut); p = t.page;
+      check('missing: an agent is offered none', await p.$('#factsMissing'), null);
+      await t.ctx.close();
+
+      const diff = rowsFor(); diff.properties[0].core.facts.zip = { value: '10001', source: 'Matt', bySource: { Matt: '10001', DE: '10002' } }; diff.properties[0].core.zip = '10001';
+      t = await seen(OWNER, diff, LISTING, shut); p = t.page;
+      const said = parseInt(await text(p, '#factsCheck'), 10); await p.click('#factsCheck');
+      check('to check with Elliman: it opens the facts at the ones that differ, and only those', [said > 0, await inSight(BLANKS) === said, await p.isVisible('tr[data-fact="zip"]')], [true, true, true]);
+      await t.ctx.close();
+
+      for (const [who, label] of [[MKT, 'marketing'], [AGENT, 'an agent']]) {
+        const none = rowsFor(); delete none.properties[0].core.agentIds; delete none.properties[0].core.agentsConfirmed; none.properties[0].core.suggestedAgentIds = ['katie-cook'];
+        t = await seen(who, none, LISTING, shut); p = t.page;
+        const face = await text(p, '#agentsBtn'), before = await p.isVisible('#agentsCard'); await p.click('#agentsBtn');
+        check('no confirmed agents, ' + label + ': the way in is there, and opens the card', [/No agents yet/.test(face), /Katie Cook/.test(face), before, await p.isVisible('#agentsCard')], [true, true, false, true]);
+        await t.ctx.close();
+      }
+
+      // photos: none finished, but there are some
+      t = await seen(OWNER, rowsFor(), LISTING, Object.assign({ drive: { stagedOnly: true } }, shut)); p = t.page;
+      await p.waitForFunction(() => /None finished/.test((document.querySelector('#kitCard [data-kit="photos"]') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+      const ph = '#kitCard [data-kit="photos"]'; await p.click(ph + ' > button');
+      check('photos, only staged and raw: the row says none are finished and opens: the sets, the hero, what is missing, Watermark', [await text(p, ph + ' .ln-v'), await p.$$eval('#phBody .phs > *', e => e.map(x => x.textContent)), /Hero:/.test(await text(p, '#phPicks')), /Missing on Drive/.test(await text(p, '#phPicks')), await p.isVisible('#phWatermark')],
+        ['None finished', ['Virtual Staged1', 'Raw1'], true, true, true]);
+      await t.ctx.close();
+
+      // a floorplan version written down, no file yet
+      const rec = rowsFor(); rec.properties[0].scan.pieces.floorplan = [];
+      t = await seen(OPS, rec, LISTING, shut); p = t.page;
+      await p.waitForSelector('#kitCard [data-kit="floorplan"] > button', { timeout: 5000 }).catch(() => {});
+      await p.click('#kitCard [data-kit="floorplan"] > button');
+      check('floorplan: a version with no file yet opens for ops', [await p.isVisible('#fpCard .ver[data-ver="3"]'), /no file yet/.test(await text(p, '#fpCard .ver'))], [true, true]);
+      await t.ctx.close();
+
+      // the live Drive read lands while someone is on a control inside a row
+      t = await seen(OWNER, rowsFor(), LISTING, Object.assign({ drive: { treeHold: true }, timeoutMs: 60000, noSettle: true }, shut)); p = t.page;
+      await p.waitForSelector('#kitCard [data-kit="photos"] > button'); await p.click('#kitCard [data-kit="photos"] > button');
+      await p.waitForFunction(() => window.__treeHeld && window.__treeHeld.length); await p.focus('#phPicks [data-star="0"]');
+      await p.evaluate(() => window.__releaseTree()); await p.waitForFunction(() => !document.querySelector('#kitCard > [data-reading]')); await p.waitForTimeout(400);
+      check('the Drive read lands: the focus stays on the control it was on', await p.evaluate(() => document.activeElement.dataset.star), '0');
+      await t.ctx.close();
+
+      // the line under the name: what has gone by comes first
+      const late = rowsFor(); Object.assign(late.properties[0], { stage: 'Accepted offer', milestones: { exclusiveExpiresOn: { on: '2026-10-01', planned: false } } });
+      late.de_listings = [{ de_listing_id: '9301', kind: 'rental', feed: 'featured', property_id: 'p1', last_seen: iso(NOW - 864e5), raw: { price: 4000, status: 'Active', listingUrl: 'https://www.elliman.com/listing/sample/9301' } }];
+      late.properties[0].asana = Object.assign({}, late.properties[0].asana, { fields: { 'Sale/Rent': 'For Rent' } });
+      t = await seen(OWNER, late, LISTING, shut); p = t.page;
+      check('under the name: a late day comes first', await p.$eval('#nowLine', e => e.textContent), 'Exclusive ended 1 Oct. The offer is on the rental.');
+      await t.ctx.close();
+
+      // the schedule's filters, once used, stay
+      t = await seen(OWNER, rowsFor(), DEVP, shut); p = t.page;
+      await p.evaluate(() => { const b = document.createElement('button'); b.dataset.show = 'late'; document.getElementById('ovHost').appendChild(b); b.click(); });   // what "N more late" does
+      const filt = await p.isVisible('#schedS'); await p.focus('#schedS'); await p.selectOption('#schedS', 'all');
+      check('schedule: "Every status" keeps the filters in sight, and the focus on them', [filt, await p.isVisible('#schedS'), await p.evaluate(() => document.activeElement.id)], [true, true, 'schedS']);
       await t.ctx.close();
     }
 
     /* --- 10. on a phone: the order down the page, and nothing scrolls sideways --- */
     for (const [who, label] of [[OWNER, 'owner'], [AGENT, 'agent']]) {
       t = await seen(who, withDates(), LISTING, { phone: true }); p = t.page;
-      check('phone, ' + label + ': down the page: header, tiles, Stages and dates, Marketing materials, Facts', await p.evaluate(() => {
-        const tops = ['.hd', '#topHost', '#stagesCard', '#kitCard', '#factsCard'].map(s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().top + scrollY : null; });
+      check('phone, ' + label + ': down the page: header, stages, Marketing, Facts', await p.evaluate(() => {
+        const tops = ['.hd', '#stagesCard', '#kitCard', '#factsCard'].map(s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().top + scrollY : null; });
         return tops.every((v, i) => v !== null && (i === 0 || v > tops[i - 1])) ? true : tops; }), true);
       check('phone, ' + label + ': nothing scrolls sideways, and no date in the list is cut off', [await p.evaluate(() => document.documentElement.scrollWidth <= 376), await p.$$eval('#dealDates li', l => l.every(x => x.scrollWidth <= x.clientWidth + 1))], [true, true]);
       if (label === 'owner') {
         await p.click('#moreMenu > summary');
         check('phone, owner: with the menu open nothing scrolls sideways, and the menu stays inside the screen', await p.evaluate(() => { const r = document.querySelector('.more-pop').getBoundingClientRect(); return [document.documentElement.scrollWidth <= 376, r.left >= 0, r.right <= 376]; }), [true, true, true]);
-        check('phone, owner: the menu\'s buttons are as tall as the header row\'s own buttons', await p.evaluate(() => { const h = document.querySelector('.acts > a.b, .acts > button.b').getBoundingClientRect().height; return [...document.querySelectorAll('.more-pop .b')].map(x => x.getBoundingClientRect().height >= h - 0.5); }), [true, true, true, true]);
+        check('phone, owner: the menu\'s buttons are as tall as the header row\'s own buttons', await p.evaluate(() => { const h = document.querySelector('.acts > a.b, .acts > button.b').getBoundingClientRect().height; return [h >= 44, [...document.querySelectorAll('.more-pop .b')].every(x => x.getBoundingClientRect().height >= h - 0.5)]; }), [true, true]);
         await p.click('#archive');
         check('phone, owner: Archive\'s first click keeps the menu open, and still nothing scrolls sideways', [await p.$eval('#moreMenu', m => m.open), await p.evaluate(() => document.documentElement.scrollWidth <= 376)], [true, true]);
       }
@@ -3282,18 +3291,15 @@ function part(n) {
     /* --- where it sits, on a computer and on a phone --- */
     const place2 = () => RL([WEB, FB], days('w', [2, 9]).concat(days('f', [3, 3])));
     t = await open(browser, { rows: Object.assign(place2(), {}), path: DEV }); p = t.page;
-    check('leads card, a computer: after the page\'s own at-a-glance card (hidden here) and before the Facts card, full width', await p.evaluate(() => {
-      const h = document.getElementById('leadsHost'), g = document.getElementById('glanceCard'), f = document.getElementById('devFactsHost'), c = document.getElementById('leadsCard');
-      return [!g || h.previousElementSibling === g, h.nextElementSibling === f, c.getBoundingClientRect().width > 600, h.parentElement.id];
-    }), [true, true, true, 'page']);
+    check('leads card, a computer: a folded row right after the steps (and the units), before the schedule, with its figure in the header', await p.evaluate(() => {
+      const h = document.getElementById('leadsHost'), c = document.getElementById('leadsCard'), after = (a, b) => !!(document.getElementById(a).compareDocumentPosition(document.getElementById(b)) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return [after('ovHost', 'leadsHost'), h.nextElementSibling.id, c.hasAttribute('data-open'), /^\d+ in 30 days$/.test(c.querySelector('.card-n').textContent)];
+    }), [true, 'schedHost', false, true]);
     await t.ctx.close();
     {
       const RP = place2(); RP.dev_projects[0].overview = { units: { total: 2, left: 2 } };
       t = await open(browser, { phone: true, rows: RP, path: DEV }); p = t.page;
-      check('leads card, a phone: straight after At a glance, the first card below it, no sideways scroll', await p.evaluate(() => {
-        const g = document.getElementById('glanceCard'), h = document.getElementById('leadsHost');
-        return [!!g && getComputedStyle(g).display !== 'none', !!g && h.previousElementSibling === g, document.documentElement.scrollWidth <= window.innerWidth];
-      }), [true, true, true]);
+      check('leads card, a phone: the same place, no sideways scroll', await p.evaluate(() => [document.getElementById('leadsHost').nextElementSibling.id, document.documentElement.scrollWidth <= window.innerWidth]), ['schedHost', true]);
       check('leads card, a phone: the card fits the screen and the Follow Up Boss links are 40px tall', await p.evaluate(() => {
         const c = document.getElementById('leadsCard').getBoundingClientRect();
         return [c.left >= 0 && c.right <= window.innerWidth, [...document.querySelectorAll('#leadsCard a')].map(a => a.getBoundingClientRect().height >= 40)];
@@ -3319,8 +3325,8 @@ function part(n) {
 
     /* --- the tour's step: optional, in the page, for the people who get the card --- */
     t = await seen(OWNER, R2()); p = t.page;
-    check('tour: the leads step comes first on a development\'s tour, and its target is on the page', await p.evaluate(() => [GVC_WALK.STEPS.dev[0].id, GVC_WALK.STEPS.dev[0].optional === true, GVC_WALK.missing('dev', { role: 'owner' })]), ['leads', true, []]);
-    check('tour: with the card drawn the tour opens on it, and counts it', await p.evaluate(() => { GVC_WALK.start('dev', { role: 'owner' }); const t = document.querySelector('.walk').textContent; return [t.includes('Leads'), t.includes('Step 1 of ' + GVC_WALK.steps('dev', { role: 'owner' }).filter(s => { const e = document.querySelector(s.target); return e && !e.hidden && e.getClientRects().length; }).length)]; }), [true, true]);
+    check('tour: a development\'s tour follows the page: the steps, the leads, the schedule; every target is on the page', await p.evaluate(() => [GVC_WALK.STEPS.dev.slice(0, 3).map(s => s.id), GVC_WALK.STEPS.dev[1].optional === true, GVC_WALK.missing('dev', { role: 'owner' })]), [['overview', 'leads', 'schedule'], true, []]);
+    check('tour: with the card drawn the leads are its second step, and are counted', await p.evaluate(() => { GVC_WALK.start('dev', { role: 'owner' }); document.querySelector('.walk [data-w=next]').click(); const t = document.querySelector('.walk').textContent; return [t.includes('Leads'), t.includes('Step 2 of ' + GVC_WALK.steps('dev', { role: 'owner' }).filter(s => { const e = document.querySelector(s.target); return e && !e.hidden && e.getClientRects().length; }).length)]; }), [true, true]);
     await t.ctx.close();
     t = await seen(OWNER, rowsFor()); p = t.page;
     check('tour: with no card the step is skipped, not reported missing, and the tour still opens', await p.evaluate(() => [GVC_WALK.missing('dev', { role: 'owner' }), GVC_WALK.start('dev', { role: 'owner' }), document.querySelector('.walk').textContent.includes('Leads')]), [[], true, false]);
@@ -3366,11 +3372,11 @@ function part(n) {
 
     /* --- where it is and how it is drawn --- */
     t = await see(null, { init: () => { window.__stagePollMs = 100; } }); p = t.page;
-    check('stage ask: on a Live New York listing the owner gets "Take it off the market" in the header of the Stages and dates card, at its right edge, and nothing in the title row',
+    check('stage ask: on a Live New York listing the owner gets "Take it off the market" in the header of the stages card, beside All dates at its right edge, and nothing in the title row',
       await p.evaluate(() => { const host = document.getElementById('stageAskHost'), head = host.closest('.card-h'), r = host.getBoundingClientRect(), hr = head.getBoundingClientRect();
-        return [document.getElementById('stageAskBtn').textContent.trim(), !!host.closest('#stagesCard'), head.querySelector('h2').textContent, Math.abs(r.right - hr.right) <= 1, r.left > hr.left + hr.width / 2,
+        return [document.getElementById('stageAskBtn').textContent.trim(), !!host.closest('#stagesCard'), head.querySelector('h2').textContent, host.nextElementSibling.id, Math.abs(host.nextElementSibling.getBoundingClientRect().right - hr.right) <= 1, r.left > hr.left + hr.width / 2,
           !!document.querySelector('.hd #stageAskHost, .hd #stageAskBtn'), !!document.querySelector('.hd #stageLineHost')]; }),
-      ['Take it off the market', true, 'Stages and dates', true, true, false, true]);
+      ['Take it off the market', true, 'Live', 'allDates', true, true, false, false]);
     check('stage ask: it is a quiet text link with a small chevron: the page\'s soft ink, no fill, no border, never a pill, and at least 44px to tap',
       await p.evaluate(() => { const b = document.getElementById('stageAskBtn'), cs = getComputedStyle(b), probe = document.createElement('span'); probe.style.color = 'var(--ink-soft)'; document.body.appendChild(probe);
         const soft = getComputedStyle(probe).color; probe.remove(); const svg = b.querySelector('svg');
@@ -3420,16 +3426,16 @@ function part(n) {
     await p.click('#stageYes');
     await p.waitForSelector('#stageLine');
     check('stage ask: Yes calls ask_stage once with the listing and the move, and nothing else is written', [t.asks, t.saves.length, t.writes.filter(w => !/ask_stage/.test(w)).length], [[{ p_id: 'p1', p_move: 'paused' }], 0, 0]);
-    check('stage ask: the popover is gone, the focus is back on the trigger, and the line under the name says who did it, when, and that Asana is updating',
-      [await isOpen(p), await focusId(p), /^Avery took it off the market for now at \d{1,2}:\d{2} (am|pm)\. Asana is updating\.$/.test(await text(p, '#stageLine')), await p.$eval('#stageLine', l => [l.dataset.state, l.getAttribute('role'), !!l.closest('.hd')]), await has(p, '#stageConfirm, #stageRetry')],
+    check('stage ask: the popover is gone, the focus is back on the trigger, and the line in the card says who did it, when, and that Asana is updating',
+      [await isOpen(p), await focusId(p), /^Avery took it off the market for now at \d{1,2}:\d{2} (am|pm)\. Asana is updating\.$/.test(await text(p, '#stageLine')), await p.$eval('#stageLine', l => [l.dataset.state, l.getAttribute('role'), !!l.closest('#stagesCard')]), await has(p, '#stageConfirm, #stageRetry')],
       [false, 'stageAskBtn', true, ['waiting', null, true], 0]);
     check('stage ask: the live regions are permanent: the line host is a polite status from the first paint, the line is no status node of its own, and the one alert node is the same element through a failed ask', await (async () => {
       const x = await see(null, { askFail: 'busy' }); const p2 = x.page;
       await p2.evaluate(() => { window.__m = document.getElementById('stageMsg'); window.__h = document.getElementById('stageLineHost'); });
       await pick(p2, 'lost'); await p2.click('#stageYes'); await p2.waitForFunction(() => document.getElementById('stageMsg').textContent);
-      const out = await p2.evaluate(() => [document.getElementById('stageLineHost').getAttribute('role'), document.getElementById('stageLineHost').getAttribute('aria-live'), document.querySelectorAll('#stageLineHost [role="status"]').length, document.querySelectorAll('.hd [role="alert"]').length, window.__m === document.getElementById('stageMsg'), window.__h === document.getElementById('stageLineHost')]);
+      const out = await p2.evaluate(() => [document.getElementById('stageLineHost').getAttribute('role'), document.getElementById('stageLineHost').getAttribute('aria-live'), document.querySelectorAll('#stageLineHost [role="status"]').length, document.querySelectorAll('#stagesCard > [role="alert"]').length, window.__m === document.getElementById('stageMsg'), window.__h === document.getElementById('stageLineHost')]);
       await x.ctx.close(); return out; })(), ['status', 'polite', 0, 1, true, true]);
-    check('stage ask: the listing\'s own stage is not touched by the page (Asana stays the master)', await text(p, '.hd h1 .chip'), 'Live');
+    check('stage ask: the listing\'s own stage is not touched by the page (Asana stays the master)', await text(p, '.hd h1 .pill'), 'Live');
     // a read landing behind an open popover never closes it: the row turns done while the rows are showing
     await p.click('#stageAskBtn');
     t.T.asana_writes[0].status = 'done'; t.T.asana_writes[0].done_at = iso(Date.now());
@@ -3438,10 +3444,10 @@ function part(n) {
     await p.keyboard.press('Escape');
     // the desktop app has written Asana, and the next read brings the new stage back: the page reloads on the new stage
     Object.assign(t.T.properties[0], { stage: 'Off market', asana: Object.assign({}, t.T.properties[0].asana, { status: 'TOTM', section: 'Graveyard', stageFromStatus: 'Off market' }) });
-    await p.waitForFunction(() => { const c = document.querySelector('.hd h1 .chip'); return c && /Off market/.test(c.textContent); });
+    await p.waitForFunction(() => { const c = document.querySelector('.hd h1 .pill'); return c && /Off market/.test(c.textContent); });
     await settle(p);
     check('stage ask: when the stage comes back the page reloads: the chip says Off market and why, the line is gone, there is no control (the switch says on, not on+back: no way back is offered), and the quiet line says how to bring it back',
-      [await text(p, '.hd h1 .chip'), await has(p, '#stageLine'), await has(p, '#stageAskBtn'), await text(p, '#stageBringBack')], ['Off market · for now', 0, 0, 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.']);
+      [await text(p, '.hd h1 .pill'), await has(p, '#stageLine'), await has(p, '#stageAskBtn'), await text(p, '#stageBringBack')], ['Off market · for now', 0, 0, 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.']);
     // the owner's side bar reads one sync_state row of its own (Asana's freshness); the switch is one more read per load, and this page loaded twice
     check('stage ask: the switch is asked about once per load of the page, never on a timer', [t.urls.filter(u => /^sync_state\?kind=in\.\(stage-write,/.test(u)).length, t.reads.includes('GET asana_writes')], [2, true]);
     check('stage ask: no page errors', t.errors, []);
@@ -3474,11 +3480,11 @@ function part(n) {
     {
       const OFFSAY = 'To bring it back, move it in Asana. Asana then rebuilds its checklist and tells the team.';
       const DEALSAY = 'If the deal falls through, move it back to Active in Asana.';   // (Active brings no checklist: Asana's own rules, 2026-12-21)
-      const quiet = async (o, extra) => { const x = await see(o, extra); const out = await x.page.evaluate(() => { const q = document.getElementById('stageBringBack'); return q ? [q.textContent.replace(/\s+/g, ' ').trim(), [...q.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href'), a.target, a.rel]), q.querySelectorAll('button').length, !!q.closest('.hd')] : null; });
+      const quiet = async (o, extra) => { const x = await see(o, extra); const out = await x.page.evaluate(() => { const q = document.getElementById('stageBringBack'); return q ? [q.textContent.replace(/\s+/g, ' ').trim(), [...q.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href'), a.target, a.rel]), q.querySelectorAll('button').length, !!q.closest('#stagesCard')] : null; });
         const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : out; };
       const PL = 'https://app.asana.com/0/1200/1201';
       const withLink = (stage, link) => ({ prop: { stage, asana: Object.assign({}, rowsFor().properties[0].asana, { permalink: link }) } });
-      check('stage ask: Off market: the quiet line, its own wording, "move it in Asana" a link to the task (opens in a new tab), no button, under the name',
+      check('stage ask: Off market: the quiet line, its own wording, "move it in Asana" a link to the task (opens in a new tab), no button, in the stages card',
         await quiet(withLink('Off market', PL)), [OFFSAY, [['move it in Asana', PL, '_blank', 'noopener']], 0, true]);
       check('stage ask: Accepted offer and In contract: the deal line, its own wording, "move it back to Active in Asana" the link',
         [await quiet(withLink('Accepted offer', PL)), await quiet(withLink('In contract', PL))], Array(2).fill([DEALSAY, [['move it back to Active in Asana', PL, '_blank', 'noopener']], 0, true]));
@@ -3500,7 +3506,7 @@ function part(n) {
       const drawn = async (o, extra) => { const x = await see(o, extra); const n = await has(x.page, '#stageAskBtn'); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : n; };
       check('stage ask: by role: the owner, an admin and a New York ops manager get it; marketing and an agent do not',
         [await drawn({ who: OWNER }), await drawn({ who: ADMIN }), await drawn({ who: OPS }), await drawn({ who: MKT }), await drawn({ who: AGENT })], [1, 1, 1, 0, 0]);
-      check('stage ask: with no control the card\'s header holds its heading alone', await (async () => { const x = await see({ who: AGENT }); const out = await x.page.evaluate(() => { const h = document.getElementById('stageAskHost'); return [!!h, h ? getComputedStyle(h).display : null, document.querySelectorAll('#stagesCard .card-h button').length]; }); await x.ctx.close(); return out; })(), [true, 'none', 0]);
+      check('stage ask: with no control the card\'s header holds its heading and All dates', await (async () => { const x = await see({ who: AGENT }); const out = await x.page.evaluate(() => { const h = document.getElementById('stageAskHost'); return [!!h, h ? getComputedStyle(h).display : null, [...document.querySelectorAll('#stagesCard .card-h button')].map(b => b.id)]; }); await x.ctx.close(); return out; })(), [true, 'none', ['allDates']]);
       check('stage ask: by listing: not a buy side, not one with no Asana task, not one whose Asana task is gone',
         [await drawn({ prop: { side: 'buy' } }), await drawn({ prop: { asana_gid: null } }), await drawn({ prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } })], [0, 0, 0]);
       check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
@@ -3906,7 +3912,7 @@ function part(n) {
     check('past deal: which records are another deal than this listing\'s', await p.evaluate(() => { const f = (a, b) => GVC_JP.dealSheet.other(a, b), L = { stage: 'Live', milestones: { listedOn: { on: '2026-05-01' } }, created_at: '2026-06-01T00:00:00Z' }, r = o => Object.assign({ source: 'nyc-closed', side: 'list', closing_date: null, contract_date: null }, o);
       return [f(r({ side: 'buy', closing_date: '2009-07-23' }), L), f(r({ closing_date: '2019-03-14' }), L), f(r({ closing_date: '2026-09-01' }), L), f(r({ source: 'nyc-progress', closing_date: '2019-03-14' }), L), f(r({}), L), f(r({}), Object.assign({}, L, { stage: 'Sold' })), f(r({ closing_date: '2026-03-01' }), { stage: 'Prep', milestones: {}, created_at: '2026-06-01T00:00:00Z' }), f(r({ closing_date: '2025-03-01' }), { stage: 'Sold', milestones: { closedOn: { on: '2025-03-02' } }, created_at: '2026-06-01T00:00:00Z' }), f(r({ side: 'buy', closing_date: '2026-09-01' }), Object.assign({}, L, { side: 'buy' })), f(r({ closing_date: '2025-03-01' }), { stage: 'Rented', milestones: { closedOn: '2022-04-01' } }), f(r({ source: 'nyc-progress', contract_date: '2026-11-03' }), { stage: 'Sold', milestones: { closedOn: '2022-04-01' } }), f(r({}), Object.assign({}, L, { stage: 'In contract' })), ...['Pitch', 'Accepted offer', 'Off market'].map(s => f(r({ closing_date: '2026-03-01' }), { stage: s, milestones: {}, created_at: '2026-06-01T00:00:00Z' }))]; }), ['before', 'before', '', '', 'before', '', 'before', '', '', 'after', 'after', '', 'before', 'before', 'before']);
     check('deal sheet line: the whole line is the one link, and it reads as a link (underlined)', await p.$$eval('.dsl', l => l.map(x => [x.children.length, x.firstElementChild.tagName, x.firstElementChild.textContent === x.textContent, getComputedStyle(x.firstElementChild).textDecorationLine])), [[1, 'A', true, 'underline'], [1, 'A', true, 'underline']]);
-    check('deal sheet line: it sits at the foot of the Stages and dates card', await p.evaluate(() => { const h = document.getElementById('dealSheetHost'); return [h.parentElement.id, h === h.parentElement.lastElementChild]; }), ['stagesCard', true]);
+    check('deal sheet line: it sits at the foot of the Stages and dates card', await p.evaluate(() => { const h = document.getElementById('dealSheetHost'); return [h.closest('.card').id, h === h.parentElement.lastElementChild]; }), ['stagesCard', true]);
     check('deal sheet line: one read, of the records at this place only; never the people', [du.length, du.map(u => u.split('?')[0])], [1, ['deal_records']]);
     check('deal sheet line, on its URL: this place, still in its file, five columns (no name, no price), ten at most, no market filter for the owner',
       [q(du[0], 'place_id'), q(du[0], 'gone_at'), q(du[0], 'select'), q(du[0], 'limit'), q(du[0], 'market')], ['eq.pl1', 'is.null', 'id,source,side,closing_date,contract_date', '10', null]);
@@ -4056,10 +4062,14 @@ function part(n) {
     const DOC = madeAt => ({ documents: [{ property_id: 'p4', tool: 'brochure', version: 1, built_from: { v: 2, tool: 'brochure', facts: {} }, built_at: madeAt, output: { url: 'https://drive.google.com/file/d/B1/view', via: 'helper', madeAt } }] });
     const again = (own, x, more) => { const R = rows(freshOf(own, x), more); R.properties.push(JSON.parse(JSON.stringify(old))); return R; };
     await at({ keepSaves: true, rows: again(true, { asana: TICK }, DOC('2026-12-05T10:00:00Z')) });
-    check('after the move: a step ticked before says "Not in this folder yet", with no warning; the old PDF is not drawn', [await text(p, '#kitCard [data-kit="floorplan"] .kt-st'), await p.$eval('#kitCard [data-kit="floorplan"]', e => e.classList.contains('stale')), await text(p, '#kitCard [data-piece-state="brochure"]'), await p.$('[data-piece-get="brochure"]')], ['Not in this folder yet', false, 'Not made yet', null]);
+    check('after the move: a step ticked before says "Not in this folder yet", with no warning; the old PDF is not drawn', [await text(p, '#kitCard [data-kit="floorplan"] .kt-st'), await p.$eval('#kitCard [data-kit="floorplan"]', e => e.classList.contains('stale')), await text(p, '#kitCard [data-kit="brochure"] .ln-v'), await p.$('[data-piece-get="brochure"]')], ['Not in this folder yet', false, 'Not made', null]);
     check('after the move: Earlier here names the sold listing', [await text(p, '[data-earlier-here]'), await p.$eval('[data-earlier-here] a', a => a.getAttribute('href')), t.errors], ['Earlier here: Sold 2019', '../job/?listing=30-first-ave-2c-2019', []]);
     check('after the move: Earlier files and the sold listing\'s link are 44 px', await low('#folderCard [data-earlier], [data-earlier-here] a'), 0);
     // the earlier listing's facts
+    { const z = await open(browser, { path: '/workspace/job/?listing=30-first-ave-2c', rows: again(true, {}), firstVisit: true }), q = z.page;
+      await q.click('#factsEarly');
+      check('earlier facts: one click from the card, with Use it on each and nothing else', [await text(q, '#factsEarly'), await q.$$eval('#fold-facts [data-use]', e => e.filter(x => x.getClientRects().length).map(x => x.dataset.use)), await q.$$eval('#fold-facts tr[data-fact]', e => e.filter(x => x.getClientRects().length).length)], ['From the earlier listing', ['beds', 'views'], 0]);
+      await z.ctx.close(); }
     check('earlier facts: what this listing lacks (it has baths), never the keys or the price', [await text(p, '#earlierFacts summary'), await p.$$eval('[data-earlier-fact]', e => e.map(x => x.dataset.earlierFact)), await p.$eval('#earlierFacts', d => d.open)], ['From the earlier listing (Sold, 2019)', ['beds', 'views'], false]);
     await p.click('#earlierFacts summary');
     check('earlier facts: the warning', await text(p, '#earlierFacts .fo'), 'These may be out of date. Check each one before you use it.');
@@ -4170,6 +4180,11 @@ function part(n) {
     check('dates: read back: the line goes and the date is simply the date', [(await dates(p)).some(x => /Contract signed/.test(x)), t.errors], [false, []]);
     await t.ctx.close();
 
+    /* the line is in sight with the dates still shut; Look again opens them, to show its form */
+    t = await see({ writes: [wr('failed', END, { error: 'Asana is busy. Try again in a few minutes' })] }, { firstVisit: true }); p = t.page;
+    await p.waitForSelector('#datesLine', { state: 'attached' });
+    check('dates: a failed save says so while All dates is shut', [await p.isVisible('#datesLine'), await p.$eval('#allDates', b => b.getAttribute('aria-expanded'))], [true, 'false']);
+    await t.ctx.close();
     /* a refusal by the database keeps the form and what was typed */
     /* a zip or a link is put right on its Errors line: the form has no box for it, so no button here leads nowhere */
     for (const [what, value, shows] of [['a zip', { zip: { from: '10002', to: '10001' } }, 0], ['a date', END, 1], ['a zip and a date', Object.assign({ zip: { from: '10002', to: '10001' } }, END), 1]]) {
@@ -4319,30 +4334,30 @@ function part(n) {
       return R;
     };
     const at = async (rows, o) => { t = await open(browser, Object.assign({ path: '/workspace/job/?listing=100-example-st-4a', rows }, o)); p = t.page; return t; };
-    const line = () => text(p, '#alsoRent'), asked = () => t.urls.filter(u => /^de_listings/.test(u)).length, FOR = 'Also for rent: Active on Elliman', rent = () => p.$$eval('#rentTile', e => e.map(x => [x.textContent, x.previousElementSibling.firstChild.textContent]));   // the rent is a tile beside the price, said once
+    const line = async () => (await text(p, '#alsoRentHost')) || null, asked = () => t.urls.filter(u => /^de_listings/.test(u)).length, FOR = 'or $4,000 a month', warn = () => p.$eval('#nowLine', e => e.hidden ? '' : e.textContent);   // the rent sits right after the price, a link to it on Elliman
 
     await at(both());
-    check('also for rent: the line, its link, one read, nothing written', [await line(), await p.$$eval('#alsoRent a', e => e.map(a => [a.textContent, a.href, a.target, a.rel])), asked(), t.saves, t.writes, t.errors],
-      [FOR, [['Active on Elliman', LINK, '_blank', 'noopener']], 1, [], [], []]);
-    check('also for rent: the rent is a tile right after the price', await rent(), [['Rent$4,000/mo', 'Price']]);
+    check('also for rent: the line, its link, one read, nothing written', [await line(), await p.$$eval('#alsoRentHost a', e => e.map(a => [a.textContent, a.href, a.target, a.rel])), asked(), t.saves, t.writes, t.errors],
+      [FOR, [['$4,000 a month', LINK, '_blank', 'noopener']], 1, [], [], []]);
+    check('also for rent: it reads as one line with the price', /^\$[\d,]+ or \$4,000 a month$/.test(await text(p, '#price')), true);
     await p.evaluate(() => GVC_JP.redraw());
-    check('also for rent: a redraw keeps the line and the rent, and asks nothing again', [await line(), await rent(), asked()], [FOR, [['Rent$4,000/mo', 'Price']], 1]);
+    check('also for rent: a redraw keeps it, and asks nothing again', [await line(), asked()], [FOR, 1]);
     await t.ctx.close();
-    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. The accepted offer is on the rental: Asana has this home as For Rent.'], ['In contract', 'For Rent', '. The contract is on the rental: Asana has this home as For Rent.'], ['In contract', 'For Sale', ''], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
+    for (const [stage, sr, more] of [['Accepted offer', 'For Rent', 'The offer is on the rental.'], ['In contract', 'For Rent', 'The contract is on the rental.'], ['In contract', 'For Sale', ''], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
       await at(both({ stage }, {}, sr));
-      check('also for rent: ' + stage + ', Asana says ' + sr, await line(), FOR + more);
+      check('also for rent: ' + stage + ', Asana says ' + sr, [await line(), await warn()], [FOR, more]);
       await t.ctx.close();
     }
     await at(both({}, { raw: { price: null, status: 'Active', listingUrl: null } }));
-    check('also for rent: no rent and no link', [await line(), await p.$('#alsoRent a'), await rent()], ['Also for rent: Active on Elliman', null, []]);
+    check('also for rent: no rent and no link', [await line(), await p.$('#alsoRentHost a')], ['or for rent', null]);
     await t.ctx.close();
     for (const [status, word] of [['ActiveUnderContract', 'Contract signed'], ['Pending', 'Pending']]) {
       await at(both({}, { raw: { price: 4000, status, listingUrl: LINK } }));
-      check('also for rent: a rental ' + status + ' is listed, not for rent', await line(), 'Also listed as a rental: ' + word + ' on Elliman');
+      check('also for rent: a rental ' + status + ' is listed, not for rent', await line(), FOR + ', ' + word.charAt(0).toLowerCase() + word.slice(1));
       await t.ctx.close();
     }
     await at(both({}, { raw: { price: 4000, status: 'Active', listingUrl: 'https://example.com/listing/9301' } }));
-    check('also for rent: a link that is not Elliman\'s is words only', [await line(), await p.$('#alsoRent a')], [FOR, null]);
+    check('also for rent: a link that is not Elliman\'s is words only', [await line(), await p.$('#alsoRentHost a')], [FOR, null]);
     await t.ctx.close();
     // the listing loaded again on the same page: a failed read keeps the line, a read that finds no rental takes it away
     const again = both(), refused = [];
@@ -4365,7 +4380,7 @@ function part(n) {
     for (const width of [1280, 390]) {
       await at(both({ stage: 'Accepted offer' }, {}, 'For Rent'));
       await p.setViewportSize({ width, height: 844 }); await settle(p);
-      check('also for rent at ' + width + ': inside the page', await p.evaluate(() => { const r = document.getElementById('alsoRent').getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth, document.documentElement.scrollWidth <= innerWidth + 1]; }), [true, true]);
+      check('also for rent at ' + width + ': inside the page', await p.evaluate(() => { const r = document.getElementById('alsoRentHost').getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth, document.documentElement.scrollWidth <= innerWidth + 1]; }), [true, true]);
       if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/listing-' + width + '.png' });
       await t.ctx.close();
     }
@@ -4481,8 +4496,8 @@ function part(n) {
     { const x = await go(house(), DEV), p = x.page;
       check('one house, listed: the Stages and dates card sits under the header and above Milestones, with the house\'s stages, and Milestones stays',
         await p.evaluate(() => { const c = document.getElementById('stagesCard'), m = document.getElementById('msHost'), h = document.querySelector('.hd'), F = Node.DOCUMENT_POSITION_FOLLOWING;
-          return [!!(h.compareDocumentPosition(c) & F), !!(c.compareDocumentPosition(m) & F), !!c.querySelector('.step.cur') && /Active|Live/.test(c.querySelector('.step.cur').textContent), !!document.querySelector('#msList'), document.querySelector('h1').textContent.indexOf('619 Example Ave') === 0, document.querySelectorAll('h1 .chip').length >= 1]; }), [true, true, true, true, true, true]);
-      const chips = async pg => pg.$$eval('.hd h1 .chip', e => e.map(c => c.textContent));
+          return [!!(h.compareDocumentPosition(c) & F), !!(c.compareDocumentPosition(m) & F), !!c.querySelector('.step.cur') && /Active|Live/.test(c.querySelector('.step.cur').textContent), !!document.querySelector('#msList'), document.querySelector('h1').textContent.indexOf('619 Example Ave') === 0, document.querySelectorAll('h1 .pill').length >= 1]; }), [true, true, true, true, true, true]);
+      const chips = async pg => pg.$$eval('.hd h1 .pill', e => e.map(c => c.textContent));
       check('one house, listed: the header says the stage the card says, then names the other as the development\'s', [await chips(p), /Live/.test(await p.$eval('#stagesCard .step.cur', e => e.textContent))], [['Live', 'Development: Design'], true]);
       { const y = await go(house({ stage: 'Prep' }, TJ), DEV), z = await go(house({ market: 'NYC' }, null, []), DEV); check('one house: with no card (still being built, or New York) the header is as it was', [await chips(y.page), await chips(z.page)], [['Design'], ['Design']]); await y.ctx.close(); await z.ctx.close(); }
       check('one house, listed: no Change the dates there, no page errors', [await n(p, '#datesBtn'), x.errors], [0, []]);
@@ -4644,16 +4659,14 @@ function part(n) {
     const LISTING = '/workspace/job/?listing=100-example-st-4a', KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], MARLI = [{ name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ' }], JAMES = [{ name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ' }];
     const shot = async (p, nm) => { if (process.env.SHOTS) for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(250); await p.screenshot({ path: process.env.SHOTS + '/audit-' + nm + '-' + w + '.png', fullPage: true }); } };
     const go = async (rows, path, more) => { t = await open(browser, Object.assign({ rows, path }, more)); p = t.page; };
-    const priceTiles = () => p.$$eval('#topHost .facts > div', e => e.slice(0, 2).map(x => [...x.children].map(c => c.textContent).join(' | ')));
-    const mark = ref => p.$eval(ref, e => e.closest('.card').id);
 
     /* a sold listing's price says which price it is, to everyone who opens it */
     const sold = core => { const R = rowsFor(); R.properties[0].stage = 'Sold'; Object.assign(R.properties[0].core, core); return R; };
     await go(sold({ closePrice: 2100000 }), LISTING);
-    check('sold: "Sold for", with what was asked under it, once', [(await priceTiles())[0], (await text(p, '#topHost')).split('$2,100,000').length - 1, t.errors], ['Sold for | $2,100,000 | Asked $2,250,000', 1, []]);
+    check('sold: what it sold for, with what was asked beside it, once', [await text(p, '#price'), (await text(p, '.hd')).split('$2,100,000').length - 1, t.errors], ['$2,100,000 asked $2,250,000', 1, []]);
     await t.ctx.close();
     await go(sold({}), LISTING);
-    check('sold, no sold price known: the price says it was what was asked', (await priceTiles())[0].replace(' | DE', ''), 'Asking | $2,250,000');
+    check('sold, no sold price known: the price says it was what was asked', await text(p, '#price'), '$2,250,000 asked');
     await t.ctx.close();
 
     /* photos lying loose in Photos are a set, as the tile counts them; a finished set comes first and then they aren't */
@@ -4672,7 +4685,7 @@ function part(n) {
     for (const [names, says] of [[['Storage Unit 18.PNG'], true], [['Parking_1.jpg', 'Living room.jpg'], false]]) {
       const R = rowsFor(); R.properties[0].scan.pieces.photos = names.map(n => ({ name: n, modified: '2026-10-09T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/PH/view' })); R.properties[0].scan.health.counts.photos = { usable: names.length };
       await go(R, LISTING);
-      check('photos: ' + names.join(' and ') + (says ? ' is not the photos done' : ' is'), (await text(p, '#kitCard [data-kit="photos"]')).includes('Storage or parking only'), says);
+      check('photos: ' + names.join(' and ') + (says ? ' is not the photos done' : ' is'), (await text(p, '#kitCard [data-kit="photos"] .ln-v')) === 'Storage only', says);
       await t.ctx.close();
     }
 
@@ -4680,11 +4693,11 @@ function part(n) {
     const home = () => { const R = rowsFor(); R.dev_projects[0].drive_folder = 'GVC - New Jersey/619 Example Ave';
       R.properties.push({ id: 'h2', slug: '619-example-ave-house-2', label: '619 Example Ave, House 2', stage: 'Live', kind: 'sale', market: 'NJ', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 2', price: 2500000 } }); return R; };
     await go(home(), '/workspace/job/?listing=619-example-ave-house-2', { members: MARLI });
-    check('a home with no folder: an agent reads that its pieces are with the development, said once, and is never asked for a folder', [await text(p, '#kitDev'), await p.$eval('#kitDev a', a => a.getAttribute('href')), await p.$$eval('#noFolder, #kitUnmade, #photosCard, #fpCard', e => e.length), /Link the job|No (Drive )?folder/.test(await p.evaluate(() => document.body.innerText)), t.errors],
+    check('a home with no folder: an agent reads that its pieces are with the development, said once, and is never asked for a folder', [await text(p, '#kitDev'), await p.$eval('#kitDev a', a => a.getAttribute('href')), await p.$$eval('#noFolder, #kitBody, #photosCard, #fpCard', e => e.length), /Link the job|No (Drive )?folder/.test(await p.evaluate(() => document.body.innerText)), t.errors],
       ['Its pieces are with 619 Example Ave.', '?dev=619-example-ave', 0, false, []]);
     await shot(p, 'home-no-folder'); await t.ctx.close();
     await go(home(), '/workspace/job/?listing=619-example-ave-house-2', { members: JAMES });
-    check('a home with no folder: an ops manager reads the same line and keeps the tiles', [await text(p, '#kitDev'), !!(await p.$('#kitBody .kit')), t.errors], ['Its pieces are with 619 Example Ave.', true, []]);
+    check('a home with no folder: an ops manager reads the same line and keeps the rows', [await text(p, '#kitDev'), !!(await p.$('#kitBody .kit')), t.errors], ['Its pieces are with 619 Example Ave.', true, []]);
     await t.ctx.close();
 
     /* the unit list names the homes that aren't on Elliman */
@@ -4694,8 +4707,8 @@ function part(n) {
     RU2.de_listings = [el('1', 'E', 0), el('2', 'C', 10)];
     RU2.properties.push({ id: 'u9', slug: 'example-residence-a', label: 'Residence A', stage: 'Prep', kind: 'sale', market: 'FL', dev_project_id: 'd2', core: { address: '200 E Boca Raton Rd', unit: 'A' } });
     await go(RU2, '/workspace/job/?dev=le-reve');
-    check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), (await text(p, '#unitsCard p')).split(' As listed')[0], t.errors],
-      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 more not on Elliman.', []]);
+    check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), await text(p, '#unitsCard .card-n'), t.errors],
+      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 more not on Elliman', []]);
     await t.ctx.close();
 
     /* the schedule: late, next, the land, and a phone */
@@ -4704,16 +4717,15 @@ function part(n) {
       R.dev_projects[0].overview = { open: [{ label: 'Close on Property', on: ymd(NOW - 20 * 864e5) }, { label: 'Set up LLC for property', on: ymd(NOW + 2 * 864e5) }, { label: 'Stairs', on: ymd(NOW + 9 * 864e5) }] };
       R.changes = (R.changes || []).concat([{ id: 'zz1', dev_project_id: 'd1', at: iso(NOW), field: null, note: 'Close on Property moved a week', source: 'Asana' }, { id: 'zz2', dev_project_id: 'd1', at: iso(NOW), field: null, note: 'Roofing crew booked', source: 'Asana' }]);
       return R; };
-    const see = async () => ({ next: await text(p, '#devNext'), attention: await p.$eval('#attnCard h2 .n', e => e.textContent).catch(() => null), body: await p.evaluate(() => document.body.textContent) });
+    const see = async () => ({ late: await p.$$eval('#ovCard .nx > div', e => e.filter(x => /^Late/.test(x.textContent)).map(x => [...x.querySelectorAll('.ln > b')].map(b => b.textContent))[0]), next: (await p.$$eval('#ovCard .nx > div', e => e.filter(x => /^Next/.test(x.textContent)).map(x => x.querySelector('.ln > b').textContent)))[0], body: await p.evaluate(() => document.body.textContent) });
     await go(sched(), '/workspace/job/?dev=619-example-ave', { members: JAMES });
     let v = await see();
-    check('schedule, an ops manager: next is the next step ahead, never an optional or late one', [v.next.includes('Set up LLC'), /Close on Property/.test(v.body), v.body.includes('Roofing crew booked'), t.errors], [true, true, true, []]);
+    check('schedule, an ops manager: next is the next step ahead, never an optional or late one', [v.next, /Close on Property/.test(v.body), v.body.includes('Roofing crew booked'), t.errors], ['Set up LLC for property', true, true, []]);
     await t.ctx.close();
     await go(sched(), '/workspace/job/?dev=619-example-ave', { members: MARLI });
     v = await see();
-    check('schedule, an agent: no step about the land or the company in the schedule, next, the log or anywhere on the page', [v.next.includes('Stairs'), v.attention, /Close on Property|LLC/.test(v.body), v.body.includes('Roofing crew booked'), t.errors], [true, '3', false, true, []]);
+    check('schedule, an agent: no step about the land or the company in the schedule, next, the log or anywhere on the page', [v.next, v.late, /Close on Property|LLC/.test(v.body), v.body.includes('Roofing crew booked'), t.errors], ['Stairs', ['Roofing'], false, true, []]);
     await shot(p, 'schedule-agent');
-    check('needs attention, shut: its number still shows', await p.evaluate(() => { const c = document.getElementById('attnCard'); c.querySelector('.card-h button, .fold, [aria-expanded]').click(); const n = c.querySelector('h2 .n').getBoundingClientRect(); return n.width > 0 && n.height > 0; }), true);
     if (process.env.SHOTS) { await p.click('#schedCard [data-view="list"]'); await shot(p, 'schedule-list'); }
     await p.setViewportSize({ width: 390, height: 844 }); await settle(p);
     check('schedule on a phone: nothing in the card runs sideways', await p.evaluate(() => { const c = document.getElementById('schedCard'); return [document.documentElement.scrollWidth <= innerWidth + 1, [...c.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)).length]; }), [true, 0]);

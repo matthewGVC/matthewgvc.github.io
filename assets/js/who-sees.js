@@ -30,7 +30,7 @@
      steps(tasks) a development's schedule as this person may see it: an agent (and the shared view) gets it without the steps about buying the land and
                setting up the company (Matt, 2026-12-22: "Not for agents"): the Purchase / Acquisition section, and in any other section a step
                naming an LLC, a bank account, checks or a HUD, each with the steps under it. Everyone else gets the list as it is.
-     devRows(rows) the developments' rows for a list (Overview, New Dev, Resell): the steps this person doesn't see left out of overview.open
+     devRows(rows) the developments' rows for a list (Overview, New Dev, Resell): the steps this person doesn't see left out of overview.open, and no count of them (overview.steps)
      seesStep(name, section) the same rule for one step, by its name and its section when known
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
@@ -223,7 +223,7 @@
     function devRows(rows) {
       return !narrow ? rows || [] : (rows || []).map(function (d) {
         var o = d && d.overview, ms = d && d.milestones, nm = d && d.next_milestone, out = {};
-        if (o && o.open) out.overview = Object.assign({}, o, { open: o.open.filter(function (x) { return x && seesStep(x.label, x.section); }) });
+        if (o) { out.overview = Object.assign({}, o); delete out.overview.steps; if (o.open) out.overview.open = o.open.filter(function (x) { return x && seesStep(x.label, x.section); }); }   // the count has the land steps in it
         // the land purchase is a milestone too: while it is open it is never what's next either
         if (nm && nm.key === 'landClosed') out.next_milestone = null;
         if (ms && ms.landClosed && !ms.landClosed.done) { out.milestones = Object.assign({}, ms); delete out.milestones.landClosed; }

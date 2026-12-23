@@ -1,8 +1,9 @@
 /* ============================================================
-   JOB PAGE: Social posts, inside a listing's Marketing materials card and on a development's
-   page (Matt's notes, 10-22; developments 10-26).
+   JOB PAGE: Social posts, the last row of a listing's or a development's Marketing card
+   (Matt's notes, 10-22; developments 10-26).
 
-     GVC_JP.posts.html(ctx)    ctx.posts: the job's asana_tasks rows of kind 'post'
+     GVC_JP.posts.html(ctx)    what the row opens; ctx.posts: the job's asana_tasks rows of kind 'post'
+     GVC_JP.posts.word(ctx)    the row's figure: "2 posted", "1 coming", '' with none
 
    The 💬 Social Media project in Asana, read by the helper on every Asana sync
    (helper/asana/posts.js): a post counts for this job when its "🏡2026 Properties"
@@ -25,14 +26,14 @@
 
   function html(ctx) {
     var p = ctx.W.postsOf(ctx.posts || []);
-    var head = '<div class="card-h"><div><h2>Social posts</h2></div><span class="soft" id="postsCount">' +
-      p.posted.length + ' posted' + (p.coming.length ? ' · ' + p.coming.length + ' coming' : '') + '</span></div>';
-    if (!p.posted.length && !p.coming.length) {
-      return '<div class="card" id="postsCard">' + head + '<p class="soft">No posts in Asana\'s Social Media project name this listing yet.</p></div>';
-    }
     var list = function (rows, title) { return rows.length ? '<h3 class="ph3">' + title + '</h3><ul class="posts">' + rows.map(function (r) { return line(r, ctx); }).join('') + '</ul>' : ''; };
-    return '<div class="card" id="postsCard">' + head + list(p.coming, 'Coming') + list(p.posted, 'Posted') + '</div>';
+    return '<div id="postsCard">' + list(p.coming, 'Coming') + list(p.posted, 'Posted') + '</div>';
   }
 
-  JP.posts = { html: html };
+  function word(ctx) {
+    var p = ctx.W.postsOf(ctx.posts || []);
+    return [p.posted.length ? p.posted.length + ' posted' : '', p.coming.length ? p.coming.length + ' coming' : ''].filter(Boolean).join(', ');
+  }
+
+  JP.posts = { html: html, word: word };
 })(window);

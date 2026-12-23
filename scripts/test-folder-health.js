@@ -176,5 +176,9 @@ check('Video/Final is not counted: usable 30, edited 30, finals 0', [r.counts.ph
 r = H.health(d('5 Example St', [d('Marketing', [d('Photos', [d('Raw', [f('r.jpg')]), d('Finals', [f('a.jpg')])])]), d('Film', [d('Raw', [f('x.mov')])])]), NYC);
 check('Marketing/Photos sets count, Film/Raw does not', [r.counts.photos.raw, r.counts.photos.finals, r.counts.photos.usable], [1, 1, 1]);
 
+/* a finished sheet loose at the top may end with its piece's name instead of starting with it */
+check('a name that ends with the piece counts', ['12 Example St - 1A_Show Sheet.pdf', '12 Example St 1A Showsheet.pdf', 'Show_Sheet.pdf', '12 Example St Brochure.pdf'].map(H.topPieceKey), ['showsheet', 'showsheet', 'showsheet', 'brochure']);
+check('...but not a pitch\'s comps, a transaction sheet or a working file', ['Comps for Pitch Show Sheets.pdf', 'Transaction Sheet.pdf', '12 Example St show sheet.ai', '1A_Offer_Show Sheet.pdf', 'Signed_Show Sheet.pdf'].map(H.topPieceKey), [null, null, null, null, null]);
+
 console.log((failures.length ? failures.join('\n') + '\n' : '') + pass + ' passed, ' + failures.length + ' failed');
 process.exit(failures.length ? 1 : 0);

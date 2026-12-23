@@ -92,7 +92,7 @@
      is paperwork; "Dealer.pdf" and "Floorplan v2.pdf" are not. NYC co-op paperwork too (12-01): a board
      package ("BP Cover.doc", "Board Package.pdf"), a seller's disclosure, a bona fide offer form */
   var PAPER_ANYWHERE = /\b(offers?|contracts?|exclusives?|commissions?|closings?|deals?|leases?|agreements?|signed|board\s*packages?|bp|disclosures?|bona\s*fide)\b/i;
-  function hasPaperworkWord(name) { return PAPER_ANYWHERE.test(String(name == null ? '' : name)); }
+  function hasPaperworkWord(name) { return PAPER_ANYWHERE.test(String(name == null ? '' : name).replace(/_/g, ' ')); }   // "1A_Offer_Smith.pdf": an underscore parts words too
 
   /* "2026 Sale", "2016 Purchase", "2025 - Rental": a deal's year folder inside a place, holding that deal's
      own pieces and paperwork. It is see-through: the pieces inside (Floorplan, Photos, Showsheet...) count
@@ -134,7 +134,7 @@
     if (parts.length === 1) {
       var name = parts[0].toLowerCase();
       if (READABLE.indexOf(name) !== -1) return true;              // the folder itself
-      return /\.docx$/.test(name) && name.indexOf('details') !== -1 && !PAPER_WORDS.test(name);
+      return /\.docx$/.test(name) && name.indexOf('details') !== -1 && !PAPER_WORDS.test(name.replace(/_/g, ' '));
     }
     return READABLE.indexOf(parts[0].toLowerCase()) !== -1;
   }
@@ -160,7 +160,7 @@
   var JUNK = /(\.xmp|\.xmpses)$|^(desktop\.ini|thumbs\.db)$|^~\$|^\./i;
   function isJunk(name) { return JUNK.test(String(name == null ? '' : name).trim()); }
 
-  function isPaperworkFolder(name) { return PAPERWORK.test(String(name || '').trim()); }
+  function isPaperworkFolder(name) { return PAPERWORK.test(String(name || '').replace(/_/g, ' ').trim()); }
 
   /* the floorplan process's three subfolders (Floorplan/Unbranded, Branded, Design): which one a
      floorplan file sits directly inside, the floorplan folder being the path's first segment */

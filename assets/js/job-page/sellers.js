@@ -27,10 +27,9 @@
 
   function html(ctx) {
     if (!shown(ctx)) return '';
-    return '<div class="card" id="sellersCard"><div class="card-h"><div><h2>Seller and attorney</h2></div>' +
-      (ctx.canFacts ? '<button class="b sm" type="button" id="sellersEdit" hidden>Edit</button>' : '') + '</div>' +
+    return '<div class="card" id="sellersCard"><div class="card-h"><div><h2>Seller and attorney</h2></div><span class="card-n" id="sellersN"></span></div>' +
       '<div id="sellersBody" aria-busy="true"><span class="skel-sr">Loading</span><div class="skel" aria-hidden="true"><div class="skel-line"><span class="skel-bar w"></span></div><div class="skel-line"><span class="skel-bar s"></span></div></div></div>' +
-      '<p class="soft" style="font-size:12px;margin-top:12px">Shown on the Cheat Sheet. Never printed.</p></div>';
+      (ctx.canFacts ? '<div class="fbtn"><button class="b sm" type="button" id="sellersEdit" hidden>Edit</button></div>' : '') + '<p class="soft" style="font-size:12px;margin-top:12px">Shown on the Cheat Sheet. Never printed.</p></div>';
   }
 
   function read(ctx) {
@@ -48,7 +47,8 @@
     if (!S.loaded && !S.failed) return;   // still reading: the skeleton stays
     body.removeAttribute('aria-busy');
     if (S.failed) { body.innerHTML = '<p class="soft">The seller lines couldn\'t load just now.</p>'; return; }
-    var d = S.data || {};
+    var d = S.data || {}, n = host.querySelector('#sellersN');
+    if (n) n.textContent = FIELDS.some(function (f) { return d[f[0]]; }) ? 'On file' : 'None on file';
     if (S.editing) {
       body.innerHTML = '<div class="fed" style="display:grid;gap:8px">' + FIELDS.map(function (f) {
         return '<label style="display:grid;gap:4px;font-size:13px">' + esc(f[1]) + (f[0] === 'sellers'

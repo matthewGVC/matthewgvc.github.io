@@ -267,6 +267,11 @@ helper claims it, lays the piece out and saves the PDF into the job's Drive fold
 pieces it can make is `helper/pieces.js`; the layout is `helper/piece-build.js` and `helper/pdf/lay.js`.
 Nothing is rebuilt by itself.
 
+### The team's weekly emails (off)
+`helper/weekly/` builds one Sunday email a person from the Overview's own rules: agents, ops managers and marketing (an admin gets Matt's every-market one).
+**Nothing sends until Matt says so** and `team-emails.json` is made by hand in the helper's home (`helper/README.md` has its shape). An email gets forwarded, so it never
+holds a price, a client's or teammate's name, a note or a deal record. `node helper/weekly/preview.js` draws everybody's as pages and can't send; `node scripts/test-weekly-team.js` checks it.
+
 ### The calendar (stage 10, read-only)
 The helper reads the info@ Google calendars with `calendar.readonly` only (`helper/calendar/`; nothing is ever written to
 Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs inside the helper's tick once an hour, stops new work after

@@ -81,7 +81,7 @@ function createRunner(o) {
       const at = now || new Date();
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, weekly: !!o.jobs.weekly, factsBackup: true })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
@@ -224,6 +224,18 @@ function weeklyJobs(cfg, client) {
   return mail.ready() ? { weekly: () => require('./weekly-report.js').sendWeekly({ cfg, client, mail }) } : {};
 }
 
+/* the team's weekly emails (stage 13): no such job unless team-emails.json in the helper's home says on, and the Gmail sign-in is there */
+function teamWeeklyJobs(cfg, client, mailer) {
+  const T = require('./weekly/team.js');
+  if (!T.setting(T.homeOf(cfg)).on) return {};
+  const mail = mailer || require('./mail/gmail.js').createMail(cfg);
+  return mail.ready() ? { teamWeekly: async () => {
+    const r = await T.sendTeam({ cfg, client, mail });
+    console.log('The team\'s weekly emails: ' + r.sent + ' sent, ' + r.quiet + ' with nothing to say, ' + r.failed + ' failed.');
+    return r;
+  } } : {};
+}
+
 /* startup: only the newest run of each kind, and the newest full Asana read (C1) */
 const RUN_KINDS = ['de', 'scan', 'asana', 'people', 'budget'];   // the calendar, leads, pipeline and closings jobs aren't in sync_runs: a restart starts them at once
 async function readLastRuns(client) {
@@ -281,6 +293,8 @@ async function startRunner(cfg) {
   if (backedUp) last.backup = backedUp;
   const sent = require('./weekly-report.js').lastSent(cfg);
   if (sent) last.weekly = sent;
+  const T = require('./weekly/team.js'), teamSent = T.lastSent(T.homeOf(cfg));
+  if (teamSent) last.teamWeekly = teamSent;
   const runner = createRunner({
     last,
     usage: () => usage.status(),
@@ -296,6 +310,7 @@ async function startRunner(cfg) {
       ...pipelineJobs(cfg, client),
       ...closingsJobs(cfg, client),
       ...weeklyJobs(cfg, client),
+      ...teamWeeklyJobs(cfg, client),
       ...driveFollowJobs(cfg, client),
       factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
       scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: usage.guard(require('./folder-ai.js').makeAsk(cfg), 'folders') }),
@@ -310,4 +325,4 @@ async function startRunner(cfg) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, teamWeeklyJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

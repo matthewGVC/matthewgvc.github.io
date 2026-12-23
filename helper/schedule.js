@@ -24,6 +24,8 @@
        Asana reads stored, so the runner passes it with the Asana token.
        opts.weekly = true adds the Sunday email (Sundays 18:00, overhaul step
        3); without the helper's Gmail sign-in the runner leaves it off.
+       opts.teamWeekly = true adds the team's weekly emails (stage 13, helper/weekly/team.js): Sundays 18:00 in New York, whatever
+       clock the PC is on, for three hours and never later; the runner leaves it off unless team-emails.json says on.
 
    Each job has a daily time (local clock). A job is due when its last run
    started before the most recent occurrence of that time, so a PC that was
@@ -61,6 +63,15 @@ function lastWeekly(now) {
   return t;
 }
 
+/* the team's emails: Sunday 18:00 to 21:00 in New York */
+const TEAM_WEEKLY = { day: 'Sun', from: 18, to: 21 };
+function teamWeeklySlot(now) {   // when this Sunday's slot opened, or null outside it
+  const p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23', minute: 'numeric', second: 'numeric' }).formatToParts(now).forEach(x => { p[x.type] = x.value; });
+  if (p.weekday !== TEAM_WEEKLY.day || +p.hour < TEAM_WEEKLY.from || +p.hour >= TEAM_WEEKLY.to) return null;
+  return new Date(now.getTime() - (((+p.hour - TEAM_WEEKLY.from) * 60 + +p.minute) * 60 + +p.second) * 1000 - now.getMilliseconds());
+}
+
 function due(now, last, opts) {
   const withAsana = !!(opts && opts.asana);
   const slots = Object.assign({}, TIMES, withAsana ? ASANA_TIMES : {}, opts && opts.factsBackup ? FACTS_BACKUP_TIMES : {}, opts && opts.leads ? LEADS_TIMES : {}, opts && opts.pipeline ? PIPELINE_TIMES : {}, opts && opts.closings ? CLOSINGS_TIMES : {}, opts && opts.newsletter ? NEWSLETTER_TIMES : {});
@@ -82,6 +93,10 @@ function due(now, last, opts) {
   if (opts && opts.weekly) {
     const slot = lastWeekly(now);
     if (now - slot < 24 * 60 * 60 * 1000 && (!(last && last.weekly) || new Date(last.weekly) < slot)) out.push('weekly');
+  }
+  if (opts && opts.teamWeekly) {
+    const slot = teamWeeklySlot(now);
+    if (slot && (!(last && last.teamWeekly) || new Date(last.teamWeekly) < slot)) out.push('teamWeekly');
   }
   return out;
 }

@@ -150,6 +150,7 @@ function dailyJobsLine(cfg, on) {
   if (cfg.driveFollowsNames === true) jobs.push('Drive following Asana renames every minute');
   if (on.mail) jobs.push('the Sunday email 18:00');
   else off.push('the Sunday email off until node helper/mail/sign-in.js');
+  if (on.teamWeekly) jobs.push('the team\'s weekly emails Sundays 18:00 New York');
   return 'Daily jobs on: ' + jobs.join(', ') + off.map(x => '; ' + x).join('') + '.';
 }
 
@@ -166,7 +167,8 @@ if (require.main === module) {
       calendar: ready(() => require('./calendar/google.js').createCalendar(cfg).ready()),
       leads: ready(() => require('./runner.js').leadsReady(cfg)),
       newsletter: ready(() => { const N = require('./mailerlite/newsletter.js'), home = cfg.home || require('./config.js').home(); return N.isOn(home); }),
-      mail: ready(() => require('./mail/gmail.js').createMail(cfg).ready())
+      mail: ready(() => require('./mail/gmail.js').createMail(cfg).ready()),
+      teamWeekly: ready(() => { const T = require('./weekly/team.js'); return T.setting(T.homeOf(cfg)).on && require('./mail/gmail.js').createMail(cfg).ready(); })
     }) : 'No helper account yet: daily jobs off.');
   }, e => console.log('Daily jobs failed to start: ' + e.message));
   // 0017: the job pieces asked for on the job page, made here (piece-build.js)

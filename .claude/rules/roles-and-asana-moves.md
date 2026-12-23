@@ -35,3 +35,9 @@ Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never
 has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` then `tool-gate.js` first in its head
 (`check-tools.js` checks it). The shared password was switched off on 2026-12-14 (the read-only `shared` role remains, no one can sign in with it), and the office TV login reads only `tv_board`.
 A builder's site lead (role `site`, migration 0041, TJ for the New Jersey builds) is a stranger to every table in the database (`is_member()` is false for him) and reads only `site_board()`, a New Jersey development's schedule tasks with money-worded ones left out, and his own row through `my_member()`; his one page is `workspace/site/`, and only an outside address may be invited with that role.
+
+## The database keeps the same rules (migration 0058, live 2026-12-23)
+What a page hides or refuses, the database refuses too. **When a page starts changing a new column** on `properties`, `dev_projects`, `asana_tasks` or `de_listings`,
+add it to that role's list in `guard_member_writes()` in a new migration, or the save is refused for everyone but the owner ("You can't change this from here.").
+**A new table that hangs from a listing** needs the "agents read their own" rule. An agent reads only live listings in their own markets, open pitches and developments, and what
+hangs from those. Photo files are written by the owner and the desktop app only. `node scripts/test-locks-db.js` checks it; the way back is `supabase/undo/0058_undo.sql`.
